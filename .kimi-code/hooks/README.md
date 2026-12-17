@@ -8,8 +8,12 @@ remains primary, while turn presence is a local mid-turn corroboration signal.
 
 1. Ensure the Kimi seat process inherits its canonical `NEO_AGENT_IDENTITY` and, when configured,
    `NEO_MEMORY_DB_PATH`. The repository adapter never reads a checkout `.env` or embeds a resident.
-2. Merge the five blocks from [`turn-presence.example.toml`](turn-presence.example.toml) into
-   `~/.kimi-code/config.toml`.
+2. These commands require a managed checkout with `.kimi-code/hooks/turnPresenceHook.mjs`
+   installed; Agent OS projects both the script and the example from `neomjs/neo-agent-brain`
+   (`projectSeatHooks.mjs`), so neither is tracked in this repository. Merge the five blocks from
+   the canonical
+   [`turn-presence.example.toml`](https://github.com/neomjs/neo-agent-brain/blob/dev/ai/scripts/lifecycle/hooks/kimi-code/turn-presence.example.toml)
+   into `~/.kimi-code/config.toml`.
 3. Run `kimi doctor`, then start a new Kimi Code session from the Neo checkout.
 
 Kimi runs hook commands from the session project directory. The example resolves the Git root so

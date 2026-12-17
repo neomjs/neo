@@ -1,15 +1,15 @@
-import Button                                                                                                              from '../../../src/button/Base.mjs';
-import CardModel                                                                                                           from '../../../src/board/CardModel.mjs';
-import Container                                                                                                           from '../../../src/container/Base.mjs';
-import DependencyStore                                                                                                     from '../../../src/gantt/DependencyStore.mjs';
-import ObservationScheduler                                                                                                from './ObservationScheduler.mjs';
-import RequestBoard                                                                                                        from './RequestBoard.mjs';
-import Sequence                                                                                                            from './Sequence.mjs';
-import Signal                                                                                                              from './Signal.mjs';
-import TaskStore                                                                                                           from '../../../src/gantt/TaskStore.mjs';
-import ThemeSwitcher                                                                                                       from '../../../src/button/ThemeSwitcher.mjs';
-import Viewport                                                                                                            from '../../../src/container/Viewport.mjs';
-import {at, axis, clock, evaluateSlot, initialCards, initialLinks, initialTasks, minuteOf, occultation, place, telescopes} from './Night.mjs';
+import Button               from '../../../src/button/Base.mjs';
+import CardModel            from '../../../src/board/CardModel.mjs';
+import Container            from '../../../src/container/Base.mjs';
+import DependencyStore      from '../../../src/gantt/DependencyStore.mjs';
+import Night                from './Night.mjs';
+import ObservationScheduler from './ObservationScheduler.mjs';
+import RequestBoard         from './RequestBoard.mjs';
+import Sequence             from './Sequence.mjs';
+import Signal               from './Signal.mjs';
+import TaskStore            from '../../../src/gantt/TaskStore.mjs';
+import ThemeSwitcher        from '../../../src/button/ThemeSwitcher.mjs';
+import Viewport             from '../../../src/container/Viewport.mjs';
 
 const layout = {ntype: 'base'};
 
@@ -103,7 +103,7 @@ class Observatory extends Viewport {
                         {
                             module   : RequestBoard,
                             reference: 'board',
-                            store    : {model: CardModel, data: initialCards()},
+                            store    : {model: CardModel, data: Night.initialCards()},
                             columns  : [{status: 'queue', title: 'Queue'}, {status: 'cleared', title: 'Cleared'}, {status: 'booked', title: 'Booked'}],
                             listeners: {cardMove: 'up.onClearance'}
                         }
@@ -153,8 +153,8 @@ class Observatory extends Viewport {
                         {
                             module         : ObservationScheduler,
                             reference      : 'scheduler',
-                            ...axis(),
-                            store          : {model: {fields: [{name: 'id'}, {name: 'name'}]}, data: telescopes},
+                            ...Night.axis(),
+                            store          : {model: {fields: [{name: 'id'}, {name: 'name'}]}, data: Night.telescopes},
                             eventStore     : {},
                             rowHeight      : 48,
                             resourceColumns: [{dataField: 'name', text: 'Telescope', width: 132, locked: 'start'}]
@@ -166,7 +166,7 @@ class Observatory extends Viewport {
                     layout,
                     items : [
                         {...heading('Observation sequence', 'Guide lock moves its successors'), reference: 'sequenceHeading'},
-                        {module: Sequence, reference: 'gantt', ...axis(), listeners: {taskChange: 'up.onSequenceChange'}}
+                        {module: Sequence, reference: 'gantt', ...Night.axis(), listeners: {taskChange: 'up.onSequenceChange'}}
                     ]
                 }, {
                     module   : Container,
@@ -277,8 +277,8 @@ class Observatory extends Viewport {
         me.#placing = true;
 
         try {
-            place(me.sequence, result, me.#mosaicStart);
-            me.board.store.get('arc17').set({status: 'booked', tags: [result.resource, clock(result.start)]});
+            Night.place({chart: me.sequence, mosaicStart: me.#mosaicStart, proposal: result});
+            me.board.store.get('arc17').set({status: 'booked', tags: [result.resource, Night.clock(result.start)]});
             me.#observed = false;
             me.#revision++;
             me.publishSchedule()
@@ -423,7 +423,7 @@ class Observatory extends Viewport {
 
         token.keyboard = true;
         me.getReference('comparison').hidden = false;
-        me.previewRequest(token, {resourceId: 'north', startDate: at(13)});
+        me.previewRequest(token, {resourceId: 'north', startDate: Night.at(13)});
         me.getReference('switchScope').focus()
     }
 
@@ -479,13 +479,13 @@ class Observatory extends Viewport {
         let slot   = {resourceId: changes.resourceId ?? record.resourceId, startDate: changes.startDate ?? record.startDate},
             result = me.inspectSlot(slot);
 
-        if (!result.accepted || (changes.endDate && +new Date(changes.endDate) !== +at(result.end))) {
+        if (!result.accepted || (changes.endDate && +new Date(changes.endDate) !== +Night.at(result.end))) {
             me.notice(result.accepted ? 'ARC-17 requires four minutes of exposure.' : result.short);
             return null
         }
 
         me.applyAllocation(result);
-        return {startDate: at(result.start), endDate: at(result.end), resourceId: result.resourceId}
+        return {startDate: Night.at(result.start), endDate: Night.at(result.end), resourceId: result.resourceId}
     }
 
     /**
@@ -515,13 +515,13 @@ class Observatory extends Viewport {
 
         return {
             booked     : me.hasBooking,
-            mosaicStart: minuteOf(tasks.get('mosaic').startDate),
+            mosaicStart: Night.minuteOf(tasks.get('mosaic').startDate),
             proposed   : me.sequence.store === me.#proposal.tasks,
             resource   : arc.resourceId,
             revision   : me.#revision,
-            stackStart : minuteOf(tasks.get('stack').startDate),
+            stackStart : Night.minuteOf(tasks.get('stack').startDate),
             stage      : me.board.store.get('arc17').status,
-            start      : minuteOf(arc.startDate)
+            start      : Night.minuteOf(arc.startDate)
         }
     }
 
@@ -535,10 +535,10 @@ class Observatory extends Viewport {
             tasks  = me.#live.tasks,
             mosaic = tasks.get('mosaic');
 
-        return evaluateSlot(slot, {
+        return Night.evaluateSlot(slot, {
             cleared       : me.board.store.get('arc17').status !== 'queue',
-            guideEnd      : minuteOf(tasks.get('guide').endDate),
-            mosaicDuration: minuteOf(mosaic.endDate) - minuteOf(mosaic.startDate),
+            guideEnd      : Night.minuteOf(tasks.get('guide').endDate),
+            mosaicDuration: Night.minuteOf(mosaic.endDate) - Night.minuteOf(mosaic.startDate),
             mosaicStart   : me.#mosaicStart
         })
     }
@@ -592,12 +592,12 @@ class Observatory extends Viewport {
             me.#live.tasks.get('arc17').set({resourceId: null});
 
             let mosaic = me.#live.tasks.get('mosaic'),
-                length = minuteOf(mosaic.endDate) - minuteOf(mosaic.startDate);
+                length = Night.minuteOf(mosaic.endDate) - Night.minuteOf(mosaic.startDate);
 
             me.#placing = true;
 
             try {
-                me.sequence.moveTask('mosaic', {startDate: at(me.#mosaicStart), endDate: at(me.#mosaicStart + length)})
+                me.sequence.moveTask('mosaic', {startDate: Night.at(me.#mosaicStart), endDate: Night.at(me.#mosaicStart + length)})
             } finally {
                 me.#placing = false
             }
@@ -647,7 +647,7 @@ class Observatory extends Viewport {
         let me = this;
 
         if (me.#placing || me.sequence.store !== me.#live.tasks) return;
-        if (record.id === 'mosaic') me.#mosaicStart = minuteOf(record.startDate);
+        if (record.id === 'mosaic') me.#mosaicStart = Night.minuteOf(record.startDate);
 
         me.#revision++;
         me.#observed = false;
@@ -720,8 +720,8 @@ class Observatory extends Viewport {
         token.slot   = slot;
         token.result = result;
         me.showSequence(result.accepted);
-        if (result.accepted) place(me.sequence, result, me.#mosaicStart);
-        me.scheduler.showCandidate(slot, result.accepted, occultation.exposure);
+        if (result.accepted) Night.place({chart: me.sequence, mosaicStart: me.#mosaicStart, proposal: result});
+        me.scheduler.showCandidate(slot, result.accepted, Night.occultation.exposure);
         me.present(result, 'forecast');
         me.getReference('book').disabled = !result.accepted;
 
@@ -737,7 +737,7 @@ class Observatory extends Viewport {
             arc    = tasks.get('arc17'),
             mosaic = tasks.get('mosaic'),
             rows   = [
-                {id: 'standard', title: 'Flux standard', resourceId: 'south', startDate: at(8), endDate: at(12), cls: ['meridian-standard']},
+                {id: 'standard', title: 'Flux standard', resourceId: 'south', startDate: Night.at(8), endDate: Night.at(12), cls: ['meridian-standard']},
                 {id: 'mosaic', title: mosaic.title, resourceId: 'north', startDate: mosaic.startDate, endDate: mosaic.endDate, cls: ['meridian-mosaic']}
             ];
 
@@ -773,12 +773,12 @@ class Observatory extends Viewport {
         me.#observed    = false;
         me.#mosaicStart = 13;
         me.#live.tasks.clear();
-        me.#live.tasks.add(initialTasks());
+        me.#live.tasks.add(Night.initialTasks());
         me.#live.links.clear();
-        me.#live.links.add(initialLinks());
+        me.#live.links.add(Night.initialLinks());
         me.showSequence(false);
         me.board.store.clear();
-        me.board.store.add(initialCards());
+        me.board.store.add(Night.initialCards());
         me.getReference('comparison').hidden = true;
         me.scheduler.clearCandidate();
         me.publishSchedule();
@@ -841,7 +841,7 @@ class Observatory extends Viewport {
 
         let {slot} = me.#hold;
 
-        me.previewRequest(me.#hold, {...slot, startDate: at(Math.max(8, Math.min(32, minuteOf(slot.startDate) + minutes)))})
+        me.previewRequest(me.#hold, {...slot, startDate: Night.at(Math.max(8, Math.min(32, Night.minuteOf(slot.startDate) + minutes)))})
     }
 
     /**
@@ -854,7 +854,7 @@ class Observatory extends Viewport {
 
         let north = me.#hold.slot.resourceId !== 'north';
 
-        me.previewRequest(me.#hold, {resourceId: north ? 'north' : 'south', startDate: at(north ? 13 : 12)})
+        me.previewRequest(me.#hold, {resourceId: north ? 'north' : 'south', startDate: Night.at(north ? 13 : 12)})
     }
 }
 

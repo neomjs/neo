@@ -28,6 +28,20 @@ class MainContainerController extends ComponentController {
     }
 
     /**
+     * Shows whether the earthquake data loaded, is empty or could not be loaded
+     * @param {Object} data
+     * @param {Number} [data.count]
+     * @param {String} data.status 'loaded', 'empty' or 'failed'
+     */
+    onMapDataLoad(data) {
+        this.getReference('data-status').text = {
+            empty : 'No earthquakes recorded',
+            failed: 'Earthquake data could not be loaded',
+            loaded: `${data.count} earthquakes`
+        }[data.status]
+    }
+
+    /**
      * @param {Object} data
      */
     onMapZoomChange(data) {

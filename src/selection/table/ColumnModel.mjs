@@ -80,17 +80,22 @@ class ColumnModel extends BaseModel {
      * @param {Number} step
      */
     onNavKeyColumn(step) {
-        let me                 = this,
-            {dataFields, view} = me,
-            columnNodeIds, currentColumn, index;
+        let me     = this,
+            {view} = me,
+            columnNodeIds, currentIndex, dataFields, index;
 
-        if (me.hasSelection()) {
-            currentColumn = view.getDataField(me.items[0])
-        } else {
-            currentColumn = dataFields[0]
+        if (!view?.vdom) {
+            return
         }
 
-        index = (dataFields.indexOf(currentColumn) + step) % dataFields.length;
+        dataFields = me.dataFields;
+
+        if (!dataFields.length) {
+            return
+        }
+
+        currentIndex = me.hasSelection() ? dataFields.indexOf(view.getDataField(me.items[0])) : 0;
+        index        = currentIndex < 0 ? 0 : (currentIndex + step) % dataFields.length;
 
         while (index < 0) {
             index += dataFields.length
@@ -98,7 +103,7 @@ class ColumnModel extends BaseModel {
 
         columnNodeIds = VDomUtil.getColumnNodesIds(view.vdom, index);
 
-        me.select(columnNodeIds)
+        columnNodeIds.length && me.select(columnNodeIds)
     }
 
     /**

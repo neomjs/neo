@@ -606,6 +606,32 @@ test.describe('buildScripts/util/fileServer (#21215)', () => {
         expect(offline.logs).toEqual([`[file-server] serving ${root} at http://localhost:${offline.port}/`])
     });
 
+    test('main serves localhost when os.networkInterfaces throws (#24325)', async () => {
+        const originalLog        = console.log,
+              originalInterfaces = os.networkInterfaces,
+              port               = await freePort(),
+              logs               = [];
+        let server;
+
+        console.log          = (...args) => logs.push(args.join(' '));
+        os.networkInterfaces = () => {
+            throw new Error('uv_interface_addresses returned Unknown system error 1')
+        };
+
+        try {
+            server = await main({argv: ['node', SCRIPT, '--port', String(port), '--no-open'], env: {}, root});
+            const response = await fetch(`http://localhost:${port}/range.txt`);
+            expect(response.status).toBe(200)
+        } finally {
+            server?.closeAllConnections?.();
+            server?.close?.();
+            console.log          = originalLog;
+            os.networkInterfaces = originalInterfaces
+        }
+
+        expect(logs).toEqual([`[file-server] serving ${root} at http://localhost:${port}/`])
+    });
+
     test('reads --port, then PORT, then 8080; the last open flag wins', () => {
         const argv = (...args) => ['node', SCRIPT, ...args];
 

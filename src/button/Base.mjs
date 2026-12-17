@@ -293,17 +293,17 @@ class Button extends Component {
      */
     #repeatListeners = null
     /**
+     * Aborts the ripple cleanup wait of the latest click. Null while no ripple runs.
+     * @member {AbortController|null} #rippleController=null
+     * @private
+     */
+    #rippleController = null
+    /**
      * Time in ms for the ripple effect when clicking on the button.
      * Only active if useRippleEffect is set to true.
      * @member {Number} rippleEffectDuration=400
      */
     rippleEffectDuration = 400
-    /**
-     * Internal flag to store the last setTimeout() id for ripple effect remove node callbacks
-     * @member {Number} #rippleTimeoutId=null
-     * @private
-     */
-    #rippleTimeoutId = null
     /**
      * @member {Object} rippleWrapper
      */
@@ -843,7 +843,7 @@ class Button extends Component {
         let me = this;
 
         return !me.isDestroyed && !me.isDestroying && me.isVisible && !me.vdom?.removeDom &&
-            !me.getParents().some(parent => parent.hidden || parent.vdom?.removeDom)
+            !me.getParents().some(parent => parent.vdom?.removeDom)
     }
 
     /**
@@ -859,11 +859,7 @@ class Button extends Component {
      * @param {...*} args Arguments to pass to the superclass destroy method.
      */
     destroy(...args) {
-        let me = this;
-
-        clearTimeout(me.#rippleTimeoutId);
-        me.#rippleTimeoutId = null;
-        me.menuList?.destroy(true, false);
+        this.menuList?.destroy(true, false);
         super.destroy(...args)
     }
 
@@ -981,50 +977,63 @@ class Button extends Component {
             radius               = diameter / 2,
             rippleEffectDuration = me.rippleEffectDuration,
             {rippleWrapper}      = me,
-            rippleEl             = rippleWrapper?.cn?.[0],
-            rippleTimeoutId;
+            rippleEl             = rippleWrapper?.cn?.[0];
 
         if (!rippleEl) {
             return
         }
 
-        rippleEl.style = Object.assign(rippleEl.style || {}, {
-            animation: 'none',
-            height   : `${diameter}px`,
-            left     : `${data.clientX - buttonRect.left - radius}px`,
-            top      : `${data.clientY - buttonRect.top  - radius}px`,
-            width    : `${diameter}px`
-        });
+        let controller = new AbortController(),
+            {signal}   = controller;
 
-        delete rippleWrapper.removeDom;
-        me.update();
+        // A newer click aborts the cleanup wait of the ripple before it. That wait then
+        // ends without removing the node the newer ripple still plays on.
+        me.#rippleController?.abort();
+        me.#rippleController = controller;
 
         try {
-            await me.timeout(1)
-        } catch (error) {
-            if (error === Neo.isDestroyed) {
+            rippleEl.style = Object.assign(rippleEl.style || {}, {
+                animation: 'none',
+                height   : `${diameter}px`,
+                left     : `${data.clientX - buttonRect.left - radius}px`,
+                top      : `${data.clientY - buttonRect.top  - radius}px`,
+                width    : `${diameter}px`
+            });
+
+            delete rippleWrapper.removeDom;
+            me.update();
+
+            await me.timeout(1);
+
+            if (signal.aborted) {
                 return
             }
 
-            throw error
-        }
+            if (!me.canShowRipple()) {
+                if (!me.isDestroyed && !me.isDestroying) {
+                    rippleWrapper.removeDom = true
+                }
 
-        if (!me.canShowRipple()) {
-            return
-        }
-
-        rippleEl.style.animation = `ripple ${rippleEffectDuration}ms linear`;
-        me.update();
-
-        me.#rippleTimeoutId = rippleTimeoutId = setTimeout(() => {
-            // we do not want to break animations when clicking multiple times
-            if (!me.isDestroyed && !me.isDestroying && me.#rippleTimeoutId === rippleTimeoutId) {
-                me.#rippleTimeoutId = null;
-
-                rippleWrapper.removeDom = true;
-                me.update()
+                return
             }
-        }, rippleEffectDuration)
+
+            rippleEl.style.animation = `ripple ${rippleEffectDuration}ms linear`;
+            me.update();
+
+            await me.timeout(rippleEffectDuration, {signal});
+
+            rippleWrapper.removeDom = true;
+            me.update()
+        } catch (error) {
+            // An abort or destroy ends the ripple. Any other error propagates.
+            if (!signal.aborted && error !== Neo.isDestroyed) {
+                throw error
+            }
+        } finally {
+            if (me.#rippleController === controller) {
+                me.#rippleController = null
+            }
+        }
     }
 
     /**

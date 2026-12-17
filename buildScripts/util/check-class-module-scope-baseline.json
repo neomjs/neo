@@ -845,56 +845,6 @@
         "count": 1
     },
     {
-        "file": "examples/scheduler/meridian/Night.mjs",
-        "name": "at",
-        "count": 1
-    },
-    {
-        "file": "examples/scheduler/meridian/Night.mjs",
-        "name": "axis",
-        "count": 1
-    },
-    {
-        "file": "examples/scheduler/meridian/Night.mjs",
-        "name": "clock",
-        "count": 1
-    },
-    {
-        "file": "examples/scheduler/meridian/Night.mjs",
-        "name": "evaluateSlot",
-        "count": 1
-    },
-    {
-        "file": "examples/scheduler/meridian/Night.mjs",
-        "name": "eventBand",
-        "count": 1
-    },
-    {
-        "file": "examples/scheduler/meridian/Night.mjs",
-        "name": "initialCards",
-        "count": 1
-    },
-    {
-        "file": "examples/scheduler/meridian/Night.mjs",
-        "name": "initialLinks",
-        "count": 1
-    },
-    {
-        "file": "examples/scheduler/meridian/Night.mjs",
-        "name": "initialTasks",
-        "count": 1
-    },
-    {
-        "file": "examples/scheduler/meridian/Night.mjs",
-        "name": "minuteOf",
-        "count": 1
-    },
-    {
-        "file": "examples/scheduler/meridian/Night.mjs",
-        "name": "place",
-        "count": 1
-    },
-    {
         "file": "examples/stateProvider/advanced/app.mjs",
         "name": "resolveCompanionOwnerApp",
         "count": 1
