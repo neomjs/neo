@@ -23,28 +23,6 @@ export const SEED_TASKS = [
 ];
 
 /**
- * @summary Builds a fresh array of the 12 seeded kitchen-renovation task records.
- * @returns {Object[]}
- */
-export function buildSeedTasks() {
-    return SEED_TASKS.map(([id, title, shortLabel, days, startDay, endDay, trade, cls]) => ({
-        id,
-        cls,
-        collapsed   : false,
-        duration    : days,
-        durationUnit: 'day',
-        endDate     : `${endDay}T00:00:00Z`,
-        isLeaf      : true,
-        parentId    : null,
-        percentDone : 0,
-        shortLabel,
-        startDate   : `${startDay}T00:00:00Z`,
-        title,
-        trade
-    }))
-}
-
-/**
  * @summary Store of 12 linked kitchen renovation tasks seeded across three weeks in November 2026.
  * @class Neo.examples.gantt.workingTime.TaskStore
  * @extends Neo.gantt.TaskStore
@@ -64,14 +42,38 @@ class TaskStore extends BaseTaskStore {
 
     /**
      * @summary Populates the seeded tasks when constructed without initial data.
-     * @param {Object} config
+     * @param {Object} config Initial store configuration
      */
     construct(config) {
         super.construct(config);
 
-        if (!this.getCount()) {
-            this.data = buildSeedTasks()
+        let me = this;
+
+        if (!me.getCount()) {
+            me.data = me.buildSeedTasks()
         }
+    }
+
+    /**
+     * @summary Builds the original kitchen renovation schedule.
+     * @returns {Object[]} Fresh records for initial load or Reset
+     */
+    buildSeedTasks() {
+        return SEED_TASKS.map(([id, title, shortLabel, days, startDay, endDay, trade, cls]) => ({
+            id,
+            cls,
+            collapsed   : false,
+            duration    : days,
+            durationUnit: 'day',
+            endDate     : `${endDay}T00:00:00Z`,
+            isLeaf      : true,
+            parentId    : null,
+            percentDone : 0,
+            shortLabel,
+            startDate   : `${startDay}T00:00:00Z`,
+            title,
+            trade
+        }))
     }
 }
 

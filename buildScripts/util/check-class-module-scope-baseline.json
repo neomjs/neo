@@ -330,51 +330,6 @@
         "count": 1
     },
     {
-        "file": "examples/gantt/bigData/Viewport.mjs",
-        "name": "buildProgramme",
-        "count": 1
-    },
-    {
-        "file": "examples/gantt/bigData/Viewport.mjs",
-        "name": "createSeededRandom",
-        "count": 1
-    },
-    {
-        "file": "examples/gantt/bigData/Viewport.mjs",
-        "name": "format",
-        "count": 1
-    },
-    {
-        "file": "examples/gantt/bigData/Viewport.mjs",
-        "name": "iso",
-        "count": 1
-    },
-    {
-        "file": "examples/gantt/workingTime/TaskStore.mjs",
-        "name": "buildSeedTasks",
-        "count": 1
-    },
-    {
-        "file": "examples/gantt/workingTime/Viewport.mjs",
-        "name": "formatInclusiveFinish",
-        "count": 1
-    },
-    {
-        "file": "examples/gantt/zoom/Viewport.mjs",
-        "name": "buildPlan",
-        "count": 1
-    },
-    {
-        "file": "examples/gantt/zoom/Viewport.mjs",
-        "name": "format",
-        "count": 1
-    },
-    {
-        "file": "examples/gantt/zoom/Viewport.mjs",
-        "name": "iso",
-        "count": 1
-    },
-    {
         "file": "examples/grid/cellTypes/MainStore.mjs",
         "name": "buildDirectoryRows",
         "count": 1
