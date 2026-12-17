@@ -19,6 +19,7 @@ import {
 } from './referenceRenderer.mjs';
 import {
     findReferenceMatches,
+    getAncestorChain,
     indexMembers,
     kindLabel
 } from './referenceSearch.mjs';
@@ -303,19 +304,10 @@ class MainContainer extends Component {
                     file  = entry?.file || ('classes/' + encodeURIComponent(id) + '.json');
 
                 return new URL(file, base).href
-            },
-            chainIds = [],
-            seenUp   = new Set();
+            };
 
-        for (let id = classId; id && !seenUp.has(id); id = me.catalogClasses.get(id)?.parent) {
-            seenUp.add(id);
-            if (id === classId || me.catalogClasses.has(id)) {
-                chainIds.push(id)
-            }
-        }
-        chainIds.reverse();
-
-        let neededIds = new Set(chainIds),
+        let chainIds  = [...getAncestorChain(me.catalogClasses, me.catalogClasses.get(classId)), classId],
+            neededIds = new Set(chainIds),
             queue     = [...chainIds];
 
         while (queue.length) {

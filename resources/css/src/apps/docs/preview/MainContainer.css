@@ -216,6 +216,10 @@
         color: var(--neo-docs-preview-maincontainer-color-muted);
     }
 
+    .extends-line [aria-hidden] {
+        color: var(--neo-docs-preview-maincontainer-color-muted);
+    }
+
     .section-jump {
         background: var(--neo-docs-preview-maincontainer-background-color);
         border: 1px solid var(--neo-docs-preview-maincontainer-border-color);
@@ -238,7 +242,8 @@
     }
 
     .member-cards,
-    .landing-grid {
+    .landing-grid,
+    .subclass-list {
         display: grid;
         gap: .65rem;
         list-style: none;
@@ -248,6 +253,11 @@
 
     .landing-grid {
         grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+    }
+
+    .subclass-list {
+        font: .9rem / 1.5 var(--neo-font-family-mono);
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
     }
 
     .member-card,

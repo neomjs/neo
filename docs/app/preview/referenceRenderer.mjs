@@ -1,4 +1,4 @@
-import {indexMembers, kindLabel} from './referenceSearch.mjs';
+import {getAncestorChain, getDirectSubclasses, indexMembers, kindLabel} from './referenceSearch.mjs';
 
 /**
  * @module Docs.preview.referenceRenderer
@@ -20,8 +20,7 @@ export const featuredClasses = [
 ];
 
 /**
- * @summary Presents class overview documentation with on-page section navigation and dedicated
- * Configs, Fields, Accessors, Methods, Events, and Theme Hooks sections.
+ * @summary Presents class hierarchy, members, and theme hooks with on-page section navigation.
  * @param {Object} reader Active `Docs.preview.MainContainer` instance.
  * @param {Object} record Active class manifest record.
  * @returns {Object[]}
@@ -34,16 +33,40 @@ export function renderClass(reader, record) {
         accessors  = (record.accessors || allMembers.filter(m => m.kind === 'getter' || m.kind === 'accessor')).filter(filterFn),
         methods    = (record.methods   || allMembers.filter(m => m.kind === 'method')).filter(filterFn),
         events     = (record.events    || allMembers.filter(m => m.kind === 'event')).filter(filterFn),
-        themeHooks = reader.getClassThemeHooks(record),
+        ancestors  = getAncestorChain(reader.catalogClasses, record),
+        parentName = record.parent || record.parentBinding?.symbol,
         sections   = [
             {id: reader.id + '__sec-configs',    items: configs,    label: 'Configs'},
             {id: reader.id + '__sec-fields',     items: fields,     label: 'Fields'},
             {id: reader.id + '__sec-accessors',  items: accessors,  label: 'Accessors'},
             {id: reader.id + '__sec-methods',    items: methods,    label: 'Methods'},
             {id: reader.id + '__sec-events',     items: events,     label: 'Events'},
-            {id: reader.id + '__sec-themehooks', items: themeHooks, label: 'Theme Hooks', isThemeHook: true}
+            {
+                id        : reader.id + '__sec-themehooks',
+                items     : reader.getClassThemeHooks(record),
+                label     : 'Theme Hooks',
+                renderItem: hook => ({
+                    tag: 'li',
+                    cls: ['member-card'],
+                    cn : [
+                        {tag: 'code', text: hook.name},
+                        ...(hook.roles?.length ? [{tag: 'small', text: '→ ' + hook.roles.join(', ')}] : []),
+                        {tag: 'small', text: hook.className}
+                    ]
+                })
+            }, {
+                id        : reader.id + '__sec-subclasses',
+                items     : getDirectSubclasses(reader.catalogClasses, record.id),
+                label     : 'Subclasses',
+                heading   : 'Direct Subclasses',
+                listCls   : 'subclass-list',
+                renderItem: entry => ({
+                    tag: 'li',
+                    cn : [{tag: 'a', href: reader.classHref(entry.id), text: entry.id}]
+                })
+            }
         ].filter(sec => sec.items.length > 0),
-        sourceNode  = sourceLinkNode(reader, {line: record.line, record, sourcePath: record.source || record.repoPath});
+        sourceNode = sourceLinkNode(reader, {line: record.line, record, sourcePath: record.source || record.repoPath});
 
     return [
         {tag: 'p', cls: ['class-path'], text: record.namespace || record.root || 'API'},
@@ -56,19 +79,21 @@ export function renderClass(reader, record) {
             ]
         }] : []),
         ...(record.description ? [{tag: 'p', cls: ['summary'], cn: renderProse(reader, record.description)}] : []),
-        ...(record.parent ? [{
+        ...(ancestors.length ? [{
             tag: 'p',
             cls: ['extends-line'],
             cn : [
                 {tag: 'span', text: 'Extends '},
-                reader.catalogClasses.has(record.parent)
-                    ? {tag: 'a', href: reader.classHref(record.parent), text: record.parent}
-                    : {tag: 'code', text: record.parent}
+                ...ancestors.flatMap((id, index) => {
+                    let link = {tag: 'a', href: reader.classHref(id), text: id};
+
+                    return index ? [{tag: 'span', 'aria-hidden': 'true', text: ' → '}, link] : [link]
+                })
             ]
-        }] : record.parentBinding?.symbol ? [{
+        }] : parentName && parentName !== record.id ? [{
             tag: 'p',
             cls: ['extends-line'],
-            cn : [{tag: 'span', text: 'Extends '}, {tag: 'code', text: record.parentBinding.symbol}]
+            cn : [{tag: 'span', text: 'Extends '}, {tag: 'code', text: parentName}]
         }] : []),
         ...(record.mixins?.length ? [{
             tag: 'p',
@@ -98,52 +123,47 @@ export function renderClass(reader, record) {
             }))
         }] : []),
         ...sections.flatMap(sec => [
-            {tag: 'h2', id: sec.id, cls: ['section-heading'], text: `${sec.label} (${sec.items.length})`},
-            sec.isThemeHook
-                ? {
-                    tag: 'ul',
-                    cls: ['member-cards'],
-                    cn : sec.items.map(hook => ({
-                        tag: 'li',
-                        cls: ['member-card'],
-                        cn : [
-                            {tag: 'code', text: hook.name},
-                            ...(hook.roles?.length ? [{tag: 'small', text: '→ ' + hook.roles.join(', ')}] : []),
-                            {tag: 'small', text: hook.className}
-                        ]
-                    }))
-                }
-                : {
-                    tag: 'ul',
-                    cls: ['member-cards'],
-                    cn : sec.items.map(member => {
-                        let snippet = member.summary || (member.description ? member.description.split(/\n\s*\n/)[0] : '');
-
-                        return {
-                            tag: 'li',
-                            cls: ['member-card'],
-                            cn : [
-                                {
-                                    cls: ['member-card-head'],
-                                    cn : [
-                                        {tag: 'a', href: reader.memberHref(record.id, member), text: member.name},
-                                        ...(member.reactive && member.kind === 'config' ? [{tag: 'span', cls: ['badge', 'badge-accent'], text: 'reactive'}] : []),
-                                        ...(member.static ? [{tag: 'span', cls: ['badge'], text: 'static'}] : []),
-                                        ...(member.readOnly ? [{tag: 'span', cls: ['badge'], text: 'readonly'}] : []),
-                                        ...(member.declaringClass && member.declaringClass !== record.id
-                                            ? [{tag: 'span', cls: ['badge', 'badge-muted'], text: member.installedOn ? 'mixin' : 'inherited'}]
-                                            : [])
-                                    ]
-                                },
-                                ...(member.type ? [{cls: ['member-card-type'], cn: [renderType(reader, member.type, member.typeReferences)]}] : []),
-                                ...(snippet ? [{tag: 'p', cls: ['member-card-summary'], cn: renderProse(reader, snippet)}] : [])
-                            ]
-                        }
-                    })
-                }
+            {tag: 'h2', id: sec.id, cls: ['section-heading'], text: `${sec.heading || sec.label} (${sec.items.length})`},
+            {
+                tag: 'ul',
+                cls: [sec.listCls || 'member-cards'],
+                cn : sec.items.map(sec.renderItem || (member => renderMemberCard(reader, record, member)))
+            }
         ]),
         ...(sourceNode ? [{tag: 'nav', 'aria-label': 'Class source', cls: ['member-resources'], cn: [sourceNode]}] : [])
     ]
+}
+
+/**
+ * @summary Renders a member in the context of the viewed class, including inherited members.
+ * @param {Object} reader Active `Docs.preview.MainContainer` instance.
+ * @param {Object} record Active class manifest record.
+ * @param {Object} member Member descriptor.
+ * @returns {Object}
+ */
+function renderMemberCard(reader, record, member) {
+    let snippet = member.summary || (member.description ? member.description.split(/\n\s*\n/)[0] : '');
+
+    return {
+        tag: 'li',
+        cls: ['member-card'],
+        cn : [
+            {
+                cls: ['member-card-head'],
+                cn : [
+                    {tag: 'a', href: reader.memberHref(record.id, member), text: member.name},
+                    ...(member.reactive && member.kind === 'config' ? [{tag: 'span', cls: ['badge', 'badge-accent'], text: 'reactive'}] : []),
+                    ...(member.static ? [{tag: 'span', cls: ['badge'], text: 'static'}] : []),
+                    ...(member.readOnly ? [{tag: 'span', cls: ['badge'], text: 'readonly'}] : []),
+                    ...(member.declaringClass && member.declaringClass !== record.id
+                        ? [{tag: 'span', cls: ['badge', 'badge-muted'], text: member.installedOn ? 'mixin' : 'inherited'}]
+                        : [])
+                ]
+            },
+            ...(member.type ? [{cls: ['member-card-type'], cn: [renderType(reader, member.type, member.typeReferences)]}] : []),
+            ...(snippet ? [{tag: 'p', cls: ['member-card-summary'], cn: renderProse(reader, snippet)}] : [])
+        ]
+    }
 }
 
 /**
