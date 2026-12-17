@@ -1,9 +1,10 @@
-import Button                          from '../../../src/button/Base.mjs';
-import Component                       from '../../../src/component/Base.mjs';
-import Container                       from '../../../src/container/Base.mjs';
-import GridContainer                   from '../../../src/grid/Container.mjs';
-import MainStore, {createSeededRandom} from './MainStore.mjs';
-import Viewport                        from '../../../src/container/Viewport.mjs';
+import Button               from '../../../src/button/Base.mjs';
+import Component            from '../../../src/component/Base.mjs';
+import Container            from '../../../src/container/Base.mjs';
+import GridContainer        from '../../../src/grid/Container.mjs';
+import MainStore            from './MainStore.mjs';
+import Viewport             from '../../../src/container/Viewport.mjs';
+import {createSeededRandom} from '../../../src/util/Random.mjs';
 
 const TICK_DELTAS = [250, 500, -150, 350, 250, -200, 400];
 
