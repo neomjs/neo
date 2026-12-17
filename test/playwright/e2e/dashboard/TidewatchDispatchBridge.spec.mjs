@@ -27,7 +27,7 @@ test('Tidewatch files a draft once and refreshes the detached Gantt and opener B
     page.context().on('response', response => {
         if (response.status() >= 400) httpFailures.push(`${response.status()} ${response.url()}`)
     });
-    const watch  = target => {
+    const watch = target => {
         target.on('pageerror', error => errors.push(error.message));
         target.on('console', message => {if (message.type() === 'error') errors.push(`${message.text()} (${message.location().url || 'no source URL'})`)})
     };
