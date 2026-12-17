@@ -16,6 +16,7 @@ import ComboBox       from '../../../../src/form/field/ComboBox.mjs';
 import Model          from '../../../../src/data/Model.mjs';
 import Store          from '../../../../src/data/Store.mjs';
 import TableContainer from '../../../../src/table/Container.mjs';
+import VdomUtil       from '../../../../src/util/VDom.mjs';
 
 test.describe('Neo.table.plugin.CellEditing', () => {
     let plans, plugin, record, store, table;
@@ -29,8 +30,12 @@ test.describe('Neo.table.plugin.CellEditing', () => {
             data: [{id: 7, name: 'Free', code: 2}, {id: 2, name: 'Gold', code: 4}]
         });
         store = Neo.create(Store, {
-            model: {module: Model, fields: [{name: 'id', type: 'Integer'}, {name: 'plan', type: 'Integer'}]},
-            data : [{id: 1, plan: 2}]
+            model: {module: Model, fields: [
+                {name: 'id', type: 'Integer'},
+                {name: 'plan', type: 'Integer'},
+                {name: 'label', type: 'String'}
+            ]},
+            data : [{id: 1, plan: 2, label: 'Alpha'}]
         });
 
         table = Neo.create(TableContainer, {
@@ -40,6 +45,10 @@ test.describe('Neo.table.plugin.CellEditing', () => {
                 editable : true,
                 editor   : {module: ComboBox, displayField: 'name', store: plans, valueField: 'code'},
                 text     : 'Plan'
+            }, {
+                dataField: 'label',
+                editable : true,
+                text     : 'Label'
             }],
             store
         });
@@ -104,5 +113,59 @@ test.describe('Neo.table.plugin.CellEditing', () => {
         const second = plugin.mountedEditor;
         await plugin.onEditorKeyTab({}, first);
         expect(plugin.mountedEditor.id).toBe(second.id)
+    });
+
+    test('opening another cell in the same row mounts the editor into the live row VDOM (#24135)', async () => {
+        await plugin.mountEditor(record, 'plan');
+        await plugin.mountEditor(record, 'label');
+
+        const labelCellId   = table.body.getCellId(record, 'label'),
+              labelCellNode = VdomUtil.find(table.body.vdom, labelCellId)?.vdom;
+
+        expect(plugin.mountedEditor?.dataField).toBe('label');
+        expect(labelCellNode?.cn?.[0]?.componentId).toBe(plugin.mountedEditor.id)
+    });
+
+    test('a focusLeave arriving during mountEditor does not unmount the new editor (#24135)', async () => {
+        await plugin.mountEditor(record, 'plan');
+
+        let releaseUpdate;
+        table.body.promiseUpdate = () => new Promise(resolve => {
+            releaseUpdate = resolve
+        });
+
+        const mountPromise = plugin.mountEditor(record, 'label');
+
+        // First promiseUpdate is from unmountEditor()
+        await Promise.resolve();
+        releaseUpdate();
+
+        // Wait for the 10ms gap before the second editor mounts and starts its promiseUpdate
+        await new Promise(resolve => setTimeout(resolve, 20));
+
+        // Simulate a delayed focusLeave from the previous editor's removal
+        await plugin.onFocusLeave({});
+
+        releaseUpdate();
+        await mountPromise;
+
+        const labelCellId   = table.body.getCellId(record, 'label'),
+              labelCellNode = VdomUtil.find(table.body.vdom, labelCellId)?.vdom;
+
+        expect(plugin.mountedEditor?.dataField).toBe('label');
+        expect(labelCellNode?.cn?.[0]?.componentId).toBe(plugin.mountedEditor.id)
+    });
+
+    test('double-clicking the already-open cell keeps its editor mounted (#24135)', async () => {
+        await plugin.mountEditor(record, 'label');
+        const first = plugin.mountedEditor;
+
+        await plugin.mountEditor(record, 'label');
+
+        const labelCellId   = table.body.getCellId(record, 'label'),
+              labelCellNode = VdomUtil.find(table.body.vdom, labelCellId)?.vdom;
+
+        expect(plugin.mountedEditor).toBe(first);
+        expect(labelCellNode?.cn?.[0]?.componentId).toBe(first.id)
     })
 });
