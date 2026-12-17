@@ -127,6 +127,7 @@
             {"name": "Timeline Columns in Grids",                       "parentId": "guides/datahandling",                                  "id": "guides/datahandling/Timeline"},
             {"name": "Gantt Charts & Linked Tasks",                     "parentId": "guides/datahandling",                                 "id": "guides/datahandling/Gantt"},
             {"name": "Kanban Boards",                                   "parentId": "guides/datahandling",                                 "id": "guides/datahandling/Board"},
+            {"name": "Calendars",                                       "parentId": "guides/datahandling",                                 "id": "guides/datahandling/Calendar"},
             {"name": "Tables (Stores)",                                "parentId": "guides/datahandling",                                 "id": "guides/datahandling/Tables"},
             {"name": "Using data.Store",                               "parentId": "guides/datahandling",                                 "id": "guides/datahandling/UsingStores"},
             {"name": "TreeStore & Hierarchical Data",                  "parentId": "guides/datahandling",                                 "id": "guides/datahandling/TreeStore"},
