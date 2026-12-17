@@ -10,10 +10,14 @@ class Schedule extends Scheduler {
     static config = {
         /** @member {String} className='Neo.examples.tidewatch.Schedule' */
         className: 'Neo.examples.tidewatch.Schedule',
-        /** @member {Boolean} barDraggable Controls whether a pointer gesture can request a move. */
-        barDraggable: true,
+        /** @member {Function} barRenderer Puts a deliberate short label on bars which cannot fit the full visit name. */
+        barRenderer: ({title, width}) => width >= 150 ? title : title.startsWith('North') ? 'N' : 'S',
         /** @member {String[]} cls Scopes the example styling and browser assertions. */
         cls: ['tidewatch-schedule'],
+        /** @member {Function} majorFormatter Names the watch in one date heading. */
+        majorFormatter: () => '14 Dec · UTC',
+        /** @member {String} majorTickUnit Groups the time ticks under one day. */
+        majorTickUnit: 'day',
         /** @member {Boolean} editable Disables the built-in editor. */
         editable: false,
         /** @member {Object} eventStore Starts with an empty projection of the ledger. */
@@ -21,13 +25,13 @@ class Schedule extends Scheduler {
         /** @member {Boolean} resizableBars Keeps the example focused on rescheduling only. */
         resizableBars: false,
         /** @member {Object[]} resourceColumns Identifies both crews beside the timeline. */
-        resourceColumns: [{dataField: 'name', text: 'Crew', width: 82, locked: 'start'}],
+        resourceColumns: [{dataField: 'name', text: 'Crew / visit', width: 130, locked: 'start'}],
         /** @member {Number} rowHeight Provides room for a readable visit bar. */
         rowHeight: 44,
         /** @member {Object} store Collects the rows consumed by this view. */
         store: {
             model: {fields: [{name: 'id'}, {name: 'name'}]},
-            data : [{id: 'tern', name: 'Tern'}, {id: 'heron', name: 'Heron'}]
+            data : [{id: 'tern', name: 'Tern · N. Jetty'}, {id: 'heron', name: 'Heron · S. Weir'}]
         },
         /** @member {Object} timeAxis Uses one UTC watch with a five-minute snap. */
         timeAxis: {
@@ -63,7 +67,13 @@ class Schedule extends Scheduler {
      */
     onAfterConstructed() {
         super.onAfterConstructed();
-        let me = this;
+        let me  = this,
+            fit = width => {
+                let available = width - me.resourceColumns[0].width - 3;
+                available > 0 && me.timeAxis.set({size: available, tickStep: available < 300 ? 30 : 15})
+            };
+        me.observeConfig(me.body, 'containerWidth', fit);
+        fit(me.body.containerWidth);
         me.eventStore.data = Ledger.rows();
         me.observeConfig(Ledger, 'snapshot', () => {me.eventStore.data = Ledger.rows()})
     }
