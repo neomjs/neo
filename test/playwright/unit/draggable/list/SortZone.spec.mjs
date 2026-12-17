@@ -354,15 +354,23 @@ test.describe('Neo.draggable.list.SortZone', () => {
         expect(rendered()).toEqual(['g1', 'a2', 'a3', 'a1', 'g2', 'b1', 'b2'])
     });
 
-    test('a drag:move hitting the drag proxy keeps the current slot (#24168)', async () => {
-        await drag('a1');
+    test('a drag:move arriving before setConfigs resolves records the slot without tainting the proxy with neo-sort-source (#24168)', async () => {
+        let answer;
+
+        Neo.main.addon.DragDrop.setConfigs = () => new Promise(resolve => {
+            answer = resolve
+        });
+
+        const started = drag('a1');
+
+        await expect.poll(() => answer).toBeTruthy();
+
         move('a3', 90);
 
-        zone.onDragMove({
-            clientX   : 290,
-            clientY   : 50,
-            targetPath: [{cls: ['neo-dragproxy'], id: zone.dragProxy.id}]
-        });
+        answer({boundaryContainerRect: null});
+        await started;
+
+        expect(zone.dragProxy.vdom.cn[0].cls).not.toContain('neo-sort-source');
 
         await zone.onDragEnd({});
 

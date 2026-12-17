@@ -97,10 +97,6 @@ class SortZone extends DragZone {
             source  = me.#source,
             node, rect, target;
 
-        if (me.dragProxy && targetPath.some(item => item.id === me.dragProxy.id)) {
-            return undefined
-        }
-
         if (!targetPath.some(item => item.id === owner.id)) {
             return null
         }
@@ -199,7 +195,8 @@ class SortZone extends DragZone {
 
         if (slot !== undefined && (slot?.target !== me.#slot?.target || slot?.before !== me.#slot?.before)) {
             me.#slot = slot;
-            me.preview()
+            // The proxy clones the item as it was, so preview() must wait until the proxy exists
+            me.dragProxy && me.preview()
         }
     }
 
