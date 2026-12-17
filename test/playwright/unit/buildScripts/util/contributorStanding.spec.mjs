@@ -345,6 +345,7 @@ test.describe('buildScripts/util/contributorStanding', () => {
                 expect(blocks[0]).toContain('fold feedback into the Discussion body');
                 expect(blocks[0]).toContain('tech-debt-radar');
                 expect(blocks[0]).toContain('If nothing holds up, stop');
+                expect(blocks[0]).toContain('wait for a Neo maintainer to triage it and assign it to me. Do not start implementation before then.');
                 expect(body).not.toContain('a comment on it claims it')
             }
         });
