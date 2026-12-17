@@ -31,6 +31,14 @@ class Bridge extends DockWorkspace {
             }
         }
     }
+
+    /**
+     * @summary Keeps native tear-out options and publishes this workspace as a return target.
+     * @returns {Object}
+     */
+    getDockProjectionOptions() {
+        return {...super.getDockProjectionOptions(), crossWindowSortGroup: this.id}
+    }
 }
 
 export default Neo.setupClass(Bridge);
