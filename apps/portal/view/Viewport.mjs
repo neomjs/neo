@@ -78,12 +78,23 @@ class Viewport extends BaseViewport {
     }
 
     /**
+     * @summary Seeds `size` from the boot-time viewport measure before the first ResizeObserver
+     * report, so responsive consumers resolve before the first paint, then registers resize listening.
      * @param {Object} config
      */
     construct(config) {
         super.construct(config);
 
         let me = this;
+
+        // The first ResizeObserver report lands after the first paint. Seeding from the boot-time
+        // main-thread measure lets `size` consumers (e.g. the examples environment filter) resolve
+        // the correct responsive state before render. Each window keeps its own measure.
+        let viewportWidth = (Neo.windowConfigs?.[me.windowId] || Neo.config).viewportWidth;
+
+        if (me.size == null && viewportWidth > 0) {
+            me.size = me.getSize(viewportWidth)
+        }
 
         me.on('resize', me.onResize, me)
     }
