@@ -1,9 +1,8 @@
-import Bridge    from './Bridge.mjs';
-import Button    from '../../src/button/Base.mjs';
-import Container from '../../src/container/Base.mjs';
-import Label     from '../../src/component/Label.mjs';
-import Ledger    from './Ledger.mjs';
-import Viewport  from '../../src/container/Viewport.mjs';
+import Bridge   from './Bridge.mjs';
+import Button   from '../../src/button/Base.mjs';
+import Label    from '../../src/component/Label.mjs';
+import Ledger   from './Ledger.mjs';
+import Viewport from '../../src/container/Viewport.mjs';
 
 /**
  * @summary Hosts a watch only in its opener; tear-out windows accept existing panes, not a second copy.
@@ -43,10 +42,11 @@ class DispatchViewport extends Viewport {
         me.add([
             {module: Label, flex: 'none', cls: ['tidewatch-title'], text: 'Tidewatch Dispatch Bridge'},
             {
-                module: Container,
-                flex  : 'none',
-                layout: {ntype: 'hbox', pack: 'end'},
-                items : [{module: Button, flex: 'none', text: 'Simulate external update', handler: 'up.onAdvance'}]
+                module : Button,
+                flex   : 'none',
+                style  : {alignSelf: 'flex-end'},
+                text   : 'Simulate external update',
+                handler: 'up.onAdvance'
             },
             {module: Bridge, flex: 1, ...(compact && {
                 enableDockTearOutLifecycle: false,
