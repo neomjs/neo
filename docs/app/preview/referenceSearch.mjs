@@ -164,3 +164,40 @@ export function findReferenceMatches({catalog, catalogClasses, isVisibleMember, 
 
     return [...classMatches, ...memberMatches]
 }
+
+export const SEARCH_RESULT_LIMIT = 60;
+
+/**
+ * @summary Moves the highlighted search result with wraparound inside the visible rows.
+ * @param {Object} params
+ * @param {Number} params.current Highlighted row index.
+ * @param {Number} params.count   Visible row count.
+ * @param {String} params.key     Pressed key name.
+ * @returns {Number}
+ */
+export function moveSearchIndex({current, count, key}) {
+    let visible = Math.min(count, SEARCH_RESULT_LIMIT);
+
+    if (!visible) return 0;
+
+    let step = key === 'ArrowDown' ? 1 : key === 'ArrowUp' ? -1 : 0;
+
+    return (Math.min(Math.max(current, 0), visible - 1) + step + visible) % visible
+}
+
+/**
+ * @summary Tells whether a key press should jump focus into the search box.
+ * @param {Object}      data DOM keydown event payload.
+ * @param {Boolean}     [data.altKey]
+ * @param {Boolean}     [data.ctrlKey]
+ * @param {String}      data.key
+ * @param {Boolean}     [data.metaKey]
+ * @param {Object|null} [data.target]
+ * @returns {Boolean}
+ */
+export function isSearchFocusKey({altKey, ctrlKey, key, metaKey, target}) {
+    let tagName = String(target?.tagName || '').toLowerCase();
+
+    return key === '/' && !altKey && !ctrlKey && !metaKey && !target?.isContentEditable &&
+        !['input', 'select', 'textarea'].includes(tagName)
+}

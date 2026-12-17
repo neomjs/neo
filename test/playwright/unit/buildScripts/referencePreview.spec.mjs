@@ -19,6 +19,10 @@ import {computeEnginePackageDigest,
         writeSourceRevisionFile} from '../../../../buildScripts/docs/referencePreview/sourceRevision.mjs';
 import {findForbiddenEntries} from '../../../../buildScripts/util/check-package-contents.mjs';
 import {foldClassMembers}     from '../../../../docs/app/preview/memberFold.mjs';
+import {buildReferenceVdom,
+        renderSearch}        from '../../../../docs/app/preview/referenceRenderer.mjs';
+import {isSearchFocusKey,
+        moveSearchIndex}     from '../../../../docs/app/preview/referenceSearch.mjs';
 
 const repoRoot = fileURLToPath(new URL('../../../../', import.meta.url));
 
@@ -862,5 +866,62 @@ test.describe('buildScripts/docs/referencePreview', () => {
             ]);
             expect(hierarchy['WebDesktop.view.apps.Reports'], `hierarchy with appNames=${JSON.stringify(appNames)}`).toBe('WebDesktop.view.apps.GlassGrid')
         }
+    });
+
+    test('search keyboard helpers move the highlight and guard the slash shortcut', () => {
+        expect(moveSearchIndex({current: 0, count: 3, key: 'ArrowDown'})).toBe(1);
+        expect(moveSearchIndex({current: 2, count: 3, key: 'ArrowDown'})).toBe(0);
+        expect(moveSearchIndex({current: 0, count: 3, key: 'ArrowUp'})).toBe(2);
+        expect(moveSearchIndex({current: 59, count: 90, key: 'ArrowDown'})).toBe(0);
+        expect(moveSearchIndex({current: 0, count: 0, key: 'ArrowDown'})).toBe(0);
+
+        expect(isSearchFocusKey({key: '/', target: {tagName: 'main'}})).toBe(true);
+        expect(isSearchFocusKey({key: '/', target: {tagName: 'input'}})).toBe(false);
+        expect(isSearchFocusKey({key: '/', target: {tagName: 'textarea'}})).toBe(false);
+        expect(isSearchFocusKey({key: '/', target: {tagName: 'select'}})).toBe(false);
+        expect(isSearchFocusKey({key: '/', target: {isContentEditable: true, tagName: 'div'}})).toBe(false);
+        expect(isSearchFocusKey({ctrlKey: true, key: '/', target: {tagName: 'main'}})).toBe(false);
+        expect(isSearchFocusKey({altKey: true, key: '/', target: {tagName: 'main'}})).toBe(false);
+        expect(isSearchFocusKey({key: '/', metaKey: true, target: {tagName: 'main'}})).toBe(false);
+        expect(isSearchFocusKey({key: 'a', target: {tagName: 'main'}})).toBe(false)
+    });
+
+    test('search results mark the highlighted row for keyboard readers', () => {
+        let results = [
+                {classId: 'Neo.core.Base', name: 'Neo.core.Base'},
+                {classId: 'Neo.component.Base', kind: 'method', name: 'focus'}
+            ],
+            reader = {
+                activeSearchIndex: 1,
+                catalog          : null,
+                currentClass     : null,
+                currentMember    : null,
+                error            : '',
+                id               : 'reader',
+                matches          : results,
+                query            : 'base',
+                resultHref       : result => '#/reference/' + result.classId,
+                showInherited    : true,
+                showProtected    : false,
+                usesPathname     : false
+            },
+            rows = renderSearch(reader, results).filter(node => node.cls?.includes('result-link'));
+
+        expect(rows[0].id).toBe('reader__result-0');
+        expect(rows[0]['aria-selected']).toBe('false');
+        expect(rows[1].id).toBe('reader__result-1');
+        expect(rows[1]['aria-selected']).toBe('true');
+        expect(rows[1].cls).toContain('result-active');
+
+        let vdom  = buildReferenceVdom(reader),
+            input = vdom[2].cn.find(node => node.cls?.includes('reference-search'));
+
+        expect(input['aria-activedescendant']).toBe('reader__result-1');
+
+        reader.query = '';
+        reader.matches = [];
+        vdom = buildReferenceVdom(reader);
+        input = vdom[2].cn.find(node => node.cls?.includes('reference-search'));
+        expect(input['aria-activedescendant']).toBeNull()
     })
 });
