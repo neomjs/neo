@@ -65,12 +65,12 @@ const createOpenLayersFixture = () => {
     globalThis.ol = {
         Map,
         View,
-        control : {Attribution: Control, FullScreen: Control, Zoom: Control},
-        easing  : {easeOut: value => value},
-        geom    : {Point: class Point {}},
-        layer   : {Tile: Layer, Vector: Layer},
-        proj    : {useGeographic() {}},
-        source  : {OSM: class OSM {}, Vector: VectorSource}
+        control: {Attribution: Control, FullScreen: Control, Zoom: Control},
+        easing : {easeOut: value => value},
+        geom   : {Point: class Point {}},
+        layer  : {Tile: Layer, Vector: Layer},
+        proj   : {useGeographic() {}},
+        source : {OSM: class OSM {}, Vector: VectorSource}
     };
 };
 

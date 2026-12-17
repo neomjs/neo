@@ -347,15 +347,15 @@ test.describe('main.addon.OpenStreetMaps markers and messages', () => {
         });
 
         const result = addon.setZoom({
-            id       : mapId,
-            value    : 19,
-            duration : 0
+            id      : mapId,
+            value   : 19,
+            duration: 0
         });
 
         expect(result).toMatchObject({
-            success : true,
+            success: true,
             mapId,
-            zoom    : 18
+            zoom   : 18
         });
 
         expect(map.getView().getZoom()).toBe(18);
