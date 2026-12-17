@@ -23,13 +23,16 @@ async function popOut(page, name, route) {
 
 test('Tidewatch files a draft once and refreshes the detached Gantt and opener Board', async ({page}) => {
     await page.setViewportSize({width: 1440, height: 980});
-    await page.goto(URL);
-    const errors = [];
+    const errors = [], httpFailures = [];
+    page.context().on('response', response => {
+        if (response.status() >= 400) httpFailures.push(`${response.status()} ${response.url()}`)
+    });
     const watch  = target => {
         target.on('pageerror', error => errors.push(error.message));
-        target.on('console', message => {if (message.type() === 'error') errors.push(message.text())})
+        target.on('console', message => {if (message.type() === 'error') errors.push(`${message.text()} (${message.location().url || 'no source URL'})`)})
     };
     watch(page);
+    await page.goto(URL);
 
     const route = await popOut(page, 'Route timeline', 'routes');
     watch(route);
@@ -64,11 +67,11 @@ test('Tidewatch files a draft once and refreshes the detached Gantt and opener B
 
     await schedule.getByRole('button', {name: 'Propose +5 min'}).click();
     await expect(file).toBeEnabled();
-    await page.getByRole('button', {name: 'Advance watch revision'}).click();
+    await page.getByRole('button', {name: /^(Advance watch revision|Simulate external update)$/}).click();
     await expect(status).toContainText('stale draft');
     await expect(file).toBeDisabled();
     await expect(board).toContainText('08:35 UTC');
-    expect(errors).toEqual([])
+    expect(errors, `HTTP failures: ${httpFailures.join(', ') || 'none'}`).toEqual([])
 });
 
 test('Tidewatch keeps the proposal controls usable in a phone-width Dock', async ({page}) => {
