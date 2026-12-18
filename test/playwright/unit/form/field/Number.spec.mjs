@@ -263,6 +263,107 @@ test.describe('Neo.form.field.Number', () => {
         expect(field.value).toBe(30);
     });
 
+    test('spin buttons clamp at both bounds when wrapValue is false', () => {
+        const field = createField({maxValue: 18, minValue: 1, value: 18, wrapValue: false});
+
+        field.onSpinButtonUpClick();
+        expect(field.value).toBe(18);
+
+        field.onSpinButtonDownClick();
+        expect(field.value).toBe(17);
+
+        field.value = 1;
+        field.onSpinButtonDownClick();
+        expect(field.value).toBe(1);
+
+        field.onSpinButtonUpClick();
+        expect(field.value).toBe(2);
+    });
+
+    test('clamped spin buttons land on the bound when a step would exceed it', () => {
+        const field = createField({maxValue: 10, stepSize: 2, wrapValue: false});
+
+        field.value = 9;
+        field.onSpinButtonUpClick();
+        expect(field.value).toBe(10);
+
+        field.value = 1;
+        field.onSpinButtonDownClick();
+        expect(field.value).toBe(0);
+    });
+
+    test('clamped spin buttons skip excluded values without crossing an excluded bound', () => {
+        const field = createField({maxValue: 18, minValue: 1, value: 16, wrapValue: false});
+
+        field.excludedValues = guardedValues([17]);
+        field.onSpinButtonUpClick();
+        expect(field.value).toBe(18);
+
+        field.excludedValues = guardedValues([17, 18]);
+        field.onSpinButtonUpClick();
+        expect(field.value).toBe(18);
+
+        field.value = 16;
+        field.onSpinButtonUpClick();
+        expect(field.value).toBe(16);
+
+        field.set({excludedValues: guardedValues([2]), value: 3});
+        field.onSpinButtonDownClick();
+        expect(field.value).toBe(1);
+
+        field.excludedValues = guardedValues([1, 2]);
+        field.onSpinButtonDownClick();
+        expect(field.value).toBe(1);
+
+        field.value = 3;
+        field.onSpinButtonDownClick();
+        expect(field.value).toBe(3);
+    });
+
+    test('clamped spin buttons can set an empty field and do not impose a missing bound', () => {
+        const field = createField({maxValue: 18, minValue: 1, value: null, wrapValue: false});
+
+        field.onSpinButtonUpClick();
+        expect(field.value).toBe(1);
+
+        field.value = null;
+        field.onSpinButtonDownClick();
+        expect(field.value).toBe(18);
+
+        field.set({maxValue: null, value: 18});
+        field.onSpinButtonUpClick();
+        expect(field.value).toBe(19);
+
+        field.set({minValue: null, value: 0});
+        field.onSpinButtonDownClick();
+        expect(field.value).toBe(-1);
+    });
+
+    test('clamped spin buttons skip excluded values with decimal steps', () => {
+        const field = createField({excludedValues: [0.3], maxValue: 0.5, stepSize: 0.1, value: 0.2, wrapValue: false});
+
+        field.onSpinButtonUpClick();
+        expect(field.value).toBe(0.4);
+
+        field.onSpinButtonDownClick();
+        expect(field.value).toBe(0.2);
+    });
+
+    test('wrapValue defaults to true and updates spin behavior and serialization', () => {
+        const field = createField({maxValue: 18, minValue: 1, value: 18});
+
+        expect(field.toJSON()).toHaveProperty('wrapValue', true);
+
+        field.wrapValue = false;
+        expect(field.toJSON()).toHaveProperty('wrapValue', false);
+        field.onSpinButtonUpClick();
+        expect(field.value).toBe(18);
+
+        field.wrapValue = true;
+        field.onSpinButtonUpClick();
+        expect(field.value).toBe(1);
+    });
+
     test.describe('useLocalizedFormat', () => {
         test('defaults to false and leaves native number input untouched', () => {
             const field = createField({minValue: 0, maxValue: 10, stepSize: 0.1, value: 2.9});
