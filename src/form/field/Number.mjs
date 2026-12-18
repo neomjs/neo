@@ -718,6 +718,58 @@ class Number extends Text {
     }
 
     /**
+     * The largest value on the step grid — anchored at `minValue`, or 0 when `minValue` is not a finite
+     * number — that does not exceed `maxValue`. This is the upper end a spin may land on: `maxValue`
+     * itself is returned when it already fits the grid, and unchanged when there is no finite maximum
+     * or no positive step. Uses exact BigInt decimal scaling like `fitsStepSize()` and the same
+     * rounding as `beforeSetValue()`.
+     * @returns {Number|null}
+     * @protected
+     */
+    largestGridValue() {
+        let me                             = this,
+            {maxValue, minValue, stepSize} = me;
+
+        if (
+            !Neo.isNumber(maxValue) || !globalThis.Number.isFinite(maxValue) ||
+            !Neo.isNumber(stepSize) || !globalThis.Number.isFinite(stepSize) ||
+            stepSize <= 0
+        ) {
+            return maxValue
+        }
+
+        let base        = Neo.isNumber(minValue) && globalThis.Number.isFinite(minValue) ? minValue : 0,
+            maxDec      = me.parseDecimal(maxValue),
+            baseDec     = me.parseDecimal(base),
+            stepDec     = me.parseDecimal(stepSize),
+            minExponent = Math.min(maxDec.exponent, baseDec.exponent, stepDec.exponent),
+            scaledMax   = maxDec.coefficient  === 0n ? 0n : maxDec.coefficient  * (10n ** BigInt(maxDec.exponent  - minExponent)),
+            scaledBase  = baseDec.coefficient === 0n ? 0n : baseDec.coefficient * (10n ** BigInt(baseDec.exponent - minExponent)),
+            scaledStep  = stepDec.coefficient === 0n ? 0n : stepDec.coefficient * (10n ** BigInt(stepDec.exponent - minExponent)),
+            remainder, steps, value;
+
+        if (scaledStep === 0n) {
+            return maxValue
+        }
+
+        steps     = (scaledMax - scaledBase) / scaledStep;
+        remainder = (scaledMax - scaledBase) % scaledStep;
+
+        // BigInt division truncates toward zero; a negative remainder needs one more step down.
+        if (remainder < 0n) {
+            steps -= 1n
+        }
+
+        value = globalThis.Number(scaledBase + steps * scaledStep) * (10 ** minExponent);
+
+        if (me.stepSizeDigits > 0 && me.stepSizeDigits <= 100) {
+            value = +value.toFixed(me.stepSizeDigits)
+        }
+
+        return value
+    }
+
+    /**
      *
      */
     onConstructed() {
@@ -836,7 +888,7 @@ class Number extends Text {
 
         let {stepSize} = me,
             oldValue   = Neo.isNumber(me.value) ? me.value : me.minValue,
-            value      = (oldValue - stepSize) < me.minValue ? me.maxValue : (oldValue - stepSize),
+            value      = (oldValue - stepSize) < me.minValue ? me.largestGridValue() : (oldValue - stepSize),
             nextValue;
 
         if (me.excludedValues) {
@@ -989,17 +1041,17 @@ class Number extends Text {
      * @protected
      */
     spinClamped(up) {
-        let me                                                                    = this,
-            {excludedValues, maxValue, minValue, stepSize, stepSizeDigits, value} = me;
+        let me                                                          = this,
+            {excludedValues, minValue, stepSize, stepSizeDigits, value} = me;
 
         if (!Neo.isNumber(stepSize) || stepSize <= 0) {
             return
         }
 
-        let bound    = up ? maxValue : minValue,
+        let bound    = up ? me.largestGridValue() : minValue,
             clamp    = up ? Math.min : Math.max,
             limit    = Neo.isNumber(bound) ? bound : (up ? Infinity : -Infinity),
-            start    = (up ? minValue : maxValue) ?? 0,
+            start    = (up ? minValue : me.largestGridValue()) ?? 0,
             step     = up ? stepSize : -stepSize,
             next     = Neo.isNumber(value) ? value + step : start,
             previous = value,

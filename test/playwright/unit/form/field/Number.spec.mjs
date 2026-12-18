@@ -364,6 +364,76 @@ test.describe('Neo.form.field.Number', () => {
         expect(field.value).toBe(1);
     });
 
+    test('largestGridValue returns the largest on-grid value not above maxValue', () => {
+        const field     = createField({maxValue: 10, minValue: 0, stepSize: 3});
+        const decimal   = createField({maxValue: 1, minValue: 0, stepSize: 0.3});
+        const onGrid    = createField({maxValue: 10, minValue: 0, stepSize: 2});
+        const anchored  = createField({maxValue: 18, minValue: 1, stepSize: 5});
+        const unbounded = createField({maxValue: null, minValue: 0, stepSize: 3});
+
+        expect(field.largestGridValue()).toBe(9);
+        expect(decimal.largestGridValue()).toBe(0.9);
+        expect(onGrid.largestGridValue()).toBe(10);
+        expect(anchored.largestGridValue()).toBe(16);
+        expect(unbounded.largestGridValue()).toBe(null);
+    });
+
+    test('spin buttons wrap down to the largest on-grid value below maxValue', () => {
+        const field = createField({maxValue: 10, minValue: 0, stepSize: 3, value: 0});
+
+        field.onSpinButtonDownClick();
+        expect(field.value).toBe(9);
+        expect(field.validate(false)).toBe(true);
+
+        field.onSpinButtonDownClick();
+        expect(field.value).toBe(6);
+
+        const decimal = createField({maxValue: 1, minValue: 0, stepSize: 0.3, value: 0});
+
+        decimal.onSpinButtonDownClick();
+        expect(decimal.value).toBe(0.9);
+        expect(decimal.validate(false)).toBe(true);
+    });
+
+    test('clamped spin buttons stop at the largest on-grid value below maxValue', () => {
+        const field = createField({maxValue: 10, minValue: 0, stepSize: 3, value: 9, wrapValue: false});
+
+        field.onSpinButtonUpClick();
+        expect(field.value).toBe(9);
+        expect(field.validate(false)).toBe(true);
+
+        field.value = 6;
+        field.onSpinButtonUpClick();
+        expect(field.value).toBe(9);
+    });
+
+    test('spin buttons on an empty field start at the largest on-grid value when stepping down', () => {
+        const wrap    = createField({maxValue: 18, minValue: 1, stepSize: 5, value: null});
+        const clamped = createField({maxValue: 18, minValue: 1, stepSize: 5, value: null, wrapValue: false});
+
+        wrap.onSpinButtonDownClick();
+        expect(wrap.value).toBe(16);
+        expect(wrap.validate(false)).toBe(true);
+
+        clamped.onSpinButtonDownClick();
+        expect(clamped.value).toBe(16);
+        expect(clamped.validate(false)).toBe(true);
+    });
+
+    test('spin buttons skip an excluded largest on-grid value without hanging or settling off-grid', () => {
+        const field = createField({maxValue: 10, minValue: 0, stepSize: 3, value: 0});
+
+        field.excludedValues = guardedValues([9]);
+        field.onSpinButtonDownClick();
+        expect(field.value).toBe(6);
+
+        const clamped = createField({maxValue: 10, minValue: 0, stepSize: 3, value: 6, wrapValue: false});
+
+        clamped.excludedValues = guardedValues([9]);
+        clamped.onSpinButtonUpClick();
+        expect(clamped.value).toBe(6);
+    });
+
     test.describe('useLocalizedFormat', () => {
         test('defaults to false and leaves native number input untouched', () => {
             const field = createField({minValue: 0, maxValue: 10, stepSize: 0.1, value: 2.9});
