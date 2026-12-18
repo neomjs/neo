@@ -367,12 +367,16 @@ test.describe('Neo.form.field.Number', () => {
     test('largestGridValue returns the largest on-grid value not above maxValue', () => {
         const field     = createField({maxValue: 10, minValue: 0, stepSize: 3});
         const decimal   = createField({maxValue: 1, minValue: 0, stepSize: 0.3});
+        const fine      = createField({maxValue: 3.50001, minValue: 0, stepSize: 1});
+        const negative  = createField({maxValue: -0.5, minValue: -2, stepSize: 0.4});
         const onGrid    = createField({maxValue: 10, minValue: 0, stepSize: 2});
         const anchored  = createField({maxValue: 18, minValue: 1, stepSize: 5});
         const unbounded = createField({maxValue: null, minValue: 0, stepSize: 3});
 
         expect(field.largestGridValue()).toBe(9);
         expect(decimal.largestGridValue()).toBe(0.9);
+        expect(fine.largestGridValue()).toBe(3);
+        expect(negative.largestGridValue()).toBe(-0.8);
         expect(onGrid.largestGridValue()).toBe(10);
         expect(anchored.largestGridValue()).toBe(16);
         expect(unbounded.largestGridValue()).toBe(null);
@@ -393,6 +397,12 @@ test.describe('Neo.form.field.Number', () => {
         decimal.onSpinButtonDownClick();
         expect(decimal.value).toBe(0.9);
         expect(decimal.validate(false)).toBe(true);
+
+        const fine = createField({maxValue: 3.50001, minValue: 0, stepSize: 1, value: 0});
+
+        fine.onSpinButtonDownClick();
+        expect(fine.value).toBe(3);
+        expect(fine.validate(false)).toBe(true);
     });
 
     test('clamped spin buttons stop at the largest on-grid value below maxValue', () => {
@@ -432,6 +442,13 @@ test.describe('Neo.form.field.Number', () => {
         clamped.excludedValues = guardedValues([9]);
         clamped.onSpinButtonUpClick();
         expect(clamped.value).toBe(6);
+
+        const wrapUp = createField({maxValue: 10, minValue: 0, stepSize: 3, value: 6});
+
+        wrapUp.excludedValues = guardedValues([9]);
+        wrapUp.onSpinButtonUpClick();
+        expect(wrapUp.value).toBe(6);
+        expect(wrapUp.validate(false)).toBe(true);
     });
 
     test.describe('useLocalizedFormat', () => {

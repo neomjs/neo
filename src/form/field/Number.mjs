@@ -721,8 +721,8 @@ class Number extends Text {
      * The largest value on the step grid — anchored at `minValue`, or 0 when `minValue` is not a finite
      * number — that does not exceed `maxValue`. This is the upper end a spin may land on: `maxValue`
      * itself is returned when it already fits the grid, and unchanged when there is no finite maximum
-     * or no positive step. Uses exact BigInt decimal scaling like `fitsStepSize()` and the same
-     * rounding as `beforeSetValue()`.
+     * or no positive step. Uses exact BigInt decimal scaling like `fitsStepSize()`, parsed back
+     * through `Number()` so the result is a value the field's own validation accepts.
      * @returns {Number|null}
      * @protected
      */
@@ -746,7 +746,7 @@ class Number extends Text {
             scaledMax   = maxDec.coefficient  === 0n ? 0n : maxDec.coefficient  * (10n ** BigInt(maxDec.exponent  - minExponent)),
             scaledBase  = baseDec.coefficient === 0n ? 0n : baseDec.coefficient * (10n ** BigInt(baseDec.exponent - minExponent)),
             scaledStep  = stepDec.coefficient === 0n ? 0n : stepDec.coefficient * (10n ** BigInt(stepDec.exponent - minExponent)),
-            remainder, steps, value;
+            remainder, steps;
 
         if (scaledStep === 0n) {
             return maxValue
@@ -760,13 +760,8 @@ class Number extends Text {
             steps -= 1n
         }
 
-        value = globalThis.Number(scaledBase + steps * scaledStep) * (10 ** minExponent);
-
-        if (me.stepSizeDigits > 0 && me.stepSizeDigits <= 100) {
-            value = +value.toFixed(me.stepSizeDigits)
-        }
-
-        return value
+        // Parsing the scaled decimal keeps the result exact where `* (10 ** minExponent)` adds noise.
+        return globalThis.Number(`${scaledBase + steps * scaledStep}e${minExponent}`)
     }
 
     /**
@@ -929,7 +924,7 @@ class Number extends Text {
 
         if (me.excludedValues) {
             while (me.excludedValues.includes(value)) {
-                nextValue = Math.min(me.maxValue, value + stepSize);
+                nextValue = Math.min(me.largestGridValue(), value + stepSize);
 
                 // An excluded maxValue leaves no allowed value above: keep the current one
                 if (nextValue === value) {
