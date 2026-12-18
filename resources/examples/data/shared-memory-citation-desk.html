@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Review the citations on Engine 552</title>
+<style>
+    :root {color-scheme:light dark; --paper:#f8f6ef; --card:#fffcf4; --ink:#23352f; --muted:#4b5c53; --line:#b6b9a7; --link:#176347; --wash:#e7eddf; font:16px/1.45 system-ui,sans-serif}
+    @media(prefers-color-scheme:dark) {:root{--paper:#18231e; --card:#1f2c26; --ink:#f2efe1; --muted:#c0cabc; --line:#58695c; --link:#96dbb3; --wash:#293d31}}
+    * {box-sizing:border-box}
+    body {background:var(--paper);color:var(--ink);margin:0}
+    main {max-width:760px;margin:auto;padding:16px 20px 20px}
+    h1 {font:600 clamp(25px,4vw,36px)/1.1 Georgia,serif;margin:0 0 7px}
+    p {margin:5px 0 10px}
+    .muted {color:var(--muted);font-size:.9em}
+    fieldset {margin:9px 0 12px;border:1px solid var(--line);border-radius:5px;background:var(--card);padding:9px 13px 13px}
+    legend {font-weight:600;padding:0 6px}
+    blockquote {margin:3px 0 12px;font:clamp(18px,2.4vw,23px)/1.4 Georgia,serif;overflow-wrap:anywhere}
+    button,select,.button {font:inherit;border:1px solid var(--line);border-radius:4px;padding:7px 10px;color:var(--ink);background:var(--card)}
+    button,select,.button {cursor:pointer}
+    a {color:var(--link)}
+    .button {display:inline-block;text-decoration:none;color:var(--link);font-weight:650}
+    .controls {display:flex;flex-wrap:wrap;gap:7px;align-items:center}
+    .result {border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:10px 0;margin:6px 0 12px}
+    .result p {margin:3px 0}
+    .label {display:inline-block;min-width:7rem;font-weight:650}
+    button[aria-pressed=true] {background:var(--wash);font-weight:650;border-color:var(--accent,var(--link))}
+    [hidden] {display:none!important}
+    a:focus-visible,select:focus-visible,button:focus-visible {outline:3px solid var(--link);outline-offset:2px}
+    @media(max-width:450px){main{padding:10px 13px}.label{min-width:6rem}fieldset{padding:6px 9px 10px}blockquote{font-size:18px}}
+</style>
+<main>
+    <h1 id="heading">Review the citations on Engine 552</h1>
+    <p id="intro">The old writer linked all three notes below to one Engine ticket. Choose which links your teammate should inherit.</p>
+    <div id="review">
+        <fieldset>
+            <legend><label for="note">Source note</label> <select id="note"><option value="0">A</option><option value="1">B</option><option value="2">C</option></select></legend>
+            <blockquote id="quote"></blockquote>
+            <div class="controls" role="group" aria-label="Decision for the selected note">
+                <button data-choice="k" type="button">Keep</button>
+                <button data-choice="d" type="button">Detach</button>
+                <button data-choice="u" type="button">Mark unresolved</button>
+            </div>
+            <p class="muted" id="feedback" aria-live="polite"></p>
+        </fieldset>
+    </div>
+    <div class="result" aria-live="polite">
+        <p><span class="label">Engine 552</span><span id="engine"></span></p>
+        <p><span class="label">Engine 553</span><span id="control"></span></p>
+        <p><span class="label">Source notes</span><span id="sources"></span></p>
+    </div>
+    <div class="controls"><a class="button" id="reader" target="_blank" rel="noopener">Open your reader’s copy ↗</a><button type="button" id="restart">Start again</button></div>
+    <section id="received" hidden><h2 style="font:600 19px Georgia,serif">Original notes</h2><ul id="originals"></ul></section>
+    <p class="muted">Practice copy. The starting links are the <a target="_blank" rel="noopener" href="https://github.com/neomjs/neo/issues/23458#issuecomment-7446680198">recorded output of the historical writer</a>. The reader link carries only your three choices. The team graph is untouched.</p>
+</main>
+<script>
+    'use strict';
+    const notes = [
+        {label:'A', text:'Reviewed neomjs/neo-stage#552 and left a follow-up on #552.', links:[552]},
+        {label:'B', text:'Checked #552.', links:[552]},
+        {label:'C', text:'Resolved neomjs/neo#552 and followed up on #553.', links:[552,553]}
+    ];
+    const explanations = [
+        'The named repository is Stage. Its follow-up stays in that context.',
+        'There is no repository in this note. Its author can still clarify it later.',
+        'Engine is named explicitly. The follow-up on 553 shares that context.'
+    ];
+    const byId = id => document.getElementById(id);
+    const params = new URLSearchParams(location.search);
+    const reading = params.get('view') === 'reader';
+    const encoded = params.get('choices') || '';
+    const choices = /^[pkdu]{3}$/.test(encoded) ? [...encoded] : ['p','p','p'];
+    let cursor = 0;
+
+    function display() {
+        const chosen = choices[cursor], note = notes[cursor];
+        byId('note').value = String(cursor);
+        byId('quote').textContent = note.text;
+        for (const button of document.querySelectorAll('[data-choice]')) {
+            button.setAttribute('aria-pressed', String(button.dataset.choice === chosen));
+        }
+        for (const [ticket, target] of [[552,'engine'],[553,'control']]) {
+            const linked = notes.filter((n,i) => n.links.includes(ticket) && (ticket !== 552 || choices[i] === 'p' || choices[i] === 'k'));
+            byId(target).textContent = linked.map(n => n.label).join(', ') || 'No linked notes'
+        }
+        byId('sources').textContent = notes.map((n,i) => n.label + (choices[i] === 'u' ? ' (unresolved)' : '')).join(', ');
+        const reader = new URL(location.href);
+        reader.search = new URLSearchParams({view:'reader', choices:choices.join('')}).toString();
+        byId('reader').href = reader.href
+    }
+
+    byId('note').onchange = e => {cursor = Number(e.target.value); byId('feedback').textContent = ''; display()};
+    for (const button of document.querySelectorAll('[data-choice]')) {
+        button.onclick = () => {
+            choices[cursor] = button.dataset.choice;
+            byId('feedback').textContent = notes[cursor].label + ': ' + explanations[cursor];
+            const next = choices.indexOf('p');
+            if (next !== -1) cursor = next;
+            display()
+        }
+    }
+    byId('restart').onclick = () => {
+        if (reading) {const url = new URL(location.href); url.search = ''; location.replace(url.href); return}
+        choices.fill('p'); cursor = 0; byId('feedback').textContent = ''; display(); byId('note').focus()
+    };
+    if (reading) {
+        byId('heading').textContent = 'The citations you inherited';
+        byId('intro').textContent = 'This link records the previous reviewer’s choices. The original notes are below so you can check their judgment.';
+        byId('review').hidden = byId('reader').hidden = true;
+        byId('received').hidden = false;
+        byId('restart').textContent = 'Review the original links';
+        for (const note of notes) {
+            const item = document.createElement('li');
+            item.textContent = note.label + '. ' + note.text;
+            byId('originals').append(item)
+        }
+    }
+    display();
+</script>
+</html>
