@@ -121,18 +121,18 @@ for (const [theme, fill] of Object.entries(primaryFill)) {
         // An achromatic veil can only move the fill along the axis that also reads as disabled
         expect(await button.evaluate(node => getComputedStyle(node).getPropertyValue('--neo-button-primary-ripple-background-color').trim())).toBe('transparent');
 
-        const metrics = await fieldMetrics(page, ids);
-
-        expect(metrics.button).toBe(32);
-        expect(metrics.inputBox).toBe(metrics.button);
-        expect(metrics.valueSize).toBe(metrics.labelSize);
-        expect(metrics.valueSize).toBe('16px');
-        expect(metrics.errorSize).toBe('12px')
+        await expect.poll(() => fieldMetrics(page, ids)).toEqual({
+            button   : 32,
+            errorSize: '12px',
+            inputBox : 32,
+            labelSize: '16px',
+            valueSize: '16px'
+        })
     })
 }
 
 test('a theme that does not size the error text keeps the Engine\'s 11px', async ({page}) => {
-    const metrics = await fieldMetrics(page, await mountControls(page, 'neo-theme-neo-light'));
+    const ids = await mountControls(page, 'neo-theme-neo-light');
 
-    expect(metrics.errorSize).toBe('11px')
+    await expect.poll(() => fieldMetrics(page, ids)).toMatchObject({errorSize: '11px'})
 });
