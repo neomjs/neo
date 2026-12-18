@@ -6,27 +6,32 @@
     font-size       : 30px;
     justify-content : center;
     position        : relative;
+    aspect-ratio: 1;
+    container-type: inline-size;
+    max-width: 100%;
 
     background-image: var(--neo-clock-background-image);
 
     &.neo-show-disc {
         &:before {
             background-color: var(--neo-clock-disc-background-color);
-            border-radius   : 50%;
-            content         : '';
-            height          : 1em;
-            position        : absolute;
-            width           : 1em;
-            z-index         : 5;
+            border-radius: 50%;
+            content: '';
+            height: 1em;
+            position: absolute;
+            width: 1em;
+            z-index: 5;
+            font-size: calc(var(--neo-clock-hand-scale) * 100cqi);
         }
     }
 
     .neo-hours,
     .neo-minutes {
         background-color: var(--neo-clock-hand-background-color);
-        height          : 4em;
-        position        : absolute;
-        transition      : .2s transform ease-out;
+        height: 4em;
+        position: absolute;
+        transition: .2s transform ease-out;
+        font-size: calc(var(--neo-clock-hand-scale) * 100cqi);
     }
 
     .neo-hours {
