@@ -164,6 +164,11 @@
         box-shadow: inset 3px 0 var(--neo-docs-preview-maincontainer-color-accent);
     }
 
+    .result-link.result-active {
+        background: var(--neo-docs-preview-maincontainer-background-color-selected);
+        box-shadow: inset 3px 0 var(--neo-docs-preview-maincontainer-color-accent);
+    }
+
     :is(.member-link, .result-link) span,
     :is(code, .class-path) {
         font-family: var(--neo-font-family-mono);

@@ -1,4 +1,4 @@
-import {getAncestorChain, getDirectSubclasses, indexMembers, kindLabel} from './referenceSearch.mjs';
+import {getAncestorChain, getDirectSubclasses, indexMembers, kindLabel, SEARCH_RESULT_LIMIT} from './referenceSearch.mjs';
 
 /**
  * @module Docs.preview.referenceRenderer
@@ -477,6 +477,9 @@ export function buildReferenceVdom(reader) {
     let searchId                      = reader.id + '__search',
         hasQuery                      = Boolean(reader.query.trim()),
         results                       = hasQuery ? reader.matches : [],
+        activeIndex                   = Math.min(Math.max(reader.activeSearchIndex || 0, 0),
+            Math.max(Math.min(results.length, SEARCH_RESULT_LIMIT) - 1, 0)),
+        activeDescendant              = results.length ? reader.id + '__result-' + activeIndex : null,
         {currentClass, currentMember} = reader,
         brandHref                     = reader.usesPathname ? '/docs' : '#/reference',
         routeStatus                   = !reader.error && currentClass ? currentClass.id + ', ' + (currentMember
@@ -500,7 +503,7 @@ export function buildReferenceVdom(reader) {
         cls: ['search-band'],
         cn : [
             {tag: 'label', cls: ['search-label'], for: searchId, text: 'Search API'},
-            {tag: 'input', id: searchId, cls: ['reference-search'], autocomplete: 'off', placeholder: 'Class or member', type: 'search', value: reader.query},
+            {tag: 'input', id: searchId, cls: ['reference-search'], 'aria-activedescendant': activeDescendant, autocomplete: 'off', placeholder: 'Class or member', type: 'search', value: reader.query},
             {tag: 'button', 'aria-pressed': String(reader.showInherited), cls: ['inherited-toggle'], type: 'button', text: 'Show inherited'},
             {tag: 'button', 'aria-pressed': String(reader.showProtected), cls: ['protected-toggle'], type: 'button', text: 'Show protected'}
         ]
@@ -526,16 +529,20 @@ export function buildReferenceVdom(reader) {
  * @returns {Object[]}
  */
 export function renderSearch(reader, results) {
-    let visible = results.slice(0, 60);
+    let visible     = results.slice(0, SEARCH_RESULT_LIMIT),
+        activeIndex = Math.min(Math.max(reader.activeSearchIndex || 0, 0), Math.max(visible.length - 1, 0));
 
     return [
         {tag: 'h2', text: 'Search results'},
         {tag: 'p', 'aria-live': 'polite', cls: ['result-count'], text: results.length === 1 ? '1 match' : results.length + ' matches'},
-        ...visible.map(result => ({
-            tag : 'a',
-            cls : ['result-link'],
-            href: reader.resultHref(result),
-            cn  : [
+        ...visible.map((result, index) => ({
+            tag            : 'a',
+            id             : reader.id + '__result-' + index,
+            role           : 'option',
+            'aria-selected': String(index === activeIndex),
+            cls            : index === activeIndex ? ['result-link', 'result-active'] : ['result-link'],
+            href           : reader.resultHref(result),
+            cn             : [
                 {tag: 'span', text: result.name},
                 {tag: 'small', text: result.kind ? result.classId : 'Class'}
             ]

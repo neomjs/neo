@@ -22,7 +22,9 @@ import {
     findReferenceMatches,
     getAncestorChain,
     indexMembers,
-    kindLabel
+    isSearchFocusKey,
+    kindLabel,
+    moveSearchIndex
 } from './referenceSearch.mjs';
 
 const LOAD_ERROR_MISSING  = 'API reference data is missing. Run npm run generate-docs-json to build it.';
@@ -82,6 +84,8 @@ class MainContainer extends Component {
             focusin : 'onSearchFocus',
             input   : 'onSearchInput',
             keydown : 'onSearchKey'
+        }, {
+            keydown: 'onContainerKey'
         }],
         /**
          * Route prefix supplied by the standalone Docs (`#/reference/`) or Portal (`/docs-preview/`) host.
@@ -92,10 +96,11 @@ class MainContainer extends Component {
          * @member {Object} _vdom={}
          * @protected
          */
-        _vdom: {}
+        _vdom: {'data-neo-worker-keys': '/'}
     }
 
     activeMemberKinds = new Set()
+    activeSearchIndex = 0
     catalog = null
     catalogClasses = new Map()
     currentClass = null
@@ -474,6 +479,16 @@ class MainContainer extends Component {
     }
 
     /**
+     * @summary Jumps focus into the search box when slash is pressed outside text controls.
+     * @param {Object} data DOM keydown event payload.
+     */
+    onContainerKey(data) {
+        if (isSearchFocusKey(data)) {
+            this.focus({id: this.id + '__search', modality: 'keyboard'})
+        }
+    }
+
+    /**
      * @summary Filters the current class without loading the global search index.
      * @param {Object} data DOM input event payload.
      */
@@ -501,23 +516,41 @@ class MainContainer extends Component {
         let me = this;
 
         me.query = value || '';
+        me.activeSearchIndex = 0;
         me.ensureSearchIndex();
         me.renderReference()
     }
 
     /**
-     * @summary Opens the first matching class or member by keyboard, keeping modality `'keyboard'`.
+     * @summary Moves through search results by keyboard and opens the highlighted match.
      * @param {Object} data DOM keydown event payload.
      */
     onSearchKey({key}) {
-        let me    = this,
-            first = me.matches[0];
+        let me      = this,
+            matches = me.matches;
 
-        if (key === 'Enter' && first) {
+        if (key === 'ArrowDown' || key === 'ArrowUp') {
+            if (matches.length) {
+                me.activeSearchIndex = moveSearchIndex({current: me.activeSearchIndex, count: matches.length, key});
+                me.renderReference()
+            }
+            return
+        }
+
+        if (key === 'Escape') {
+            me.query = '';
+            me.activeSearchIndex = 0;
+            me.renderReference();
+            return
+        }
+
+        let match = matches[Math.min(me.activeSearchIndex, Math.max(matches.length - 1, 0))] || matches[0];
+
+        if (key === 'Enter' && match) {
             let selection = {
-                classId : first.classId,
-                kind    : first.kind || null,
-                memberId: first.kind ? first.name : null
+                classId : match.classId,
+                kind    : match.kind || null,
+                memberId: match.kind ? match.name : null
             };
 
             if (me.currentClass?.id === selection.classId &&
@@ -528,7 +561,7 @@ class MainContainer extends Component {
             }
 
             me.focusSelection = selection;
-            Neo.Main.setRoute({value: me.resultHref(first).replace(/^#/, ''), windowId: me.windowId})
+            Neo.Main.setRoute({value: me.resultHref(match).replace(/^#/, ''), windowId: me.windowId})
         }
     }
 
