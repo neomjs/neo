@@ -195,6 +195,7 @@ test.describe('Portal examples section', () => {
         await expect(page.locator(SIDEBAR)).toBeVisible();
         await expect(counts).toHaveCount(GROUPS.length);
         await expect(note).toHaveText(/^\d+ examples in all\. Some appear in more than one group\.$/);
+        await expect(featuredCards).not.toHaveCount(0);
 
         const published      = Number((await note.textContent()).split(' ')[0]),
               curatedCount   = await featuredCards.count(),
