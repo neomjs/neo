@@ -801,7 +801,7 @@ class RecordFactory extends Base {
 
         else if ((type === 'int' || type === 'integer') && value) {
             if (!Number.isSafeInteger(value)) {
-                value = parseInt(value)
+                value = Number.isFinite(value) ? Math.trunc(value) : parseInt(value)
             }
         }
 
