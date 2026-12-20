@@ -327,20 +327,36 @@ test.describe('Portal examples section', () => {
             await page.goto(`${PORTAL}#/examples`);
             await neuralLink.connectToApp('Portal');
 
-            const button = page.locator(`${CRUMB} .portal-examples-group-button`),
-                  find   = page.locator(`${CRUMB} .portal-examples-find-field`);
+            const button   = page.locator(`${CRUMB} .portal-examples-group-button`),
+                  btnText  = button.locator('.neo-button-text'),
+                  find     = page.locator(`${CRUMB} .portal-examples-find-field`),
+                  overview = page.locator('.portal-examples-overview'),
+                  actions  = overview.locator('.portal-examples-overview-actions'),
+                  wsLink   = overview.locator('[data-ref="overview-action-workstation"]');
 
             await expect(button).toHaveText(`All ${GROUPS.length} groups`);
-            await expect(find).toBeVisible();
+            await expect(btnText, 'group button label (.neo-button-text) must be mounted').toBeVisible();
+            await expect(find, 'find field (.portal-examples-find-field) must be mounted').toBeVisible();
+            await expect(overview, 'examples overview (.portal-examples-overview) must be mounted').toBeVisible();
+            await expect(actions, 'overview actions (.portal-examples-overview-actions) must be mounted').toBeVisible();
+            await expect(wsLink, 'workstation action ([data-ref="overview-action-workstation"]) must be mounted').toBeVisible();
 
             const geometry = await page.locator(CRUMB).evaluate((crumb, width) => {
                 const btn      = crumb.querySelector('.portal-examples-group-button'),
-                      btnText  = btn.querySelector('.neo-button-text'),
+                      btnText  = btn?.querySelector('.neo-button-text'),
                       findNode = crumb.querySelector('.portal-examples-find-field'),
                       overview = document.querySelector('.portal-examples-overview'),
-                      actions  = overview.querySelector('.portal-examples-overview-actions'),
-                      wsLink   = overview.querySelector('[data-ref="overview-action-workstation"]') || actions.lastElementChild,
-                      btnRect  = btn.getBoundingClientRect(),
+                      actions  = overview?.querySelector('.portal-examples-overview-actions'),
+                      wsLink   = overview?.querySelector('[data-ref="overview-action-workstation"]') || actions?.lastElementChild;
+
+                if (!btn)      throw new Error('Missing required element: .portal-examples-group-button');
+                if (!btnText)  throw new Error('Missing required element: .portal-examples-group-button .neo-button-text');
+                if (!findNode) throw new Error('Missing required element: .portal-examples-find-field');
+                if (!overview) throw new Error('Missing required element: .portal-examples-overview');
+                if (!actions)  throw new Error('Missing required element: .portal-examples-overview-actions');
+                if (!wsLink)   throw new Error('Missing required element: [data-ref="overview-action-workstation"]');
+
+                const btnRect  = btn.getBoundingClientRect(),
                       findRect = findNode.getBoundingClientRect(),
                       wsRect   = wsLink.getBoundingClientRect();
 
