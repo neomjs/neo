@@ -28,6 +28,17 @@ class Ledger extends Base {
     }
 
     /**
+     * @summary Puts a deliberate short label on bars which cannot fit the full visit name.
+     * @param {Object} bar
+     * @param {String} bar.title
+     * @param {Number} bar.width
+     * @returns {String}
+     */
+    barLabel({title, width}) {
+        return width >= 150 ? title : width >= 80 ? title.replace(' (pinned)', '') : title.charAt(0)
+    }
+
+    /**
      * @summary Converts a minute of the synthetic watch to a stable, UTC calendar value.
      * @param {Number} minute
      * @returns {String}
