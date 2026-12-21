@@ -375,7 +375,7 @@ test('each partial lift preserves Circle motion, and a replacement pair can turn
             expect((await receipt()).wire).toHaveLength(terminal);
             await expectMotion(turn, index);
 
-            const newPair  = around(survivor.x - 40, survivor.y, 40, [survivor.id, 71]),
+            const newPair  = around(survivor.x - 40, survivor.y, 40, [survivor.id, 29]),
                   next     = trial === 0 ? -30 : 30,
                   contacts = newPair(180);
 
@@ -384,7 +384,7 @@ test('each partial lift preserves Circle motion, and a replacement pair can turn
 
             await send('touchStart', ...contacts);
             await expect.poll(async () => (await receipt()).native.filter(event => event.type === 'touchstart').at(-1))
-                .toMatchObject({touches: [survivor.id, 71], changed: [71]});
+                .toMatchObject({touches: [survivor.id, 29], changed: [29]});
 
             const replacement = await lastPhase(receipt, 'start', 0);
             expect(replacement).not.toBe(owner);

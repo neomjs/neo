@@ -122,3 +122,60 @@ test('a touchmove Main dispatches after its command resolved still completes the
     expect(receipt, JSON.stringify(receipt.error)).toMatchObject({status: 'complete', success: true, terminal: 'end'});
     expect(receipt.observed.flatMap(({events}) => events.map(({type}) => type))).toEqual(['touchstart', 'touchmove', 'touchmove', 'touchend'])
 });
+
+test('recycles CDP touch point IDs within 0..31 across traces with more than 31 sequential contacts', async () => {
+    const dispatchedIds = [],
+          events        = [],
+          active        = new Map(),
+          eventTypes    = {touchEnd: 'touchend', touchStart: 'touchstart'},
+          state         = {events, clockAvailable: true, left: 10, top: 20, start: 0, isLive: () => true, dispose() {}},
+          cdp           = {
+              async send(_method, {type, touchPoints}) {
+                  for (const point of touchPoints) {
+                      if (!Number.isInteger(point.id) || point.id < 0 || point.id > 31) {
+                          throw new Error(`Protocol error (Input.dispatchTouchEvent): TouchPoint id '${point.id}' is out of valid range.`)
+                      }
+                      dispatchedIds.push(point.id)
+                  }
+
+                  const changed = touchPoints.map(({id, x, y}) => ({clientX: x, clientY: y, identifier: id, inside: true}));
+
+                  if (type === 'touchStart') {
+                      for (const point of changed) active.set(point.identifier, point)
+                  } else if (type === 'touchEnd') {
+                      for (const point of changed) active.delete(point.identifier)
+                  }
+
+                  events.push({active: [...active.values()], changed, time: 0, type: eventTypes[type]})
+              },
+              async detach() {}
+          },
+          page          = {
+              context       : () => ({newCDPSession: async () => cdp}),
+              evaluate      : async () => true,
+              evaluateHandle: async () => ({evaluate: async fn => fn(state), dispose: async () => {}}),
+              isClosed      : () => false
+          },
+          frames        = [];
+
+    for (let i = 1; i <= 35; i++) {
+        frames.push(
+            {t: (i - 1) * 2,     contacts: [{id: `c${i}`, x: i, y: 1, state: 'down'}]},
+            {t: (i - 1) * 2 + 1, contacts: [{id: `c${i}`, x: i, y: 1, state: 'up'}]}
+        )
+    }
+
+    const receipt = await driveBrowserGesture({
+        provider: 'browser',
+        target  : 'body',
+        windowId: '1',
+        frames
+    }, {pages: () => [page], workerId: 'worker'});
+
+    expect(receipt, JSON.stringify(receipt.error)).toMatchObject({status: 'complete', success: true, terminal: 'end'});
+    expect(Math.min(...dispatchedIds)).toBeGreaterThanOrEqual(0);
+    expect(Math.max(...dispatchedIds)).toBeLessThanOrEqual(31);
+    expect(receipt.observed.filter((_, index) => index % 2 === 0).map(sample => sample.changed[0])).toEqual(
+        Array.from({length: 35}, (_, index) => `c${index + 1}`)
+    )
+});

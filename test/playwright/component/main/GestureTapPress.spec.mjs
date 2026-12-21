@@ -208,11 +208,11 @@ test('publishes each tap immediately and applies exact repeat and chord listener
         await send('touchEnd');
 
         // A far-away tap on the same component begins a new repeat run.
-        await send('touchStart', point(37, 70));
+        await send('touchStart', point(21, 70));
         await send('touchEnd');
-        await send('touchStart', point(47, 70), point(57, 92));
+        await send('touchStart', point(23, 70), point(25, 92));
         await send('touchEnd');
-        await send('touchStart', point(67, 72), point(77, 94));
+        await send('touchStart', point(29, 72), point(31, 94));
         await send('touchEnd');
 
         const counts = records => records.map(({contactCount, count, trusted}) => [count, contactCount, trusted]);
@@ -253,7 +253,7 @@ test('starts a stationary press, ends it once, and drops holds moved or cancelle
         await page.evaluate(ms => new Promise(resolve => setTimeout(resolve, ms)), holdMs + 40);
         await send('touchEnd');
 
-        await send('touchStart', point(37));
+        await send('touchStart', point(29));
         await send('touchCancel');
         await page.evaluate(ms => new Promise(resolve => setTimeout(resolve, ms)), holdMs + 40);
 
