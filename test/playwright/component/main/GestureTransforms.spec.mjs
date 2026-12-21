@@ -112,7 +112,7 @@ test('pinch and rotation share native motion, then restart cleanly after either 
             await expect.poll(async () => (await phases()).rotate.at(-1)).toMatchObject({phase: 'end', contacts: [], changed: [lift]});
             expect((await phases()).pinch.at(-1)).toMatchObject({phase: 'end', scale: trial === 0 ? 0.5 : 1, contacts: [], changed: [lift]});
 
-            await send('touchStart', survivors, touch(71, 215, 295));
+            await send('touchStart', survivors, touch(29, 215, 295));
             await expect.poll(async () => (await phases()).rotate.at(-1)).toMatchObject({phase: 'start', rotation: 0, contacts: [{id: 0}, {id: 1}]});
             result = await phases();
             expect(result.pinch.at(-1)).toMatchObject({phase: 'start', scale: 1, contacts: [{id: 0}, {id: 1}]});
@@ -140,14 +140,14 @@ test('late two-contact moves do not recognize after native scrolling takes owner
         await expect.poll(() => host.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
         await expect.poll(async () => (await native()).cancels).toBeGreaterThan(0);
 
-        await send('touchStart', touch(17, 120, 210), touch(71, 210, 248));
-        await send('touchMove', touch(17, 120, 185), touch(71, 210, 226));
+        await send('touchStart', touch(17, 120, 210), touch(29, 210, 248));
+        await send('touchMove', touch(17, 120, 185), touch(29, 210, 226));
         await expect.poll(async () => (await native()).activeMoves).toContain(2);
         await send('touchEnd');
         expect(await phases()).toEqual({pinch: [], rotate: []});
 
         await host.evaluate(node => {node.scrollTop = 0});
-        const fresh = [touch(17, 120, 325), touch(71, 210, 325)];
+        const fresh = [touch(17, 120, 325), touch(29, 210, 325)];
 
         await send('touchStart', ...fresh);
         await expect.poll(async () => (await phases()).rotate.at(-1)).toMatchObject({phase: 'start', rotation: 0});
