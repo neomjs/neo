@@ -90,7 +90,7 @@ class Tree extends Base {
          */
         _vdom:
         {cn: [
-            {tag: 'ul', cls: ['neo-list-container', 'neo-list'], tabIndex: -1, cn: []}
+            {tag: 'ul', cls: ['neo-list-container', 'neo-list'], role: 'tree', tabIndex: -1, cn: []}
         ]}
     }
 
@@ -249,11 +249,13 @@ class Tree extends Base {
         }
 
         itemVdom = {
-            tag: 'li',
+            tag         : 'li',
             cls,
-            id   : me.getItemId(record[keyProperty]),
-            level: record.level,
-            cn   : [{
+            id          : me.getItemId(record[keyProperty]),
+            level       : record.level,
+            role        : 'treeitem',
+            'aria-level': record.level + 1,
+            cn          : [{
                 tag  : 'span',
                 cls  : contentCls,
                 html : record[me.displayField],
@@ -268,6 +270,11 @@ class Tree extends Base {
                 zIndex                 : record.isLeaf ? 1 : (10000 + record.level)
             }
         };
+
+        // WAI-ARIA Tree View: only a parent node carries aria-expanded, a leaf leaves it out
+        if (!record.isLeaf) {
+            itemVdom['aria-expanded'] = !record.collapsed
+        }
 
         if (me.itemsFocusable) {
             itemVdom.tabIndex = -1
@@ -317,6 +324,7 @@ class Tree extends Base {
                     cls      : ['neo-list'],
                     cn       : [],
                     removeDom: hidden,
+                    role     : 'group',
                     style    : {
                         paddingLeft: '15px'
                     }
@@ -486,8 +494,8 @@ class Tree extends Base {
     }
 
     /**
-     * Updates a folder VDOM node's open state, sticky positioning, and child list visibility, and writes the state
-     * to the folder's record as `collapsed`, so a render from the store keeps it.
+     * Updates a folder VDOM node's open state, `aria-expanded`, sticky positioning, and child list visibility, and
+     * writes the state to the folder's record as `collapsed`, so a render from the store keeps it.
      * @param {Object} node
      * @param {Boolean} isOpen
      * @param {Object|null} record The folder's record
@@ -503,6 +511,7 @@ class Tree extends Base {
         }
 
         NeoArray[isOpen ? 'add' : 'remove'](node.cls, 'neo-folder-open');
+        node['aria-expanded'] = isOpen;
 
         ({parentNode, index} = VDomUtil.find(me.vdom, node.id));
         nextSibling          = parentNode.cn[index + 1];
@@ -791,6 +800,62 @@ class Tree extends Base {
         parentNode.cn[index] = me.createItem(record);
 
         me.update()
+    }
+
+    /**
+     * @summary Opens or closes one folder, invoking `onFolderItemClick()` when expanding so lazy-loading
+     * subclasses can load children before opening or cancel expansion by returning `false`.
+     *
+     * Keyboard navigation in `Neo.selection.TreeModel` uses this to expand and collapse folders.
+     * Remains synchronous when `onFolderItemClick()` returns `undefined` or `false`, and returns a
+     * Promise resolving to the change flag when `onFolderItemClick()` returns a thenable.
+     * @param {Object}  record The folder's record
+     * @param {Boolean} isOpen True to expand the folder, false to collapse it
+     * @returns {Boolean|Promise<Boolean>} true if the folder open state changed
+     */
+    toggleFolder(record, isOpen) {
+        let me      = this,
+            vnodeId = record && !record.isLeaf ? me.getItemId(record[me.getKeyProperty()]) : null,
+            node    = vnodeId ? me.getVdomChild(vnodeId) : null,
+            hookResult;
+
+        if (!node || node.cls.includes('neo-folder-open') === Boolean(isOpen)) {
+            return false
+        }
+
+        if (isOpen) {
+            hookResult = me.onFolderItemClick(record, node);
+
+            if (hookResult === false) {
+                return false
+            }
+
+            if (Neo.isFunction(hookResult?.then)) {
+                return hookResult.then(result => {
+                    if (result === false || me.isDestroyed) {
+                        return false
+                    }
+
+                    let freshNode = me.getVdomChild(vnodeId);
+
+                    if (freshNode && me.#setFolderOpen(freshNode, true, record)) {
+                        me.update();
+                        return true
+                    }
+
+                    return false
+                })
+            }
+
+            node = me.getVdomChild(vnodeId)
+        }
+
+        if (node && me.#setFolderOpen(node, Boolean(isOpen), record)) {
+            me.update();
+            return true
+        }
+
+        return false
     }
 }
 
