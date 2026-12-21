@@ -187,7 +187,7 @@ test.describe('Board, basic example: one store, two views', () => {
 
             // The drop commits after the zone restores the dragged node, so the record is the truth to wait on
             await expect.poll(async () => (await records('ready')).some(record => record.id === 1), {message: 'card 1 is a Ready record'}).toBe(true);
-            expect(await domOrder('ready'), 'the board projects it into Ready').toContain(cardId);
+            await expect.poll(() => domOrder('ready'), {message: 'the board projects it into Ready'}).toContain(cardId);
             await expect(page.locator(`[id="${cardId}"]`), 'the same DOM node, moved').toHaveAttribute('data-witness', 'moved');
             expect(await app.callMethod(storeId, 'getCount', []), 'a move adds no record').toBe(40);
             await expect(row, 'the table row of the same record shows the new status').toContainText('Ready');

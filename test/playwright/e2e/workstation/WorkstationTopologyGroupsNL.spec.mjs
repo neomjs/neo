@@ -163,9 +163,18 @@ const savedColdFixture = async (page, context, neuralLink, itemIds = ['feed']) =
     const saved = Persistence.createTopologyCollection([a.topology, b.topology], {activeLayoutId: 'layout-b'});
     expect(saved.errors).toEqual([]);
 
-    await app.callMethod(workspaceId, 'topologyLibrary.persist');
+    // Wait for ViewportController's boot-time saveTopology() to settle before adopting the cold fixture.
+    await expect.poll(async () => {
+        const state = await app.getComponent(workspaceId, ['topologyLibrary.collection', 'topologyLibrary.dirty']);
+        return state['topologyLibrary.collection']?.activeLayoutId === 'default' && state['topologyLibrary.dirty'] === false
+    }, {message: 'boot-time topology persistence must settle before adopting the cold fixture', timeout: 15000}).toBe(true);
+
     expect(await app.callMethod(workspaceId, 'topologyLibrary.adoptCollection', [saved.collection])).toMatchObject({adopted: true, errors: []});
     expect(await app.callMethod(workspaceId, 'topologyLibrary.persist')).toMatchObject({persisted: true, current: true, errors: []});
+    await expect.poll(async () => {
+        const stored = await app.callMethod(workspaceId, 'topologyLibrary.persistenceAdapter.read');
+        return stored?.activeLayoutId === 'layout-b' && Object.hasOwn(stored?.topologies?.['layout-b']?.workspaces || {}, 'details')
+    }, {message: 'the persisted cold fixture must contain layout-b and its details workspace', timeout: 15000}).toBe(true);
 
     const popupCarrier = await app.callMethod(workspaceId, 'transactionManager.reserve', [{groupId: carrier.groupId, workspaceKey: 'details'}]);
     return {
@@ -294,7 +303,7 @@ test.describe('Workstation topology Groups — two roots under one SharedWorker 
         try {
             const root         = await coldRoot(coldContext, neuralLink, seed.carrier);
             const popupPromise = coldContext.waitForEvent('page', {timeout: 45000});
-            expect(await root.app.callMethod(root.workspaceId, 'controller.openTopologyWorkspace', ['details'])).toMatchObject({opened: true});
+            expect(await root.app.callMethod(root.workspaceId, 'controller.openTopologyWorkspace', ['details'])).toMatchObject({opened: true, errors: []});
             const popup = await popupPromise;
             await expect(popup.locator(TAB, {hasText: FEED_TITLE})).toBeVisible({timeout: 60000});
             const feedId   = await root.app.callMethod(root.workspaceId, 'getPaneIdentity', ['feed']);
@@ -337,7 +346,7 @@ test.describe('Workstation topology Groups — two roots under one SharedWorker 
         try {
             const root         = await coldRoot(coldContext, neuralLink, seed.carrier);
             const popupPromise = coldContext.waitForEvent('page', {timeout: 45000});
-            expect(await root.app.callMethod(root.workspaceId, 'controller.openTopologyWorkspace', ['details'])).toMatchObject({opened: true});
+            expect(await root.app.callMethod(root.workspaceId, 'controller.openTopologyWorkspace', ['details'])).toMatchObject({opened: true, errors: []});
             const popup = await popupPromise;
             await expect(popup.locator(TAB, {hasText: FEED_TITLE})).toBeVisible({timeout: 60000});
 
@@ -473,7 +482,7 @@ test.describe('Workstation topology Groups — two roots under one SharedWorker 
             await root.page.evaluate(() => { window.open = window.__topologyPopupControl.open });
 
             const popupPromise = coldContext.waitForEvent('page', {timeout: 45000});
-            expect(await root.app.callMethod(root.workspaceId, 'controller.openTopologyWorkspace', ['details'])).toMatchObject({opened: true});
+            expect(await root.app.callMethod(root.workspaceId, 'controller.openTopologyWorkspace', ['details'])).toMatchObject({opened: true, errors: []});
             const popup = await popupPromise;
             await expect(popup.locator(`[id="${paneId}"]`)).toBeVisible({timeout: 60000});
             const beforePopup = await topologyState(root.app, root.workspaceId), popupCarrier = await readCarrier(popup);
