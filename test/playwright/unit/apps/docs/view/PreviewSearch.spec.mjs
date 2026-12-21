@@ -570,6 +570,7 @@ test('generator-to-reader replay preserves installation-specific mixin overrides
             set               : values => Object.assign(view, values),
             renderReference() {}
         });
+        view.article = {exampleAction: () => null};
         Object.defineProperty(view, 'docsRoot', {value: new URL('http://127.0.0.1:8080/docs/')});
         Object.defineProperty(view, 'headingId', {value: 'test-reader__main-heading'});
         Object.defineProperty(view, 'id', {value: 'test-reader'});
@@ -984,6 +985,10 @@ test.describe('Docs reader ranking, Markdown, own-first ordering, and keyboard n
         Object.defineProperty(view, 'headingId', {value: 'test-reader__main-heading'});
         Object.defineProperty(view, 'id', {value: 'test-reader'});
         Object.defineProperty(view, 'referenceOutputBase', {value: new URL('http://127.0.0.1:8080/docs/output/')});
+
+        view.article = {exampleAction: () => null};
+        Object.defineProperty(view, 'docsRoot', {value: new URL('http://127.0.0.1:8080/docs/')});
+        Object.defineProperty(view, 'windowId', {value: 'test-win'});
 
         // 1. Landing page omits class-only filters
         await MainContainer.prototype.openMember.call(view, {});

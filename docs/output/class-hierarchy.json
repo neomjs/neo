@@ -41,6 +41,7 @@
  "Docs.preview.MainContainer": "Neo.container.Base",
  "Docs.preview.MainContainerController": "Neo.controller.Component",
  "Docs.preview.NavigationList": "Neo.tree.List",
+ "Docs.preview.ReferenceArticle": "Neo.container.Base",
  "Docs.preview.ReferenceToolbar": "Neo.toolbar.Base",
  "Docs.view.Viewport": "Neo.container.Viewport",
  "Email.model.Email": "Neo.data.Model",

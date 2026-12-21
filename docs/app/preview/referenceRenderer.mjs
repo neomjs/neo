@@ -21,6 +21,51 @@ import {
 export const SCHEMA_VERSION = 2;
 
 /**
+ * @summary Accepts only canonical example directories from the generated class index.
+ * @param {Object} record Current class manifest.
+ * @returns {Object[]}
+ */
+function classExamples(record) {
+    return Array.isArray(record.examples)
+        ? record.examples.filter(entry => typeof entry?.path === 'string' && /^examples\/(?:[\w$-]+\/)+index\.html$/.test(entry.path))
+        : []
+}
+
+/**
+ * @summary Keeps example links available without an editor in the host window.
+ * @param {Object} reader Active reader.
+ * @param {Object} record Class record.
+ * @returns {Object[]}
+ */
+function renderExamples(reader, record) {
+    let examples = classExamples(record);
+
+    if (!examples.length) return [];
+
+    let {article} = reader,
+        action    = article.exampleAction(record),
+        links     = examples.map(({path, title}) => ({
+            tag   : 'a',
+            cls   : ['example-link'],
+            href  : reader.exampleLink(path).href,
+            target: '_blank',
+            rel   : 'noopener',
+            cn    : [
+                {tag: 'span', 'aria-hidden': 'true', cls: ['fa-solid', 'fa-code']},
+                {tag: 'span', text: examples.length === 1 ? 'Open example' : title},
+                {tag: 'span', 'aria-hidden': 'true', cls: ['fa-solid', 'fa-arrow-up-right-from-square']}
+            ]
+        }));
+
+    if (action) links.push(action);
+
+    return [
+        {tag: 'nav', cls: ['class-examples'], 'aria-label': 'Examples', cn: links},
+        ...(action ? [article.getVdomItemsRoot()] : [])
+    ]
+}
+
+/**
  * @summary Filters the six member sections while keeping ancestor and subclass navigation available.
  * @param {Object} reader Active `Docs.preview.MainContainer` instance.
  * @param {Object} record Active class manifest record.
@@ -134,7 +179,8 @@ export function renderClass(reader, record) {
                     return idx > 0 ? [{tag: 'span', text: ', '}, node] : [node]
                 })
             ]
-        }] : [])
+        }] : []),
+        ...renderExamples(reader, record)
     ], rail = [
         ...(sections.length ? [{
             tag         : 'nav',
@@ -394,7 +440,7 @@ export function renderMember(reader) {
         parameters    = member.kind === 'method' ? member.params ?? member.payload : member.payload,
         defaultState  = member.default?.state,
         sourceNode    = sourceLinkNode(reader, {line: member.source?.line, member, record: currentClass, sourcePath: member.source?.path}),
-        memberExample = currentClass.examples?.[0]?.path,
+        memberExample = classExamples(currentClass)[0]?.path,
         payload       = parameters || [];
 
     return [
