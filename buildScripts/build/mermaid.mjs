@@ -170,6 +170,11 @@ export function findUmdDefineReferences(source) {
         switch (node.type) {
             case 'Identifier':
                 return GLOBAL_OBJECTS.has(node.name) && !isBound(node.name, scope);
+            case 'MemberExpression': {
+                const propName = getStaticPropertyName(node.property, node.computed);
+                return Boolean(propName && GLOBAL_OBJECTS.has(propName)) &&
+                    isUnshadowedGlobalObject(node.object, scope)
+            }
             case 'ConditionalExpression':
                 return isUnshadowedGlobalObject(node.consequent, scope) ||
                     isUnshadowedGlobalObject(node.alternate, scope);
