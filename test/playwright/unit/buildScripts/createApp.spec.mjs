@@ -88,6 +88,19 @@ test.describe('buildScripts/create/app.mjs & appMinimal.mjs theme discovery (#53
             expect(config.themes).toEqual(['neo-theme-material-light', 'neo-theme-material-dark']);
         });
 
+        test(`${name} writes useAiClient only with --agent (#24431)`, () => {
+            const help = execFileSync('node', [script, '--help'], {cwd: root, encoding: 'utf8'});
+            expect(help).toContain('--agent');
+
+            const base = ['-t', 'none', '-u', 'no', '-s', 'no'];
+            execFileSync('node', [script, '-a', 'AgentApp', '--agent', ...base], {cwd: root, stdio: 'pipe'});
+            execFileSync('node', [script, '-a', 'PlainApp', ...base], {cwd: root, stdio: 'pipe'});
+
+            const read = dir => JSON.parse(fs.readFileSync(path.join(root, `apps/${dir}/neo-config.json`), 'utf8'));
+            expect(read('agentapp').useAiClient).toBe('development');
+            expect(read('plainapp')).not.toHaveProperty('useAiClient');
+        });
+
         test(`${name} copies the shared highlight styles into an external app`, () => {
             execFileSync('node', [script, '-a', 'DemoApp', '-m', 'HighlightJS,Stylesheet',
                 '-t', 'none', '-u', 'no', '-s', 'no'], {cwd: root, encoding: 'utf8', stdio: 'pipe'});
