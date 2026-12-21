@@ -318,6 +318,8 @@ Usage: neo.mjs create-app [options]
 Options:
   -V, --version                   output the version number
   -i, --info                      print environment debug info
+  --agent                         Connect the app to the Neural Link in development
+                                  (writes useAiClient: "development")
   -a, --appName <value>           The name of your application
   -m, --mainThreadAddons <value>  Comma separated list (e.g., DragDrop, MapboxGL).
                                   Defaults to DragDrop, Navigator, Stylesheet
@@ -338,6 +340,8 @@ Usage: neo.mjs create-app [options]
 Options:
   -V, --version                   output the version number
   -i, --info                      print environment debug info
+  --agent                         Connect the app to the Neural Link in development
+                                  (writes useAiClient: "development")
   -a, --appName <value>           The name of your application
   -m, --mainThreadAddons <value>  Comma separated list. Defaults to DragDrop, Navigator, Stylesheet
   -s, --useServiceWorker <value>  "yes", "no"
