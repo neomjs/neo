@@ -76,7 +76,7 @@ test.describe('Docs generated source paths', () => {
         })
     }
 
-    test('prints actionable 2-step Option E migration guidance when a consumer workspace contains copied docs/app/store/Api.mjs', () => {
+    test('prints actionable Option E migration guidance including docs/neo-config.json delta when a consumer workspace contains copied docs/app/store/Api.mjs', () => {
         const root  = path.join(tempDir, 'stale-consumer'),
               write = (file, content) => {
                   const target = path.join(root, file);
@@ -95,6 +95,10 @@ test.describe('Docs generated source paths', () => {
         expect(result.stderr).toContain('docs/app/store/Api.mjs');
         expect(result.stderr).toContain('node_modules/neo.mjs/docs/app/view/Viewport.mjs');
         expect(result.stderr).toContain('Delete the legacy copied `docs/app/` directory');
+        expect(result.stderr).toContain('docs/neo-config.json');
+        expect(result.stderr).toContain('LocalStorage');
+        expect(result.stderr).toContain('"themeStorageKey" : "docsTheme"');
+        expect(result.stderr).toContain('src/MicroLoader.mjs');
         expect(fs.existsSync(path.join(root, 'docs/output/index.json'))).toBe(true)
     })
 });
