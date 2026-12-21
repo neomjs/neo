@@ -22,12 +22,12 @@ test.describe('build programs resolve dependencies from their own module', () =>
 
         // The bundles' own packages come from BROWSER_BUNDLES: a producer resolves its entry point
         // from the consumer's cwd, so the package has to be reachable there or the build cannot run.
-        for (const name of ['chalk', 'commander', 'envinfo', 'fs-extra', 'inquirer', 'esbuild', ...BROWSER_BUNDLES]) {
+        for (const name of ['acorn', 'chalk', 'commander', 'envinfo', 'fs-extra', 'inquirer', 'esbuild', ...BROWSER_BUNDLES]) {
             fs.ensureDirSync(path.join(root, 'node_modules'));
             fs.symlinkSync(path.join(engineRoot, 'node_modules', name), path.join(root, 'node_modules', name), 'junction')
         }
 
-        for (const file of ['webpack/buildThreads.mjs', 'util/assertInteractivePrompt.mjs', 'util/buildId.mjs', 'util/runSteps.mjs', 'util/sanitizer.mjs',
+        for (const file of ['webpack/buildThreads.mjs', 'util/assertInteractivePrompt.mjs', 'util/buildId.mjs', 'util/isEntryModule.mjs', 'util/runSteps.mjs', 'util/sanitizer.mjs',
                 ...BROWSER_BUNDLES.map(name => `build/${name}.mjs`)]) {
             fs.copySync(path.join(engineRoot, 'buildScripts', file), path.join(installedEngine, 'buildScripts', file))
         }
