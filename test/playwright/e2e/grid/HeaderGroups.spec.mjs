@@ -332,10 +332,10 @@ test.describe('examples/grid/headerGroups', () => {
         const toolbar = document.querySelector('.neo-dragproxy .neo-grid-header-toolbar'),
               button  = toolbar?.querySelector('.neo-grid-header-button');
 
-        return button && {
+        return (button && {
             offset: Math.round(button.getBoundingClientRect().left - toolbar.getBoundingClientRect().left),
             text  : button.textContent.trim()
-        }
+        }) ?? null
     });
 
     test('after a horizontal scroll, every drag\'s proxy shows its header inside the proxy (#20626)', async ({page}) => {
