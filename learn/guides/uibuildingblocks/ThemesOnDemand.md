@@ -272,7 +272,7 @@ a listed theme whose folders are loaded is admitted. A theme is loaded when its 
 launched every entry path she could find. Middle Watch always opens at night in Kept Knot Dark. On a dark system it
 stamped Neo Dark on the body, fetched four Neo sheets, then switched. The workbench catalog had widened `themes` to
 every registered theme, and the system-preference step read that widened list. "Two real entry paths still lose the
-intended opening choice," she wrote. Her review is why the loader now keeps two lists apart: what a link may name, and
+intended opening choice," she wrote. Her review is why the App Worker keeps two lists apart: what a link may name, and
 what your app configured.
 
 **The four-line loader.** Her second path was a workspace scaffolded before this change. Its loader reads
