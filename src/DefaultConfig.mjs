@@ -269,15 +269,24 @@ const DefaultConfig = {
      */
     routerMode: 'hash',
     /**
-     * The theme the window paints first. `MicroLoader` resolves it before Main runs, from `?theme=`, the stored choice
-     * under `themeStorageKey` and the OS color scheme (`Neo.util.Theme#resolveStartTheme`). Unset, the first of
-     * `themes` paints first.
+     * The theme the window paints first. The App worker resolves it (`Neo.worker.App#resolveWindowThemes`) from
+     * `?theme=`, `storedTheme` (read under `themeStorageKey`), and the OS color scheme (`Neo.util.Theme#resolveStartTheme`).
+     * Unset, the first of `themes` paints first.
      * @default null
      * @memberOf! module:Neo
      * @name config.startTheme
      * @type String|null
      */
     startTheme: null,
+    /**
+     * Raw theme class value read synchronously on Main by `Neo.worker.Manager#detectFeatures()` from `localStorage`
+     * under `themeStorageKey`, forwarded so the App worker resolves `startTheme` without theme logic on Main.
+     * @default null
+     * @memberOf! module:Neo
+     * @name config.storedTheme
+     * @type String|null
+     */
+    storedTheme: null,
     /**
      * The themes an app offers, in order. The first paints first unless `startTheme` names another.
      * @default ['neo-theme-light','neo-theme-dark','neo-theme-neo-light']
@@ -287,8 +296,9 @@ const DefaultConfig = {
      */
     themes: ['neo-theme-light', 'neo-theme-dark', 'neo-theme-neo-light'],
     /**
-     * The `localStorage` key under which an app keeps its user's theme choice. `MicroLoader` reads it, so a stored
-     * theme paints first. Unset, no stored choice applies.
+     * The `localStorage` key under which an app keeps its user's theme choice. `Neo.worker.Manager#detectFeatures()`
+     * forwards its raw value as `storedTheme`, and the App worker resolves `startTheme` from it. Unset, no stored
+     * choice applies.
      * @default null
      * @memberOf! module:Neo
      * @name config.themeStorageKey

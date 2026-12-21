@@ -182,8 +182,8 @@ class ViewportController extends Controller {
     }
 
     /**
-     * @summary The window boots in its start theme: `MicroLoader` resolves `?theme=`, the stored `portalTheme`
-     * (`themeStorageKey`) and the OS scheme before Main stamps it on the body. The viewport takes it over once its
+     * @summary The window boots in its start theme: the App worker resolves `?theme=`, the stored `portalTheme`
+     * (`themeStorageKey` → `storedTheme`) and the OS scheme before `Stylesheet#setThemeMap` stamps it on the body. The viewport takes it over once its
      * state provider exists, without writing it back to storage.
      */
     onComponentConstructed() {

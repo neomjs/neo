@@ -275,27 +275,71 @@ test.describe('Neo.main.addon.Stylesheet preloads the faces of the theme a windo
         Object.assign(Neo.config, originalConfig)
     });
 
-    test('setThemeMap preloads the text face of the body\'s theme once, as the font request it serves, and not its mono face', () => {
-        const instance = addon();
+    test('setThemeMap stamps the App-worker startTheme onto document.body once and preloads its text face without mono', () => {
+        const classes  = new Set(),
+              instance = addon();
 
-        Neo.config.themes = ['neo-theme-grace-dark', 'neo-theme-neo-dark'];
+        documentRef.body = {
+            classList: {
+                add              : cls => classes.add(cls),
+                [Symbol.iterator]: () => classes.values()
+            }
+        };
 
-        instance.setThemeMap({fonts, themes: {}});
-        instance.setThemeMap({fonts, themes: {}});
+        try {
+            instance.setThemeMap({fonts, startTheme: 'neo-theme-grace-dark', themes: {}});
+            instance.setThemeMap({fonts, startTheme: 'neo-theme-neo-dark',   themes: {}});
 
-        expect(links()).toEqual([{
-            as         : 'font',
-            crossOrigin: 'anonymous',
-            href       : `https://neo.test/dist/development/${plexSans}`,
-            rel        : 'preload',
-            type       : 'font/woff2'
-        }])
+            expect([...classes]).toEqual(['neo-theme-grace-dark']);
+            expect(links()).toEqual([
+                {
+                    as         : 'font',
+                    crossOrigin: 'anonymous',
+                    href       : `https://neo.test/dist/development/${plexSans}`,
+                    rel        : 'preload',
+                    type       : 'font/woff2'
+                },
+                {
+                    as         : 'font',
+                    crossOrigin: 'anonymous',
+                    href       : 'https://neo.test/dist/development/resources/fonts/source-sans-3/source-sans-3-latin.woff2',
+                    rel        : 'preload',
+                    type       : 'font/woff2'
+                }
+            ]);
+
+            instance.setThemeMap({fonts, startTheme: 'neo-theme-grace-dark', themes: {}});
+            expect(links()).toHaveLength(2)
+        } finally {
+            delete documentRef.body
+        }
     });
 
-    test('a theme naming no shipped face, a blank first theme and a window without themes preload nothing', () => {
-        for (const themes of [['neo-theme-light'], [''], []]) {
-            Neo.config.themes = themes;
-            addon().setThemeMap({fonts, themes: {}})
+    test('setThemeMap skips body stamping under SSR while still preloading faces', () => {
+        const classes  = new Set(),
+              instance = addon();
+
+        Neo.config.useSSR = true;
+        documentRef.body  = {
+            classList: {
+                add              : cls => classes.add(cls),
+                [Symbol.iterator]: () => classes.values()
+            }
+        };
+
+        try {
+            instance.setThemeMap({fonts, startTheme: 'neo-theme-grace-dark', themes: {}});
+
+            expect([...classes]).toEqual([]);
+            expect(links()).toHaveLength(1)
+        } finally {
+            delete documentRef.body
+        }
+    });
+
+    test('a theme naming no shipped face, a blank startTheme and a missing startTheme preload nothing', () => {
+        for (const startTheme of ['neo-theme-light', '', null, undefined]) {
+            addon().setThemeMap({fonts, startTheme, themes: {}})
         }
 
         expect(links()).toEqual([])
