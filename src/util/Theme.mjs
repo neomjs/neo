@@ -158,9 +158,10 @@ export function expandThemeCatalog({catalog=[], preferred=[], requested=null}={}
 
 /**
  * @summary Resolves the theme an app starts in: the theme `?theme=` names when the app offers it, else the first
- * offered theme with the requested light or dark suffix, else the user's stored choice when the app offers it, else on
- * a dark system `neo-theme-neo-dark` when it is configured or the first configured theme's own dark scheme, else the
- * first configured theme. An explicit request outranks a stored choice, and both outrank the system preference.
+ * offered theme with the requested light or dark suffix, else the user's stored choice when the app offers it, else an
+ * explicit `startTheme` configured by the app, else on a dark system `neo-theme-neo-dark` when it is configured or the
+ * first configured theme's own dark scheme, else the first configured theme. An explicit request outranks a stored
+ * choice, both outrank an app-configured `startTheme`, and all three outrank the system preference.
  *
  * A theme catalog offers every registered theme beside the configured ones: a request or a stored choice may name any
  * of them, while the system preference and the default read only the app's own configured order (`configuredThemes`
@@ -169,13 +170,14 @@ export function expandThemeCatalog({catalog=[], preferred=[], requested=null}={}
  * @param {String[]}    [config.configuredThemes] The app's own configured theme order before catalog expansion
  * @param {String[]}    [config.offered]          Every theme a request or stored choice may name, `themes` by default
  * @param {Boolean}     [config.prefersDarkTheme] Whether the system prefers a dark theme
+ * @param {String|null} [config.startTheme]       Explicit start theme configured by the app
  * @param {String|null} [config.stored]           The theme the user chose on an earlier visit, as the app stored it
  * @param {String|null} [config.storedTheme]      Raw host-forwarded value of `themeStorageKey` from `Neo.config`
  * @param {String[]}    config.themes             The configured or expanded theme names, in the app's order
  * @param {Object|URL}  [config.url]              The current URL as Neo.config.url holds it, or a URL: its search may name a theme
  * @returns {String} The theme name to start in.
  */
-export function resolveStartTheme({configuredThemes, offered, prefersDarkTheme, stored, storedTheme, themes, url}) {
+export function resolveStartTheme({configuredThemes, offered, prefersDarkTheme, startTheme, stored, storedTheme, themes, url}) {
     let requested = new URLSearchParams(url?.search).get('theme'),
         dark      = 'neo-theme-neo-dark',
         preferred = configuredThemes?.length ? configuredThemes : themes,
@@ -191,6 +193,7 @@ export function resolveStartTheme({configuredThemes, offered, prefersDarkTheme, 
 
     if (fallback) return fallback;
     if (available.includes(saved)) return saved;
+    if (startTheme) return startTheme;
 
     if (prefersDarkTheme) {
         // The first theme's own dark scheme: itself when it is dark, else its configured `-dark` partner

@@ -63,6 +63,15 @@ const DefaultConfig = {
      */
 
     /**
+     * The app's own configured theme order captured by the App worker (`Neo.worker.App#resolveWindowThemes`) before
+     * any `themeCatalog` expansion widens `themes`, so OS preference and defaults still read only the app's own list.
+     * @default null
+     * @memberOf! module:Neo
+     * @name config.configuredThemes
+     * @type String[]|null
+     */
+    configuredThemes: null,
+    /**
      * Set this config to false to disable the component logging using Ctrl-Right-Click
      * @default true
      * @memberOf! module:Neo
@@ -269,9 +278,10 @@ const DefaultConfig = {
      */
     routerMode: 'hash',
     /**
-     * The theme the window paints first. The App worker resolves it (`Neo.worker.App#resolveWindowThemes`) from
-     * `?theme=`, `storedTheme` (read under `themeStorageKey`), and the OS color scheme (`Neo.util.Theme#resolveStartTheme`).
-     * Unset, the first of `themes` paints first.
+     * The theme the window paints first. An app may configure an explicit value; otherwise the App worker resolves it
+     * (`Neo.worker.App#resolveWindowThemes`) in precedence order: `?theme=`, `storedTheme` (read under
+     * `themeStorageKey`), configured `startTheme`, OS color scheme, and the first of `themes`
+     * (`Neo.util.Theme#resolveStartTheme`).
      * @default null
      * @memberOf! module:Neo
      * @name config.startTheme
@@ -287,6 +297,15 @@ const DefaultConfig = {
      * @type String|null
      */
     storedTheme: null,
+    /**
+     * When true, the App worker (`Neo.worker.App#resolveWindowThemes`) widens `themes` with every registered theme
+     * from `resources/theme-map.json` while keeping the app's original order in `configuredThemes`.
+     * @default false
+     * @memberOf! module:Neo
+     * @name config.themeCatalog
+     * @type Boolean
+     */
+    themeCatalog: false,
     /**
      * The themes an app offers, in order. The first paints first unless `startTheme` names another.
      * @default ['neo-theme-light','neo-theme-dark','neo-theme-neo-light']

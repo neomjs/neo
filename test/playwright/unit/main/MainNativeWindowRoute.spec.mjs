@@ -195,7 +195,7 @@ function validatesWorkstationBootstrap(source, bootstrapSource) {
 }
 
 /**
- * @summary Resolves the start theme `MicroLoader` gives a Workstation window for a carried query, against the themes
+ * @summary Resolves the start theme the App worker gives a Workstation window for a carried query, against the themes
  * its neo-config.json offers. The App Worker starts the window's viewport in that theme.
  * @returns {Promise<Object>} Resolution matrix for carried, absent, and invalid values.
  */

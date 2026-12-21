@@ -29,7 +29,11 @@ const
         {name: 'a dark-first app keeps its theme on a light OS', themes: ['neo-theme-mnemosyne-dark', 'neo-theme-mnemosyne-light'], expected: 'neo-theme-mnemosyne-dark'},
         {name: 'a catalog app keeps its dark default on a dark OS', themes: ['neo-theme-mnemosyne-dark', 'neo-theme-mnemosyne-light'], catalog, prefersDarkTheme: true, expected: 'neo-theme-mnemosyne-dark'},
         {name: 'a catalog pair follows the OS within itself', themes: ['neo-theme-ada-light', 'neo-theme-ada-dark'], catalog, prefersDarkTheme: true, expected: 'neo-theme-ada-dark'},
-        {name: 'a catalog app honours a request for any registered theme', themes: ['neo-theme-ada-light', 'neo-theme-ada-dark'], catalog, search: '?theme=neo-theme-neo-dark', expected: 'neo-theme-neo-dark'}
+        {name: 'a catalog app honours a request for any registered theme', themes: ['neo-theme-ada-light', 'neo-theme-ada-dark'], catalog, search: '?theme=neo-theme-neo-dark', expected: 'neo-theme-neo-dark'},
+        {name: 'an app-configured startTheme wins over the light OS and first theme', themes, startTheme: 'neo-theme-neo-dark', expected: 'neo-theme-neo-dark'},
+        {name: 'an app-configured startTheme wins even when omitted from default themes', themes: ['neo-theme-light', 'neo-theme-dark', 'neo-theme-neo-light'], startTheme: 'neo-theme-neo-dark', expected: 'neo-theme-neo-dark'},
+        {name: 'a stored choice beats an app-configured startTheme', themes, startTheme: 'neo-theme-neo-dark', stored: 'neo-theme-grace-light', expected: 'neo-theme-grace-light'},
+        {name: 'a ?theme= request beats an app-configured startTheme', themes, startTheme: 'neo-theme-neo-dark', search: '?theme=neo-theme-grace-light', expected: 'neo-theme-grace-light'}
     ];
 
 test('MicroLoader stays minimal and hands neo-config.json to Main without fetching or resolving themes', async () => {
@@ -103,6 +107,7 @@ test('App worker settles the start theme Neo.util.Theme#resolveStartTheme resolv
             app.onRegisterNeoConfig({
                 data: {
                     prefersDarkTheme: Boolean(row.prefersDarkTheme),
+                    ...(row.startTheme !== undefined ? {startTheme: row.startTheme} : {}),
                     storedTheme     : row.stored ?? null,
                     themeCatalog    : Boolean(row.catalog),
                     themes          : [...row.themes],
@@ -137,13 +142,71 @@ test('App worker settles the start theme Neo.util.Theme#resolveStartTheme resolv
     const results = JSON.parse(stdout.trim().split('\n').at(-1));
 
     for (const [index, row] of table.entries()) {
-        const {expected, name, prefersDarkTheme=false, search='', stored=null, themes} = row,
+        const {expected, name, prefersDarkTheme=false, search='', startTheme=null, stored=null, themes} = row,
               worker = results[index],
-              util   = resolveStartTheme({offered: worker.themes, prefersDarkTheme, stored, themes, url: {search}});
+              util   = resolveStartTheme({offered: worker.themes, prefersDarkTheme, startTheme, stored, themes, url: {search}});
 
         expect(util, `${name}: the util`).toBe(expected);
         expect(worker.startTheme, `${name}: App worker windowConfig.startTheme`).toBe(util);
         expect(worker.configStartTheme, `${name}: App worker Neo.config.startTheme`).toBe(util);
         expect(worker.dispatched, `${name}: Stylesheet.setThemeMap startTheme`).toBe(util)
     }
+});
+
+test('App worker logs a warning naming the theme-map URL and falls back to configured themes on catalog load failure', async () => {
+    const script = `
+        import Neo       from './src/Neo.mjs';
+        import * as core from './src/core/_export.mjs';
+        import {setup}   from './test/playwright/setup.mjs';
+
+        setup({appConfig: {name: 'ThemeMapWarnTest'}, mockMain: false, neoConfig: {unitTestMode: true}});
+        globalThis.postMessage = () => {};
+        globalThis.location    = {href: 'https://neo.test/src/worker/App.mjs'};
+        globalThis.fetch       = async () => ({ok: false, status: 404});
+        delete Neo.worker.App;
+
+        const warnings         = [],
+              origWarn         = console.warn,
+              {default: app}   = await import('./src/worker/App.mjs');
+
+        console.warn = msg => warnings.push(String(msg));
+
+        app.themeMapRequest   = null;
+        app.vdomHelperPromise = Promise.resolve();
+        app.importApp         = async () => ({onStart: () => {}});
+
+        Neo.windowConfigs = {};
+        Neo.config.windowId = 'win-404';
+        app.onRegisterNeoConfig({
+            data: {
+                appPath     : 'apps/demo/app.mjs',
+                environment : 'development',
+                themeCatalog: true,
+                themes      : ['neo-theme-ada-light', 'neo-theme-ada-dark'],
+                url         : {search: ''},
+                windowId    : 'win-404'
+            }
+        });
+
+        await app.onLoadApplication({windowId: 'win-404'});
+
+        console.warn = origWarn;
+        console.log(JSON.stringify({
+            startTheme: Neo.windowConfigs['win-404'].startTheme,
+            themes    : Neo.windowConfigs['win-404'].themes,
+            warnings
+        }));
+        process.exit(0)
+    `;
+
+    const {stdout} = await execute(process.execPath, ['--input-type=module', '-e', script], {
+        cwd: repoRoot, encoding: 'utf8', timeout: 15000
+    });
+
+    const result = JSON.parse(stdout.trim().split('\n').at(-1));
+
+    expect(result.warnings).toHaveLength(1);
+    expect(result.warnings[0]).toContain('Could not load the theme catalog from https://neo.test/resources/theme-map.json: HTTP 404');
+    expect(result.themes).toEqual(['neo-theme-ada-light', 'neo-theme-ada-dark']);
+    expect(result.startTheme).toBe('neo-theme-ada-light')
 });

@@ -251,22 +251,24 @@ Two places decide what your users can pick: the app's `neo-config.json` and the 
 
 - **`themes`** is what the app offers, in its order. The first entry is the default. `neo-theme-acme-*` stands for a
   theme of your own, built in your workspace.
-- **`themeStorageKey`** names a `localStorage` key the loader reads before the first paint, so the next visit starts in
-  the user's last choice. The loader only reads it: your app writes the choice when the user picks, as the Portal's
-  `ViewportController#setTheme` does through `Neo.main.addon.LocalStorage`.
+- **`themeStorageKey`** names a `localStorage` key that `Neo.worker.Manager#detectFeatures()` reads and forwards as
+  `storedTheme`, so the App Worker starts the next visit in the user's last choice. The Engine only reads it at boot:
+  your app writes the choice when the user picks, as the Portal's `ViewportController#setTheme` does through
+  `Neo.main.addon.LocalStorage`.
 - **`"themeCatalog": true`** widens what a link or a stored choice may name to every registered theme. Your `themes`
   order still decides the default and the system-preference choice. The theme showcases use it: Note G lists only Two
   Pans, yet `?theme=neo-theme-material-dark` opens it in Material Dark.
 
-How the start theme is settled, and what loads after. The numbers are the order the loader tries:
+How the start theme is settled, and what loads after. The numbers are the order the App Worker tries:
 
 ```mermaid
 flowchart TD
-    Link["?theme= in the link"] -->|1| Loader["The loader settles the start theme"]
-    Stored["The stored choice"] -->|2| Loader
-    System["The system scheme"] -->|3| Loader
-    Config["The first entry of themes"] -->|4| Loader
-    Loader --> Paint["First paint: one theme folder"]
+    Link["?theme= in the link"] -->|1| Worker["The App Worker settles the start theme"]
+    Stored["The stored choice"] -->|2| Worker
+    Start["Configured startTheme"] -->|3| Worker
+    System["The system scheme"] -->|4| Worker
+    Config["The first entry of themes"] -->|5| Worker
+    Worker --> Paint["First paint: one theme folder"]
     Paint --> Pick["The user picks in a ThemeSwitcher"]
     Pick --> Load["loadTheme fetches that folder, once"]
     Load --> Commit["theme commits, and the view repaints"]
@@ -275,9 +277,10 @@ flowchart TD
 1. A `?theme=` the app offers wins. One the app does not offer still names a scheme: the first offered theme ending in
    `-light` or `-dark` opens.
 2. The choice stored under `themeStorageKey`, if the app still offers it.
-3. On a dark system, `neo-theme-neo-dark` if `themes` lists it, else the dark twin of the first entry if `themes` lists
+3. An explicit `startTheme` configured by the app.
+4. On a dark system, `neo-theme-neo-dark` if `themes` lists it, else the dark twin of the first entry if `themes` lists
    that. Otherwise this step passes.
-4. The first entry of `themes`.
+5. The first entry of `themes`.
 
 Only the start theme's folder loads for the first paint. Every other theme loads the first time someone picks it.
 [Themes on Demand](./ThemesOnDemand.md) walks through each step and what the App Worker admits at boot.

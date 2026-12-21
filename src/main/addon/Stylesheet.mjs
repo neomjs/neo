@@ -581,7 +581,7 @@ class Stylesheet extends Base {
         me.themeMap = themes || {};
 
         if (startTheme) {
-            if (!Neo.config.useSSR && document.body && ![...document.body.classList].some(isThemeClass)) {
+            if (!Neo.config.useSSR && ![...document.body.classList].some(isThemeClass)) {
                 document.body.classList.add(startTheme)
             }
 

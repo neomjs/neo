@@ -305,12 +305,8 @@ class App extends Base {
         }
 
         Object.values(Neo.windowConfigs || {}).forEach(windowConfig => {
-            windowConfig?.themeCatalog && me.resolveWindowThemes(windowConfig, themesMap)
+            windowConfig.themeCatalog && me.resolveWindowThemes(windowConfig, themesMap)
         });
-
-        if (config.themeCatalog && !Neo.windowConfigs?.[config.windowId]) {
-            me.resolveWindowThemes(config, themesMap)
-        }
 
         me.themedWindows.forEach(windowId => {
             me.initWindowThemes(windowId)
@@ -986,7 +982,8 @@ class App extends Base {
         let promises = [me.importApp(appPath), me.vdomHelperPromise];
 
         if (appConfig.themeCatalog && me.themeMapRequest) {
-            promises.push(me.themeMapRequest.catch(() => {
+            promises.push(me.themeMapRequest.catch(error => {
+                console.warn(`Could not load the theme catalog from ${me.themeMapUrl}: ${error.message}`);
                 appConfig.themes?.length && me.resolveWindowThemes(appConfig, {})
             }))
         }
@@ -1085,7 +1082,7 @@ class App extends Base {
         windowConfig.devRefresh = msg.devRefresh === true &&
             (data.environment === 'development' || data.environment === 'dist/development');
         Neo.windowConfigs[data.windowId] = windowConfig;
-        me.resolveWindowThemes?.(windowConfig);
+        me.resolveWindowThemes(windowConfig);
 
         // A running SharedWorker can admit windows with different server settings. Register only
         // on the opted-in port, outside the remotes the worker replays to every future document.
@@ -1112,8 +1109,20 @@ class App extends Base {
                 url = `./${url}`
             }
 
+            try {
+                me.themeMapUrl = new URL(url, globalThis.location?.href).href
+            } catch {
+                me.themeMapUrl = url
+            }
+
             me.themeMapRequest = fetch(url)
-                .then(response => response.json())
+                .then(response => {
+                    if (!response.ok) {
+                        throw new Error(`HTTP ${response.status}`)
+                    }
+
+                    return response.json()
+                })
                 .then(data => {me.createThemeMap(data)});
         }
 
@@ -1603,10 +1612,6 @@ class App extends Base {
      * @protected
      */
     resolveWindowThemes(windowConfig, themesMap=Neo.cssMap?.fileInfo?.themes) {
-        if (!windowConfig) {
-            return
-        }
-
         let {config}   = Neo,
             configured = windowConfig.configuredThemes ?? (Array.isArray(windowConfig.themes) ? [...windowConfig.themes] : null),
             requested;

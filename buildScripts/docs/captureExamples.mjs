@@ -458,13 +458,18 @@ export async function applyTileTheme(offered, scheme, themeOf, select) {
 }
 
 /**
- * @summary Runs in the page: the theme the app shows, the first of its `Neo.config.themes` on `<body>` or inside it, or
- * `null` before one is applied. A body viewport carries its theme on `<body>` itself, and a theme switch's own
- * `neo-themeswitcher` class is no theme.
+ * @summary Runs in the page: the theme the app shows, the first of its offered themes (`Neo.config.themes`, expanded
+ * with the registered themes in `Neo.main.addon.Stylesheet.themeMap` when `themeCatalog` is enabled) on `<body>` or
+ * inside it, or `null` before one is applied. A body viewport carries its theme on `<body>` itself, and a theme
+ * switch's own `neo-themeswitcher` class is no theme.
  * @returns {String|null}
  */
 function shownTheme() {
-    const themes = globalThis.Neo?.config?.themes ?? [];
+    const config   = globalThis.Neo?.config,
+          themeMap = globalThis.Neo?.main?.addon?.Stylesheet?.themeMap,
+          themes   = config?.themeCatalog && themeMap
+              ? [...new Set([...(config.themes ?? []), ...Object.keys(themeMap)])]
+              : config?.themes ?? [];
     for (const node of [document.body, ...document.body.querySelectorAll('[class*="neo-theme-"]')]) {
         const theme = [...node.classList].find(cls => themes.includes(cls));
         if (theme) return theme
@@ -744,7 +749,13 @@ async function captureTile(browser, tile, manifest, baseUrl, output) {
         page.on('pageerror', error => errors.push(error.message));
         await page.goto(url.href, {waitUntil: 'domcontentloaded', timeout: 30000});
         await expect(target).toBeVisible();
-        const offered = await page.evaluate(() => globalThis.Neo?.config?.themes),
+        const offered = await page.evaluate(() => {
+                const config   = globalThis.Neo?.config,
+                      themeMap = globalThis.Neo?.main?.addon?.Stylesheet?.themeMap;
+                return config?.themeCatalog && themeMap
+                    ? [...new Set([...(config.themes ?? []), ...Object.keys(themeMap)])]
+                    : config?.themes
+            }),
             // The switch repaints the whole workbench, stage surface included, so each pass presents the stage anew: the
             // component alone (the stage's other items, a field's states, keep their place unpainted), at the entry's
             // capture size, which narrows a wide component so its text stays legible at the tile's width
