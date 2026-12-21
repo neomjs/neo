@@ -364,6 +364,14 @@ class Manager extends Base {
         NeoConfig.hasTouchEvents   = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
         NeoConfig.prefersDarkTheme = matchMedia('(prefers-color-scheme: dark)').matches;
 
+        if (NeoConfig.themeStorageKey) {
+            try {
+                NeoConfig.storedTheme = localStorage.getItem(NeoConfig.themeStorageKey)
+            } catch {
+                NeoConfig.storedTheme = null
+            }
+        }
+
         // A worker's own motion clock cannot read CSS synchronously, so the preference reaches it live
         const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 

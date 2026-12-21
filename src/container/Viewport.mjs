@@ -117,8 +117,8 @@ class Viewport extends Container {
     /**
      * @summary Mirrors this viewport's theme onto `document.body`, so both surfaces name one theme.
      *
-     * `main.addon.Stylesheet#construct` stamps the theme the window paints first onto the body once, on the main
-     * thread, before any worker runs — and nothing in the theme path rewrites it afterwards. A root viewport
+     * `worker.App#initWindowThemes` sends the resolved start theme to `main.addon.Stylesheet#setThemeMap`, which
+     * stamps it onto the body once — and nothing else in the theme path rewrites it afterwards. A root viewport
      * (`parentId === 'document.body'`) that owns `neo-body-viewport` owns this class too; the alternative is
      * a second publisher per app, which is what `apps/shareddialog` had to become as the only `setBodyCls` caller in `src/`.
      *

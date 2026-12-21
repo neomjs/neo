@@ -1,6 +1,6 @@
-import Base                                             from './Base.mjs';
-import DomAccess                                        from '../DomAccess.mjs';
-import {getStartTheme, getThemeSheetPath, isThemeClass} from '../../util/Theme.mjs';
+import Base                              from './Base.mjs';
+import DomAccess                         from '../DomAccess.mjs';
+import {getThemeSheetPath, isThemeClass} from '../../util/Theme.mjs';
 
 /**
  * Logic to work with stylesheets, e.g. apply & switch Neo based themes
@@ -79,25 +79,18 @@ class Stylesheet extends Base {
     construct(config) {
         super.construct(config);
 
-        let neoConfig  = Neo.config,
-            env        = neoConfig.environment,
-            startTheme = getStartTheme(neoConfig),
+        let neoConfig = Neo.config,
+            env       = neoConfig.environment,
             faPath;
 
-        if (!neoConfig.useSSR) {
-            if (neoConfig.useFontAwesome) {
-                if (env === 'development' || env === 'dist/esm') {
-                    faPath = neoConfig.basePath + 'node_modules/@fortawesome/fontawesome-free/css/all.min.css'
-                } else {
-                    faPath = neoConfig.basePath.substring(6) + 'resources/fontawesome-free/css/all.min.css'
-                }
-
-                DomAccess.loadStylesheet(faPath)
+        if (!neoConfig.useSSR && neoConfig.useFontAwesome) {
+            if (env === 'development' || env === 'dist/esm') {
+                faPath = neoConfig.basePath + 'node_modules/@fortawesome/fontawesome-free/css/all.min.css'
+            } else {
+                faPath = neoConfig.basePath.substring(6) + 'resources/fontawesome-free/css/all.min.css'
             }
 
-            if (startTheme) {
-                document.body.classList.add(startTheme)
-            }
+            DomAccess.loadStylesheet(faPath)
         }
     }
 
@@ -574,20 +567,26 @@ class Stylesheet extends Base {
 
     /**
      * @summary Stores the `class → folders` and `class → faces` sections from `resources/theme-map.json` on this
-     * window's Stylesheet addon, and preloads the faces of the theme the window paints first: `startTheme`, else the
-     * first of `themes`, as `construct()` stamps it on the body.
-     * @param {Object} data
+     * window's Stylesheet addon, stamps the App-worker-resolved `startTheme` onto `document.body` when none is
+     * present yet, and preloads its text faces.
+     * @param {Object}                                 data
      * @param {Object<String,Object<String,String[]>>} [data.fonts]
+     * @param {String|null}                            [data.startTheme]
      * @param {Object<String,String[]>}                data.themes
      */
-    setThemeMap({fonts, themes}) {
-        let me    = this,
-            theme = getStartTheme(Neo.config);
+    setThemeMap({fonts, startTheme, themes}) {
+        let me = this;
 
         me.fontMap  = fonts  || {};
         me.themeMap = themes || {};
 
-        theme && me.preloadFaces(theme)
+        if (startTheme) {
+            if (!Neo.config.useSSR && ![...document.body.classList].some(isThemeClass)) {
+                document.body.classList.add(startTheme)
+            }
+
+            me.preloadFaces(startTheme)
+        }
     }
 
     /**

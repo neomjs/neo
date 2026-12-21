@@ -128,53 +128,93 @@ export function getThemeResourcePath(filename, {environment, workerBasePath}) {
 }
 
 /**
+ * @summary Expands an app's configured theme list with every registered theme from `theme-map.json`, keeping
+ * configured choices first and placing each matching light/dark pair together without adding an unregistered
+ * opposite scheme.
+ * @param {Object}      [data={}]
+ * @param {String[]}    [data.catalog=[]]     Registered theme class names from `resources/theme-map.json`
+ * @param {String[]}    [data.preferred=[]]   Configured themes in startup preference order
+ * @param {String|null} [data.requested=null] Theme explicitly named by the page URL
+ * @returns {String[]}
+ */
+export function expandThemeCatalog({catalog=[], preferred=[], requested=null}={}) {
+    let names   = new Set([...(preferred || []), ...(catalog || [])]),
+        ordered = new Set(),
+        alternate;
+
+    for (const name of names.has(requested) ? [requested, ...names] : names) {
+        if (ordered.has(name)) {
+            continue
+        }
+
+        alternate = name.endsWith('-dark') ? name.replace(/-dark$/, '-light') : name.replace(/-light$/, '-dark');
+
+        ordered.add(name);
+        names.has(alternate) && ordered.add(alternate)
+    }
+
+    return [...ordered]
+}
+
+/**
  * @summary Resolves the theme an app starts in: the theme `?theme=` names when the app offers it, else the first
- * offered theme with the requested light or dark suffix, else the user's stored choice when the app offers it, else on
- * a dark system `neo-theme-neo-dark` when it is configured or the first configured theme's own dark scheme, else the
- * first configured theme. An explicit request outranks a stored choice, and both outrank the system preference.
+ * offered theme with the requested light or dark suffix, else the user's stored choice when the app offers it, else an
+ * explicit `startTheme` configured by the app, else on a dark system `neo-theme-neo-dark` when it is configured or the
+ * first configured theme's own dark scheme, else the first configured theme. An explicit request outranks a stored
+ * choice, both outrank an app-configured `startTheme`, and all three outrank the system preference.
  *
  * A theme catalog offers every registered theme beside the configured ones: a request or a stored choice may name any
- * of them, while the system preference and the default read only the app's own configured order.
+ * of them, while the system preference and the default read only the app's own configured order (`configuredThemes`
+ * when present, else `themes`).
  * @param {Object}      config
+ * @param {String[]}    [config.configuredThemes] The app's own configured theme order before catalog expansion
  * @param {String[]}    [config.offered]          Every theme a request or stored choice may name, `themes` by default
  * @param {Boolean}     [config.prefersDarkTheme] Whether the system prefers a dark theme
+ * @param {String|null} [config.startTheme]       Explicit start theme configured by the app
  * @param {String|null} [config.stored]           The theme the user chose on an earlier visit, as the app stored it
- * @param {String[]}    config.themes             The configured theme names, in the app's order
+ * @param {String|null} [config.storedTheme]      Raw host-forwarded value of `themeStorageKey` from `Neo.config`
+ * @param {String[]}    config.themes             The configured or expanded theme names, in the app's order
  * @param {Object|URL}  [config.url]              The current URL as Neo.config.url holds it, or a URL: its search may name a theme
  * @returns {String} The theme name to start in.
  */
-export function resolveStartTheme({offered, prefersDarkTheme, stored, themes, url}) {
-    const requested = new URLSearchParams(url?.search).get('theme'),
-          dark      = 'neo-theme-neo-dark',
-          first     = themes[0],
-          available = offered || themes;
+export function resolveStartTheme({configuredThemes, offered, prefersDarkTheme, startTheme, stored, storedTheme, themes, url}) {
+    let requested = new URLSearchParams(url?.search).get('theme'),
+        dark      = 'neo-theme-neo-dark',
+        preferred = configuredThemes?.length ? configuredThemes : themes,
+        first     = preferred?.[0],
+        available = offered || themes || preferred || [],
+        saved     = stored ?? storedTheme,
+        fallback, own, scheme;
 
     if (available.includes(requested)) return requested;
 
-    const scheme   = /^neo-theme-(?:[\w-]+-)?(light|dark)$/.exec(requested)?.[1],
-          fallback = scheme && available.find(theme => theme.startsWith('neo-theme-') && theme.endsWith('-' + scheme));
+    scheme   = /^neo-theme-(?:[\w-]+-)?(light|dark)$/.exec(requested)?.[1];
+    fallback = scheme && available.find(theme => theme.startsWith('neo-theme-') && theme.endsWith('-' + scheme));
 
     if (fallback) return fallback;
-    if (available.includes(stored)) return stored;
+    if (available.includes(saved)) return saved;
+    if (startTheme) return startTheme;
 
     if (prefersDarkTheme) {
         // The first theme's own dark scheme: itself when it is dark, else its configured `-dark` partner
-        const own = first?.endsWith('-dark') ? first : first?.replace(/-light$/, '-dark');
+        own = first?.endsWith('-dark') ? first : first?.replace(/-light$/, '-dark');
 
-        if (themes.includes(dark)) return dark;
-        if (themes.includes(own)) return own;
+        if (preferred?.includes(dark)) return dark;
+        if (preferred?.includes(own)) return own;
     }
 
     return first
 }
 
 /**
- * @summary The theme a window paints first: `startTheme`, which `MicroLoader` resolves before Main runs. A window whose
- * loader leaves it unset, such as a workspace's own loader, resolves it from its config ({@link #resolveStartTheme}).
- * Main stamps it on the body, and boot loads only its sheets.
+ * @summary The theme a window paints first: `startTheme`, which the App worker resolves from the window config
+ * (`Neo.worker.App#resolveWindowThemes`). A config whose `startTheme` is unset resolves on demand via
+ * {@link #resolveStartTheme}. Main stamps it on the body via `Stylesheet#setThemeMap`, and boot loads only its sheets.
  * @param {Object}      config                    A window's `Neo.config`
+ * @param {String[]}    [config.configuredThemes] The app's own configured theme order before catalog expansion
  * @param {Boolean}     [config.prefersDarkTheme] Whether the system prefers a dark theme
  * @param {String|null} [config.startTheme]       The resolved start theme
+ * @param {String|null} [config.storedTheme]      Raw host-forwarded value of `themeStorageKey`
  * @param {String[]}    [config.themes]           The themes the app offers
  * @param {Object}      [config.url]              The window's URL, whose search may name a theme
  * @returns {String|undefined}

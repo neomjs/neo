@@ -1,15 +1,15 @@
-import Neo                                from '../Neo.mjs';
-import Base                               from './Base.mjs';
-import CanvasGroups                       from './CanvasGroups.mjs';
-import HiddenTick                         from './HiddenTick.mjs';
-import Message                            from './Message.mjs';
-import Application                        from '../controller/Application.mjs';
-import InstanceManager                    from '../manager/Instance.mjs';
-import DomEventManager                    from '../manager/DomEvent.mjs';
-import FocusManager                       from '../manager/Focus.mjs';
-import HashHistory                        from '../util/HashHistory.mjs';
-import {getStartTheme, getThemeNamespace} from '../util/Theme.mjs';
-import {generateUUID}                     from '../util/UUID.mjs';
+import Neo                                                                       from '../Neo.mjs';
+import Base                                                                      from './Base.mjs';
+import CanvasGroups                                                              from './CanvasGroups.mjs';
+import HiddenTick                                                                from './HiddenTick.mjs';
+import Message                                                                   from './Message.mjs';
+import Application                                                               from '../controller/Application.mjs';
+import InstanceManager                                                           from '../manager/Instance.mjs';
+import DomEventManager                                                           from '../manager/DomEvent.mjs';
+import FocusManager                                                              from '../manager/Focus.mjs';
+import HashHistory                                                               from '../util/HashHistory.mjs';
+import {expandThemeCatalog, getStartTheme, getThemeNamespace, resolveStartTheme} from '../util/Theme.mjs';
+import {generateUUID}                                                            from '../util/UUID.mjs';
 
 // A terminated worker or closed channel need not deliver either leg or an error event.
 const vdomReplyTimeout = 30_000;
@@ -100,6 +100,12 @@ class App extends Base {
      * @protected
      */
     themeMapRequest = null
+    /**
+     * Resolved URL of the worker's `resources/theme-map.json` fetch, kept for load-failure diagnostics.
+     * @member {String|null} themeMapUrl=null
+     * @protected
+     */
+    themeMapUrl = null
     /**
      * The theme sheets each window holds: `windowId → mapClassName → folder → entry`. `mapClassName` is a registered
      * class's theme-map key, `appThemeFolder` included, and an entry is `{state: 'pending', holdsMounts, promise}` (one
@@ -295,19 +301,25 @@ class App extends Base {
         Neo.ns('Neo.cssMap.fileInfo', true);
         Neo.cssMap.fileInfo = data;
 
-        let {config} = Neo;
+        let me        = this,
+            {config}  = Neo,
+            themesMap = data.themes || {};
 
         if (config.useSSR && config.cssMap) {
             Object.assign(Neo.cssMap, config.cssMap);
             delete config.cssMap
         }
 
-        this.themedWindows.forEach(windowId => {
-            this.initWindowThemes(windowId)
+        Object.values(Neo.windowConfigs || {}).forEach(windowConfig => {
+            windowConfig.themeCatalog && me.resolveWindowThemes(windowConfig, themesMap)
         });
 
-        this.resolveThemeFilesCache();
-        this.fire('themeMapLoaded', {schemes: data.schemes || {}})
+        me.themedWindows.forEach(windowId => {
+            me.initWindowThemes(windowId)
+        });
+
+        me.resolveThemeFilesCache();
+        me.fire('themeMapLoaded', {schemes: data.schemes || {}})
     }
 
     /**
@@ -606,7 +618,8 @@ class App extends Base {
     initWindowThemes(windowId) {
         let me        = this,
             appConfig = Neo.windowConfigs?.[windowId] || Neo.config,
-            cssMap    = Neo.cssMap;
+            cssMap    = Neo.cssMap,
+            startTheme;
 
         if (
             !cssMap ||
@@ -619,13 +632,16 @@ class App extends Base {
 
         me.initializedThemeWindows.add(windowId);
 
+        startTheme = getStartTheme(appConfig);
+
         Neo.main.addon.Stylesheet.setThemeMap({
-            fonts : cssMap.fileInfo?.fonts  || {},
-            themes: cssMap.fileInfo?.themes || {},
+            fonts     : cssMap.fileInfo?.fonts  || {},
+            startTheme: startTheme || null,
+            themes    : cssMap.fileInfo?.themes || {},
             windowId
         });
 
-        if (appConfig.useSSR || getStartTheme(appConfig) === '') {
+        if (appConfig.useSSR || startTheme === '') {
             Neo.ns('Neo.Global', false, cssMap.fileInfo) && me.registerThemeClass({delivered: appConfig.useSSR, mapClassName: 'Neo.Global', windowId})
         } else {
             me.insertThemeFiles(windowId, null, 'Neo.Global')
@@ -969,7 +985,16 @@ class App extends Base {
             appPath = appPath.startsWith('/') ? appPath.substring(1) : appPath
         }
 
-        return Promise.all([me.importApp(appPath), me.vdomHelperPromise]).then(([module]) => {
+        let promises = [me.importApp(appPath), me.vdomHelperPromise];
+
+        if (appConfig.themeCatalog && me.themeMapRequest) {
+            promises.push(me.themeMapRequest.catch(error => {
+                console.warn(`Could not load the theme catalog from ${me.themeMapUrl}: ${error.message}`);
+                appConfig.themes?.length && me.resolveWindowThemes(appConfig, {})
+            }))
+        }
+
+        return Promise.all(promises).then(([module]) => {
             Neo.bootingWindowId = windowId;
             module.onStart();
             delete Neo.bootingWindowId;
@@ -1063,6 +1088,7 @@ class App extends Base {
         windowConfig.devRefresh = msg.devRefresh === true &&
             (data.environment === 'development' || data.environment === 'dist/development');
         Neo.windowConfigs[data.windowId] = windowConfig;
+        me.resolveWindowThemes(windowConfig);
 
         // A running SharedWorker can admit windows with different server settings. Register only
         // on the opted-in port, outside the remotes the worker replays to every future document.
@@ -1089,8 +1115,20 @@ class App extends Base {
                 url = `./${url}`
             }
 
+            try {
+                me.themeMapUrl = new URL(url, globalThis.location?.href).href
+            } catch {
+                me.themeMapUrl = url
+            }
+
             me.themeMapRequest = fetch(url)
-                .then(response => response.json())
+                .then(response => {
+                    if (response.ok === false) {
+                        throw new Error(`HTTP ${response.status}`)
+                    }
+
+                    return response.json()
+                })
                 .then(data => {me.createThemeMap(data)});
         }
 
@@ -1566,6 +1604,58 @@ class App extends Base {
         });
 
         me.themeFilesCache = []
+    }
+
+    /**
+     * @summary Resolves a window's offered themes (expanding `themeCatalog` once `theme-map.json` is loaded) and
+     * settles its initial `startTheme` inside the App worker.
+     *
+     * Keeps the app's configured theme order in `configuredThemes` so system preference and default selection read
+     * only the app's own order even after a catalog widens `themes` for explicit `?theme=` or stored choices. Mirrors
+     * resolved values onto `Neo.config` when `windowConfig` is the realm's primary window.
+     * @param {Object}                  windowConfig
+     * @param {Object<String,String[]>} [themesMap=Neo.cssMap?.fileInfo?.themes]
+     * @protected
+     */
+    resolveWindowThemes(windowConfig, themesMap=Neo.cssMap?.fileInfo?.themes) {
+        let {config}   = Neo,
+            configured = windowConfig.configuredThemes ?? (Array.isArray(windowConfig.themes) ? [...windowConfig.themes] : null),
+            requested;
+
+        if (configured) {
+            windowConfig.configuredThemes = configured
+        }
+
+        if (windowConfig.themeCatalog) {
+            if (!themesMap) {
+                return
+            }
+
+            requested = new URLSearchParams(windowConfig.url?.search).get('theme');
+            windowConfig.themes = expandThemeCatalog({
+                catalog  : Object.keys(themesMap),
+                preferred: configured || [],
+                requested
+            })
+        }
+
+        if (windowConfig.themes?.length) {
+            windowConfig.startTheme = resolveStartTheme(windowConfig)
+        }
+
+        if (windowConfig !== config && windowConfig.windowId === config.windowId) {
+            if (configured) {
+                config.configuredThemes = [...configured]
+            }
+
+            if (windowConfig.themeCatalog && windowConfig.themes) {
+                config.themes = [...windowConfig.themes]
+            }
+
+            if (windowConfig.startTheme !== undefined) {
+                config.startTheme = windowConfig.startTheme
+            }
+        }
     }
 
     /**

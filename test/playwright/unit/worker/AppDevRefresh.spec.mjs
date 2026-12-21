@@ -23,10 +23,11 @@ test('the App Worker advertises development reload only to opted-in windows', as
               worker         = {
                   className: 'Neo.worker.App',
                   ports: [],
-                  themeMapRequest: Promise.resolve(),
-                  vdomHelperPromise: Promise.resolve(),
+                  themeMapRequest    : Promise.resolve(),
+                  vdomHelperPromise  : Promise.resolve(),
                   resolveAiClientBoot: () => null,
-                  sendMessage: (destination, message) => registrations.push({destination, ...message})
+                  resolveWindowThemes: App.prototype.resolveWindowThemes,
+                  sendMessage        : (destination, message) => registrations.push({destination, ...message})
               };
 
         for (const [windowId, environment, devRefresh] of [

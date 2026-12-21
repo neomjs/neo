@@ -4,7 +4,7 @@
     "max-positional-params": ["App.applyDeltas","App.insertThemeFiles","App.onCanvasChannelMessage","App.promiseMessage","App.sendMessage"],
     "method-order": ["App.onCanvasChannelMessage","App.onFontChange","App.onPipelineEvent","App.onRegisterCanvasGroup","App.onRpcStreamData","App.promiseMessage"],
     "no-method-const": ["App.applyDeltas","App.onFragmentChange","App.onLoadApplication","App.onRegisterNeoConfig","App.onRegisterPort","App.onReply","App.onVdomTreeReply","App.promiseMessage"],
-    "prefer-me-alias": ["App.createThemeMap","App.onConnect","App.onDisconnect","App.promiseMessage","App.rejectVdomReplies"]
+    "prefer-me-alias": ["App.onConnect","App.onDisconnect","App.promiseMessage","App.rejectVdomReplies"]
   },
   "src/worker/Base.mjs": {
     "class-summary-first": ["Worker"],
