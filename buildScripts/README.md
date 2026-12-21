@@ -52,9 +52,20 @@ Tools for generating the API documentation and handling SEO for the portal.
 
 | Script | NPM Command | Description |
 | :--- | :--- | :--- |
-| `generateDocsJson.mjs` | `npm run generate-docs-json` | Parses JSDoc comments across the codebase and generates `docs/output/db.json` for the Docs App. |
+| `generateDocsJson.mjs` | `npm run generate-docs-json` | Parses JSDoc comments across the codebase via the native Acorn pass and emits compact `docs/output/{index.json,search.json,classes/*.json,class-hierarchy.json}`. |
 | `seo/generate.mjs` | N/A | Generates static HTML snapshots for Search Engine Optimization. |
 | `captureExamples.mjs` | `npm run capture-examples` | Captures catalog examples from recorded public-browser recipes and writes cover receipts and a contact sheet. |
+
+#### Upgrading Existing `--docs` Workspaces to v14.3
+
+Fresh `npx neo-app --docs` workspaces inherit `docs/neo-config.json` and `docs/index.html` from the installed Engine automatically without overwriting existing files on reruns. Existing pre-14.3 workspaces upgrading in place should:
+
+1. Replace `docs/app.mjs` with the 2-line Engine import (`import Viewport from '../node_modules/neo.mjs/docs/app/view/Viewport.mjs'; export const onStart = () => Neo.app({mainView: Viewport, name: 'Docs'});`) and delete any copied `docs/app/` folder.
+2. Apply the `docs/neo-config.json` delta (removing retired `HighlightJS` if present):
+   - `"mainThreadAddons": ["DragDrop", "LocalStorage", "Navigator", "ResizeObserver", "Stylesheet"]`
+   - `"themes": ["neo-theme-neo-dark", "neo-theme-neo-light", "neo-theme-light", "neo-theme-dark"]`
+   - `"themeStorageKey": "docsTheme"`
+3. Keep `<script src="../src/MicroLoader.mjs" type="module"></script>` in `docs/index.html` and sync workspace `src/MicroLoader.mjs` with `node_modules/neo.mjs/src/MicroLoader.mjs` so saved theme startup and temporary `?theme=` overrides work before first paint.
 
 Start the normal local development server, then capture one example or every recipe in a family:
 

@@ -35,11 +35,16 @@ if (!insideNeo && fs.existsSync(path.resolve(cwd, 'docs/app/store/Api.mjs'))) {
         'WARNING: Detected a copied legacy Docs app (`docs/app/store/Api.mjs`) in this workspace.',
         'Neo.mjs now serves the Docs reader directly from `node_modules/neo.mjs/docs/app/view/Viewport.mjs`',
         'and generates compact `docs/output/{index.json,search.json,classes/*.json}` (without `all.json` or `structure.json`).',
-        'Migrate in 2 steps:',
+        'Migrate in 3 steps:',
         '  1. Replace `docs/app.mjs` with:',
         '       import Viewport from \'../node_modules/neo.mjs/docs/app/view/Viewport.mjs\';',
         '       export const onStart = () => Neo.app({mainView: Viewport, name: \'Docs\'});',
         '  2. Delete the legacy copied `docs/app/` directory (and remove `jsdoc-api` from `package.json` if present).',
+        '  3. Update `docs/neo-config.json` with the v14.3 reader defaults (and remove retired `HighlightJS` if present):',
+        '       "mainThreadAddons": ["DragDrop", "LocalStorage", "Navigator", "ResizeObserver", "Stylesheet"],',
+        '       "themes"          : ["neo-theme-neo-dark", "neo-theme-neo-light", "neo-theme-light", "neo-theme-dark"],',
+        '       "themeStorageKey" : "docsTheme"',
+        '     Keep `<script src="../src/MicroLoader.mjs" type="module"></script>` in `docs/index.html` and sync `src/MicroLoader.mjs` from `node_modules/neo.mjs/src/MicroLoader.mjs` for first-paint theme persistence.',,
         ''
     ].join('\n'))
 }
