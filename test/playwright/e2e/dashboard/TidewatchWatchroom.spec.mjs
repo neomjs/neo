@@ -66,7 +66,7 @@ test('Watchroom carries a native booking draft to a detached Scheduler and refus
     expect(await bar.evaluate(el => el.style.insetInlineStart)).toBe(before);
     await page.getByLabel('Manual move reason').fill('Give the shore crew five minutes to load.');
 
-    let editor = await popOut(page, 'Crew schedule', 'schedule');
+    const editor = await popOut(page, 'Crew schedule', 'schedule');
     await expect(editor.getByLabel('Proposed start UTC')).toHaveValue('08:35');
     await expect(editor.getByLabel('Manual move reason')).toHaveValue('Give the shore crew five minutes to load.');
     await button(editor, 'File this move').click();
@@ -80,6 +80,8 @@ test('Watchroom carries a native booking draft to a detached Scheduler and refus
     await button(page, 'South Weir').click();
     await button(page, 'Propose move for selected visit').click();
     await page.getByLabel('Proposed start UTC').fill('08:30');
+    // The summary is the App Worker's acknowledgement, not just the input DOM value.
+    await expect(draft.locator('.tw-move-summary')).toContainText('· 08:30');
     await page.getByLabel('Manual move reason').fill('Compare a return to the original slot.');
     await expect(button(page, 'File this move')).toBeEnabled();
 
@@ -112,6 +114,8 @@ test('Watchroom returns a visit from the 390px field route and closes the same v
     await button(page, 'Sedge Basin on map').click();
     await desk.goto(route + '#/shift/SB');
     await button(desk, '→ 08:20').click();
+    // Do not dispatch using the prior render's revision after advancing the clock.
+    await expect(button(desk, 'Dispatch crew')).toHaveAttribute('data-revision', '4');
     await expect(desk.locator('.shift-storage:visible')).toContainText('Saved locally');
     await button(desk, 'Dispatch crew').click();
     await expect(page.getByRole('link', {name: 'Open field visit'})).toHaveAttribute('href', '#/field/SB');
