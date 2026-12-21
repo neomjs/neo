@@ -65,7 +65,7 @@ Fresh `npx neo-app --docs` workspaces inherit `docs/neo-config.json` and `docs/i
    - `"mainThreadAddons": ["DragDrop", "LocalStorage", "Navigator", "ResizeObserver", "Stylesheet"]`
    - `"themes": ["neo-theme-neo-dark", "neo-theme-neo-light", "neo-theme-light", "neo-theme-dark"]`
    - `"themeStorageKey": "docsTheme"`
-3. Keep `<script src="../src/MicroLoader.mjs" type="module"></script>` in `docs/index.html` and sync workspace `src/MicroLoader.mjs` with `node_modules/neo.mjs/src/MicroLoader.mjs` so saved theme startup and temporary `?theme=` overrides work before first paint.
+3. Keep `<script src="../src/MicroLoader.mjs" type="module"></script>` in `docs/index.html` (the minimal 4-line `src/MicroLoader.mjs` works as-is; Engine's App worker resolves `themeStorageKey` and `?theme=`).
 
 Start the normal local development server, then capture one example or every recipe in a family:
 

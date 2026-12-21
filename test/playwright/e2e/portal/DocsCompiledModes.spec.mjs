@@ -7,6 +7,16 @@ import {expect, test}     from '../../fixtures.mjs';
 
 const REPO_ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
 
+/**
+ * @summary Matches unbuilt Engine/Docs/App source ES modules (including `node_modules/neo.mjs/` equivalents)
+ * that compiled modes (`dist/development`, `dist/production`, `dist/esm`) must never request.
+ * @param {String} pathname
+ * @returns {Boolean}
+ */
+function isUnbuiltSourceModule(pathname) {
+    return /^\/(?:node_modules\/neo\.mjs\/)?(?:src\/.*|docs\/app(?:\/.*)?|apps\/.*)\.mjs$/.test(pathname)
+}
+
 const MODES = [
     {
         name           : 'source',
@@ -102,7 +112,7 @@ test.describe('Docs compiled 4-mode startup and source-isolation gate', () => {
                 await page.route('**/*', route => {
                     const {pathname} = new URL(route.request().url());
 
-                    if (/^\/(?:src|docs\/app|apps)\/.*\.mjs$/.test(pathname)) {
+                    if (isUnbuiltSourceModule(pathname)) {
                         unbuiltSource.push(pathname);
                         return route.abort('blockedbyclient')
                     }
@@ -136,4 +146,59 @@ test.describe('Docs compiled 4-mode startup and source-isolation gate', () => {
             expect(errors).toEqual([])
         })
     }
+
+    test('compiled-mode guard actively blocks unbuilt entry modules while admitting compiled dist/esm entries', async ({page}) => {
+        const unbuiltSource = [];
+
+        await page.route('**/*', route => {
+            const {pathname} = new URL(route.request().url());
+
+            if (isUnbuiltSourceModule(pathname)) {
+                unbuiltSource.push(pathname);
+                return route.abort('blockedbyclient')
+            }
+
+            return route.continue()
+        });
+
+        await page.goto('/dist/esm/docs/index.html#/reference/Neo.button.Base');
+        await expect(page.locator('.docs-shell .reference-content h1')).toHaveText('Neo.button.Base');
+        expect(unbuiltSource, 'normal compiled boot triggers zero unbuilt source requests').toEqual([]);
+
+        const negativeTargets = [
+            '/docs/app.mjs',
+            '/docs/app/view/Viewport.mjs',
+            '/src/MicroLoader.mjs',
+            '/node_modules/neo.mjs/src/Main.mjs',
+            '/node_modules/neo.mjs/docs/app.mjs'
+        ];
+
+        const probeResults = await page.evaluate(async targets => {
+            const blocked = [];
+
+            for (const target of targets) {
+                try {
+                    await import(target);
+                    blocked.push({target, blocked: false})
+                } catch {
+                    blocked.push({target, blocked: true})
+                }
+            }
+
+            let compiledEntryOk = false;
+
+            try {
+                const mod = await import('/dist/esm/docs/app.mjs');
+                compiledEntryOk = typeof mod.onStart === 'function'
+            } catch {
+                compiledEntryOk = false
+            }
+
+            return {blocked, compiledEntryOk}
+        }, negativeTargets);
+
+        expect(probeResults.blocked).toEqual(negativeTargets.map(target => ({target, blocked: true})));
+        expect(unbuiltSource).toEqual(negativeTargets);
+        expect(probeResults.compiledEntryOk, 'compiled /dist/esm/docs/app.mjs positive control still imports cleanly').toBe(true)
+    })
 });

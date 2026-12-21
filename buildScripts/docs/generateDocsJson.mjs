@@ -44,7 +44,7 @@ if (!insideNeo && fs.existsSync(path.resolve(cwd, 'docs/app/store/Api.mjs'))) {
         '       "mainThreadAddons": ["DragDrop", "LocalStorage", "Navigator", "ResizeObserver", "Stylesheet"],',
         '       "themes"          : ["neo-theme-neo-dark", "neo-theme-neo-light", "neo-theme-light", "neo-theme-dark"],',
         '       "themeStorageKey" : "docsTheme"',
-        '     Keep `<script src="../src/MicroLoader.mjs" type="module"></script>` in `docs/index.html` and sync `src/MicroLoader.mjs` from `node_modules/neo.mjs/src/MicroLoader.mjs` for first-paint theme persistence.',,
+        '     Keep `<script src="../src/MicroLoader.mjs" type="module"></script>` in `docs/index.html`.',
         ''
     ].join('\n'))
 }
