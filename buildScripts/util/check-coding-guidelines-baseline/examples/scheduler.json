@@ -1,7 +1,6 @@
 {
   "examples/scheduler/barRenderer/Viewport.mjs": {
     "method-order": ["PrintShopViewport.afterSetPlainBars","PrintShopViewport.applyResponsiveLayout"],
-    "missing-config-jsdoc": ["PressModel.className","PressModel.fields","PrintJobModel.className","PrintJobModel.fields"],
     "prefer-me-alias": ["PrintShopViewport.applyResponsiveLayout","PrintShopViewport.onConstructed","PrintShopViewport.updateSummaryLabel"],
     "static-config-order": ["PrintShopViewport.items"]
   },
@@ -13,7 +12,6 @@
   "examples/scheduler/dragAndResize/Viewport.mjs": {
     "max-positional-params": ["DepotViewport.formatGestureSummary"],
     "method-order": ["DepotViewport.formatGestureSummary"],
-    "missing-config-jsdoc": ["StopModel.className","StopModel.fields","VanModel.className","VanModel.fields"],
     "prefer-me-alias": ["DepotViewport.onConstructed","DepotViewport.onGestureEnd","DepotViewport.onGestureMove","DepotViewport.onSelectSnap","DepotViewport.onStopChange","DepotViewport.updateStatusDisplay"],
     "static-config-order": ["DepotViewport.items"]
   },
@@ -87,23 +85,23 @@
     "prefer-me-alias": ["Signal.afterSetReading"]
   },
   "examples/scheduler/nonWorkingTime/Viewport.mjs": {
-    "missing-config-jsdoc": ["CrewModel.className","CrewModel.fields","SitePlanViewport.className","SitePlanViewport.cls","SitePlanViewport.items","SitePlanViewport.layout","WorkPackageModel.className","WorkPackageModel.fields"],
+    "missing-config-jsdoc": ["SitePlanViewport.className","SitePlanViewport.cls","SitePlanViewport.items","SitePlanViewport.layout"],
     "prefer-me-alias": ["SitePlanViewport.onConstructed","SitePlanViewport.onSelectWorkingWeek","SitePlanViewport.syncCalendarPill","SitePlanViewport.syncViewportDensity"],
     "static-config-order": ["SitePlanViewport.items"]
   },
   "examples/scheduler/resourceColumns/Viewport.mjs": {
-    "missing-config-jsdoc": ["FieldServiceViewport.className","FieldServiceViewport.cls","FieldServiceViewport.items","FieldServiceViewport.layout","JobModel.className","JobModel.fields","TechnicianModel.className","TechnicianModel.fields"],
+    "missing-config-jsdoc": ["FieldServiceViewport.className","FieldServiceViewport.cls","FieldServiceViewport.items","FieldServiceViewport.layout"],
     "prefer-me-alias": ["FieldServiceViewport.onConstructed"],
     "static-config-order": ["FieldServiceViewport.items"]
   },
   "examples/scheduler/timeZones/Viewport.mjs": {
     "method-order": ["RotaViewport.chooseShift","RotaViewport.isNarrow","RotaViewport.onShiftClick"],
-    "missing-config-jsdoc": ["AgentModel.className","AgentModel.fields","RotaViewport.className","RotaViewport.cls","RotaViewport.domListeners","RotaViewport.items","RotaViewport.layout","ShiftModel.className","ShiftModel.fields"],
+    "missing-config-jsdoc": ["RotaViewport.className","RotaViewport.cls","RotaViewport.domListeners","RotaViewport.items","RotaViewport.layout"],
     "prefer-me-alias": ["RotaViewport.chooseShift","RotaViewport.onConstructed","RotaViewport.onZone","RotaViewport.openPlan","RotaViewport.renderReadout"],
     "static-config-order": ["RotaViewport.items"]
   },
   "examples/scheduler/zoom/Viewport.mjs": {
-    "missing-config-jsdoc": ["RoomModel.className","RoomModel.fields","SessionModel.className","SessionModel.fields","VenueViewport.className","VenueViewport.cls","VenueViewport.items","VenueViewport.layout"],
+    "missing-config-jsdoc": ["VenueViewport.className","VenueViewport.cls","VenueViewport.items","VenueViewport.layout"],
     "prefer-me-alias": ["VenueViewport.onConstructed"],
     "static-config-order": ["VenueViewport.items"]
   }
