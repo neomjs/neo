@@ -813,8 +813,8 @@ test.describe('Docs reader ranking, Markdown, own-first ordering, and keyboard n
     test('renders zero-dep Markdown blocks, nested lists, inline emphasis, dedented fenced code, and clipboard copy', async () => {
         const catalog    = JSON.parse(fs.readFileSync(path.join(docsOutputDir, 'index.json'), 'utf8'));
         const catalogMap = new Map(catalog.classes.map(entry => [entry.id, entry]));
-    const codeBlocks    = [];
-    const stubReader    = {
+    const codeBlocks = [];
+    const stubReader = {
         catalogClasses   : catalogMap,
         classHref        : id => '#/reference/' + encodeURIComponent(id),
         copiedCodeIndex  : null,
