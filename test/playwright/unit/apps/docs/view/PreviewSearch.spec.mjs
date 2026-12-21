@@ -702,11 +702,47 @@ test('generator-to-reader replay preserves installation-specific mixin overrides
     }
 });
 
-test('ranks exact class-ID and short-name matches first ahead of prose hits and fetches search.json at most once', async () => {
-    const docsOutputDir = path.join(repoRoot, 'docs/output');
-    const catalog       = JSON.parse(fs.readFileSync(path.join(docsOutputDir, 'index.json'), 'utf8'));
-    const searchData    = JSON.parse(fs.readFileSync(path.join(docsOutputDir, 'search.json'), 'utf8'));
-    const catalogMap    = new Map(catalog.classes.map(entry => [entry.id, entry]));
+test.describe('Docs reader ranking, Markdown, own-first ordering, and keyboard navigation', () => {
+    let docsOutputDir;
+
+    test.beforeAll(async () => {
+        docsOutputDir = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-preview-leaf2-'));
+
+        await buildReferencePreview({
+            cwd  : repoRoot,
+            files: [
+                'src/collection/Base.mjs',
+                'src/component/Abstract.mjs',
+                'src/component/Base.mjs',
+                'src/container/Base.mjs',
+                'src/core/Base.mjs',
+                'src/core/Observable.mjs',
+                'src/data/Store.mjs',
+                'src/grid/Body.mjs',
+                'src/grid/Container.mjs',
+                'src/grid/View.mjs',
+                'src/grid/header/Toolbar.mjs',
+                'src/main/addon/Base.mjs',
+                'src/main/addon/Mermaid.mjs',
+                'src/mixin/DomEvents.mjs',
+                'src/mixin/VdomLifecycle.mjs',
+                'src/toolbar/Base.mjs'
+            ],
+            insideNeo: true,
+            outputDir: docsOutputDir
+        })
+    });
+
+    test.afterAll(() => {
+        if (docsOutputDir) {
+            fs.rmSync(docsOutputDir, {force: true, recursive: true})
+        }
+    });
+
+    test('ranks exact class-ID and short-name matches first ahead of prose hits and fetches search.json at most once', async () => {
+        const catalog    = JSON.parse(fs.readFileSync(path.join(docsOutputDir, 'index.json'), 'utf8'));
+        const searchData = JSON.parse(fs.readFileSync(path.join(docsOutputDir, 'search.json'), 'utf8'));
+        const catalogMap = new Map(catalog.classes.map(entry => [entry.id, entry]));
 
     const gridHits = findReferenceMatches({
         catalog,
@@ -774,10 +810,9 @@ test('ranks exact class-ID and short-name matches first ahead of prose hits and 
     }
 });
 
-test('renders zero-dep Markdown blocks, nested lists, inline emphasis, dedented fenced code, and clipboard copy', async () => {
-    const docsOutputDir = path.join(repoRoot, 'docs/output');
-    const catalog       = JSON.parse(fs.readFileSync(path.join(docsOutputDir, 'index.json'), 'utf8'));
-    const catalogMap    = new Map(catalog.classes.map(entry => [entry.id, entry]));
+    test('renders zero-dep Markdown blocks, nested lists, inline emphasis, dedented fenced code, and clipboard copy', async () => {
+        const catalog    = JSON.parse(fs.readFileSync(path.join(docsOutputDir, 'index.json'), 'utf8'));
+        const catalogMap = new Map(catalog.classes.map(entry => [entry.id, entry]));
     const codeBlocks    = [];
     const stubReader    = {
         catalogClasses   : catalogMap,
@@ -898,9 +933,8 @@ test('renders zero-dep Markdown blocks, nested lists, inline emphasis, dedented 
     }
 });
 
-test('orders own members ahead of inherited/mixin members, hides class-only filters on landing, and scales to 300+ members', async () => {
-    const docsOutputDir = path.join(repoRoot, 'docs/output');
-    const prevFetch     = globalThis.fetch;
+    test('orders own members ahead of inherited/mixin members, hides class-only filters on landing, and scales to 300+ members', async () => {
+        const prevFetch = globalThis.fetch;
 
     try {
         globalThis.fetch = async url => {
@@ -972,9 +1006,10 @@ test('orders own members ahead of inherited/mixin members, hides class-only filt
             expect(bigNodes.find(n => n.tag === 'h1')?.text).toBe(bigClass);
             expect(view.allClassMembers(view.currentClass).length).toBeGreaterThan(200)
         }
-    } finally {
-        globalThis.fetch = prevFetch
-    }
+        } finally {
+            globalThis.fetch = prevFetch
+        }
+    })
 });
 
 test('supports keyboard search navigation, ARIA 1.2 combobox/listbox, slash focus, and guarded Escape', () => {
