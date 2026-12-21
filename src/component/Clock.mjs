@@ -59,7 +59,8 @@ class Clock extends Component {
     }
 
     /**
-     * Triggered after the fontSize config got changed
+     * @summary Applies the inline `fontSize` in pixels and writes `--neo-clock-hand-scale` from `fontSize / size`
+     * for positive numeric sizes (or clears it otherwise).
      * @param {Number} value
      * @param {Number} oldValue
      * @protected
@@ -89,7 +90,8 @@ class Clock extends Component {
     }
 
     /**
-     * @summary Applies numeric dimensions or clears them through explicit null style overrides.
+     * @summary Writes the inline `width` and `--neo-clock-hand-scale` for numeric sizes so height follows
+     * the square aspect ratio, or clears inline dimensions and hand scale through explicit null overrides.
      * @param {Number|String|null} value
      * @param {Number|String|null} oldValue
      * @protected
