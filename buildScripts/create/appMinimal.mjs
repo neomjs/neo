@@ -31,6 +31,7 @@ program
     .name(programName)
     .version(packageJson.version)
     .option('-i, --info',                     'print environment debug info')
+    .option('--agent',                        'Connect the app to the Neural Link in development (writes useAiClient: "development")')
     .option('-a, --appName <value>',          'The name of your application', sanitizeInput)
     .option('-m, --mainThreadAddons <value>', `Comma separated list of:\n${addonChoices.join(', ')}\nDefaults to DragDrop, Navigator, Stylesheet`, sanitizeInput)
     .option('-s, --useServiceWorker <value>', '"yes", "no"', sanitizeInput)
@@ -222,6 +223,10 @@ if (programOpts.info) {
 
             if (useServiceWorker !== 'no') {
                 neoConfig.useServiceWorker = true;
+            }
+
+            if (programOpts.agent) {
+                neoConfig.useAiClient = 'development';
             }
 
             if (!insideNeo) {
