@@ -1,10 +1,13 @@
 .neo-clock {
     align-items     : center;
+    aspect-ratio    : 1;
     background-color: var(--neo-clock-background-color);
     border-radius   : 50%;
+    container-type  : inline-size;
     display         : flex;
     font-size       : 30px;
     justify-content : center;
+    max-width       : 100%;
     position        : relative;
 
     background-image: var(--neo-clock-background-image);
@@ -14,6 +17,7 @@
             background-color: var(--neo-clock-disc-background-color);
             border-radius   : 50%;
             content         : '';
+            font-size       : calc(var(--neo-clock-hand-scale) * 100cqi);
             height          : 1em;
             position        : absolute;
             width           : 1em;
@@ -24,6 +28,7 @@
     .neo-hours,
     .neo-minutes {
         background-color: var(--neo-clock-hand-background-color);
+        font-size       : calc(var(--neo-clock-hand-scale) * 100cqi);
         height          : 4em;
         position        : absolute;
         transition      : .2s transform ease-out;
