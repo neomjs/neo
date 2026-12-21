@@ -14,8 +14,8 @@ import * as core       from '../../../../../../src/core/_export.mjs';
 import MainContainer   from '../../../../../../docs/app/preview/MainContainer.mjs';
 import {renderInlineProse,
         renderMarkdown}        from '../../../../../../docs/app/preview/referenceMarkdown.mjs';
-import {buildReferenceVdom,
-        renderSearch}          from '../../../../../../docs/app/preview/referenceRenderer.mjs';
+import {renderSearch,
+        renderSearchField}          from '../../../../../../docs/app/preview/referenceRenderer.mjs';
 import {findReferenceMatches,
         isSearchFocusKey,
         moveSearchIndex,
@@ -107,7 +107,6 @@ test('names npm run generate-docs-json on 404 missing data and outdated/unsuppor
         globalThis.fetch = async () => ({ok: false, status: 404, json: async () => ({})});
 
         const view404 = Object.assign(Object.create(MainContainer.prototype), {
-            expandedNamespaces: new Set(),
             loaded            : new Map(),
             pendingRoute      : 0,
             set               : values => Object.assign(view404, values),
@@ -130,7 +129,6 @@ test('names npm run generate-docs-json on 404 missing data and outdated/unsuppor
             });
 
             const viewBad = Object.assign(Object.create(MainContainer.prototype), {
-                expandedNamespaces: new Set(),
                 loaded            : new Map(),
                 pendingRoute      : 0,
                 set               : values => Object.assign(viewBad, values),
@@ -224,7 +222,6 @@ test('passes keyboard modality for the current result and a newly rendered resul
     const view         = Object.assign(Object.create(MainContainer.prototype), {
         currentClass      : record,
         currentMember     : member,
-        expandedNamespaces: new Set(),
         pendingRoute      : 0,
         focusSelection    : selection,
         set               : values => Object.assign(view, values),
@@ -446,7 +443,6 @@ test('assembles own-only ancestor and mixin shards on demand and links workspace
         };
 
         const view = Object.assign(Object.create(MainContainer.prototype), {
-            expandedNamespaces: new Set(),
             loaded            : new Map(),
             pendingRoute      : 0,
             routePrefix       : '#/reference/',
@@ -566,7 +562,6 @@ test('generator-to-reader replay preserves installation-specific mixin overrides
         };
 
         const view = Object.assign(Object.create(MainContainer.prototype), {
-            expandedNamespaces: new Set(),
             loaded            : new Map(),
             pendingRoute      : 0,
             routePrefix       : '#/reference/',
@@ -776,19 +771,18 @@ test.describe('Docs reader ranking, Markdown, own-first ordering, and keyboard n
         };
 
         const view = Object.assign(Object.create(MainContainer.prototype), {
-            activeMemberKinds : new Set(),
-            activeSearchIndex : 0,
-            codeBlocks        : [],
-            expandedNamespaces: new Set(),
-            loaded            : new Map(),
-            memberFilter      : '',
-            pendingRoute      : 0,
-            query             : '',
-            routePrefix       : '#/reference/',
-            searchEntries     : null,
-            showInherited     : true,
-            showProtected     : false,
-            set               : values => Object.assign(view, values),
+            activeMemberKinds: new Set(),
+            activeSearchIndex: 0,
+            codeBlocks       : [],
+            loaded           : new Map(),
+            memberFilter     : '',
+            pendingRoute     : 0,
+            query            : '',
+            routePrefix      : '#/reference/',
+            searchEntries    : null,
+            showInherited    : true,
+            showProtected    : false,
+            set              : values => Object.assign(view, values),
             syncMemberFilterInput() {},
             renderReference() {}
         });
@@ -973,19 +967,18 @@ test.describe('Docs reader ranking, Markdown, own-first ordering, and keyboard n
         };
 
         const view = Object.assign(Object.create(MainContainer.prototype), {
-            activeMemberKinds : new Set(),
-            activeSearchIndex : 0,
-            codeBlocks        : [],
-            expandedNamespaces: new Set(),
-            loaded            : new Map(),
-            memberFilter      : '',
-            pendingRoute      : 0,
-            query             : '',
-            routePrefix       : '#/reference/',
-            searchEntries     : null,
-            showInherited     : true,
-            showProtected     : false,
-            set               : values => Object.assign(view, values),
+            activeMemberKinds: new Set(),
+            activeSearchIndex: 0,
+            codeBlocks       : [],
+            loaded           : new Map(),
+            memberFilter     : '',
+            pendingRoute     : 0,
+            query            : '',
+            routePrefix      : '#/reference/',
+            searchEntries    : null,
+            showInherited    : true,
+            showProtected    : false,
+            set              : values => Object.assign(view, values),
             renderReference() {}
         });
         Object.defineProperty(view, 'headingId', {value: 'test-reader__main-heading'});
@@ -994,18 +987,18 @@ test.describe('Docs reader ranking, Markdown, own-first ordering, and keyboard n
 
         // 1. Landing page omits class-only filters
         await MainContainer.prototype.openMember.call(view, {});
-        const landingVdom = buildReferenceVdom(view);
-        const searchBand  = landingVdom[2].cn;
-        expect(searchBand.some(n => n.cls?.includes('inherited-toggle'))).toBe(false);
-        expect(searchBand.some(n => n.cls?.includes('protected-toggle'))).toBe(false);
+        const containsControl = (nodes, cls) => nodes.some(n => n.cls?.includes(cls) || containsControl(n.cn || [], cls));
+        const landing         = view.renderMember();
+        expect(containsControl(landing, 'inherited-toggle')).toBe(false);
+        expect(containsControl(landing, 'protected-toggle')).toBe(false);
 
-        // 2. Neo.grid.Container renders own configs (columns, store, body, headerToolbar) before inherited vdom
+        // 2. Class filters live alongside the members they affect.
         await MainContainer.prototype.openMember.call(view, {classId: 'Neo.grid.Container'});
-        const classVdom = buildReferenceVdom(view);
-        expect(classVdom[2].cn.some(n => n.cls?.includes('inherited-toggle'))).toBe(true);
-        expect(classVdom[2].cn.some(n => n.cls?.includes('protected-toggle'))).toBe(true);
+        const rendered = view.renderClass(view.currentClass).find(n => n.cls.includes('class-items')).cn;
 
-        const rendered          = view.renderClass(view.currentClass);
+        expect(containsControl(rendered, 'inherited-toggle')).toBe(true);
+        expect(containsControl(rendered, 'protected-toggle')).toBe(true);
+
         const configsHeadingIdx = rendered.findIndex(n => n.tag === 'h2' && n.id === 'test-reader__sec-configs');
         const configsList       = rendered[configsHeadingIdx + 1].cn;
         const cardNames         = configsList
@@ -1031,7 +1024,7 @@ test.describe('Docs reader ranking, Markdown, own-first ordering, and keyboard n
         // 3. 300+-member classes render cleanly
         for (const bigClass of ['Neo.component.Base', 'Neo.grid.View']) {
             await MainContainer.prototype.openMember.call(view, {classId: bigClass});
-            const bigNodes = view.renderClass(view.currentClass);
+            const bigNodes = view.renderClass(view.currentClass).find(n => n.cls.includes('class-intro')).cn;
             expect(bigNodes.find(n => n.tag === 'h1')?.text).toBe(bigClass);
             expect(view.allClassMembers(view.currentClass).length).toBeGreaterThan(200)
         }
@@ -1086,7 +1079,7 @@ test('supports keyboard search navigation, ARIA 1.2 combobox/listbox, slash focu
             showProtected    : false,
             focus            : payload => focusCalls.push(payload),
             set              : values => Object.assign(reader, values),
-            renderReference() {
+            renderNavigation() {
                 renderCalls++
             }
         });
@@ -1131,8 +1124,7 @@ test('supports keyboard search navigation, ARIA 1.2 combobox/listbox, slash focu
         expect(listbox.cn[1]).toMatchObject({id: 'reader__result-1', role: 'option', 'aria-selected': 'true'});
         expect(listbox.cn[1].cls).toContain('result-active');
 
-        const vdom  = buildReferenceVdom(reader);
-        const input = vdom[2].cn.find(n => n.cls?.includes('reference-search'));
+        const input = renderSearchField(reader, reader.matches).find(n => n.cls?.includes('reference-search'));
         expect(input).toMatchObject({
             role                   : 'combobox',
             'aria-activedescendant': 'reader__result-1',
@@ -1151,7 +1143,7 @@ test('supports keyboard search navigation, ARIA 1.2 combobox/listbox, slash focu
         expect(reader.activeSearchIndex).toBe(0);
         expect(renderCalls).toBe(4);
 
-        const clearedInput = buildReferenceVdom(reader)[2].cn.find(n => n.cls?.includes('reference-search'));
+        const clearedInput = renderSearchField(reader, reader.matches).find(n => n.cls?.includes('reference-search'));
         expect(clearedInput['aria-activedescendant']).toBeNull();
         expect(clearedInput['aria-expanded']).toBe('false')
     } finally {

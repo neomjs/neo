@@ -144,11 +144,130 @@ test.describe('Docs app canonical routes and Portal integration', () => {
         await expect(inheritedBadges.first()).toBeVisible()
     });
 
+    test('standalone paints the saved theme and treats a URL override as temporary', async ({page}) => {
+        await page.emulateMedia({colorScheme: 'dark', reducedMotion: 'reduce'});
+        await page.addInitScript(() => {
+            const observer = new MutationObserver(() => {
+                const theme = Array.from(document.body?.classList || []).find(name => name.startsWith('neo-theme-'));
+
+                if (theme) {
+                    window.firstBodyTheme = theme;
+                    observer.disconnect()
+                }
+            });
+
+            observer.observe(document, {attributes: true, attributeFilter: ['class'], childList: true, subtree: true})
+        });
+
+        const light = 'neo-theme-neo-light',
+              dark  = 'neo-theme-neo-dark',
+              saved = () => page.evaluate(() => localStorage.getItem('docsTheme')),
+              check = async theme => {
+                  await expect(page.locator('.reference-content h1')).toBeVisible();
+                  expect(await page.evaluate(() => window.firstBodyTheme)).toBe(theme);
+                  await expect(page.locator('body')).toHaveClass(new RegExp('\\b' + theme + '\\b'))
+              };
+
+        await page.goto(DOCS);
+        await check(dark);
+        expect(await saved()).toBeNull();
+        await page.locator('.docs-scheme').click();
+        await page.getByText('Neo Light', {exact: true}).click();
+        await expect.poll(saved).toBe(light);
+
+        await page.reload();
+        await check(light);
+        await page.goto(DOCS + '?theme=' + dark);
+        await check(dark);
+        expect(await saved()).toBe(light);
+        await page.goto(DOCS);
+        await check(light)
+    });
+
+    test('the tree and article scroll independently and the divider resizes both', async ({page}) => {
+        await page.setViewportSize({width: 1440, height: 900});
+        await page.goto(DOCS + '#/reference/Neo.button.Base');
+
+        const shell   = page.locator('.docs-shell'),
+              article = shell.locator('.reference-content'),
+              tree    = shell.locator('.docs-tree .neo-list-container'),
+              side    = shell.locator('.reference-nav');
+
+        await expect(article.locator('h1')).toHaveText('Neo.button.Base');
+        await expect(tree.locator('[aria-selected="true"]')).toHaveText('Base');
+        await expect(shell).toHaveJSProperty('scrollHeight', 900);
+        const width  = (await side.boundingBox()).width,
+              before = (await article.boundingBox()).width,
+              handle = await shell.locator('.neo-splitter').boundingBox(),
+              x      = handle.x + handle.width / 2,
+              y      = handle.y + 100;
+
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.mouse.move(x + 70, y, {steps: 10});
+        await page.mouse.up();
+        await expect.poll(async () => (await side.boundingBox()).width).toBeGreaterThan(width + 40);
+        expect((await article.boundingBox()).width).toBeLessThan(before - 40);
+
+        await tree.evaluate(node => node.scrollTop = 500);
+        await expect(tree).toHaveJSProperty('scrollTop', 500);
+        await expect(article).toHaveJSProperty('scrollTop', 0);
+        await article.evaluate(node => node.scrollTop = 1200);
+        await expect(article).toHaveJSProperty('scrollTop', 1200);
+        await expect(tree).toHaveJSProperty('scrollTop', 500);
+        await expect(shell.locator('.reference-search')).toBeInViewport()
+    });
+
+    for (const [host, path] of [['standalone', DOCS + '#/reference/'], ['Portal', '/docs-preview/']]) {
+        test(host + ' keeps the class drawer one tap away at the end of a long article', async ({page}) => {
+            await page.setViewportSize({width: 390, height: 844});
+            await page.goto(path + 'Neo.button.Base');
+
+            const shell   = page.locator('.docs-shell'),
+                  article = shell.locator('.reference-content'),
+                  browse  = shell.getByRole('button', {name: 'Browse classes'}),
+                  tree    = shell.locator('.docs-tree'),
+                  split   = tree.getByRole('treeitem', {name: 'Split', exact: true});
+
+            await expect(article.locator('h1')).toHaveText('Neo.button.Base');
+            await expect(shell.locator('.top-bar')).toHaveCount(host === 'Portal' ? 0 : 1);
+            await article.evaluate(node => node.scrollTop = node.scrollHeight);
+            await expect(article.locator('.subclass-list')).toBeInViewport();
+            await expect(browse).toBeInViewport();
+            await expect(shell.locator('.reference-search')).toBeInViewport();
+
+            await browse.click();
+            await expect(browse).toHaveAttribute('aria-expanded', 'true');
+            await expect(split).toBeInViewport();
+            await split.click();
+            await expect(browse).toHaveAttribute('aria-expanded', 'false');
+            await expect(tree).toBeHidden();
+            await expect(article.locator('h1')).toHaveText('Neo.button.Split');
+            await expect(article.locator('h1')).toBeInViewport();
+            await expect(page).toHaveURL(path + 'Neo.button.Split');
+
+            // A second tap on the active class emits no new route.
+            await browse.click();
+            await split.click();
+            await expect(tree).toBeHidden();
+            await expect(article.locator('h1')).toBeInViewport();
+
+            const search = shell.getByRole('combobox', {name: 'Search API'});
+            await search.fill('Neo.form.field.TextArea');
+            await expect(shell.locator('.result-link').first()).toBeInViewport();
+            await search.press('Enter');
+            await expect(article.locator('h1')).toHaveText('Neo.form.field.TextArea');
+            await expect(article.locator('h1')).toBeFocused();
+            await expect(browse).toHaveAttribute('aria-expanded', 'false')
+        })
+    }
+
     test('Portal /docs hosts the promoted reader and keeps class navigation inside Portal', async ({page}) => {
         await page.goto('/docs');
 
         const shell = page.locator('.docs-shell');
         await expect(shell).toBeVisible();
+        await expect(shell.locator('.top-bar')).toHaveCount(0);
         await expect(shell.locator('.reference-content h1')).toHaveText('Neo.mjs API Reference');
 
         await shell.locator('.landing-card a', {hasText: 'Neo.button.Base'}).click();
@@ -260,9 +379,11 @@ test.describe('Docs app canonical routes and Portal integration', () => {
         expect(searchRequests).toHaveLength(1)
     });
 
-    test('keeps wrapped keyboard search options locally revealed on Portal desktop and standalone mobile', async ({page}) => {
+    test('keeps wrapped keyboard search options visible across both hosts and viewport sizes', async ({page}) => {
         for (const scenario of [
             {url: '/docs', viewport: {height: 900, width: 1440}},
+            {url: DOCS,    viewport: {height: 900, width: 1440}},
+            {url: '/docs', viewport: {height: 844, width: 390}},
             {url: DOCS,    viewport: {height: 844, width: 390}}
         ]) {
             await page.setViewportSize(scenario.viewport);
@@ -276,46 +397,33 @@ test.describe('Docs app canonical routes and Portal integration', () => {
             await searchInput.fill('Neo.grid.Container');
             await expect(results).toHaveCount(60);
 
-            await searchInput.press('ArrowUp');
-            await expect(results.last()).toHaveAttribute('aria-selected', 'true');
-            await expect(searchInput).toBeFocused();
-            await expect(searchInput).toBeInViewport();
-            await expect(results.last()).toBeInViewport();
-            await expect.poll(async () => page.evaluate(() => {
-                const shell  = document.querySelector('.docs-shell'),
-                      list   = document.querySelector('.reference-nav [role="listbox"]'),
-                      active = list?.querySelector('[aria-selected="true"]'),
-                      lRect  = list?.getBoundingClientRect(),
-                      aRect  = active?.getBoundingClientRect();
+            // The second trip to the bottom also exercises restoration of the previous scroll offset.
+            for (const [key, option] of [
+                ['ArrowUp',   results.last()],
+                ['ArrowDown', results.first()],
+                ['ArrowUp',   results.last()]
+            ]) {
+                await searchInput.press(key);
+                await expect(option).toHaveAttribute('aria-selected', 'true');
+                await expect(searchInput).toHaveAttribute('aria-activedescendant', await option.getAttribute('id'));
+                await expect(searchInput).toBeFocused();
+                await expect(searchInput).toBeInViewport();
+                await expect(option).toBeInViewport();
+                await expect.poll(() => option.evaluate((row, up) => {
+                    const list = row.closest('[role="listbox"]'),
+                          box  = list.getBoundingClientRect(),
+                          rect = row.getBoundingClientRect();
 
-                return Boolean(
-                    shell && list && active && lRect && aRect &&
-                    shell.scrollTop === 0 &&
-                    list.scrollTop > 0 &&
-                    aRect.top >= lRect.top - 1 &&
-                    aRect.bottom <= lRect.bottom + 1
-                )
-            })).toBe(true);
+                    return row.closest('.docs-shell').scrollTop === 0 &&
+                        (up ? list.scrollTop > 0 : list.scrollTop === 0) &&
+                        rect.top >= box.top - 1 && rect.bottom <= box.bottom + 1
+                }, key === 'ArrowUp')).toBe(true)
+            }
 
-            await searchInput.press('ArrowDown');
-            await expect(results.first()).toHaveAttribute('aria-selected', 'true');
-            await expect(searchInput).toBeFocused();
-            await expect(searchInput).toBeInViewport();
-            await expect(results.first()).toBeInViewport();
-            await expect.poll(async () => page.evaluate(() => {
-                const shell  = document.querySelector('.docs-shell'),
-                      list   = document.querySelector('.reference-nav [role="listbox"]'),
-                      active = list?.querySelector('[aria-selected="true"]'),
-                      lRect  = list?.getBoundingClientRect(),
-                      aRect  = active?.getBoundingClientRect();
-
-                return Boolean(
-                    shell && list && active && lRect && aRect &&
-                    shell.scrollTop === 0 &&
-                    aRect.top >= lRect.top - 1 &&
-                    aRect.bottom <= lRect.bottom + 1
-                )
-            })).toBe(true)
+            const name = await results.last().locator('span').innerText();
+            await searchInput.press('Enter');
+            await expect(shell.locator('.reference-content h1')).toHaveText(name);
+            await expect(shell.locator('.reference-content h1')).toBeFocused()
         }
     });
 

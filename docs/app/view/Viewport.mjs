@@ -1,6 +1,9 @@
-import BaseViewport        from '../../../src/container/Viewport.mjs';
-import MainContainer       from '../preview/MainContainer.mjs';
-import {resolveStartTheme} from '../../../src/util/Theme.mjs';
+import BaseViewport    from '../../../src/container/Viewport.mjs';
+import MainContainer   from '../preview/MainContainer.mjs';
+import StateProvider   from '../../../src/state/Provider.mjs';
+import ThemeSwitcher   from '../../../src/button/ThemeSwitcher.mjs';
+import {getStartTheme} from '../../../src/util/Theme.mjs';
+import {logo}          from '../preview/illustrations.mjs';
 
 /**
  * @summary The API reference as an app of its own, for a workspace that opens the Engine's Docs.
@@ -30,21 +33,100 @@ class Viewport extends BaseViewport {
         /**
          * @member {Object[]} items
          */
-        items: [{module: MainContainer}],
+        items: [{
+            module       : MainContainer,
+            toolbarConfig: {
+                cls  : ['reader-tools', 'top-bar'],
+                items: {
+                    brand: {
+                        cls   : ['docs-title'],
+                        weight: 20,
+                        vdom  : {
+                            cn: [{
+                                tag : 'a',
+                                cls : ['brand'],
+                                href: '#/reference',
+                                cn  : [{tag: 'img', alt: '', src: logo}, {tag: 'span', text: 'Neo API Reference'}]
+                            }]
+                        }
+                    },
+                    appearance: {
+                        module: ThemeSwitcher,
+                        bind  : {showText: data => !data.compact},
+                        cls   : ['docs-scheme'],
+                        weight: 40
+                    }
+                }
+            }
+        }],
         /**
          * @member {Object} layout={ntype:'fit'}
          */
-        layout: {ntype: 'fit'}
+        layout: {ntype: 'fit'},
+        /**
+         * @member {Boolean} monitorSize=true
+         * @reactive
+         */
+        monitorSize: true,
+        /**
+         * @member {Neo.state.Provider} stateProvider
+         * @reactive
+         */
+        stateProvider: {module: StateProvider, data: {compact: false}}
     }
 
     /**
-     * @summary Starts in the theme the URL or the visitor's system asks for, so a workspace's entry stays two lines.
+     * @summary Starts in the theme the loader selected, so a workspace's entry stays two lines.
      * @param {Object} config
      */
     construct(config={}) {
-        config.theme ??= resolveStartTheme(Neo.windowConfigs?.[Neo.bootingWindowId] || Neo.config);
+        let me        = this,
+            windowCfg = Neo.windowConfigs?.[Neo.bootingWindowId] || Neo.config;
 
-        super.construct(config)
+        config.theme ??= getStartTheme(windowCfg);
+
+        super.construct(config);
+
+        me.updateWidth(windowCfg.viewportWidth);
+        me.on('resize', me.onResize, me)
+    }
+
+    /**
+     * @summary Remember committed switches only. A URL override belongs to this visit.
+     * @param {String} value
+     * @param {String} oldValue
+     * @protected
+     */
+    afterSetTheme(value, oldValue) {
+        super.afterSetTheme(value, oldValue);
+
+        let me         = this,
+            {windowId} = me,
+            key        = (Neo.windowConfigs?.[windowId] || Neo.config).themeStorageKey;
+
+        if (me.isConstructed && key && value && value !== oldValue) {
+            Neo.main.addon.LocalStorage?.updateLocalStorageItem({key, value, windowId})
+        }
+    }
+
+    /**
+     * @summary Use the owning viewport's width even when a child is also being resized.
+     * @param {Object} data
+     * @protected
+     */
+    onResize(data) {
+        if (data.id === this.id) {
+            this.updateWidth(data.borderBoxSize.inlineSize)
+        }
+    }
+
+    /**
+     * @summary Leave room for search by keeping the theme action icon-only on compact screens.
+     * @param {Number} width
+     * @protected
+     */
+    updateWidth(width) {
+        this.stateProvider.setData({compact: width <= 960})
     }
 }
 

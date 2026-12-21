@@ -19,7 +19,7 @@ function renderOverview(record, ...entries) {
     view.catalogClasses    = new Map([record, ...entries].map(entry => [entry.id, entry]));
     view.memberFilter      = '';
 
-    return view.renderClass(record)
+    return view.renderClass(record).flatMap(section => section.cn)
 }
 
 test('links every ancestor from the root down to the immediate parent', () => {

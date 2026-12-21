@@ -1,3 +1,4 @@
+import {architecture} from './illustrations.mjs';
 import {
     hasBlockMarkdown,
     renderInlineProse,
@@ -18,18 +19,6 @@ import {
  */
 
 export const SCHEMA_VERSION = 2;
-
-export const featuredClasses = [
-    'Neo.core.Base',
-    'Neo.component.Base',
-    'Neo.container.Base',
-    'Neo.button.Base',
-    'Neo.button.Split',
-    'Neo.grid.Container',
-    'Neo.grid.View',
-    'Neo.data.Store',
-    'Neo.state.Provider'
-];
 
 /**
  * @summary Filters the six member sections while keeping ancestor and subclass navigation available.
@@ -96,8 +85,16 @@ export function renderClass(reader, record) {
         filterName = 'Filter members in ' + record.id,
         sourceNode = sourceLinkNode(reader, {line: record.line, record, sourcePath: record.source || record.repoPath});
 
-    return [
-        {tag: 'p', cls: ['class-path'], text: record.namespace || record.root || 'API'},
+    let intro = [
+        {
+            tag: 'p',
+            cls: ['class-path'],
+            cn : [
+                {tag: 'a', href: reader.usesPathname ? '/docs' : '#/reference', text: 'API Reference'},
+                {tag: 'span', 'aria-hidden': 'true', cls: ['fa-solid', 'fa-chevron-right']},
+                {tag: 'span', text: record.namespace || record.root || 'API'}
+            ]
+        },
         {tag: 'h1', id: reader.headingId, tabindex: -1, text: record.id},
         ...(record.ntype || record.singleton ? [{
             cls: ['class-badges'],
@@ -137,16 +134,47 @@ export function renderClass(reader, record) {
                     return idx > 0 ? [{tag: 'span', text: ', '}, node] : [node]
                 })
             ]
+        }] : [])
+    ], rail = [
+        ...(sections.length ? [{
+            tag         : 'nav',
+            'aria-label': 'On this page',
+            cls         : ['section-toc'],
+            cn          : [
+                {tag: 'span', text: 'On this page'},
+                ...sections.map(sec => ({
+                    tag         : 'button',
+                    'aria-label': 'Jump to ' + sec.text,
+                    cls         : ['section-jump'],
+                    data        : {sectionTarget: sec.id},
+                    text        : sec.text,
+                    type        : 'button'
+                }))
+            ]
         }] : []),
+        ...(sourceNode ? [{tag: 'nav', 'aria-label': 'Class source', cls: ['member-resources'], cn: [sourceNode]}] : [])
+    ], items = [
         {
-            tag         : 'input',
-            id          : reader.memberFilterId,
-            'aria-label': filterName,
-            autocomplete: 'off',
-            cls         : ['member-filter-input'],
-            placeholder : filterName + '…',
-            type        : 'search',
-            value       : reader.memberFilter
+            cls: ['filter-line'],
+            cn : [
+                {
+                    tag         : 'input',
+                    id          : reader.memberFilterId,
+                    'aria-label': filterName,
+                    autocomplete: 'off',
+                    cls         : ['member-filter-input'],
+                    placeholder : filterName + '…',
+                    type        : 'search',
+                    value       : reader.memberFilter
+                },
+                {
+                    cls: ['visibility-options'],
+                    cn : [
+                        {tag: 'button', 'aria-pressed': String(reader.showInherited), cls: ['inherited-toggle'], type: 'button', text: 'Show inherited'},
+                        {tag: 'button', 'aria-pressed': String(reader.showProtected), cls: ['protected-toggle'], type: 'button', text: 'Show protected'}
+                    ]
+                }
+            ]
         }, {
             role        : 'group',
             'aria-label': 'Filter by member kind',
@@ -160,22 +188,6 @@ export function renderClass(reader, record) {
                 type          : 'button'
             }))
         },
-        ...(sections.length ? [{
-            tag         : 'nav',
-            'aria-label': 'On this page',
-            cls         : ['section-toc'],
-            cn          : [
-                {tag: 'span', text: 'Jump to'},
-                ...sections.map(sec => ({
-                    tag         : 'button',
-                    'aria-label': 'Jump to ' + sec.text,
-                    cls         : ['section-jump'],
-                    data        : {sectionTarget: sec.id},
-                    text        : sec.text,
-                    type        : 'button'
-                }))
-            ]
-        }] : []),
         ...(!visible.length && (query || kinds.size) ? [{
             tag : 'p',
             role: 'status',
@@ -195,8 +207,13 @@ export function renderClass(reader, record) {
                     ? sec.items.map(sec.renderItem)
                     : renderMemberSectionItems(reader, record, sec.items)
             }
-        ]),
-        ...(sourceNode ? [{tag: 'nav', 'aria-label': 'Class source', cls: ['member-resources'], cn: [sourceNode]}] : [])
+        ])
+    ];
+
+    return [
+        {cls: ['class-intro'], cn: intro},
+        {tag: 'aside', cls: ['class-rail'], cn: rail},
+        {cls: ['class-items'], cn: items}
     ]
 }
 
@@ -269,65 +286,6 @@ function renderMemberCard(reader, record, member) {
 }
 
 /**
- * @summary Renders the collapsible namespace tree for all catalog classes.
- * @param {Object} reader Active `Docs.preview.MainContainer` instance.
- * @returns {Object[]}
- */
-export function renderClasses(reader) {
-    let classes = reader.catalog?.classes ?? [],
-        groups  = new Map();
-
-    if (!classes.length) {
-        return [{tag: 'h2', text: 'Classes'}]
-    }
-
-    for (let entry of classes) {
-        let ns = entry.namespace || entry.root || 'Core';
-        if (!groups.has(ns)) groups.set(ns, []);
-        groups.get(ns).push(entry)
-    }
-
-    let autoExpandAll = groups.size <= 12,
-        isEngineNs    = ns => ns === 'Neo' || ns.startsWith('Neo.'),
-        sortedGroups  = [...groups.entries()].sort(([a], [b]) =>
-            Number(isEngineNs(b)) - Number(isEngineNs(a)) || a.localeCompare(b)
-        );
-
-    return [
-        {tag: 'h2', text: `Classes (${classes.length})`},
-        ...sortedGroups.map(([ns, entries]) => {
-            let expanded = autoExpandAll || reader.expandedNamespaces.has(ns) ||
-                entries.some(entry => entry.id === reader.currentClass?.id);
-
-            return {
-                tag: 'section',
-                cls: ['ns-group'],
-                cn : [
-                    {
-                        tag            : 'button',
-                        'aria-expanded': String(expanded),
-                        cls            : ['ns-toggle'],
-                        data           : {namespace: ns},
-                        text           : `${expanded ? '▾' : '▸'} ${ns} (${entries.length})`,
-                        type           : 'button'
-                    },
-                    ...(expanded ? entries.map(entry => ({
-                        tag           : 'a',
-                        'aria-current': reader.currentClass?.id === entry.id && !reader.currentMember ? 'page' : null,
-                        cls           : ['member-link'],
-                        href          : reader.classHref(entry.id),
-                        cn            : [
-                            {tag: 'span', text: entry.name || entry.id},
-                            ...(entry.ntype ? [{tag: 'small', text: entry.ntype}] : [])
-                        ]
-                    })) : [])
-                ]
-            }
-        })
-    ]
-}
-
-/**
  * @summary Shows only descriptor facts the producer could resolve.
  * @param {Object|null} descriptor Config descriptor metadata.
  * @returns {Object[]}
@@ -358,41 +316,50 @@ export function renderDescriptor(descriptor) {
  */
 export function renderLanding(reader) {
     let counts   = reader.catalog?.counts,
-        featured = featuredClasses.filter(id => reader.catalogClasses.has(id));
+        overview = [
+            ['Neo.button.Base',     'Buttons',       'circle-dot',        'Use icons, menus and click handlers.'],
+            ['Neo.grid.Container',  'Data grids',    'table-cells',       'Build tables with columns, sorting and editing.'],
+            ['Neo.data.Store',      'Stores',        'database',          'Load, filter and update records.'],
+            ['Neo.component.Base',  'Components',    'cube',              'Create a view and handle its lifecycle.'],
+            ['Neo.container.Base',  'Containers',    'layer-group',       'Arrange children and manage their layout.'],
+            ['Neo.state.Provider',  'State',         'diagram-project',   'Bind views to shared data and formulas.'],
+            ['Neo.core.Base',       'Class system',  'code',              'Define configs, hooks and inheritance.'],
+            ['Neo.button.Split',    'Split buttons', 'square-caret-down', 'Pair a primary action with a menu.'],
+            ['Neo.grid.View',       'Grid views',    'grip',              'Render and navigate rows and cells.']
+        ].filter(([id]) => reader.catalogClasses.has(id));
 
     return [
-        {tag: 'p', cls: ['class-path'], text: 'API Reference'},
-        {tag: 'h1', id: reader.headingId, tabindex: -1, text: 'Neo.mjs API Reference'},
-        {tag: 'p', cls: ['summary'], text: 'AST-canonical configs, reactive hooks, descriptors, inherited mixins, authored events, and theme hooks — loaded on demand.'},
-        ...(counts ? [{
-            cls: ['landing-stats'],
+        {
+            cls: ['docs-hero'],
             cn : [
-                {cls: ['stat-card'], cn: [{tag: 'strong', text: String(counts.classes)},  {tag: 'span', text: 'Classes'}]},
-                {cls: ['stat-card'], cn: [{tag: 'strong', text: String(counts.configs)},  {tag: 'span', text: 'Configs'}]},
-                {cls: ['stat-card'], cn: [{tag: 'strong', text: String(counts.methods)},  {tag: 'span', text: 'Methods'}]},
-                {cls: ['stat-card'], cn: [{tag: 'strong', text: String(counts.events)},   {tag: 'span', text: 'Events'}]}
-            ]
-        }] : []),
-        ...(featured.length ? [
-            {tag: 'h2', text: 'Core entrypoints'},
-            {
-                tag: 'ul',
-                cls: ['landing-grid'],
-                cn : featured.map(id => {
-                    let entry   = reader.catalogClasses.get(id),
-                        raw     = entry?.summary ? entry.summary.split(/\n\s*\n/)[0].replace(/\s+/g, ' ').trim() : '',
-                        snippet = raw.length > 160 ? raw.slice(0, 157).replace(/\s+\S*$/, '') + '…' : raw;
-
-                    return {
-                        tag: 'li',
-                        cls: ['landing-card'],
+                {tag: 'img', cls: ['hero-plate'], alt: '', src: architecture},
+                {tag: 'h1', id: reader.headingId, tabindex: -1, cn: [{tag: 'span', text: 'Neo.mjs '}, {tag: 'span', text: 'API Reference'}]},
+                {tag: 'p', text: 'Explore classes, trace inheritance and find the members you need.'},
+                ...(counts ? [{
+                    cls: ['landing-stats'],
+                    cn : ['classes', 'configs', 'methods', 'events'].map(key => ({
+                        cls: ['stat-card'],
                         cn : [
-                            {tag: 'a', href: reader.classHref(id), text: id},
-                            ...(snippet ? [{tag: 'p', cn: renderProse(reader, snippet)}] : [])
+                            {tag: 'strong', text: (counts[key] ?? 0).toLocaleString('en-US')},
+                            {tag: 'span', text: key[0].toUpperCase() + key.slice(1)}
                         ]
-                    }
-                })
-            }
+                    }))
+                }] : [])
+            ]
+        },
+        ...(overview.length ? [
+            {tag: 'h2', cls: ['entry-heading'], text: 'Explore by topic'},
+            {tag: 'ul', cls: ['landing-grid'], cn: overview.map(([id, name, icon, intro]) => ({
+                tag: 'li', cls: ['landing-card'], cn: [
+                    {tag: 'a', href: reader.classHref(id), cn: [
+                        {tag: 'span', 'aria-hidden': 'true', cls: ['topic-icon', 'fa-solid', 'fa-' + icon]},
+                        {tag: 'span', 'aria-hidden': 'true', cls: ['topic-arrow', 'fa-solid', 'fa-arrow-right']},
+                        {tag: 'strong', text: name},
+                        {tag: 'code', text: id},
+                        {tag: 'span', cls: ['topic-intro'], text: intro}
+                    ]}
+                ]
+            }))}
         ] : [])
     ]
 }
@@ -500,77 +467,17 @@ export function renderProse(reader, text) {
 }
 
 /**
- * @summary Builds the complete reader VDOM tree for `MainContainer#renderReference`.
- * @param {Object} reader Active `Docs.preview.MainContainer` instance.
- * @returns {Object[]}
+ * @summary Use the same capped option index for the toolbar and the listbox.
+ * @param {Object} reader Active Docs reader.
+ * @param {Object[]} results Ranked matches.
+ * @returns {Number} The selected index, or -1 for no matches.
  */
-export function buildReferenceVdom(reader) {
-    let searchId    = reader.id + '__search',
-        listboxId   = reader.id + '__results',
-        hasQuery    = Boolean(reader.query.trim()),
-        results     = hasQuery ? reader.matches : [],
-        activeIndex = Math.min(Math.max(reader.activeSearchIndex || 0, 0),
-            Math.max(Math.min(results.length, SEARCH_RESULT_LIMIT) - 1, 0)),
-        activeDescendant              = results.length ? reader.id + '__result-' + activeIndex : null,
-        {currentClass, currentMember} = reader,
-        brandHref                     = reader.usesPathname ? '/docs' : '#/reference',
-        routeStatus                   = !reader.error && currentClass ? currentClass.id + ', ' + (currentMember
-            ? kindLabel(currentMember) + ' ' + currentMember.name
-            : 'class reference') : '';
-
-    return [{
-        tag          : 'p',
-        role         : 'status',
-        cls          : ['route-status'],
-        'aria-live'  : 'polite',
-        'aria-atomic': 'true',
-        text         : routeStatus
-    }, {
-        tag: 'header',
-        cls: ['top-bar'],
-        cn : [
-            {tag: 'a', cls: ['brand'], href: brandHref, text: 'Neo API Reference'}
-        ]
-    }, {
-        cls: ['search-band'],
-        cn : [
-            {tag: 'label', cls: ['search-label'], for: searchId, text: 'Search API'},
-            {
-                tag                    : 'input',
-                id                     : searchId,
-                role                   : 'combobox',
-                'aria-activedescendant': activeDescendant,
-                'aria-autocomplete'    : 'list',
-                'aria-controls'        : listboxId,
-                'aria-expanded'        : String(Boolean(hasQuery && results.length)),
-                autocomplete           : 'off',
-                cls                    : ['reference-search'],
-                placeholder            : 'Class or member',
-                type                   : 'search',
-                value                  : reader.query
-            },
-            ...(currentClass ? [
-                {tag: 'button', 'aria-pressed': String(reader.showInherited), cls: ['inherited-toggle'], type: 'button', text: 'Show inherited'},
-                {tag: 'button', 'aria-pressed': String(reader.showProtected), cls: ['protected-toggle'], type: 'button', text: 'Show protected'}
-            ] : [])
-        ]
-    }, {
-        cls: ['reader-layout'],
-        cn : [{
-            tag         : 'nav',
-            'aria-label': hasQuery ? 'Search results' : 'API classes',
-            cls         : ['reference-nav'],
-            cn          : hasQuery ? renderSearch(reader, results) : renderClasses(reader)
-        }, {
-            tag: 'main',
-            cls: ['reference-content'],
-            cn : renderMember(reader)
-        }]
-    }]
+function activeResultIndex(reader, results) {
+    return Math.min(Math.max(reader.activeSearchIndex || 0, 0), Math.min(results.length, SEARCH_RESULT_LIMIT) - 1)
 }
 
 /**
- * @summary Renders search results (capped cleanly at `SEARCH_RESULT_LIMIT` rows) in an ARIA 1.2 listbox.
+ * @summary Renders search results (capped at `SEARCH_RESULT_LIMIT` rows) in an ARIA listbox.
  * @param {Object}   reader  Active `Docs.preview.MainContainer` instance.
  * @param {Object[]} results Ranked search results.
  * @returns {Object[]}
@@ -578,16 +485,17 @@ export function buildReferenceVdom(reader) {
 export function renderSearch(reader, results) {
     let visible     = results.slice(0, SEARCH_RESULT_LIMIT),
         listboxId   = reader.id + '__results',
-        activeIndex = Math.min(Math.max(reader.activeSearchIndex || 0, 0), Math.max(visible.length - 1, 0));
+        activeIndex = activeResultIndex(reader, results);
 
     return [
         {tag: 'h2', text: 'Search results'},
         {tag: 'p', 'aria-live': 'polite', cls: ['result-count'], text: results.length === 1 ? '1 match' : results.length + ' matches'},
         {
-            cls : ['result-list'],
-            id  : listboxId,
-            role: 'listbox',
-            cn  : visible.map((result, index) => ({
+            cls         : ['result-list'],
+            id          : listboxId,
+            role        : 'listbox',
+            'aria-label': 'API results',
+            cn          : visible.map((result, index) => ({
                 tag            : 'a',
                 id             : reader.id + '__result-' + index,
                 role           : 'option',
@@ -601,6 +509,38 @@ export function renderSearch(reader, results) {
             }))
         }
     ]
+}
+
+/**
+ * @summary Keep the toolbar's combobox tied to the active option in the separate results pane.
+ * @param {Object} reader Active Docs reader.
+ * @param {Object[]} results Ranked matches for this query.
+ * @returns {Object[]}
+ */
+export function renderSearchField(reader, results) {
+    let index = activeResultIndex(reader, results);
+
+    return [{
+        tag: 'span',
+        cls: ['search-label'],
+        cn : [
+            {tag: 'span', 'aria-hidden': 'true', cls: ['fa-solid', 'fa-magnifying-glass']},
+            {tag: 'span', text: 'Search API'}
+        ]
+    }, {
+        tag                    : 'input',
+        id                     : reader.id + '__search',
+        cls                    : ['reference-search'],
+        role                   : 'combobox',
+        'aria-activedescendant': index >= 0 ? reader.id + '__result-' + index : null,
+        'aria-autocomplete'    : 'list',
+        'aria-controls'        : reader.query.trim() ? reader.id + '__results' : null,
+        'aria-expanded'        : String(index >= 0),
+        autocomplete           : 'off',
+        placeholder            : 'Search classes and members',
+        type                   : 'search',
+        value                  : reader.query
+    }]
 }
 
 /**
