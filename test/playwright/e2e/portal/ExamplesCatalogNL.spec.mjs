@@ -327,11 +327,11 @@ test.describe('Portal examples section', () => {
             await page.goto(`${PORTAL}#/examples`);
             await neuralLink.connectToApp('Portal');
 
-            const button   = page.locator(`${CRUMB} .portal-examples-group-button`),
-                  btnText  = button.locator('.neo-button-text'),
-                  find     = page.locator(`${CRUMB} .portal-examples-find-field`),
-                  overview = page.locator('.portal-examples-overview'),
-                  actions  = overview.locator('.portal-examples-overview-actions'),
+            const button     = page.locator(`${CRUMB} .portal-examples-group-button`),
+                  btnText    = button.locator('.neo-button-text'),
+                  find       = page.locator(`${CRUMB} .portal-examples-find-field`),
+                  overview   = page.locator('.portal-examples-overview'),
+                  actions    = overview.locator('.portal-examples-overview-actions'),
                   heroAction = actions.locator('> :last-child');
 
             await expect(button).toHaveText(`All ${GROUPS.length} groups`);
@@ -428,8 +428,8 @@ test.describe('Portal examples section', () => {
         // Two cards beside the lead set its bottom; one card or none leave its second row to the lead
         for (const [group, companions] of [['Forms & Fields', 2], ['Containers & Layouts', 1], ['Tabs', 0]]) {
             await openGroup(page, group);
-            const cards = await expectCardLayout(page.locator(CARDS), 1440),
-                  lead  = cards[0],
+            const cards  = await expectCardLayout(page.locator(CARDS), 1440),
+                  lead   = cards[0],
                   beside = cards.slice(1).filter(card =>
                       card.left >= lead.left + lead.width - 1.5 && card.top < lead.bottom - 1.5);
 
