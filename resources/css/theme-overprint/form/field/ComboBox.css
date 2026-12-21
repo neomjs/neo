@@ -1,0 +1,5 @@
+:where(.neo-theme-overprint-light, .neo-theme-overprint-dark) {
+    --neo-combobox-option-font-family             : var(--neo-font-family-mono);
+    --neo-combobox-picker-container-border        : var(--neo-border-width-thin) solid var(--neo-color-border-strong);
+    --neo-combobox-picker-container-border-radius : var(--neo-radius-medium);
+}

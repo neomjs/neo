@@ -226,6 +226,21 @@ class DateField extends Picker {
     }
 
     /**
+     * Releases the dateSelector, which is created eagerly and therefore needs its own cleanup
+     * in case the picker was never opened. An opened picker has already destroyed it.
+     * @param {Array} args
+     */
+    destroy(...args) {
+        let {dateSelector} = this;
+
+        super.destroy(...args);
+
+        if (dateSelector && !dateSelector.isDestroyed) {
+            dateSelector.destroy()
+        }
+    }
+
+    /**
      * @summary Parses the local calendar day via `DateUtil.convertFromyyyymmdd` and clamps it through `dateSelector#clampDateToBounds`.
      * @returns {String}
      * @protected

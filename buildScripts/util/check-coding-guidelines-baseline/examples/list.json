@@ -128,7 +128,6 @@
   "examples/list/swipeActions/MainContainer.mjs": {
     "method-jsdoc": ["MainContainer.onConstructed","MainContainer.refreshCount","MainContainer.showPreview"],
     "method-order": ["MainContainer.archive"],
-    "no-instance-method-patch": ["MainContainer.onConstructed"],
     "prefer-me-alias": ["MainContainer.onConstructed","MainContainer.refreshCount","MainContainer.showPreview"]
   },
   "examples/list/swipeActions/PooledRow.mjs": {

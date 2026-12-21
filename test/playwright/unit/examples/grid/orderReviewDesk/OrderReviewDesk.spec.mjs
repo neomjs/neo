@@ -10,12 +10,9 @@ import * as core      from '../../../../../../src/core/_export.mjs';
 import '../../../../../../src/manager/Instance.mjs';
 import OrderModel from '../../../../../../examples/grid/orderReviewDesk/OrderModel.mjs';
 import OrderStore from '../../../../../../examples/grid/orderReviewDesk/OrderStore.mjs';
-import {
-    DEFAULT_ORDER_COUNT,
-    MAX_ORDER_QTY,
-    SEEDED_EXCEPTIONS,
-    generateOrders
-} from '../../../../../../examples/grid/orderReviewDesk/orderData.mjs';
+import OrderData  from '../../../../../../examples/grid/orderReviewDesk/OrderData.mjs';
+
+const {DEFAULT_ORDER_COUNT, MAX_ORDER_QTY, SEEDED_EXCEPTIONS} = OrderData;
 
 test.describe('examples/grid/orderReviewDesk data & Turbo-Mode store contract (#22233)', () => {
     let store;
@@ -26,8 +23,8 @@ test.describe('examples/grid/orderReviewDesk data & Turbo-Mode store contract (#
     });
 
     test('generateOrders(100000) is deterministic and seeds exactly 6 invalid-quantity exceptions across top, middle, and deep rows', () => {
-        const firstRun  = generateOrders(),
-              secondRun = generateOrders();
+        const firstRun  = OrderData.generateOrders(),
+              secondRun = OrderData.generateOrders();
 
         expect(firstRun).toHaveLength(DEFAULT_ORDER_COUNT);
         expect(firstRun[0]).toEqual(secondRun[0]);
@@ -44,7 +41,7 @@ test.describe('examples/grid/orderReviewDesk data & Turbo-Mode store contract (#
     test('OrderStore keeps 100,000 rows in Turbo Mode, filters to 6 exceptions, recalculates lineTotal on edit, and reaches 0-row empty state', () => {
         store = Neo.create(OrderStore, {
             appName,
-            data: generateOrders()
+            data: OrderData.generateOrders()
         });
 
         expect(store.autoInitRecords).toBe(false);

@@ -7,7 +7,6 @@
   },
   "apps/shareddialog/view/DemoDialog.mjs": {
     "class-summary-first": ["DemoDialog"],
-    "compact-jsdoc-loss": ["DemoDialog.title"],
     "static-config-order": ["DemoDialog.containerConfig"]
   },
   "apps/shareddialog/view/MainContainer.mjs": {

@@ -1,0 +1,11 @@
+:where(.neo-theme-overprint-light, .neo-theme-overprint-dark) {
+    --neo-textfield-border-bottom-width                  : var(--neo-border-width-thick);
+    --neo-textfield-border-bottom-width-active           : var(--neo-space-1);
+    --neo-textfield-input-font-family                    : var(--neo-font-family-mono);
+    --neo-textfield-input-font-size                      : var(--neo-font-size-small);
+    --neo-textfield-label-color                          : var(--neo-color-text-strong);
+    --neo-textfield-focus-indicator-duration             : var(--neo-duration-base);
+    --neo-textfield-focus-indicator-color                : var(--neo-color-focus-ring);
+    --neo-textfield-focus-indicator-stops                : var(--neo-color-focus-ring) 0 var(--neo-space-2), transparent 0 var(--neo-space-3), var(--neo-color-border-accent) 0;
+    --neo-textfield-wrapped-input-background-color-focus : transparent;
+}

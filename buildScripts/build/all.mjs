@@ -187,8 +187,9 @@ if (programOpts.info) {
 
         // Each of these writes its own tree (a dist folder, `dist/esm`, `docs/output`) and reads only the sources, so
         // they run together; the steps after them read their output and wait
-        const hasDocs = fs.existsSync(path.join(cwd, 'docs/app')),
-              steps   = [];
+        const hasDocs          = fs.existsSync(path.join(cwd, 'docs/neo-config.json')),
+              hasDocsResources = fs.existsSync(path.join(cwd, 'docs/resources')),
+              steps            = [];
 
         if (threads === 'yes') {
             // One run for both environments: its own pool spreads their fourteen webpack builds over the cores.
@@ -215,7 +216,7 @@ if (programOpts.info) {
         // pre-existing `docs/output` on reused workspaces when `parsedocs=no`, pinned by `buildId.spec.mjs`;
         // `dist/{development,production}` below copy `docs/output` only when `parsedocs === 'yes'`).
         // Fresh `parsedocs=no` workspaces have no `docs/output` so all three dist targets omit it;
-        // reused `-p yes` runs atomically rebuild `docs/output/reference-preview` before copying here.
+        // reused `-p yes` runs atomically rebuild `docs/output` before copying here.
         if (threads === 'yes' && (env === 'all' || env === 'esm') && fs.existsSync(path.join(cwd, 'docs/output'))) {
             fs.copySync(path.join(cwd, 'docs/output'), path.join(cwd, esmOutputRoot, 'docs/output'))
         }
@@ -231,14 +232,14 @@ if (programOpts.info) {
             if (parsedocs === 'yes' && (env === 'all' || env === 'dev')) {
                 childProcess = spawnSync(nodeCmd, [copyFolderScript, '-s', path.resolve(cwd, 'docs/output'),    '-t', path.resolve(cwd, 'dist/development/docs/output')],    cpOpts);
                 childProcess.status && process.exit(childProcess.status);
-                childProcess = spawnSync(nodeCmd, [copyFolderScript, '-s', path.resolve(cwd, 'docs/resources'), '-t', path.resolve(cwd, 'dist/development/docs/resources')], cpOpts);
+                childProcess = !hasDocsResources ? {status: 0} : spawnSync(nodeCmd, [copyFolderScript, '-s', path.resolve(cwd, 'docs/resources'), '-t', path.resolve(cwd, 'dist/development/docs/resources')], cpOpts);
                 childProcess.status && process.exit(childProcess.status);
             }
 
             if (parsedocs === 'yes' && (env === 'all' || env === 'prod')) {
                 childProcess = spawnSync(nodeCmd, [copyFolderScript, '-s', path.resolve(cwd, 'docs/output'),    '-t', path.resolve(cwd, 'dist/production/docs/output')],    cpOpts);
                 childProcess.status && process.exit(childProcess.status);
-                childProcess = spawnSync(nodeCmd, [copyFolderScript, '-s', path.resolve(cwd, 'docs/resources'), '-t', path.resolve(cwd, 'dist/production/docs/resources')], cpOpts);
+                childProcess = !hasDocsResources ? {status: 0} : spawnSync(nodeCmd, [copyFolderScript, '-s', path.resolve(cwd, 'docs/resources'), '-t', path.resolve(cwd, 'dist/production/docs/resources')], cpOpts);
                 childProcess.status && process.exit(childProcess.status);
             }
         }

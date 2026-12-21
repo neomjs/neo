@@ -130,6 +130,13 @@ class DragZone extends Base {
          */
         dropZoneIdentifier: null,
         /**
+         * Where the 0,0 of a fixed proxy lies in client coordinates, as Main read it for the running drag. Not 0,0 while
+         * iOS Safari has the page pinch-zoomed.
+         * @member {{x: Number, y: Number}|null} fixedOrigin=null
+         * @protected
+         */
+        fixedOrigin: null,
+        /**
          * @member {Boolean} moveHorizontal=true
          */
         moveHorizontal: true,
@@ -194,6 +201,13 @@ class DragZone extends Base {
          */
         windowId_: null
     }
+
+    /**
+     * Chains the zone's drag starts and ends, so they run one at a time in the order they arrive
+     * @member {Promise<void>} dragQueue
+     * @protected
+     */
+    dragQueue = Promise.resolve()
 
     /**
      * @param {Object} config
@@ -406,6 +420,11 @@ class DragZone extends Base {
             width : `${data.width}px`
         });
 
+        // While iOS Safari has the page zoomed, client coordinates follow the view, but a fixed box the page
+        if (me.fixedOrigin?.x || me.fixedOrigin?.y) {
+            config.style.translate = `${-me.fixedOrigin.x}px ${-me.fixedOrigin.y}px`
+        }
+
         if (createComponent) {
             if (isContainer) {
                 config.autoInitVnode = true;
@@ -465,17 +484,22 @@ class DragZone extends Base {
      * Override for using custom animations
      */
     destroyDragProxy() {
-        let me         = this,
-            id         = me.dragProxy.id,
-            {windowId} = me;
+        let me                    = this,
+            {dragProxy, windowId} = me,
+            // A node that is still on its way to the DOM would outlive a removal sent now
+            arriving              = dragProxy.isVnodeInitializing,
+            {id}                  = dragProxy;
 
         // The cleanup delta must outlive this zone: core.Base#destroy() clears and rejects
         // pending timeouts, and a zone torn down inside the deferral window (e.g. a closing
         // dock vessel's chrome un-projection racing a cross-window drop) would otherwise
         // orphan the proxy's DOM node in the source window with no owner left to remove it.
-        me.timeout(me.moveInMainThread ? 0 : 30)
+        (arriving ? dragProxy.mountedPromise : me.timeout(me.moveInMainThread ? 0 : 30))
             .catch(() => null)
-            .then(() => Neo.applyDeltas(windowId, [{action: 'removeNode', id}]))
+            .then(() => {
+                arriving && dragProxy.destroy();
+                return Neo.applyDeltas(windowId, [{action: 'removeNode', id}])
+            })
             .catch(reason => {
                 // The dispatch owns its terminal outcome: if the destination window departed, the
                 // node died with it and the cleanup is moot. Every other rejection is a delta failure,
@@ -485,7 +509,7 @@ class DragZone extends Base {
                     console.error('DragZone: proxy removal delta failed', {id, reason, windowId})
             });
 
-        me.dragProxy.destroy()
+        arriving || dragProxy.destroy()
     }
 
     /**
@@ -514,6 +538,7 @@ class DragZone extends Base {
             dragElementRect      : null,
             dragElementSnapshot  : null,
             dragStartIndex       : null,
+            fixedOrigin          : null,
             offsetX              : 0,
             offsetY              : 0,
             scrollContainerId    : null
@@ -574,7 +599,8 @@ class DragZone extends Base {
         });
 
         if (signal?.aborted) return;
-        me.boundaryContainerRect = mainData.boundaryContainerRect
+        me.boundaryContainerRect = mainData.boundaryContainerRect;
+        me.fixedOrigin           = mainData.fixedOrigin;
 
         NeoArray.add(cls, 'neo-is-dragging');
         owner.cls = cls;
@@ -703,6 +729,23 @@ class DragZone extends Base {
      */
     onDropLeave(data) {
         this.fire('drop:leave', data)
+    }
+
+    /**
+     * @summary Queues a drag start or end behind every earlier one: a start never runs into the last drag's end, and an
+     * end never tears down a start that is still building.
+     * @param {Function} step
+     * @returns {Promise<*>}
+     * @protected
+     */
+    queueDragStep(step) {
+        let me  = this,
+            run = me.dragQueue.then(step);
+
+        // A failed step must not stall the ones behind it
+        me.dragQueue = run.catch(Neo.emptyFn);
+
+        return run
     }
 
     /**

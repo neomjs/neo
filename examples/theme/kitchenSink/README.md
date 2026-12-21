@@ -25,3 +25,6 @@ npm run build-themes -- -n -e dev -t all
 ```
 
 Its light/dark pair joins the Theme Family menu automatically. To compare one pair on a seeded scene for captures, use [the specimen](../specimen/README.md).
+## Explore theme variables
+
+Open the [Theme Variables Explorer](../variables/index.html) to browse semantic theme roles and component CSS hooks from the generated manifest.

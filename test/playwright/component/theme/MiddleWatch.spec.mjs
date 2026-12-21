@@ -1,6 +1,8 @@
 import {expect, test} from '@playwright/test';
+import {threads}      from '../../../../examples/theme/middleWatch/logbook.mjs';
 
 const route = '/examples/theme/middleWatch/index.html';
+const plans = threads.filter(thread => thread.planned);
 
 /**
  * @summary Opens the desk held at 03:12, the still most of this file reads, in the theme the address names, if any.
@@ -433,6 +435,28 @@ test('at the cover camera\'s width the record reads whole and its three rows sha
                   cell   = await row(page, 'Fog bank ahead').locator(`[data-field="${name}"]`).evaluate(textRight);
 
             expect(Math.abs(header - cell), `${theme}: the ${name} header over its times`).toBeLessThanOrEqual(1.5)
+        }
+    }
+});
+
+test('planned fields fit at both widths', async ({page}) => {
+    const themes    = ['neo-theme-neo-dark', 'neo-theme-neo-light', 'neo-theme-mnemosyne-dark'],
+          viewports = [{width: 1440, height: 900}, {width: 960, height: 540}];
+
+    expect(plans).toHaveLength(8);
+
+    for (const viewport of viewports) {
+        await page.setViewportSize(viewport);
+
+        for (const theme of themes) {
+            await openHeld(page, theme);
+
+            for (const thread of plans) {
+                await row(page, thread.title).click();
+                await expect(page.locator('.mw-record-title')).toHaveText(thread.title);
+                await expect.poll(() => field(page, 'planned').evaluate(node => node.scrollWidth <= node.clientWidth),
+                    `${theme} at ${viewport.width}x${viewport.height}: ${thread.title} shows its Planned value`).toBe(true)
+            }
         }
     }
 });

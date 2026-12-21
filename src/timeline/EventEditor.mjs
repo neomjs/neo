@@ -887,9 +887,11 @@ class EventEditor extends Dialog {
     openForRecord(record, barId=null) {
         let me = this;
 
-        me.barId           = barId || null;
-        me.animateTargetId = barId || null;
-        me.record          = record || null;
+        me.set({
+            animateTargetId: barId  || null,
+            barId          : barId  || null,
+            record         : record || null
+        });
         me.clearErrors();
         me.syncFormFields(me.record);
         me.show();

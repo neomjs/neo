@@ -18,7 +18,7 @@
        Background Color */
     --neo-button-background-color                   : transparent;
     --neo-button-background-color-active            : var(--neo-color-background-neutral-active);
-    --neo-button-background-color-disabled          : var(--neo-color-background-disabled);
+    --neo-button-background-color-disabled          : transparent;
     --neo-button-background-color-hover             : var(--neo-color-background-neutral-hover);
     --neo-button-background-color-pressed           : var(--neo-color-background-selected);
 
@@ -94,7 +94,7 @@
     --neo-button-secondary-background-color         : transparent;
     --neo-button-secondary-background-color-hover   : var(--neo-color-background-neutral-hover);
     --neo-button-secondary-background-color-active  : var(--neo-color-background-neutral-active);
-    --neo-button-secondary-background-color-disabled: var(--neo-color-background-disabled);
+    --neo-button-secondary-background-color-disabled: transparent;
     --neo-button-secondary-background-color-pressed : var(--neo-color-background-selected);
 
     /* Border */
@@ -129,11 +129,13 @@
     --neo-button-ghost-background-color             : transparent;
     --neo-button-ghost-background-color-hover       : var(--neo-color-background-neutral-hover);
     --neo-button-ghost-background-color-active      : var(--neo-color-background-neutral-active);
+    --neo-button-ghost-background-color-disabled    : transparent;
     --neo-button-ghost-background-color-pressed     : var(--neo-color-background-accent);
 
     /* Border */
     --neo-button-ghost-border                       : none;
     --neo-button-ghost-border-active                : none;
+    --neo-button-ghost-border-disabled              : none;
     --neo-button-ghost-border-hover                 : none;
     --neo-button-ghost-border-pressed               : none;
 
@@ -203,6 +205,52 @@
     --neo-button-tertiary-text-decoration-color     : var(--neo-color-text-accent);
     --neo-button-tertiary-text-underline-offset     : 3px;
     --neo-button-badge-border-radius                : var(--neo-radius-small);
+
+    /* {module: Button; tone plumbing slots (internal)} –––––––––––––––––––––––––––––––––––––
+       Re-valued on `.neo-tone-*` in src/button/Base.css; accent defaults keep I1 closed. */
+    --neo-button-tone-background-color              : var(--neo-color-background-accent);
+    --neo-button-tone-background-color-active       : var(--neo-color-background-accent-active);
+    --neo-button-tone-background-color-hover        : var(--neo-color-background-accent-hover);
+    --neo-button-tone-background-color-subtle       : var(--neo-color-background-accent-subtle);
+    --neo-button-tone-border-color                  : var(--neo-color-border-accent);
+    --neo-button-tone-color                         : var(--neo-color-text-accent);
+    --neo-button-tone-on-color                      : var(--neo-color-text-on-accent);
+
+    /* {module: Button; tone: danger} ––––––––––––––––––––––––––––––––––––––––––––––––––––––– */
+    --neo-button-tone-danger-background-color       : var(--neo-color-background-danger);
+    --neo-button-tone-danger-background-color-active: var(--neo-color-background-danger-active);
+    --neo-button-tone-danger-background-color-hover : var(--neo-color-background-danger-hover);
+    --neo-button-tone-danger-background-color-subtle: var(--neo-color-background-danger-subtle);
+    --neo-button-tone-danger-border-color           : var(--neo-color-border-danger);
+    --neo-button-tone-danger-color                  : var(--neo-color-text-danger);
+    --neo-button-tone-danger-on-color               : var(--neo-color-text-on-danger);
+
+    /* {module: Button; tone: warning} –––––––––––––––––––––––––––––––––––––––––––––––––––––– */
+    --neo-button-tone-warning-background-color       : var(--neo-color-background-warning);
+    --neo-button-tone-warning-background-color-active: var(--neo-color-background-warning-active);
+    --neo-button-tone-warning-background-color-hover : var(--neo-color-background-warning-hover);
+    --neo-button-tone-warning-background-color-subtle: var(--neo-color-background-warning-subtle);
+    --neo-button-tone-warning-border-color           : var(--neo-color-border-warning);
+    --neo-button-tone-warning-color                  : var(--neo-color-text-warning);
+    --neo-button-tone-warning-on-color               : var(--neo-color-text-on-warning);
+
+    /* {module: Button; tone: success} –––––––––––––––––––––––––––––––––––––––––––––––––––––– */
+    --neo-button-tone-success-background-color       : var(--neo-color-background-success);
+    --neo-button-tone-success-background-color-active: var(--neo-color-background-success-active);
+    --neo-button-tone-success-background-color-hover : var(--neo-color-background-success-hover);
+    --neo-button-tone-success-background-color-subtle: var(--neo-color-background-success-subtle);
+    --neo-button-tone-success-border-color           : var(--neo-color-border-success);
+    --neo-button-tone-success-color                  : var(--neo-color-text-success);
+    --neo-button-tone-success-on-color               : var(--neo-color-text-on-success);
+
+    /* {module: Button; tone: info} ––––––––––––––––––––––––––––––––––––––––––––––––––––––––– */
+    --neo-button-tone-info-background-color         : var(--neo-color-background-info);
+    --neo-button-tone-info-background-color-active  : var(--neo-color-background-info-active);
+    --neo-button-tone-info-background-color-hover   : var(--neo-color-background-info-hover);
+    --neo-button-tone-info-background-color-subtle  : var(--neo-color-background-info-subtle);
+    --neo-button-tone-info-border-color             : var(--neo-color-border-info);
+    --neo-button-tone-info-color                    : var(--neo-color-text-info);
+    --neo-button-tone-info-on-color                 : var(--neo-color-text-on-info);
 }
 
 /* The three sizes a button's `size` config picks. The large one is the design system's call to action

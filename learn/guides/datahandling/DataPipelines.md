@@ -42,6 +42,8 @@ Let's start with the most common scenario: fetching a standard JSON file.
 
 When you define a `url` on a Store, under the hood, Neo.mjs automatically creates a Pipeline using an `Xhr` or `Fetch` connection. However, explicitly defining the pipeline gives you total control.
 
+When you need a plain HTTP call in app code — no Store, no Pipeline — the same transports are available as the ready-made `Neo.Fetch` and `Neo.Xhr` singletons. See [Direct HTTP Requests](#/learn/guides/datahandling/HttpConnections).
+
 ```javascript live-preview
 import Button          from '../../src/button/Base.mjs';
 import Container       from '../../src/container/Base.mjs';

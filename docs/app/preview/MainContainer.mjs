@@ -2,52 +2,38 @@ import Component               from '../../../src/component/Base.mjs';
 import {getThemeNamespace,
         getThemeSheetPath,
         loadThemeHookManifest} from '../../../src/util/Theme.mjs';
-import StringUtil              from '../../../src/util/String.mjs';
+import VNodeUtil               from '../../../src/util/VNode.mjs';
 import MainContainerController from './MainContainerController.mjs';
+import {foldClassMembers}      from './memberFold.mjs';
+import {
+    SCHEMA_VERSION,
+    buildReferenceVdom,
+    renderClass,
+    renderClasses,
+    renderDescriptor,
+    renderLanding,
+    renderMember,
+    renderProse,
+    renderSearch,
+    renderType,
+    sourceLinkNode
+} from './referenceRenderer.mjs';
+import {
+    findReferenceMatches,
+    getAncestorChain,
+    indexMembers,
+    kindLabel
+} from './referenceSearch.mjs';
 
-const kindLabels = {
-    accessor      : 'Accessor',
-    config        : 'Config',
-    event         : 'Event',
-    field         : 'Field',
-    getter        : 'Getter',
-    method        : 'Method',
-    'static-field': 'Static field'
-};
+const LOAD_ERROR_MISSING  = 'API reference data is missing. Run npm run generate-docs-json to build it.';
+const LOAD_ERROR_OUTDATED = 'API reference data is outdated. Run npm run generate-docs-json to rebuild it.';
+const LOAD_ERROR_TEXT     = 'The reference could not be loaded. Run npm run generate-docs-json and retry.';
 
-const codeToKind = {
-    a : 'accessor',
-    c : 'config',
-    e : 'event',
-    f : 'field',
-    g : 'getter',
-    m : 'method',
-    sf: 'static-field'
-};
-
-const accessCodeMap = {
-    p: 'public',
-    r: 'protected',
-    v: 'private'
-};
-
-const featuredClasses = [
-    'Neo.core.Base',
-    'Neo.component.Base',
-    'Neo.container.Base',
-    'Neo.button.Base',
-    'Neo.button.Split',
-    'Neo.grid.Container',
-    'Neo.grid.View',
-    'Neo.data.Store',
-    'Neo.state.Provider'
-];
-
-const LOAD_ERROR_TEXT = 'The reference could not be loaded';
+const KNOWN_LOAD_ERRORS = new Set([LOAD_ERROR_MISSING, LOAD_ERROR_OUTDATED, LOAD_ERROR_TEXT]);
 
 /**
- * @summary Reads normalized `schemaVersion: 1` Option E API reference manifests inside the Neo app
- * worker without fetching legacy `all.json`.
+ * @summary Reads compact own-members-only `schemaVersion: 2` API reference manifests inside the Neo
+ * app worker, assembling ancestor and mixin shards on demand from canonical `docs/output/`.
  * @class Docs.preview.MainContainer
  * @extends Neo.component.Base
  */
@@ -68,19 +54,35 @@ class MainContainer extends Component {
          */
         controller: MainContainerController,
         /**
-         * @member {Object} domListeners
+         * @member {Object[]} domListeners
          */
-        domListeners: {
-            click  : [
-                {delegate: '.inherited-toggle', fn: 'onToggleInherited'},
-                {delegate: '.ns-toggle',        fn: 'onToggleNamespace'},
-                {delegate: '.protected-toggle', fn: 'onToggleProtected'},
-                {delegate: '.section-jump',     fn: 'onSectionJump'}
-            ],
-            focusin: {delegate: '.reference-search', fn: 'onSearchFocus'},
-            input  : {delegate: '.reference-search', fn: 'onSearchInput'},
-            keydown: {delegate: '.reference-search', fn: 'onSearchKey'}
-        },
+        domListeners: [{
+            click   : 'onClearMemberFilter',
+            delegate: '.member-filter-clear'
+        }, {
+            delegate: '.member-filter-input',
+            input   : 'onMemberFilterInput'
+        }, {
+            click   : 'onToggleInherited',
+            delegate: '.inherited-toggle'
+        }, {
+            click   : 'onToggleMemberKind',
+            delegate: '.member-kind-chip'
+        }, {
+            click   : 'onToggleNamespace',
+            delegate: '.ns-toggle'
+        }, {
+            click   : 'onToggleProtected',
+            delegate: '.protected-toggle'
+        }, {
+            click   : 'onSectionJump',
+            delegate: '.section-jump'
+        }, {
+            delegate: '.reference-search',
+            focusin : 'onSearchFocus',
+            input   : 'onSearchInput',
+            keydown : 'onSearchKey'
+        }],
         /**
          * Route prefix supplied by the standalone Docs (`#/reference/`) or Portal (`/docs-preview/`) host.
          * @member {String} routePrefix='#/reference/'
@@ -93,6 +95,7 @@ class MainContainer extends Component {
         _vdom: {}
     }
 
+    activeMemberKinds = new Set()
     catalog = null
     catalogClasses = new Map()
     currentClass = null
@@ -102,6 +105,8 @@ class MainContainer extends Component {
     focusSelection = null
     headingFocusOnMount = null
     loaded = new Map()
+    memberFilter = ''
+    memberFilterFromInput = false
     pendingRoute = 0
     query = ''
     searchEntries = null
@@ -127,6 +132,19 @@ class MainContainer extends Component {
             if (focusRequest === me.pendingRoute && !me.isDestroyed) {
                 me.focusRenderedHeading(focusRequest)
             }
+        }
+    }
+
+    /**
+     * @summary Keeps a render that started before the latest keystroke from restoring an older input value.
+     * @param {Object[]|null} deltas
+     * @protected
+     */
+    afterVnodeSync(deltas) {
+        super.afterVnodeSync(deltas);
+
+        if (this.memberFilterFromInput) {
+            this.syncMemberFilterInput()
         }
     }
 
@@ -273,19 +291,7 @@ class MainContainer extends Component {
      * @returns {Object[]}
      */
     indexMembers(entry) {
-        let me      = this,
-            visited = new Set(),
-            slots   = new Map();
-
-        for (let owner = entry; owner && !visited.has(owner.id); owner = me.catalogClasses.get(owner.parent)) {
-            visited.add(owner.id);
-            for (let member of owner.members || []) {
-                let key = member.kind + '/' + member.name;
-                if (!slots.has(key)) slots.set(key, member)
-            }
-        }
-
-        return [...slots.values()]
+        return indexMembers(this.catalogClasses, entry)
     }
 
     /**
@@ -306,12 +312,71 @@ class MainContainer extends Component {
      * @returns {String}
      */
     kindLabel(member) {
-        return member.reactive && member.kind === 'config' ? 'Reactive config' : kindLabels[member.kind] || member.kind
+        return kindLabel(member)
     }
 
     /**
-     * @summary Caches reference requests within one reader session, validating `schemaVersion === 1`
-     * fail-closed on every read and allowing failed reads to retry.
+     * @summary Loads a class shard plus all catalog-listed ancestor (`parent`) and `mixins` shards on
+     * demand via the session cache and assembles the effective merged member list without mutating
+     * cached shards.
+     * @param {String} classId Canonical class identifier.
+     * @param {URL}    base    Resolved reference output base URL.
+     * @returns {Promise<Object>}
+     */
+    async loadClassRecord(classId, base) {
+        let me       = this,
+            shardUrl = id => {
+                let entry = me.catalogClasses.get(id),
+                    file  = entry?.file || ('classes/' + encodeURIComponent(id) + '.json');
+
+                return new URL(file, base).href
+            };
+
+        let chainIds  = [...getAncestorChain(me.catalogClasses, me.catalogClasses.get(classId)), classId],
+            neededIds = new Set(chainIds),
+            queue     = [...chainIds];
+
+        while (queue.length) {
+            let id    = queue.shift(),
+                entry = me.catalogClasses.get(id);
+
+            for (let mixinId of entry?.mixins || []) {
+                if (mixinId && me.catalogClasses.has(mixinId) && !neededIds.has(mixinId)) {
+                    neededIds.add(mixinId);
+                    queue.push(mixinId)
+                }
+            }
+        }
+
+        let shardMap = new Map();
+        await Promise.all([...neededIds].map(async id => {
+            let shard = await me.loadJson(shardUrl(id));
+            shardMap.set(id, shard)
+        }));
+
+        let targetShard = shardMap.get(classId),
+            chain       = chainIds.map(id => shardMap.get(id)).filter(Boolean),
+            folded      = foldClassMembers({
+                chain,
+                getMembers  : shard => me.allClassMembers(shard),
+                getMixins   : shard => shard.directMixins || me.catalogClasses.get(shard.id)?.mixins || [],
+                resolveClass: id => shardMap.get(id),
+                stampExtra  : (member, shard) => ({
+                    declaringIsEngineSource: shard.isEngineSource,
+                    declaringSourceRevision: shard.sourceRevision
+                })
+            });
+
+        return {
+            ...targetShard,
+            members: folded.members
+        }
+    }
+
+    /**
+     * @summary Caches reference requests within one reader session, validating `schemaVersion === 2`
+     * fail-closed on every read, distinguishing missing (`404`) from outdated manifests, and allowing
+     * failed reads to retry.
      * @param {String} path Absolute or worker-relative JSON URL.
      * @returns {Promise<Object>}
      */
@@ -320,16 +385,17 @@ class MainContainer extends Component {
 
         if (!me.loaded.has(path)) {
             let request = fetch(path).then(async response => {
+                if (response.status === 404) throw new Error(LOAD_ERROR_MISSING);
                 if (!response.ok) throw new Error(LOAD_ERROR_TEXT);
 
                 let data = await response.json();
 
-                if (data?.schemaVersion !== 1) throw new Error(LOAD_ERROR_TEXT);
+                if (data?.schemaVersion !== SCHEMA_VERSION) throw new Error(LOAD_ERROR_OUTDATED);
 
                 return data
             }).catch(error => {
                 me.loaded.delete(path);
-                throw error instanceof Error && error.message === LOAD_ERROR_TEXT ? error : new Error(LOAD_ERROR_TEXT)
+                throw error instanceof Error && KNOWN_LOAD_ERRORS.has(error.message) ? error : new Error(LOAD_ERROR_TEXT)
             });
 
             me.loaded.set(path, request)
@@ -357,99 +423,24 @@ class MainContainer extends Component {
      * @returns {Object[]}
      */
     get matches() {
-        let me    = this,
-            query = me.query.trim().toLowerCase();
+        let me = this;
 
-        if (!query || !me.catalog) return [];
+        return findReferenceMatches({
+            catalog        : me.catalog,
+            catalogClasses : me.catalogClasses,
+            isVisibleMember: member => me.isVisibleMember(member),
+            query          : me.query,
+            searchEntries  : me.searchEntries,
+            showProtected  : me.showProtected
+        })
+    }
 
-        let classes      = me.catalog.classes || [],
-            tokens       = query.split(/\s+/).filter(Boolean),
-            matchesAll   = haystack => tokens.every(token => haystack.includes(token)),
-            classMatches = classes
-                .filter(entry => matchesAll((entry.id + ' ' + (entry.ntype || '') + ' ' + (entry.summary || '')).toLowerCase()))
-                .map(entry => ({classId: entry.id, kind: null, name: entry.id})),
-            memberMatches = [];
-
-        if (Array.isArray(me.searchEntries)) {
-            let byClassIdx = new Map(),
-                seen       = new Set(),
-                pushTuple  = (classId, tuple) => {
-                    let [, kindCode, name, sourceKey, accCode, flags] = tuple,
-                        access                                        = accessCodeMap[accCode] || 'public';
-
-                    if (access === 'private') return;
-                    if (access === 'protected' && !me.showProtected) return;
-
-                    let kind     = codeToKind[kindCode] || kindCode,
-                        key      = classId + '#' + kind + '/' + name,
-                        reactive = Boolean(flags & 1),
-                        label    = reactive && kind === 'config' ? 'reactive config' : (kindLabels[kind] || kind).toLowerCase(),
-                        haystack = (classId + ' ' + name + ' ' + (sourceKey || '') + ' ' + label).toLowerCase();
-
-                    if (!seen.has(key) && matchesAll(haystack)) {
-                        seen.add(key);
-                        memberMatches.push({access, classId, kind, name, reactive})
-                    }
-                };
-
-            for (let tuple of me.searchEntries) {
-                let classIdx = tuple[0],
-                    entry    = classes[classIdx];
-
-                if (!entry) continue;
-
-                let bucket = byClassIdx.get(classIdx);
-                if (!bucket) {
-                    bucket = [];
-                    byClassIdx.set(classIdx, bucket)
-                }
-                bucket.push(tuple);
-                pushTuple(entry.id, tuple)
-            }
-
-            if (tokens.length > 1) {
-                let classIndexById = new Map(classes.map((entry, idx) => [entry.id, idx]));
-
-                for (let entry of classes) {
-                    let idLower = (entry.id + ' ' + (entry.ntype || '')).toLowerCase();
-                    if (!tokens.some(token => idLower.includes(token))) continue;
-
-                    let visited = new Set([entry.id]),
-                        queue   = [];
-
-                    if (entry.parent) queue.push(entry.parent);
-                    for (let mixinId of entry.mixins || []) queue.push(mixinId);
-
-                    while (queue.length) {
-                        let sourceId = queue.shift();
-                        if (!sourceId || visited.has(sourceId)) continue;
-                        visited.add(sourceId);
-
-                        let srcIdx = classIndexById.get(sourceId);
-                        if (srcIdx !== undefined) {
-                            for (let tuple of byClassIdx.get(srcIdx) || []) {
-                                pushTuple(entry.id, tuple)
-                            }
-                            let srcEntry = classes[srcIdx];
-                            if (srcEntry?.parent) queue.push(srcEntry.parent);
-                            for (let mixinId of srcEntry?.mixins || []) queue.push(mixinId)
-                        }
-                    }
-                }
-            }
-        } else {
-            for (let entry of classes) {
-                for (let member of me.indexMembers(entry)) {
-                    let haystack = (entry.id + ' ' + member.name + ' ' + me.kindLabel(member)).toLowerCase();
-
-                    if (me.isVisibleMember(member) && matchesAll(haystack)) {
-                        memberMatches.push({classId: entry.id, ...member})
-                    }
-                }
-            }
-        }
-
-        return [...classMatches, ...memberMatches]
+    /**
+     * @summary Identifies the input that regains focus when the clear button disappears.
+     * @returns {String}
+     */
+    get memberFilterId() {
+        return this.id + '__member-filter'
     }
 
     /**
@@ -463,12 +454,36 @@ class MainContainer extends Component {
     }
 
     /**
+     * @summary Restores all member kinds and clears the text filter on the open class.
+     */
+    onClearMemberFilter() {
+        let me = this;
+
+        me.resetMemberFilters();
+        me.renderReference();
+        me.focus(me.memberFilterId)
+    }
+
+    /**
      * @summary Paints the chrome while the first route fetches its data and primes theme hooks.
      */
     onConstructed() {
         super.onConstructed();
         this.loadThemeHooks();
         this.renderReference()
+    }
+
+    /**
+     * @summary Filters the current class without loading the global search index.
+     * @param {Object} data DOM input event payload.
+     */
+    onMemberFilterInput({value}) {
+        let me = this;
+
+        me.memberFilter          = value || '';
+        me.memberFilterFromInput = true;
+        me.syncMemberFilterInput();
+        me.renderReference()
     }
 
     /**
@@ -544,6 +559,24 @@ class MainContainer extends Component {
     }
 
     /**
+     * @summary Selects member kinds independently. An empty selection shows every kind.
+     * @param {Object} data DOM click event payload.
+     */
+    onToggleMemberKind({target}) {
+        let me    = this,
+            kinds = me.activeMemberKinds,
+            kind  = target.data.kind;
+
+        if (kinds.has(kind)) {
+            kinds.delete(kind)
+        } else {
+            kinds.add(kind)
+        }
+
+        me.renderReference()
+    }
+
+    /**
      * @summary Expands or collapses one namespace branch in the left class tree.
      * @param {Object} data DOM click event payload.
      */
@@ -573,9 +606,8 @@ class MainContainer extends Component {
     }
 
     /**
-     * @summary Loads the catalog and selected class/member (or landing view) from generated
-     * `docs/output/reference-preview/`, failing closed while preserving URL/hash on missing or
-     * unsupported manifests.
+     * @summary Loads the selected reference from `docs/output/`, preserving filters within one class
+     * and the URL on missing or unsupported manifests.
      * @param {Object} [route={}] Route selection (`{classId, kind, memberId, search}`).
      * @returns {Promise<void>}
      */
@@ -623,8 +655,7 @@ class MainContainer extends Component {
             }
 
             let entry        = me.catalogClasses.get(classId),
-                classFile    = entry?.file || ('classes/' + encodeURIComponent(classId) + '.json'),
-                currentClass = await me.loadJson(new URL(classFile, base).href);
+                currentClass = await me.loadClassRecord(classId, base);
 
             if (request !== me.pendingRoute) return;
 
@@ -637,10 +668,14 @@ class MainContainer extends Component {
                     ? members.find(member => member.name === memberId && (!kind || member.kind === kind)) || null
                     : null;
 
+            if (me.currentClass?.id !== classId) {
+                me.resetMemberFilters()
+            }
+
             me.set({currentClass, currentMember});
 
             if (memberId && !me.currentMember) {
-                me.error = 'This member is outside the preview.'
+                me.error = 'This member was not found in the API reference.'
             }
         } catch (error) {
             if (request !== me.pendingRoute) return;
@@ -664,7 +699,7 @@ class MainContainer extends Component {
     }
 
     /**
-     * @summary Resolves the generated `docs/output/reference-preview/` directory across Engine source,
+     * @summary Resolves the generated `docs/output/` directory across Engine source,
      * `dist/esm`, `dist/development`, `dist/production`, `neomjs/pages`, and `npx neo-app --docs`.
      * @returns {URL}
      */
@@ -681,134 +716,16 @@ class MainContainer extends Component {
             rootPath = pathname.slice(0, pathname.lastIndexOf('/') + 1)
         }
 
-        return new URL(rootPath + 'docs/output/reference-preview/', url.origin)
+        return new URL(rootPath + 'docs/output/', url.origin)
     }
 
     /**
-     * @summary Presents class overview documentation with on-page section navigation and dedicated
-     * Configs, Fields, Accessors, Methods, Events, and Theme Hooks sections.
+     * @summary Renders class overview VDOM.
      * @param {Object} record Active class manifest record.
      * @returns {Object[]}
      */
     renderClass(record) {
-        let me         = this,
-            allMembers = me.allClassMembers(record),
-            filterFn   = m => me.isVisibleMember(m) && (me.showInherited || !m.declaringClass || m.declaringClass === record.id),
-            configs    = (record.configs   || allMembers.filter(m => m.kind === 'config')).filter(filterFn),
-            fields     = (record.fields    || allMembers.filter(m => m.kind === 'field' || m.kind === 'static-field')).filter(filterFn),
-            accessors  = (record.accessors || allMembers.filter(m => m.kind === 'getter' || m.kind === 'accessor')).filter(filterFn),
-            methods    = (record.methods   || allMembers.filter(m => m.kind === 'method')).filter(filterFn),
-            events     = (record.events    || allMembers.filter(m => m.kind === 'event')).filter(filterFn),
-            themeHooks = me.getClassThemeHooks(record),
-            sections   = [
-                {id: me.id + '__sec-configs',    items: configs,    label: 'Configs'},
-                {id: me.id + '__sec-fields',     items: fields,     label: 'Fields'},
-                {id: me.id + '__sec-accessors',  items: accessors,  label: 'Accessors'},
-                {id: me.id + '__sec-methods',    items: methods,    label: 'Methods'},
-                {id: me.id + '__sec-events',     items: events,     label: 'Events'},
-                {id: me.id + '__sec-themehooks', items: themeHooks, label: 'Theme Hooks', isThemeHook: true}
-            ].filter(sec => sec.items.length > 0),
-            sourceNode  = me.sourceLinkNode({line: record.line, record, sourcePath: record.source || record.repoPath});
-
-        return [
-            {tag: 'p', cls: ['class-path'], text: record.namespace || record.root || 'API'},
-            {tag: 'h1', id: me.headingId, tabindex: -1, text: record.id},
-            ...(record.ntype || record.singleton ? [{
-                cls: ['class-badges'],
-                cn : [
-                    ...(record.ntype ? [{tag: 'span', cls: ['badge'], text: `ntype: ${record.ntype}`}] : []),
-                    ...(record.singleton ? [{tag: 'span', cls: ['badge', 'badge-accent'], text: 'singleton'}] : [])
-                ]
-            }] : []),
-            ...(record.description ? [{tag: 'p', cls: ['summary'], cn: me.renderProse(record.description)}] : []),
-            ...(record.parent ? [{
-                tag: 'p',
-                cls: ['extends-line'],
-                cn : [
-                    {tag: 'span', text: 'Extends '},
-                    me.catalogClasses.has(record.parent)
-                        ? {tag: 'a', href: me.classHref(record.parent), text: record.parent}
-                        : {tag: 'code', text: record.parent}
-                ]
-            }] : record.parentBinding?.symbol ? [{
-                tag: 'p',
-                cls: ['extends-line'],
-                cn : [{tag: 'span', text: 'Extends '}, {tag: 'code', text: record.parentBinding.symbol}]
-            }] : []),
-            ...(record.mixins?.length ? [{
-                tag: 'p',
-                cls: ['mixins-line'],
-                cn : [
-                    {tag: 'span', text: 'Mixins: '},
-                    ...record.mixins.flatMap((mixin, idx) => {
-                        let mixinId = typeof mixin === 'string' ? mixin : (mixin.classId || mixin.symbol),
-                            node    = me.catalogClasses.has(mixinId)
-                                ? {tag: 'a', href: me.classHref(mixinId), text: mixinId}
-                                : {tag: 'code', text: mixinId};
-
-                        return idx > 0 ? [{tag: 'span', text: ', '}, node] : [node]
-                    })
-                ]
-            }] : []),
-            ...(sections.length ? [{
-                tag         : 'nav',
-                'aria-label': 'On this page',
-                cls         : ['section-toc'],
-                cn          : sections.map(sec => ({
-                    tag : 'button',
-                    cls : ['section-jump'],
-                    data: {sectionTarget: sec.id},
-                    text: `${sec.label} (${sec.items.length})`,
-                    type: 'button'
-                }))
-            }] : []),
-            ...sections.flatMap(sec => [
-                {tag: 'h2', id: sec.id, cls: ['section-heading'], text: `${sec.label} (${sec.items.length})`},
-                sec.isThemeHook
-                    ? {
-                        tag: 'ul',
-                        cls: ['member-cards'],
-                        cn : sec.items.map(hook => ({
-                            tag: 'li',
-                            cls: ['member-card'],
-                            cn : [
-                                {tag: 'code', text: hook.name},
-                                ...(hook.roles?.length ? [{tag: 'small', text: '→ ' + hook.roles.join(', ')}] : []),
-                                {tag: 'small', text: hook.className}
-                            ]
-                        }))
-                    }
-                    : {
-                        tag: 'ul',
-                        cls: ['member-cards'],
-                        cn : sec.items.map(member => {
-                            let snippet = member.summary || (member.description ? member.description.split(/\n\s*\n/)[0] : '');
-
-                            return {
-                                tag: 'li',
-                                cls: ['member-card'],
-                                cn : [
-                                    {
-                                        cls: ['member-card-head'],
-                                        cn : [
-                                            {tag: 'a', href: me.memberHref(record.id, member), text: member.name},
-                                            ...(member.reactive && member.kind === 'config' ? [{tag: 'span', cls: ['badge', 'badge-accent'], text: 'reactive'}] : []),
-                                            ...(member.static ? [{tag: 'span', cls: ['badge'], text: 'static'}] : []),
-                                            ...(member.readOnly ? [{tag: 'span', cls: ['badge'], text: 'readonly'}] : []),
-                                            ...(member.declaringClass && member.declaringClass !== record.id
-                                                ? [{tag: 'span', cls: ['badge', 'badge-muted'], text: member.installedOn ? 'mixin' : 'inherited'}]
-                                                : [])
-                                        ]
-                                    },
-                                    ...(member.type ? [{cls: ['member-card-type'], cn: [me.renderType(member.type, member.typeReferences)]}] : []),
-                                    ...(snippet ? [{tag: 'p', cls: ['member-card-summary'], cn: me.renderProse(snippet)}] : [])
-                                ]
-                            }
-                        })
-                    }
-            ]),
-            ...(sourceNode ? [{tag: 'nav', 'aria-label': 'Class source', cls: ['member-resources'], cn: [sourceNode]}] : [])
-        ]
+        return renderClass(this, record)
     }
 
     /**
@@ -816,58 +733,7 @@ class MainContainer extends Component {
      * @returns {Object[]}
      */
     renderClasses() {
-        let me      = this,
-            classes = me.catalog?.classes ?? [],
-            groups  = new Map();
-
-        if (!classes.length) {
-            return [{tag: 'h2', text: 'Classes'}]
-        }
-
-        for (let entry of classes) {
-            let ns = entry.namespace || entry.root || 'Core';
-            if (!groups.has(ns)) groups.set(ns, []);
-            groups.get(ns).push(entry)
-        }
-
-        let autoExpandAll = groups.size <= 12,
-            isEngineNs    = ns => ns === 'Neo' || ns.startsWith('Neo.'),
-            sortedGroups  = [...groups.entries()].sort(([a], [b]) =>
-                Number(isEngineNs(b)) - Number(isEngineNs(a)) || a.localeCompare(b)
-            );
-
-        return [
-            {tag: 'h2', text: `Classes (${classes.length})`},
-            ...sortedGroups.map(([ns, entries]) => {
-                let expanded = autoExpandAll || me.expandedNamespaces.has(ns) ||
-                    entries.some(entry => entry.id === me.currentClass?.id);
-
-                return {
-                    tag: 'section',
-                    cls: ['ns-group'],
-                    cn : [
-                        {
-                            tag            : 'button',
-                            'aria-expanded': String(expanded),
-                            cls            : ['ns-toggle'],
-                            data           : {namespace: ns},
-                            text           : `${expanded ? '▾' : '▸'} ${ns} (${entries.length})`,
-                            type           : 'button'
-                        },
-                        ...(expanded ? entries.map(entry => ({
-                            tag           : 'a',
-                            'aria-current': me.currentClass?.id === entry.id && !me.currentMember ? 'page' : null,
-                            cls           : ['member-link'],
-                            href          : me.classHref(entry.id),
-                            cn            : [
-                                {tag: 'span', text: entry.name || entry.id},
-                                ...(entry.ntype ? [{tag: 'small', text: entry.ntype}] : [])
-                            ]
-                        })) : [])
-                    ]
-                }
-            })
-        ]
+        return renderClasses(this)
     }
 
     /**
@@ -876,65 +742,15 @@ class MainContainer extends Component {
      * @returns {Object[]}
      */
     renderDescriptor(descriptor) {
-        if (!descriptor) return [];
-
-        let options = Object.entries(descriptor.options ?? {}),
-            sources = descriptor.mergeFrom ?? [],
-            rows    = [
-                ...options.flatMap(([label, fact]) => [
-                    {tag: 'dt', text: label},
-                    {tag: 'dd', cn: [{tag: 'code', text: fact.state === 'literal' ? JSON.stringify(fact.value) : fact.state === 'callable' ? 'Callable' : 'Unresolved'}]}
-                ]),
-                ...sources.flatMap(({path, source}) => [
-                    {tag: 'dt', cn: [{tag: 'code', text: path.join('.')}]},
-                    {tag: 'dd', cn: [{tag: 'code', text: source.state === 'literal' ? String(source.value) : 'Unresolved'}]}
-                ])
-            ];
-
-        return rows.length ? [{tag: 'h2', text: 'Descriptor'}, {tag: 'dl', cls: ['facts'], cn: rows}] : []
+        return renderDescriptor(descriptor)
     }
 
     /**
-     * @summary Renders the landing overview when `/docs-preview` or `#/reference` has no selected class.
+     * @summary Renders the landing overview when no class is selected.
      * @returns {Object[]}
      */
     renderLanding() {
-        let me       = this,
-            counts   = me.catalog?.counts,
-            featured = featuredClasses.filter(id => me.catalogClasses.has(id));
-
-        return [
-            {tag: 'p', cls: ['class-path'], text: 'Option E Preview · schemaVersion 1'},
-            {tag: 'h1', id: me.headingId, tabindex: -1, text: 'Neo.mjs API Reference'},
-            {tag: 'p', cls: ['summary'], text: 'AST-canonical configs, reactive hooks, descriptors, inherited mixins, authored events, and theme hooks — loaded on demand without all.json.'},
-            ...(counts ? [{
-                cls: ['landing-stats'],
-                cn : [
-                    {cls: ['stat-card'], cn: [{tag: 'strong', text: String(counts.classes)},  {tag: 'span', text: 'Classes'}]},
-                    {cls: ['stat-card'], cn: [{tag: 'strong', text: String(counts.configs)},  {tag: 'span', text: 'Configs'}]},
-                    {cls: ['stat-card'], cn: [{tag: 'strong', text: String(counts.methods)},  {tag: 'span', text: 'Methods'}]},
-                    {cls: ['stat-card'], cn: [{tag: 'strong', text: String(counts.events)},   {tag: 'span', text: 'Events'}]}
-                ]
-            }] : []),
-            ...(featured.length ? [
-                {tag: 'h2', text: 'Core entrypoints'},
-                {
-                    tag: 'ul',
-                    cls: ['landing-grid'],
-                    cn : featured.map(id => {
-                        let entry = me.catalogClasses.get(id);
-                        return {
-                            tag: 'li',
-                            cls: ['landing-card'],
-                            cn : [
-                                {tag: 'a', href: me.classHref(id), text: id},
-                                ...(entry?.summary ? [{tag: 'p', text: entry.summary}] : [])
-                            ]
-                        }
-                    })
-                }
-            ] : [])
-        ]
+        return renderLanding(this)
     }
 
     /**
@@ -942,85 +758,7 @@ class MainContainer extends Component {
      * @returns {Object[]}
      */
     renderMember() {
-        let me                                                    = this,
-            {catalog, currentClass, currentMember: member, error} = me;
-
-        if (error) {
-            return [{tag: 'p', role: 'alert', text: error}]
-        }
-
-        if (!catalog) {
-            return [{tag: 'p', role: 'status', text: 'Loading reference…'}]
-        }
-
-        if (!currentClass) {
-            return me.renderLanding()
-        }
-
-        if (!member) {
-            return me.renderClass(currentClass)
-        }
-
-        let inherited     = Boolean(member.declaringClass && member.declaringClass !== currentClass.id),
-            fromMixin     = Boolean(member.installedOn && member.installedOn !== member.declaringClass),
-            type          = Array.isArray(member.type) ? member.type.join(' | ') : member.type,
-            parameters    = member.kind === 'method' ? member.params ?? member.payload : member.payload,
-            defaultState  = member.default?.state,
-            sourceNode    = me.sourceLinkNode({line: member.source?.line, record: currentClass, sourcePath: member.source?.path}),
-            memberExample = currentClass.examples?.[0]?.path,
-            payload       = parameters || [];
-
-        return [
-            {tag: 'p', cls: ['class-path'], cn: [{tag: 'a', href: me.classHref(currentClass.id), text: currentClass.id}]},
-            {tag: 'h1', id: me.headingId, tabindex: -1, text: member.name},
-            {tag: 'p', cls: ['member-kind'], text: me.kindLabel(member)},
-            ...(member.description ? [{tag: 'p', cls: ['summary'], cn: me.renderProse(member.description)}] : []),
-            {tag: 'dl', cls: ['facts'], cn: [
-                ...(member.signature ? [{tag: 'dt', text: 'Signature'}, {tag: 'dd', cn: [{tag: 'code', text: member.signature}]}] : []),
-                ...(type ? [{tag: 'dt', text: 'Type'}, {tag: 'dd', cls: ['reference-type'], cn: [me.renderType(type, member.typeReferences)]}] : []),
-                ...(member.readOnly ? [{tag: 'dt', text: 'Mutability'}, {tag: 'dd', text: 'Read only'}] : []),
-                ...(member.overrides ? [{tag: 'dt', text: 'Overrides'}, {tag: 'dd', cn: [
-                    {tag: 'a', href: me.memberHref(member.overrides, member), text: member.overrides}
-                ]}] : []),
-                ...(defaultState === 'literal' ? [{tag: 'dt', text: 'Default'}, {
-                    tag: 'dd', cn: [{tag: 'code', text: JSON.stringify(member.default.value)}]
-                }] : []),
-                ...(defaultState === 'computed' ? [{tag: 'dt', text: 'Value'}, {tag: 'dd', text: 'Computed at runtime'}] : []),
-                ...(defaultState === 'unresolved' ? [{tag: 'dt', text: 'Default'}, {tag: 'dd', text: 'Unresolved from source'}] : []),
-                ...(member.access && member.access !== 'public' ? [{tag: 'dt', text: 'Access'}, {
-                    tag: 'dd', text: member.access
-                }] : []),
-                {tag: 'dt', text: fromMixin ? 'From mixin' : inherited ? 'Inherited from' : 'Declared in'},
-                {tag: 'dd', cn: inherited
-                    ? [{tag: 'a', href: me.memberHref(member.declaringClass, member), text: member.declaringClass}]
-                    : [{tag: 'code', text: member.declaringClass || currentClass.id}]},
-                ...(fromMixin ? [
-                    {tag: 'dt', text: 'Installed on'},
-                    {tag: 'dd', cn: currentClass.id === member.installedOn
-                        ? [{tag: 'code', text: member.installedOn}]
-                        : [{tag: 'a', href: me.memberHref(member.installedOn, member), text: member.installedOn}]}
-                ] : [])
-            ]},
-            ...(member.hooks?.length ? [{tag: 'h2', text: 'Lifecycle hooks'}, {tag: 'ul', cn: member.hooks.map(hook => ({tag: 'li', cn: [{tag: 'code', text: hook}]}))}] : []),
-            ...me.renderDescriptor(member.descriptor),
-            ...(member.eventProvenance ? [{tag: 'p', cls: ['event-origin'], text: member.eventProvenance.placement === 'inline'
-                ? 'Inline event comment in ' + member.eventProvenance.method
-                : 'File-tail event comment'}] : []),
-            ...(payload.length ? [
-                {tag: 'h2', text: member.kind === 'event' ? 'Event payload' : 'Parameters'},
-                {tag: 'dl', cls: ['payload'], cn: payload.flatMap(field => [
-                    {tag: 'dt', cn: [{tag: 'code', text: field.name}, ...(field.type ? [{tag: 'small', cn: [me.renderType(field.type, field.typeReferences)]}] : [])]},
-                    {tag: 'dd', cn: me.renderProse(field.description || '—')}
-                ])}
-            ] : []),
-            ...(member.returns?.length ? [{tag: 'h2', text: 'Returns'}, {tag: 'ul', cn: member.returns.map(result => ({tag: 'li', cn: [
-                me.renderType(result.type, result.typeReferences), ...(result.description ? [{tag: 'span', cn: me.renderProse(' ' + result.description)}] : [])
-            ]}))}] : []),
-            {tag: 'nav', 'aria-label': 'Related resources', cls: ['member-resources'], cn: [
-                ...(sourceNode ? [sourceNode] : []),
-                ...(memberExample ? [{tag: 'a', ...me.exampleLink(memberExample)}] : [])
-            ]}
-        ]
+        return renderMember(this)
     }
 
     /**
@@ -1029,117 +767,26 @@ class MainContainer extends Component {
      * @returns {Object[]}
      */
     renderProse(text) {
-        let me    = this,
-            start = 0,
-            nodes = [];
-
-        for (let match of text.matchAll(/\{@link\s+([^|\s}]+)(?:\s*\|\s*([^}]+)|\s+([^}]+))?\}|\x60([^\x60\n]+)\x60/g)) {
-            let [full, target, pipeLabel, spaceLabel, code] = match;
-            if (match.index > start) nodes.push({tag: 'span', text: text.slice(start, match.index)});
-
-            if (code) {
-                nodes.push({tag: 'code', text: code})
-            } else {
-                let [owner, memberId] = target.split('#'),
-                    entry             = me.catalogClasses.get(owner || me.currentClass?.id),
-                    member            = memberId && me.indexMembers(entry).find(item => item.name === memberId),
-                    label             = pipeLabel || spaceLabel || target;
-
-                nodes.push(member
-                    ? {tag: 'a', href: me.memberHref(entry.id, member), text: label}
-                    : entry && !memberId ? {tag: 'a', href: me.classHref(entry.id), text: label} : {tag: 'code', text: label})
-            }
-
-            start = match.index + full.length
-        }
-
-        if (start < text.length) nodes.push({tag: 'span', text: text.slice(start)});
-
-        return nodes
+        return renderProse(this, text)
     }
 
     /**
      * @summary Projects the reader's current reference and live search results into semantic HTML.
      */
     renderReference() {
-        let me                            = this,
-            searchId                      = me.id + '__search',
-            hasQuery                      = Boolean(me.query.trim()),
-            results                       = hasQuery ? me.matches : [],
-            {currentClass, currentMember} = me,
-            brandHref                     = me.usesPathname ? '/docs-preview' : '#/reference',
-            legacyHref                    = StringUtil.toRouteHref(me.usesPathname ? '/docs' : '/', me.windowId),
-            routeStatus                   = !me.error && currentClass ? currentClass.id + ', ' + (currentMember
-                ? me.kindLabel(currentMember) + ' ' + currentMember.name
-                : 'class reference') : '';
+        let me = this;
 
-        me.vdom.cn = [{
-            tag          : 'p',
-            role         : 'status',
-            cls          : ['route-status'],
-            'aria-live'  : 'polite',
-            'aria-atomic': 'true',
-            text         : routeStatus
-        }, {
-            tag: 'header',
-            cls: ['top-bar'],
-            cn : [
-                {tag: 'a', cls: ['brand'], href: brandHref, text: 'Neo API Reference'},
-                {
-                    tag         : 'nav',
-                    'aria-label': 'Reference links',
-                    cls         : ['top-links'],
-                    cn          : [
-                        {tag: 'a', href: legacyHref, text: 'Current API Docs'}
-                    ]
-                }
-            ]
-        }, {
-            cls: ['search-band'],
-            cn : [
-                {tag: 'label', cls: ['search-label'], for: searchId, text: 'Search API'},
-                {tag: 'input', id: searchId, cls: ['reference-search'], autocomplete: 'off', placeholder: 'Class or member', type: 'search', value: me.query},
-                {tag: 'button', 'aria-pressed': String(me.showInherited), cls: ['inherited-toggle'], type: 'button', text: 'Show inherited'},
-                {tag: 'button', 'aria-pressed': String(me.showProtected), cls: ['protected-toggle'], type: 'button', text: 'Show protected'}
-            ]
-        }, {
-            cls: ['reader-layout'],
-            cn : [{
-                tag         : 'nav',
-                'aria-label': hasQuery ? 'Search results' : 'API classes',
-                cls         : ['reference-nav'],
-                cn          : hasQuery ? me.renderSearch(results) : me.renderClasses()
-            }, {
-                tag: 'main',
-                cls: ['reference-content'],
-                cn : me.renderMember()
-            }]
-        }];
+        me.vdom.cn = buildReferenceVdom(me);
         me.update()
     }
 
     /**
-     * @summary Renders search results (capped cleanly at 60 rows for instant UI responsiveness).
+     * @summary Renders search results.
      * @param {Object[]} results Ranked search results.
      * @returns {Object[]}
      */
     renderSearch(results) {
-        let me      = this,
-            visible = results.slice(0, 60);
-
-        return [
-            {tag: 'h2', text: 'Search results'},
-            {tag: 'p', 'aria-live': 'polite', cls: ['result-count'], text: results.length === 1 ? '1 match' : results.length + ' matches'},
-            ...visible.map(result => ({
-                tag : 'a',
-                cls : ['result-link'],
-                href: me.resultHref(result),
-                cn  : [
-                    {tag: 'span', text: result.name},
-                    {tag: 'small', text: result.kind ? result.classId : 'Class'}
-                ]
-            }))
-        ]
+        return renderSearch(this, results)
     }
 
     /**
@@ -1149,23 +796,18 @@ class MainContainer extends Component {
      * @returns {Object}
      */
     renderType(text, references=[]) {
-        let me    = this,
-            start = 0,
-            nodes = [];
+        return renderType(this, text, references)
+    }
 
-        for (let {start: offset, end, classId} of references) {
-            if (offset < start || end <= offset || end > text.length ||
-                !me.catalogClasses.has(classId) || text.slice(offset, end) !== classId) continue;
-
-            if (offset > start) nodes.push({tag: 'span', text: text.slice(start, offset)});
-            nodes.push({tag: 'a', href: me.classHref(classId), text: classId});
-            start = end
-        }
-
-        if (!nodes.length) return {tag: 'code', text};
-        if (start < text.length) nodes.push({tag: 'span', text: text.slice(start)});
-
-        return {tag: 'code', cn: nodes}
+    /**
+     * @summary Resets class-local filters without changing the sidebar or visibility preferences.
+     */
+    resetMemberFilters() {
+        this.set({
+            activeMemberKinds    : new Set(),
+            memberFilter         : '',
+            memberFilterFromInput: false
+        })
     }
 
     /**
@@ -1184,44 +826,30 @@ class MainContainer extends Component {
         let me = this;
 
         me.pendingRoute++;
-        me.set({currentClass: null, currentMember: null, error: 'This reference is outside the preview.', focusSelection: null});
+        me.set({currentClass: null, currentMember: null, error: 'This reference was not found in the API reference.', focusSelection: null});
         me.renderReference()
     }
 
     /**
-     * @summary Builds a GitHub blob link strictly from a verified Engine `sourceRevision` binding
-     * carrying both a 40-char commit SHA and a `sha256:` package digest, or renders an explicit
-     * unverified source badge whenever any part of that binding is missing.
-     * @param {Object}      data
-     * @param {Object}      data.record      Active class manifest record.
-     * @param {String|null} data.sourcePath  Engine-relative POSIX file path.
-     * @param {Number|null} [data.line=null] Optional 1-based declaration line number.
+     * @summary Builds a verified GitHub blob link, local workspace source link, or unverified source badge.
+     * @param {Object} data Source link parameters.
      * @returns {Object|null}
      */
-    sourceLinkNode({line=null, record, sourcePath}) {
-        if (!sourcePath) return null;
+    sourceLinkNode(data) {
+        return sourceLinkNode(this, data)
+    }
 
-        let rev      = record?.sourceRevision,
-            commit   = typeof rev?.commit === 'string' && /^[0-9a-f]{40}$/i.test(rev.commit) ? rev.commit : null,
-            digestOk = typeof rev?.packageDigest === 'string' && /^sha256:[0-9a-f]{64}$/i.test(rev.packageDigest),
-            verified = Boolean(rev && rev.status === 'verified' && commit && digestOk && record.isEngineSource !== false),
-            repoUrl  = rev?.repoUrl || 'https://github.com/neomjs/neo',
-            cleanRel = String(sourcePath).replace(/^node_modules\/neo\.mjs\//, ''),
-            linePart = line ? `#L${line}` : '';
+    /**
+     * @summary The browser already applied the edit. Mirror it in the previous vnode so the diff
+     * doesn't send the value back over newer keystrokes.
+     * @protected
+     */
+    syncMemberFilterInput() {
+        let me    = this,
+            input = VNodeUtil.find(me.vnode, me.memberFilterId)?.vnode;
 
-        if (verified && commit) {
-            return {
-                tag : 'a',
-                href: `${repoUrl}/blob/${commit}/${cleanRel}${linePart}`,
-                text: 'Source'
-            }
-        }
-
-        return {
-            tag                 : 'span',
-            cls                 : ['source-unverified'],
-            'data-source-status': 'unverified',
-            text                : `Source unverified (${cleanRel}${linePart})`
+        if (input) {
+            input.attributes.value = me.memberFilter
         }
     }
 

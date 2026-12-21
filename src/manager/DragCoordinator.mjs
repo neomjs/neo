@@ -835,10 +835,11 @@ class DragCoordinator extends Manager {
 
         if (me.activeTargetZone) {
             me.activeTargetZone.onRemoteDragLeave();
-            me.activeTargetZone = null;
-
-            me.activeSourceZone      = null;
-            me.activeTransitionOwned = false;
+            me.set({
+                activeSourceZone     : null,
+                activeTargetZone     : null,
+                activeTransitionOwned: false
+            });
 
             // Resume source drag (re-open popup)
             if (!transitionOwned) {
@@ -1583,9 +1584,11 @@ class DragCoordinator extends Manager {
         // for a gesture that no longer exists.
         if (me.activeTargetZone === sortZone || me.activeSourceZone === sortZone) {
             me.activeTargetZone?.onRemoteDragLeave?.();
-            me.activeTargetZone      = null;
-            me.activeSourceZone      = null;
-            me.activeTransitionOwned = false
+            me.set({
+                activeSourceZone     : null,
+                activeTargetZone     : null,
+                activeTransitionOwned: false
+            })
         }
 
         // Workstation projection refresh destroys and recreates one stable participation in the

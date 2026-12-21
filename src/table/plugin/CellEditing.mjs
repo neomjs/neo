@@ -39,7 +39,7 @@ class CellEditing extends Plugin {
     }
 
     /**
-     * Storing editor instances per column
+     * Storing the latest editor instance per column
      * @member {Object} editors={}
      */
     editors = {}
@@ -48,6 +48,25 @@ class CellEditing extends Plugin {
      * @member {Neo.form.field.Base|null} mountedEditor=null
      */
     mountedEditor = null
+    /**
+     * True while {@link #mountEditor} is transitioning between editors, so a
+     * focusLeave from the previous editor's removal does not unmount the new one.
+     * @member {Boolean} isMounting=false
+     * @protected
+     */
+    isMounting = false
+    /**
+     * Monotonic counter identifying the latest {@link #mountEditor} call
+     * @member {Number} mountToken=0
+     * @protected
+     */
+    mountToken = 0
+    /**
+     * In-flight {@link #unmountEditor} update promise, if any
+     * @member {Promise<void>|null} unmountPromise=null
+     * @protected
+     */
+    unmountPromise = null
 
     /**
      * @param {Object} config
@@ -126,6 +145,7 @@ class CellEditing extends Plugin {
     }
 
     /**
+     * @summary Opens a fresh editor on a cell. The record holds what {@link #submitEditor} writes: the field's submit value.
      * @param {Object} record
      * @param {String} dataField
      * @returns {Promise<void>}
@@ -135,33 +155,54 @@ class CellEditing extends Plugin {
             return
         }
 
-        let me                  = this,
-            {appName, windowId} = me,
-            {body}              = me.owner,
-            cellId              = body.getCellId(record, dataField),
-            cellNode            = VdomUtil.find(body.vdom, cellId).vdom,
-            column              = me.owner.headerToolbar.getColumn(dataField),
-            editor              = me.editors[dataField],
-            value               = record[dataField],
-            keys;
+        let me = this;
 
-        if (me.mountedEditor) {
-            await me.unmountEditor();
-            await me.timeout(10)
-        }
-
-        if (!column.editable) {
+        if (me.mountedEditor?.record === record && me.mountedEditor?.dataField === dataField) {
+            me.mountedEditor.focus();
             return
         }
 
-        if (!editor) {
+        let token               = ++me.mountToken,
+            {appName, windowId} = me,
+            {body}              = me.owner,
+            cellId              = body.getCellId(record, dataField),
+            column              = me.owner.headerToolbar.getColumn(dataField),
+            value               = record[dataField],
+            cellNode, editor, keys;
+
+        me.isMounting = true;
+
+        try {
+            if (me.unmountPromise) {
+                await me.unmountPromise
+            }
+
+            if (me.mountedEditor) {
+                await me.unmountEditor();
+                await me.timeout(10)
+            }
+
+            if (me.mountToken !== token || me.isDestroyed || me.disabled || !column?.editable) {
+                return
+            }
+
+            cellNode = VdomUtil.find(body.vdom, cellId)?.vdom;
+
+            if (!cellNode) {
+                return
+            }
+
+            // A field reads a submit value only while it is constructed, so a reused editor would reopen on a store key
+            me.editors[dataField]?.destroy(true, true);
+
             me.editors[dataField] = editor = Neo.create({
-                module   : TextField,
+                module                   : TextField,
                 appName,
-                cls      : me.editorCls,
+                cls                      : me.editorCls,
                 dataField,
-                hideLabel: true,
-                parentId : body.id,
+                hideLabel                : true,
+                initialValueIsSubmitValue: true,
+                parentId                 : body.id,
                 record,
                 value,
                 windowId,
@@ -181,23 +222,26 @@ class CellEditing extends Plugin {
             } else {
                 editor.keys = keys
             }
-        } else {
-            editor.originalConfig.value = value;
-            editor.setSilent({record, value})
+
+            me.mountedEditor = editor;
+
+            cellNode.cn = [editor.createVdomReference()];
+            delete cellNode.html;
+
+            body.updateDepth = -1;
+
+            await body.promiseUpdate();
+
+            await me.timeout(30);
+
+            if (me.mountToken === token && !me.isDestroyed && me.mountedEditor === editor) {
+                editor.focus()
+            }
+        } finally {
+            if (me.mountToken === token) {
+                me.isMounting = false
+            }
         }
-
-        me.mountedEditor = editor;
-
-        cellNode.cn = [editor.createVdomReference()];
-        delete cellNode.html;
-
-        body.updateDepth = -1;
-
-        await body.promiseUpdate();
-
-        await me.timeout(30);
-
-        editor.focus()
     }
 
     /**
@@ -245,6 +289,11 @@ class CellEditing extends Plugin {
      * @returns {Promise<void>}
      */
     async onEditorKeyTab(event, field) {
+        // A held Tab still reaches an editor that the previous Tab has closed
+        if (field !== this.mountedEditor) {
+            return
+        }
+
         let me           = this,
             {store}      = me.owner,
             oldIndex     = store.indexOf(field.record),
@@ -261,6 +310,10 @@ class CellEditing extends Plugin {
      * @returns {Promise<void>}
      */
     async onFocusLeave(data) {
+        if (this.isMounting) {
+            return
+        }
+
         await this.unmountEditor()
     }
 
@@ -350,19 +403,30 @@ class CellEditing extends Plugin {
      * @returns {Promise<void>}
      */
     async unmountEditor() {
-        if (!this.mountedEditor) {
+        let me = this;
+
+        if (!me.mountedEditor) {
             return
         }
 
-        let me       = this,
-            record   = me.mountedEditor.record,
+        let record   = me.mountedEditor.record,
             {body}   = me.owner,
             rowIndex = body.store.indexOf(record);
 
         me.mountedEditor = null;
 
         body.getVdomRoot().cn[rowIndex] = body.createRow({record, rowIndex});
-        await body.promiseUpdate()
+
+        let promise = body.promiseUpdate();
+        me.unmountPromise = promise;
+
+        try {
+            await promise
+        } finally {
+            if (me.unmountPromise === promise) {
+                me.unmountPromise = null
+            }
+        }
     }
 }
 

@@ -1,10 +1,10 @@
-import { test, expect }                              from '@playwright/test';
-import { execFileSync, spawnSync }                   from 'node:child_process';
-import fs                                            from 'node:fs';
-import path                                          from 'node:path';
-import { fileURLToPath }                             from 'node:url';
-import * as yaml                                     from 'js-yaml';
-import { FULL_SHARDS, selectSpecs, selectionOutput } from '../../../../../buildScripts/util/e2eCiSelection.mjs';
+import { test, expect }                                                               from '@playwright/test';
+import { execFileSync, spawnSync }                                                    from 'node:child_process';
+import fs                                                                             from 'node:fs';
+import path                                                                           from 'node:path';
+import { fileURLToPath }                                                              from 'node:url';
+import * as yaml                                                                      from 'js-yaml';
+import { ENGINE_DURATIONS, enginePaths, selectSpecs, selectionOutput, shardCountFor } from '../../../../../buildScripts/util/e2eCiSelection.mjs';
 
 /**
  * The scope classifier decides whether this repository's test suites run at all.
@@ -266,31 +266,35 @@ test.describe('Tests scope classifier — the outputs the changes job actually d
         // nobody asserted.
         const outputs = readWorkflow(CLASSIFIER).jobs.classify.outputs;
 
-        expect(Object.keys(outputs).sort()).toEqual(['e2e_boundary_report', 'e2e_engine_matrix', 'e2e_engine_paths', 'e2e_engine_shards',
+        expect(Object.keys(outputs).sort()).toEqual(['e2e_boundary_report', 'e2e_durations_cache_key', 'e2e_engine_matrix', 'e2e_engine_paths', 'e2e_engine_shards',
             'e2e_selection', 'e2e_selection_report', 'e2e_skip_reason', 'run_components', 'run_e2e', 'run_red_on_base', 'run_unit', 'skip_reason']);
     });
 
-    test('a pull request\'s e2e selection runs only for a caller that asks, and its tier verdicts win', async () => {
-        // The selection narrows what the boundary admitted, so it reads exactly those files, and it needs a checkout
-        // only where it runs
+    test('the e2e planner runs only for a caller that asks, restores stored timings, and its tier verdicts win', async () => {
         const classifier = readWorkflow(CLASSIFIER),
               call       = classifier.on?.workflow_call ?? classifier[true].workflow_call,
               {outputs}  = classifier.jobs.classify,
               guarded    = classifier.jobs.classify.steps.filter(step => String(step.if).includes('inputs.select_e2e'));
 
         expect(call.inputs.select_e2e).toEqual(expect.objectContaining({type: 'boolean', default: false}));
-        expect(guarded.map(step => step.uses ?? step.id)).toEqual(['actions/checkout@v7', 'actions/setup-node@v7', 'route-parser', 'select']);
-        guarded.forEach(step => expect(String(step.if)).toContain("github.event_name == 'pull_request'"));
+        expect(guarded.map(step => step.id ?? step.uses)).toEqual(['actions/checkout@v7', 'actions/setup-node@v7', 'timings-cache', 'route-parser', 'select']);
         const parser = guarded.find(step => step.id === 'route-parser');
+        const cache  = guarded.find(step => step.id === 'timings-cache');
 
+        expect(cache.uses).toBe('actions/cache/restore@v6');
+        expect(cache['continue-on-error']).toBe(true);
+        expect(parser.if).toContain("github.event_name == 'pull_request'");
         expect(parser.if).toContain("contains(steps.scope.outputs.e2e_example_css, '/examples/')");
         expect(parser.run).toContain('npm ci --ignore-scripts');
         expect(parser['continue-on-error']).toBe(true);
         expect(guarded.at(-1).env).toEqual({
-            E2E_FILES      : '${{ steps.scope.outputs.e2e_files }}',
-            E2E_EXAMPLE_CSS: '${{ steps.scope.outputs.e2e_example_css }}'
+            E2E_DURATIONS_FILE: '${{ runner.temp }}/e2e-engine-durations.json',
+            E2E_EXAMPLE_CSS   : '${{ steps.scope.outputs.e2e_example_css }}',
+            E2E_FILES         : '${{ steps.scope.outputs.e2e_files }}',
+            EVENT_NAME        : '${{ github.event_name }}'
         });
         expect(guarded.at(-1).run).toContain('node buildScripts/util/e2eCiSelection.mjs --select | tee -a "$GITHUB_OUTPUT"');
+        expect(guarded.at(-1).run).toContain('node buildScripts/util/e2eCiSelection.mjs --plan-full | tee -a "$GITHUB_OUTPUT"');
         expect(guarded.at(-1).run, 'a failed selection fails the step, although tee succeeds').toContain('set -o pipefail');
 
         expect(outputs.run_e2e).toBe('${{ steps.select.outputs.run_e2e || steps.scope.outputs.run_e2e }}');
@@ -1392,11 +1396,12 @@ test.describe('Tests scope classifier — version-only release stamps vs foundat
         expect(selectOut).toContain('e2e_selection=selected\n');
         expect(selectOut).toContain('run_e2e=true\n');
         // The count follows the live inventory and durations; E2eCiSelection.spec.mjs pins the sizing rule on fixtures
-        const [shards] = JSON.parse(/^e2e_engine_shards=(.+)$/m.exec(selectOut)?.[1] || '[0]');
+        const fullShards = shardCountFor({paths: enginePaths(repoRoot), durations: ENGINE_DURATIONS}),
+              [shards]   = JSON.parse(/^e2e_engine_shards=(.+)$/m.exec(selectOut)?.[1] || '[0]');
         expect(shards).toBeGreaterThanOrEqual(1);
-        expect(shards).toBeLessThan(FULL_SHARDS.engine);
+        expect(shards).toBeLessThan(fullShards);
         expect(JSON.parse(/^e2e_engine_matrix=(.+)$/m.exec(selectOut)?.[1] || '[]')).toEqual(Array.from({length: shards}, (_, index) => index + 1));
-        expect(selectOut).not.toContain(`e2e_engine_shards=[${FULL_SHARDS.engine}]`);
+        expect(selectOut).not.toContain(`e2e_engine_shards=[${fullShards}]`);
 
         const selectedPaths = (/^e2e_engine_paths=(.+)$/m.exec(selectOut)?.[1] || '').split(' ').filter(Boolean);
         expect(selectedPaths.length).toBeGreaterThanOrEqual(29);

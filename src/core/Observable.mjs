@@ -227,7 +227,7 @@ class Observable extends Base {
      */
     callback(fn, scope=this, args) {
         if (fn) {
-            const handler = resolveCallback(fn, scope);
+            let handler = resolveCallback(fn, scope);
             handler.fn.apply(handler.scope, args)
         }
     }
@@ -265,7 +265,7 @@ class Observable extends Base {
 
                 // Resolve function name on the scope (or me), or, if it starts with 'up.'
                 // look in the ownership hierarchy from me.
-                const cb = resolveCallback(handler.fn, handler.scope || me);
+                let cb = resolveCallback(handler.fn, handler.scope || me);
 
                 // remove the listener if the scope has no id or has been destroyed
                 if (cb.scope && (!cb.scope.id || cb.scope.isDestroyed)) {
@@ -354,7 +354,7 @@ class Observable extends Base {
             }
 
             Object.entries(name).forEach(([key, value]) => {
-                const
+                let
                     valueObject = Neo.isObject(value),
                     fn          = valueObject ? value.fn : value,
                     entryScope  = valueObject && Object.hasOwn(value, 'scope') ? value.scope : scope;

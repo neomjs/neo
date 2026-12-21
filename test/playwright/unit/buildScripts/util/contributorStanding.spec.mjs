@@ -162,12 +162,14 @@ test.describe('buildScripts/util/contributorStanding', () => {
         expect(() => mergePageUrl('outside-dev', 'x42', 'neo', 20999)).toThrow(TypeError)
     });
 
-    test('MERGE_PAGES_SINCE starts off as null, and hasMergePage enforces strict ISO-8601 or finite epoch ms across cutover and merge inputs', () => {
+    test('MERGE_PAGES_SINCE is set to the cutover, and hasMergePage enforces strict ISO-8601 or finite epoch ms across cutover and merge inputs', () => {
         const cutover = '2026-12-12T00:00:00Z';
 
-        expect(MERGE_PAGES_SINCE).toBeNull();
-        expect(hasMergePage('2026-12-12T00:00:00Z')).toBe(false);
-        expect(hasMergePage('2026-12-12T00:00:00Z', null)).toBe(false);
+        expect(MERGE_PAGES_SINCE).toBe('2026-12-14T00:00:00Z');
+        expect(hasMergePage('2026-12-13T23:59:59Z')).toBe(false);
+        expect(hasMergePage('2026-12-14T00:00:00Z')).toBe(true);
+        expect(hasMergePage('2026-12-14T00:00:01Z')).toBe(true);
+        expect(hasMergePage('2026-12-14T00:00:00Z', null)).toBe(false);
         expect(hasMergePage('2026-12-11T23:59:59Z', cutover)).toBe(false);
         expect(hasMergePage('2026-12-12T00:00:00Z', cutover)).toBe(true);
         expect(hasMergePage('2026-12-12T00:00:00.5Z', cutover)).toBe(true);
@@ -322,10 +324,36 @@ test.describe('buildScripts/util/contributorStanding', () => {
             expect(comment(300)).toMatch(/^Merged\. \*\*Standing:\*\* Core Contributor \(301 merged\)\.\n\n/)
         });
 
-        test('one candidate reads in the singular, and none leaves the paragraph out', () => {
-            expect(comment(0, {candidates: []})).toContain('`npx neo-app@latest`');
-            expect(comment(5, {candidates: [CANDIDATES[1]]})).toContain('#20702 is open and unclaimed; a comment on it claims it.');
-            expect(comment(5, {candidates: []})).toBe(`Merged. **Standing:** Returning Contributor (6 merged). 4 more reach Bronze Contributor.\n\n${mergeMarker(20999)}`)
+        test('one candidate keeps the existing claim invitation and no fallback', () => {
+            const body = comment(5, {candidates: [CANDIDATES[1]]});
+
+            expect(body).toContain('#20702 is open and unclaimed; a comment on it claims it.');
+            expect(body).not.toContain('Pass this to your coding agent')
+        });
+
+        test('an empty Engine queue offers one model prompt at and between rungs', () => {
+            for (const before of [0, 5]) {
+                const body   = comment(before, {candidates: []}),
+                      blocks = body.split('\n\n').filter(paragraph => paragraph.startsWith('```'));
+
+                expect(body).toContain('No unclaimed curated Engine issues were found.');
+                expect(blocks).toHaveLength(1);
+                expect(blocks[0]).toContain('verified bug or a bounded enhancement');
+                expect(blocks[0]).toContain('ticket-create');
+                expect(blocks[0]).toContain('epic-scale idea');
+                expect(blocks[0]).toContain('ideation-sandbox');
+                expect(blocks[0]).toContain('fold feedback into the Discussion body');
+                expect(blocks[0]).toContain('tech-debt-radar');
+                expect(blocks[0]).toContain('If nothing holds up, stop');
+                expect(blocks[0]).toContain('wait for a Neo maintainer to triage it and assign it to me. Do not start implementation before then.');
+                expect(body).not.toContain('a comment on it claims it')
+            }
+        });
+
+        test('an empty sibling queue still omits the next paragraph', () => {
+            expect(comment(5, {candidates: [], repoUrl: INSTITUTION_URL})).toBe(
+                `Merged. **Standing:** Returning Contributor (6 merged). 4 more reach Bronze Contributor.\n\n${mergeMarker(20999)}`
+            )
         });
 
         test('a bot, a team author or an unmerged pull request gets nothing', () => {
@@ -372,6 +400,75 @@ test.describe('buildScripts/util/contributorStanding', () => {
         test('a count that is not one throws, so the workflow warns instead of posting a wrong standing', () => {
             expect(() => comment(undefined)).toThrow(TypeError);
             expect(() => comment(-1)).toThrow(TypeError)
+        });
+
+        test('both forms hand over the merge page address at or after MERGE_PAGES_SINCE without presenting it as existing yet, and neither does before', () => {
+            const
+                afterUrl  = mergePageUrl('Outside-Dev', 4242, 'neo', 20999),
+                mergeLine = `**This merge's page** is written by the next scheduled badge run; from then on it is at ${afterUrl}.`,
+                beforePr  = pullRequest({mergedAt: '2026-12-13T23:59:59Z'}),
+                atCutover = pullRequest({mergedAt: '2026-12-14T00:00:00Z'}),
+                afterPr   = pullRequest({mergedAt: '2026-12-14T00:30:00Z'});
+
+            // Pre-cutover and switched-off merges carry no merge-page line in either form
+            for (const before of [0, 4, 5]) {
+                expect(comment(before, {pullRequest: beforePr})).not.toContain(afterUrl);
+                expect(comment(before, {pullRequest: beforePr})).not.toContain("This merge's page");
+                expect(comment(before, {mergePagesSince: null, pullRequest: atCutover})).not.toContain(afterUrl)
+            }
+
+            // Full form (first merge) and returning rung (count=5) at and after cutover
+            for (const pr of [atCutover, afterPr]) {
+                for (const folderWritten of [false, true]) {
+                    const first = comment(0, {folderWritten, pullRequest: pr});
+                    expect(first).toContain(`\n\n${mergeLine}\n\n${PORTFOLIO_INVITATION}\n\n`);
+                    expect(first).not.toMatch(/\b(within|hours?|minutes?)\b/i);
+
+                    const returning = comment(4, {folderWritten, paths: DOCS, pullRequest: pr});
+                    expect(returning).toContain(`\n\n${mergeLine}\n\n${PORTFOLIO_INVITATION}\n\n`);
+                    expect(returning).not.toMatch(/\b(within|hours?|minutes?)\b/i);
+
+                    // Between-rungs short form (count=6)
+                    const between  = comment(5, {folderWritten, pullRequest: pr});
+                    const standing = 'Merged. **Standing:** Returning Contributor (6 merged). 4 more reach Bronze Contributor.'
+                        + (folderWritten ? ` Your record and badge: ${BADGE_URL}` : '');
+                    expect(between).toBe([standing, mergeLine, NEXT, mergeMarker(20999)].join('\n\n'));
+                    expect(between).not.toMatch(/\b(within|hours?|minutes?)\b/i)
+                }
+            }
+
+            // Sibling repository resolves its own merge-page path
+            const siblingUrl = mergePageUrl('Outside-Dev', 4242, 'neo-agent-institution', 20999);
+            expect(comment(5, {paths: FLEET, pullRequest: atCutover, repoUrl: INSTITUTION_URL})).toContain(
+                `**This merge's page** is written by the next scheduled badge run; from then on it is at ${siblingUrl}.`
+            )
+        });
+
+        test('a merge in a refused repository such as .github, or from an opted-out/ineligible account, carries no merge-page line and is otherwise unchanged', () => {
+            const
+                atCutover = pullRequest({mergedAt: '2026-12-14T00:00:00Z'}),
+                beforePr  = pullRequest({mergedAt: '2026-12-13T23:59:59Z'}),
+                dotGitHub = 'https://github.com/neomjs/.github';
+
+            for (const before of [0, 4, 5]) {
+                // `.github` is refused by mergePageFolder() — comment is identical to pre-cutover
+                expect(comment(before, {paths: DOCS, pullRequest: atCutover, repoUrl: dotGitHub})).toBe(
+                    comment(before, {paths: DOCS, pullRequest: beforePr, repoUrl: dotGitHub})
+                );
+                expect(comment(before, {paths: DOCS, pullRequest: atCutover, repoUrl: dotGitHub})).not.toContain("This merge's page");
+
+                // Malformed repoUrl with query or extra segments fails closed
+                expect(comment(before, {paths: DOCS, pullRequest: atCutover, repoUrl: 'https://github.com/neomjs/neo?tab=1'})).not.toContain("This merge's page");
+                expect(comment(before, {paths: DOCS, pullRequest: atCutover, repoUrl: 'https://github.com/neomjs/neo/extra'})).not.toContain("This merge's page");
+
+                // Opt-out, unreadable opt-out and disabled badges suppress the merge-page line just like badges/generate.mjs
+                expect(comment(before, {optOut: [4242], pullRequest: atCutover})).not.toContain("This merge's page");
+                expect(comment(before, {optOut: null, pullRequest: atCutover})).not.toContain("This merge's page");
+                expect(comment(before, {badgesSince: null, pullRequest: atCutover})).not.toContain("This merge's page")
+            }
+
+            // A malformed non-null mergePagesSince fails loud instead of silently switching merge pages off
+            expect(() => comment(0, {mergePagesSince: 'not-a-timestamp', pullRequest: atCutover})).toThrow(TypeError)
         });
     });
 
@@ -982,6 +1079,31 @@ test.describe('buildScripts/util/contributorStanding', () => {
 
             expect(failedFallback.posted).toEqual([]);
             expect(failedFallback.warnings).toEqual(['No merge comment: org list unavailable'])
+        });
+
+        test('post-cutover merges hand over the merge page URL in neo and sibling repos, and omit it in .github', async () => {
+            const postCutover = {mergedAt: '2026-12-14T00:00:00Z'};
+
+            const [neoRun, instRun, dotGitHubRun] = await Promise.all([
+                run({author: postCutover, repo: 'neo'}),
+                run({author: postCutover, paths: FLEET, repo: 'neo-agent-institution'}),
+                run({author: postCutover, paths: DOCS, repo: '.github'})
+            ]);
+
+            expect(neoRun.warnings).toEqual([]);
+            expect(neoRun.posted[0].body).toContain(
+                "**This merge's page** is written by the next scheduled badge run; from then on it is at https://neomjs.com/badges/outside-dev-4242/neo-20999/."
+            );
+
+            expect(instRun.warnings).toEqual([]);
+            expect(instRun.posted[0].body).toContain(
+                "**This merge's page** is written by the next scheduled badge run; from then on it is at https://neomjs.com/badges/outside-dev-4242/neo-agent-institution-20999/."
+            );
+
+            expect(dotGitHubRun.warnings).toEqual([]);
+            expect(dotGitHubRun.posted).toHaveLength(1);
+            expect(dotGitHubRun.posted[0].body).not.toContain("This merge's page");
+            expect(dotGitHubRun.posted[0].body).toContain('**Standing:** Contributor (1 merged).')
         });
     });
 });

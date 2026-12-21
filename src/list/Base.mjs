@@ -29,11 +29,6 @@ class List extends Component {
          */
         animate_: false,
         /**
-         * True will destroy the used collection / store when the component gets destroyed
-         * @member {Boolean} autoDestroyStore=true
-         */
-        autoDestroyStore: true,
-        /**
          * @member {String[]} baseCls=['neo-list']
          */
         baseCls: ['neo-list'],
@@ -182,6 +177,7 @@ class List extends Component {
          */
         silentSelect: false,
         /**
+         * Stores built by this list are destroyed on replacement or teardown. Supplied instances stay alive.
          * @member {Neo.data.Store|null} store_=null
          * @reactive
          */
@@ -213,6 +209,31 @@ class List extends Component {
          */
         _vdom:
         {tag: 'ul', cn: []}
+    }
+
+    /**
+     * Tracks whether the incoming store was built by this list.
+     * @member {Boolean} #buildsStore=false
+     * @private
+     */
+    #buildsStore = false
+    /**
+     * The store built by this list and released on replacement or teardown.
+     * @member {Neo.data.Store|null} #ownedStore=null
+     * @private
+     */
+    #ownedStore = null
+    /**
+     * The listeners attached to the current store.
+     * @member {Object} #storeListeners
+     * @private
+     */
+    #storeListeners = {
+        filter      : 'onStoreFilter',
+        load        : 'onStoreLoad',
+        recordChange: 'onStoreRecordChange',
+        sort        : 'onStoreSort',
+        scope       : this
     }
 
     /**
@@ -400,7 +421,7 @@ class List extends Component {
             selectionModel?.selectAt(value);
             me.headerlessSelectedIndex = me.getHeaderlessIndex(value)
         } else if (Neo.isNumber(oldValue)) {
-            selectionModel.deselectAll();
+            selectionModel?.deselectAll();
             me.headerlessSelectedIndex = null
         }
     }
@@ -412,8 +433,9 @@ class List extends Component {
      * @protected
      */
     afterSetSelectionModel(value, oldValue) {
+        oldValue?.un('selectionChange', this.onSelectionChange, this);
         value?.on('selectionChange', this.onSelectionChange, this);
-        this.vnodeInitialized && value.register(this)
+        this.vnodeInitialized && value?.register(this)
     }
 
     /**
@@ -425,13 +447,10 @@ class List extends Component {
     afterSetStore(value, oldValue) {
         let me = this;
 
-        value?.on({
-            filter      : 'onStoreFilter',
-            load        : 'onStoreLoad',
-            recordChange: 'onStoreRecordChange',
-            sort        : 'onStoreSort',
-            scope       : me
-        });
+        oldValue?.un({...me.#storeListeners});
+        oldValue && oldValue === me.#ownedStore && oldValue.destroy();
+        me.#ownedStore = me.#buildsStore ? value : null;
+        value?.on({...me.#storeListeners});
 
         value?.getCount() > 0 && me.onStoreLoad()
     }
@@ -491,10 +510,16 @@ class List extends Component {
     afterSetWindowId(value, oldValue) {
         super.afterSetWindowId(value, oldValue);
 
-        let {navigator} = this;
+        let {dragZone, navigator} = this;
 
-        if (value && navigator) {
-            navigator.windowId = value
+        if (value) {
+            if (dragZone) {
+                dragZone.windowId = value
+            }
+
+            if (navigator) {
+                navigator.windowId = value
+            }
         }
     }
 
@@ -518,9 +543,7 @@ class List extends Component {
      * @protected
      */
     beforeSetStore(value, oldValue) {
-        // The same ownership destroy() honours: a list told it does not own its store never destroys it
-        this.autoDestroyStore && oldValue?.destroy();
-        return ClassSystemUtil.beforeSetInstance(value, Store)
+        return this.normalizeStore(value)
     }
 
     /**
@@ -649,11 +672,11 @@ class List extends Component {
             itemText = record[me.displayField],
             filter;
 
-        if (me.highlightFilterValue) {
+        if (me.highlightFilterValue && itemText != null) {
             filter = me.store.getFilter(me.displayField, null);
 
             if (filter && filter.value !== null && filter.value !== '') {
-                itemText = itemText.replace(new RegExp(StringUtil.escapeRegExp(String(filter.value)), 'gi'), (match) => {
+                itemText = String(itemText).replace(new RegExp(StringUtil.escapeRegExp(String(filter.value)), 'gi'), (match) => {
                     return '<span class="neo-highlight-search">' + match + '</span>'
                 })
             }
@@ -737,7 +760,9 @@ class List extends Component {
 
         me.selectionModel?.destroy();
 
-        me.autoDestroyStore && me.store?.destroy();
+        me.store?.un({...me.#storeListeners});
+        me.#ownedStore?.destroy();
+        me.#ownedStore = null;
 
         super.destroy(...args)
     }
@@ -776,18 +801,20 @@ class List extends Component {
             records = this.store.items,
             len     = headerlessSelectedIndex;
 
-        if (records.length < 1) {
+        if (records.length < 1 || headerlessSelectedIndex < 0) {
             return null
         }
 
-        for (; i <= len; i++) {
+        for (; i <= len && i < records.length; i++) {
             if (records[i].isHeader) {
                 delta++;
                 len++
             }
         }
 
-        return headerlessSelectedIndex + delta
+        let index = headerlessSelectedIndex + delta;
+
+        return index < records.length ? index : null
     }
 
     /**
@@ -902,6 +929,18 @@ class List extends Component {
         }
 
         return Boolean(this.store?.model?.getField?.(checkedField)) || checkedField in record
+    }
+
+    /**
+     * Normalizes a store and records whether the list built it.
+     * @param {Object|Neo.data.Store} value
+     * @param {Boolean} [built] True when a subclass already built the incoming store.
+     * @returns {Neo.data.Store}
+     * @protected
+     */
+    normalizeStore(value, built=Neo.typeOf(value) !== 'NeoInstance') {
+        this.#buildsStore = built;
+        return ClassSystemUtil.beforeSetInstance(value, Store)
     }
 
     /**

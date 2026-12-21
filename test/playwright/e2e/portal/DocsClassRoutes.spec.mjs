@@ -4,197 +4,154 @@ import {expect, test}     from '../../fixtures.mjs';
 const DOCS = '/docs/index.html';
 
 /**
- * @summary The content tab header a route opens: the header carries its route as an anchor href.
- * @param {Object} page
- * @param {String} route e.g. `/viewClass/Neo.form.field.TextArea`
- * @returns {Object} The header locator
+ * Verifies the canonical API Reference reader across standalone `/docs` and Portal `/docs`:
+ * compact `docs/output/{index.json,search.json,classes/*.json}` loading, legacy `#/viewClass/` and
+ * `#/viewSource/` route aliases, search, inherited/mixin toggles, and Portal route preservation.
  */
-const tabHeader = (page, route) => page.locator(`.neo-tab-header-button[href="#${route}"]`);
-
-/**
- * The Docs app opens class and source tabs as routes, so the URL names the active tab and a reload or deep link
- * reopens it, even though a route fired on load arrives before the class index has loaded. The class index is
- * generated first, because `docs/output` is not tracked.
- */
-test.describe('Docs app class and source routes', () => {
+test.describe('Docs app canonical routes and Portal integration', () => {
     test.beforeAll(ensureDocsOutput);
 
-    test('compiled CSS variables follow the checked sources and member search', async ({page}) => {
-        await page.setViewportSize({width: 1440, height: 1000});
-
-        const index    = page.waitForResponse(response => response.url().endsWith('/docs/output/all.json') && response.ok()),
-              manifest = page.waitForResponse(response => response.url().endsWith('/resources/theme-hooks.json') && response.ok());
-        await page.goto(DOCS);
-        await (await index).finished();
-        await page.evaluate(() => {location.hash = '/viewClass/Neo.button.Base'});
-        await manifest;
-
-        const doc       = page.locator('[id="Neo.button.Base"]'),
-              header    = doc.locator('.neo-docs-classdetails-headercomponent'),
-              results   = doc.locator('.neo-docs-css-variable'),
-              sourceRow = (classDoc, name) => classDoc.locator('.docs-classhierarchy-treelist .neo-list-item')
-                  .filter({has: page.getByText(name, {exact: true})}),
-              parent    = sourceRow(doc, 'Neo.component.Base'),
-              hooks     = doc.getByRole('button', {name: /^CSS variables [1-9]/i}),
-              inherited = results.locator('summary > span').filter({hasText: /^Neo\.component\.Base$/});
-
-        await expect(hooks).toBeVisible();
-        await expect(inherited).toHaveCount(0);
-
-        const initialCount = await hooks.textContent();
-
-        await parent.click();
-        await expect(inherited.first()).toBeAttached();
-        await expect(hooks).not.toHaveText(initialCount);
-        await parent.click();
-        await expect(inherited).toHaveCount(0);
-        await expect(hooks).toHaveText(initialCount);
-
-        await hooks.click();
-        const section = doc.locator('[data-list-header="CSS variables"]');
-
-        await expect.poll(() => section.evaluate(heading => {
-            const {left, top} = heading.getBoundingClientRect(),
-                  hit         = document.elementFromPoint(left + 20, top + 15),
-                  listTop     = heading.closest('.docs-classhierarchy-memberslist').getBoundingClientRect().top;
-
-            return heading === hit && Math.abs(top - listTop) < 10
-        }), 'the CSS variables heading paints above the previous sticky heading').toBe(true);
-        await doc.getByPlaceholder('Filter Members').fill('primary-background-color-hover');
-        await doc.getByRole('button', {name: 'CSS variables 1'}).click();
-        await expect(results).toHaveCount(1);
-        await expect(results.locator('.neo-highlight-search')).toHaveText('primary-background-color-hover');
-        await results.locator('summary').press('Enter');
-        await expect(results.getByText('resources/css/theme-base/button/Base.css')).toBeVisible();
-        await expect(results).toContainText(/resources\/css\/src\/button\/Base\.css:\d+/);
-        await expect(header.locator('.neo-docs-header-text')).toHaveText('Neo.button.Base');
-        await expect(page).toHaveURL(/#\/viewClass\/Neo\.button\.Base$/);
-
-        await sourceRow(doc, 'Neo.button.Base').click();
-        await expect(results).toHaveCount(0);
-
-        await page.evaluate(() => {location.hash = '/viewClass/Neo.button.Split'});
-        const child       = page.locator('[id="Neo.button.Split"]'),
-              childSource = sourceRow(child, 'Neo.button.Base');
-
-        await child.getByPlaceholder('Filter Members').fill('primary-background-color-hover');
-        await expect(child.locator('.neo-docs-css-variable')).toHaveCount(0);
-        await childSource.click();
-        await child.getByRole('button', {name: 'CSS variables 1'}).click();
-        await expect(child.locator('.neo-docs-css-variable')).toContainText('Neo.button.Base');
-        await childSource.click();
-        await expect(child.locator('.neo-docs-css-variable')).toHaveCount(0);
-
-        await page.evaluate(() => {location.hash = '/viewClass/Neo.dashboard.dock.Workspace'});
-        const workspace = page.locator('[id="Neo.dashboard.dock.Workspace"]'),
-              hook      = workspace.locator('.neo-docs-css-variable');
-
-        await workspace.getByPlaceholder('Filter Members').fill('dock-arrival-outline');
-        await workspace.getByRole('button', {name: 'CSS variables 1'}).click();
-        await expect(hook).toContainText('Neo.dashboard.Container');
-        await hook.locator('summary').press('Enter');
-        await expect(hook.getByText(/resources\/css\/src\/dashboard\/Container\.css:\d+/)).toBeVisible()
-    });
-
-    test('a class tree click moves the URL to the class route, and a reload restores the active tab', async ({page}) => {
-        const route = '/viewClass/Neo.form.field.TextArea';
+    test('standalone landing loads canonical index.json without legacy all.json or structure.json', async ({page}) => {
+        const requests = [];
+        page.on('request', req => requests.push(req.url()));
 
         await page.goto(DOCS);
-        await page.locator('input[placeholder="Filter Navigation"]').fill('TextArea');
-        await page.locator('.neo-docs-navigation-tab-container .neo-list-item-leaf', {hasText: 'TextArea'}).first().click();
 
-        await expect(page).toHaveURL(new RegExp(`#${route}$`));
-        await expect(tabHeader(page, route)).toHaveClass(/pressed/);
+        const heading = page.locator('.reference-content h1');
+        await expect(heading).toHaveText('Neo.mjs API Reference');
+        await expect(page.locator('.landing-stats .stat-card')).toHaveCount(4);
+        await expect(page.locator('.landing-card a', {hasText: 'Neo.button.Base'})).toBeVisible();
+        await expect(page.locator('.top-bar .brand')).toHaveText('Neo API Reference');
+        await expect(page.getByText('Current API Docs')).toHaveCount(0);
 
-        await page.reload();
-        await expect(tabHeader(page, route), 'the reload reopens the class tab').toHaveClass(/pressed/)
+        expect(requests.some(url => url.endsWith('/docs/output/index.json'))).toBe(true);
+        expect(requests.some(url => /\/docs\/output\/(?:all|structure)\.json/.test(url))).toBe(false)
     });
 
-    test('a class deep link shows its members after the index arrives and a source link opens its tab', async ({page}) => {
-        const className   = 'Neo.button.Base',
-              classRoute  = `/viewClass/${className}`,
-              sourceRoute = `/viewSource/${className}`,
-              pending     = Promise.withResolvers();
-
-        await page.route('**/docs/output/all.json', async route => {
-            await pending.promise;
-            await route.continue()
-        });
-
-        const doc = page.locator(`[id="${className}"]`);
-
-        try {
-            await page.goto(`${DOCS}#${classRoute}`);
-            await expect(tabHeader(page, classRoute)).toHaveClass(/pressed/);
-            await expect(doc.locator('.neo-docs-header-text')).toHaveText(className)
-        } finally {
-            pending.resolve()
-        }
-
-        await expect(doc.getByRole('button', {name: /^Configs [1-9]/})).toBeVisible();
-        await expect(doc.getByRole('button', {name: /^Methods [1-9]/})).toBeVisible();
-
-        await page.goto('about:blank');
-        await page.goto(`${DOCS}#${sourceRoute}`);
-        await expect(tabHeader(page, sourceRoute)).toHaveClass(/pressed/)
-    });
-
-    test('a closed class tab reopens from the tree although its route is still the URL', async ({page}) => {
-        const route = '/viewClass/Neo.form.field.TextArea',
-              leaf  = page.locator('.neo-docs-navigation-tab-container .neo-list-item-leaf', {hasText: 'TextArea'}).first();
-
-        await page.goto(DOCS);
-        await page.locator('input[placeholder="Filter Navigation"]').fill('TextArea');
-        await leaf.click();
-        await expect(tabHeader(page, route)).toHaveClass(/pressed/);
-
-        await tabHeader(page, route).hover();
-        await tabHeader(page, route).locator('.neo-tab-close').click();
-        await expect(tabHeader(page, route)).toHaveCount(0);
-        await expect(page, 'the URL still names the closed tab').toHaveURL(new RegExp(`#${route}$`));
-
-        await leaf.click();
-        await expect(tabHeader(page, route), 'the same click reopens it').toHaveClass(/pressed/)
-    });
-
-    test('inside the Portal a class click keeps the Portal route, so a reload keeps the docs view', async ({page}) => {
-        await page.goto('/apps/portal/index.html#/docs');
-        await page.locator('input[placeholder="Filter Navigation"]').fill('TextArea');
-        await page.locator('.neo-docs-navigation-tab-container .neo-list-item-leaf', {hasText: 'TextArea'}).first().click();
-
-        await expect(page.locator('.neo-docs-maincontainer .neo-tab-header-button', {hasText: 'TextArea'})).toHaveClass(/pressed/);
-        await expect(page, 'the Portal owns the route').toHaveURL(/\/docs$/);
-
-        await page.reload();
-        await expect(page.locator('.neo-docs-maincontainer'), 'the reload keeps the docs view').toBeVisible()
-    });
-
-    test('activating an open tab moves the URL back to its route', async ({page}) => {
-        const first  = '/viewClass/Neo.component.DateSelector',
-              second = '/viewClass/Neo.form.field.TextArea';
-
-        await page.goto(`${DOCS}#${first}`);
-        await expect(tabHeader(page, first)).toHaveClass(/pressed/);
-        await page.evaluate(route => {location.hash = route}, second);
-        await expect(tabHeader(page, second)).toHaveClass(/pressed/);
-
-        await tabHeader(page, first).click();
-        await expect(page).toHaveURL(new RegExp(`#${first}$`));
-        await expect(tabHeader(page, first)).toHaveClass(/pressed/)
-    });
-
-    test('prose written after @summary renders under the class title and in the member list', async ({page}) => {
-        // Neo.button.Base keeps all of its class prose in @summary
+    test('legacy #/viewClass and #/viewSource aliases and canonical #/reference member links resolve cleanly', async ({page}) => {
         await page.goto(`${DOCS}#/viewClass/Neo.button.Base`);
-        await expect(page.locator('[id="Neo.button.Base"] .neo-docs-header-description'))
-            .toContainText('The default button component for the Neo.mjs framework.');
 
-        // Neo.component.Base has a description and no @summary, its addCls() a @summary and no description
-        await page.evaluate(() => {location.hash = '/viewClass/Neo.component.Base'});
-        const doc = page.locator('[id="Neo.component.Base"]');
+        const heading = page.locator('.reference-content h1');
+        await expect(heading).toHaveText('Neo.button.Base');
+        await expect(page.locator('.reference-content .summary')).toContainText('The default button component for the Neo.mjs framework.');
+        await expect(page.locator('.section-toc .section-jump', {hasText: /^Configs \(\d+\)$/})).toBeVisible();
+        await expect(page.locator('.section-toc .section-jump', {hasText: /^Methods \(\d+\)$/})).toBeVisible();
+        await expect(page.locator('.section-toc .section-jump', {hasText: /^Theme Hooks \(\d+\)$/})).toBeVisible();
 
-        await expect(doc.locator('.neo-docs-header-description')).toHaveText('Base class for all Components which have a DOM representation');
-        await doc.getByPlaceholder('Filter Members').fill('addCls');
-        await expect(doc.locator('.docs-classhierarchy-memberslist')).toContainText('Adds one or more classes to the VDOM root.')
+        // Legacy #/viewSource alias opens the same class documentation cleanly
+        await page.goto(`${DOCS}#/viewSource/Neo.component.Base/line/42`);
+        await expect(heading).toHaveText('Neo.component.Base');
+
+        // Direct member route renders member metadata, declaring class, and toggles
+        await page.goto(`${DOCS}#/reference/Neo.button.Base/config/text`);
+        await expect(heading).toHaveText('text');
+        await expect(page.locator('.member-kind')).toHaveText('Reactive config');
+        await expect(page.locator('.class-path a')).toHaveText('Neo.button.Base')
     });
+
+    test('jumps to direct subclasses and follows a child link back up to a grandparent', async ({page}) => {
+        await page.goto(`${DOCS}#/reference/Neo.layout.Flexbox`);
+
+        const content = page.locator('.reference-content'),
+              jump    = content.getByRole('button', {name: /^Jump to Subclasses /});
+
+        await jump.click();
+        await expect(content.getByRole('heading', {name: /^Direct Subclasses /})).toBeInViewport();
+        await content.getByRole('link', {name: 'Neo.layout.HBox', exact: true}).click();
+        await expect(content.locator('h1')).toHaveText('Neo.layout.HBox');
+        await expect(jump).toHaveCount(0);
+
+        await content.locator('.extends-line').getByRole('link', {name: 'Neo.layout.Base'}).click();
+        await expect(content.locator('h1')).toHaveText('Neo.layout.Base')
+    });
+
+    test('search loads search.json lazily and Enter navigates to the matched class or member', async ({page}) => {
+        const requests = [];
+        page.on('request', req => requests.push(req.url()));
+
+        await page.goto(DOCS);
+        await expect(page.locator('.reference-content h1')).toHaveText('Neo.mjs API Reference');
+
+        const searchInput = page.locator('input.reference-search');
+        await searchInput.fill('Neo.form.field.TextArea');
+        await expect(page.locator('.reference-nav .result-link', {hasText: 'Neo.form.field.TextArea'}).first()).toBeVisible();
+        expect(requests.some(url => url.endsWith('/docs/output/search.json'))).toBe(true);
+
+        await searchInput.press('Enter');
+        await expect(page.locator('.reference-content h1')).toHaveText('Neo.form.field.TextArea');
+        await expect(page).toHaveURL(/#\/reference\/Neo\.form\.field\.TextArea$/);
+
+        await page.reload();
+        await expect(page.locator('.reference-content h1')).toHaveText('Neo.form.field.TextArea')
+    });
+
+    test('filters the open class in place without starting a global search', async ({page}) => {
+        let route   = `${DOCS}#/reference/Neo.button.Base`,
+            input   = page.getByRole('searchbox', {name: 'Filter members in Neo.button.Base'}),
+            configs = page.locator('.member-kind-chip', {hasText: 'Configs'}),
+            jumps   = page.locator('.section-jump'),
+            queries = [];
+
+        page.on('request', request => {
+            if (request.url().endsWith('/docs/output/search.json')) queries.push(request.url())
+        });
+        await page.goto(route);
+        await expect(jumps.filter({hasText: 'Theme Hooks'})).toBeVisible();
+        await input.pressSequentially('iConPosition');
+        await expect(page.locator('.member-card-head a', {hasText: 'iconPosition'})).toBeVisible();
+        await expect(input).toBeFocused();
+        await expect(configs).toHaveAttribute('aria-pressed', 'false');
+        await configs.press('Space');
+        await expect(configs).toHaveAttribute('aria-pressed', 'true');
+        await expect(jumps).toHaveText([/^Configs /, /^Subclasses /]);
+        await expect(input).toHaveValue('iConPosition');
+        await expect(configs).toHaveText(`Configs (${await page.locator('.member-card').count()})`);
+
+        await input.fill('no-such-member');
+        await expect(page.getByText('No members match "no-such-member"')).toBeVisible();
+        await expect(jumps).toHaveText([/^Subclasses /]);
+        await expect(page.locator('.member-card')).toHaveCount(0);
+        await expect(configs).toHaveText('Configs (0)');
+        await page.getByRole('button', {name: 'Clear filters'}).click();
+        await expect(input).toHaveValue('');
+        await expect(input).toBeFocused();
+        await expect(configs).toHaveAttribute('aria-pressed', 'false');
+        await expect(jumps.filter({hasText: 'Theme Hooks'})).toBeVisible();
+        await expect(page).toHaveURL(route);
+        await expect(page.locator('.reference-nav')).toHaveAttribute('aria-label', 'API classes');
+        expect(queries).toEqual([])
+    });
+
+    test('inherited and mixin members fold on demand and respond to the Show inherited toggle', async ({page}) => {
+        await page.goto(`${DOCS}#/reference/Neo.data.Store`);
+        await expect(page.locator('.reference-content h1')).toHaveText('Neo.data.Store');
+
+        const inheritedBadges = page.locator('.member-card .badge-muted');
+        await expect(inheritedBadges.first()).toBeVisible();
+
+        const toggle = page.locator('button.inherited-toggle');
+        await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+        await toggle.click();
+        await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+        await expect(inheritedBadges).toHaveCount(0);
+
+        await toggle.click();
+        await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+        await expect(inheritedBadges.first()).toBeVisible()
+    });
+
+    test('Portal /docs hosts the promoted reader and keeps class navigation inside Portal', async ({page}) => {
+        await page.goto('/docs');
+
+        const shell = page.locator('.docs-shell');
+        await expect(shell).toBeVisible();
+        await expect(shell.locator('.reference-content h1')).toHaveText('Neo.mjs API Reference');
+
+        await shell.locator('.landing-card a', {hasText: 'Neo.button.Base'}).click();
+        await expect(shell.locator('.reference-content h1')).toHaveText('Neo.button.Base');
+        await expect(page).toHaveURL(/\/docs-preview\/Neo\.button\.Base$/);
+
+        await page.reload();
+        await expect(page.locator('.docs-shell .reference-content h1')).toHaveText('Neo.button.Base')
+    })
 });

@@ -1,5 +1,5 @@
 import BoardSortZone from '../../../src/board/SortZone.mjs';
-import {clock}       from './Night.mjs';
+import Night         from './Night.mjs';
 
 /**
  * @summary Carries one observing request from its native Board into the telescope schedule. The proposed slot
@@ -195,9 +195,9 @@ class RequestSortZone extends BoardSortZone {
         let root          = proxy.getVdomRoot(), [headline, timing, outcome] = root.cn.at(-1).cn,
               state       = verdict ? (verdict.accepted ? 'accepted' : 'denied') : 'neutral',
               text        = verdict?.short || idle,
-              exposure    = verdict ? `${clock(verdict.start)}–${clock(verdict.end)} UTC · ${verdict.fps} fps` : '',
+              exposure    = verdict ? `${Night.clock(verdict.start)}–${Night.clock(verdict.end)} UTC · ${verdict.fps} fps` : '',
               consequence = !verdict ? '' : verdict.accepted ?
-                  `Camera free ${clock(verdict.release)} · ${verdict.delay ? `Mosaic +${verdict.delay} min` : 'Mosaic unchanged'}` :
+                  `Camera free ${Night.clock(verdict.release)} · ${verdict.delay ? `Mosaic +${verdict.delay} min` : 'Mosaic unchanged'}` :
                   `${verdict.samples} of ${verdict.fps * 120} event samples`;
         if (root.data?.verdict !== state || headline.text !== text || timing.text !== exposure || outcome.text !== consequence) {
             root.data = {...root.data, verdict: state};

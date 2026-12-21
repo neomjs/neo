@@ -214,11 +214,15 @@ class Toast extends Component {
      * @param {String|null} oldValue
      */
     afterSetIconCls(value, oldValue) {
-        let vdom  = this.getVdomInner().cn[0],
-            {cls} = vdom;
+        let vdom      = this.getVdomInner().cn[0],
+            {cls}     = vdom,
+            normalize = val => Array.isArray(val) ? val : (typeof val === 'string' ? val.trim().split(/\s+/).filter(Boolean) : []),
+            newCls    = normalize(value);
 
-        vdom.removeDom = Neo.isEmpty(value);
-        NeoArray[value ? 'add' : 'remove'](cls, value)
+        NeoArray.remove(cls, normalize(oldValue));
+        NeoArray.add(cls, newCls);
+        vdom.removeDom = newCls.length < 1;
+        this.update()
     }
 
     /**
@@ -337,10 +341,20 @@ class Toast extends Component {
             return
         }
 
+        if (!me.mounted) {
+            ToastManager.removeToast(me.id);
+            ToastManager.unregister(me);
+            super.destroy(updateParentVdom, silent);
+            return
+        }
+
         let superDestroy = super.destroy.bind(me);
 
         me.addDomListeners({
             animationend() {
+                if (me.isDestroyed) {
+                    return
+                }
                 ToastManager.removeToast(me.id);
                 ToastManager.unregister(me);
                 superDestroy(updateParentVdom, silent);

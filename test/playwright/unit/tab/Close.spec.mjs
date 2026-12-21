@@ -9,7 +9,6 @@ import Component      from '../../../../src/component/Base.mjs';
 import TabContainer   from '../../../../src/tab/Container.mjs';
 import HeaderButton   from '../../../../src/tab/header/Button.mjs';
 import EffectButton   from '../../../../src/tab/header/EffectButton.mjs';
-import DocsTabs       from '../../../../docs/app/view/ContentTabContainer.mjs';
 import '../../../../src/manager/Instance.mjs';
 
 /** @summary Pins one opt-in close intent for classic and effect-rendered tab headers. */
@@ -158,8 +157,25 @@ for (const Header of [HeaderButton, EffectButton]) {
     })
 }
 
-test('Docs opts in through the generic header policy and retains its ordinary icon', () => {
-    const tabs = Neo.create(DocsTabs, {
+test('subclass getTabButtonConfig opts in through the generic header policy and retains ordinary icons', () => {
+    class ClosableTabs extends TabContainer {
+        static config = {className: 'Test.Unit.Tab.Close.ClosableTabs'}
+
+        /**
+         * @summary Opts cards into the generic close interaction while preserving each header's own configuration.
+         * @param {Object} config
+         * @param {Number} index
+         * @returns {Object}
+         * @protected
+         * @override
+         */
+        getTabButtonConfig(config, index) {
+            return super.getTabButtonConfig({closable: true, ...config}, index)
+        }
+    }
+    Neo.setupClass(ClosableTabs);
+
+    const tabs = Neo.create(ClosableTabs, {
         items: [
             {header: {text: 'Temporary', iconCls: 'fa fa-code'}, module: Component},
             {header: {text: 'Permanent', closable: false}, module: Component}

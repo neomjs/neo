@@ -444,12 +444,14 @@ class TabSortZone extends TabHeaderSortZone {
                 return
             }
 
-            me.dockSourceToolbarRect = await me.owner?.getDomRect() ?? null;
-            me.currentIndex          = index;
-            me.dragComponent         = draggedItem;
-            me.dragElement           = draggedItem.vdom;
-            me.stackDragActive       = true;
-            me.startIndex            = index;
+            me.set({
+                currentIndex         : index,
+                dockSourceToolbarRect: await me.owner?.getDomRect() ?? null,
+                dragComponent        : draggedItem,
+                dragElement          : draggedItem.vdom,
+                stackDragActive      : true,
+                startIndex           : index
+            });
 
             draggedItem.dockGroupNodeId       = me.dockGroupNodeId;
             draggedItem.dockItemId            = me.dockItemIds?.[index] ?? me.dockItemIds?.[0] ?? null;
@@ -668,10 +670,12 @@ class TabSortZone extends TabHeaderSortZone {
             } finally {
                 me.remoteDropCommitted = false;
                 me.dragEnd(data);
-                me.dragComponent   = null;
-                me.dragElement     = null;
-                me.stackDragActive = false;
-                me.startIndex      = -1
+                me.set({
+                    dragComponent  : null,
+                    dragElement    : null,
+                    stackDragActive: false,
+                    startIndex     : -1
+                })
             }
 
             if (commitError) {

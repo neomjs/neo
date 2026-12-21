@@ -158,6 +158,12 @@ To apply CSS classes, use the `cls` config, which accepts an array of strings.
 
 Neo.mjs will automatically add its own classes for theming and functionality, so your custom classes will be merged with the engine's classes.
 
+The `cls` config styles the component's **logical root node**, which the engine owns: component-level
+`baseCls` / `cls` are merged into the root vnode, so setting `cls` directly on that vnode inside `vdom`
+gets overwritten by config changes. Keep classes for the root on the configs, and set `cls` inline only
+on descendant vnodes (`vdom.cn`) — see [Where to Apply Styles](#where-to-apply-styles-a-critical-distinction)
+for the full distinction.
+
 ### `ui`
 
 The `ui` config is a special styling hook that provides a simple way to apply a predefined set of styles to a component. It works by adding a CSS class in the format `neo-<ntype>-<ui>`.
@@ -218,6 +224,109 @@ Then, in your theme's CSS file (e.g., `resources/css/theme-my-theme/button/Base.
     --neo-button-color           : white;
 }
 ```
+
+A custom variant like this hardcodes one color for one appearance. If you need a status color such as success or danger, use the Button's `tone` config instead. It works with every appearance and every theme.
+
+### `tone`
+
+A delete button is usually two decisions: how prominent the action is, and what it means. `ui` covers the first, as a filled `primary`, an outlined `secondary`, a quiet `ghost`, or a link-like `tertiary`. `tone` covers the second, as `'danger'`, `'warning'`, `'success'`, `'info'`, or `null` for no status. The two configs are independent, so a destructive action can be prominent in a confirm dialog and quiet in a toolbar without adding a CSS variant for each combination.
+
+A tone adds the class `neo-tone-<tone>` to the button, next to the `neo-button-<ui>` class. It paints the button with the theme's status roles (`--neo-color-background-danger`, `--neo-color-text-on-danger`, and so on), so every theme and both schemes have a toned button with no extra CSS.
+
+```javascript live-preview
+import Button    from '../button/Base.mjs';
+import Container from '../container/Base.mjs';
+
+class MainView extends Container {
+    static config = {
+        className: 'Guides.stylingAndThemingTone1.MainView',
+        layout   : {ntype: 'vbox', align: 'start'},
+        style    : {gap: '12px'},
+        items    : ['danger', 'success'].map(tone => ({
+            module: Container,
+            layout: {ntype: 'hbox', align: 'start'},
+            style : {flexWrap: 'wrap', gap: '12px'},
+            items : [
+                {module: Button, text: 'Primary',   tone, ui: 'primary'},
+                {module: Button, text: 'Secondary', tone, ui: 'secondary'},
+                {module: Button, text: 'Ghost',     tone, ui: 'ghost'},
+                {module: Button, text: 'Tertiary',  tone, ui: 'tertiary'}
+            ]
+        }))
+    }
+}
+
+export default Neo.setupClass(MainView);
+```
+
+Hover each button in the Preview. The filled `primary` button darkens its fill. The unfilled appearances get a tinted background on hover. To try every `ui`, `tone`, `size`, and `disabled` combination, open the Button and Split Button examples, which have a control for each config. `Neo.button.Split` passes its `tone` to its trigger button, so both halves always share the same tone.
+
+#### Which variable paints which appearance
+
+Each tone has seven component variables: `--neo-button-tone-<tone>-<property>`, with `<tone>` being `danger`, `warning`, `success`, or `info`. Each variable reads the matching status role. The appearances read them differently. The most common mistake is the text color: a filled button uses `-on-color`, while an unfilled button uses `-color`.
+
+| Appearance | Rest | Hover / active | Border | Text and icon |
+|---|---|---|---|---|
+| `primary` | `-background-color` | `-background-color-hover` / `-background-color-active` | none | `-on-color` |
+| `secondary`, or `ui: null` | transparent | `-background-color-subtle` | `-border-color` | `-color` |
+| `ghost` | transparent | `-background-color-subtle` | none | `-color`; `-on-color` when pressed |
+| `tertiary` | transparent | transparent | none | `-color`, also used for the underline; `-on-color` when pressed |
+
+The pressed state (`pressed: true`) fills `ghost` and `tertiary` with `-background-color`.
+
+So a filled danger button pairs `--neo-button-tone-danger-background-color` with `--neo-button-tone-danger-on-color`. If you pair it with `--neo-button-tone-danger-color` instead, you get danger-colored text on a danger fill.
+
+The unfilled appearances (`secondary`, `null`, and `ghost`) use `-background-color-subtle` for both hover and active, with no separate active tint. When you press one of these buttons, the feedback comes from the ripple, which is drawn in the same subtle color.
+
+#### Overriding a tone
+
+`src/button/Base.css` also has seven base variables without a tone name: `--neo-button-tone-background-color`, `-background-color-active`, `-background-color-hover`, `-background-color-subtle`, `-border-color`, `-color`, and `-on-color`. They are internal plumbing, not customization hooks. Each `.neo-tone-*` class sets them on the button element itself from that tone's variables. Setting `--neo-button-tone-color` on an ancestor therefore does nothing, because the button sets its own value and never inherits the ancestor's.
+
+The value a toned button paints with comes from the first of these that is set:
+
+1. **An inline `--neo-button-<property>` on the button.** This changes one button and beats everything below it.
+2. **An ancestor's `--neo-button-tone-<tone>-<property>`.** For example, `--neo-button-tone-danger-background-color` set on a dialog changes every danger button inside it, in all appearances, and leaves the other tones alone.
+3. **The status role.** For example, `--neo-color-background-danger`, which comes from the theme and scheme.
+
+There is no hook for a single combination, such as danger only on `primary`. A tone hook applies to every appearance.
+
+```javascript live-preview
+import Button    from '../button/Base.mjs';
+import Container from '../container/Base.mjs';
+
+class MainView extends Container {
+    static config = {
+        className: 'Guides.stylingAndThemingTone2.MainView',
+        layout   : {ntype: 'hbox', align: 'start'},
+        style    : {gap: '24px'},
+        items    : [{
+            module: Container,
+            layout: {ntype: 'hbox', align: 'start'},
+            style : {'--neo-button-tone-danger-background-color': 'var(--neo-color-background-info)', gap: '8px'},
+            items : [
+                {module: Button, text: 'Ancestor hook', tone: 'danger', ui: 'primary'},
+                {module: Button, text: 'Warning',       tone: 'warning', ui: 'primary'}
+            ]
+        }, {
+            module: Button,
+            style : {'--neo-button-background-color': 'var(--neo-color-background-accent)'},
+            text  : 'Inline wins',
+            tone  : 'danger',
+            ui    : 'primary'
+        }]
+    }
+}
+
+export default Neo.setupClass(MainView);
+```
+
+The hook on the container changes only its danger button. The warning button beside it keeps its own color. The inline variable on the third button beats both the tone hook and the role.
+
+A tone doesn't replace an appearance's `--neo-button-<ui>-*` variables for the states it doesn't paint. A disabled toned button keeps its `ui`'s `--neo-button-*-disabled` styling, so it still looks disabled whatever its tone.
+
+#### Which buttons support `tone`
+
+`Neo.button.Base` and `Neo.button.Split` (with its trigger button) take the tone paint. So do subclasses that have their own `ntype` and set `mapToneUiCls: true`, such as `Neo.toolbar.ActionButton`, `Neo.filter.ToggleOperatorsButton`, and `Neo.gantt.AddColumnButton`. While a tone is set, these classes also add `neo-button-<ui>`, so they get the same appearance as a regular button. When the tone is cleared, they return to their own `ui` styling. Buttons that paint themselves, such as `Neo.button.FloatingAction` and the tab header button, leave `mapToneUiCls` off. They keep their own styling and don't get `neo-button-<ui>`.
 
 ### Advanced Styling: Wrappers and Root Nodes
 
@@ -485,7 +594,15 @@ If you are creating a one-off, custom theme that will never be nested, this rule
 
 ### Value Typography vs. Interface Chrome
 
-Data-heavy skins often pair a proportional sans face (`--neo-font-family-sans`) on labels, column headers, buttons, and navigation menus with a fixed-advance monospace face (`--neo-font-family-mono`) on stored record values and picker options. Because `theme-base` binds these hooks to `inherit` (or `--neo-grid-cell-font-family` where a surface sits inside a grid cell, preserving surrounding app/container font inheritance by default) while exposing each surface through its own component variable, a theme or scoped `cellCls` can opt into monospace values (such as `var(--neo-font-family-mono)`) or keep chrome in sans without unintended leakage:
+A table of codes is easier to scan when each character takes the same space. You can give the values a monospace
+face and keep the labels, headers and menus in the surrounding type. Set the hook for the part that should change.
+
+In a nested theme, `inherit` on a custom property would copy the **outer hook**. For grid headers and ComboBox
+options, `theme-base` clears the hook with `initial`. The header then inherits the font of its grid. A floating
+option falls back to the global face of the picker's own theme. To see the difference, open the
+[Overprint sleeve press](https://neomjs.com/examples/theme/overprint/), choose **Neo Light** in the palette menu
+beside **Press settings**, then open **Ink pair**. The options now use Source Sans 3 even when the workspace
+around the panel uses DM Sans.
 
 | Hook | Value sheet | What it styles | What stays on its own font |
 |---|---|---|---|
@@ -587,15 +704,25 @@ When a nested `Neo.component.Base` carries a density class without its own `neo-
 Start from an existing theme with the theme generator. It gives you the base's value sheets under a new theme name, so you can change the palette without reconstructing every component's variables or editing the installed engine.
 
 1.  **Choose a Base Theme and Generate Your Source:**
-    From the workspace root, use `theme-neo` as the base folder to copy Neo's Light and Dark schemes together. In a workspace generated by `neo-app` 14.1, the first run installs the build tools the generator needs.
+    From the workspace root, run the theme generator. In a workspace generated by `npx neo-app`, the first run installs the build tools the generator needs.
+
+    The palette-first path authors a new theme's colours as one OKLCH ramp instead of copying the base's sheets, and is the recommended start for a new theme. Pass the ramp slots with `--slot slot=hue,chroma` (repeatable) or `--palette` with a JSON object or file, and the generator emits a single `Global.css` into `resources/css/theme-acme`: it rewrites the `--neo-palette-<slot>-<grade>` ramp from your hues while shared widget bindings stay inherited from `theme-base`, so only one authored file needs maintaining:
+
+    ```bash readonly
+    npm run create-theme -- --name theme-acme --slot neutral=255,0.02 --slot accent=28,0.16 --slot brand=145,0.11 --slot danger=25,0.19 --slot warning=85,0.14 --slot success=145,0.14 --slot info=245,0.15 --noquestions
+    ```
+
+    All seven slots (`neutral`, `accent`, `brand`, `danger`, `warning`, `success`, `info`) are required, and `--base` defaults to `theme-neo` when slots or a palette are supplied. The command ends with a palette check: `PASS` when every role-contrast floor is met, otherwise warnings naming the failing role bindings so you can adjust chroma or lightness in `resources/css/theme-acme/Global.css`.
+
+    The copy-only path snapshots the full base theme directory instead. With `--base theme-neo` it copies Neo's Light and Dark schemes together, keeping the base's folder structure; choose it when you plan to hand-tune many component variables from the base's value sheets:
 
     ```bash readonly
     npm run create-theme -- --name theme-acme --base theme-neo --noquestions
     ```
 
-    The same command works inside the Engine checkout. Run `npm run create-theme` without flags to see the available base folders and choose interactively. The generator creates `resources/css/theme-acme` and keeps the base's folder structure. It renames both selectors to `.neo-theme-acme-light` and `.neo-theme-acme-dark`, preserving their specificity. The snapshot includes the base's seven motion roles in `Global.css`.
+    The generator renames both selectors to `.neo-theme-acme-light` and `.neo-theme-acme-dark`, preserving their specificity. The snapshot includes the base's seven motion roles in `Global.css`.
 
-    When the selected base has component-package or workspace overrides, the generated snapshot includes those effective files in the same precedence as the theme build. Existing destinations are refused. For command options and older workspaces whose `package.json` lacks the script, see [build-script usage](https://github.com/neomjs/neo/blob/dev/buildScripts/README.md#npm-run-create-theme).
+    The same commands work inside the Engine checkout. Run `npm run create-theme` without flags to see the available base folders and choose interactively. When the selected base has component-package or workspace overrides, the copy-only snapshot includes those effective files in the same precedence as the theme build. Existing destinations are refused. For command options and older workspaces whose `package.json` lacks the script, see [build-script usage](https://github.com/neomjs/neo/blob/dev/buildScripts/README.md#npm-run-create-theme).
 
 2.  **Customize Your Theme's Variables:**
     Adjust the CSS variables in `resources/css/theme-acme` to suit your application.

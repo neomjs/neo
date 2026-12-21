@@ -4,7 +4,8 @@
     --neo-combobox-list-search-background-color  : inherit;
     --neo-combobox-list-search-color             : var(--neo-color-text-warning);
     --neo-combobox-list-search-color-selected    : var(--neo-color-text-warning);
-    --neo-combobox-option-font-family            : inherit;
+    /* Clear the outer theme's option face before the popup resolves its own theme. */
+    --neo-combobox-option-font-family            : initial;
     --neo-combobox-picker-container-border       : var(--neo-border-width-thin) solid var(--neo-color-border-default);
     --neo-combobox-picker-container-border-radius: var(--neo-radius-small);
 }

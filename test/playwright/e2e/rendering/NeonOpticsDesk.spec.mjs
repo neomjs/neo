@@ -1,5 +1,5 @@
-import {expect, test}              from '../../fixtures.mjs';
-import {attachPageSharedAppWorker} from '../../sharedWorkerAppWorker.mjs';
+import {expect, test}                                      from '../../fixtures.mjs';
+import {attachPageSharedAppWorker, attachPageSharedWorker} from '../../sharedWorkerAppWorker.mjs';
 
 const URL = '/examples/worker/neonOptics/index.html';
 
@@ -232,6 +232,87 @@ test.describe('examples/worker/neonOptics — Across the Desk (Catch the Light) 
 
         await page.getByRole('button', {name: 'Bench'}).click();
         await expect(page.locator('.neon-optics-workspace')).toBeVisible({timeout: 10000});
+
+        expect(errors).toEqual([])
+    });
+
+    test('recovers a DeskSurface WebGL2 context loss inside the Canvas SharedWorker and repaints', async ({browser, context, page}) => {
+        const errors = [],
+              popups = [];
+
+        const watchErrors = target => {
+            target.on('console',   msg => msg.type() === 'error' && !msg.location().url.endsWith('/favicon.ico') && errors.push(msg.text()));
+            target.on('pageerror', err => errors.push(String(err)))
+        };
+
+        watchErrors(page);
+        context.on('page', p => {
+            watchErrors(p);
+            popups.push(p)
+        });
+
+        await page.setViewportSize({width: 1280, height: 800});
+        await page.goto(`${URL}?theme=neo-theme-neo-dark`);
+        await expect(page.locator('.neon-optics-bench-canvas[data-drawn="true"]')).toBeVisible({timeout: 30000});
+
+        await page.getByRole('button', {name: 'Across the Desk'}).click();
+        await expect(page.locator('.neon-optics-desk-canvas[data-drawn="true"]')).toBeVisible({timeout: 20000});
+
+        const canvasWorker = await attachPageSharedWorker({browser, name: 'canvas', page});
+        expect(canvasWorker).toBeTruthy();
+
+        try {
+            const targetCanvasId = await canvasWorker.evaluate(() => {
+                const desk = Neo.examples.worker.neonOptics.canvas.DeskRenderer;
+
+                for (const [id, surface] of desk.surfaces.entries()) {
+                    if (surface.canRender) {
+                        globalThis.__deskLoseExt = surface.context.getExtension('WEBGL_lose_context');
+                        globalThis.__deskLoseExt.loseContext();
+                        return id
+                    }
+                }
+
+                return null
+            });
+
+            expect(targetCanvasId).toBeTruthy();
+
+            await expect.poll(async () => canvasWorker.evaluate(id => {
+                const surface = Neo.examples.worker.neonOptics.canvas.DeskRenderer.surfaces.get(id);
+                return {
+                    canRender    : surface?.canRender,
+                    hasPrograms  : Boolean(surface?.glPrograms),
+                    isContextLost: surface?.isContextLost
+                }
+            }, targetCanvasId)).toEqual({canRender: false, hasPrograms: false, isContextLost: true});
+
+            const framesWhileLost = await canvasWorker.evaluate(id => Neo.examples.worker.neonOptics.canvas.DeskRenderer.surfaces.get(id)?.frames, targetCanvasId);
+
+            await canvasWorker.evaluate(() => {
+                globalThis.__deskLoseExt.restoreContext();
+                return true
+            });
+
+            await expect.poll(async () => canvasWorker.evaluate(id => {
+                const surface = Neo.examples.worker.neonOptics.canvas.DeskRenderer.surfaces.get(id);
+                return {
+                    canRender    : surface?.canRender,
+                    frames       : surface?.frames,
+                    hasPrograms  : Boolean(surface?.glPrograms),
+                    isContextLost: surface?.isContextLost
+                }
+            }, targetCanvasId)).toMatchObject({canRender: true, hasPrograms: true, isContextLost: false});
+
+            await expect.poll(async () => canvasWorker.evaluate(id => Neo.examples.worker.neonOptics.canvas.DeskRenderer.surfaces.get(id)?.frames, targetCanvasId))
+                .toBeGreaterThan(framesWhileLost)
+        } finally {
+            await canvasWorker.close();
+
+            for (const p of popups) {
+                !p.isClosed() && await p.close().catch(() => null)
+            }
+        }
 
         expect(errors).toEqual([])
     })

@@ -1,0 +1,6 @@
+:where(.neo-theme-overprint-light, .neo-theme-overprint-dark) {
+    --neo-switchfield-track-border-radius   : var(--neo-radius-medium);
+    --neo-switchfield-knobsize              : 18px;
+    --neo-switchfield-width                 : 46px;
+    --neo-switchfield-icon-off-border-color : var(--neo-color-background-handle);
+}

@@ -5,16 +5,13 @@
   },
   "src/layout/Card.mjs": {
     "class-summary-first": ["Card"],
-    "compact-jsdoc-loss": ["Card.loadParticipants","Card.loadingModules","Card.loadingModulesById"],
     "max-positional-params": ["Card.applyChildAttributes"],
     "missing-config-jsdoc": ["Card.removeInactiveCards"],
-    "no-method-const": ["Card.afterSetActiveIndex","Card.loadModule"],
     "no-private-methods": ["Card.#loadModuleOnce"]
   },
   "src/layout/Cube.mjs": {
     "class-summary-first": ["Cube"],
-    "max-positional-params": ["Cube.rotateTo"],
-    "no-instance-method-patch": ["Cube.nestVdom"]
+    "max-positional-params": ["Cube.rotateTo"]
   },
   "src/layout/Fit.mjs": {
     "class-summary-first": ["Fit"]

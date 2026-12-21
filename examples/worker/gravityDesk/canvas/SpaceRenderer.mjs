@@ -1,55 +1,79 @@
-import Base          from '../../../../src/canvas/Base.mjs';
+import FrameClock    from '../../FrameClock.mjs';
+import FrameMeter    from './FrameMeter.mjs';
 import PhysicsEngine from './PhysicsEngine.mjs';
-import Spacetime     from './Spacetime.mjs';
-
-const hasRaf = typeof requestAnimationFrame === 'function';
+import SceneCodec    from '../SceneCodec.mjs';
+import SpaceSurface  from './SpaceSurface.mjs';
 
 /**
  * @summary Runs Gravity Desk on the transferred canvas in the Canvas Worker.
  * @class Neo.examples.worker.gravityDesk.canvas.SpaceRenderer
- * @extends Neo.canvas.Base
+ * @extends Neo.examples.worker.gravityDesk.canvas.SpaceSurface
  * @singleton
  */
-class SpaceRenderer extends Base {
+class SpaceRenderer extends SpaceSurface {
     static config = {
         /**
          * @member {String} className='Neo.examples.worker.gravityDesk.canvas.SpaceRenderer'
          * @protected
          */
         className: 'Neo.examples.worker.gravityDesk.canvas.SpaceRenderer',
+        /** @member {Class} engineClass Simulation class instantiated for this surface. */
+        engineClass: PhysicsEngine,
         /**
-         * @member {Object} contextAttributes
+         * Mass of the next body the launcher places.
+         * @member {Number} mass=2
          */
-        contextAttributes: {alpha: false, antialias: true, depth: false},
-        /** @member {String} contextType='webgl2' */
-        contextType: 'webgl2',
+        mass: 2,
+        /**
+         * Advances simulation time. Paused, the surface still redraws edits.
+         * @member {Boolean} playing_=true
+         * @reactive
+         */
+        playing_: true,
         /**
          * @member {Object} remote
          * @reactive
          * @protected
          */
-        remote: {app: ['configure', 'getStatus', 'reset', 'updateLaunch']},
+        remote: {app: ['configure', 'editBody', 'getStatus', 'reset', 'share', 'updateLaunch']},
         /**
          * @member {Boolean} singleton=true
          * @protected
          */
-        singleton: true
+        singleton: true,
+        /**
+         * Simulation seconds per wall-clock second.
+         * @member {Number} speed=1
+         */
+        speed: 1,
+        /**
+         * Kind of the next body the launcher places: `'planet'`, `'star'` or `'blackHole'`.
+         * @member {String} type='planet'
+         */
+        type: 'planet'
     }
 
     /** @member {Object|null} aim=null */
     aim = null
-    /** @member {Neo.examples.worker.gravityDesk.canvas.PhysicsEngine} engine */
-    engine = Neo.create(PhysicsEngine)
+    /** @member {Neo.examples.worker.FrameClock|null} clock=null */
+    clock = null
     /** @member {Number|null} lastFrame=null */
     lastFrame = null
-    /** @member {Number} nextFrame=0 Target time for the SharedWorker timer. */
-    nextFrame = 0
+
     /**
-     * @member {Object} options
+     * @summary Creates what this renderer owns: the clock that grants its frames and the engine it advances.
+     * @param {Object} config
      */
-    options = {grid: true, lens: 1, mass: 2, playing: true, speed: 1, type: 'planet'}
-    /** @member {Neo.examples.worker.gravityDesk.canvas.Spacetime|null} sky=null */
-    sky = null
+    construct(config) {
+        super.construct(config);
+
+        let me = this;
+
+        me.set({
+            clock : Neo.create(FrameClock, {onFrame: me.renderLoop}),
+            engine: Neo.create(me.engineClass)
+        })
+    }
 
     /**
      * @summary Caps catch-up after a stalled worker and keeps display time separate from physics time.
@@ -58,25 +82,32 @@ class SpaceRenderer extends Base {
     advanceFrame(now) {
         let me = this;
 
-        if (me.options.playing && me.lastFrame !== null) {
-            me.engine.advance(Math.min(now - me.lastFrame, 100) * me.options.speed / 1000)
+        if (me.playing && me.lastFrame !== null) {
+            me.engine.advance(Math.min(now - me.lastFrame, 100) * me.speed / 1000)
         }
 
         me.lastFrame = now
     }
 
     /**
+     * Triggered after the `playing` config got changed. A pause discards the wall time it spans.
+     * @param {Boolean} value
+     * @param {Boolean} oldValue
+     * @protected
+     */
+    afterSetPlaying(value, oldValue) {
+        if (oldValue !== undefined) {
+            this.cancelFrame();
+            this.requestDraw()
+        }
+    }
+
+    /**
      * @summary Cancels the single outstanding worker frame and discards the wall-clock origin.
      */
     cancelFrame() {
-        let me = this;
-
-        if (me.animationId !== null) {
-            hasRaf ? cancelAnimationFrame(me.animationId) : clearTimeout(me.animationId);
-            me.animationId = null
-        }
-
-        me.set({lastFrame: null, nextFrame: 0})
+        this.clock.cancel();
+        this.lastFrame = null
     }
 
     /**
@@ -91,8 +122,8 @@ class SpaceRenderer extends Base {
         }
 
         me.cancelFrame();
-        me.sky?.destroy();
-        me.set({aim: null, sky: null});
+        me.aim = null;
+        FrameMeter.reset();
         super.clearGraph(data)
     }
 
@@ -101,168 +132,48 @@ class SpaceRenderer extends Base {
      * @param {Object} data
      */
     configure({canvasId, windowId, ...options}) {
+        this.set(options)
+    }
+
+    /**
+     * @summary Destroys the clock and the engine this renderer created, then its surface resources.
+     * @param {...*} args Forwarded destroy arguments
+     */
+    destroy(...args) {
         let me = this;
 
-        if (options.playing !== undefined && options.playing !== me.options.playing) {
-            me.cancelFrame()
-        }
-
-        Object.assign(me.options, options);
-        me.requestDraw()
+        me.clock.destroy();
+        me.engine.destroy();
+        super.destroy(...args)
     }
 
     /**
-     * @summary Draws the same scene in either context, including when simulation time is stopped.
+     * @summary Applies an inspector edit even while the simulation is paused.
+     * @param {Object} data
      */
-    draw() {
-        let me     = this,
-            {sky}  = me,
-            light  = me.theme === 'light',
-            bodies = me.engine.bodies;
-
-        if (sky) {
-            sky.draw({...me.options, aim: me.aim, bodies, light})
-        } else {
-            me.drawChart(bodies, light)
-        }
+    editBody(data) {
+        this.engine.editBody(data);
+        this.requestDraw()
     }
 
     /**
-     * @summary Draws a simplified chart on hosts without WebGL2, keeping the orbits and launcher live.
-     * @param {Object[]} bodies
-     * @param {Boolean} light
-     */
-    drawChart(bodies, light) {
-        let me              = this,
-            {aim, context}  = me,
-            {height, width} = context.canvas,
-            scale           = Math.min(width, height) / 1000,
-            cyan            = light ? '#1b407d' : '#79d7ff',
-            gold            = light ? '#a24b11' : '#ffb869';
-
-        context.setTransform(scale, 0, 0, scale, width / 2, height / 2);
-        context.fillStyle = light ? '#faf4e6' : '#060912';
-        context.fillRect(-width / scale / 2, -height / scale / 2, width / scale, height / scale);
-        context.fillStyle = cyan;
-
-        // Two irrational increments distribute the same background stars on each redraw.
-        for (let i = 0; i < 900; i++) {
-            let x = (i * .754877666 % 1 - .5) * width / scale,
-                y = (i * .569840296 % 1 - .5) * height / scale;
-
-            context.globalAlpha = .2 + i % 7 / 10;
-            context.fillRect(x, y, 1.5, 1.5)
-        }
-
-        if (me.options.grid) {
-            let span = Math.hypot(width, height) / scale;
-
-            context.save();
-            context.scale(1, .64);
-            context.rotate(-.35);
-            context.beginPath();
-            context.globalAlpha = .14;
-            context.strokeStyle = cyan;
-            context.lineWidth   = 1 / scale;
-
-            for (let i = -Math.floor(span / 81) * 81; i <= span; i += 81) {
-                context.moveTo(-span, i);
-                context.lineTo(span, i);
-                context.moveTo(i, -span);
-                context.lineTo(i, span)
-            }
-
-            context.stroke();
-            context.restore()
-        }
-
-        for (let {cursor, mass, samples, trail, type, x, y} of bodies) {
-            let planet = type === 'planet',
-                color  = planet ? cyan : gold,
-                hole   = type === 'blackHole',
-                radius = hole ? 16 + 42 * Math.sqrt(mass / 8000) : (planet ? 11 : 8) + Math.cbrt(mass);
-
-            context.beginPath();
-            context.globalAlpha = .7;
-            context.strokeStyle = color;
-            context.lineWidth   = 1.5 / scale;
-
-            for (let i = samples; i > 0; i--) {
-                let index = (cursor + trail.length - 2 * i) % trail.length;
-
-                context.lineTo(trail[index], trail[index + 1])
-            }
-
-            context.stroke();
-            context.globalAlpha = 1;
-            context.shadowColor = color;
-            context.shadowBlur  = planet ? 7 : 16;
-
-            if (hole) {
-                context.fillStyle = light ? '#192340' : '#05060b';
-                context.beginPath();
-                context.ellipse(x, y, radius * 2.5, radius * .45, -.24, 0, 2 * Math.PI);
-                context.stroke()
-            } else {
-                let surface = context.createRadialGradient(x - radius * .38, y - radius * .38, 0, x, y, radius);
-
-                surface.addColorStop(0, planet ? '#ddfbff' : '#fff6d2');
-                surface.addColorStop(.45, color);
-                surface.addColorStop(1, planet ? '#112a50' : '#e97128');
-                context.fillStyle = surface
-            }
-
-            context.beginPath();
-            context.arc(x, y, radius, 0, 2 * Math.PI);
-            context.fill();
-            context.stroke();
-
-            if (hole && me.options.lens) {
-                context.strokeStyle = light ? cyan : '#fff7e7';
-                context.beginPath();
-                context.arc(x, y, Math.sqrt(me.options.lens * mass), 0, 2 * Math.PI);
-                context.stroke()
-            }
-
-            context.shadowBlur = 0
-        }
-
-        if (aim) {
-            let {x, y, vx, vy} = aim,
-                angle          = Math.atan2(vy, vx);
-
-            context.strokeStyle = cyan;
-            context.beginPath();
-            context.arc(x, y, 8 / scale, 0, 2 * Math.PI);
-            context.moveTo(x, y);
-            context.lineTo(x + vx, y + vy);
-
-            for (let offset of [-.45, .45]) {
-                context.moveTo(x + vx, y + vy);
-                context.lineTo(x + vx - 14 * Math.cos(angle + offset) / scale, y + vy - 14 * Math.sin(angle + offset) / scale)
-            }
-
-            context.stroke()
-        }
-    }
-
-    /**
-     * @summary Reports actual occupancy after launches or mergers.
+     * @summary Reports the bodies and tracer counts without transferring the particle buffer.
      * @returns {Object}
      */
     getStatus() {
-        return {capacity: PhysicsEngine.capacity, count: this.engine.bodies.length, mode: this.sky ? 'WebGL2' : '2D'}
-    }
+        let {chart, engine, sky} = this,
+            particles            = engine.particles ? engine.particles.length / 4 : 0;
 
-    /**
-     * @summary Starts the opening scene once the transferred canvas has its context.
-     */
-    onGraphMounted() {
-        let me = this;
-
-        me.sky?.destroy();
-        me.sky = me.contextType === 'webgl2' ? Neo.create(Spacetime, {gl: me.context}) : null;
-        me.reset()
+        return {
+            ...engine.snapshot(),
+            capacity        : engine.constructor.capacity,
+            count           : engine.bodies.length,
+            mode            : sky ? 'WebGL2' : '2D',
+            particles,
+            preset          : engine.preset,
+            sharedCanvas    : Neo.currentWorker.isSharedWorker,
+            visibleParticles: chart ? Math.ceil(particles / chart.constructor.particleStride) : particles
+        }
     }
 
     /**
@@ -279,48 +190,50 @@ class SpaceRenderer extends Base {
     render() {
         let me = this;
 
-        me.animationId = null;
-
         if (!me.canRender) {
             return
         }
 
-        me.advanceFrame(performance.now());
-        me.draw();
+        let start  = performance.now(),
+            before = me.engine.ticks;
 
-        if (me.options.playing) {
+        me.advanceFrame(start);
+        me.draw();
+        FrameMeter.onFrame({start, ticks: me.engine.ticks, steps: me.engine.ticks - before, playing: me.playing});
+
+        if (me.playing) {
             me.requestDraw()
         }
     }
 
     /**
-     * @summary Coalesces input into the next frame. In a SharedWorker schedule against a
-     * 60 Hz clock so the time spent drawing does not accumulate in the timer interval.
+     * @summary Coalesces input into the next frame of this renderer's own clock.
      */
     requestDraw() {
-        let me = this;
-
-        if (me.canRender && me.animationId === null) {
-            if (hasRaf) {
-                me.animationId = requestAnimationFrame(me.renderLoop)
-            } else {
-                let now = performance.now();
-
-                me.nextFrame   = Math.max(now, me.nextFrame + 1000 / 60);
-                me.animationId = setTimeout(me.renderLoop, me.nextFrame - now)
-            }
+        if (this.canRender) {
+            this.clock.request()
         }
     }
 
     /**
-     * @summary Restores the original orbits without changing the observer's controls.
+     * @summary Rebuilds the scene from initial conditions or shared positions and velocities.
+     * @param {Object} [scene]
      */
-    reset() {
+    reset({preset, bodies}={}) {
         let me = this;
 
         me.set({aim: null, lastFrame: null});
-        me.engine.reset();
+        FrameMeter.reset();
+        me.engine.reset(preset, bodies);
         me.requestDraw()
+    }
+
+    /**
+     * @summary Encodes one consistent simulation instant between integration steps.
+     * @returns {String}
+     */
+    share() {
+        return SceneCodec.encode(this.engine)
     }
 
     /**
@@ -336,13 +249,12 @@ class SpaceRenderer extends Base {
             return
         }
 
-        let {options} = me,
-            scale     = 1000 / Math.min(size.width, size.height);
+        let scale = 1000 / Math.min(size.width, size.height);
 
         if (phase === 'cancel') {
             me.aim = null
         } else if (phase === 'start' || phase === 'place') {
-            if (me.aim || me.engine.bodies.length >= PhysicsEngine.capacity) {
+            if (me.aim || me.engine.bodies.length >= me.engine.constructor.capacity) {
                 return
             }
 
@@ -358,34 +270,11 @@ class SpaceRenderer extends Base {
         }
 
         if (me.aim && (phase === 'end' || phase === 'place')) {
-            me.engine.addBody({...me.aim, mass: options.mass, type: options.type});
+            me.engine.addBody({...me.aim, mass: me.mass, type: me.type});
             me.aim = null
         }
 
         me.requestDraw()
-    }
-
-    /**
-     * @summary Redraws on theme or size changes even while paused.
-     */
-    updateResources() {
-        this.requestDraw()
-    }
-
-    /**
-     * @summary Tries the actual transferred surface before the base class binds its context.
-     * A failed WebGL request leaves the canvas free to accept a 2D context.
-     * @param {...*} args Canvas identity and generation checks forwarded to the base
-     */
-    waitForCanvas(...args) {
-        let me     = this,
-            canvas = Neo.currentWorker.canvasWindowMap[me.canvasId]?.[me.windowId];
-
-        if (canvas) {
-            me.contextType = canvas.getContext('webgl2', me.contextAttributes) ? 'webgl2' : '2d'
-        }
-
-        super.waitForCanvas(...args)
     }
 }
 

@@ -1,7 +1,8 @@
 import fs     from 'node:fs/promises';
 import fsSync from 'node:fs';
 import path   from 'node:path';
-import {extractFileClasses,
+import {buildClassHierarchy,
+        extractFileClasses,
         resolveClassCatalog}   from './extractor.mjs';
 import {collectEngineSourceFiles, resolveSourceRevision} from './sourceRevision.mjs';
 import {getThemeNamespace,
@@ -9,12 +10,13 @@ import {getThemeNamespace,
 
 /**
  * @module buildScripts/docs/referencePreview/build
- * @summary Atomically generates the normalized Option E API Reference preview manifest
- * (`docs/output/reference-preview/index.json`, `search.json`, `classes/<ClassName>.json`,
- * `schemaVersion: 1`) with verified Engine `sourceRevision` binding.
+ * @summary Atomically generates the compact own-members-only API Reference manifest
+ * (`docs/output/index.json`, `search.json`, `classes/<ClassName>.json`, `schemaVersion: 2`)
+ * with verified Engine `sourceRevision` binding and a 25 MB output budget.
  */
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION   = 2;
+export const MAX_OUTPUT_BYTES = 25_000_000;
 
 /**
  * @summary Attaches CSS custom-property theme hooks to each resolved class when `theme-hooks.json`
@@ -209,7 +211,7 @@ export function resolveClassExamples(cls, exampleIndex) {
  */
 async function atomicSwapDirectory(stagingDir, targetDir) {
     const parent    = path.dirname(targetDir),
-          backupDir = path.join(parent, `.reference-preview-old-${process.pid}-${Date.now()}`);
+          backupDir = path.join(parent, `.docs-output-old-${process.pid}-${Date.now()}`);
 
     await fs.mkdir(parent, {recursive: true});
 
@@ -319,43 +321,24 @@ async function resolveSourceFiles(globs, cwd, excludePattern) {
 }
 
 /**
- * @summary Generates `docs/output/reference-preview/{index.json,search.json,classes/<ClassName>.json}` atomically.
- * @param {Object}   [options={}]
- * @param {String}   [options.cwd=process.cwd()]
- * @param {String[]} [options.files]               Glob patterns or explicit workspace-relative `.mjs` paths.
- * @param {RegExp}   [options.excludePattern]      Regex excluding `_` or machine-local overlay files.
- * @param {String[]} [options.appNames=[]]         Configured app names for `apps/<app>/` resolution.
- * @param {String}   [options.engineRoot]          Optional explicit Engine root override.
- * @param {Object}   [options.env=process.env]     Environment map for staged source-revision provenance.
- * @param {Boolean}  [options.insideNeo]           Whether `cwd` is the Engine repository itself.
- * @param {String}   [options.outputDir]           Target directory (defaults to `<cwd>/docs/output/reference-preview`).
- * @param {Object}   [options.sourceRevision]      Optional pre-resolved revision binding (tests/overrides).
- * @param {Object}   [options.themeHooksManifest]  Optional pre-loaded theme hooks manifest.
- * @returns {Promise<{index: Object, classesDir: String, outputDir: String, fileCount: Number, classCount: Number, sourceRevision: Object}>}
+ * @summary Extracts raw class records for every resolved `.mjs` file matching `globs`, skipping any
+ * already-parsed paths in `skipFiles`.
+ * @param {Object}        params
+ * @param {String}        params.cwd
+ * @param {String[]}      params.files
+ * @param {RegExp}        params.excludePattern
+ * @param {String[]}      [params.appNames=[]]
+ * @param {Boolean}       params.isEngine
+ * @param {Set<String>}   [params.skipFiles=null]
+ * @returns {Promise<{rawClasses: Object[], resolvedList: String[]}>}
  */
-export async function buildReferencePreview({
-    cwd                = process.cwd(),
-    files              = null,
-    excludePattern     = /(^|\/|\\)_|ai\/config\.mjs$|ai\/mcp\/server\/[^/]+\/config\.mjs$/,
-    appNames           = [],
-    engineRoot         = null,
-    env                = process.env,
-    insideNeo          = null,
-    outputDir          = null,
-    sourceRevision     = null,
-    themeHooksManifest = null
-} = {}) {
-    const pkgPath      = path.join(cwd, 'package.json'),
-          pkg          = fsSync.existsSync(pkgPath) ? JSON.parse(fsSync.readFileSync(pkgPath, 'utf8')) : {},
-          isEngine     = insideNeo ?? Boolean(pkg?.name?.includes('neo.mjs')),
-          neoPrefix    = isEngine ? '' : 'node_modules/neo.mjs/',
-          resolvedRoot = path.resolve(engineRoot || path.resolve(cwd, isEngine ? '.' : 'node_modules/neo.mjs')),
-          targetDir    = path.resolve(outputDir || path.join(cwd, 'docs/output/reference-preview')),
-          globs        = files || [`${neoPrefix}src/**/*.mjs`, `${neoPrefix}ai/**/*.mjs`, `${neoPrefix}docs/app/**/*.mjs`],
-          resolvedList = await resolveSourceFiles(globs, cwd, excludePattern);
+export async function extractWorkspaceClasses({cwd, files, excludePattern, appNames = [], isEngine, skipFiles = null}) {
+    const resolvedList = await resolveSourceFiles(files, cwd, excludePattern),
+          rawClasses   = [];
 
-    const rawClasses = [];
     for (const relFile of resolvedList) {
+        if (skipFiles && skipFiles.has(relFile)) continue;
+
         const absPath = path.resolve(cwd, relFile);
         let source;
         try {
@@ -373,13 +356,94 @@ export async function buildReferencePreview({
         }
     }
 
+    return {rawClasses, resolvedList}
+}
+
+/**
+ * @summary Generates the sorted `className -> superClassName | null` map natively from Acorn ASTs.
+ * @param {Object}      [options={}]
+ * @param {String}      [options.cwd=process.cwd()]
+ * @param {String[]}    [options.files]
+ * @param {RegExp}      [options.excludePattern]
+ * @param {String[]}    [options.appNames=[]]
+ * @param {Boolean}     [options.insideNeo]
+ * @param {Object[]}    [options.existingClasses=[]] Pre-extracted raw classes to reuse without reparsing.
+ * @param {Set<String>} [options.existingFiles=null] Workspace-relative paths already covered by `existingClasses`.
+ * @returns {Promise<Object<String, String|null>>}
+ */
+export async function generateClassHierarchy({
+    cwd             = process.cwd(),
+    files           = null,
+    excludePattern  = /(^|\/|\\)_|ai\/config\.mjs$|ai\/mcp\/server\/[^/]+\/config\.mjs$/,
+    appNames        = [],
+    insideNeo       = null,
+    existingClasses = [],
+    existingFiles   = null
+} = {}) {
+    const pkgPath   = path.join(cwd, 'package.json'),
+          pkg       = fsSync.existsSync(pkgPath) ? JSON.parse(fsSync.readFileSync(pkgPath, 'utf8')) : {},
+          isEngine  = insideNeo ?? Boolean(pkg?.name?.includes('neo.mjs')),
+          neoPrefix = isEngine ? '' : 'node_modules/neo.mjs/',
+          globs     = files || [`${neoPrefix}src/**/*.mjs`, `${neoPrefix}ai/**/*.mjs`, `${neoPrefix}docs/app/**/*.mjs`, ...(isEngine ? ['apps/**/*.mjs'] : [])];
+
+    const {rawClasses} = await extractWorkspaceClasses({
+        appNames, cwd, excludePattern, files: globs, isEngine, skipFiles: existingFiles
+    });
+
+    const catalog = resolveClassCatalog([...existingClasses, ...rawClasses]);
+    return buildClassHierarchy(catalog)
+}
+
+/**
+ * @summary Generates `docs/output/{index.json,search.json,classes/<ClassName>.json}` atomically.
+ * @param {Object}   [options={}]
+ * @param {String}   [options.cwd=process.cwd()]
+ * @param {String[]} [options.files]               Glob patterns or explicit workspace-relative `.mjs` paths.
+ * @param {RegExp}   [options.excludePattern]      Regex excluding `_` or machine-local overlay files.
+ * @param {String[]} [options.appNames=[]]         Configured app names for `apps/<app>/` resolution.
+ * @param {String}   [options.engineRoot]          Optional explicit Engine root override.
+ * @param {Object}   [options.env=process.env]     Environment map for staged source-revision provenance.
+ * @param {Function|Object|null} [options.extraFiles=null] Optional extra files (`{[relPath]: string}` or async factory `({rawClasses, resolvedFiles}) => ({...})`) staged atomically alongside the manifest.
+ * @param {Boolean}  [options.insideNeo]           Whether `cwd` is the Engine repository itself.
+ * @param {Number}   [options.maxOutputBytes]      Maximum permitted total output size in bytes (defaults to `MAX_OUTPUT_BYTES`).
+ * @param {String}   [options.outputDir]           Target directory (defaults to `<cwd>/docs/output`).
+ * @param {Object}   [options.sourceRevision]      Optional pre-resolved revision binding (tests/overrides).
+ * @param {Object}   [options.themeHooksManifest]  Optional pre-loaded theme hooks manifest.
+ * @returns {Promise<{index: Object, classesDir: String, outputDir: String, fileCount: Number, classCount: Number, sourceRevision: Object, totalBytes: Number}>}
+ */
+export async function buildReferencePreview({
+    cwd                = process.cwd(),
+    files              = null,
+    excludePattern     = /(^|\/|\\)_|ai\/config\.mjs$|ai\/mcp\/server\/[^/]+\/config\.mjs$/,
+    appNames           = [],
+    engineRoot         = null,
+    env                = process.env,
+    extraFiles         = null,
+    insideNeo          = null,
+    maxOutputBytes     = MAX_OUTPUT_BYTES,
+    outputDir          = null,
+    sourceRevision     = null,
+    themeHooksManifest = null
+} = {}) {
+    const pkgPath      = path.join(cwd, 'package.json'),
+          pkg          = fsSync.existsSync(pkgPath) ? JSON.parse(fsSync.readFileSync(pkgPath, 'utf8')) : {},
+          isEngine     = insideNeo ?? Boolean(pkg?.name?.includes('neo.mjs')),
+          neoPrefix    = isEngine ? '' : 'node_modules/neo.mjs/',
+          resolvedRoot = path.resolve(engineRoot || path.resolve(cwd, isEngine ? '.' : 'node_modules/neo.mjs')),
+          targetDir    = path.resolve(outputDir || path.join(cwd, 'docs/output')),
+          globs        = files || [`${neoPrefix}src/**/*.mjs`, `${neoPrefix}ai/**/*.mjs`, `${neoPrefix}docs/app/**/*.mjs`];
+
+    const {rawClasses, resolvedList} = await extractWorkspaceClasses({
+        appNames, cwd, excludePattern, files: globs, isEngine
+    });
+
     const catalog        = resolveClassCatalog(rawClasses),
           revision       = sourceRevision || resolveSourceRevision({cwd, engineRoot: resolvedRoot, env, insideNeo: isEngine}),
           coveredFiles   = revision.source === 'git-checkout' ? null : new Set(collectEngineSourceFiles(resolvedRoot)),
           themeHooks     = themeHooksManifest ?? loadLocalThemeHooks(cwd, resolvedRoot),
           exampleIndex   = collectCanonicalExampleIndex(resolvedRoot),
           sortedIds      = [...catalog.keys()].sort((a, b) => a.localeCompare(b)),
-          stagingDir     = path.join(path.dirname(targetDir), `.reference-preview-tmp-${process.pid}-${Date.now()}`),
+          stagingDir     = path.join(path.dirname(targetDir), `.docs-output-tmp-${process.pid}-${Date.now()}`),
           stagingClasses = path.join(stagingDir, 'classes');
 
     await fs.mkdir(stagingClasses, {recursive: true});
@@ -406,17 +470,26 @@ export async function buildReferencePreview({
     };
 
     try {
-        const writeJobs = [];
+        const writeJobs  = [];
+        let   totalBytes = 0;
+
+        const queueJsonWrite = (relPath, payload) => {
+            const json = JSON.stringify(payload);
+            totalBytes += Buffer.byteLength(json, 'utf8');
+            writeJobs.push(fs.writeFile(path.join(stagingDir, relPath), json, 'utf8'))
+        };
 
         for (const id of sortedIds) {
-            const cls        = catalog.get(id),
-                  clsHooks   = resolveThemeHooksForClass(cls, themeHooks),
-                  examples   = resolveClassExamples(cls, exampleIndex),
-                  ownConfigs = cls.configs.filter(m => m.provenance.via === 'own'),
-                  ownFields  = cls.fields.filter(m => m.provenance.via === 'own'),
-                  ownAccs    = cls.accessors.filter(m => m.provenance.via === 'own'),
-                  ownMethods = cls.methods.filter(m => m.provenance.via === 'own'),
-                  ownEvents  = cls.events.filter(m => m.provenance.via === 'own');
+            const cls          = catalog.get(id),
+                  clsHooks     = resolveThemeHooksForClass(cls, themeHooks),
+                  examples     = resolveClassExamples(cls, exampleIndex),
+                  ownConfigs   = cls.configs.filter(m => m.provenance.via === 'own'),
+                  ownFields    = cls.fields.filter(m => m.provenance.via === 'own'),
+                  ownAccs      = cls.accessors.filter(m => m.provenance.via === 'own'),
+                  ownMethods   = cls.methods.filter(m => m.provenance.via === 'own'),
+                  ownEvents    = cls.events.filter(m => m.provenance.via === 'own'),
+                  ownMembers   = [...ownConfigs, ...ownFields, ...ownAccs, ...ownMethods, ...ownEvents],
+                  shardMembers = cls.ownMembers || ownMembers;
 
             totals.configs     += ownConfigs.length;
             totals.fields      += ownFields.length;
@@ -429,7 +502,7 @@ export async function buildReferencePreview({
             // otherwise mark the class unverified rather than emitting a verified link to unhashed bytes.
             const linkedPaths = [
                       cls.repoPath,
-                      ...cls.members.map(m => m.source?.path?.replace(/^node_modules\/neo\.mjs\//, ''))
+                      ...shardMembers.map(m => m.source?.path?.replace(/^node_modules\/neo\.mjs\//, ''))
                   ].filter(Boolean),
                   uncovered   = Boolean(
                       cls.isEngineSource &&
@@ -441,14 +514,20 @@ export async function buildReferencePreview({
                       ? {...revision, commit: null, status: 'unverified'}
                       : revision;
 
-            const classFileRel = `classes/${id}.json`,
-                  classPayload = {
+            // Write each class's raw own declarations once (preserving declarations displaced by same-class
+            // mixins and keeping standalone inheritance out of mixin shards, with no inherited copies,
+            // no duplicate categorized arrays, no unread descriptionHtml, and no per-class themeHooks copy)
+            // so docs/output stays well under the 25 MB GitHub Pages budget; the reader runs foldClassMembers() on demand.
+            const compactOwnMembers                                                                                     = shardMembers.map(({descriptionHtml, ...member}) => member),
+                  {accessors, configs, descriptionHtml, events, fields, members, methods, ownMembers: _own, ...clsMeta} = cls,
+                  classFileRel                                                                                          = `classes/${id}.json`,
+                  classPayload                                                                                          = {
                       schemaVersion : SCHEMA_VERSION,
                       sourceRevision: clsRevision,
                       revision      : clsRevision.status === 'verified' ? clsRevision.commit : null,
                       examples,
-                      ...cls,
-                      themeHooks    : clsHooks
+                      ...clsMeta,
+                      members       : compactOwnMembers
                   };
 
             const classIdx = classEntries.length;
@@ -465,7 +544,7 @@ export async function buildReferencePreview({
                 id            : cls.id,
                 isEngineSource: cls.isEngineSource,
                 line          : cls.line,
-                mixins        : cls.mixins.map(m => m.classId),
+                mixins        : cls.directMixins || cls.mixins.map(m => m.classId),
                 name          : cls.name,
                 namespace     : cls.namespace,
                 ntype         : cls.ntype,
@@ -475,13 +554,13 @@ export async function buildReferencePreview({
                 root          : cls.root,
                 singleton     : cls.singleton,
                 source        : cls.source,
-                summary       : cls.summary
+                summary       : cls.summary || (cls.description ? cls.description.split(/\n\s*\n/)[0].trim() : '')
             });
 
             // Own members go into lazy `search.json` as compact tuples:
             // [classIdx, kindCode, name, sourceKeyOrNull, accessCode ('p'|'r'|'v'), flags (1=reactive,2=static,4=readonly)]
             const accCode = a => a === 'protected' ? 'r' : (a === 'private' ? 'v' : 'p');
-            for (const item of [...ownConfigs, ...ownFields, ...ownAccs, ...ownMethods, ...ownEvents]) {
+            for (const item of ownMembers) {
                 const flags = (item.reactive ? 1 : 0) | (item.static ? 2 : 0) | (item.readOnly ? 4 : 0);
                 searchRows.push([
                     classIdx,
@@ -493,13 +572,7 @@ export async function buildReferencePreview({
                 ])
             }
 
-            writeJobs.push(
-                fs.writeFile(
-                    path.join(stagingDir, classFileRel),
-                    JSON.stringify(classPayload),
-                    'utf8'
-                )
-            )
+            queueJsonWrite(classFileRel, classPayload)
         }
 
         const indexPayload = {
@@ -516,29 +589,43 @@ export async function buildReferencePreview({
             schemaVersion: SCHEMA_VERSION
         };
 
-        writeJobs.push(
-            fs.writeFile(
-                path.join(stagingDir, 'index.json'),
-                JSON.stringify(indexPayload),
-                'utf8'
-            ),
-            fs.writeFile(
-                path.join(stagingDir, 'search.json'),
-                JSON.stringify(searchPayload),
-                'utf8'
+        queueJsonWrite('index.json', indexPayload);
+        queueJsonWrite('search.json', searchPayload);
+
+        const resolvedFiles = new Set(resolvedList);
+
+        if (extraFiles) {
+            const extraMap = typeof extraFiles === 'function'
+                ? await extraFiles({catalog, rawClasses, resolvedFiles})
+                : extraFiles;
+
+            for (const [relPath, content] of Object.entries(extraMap || {})) {
+                const text = typeof content === 'string' ? content : JSON.stringify(content);
+                totalBytes += Buffer.byteLength(text, 'utf8');
+                writeJobs.push(fs.writeFile(path.join(stagingDir, relPath), text, 'utf8'))
+            }
+        }
+
+        if (maxOutputBytes > 0 && totalBytes > maxOutputBytes) {
+            throw new Error(
+                `Reference docs output (${(totalBytes / 1_000_000).toFixed(2)} MB) exceeds the ${(maxOutputBytes / 1_000_000).toFixed(0)} MB budget`
             )
-        );
+        }
 
         await Promise.all(writeJobs);
         await atomicSwapDirectory(stagingDir, targetDir);
 
         return {
+            catalog,
             classCount    : sortedIds.length,
             classesDir    : path.join(targetDir, 'classes'),
             fileCount     : sortedIds.length + 2,
             index         : indexPayload,
             outputDir     : targetDir,
-            sourceRevision: revision
+            rawClasses,
+            resolvedFiles,
+            sourceRevision: revision,
+            totalBytes
         }
     } catch (error) {
         await fs.rm(stagingDir, {force: true, recursive: true}).catch(() => {});

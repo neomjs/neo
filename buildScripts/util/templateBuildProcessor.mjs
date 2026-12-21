@@ -32,7 +32,7 @@ const
      * Finds an attribute name right before an interpolated value (e.g., `... style=${...}`).
      * This is crucial for preserving the original mixed-case spelling of attributes when they are dynamic.
      */
-    regexAttribute            = /\s+([a-zA-Z][^=]*)\s*=\s*"?$/,
+    regexAttribute            = /\s+([a-zA-Z][^=\s>]*)\s*=\s*["']?$/,
     /**
      * @private
      * @const {RegExp} regexDynamicValue
@@ -118,13 +118,22 @@ function convertNodeToVdom(node, values, originalString, attributeNameMap, optio
             return values[index]; // Return the raw '##__NEO_EXPR__...##' placeholder
         }
 
-        // If the text node is a mix of strings and dynamic values (e.g., `Hello, ${name}`),
-        // we build a robust string concatenation chain (e.g., `'Hello, ' + (name)`). This is more
-        // reliable than trying to reconstruct a nested template literal, as it avoids complex escaping issues.
+        // If the text node contains multiple parts, check whether any static chunk carries non-whitespace text.
+        // Adjacent dynamic expressions separated only by whitespace stay as separate `cn` entries so runtime
+        // normalization can flatten arrays, drop falsy entries, and preserve VDOM objects without `+` coercion.
         const regex = /(__DYNAMIC_VALUE_\d+__)/g;
         const parts = text.split(regex).filter(p => p);
 
         if (parts.length > 1) {
+            const hasStaticText = parts.some(part => !regexDynamicValue.test(part) && part.trim() !== '');
+
+            if (!hasStaticText) {
+                return parts.map(part => {
+                    const match = part.match(regexDynamicValue);
+                    return match ? values[parseInt(match[1], 10)] : part;
+                });
+            }
+
             const additionChain = parts.map(part => {
                 const match = part.match(/__DYNAMIC_VALUE_(\d+)__/);
                 if (match) {
@@ -211,16 +220,16 @@ function convertNodeToVdom(node, values, originalString, attributeNameMap, optio
 
         // Recursively process child nodes.
         if (node.childNodes?.length > 0) {
-            const children = node.childNodes.map(child => convertNodeToVdom(child, values, originalString, attributeNameMap, options, parseState)).filter(Boolean);
+            const children = node.childNodes.flatMap(child => convertNodeToVdom(child, values, originalString, attributeNameMap, options, parseState) ?? []).filter(Boolean);
             if (children.length > 0) {
-                // Optimization: If a node has only one child, check if it's a text node (either static or dynamic)
-                // and simplify the VDOM by moving the content directly into the parent's `text` property.
+                // Optimization: If a node has only one child and it is an anonymous text node
+                // (static text or mixed concatenation chain), hoist it directly onto `text`.
+                // Bare dynamic expressions stay in `cn` because runtime evaluation may yield
+                // a VDOM node, an array of VDOM nodes, a falsy value, or text.
                 if (children.length === 1) {
                     const child = children[0];
-                    if (child.vtype === 'text') {
+                    if (typeof child === 'object' && child.vtype === 'text' && Object.keys(child).every(key => key === 'vtype' || key === 'text')) {
                         vdom.text = child.text;
-                    } else if (typeof child === 'string' && child.startsWith('##__NEO_EXPR__')) {
-                        vdom.text = child; // Assign the dynamic expression placeholder directly.
                     } else {
                         vdom.cn = children;
                     }
@@ -252,7 +261,7 @@ function convertAstToVdom(ast, values, originalString, attributeNameMap, options
         return {};
     }
 
-    const children = ast.childNodes.map(child => convertNodeToVdom(child, values, originalString, attributeNameMap, options, parseState)).filter(Boolean);
+    const children = ast.childNodes.flatMap(child => convertNodeToVdom(child, values, originalString, attributeNameMap, options, parseState) ?? []).filter(Boolean);
 
     // If the template has only one root node, we return it directly.
     // Otherwise, we return a fragment-like object with children in a `cn` array.

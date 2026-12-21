@@ -6,11 +6,6 @@
     "prefer-me-alias": ["ProjectViewport.onDay","ProjectViewport.onWeek","ProjectViewport.saveProject"],
     "static-config-order": ["ProjectViewport.items"]
   },
-  "examples/gantt/bigData/Viewport.mjs": {
-    "method-jsdoc": ["BigDataViewport.onDays","BigDataViewport.onWeeks"],
-    "method-order": ["BigDataViewport.applyZoom","BigDataViewport.onDays"],
-    "static-config-order": ["BigDataViewport.items"]
-  },
   "examples/gantt/cascade/TaskStore.mjs": {
     "prefer-me-alias": ["TaskStore.construct"]
   },
@@ -44,14 +39,5 @@
     "missing-config-jsdoc": ["TaskTreeViewport.className","TaskTreeViewport.cls","TaskTreeViewport.items","TaskTreeViewport.layout","TaskTreeViewport.listeners","TaskTreeViewport.monitorSize","TaskTreeViewport.stateProvider"],
     "prefer-me-alias": ["TaskTreeViewport.onConstructed","TaskTreeViewport.onResize","TaskTreeViewport.syncDensity"],
     "static-config-order": ["TaskTreeViewport.items"]
-  },
-  "examples/gantt/workingTime/Viewport.mjs": {
-    "prefer-me-alias": ["KitchenWorkingTimeViewport.onConstructed","KitchenWorkingTimeViewport.onResetPlan","KitchenWorkingTimeViewport.syncSummaryReadout","KitchenWorkingTimeViewport.syncViewportDensity"],
-    "static-config-order": ["KitchenWorkingTimeViewport.items"]
-  },
-  "examples/gantt/zoom/Viewport.mjs": {
-    "method-jsdoc": ["ZoomViewport.onDay","ZoomViewport.onMonth","ZoomViewport.onWeek"],
-    "method-order": ["ZoomViewport.applyLevel","ZoomViewport.onMonth"],
-    "static-config-order": ["ZoomViewport.items"]
   }
 }

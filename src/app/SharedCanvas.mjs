@@ -171,7 +171,7 @@ class SharedCanvas extends Canvas {
                 throw new Error('Canvas component missing rendererClassName config')
             }
 
-            const graph = {canvasId: me.getCanvasId(), renderer: me.renderer, windowId: me.windowId};
+            let graph = {canvasId: me.getCanvasId(), renderer: me.renderer, windowId: me.windowId};
 
             me.rendererGraph = graph;
             await graph.renderer.initGraph({canvasId: graph.canvasId, windowId: graph.windowId});
@@ -318,7 +318,7 @@ class SharedCanvas extends Canvas {
      * @protected
      */
     async clearRendererGraph() {
-        const me = this, graph = me.rendererGraph;
+        let me = this, graph = me.rendererGraph;
 
         if (!graph) return;
 
@@ -343,7 +343,7 @@ class SharedCanvas extends Canvas {
      * @protected
      */
     onCanvasLoadFailed(reason, message) {
-        const me = this;
+        let me = this;
 
         me.rendererAdmitted = false;
         me.isCanvasReady = false;
@@ -462,14 +462,14 @@ class SharedCanvas extends Canvas {
 
         if (!Number.isFinite(clientX) || !Number.isFinite(clientY)) return null;
 
-        const canvasId = me.getCanvasId();
+        let canvasId = me.getCanvasId();
 
         if (target?.id === canvasId && Number.isFinite(offsetX) && Number.isFinite(offsetY) &&
             Number.isFinite(target.clientLeft) && Number.isFinite(target.clientTop)) {
             return {x: offsetX + target.clientLeft, y: offsetY + target.clientTop}
         }
 
-        const rect = (target?.id === canvasId && target.rect) ||
+        let rect = (target?.id === canvasId && target.rect) ||
             path?.find(node => node.id === canvasId)?.rect || me.canvasRect;
 
         return rect ? {x: clientX - rect.left, y: clientY - rect.top} : null

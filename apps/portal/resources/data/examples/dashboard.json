@@ -3,6 +3,7 @@
         "id": "dock-choreography",
         "family": "dashboard",
         "order": 124,
+        "since": "14.0.0",
         "component": "Dock Workspace",
         "feature": "A scripted layout tour splits, groups and auto-hides live panes",
         "lookFor": "Press Tour and watch the editor clock keep ticking as the panes rearrange.",
@@ -28,6 +29,7 @@
         "name": "Operations Desk",
         "family": "dashboard",
         "order": 1270,
+        "since": "14.0.0",
         "alsoIn": ["drag-drop"],
         "component": "Dock Workspace",
         "environments": ["Desktop"],
@@ -50,6 +52,7 @@
         "name": "Dock Perspectives and Pop-outs",
         "family": "dashboard",
         "order": 1280,
+        "since": "14.0.0",
         "alsoIn": [
             "multi-window"
         ],
@@ -74,6 +77,7 @@
         "name": "Dock Pane Pop-out",
         "family": "dashboard",
         "order": 1290,
+        "since": "14.0.0",
         "alsoIn": [
             "multi-window"
         ],
@@ -98,6 +102,7 @@
         "name": "The Glass House",
         "family": "dashboard",
         "order": 1295,
+        "since": "14.2.0",
         "alsoIn": [
             "multi-window"
         ],
@@ -122,6 +127,7 @@
         "name": "Sortable Dashboard",
         "family": "dashboard",
         "order": 1480,
+        "since": "14.0.0",
         "alsoIn": [
             "multi-window",
             "drag-drop"

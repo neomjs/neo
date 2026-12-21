@@ -1,14 +1,14 @@
-import Button                      from '../../../src/button/Base.mjs';
-import Component                   from '../../../src/component/Base.mjs';
-import Container                   from '../../../src/container/Base.mjs';
-import DependencyStore             from './DependencyStore.mjs';
-import Gantt                       from '../../../src/gantt/Container.mjs';
-import Label                       from '../../../src/component/Label.mjs';
-import StateProvider               from '../../../src/state/Provider.mjs';
-import TaskStore, {buildSeedTasks} from './TaskStore.mjs';
-import ThemeSwitcher               from '../../../src/button/ThemeSwitcher.mjs';
-import Toolbar                     from '../../../src/toolbar/Base.mjs';
-import Viewport                    from '../../../src/container/Viewport.mjs';
+import Button          from '../../../src/button/Base.mjs';
+import Component       from '../../../src/component/Base.mjs';
+import Container       from '../../../src/container/Base.mjs';
+import DependencyStore from './DependencyStore.mjs';
+import Gantt           from '../../../src/gantt/Container.mjs';
+import Label           from '../../../src/component/Label.mjs';
+import StateProvider   from '../../../src/state/Provider.mjs';
+import TaskStore       from './TaskStore.mjs';
+import ThemeSwitcher   from '../../../src/button/ThemeSwitcher.mjs';
+import Toolbar         from '../../../src/toolbar/Base.mjs';
+import Viewport        from '../../../src/container/Viewport.mjs';
 
 const
     AXIS_START     = '2026-11-02',
@@ -24,23 +24,7 @@ const
         finish: 'kitchen-bar-finish',
         mep   : 'kitchen-bar-mep',
         prep  : 'kitchen-bar-prep'
-    },
-    SEED_BY_ID     = new Map(buildSeedTasks().map(task => [task.id, task]));
-
-/**
- * @summary Formats a task's `[startValue, endValue)` span as its inclusive last active UTC day
- * (e.g. `'2026-11-05'..'2026-11-12T00:00:00Z'` → `'Wed 11 Nov'`, intra-day `'Mon 16:00Z'` → `'Mon'`).
- * @param {Date|String|Number} startValue
- * @param {Date|String|Number} endValue
- * @returns {String}
- */
-function formatInclusiveFinish(startValue, endValue) {
-    const
-        startMs = startValue instanceof Date ? startValue.getTime() : new Date(startValue).getTime(),
-        endMs   = endValue   instanceof Date ? endValue.getTime()   : new Date(endValue).getTime();
-
-    return SHORT_DATE_FMT.format(new Date(Math.max(startMs, endMs - 1)))
-}
+    };
 
 /**
  * @summary Locked `Task` (`156px`) and `Days` (`48px`) column descriptors (`204px` total), leaving `1236px` on
@@ -88,20 +72,6 @@ class KitchenWorkingTimeViewport extends Viewport {
          * @member {String[]} cls=['kitchen-viewport']
          */
         cls: ['kitchen-viewport'],
-        /**
-         * @member {Object} layout={ntype:'vbox',align:'stretch'}
-         */
-        layout: {ntype: 'vbox', align: 'stretch'},
-        /**
-         * @member {Object} stateProvider
-         */
-        stateProvider: {
-            module: StateProvider,
-            stores: {
-                dependencies: {module: DependencyStore},
-                tasks       : {module: TaskStore}
-            }
-        },
         /**
          * @member {Object[]} items
          */
@@ -187,7 +157,7 @@ class KitchenWorkingTimeViewport extends Viewport {
             taskColumns        : TASK_COLUMNS,
             useWorkingTime     : true,
             barRenderer(barDescriptor, {record, vdom}) {
-                const
+                let
                     task     = barDescriptor?.event || record,
                     days     = Math.max(1, Math.round(Number(task?.duration) || 1)),
                     widthPx  = parseFloat(vdom?.style?.width) || 0,
@@ -217,7 +187,8 @@ class KitchenWorkingTimeViewport extends Viewport {
             },
             majorFormatter: tick => `Week of ${MONTH_FMT.format(tick.date)}`,
             minorFormatter: tick => {
-                const d = tick.date;
+                let d = tick.date;
+
                 return tick.size < 44
                     ? String(d.getUTCDate())
                     : `${WEEKDAY_SHORT[d.getUTCDay()]} ${d.getUTCDate()}`
@@ -234,19 +205,36 @@ class KitchenWorkingTimeViewport extends Viewport {
                 tickUnit       : 'day',
                 timeZone       : 'UTC'
             }
-        }]
+        }],
+        /**
+         * @member {Object} layout={ntype:'vbox',align:'stretch'}
+         */
+        layout: {ntype: 'vbox', align: 'stretch'},
+        /**
+         * @member {Object} stateProvider
+         */
+        stateProvider: {
+            module: StateProvider,
+            stores: {
+                dependencies: {module: DependencyStore},
+                tasks       : {module: TaskStore}
+            }
+        }
     }
 
     #isCompact = null
 
+    /** @member {Map<String, Object>} #seedById Original tasks, kept separate from the editable records */
+    #seedById
+
     /**
      * @summary Returns `true` when a task is not a seed task or any field `buildSeedTasks()` sets differs from its seed
      * (dates compare as instants, so a `Date` and `'2026-11-05T00:00:00Z'` are equal).
-     * @param {Neo.data.Model} task
-     * @returns {Boolean}
+     * @param {Neo.data.Model} task Current task record
+     * @returns {Boolean} Whether Reset would change this record
      */
     deviatesFromSeed(task) {
-        let seed = SEED_BY_ID.get(task.id);
+        let seed = this.#seedById.get(task.id);
 
         return !seed || Object.entries(seed).some(([field, value]) =>
             field === 'startDate' || field === 'endDate'
@@ -256,22 +244,38 @@ class KitchenWorkingTimeViewport extends Viewport {
     }
 
     /**
+     * @summary Shows the last active UTC day, so a task ending at midnight displays the previous day.
+     * @param {Date|String|Number} startValue Inclusive start of the task
+     * @param {Date|String|Number} endValue   Exclusive end of the task
+     * @returns {String} Last active day in UTC
+     */
+    formatInclusiveFinish(startValue, endValue) {
+        let
+            startMs = startValue instanceof Date ? startValue.getTime() : new Date(startValue).getTime(),
+            endMs   = endValue   instanceof Date ? endValue.getTime()   : new Date(endValue).getTime();
+
+        return SHORT_DATE_FMT.format(new Date(Math.max(startMs, endMs - 1)))
+    }
+
+    /**
      * @summary Observes grid width so desktop (`53px/day`) and compact mobile (`18px/day`) keep integer day gridlines.
      */
     onConstructed() {
         super.onConstructed();
 
-        let gantt = this.getReference('gantt');
+        let
+            me    = this,
+            gantt = me.getReference('gantt');
 
         if (gantt?.body) {
-            this.observeConfig(gantt.body, 'containerWidth', width => this.syncViewportDensity(width));
+            me.observeConfig(gantt.body, 'containerWidth', width => me.syncViewportDensity(width));
 
             if (gantt.body.containerWidth > 0) {
-                this.syncViewportDensity(gantt.body.containerWidth)
+                me.syncViewportDensity(gantt.body.containerWidth)
             }
         }
 
-        this.syncSummaryReadout()
+        me.syncSummaryReadout()
     }
 
     /**
@@ -279,21 +283,22 @@ class KitchenWorkingTimeViewport extends Viewport {
      */
     onResetPlan() {
         let
-            gantt         = this.getReference('gantt'),
-            store         = this.getStateProvider().getStore('tasks'),
-            workingSwitch = this.getReference('working-switch');
+            me            = this,
+            gantt         = me.getReference('gantt'),
+            store         = me.getStateProvider().getStore('tasks'),
+            workingSwitch = me.getReference('working-switch');
 
         // Switch back first, so the chart reschedules the edited tasks and the seeds below are not converted again
         workingSwitch.pressed = true;
         gantt.useWorkingTime  = true;
 
-        store.data = buildSeedTasks();
+        store.data = store.buildSeedTasks();
 
         gantt.timelineColumn?.refreshMountedRows();
         gantt.syncDependencyLayer();
-        this.syncSummaryReadout();
+        me.syncSummaryReadout();
 
-        workingSwitch.focus({restoreFrom: this.getReference('reset-btn')?.id})
+        workingSwitch.focus({restoreFrom: me.getReference('reset-btn')?.id})
     }
 
     /**
@@ -304,8 +309,9 @@ class KitchenWorkingTimeViewport extends Viewport {
     }
 
     /**
-     * @summary Flips `gantt.useWorkingTime`; `Neo.gantt.Container` reschedules task spans and dependent tasks.
-     * @param {Object} data
+     * @summary Switches calendars so the Gantt chart reschedules tasks and their dependents.
+     * @param {Object}          data           Toggle event
+     * @param {Neo.button.Base} data.component Working days switch
      */
     onToggleWorkingDays({component}) {
         let
@@ -323,10 +329,11 @@ class KitchenWorkingTimeViewport extends Viewport {
      */
     syncSummaryReadout() {
         let
-            gantt       = this.getReference('gantt'),
-            store       = this.getStateProvider()?.getStore('tasks'),
-            modePill    = this.getReference('mode-pill'),
-            summaryText = this.getReference('summary-text');
+            me          = this,
+            gantt       = me.getReference('gantt'),
+            store       = me.getStateProvider()?.getStore('tasks'),
+            modePill    = me.getReference('mode-pill'),
+            summaryText = me.getReference('summary-text');
 
         if (!gantt || !store || !modePill || !summaryText) {
             return
@@ -337,16 +344,18 @@ class KitchenWorkingTimeViewport extends Viewport {
             plumbing   = store.get('t3'),
             signOff    = store.get('t12');
 
-        // Same count and every id a seed id: no seed task is missing and none was added
-        let isDirty = !useWorking || store.getCount() !== SEED_BY_ID.size;
+        me.#seedById ??= new Map(store.buildSeedTasks().map(task => [task.id, task]));
+
+        // Check the count too because a deleted task won't appear in the loop.
+        let isDirty = !useWorking || store.getCount() !== me.#seedById.size;
 
         store.forEach(task => {
-            if (this.deviatesFromSeed(task)) {
+            if (me.deviatesFromSeed(task)) {
                 isDirty = true
             }
         });
 
-        let resetBtn = this.getReference('reset-btn');
+        let resetBtn = me.getReference('reset-btn');
 
         if (resetBtn) {
             resetBtn.disabled = !isDirty
@@ -361,8 +370,8 @@ class KitchenWorkingTimeViewport extends Viewport {
             let
                 pDays  = Math.max(1, Math.round(Number(plumbing.duration) || 5)),
                 pStart = SHORT_DATE_FMT.format(new Date(plumbing.startDate)),
-                pEnd   = formatInclusiveFinish(plumbing.startDate, plumbing.endDate),
-                sEnd   = formatInclusiveFinish(signOff.startDate, signOff.endDate);
+                pEnd   = me.formatInclusiveFinish(plumbing.startDate, plumbing.endDate),
+                sEnd   = me.formatInclusiveFinish(signOff.startDate, signOff.endDate);
 
             summaryText.text = `Rough plumbing & gas (${pDays}d): ${pStart} → ${pEnd} · Sign-off: ${sEnd}`
         }
@@ -371,28 +380,30 @@ class KitchenWorkingTimeViewport extends Viewport {
     /**
      * @summary Adjusts `timeAxis.size` to integer day widths (`53px` desktop, `18px` compact mobile)
      * so both `1440 × 900` and `390 × 844` display the 5-day Thursday task spanning the shaded weekend on first paint.
-     * @param {Number} width
+     * @param {Number} width Available chart width in pixels
      */
     syncViewportDensity(width) {
         if (!width || width <= 0) {
             return
         }
 
-        let compact = width < 520;
+        let
+            me      = this,
+            compact = width < 520;
 
-        if (compact === this.#isCompact) {
+        if (compact === me.#isCompact) {
             return
         }
 
-        this.#isCompact = compact;
-        this.toggleCls('kitchen-is-compact', compact);
+        me.#isCompact = compact;
+        me.toggleCls('kitchen-is-compact', compact);
 
-        let switchBtn = this.getReference('working-switch');
+        let switchBtn = me.getReference('working-switch');
         if (switchBtn) {
             switchBtn.text = compact ? 'Working days' : 'Count working days only'
         }
 
-        let axis = this.getReference('gantt')?.timeAxis;
+        let axis = me.getReference('gantt')?.timeAxis;
 
         if (axis) {
             axis.size = TOTAL_DAYS * (compact ? COMPACT_DAY_PX : DESKTOP_DAY_PX)

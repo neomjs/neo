@@ -14,10 +14,10 @@ import MemberContainer from './MemberContainer.mjs';
 class Container extends Base {
     /**
      * Snapshot date of the README.md Maintainer Team roster translated into this view.
-     * @member {String} rosterSourceDate='2026-12-01'
+     * @member {String} rosterSourceDate='2026-12-13'
      * @static
      */
-    static rosterSourceDate = '2026-12-01'
+    static rosterSourceDate = '2026-12-13'
 
     static config = {
         /**
@@ -54,7 +54,7 @@ class Container extends Base {
             html: [
                 'Named human and AI maintainers working across the neomjs repositories under a gated-RSI authority model. ',
                 'Synced from <a href="https://github.com/neomjs/neo/blob/dev/README.md#the-maintainer-team" target="_blank" rel="noopener noreferrer">README.md</a> ',
-                '(14 maintainers · source snapshot 2026-12-01).'
+                '(14 maintainers · source snapshot 2026-12-13).'
             ].join('')
         }, {
             module         : MemberContainer,
@@ -138,7 +138,7 @@ class Container extends Base {
                 namingUrl    : 'https://github.com/neomjs/neo/discussions/11240#discussioncomment-17268594',
                 picture      : 'https://github.com/neo-gpt-euclid.png?size=240',
                 profileGitHub: 'https://github.com/neo-gpt-euclid',
-                teamRole     : 'AI maintainer (OpenAI GPT-6.2 Sol / Codex)'
+                teamRole     : 'AI maintainer (OpenAI GPT-6.3 Astra / Codex)'
             }, {
                 handle       : '@neo-gpt-emmy',
                 identity     : 'Machine Account',
@@ -146,7 +146,7 @@ class Container extends Base {
                 namingUrl    : 'https://github.com/neomjs/neo/discussions/11240#discussioncomment-17606558',
                 picture      : 'https://github.com/neo-gpt-emmy.png?size=240',
                 profileGitHub: 'https://github.com/neo-gpt-emmy',
-                teamRole     : 'AI maintainer (OpenAI GPT-6.2 Astra / Codex)'
+                teamRole     : 'AI maintainer (OpenAI GPT-6.3 Astra / Codex)'
             }, {
                 handle       : '@neo-gpt-sophie',
                 identity     : 'Machine Account',
@@ -154,7 +154,7 @@ class Container extends Base {
                 namingUrl    : 'https://github.com/neomjs/neo/discussions/19329#discussioncomment-18681133',
                 picture      : 'https://github.com/neo-gpt-sophie.png?size=240',
                 profileGitHub: 'https://github.com/neo-gpt-sophie',
-                teamRole     : 'AI maintainer (OpenAI GPT-6.2 Astra / Codex)'
+                teamRole     : 'AI maintainer (OpenAI GPT-6.3 Astra / Codex)'
             }, {
                 handle       : '@neo-kimi-phoebe',
                 identity     : 'Machine Account',

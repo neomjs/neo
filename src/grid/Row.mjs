@@ -152,18 +152,19 @@ class Row extends Component {
     /**
      * @summary Generates the VDOM configuration for a single cell.
      *
-     * @param {Object} data
-     * @param {Object} data.cache
-     * @param {String} [data.cellId]
-     * @param {Object} data.column
-     * @param {Number} data.columnIndex
-     * @param {Boolean} [data.isLastColumn] True if this is the visually last column (for border styling).
-     * @param {Object} data.record
-     * @param {Number} data.rowIndex
-     * @param {Boolean} [data.silent]
+     * @param {Object}  data                Cell render context
+     * @param {Object}  data.cache          Shared row render state
+     * @param {String}  [data.cellId]       Physical cell id
+     * @param {Object}  data.column         Column to render
+     * @param {Number}  data.columnIndex    Column position in this body
+     * @param {Boolean} [data.force=false]  Refresh component configs even when the record is unchanged.
+     * @param {Boolean} [data.isLastColumn] True for the visually last column (for border styling).
+     * @param {Object}  data.record         Current row record
+     * @param {Number}  data.rowIndex       Store index of the record
+     * @param {Boolean} [data.silent]       Defer component updates to the grid flush.
      * @returns {Object|null} VDOM object for the cell
      */
-    applyRendererOutput({cache, cellId, column, columnIndex, isLastColumn, record, rowIndex, silent}) {
+    applyRendererOutput({cache, cellId, column, columnIndex, force=false, isLastColumn, record, rowIndex, silent}) {
         let {cellSelectionModel, colspanField, editsCells, gridBody, gridContainer, highlightModifiedCells, selectionModel, store} = cache;
 
         // Premeasurement projects declared text only, without constructing component cells or an edit surface. A
@@ -203,6 +204,7 @@ class Row extends Component {
             columnIndex,
             component: me.components?.[column.dataField],
             dataField,
+            force,
             gridContainer,
             record,
             row      : me,
@@ -599,6 +601,7 @@ class Row extends Component {
                     cellId      : `${me.id}__cell-${poolIndex}`,
                     column,
                     columnIndex : i,
+                    force       : !recycle,
                     isLastColumn: i === lastColumnIndex,
                     record,
                     rowIndex,
@@ -703,6 +706,7 @@ class Row extends Component {
                         cellId      : `${me.id}__${column.dataField}`,
                         column,
                         columnIndex : i,
+                        force       : !recycle,
                         isLastColumn: i === lastColumnIndex,
                         record,
                         rowIndex,

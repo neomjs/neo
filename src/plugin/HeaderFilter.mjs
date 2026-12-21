@@ -109,10 +109,10 @@ class HeaderFilter extends Plugin {
      */
     syncField() {
         if (this.isDestroyed) return;
-        const {owner} = this, field = owner.filterField;
+        let {owner} = this, field = owner.filterField;
         if (!field || field.isDestroyed || owner.isDestroyed) return;
-        const filter = this.#store?.getFilter(owner.dataField, 'header-inline'),
-            values   = {value: filter?.value ?? null}, suspended = field.suspendEvents;
+        let filter = this.#store?.getFilter(owner.dataField, 'header-inline'),
+            values = {value: filter?.value ?? null}, suspended = field.suspendEvents;
         if (values.value instanceof Date && this.#store.model.getField(owner.dataField)?.type?.toLowerCase() === 'date') {
             values.value = values.value.toISOString().split('T')[0]
         }

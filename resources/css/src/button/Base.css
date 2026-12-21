@@ -240,28 +240,32 @@
 
     /* A variant re-values the generic variables on its own element and the generic rules paint it. So a generic
        variable set inline or on the element takes effect on every variant, and a variant's own variable set on an
-       ancestor reaches that variant. A ghost re-values no disabled variable: it is disabled the generic way. */
+       ancestor reaches that variant. A ghost re-values two disabled variables, its surface and border, so a theme
+       whose default rests filled or bordered leaves a disabled ghost clear; the rest of its disabled look is the
+       generic one. */
     &.neo-button-ghost {
-        --neo-button-background-color        : var(--neo-button-ghost-background-color);
-        --neo-button-background-color-active : var(--neo-button-ghost-background-color-active);
-        --neo-button-background-color-hover  : var(--neo-button-ghost-background-color-hover);
-        --neo-button-background-color-pressed: var(--neo-button-ghost-background-color-pressed);
-        --neo-button-background-image        : var(--neo-button-ghost-background-image);
-        --neo-button-badge-background-color  : var(--neo-button-ghost-badge-background-color);
-        --neo-button-badge-color             : var(--neo-button-ghost-badge-color);
-        --neo-button-border                  : var(--neo-button-ghost-border);
-        --neo-button-border-active           : var(--neo-button-ghost-border-active);
-        --neo-button-border-hover            : var(--neo-button-ghost-border-hover);
-        --neo-button-border-pressed          : var(--neo-button-ghost-border-pressed);
-        --neo-button-color                   : var(--neo-button-ghost-color);
-        --neo-button-color-active            : var(--neo-button-ghost-color-active);
-        --neo-button-color-hover             : var(--neo-button-ghost-color-hover);
-        --neo-button-color-pressed           : var(--neo-button-ghost-color-pressed);
-        --neo-button-glyph-color             : var(--neo-button-ghost-glyph-color);
-        --neo-button-glyph-color-active      : var(--neo-button-ghost-glyph-color-active);
-        --neo-button-glyph-color-hover       : var(--neo-button-ghost-glyph-color-hover);
-        --neo-button-glyph-color-pressed     : var(--neo-button-ghost-glyph-color-pressed);
-        --neo-button-ripple-background-color : var(--neo-button-ghost-ripple-background-color);
+        --neo-button-background-color         : var(--neo-button-ghost-background-color);
+        --neo-button-background-color-active  : var(--neo-button-ghost-background-color-active);
+        --neo-button-background-color-disabled: var(--neo-button-ghost-background-color-disabled);
+        --neo-button-background-color-hover   : var(--neo-button-ghost-background-color-hover);
+        --neo-button-background-color-pressed : var(--neo-button-ghost-background-color-pressed);
+        --neo-button-background-image         : var(--neo-button-ghost-background-image);
+        --neo-button-badge-background-color   : var(--neo-button-ghost-badge-background-color);
+        --neo-button-badge-color              : var(--neo-button-ghost-badge-color);
+        --neo-button-border                   : var(--neo-button-ghost-border);
+        --neo-button-border-active            : var(--neo-button-ghost-border-active);
+        --neo-button-border-disabled          : var(--neo-button-ghost-border-disabled);
+        --neo-button-border-hover             : var(--neo-button-ghost-border-hover);
+        --neo-button-border-pressed           : var(--neo-button-ghost-border-pressed);
+        --neo-button-color                    : var(--neo-button-ghost-color);
+        --neo-button-color-active             : var(--neo-button-ghost-color-active);
+        --neo-button-color-hover              : var(--neo-button-ghost-color-hover);
+        --neo-button-color-pressed            : var(--neo-button-ghost-color-pressed);
+        --neo-button-glyph-color              : var(--neo-button-ghost-glyph-color);
+        --neo-button-glyph-color-active       : var(--neo-button-ghost-glyph-color-active);
+        --neo-button-glyph-color-hover        : var(--neo-button-ghost-glyph-color-hover);
+        --neo-button-glyph-color-pressed      : var(--neo-button-ghost-glyph-color-pressed);
+        --neo-button-ripple-background-color  : var(--neo-button-ghost-ripple-background-color);
     }
 
     &.neo-button-primary {
@@ -355,6 +359,139 @@
         text-underline-offset: var(--neo-button-tertiary-text-underline-offset);
     }
 
+    /* Semantic tones compose orthogonally over whichever `ui` appearance is active while leaving
+       `--neo-button-*-disabled` untouched so disabled toned buttons remain distinguishable.
+       Equal (0,2,0) specificity before `&.pressed` preserves pressed precedence and inline overrides. */
+    &.neo-tone-danger {
+        --neo-button-tone-background-color       : var(--neo-button-tone-danger-background-color);
+        --neo-button-tone-background-color-active: var(--neo-button-tone-danger-background-color-active);
+        --neo-button-tone-background-color-hover : var(--neo-button-tone-danger-background-color-hover);
+        --neo-button-tone-background-color-subtle: var(--neo-button-tone-danger-background-color-subtle);
+        --neo-button-tone-border-color           : var(--neo-button-tone-danger-border-color);
+        --neo-button-tone-color                  : var(--neo-button-tone-danger-color);
+        --neo-button-tone-on-color               : var(--neo-button-tone-danger-on-color);
+    }
+
+    &.neo-tone-warning {
+        --neo-button-tone-background-color       : var(--neo-button-tone-warning-background-color);
+        --neo-button-tone-background-color-active: var(--neo-button-tone-warning-background-color-active);
+        --neo-button-tone-background-color-hover : var(--neo-button-tone-warning-background-color-hover);
+        --neo-button-tone-background-color-subtle: var(--neo-button-tone-warning-background-color-subtle);
+        --neo-button-tone-border-color           : var(--neo-button-tone-warning-border-color);
+        --neo-button-tone-color                  : var(--neo-button-tone-warning-color);
+        --neo-button-tone-on-color               : var(--neo-button-tone-warning-on-color);
+    }
+
+    &.neo-tone-success {
+        --neo-button-tone-background-color       : var(--neo-button-tone-success-background-color);
+        --neo-button-tone-background-color-active: var(--neo-button-tone-success-background-color-active);
+        --neo-button-tone-background-color-hover : var(--neo-button-tone-success-background-color-hover);
+        --neo-button-tone-background-color-subtle: var(--neo-button-tone-success-background-color-subtle);
+        --neo-button-tone-border-color           : var(--neo-button-tone-success-border-color);
+        --neo-button-tone-color                  : var(--neo-button-tone-success-color);
+        --neo-button-tone-on-color               : var(--neo-button-tone-success-on-color);
+    }
+
+    &.neo-tone-info {
+        --neo-button-tone-background-color       : var(--neo-button-tone-info-background-color);
+        --neo-button-tone-background-color-active: var(--neo-button-tone-info-background-color-active);
+        --neo-button-tone-background-color-hover : var(--neo-button-tone-info-background-color-hover);
+        --neo-button-tone-background-color-subtle: var(--neo-button-tone-info-background-color-subtle);
+        --neo-button-tone-border-color           : var(--neo-button-tone-info-border-color);
+        --neo-button-tone-color                  : var(--neo-button-tone-info-color);
+        --neo-button-tone-on-color               : var(--neo-button-tone-info-on-color);
+    }
+
+    /* Default (`ui: null`) and `secondary` toned appearance: transparent rest, subtle hover/active, tone border & ink. */
+    &:is(.neo-tone-danger, .neo-tone-warning, .neo-tone-success, .neo-tone-info) {
+        --neo-button-background-color        : transparent;
+        --neo-button-background-color-active : var(--neo-button-tone-background-color-subtle);
+        --neo-button-background-color-hover  : var(--neo-button-tone-background-color-subtle);
+        --neo-button-background-color-pressed: var(--neo-button-tone-background-color-subtle);
+        --neo-button-background-image        : none;
+        --neo-button-background-image-pressed: none;
+        --neo-button-border                  : var(--neo-button-border-width) solid var(--neo-button-tone-border-color);
+        --neo-button-border-active           : var(--neo-button-border-width) solid var(--neo-button-tone-border-color);
+        --neo-button-border-hover            : var(--neo-button-border-width) solid var(--neo-button-tone-border-color);
+        --neo-button-border-pressed          : var(--neo-button-border-width) solid var(--neo-button-tone-border-color);
+        --neo-button-color                   : var(--neo-button-tone-color);
+        --neo-button-color-active            : var(--neo-button-tone-color);
+        --neo-button-color-hover             : var(--neo-button-tone-color);
+        --neo-button-color-pressed           : var(--neo-button-tone-color);
+        --neo-button-glyph-color             : var(--neo-button-tone-color);
+        --neo-button-glyph-color-active      : var(--neo-button-tone-color);
+        --neo-button-glyph-color-hover       : var(--neo-button-tone-color);
+        --neo-button-glyph-color-pressed     : var(--neo-button-tone-color);
+        --neo-button-ripple-background-color : var(--neo-button-tone-background-color-subtle);
+    }
+
+    &.neo-button-primary:where(.neo-tone-danger, .neo-tone-warning, .neo-tone-success, .neo-tone-info) {
+        --neo-button-background-color        : var(--neo-button-tone-background-color);
+        --neo-button-background-color-active : var(--neo-button-tone-background-color-active);
+        --neo-button-background-color-hover  : var(--neo-button-tone-background-color-hover);
+        --neo-button-background-color-pressed: var(--neo-button-tone-background-color-active);
+        --neo-button-background-image        : none;
+        --neo-button-background-image-pressed: none;
+        --neo-button-border                  : none;
+        --neo-button-border-active           : none;
+        --neo-button-border-hover            : none;
+        --neo-button-border-pressed          : none;
+        --neo-button-color                   : var(--neo-button-tone-on-color);
+        --neo-button-color-active            : var(--neo-button-tone-on-color);
+        --neo-button-color-hover             : var(--neo-button-tone-on-color);
+        --neo-button-color-pressed           : var(--neo-button-tone-on-color);
+        --neo-button-glyph-color             : var(--neo-button-tone-on-color);
+        --neo-button-glyph-color-active      : var(--neo-button-tone-on-color);
+        --neo-button-glyph-color-hover       : var(--neo-button-tone-on-color);
+        --neo-button-glyph-color-pressed     : var(--neo-button-tone-on-color);
+        --neo-button-ripple-background-color : color-mix(in srgb, var(--neo-button-tone-on-color) 30%, transparent);
+    }
+
+    &.neo-button-ghost:where(.neo-tone-danger, .neo-tone-warning, .neo-tone-success, .neo-tone-info) {
+        --neo-button-background-color        : transparent;
+        --neo-button-background-color-active : var(--neo-button-tone-background-color-subtle);
+        --neo-button-background-color-hover  : var(--neo-button-tone-background-color-subtle);
+        --neo-button-background-color-pressed: var(--neo-button-tone-background-color);
+        --neo-button-background-image        : none;
+        --neo-button-background-image-pressed: none;
+        --neo-button-border                  : none;
+        --neo-button-border-active           : none;
+        --neo-button-border-hover            : none;
+        --neo-button-border-pressed          : none;
+        --neo-button-color                   : var(--neo-button-tone-color);
+        --neo-button-color-active            : var(--neo-button-tone-color);
+        --neo-button-color-hover             : var(--neo-button-tone-color);
+        --neo-button-color-pressed           : var(--neo-button-tone-on-color);
+        --neo-button-glyph-color             : var(--neo-button-tone-color);
+        --neo-button-glyph-color-active      : var(--neo-button-tone-color);
+        --neo-button-glyph-color-hover       : var(--neo-button-tone-color);
+        --neo-button-glyph-color-pressed     : var(--neo-button-tone-on-color);
+        --neo-button-ripple-background-color : var(--neo-button-tone-background-color-subtle);
+    }
+
+    &.neo-button-tertiary:where(.neo-tone-danger, .neo-tone-warning, .neo-tone-success, .neo-tone-info) {
+        --neo-button-background-color              : transparent;
+        --neo-button-background-color-active       : transparent;
+        --neo-button-background-color-hover        : transparent;
+        --neo-button-background-color-pressed      : var(--neo-button-tone-background-color);
+        --neo-button-background-image              : none;
+        --neo-button-background-image-pressed      : none;
+        --neo-button-border                        : none;
+        --neo-button-border-active                 : none;
+        --neo-button-border-hover                  : none;
+        --neo-button-border-pressed                : none;
+        --neo-button-color                         : var(--neo-button-tone-color);
+        --neo-button-color-active                  : var(--neo-button-tone-color);
+        --neo-button-color-hover                   : var(--neo-button-tone-color);
+        --neo-button-color-pressed                 : var(--neo-button-tone-on-color);
+        --neo-button-glyph-color                   : var(--neo-button-tone-color);
+        --neo-button-glyph-color-active            : var(--neo-button-tone-color);
+        --neo-button-glyph-color-hover             : var(--neo-button-tone-color);
+        --neo-button-glyph-color-pressed           : var(--neo-button-tone-on-color);
+        --neo-button-ripple-background-color       : var(--neo-button-tone-background-color-subtle);
+        --neo-button-tertiary-text-decoration-color: var(--neo-button-tone-color);
+    }
+
     /* A variant's press outranks its hover, which comes later in this file */
     &:is(.neo-button-ghost, .neo-button-primary, .neo-button-secondary, .neo-button-tertiary):active {
         background-color: var(--neo-button-background-color-active) !important;
@@ -381,8 +518,14 @@
         background-image: var(--neo-button-background-image-pressed, var(--neo-button-background-image));
         border          : var(--neo-button-border-pressed);
     }
+
+    &.neo-button-tertiary.pressed:where(.neo-tone-danger, .neo-tone-warning, .neo-tone-success, .neo-tone-info) {
+        --neo-button-tertiary-text-decoration-color: var(--neo-button-tone-on-color);
+    }
 }
 
+/* A disabled button keeps the kind of surface it rests on and never gains one, neither a fill nor a border.
+   Transparent at rest stays transparent; filled at rest takes --neo-color-background-disabled. */
 .neo-disabled {
     .neo-button,
     &.neo-button {

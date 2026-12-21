@@ -19,6 +19,7 @@
         "hiddenIn": [],
         "family": "functional",
         "order": 1420,
+        "since": "14.0.0",
         "component": "defineComponent",
         "feature": "A component written as a function with defineComponent(), its state in a hook",
         "lookFor": "Click the greeting to switch the name, and change the greeting in the panel."
@@ -43,6 +44,7 @@
         "hiddenIn": [],
         "family": "functional",
         "order": 1430,
+        "since": "14.0.0",
         "component": "defineComponent",
         "feature": "A function component that hosts a class-based Button and counts its clicks",
         "lookFor": "Click the button and watch the function's count go up."
@@ -67,6 +69,7 @@
         "hiddenIn": [],
         "family": "functional",
         "order": 1440,
+        "since": "14.0.0",
         "component": "defineComponent",
         "feature": "A function component built from nested HTML templates",
         "lookFor": "Click the card to toggle its status, and open its details with the button."
@@ -91,6 +94,7 @@
         "hiddenIn": [],
         "family": "functional",
         "order": 1450,
+        "since": "14.0.0",
         "component": "functional.button.Base",
         "feature": "A functional button counts its clicks in a badge and keeps the Inspector in sync.",
         "lookFor": "Click twice. The badge and its value in the Inspector go from 0 to 2."
@@ -115,6 +119,7 @@
         "hiddenIn": [],
         "family": "functional",
         "order": 1455,
+        "since": "14.0.0",
         "component": "defineComponent",
         "feature": "A functional parent passes values to two children, including one inside a classic container.",
         "lookFor": "Change the root values in the Inspector and apply them. Both children update and keep their own click counts."

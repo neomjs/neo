@@ -2,6 +2,7 @@ import ComponentManager from '../manager/Component.mjs';
 import Handle           from '../sheet/Handle.mjs';
 import NeoArray         from '../util/Array.mjs';
 import Panel            from '../container/Panel.mjs';
+import Rectangle        from '../util/Rectangle.mjs';
 import Toolbar          from './header/Toolbar.mjs';
 import VDomUtil         from '../util/VDom.mjs';
 
@@ -1019,13 +1020,17 @@ class Dialog extends Panel {
         }
 
         me.dragStartAbortController?.abort();
-        me.dragStartAbortController = null;
-        me.isDragging               = false;
 
-        style                = me.style || {};
-        style.opacity        = me.dragStartOpacity ?? null;
-        me.dragStartOpacity  = undefined;
-        me.style             = style;
+        style         = me.style || {};
+        style.opacity = me.dragStartOpacity ?? null;
+
+        me.set({
+            dragStartAbortController: null,
+            dragStartOpacity        : undefined,
+            dragStartRect           : null,
+            isDragging              : false,
+            style
+        });
 
         if (me.dragZone) {
             if (!data?.dragZoneId || Neo.get(data.dragZoneId) !== me.dragZone) {
@@ -1037,73 +1042,87 @@ class Dialog extends Panel {
     }
 
     /**
-     * @param data
+     * @summary Moves the dialog to where the gesture ended: the size from the drag start, the position from the pointer.
+     * It never measures the drag proxy, because a quick drop can come before the proxy is in the DOM.
+     * @param {Object} data
      */
-    onDragEnd(data) {
-        let me = this,
-            bounded, initialTransitionProperty, proxyId, style;
+    async onDragEnd(data) {
+        let me                        = this,
+            {dragStartRect, dragZone} = me,
+            {proxyPosition}           = data,
+            gesture                   = me.dragStartAbortController,
+            bounds, initialTransitionProperty, rect, style;
 
-        if (!me.dragZone?.dragProxy) {
+        if (!me.isDragging || me.maximized || me.presentation === 'sheet') {
             me.onDragCancel();
             return
         }
 
-        if (me.presentation !== 'sheet' && !me.maximized) {
-            const gesture = me.dragStartAbortController;
+        // A drop at the edge can land a pixel or two past it, and the container may have changed size during the
+        // move: a keepInBoundary dialog lands inside it
+        if (me.keepInBoundary && me.boundaryContainerId) {
+            bounds = await me.getDomRect(me.boundaryContainerId);
 
-            // A drop at the edge can land a pixel or two past it, and the container may have changed size during the
-            // move: a keepInBoundary dialog lands inside it
-            bounded = me.keepInBoundary && me.boundaryContainerId;
-            proxyId = me.dragZone.dragProxy.id;
+            if (me.isDestroyed || me.presentation === 'sheet' || gesture.signal.aborted) {
+                return
+            }
+        }
 
-            me.getDomRect(bounded ? [proxyId, me.boundaryContainerId] : proxyId).then(result => {
-                if (me.isDestroyed || me.presentation === 'sheet' || gesture?.signal.aborted) {
-                    return
-                }
+        // The drop can overtake its own drag start, which then must not bring up a proxy
+        gesture.abort();
 
-                me.dragStartAbortController = null;
-                me.dragStartOpacity         = undefined;
+        me.set({
+            dragStartAbortController: null,
+            dragStartOpacity        : undefined,
+            dragStartRect           : null
+        });
 
-                let [proxyRect, bounds] = bounded ? result : [result],
-                    // A hidden or gone container leaves the drop where the proxy is
-                    rect = me.#hasArea(bounds) ? me.#fitToBoundary(proxyRect, bounds) : proxyRect;
+        rect = new Rectangle(
+            dragZone.moveHorizontal ? proxyPosition.left : dragStartRect.left,
+            dragZone.moveVertical   ? proxyPosition.top  : dragStartRect.top,
+            dragStartRect.width,
+            dragStartRect.height
+        );
 
+        // A hidden or gone container leaves the drop where the gesture ended
+        if (me.#hasArea(bounds)) {
+            rect = me.#fitToBoundary(rect, bounds)
+        }
+
+        style = me.style;
+
+        Object.assign(style, {
+            height   : `${rect.height}px`,
+            left     : `${rect.left}px`,
+            opacity  : 1,
+            top      : `${rect.top}px`,
+            transform: 'none',
+            width    : `${rect.width}px`
+        });
+
+        if (!me.animateOnDragEnd) {
+            initialTransitionProperty = style.transitionProperty || null;
+
+            style.transitionProperty = 'none';
+
+            me.timeout(50).then(() => {
                 style = me.style;
 
-                Object.assign(style, {
-                    height   : `${rect.height}px`,
-                    left     : `${rect.left}px`,
-                    opacity  : 1,
-                    top      : `${rect.top}px`,
-                    transform: 'none',
-                    width    : `${rect.width}px`
-                });
+                style.transitionProperty = initialTransitionProperty;
 
-                if (!me.animateOnDragEnd) {
-                    initialTransitionProperty = style.transitionProperty || null;
-
-                    style.transitionProperty = 'none';
-
-                    me.timeout(50).then(() => {
-                        style = me.style;
-
-                        style.transitionProperty = initialTransitionProperty;
-
-                        me.style = style
-                    })
-                }
-
-                me.style = style;
-
-                me.dragZone.dragEnd(data);
-
-                // we need a reset, otherwise we do not get a change event for the next onDragStart() call
-                me.dragZone.boundaryContainerId = null;
-                me.isDragging                   = false;
-
-                me.focus({children: true})
+                me.style = style
             })
         }
+
+        me.style = style;
+
+        dragZone.dragEnd(data);
+
+        // we need a reset, otherwise we do not get a change event for the next onDragStart() call
+        dragZone.boundaryContainerId = null;
+        me.isDragging                = false;
+
+        me.focus({children: true})
     }
 
     /**
@@ -1124,9 +1143,11 @@ class Dialog extends Panel {
 
         if (me.draggable && me.presentation !== 'sheet' && !me.maximized) {
             me.dragStartAbortController?.abort();
-            me.dragStartAbortController = new AbortController();
-            me.dragStartOpacity         = style.opacity;
-            me.isDragging               = true;
+            me.set({
+                dragStartAbortController: new AbortController(),
+                dragStartOpacity        : style.opacity,
+                isDragging              : true
+            });
 
             me.getPlugin('resizable')?.removeAllNodes();
 
@@ -1150,6 +1171,7 @@ class Dialog extends Panel {
                 me.dragZone.boundaryContainerId = me.boundaryContainerId
             }
 
+            me.dragStartRect = me.dragZone.getDragElementRect(data);
             me.dragZone.dragStart(data, me.dragStartAbortController.signal, data.gestureId);
 
             style.opacity = 0.7;

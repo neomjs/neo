@@ -50,8 +50,11 @@ on:
         description: The engine tier's shard numbers for a `selected` change, as JSON; empty means the full matrix.
         value: ${{ jobs.classify.outputs.e2e_engine_matrix }}
       e2e_engine_shards:
-        description: The engine tier's shard count for a `selected` change, as a one-element JSON array; empty means the full count.
+        description: The engine tier's shard count, derived dynamically from stored or committed timings, as a one-element JSON array.
         value: ${{ jobs.classify.outputs.e2e_engine_shards }}
+      e2e_durations_cache_key:
+        description: Exact immutable Actions cache key of the stored e2e timings table used for planning (empty when falling back to the committed table).
+        value: ${{ jobs.classify.outputs.e2e_durations_cache_key }}
       e2e_selection_report:
         description: Markdown naming what the selection runs and why, for the engine tier's job summary.
         value: ${{ jobs.classify.outputs.e2e_selection_report }}
@@ -82,6 +85,7 @@ jobs:
       e2e_engine_paths: ${{ steps.select.outputs.e2e_engine_paths }}
       e2e_engine_matrix: ${{ steps.select.outputs.e2e_engine_matrix }}
       e2e_engine_shards: ${{ steps.select.outputs.e2e_engine_shards }}
+      e2e_durations_cache_key: ${{ steps.timings-cache.outputs.cache-matched-key }}
       e2e_selection_report: ${{ steps.select.outputs.e2e_selection_report }}
 
     steps:
@@ -652,20 +656,32 @@ jobs:
                 .write();
             }
 
-      # A pull request runs only the e2e specs its change can reach, read from the tree it merges
-      # (`e2eCiSelection.mjs`'s `selectSpecs`). A push never selects: each tier it admits runs in full,
-      # so a red that a selective pull request missed still lands on the merge that caused it.
-      - name: Check out the tree the e2e selection reads
-        if: ${{ inputs.select_e2e && github.event_name == 'pull_request' && steps.scope.outputs.e2e_files != '' && steps.scope.outputs.e2e_files != '[]' }}
+      # A pull request narrows the e2e specs its change can reach; a push to `dev` (or a PR fallback)
+      # plans the full tier. Both derive the shard matrix dynamically from the newest stored `dev`
+      # timing table (falling back to the committed `e2eEngineDurations.json` when absent) so no
+      # static shard count lives in workflow YAML.
+      - name: Check out the tree the e2e planner reads
+        if: ${{ inputs.select_e2e && steps.scope.outputs.run_e2e == 'true' }}
         uses: actions/checkout@v7
         with:
           persist-credentials: false
 
-      - name: Set up Node.js for the e2e selection
-        if: ${{ inputs.select_e2e && github.event_name == 'pull_request' && steps.scope.outputs.e2e_files != '' && steps.scope.outputs.e2e_files != '[]' }}
+      - name: Set up Node.js for the e2e planner
+        if: ${{ inputs.select_e2e && steps.scope.outputs.run_e2e == 'true' }}
         uses: actions/setup-node@v7
         with:
           node-version: '24'
+
+      - name: Restore stored e2e timings
+        id: timings-cache
+        if: ${{ inputs.select_e2e && steps.scope.outputs.run_e2e == 'true' }}
+        uses: actions/cache/restore@v6
+        continue-on-error: true
+        with:
+          path: ${{ runner.temp }}/e2e-engine-durations.json
+          key: e2e-engine-durations-${{ github.run_id }}
+          restore-keys: |
+            e2e-engine-durations-
 
       - name: Materialize the route parser for example CSS selection
         id: route-parser
@@ -674,13 +690,19 @@ jobs:
         continue-on-error: true
         run: npm ci --ignore-scripts --no-audit --no-fund
 
-      - name: Select the e2e specs the change reaches
+      - name: Plan e2e selection and shard matrix
         id: select
-        if: ${{ inputs.select_e2e && github.event_name == 'pull_request' && steps.scope.outputs.e2e_files != '' && steps.scope.outputs.e2e_files != '[]' }}
+        if: ${{ inputs.select_e2e && steps.scope.outputs.run_e2e == 'true' }}
         env:
+          EVENT_NAME: ${{ github.event_name }}
           E2E_FILES: ${{ steps.scope.outputs.e2e_files }}
           E2E_EXAMPLE_CSS: ${{ steps.scope.outputs.e2e_example_css }}
+          E2E_DURATIONS_FILE: ${{ runner.temp }}/e2e-engine-durations.json
         # Into the log as well: no API returns a job summary, so the log is where a reader can see why
         run: |
           set -o pipefail
-          node buildScripts/util/e2eCiSelection.mjs --select | tee -a "$GITHUB_OUTPUT"
+          if [ "${EVENT_NAME}" = pull_request ] && [ -n "${E2E_FILES}" ] && [ "${E2E_FILES}" != '[]' ]; then
+            node buildScripts/util/e2eCiSelection.mjs --select | tee -a "$GITHUB_OUTPUT"
+          else
+            node buildScripts/util/e2eCiSelection.mjs --plan-full | tee -a "$GITHUB_OUTPUT"
+          fi

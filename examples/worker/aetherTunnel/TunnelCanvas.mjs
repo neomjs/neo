@@ -81,9 +81,49 @@ class TunnelCanvas extends SharedCanvas {
 
         super.afterSetIsCanvasReady(value, oldValue);
 
-        if (value && me.pendingSettings) {
-            await me.pushSettings(me.pendingSettings)
+        if (value) {
+            if (me.pendingSettings) {
+                await me.pushSettings(me.pendingSettings)
+            }
+
+            let drawn = await me.renderer.whenDrawn({canvasId: me.getCanvasId(), windowId: me.windowId});
+
+            if (drawn && !me.isDestroyed && me.isCanvasReady) {
+                me.vdom['data-drawn'] = 'true';
+                me.update()
+            }
         }
+    }
+
+    /**
+     * @summary Arms timestamped frame, step, and clock-arrival recording in the Canvas Worker before blocking the main thread.
+     * @returns {Promise<void>}
+     */
+    announceBlock() {
+        let me = this;
+
+        if (!me.isCanvasReady) {
+            return Promise.resolve()
+        }
+
+        return me.renderer.announceBlock({canvasId: me.getCanvasId(), windowId: me.windowId})
+    }
+
+    /**
+     * @summary Finalizes freeze measurement over the proven inside-stall interval `[start, end]` and returns updated worker stats.
+     * @param {Object} data
+     * @param {Number} data.end   Upper bound of proven main-thread stall in shared-epoch ms
+     * @param {Number} data.start Lower bound of proven main-thread stall in shared-epoch ms
+     * @returns {Promise<Object|null>}
+     */
+    finishBlock({end, start}) {
+        let me = this;
+
+        if (!me.isCanvasReady) {
+            return Promise.resolve(null)
+        }
+
+        return me.renderer.finishBlock({canvasId: me.getCanvasId(), end, start, windowId: me.windowId})
     }
 
     /**
@@ -95,6 +135,18 @@ class TunnelCanvas extends SharedCanvas {
 
         if (me.isCanvasReady) {
             return me.renderer.getStats({canvasId: me.getCanvasId(), windowId: me.windowId})
+        }
+    }
+
+    /**
+     * @summary Reads the latest throttled aerodynamic telemetry and polar curve snapshot.
+     * @returns {Promise<Object|null>|undefined}
+     */
+    getTelemetry() {
+        let me = this;
+
+        if (me.isCanvasReady) {
+            return me.renderer.getTelemetry({canvasId: me.getCanvasId(), windowId: me.windowId})
         }
     }
 
@@ -175,13 +227,29 @@ class TunnelCanvas extends SharedCanvas {
 
     /**
      * @summary Clears the flow in the renderer.
+     * @param {Number} [settingsRevision] Optional monotonic revision tying the reset to App settings
      * @returns {Promise<void>|undefined}
      */
-    resetFlow() {
+    resetFlow(settingsRevision) {
         let me = this;
 
         if (me.isCanvasReady) {
-            return me.renderer.resetFlow({canvasId: me.getCanvasId(), windowId: me.windowId})
+            return me.renderer.resetFlow({
+                canvasId: me.getCanvasId(),
+                windowId: me.windowId,
+                ...(settingsRevision !== undefined ? {settingsRevision} : {})
+            })
+        }
+    }
+
+    /**
+     * @summary Pings the Canvas worker over the worker channel to verify App→Canvas cadence during a main-thread freeze.
+     */
+    setClock() {
+        let me = this;
+
+        if (me.isCanvasReady) {
+            me.renderer.setClock({canvasId: me.getCanvasId(), windowId: me.windowId})
         }
     }
 

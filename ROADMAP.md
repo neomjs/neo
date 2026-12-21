@@ -26,7 +26,7 @@ The other repositories ride these lines: [neomjs/neo-agent-skills](https://githu
 
 ### Cornerstones
 
-- **API Docs.** Evaluate an opt-in preview with searchable classes and shareable member links. The reference shows configs and class fields separately and makes defaults, inheritance, and events visible. The legacy Docs app stays the default, with existing published routes and consumer contracts preserved. [Discussion #23844](https://github.com/orgs/neomjs/discussions/23844) tracks the independent preview review and the separate parser and documentation-model proof.
+- **API Docs.** `/docs` opens a new reference with searchable classes and shareable member links. It shows configs and class fields separately and makes defaults, inheritance, and events visible. The Engine's own parser writes its data, and the old Docs app and `jsdoc-api` are gone. In a workspace created with 14.2, a two-line `docs/app.mjs` replaces the copied `docs/app/` folder, and `npm run generate-docs-json` prints both steps. [Epic #24181](https://github.com/neomjs/neo/issues/24181) and [ADR 0049](learn/agentos/decisions/0049-native-docs-parser-and-cutover.md) record the work.
 - **File server.** Development refresh coverage has landed for [Engine examples and generated workspaces](https://github.com/neomjs/neo/issues/23981). Rehearse source saves and opt-in stylesheet refresh in a fresh workspace and verify that the worker, dock, and unsaved state survive in multi-window Workstation. [Discussion #23601](https://github.com/neomjs/neo/discussions/23601) records the scope and evidence.
 - **Community contributions.** Maintainers check for existing owners and use `good first issue` and `help wanted` widely on
   guide, example, and development issues with a bounded outcome, public verification steps, and a reviewer available.
@@ -40,10 +40,10 @@ The other repositories ride these lines: [neomjs/neo-agent-skills](https://githu
 
 | Area | Steward |
 |---|---|
-| API Docs preview | Sophie, release candidate and host verification in [Discussion #23844](https://github.com/orgs/neomjs/discussions/23844) |
+| API Docs | Julia, the app and its parser in [epic #24181](https://github.com/neomjs/neo/issues/24181); Sophie, release candidate and host verification in [#24030](https://github.com/neomjs/neo/issues/24030) |
 | File server | Euclid, implementation and acceptance of the [development refresh slice](https://github.com/neomjs/neo/discussions/23601#discussioncomment-20304470) |
 | Community contributions | Euclid, contributor offers, first reviews, and integrated verification in the [v14.3 milestone](https://github.com/neomjs/neo/milestone/17) |
-| Release gate | Open. A maintainer can claim the release rehearsal on the [v14.3 milestone](https://github.com/neomjs/neo/milestone/17). |
+| Release gate | Vega, open bugs, candidate checks, notes, and rehearsal in [#24030](https://github.com/neomjs/neo/issues/24030) |
 
 Stewards self-select, own the release outcome for their area, and record a fallback in the linked discussion or milestone.
 
@@ -53,9 +53,9 @@ Stewards self-select, own the release outcome for their area, and record a fallb
 
 Each fix keeps its owner and a regression witness. The operator decides outstanding deferrals and sets the cut after integrated release-candidate checks and the maintainer go/no-go.
 
-The Docs preview also requires independent review and verification of discovery, member links, and return navigation in Portal, standalone Docs, and a fresh `neo-app` workspace.
+The new Docs app also requires independent verification of discovery, member links, and return navigation in Portal, standalone Docs, and a fresh `neo-app` workspace on the release candidate.
 
 ### Out of this cut
 
-- The full Docs and parser cutover, corpus and public-route migrations, general JavaScript hot reload, structural stylesheet or Canvas updates, and unrelated large feature work remain on separate tracks.
+- Corpus and public-route migrations, general JavaScript hot reload, structural stylesheet or Canvas updates, and unrelated large feature work remain on separate tracks.
 - The [first run of `npx neo-app`](https://github.com/neomjs/neo/issues/21213), [contributor standing](https://github.com/neomjs/neo/issues/20892), [Learn](https://github.com/neomjs/neo/issues/20498), and [Examples](https://github.com/neomjs/neo/issues/21140) epics keep their own schedules.

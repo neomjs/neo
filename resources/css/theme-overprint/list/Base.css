@@ -1,0 +1,6 @@
+:where(.neo-theme-overprint-light, .neo-theme-overprint-dark) {
+    --neo-list-item-color-selected            : var(--neo-color-text-on-accent);
+    --neo-list-item-background-color-selected : var(--neo-color-background-accent);
+    --neo-list-item-background-color-hover    : var(--neo-color-background-accent-subtle);
+    --neo-list-item-outline-focus             : var(--neo-border-width-thick) dashed var(--neo-color-focus-ring);
+}

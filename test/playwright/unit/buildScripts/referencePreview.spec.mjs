@@ -6,11 +6,19 @@ import {fileURLToPath} from 'node:url';
 import {test, expect}  from '@playwright/test';
 import {buildReferencePreview,
         collectCanonicalExampleIndex,
+        extractWorkspaceClasses,
+        generateClassHierarchy,
+        MAX_OUTPUT_BYTES,
         resolveClassExamples,
         SCHEMA_VERSION}          from '../../../../buildScripts/docs/referencePreview/build.mjs';
+import {resolveClassCatalog}     from '../../../../buildScripts/docs/referencePreview/catalogResolver.mjs';
+import {parseJsdocComment,
+        parseMemberDeclaration}  from '../../../../buildScripts/docs/referencePreview/jsdocParser.mjs';
 import {computeEnginePackageDigest,
-        resolveSourceRevision}   from '../../../../buildScripts/docs/referencePreview/sourceRevision.mjs';
-import {findForbiddenEntries}    from '../../../../buildScripts/util/check-package-contents.mjs';
+        resolveSourceRevision,
+        writeSourceRevisionFile} from '../../../../buildScripts/docs/referencePreview/sourceRevision.mjs';
+import {findForbiddenEntries} from '../../../../buildScripts/util/check-package-contents.mjs';
+import {foldClassMembers}     from '../../../../docs/app/preview/memberFold.mjs';
 
 const repoRoot = fileURLToPath(new URL('../../../../', import.meta.url));
 
@@ -75,12 +83,51 @@ test.describe('buildScripts/docs/referencePreview', () => {
             expect(rawIndex).not.toContain(os.homedir());
             expect(rawIndex).not.toContain('/Users/');
 
-            const readCls = id => JSON.parse(fs.readFileSync(path.join(tmpOut, 'classes', `${id}.json`), 'utf8'));
+            const readCls  = id => JSON.parse(fs.readFileSync(path.join(tmpOut, 'classes', `${id}.json`), 'utf8')),
+                  indexMap = new Map(result.index.classes.map(entry => [entry.id, entry])),
+                  foldCls  = id => {
+                      const chainIds = [],
+                            seen     = new Set();
 
-            // Neo.button.Base: reactive config + hooks, descriptor isEqual, static protected field, #private exclusion, nameMismatch diags
+                      for (let cur = id; cur && !seen.has(cur); cur = indexMap.get(cur)?.parent) {
+                          seen.add(cur);
+                          if (cur === id || indexMap.has(cur)) chainIds.push(cur)
+                      }
+                      chainIds.reverse();
+
+                      const folded = foldClassMembers({
+                          chain       : chainIds.map(readCls),
+                          getMixins   : shard => shard.directMixins || indexMap.get(shard.id)?.mixins || [],
+                          resolveClass: clsId => indexMap.has(clsId) ? readCls(clsId) : null
+                      });
+
+                      return {...readCls(id), members: folded.members}
+                  };
+
+            // Neo.button.Base: compact own-members-only schema v2 shard (no duplicate categorized arrays, no inherited copies)
             const btn = readCls('Neo.button.Base');
-            expect(btn.schemaVersion).toBe(1);
-            const iconPos = btn.configs.find(c => c.name === 'iconPosition');
+            expect(btn.schemaVersion).toBe(SCHEMA_VERSION);
+            expect(SCHEMA_VERSION).toBe(2);
+            expect(btn.configs).toBeUndefined();
+            expect(btn.methods).toBeUndefined();
+            expect(btn.themeHooks).toBeUndefined();
+            expect(btn.descriptionHtml).toBeUndefined();
+            expect(btn.members.every(m => m.provenance?.via === 'own')).toBe(true);
+            expect(result.totalBytes).toBeGreaterThan(0);
+            expect(result.totalBytes).toBeLessThan(MAX_OUTPUT_BYTES);
+
+            const byKind     = (record, kind) => record.members.filter(m => m.kind === kind),
+                  foldedBtn  = foldCls('Neo.button.Base'),
+                  rawIconPos = byKind(btn, 'config').find(c => c.name === 'iconPosition'),
+                  iconPos    = byKind(foldedBtn, 'config').find(c => c.name === 'iconPosition');
+            expect(rawIconPos).toMatchObject({
+                declaresReactivity: true,
+                default           : {state: 'literal', value: 'start'},
+                kind              : 'config',
+                reactive          : true,
+                sourceKey         : 'iconPosition_'
+            });
+            expect(rawIconPos.descriptionHtml).toBeUndefined();
             expect(iconPos).toMatchObject({
                 declaresReactivity: true,
                 default           : {state: 'literal', value: 'start'},
@@ -89,10 +136,10 @@ test.describe('buildScripts/docs/referencePreview', () => {
                 reactive          : true,
                 sourceKey         : 'iconPosition_'
             });
-            const handler = btn.configs.find(c => c.name === 'handler');
+            const handler = byKind(btn, 'config').find(c => c.name === 'handler');
             expect(handler.descriptor?.options?.isEqual).toEqual({state: 'callable'});
             expect(handler.default).toMatchObject({state: 'literal', value: null});
-            expect(btn.fields.find(f => f.name === 'iconPositions')).toMatchObject({
+            expect(byKind(btn, 'static-field').find(f => f.name === 'iconPositions')).toMatchObject({
                 access: 'protected',
                 kind  : 'static-field',
                 static: true
@@ -102,40 +149,52 @@ test.describe('buildScripts/docs/referencePreview', () => {
                 expect.arrayContaining(['badgeNode', 'iconNode'])
             );
 
-            // Neo.button.Split: inherited config + mixin provenance + matched example
+            // Neo.button.Split: own members only on disk; parent + mixins metadata preserved for reader merge
             const split = readCls('Neo.button.Split');
-            expect(split.configs.find(c => c.name === 'iconPosition')?.declaringClass).toBe('Neo.button.Base');
-            expect(split.methods.find(m => m.name === 'addDomListeners')).toMatchObject({
-                declaringClass: 'Neo.mixin.DomEvents',
-                installedOn   : 'Neo.component.Abstract'
-            });
+            expect(split.parent).toBe('Neo.button.Base');
+            expect(split.members.every(m => m.provenance?.via === 'own')).toBe(true);
+            expect(split.members.some(m => m.name === 'iconPosition')).toBe(false);
+            expect(split.members.some(m => m.name === 'addDomListeners')).toBe(false);
             expect(split.examples).toEqual([{path: 'examples/button/split/index.html', title: 'Split'}]);
 
             // Neo.grid.View: readonly getter + file-tail @event scrollEdge
             const gridView = readCls('Neo.grid.View');
-            expect(gridView.accessors.find(a => a.name === 'rowHeight')?.readOnly).toBe(true);
-            expect(gridView.events.find(e => e.name === 'scrollEdge')).toMatchObject({
+            expect(gridView.members.find(m => (m.kind === 'getter' || m.kind === 'accessor') && m.name === 'rowHeight')?.readOnly).toBe(true);
+            expect(byKind(gridView, 'event').find(e => e.name === 'scrollEdge')).toMatchObject({
                 eventProvenance: {placement: 'file-tail'},
                 payloadSource  : 'authored'
             });
 
             // Neo.component.Base: paired get/set vdom mutable + authored events
             const cmp = readCls('Neo.component.Base');
-            expect(cmp.accessors.find(a => a.name === 'vdom')?.readOnly).toBe(false);
-            expect(cmp.events.map(e => e.name)).toEqual(
+            expect(cmp.members.find(m => (m.kind === 'getter' || m.kind === 'accessor') && m.name === 'vdom')?.readOnly).toBe(false);
+            expect(byKind(cmp, 'event').map(e => e.name)).toEqual(
                 expect.arrayContaining(['focusChange', 'focusEnter', 'focusLeave', 'focusMove'])
             );
 
-            // Neo.component.Abstract: AST mixins + stale @mixes alias diagnostics
+            // Neo.component.Abstract: preserves raw own mounted_ even when same-class mixin VdomLifecycle collides
             const abs = readCls('Neo.component.Abstract');
+            expect(abs.directMixins).toEqual(
+                expect.arrayContaining(['Neo.core.Observable', 'Neo.mixin.DomEvents', 'Neo.mixin.VdomLifecycle'])
+            );
             expect(abs.mixins.map(m => m.classId)).toEqual(
                 expect.arrayContaining(['Neo.core.Observable', 'Neo.mixin.DomEvents', 'Neo.mixin.VdomLifecycle'])
             );
+            expect(byKind(abs, 'config').find(c => c.name === 'mounted')).toMatchObject({
+                declaringClass    : 'Neo.component.Abstract',
+                declaresReactivity: true,
+                sourceKey         : 'mounted_'
+            });
             expect(abs.diagnostics.some(d => d.code === 'staleMixinAlias' && d.declared === 'Neo.component.mixin.DomEvents')).toBe(true);
 
-            // Neo.app.content.Container: [isDescriptor] + [mergeFrom] + inherited reactivity without trailing _
-            const content = readCls('Neo.app.content.Container');
-            expect(content.configs.find(c => c.name === 'items')?.descriptor).toEqual({
+            // Neo.core.Observable: raw mixin shard carries no standalone Base overrides
+            const obs = readCls('Neo.core.Observable');
+            expect(byKind(obs, 'config').find(c => c.name === 'ntype')?.overrides).toBeNull();
+            expect(byKind(obs, 'method').find(m => m.name === 'toJSON')?.overrides).toBeUndefined();
+
+            // Neo.app.content.Container: [isDescriptor] + [mergeFrom] + inherited reactivity preserved when folded from shards
+            const content = foldCls('Neo.app.content.Container');
+            expect(byKind(content, 'config').find(c => c.name === 'items')?.descriptor).toEqual({
                 mergeFrom: [
                     {path: ['sidenav-container', 'items', 'tree'], source: {state: 'literal', value: 'treeConfig'}},
                     {path: ['pageContainer'], source: {state: 'literal', value: 'pageContainerConfig'}}
@@ -147,7 +206,7 @@ test.describe('buildScripts/docs/referencePreview', () => {
                     merge     : {state: 'literal', value: 'deep'}
                 }
             });
-            expect(content.configs.find(c => c.name === 'layout')).toMatchObject({
+            expect(byKind(content, 'config').find(c => c.name === 'layout')).toMatchObject({
                 declaresReactivity: false,
                 overrides         : 'Neo.container.Base',
                 reactive          : true
@@ -155,7 +214,7 @@ test.describe('buildScripts/docs/referencePreview', () => {
 
             // Neo.list.Base: inline @event containerClick inside onContainerClick
             const list = readCls('Neo.list.Base');
-            expect(list.events.find(e => e.name === 'containerClick')).toMatchObject({
+            expect(byKind(list, 'event').find(e => e.name === 'containerClick')).toMatchObject({
                 eventProvenance: {method: 'onContainerClick', placement: 'inline'},
                 payloadSource  : 'authored'
             });
@@ -265,9 +324,9 @@ test.describe('buildScripts/docs/referencePreview', () => {
             expect(registryOk).toMatchObject({commit: validSha, packageDigest: realDigest, source: 'npm-registry-githead', status: 'verified'});
 
             // Modifying an installed Engine file under src/ OR docs/app/ while keeping staged/lockfile provenance fixed MUST fail closed
-            const docsCtrlPath = path.join(engineDir, 'docs/app/view/HostController.mjs');
-            fs.mkdirSync(path.dirname(docsCtrlPath), {recursive: true});
-            fs.writeFileSync(docsCtrlPath, 'import Base from \'../../../src/core/Base.mjs\';\nclass HostController extends Base { static config = { className: \'Docs.view.HostController\' } }\nexport default HostController;\n');
+            const docsViewportPath = path.join(engineDir, 'docs/app/view/Viewport.mjs');
+            fs.mkdirSync(path.dirname(docsViewportPath), {recursive: true});
+            fs.writeFileSync(docsViewportPath, 'import Base from \'../../../src/core/Base.mjs\';\nclass Viewport extends Base { static config = { className: \'Docs.view.Viewport\' } }\nexport default Viewport;\n');
             const withDocsDigest = computeEnginePackageDigest(engineDir);
             const docsUnedited   = await buildReferencePreview({
                 cwd      : tmpWs,
@@ -276,12 +335,12 @@ test.describe('buildScripts/docs/referencePreview', () => {
                 outputDir: path.join(tmpWs, 'out-unedited')
             });
             expect(docsUnedited.sourceRevision).toMatchObject({commit: validSha, packageDigest: withDocsDigest, status: 'verified'});
-            const uneditedCtrl = JSON.parse(fs.readFileSync(path.join(tmpWs, 'out-unedited/classes/Docs.view.HostController.json'), 'utf8'));
+            const uneditedCtrl = JSON.parse(fs.readFileSync(path.join(tmpWs, 'out-unedited/classes/Docs.view.Viewport.json'), 'utf8'));
             expect(uneditedCtrl.sourceRevision.status).toBe('verified');
             expect(uneditedCtrl.line).toBe(2);
 
             // Prepending a comment to the installed Docs file shifts line numbers and MUST invalidate the staged binding
-            fs.writeFileSync(docsCtrlPath, '// prepended comment\n' + fs.readFileSync(docsCtrlPath, 'utf8'));
+            fs.writeFileSync(docsViewportPath, '// prepended comment\n' + fs.readFileSync(docsViewportPath, 'utf8'));
             const docsEdited = await buildReferencePreview({
                 cwd      : tmpWs,
                 env      : {NEO_DOCS_PACKAGE_DIGEST: withDocsDigest, NEO_DOCS_SOURCE_COMMIT: validSha},
@@ -290,12 +349,12 @@ test.describe('buildScripts/docs/referencePreview', () => {
             });
             expect(docsEdited.sourceRevision.status).toBe('unverified');
             expect(docsEdited.sourceRevision.commit).toBeNull();
-            const editedCtrl = JSON.parse(fs.readFileSync(path.join(tmpWs, 'out-docs-edited/classes/Docs.view.HostController.json'), 'utf8'));
+            const editedCtrl = JSON.parse(fs.readFileSync(path.join(tmpWs, 'out-docs-edited/classes/Docs.view.Viewport.json'), 'utf8'));
             expect(editedCtrl.sourceRevision.status).toBe('unverified');
             expect(editedCtrl.revision).toBeNull();
 
             // Restoring docs file and editing an installed src/ control MUST also fail closed
-            fs.writeFileSync(docsCtrlPath, 'import Base from \'../../../src/core/Base.mjs\';\nclass HostController extends Base { static config = { className: \'Docs.view.HostController\' } }\nexport default HostController;\n');
+            fs.writeFileSync(docsViewportPath, 'import Base from \'../../../src/core/Base.mjs\';\nclass Viewport extends Base { static config = { className: \'Docs.view.Viewport\' } }\nexport default Viewport;\n');
             fs.writeFileSync(path.join(engineDir, 'src/core/Base.mjs'), 'class Base { /* modified */ }\nexport default Base;\n');
             const registryModified = resolveSourceRevision({cwd: tmpWs, env: {}, insideNeo: false});
             expect(registryModified.status).toBe('unverified');
@@ -309,7 +368,7 @@ test.describe('buildScripts/docs/referencePreview', () => {
     test('retains inherited config descriptor options and excludes class-setup mixins from effective configs on real WeekContainer', async () => {
         const tmpOut = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-week-container-'));
         try {
-            await buildReferencePreview({
+            const result = await buildReferencePreview({
                 cwd  : repoRoot,
                 files: [
                     'src/core/Base.mjs',
@@ -325,9 +384,23 @@ test.describe('buildScripts/docs/referencePreview', () => {
                 outputDir: tmpOut
             });
 
-            const weekRecord       = JSON.parse(fs.readFileSync(path.join(tmpOut, 'classes/Neo.calendar.view.settings.WeekContainer.json'), 'utf8'));
-            const itemDefaultsCfg  = weekRecord.configs.find(cfg => cfg.name === 'itemDefaults');
-            const mixinsConfigItem = weekRecord.configs.find(cfg => cfg.name === 'mixins');
+            const indexMap   = new Map(result.index.classes.map(entry => [entry.id, entry])),
+                  readShard  = id => JSON.parse(fs.readFileSync(path.join(tmpOut, `classes/${id}.json`), 'utf8')),
+                  weekRecord = readShard('Neo.calendar.view.settings.WeekContainer'),
+                  chainIds   = [];
+
+            for (let cur = weekRecord.id; cur; cur = indexMap.get(cur)?.parent) {
+                chainIds.push(cur)
+            }
+            chainIds.reverse();
+
+            const folded = foldClassMembers({
+                      chain       : chainIds.map(readShard),
+                      getMixins   : shard => shard.directMixins || indexMap.get(shard.id)?.mixins || [],
+                      resolveClass: id => indexMap.has(id) ? readShard(id) : null
+                  }),
+                  itemDefaultsCfg  = folded.members.find(m => m.kind === 'config' && m.name === 'itemDefaults'),
+                  mixinsConfigItem = folded.members.find(m => m.kind === 'config' && m.name === 'mixins');
 
             expect(itemDefaultsCfg).toBeTruthy();
             expect(itemDefaultsCfg.descriptor?.options?.merge).toEqual({state: 'literal', value: 'deep'});
@@ -347,14 +420,14 @@ test.describe('buildScripts/docs/referencePreview', () => {
                       fs.writeFileSync(path.join(ws, rel), content)
                   };
                   write('package.json', JSON.stringify({name: 'neo.mjs', version: '0.0.0'}));
-                  write('docs/app/view/Host.mjs', 'export default {};\n');
+                  write('docs/app/view/Viewport.mjs', 'export default {};\n');
                   write('node_modules/webpack/package.json', JSON.stringify({name: 'webpack', version: '0.0.0', bin: {webpack: 'bin/webpack.js'}}));
                   return ws
               };
 
         const args = ['-e', 'all', '-n', '-l', 'no', '-t', 'no', '-p', 'no', '-w', 'yes'];
 
-        // Fresh workspace with parsedocs=no -> zero preview manifest copied into any dist target
+        // Fresh workspace with parsedocs=no -> zero docs manifest copied into any dist target
         const freshWs = makeWs();
         try {
             const res = spawnSync(process.execPath, ['--import', preload, path.join(repoRoot, 'buildScripts/build/all.mjs'), ...args], {
@@ -362,9 +435,9 @@ test.describe('buildScripts/docs/referencePreview', () => {
                 env: {...process.env, NEO_BUILD_ID: 'fresh1', NEO_STUB_LOG: path.join(freshWs, 'steps.log')}
             });
             expect(res.status).toBe(0);
-            expect(fs.existsSync(path.join(freshWs, 'dist/esm/docs/output/reference-preview/index.json'))).toBe(false);
-            expect(fs.existsSync(path.join(freshWs, 'dist/development/docs/output/reference-preview/index.json'))).toBe(false);
-            expect(fs.existsSync(path.join(freshWs, 'dist/production/docs/output/reference-preview/index.json'))).toBe(false)
+            expect(fs.existsSync(path.join(freshWs, 'dist/esm/docs/output/index.json'))).toBe(false);
+            expect(fs.existsSync(path.join(freshWs, 'dist/development/docs/output/index.json'))).toBe(false);
+            expect(fs.existsSync(path.join(freshWs, 'dist/production/docs/output/index.json'))).toBe(false)
         } finally {
             fs.rmSync(freshWs, {force: true, recursive: true})
         }
@@ -372,24 +445,24 @@ test.describe('buildScripts/docs/referencePreview', () => {
         // Reused workspace with pre-existing docs/output + parsedocs=no -> documented dist/esm copy vs dev/prod guard
         const reusedWs = makeWs();
         try {
-            fs.mkdirSync(path.join(reusedWs, 'docs/output/reference-preview'), {recursive: true});
-            fs.writeFileSync(path.join(reusedWs, 'docs/output/reference-preview/index.json'), '{"schemaVersion":1,"seeded":true}');
+            fs.mkdirSync(path.join(reusedWs, 'docs/output'), {recursive: true});
+            fs.writeFileSync(path.join(reusedWs, 'docs/output/index.json'), '{"schemaVersion":2,"seeded":true}');
 
             const res = spawnSync(process.execPath, ['--import', preload, path.join(repoRoot, 'buildScripts/build/all.mjs'), ...args], {
                 cwd: reusedWs,
                 env: {...process.env, NEO_BUILD_ID: 'reused1', NEO_STUB_LOG: path.join(reusedWs, 'steps.log')}
             });
             expect(res.status).toBe(0);
-            expect(fs.readFileSync(path.join(reusedWs, 'dist/esm/docs/output/reference-preview/index.json'), 'utf8')).toContain('"seeded":true');
-            expect(fs.existsSync(path.join(reusedWs, 'dist/development/docs/output/reference-preview/index.json'))).toBe(false);
-            expect(fs.existsSync(path.join(reusedWs, 'dist/production/docs/output/reference-preview/index.json'))).toBe(false)
+            expect(fs.readFileSync(path.join(reusedWs, 'dist/esm/docs/output/index.json'), 'utf8')).toContain('"seeded":true');
+            expect(fs.existsSync(path.join(reusedWs, 'dist/development/docs/output/index.json'))).toBe(false);
+            expect(fs.existsSync(path.join(reusedWs, 'dist/production/docs/output/index.json'))).toBe(false)
         } finally {
             fs.rmSync(reusedWs, {force: true, recursive: true})
         }
     });
 
     test('forbids test/fixtures/reference-preview/ in npm pack and enforces docs/app/ module depth <= 2', () => {
-        const forbidden = findForbiddenEntries(['test/fixtures/reference-preview/index.json', 'docs/resources/reference-preview/reference.css']);
+        const forbidden = findForbiddenEntries(['test/fixtures/reference-preview/index.json', 'resources/css/src/apps/docs/preview/MainContainer.css']);
         expect(forbidden.map(f => f.path)).toEqual(['test/fixtures/reference-preview/index.json']);
 
         const docsAppRoot = path.join(repoRoot, 'docs/app'),
@@ -567,6 +640,227 @@ test.describe('buildScripts/docs/referencePreview', () => {
                 fs.chmodSync(unreadableDir, 0o700)
             }
             fs.rmSync(tmpWs, {force: true, recursive: true})
+        }
+    });
+
+    test('fails closed when reference output exceeds maxOutputBytes budget and leaves no partial directory behind', async () => {
+        const tmpOut = path.join(os.tmpdir(), `neo-ref-budget-${process.pid}-${Date.now()}`);
+
+        try {
+            await expect(buildReferencePreview({
+                cwd           : repoRoot,
+                files         : ['src/core/Base.mjs', 'src/button/Base.mjs'],
+                insideNeo     : true,
+                maxOutputBytes: 100,
+                outputDir     : tmpOut
+            })).rejects.toThrow(/exceeds the .* MB budget/);
+
+            expect(fs.existsSync(tmpOut)).toBe(false)
+        } finally {
+            fs.rmSync(tmpOut, {force: true, recursive: true})
+        }
+    });
+
+    test('writeSourceRevisionFile writes verifiable .neo-source-revision.json resilient to neomjs/pages isGitHubPages toggle', () => {
+        const tmpWs     = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-write-source-rev-')),
+              engineDir = path.join(tmpWs, 'node_modules/neo.mjs'),
+              validSha  = 'abcdef0123456789abcdef0123456789abcdef01';
+
+        try {
+            fs.mkdirSync(path.join(engineDir, 'src/core'), {recursive: true});
+            fs.writeFileSync(path.join(tmpWs, 'package.json'), JSON.stringify({name: 'pages-consumer', version: '1.0.0'}));
+            fs.writeFileSync(path.join(engineDir, 'package.json'), JSON.stringify({name: 'neo.mjs', version: '14.3.0'}));
+            fs.writeFileSync(path.join(engineDir, 'src/DefaultConfig.mjs'), 'export default {isGitHubPages: false, environment: "production"};\n');
+            fs.writeFileSync(path.join(engineDir, 'src/core/Base.mjs'), 'class Base {}\nexport default Base;\n');
+
+            const written = writeSourceRevisionFile({commit: validSha, engineRoot: engineDir});
+            expect(fs.existsSync(path.join(engineDir, '.neo-source-revision.json'))).toBe(true);
+            expect(written.commit).toBe(validSha);
+            expect(written.packageDigest).toMatch(/^sha256:[0-9a-f]{64}$/);
+
+            // Direct consumer verification succeeds
+            expect(resolveSourceRevision({cwd: tmpWs, env: {}, insideNeo: false})).toMatchObject({
+                commit       : validSha,
+                packageDigest: written.packageDigest,
+                source       : 'staged-provenance',
+                status       : 'verified'
+            });
+
+            // neomjs/pages Step 5 flips only `isGitHubPages: false -> true`; provenance MUST stay verified
+            fs.writeFileSync(path.join(engineDir, 'src/DefaultConfig.mjs'), 'export default {isGitHubPages: true, environment: "production"};\n');
+            expect(resolveSourceRevision({cwd: tmpWs, env: {}, insideNeo: false})).toMatchObject({
+                commit: validSha,
+                source: 'staged-provenance',
+                status: 'verified'
+            });
+
+            // Any other edit in DefaultConfig.mjs MUST fail closed
+            fs.writeFileSync(path.join(engineDir, 'src/DefaultConfig.mjs'), 'export default {isGitHubPages: true, environment: "tampered"};\n');
+            expect(resolveSourceRevision({cwd: tmpWs, env: {}, insideNeo: false}).status).toBe('unverified');
+
+            // Verify .npmignore keeps /.neo-source-revision.json packable and npm-publish.yml writes it
+            const npmIgnore = fs.readFileSync(path.join(repoRoot, '.npmignore'), 'utf8'),
+                  publishWf = fs.readFileSync(path.join(repoRoot, '.github/workflows/npm-publish.yml'), 'utf8');
+            expect(npmIgnore).toContain('!/.neo-source-revision.json');
+            expect(publishWf).toContain('node buildScripts/docs/referencePreview/sourceRevision.mjs --write')
+        } finally {
+            fs.rmSync(tmpWs, {force: true, recursive: true})
+        }
+    });
+
+    test('preserves inline defaults containing spaces, nested braces/brackets, and constructors without leaking into descriptions', () => {
+        const cases = [
+            {raw: '_vdom={cn: []}',                  name: '_vdom',         defaultValue: '{cn: []}',             description: ''},
+            {raw: "_vdom={tag: 'canvas'}",           name: '_vdom',         defaultValue: "{tag: 'canvas'}",      description: ''},
+            {raw: 'minimap={enabled: false}',        name: 'minimap',       defaultValue: '{enabled: false}',     description: ''},
+            {raw: "cls=['a', 'b'] CSS classes",      name: 'cls',           defaultValue: "['a', 'b']",           description: 'CSS classes'},
+            {raw: "greeting='hello world' Greeting", name: 'greeting',      defaultValue: "'hello world'",        description: 'Greeting'},
+            {raw: 'queuedEffects=new Set()',         name: 'queuedEffects', defaultValue: 'new Set()',            description: ''},
+            {raw: '[pair=[1, 2]] Coordinate pair',   name: 'pair',          defaultValue: '[1, 2]',               description: 'Coordinate pair'}
+        ];
+
+        for (const item of cases) {
+            expect(parseMemberDeclaration(item.raw), item.raw).toMatchObject({
+                defaultValue: item.defaultValue,
+                description : item.description,
+                name        : item.name
+            })
+        }
+
+        const parsed = parseJsdocComment({
+            end  : 80,
+            loc  : {start: {line: 143}},
+            start: 0,
+            type : 'Block',
+            value: '*\n * @member {Object} _vdom={cn: []}\n '
+        });
+        expect(parsed.memberName).toBe('_vdom');
+        expect(parsed.memberDefault).toBe('{cn: []}');
+        expect(parsed.description).toBe('')
+    });
+
+    test('closes defineComponent, non-class @class/module:Neo.config, multi-class helper, and duplicate childapp className gaps', async () => {
+        const tmpOut = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-ref-gaps-'));
+
+        try {
+            const files = [
+                'src/core/Base.mjs',
+                'src/container/Viewport.mjs',
+                'src/functional/component/Base.mjs',
+                'src/core/EffectManager.mjs',
+                'src/vdom/util/StringFromVnode.mjs',
+                'src/DefaultConfig.mjs',
+                'src/Neo.mjs',
+                'src/main/addon/EventSimulator.mjs',
+                'apps/email/view/ComposeView.mjs',
+                'apps/email/view/DetailView.mjs',
+                'apps/email/view/MainView.mjs',
+                'apps/legit/childapps/preview/MainContainer.mjs',
+                'apps/portal/childapps/preview/MainContainer.mjs'
+            ];
+
+            const result = await buildReferencePreview({
+                appNames : ['Email', 'Legit', 'Portal'],
+                cwd      : repoRoot,
+                files,
+                insideNeo: true,
+                outputDir: tmpOut
+            });
+
+            const readCls = id => JSON.parse(fs.readFileSync(path.join(tmpOut, 'classes', `${id}.json`), 'utf8'));
+
+            // Gap 1: defineComponent(...) functional components
+            for (const id of ['Email.view.ComposeView', 'Email.view.DetailView', 'Email.view.MainView']) {
+                const cls = readCls(id);
+                expect(cls.parent).toBe('Neo.functional.component.Base');
+                expect(cls.members.some(m => m.kind === 'method' && m.name === 'createVdom')).toBe(true)
+            }
+
+            // Gap 2: core non-class @class singletons + module:Neo.config + @module Neo
+            const effectMgr = readCls('Neo.core.EffectManager');
+            expect(effectMgr.singleton).toBe(true);
+            expect(effectMgr.members.some(m => m.kind === 'method' && m.name === 'addDependency')).toBe(true);
+            expect(effectMgr.members.some(m => m.kind === 'getter' && m.name === 'isTrackingPaused')).toBe(true);
+
+            const stringFromVnode = readCls('Neo.vdom.util.StringFromVnode');
+            expect(stringFromVnode.singleton).toBe(true);
+            expect(stringFromVnode.members.some(m => m.kind === 'method' && m.name === 'create')).toBe(true);
+
+            const neoConfig = readCls('Neo.config');
+            expect(neoConfig.isModule).toBe(true);
+            expect(neoConfig.members.some(m => m.name === 'applyBodyCls' && m.type === 'Boolean')).toBe(true);
+            expect(neoConfig.members.some(m => m.name === 'resourcesPath')).toBe(true);
+            expect(neoConfig.members.some(m => m.name === 'cesiumJsToken')).toBe(true);
+
+            const neoModule = readCls('Neo');
+            expect(neoModule.isModule).toBe(true);
+            expect(neoModule.members.some(m => m.kind === 'method' && m.name === 'setupClass')).toBe(true);
+
+            // Multi-class file: unexported DriveAbort must not overwrite Neo.main.addon.EventSimulator
+            const eventSim = readCls('Neo.main.addon.EventSimulator');
+            expect(eventSim.diagnostics.some(d => d.code === 'duplicateClassName')).toBe(false);
+            expect(eventSim.parent).toBe('Neo.main.addon.Base');
+
+            // Gap 3: duplicate childapp LivePreview.MainContainer disambiguated with diagnostic
+            const legitPreview  = readCls('Legit.childapps.preview.MainContainer'),
+                  portalPreview = readCls('Portal.childapps.preview.MainContainer');
+            expect(legitPreview.declaredClassName).toBe('LivePreview.MainContainer');
+            expect(portalPreview.declaredClassName).toBe('LivePreview.MainContainer');
+            expect(legitPreview.diagnostics.some(d => d.code === 'duplicateClassName')).toBe(true);
+            expect(portalPreview.diagnostics.some(d => d.code === 'duplicateClassName')).toBe(true);
+
+            // Native class-hierarchy.json omits @module entries, includes classes + singletons + defineComponent + alias
+            const hierarchy = await generateClassHierarchy({
+                appNames       : ['Email', 'Legit', 'Portal'],
+                cwd            : repoRoot,
+                existingClasses: result.rawClasses,
+                existingFiles  : result.resolvedFiles,
+                files,
+                insideNeo      : true
+            });
+            expect(hierarchy['Neo']).toBeUndefined();
+            expect(hierarchy['Neo.config']).toBeUndefined();
+            expect(hierarchy['Neo.core.EffectManager']).toBeNull();
+            expect(hierarchy['Neo.vdom.util.StringFromVnode']).toBeNull();
+            expect(hierarchy['Email.view.MainView']).toBe('Neo.functional.component.Base');
+            expect(hierarchy['LivePreview.MainContainer']).toBe('Neo.container.Viewport');
+            expect(hierarchy['Legit.childapps.preview.MainContainer']).toBe('Neo.container.Viewport');
+            expect(hierarchy['Portal.childapps.preview.MainContainer']).toBe('Neo.container.Viewport')
+        } finally {
+            fs.rmSync(tmpOut, {force: true, recursive: true})
+        }
+    });
+
+    test('resolveClassCatalog and generateClassHierarchy canonicalize imported parents independent of configured appNames', async () => {
+        const files = [
+            'apps/webdesktop/view/apps/Reports.mjs',
+            'apps/webdesktop/view/apps/GlassGrid.mjs',
+            'src/grid/Container.mjs'
+        ];
+
+        for (const appNames of [['Docs', 'Portal'], ['WebDesktop']]) {
+            const {rawClasses} = await extractWorkspaceClasses({
+                appNames,
+                cwd     : repoRoot,
+                files,
+                isEngine: true
+            });
+            const catalog   = resolveClassCatalog(rawClasses),
+                  reports   = catalog.get('WebDesktop.view.apps.Reports'),
+                  hierarchy = await generateClassHierarchy({
+                      appNames,
+                      cwd      : repoRoot,
+                      files,
+                      insideNeo: true
+                  });
+
+            expect(reports?.parent, `parent with appNames=${JSON.stringify(appNames)}`).toBe('WebDesktop.view.apps.GlassGrid');
+            expect(reports?.parentState, `parentState with appNames=${JSON.stringify(appNames)}`).toBe('resolved');
+            expect(reports?.ancestors, `ancestors with appNames=${JSON.stringify(appNames)}`).toEqual([
+                'WebDesktop.view.apps.GlassGrid',
+                'Neo.grid.Container'
+            ]);
+            expect(hierarchy['WebDesktop.view.apps.Reports'], `hierarchy with appNames=${JSON.stringify(appNames)}`).toBe('WebDesktop.view.apps.GlassGrid')
         }
     })
 });

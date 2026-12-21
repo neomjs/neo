@@ -397,7 +397,7 @@ class List extends BaseList {
             value = {model: value.model.constructor, module: Store}
         }
 
-        return super.beforeSetStore(value, oldValue)
+        return this.normalizeStore(value, built || Neo.typeOf(value) !== 'NeoInstance')
     }
 
     /**

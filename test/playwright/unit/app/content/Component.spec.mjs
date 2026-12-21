@@ -179,7 +179,7 @@ test.describe('article request settlement', () => {
         try {
             component.record = store.get('A');
             requests[0].resolve([
-                '# Use `setState` with [a controller](guide.md)',
+                '# **Use `setState`** with [a controller](guide.md) ![icon](icon.png) <br>',
                 '## Tips &amp; Tricks',
                 '### Tips &amp; Tricks'
             ].join('\n'));

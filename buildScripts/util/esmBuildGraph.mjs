@@ -90,6 +90,15 @@ export function createEsmBuildPlan({workspaceRoot, engineRoot, sourceRoots, pack
         }
     }
 
+    // A workspace whose Docs entry has no views of its own imports the engine's
+    const workspaceDocs = path.join(workspaceRoot, 'docs'), engineDocs = path.join(engineRoot, 'docs');
+
+    if (workspaceRoot !== engineRoot && fs.existsSync(path.join(workspaceDocs, 'neo-config.json')) && !fs.existsSync(path.join(workspaceDocs, 'app'))) {
+        for (const entry of fs.readdirSync(path.join(engineDocs, 'app'), {recursive: true, withFileTypes: true})) {
+            if (entry.isFile() && entry.name.endsWith('.mjs')) add(path.join(entry.parentPath || entry.path, entry.name), 'module')
+        }
+    }
+
     const initialFiles = new Set(files.keys());
 
     /** @summary Records reverse reachability for package admission or individual module identity. */

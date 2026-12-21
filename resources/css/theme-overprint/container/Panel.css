@@ -1,0 +1,5 @@
+:where(.neo-theme-overprint-light, .neo-theme-overprint-dark) {
+    --neo-panel-header-border-color : var(--neo-color-border-strong);
+    --neo-panel-header-color        : var(--neo-color-text-strong);
+    --neo-panel-header-font-family  : var(--neo-font-family-mono);
+}

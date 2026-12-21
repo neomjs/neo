@@ -120,8 +120,6 @@ const PRIORITIES = new Map([
 
     // High-value implementation guides
     ['guides/fundamentals/CodebaseOverview'         , 1.0],
-    ['guides/mcp/Introduction'                      , 1.0], // AI Priority
-    ['guides/mcp/NeuralLink'                        , 1.0], // AI Priority
 
     ['comparisons/NeoVsAgGrid'                      , 0.8],
     ['comparisons/NeoVsAngular'                     , 0.7],
@@ -140,6 +138,7 @@ const PRIORITIES = new Map([
     ['gettingstarted/Extending'                     , 0.8],
     ['gettingstarted/References'                    , 0.8],
     ['gettingstarted/Setup'                         , 0.9],
+    ['agentos/AgentOperatorEntry'                   , 0.9],
     ['gettingstarted/Workspaces'                    , 0.9],
 
     ['guides/fundamentals/ApplicationBootstrap'     , 0.9],
@@ -154,6 +153,7 @@ const PRIORITIES = new Map([
     // Other important guides
     ['guides/uibuildingblocks/ComponentsAndContainers', 0.8],
     ['guides/uibuildingblocks/Layouts'                , 0.8],
+    ['guides/uibuildingblocks/ResponsiveAppShells'    , 0.8],
     ['guides/uibuildingblocks/TabContainers'           , 0.8],
     ['guides/uibuildingblocks/DialogsAndSheets'        , 0.8],
     ['guides/uibuildingblocks/DockLayouts'            , 0.8],
@@ -171,6 +171,7 @@ const PRIORITIES = new Map([
     ['guides/testing/DockLayoutsTesting'              , 0.8],
     ['tutorials/Portfolio'                            , 0.9],
     ['tutorials/DockLayoutsFirstLayout'               , 0.8],
+    ['tutorials/BuildADraftFirstDispatchBridge'       , 0.8],
     ['tutorials/EnterpriseGrid'                       , 0.8],
     ['tutorials/DataPipelineWorkers'                  , 0.8],
     ['tutorials/Earthquakes'                          , 0.8],
@@ -179,6 +180,7 @@ const PRIORITIES = new Map([
     ['guides/datahandling/Tables'                     , 0.8],
     ['guides/datahandling/UsingStores'                , 0.8],
     ['guides/datahandling/Timeline'                   , 0.8],
+    ['guides/datahandling/Calendar'                   , 0.8],
     ['guides/userinteraction/Forms'                   , 0.8],
     ['guides/userinteraction/Localization'            , 0.8],
 

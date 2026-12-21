@@ -20,7 +20,6 @@
     "prefer-me-alias": ["Canvas.registerCanvasDirect"]
   },
   "src/worker/CanvasGroups.mjs": {
-    "compact-jsdoc-loss": ["CanvasGroups.groups","CanvasGroups.pending","CanvasGroups.retired","CanvasGroups.windows"],
     "max-positional-params": ["CanvasGroups.error","CanvasGroups.startError"],
     "method-order": ["CanvasGroups.boot","CanvasGroups.groupPort","CanvasGroups.resolve"],
     "prefer-me-alias": ["CanvasGroups.addWindow","CanvasGroups.removeWindow","CanvasGroups.retire","CanvasGroups.setPort","CanvasGroups.whenReady"]
@@ -31,18 +30,13 @@
     "no-method-const": ["Data.importAppSpaceModule","Data.loadDataModule","Data.loadModule"],
     "prefer-me-alias": ["Data.createInstance","Data.onDestroyInstance"]
   },
-  "src/worker/HiddenTick.mjs": {
-    "compact-jsdoc-loss": ["HiddenTick.timers"]
-  },
   "src/worker/Manager.mjs": {
-    "compact-jsdoc-loss": ["Manager.mixins"],
     "max-positional-params": ["Manager.handleDomUpdate","Manager.promiseMessage","Manager.refuseForeignDomUpdate","Manager.sendMessage"],
     "method-order": ["Manager.handleDomUpdate"],
     "no-method-const": ["Manager.detectFeatures","Manager.getWorker","Manager.handleDomUpdate","Manager.onWorkerMessage","Manager.readTopologyIdentity","Manager.refuseForeignDomUpdate","Manager.reloadOnce"],
     "static-config-order": ["Manager.applicationLoaded","Manager.topologyIdentityStorageKey"]
   },
   "src/worker/ServiceBase.mjs": {
-    "compact-jsdoc-loss": ["ServiceBase.remote"],
     "max-positional-params": ["ServiceBase.promiseMessage","ServiceBase.sendMessage"],
     "no-method-const": ["ServiceBase.onFetch","ServiceBase.onMessage"]
   },

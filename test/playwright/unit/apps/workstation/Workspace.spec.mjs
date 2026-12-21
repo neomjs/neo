@@ -310,7 +310,8 @@ test('the visible tour enters through the product reset: a torn-out pane comes h
               setTourCaption  : () => {},
               trap            : promise => promise,
               tourRunner      : {running: false, start: async () => ({completed: true, errors: [], log: []})},
-              workspace
+              workspace,
+              set(values) { Object.assign(this, values) }
           };
 
     host.getTourRunner = () => host.tourRunner;
@@ -938,6 +939,7 @@ test.describe('Workstation.view.Workspace', () => {
         host.getTourRunner = () => host.tourRunner;
         host.setState = () => {};
         host.trap = promise => promise;
+        host.set = values => Object.assign(host, values);
         const receipt = await TourController.prototype.runVisibleTour.call(host);
 
         expect(receipt).toBe(host.lastTourReceipt);
@@ -971,7 +973,8 @@ test.describe('Workstation.view.Workspace', () => {
             setState        : () => {},
             setTourCaption  : value => captions.push(value),
             trap            : promise => promise,
-            tourRunner      : {running: false, async start() {starts++; return {completed: true, errors: [], log: []}}}
+            tourRunner      : {running: false, async start() {starts++; return {completed: true, errors: [], log: []}}},
+            set(values) { Object.assign(this, values) }
         };
 
         host.workspace     = host;

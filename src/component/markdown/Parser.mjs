@@ -97,9 +97,13 @@ function splitTableRow(line) {
  * Inline tokenizer order matters: code spans are atomic (their interior is protected from
  * every other pass), links capture before emphasis so labels can contain it, strong before
  * em so `**` is not consumed as two `*`.
+ *
+ * A link destination keeps one level of balanced parentheses, so a Wikipedia-style
+ * `[Foo (bar)](https://…/wiki/Foo_(bar))` closes at the `)` that follows its own `(bar)`
+ * instead of at the first `)` it meets.
  * @type {RegExp}
  */
-const REGEX_INLINE = /(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)|!?\[([^\]]*)\]\(([^)\s]*)\)|\*\*([^*]+)\*\*|\*([^*\s][^*]*)\*/g;
+const REGEX_INLINE = /(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)|!?\[([^\]]*)\]\(((?:[^()\s]|\([^()\s]*\))*)\)|\*\*([^*]+)\*\*|\*([^*\s][^*]*)\*/g;
 
 /**
  * @summary The per-component streaming markdown parser with a stable-id block ledger.

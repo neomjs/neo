@@ -12,8 +12,7 @@
     "class-summary-first": ["Users"]
   },
   "examples/toolbar/paging/view/AddUserDialog.mjs": {
-    "class-summary-first": ["AddUserDialog"],
-    "compact-jsdoc-loss": ["AddUserDialog.title"]
+    "class-summary-first": ["AddUserDialog"]
   },
   "examples/toolbar/paging/view/MainContainer.mjs": {
     "class-summary-first": ["MainContainer"]

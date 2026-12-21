@@ -1,5 +1,5 @@
-import {expect, test} from '../../fixtures.mjs';
-import {selectBuild}  from '../utils/portalExamplesCatalog.mjs';
+import {expect, test}          from '../../fixtures.mjs';
+import {readList, selectBuild} from '../utils/portalExamplesCatalog.mjs';
 
 /**
  * @summary An example opens on the theme of the catalog that launched it. Each launch link carries the
@@ -163,6 +163,24 @@ test.describe('Examples catalog: an example opens on the catalog\'s theme', () =
             }
         });
 
+        test(`Gravity Desk opens from the Multi-Window gallery in ${theme}`, async ({page, neuralLink, baseURL}) => {
+            const app = await bootCatalog(page, neuralLink, theme);
+            await openGroup(page, 'Multi-Window');
+
+            const list = await readList(app, 'multi-window'),
+                  link = page.locator(CARDS).getByRole('link', {name: 'Gravity Desk', exact: true}),
+                  path = `/examples/worker/gravityDesk/index.html?theme=${theme}`;
+
+            await expect(link).toHaveAttribute('href', 'https://neomjs.com' + path);
+            // Keep the catalog path and the real click, serving the unreleased build locally.
+            await app.setProperties(list.id, {baseUrl: `${baseURL}/`});
+            await app.callMethod(list.id, 'createItems');
+            await link.click();
+            await expect(page).toHaveURL(baseURL + path);
+            await expect(page.locator('.gravity-desk')).toHaveClass(new RegExp(theme));
+            await expect(page.locator('.gravity-readout')).toContainText('bodies')
+        });
+
         test(`The Glass House catalog card opens on ${theme} with zero errors`, async ({page, neuralLink, context}) => {
             await page.setViewportSize({width: 1440, height: 900});
             await bootCatalog(page, neuralLink, theme);
@@ -307,6 +325,7 @@ test.describe('Dual-theme examples that list Neo Dark first', () => {
         'examples/dashboard/crossWindow',
         'examples/dashboard/tearOut',
         'examples/dashboard/glassHouse',
+        'examples/worker/aetherTunnel',
         'examples/worker/neonOptics',
         'examples/worker/resonanceTable'
     ];

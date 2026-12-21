@@ -86,10 +86,12 @@ class FooterCanvas extends Base {
     clearGraph() {
         let me = this;
         super.clearGraph();
-        me.buffer       = null;
-        me.hoverId      = null;
-        me.navRects     = [];
-        me.gravityBoost = 1
+        me.set({
+            buffer      : null,
+            gravityBoost: 1,
+            hoverId     : null,
+            navRects    : []
+        })
     }
 
     /**

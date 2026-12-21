@@ -145,13 +145,11 @@ export function rewriteData({code, file, root, mapPath, engineRoot=root, documen
         relative     = path.relative(root, file).split(path.sep).join('/'),
         isBoot       = path.basename(file) === 'neo-config.json',
         isPackage    = path.basename(file) === 'package.json',
-        isDocs       = relative === 'docs/examples.json',
         isPortal     = /^apps\/portal\/resources\/data\/examples_(devmode|dist_dev|dist_prod|dist_esm)\.json$/.test(relative),
         isLayout     = Array.isArray(value?.modules) && Array.isArray(value?.items),
         appModule    = pathToFileURL(path.join(engineRoot, 'src/worker/App.mjs')).href,
         appBefore    = new URL('../../', appModule).href,
         appAfter     = new URL('../../', mappedUrl(appModule, mapPath)).href,
-        docsReader   = pathToFileURL(path.join(root, 'docs/app/view/MainContainerController.mjs')).href,
         layoutReader = pathToFileURL(path.join(engineRoot, 'src/container/Base.mjs')).href,
         contexts     = documents.filter(document => document.configPath === file);
 
@@ -200,7 +198,6 @@ export function rewriteData({code, file, root, mapPath, engineRoot=root, documen
         let   next = original;
 
         if (key === 'className' && classNames.has(original)) next = classNames.get(original);
-        else if (isDocs && key === 'path') next = relocateUrl(original, docsReader, mappedUrl(docsReader, mapPath), mapPath);
         else if (isPortal && ['url', 'sourceUrl'].includes(key)) next = portalPath(original);
         else if (isPackage && (['imports', 'exports'].includes(keys[0]) && original.startsWith('./') ||
             ['main', 'module', 'types', 'typings', 'bin'].includes(keys[0]))) {

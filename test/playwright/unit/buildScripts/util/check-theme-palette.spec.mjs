@@ -73,7 +73,7 @@ test.describe('check-theme-palette.mjs — grade lightness and contrast floors o
             'neo-theme-neo-light (light)',      'neo-theme-neo-dark (dark)',
             'neo-theme-material-light (light)', 'neo-theme-material-dark (dark)'
         ]));
-        expect(CONTRAST_PAIRS).toHaveLength(48);
+        expect(CONTRAST_PAIRS).toHaveLength(64);
         expect(GRADES).toEqual([50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950]);
         expect(SCAN_SURFACE).toEqual(['resources/css/**/*.css'])
     });
@@ -296,7 +296,20 @@ test.describe('check-theme-palette.mjs — grade lightness and contrast floors o
             '\n.neo-theme-neo-light { @media print { --button-color: red; } }');
 
         expect(failures).toEqual([]);
-        expect(names).toBe(212)
+        expect(names).toBe(228)
+    });
+
+    test('solid status fills hold 4.5:1 on their paired on-colours across rest, hover and active, and status text holds 4.5:1 on surface-raised', () => {
+        const
+            weakRest   = plant(css => setRole(css, '--neo-color-background-danger',        'var(--neo-palette-danger-300)')),
+            weakHover  = plant(css => setRole(css, '--neo-color-background-warning-hover', 'var(--neo-palette-warning-300)')),
+            weakActive = plant(css => setRole(css, '--neo-color-background-info-active',   'var(--neo-palette-info-300)')),
+            weakRaised = plant(css => setRole(css, '--neo-color-text-warning',             'light-dark(var(--neo-palette-warning-300), var(--neo-palette-warning-700))'));
+
+        expect(weakRest.failures.filter(failure => failure.includes('--neo-color-text-on-danger on --neo-color-background-danger'))).toHaveLength(2);
+        expect(weakHover.failures.filter(failure => failure.includes('--neo-color-text-on-warning on --neo-color-background-warning-hover'))).toHaveLength(2);
+        expect(weakActive.failures.filter(failure => failure.includes('--neo-color-text-on-info on --neo-color-background-info-active'))).toHaveLength(2);
+        expect(weakRaised.failures.filter(failure => failure.includes('--neo-color-text-warning on --neo-color-background-surface-raised'))).toHaveLength(2)
     });
 
     test('a measured name with a second value fails across companion Global.css sheets, and any role or palette name outside Global.css fails as [scope]', () => {
@@ -462,9 +475,9 @@ test.describe('check-theme-palette.mjs — grade lightness and contrast floors o
             block                = '.neo-theme-neo-light, .neo-theme-neo-dark {',
             {failures, palettes} = plant(css => css.replace(block, '.neo-theme-neo-light, .neo-theme-neo-dark, * {'));
 
-        // The block holds 86 palette entries and 53 colour roles. The scheme has a rule of its own.
+        // The block holds 86 palette entries and 69 colour roles. The scheme has a rule of its own.
         expect(palettes).toEqual([]);
-        expect(failures).toHaveLength(139);
+        expect(failures).toHaveLength(155);
         expect(failures.every(failure => failure.startsWith('[scope] resources/css/theme-neo/Global.css declares or registers --neo-'))).toBe(true)
     });
 
@@ -521,7 +534,7 @@ test.describe('check-theme-palette.mjs — grade lightness and contrast floors o
             });
 
         expect(failures).toEqual([]);
-        expect(names).toBe(212)
+        expect(names).toBe(228)
     });
 
     test('the four planted role/condition escapes fail with sheet and name, and src/Global.css refuses every selector arm that reaches a bare theme', () => {
@@ -758,13 +771,13 @@ test.describe('check-theme-palette.mjs — grade lightness and contrast floors o
         )))
     });
 
-    test('CONTROL: a second theme with the same names passes, and the live file declares 212', () => {
+    test('CONTROL: a second theme with the same names passes, and the live file declares 228', () => {
         const {failures, names, palettes} = plantSecond();
 
         expect(failures).toEqual([]);
         expect(palettes).toHaveLength(4);
-        expect(names).toBe(212);
-        expect(inspectThemePalettes().names).toBe(212)
+        expect(names).toBe(228);
+        expect(inspectThemePalettes().names).toBe(228)
     });
 
     test('a name a second theme lacks fails once, with both sides named', () => {
@@ -805,7 +818,7 @@ test.describe('check-theme-palette.mjs — grade lightness and contrast floors o
         const {failures, names} = added('font-Demo', '1px');
 
         expect(failures).toEqual([]);
-        expect(names).toBe(212)
+        expect(names).toBe(228)
     });
 
     // A product palette: an app's Global.css that re-values theme Neo's names on its classes.

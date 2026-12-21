@@ -20,7 +20,7 @@ class MainContainer extends ConfigurationViewport {
             module   : CheckBox,
             checked  : me.exampleComponent.autoRun,
             labelText: 'autoRun',
-            listeners: {change: me.onConfigChange.bind(me, 'autoRun')}
+            listeners: {change: ({value}) => {me.exampleComponent.autoRun = value ? 4000 : 0}}
         }, {
             module   : RangeField,
             labelText: 'height',
@@ -49,7 +49,6 @@ class MainContainer extends ConfigurationViewport {
             width : 320,
             // will automatically change to the next entry every 4000 ms
             // if not set or 0, this will show arrows to navigate
-            // cannot be changed after created
             autoRun: 4000,
             cls    : ['example-carousel'],
             // the portraits list/animate and the gallery show

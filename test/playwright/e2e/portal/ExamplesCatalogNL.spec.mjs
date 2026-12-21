@@ -195,6 +195,7 @@ test.describe('Portal examples section', () => {
         await expect(page.locator(SIDEBAR)).toBeVisible();
         await expect(counts).toHaveCount(GROUPS.length);
         await expect(note).toHaveText(/^\d+ examples in all\. Some appear in more than one group\.$/);
+        await expect(featuredCards).not.toHaveCount(0);
 
         const published      = Number((await note.textContent()).split(' ')[0]),
               curatedCount   = await featuredCards.count(),
@@ -860,6 +861,70 @@ test.describe('Portal examples section', () => {
                 .toHaveText('Show: All')
         } finally {
             await phoneContext.close()
+        }
+    });
+
+    test('first paint on a phone viewport never flashes desktop-only controls, including a second tab in a desktop session (#24265)', async ({baseURL, browser}) => {
+        const flashObserver = () => {
+            window.__desktopControlsFlashed = false;
+
+            const check = () => {
+                if (
+                    document.querySelector('.portal-examples-environment-group') ||
+                    document.querySelector('[data-ref="overview-action-workstation"]')
+                ) {
+                    window.__desktopControlsFlashed = true
+                }
+            };
+
+            new MutationObserver(check).observe(document, {childList: true, subtree: true});
+            check()
+        };
+
+        // 1. Standalone 390x844 phone load never flashes desktop controls before first actionable frame
+        const phoneContext = await browser.newContext({baseURL, viewport: {width: 390, height: 844}});
+
+        try {
+            const phonePage = await phoneContext.newPage();
+
+            await phonePage.addInitScript(flashObserver);
+            await phonePage.goto(`${PORTAL}#/examples`);
+
+            const phoneOverview = phonePage.locator('.portal-examples-overview:visible');
+
+            await expect(phoneOverview.locator('.portal-examples-environment-menu-button')).toHaveText('Show: Phone-ready');
+            await expect(phoneOverview.getByRole('link', {name: 'Open Gallery Book'})).toBeVisible();
+            await expect(phoneOverview.locator('.portal-examples-environment-group')).toHaveCount(0);
+            await expect(phoneOverview.locator('[data-ref="overview-action-workstation"]')).toHaveCount(0);
+            expect(await phonePage.evaluate(() => window.__desktopControlsFlashed)).toBe(false)
+        } finally {
+            await phoneContext.close()
+        }
+
+        // 2. Desktop 1440x900 tab followed by an opposite-width 390x844 second tab in the same SharedWorker context
+        const sharedContext = await browser.newContext({baseURL, viewport: {width: 1440, height: 900}});
+
+        try {
+            const desktopPage = await sharedContext.newPage();
+
+            await desktopPage.goto(`${PORTAL}#/examples`);
+            await expect(desktopPage.locator('.portal-examples-overview:visible .portal-examples-environment-group')).toBeVisible();
+            await expect(desktopPage.locator('.portal-examples-overview:visible [data-ref="overview-action-workstation"]')).toBeVisible();
+
+            const secondPhonePage = await sharedContext.newPage();
+
+            await secondPhonePage.setViewportSize({width: 390, height: 844});
+            await secondPhonePage.addInitScript(flashObserver);
+            await secondPhonePage.goto(`${PORTAL}#/examples`);
+
+            const secondOverview = secondPhonePage.locator('.portal-examples-overview:visible');
+
+            await expect(secondOverview.locator('.portal-examples-environment-menu-button')).toHaveText('Show: Phone-ready');
+            await expect(secondOverview.locator('.portal-examples-environment-group')).toHaveCount(0);
+            await expect(secondOverview.locator('[data-ref="overview-action-workstation"]')).toHaveCount(0);
+            expect(await secondPhonePage.evaluate(() => window.__desktopControlsFlashed)).toBe(false)
+        } finally {
+            await sharedContext.close()
         }
     });
 });

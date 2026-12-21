@@ -144,17 +144,18 @@ class Client extends Base {
 
         let me = this;
 
-        me.writeGuard         = Neo.create(WriteGuard);
-        me.transactionService = Neo.create(TransactionService);
-
-        me.services = {
-            component  : Neo.create(ComponentService,   {client: me}),
-            data       : Neo.create(DataService,        {client: me}),
-            dock       : Neo.create(DockService,        {client: me}),
-            instance   : Neo.create(InstanceService,    {client: me}),
-            interaction: Neo.create(InteractionService, {client: me}),
-            runtime    : Neo.create(RuntimeService,     {client: me})
-        };
+        me.set({
+            services: {
+                component  : Neo.create(ComponentService,   {client: me}),
+                data       : Neo.create(DataService,        {client: me}),
+                dock       : Neo.create(DockService,        {client: me}),
+                instance   : Neo.create(InstanceService,    {client: me}),
+                interaction: Neo.create(InteractionService, {client: me}),
+                runtime    : Neo.create(RuntimeService,     {client: me})
+            },
+            transactionService: Neo.create(TransactionService),
+            writeGuard        : Neo.create(WriteGuard)
+        });
 
         let {component, data, dock, instance, interaction, runtime} = me.services;
 

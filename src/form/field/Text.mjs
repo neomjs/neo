@@ -661,8 +661,8 @@ class Text extends Field {
 
     /**
      * @summary Updates the rendered label text or child VDOM nodes when `labelText` changes.
-     * @param {Object|Object[]|String} value
-     * @param {Object|Object[]|String} oldValue
+     * @param {Object|Object[]|String|null} value
+     * @param {Object|Object[]|String|null} oldValue
      * @protected
      */
     afterSetLabelText(value, oldValue) {
@@ -677,7 +677,7 @@ class Text extends Field {
             }, {
                 tag : 'span',
                 text: me.labelIdSeparator
-            }, ...(Array.isArray(value) ? value : (Neo.isString(value) ? [{text: value}] : [value]))];
+            }, ...(value == null ? [] : Array.isArray(value) ? value : (Neo.isString(value) ? [{text: value}] : [value]))];
 
             labelEl.cn = value;
             delete labelEl.text
@@ -685,6 +685,9 @@ class Text extends Field {
             if (Neo.isString(value)) {
                 labelEl.text = value;
                 delete labelEl.cn
+            } else if (value == null) {
+                delete labelEl.cn;
+                delete labelEl.text
             } else {
                 labelEl.cn = Array.isArray(value) ? value : [value];
                 delete labelEl.text
@@ -1082,13 +1085,18 @@ class Text extends Field {
     }
 
     /**
-     * Triggered before the labelText config gets changed
-     * @param {String|null} value
-     * @param {String|null} oldValue
+     * Triggered before the labelText config gets changed.
+     * Only a String label gets the optional text; null and VDOM labels pass through unchanged.
+     * @param {Object|Object[]|String|null} value
+     * @param {Object|Object[]|String|null} oldValue
      * @protected
-     * @returns {String}
+     * @returns {Object|Object[]|String|null}
      */
     beforeSetLabelText(value, oldValue) {
+        if (!Neo.isString(value)) {
+            return value
+        }
+
         let me                = this,
             labelOptionalText = me.labelOptionalText,
             hasOptionalText   = value.endsWith(labelOptionalText);
@@ -1184,7 +1192,7 @@ class Text extends Field {
     clear() {
         let me = this;
 
-        me.value = me.clearToOriginalValue ? me.originalConfig.value : null;
+        me.value = me.clearToOriginalValue ? me.getOriginalValue() : null;
         me.fire('clear')
     }
 
@@ -1317,6 +1325,14 @@ class Text extends Field {
      */
     getLabelId() {
         return `${this.id}__label`
+    }
+
+    /**
+     * @summary Returns the value to restore on Clear or Reset. A picker can restore a different value than it submits.
+     * @returns {*}
+     */
+    getOriginalValue() {
+        return this.originalConfig.value
     }
 
     /**
@@ -1634,7 +1650,7 @@ class Text extends Field {
             if (value !== null) {
                 me.originalConfig.value = value
             } else {
-                value = me.originalConfig.value
+                value = me.getOriginalValue()
             }
         }
 

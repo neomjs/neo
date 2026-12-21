@@ -759,14 +759,14 @@ class Component extends Abstract {
     }
 
     /**
-     * Triggered after the minWidth config got changed
-     * @param {Number|String|null} value
-     * @param {Number|String|null} oldValue
+     * @summary Applies the minimum width, preserving an explicit zero so flex items can shrink below their content width.
+     * @param {Number|String|null} value    New minimum width, or null to clear it
+     * @param {Number|String|null} oldValue Previous minimum width
      * @protected
      */
     afterSetMinWidth(value, oldValue) {
         this.configuredMinWidth = addUnits(value);
-        this.changeVdomRootKey('minWidth', value)
+        this.changeVdomRootKey('minWidth', value === 0 ? '0px' : value)
     }
 
     /**
@@ -1579,21 +1579,6 @@ class Component extends Abstract {
         }
 
         return value
-    }
-
-    /**
-     * Triggered before the silentVdomUpdate config gets changed.
-     * @param {Boolean} value
-     * @param {Boolean} oldValue
-     * @returns {Number}
-     * @protected
-     */
-    beforeSetSilentVdomUpdate(value, oldValue) {
-        if (value === true) {
-            return Neo.isNumber(oldValue) ? (oldValue + 1) : 1
-        }
-
-        return (Neo.isNumber(oldValue) && oldValue > 0) ? (oldValue - 1) : 0
     }
 
     /**

@@ -681,9 +681,11 @@ class TearOut extends Base {
     retirePaneState() {
         let held = this.heldPanes();
 
-        this.paneHandles = {};
-        this.placements  = {};
-        this.returning   = {};
+        this.set({
+            paneHandles: {},
+            placements : {},
+            returning  : {}
+        });
 
         return held
     }

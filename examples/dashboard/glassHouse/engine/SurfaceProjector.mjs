@@ -5,6 +5,7 @@ import CheckBox      from '../../../../src/form/field/CheckBox.mjs';
 import Container     from '../../../../src/container/Base.mjs';
 import GridContainer from '../../../../src/grid/Container.mjs';
 import Label         from '../../../../src/component/Label.mjs';
+import NeoArray      from '../../../../src/util/Array.mjs';
 import NumberField   from '../../../../src/form/field/Number.mjs';
 import Panel         from '../../../../src/container/Panel.mjs';
 import Sparkline     from '../../../../src/component/Sparkline.mjs';
@@ -64,6 +65,15 @@ class SurfaceProjector extends Base {
          */
         protocol: null
     }
+
+    /**
+     * @summary The classes this projector authored per live instance (the type class plus `props.cls`).
+     * Updates add and remove only the difference, so classes owned by the component itself, like
+     * StatusBadge's `neo-state-*` token, or added by anyone else survive a projected update.
+     * @member {WeakMap<Neo.component.Base, String[]>} #authoredCls
+     * @private
+     */
+    #authoredCls = new WeakMap()
 
     /**
      * @summary Escapes grid cell values to plain HTML-safe text so untrusted stream rows never inject markup.
@@ -366,13 +376,9 @@ class SurfaceProjector extends Base {
                         ...cfg,
                         cls : ['gh-a2ui-badge', ...(cfg.cls || [])],
                         flex: props.flex ?? 'none',
-                        state
+                        state,
+                        text: label != null ? String(label) : null
                     };
-
-                if (label !== undefined) {
-                    let key = `label${state[0].toUpperCase()}${state.slice(1)}`;
-                    badgeCfg[key] = String(label)
-                }
 
                 return {config: badgeCfg, module: StatusBadge}
             }
@@ -566,19 +572,10 @@ class SurfaceProjector extends Base {
 
             case 'Badge':
             case 'StatusBadge': {
-                let state          = STATUS_STATES.has(inst.state) ? inst.state : 'neutral',
-                    activeLabelKey = `label${state[0].toUpperCase()}${state.slice(1)}`;
+                let state = STATUS_STATES.has(inst.state) ? inst.state : 'neutral';
+
                 live.state = state;
-
-                if (inst[activeLabelKey] != null) {
-                    live.label = String(inst[activeLabelKey])
-                }
-
-                ['labelAlert', 'labelError', 'labelInfo', 'labelNeutral', 'labelSuccess'].forEach(key => {
-                    if (typeof inst[key] === 'string' && inst[key].length > 0) {
-                        live[key] = inst[key]
-                    }
-                });
+                live.label = inst.text !== null ? String(inst.text) : null;
                 break
             }
 
@@ -738,8 +735,13 @@ class SurfaceProjector extends Base {
                 // Remove stale alias keys when live state uses canonical keys.
                 if (cloned.type === 'CheckBox' && Object.hasOwn(live, 'checked')) {
                     delete cloned.props.value
-                } else if ((cloned.type === 'Button' || cloned.type === 'Badge' || cloned.type === 'StatusBadge') && Object.hasOwn(live, 'label')) {
+                } else if (cloned.type === 'Button' && Object.hasOwn(live, 'label')) {
                     delete cloned.props.text
+                } else if ((cloned.type === 'Badge' || cloned.type === 'StatusBadge') && Object.hasOwn(live, 'label')) {
+                    delete cloned.props.text;
+                    if (live.label === null) {
+                        delete cloned.props.label
+                    }
                 } else if (cloned.type === 'Grid' && Object.hasOwn(live, 'rows')) {
                     delete cloned.props.data
                 }
@@ -904,7 +906,7 @@ class SurfaceProjector extends Base {
                     delete config.value
                 }
 
-                existing.set(config);
+                me.patchInstance(existing, config);
                 updated.push(def.id)
             } else {
                 if (existing) {
@@ -919,6 +921,8 @@ class SurfaceProjector extends Base {
 
                 let {config, module} = me.buildComponentSpec({def: merged, isUpdate: false, surface}),
                     instance         = Neo.create(module, config);
+
+                config.cls && me.#authoredCls.set(instance, [...config.cls]);
 
                 surface.instances.set(def.id, instance);
                 surface.types.set(def.id, merged.type);
@@ -985,7 +989,7 @@ class SurfaceProjector extends Base {
             }
 
             let {config} = me.buildComponentSpec({def, isUpdate: true, surface});
-            existing.set(config);
+            me.patchInstance(existing, config);
             refreshed.push(a2uiId)
         });
 
@@ -995,6 +999,44 @@ class SurfaceProjector extends Base {
             refreshed,
             surfaceId: envelope.surfaceId
         }
+    }
+
+    /**
+     * @summary Applies an update config to a live instance in place, changing only the projector's own classes.
+     * Replacing the whole `cls` list would drop classes the component holds itself, e.g. StatusBadge's
+     * `neo-state-*` token when only the label changes. The class difference is applied first, inside a silent
+     * scope, so the following `set()` renders it together with the other configs in one VDOM update.
+     * @param {Neo.component.Base} instance
+     * @param {Object} config
+     * @protected
+     */
+    patchInstance(instance, config) {
+        let me             = this,
+            {cls, ...rest} = config;
+
+        if (cls) {
+            let previous = me.#authoredCls.get(instance) || [],
+                current  = instance.cls || [],
+                removed  = NeoArray.difference(previous, cls),
+                // A requested class the instance already carries belongs to someone else (the
+                // component's own state token, or code that called addCls()). The projector does
+                // not claim it, so a later clear cannot remove a class it never added.
+                added    = NeoArray.difference(cls, previous).filter(token => !current.includes(token));
+
+            if (removed.length > 0 || added.length > 0) {
+                instance.silentVdomUpdate = true;
+
+                try {
+                    instance.removeAddCls(removed, added)
+                } finally {
+                    !instance.isDestroyed && (instance.silentVdomUpdate = false)
+                }
+            }
+
+            me.#authoredCls.set(instance, [...previous.filter(token => cls.includes(token)), ...added])
+        }
+
+        instance.set(rest)
     }
 
     /**

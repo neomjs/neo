@@ -33,6 +33,14 @@ Google Maps like any other component, so Neo.mjs also provides a component wrapp
 - The component wrapper lets you use it like any other component, internally calling the main thread
   methods as needed.
 
+### Closing popups with their opener
+
+Add `"ClosePopups"` to `mainThreadAddons` when every Neo popup opened by this document should close
+with it. Gravity Desk uses it to retire its companions on close or reload, even while a popup is
+still loading. The addon runs on the opener's main thread during `pagehide`. A page entering the
+back-forward cache keeps its popups, as do other openers using the same SharedWorker.
+Omit this addon when a popup must outlive the opener or the application has mixed lifetime rules.
+
 ## How it Works: The Round Trip of a Remote Call
 
 When your code in the App Worker calls an addon method, a sophisticated, promise-based communication
@@ -277,7 +285,7 @@ This is done by mapping your custom class to the engine's original class name us
 The `WS/` prefix (which stands for "workspace") tells the engine to look for your addon within the `src/main/addon`
 directory of your workspace (the output of `npx neo-app`).
 
-[Side Note]: If you add a new addon to the engine repo, the `WS/` prefix is not needed.
+**Side Note:** If you add a new addon to the engine repo, the `WS/` prefix is not needed.
 
 ```javascript readonly
 // neo-config.json

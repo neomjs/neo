@@ -117,19 +117,25 @@ class Carousel extends Component {
      * @protected
      */
     afterSetAutoRun(value, oldValue) {
-        if (value) {
-            let me = this;
+        let me = this;
 
+        // A changed interval replaces the running task, and 0 / null / false turns it off
+        me.stopAutoRun();
+
+        if (value) {
             TaskManager.start({
                 id      : me.id,
                 interval: value,
 
                 run() {
-                    me.onCarouselBtnClick('forward');
+                    !me.isDestroyed && me.onCarouselBtnClick('forward')
                 }
             });
 
-            me.vdom.cn[0].cn[0].removeDom = true;
+            me.updateArrowVisibility();
+            me.update()
+        } else if (oldValue) {
+            me.updateArrowVisibility();
             me.update()
         }
     }
@@ -178,15 +184,13 @@ class Carousel extends Component {
             len      = Math.min(count, 3),
             i        = 0;
 
-        me.itemData      = {};
-        me.itemIndex     = count === 1 ? 0 : 1;
-        me.positionArray = ['neo-carousel--translate-x-full', 'neo-carousel-translate-x-0', 'neo-carousel-translate-x-full'];
+        Object.assign(me, {
+            itemData     : {},
+            itemIndex    : count === 1 ? 0 : 1,
+            positionArray: ['neo-carousel--translate-x-full', 'neo-carousel-translate-x-0', 'neo-carousel-translate-x-full']
+        });
 
-        if (me.autoRun || count < 2) {
-            me.vdom.cn[0].cn[0].removeDom = true
-        } else {
-            delete me.vdom.cn[0].cn[0].removeDom
-        }
+        me.updateArrowVisibility(count);
 
         if (count === 1) {
             items.push(me.createItem(0, 1))
@@ -224,6 +228,15 @@ class Carousel extends Component {
         me.itemData[recordIndex] = data;
 
         return newItem
+    }
+
+    /**
+     * Stop the autoRun task before teardown, so no tick fires against a destroyed carousel
+     * @param {Array} args
+     */
+    destroy(...args) {
+        this.stopAutoRun();
+        super.destroy(...args)
     }
 
     /**
@@ -338,6 +351,31 @@ class Carousel extends Component {
      */
     onStoreLoad() {
         this.createBaseItems()
+    }
+
+    /**
+     * Stops and removes the autoRun task of this carousel, if there is one
+     * @protected
+     */
+    stopAutoRun() {
+        let id = this.id;
+
+        TaskManager.get(id) && TaskManager.stop(id, true)
+    }
+
+    /**
+     * @summary Hides the navigation arrows while `autoRun` is active or when there are too few items to rotate, otherwise shows them.
+     * @param {Number} [count=this.store?.getCount() || 0] The number of store records
+     * @protected
+     */
+    updateArrowVisibility(count=this.store?.getCount() || 0) {
+        let me = this;
+
+        if (me.autoRun || count < 2) {
+            me.vdom.cn[0].cn[0].removeDom = true
+        } else {
+            delete me.vdom.cn[0].cn[0].removeDom
+        }
     }
 
     /**

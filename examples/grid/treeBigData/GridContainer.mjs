@@ -5,7 +5,6 @@ import MainStore         from './MainStore.mjs';
 
 const
     format     = new Intl.NumberFormat('en-US').format,
-    hours      = ({value}) => format(value),
     monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
     lastMonth  = 2025 * 12 + 11; // Dec 2025, counted in months
 
@@ -71,7 +70,8 @@ class GridContainer extends BaseGridContainer {
      * @protected
      */
     afterSetAmountColumns(value, oldValue) {
-        let i       = 7,
+        let me      = this,
+            i       = 7,
             columns = [
                 {type: 'index', dataField: 'id', text: '#', width: 60},
                 {type: 'tree', dataField: 'name', text: 'Organization', width: 280},
@@ -91,12 +91,21 @@ class GridContainer extends BaseGridContainer {
         // Hours booked per month: a person's own, a unit's the sum of its people
         for (; i <= value; i++) {
             month = lastMonth - (value - i);
-            columns.push({dataField: 'number' + i, renderer: hours, text: `${monthNames[month % 12]} ${Math.floor(month / 12)}`})
+            columns.push({dataField: 'number' + i, renderer: me.hours, text: `${monthNames[month % 12]} ${Math.floor(month / 12)}`})
         }
 
-        this.store.amountColumns = value;
+        me.store.amountColumns = value;
 
         this.columns = columns
+    }
+
+    /**
+     * @param {Object} data
+     * @param {Number} data.value
+     * @returns {String}
+     */
+    hours({value}) {
+        return format(value)
     }
 }
 

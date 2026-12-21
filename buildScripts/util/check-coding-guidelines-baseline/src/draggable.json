@@ -24,15 +24,13 @@
   "src/draggable/container/SortZone.mjs": {
     "method-order": ["SortZone.afterDragStart","SortZone.checkWindowBoundary","SortZone.getDragElement","SortZone.getSortBoundaryRect","SortZone.getSortableItems","SortZone.getSwitchExtent","SortZone.isDraggableItem","SortZone.onDragMove","SortZone.processDragEnd"],
     "no-method-const": ["SortZone.applyLiveTerminal","SortZone.checkWindowBoundary","SortZone.isItemRootDragTarget","SortZone.onDragStart","SortZone.processDragEnd","SortZone.recoverLiveTerminal","SortZone.switchItems","SortZone.traceEvent"],
-    "prefer-batch-set": ["SortZone.checkWindowBoundary","SortZone.onDragCancel","SortZone.startDrag"],
     "prefer-me-alias": ["SortZone.isDraggableItem"],
     "static-config-order": ["SortZone.dragFocusOwner","SortZone.itemStyles","SortZone.ownerStyle"]
   },
   "src/draggable/dashboard/SortZone.mjs": {
     "class-summary-first": ["DashboardSortZone"],
     "method-order": ["DashboardSortZone.getDragProxyConfig","DashboardSortZone.onDragMove","DashboardSortZone.onTerminalWindowDrop"],
-    "no-method-const": ["DashboardSortZone.getDragProxyConfig","DashboardSortZone.onRemoteDrop","DashboardSortZone.resolveFlexWeight"],
-    "prefer-batch-set": ["DashboardSortZone.startRemoteDrag"]
+    "no-method-const": ["DashboardSortZone.getDragProxyConfig","DashboardSortZone.onRemoteDrop","DashboardSortZone.resolveFlexWeight"]
   },
   "src/draggable/grid/header/toolbar/SortZone.mjs": {
     "max-positional-params": ["SortZone.cloneProxyCell"],

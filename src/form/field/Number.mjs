@@ -70,7 +70,9 @@ class Number extends Text {
          */
         errorTextMinValue: data => `Min value violation: ${data.value} / ${data.minValue}`,
         /**
-         * @member {String} errorTextStepSize='Required'
+         * Formats the step-size validation message using `data.value` and `data.stepSize`.
+         * @member {(data: {value: Number, stepSize: Number}) => String} errorTextStepSize
+         * @default data => `step-size violation: ${data.value} / ${data.stepSize}`
          */
         errorTextStepSize: data => `step-size violation: ${data.value} / ${data.stepSize}`,
         /**
@@ -130,7 +132,13 @@ class Number extends Text {
          * @member {Boolean} useSpinButtons_=true
          * @reactive
          */
-        useSpinButtons_: true
+        useSpinButtons_: true,
+        /**
+         * True wraps spin buttons from one bound to the other; false stops them at the bounds.
+         * @member {Boolean} wrapValue_=true
+         * @reactive
+         */
+        wrapValue_: true
     }
 
     /**
@@ -710,6 +718,53 @@ class Number extends Text {
     }
 
     /**
+     * The largest value on the step grid — anchored at `minValue`, or 0 when `minValue` is not a finite
+     * number — that does not exceed `maxValue`. This is the upper end a spin may land on: `maxValue`
+     * itself is returned when it already fits the grid, and unchanged when there is no finite maximum
+     * or no positive step. Uses exact BigInt decimal scaling like `fitsStepSize()`, parsed back
+     * through `Number()` so the result is a value the field's own validation accepts.
+     * @returns {Number|null}
+     * @protected
+     */
+    largestGridValue() {
+        let me                             = this,
+            {maxValue, minValue, stepSize} = me;
+
+        if (
+            !Neo.isNumber(maxValue) || !globalThis.Number.isFinite(maxValue) ||
+            !Neo.isNumber(stepSize) || !globalThis.Number.isFinite(stepSize) ||
+            stepSize <= 0
+        ) {
+            return maxValue
+        }
+
+        let base        = Neo.isNumber(minValue) && globalThis.Number.isFinite(minValue) ? minValue : 0,
+            maxDec      = me.parseDecimal(maxValue),
+            baseDec     = me.parseDecimal(base),
+            stepDec     = me.parseDecimal(stepSize),
+            minExponent = Math.min(maxDec.exponent, baseDec.exponent, stepDec.exponent),
+            scaledMax   = maxDec.coefficient  === 0n ? 0n : maxDec.coefficient  * (10n ** BigInt(maxDec.exponent  - minExponent)),
+            scaledBase  = baseDec.coefficient === 0n ? 0n : baseDec.coefficient * (10n ** BigInt(baseDec.exponent - minExponent)),
+            scaledStep  = stepDec.coefficient === 0n ? 0n : stepDec.coefficient * (10n ** BigInt(stepDec.exponent - minExponent)),
+            remainder, steps;
+
+        if (scaledStep === 0n) {
+            return maxValue
+        }
+
+        steps     = (scaledMax - scaledBase) / scaledStep;
+        remainder = (scaledMax - scaledBase) % scaledStep;
+
+        // BigInt division truncates toward zero; a negative remainder needs one more step down.
+        if (remainder < 0n) {
+            steps -= 1n
+        }
+
+        // Parsing the scaled decimal keeps the result exact where `* (10 ** minExponent)` adds noise.
+        return globalThis.Number(`${scaledBase + steps * scaledStep}e${minExponent}`)
+    }
+
+    /**
      *
      */
     onConstructed() {
@@ -815,13 +870,20 @@ class Number extends Text {
     }
 
     /**
+     * Decrements the value using the field's wrap or clamp behavior.
      * @protected
      */
     onSpinButtonDownClick() {
-        let me         = this,
-            {stepSize} = me,
+        let me = this;
+
+        if (me.wrapValue === false) {
+            me.spinClamped(false);
+            return
+        }
+
+        let {stepSize} = me,
             oldValue   = Neo.isNumber(me.value) ? me.value : me.minValue,
-            value      = (oldValue - stepSize) < me.minValue ? me.maxValue : (oldValue - stepSize),
+            value      = (oldValue - stepSize) < me.minValue ? me.largestGridValue() : (oldValue - stepSize),
             nextValue;
 
         if (me.excludedValues) {
@@ -844,18 +906,25 @@ class Number extends Text {
     }
 
     /**
+     * Increments the value using the field's wrap or clamp behavior.
      * @protected
      */
     onSpinButtonUpClick() {
-        let me         = this,
-            {stepSize} = me,
+        let me = this;
+
+        if (me.wrapValue === false) {
+            me.spinClamped(true);
+            return
+        }
+
+        let {stepSize} = me,
             oldValue   = Neo.isNumber(me.value) ? me.value : me.maxValue,
             value      = (oldValue + stepSize) > me.maxValue ? me.minValue : (oldValue + stepSize),
             nextValue;
 
         if (me.excludedValues) {
             while (me.excludedValues.includes(value)) {
-                nextValue = Math.min(me.maxValue, value + stepSize);
+                nextValue = Math.min(me.largestGridValue(), value + stepSize);
 
                 // An excluded maxValue leaves no allowed value above: keep the current one
                 if (nextValue === value) {
@@ -959,6 +1028,48 @@ class Number extends Text {
             locale = me.locale ?? me.getLocaleProvider()?.getLocale() ?? Neo.config.locale;
 
         return Catalog.normalizeLocale(locale) || undefined
+    }
+
+    /**
+     * Moves toward a bound without wrapping, keeping the current value if no allowed step remains.
+     * @param {Boolean} up True to step up, false to step down
+     * @protected
+     */
+    spinClamped(up) {
+        let me                                                          = this,
+            {excludedValues, minValue, stepSize, stepSizeDigits, value} = me;
+
+        if (!Neo.isNumber(stepSize) || stepSize <= 0) {
+            return
+        }
+
+        let bound    = up ? me.largestGridValue() : minValue,
+            clamp    = up ? Math.min : Math.max,
+            limit    = Neo.isNumber(bound) ? bound : (up ? Infinity : -Infinity),
+            start    = (up ? minValue : me.largestGridValue()) ?? 0,
+            step     = up ? stepSize : -stepSize,
+            next     = Neo.isNumber(value) ? value + step : start,
+            previous = value,
+            candidate;
+
+        do {
+            candidate = clamp(limit, next);
+
+            // Match beforeSetValue's precision before checking exclusions.
+            if (stepSizeDigits > 0 && stepSizeDigits <= 100) {
+                candidate = +candidate.toFixed(stepSizeDigits)
+            }
+
+            // Another step at an excluded bound cannot advance to a different value.
+            if (candidate === previous || !Neo.isNumber(candidate) || (up ? candidate > limit : candidate < limit)) {
+                return
+            }
+
+            previous = candidate;
+            next     = candidate + step
+        } while (excludedValues?.includes(candidate));
+
+        me.value = candidate
     }
 
     /**
@@ -1085,7 +1196,8 @@ class Number extends Text {
             minValue          : me.minValue,
             stepSize          : me.stepSize,
             useLocalizedFormat: me.useLocalizedFormat,
-            useSpinButtons    : me.useSpinButtons
+            useSpinButtons    : me.useSpinButtons,
+            wrapValue         : me.wrapValue
         }
     }
 }

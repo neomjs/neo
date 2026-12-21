@@ -275,9 +275,11 @@ class Pipeline extends Base {
                           throw new Error('Pipeline destroyed during interceptor readiness')
                       }
                       let previous = me.interceptorChain;
-                      me.interceptorChain = chain;
-                      me.interceptorConfigured = true;
-                      me.interceptors = definitions.length ? definitions : null;
+                      me.set({
+                          interceptorChain     : chain,
+                          interceptorConfigured: true,
+                          interceptors         : definitions.length ? definitions : null
+                      });
                       me.invalidateReadCache();
                       lease?.release();
                       previous?.retire();
@@ -524,9 +526,11 @@ class Pipeline extends Base {
     async createRemoteExecution() {
         let me         = this;
         let preloading = true;
-        me.isRemoteConnecting = true;
-        me.remoteInitializationError = null;
-        me.remotePreloadError = null;
+        me.set({
+            isRemoteConnecting       : true,
+            remoteInitializationError: null,
+            remotePreloadError       : null
+        });
 
         try {
             let remoteConfig = {

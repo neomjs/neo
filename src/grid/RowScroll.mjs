@@ -8,13 +8,15 @@ import ScrollPages from './ScrollPages.mjs';
  * and adding the live state machine that translates between the browser's physical scroll offset and the View's
  * single logical {@link Neo.grid.View#scrollTop}.
  *
- * - **Paging:** fixed-height grids past {@link #maxExtent} paginate in 100 physical pages; content-sized grids
- *   set {@link #allowPaging} to `false` and refuse paging once per cap excursion via {@link #reportRefusedPages}.
+ * - **Paging:** grids past {@link #maxExtent} paginate in 100 physical pages for both fixed-height and content-sized
+ *   rows unless {@link #allowPaging} is set to `false`, in which case cap excursions are refused once via
+ *   {@link #reportRefusedPages}.
  * - **Corrections & epochs:** height changes above the anchor row ({@link #applyCorrection}) and page crossings
  *   ({@link #resolveScroll}, {@link #planScrollToOffset}, {@link #resetToTop}) queue relative physical deltas
- *   and advance a monotonically increasing {@link #scrollEpoch}. {@link #consumeVdomUpdateMeta} ships each queued
- *   correction once in the View's VDOM update meta so `Neo.main.addon.GridRowScrollPinning` moves the DOM scroll
- *   offset in the same task as the row transforms.
+ *   (composing anchor shifts with page-step re-projection in one update when paged) and advance a monotonically
+ *   increasing {@link #scrollEpoch}. {@link #consumeVdomUpdateMeta} ships each queued correction once in the View's
+ *   VDOM update meta so `Neo.main.addon.GridRowScrollPinning` moves the DOM scroll offset in the same task as the
+ *   row transforms.
  * - **Reconciliation:** {@link #reconcileScrollTop} adds unacknowledged pending corrections and {@link #pageOffset}
  *   to any main-thread scroll report whose `data-scroll-epoch` predates them.
  *
@@ -37,7 +39,8 @@ class RowScroll extends ScrollPages {
          */
         ntype: 'grid-row-scroll',
         /**
-         * False while content-sized rows (`Neo.grid.RowGeometry`) own row heights and paging is refused.
+         * Enables logical-to-physical scroll paging whenever {@link #extent} exceeds {@link #maxExtent}.
+         * Set to `false` to refuse paging and log one cap diagnostic via {@link #reportRefusedPages}.
          * Non-reactive so hot-path {@link #syncGeometry} updates stay hook-free while remaining eligible for
          * subclass defaults and `Neo.overwrites`.
          * @member {Boolean} allowPaging=true
@@ -52,7 +55,7 @@ class RowScroll extends ScrollPages {
     }
 
     /**
-     * Logical offset in px where the current physical scroll range starts: 0 unless fixed rows scroll in pages.
+     * Logical offset in px where the current physical scroll range starts: 0 unless rows scroll in pages.
      * @member {Number} pageOffset=0
      */
     pageOffset = 0
@@ -70,7 +73,8 @@ class RowScroll extends ScrollPages {
      */
     #physicalOffset = 0
     /**
-     * True once a content-sized cap refusal has been logged, until the extent fits again or paging re-enables.
+     * True once a cap refusal has been logged while {@link #allowPaging} is false, until the extent fits again or
+     * paging re-enables.
      * @member {Boolean} #refusedPages=false
      * @private
      */
@@ -168,15 +172,40 @@ class RowScroll extends ScrollPages {
     }
 
     /**
-     * @summary Queues a relative scroll correction and returns the adjusted logical scroll offset.
-     * Consumed through {@link Neo.grid.View#applyScrollCorrection} when row heights above the anchor change.
+     * @summary Queues a relative physical scroll correction and returns the adjusted logical scroll offset.
+     *
+     * Consumed through {@link Neo.grid.View#applyScrollCorrection} after row heights or estimates change. When paged
+     * before or after the change, re-projects the updated logical offset onto the current page partition and emits
+     * one composed physical delta (`nextPhysical - oldPhysical`) while synchronizing {@link #pageOffset} and
+     * `#physicalOffset` so the following `syncBodies` pass triggers no duplicate correction or false end-of-range jump.
      * @param {Number} scrollTop  Current logical scroll offset in px
-     * @param {Number} correction Distance in px to move the scroll origin
+     * @param {Number} correction Distance in px to move the logical scroll origin
      * @returns {Number} Updated logical scroll offset in px
      */
     applyCorrection(scrollTop, correction) {
-        this.queueCorrection(correction);
-        return scrollTop + correction
+        let me          = this,
+            oldPage     = me.pageOffset,
+            oldPhysical = scrollTop - oldPage,
+            logical     = scrollTop + correction,
+            distance, newPage, nextPhysical;
+
+        if (me.paged || oldPage !== 0) {
+            logical      = Math.max(0, Math.min(logical, Math.max(0, me.extent - me.viewHeight)));
+            newPage      = me.paged ? me.offsetAt(me.pageAt(logical)) : 0;
+            nextPhysical = logical - newPage;
+            distance     = nextPhysical - oldPhysical;
+
+            distance && me.queueCorrection(distance);
+            me.pageOffset      = newPage;
+            me.#physicalOffset = nextPhysical;
+
+            return logical
+        }
+
+        correction && me.queueCorrection(correction);
+        me.#physicalOffset = logical;
+
+        return logical
     }
 
     /**
@@ -303,15 +332,15 @@ class RowScroll extends ScrollPages {
     }
 
     /**
-     * @summary Logs the one-time diagnostic when content-sized rows exceed {@link #maxExtent} and refuse paging.
+     * @summary Logs the one-time diagnostic when rows exceed {@link #maxExtent} while {@link #allowPaging} is disabled.
      * @protected
      */
     reportRefusedPages() {
         let me = this;
 
         console.error(
-            'grid.View: content-sized rows reach past the browser\'s maximum scroll height. The rows past it cannot ' +
-            'be scrolled to; fixed-height rows scroll in pages instead.',
+            'grid.View: rows reach past the browser\'s maximum scroll height while paging is disabled ' +
+            '(RowScroll#allowPaging: false). The rows past it cannot be scrolled to.',
             {extent: me.extent, id: me.view?.id, maxScrollHeight: me.maxExtent}
         )
     }
@@ -367,8 +396,16 @@ class RowScroll extends ScrollPages {
             offset, page;
 
         if (!me.paged) {
-            me.pageOffset = 0;
-            logical       = physical
+            if (pageOffset !== 0) {
+                logical = Math.max(0, Math.min(scrollTop, Math.max(0, me.extent - me.viewHeight)));
+
+                let distance = logical - physical;
+
+                distance && me.queueCorrection(distance);
+                me.pageOffset = 0
+            } else {
+                logical = physical
+            }
         } else if (isThumbDragging) {
             // The main thread drops corrections during a drag, so the offset it reported is where the thumb is
             physical -= me.getPendingDistance();
@@ -396,15 +433,15 @@ class RowScroll extends ScrollPages {
     }
 
     /**
-     * @summary Synchronizes scroll-space dimensions and paging eligibility, reporting content-sized cap refusal once.
-     * @param {Object}  config                    Current viewport and scroll-extent dimensions
-     * @param {Boolean} [config.allowPaging=true] False while content-sized rows own row heights
-     * @param {Number}  config.extent             Logical scroll extent in px
-     * @param {Number}  config.maxExtent          Maximum physical scroll extent in px
-     * @param {Number}  config.viewHeight         Available viewport height in px
+     * @summary Synchronizes scroll-space dimensions and paging eligibility, reporting a disabled-paging cap excursion once.
+     * @param {Object}  config                         Current viewport and scroll-extent dimensions
+     * @param {Boolean} [config.allowPaging=this.allowPaging] False to refuse paging past `maxExtent`
+     * @param {Number}  config.extent                  Logical scroll extent in px
+     * @param {Number}  config.maxExtent               Maximum physical scroll extent in px
+     * @param {Number}  config.viewHeight              Available viewport height in px
      * @returns {Boolean} True when paging is active after applying the updated geometry
      */
-    syncGeometry({allowPaging=true, extent, maxExtent, viewHeight}) {
+    syncGeometry({allowPaging=this.allowPaging, extent, maxExtent, viewHeight}) {
         let me = this,
             exceeds;
 

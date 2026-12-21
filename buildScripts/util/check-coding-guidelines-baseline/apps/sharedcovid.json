@@ -35,12 +35,10 @@
   },
   "apps/sharedcovid/view/FooterContainer.mjs": {
     "class-summary-first": ["FooterContainer"],
-    "compact-jsdoc-loss": ["FooterContainer.layout","FooterContainer.style"],
     "static-config-order": ["FooterContainer.itemDefaults"]
   },
   "apps/sharedcovid/view/GalleryContainer.mjs": {
     "class-summary-first": ["GalleryContainer"],
-    "compact-jsdoc-loss": ["GalleryContainer.layout"],
     "method-jsdoc": ["GalleryContainer.destroy"],
     "static-config-order": ["GalleryContainer.items"]
   },
@@ -50,12 +48,10 @@
   },
   "apps/sharedcovid/view/HeaderContainer.mjs": {
     "class-summary-first": ["HeaderContainer"],
-    "compact-jsdoc-loss": ["HeaderContainer.layout"],
     "static-config-order": ["HeaderContainer.items"]
   },
   "apps/sharedcovid/view/HelixContainer.mjs": {
     "class-summary-first": ["HelixContainer"],
-    "compact-jsdoc-loss": ["HelixContainer.layout"],
     "static-config-order": ["HelixContainer.items"]
   },
   "apps/sharedcovid/view/HelixContainerController.mjs": {
@@ -70,7 +66,6 @@
   },
   "apps/sharedcovid/view/TableContainer.mjs": {
     "class-summary-first": ["TableContainer"],
-    "compact-jsdoc-loss": ["TableContainer.layout"],
     "static-config-order": ["TableContainer.items","TableContainer.layout"]
   },
   "apps/sharedcovid/view/TableContainerController.mjs": {
@@ -83,7 +78,6 @@
   },
   "apps/sharedcovid/view/WorldMapContainer.mjs": {
     "class-summary-first": ["WorldMapContainer"],
-    "compact-jsdoc-loss": ["WorldMapContainer.layout"],
     "static-config-order": ["WorldMapContainer.items"]
   },
   "apps/sharedcovid/view/WorldMapContainerController.mjs": {
@@ -109,12 +103,10 @@
     "static-config-order": ["Table.columnDefaults"]
   },
   "apps/sharedcovid/view/mapboxGl/Component.mjs": {
-    "class-summary-first": ["Component"],
-    "compact-jsdoc-loss": ["Component.center"]
+    "class-summary-first": ["Component"]
   },
   "apps/sharedcovid/view/mapboxGl/Container.mjs": {
-    "class-summary-first": ["Container"],
-    "compact-jsdoc-loss": ["Container.layout"]
+    "class-summary-first": ["Container"]
   },
   "apps/sharedcovid/view/mapboxGl/ContainerController.mjs": {
     "class-summary-first": ["ContainerController"]

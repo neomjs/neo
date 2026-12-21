@@ -45,10 +45,11 @@ export const BADGES_SINCE = '2019-11-01T00:00:00Z';
 
 /**
  * The time from which a merged pull request gets its own merge page under the account's badge folder, as an ISO
- * timestamp. null switches merge pages off: the generator writes no merge page and no merge comment hands one over.
+ * timestamp. Set to a future cutover strictly after this change merges so earlier merges are not backfilled. null
+ * switches merge pages off: the generator writes no merge page and no merge comment hands one over.
  * @member {String|null} MERGE_PAGES_SINCE
  */
-export const MERGE_PAGES_SINCE = null;
+export const MERGE_PAGES_SINCE = '2026-12-14T00:00:00Z';
 
 /**
  * The invitation a comment at a rung closes with, chosen by {@link invitation}.
@@ -557,6 +558,64 @@ function eligibleBadgeUrl(pullRequest, badgesSince, optOut) {
 }
 
 /**
+ * @summary Extracts the plain repository name segment from a GitHub repository URL (`https://github.com/<owner>/<repo>`),
+ * returning null for malformed URLs, extra path segments, queries or fragments.
+ * @param {String} repoUrl
+ * @returns {String|null}
+ * @private
+ */
+function repositoryName(repoUrl) {
+    if (typeof repoUrl !== 'string' || !repoUrl.trim()) {
+        return null
+    }
+
+    try {
+        const parsed = new URL(repoUrl);
+
+        if (parsed.search || parsed.hash) {
+            return null
+        }
+
+        const segments = parsed.pathname.replace(/\/+$/, '').split('/').filter(Boolean);
+
+        return segments.length === 2 ? segments[1] : null
+    } catch {
+        return null
+    }
+}
+
+/**
+ * @summary The merge-page URL a merge comment may hand over, matching `neomjs/pages/badges/generate.mjs`: requires
+ * badge eligibility (`BADGES_SINCE`, readable opt-out list excluding the author, valid account folder), a merge at or
+ * after `mergePagesSince`, and a repository name accepted by {@link mergePageFolder}.
+ * @param {Object} pullRequest
+ * @param {String|null} badgeUrl Result of {@link eligibleBadgeUrl}
+ * @param {String|null} mergePagesSince
+ * @param {String} repoUrl
+ * @returns {String|null}
+ * @private
+ */
+function eligibleMergePageUrl(pullRequest, badgeUrl, mergePagesSince, repoUrl) {
+    const eligible = hasMergePage(pullRequest.merged_at, mergePagesSince);
+
+    if (!eligible || !badgeUrl) {
+        return null
+    }
+
+    const repository = repositoryName(repoUrl);
+
+    if (!repository) {
+        return null
+    }
+
+    try {
+        return mergePageUrl(pullRequest.user.login, pullRequest.user.id, repository, pullRequest.number)
+    } catch {
+        return null
+    }
+}
+
+/**
  * @summary The standing line: the rung, the count and what the next rung needs.
  * @param {Number} count At least one
  * @returns {String}
@@ -585,6 +644,17 @@ function renderBadge({login, id}, url, folderWritten) {
 }
 
 /**
+ * @summary The merge-page line naming where this merge's own page will live after the next scheduled badge run.
+ * Never presents the page as existing yet and never promises a duration.
+ * @param {String} url The eligible merge page URL
+ * @returns {String}
+ * @private
+ */
+function renderMergePage(url) {
+    return `**This merge's page** is written by the next scheduled badge run; from then on it is at ${url}.`
+}
+
+/**
  * @summary The "Next" paragraph: one or two issues, each with its reason, and the full curated list.
  * @param {{number: Number, reason: String|null}[]} issues From {@link nextIssues}
  * @param {String} repoUrl
@@ -603,13 +673,35 @@ function renderNext(issues, repoUrl) {
 }
 
 /**
+ * @summary A copyable prompt for an empty Engine queue. Exposure to the prompt
+ * does not claim an issue or create a ticket.
+ * @returns {String}
+ * @private
+ */
+function renderEngineNextWithoutIssues() {
+    return [
+        '**Next, if you want one:** No unclaimed curated Engine issues were found. Pass this to your coding agent:',
+        '',
+        '```text',
+        'Help me find my next Neo Engine contribution. Use the Neo agent skills:',
+        '- For a verified bug or a bounded enhancement, use ticket-create. Check for duplicates and show me the proposed ticket before filing.',
+        '- For an epic-scale idea, use ideation-sandbox. Start in Ideas, and fold feedback into the Discussion body as the proposal changes.',
+        '- If I have no idea yet, ask which part of Neo I want to explore. Use tech-debt-radar to look for one small, evidenced improvement. If nothing holds up, stop.',
+        'Let me choose what to pursue. If we file a ticket, wait for a Neo maintainer to triage it and assign it to me. Do not start implementation before then.',
+        '```'
+    ].join('\n')
+}
+
+/**
  * @summary The comment for a merged pull request, or null when it gets none: not merged, a bot or team author, or a
  * bot-authored merge or heads-up marker already on it.
  *
  * The first merge and each new rung get the full form: thanks, standing, the portfolio offer, next issues, an
  * invitation and a star. A
  * merge between rungs gets standing and next issues. The first eligible merge introduces the badge. Later merges
- * link the record once Pages has written its folder. An unread opt-out list suppresses all badge words.
+ * link the record once Pages has written its folder. Eligible merges at or after {@link MERGE_PAGES_SINCE} also hand
+ * over the address where this merge's page will appear after the next scheduled badge run. An unread opt-out list
+ * suppresses all badge and merge-page words.
  * @param {Object} options
  * @param {Object} options.pullRequest REST shape: `number`, `merged`, `merged_at`, `author_association`, `user.login`,
  * `user.id`, `user.type`
@@ -620,13 +712,14 @@ function renderNext(issues, repoUrl) {
  * @param {String[]} [options.paths=[]] The files the pull request changed
  * @param {String} options.repoUrl e.g. `https://github.com/neomjs/neo`, which also picks the {@link invitation}
  * @param {String|null} [options.badgesSince=BADGES_SINCE]
+ * @param {String|null} [options.mergePagesSince=MERGE_PAGES_SINCE]
  * @param {Boolean} [options.folderWritten=false] Whether the workflow found the account's badge folder on Pages main
  * @param {Number[]|null} [options.optOut=null] The ids on the Pages opt-out list (see {@link parseOptOut}), or null
  * while it is unread
  * @returns {{body: String}|null}
  * @throws {TypeError} When `mergedBefore` is not a count, so the workflow warns instead of posting a wrong standing
  */
-export function decideMergeComment({pullRequest, mergedBefore, comments = [], candidates = [], closedLabels = [], paths = [], repoUrl, badgesSince = BADGES_SINCE, optOut = null, folderWritten = false}) {
+export function decideMergeComment({pullRequest, mergedBefore, comments = [], candidates = [], closedLabels = [], paths = [], repoUrl, badgesSince = BADGES_SINCE, mergePagesSince = MERGE_PAGES_SINCE, optOut = null, folderWritten = false}) {
     if (!pullRequest?.merged || !isOutsideHuman(pullRequest)) {
         return null
     }
@@ -648,9 +741,13 @@ export function decideMergeComment({pullRequest, mergedBefore, comments = [], ca
         suggested    = nextIssues({closedLabels, candidates, seed: pullRequest.user.login}),
         standingLine = renderStanding(count) + (count === RETURNING_AT
             ? ' You can now hold two curated claims at once in this repository.' : ''),
-        nextLine     = suggested.length > 0 ? renderNext(suggested, repoUrl) : null,
-        badgeUrl     = eligibleBadgeUrl(pullRequest, badgesSince, optOut),
-        writtenUrl   = folderWritten === true ? badgeUrl : null;
+        nextLine      = suggested.length > 0
+            ? renderNext(suggested, repoUrl)
+            : repoUrl === ENGINE_REPO ? renderEngineNextWithoutIssues() : null,
+        badgeUrl      = eligibleBadgeUrl(pullRequest, badgesSince, optOut),
+        writtenUrl    = folderWritten === true ? badgeUrl : null,
+        mergePageHref = eligibleMergePageUrl(pullRequest, badgeUrl, mergePagesSince, repoUrl),
+        mergePageLine = mergePageHref ? renderMergePage(mergePageHref) : null;
 
     const paragraphs = atRung ? [
         count === 1
@@ -659,12 +756,14 @@ export function decideMergeComment({pullRequest, mergedBefore, comments = [], ca
         standingLine,
         count === 1 && badgeUrl ? renderBadge(pullRequest.user, badgeUrl, Boolean(writtenUrl))
             : writtenUrl && `**Your badge** at ${writtenUrl} shows the new rung once a scheduled run has counted this merge.`,
+        mergePageLine,
         PORTFOLIO_INVITATION,
         nextLine,
         invitation(paths, repoUrl),
         'A star helps others find the project.'
     ] : [
         `Merged. ${standingLine}` + (writtenUrl ? ` Your record and badge: ${writtenUrl}` : ''),
+        mergePageLine,
         nextLine
     ];
 
