@@ -131,8 +131,10 @@ function collectBlockBindings(statements, names) {
  * @summary Finds unbound `define` references and global-object `define` accesses in an emitted ESM bundle.
  * @description Uses `acorn` with scope tracking so ES6 class/object methods named `define`, non-global member
  * calls (`this.define`), string literals, comments, and locally shadowed identifiers do not false-positive,
- * while free AMD/UMD `define` probes (`typeof define`, `define(...)`, `define.amd`) and explicit global-object
- * accesses (`window.define`, `globalThis['define']`, `self.define`, `global.define`) are rejected.
+ * while free AMD/UMD `define` probes (`typeof define`, `define(...)`, `define.amd`), explicit global-object
+ * member accesses (`window.define`, `globalThis['define']`, `self.define`, `global.define`), and direct
+ * destructured `define` reads from unshadowed global objects (`const {define: e} = globalThis`,
+ * `({define: e} = window)`) are rejected.
  * @param {String} source Emitted ES module JavaScript source.
  * @returns {Array<{kind: String, start: Number, end: Number}>} Detected global `define` references.
  */
@@ -147,6 +149,66 @@ export function findUmdDefineReferences(source) {
         return false
     };
 
+    const getStaticPropertyName = (key, computed) => {
+        if (!computed) {
+            if (key?.type === 'Identifier') return key.name;
+            if (key?.type === 'Literal' && typeof key.value === 'string') return key.value;
+            return null
+        }
+        if (key?.type === 'Literal' && typeof key.value === 'string') {
+            return key.value
+        }
+        if (key?.type === 'TemplateLiteral' && key.expressions.length === 0) {
+            return key.quasis[0]?.value.cooked ?? null
+        }
+        return null
+    };
+
+    const isUnshadowedGlobalObject = (node, scope) => {
+        if (!node) return false;
+
+        switch (node.type) {
+            case 'Identifier':
+                return GLOBAL_OBJECTS.has(node.name) && !isBound(node.name, scope);
+            case 'ConditionalExpression':
+                return isUnshadowedGlobalObject(node.consequent, scope) ||
+                    isUnshadowedGlobalObject(node.alternate, scope);
+            case 'LogicalExpression':
+                return node.operator === '&&'
+                    ? isUnshadowedGlobalObject(node.right, scope)
+                    : isUnshadowedGlobalObject(node.left, scope) || isUnshadowedGlobalObject(node.right, scope);
+            case 'SequenceExpression':
+                return isUnshadowedGlobalObject(node.expressions.at(-1), scope);
+            case 'AssignmentExpression':
+                return node.operator === '=' && isUnshadowedGlobalObject(node.right, scope);
+            default:
+                return false
+        }
+    };
+
+    const inspectGlobalObjectPattern = (pattern, scope) => {
+        if (!pattern) return;
+
+        if (pattern.type === 'AssignmentPattern') {
+            inspectGlobalObjectPattern(pattern.left, scope);
+            return
+        }
+
+        if (pattern.type !== 'ObjectPattern') return;
+
+        for (const property of pattern.properties) {
+            if (property.type === 'RestElement') continue;
+
+            const propName = getStaticPropertyName(property.key, property.computed);
+
+            if (propName === 'define') {
+                hits.push({kind: 'global-destructure', start: property.start, end: property.end})
+            } else if (propName && GLOBAL_OBJECTS.has(propName)) {
+                inspectGlobalObjectPattern(property.value, scope)
+            }
+        }
+    };
+
     const childScope = (parent, names = new Set()) => ({parent, names});
 
     const walkPatternExpressions = (pattern, scope) => {
@@ -154,6 +216,9 @@ export function findUmdDefineReferences(source) {
 
         switch (pattern.type) {
             case 'AssignmentPattern':
+                if (isUnshadowedGlobalObject(pattern.right, scope)) {
+                    inspectGlobalObjectPattern(pattern.left, scope)
+                }
                 walkPatternExpressions(pattern.left, scope);
                 walk(pattern.right, scope);
                 break;
@@ -320,18 +385,11 @@ export function findUmdDefineReferences(source) {
                 }
                 return;
             case 'MemberExpression': {
-                const isGlobalObject = node.object.type === 'Identifier' &&
-                    GLOBAL_OBJECTS.has(node.object.name) &&
-                    !isBound(node.object.name, scope);
-
-                if (isGlobalObject) {
-                    const isDefineProp = node.computed
-                        ? node.property.type === 'Literal' && node.property.value === 'define'
-                        : node.property.type === 'Identifier' && node.property.name === 'define';
-
-                    if (isDefineProp) {
-                        hits.push({kind: 'global-member', start: node.start, end: node.end})
-                    }
+                if (
+                    isUnshadowedGlobalObject(node.object, scope) &&
+                    getStaticPropertyName(node.property, node.computed) === 'define'
+                ) {
+                    hits.push({kind: 'global-member', start: node.start, end: node.end})
                 }
                 walk(node.object, scope);
                 node.computed && walk(node.property, scope);
@@ -347,10 +405,16 @@ export function findUmdDefineReferences(source) {
                 walk(node.value, scope);
                 return;
             case 'VariableDeclarator':
+                if (isUnshadowedGlobalObject(node.init, scope)) {
+                    inspectGlobalObjectPattern(node.id, scope)
+                }
                 walkPatternExpressions(node.id, scope);
                 walk(node.init, scope);
                 return;
             case 'AssignmentExpression':
+                if (node.operator === '=' && isUnshadowedGlobalObject(node.right, scope)) {
+                    inspectGlobalObjectPattern(node.left, scope)
+                }
                 if (node.left.type === 'Identifier' || node.left.type === 'MemberExpression') {
                     walk(node.left, scope)
                 } else {
