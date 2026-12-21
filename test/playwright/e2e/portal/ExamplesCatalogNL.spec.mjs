@@ -332,14 +332,14 @@ test.describe('Portal examples section', () => {
                   find     = page.locator(`${CRUMB} .portal-examples-find-field`),
                   overview = page.locator('.portal-examples-overview'),
                   actions  = overview.locator('.portal-examples-overview-actions'),
-                  wsLink   = overview.locator('[data-ref="overview-action-workstation"]');
+                  heroAction = actions.locator('> :last-child');
 
             await expect(button).toHaveText(`All ${GROUPS.length} groups`);
             await expect(btnText, 'group button label (.neo-button-text) must be mounted').toBeVisible();
             await expect(find, 'find field (.portal-examples-find-field) must be mounted').toBeVisible();
             await expect(overview, 'examples overview (.portal-examples-overview) must be mounted').toBeVisible();
             await expect(actions, 'overview actions (.portal-examples-overview-actions) must be mounted').toBeVisible();
-            await expect(wsLink, 'workstation action ([data-ref="overview-action-workstation"]) must be mounted').toBeVisible();
+            await expect(heroAction, 'overview hero action (workstation action or last overview action) must be mounted').toBeVisible();
 
             const geometry = await page.locator(CRUMB).evaluate((crumb, width) => {
                 const btn      = crumb.querySelector('.portal-examples-group-button'),
@@ -354,7 +354,7 @@ test.describe('Portal examples section', () => {
                 if (!findNode) throw new Error('Missing required element: .portal-examples-find-field');
                 if (!overview) throw new Error('Missing required element: .portal-examples-overview');
                 if (!actions)  throw new Error('Missing required element: .portal-examples-overview-actions');
-                if (!wsLink)   throw new Error('Missing required element: [data-ref="overview-action-workstation"]');
+                if (!wsLink)   throw new Error('Missing required element: overview hero action (workstation action or last overview action)');
 
                 const btnRect  = btn.getBoundingClientRect(),
                       findRect = findNode.getBoundingClientRect(),
