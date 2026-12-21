@@ -118,3 +118,23 @@ test('Tidewatch returns the same live draft when its themed Dock window closes',
     await page.getByRole('button', {name: 'File this move'}).click();
     await expect(board).toContainText('08:35 UTC');
 });
+
+test('Tidewatch bar labels use the visit name when it fits and one letter on a phone', async ({page}) => {
+    const labels = cls => page.locator(`.${cls} .neo-timeline-bar-label`);
+
+    for (const viewport of [{width: 1280, height: 800}, {width: 1440, height: 900}]) {
+        await page.setViewportSize(viewport);
+        await page.goto(URL);
+        await page.getByRole('tab', {name: 'Crew schedule'}).click();
+        await expect(labels('tidewatch-schedule')).toHaveText(['North Jetty', 'South Weir']);
+        await page.getByRole('tab', {name: 'Route timeline'}).click();
+        await expect(labels('tidewatch-timeline')).toHaveText(['North Jetty', 'South Weir'])
+    }
+
+    await page.setViewportSize({width: 390, height: 844});
+    await page.goto(URL);
+    await page.getByRole('tab', {name: 'Crew schedule'}).click();
+    await expect(labels('tidewatch-schedule')).toHaveText(['N', 'S']);
+    await page.getByRole('tab', {name: 'Route timeline'}).click();
+    await expect(labels('tidewatch-timeline')).toHaveText(['N', 'S'])
+});
