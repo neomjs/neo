@@ -8,6 +8,7 @@ import {getThemeNamespace,
 import VNodeUtil               from '../../../src/util/VNode.mjs';
 import MainContainerController from './MainContainerController.mjs';
 import NavigationList          from './NavigationList.mjs';
+import ReferenceArticle        from './ReferenceArticle.mjs';
 import ReferenceToolbar        from './ReferenceToolbar.mjs';
 import {foldClassMembers}      from './memberFold.mjs';
 import {
@@ -147,7 +148,7 @@ class MainContainer extends Container {
                         resizeTarget: 'previous',
                         size        : 4
                     }, {
-                        module   : Component,
+                        module   : ReferenceArticle,
                         cls      : ['reference-content'],
                         flex     : 1,
                         reference: 'article',
@@ -1043,6 +1044,7 @@ class MainContainer extends Container {
                 : 'class reference') : '';
 
         if (changed) {
+            article.clearExample();
             me.routeKey = key;
             me.setBrowserOpen(false)
         }
@@ -1056,14 +1058,17 @@ class MainContainer extends Container {
             {tag: 'p', role: 'status', cls: ['route-status'], 'aria-live': 'polite', 'aria-atomic': 'true', text: status},
             {cls: ['docs-' + page], cn: me.renderMember()}
         ];
-        article.update();
 
         if (changed && me.mounted) {
             article.promiseUpdate().then(() => {
                 if (!article.isDestroyed && key === me.routeKey) {
                     Neo.main.DomAccess.scrollTo({id: article.id, value: 0, windowId: me.windowId})
                 }
+            }).catch(error => {
+                if (error !== Neo.isDestroyed) throw error
             })
+        } else {
+            article.update()
         }
     }
 

@@ -13,7 +13,6 @@
     color: var(--ink);
     font: 15px/1.55 var(--sans);
     height: 100%;
-    isolation: isolate;
     min-height: 0;
     min-width: 0;
     overflow: hidden;
@@ -21,9 +20,9 @@
 
     *, *::before, *::after { box-sizing: border-box; }
 
-    :is(input, .reference-content button) { font: inherit; color: inherit; }
+    :is(input, .reference-content button:where(:not(.example-preview *))) { font: inherit; color: inherit; }
 
-    .reference-content button { background: none; border: 0; cursor: pointer; }
+    .reference-content button:where(:not(.example-preview *)) { background: none; border: 0; cursor: pointer; }
 
     a { color: var(--accent); text-decoration: none; text-underline-offset: .22em; }
 
@@ -543,7 +542,7 @@
         &.browse-open .reference-content { visibility: hidden; }
     }
 
-    .docs-tree .ns-count, .reference-content button > *, .browse-classes > * { pointer-events: none; }
+    .docs-tree .ns-count, .reference-content button:where(:not(.example-preview *)) > *, .browse-classes > * { pointer-events: none; }
 
     /* Class and member articles */
     .member-group-divider {
@@ -742,6 +741,53 @@
         column-gap: clamp(24px, 4cqw, 80px);
 
         .class-intro { grid-area: intro; min-width: 0; }
+
+        .class-examples, .example-link {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .class-examples {
+            margin-top: 20px;
+            font-size: 14px;
+            font-weight: 580;
+        }
+
+        .example-link, .class-examples .try-example {
+            padding: 8px 14px;
+            min-height: 38px;
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            color: var(--accent);
+        }
+
+        .example-link:hover, .class-examples .try-example {
+            background: var(--hover);
+            text-decoration: none;
+        }
+
+        .example-link .fa-arrow-up-right-from-square { font-size: 10px; }
+
+        .class-examples .try-example:hover { border-color: var(--accent); }
+
+        .example-preview:not(:empty) {
+            height: 340px;
+            margin-top: 14px;
+        }
+
+        .example-preview .neo-code-live-preview {
+            margin: 0;
+            height: 100%;
+        }
+
+        .example-preview .button-demo {
+            background:
+                radial-gradient(circle, color-mix(in srgb, var(--accent) 10%, transparent), transparent 68%),
+                radial-gradient(circle, var(--line) 1px, transparent 1px) center / 16px 16px,
+                var(--paper);
+        }
 
         .class-badges {
             display: flex;
