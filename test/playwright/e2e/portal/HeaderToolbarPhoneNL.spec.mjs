@@ -79,8 +79,11 @@ test.describe('Portal phone header: single 58px row with Theme, GitHub and Disco
 
         await expect(viewport).toHaveClass(/portal-size-x-small/);
 
-        // Hold the App Worker in its pre-phone state while the CSS viewport is already phone-sized.
-        await app.setProperties(await viewport.getAttribute('id'), {size: 'medium'});
+        // Hold the App Worker in its pre-phone state while the CSS viewport is already phone-sized,
+        // pausing monitorSize so the initial 390px ResizeObserver report cannot overwrite size mid-check.
+        const viewportId = await viewport.getAttribute('id');
+
+        await app.setProperties(viewportId, {monitorSize: false, size: 'medium'});
         await expect(viewport).toHaveClass(/portal-size-medium/);
         await expect(switcher).toBeAttached();
         await expect(switcher).toBeHidden();
@@ -91,6 +94,7 @@ test.describe('Portal phone header: single 58px row with Theme, GitHub and Disco
         await expect(viewport).toHaveClass(/neo-theme-sophie-light/);
         await expect.poll(() => headerWavesMatchButtons(page, app)).toBe(true);
 
+        await app.setProperties(viewportId, {monitorSize: true});
         await page.setViewportSize({width: 1440, height: 900});
         await expect(switcher).toBeVisible();
         await expect.poll(() => headerWavesMatchButtons(page, app)).toBe(true)
