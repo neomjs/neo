@@ -327,20 +327,36 @@ test.describe('Portal examples section', () => {
             await page.goto(`${PORTAL}#/examples`);
             await neuralLink.connectToApp('Portal');
 
-            const button = page.locator(`${CRUMB} .portal-examples-group-button`),
-                  find   = page.locator(`${CRUMB} .portal-examples-find-field`);
+            const button     = page.locator(`${CRUMB} .portal-examples-group-button`),
+                  btnText    = button.locator('.neo-button-text'),
+                  find       = page.locator(`${CRUMB} .portal-examples-find-field`),
+                  overview   = page.locator('.portal-examples-overview'),
+                  actions    = overview.locator('.portal-examples-overview-actions'),
+                  heroAction = actions.locator('> :last-child');
 
             await expect(button).toHaveText(`All ${GROUPS.length} groups`);
-            await expect(find).toBeVisible();
+            await expect(btnText, 'group button label (.neo-button-text) must be mounted').toBeVisible();
+            await expect(find, 'find field (.portal-examples-find-field) must be mounted').toBeVisible();
+            await expect(overview, 'examples overview (.portal-examples-overview) must be mounted').toBeVisible();
+            await expect(actions, 'overview actions (.portal-examples-overview-actions) must be mounted').toBeVisible();
+            await expect(heroAction, 'overview hero action (workstation action or last overview action) must be mounted').toBeVisible();
 
             const geometry = await page.locator(CRUMB).evaluate((crumb, width) => {
                 const btn      = crumb.querySelector('.portal-examples-group-button'),
-                      btnText  = btn.querySelector('.neo-button-text'),
+                      btnText  = btn?.querySelector('.neo-button-text'),
                       findNode = crumb.querySelector('.portal-examples-find-field'),
                       overview = document.querySelector('.portal-examples-overview'),
-                      actions  = overview.querySelector('.portal-examples-overview-actions'),
-                      wsLink   = overview.querySelector('[data-ref="overview-action-workstation"]') || actions.lastElementChild,
-                      btnRect  = btn.getBoundingClientRect(),
+                      actions  = overview?.querySelector('.portal-examples-overview-actions'),
+                      wsLink   = overview?.querySelector('[data-ref="overview-action-workstation"]') || actions?.lastElementChild;
+
+                if (!btn)      throw new Error('Missing required element: .portal-examples-group-button');
+                if (!btnText)  throw new Error('Missing required element: .portal-examples-group-button .neo-button-text');
+                if (!findNode) throw new Error('Missing required element: .portal-examples-find-field');
+                if (!overview) throw new Error('Missing required element: .portal-examples-overview');
+                if (!actions)  throw new Error('Missing required element: .portal-examples-overview-actions');
+                if (!wsLink)   throw new Error('Missing required element: overview hero action (workstation action or last overview action)');
+
+                const btnRect  = btn.getBoundingClientRect(),
                       findRect = findNode.getBoundingClientRect(),
                       wsRect   = wsLink.getBoundingClientRect();
 
@@ -412,8 +428,8 @@ test.describe('Portal examples section', () => {
         // Two cards beside the lead set its bottom; one card or none leave its second row to the lead
         for (const [group, companions] of [['Forms & Fields', 2], ['Containers & Layouts', 1], ['Tabs', 0]]) {
             await openGroup(page, group);
-            const cards = await expectCardLayout(page.locator(CARDS), 1440),
-                  lead  = cards[0],
+            const cards  = await expectCardLayout(page.locator(CARDS), 1440),
+                  lead   = cards[0],
                   beside = cards.slice(1).filter(card =>
                       card.left >= lead.left + lead.width - 1.5 && card.top < lead.bottom - 1.5);
 
