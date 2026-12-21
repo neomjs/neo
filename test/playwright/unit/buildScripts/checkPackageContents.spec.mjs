@@ -19,7 +19,8 @@ test('the installed localization authoring surface requires exact tarball paths'
               'src/localization/Catalog.mjs',
               'src/localization/Provider.mjs',
               'src/localization/catalogs/de.mjs',
-              'src/localization/catalogs/es.mjs'
+              'src/localization/catalogs/es.mjs',
+              'src/localization/catalogs/fr.mjs'
           ];
 
     expect(findMissingLocalizationFiles(files)).toEqual([]);
