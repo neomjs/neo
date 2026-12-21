@@ -22,7 +22,9 @@ import {
     findReferenceMatches,
     getAncestorChain,
     indexMembers,
-    kindLabel
+    isSearchFocusKey,
+    kindLabel,
+    moveSearchIndex
 } from './referenceSearch.mjs';
 
 const LOAD_ERROR_MISSING  = 'API reference data is missing. Run npm run generate-docs-json to build it.';
@@ -60,6 +62,9 @@ class MainContainer extends Component {
             click   : 'onClearMemberFilter',
             delegate: '.member-filter-clear'
         }, {
+            click   : 'onCopyCodeBlock',
+            delegate: '.md-code-copy'
+        }, {
             delegate: '.member-filter-input',
             input   : 'onMemberFilterInput'
         }, {
@@ -82,6 +87,8 @@ class MainContainer extends Component {
             focusin : 'onSearchFocus',
             input   : 'onSearchInput',
             keydown : 'onSearchKey'
+        }, {
+            keydown: 'onContainerKey'
         }],
         /**
          * Route prefix supplied by the standalone Docs (`#/reference/`) or Portal (`/docs-preview/`) host.
@@ -89,15 +96,20 @@ class MainContainer extends Component {
          */
         routePrefix: '#/reference/',
         /**
-         * @member {Object} _vdom={}
+         * @member {Object} _vdom={'data-neo-worker-keys': '/'}
          * @protected
          */
-        _vdom: {}
+        _vdom: {'data-neo-worker-keys': '/'}
     }
 
     activeMemberKinds = new Set()
+    activeSearchIndex = 0
     catalog = null
     catalogClasses = new Map()
+    codeBlocks = []
+    copiedCodeIndex = null
+    copyFeedbackTimer = null
+    copyRequestId = 0
     currentClass = null
     currentMember = null
     error = ''
@@ -110,6 +122,7 @@ class MainContainer extends Component {
     pendingRoute = 0
     query = ''
     searchEntries = null
+    searchRevealRequest = 0
     showInherited = true
     showProtected = false
     themeHookManifest = null
@@ -173,6 +186,15 @@ class MainContainer extends Component {
      */
     classHref(classId) {
         return (this.routePrefix || '#/') + encodeURIComponent(classId)
+    }
+
+    /**
+     * @summary Clears any active code-copy feedback timer on teardown.
+     * @param {...*} args
+     */
+    destroy(...args) {
+        this.resetCopyFeedback();
+        super.destroy(...args)
     }
 
     /**
@@ -474,6 +496,60 @@ class MainContainer extends Component {
     }
 
     /**
+     * @summary Jumps focus into the search box when slash is pressed outside text controls.
+     * @param {Object} data DOM keydown event payload.
+     */
+    onContainerKey(data) {
+        if (isSearchFocusKey(data)) {
+            this.focus({id: this.id + '__search', modality: 'keyboard'})
+        }
+    }
+
+    /**
+     * @summary Copies a rendered fenced Markdown code block via the main-thread clipboard bridge.
+     * @param {Object} data DOM click event payload.
+     * @returns {Promise<void>}
+     */
+    async onCopyCodeBlock(data) {
+        let me  = this,
+            idx = Number(data?.target?.data?.codeIndex);
+
+        if (!Number.isInteger(idx) || idx < 0 || idx >= me.codeBlocks.length) return;
+
+        let code     = me.codeBlocks[idx],
+            classId  = me.currentClass?.id || null,
+            memberId = me.currentMember ? `${me.currentMember.kind}:${me.currentMember.name}` : null,
+            routeId  = me.pendingRoute,
+            request  = me.copyRequestId = (me.copyRequestId || 0) + 1,
+            copied   = await Neo.main.DomAccess.writeClipboardText({
+                text    : code,
+                windowId: me.windowId
+            });
+
+        if (!copied || me.isDestroyed || request !== me.copyRequestId || routeId !== me.pendingRoute) return;
+
+        let currentMemberId = me.currentMember ? `${me.currentMember.kind}:${me.currentMember.name}` : null;
+
+        if ((me.currentClass?.id || null) !== classId || currentMemberId !== memberId || me.codeBlocks[idx] !== code) return;
+
+        if (me.copyFeedbackTimer) {
+            clearTimeout(me.copyFeedbackTimer)
+        }
+
+        me.copiedCodeIndex = idx;
+        me.renderReference();
+
+        me.copyFeedbackTimer = setTimeout(() => {
+            me.copyFeedbackTimer = null;
+
+            if (!me.isDestroyed && request === me.copyRequestId && me.copiedCodeIndex === idx) {
+                me.copiedCodeIndex = null;
+                me.renderReference()
+            }
+        }, 2000)
+    }
+
+    /**
      * @summary Filters the current class without loading the global search index.
      * @param {Object} data DOM input event payload.
      */
@@ -500,24 +576,53 @@ class MainContainer extends Component {
     onSearchInput({value}) {
         let me = this;
 
-        me.query = value || '';
+        me.set({
+            activeSearchIndex  : 0,
+            query              : value || '',
+            searchRevealRequest: (me.searchRevealRequest || 0) + 1
+        });
         me.ensureSearchIndex();
-        me.renderReference()
+        me.renderReference();
+        me.query.trim() && me.revealActiveSearchResult(0)
     }
 
     /**
-     * @summary Opens the first matching class or member by keyboard, keeping modality `'keyboard'`.
+     * @summary Moves through search results by keyboard and opens the highlighted match, keeping modality `'keyboard'`.
      * @param {Object} data DOM keydown event payload.
      */
     onSearchKey({key}) {
-        let me    = this,
-            first = me.matches[0];
+        let me      = this,
+            matches = me.matches;
 
-        if (key === 'Enter' && first) {
+        if (key === 'ArrowDown' || key === 'ArrowUp') {
+            if (matches.length) {
+                let nextIndex = moveSearchIndex({current: me.activeSearchIndex, count: matches.length, key});
+
+                me.activeSearchIndex = nextIndex;
+                me.renderReference();
+                me.revealActiveSearchResult(nextIndex)
+            }
+            return
+        }
+
+        if (key === 'Escape') {
+            if (!me.query && me.activeSearchIndex === 0) return;
+            me.set({
+                activeSearchIndex  : 0,
+                query              : '',
+                searchRevealRequest: (me.searchRevealRequest || 0) + 1
+            });
+            me.renderReference();
+            return
+        }
+
+        let match = matches[Math.min(me.activeSearchIndex, Math.max(matches.length - 1, 0))] || matches[0];
+
+        if (key === 'Enter' && match) {
             let selection = {
-                classId : first.classId,
-                kind    : first.kind || null,
-                memberId: first.kind ? first.name : null
+                classId : match.classId,
+                kind    : match.kind || null,
+                memberId: match.kind ? match.name : null
             };
 
             if (me.currentClass?.id === selection.classId &&
@@ -528,7 +633,7 @@ class MainContainer extends Component {
             }
 
             me.focusSelection = selection;
-            Neo.Main.setRoute({value: me.resultHref(first).replace(/^#/, ''), windowId: me.windowId})
+            Neo.Main.setRoute({value: me.resultHref(match).replace(/^#/, ''), windowId: me.windowId})
         }
     }
 
@@ -621,6 +726,7 @@ class MainContainer extends Component {
             request        = ++me.pendingRoute,
             base           = me.referenceOutputBase;
 
+        me.resetCopyFeedback();
         me.set({error: '', focusSelection: null});
 
         // Honor optional query flags persisted via route.search or zero-RPC Neo.windowConfigs[windowId].url.search
@@ -720,6 +826,16 @@ class MainContainer extends Component {
     }
 
     /**
+     * @summary Registers a rendered fenced code block so its copy button can look up the dedented source text.
+     * @param {String} code Dedented code block text.
+     * @returns {Number}
+     */
+    registerCodeBlock(code) {
+        this.codeBlocks.push(code);
+        return this.codeBlocks.length - 1
+    }
+
+    /**
      * @summary Renders class overview VDOM.
      * @param {Object} record Active class manifest record.
      * @returns {Object[]}
@@ -776,7 +892,8 @@ class MainContainer extends Component {
     renderReference() {
         let me = this;
 
-        me.vdom.cn = buildReferenceVdom(me);
+        me.codeBlocks = [];
+        me.vdom.cn    = buildReferenceVdom(me);
         me.update()
     }
 
@@ -800,6 +917,23 @@ class MainContainer extends Component {
     }
 
     /**
+     * @summary Invalidates in-flight clipboard requests and clears active copy confirmation feedback.
+     * @protected
+     */
+    resetCopyFeedback() {
+        let me = this;
+
+        me.copyRequestId = (me.copyRequestId || 0) + 1;
+
+        if (me.copyFeedbackTimer) {
+            clearTimeout(me.copyFeedbackTimer);
+            me.copyFeedbackTimer = null
+        }
+
+        me.copiedCodeIndex = null
+    }
+
+    /**
      * @summary Resets class-local filters without changing the sidebar or visibility preferences.
      */
     resetMemberFilters() {
@@ -820,12 +954,38 @@ class MainContainer extends Component {
     }
 
     /**
+     * @summary Scrolls the active search option into view inside `.result-list` without moving input focus.
+     * @param {Number} index Active zero-based option index inside the rendered listbox.
+     * @returns {Promise<void>}
+     * @protected
+     */
+    async revealActiveSearchResult(index) {
+        let me      = this,
+            request = me.searchRevealRequest = (me.searchRevealRequest || 0) + 1;
+
+        if (typeof me.promiseUpdate === 'function' && me.mounted) {
+            await me.promiseUpdate()
+        }
+
+        if (me.isDestroyed || request !== me.searchRevealRequest || me.activeSearchIndex !== index || !me.query.trim()) return;
+
+        Neo.main?.DomAccess?.scrollIntoView?.({
+            behavior: 'auto',
+            block   : 'nearest',
+            id      : me.id + '__result-' + index,
+            inline  : 'nearest',
+            windowId: me.windowId
+        })
+    }
+
+    /**
      * @summary Keeps navigation usable on an unknown class or route while preserving the attempted URL.
      */
     showMissing() {
         let me = this;
 
         me.pendingRoute++;
+        me.resetCopyFeedback();
         me.set({currentClass: null, currentMember: null, error: 'This reference was not found in the API reference.', focusSelection: null});
         me.renderReference()
     }

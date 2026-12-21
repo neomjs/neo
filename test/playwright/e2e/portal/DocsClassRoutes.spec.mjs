@@ -23,8 +23,12 @@ test.describe('Docs app canonical routes and Portal integration', () => {
         await expect(page.locator('.landing-card a', {hasText: 'Neo.button.Base'})).toBeVisible();
         await expect(page.locator('.top-bar .brand')).toHaveText('Neo API Reference');
         await expect(page.getByText('Current API Docs')).toHaveCount(0);
+        await expect(page.locator('button.inherited-toggle')).toHaveCount(0);
+        await expect(page.locator('button.protected-toggle')).toHaveCount(0);
+        await expect(page.locator('.member-filter-input')).toHaveCount(0);
 
         expect(requests.some(url => url.endsWith('/docs/output/index.json'))).toBe(true);
+        expect(requests.some(url => url.endsWith('/docs/output/search.json'))).toBe(false);
         expect(requests.some(url => /\/docs\/output\/(?:all|structure)\.json/.test(url))).toBe(false)
     });
 
@@ -153,5 +157,210 @@ test.describe('Docs app canonical routes and Portal integration', () => {
 
         await page.reload();
         await expect(page.locator('.docs-shell .reference-content h1')).toHaveText('Neo.button.Base')
+    });
+
+    test('ranks Neo.grid.Container #1, renders Markdown prose + fenced code copy, puts own configs first, and supports keyboard nav', async ({page}) => {
+        const searchRequests = [];
+        page.on('request', req => {
+            if (req.url().endsWith('/docs/output/search.json')) searchRequests.push(req.url())
+        });
+
+        await page.goto(DOCS);
+        await expect(page.locator('.reference-content h1')).toHaveText('Neo.mjs API Reference');
+
+        // Press '/' to jump into search input, search Neo.grid.Container, navigate with ArrowDown/ArrowUp/Enter
+        await page.locator('.reference-content h1').click();
+        await page.keyboard.press('/');
+        const searchInput = page.locator('input.reference-search');
+        await expect(searchInput).toBeFocused();
+
+        await searchInput.fill('Neo.grid.Container');
+        const resultList = page.locator('.reference-nav [role="listbox"]');
+        const results    = resultList.locator('[role="option"]');
+        await expect(results.first().locator('span')).toHaveText('Neo.grid.Container');
+        await expect(results).toHaveCount(60);
+        expect(searchRequests).toHaveLength(1);
+
+        // Wrap ArrowUp from row 0 → row 59: active option scrolls into view inside .result-list while input stays visible & focused
+        await searchInput.press('ArrowUp');
+        await expect(results.last()).toHaveAttribute('aria-selected', 'true');
+        await expect(searchInput).toBeFocused();
+        await expect(searchInput).toBeInViewport();
+        await expect(results.last()).toBeInViewport();
+        await expect.poll(async () => page.evaluate(() => {
+            const shell  = document.querySelector('.docs-shell'),
+                  list   = document.querySelector('.reference-nav [role="listbox"]'),
+                  active = list?.querySelector('[aria-selected="true"]'),
+                  lRect  = list?.getBoundingClientRect(),
+                  aRect  = active?.getBoundingClientRect();
+
+            return Boolean(
+                shell && list && active && lRect && aRect &&
+                shell.scrollTop === 0 &&
+                list.scrollTop > 0 &&
+                aRect.top >= lRect.top - 1 &&
+                aRect.bottom <= lRect.bottom + 1
+            )
+        })).toBe(true);
+
+        // Wrap ArrowDown from row 59 → row 0: first option scrolls back into view inside .result-list while input stays visible & focused
+        await searchInput.press('ArrowDown');
+        await expect(results.first()).toHaveAttribute('aria-selected', 'true');
+        await expect(searchInput).toBeFocused();
+        await expect(searchInput).toBeInViewport();
+        await expect(results.first()).toBeInViewport();
+        await expect.poll(async () => page.evaluate(() => {
+            const shell  = document.querySelector('.docs-shell'),
+                  list   = document.querySelector('.reference-nav [role="listbox"]'),
+                  active = list?.querySelector('[aria-selected="true"]'),
+                  lRect  = list?.getBoundingClientRect(),
+                  aRect  = active?.getBoundingClientRect();
+
+            return Boolean(
+                shell && list && active && lRect && aRect &&
+                shell.scrollTop === 0 &&
+                aRect.top >= lRect.top - 1 &&
+                aRect.bottom <= lRect.bottom + 1
+            )
+        })).toBe(true);
+
+        await searchInput.press('Enter');
+        await expect(page.locator('.reference-content h1')).toHaveText('Neo.grid.Container');
+        await expect(page.locator('.reference-content h1')).toBeFocused();
+
+        // Markdown prose renders lists, bold, and {@link}, with zero raw '**'
+        const summary = page.locator('.reference-content .summary');
+        await expect(summary.locator('ol li')).toHaveCount(2);
+        await expect(summary.locator('ul li')).toHaveCount(4);
+        await expect(summary.locator('strong', {hasText: 'Virtual Scrolling:'})).toBeVisible();
+        await expect(summary.locator('a', {hasText: 'Neo.data.Store'})).toBeVisible();
+        expect(await summary.textContent()).not.toContain('**');
+
+        // Own configs (columns, store, body, headerToolbar) render ahead of inherited _vdom
+        const configNames = await page.locator('.section-heading:has-text("Configs") + ul .member-card-head a').allTextContents();
+        const vdomIdx     = configNames.indexOf('_vdom');
+        expect(vdomIdx).toBeGreaterThan(0);
+        for (const ownName of ['body', 'columns', 'headerToolbar', 'store']) {
+            expect(configNames.indexOf(ownName)).toBeGreaterThanOrEqual(0);
+            expect(configNames.indexOf(ownName)).toBeLessThan(vdomIdx)
+        }
+
+        // Escape clears the search query and restores the class tree
+        await searchInput.click();
+        await searchInput.press('Escape');
+        await expect(searchInput).toHaveValue('');
+        await expect(page.locator('.reference-nav')).toHaveAttribute('aria-label', 'API classes');
+
+        // Navigate to Neo.data.Store and verify subheadings + fenced code block with Copy button
+        await summary.locator('a', {hasText: 'Neo.data.Store'}).click();
+        await expect(page.locator('.reference-content h1')).toHaveText('Neo.data.Store');
+        await expect(page.locator('.reference-content .summary h3').first()).toBeVisible();
+        await expect(page.locator('.reference-content .md-code-block pre code')).toContainText('autoInitRecords: false');
+        await expect(page.locator('.reference-content .md-code-copy')).toHaveText('Copy');
+        expect(searchRequests).toHaveLength(1)
+    });
+
+    test('keeps wrapped keyboard search options locally revealed on Portal desktop and standalone mobile', async ({page}) => {
+        for (const scenario of [
+            {url: '/docs', viewport: {height: 900, width: 1440}},
+            {url: DOCS,    viewport: {height: 844, width: 390}}
+        ]) {
+            await page.setViewportSize(scenario.viewport);
+            await page.goto(scenario.url);
+
+            const shell       = page.locator('.docs-shell'),
+                  searchInput = shell.locator('input.reference-search'),
+                  results     = shell.locator('.reference-nav [role="listbox"] [role="option"]');
+
+            await expect(shell.locator('.reference-content h1')).toHaveText('Neo.mjs API Reference');
+            await searchInput.fill('Neo.grid.Container');
+            await expect(results).toHaveCount(60);
+
+            await searchInput.press('ArrowUp');
+            await expect(results.last()).toHaveAttribute('aria-selected', 'true');
+            await expect(searchInput).toBeFocused();
+            await expect(searchInput).toBeInViewport();
+            await expect(results.last()).toBeInViewport();
+            await expect.poll(async () => page.evaluate(() => {
+                const shell  = document.querySelector('.docs-shell'),
+                      list   = document.querySelector('.reference-nav [role="listbox"]'),
+                      active = list?.querySelector('[aria-selected="true"]'),
+                      lRect  = list?.getBoundingClientRect(),
+                      aRect  = active?.getBoundingClientRect();
+
+                return Boolean(
+                    shell && list && active && lRect && aRect &&
+                    shell.scrollTop === 0 &&
+                    list.scrollTop > 0 &&
+                    aRect.top >= lRect.top - 1 &&
+                    aRect.bottom <= lRect.bottom + 1
+                )
+            })).toBe(true);
+
+            await searchInput.press('ArrowDown');
+            await expect(results.first()).toHaveAttribute('aria-selected', 'true');
+            await expect(searchInput).toBeFocused();
+            await expect(searchInput).toBeInViewport();
+            await expect(results.first()).toBeInViewport();
+            await expect.poll(async () => page.evaluate(() => {
+                const shell  = document.querySelector('.docs-shell'),
+                      list   = document.querySelector('.reference-nav [role="listbox"]'),
+                      active = list?.querySelector('[aria-selected="true"]'),
+                      lRect  = list?.getBoundingClientRect(),
+                      aRect  = active?.getBoundingClientRect();
+
+                return Boolean(
+                    shell && list && active && lRect && aRect &&
+                    shell.scrollTop === 0 &&
+                    aRect.top >= lRect.top - 1 &&
+                    aRect.bottom <= lRect.bottom + 1
+                )
+            })).toBe(true)
+        }
+    });
+
+    test('scopes code-block Copy confirmation to originating route across deferred clipboard completion', async ({page}) => {
+        await page.goto(`${DOCS}#/reference/Neo.data.Store`);
+        await expect(page.locator('.reference-content h1')).toHaveText('Neo.data.Store');
+
+        const copyButton = page.locator('.reference-content .md-code-copy').first();
+        await expect(copyButton).toHaveText('Copy');
+
+        // Intercept navigator.clipboard.writeText so the first Store copy stays pending across route navigation
+        await page.evaluate(() => {
+            window.__copiedPayloads = [];
+            window.__pendingResolvers = [];
+            Object.defineProperty(navigator, 'clipboard', {
+                configurable: true,
+                value       : {
+                    writeText: text => new Promise(resolve => {
+                        window.__copiedPayloads.push(text);
+                        window.__pendingResolvers.push(resolve)
+                    })
+                }
+            })
+        });
+
+        // Start deferred copy on Neo.data.Store, then navigate to Neo.form.field.FileUpload before it resolves
+        await copyButton.click();
+        await expect.poll(() => page.evaluate(() => window.__copiedPayloads.length)).toBe(1);
+        expect(await page.evaluate(() => window.__copiedPayloads[0])).toContain('autoInitRecords: false');
+
+        await page.goto(`${DOCS}#/reference/Neo.form.field.FileUpload`);
+        await expect(page.locator('.reference-content h1')).toHaveText('Neo.form.field.FileUpload');
+        await expect(copyButton).toHaveText('Copy');
+
+        // Resolve the stale Store clipboard promise after navigation: FileUpload must stay 'Copy'
+        await page.evaluate(() => window.__pendingResolvers.shift()());
+        await page.waitForTimeout(150);
+        await expect(copyButton).toHaveText('Copy');
+        await expect(copyButton).not.toHaveClass(/is-copied/);
+
+        // Same-route control on FileUpload transitions Copy → Copied cleanly
+        await copyButton.click();
+        await expect.poll(() => page.evaluate(() => window.__copiedPayloads.length)).toBe(2);
+        await page.evaluate(() => window.__pendingResolvers.shift()());
+        await expect(copyButton).toHaveText('Copied');
+        await expect(copyButton).toHaveAttribute('aria-label', 'Copied code block')
     })
 });
