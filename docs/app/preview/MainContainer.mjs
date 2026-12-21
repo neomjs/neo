@@ -22,7 +22,9 @@ import {
     findReferenceMatches,
     getAncestorChain,
     indexMembers,
-    kindLabel
+    isSearchFocusKey,
+    kindLabel,
+    moveSearchIndex
 } from './referenceSearch.mjs';
 
 const LOAD_ERROR_MISSING  = 'API reference data is missing. Run npm run generate-docs-json to build it.';
@@ -60,6 +62,9 @@ class MainContainer extends Component {
             click   : 'onClearMemberFilter',
             delegate: '.member-filter-clear'
         }, {
+            click   : 'onCopyCodeBlock',
+            delegate: '.md-code-copy'
+        }, {
             delegate: '.member-filter-input',
             input   : 'onMemberFilterInput'
         }, {
@@ -82,6 +87,8 @@ class MainContainer extends Component {
             focusin : 'onSearchFocus',
             input   : 'onSearchInput',
             keydown : 'onSearchKey'
+        }, {
+            keydown: 'onContainerKey'
         }],
         /**
          * Route prefix supplied by the standalone Docs (`#/reference/`) or Portal (`/docs-preview/`) host.
@@ -89,15 +96,19 @@ class MainContainer extends Component {
          */
         routePrefix: '#/reference/',
         /**
-         * @member {Object} _vdom={}
+         * @member {Object} _vdom={'data-neo-worker-keys': '/'}
          * @protected
          */
-        _vdom: {}
+        _vdom: {'data-neo-worker-keys': '/'}
     }
 
     activeMemberKinds = new Set()
+    activeSearchIndex = 0
     catalog = null
     catalogClasses = new Map()
+    codeBlocks = []
+    copiedCodeIndex = null
+    copyFeedbackTimer = null
     currentClass = null
     currentMember = null
     error = ''
@@ -173,6 +184,21 @@ class MainContainer extends Component {
      */
     classHref(classId) {
         return (this.routePrefix || '#/') + encodeURIComponent(classId)
+    }
+
+    /**
+     * @summary Clears any active code-copy feedback timer on teardown.
+     * @param {...*} args
+     */
+    destroy(...args) {
+        let me = this;
+
+        if (me.copyFeedbackTimer) {
+            clearTimeout(me.copyFeedbackTimer);
+            me.copyFeedbackTimer = null
+        }
+
+        super.destroy(...args)
     }
 
     /**
@@ -474,6 +500,51 @@ class MainContainer extends Component {
     }
 
     /**
+     * @summary Jumps focus into the search box when slash is pressed outside text controls.
+     * @param {Object} data DOM keydown event payload.
+     */
+    onContainerKey(data) {
+        if (isSearchFocusKey(data)) {
+            this.focus({id: this.id + '__search', modality: 'keyboard'})
+        }
+    }
+
+    /**
+     * @summary Copies a rendered fenced Markdown code block via the main-thread clipboard bridge.
+     * @param {Object} data DOM click event payload.
+     * @returns {Promise<void>}
+     */
+    async onCopyCodeBlock(data) {
+        let me  = this,
+            idx = Number(data?.target?.data?.codeIndex);
+
+        if (!Number.isInteger(idx) || idx < 0 || idx >= me.codeBlocks.length) return;
+
+        let copied = await Neo.main.DomAccess.writeClipboardText({
+            text    : me.codeBlocks[idx],
+            windowId: me.windowId
+        });
+
+        if (!copied || me.isDestroyed) return;
+
+        if (me.copyFeedbackTimer) {
+            clearTimeout(me.copyFeedbackTimer)
+        }
+
+        me.copiedCodeIndex = idx;
+        me.renderReference();
+
+        me.copyFeedbackTimer = setTimeout(() => {
+            me.copyFeedbackTimer = null;
+
+            if (!me.isDestroyed && me.copiedCodeIndex === idx) {
+                me.copiedCodeIndex = null;
+                me.renderReference()
+            }
+        }, 2000)
+    }
+
+    /**
      * @summary Filters the current class without loading the global search index.
      * @param {Object} data DOM input event payload.
      */
@@ -500,24 +571,43 @@ class MainContainer extends Component {
     onSearchInput({value}) {
         let me = this;
 
-        me.query = value || '';
+        me.query             = value || '';
+        me.activeSearchIndex = 0;
         me.ensureSearchIndex();
         me.renderReference()
     }
 
     /**
-     * @summary Opens the first matching class or member by keyboard, keeping modality `'keyboard'`.
+     * @summary Moves through search results by keyboard and opens the highlighted match, keeping modality `'keyboard'`.
      * @param {Object} data DOM keydown event payload.
      */
     onSearchKey({key}) {
-        let me    = this,
-            first = me.matches[0];
+        let me      = this,
+            matches = me.matches;
 
-        if (key === 'Enter' && first) {
+        if (key === 'ArrowDown' || key === 'ArrowUp') {
+            if (matches.length) {
+                me.activeSearchIndex = moveSearchIndex({current: me.activeSearchIndex, count: matches.length, key});
+                me.renderReference()
+            }
+            return
+        }
+
+        if (key === 'Escape') {
+            if (!me.query && me.activeSearchIndex === 0) return;
+            me.query             = '';
+            me.activeSearchIndex = 0;
+            me.renderReference();
+            return
+        }
+
+        let match = matches[Math.min(me.activeSearchIndex, Math.max(matches.length - 1, 0))] || matches[0];
+
+        if (key === 'Enter' && match) {
             let selection = {
-                classId : first.classId,
-                kind    : first.kind || null,
-                memberId: first.kind ? first.name : null
+                classId : match.classId,
+                kind    : match.kind || null,
+                memberId: match.kind ? match.name : null
             };
 
             if (me.currentClass?.id === selection.classId &&
@@ -528,7 +618,7 @@ class MainContainer extends Component {
             }
 
             me.focusSelection = selection;
-            Neo.Main.setRoute({value: me.resultHref(first).replace(/^#/, ''), windowId: me.windowId})
+            Neo.Main.setRoute({value: me.resultHref(match).replace(/^#/, ''), windowId: me.windowId})
         }
     }
 
@@ -621,7 +711,12 @@ class MainContainer extends Component {
             request        = ++me.pendingRoute,
             base           = me.referenceOutputBase;
 
-        me.set({error: '', focusSelection: null});
+        if (me.copyFeedbackTimer) {
+            clearTimeout(me.copyFeedbackTimer);
+            me.copyFeedbackTimer = null
+        }
+
+        me.set({copiedCodeIndex: null, error: '', focusSelection: null});
 
         // Honor optional query flags persisted via route.search or zero-RPC Neo.windowConfigs[windowId].url.search
         if (search) {
@@ -720,6 +815,16 @@ class MainContainer extends Component {
     }
 
     /**
+     * @summary Registers a rendered fenced code block so its copy button can look up the dedented source text.
+     * @param {String} code Dedented code block text.
+     * @returns {Number}
+     */
+    registerCodeBlock(code) {
+        this.codeBlocks.push(code);
+        return this.codeBlocks.length - 1
+    }
+
+    /**
      * @summary Renders class overview VDOM.
      * @param {Object} record Active class manifest record.
      * @returns {Object[]}
@@ -776,7 +881,8 @@ class MainContainer extends Component {
     renderReference() {
         let me = this;
 
-        me.vdom.cn = buildReferenceVdom(me);
+        me.codeBlocks = [];
+        me.vdom.cn    = buildReferenceVdom(me);
         me.update()
     }
 
