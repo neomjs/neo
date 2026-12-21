@@ -1,5 +1,17 @@
-import {architecture}                                                   from './illustrations.mjs';
-import {getAncestorChain, getDirectSubclasses, indexMembers, kindLabel} from './referenceSearch.mjs';
+import {architecture} from './illustrations.mjs';
+import {
+    hasBlockMarkdown,
+    renderInlineProse,
+    renderMarkdown
+} from './referenceMarkdown.mjs';
+import {
+    SEARCH_RESULT_LIMIT,
+    getAncestorChain,
+    getDirectSubclasses,
+    isOwnMember,
+    kindLabel,
+    orderOwnMembersFirst
+} from './referenceSearch.mjs';
 
 /**
  * @module Docs.preview.referenceRenderer
@@ -23,11 +35,11 @@ export function renderClass(reader, record) {
         filterFn   = m => reader.isVisibleMember(m) &&
             (reader.showInherited || !m.declaringClass || m.declaringClass === record.id) &&
             (!query || [m.name, m.summary, m.description, m.type].some(matches)),
-        configs    = (record.configs   || allMembers.filter(m => m.kind === 'config')).filter(filterFn),
-        fields     = (record.fields    || allMembers.filter(m => m.kind === 'field' || m.kind === 'static-field')).filter(filterFn),
-        accessors  = (record.accessors || allMembers.filter(m => m.kind === 'getter' || m.kind === 'accessor')).filter(filterFn),
-        methods    = (record.methods   || allMembers.filter(m => m.kind === 'method')).filter(filterFn),
-        events     = (record.events    || allMembers.filter(m => m.kind === 'event')).filter(filterFn),
+        configs    = orderOwnMembersFirst((record.configs   || allMembers.filter(m => m.kind === 'config')).filter(filterFn), record.id),
+        fields     = orderOwnMembersFirst((record.fields    || allMembers.filter(m => m.kind === 'field' || m.kind === 'static-field')).filter(filterFn), record.id),
+        accessors  = orderOwnMembersFirst((record.accessors || allMembers.filter(m => m.kind === 'getter' || m.kind === 'accessor')).filter(filterFn), record.id),
+        methods    = orderOwnMembersFirst((record.methods   || allMembers.filter(m => m.kind === 'method')).filter(filterFn), record.id),
+        events     = orderOwnMembersFirst((record.events    || allMembers.filter(m => m.kind === 'event')).filter(filterFn), record.id),
         ancestors  = getAncestorChain(reader.catalogClasses, record),
         parentName = record.parent || record.parentBinding?.symbol,
         themeHooks = reader.getClassThemeHooks(record).filter(hook => !query || matches(hook.name) || hook.roles?.some(matches)),
@@ -91,7 +103,7 @@ export function renderClass(reader, record) {
                 ...(record.singleton ? [{tag: 'span', cls: ['badge', 'badge-accent'], text: 'singleton'}] : [])
             ]
         }] : []),
-        ...(record.description ? [{tag: 'p', cls: ['summary'], cn: renderProse(reader, record.description)}] : []),
+        ...(record.description ? [{cls: ['summary', 'md-prose'], cn: renderMarkdown(reader, record.description)}] : []),
         ...(ancestors.length ? [{
             tag: 'p',
             cls: ['extends-line'],
@@ -191,7 +203,9 @@ export function renderClass(reader, record) {
             {
                 tag: 'ul',
                 cls: [sec.listCls || 'member-cards'],
-                cn : sec.items.map(sec.renderItem || (member => renderMemberCard(reader, record, member)))
+                cn : sec.renderItem
+                    ? sec.items.map(sec.renderItem)
+                    : renderMemberSectionItems(reader, record, sec.items)
             }
         ])
     ];
@@ -200,6 +214,42 @@ export function renderClass(reader, record) {
         {cls: ['class-intro'], cn: intro},
         {tag: 'aside', cls: ['class-rail'], cn: rail},
         {cls: ['class-items'], cn: items}
+    ]
+}
+
+/**
+ * @summary Renders a member section with own members first and a subtle separator before inherited/mixin members
+ * whenever both partitions are present.
+ * @param {Object}   reader Active `Docs.preview.MainContainer` instance.
+ * @param {Object}   record Active class manifest record.
+ * @param {Object[]} items  Own-first ordered member descriptors.
+ * @returns {Object[]}
+ */
+function renderMemberSectionItems(reader, record, items) {
+    let own       = [],
+        inherited = [];
+
+    for (let member of items) {
+        if (isOwnMember(member, record.id)) {
+            own.push(member)
+        } else {
+            inherited.push(member)
+        }
+    }
+
+    if (!own.length || !inherited.length) {
+        return items.map(member => renderMemberCard(reader, record, member))
+    }
+
+    return [
+        ...own.map(member => renderMemberCard(reader, record, member)),
+        {
+            tag : 'li',
+            cls : ['member-group-divider'],
+            role: 'presentation',
+            text: `Inherited & Mixin (${inherited.length})`
+        },
+        ...inherited.map(member => renderMemberCard(reader, record, member))
     ]
 }
 
@@ -351,7 +401,7 @@ export function renderMember(reader) {
         {tag: 'p', cls: ['class-path'], cn: [{tag: 'a', href: reader.classHref(currentClass.id), text: currentClass.id}]},
         {tag: 'h1', id: reader.headingId, tabindex: -1, text: member.name},
         {tag: 'p', cls: ['member-kind'], text: kindLabel(member)},
-        ...(member.description ? [{tag: 'p', cls: ['summary'], cn: renderProse(reader, member.description)}] : []),
+        ...(member.description ? [{cls: ['summary', 'md-prose'], cn: renderMarkdown(reader, member.description)}] : []),
         {tag: 'dl', cls: ['facts'], cn: [
             ...(member.signature ? [{tag: 'dt', text: 'Signature'}, {tag: 'dd', cn: [{tag: 'code', text: member.signature}]}] : []),
             ...(type ? [{tag: 'dt', text: 'Type'}, {tag: 'dd', cls: ['reference-type'], cn: [renderType(reader, type, member.typeReferences)]}] : []),
@@ -387,7 +437,13 @@ export function renderMember(reader) {
             {tag: 'h2', text: member.kind === 'event' ? 'Event payload' : 'Parameters'},
             {tag: 'dl', cls: ['payload'], cn: payload.flatMap(field => [
                 {tag: 'dt', cn: [{tag: 'code', text: field.name}, ...(field.type ? [{tag: 'small', cn: [renderType(reader, field.type, field.typeReferences)]}] : [])]},
-                {tag: 'dd', cn: renderProse(reader, field.description || '—')}
+                {
+                    tag: 'dd',
+                    ...(hasBlockMarkdown(field.description) ? {cls: ['md-prose']} : {}),
+                    cn : hasBlockMarkdown(field.description)
+                        ? renderMarkdown(reader, field.description)
+                        : renderProse(reader, field.description || '—')
+                }
             ])}
         ] : []),
         ...(member.returns?.length ? [{tag: 'h2', text: 'Returns'}, {tag: 'ul', cn: member.returns.map(result => ({tag: 'li', cn: [
@@ -401,62 +457,90 @@ export function renderMember(reader) {
 }
 
 /**
- * @summary Renders comment links and inline code as text or known reference routes.
+ * @summary Renders comment links, inline code, and inline emphasis as text or known reference routes.
  * @param {Object} reader Active `Docs.preview.MainContainer` instance.
  * @param {String} text   Authored markdown/JSDoc prose.
  * @returns {Object[]}
  */
 export function renderProse(reader, text) {
-    let start = 0,
-        nodes = [];
-
-    for (let match of text.matchAll(/\{@link\s+([^|\s}]+)(?:\s*\|\s*([^}]+)|\s+([^}]+))?\}|\x60([^\x60\n]+)\x60/g)) {
-        let [full, target, pipeLabel, spaceLabel, code] = match;
-        if (match.index > start) nodes.push({tag: 'span', text: text.slice(start, match.index)});
-
-        if (code) {
-            nodes.push({tag: 'code', text: code})
-        } else {
-            let [owner, memberId] = target.split('#'),
-                entry             = reader.catalogClasses.get(owner || reader.currentClass?.id),
-                member            = memberId && indexMembers(reader.catalogClasses, entry).find(item => item.name === memberId),
-                label             = pipeLabel || spaceLabel || target;
-
-            nodes.push(member
-                ? {tag: 'a', href: reader.memberHref(entry.id, member), text: label}
-                : entry && !memberId ? {tag: 'a', href: reader.classHref(entry.id), text: label} : {tag: 'code', text: label})
-        }
-
-        start = match.index + full.length
-    }
-
-    if (start < text.length) nodes.push({tag: 'span', text: text.slice(start)});
-
-    return nodes
+    return renderInlineProse(reader, text)
 }
 
 /**
- * @summary Renders search results (capped cleanly at 60 rows for instant UI responsiveness).
+ * @summary Use the same capped option index for the toolbar and the listbox.
+ * @param {Object} reader Active Docs reader.
+ * @param {Object[]} results Ranked matches.
+ * @returns {Number} The selected index, or -1 for no matches.
+ */
+function activeResultIndex(reader, results) {
+    return Math.min(Math.max(reader.activeSearchIndex || 0, 0), Math.min(results.length, SEARCH_RESULT_LIMIT) - 1)
+}
+
+/**
+ * @summary Renders search results (capped at `SEARCH_RESULT_LIMIT` rows) in an ARIA listbox.
  * @param {Object}   reader  Active `Docs.preview.MainContainer` instance.
  * @param {Object[]} results Ranked search results.
  * @returns {Object[]}
  */
 export function renderSearch(reader, results) {
-    let visible = results.slice(0, 60);
+    let visible     = results.slice(0, SEARCH_RESULT_LIMIT),
+        listboxId   = reader.id + '__results',
+        activeIndex = activeResultIndex(reader, results);
 
     return [
         {tag: 'h2', text: 'Search results'},
         {tag: 'p', 'aria-live': 'polite', cls: ['result-count'], text: results.length === 1 ? '1 match' : results.length + ' matches'},
-        ...visible.map(result => ({
-            tag : 'a',
-            cls : ['result-link'],
-            href: reader.resultHref(result),
-            cn  : [
-                {tag: 'span', text: result.name},
-                {tag: 'small', text: result.kind ? result.classId : 'Class'}
-            ]
-        }))
+        {
+            cls         : ['result-list'],
+            id          : listboxId,
+            role        : 'listbox',
+            'aria-label': 'API results',
+            cn          : visible.map((result, index) => ({
+                tag            : 'a',
+                id             : reader.id + '__result-' + index,
+                role           : 'option',
+                'aria-selected': String(index === activeIndex),
+                cls            : index === activeIndex ? ['result-link', 'result-active'] : ['result-link'],
+                href           : reader.resultHref(result),
+                cn             : [
+                    {tag: 'span', text: result.name},
+                    {tag: 'small', text: result.kind ? result.classId : 'Class'}
+                ]
+            }))
+        }
     ]
+}
+
+/**
+ * @summary Keep the toolbar's combobox tied to the active option in the separate results pane.
+ * @param {Object} reader Active Docs reader.
+ * @param {Object[]} results Ranked matches for this query.
+ * @returns {Object[]}
+ */
+export function renderSearchField(reader, results) {
+    let index = activeResultIndex(reader, results);
+
+    return [{
+        tag: 'span',
+        cls: ['search-label'],
+        cn : [
+            {tag: 'span', 'aria-hidden': 'true', cls: ['fa-solid', 'fa-magnifying-glass']},
+            {tag: 'span', text: 'Search API'}
+        ]
+    }, {
+        tag                    : 'input',
+        id                     : reader.id + '__search',
+        cls                    : ['reference-search'],
+        role                   : 'combobox',
+        'aria-activedescendant': index >= 0 ? reader.id + '__result-' + index : null,
+        'aria-autocomplete'    : 'list',
+        'aria-controls'        : reader.query.trim() ? reader.id + '__results' : null,
+        'aria-expanded'        : String(index >= 0),
+        autocomplete           : 'off',
+        placeholder            : 'Search classes and members',
+        type                   : 'search',
+        value                  : reader.query
+    }]
 }
 
 /**

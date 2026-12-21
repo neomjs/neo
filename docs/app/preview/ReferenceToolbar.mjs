@@ -44,26 +44,11 @@ class ReferenceToolbar extends Toolbar {
                     weight   : 10
                 },
                 search: {
-                    cls   : ['search-band'],
-                    flex  : 1,
-                    tag   : 'label',
-                    weight: 30,
-                    vdom  : {
-                        cn: [{
-                            tag: 'span',
-                            cls: ['search-label'],
-                            cn : [
-                                {tag: 'span', 'aria-hidden': 'true', cls: ['fa-solid', 'fa-magnifying-glass']},
-                                {tag: 'span', text: 'Search API'}
-                            ]
-                        }, {
-                            tag         : 'input',
-                            cls         : ['reference-search'],
-                            autocomplete: 'off',
-                            placeholder : 'Search classes and members',
-                            type        : 'search'
-                        }]
-                    }
+                    cls      : ['search-band'],
+                    flex     : 1,
+                    reference: 'search',
+                    tag      : 'label',
+                    weight   : 30
                 }
             }
         }

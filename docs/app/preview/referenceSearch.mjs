@@ -90,7 +90,86 @@ export function indexMembers(catalogClasses, entry) {
 }
 
 /**
- * @summary Finds classes and members from `index.json` plus lazy `search.json` without fetching class shards.
+ * @summary Tells whether a member is declared directly on the active class rather than inherited or mixed in.
+ * @param {Object} member  Member descriptor.
+ * @param {String} classId Active canonical class ID.
+ * @returns {Boolean}
+ */
+export function isOwnMember(member, classId) {
+    return !member?.declaringClass || member.declaringClass === classId
+}
+
+/**
+ * @summary Partitions class members so own members always precede inherited and mixin members while preserving
+ * relative alphabetical order inside each partition.
+ * @param {Object[]} members Member descriptors for one class section.
+ * @param {String}   classId Active canonical class ID.
+ * @returns {Object[]}
+ */
+export function orderOwnMembersFirst(members, classId) {
+    let own       = [],
+        inherited = [];
+
+    for (let member of members || []) {
+        if (isOwnMember(member, classId)) {
+            own.push(member)
+        } else {
+            inherited.push(member)
+        }
+    }
+
+    return [...own, ...inherited]
+}
+
+/**
+ * @summary Computes a relevance tier for a matching catalog class so exact class IDs rank first ahead of
+ * short names, `ntype` aliases, prefixes, ID substrings, and prose-only summary hits.
+ * @param {Object}   entry      Class index entry.
+ * @param {String}   normalized Lowercased trimmed query.
+ * @param {Function} matchesAll Predicate checking whether all query tokens appear in a string.
+ * @returns {Number}
+ */
+function classMatchRank(entry, normalized, matchesAll) {
+    let idLower    = entry.id.toLowerCase(),
+        nameLower  = (entry.name || entry.id.split('.').pop()).toLowerCase(),
+        ntypeLower = (entry.ntype || '').toLowerCase();
+
+    if (idLower === normalized) return 0;
+    if (nameLower === normalized || (ntypeLower && ntypeLower === normalized)) return 1;
+    if (idLower.startsWith(normalized)) return 2;
+    if (nameLower.startsWith(normalized) || (ntypeLower && ntypeLower.startsWith(normalized))) return 3;
+    if (matchesAll(idLower + ' ' + ntypeLower)) return 4;
+
+    return 5
+}
+
+/**
+ * @summary Computes a relevance tier for a matching member entry.
+ * @param {Object} member     Member match entry.
+ * @param {String} normalized Lowercased trimmed query.
+ * @returns {Number}
+ */
+function memberMatchRank(member, normalized) {
+    let nameLower = String(member.name || '').toLowerCase();
+
+    if (nameLower === normalized) return 0;
+    if (nameLower.startsWith(normalized)) return 1;
+
+    return 2
+}
+
+/**
+ * @summary Identifies Engine `Neo.*` class IDs so core API symbols tie-break ahead of app/example classes.
+ * @param {String} classId Canonical class identifier.
+ * @returns {Boolean}
+ */
+function isEngineClassId(classId) {
+    return classId === 'Neo' || classId.startsWith('Neo.')
+}
+
+/**
+ * @summary Finds classes and members from `index.json` plus lazy `search.json` without fetching class shards,
+ * ranking exact class-ID matches ahead of prefix, substring, and prose summary hits.
  * @param {Object}              params
  * @param {Object|null}         params.catalog
  * @param {Map<String, Object>} params.catalogClasses
@@ -110,7 +189,17 @@ export function findReferenceMatches({catalog, catalogClasses, isVisibleMember, 
         matchesAll   = haystack => tokens.every(token => haystack.includes(token)),
         classMatches = classes
             .filter(entry => matchesAll((entry.id + ' ' + (entry.ntype || '') + ' ' + (entry.summary || '')).toLowerCase()))
-            .map(entry => ({classId: entry.id, kind: null, name: entry.id})),
+            .map(entry => ({
+                entry,
+                rank: classMatchRank(entry, normalized, matchesAll)
+            }))
+            .sort((a, b) =>
+                a.rank - b.rank ||
+                Number(isEngineClassId(b.entry.id)) - Number(isEngineClassId(a.entry.id)) ||
+                a.entry.id.length - b.entry.id.length ||
+                a.entry.id.localeCompare(b.entry.id)
+            )
+            .map(({entry}) => ({classId: entry.id, kind: null, name: entry.id})),
         memberMatches = [];
 
     if (Array.isArray(searchEntries)) {
@@ -192,5 +281,47 @@ export function findReferenceMatches({catalog, catalogClasses, isVisibleMember, 
         }
     }
 
+    memberMatches.sort((a, b) =>
+        memberMatchRank(a, normalized) - memberMatchRank(b, normalized) ||
+        Number(isEngineClassId(b.classId)) - Number(isEngineClassId(a.classId))
+    );
+
     return [...classMatches, ...memberMatches]
+}
+
+export const SEARCH_RESULT_LIMIT = 60;
+
+/**
+ * @summary Moves the highlighted search result with wraparound inside the visible rows.
+ * @param {Object} params
+ * @param {Number} params.current Highlighted row index.
+ * @param {Number} params.count   Visible row count.
+ * @param {String} params.key     Pressed key name.
+ * @returns {Number}
+ */
+export function moveSearchIndex({current, count, key}) {
+    let visible = Math.min(count, SEARCH_RESULT_LIMIT);
+
+    if (!visible) return 0;
+
+    let step = key === 'ArrowDown' ? 1 : key === 'ArrowUp' ? -1 : 0;
+
+    return (Math.min(Math.max(current, 0), visible - 1) + step + visible) % visible
+}
+
+/**
+ * @summary Tells whether a key press should jump focus into the search box.
+ * @param {Object}      data DOM keydown event payload.
+ * @param {Boolean}     [data.altKey]
+ * @param {Boolean}     [data.ctrlKey]
+ * @param {String}      data.key
+ * @param {Boolean}     [data.metaKey]
+ * @param {Object|null} [data.target]
+ * @returns {Boolean}
+ */
+export function isSearchFocusKey({altKey, ctrlKey, key, metaKey, target}) {
+    let tagName = String(target?.tagName || '').toLowerCase();
+
+    return key === '/' && !altKey && !ctrlKey && !metaKey && !target?.isContentEditable &&
+        !['input', 'select', 'textarea'].includes(tagName)
 }

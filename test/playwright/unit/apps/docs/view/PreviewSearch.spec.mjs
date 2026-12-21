@@ -4,14 +4,22 @@ setup({
     appConfig: {name: 'DocsPreviewSearchTest'}
 });
 
-import fs                      from 'node:fs';
-import os                      from 'node:os';
-import path                    from 'node:path';
-import {fileURLToPath}         from 'node:url';
-import {test, expect}          from '@playwright/test';
-import Neo                     from '../../../../../../src/Neo.mjs';
-import * as core               from '../../../../../../src/core/_export.mjs';
-import MainContainer           from '../../../../../../docs/app/preview/MainContainer.mjs';
+import fs              from 'node:fs';
+import os              from 'node:os';
+import path            from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {test, expect}  from '@playwright/test';
+import Neo             from '../../../../../../src/Neo.mjs';
+import * as core       from '../../../../../../src/core/_export.mjs';
+import MainContainer   from '../../../../../../docs/app/preview/MainContainer.mjs';
+import {renderInlineProse,
+        renderMarkdown}        from '../../../../../../docs/app/preview/referenceMarkdown.mjs';
+import {renderSearch,
+        renderSearchField}          from '../../../../../../docs/app/preview/referenceRenderer.mjs';
+import {findReferenceMatches,
+        isSearchFocusKey,
+        moveSearchIndex,
+        orderOwnMembersFirst}  from '../../../../../../docs/app/preview/referenceSearch.mjs';
 import {buildReferencePreview} from '../../../../../../buildScripts/docs/referencePreview/build.mjs';
 import {extractFileClasses,
         resolveClassCatalog}   from '../../../../../../buildScripts/docs/referencePreview/extractor.mjs';
@@ -99,7 +107,6 @@ test('names npm run generate-docs-json on 404 missing data and outdated/unsuppor
         globalThis.fetch = async () => ({ok: false, status: 404, json: async () => ({})});
 
         const view404 = Object.assign(Object.create(MainContainer.prototype), {
-            expandedNamespaces: new Set(),
             loaded            : new Map(),
             pendingRoute      : 0,
             set               : values => Object.assign(view404, values),
@@ -122,7 +129,6 @@ test('names npm run generate-docs-json on 404 missing data and outdated/unsuppor
             });
 
             const viewBad = Object.assign(Object.create(MainContainer.prototype), {
-                expandedNamespaces: new Set(),
                 loaded            : new Map(),
                 pendingRoute      : 0,
                 set               : values => Object.assign(viewBad, values),
@@ -216,7 +222,6 @@ test('passes keyboard modality for the current result and a newly rendered resul
     const view         = Object.assign(Object.create(MainContainer.prototype), {
         currentClass      : record,
         currentMember     : member,
-        expandedNamespaces: new Set(),
         pendingRoute      : 0,
         focusSelection    : selection,
         set               : values => Object.assign(view, values),
@@ -438,7 +443,6 @@ test('assembles own-only ancestor and mixin shards on demand and links workspace
         };
 
         const view = Object.assign(Object.create(MainContainer.prototype), {
-            expandedNamespaces: new Set(),
             loaded            : new Map(),
             pendingRoute      : 0,
             routePrefix       : '#/reference/',
@@ -558,7 +562,6 @@ test('generator-to-reader replay preserves installation-specific mixin overrides
         };
 
         const view = Object.assign(Object.create(MainContainer.prototype), {
-            expandedNamespaces: new Set(),
             loaded            : new Map(),
             pendingRoute      : 0,
             routePrefix       : '#/reference/',
@@ -691,5 +694,468 @@ test('generator-to-reader replay preserves installation-specific mixin overrides
     } finally {
         globalThis.fetch = prevFetch;
         fs.rmSync(tmpOut, {force: true, recursive: true})
+    }
+});
+
+test.describe('Docs reader ranking, Markdown, own-first ordering, and keyboard navigation', () => {
+    let docsOutputDir;
+
+    test.beforeAll(async () => {
+        docsOutputDir = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-preview-leaf2-'));
+
+        await buildReferencePreview({
+            cwd  : repoRoot,
+            files: [
+                'src/collection/Base.mjs',
+                'src/component/Abstract.mjs',
+                'src/component/Base.mjs',
+                'src/container/Base.mjs',
+                'src/core/Base.mjs',
+                'src/core/Observable.mjs',
+                'src/data/Store.mjs',
+                'src/grid/Body.mjs',
+                'src/grid/Container.mjs',
+                'src/grid/View.mjs',
+                'src/grid/header/Toolbar.mjs',
+                'src/main/addon/Base.mjs',
+                'src/main/addon/Mermaid.mjs',
+                'src/mixin/DomEvents.mjs',
+                'src/mixin/VdomLifecycle.mjs',
+                'src/toolbar/Base.mjs'
+            ],
+            insideNeo: true,
+            outputDir: docsOutputDir
+        })
+    });
+
+    test.afterAll(() => {
+        if (docsOutputDir) {
+            fs.rmSync(docsOutputDir, {force: true, recursive: true})
+        }
+    });
+
+    test('ranks exact class-ID and short-name matches first ahead of prose hits and fetches search.json at most once', async () => {
+        const catalog    = JSON.parse(fs.readFileSync(path.join(docsOutputDir, 'index.json'), 'utf8'));
+        const searchData = JSON.parse(fs.readFileSync(path.join(docsOutputDir, 'search.json'), 'utf8'));
+        const catalogMap = new Map(catalog.classes.map(entry => [entry.id, entry]));
+
+    const gridHits = findReferenceMatches({
+        catalog,
+        catalogClasses : catalogMap,
+        isVisibleMember: member => member.access !== 'private' && member.access !== 'protected',
+        query          : 'Neo.grid.Container',
+        searchEntries  : searchData.entries,
+        showProtected  : false
+    });
+    expect(gridHits[0]).toEqual({classId: 'Neo.grid.Container', kind: null, name: 'Neo.grid.Container'});
+
+    const storeHits = findReferenceMatches({
+        catalog,
+        catalogClasses : catalogMap,
+        isVisibleMember: member => member.access !== 'private' && member.access !== 'protected',
+        query          : 'Store',
+        searchEntries  : searchData.entries,
+        showProtected  : false
+    });
+    expect(storeHits[0]).toEqual({classId: 'Neo.data.Store', kind: null, name: 'Neo.data.Store'});
+
+    // Verify lazy search.json loads 0 times on landing/member filtering and at most once on search
+    const fetched   = [];
+    const prevFetch = globalThis.fetch;
+    try {
+        globalThis.fetch = async url => {
+            const rel = new URL(url).pathname.replace(/^.*docs\/output\//, '');
+            fetched.push(rel);
+            const data = JSON.parse(fs.readFileSync(path.join(docsOutputDir, rel), 'utf8'));
+            return {ok: true, status: 200, json: async () => data}
+        };
+
+        const view = Object.assign(Object.create(MainContainer.prototype), {
+            activeMemberKinds: new Set(),
+            activeSearchIndex: 0,
+            codeBlocks       : [],
+            loaded           : new Map(),
+            memberFilter     : '',
+            pendingRoute     : 0,
+            query            : '',
+            routePrefix      : '#/reference/',
+            searchEntries    : null,
+            showInherited    : true,
+            showProtected    : false,
+            set              : values => Object.assign(view, values),
+            syncMemberFilterInput() {},
+            renderReference() {}
+        });
+        Object.defineProperty(view, 'headingId', {value: 'test-reader__main-heading'});
+        Object.defineProperty(view, 'id', {value: 'test-reader'});
+        Object.defineProperty(view, 'referenceOutputBase', {value: new URL('http://127.0.0.1:8080/docs/output/')});
+
+        await MainContainer.prototype.openMember.call(view, {});
+        expect(fetched).toEqual(['index.json']);
+
+        view.onMemberFilterInput({value: 'columns'});
+        expect(fetched.filter(item => item === 'search.json')).toHaveLength(0);
+
+        await view.ensureSearchIndex();
+        await view.ensureSearchIndex();
+        expect(fetched.filter(item => item === 'search.json')).toHaveLength(1)
+    } finally {
+        globalThis.fetch = prevFetch
+    }
+});
+
+    test('renders zero-dep Markdown blocks, nested lists, inline emphasis, dedented fenced code, and clipboard copy', async () => {
+        const catalog    = JSON.parse(fs.readFileSync(path.join(docsOutputDir, 'index.json'), 'utf8'));
+        const catalogMap = new Map(catalog.classes.map(entry => [entry.id, entry]));
+    const codeBlocks = [];
+    const stubReader = {
+        catalogClasses   : catalogMap,
+        classHref        : id => '#/reference/' + encodeURIComponent(id),
+        copiedCodeIndex  : null,
+        currentClass     : {id: 'Neo.grid.Container'},
+        memberHref       : (id, m) => `#/reference/${encodeURIComponent(id)}/${m.kind}/${m.name}`,
+        registerCodeBlock: code => {
+            codeBlocks.push(code);
+            return codeBlocks.length - 1
+        }
+    };
+
+    const collect = (nodes, pred, out=[]) => {
+        for (const node of nodes || []) {
+            if (!node || typeof node !== 'object') continue;
+            if (pred(node)) out.push(node);
+            if (Array.isArray(node.cn)) collect(node.cn, pred, out)
+        }
+        return out
+    };
+    const textOf = node => typeof node === 'string'
+        ? node
+        : (node?.text || '') + (Array.isArray(node?.cn) ? node.cn.map(textOf).join('') : '');
+
+    // 1. Live Neo.grid.Container shard: paragraphs, ordered list, bullet list, bold, {@link}
+    const gridShard = JSON.parse(fs.readFileSync(path.join(docsOutputDir, 'classes/Neo.grid.Container.json'), 'utf8'));
+    const gridNodes = renderMarkdown(stubReader, gridShard.description);
+
+    expect(collect(gridNodes, n => n.tag === 'ol')).toHaveLength(1);
+    expect(collect(gridNodes, n => n.tag === 'ul')).toHaveLength(1);
+    expect(collect(gridNodes, n => n.tag === 'strong').map(textOf)).toEqual([
+        'Virtual Scrolling:',
+        'Store Integration:',
+        'Column Management:',
+        'Multi-Threaded:'
+    ]);
+    expect(collect(gridNodes, n => n.tag === 'a').map(n => n.href)).toContain('#/reference/Neo.data.Store');
+    expect(gridNodes.map(textOf).join(' ')).not.toContain('**');
+
+    // 2. Live Neo.data.Store shard: ### subheadings, nested lists, inline code inside **bold**, dedented fenced code block
+    const storeShard = JSON.parse(fs.readFileSync(path.join(docsOutputDir, 'classes/Neo.data.Store.json'), 'utf8'));
+    stubReader.currentClass = {id: 'Neo.data.Store'};
+    codeBlocks.length = 0;
+    const storeNodes = renderMarkdown(stubReader, storeShard.description);
+
+    expect(collect(storeNodes, n => n.tag === 'h3').map(textOf)).toEqual(expect.arrayContaining([
+        'Record Instantiation Strategies: Eager vs. Lazy ("Turbo Mode")',
+        'Soft Hydration & Field Dependencies',
+        'Progressive Loading (Streaming)'
+    ]));
+    const storeCodeBlocks = collect(storeNodes, n => n.cls?.includes('md-code-block'));
+    expect(storeCodeBlocks).toHaveLength(1);
+    expect(collect(storeCodeBlocks, n => n.cls?.includes('md-code-copy'))[0]).toMatchObject({
+        data: {codeIndex: '0'},
+        text: 'Copy',
+        type: 'button'
+    });
+    expect(codeBlocks[0].startsWith('// Global setting')).toBe(true);
+    expect(collect(storeNodes, n => n.tag === 'strong').some(n => collect([n], c => c.tag === 'code').length > 0)).toBe(true);
+    expect(collect(storeNodes, n => n.tag === 'li' && n.cn?.some(c => c.tag === 'ul')).length).toBeGreaterThan(0);
+
+    // 3. Inline triple-backtick mentions (Mermaid, Util.Json) stay inline <code> and never open a fenced block
+    const mermaidShard = JSON.parse(fs.readFileSync(path.join(docsOutputDir, 'classes/Neo.main.addon.Mermaid.json'), 'utf8'));
+    const mermaidNodes = renderMarkdown(stubReader, mermaidShard.description);
+    expect(collect(mermaidNodes, n => n.cls?.includes('md-code-block'))).toHaveLength(0);
+    expect(collect(mermaidNodes, n => n.tag === 'code' && n.text === 'mermaid')).toHaveLength(1);
+
+    // 4. Inline *italic* renders cleanly without breaking multiplication or globs, and same-class {@link #member} resolves from active members
+    const italicNodes = renderInlineProse({
+        ...stubReader,
+        allClassMembers: () => [{kind: 'config', name: 'view'}],
+        currentClass   : {id: 'Neo.grid.Container'}
+    }, 'Use *fast* mode for 2*3*4 and a * b * c with {@link #view}.');
+    expect(collect(italicNodes, n => n.tag === 'em').map(textOf)).toEqual(['fast']);
+    expect(collect(italicNodes, n => n.tag === 'a')).toEqual([
+        {href: '#/reference/Neo.grid.Container/config/view', tag: 'a', text: '#view'}
+    ]);
+
+    // 5. MainContainer#onCopyCodeBlock scopes clipboard completion to the originating route and code block
+    const prevDomAccess  = Neo.main?.DomAccess;
+    const clipboardCalls = [];
+    let   renderCount    = 0;
+    let   resolveStale;
+    let holdNextCopy = false;
+    try {
+        Neo.ns('Neo.main', true);
+        Neo.main.DomAccess = {
+            writeClipboardText: payload => {
+                clipboardCalls.push(payload);
+                if (holdNextCopy) {
+                    holdNextCopy = false;
+                    return new Promise(resolve => {
+                        resolveStale = resolve
+                    })
+                }
+                return Promise.resolve(true)
+            }
+        };
+
+        const view = Object.assign(Object.create(MainContainer.prototype), {
+            codeBlocks       : ['const x = 1;'],
+            copiedCodeIndex  : null,
+            copyFeedbackTimer: null,
+            copyRequestId    : 0,
+            currentClass     : {id: 'Neo.data.Store'},
+            currentMember    : null,
+            isDestroyed      : false,
+            pendingRoute     : 1,
+            renderReference() {
+                renderCount++
+            }
+        });
+        Object.defineProperty(view, 'windowId', {value: 'docs-win'});
+
+        // Same-route control updates Copied feedback cleanly
+        await view.onCopyCodeBlock({target: {data: {codeIndex: '0'}}});
+        expect(clipboardCalls).toEqual([{text: 'const x = 1;', windowId: 'docs-win'}]);
+        expect(view.copiedCodeIndex).toBe(0);
+        expect(renderCount).toBe(1);
+        view.resetCopyFeedback();
+
+        // Deferred clipboard completion after navigating to another class must NOT flip the destination block
+        holdNextCopy = true;
+        const staleCopy = view.onCopyCodeBlock({target: {data: {codeIndex: '0'}}});
+        view.pendingRoute++;
+        view.resetCopyFeedback();
+        view.currentClass = {id: 'Neo.form.field.FileUpload'};
+        view.codeBlocks   = ['const upload = 2;'];
+        resolveStale(true);
+        await staleCopy;
+
+        expect(view.copiedCodeIndex).toBeNull();
+        expect(renderCount).toBe(1);
+
+        // Fresh copy on the new route succeeds independently
+        await view.onCopyCodeBlock({target: {data: {codeIndex: '0'}}});
+        expect(view.copiedCodeIndex).toBe(0);
+        expect(renderCount).toBe(2);
+        view.resetCopyFeedback()
+    } finally {
+        if (prevDomAccess === undefined) {
+            delete Neo.main.DomAccess
+        } else {
+            Neo.main.DomAccess = prevDomAccess
+        }
+    }
+});
+
+    test('orders own members ahead of inherited/mixin members, hides class-only filters on landing, and scales to 300+ members', async () => {
+        const prevFetch = globalThis.fetch;
+
+    try {
+        globalThis.fetch = async url => {
+            const rel  = new URL(url).pathname.replace(/^.*docs\/output\//, '');
+            const data = JSON.parse(fs.readFileSync(path.join(docsOutputDir, rel), 'utf8'));
+            return {ok: true, status: 200, json: async () => data}
+        };
+
+        const view = Object.assign(Object.create(MainContainer.prototype), {
+            activeMemberKinds: new Set(),
+            activeSearchIndex: 0,
+            codeBlocks       : [],
+            loaded           : new Map(),
+            memberFilter     : '',
+            pendingRoute     : 0,
+            query            : '',
+            routePrefix      : '#/reference/',
+            searchEntries    : null,
+            showInherited    : true,
+            showProtected    : false,
+            set              : values => Object.assign(view, values),
+            renderReference() {}
+        });
+        Object.defineProperty(view, 'headingId', {value: 'test-reader__main-heading'});
+        Object.defineProperty(view, 'id', {value: 'test-reader'});
+        Object.defineProperty(view, 'referenceOutputBase', {value: new URL('http://127.0.0.1:8080/docs/output/')});
+
+        // 1. Landing page omits class-only filters
+        await MainContainer.prototype.openMember.call(view, {});
+        const containsControl = (nodes, cls) => nodes.some(n => n.cls?.includes(cls) || containsControl(n.cn || [], cls));
+        const landing         = view.renderMember();
+        expect(containsControl(landing, 'inherited-toggle')).toBe(false);
+        expect(containsControl(landing, 'protected-toggle')).toBe(false);
+
+        // 2. Class filters live alongside the members they affect.
+        await MainContainer.prototype.openMember.call(view, {classId: 'Neo.grid.Container'});
+        const rendered = view.renderClass(view.currentClass).find(n => n.cls.includes('class-items')).cn;
+
+        expect(containsControl(rendered, 'inherited-toggle')).toBe(true);
+        expect(containsControl(rendered, 'protected-toggle')).toBe(true);
+
+        const configsHeadingIdx = rendered.findIndex(n => n.tag === 'h2' && n.id === 'test-reader__sec-configs');
+        const configsList       = rendered[configsHeadingIdx + 1].cn;
+        const cardNames         = configsList
+            .filter(n => n.cls?.includes('member-card'))
+            .map(n => n.cn[0].cn[0].text);
+        const dividerIdx = configsList.findIndex(n => n.cls?.includes('member-group-divider'));
+        const vdomIdx    = cardNames.indexOf('_vdom');
+
+        expect(dividerIdx).toBeGreaterThan(0);
+        expect(vdomIdx).toBeGreaterThan(0);
+        for (const ownName of ['body', 'columns', 'headerToolbar', 'store']) {
+            expect(cardNames.indexOf(ownName)).toBeGreaterThanOrEqual(0);
+            expect(cardNames.indexOf(ownName)).toBeLessThan(vdomIdx)
+        }
+
+        // Pure helper preserves own-first order without mutating input
+        const sample = [
+            {declaringClass: 'Neo.core.Base', name: 'a'},
+            {declaringClass: 'Neo.grid.Container', name: 'z'}
+        ];
+        expect(orderOwnMembersFirst(sample, 'Neo.grid.Container').map(m => m.name)).toEqual(['z', 'a']);
+
+        // 3. 300+-member classes render cleanly
+        for (const bigClass of ['Neo.component.Base', 'Neo.grid.View']) {
+            await MainContainer.prototype.openMember.call(view, {classId: bigClass});
+            const bigNodes = view.renderClass(view.currentClass).find(n => n.cls.includes('class-intro')).cn;
+            expect(bigNodes.find(n => n.tag === 'h1')?.text).toBe(bigClass);
+            expect(view.allClassMembers(view.currentClass).length).toBeGreaterThan(200)
+        }
+        } finally {
+            globalThis.fetch = prevFetch
+        }
+    })
+});
+
+test('supports keyboard search navigation, ARIA 1.2 combobox/listbox, slash focus, and guarded Escape', () => {
+    expect(moveSearchIndex({current: 0, count: 3, key: 'ArrowDown'})).toBe(1);
+    expect(moveSearchIndex({current: 2, count: 3, key: 'ArrowDown'})).toBe(0);
+    expect(moveSearchIndex({current: 0, count: 3, key: 'ArrowUp'})).toBe(2);
+    expect(moveSearchIndex({current: 59, count: 90, key: 'ArrowDown'})).toBe(0);
+    expect(moveSearchIndex({current: 0, count: 0, key: 'ArrowDown'})).toBe(0);
+
+    expect(isSearchFocusKey({key: '/', target: {tagName: 'main'}})).toBe(true);
+    expect(isSearchFocusKey({key: '/', target: {tagName: 'input'}})).toBe(false);
+    expect(isSearchFocusKey({key: '/', target: {tagName: 'textarea'}})).toBe(false);
+    expect(isSearchFocusKey({key: '/', target: {tagName: 'select'}})).toBe(false);
+    expect(isSearchFocusKey({key: '/', target: {isContentEditable: true, tagName: 'div'}})).toBe(false);
+    expect(isSearchFocusKey({ctrlKey: true, key: '/', target: {tagName: 'main'}})).toBe(false);
+    expect(isSearchFocusKey({altKey: true, key: '/', target: {tagName: 'main'}})).toBe(false);
+    expect(isSearchFocusKey({key: '/', metaKey: true, target: {tagName: 'main'}})).toBe(false);
+
+    const results = [
+        {classId: 'Neo.core.Base', kind: null, name: 'Neo.core.Base'},
+        {classId: 'Neo.component.Base', kind: 'method', name: 'focus'}
+    ];
+    const focusCalls  = [];
+    const routeCalls  = [];
+    const scrollCalls = [];
+    let   renderCalls = 0;
+
+    const prevSetRoute  = Neo.Main?.setRoute;
+    const prevDomAccess = Neo.main?.DomAccess;
+    try {
+        Neo.ns('Neo.Main', true);
+        Neo.ns('Neo.main', true);
+        Neo.Main.setRoute  = payload => routeCalls.push(payload);
+        Neo.main.DomAccess = {scrollIntoView: payload => scrollCalls.push(payload)};
+
+        const reader = Object.assign(Object.create(MainContainer.prototype), {
+            activeSearchIndex: 0,
+            catalog          : null,
+            currentClass     : null,
+            currentMember    : null,
+            error            : '',
+            query            : '',
+            routePrefix      : '#/reference/',
+            showInherited    : true,
+            showProtected    : false,
+            focus            : payload => focusCalls.push(payload),
+            set              : values => Object.assign(reader, values),
+            renderNavigation() {
+                renderCalls++
+            }
+        });
+        Object.defineProperty(reader, 'id', {value: 'reader'});
+        Object.defineProperty(reader, 'mounted', {value: false});
+        Object.defineProperty(reader, 'windowId', {value: 'win-1'});
+        Object.defineProperty(reader, 'matches', {get() { return this.query ? results : [] }});
+
+        // '/' focuses the search input with keyboard modality
+        reader.onContainerKey({key: '/', target: {tagName: 'main'}});
+        expect(focusCalls).toEqual([{id: 'reader__search', modality: 'keyboard'}]);
+
+        // Empty Escape is a clean no-op
+        reader.onSearchKey({key: 'Escape'});
+        expect(renderCalls).toBe(0);
+
+        // ArrowDown moves selection to row 1 and reveals the active option without stealing input focus
+        reader.query = 'base';
+        reader.onSearchKey({key: 'ArrowDown'});
+        expect(reader.activeSearchIndex).toBe(1);
+        expect(renderCalls).toBe(1);
+        expect(scrollCalls).toEqual([{
+            behavior: 'auto',
+            block   : 'nearest',
+            id      : 'reader__result-1',
+            inline  : 'nearest',
+            windowId: 'win-1'
+        }]);
+
+        // Wrapping ArrowDown → 0 and ArrowUp → 1 each reveal the wrapped option
+        reader.onSearchKey({key: 'ArrowDown'});
+        expect(reader.activeSearchIndex).toBe(0);
+        reader.onSearchKey({key: 'ArrowUp'});
+        expect(reader.activeSearchIndex).toBe(1);
+        expect(scrollCalls.map(c => c.id)).toEqual(['reader__result-1', 'reader__result-0', 'reader__result-1']);
+        expect(focusCalls).toEqual([{id: 'reader__search', modality: 'keyboard'}]);
+
+        const searchNodes = renderSearch(reader, results);
+        const listbox     = searchNodes.find(n => n.role === 'listbox');
+        expect(listbox.id).toBe('reader__results');
+        expect(listbox.cn[0]).toMatchObject({id: 'reader__result-0', role: 'option', 'aria-selected': 'false'});
+        expect(listbox.cn[1]).toMatchObject({id: 'reader__result-1', role: 'option', 'aria-selected': 'true'});
+        expect(listbox.cn[1].cls).toContain('result-active');
+
+        const input = renderSearchField(reader, reader.matches).find(n => n.cls?.includes('reference-search'));
+        expect(input).toMatchObject({
+            role                   : 'combobox',
+            'aria-activedescendant': 'reader__result-1',
+            'aria-controls'        : 'reader__results',
+            'aria-expanded'        : 'true'
+        });
+
+        // Enter navigates to highlighted row 1 (not row 0)
+        reader.onSearchKey({key: 'Enter'});
+        expect(routeCalls).toEqual([{value: '/reference/Neo.component.Base/method/focus', windowId: 'win-1'}]);
+        expect(reader.focusSelection).toEqual({classId: 'Neo.component.Base', kind: 'method', memberId: 'focus'});
+
+        // Non-empty Escape clears query and resets activeSearchIndex
+        reader.onSearchKey({key: 'Escape'});
+        expect(reader.query).toBe('');
+        expect(reader.activeSearchIndex).toBe(0);
+        expect(renderCalls).toBe(4);
+
+        const clearedInput = renderSearchField(reader, reader.matches).find(n => n.cls?.includes('reference-search'));
+        expect(clearedInput['aria-activedescendant']).toBeNull();
+        expect(clearedInput['aria-expanded']).toBe('false')
+    } finally {
+        if (prevSetRoute === undefined) {
+            delete Neo.Main.setRoute
+        } else {
+            Neo.Main.setRoute = prevSetRoute
+        }
+        if (prevDomAccess === undefined) {
+            delete Neo.main.DomAccess
+        } else {
+            Neo.main.DomAccess = prevDomAccess
+        }
     }
 });
