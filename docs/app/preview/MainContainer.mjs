@@ -1,15 +1,18 @@
-import Component               from '../../../src/component/Base.mjs';
+import {isDescriptor, mergeFrom} from '../../../src/core/ConfigSymbols.mjs';
+import Component                 from '../../../src/component/Base.mjs';
+import Container                 from '../../../src/container/Base.mjs';
+import Splitter                  from '../../../src/component/Splitter.mjs';
 import {getThemeNamespace,
         getThemeSheetPath,
-        loadThemeHookManifest} from '../../../src/util/Theme.mjs';
+        loadThemeHookManifest}   from '../../../src/util/Theme.mjs';
 import VNodeUtil               from '../../../src/util/VNode.mjs';
 import MainContainerController from './MainContainerController.mjs';
+import NavigationList          from './NavigationList.mjs';
+import ReferenceToolbar        from './ReferenceToolbar.mjs';
 import {foldClassMembers}      from './memberFold.mjs';
 import {
     SCHEMA_VERSION,
-    buildReferenceVdom,
     renderClass,
-    renderClasses,
     renderDescriptor,
     renderLanding,
     renderMember,
@@ -35,9 +38,9 @@ const KNOWN_LOAD_ERRORS = new Set([LOAD_ERROR_MISSING, LOAD_ERROR_OUTDATED, LOAD
  * @summary Reads compact own-members-only `schemaVersion: 2` API reference manifests inside the Neo
  * app worker, assembling ancestor and mixin shards on demand from canonical `docs/output/`.
  * @class Docs.preview.MainContainer
- * @extends Neo.component.Base
+ * @extends Neo.container.Base
  */
-class MainContainer extends Component {
+class MainContainer extends Container {
     static config = {
         /**
          * @member {String} className='Docs.preview.MainContainer'
@@ -45,9 +48,9 @@ class MainContainer extends Component {
          */
         className: 'Docs.preview.MainContainer',
         /**
-         * @member {String[]} baseCls=['docs-shell']
+         * @member {String[]} baseCls=['docs-shell', 'neo-container']
          */
-        baseCls: ['docs-shell'],
+        baseCls: ['docs-shell', 'neo-container'],
         /**
          * @member {Neo.controller.Component|null} controller=MainContainerController
          * @protected
@@ -69,8 +72,14 @@ class MainContainer extends Component {
             click   : 'onToggleMemberKind',
             delegate: '.member-kind-chip'
         }, {
-            click   : 'onToggleNamespace',
-            delegate: '.ns-toggle'
+            click   : 'onBrowseClasses',
+            delegate: '.browse-classes'
+        }, {
+            click   : 'onCloseBrowser',
+            delegate: '.result-link'
+        }, {
+            click   : 'onCloseBrowser',
+            delegate: '.overview-link'
         }, {
             click   : 'onToggleProtected',
             delegate: '.protected-toggle'
@@ -84,24 +93,91 @@ class MainContainer extends Component {
             keydown : 'onSearchKey'
         }],
         /**
+         * @member {Object} items
+         * @reactive
+         */
+        items: {
+            [isDescriptor]: true,
+            clone         : 'deep',
+            merge         : 'deep',
+            value         : {
+                header: {
+                    module     : ReferenceToolbar,
+                    [mergeFrom]: 'toolbarConfig',
+                    flex       : 'none'
+                },
+                workspace: {
+                    module: Container,
+                    layout: 'hbox',
+                    flex  : 1,
+                    cls   : ['reader-layout'],
+                    items : [{
+                        module   : Container,
+                        tag      : 'nav',
+                        cls      : ['reference-nav'],
+                        reference: 'explorer',
+                        width    : 276,
+                        layout   : 'vbox',
+                        items    : [{
+                            module   : Component,
+                            cls      : ['tree-heading'],
+                            flex     : 'none',
+                            reference: 'index'
+                        }, {
+                            module   : NavigationList,
+                            flex     : 1,
+                            listeners: {leafItemClick: 'up.onCloseBrowser'},
+                            reference: 'tree'
+                        }, {
+                            module   : Component,
+                            cls      : ['search-results'],
+                            flex     : 1,
+                            reference: 'results'
+                        }]
+                    }, {
+                        module      : Splitter,
+                        resizeTarget: 'previous',
+                        size        : 4
+                    }, {
+                        module   : Component,
+                        cls      : ['reference-content'],
+                        flex     : 1,
+                        reference: 'article',
+                        tag      : 'main'
+                    }]
+                }
+            }
+        },
+        /**
+         * @member {String} layout='vbox'
+         * @reactive
+         */
+        layout: 'vbox',
+        /**
          * Route prefix supplied by the standalone Docs (`#/reference/`) or Portal (`/docs-preview/`) host.
          * @member {String} routePrefix='#/reference/'
          */
         routePrefix: '#/reference/',
         /**
-         * @member {Object} _vdom={}
-         * @protected
+         * Host-specific brand, appearance or navigation actions.
+         * @member {Object|null} toolbarConfig_=null
+         * @reactive
          */
-        _vdom: {}
+        toolbarConfig_: {
+            [isDescriptor]: true,
+            merge         : 'deep',
+            value         : null
+        }
     }
 
     activeMemberKinds = new Set()
+    article = null
+    browsing = null
     catalog = null
     catalogClasses = new Map()
     currentClass = null
     currentMember = null
     error = ''
-    expandedNamespaces = new Set()
     focusSelection = null
     headingFocusOnMount = null
     loaded = new Map()
@@ -109,10 +185,12 @@ class MainContainer extends Component {
     memberFilterFromInput = false
     pendingRoute = 0
     query = ''
+    routeKey = null
     searchEntries = null
     showInherited = true
     showProtected = false
     themeHookManifest = null
+    treeCatalog = null
 
     /**
      * @summary Applies deferred heading focus once the reader is mounted.
@@ -200,7 +278,7 @@ class MainContainer extends Component {
 
             if (!me.isDestroyed && Array.isArray(data?.entries)) {
                 me.searchEntries = data.entries;
-                me.query.trim() && me.renderReference()
+                me.query.trim() && me.renderNavigation()
             }
         } catch {
             // Class-level search from index.json stays available even if lazy search.json fails
@@ -454,6 +532,13 @@ class MainContainer extends Component {
     }
 
     /**
+     * @summary Toggle the same navigation pane at narrow widths.
+     */
+    onBrowseClasses() {
+        this.setBrowserOpen(!this.browsing)
+    }
+
+    /**
      * @summary Restores all member kinds and clears the text filter on the open class.
      */
     onClearMemberFilter() {
@@ -465,12 +550,23 @@ class MainContainer extends Component {
     }
 
     /**
+     * @summary Dismiss the drawer even when choosing the already active route.
+     */
+    onCloseBrowser() {
+        if (this.browsing) this.setBrowserOpen(false)
+    }
+
+    /**
      * @summary Paints the chrome while the first route fetches its data and primes theme hooks.
      */
     onConstructed() {
         super.onConstructed();
-        this.loadThemeHooks();
-        this.renderReference()
+
+        let me = this;
+
+        me.article = me.getReference('article');
+        me.loadThemeHooks();
+        me.renderReference()
     }
 
     /**
@@ -490,7 +586,10 @@ class MainContainer extends Component {
      * @summary Primes lazy `search.json` when the user focuses the search input.
      */
     onSearchFocus() {
-        this.ensureSearchIndex()
+        let me = this;
+
+        me.ensureSearchIndex();
+        if (me.query.trim()) me.setBrowserOpen(true)
     }
 
     /**
@@ -502,7 +601,8 @@ class MainContainer extends Component {
 
         me.query = value || '';
         me.ensureSearchIndex();
-        me.renderReference()
+        me.setBrowserOpen(Boolean(me.query.trim()));
+        me.renderNavigation()
     }
 
     /**
@@ -523,6 +623,7 @@ class MainContainer extends Component {
             if (me.currentClass?.id === selection.classId &&
                 (me.currentMember?.kind || null) === selection.kind &&
                 (me.currentMember?.name || null) === selection.memberId) {
+                if (me.browsing) me.setBrowserOpen(false);
                 me.focus({id: me.headingId, modality: 'keyboard'});
                 return
             }
@@ -571,25 +672,6 @@ class MainContainer extends Component {
             kinds.delete(kind)
         } else {
             kinds.add(kind)
-        }
-
-        me.renderReference()
-    }
-
-    /**
-     * @summary Expands or collapses one namespace branch in the left class tree.
-     * @param {Object} data DOM click event payload.
-     */
-    onToggleNamespace(data) {
-        let me = this,
-            ns = data?.target?.data?.namespace;
-
-        if (!ns) return;
-
-        if (me.expandedNamespaces.has(ns)) {
-            me.expandedNamespaces.delete(ns)
-        } else {
-            me.expandedNamespaces.add(ns)
         }
 
         me.renderReference()
@@ -654,14 +736,9 @@ class MainContainer extends Component {
                 return
             }
 
-            let entry        = me.catalogClasses.get(classId),
-                currentClass = await me.loadClassRecord(classId, base);
+            let currentClass = await me.loadClassRecord(classId, base);
 
             if (request !== me.pendingRoute) return;
-
-            if (entry?.namespace) {
-                me.expandedNamespaces.add(entry.namespace)
-            }
 
             let members       = me.allClassMembers(currentClass),
                 currentMember = memberId
@@ -729,14 +806,6 @@ class MainContainer extends Component {
     }
 
     /**
-     * @summary Renders the collapsible namespace tree for all catalog classes.
-     * @returns {Object[]}
-     */
-    renderClasses() {
-        return renderClasses(this)
-    }
-
-    /**
      * @summary Shows only descriptor facts the producer could resolve.
      * @param {Object|null} descriptor Config descriptor metadata.
      * @returns {Object[]}
@@ -762,6 +831,60 @@ class MainContainer extends Component {
     }
 
     /**
+     * @summary Update only the navigation pane while typing in global search.
+     * @param {Boolean} [changed=false] The class or member route changed.
+     * @protected
+     */
+    renderNavigation(changed=false) {
+        let me        = this,
+            searching = Boolean(me.query.trim()),
+            explorer  = me.getReference('explorer'),
+            tree      = explorer.getReference('tree'),
+            index     = explorer.getReference('index'),
+            results   = explorer.getReference('results'),
+            classId   = me.currentClass?.id,
+            reveal    = changed || tree.hidden;
+
+        explorer.changeVdomRootKey('aria-label', searching ? 'Search results' : 'API classes');
+        tree.hidden    = searching;
+        index.hidden   = searching;
+        results.hidden = !searching;
+
+        if (searching) {
+            results.vdom.cn = me.renderSearch(me.matches);
+            results.update();
+            return
+        }
+
+        if (me.catalog && me.treeCatalog !== me.catalog) {
+            tree.loadCatalog(me);
+            me.treeCatalog = me.catalog;
+            reveal = true
+        }
+
+        if (reveal) {
+            index.vdom.cn = [{
+                tag           : 'a',
+                cls           : ['overview-link'],
+                href          : me.usesPathname ? '/docs' : '#/reference',
+                'aria-current': !classId && !me.error ? 'page' : null,
+                cn            : [{tag: 'span', 'aria-hidden': 'true', cls: ['fa-solid', 'fa-book-open']}, {tag: 'span', text: 'Overview'}]
+            }, {
+                tag: 'h2',
+                cn : [{tag: 'span', text: 'Classes'}, {tag: 'span', text: String(me.catalogClasses.size)}]
+            }];
+            index.update();
+
+            if (classId && tree.store.get(classId)) {
+                tree.selectionModel.select(tree.store.get(classId));
+                tree.expandAndScrollToItem(classId)
+            } else {
+                tree.selectionModel.deselectAll()
+            }
+        }
+    }
+
+    /**
      * @summary Renders comment links and inline code as text or known reference routes.
      * @param {String} text Authored markdown/JSDoc prose.
      * @returns {Object[]}
@@ -774,10 +897,37 @@ class MainContainer extends Component {
      * @summary Projects the reader's current reference and live search results into semantic HTML.
      */
     renderReference() {
-        let me = this;
+        let me                                     = this,
+            {article, currentClass, currentMember} = me,
+            key                                    = [currentClass?.id, currentMember?.kind, currentMember?.name, me.error].join('/'),
+            changed                                = key !== me.routeKey,
+            page                                   = me.error || !me.catalog ? 'message' : currentMember ? 'member' : currentClass ? 'class' : 'landing',
+            status                                 = !me.error && currentClass ? currentClass.id + ', ' + (currentMember
+                ? kindLabel(currentMember) + ' ' + currentMember.name
+                : 'class reference') : '';
 
-        me.vdom.cn = buildReferenceVdom(me);
-        me.update()
+        if (changed) {
+            me.routeKey = key;
+            me.setBrowserOpen(false)
+        }
+
+        if (changed || me.query.trim() || me.catalog !== me.treeCatalog) {
+            me.renderNavigation(changed)
+        }
+
+        article.vdom.cn = [
+            {tag: 'p', role: 'status', cls: ['route-status'], 'aria-live': 'polite', 'aria-atomic': 'true', text: status},
+            {cls: ['docs-' + page], cn: me.renderMember()}
+        ];
+        article.update();
+
+        if (changed && me.mounted) {
+            article.promiseUpdate().then(() => {
+                if (!article.isDestroyed && key === me.routeKey) {
+                    Neo.main.DomAccess.scrollTo({id: article.id, value: 0, windowId: me.windowId})
+                }
+            })
+        }
     }
 
     /**
@@ -820,6 +970,28 @@ class MainContainer extends Component {
     }
 
     /**
+     * @summary Keep the fixed disclosure in sync with the narrow-screen pane.
+     * @param {Boolean} open
+     * @protected
+     */
+    setBrowserOpen(open) {
+        let me = this;
+
+        if (me.browsing === open) return;
+
+        let browse = me.getReference('browse');
+
+        me.browsing = open;
+        me.toggleCls('browse-open', open);
+        browse.changeVdomRootKey('aria-expanded', String(open));
+        browse.iconCls = open ? 'fa-solid fa-xmark' : 'fa-solid fa-bars';
+
+        if (open && !me.query.trim() && me.currentClass && me.treeCatalog === me.catalog) {
+            me.getReference('tree').expandAndScrollToItem(me.currentClass.id)
+        }
+    }
+
+    /**
      * @summary Keeps navigation usable on an unknown class or route while preserving the attempted URL.
      */
     showMissing() {
@@ -846,7 +1018,7 @@ class MainContainer extends Component {
      */
     syncMemberFilterInput() {
         let me    = this,
-            input = VNodeUtil.find(me.vnode, me.memberFilterId)?.vnode;
+            input = VNodeUtil.find(me.article?.vnode ?? me.vnode, me.memberFilterId)?.vnode;
 
         if (input) {
             input.attributes.value = me.memberFilter

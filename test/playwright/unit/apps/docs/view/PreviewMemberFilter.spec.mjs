@@ -24,7 +24,6 @@ async function openReader() {
         },
         classes = [record, {id: 'Demo.Base', members: [{kind: 'method', name: 'focus'}]}],
         reader  = Object.assign(Object.create(MainContainer.prototype), {
-            expandedNamespaces: new Set(),
             pendingRoute      : 0,
             query             : 'sidebar',
             routePrefix       : '#/reference/',
@@ -34,7 +33,7 @@ async function openReader() {
             set               : values => Object.assign(reader, values),
             focus() {},
             renderReference() {
-                this.nodes = this.renderMember()
+                this.nodes = this.renderMember().flatMap(section => section.cn || [section])
             }
         });
 

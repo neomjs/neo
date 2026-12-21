@@ -7,4 +7,7 @@
     --neo-docs-preview-maincontainer-color                    : var(--neo-color-text-default);
     --neo-docs-preview-maincontainer-color-accent             : var(--neo-color-text-accent);
     --neo-docs-preview-maincontainer-color-muted              : var(--neo-color-text-muted);
+    --neo-docs-preview-maincontainer-color-brand              : var(--neo-color-text-brand);
+    --neo-docs-preview-maincontainer-color-success            : var(--neo-color-text-success);
+    --neo-docs-preview-maincontainer-color-warning            : var(--neo-color-text-warning);
 }
