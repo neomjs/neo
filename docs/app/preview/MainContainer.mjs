@@ -109,6 +109,7 @@ class MainContainer extends Component {
     codeBlocks = []
     copiedCodeIndex = null
     copyFeedbackTimer = null
+    copyRequestId = 0
     currentClass = null
     currentMember = null
     error = ''
@@ -121,6 +122,7 @@ class MainContainer extends Component {
     pendingRoute = 0
     query = ''
     searchEntries = null
+    searchRevealRequest = 0
     showInherited = true
     showProtected = false
     themeHookManifest = null
@@ -191,13 +193,7 @@ class MainContainer extends Component {
      * @param {...*} args
      */
     destroy(...args) {
-        let me = this;
-
-        if (me.copyFeedbackTimer) {
-            clearTimeout(me.copyFeedbackTimer);
-            me.copyFeedbackTimer = null
-        }
-
+        this.resetCopyFeedback();
         super.destroy(...args)
     }
 
@@ -520,12 +516,21 @@ class MainContainer extends Component {
 
         if (!Number.isInteger(idx) || idx < 0 || idx >= me.codeBlocks.length) return;
 
-        let copied = await Neo.main.DomAccess.writeClipboardText({
-            text    : me.codeBlocks[idx],
-            windowId: me.windowId
-        });
+        let code     = me.codeBlocks[idx],
+            classId  = me.currentClass?.id || null,
+            memberId = me.currentMember ? `${me.currentMember.kind}:${me.currentMember.name}` : null,
+            routeId  = me.pendingRoute,
+            request  = me.copyRequestId = (me.copyRequestId || 0) + 1,
+            copied   = await Neo.main.DomAccess.writeClipboardText({
+                text    : code,
+                windowId: me.windowId
+            });
 
-        if (!copied || me.isDestroyed) return;
+        if (!copied || me.isDestroyed || request !== me.copyRequestId || routeId !== me.pendingRoute) return;
+
+        let currentMemberId = me.currentMember ? `${me.currentMember.kind}:${me.currentMember.name}` : null;
+
+        if ((me.currentClass?.id || null) !== classId || currentMemberId !== memberId || me.codeBlocks[idx] !== code) return;
 
         if (me.copyFeedbackTimer) {
             clearTimeout(me.copyFeedbackTimer)
@@ -537,7 +542,7 @@ class MainContainer extends Component {
         me.copyFeedbackTimer = setTimeout(() => {
             me.copyFeedbackTimer = null;
 
-            if (!me.isDestroyed && me.copiedCodeIndex === idx) {
+            if (!me.isDestroyed && request === me.copyRequestId && me.copiedCodeIndex === idx) {
                 me.copiedCodeIndex = null;
                 me.renderReference()
             }
@@ -571,10 +576,14 @@ class MainContainer extends Component {
     onSearchInput({value}) {
         let me = this;
 
-        me.query             = value || '';
-        me.activeSearchIndex = 0;
+        me.set({
+            activeSearchIndex  : 0,
+            query              : value || '',
+            searchRevealRequest: (me.searchRevealRequest || 0) + 1
+        });
         me.ensureSearchIndex();
-        me.renderReference()
+        me.renderReference();
+        me.query.trim() && me.revealActiveSearchResult(0)
     }
 
     /**
@@ -587,16 +596,22 @@ class MainContainer extends Component {
 
         if (key === 'ArrowDown' || key === 'ArrowUp') {
             if (matches.length) {
-                me.activeSearchIndex = moveSearchIndex({current: me.activeSearchIndex, count: matches.length, key});
-                me.renderReference()
+                let nextIndex = moveSearchIndex({current: me.activeSearchIndex, count: matches.length, key});
+
+                me.activeSearchIndex = nextIndex;
+                me.renderReference();
+                me.revealActiveSearchResult(nextIndex)
             }
             return
         }
 
         if (key === 'Escape') {
             if (!me.query && me.activeSearchIndex === 0) return;
-            me.query             = '';
-            me.activeSearchIndex = 0;
+            me.set({
+                activeSearchIndex  : 0,
+                query              : '',
+                searchRevealRequest: (me.searchRevealRequest || 0) + 1
+            });
             me.renderReference();
             return
         }
@@ -711,12 +726,8 @@ class MainContainer extends Component {
             request        = ++me.pendingRoute,
             base           = me.referenceOutputBase;
 
-        if (me.copyFeedbackTimer) {
-            clearTimeout(me.copyFeedbackTimer);
-            me.copyFeedbackTimer = null
-        }
-
-        me.set({copiedCodeIndex: null, error: '', focusSelection: null});
+        me.resetCopyFeedback();
+        me.set({error: '', focusSelection: null});
 
         // Honor optional query flags persisted via route.search or zero-RPC Neo.windowConfigs[windowId].url.search
         if (search) {
@@ -906,6 +917,23 @@ class MainContainer extends Component {
     }
 
     /**
+     * @summary Invalidates in-flight clipboard requests and clears active copy confirmation feedback.
+     * @protected
+     */
+    resetCopyFeedback() {
+        let me = this;
+
+        me.copyRequestId = (me.copyRequestId || 0) + 1;
+
+        if (me.copyFeedbackTimer) {
+            clearTimeout(me.copyFeedbackTimer);
+            me.copyFeedbackTimer = null
+        }
+
+        me.copiedCodeIndex = null
+    }
+
+    /**
      * @summary Resets class-local filters without changing the sidebar or visibility preferences.
      */
     resetMemberFilters() {
@@ -926,12 +954,38 @@ class MainContainer extends Component {
     }
 
     /**
+     * @summary Scrolls the active search option into view inside `.result-list` without moving input focus.
+     * @param {Number} index Active zero-based option index inside the rendered listbox.
+     * @returns {Promise<void>}
+     * @protected
+     */
+    async revealActiveSearchResult(index) {
+        let me      = this,
+            request = me.searchRevealRequest = (me.searchRevealRequest || 0) + 1;
+
+        if (typeof me.promiseUpdate === 'function' && me.mounted) {
+            await me.promiseUpdate()
+        }
+
+        if (me.isDestroyed || request !== me.searchRevealRequest || me.activeSearchIndex !== index || !me.query.trim()) return;
+
+        Neo.main?.DomAccess?.scrollIntoView?.({
+            behavior: 'auto',
+            block   : 'nearest',
+            id      : me.id + '__result-' + index,
+            inline  : 'nearest',
+            windowId: me.windowId
+        })
+    }
+
+    /**
      * @summary Keeps navigation usable on an unknown class or route while preserving the attempted URL.
      */
     showMissing() {
         let me = this;
 
         me.pendingRoute++;
+        me.resetCopyFeedback();
         me.set({currentClass: null, currentMember: null, error: 'This reference was not found in the API reference.', focusSelection: null});
         me.renderReference()
     }

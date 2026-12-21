@@ -892,16 +892,24 @@ test.describe('Docs reader ranking, Markdown, own-first ordering, and keyboard n
         {href: '#/reference/Neo.grid.Container/config/view', tag: 'a', text: '#view'}
     ]);
 
-    // 5. MainContainer#onCopyCodeBlock delegates cleanly to Neo.main.DomAccess.writeClipboardText
+    // 5. MainContainer#onCopyCodeBlock scopes clipboard completion to the originating route and code block
     const prevDomAccess  = Neo.main?.DomAccess;
     const clipboardCalls = [];
     let   renderCount    = 0;
+    let   resolveStale;
+    let holdNextCopy = false;
     try {
         Neo.ns('Neo.main', true);
         Neo.main.DomAccess = {
-            writeClipboardText: async payload => {
+            writeClipboardText: payload => {
                 clipboardCalls.push(payload);
-                return true
+                if (holdNextCopy) {
+                    holdNextCopy = false;
+                    return new Promise(resolve => {
+                        resolveStale = resolve
+                    })
+                }
+                return Promise.resolve(true)
             }
         };
 
@@ -909,21 +917,42 @@ test.describe('Docs reader ranking, Markdown, own-first ordering, and keyboard n
             codeBlocks       : ['const x = 1;'],
             copiedCodeIndex  : null,
             copyFeedbackTimer: null,
+            copyRequestId    : 0,
+            currentClass     : {id: 'Neo.data.Store'},
+            currentMember    : null,
             isDestroyed      : false,
+            pendingRoute     : 1,
             renderReference() {
                 renderCount++
             }
         });
         Object.defineProperty(view, 'windowId', {value: 'docs-win'});
 
+        // Same-route control updates Copied feedback cleanly
         await view.onCopyCodeBlock({target: {data: {codeIndex: '0'}}});
         expect(clipboardCalls).toEqual([{text: 'const x = 1;', windowId: 'docs-win'}]);
         expect(view.copiedCodeIndex).toBe(0);
         expect(renderCount).toBe(1);
-        if (view.copyFeedbackTimer) {
-            clearTimeout(view.copyFeedbackTimer);
-            view.copyFeedbackTimer = null
-        }
+        view.resetCopyFeedback();
+
+        // Deferred clipboard completion after navigating to another class must NOT flip the destination block
+        holdNextCopy = true;
+        const staleCopy = view.onCopyCodeBlock({target: {data: {codeIndex: '0'}}});
+        view.pendingRoute++;
+        view.resetCopyFeedback();
+        view.currentClass = {id: 'Neo.form.field.FileUpload'};
+        view.codeBlocks   = ['const upload = 2;'];
+        resolveStale(true);
+        await staleCopy;
+
+        expect(view.copiedCodeIndex).toBeNull();
+        expect(renderCount).toBe(1);
+
+        // Fresh copy on the new route succeeds independently
+        await view.onCopyCodeBlock({target: {data: {codeIndex: '0'}}});
+        expect(view.copiedCodeIndex).toBe(0);
+        expect(renderCount).toBe(2);
+        view.resetCopyFeedback()
     } finally {
         if (prevDomAccess === undefined) {
             delete Neo.main.DomAccess
@@ -1034,12 +1063,16 @@ test('supports keyboard search navigation, ARIA 1.2 combobox/listbox, slash focu
     ];
     const focusCalls  = [];
     const routeCalls  = [];
+    const scrollCalls = [];
     let   renderCalls = 0;
 
-    const prevSetRoute = Neo.Main?.setRoute;
+    const prevSetRoute  = Neo.Main?.setRoute;
+    const prevDomAccess = Neo.main?.DomAccess;
     try {
         Neo.ns('Neo.Main', true);
-        Neo.Main.setRoute = payload => routeCalls.push(payload);
+        Neo.ns('Neo.main', true);
+        Neo.Main.setRoute  = payload => routeCalls.push(payload);
+        Neo.main.DomAccess = {scrollIntoView: payload => scrollCalls.push(payload)};
 
         const reader = Object.assign(Object.create(MainContainer.prototype), {
             activeSearchIndex: 0,
@@ -1052,11 +1085,13 @@ test('supports keyboard search navigation, ARIA 1.2 combobox/listbox, slash focu
             showInherited    : true,
             showProtected    : false,
             focus            : payload => focusCalls.push(payload),
+            set              : values => Object.assign(reader, values),
             renderReference() {
                 renderCalls++
             }
         });
         Object.defineProperty(reader, 'id', {value: 'reader'});
+        Object.defineProperty(reader, 'mounted', {value: false});
         Object.defineProperty(reader, 'windowId', {value: 'win-1'});
         Object.defineProperty(reader, 'matches', {get() { return this.query ? results : [] }});
 
@@ -1068,11 +1103,26 @@ test('supports keyboard search navigation, ARIA 1.2 combobox/listbox, slash focu
         reader.onSearchKey({key: 'Escape'});
         expect(renderCalls).toBe(0);
 
-        // ArrowDown moves selection to row 1 and ARIA 1.2 combobox/listbox reflects it
+        // ArrowDown moves selection to row 1 and reveals the active option without stealing input focus
         reader.query = 'base';
         reader.onSearchKey({key: 'ArrowDown'});
         expect(reader.activeSearchIndex).toBe(1);
         expect(renderCalls).toBe(1);
+        expect(scrollCalls).toEqual([{
+            behavior: 'auto',
+            block   : 'nearest',
+            id      : 'reader__result-1',
+            inline  : 'nearest',
+            windowId: 'win-1'
+        }]);
+
+        // Wrapping ArrowDown → 0 and ArrowUp → 1 each reveal the wrapped option
+        reader.onSearchKey({key: 'ArrowDown'});
+        expect(reader.activeSearchIndex).toBe(0);
+        reader.onSearchKey({key: 'ArrowUp'});
+        expect(reader.activeSearchIndex).toBe(1);
+        expect(scrollCalls.map(c => c.id)).toEqual(['reader__result-1', 'reader__result-0', 'reader__result-1']);
+        expect(focusCalls).toEqual([{id: 'reader__search', modality: 'keyboard'}]);
 
         const searchNodes = renderSearch(reader, results);
         const listbox     = searchNodes.find(n => n.role === 'listbox');
@@ -1099,7 +1149,7 @@ test('supports keyboard search navigation, ARIA 1.2 combobox/listbox, slash focu
         reader.onSearchKey({key: 'Escape'});
         expect(reader.query).toBe('');
         expect(reader.activeSearchIndex).toBe(0);
-        expect(renderCalls).toBe(2);
+        expect(renderCalls).toBe(4);
 
         const clearedInput = buildReferenceVdom(reader)[2].cn.find(n => n.cls?.includes('reference-search'));
         expect(clearedInput['aria-activedescendant']).toBeNull();
@@ -1109,6 +1159,11 @@ test('supports keyboard search navigation, ARIA 1.2 combobox/listbox, slash focu
             delete Neo.Main.setRoute
         } else {
             Neo.Main.setRoute = prevSetRoute
+        }
+        if (prevDomAccess === undefined) {
+            delete Neo.main.DomAccess
+        } else {
+            Neo.main.DomAccess = prevDomAccess
         }
     }
 });

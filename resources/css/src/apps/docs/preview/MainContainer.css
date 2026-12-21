@@ -145,6 +145,12 @@
         margin: 0 0 .65rem;
     }
 
+    .result-list {
+        max-height: min(55vh, 32rem);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
+
     .member-link,
     .result-link {
         border-radius: .3rem;
@@ -555,6 +561,10 @@
 
         .reference-nav[aria-label="API classes"] {
             order: 2;
+        }
+
+        .result-list {
+            max-height: min(48vh, 26rem);
         }
 
         .facts .reference-type {
