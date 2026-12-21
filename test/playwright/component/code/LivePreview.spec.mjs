@@ -80,7 +80,7 @@ async function showPreview(livePreview) {
 async function diagramLayout(svg) {
     return svg.evaluate(element => {
         const rect   = element.getBoundingClientRect(),
-              labels = [...element.querySelectorAll('.nodeLabel')].map(node => ({
+              labels = [...element.querySelectorAll('g.node .nodeLabel, g.node text')].map(node => ({
                   text: node.textContent, rect: node.getBoundingClientRect().toJSON()
               })),
               nodes = [...element.querySelectorAll('g.node')].map(node => node.getBoundingClientRect().toJSON());
