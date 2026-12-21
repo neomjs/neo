@@ -2,10 +2,11 @@ import {setup} from '../../../../setup.mjs';
 
 setup({appConfig: {name: 'DocsPreviewMemberFilterTest'}});
 
-import {test, expect} from '@playwright/test';
-import Neo            from '../../../../../../src/Neo.mjs';
-import * as core      from '../../../../../../src/core/_export.mjs';
-import MainContainer  from '../../../../../../docs/app/preview/MainContainer.mjs';
+import {test, expect}   from '@playwright/test';
+import Neo              from '../../../../../../src/Neo.mjs';
+import * as core        from '../../../../../../src/core/_export.mjs';
+import MainContainer    from '../../../../../../docs/app/preview/MainContainer.mjs';
+import ReferenceArticle from '../../../../../../docs/app/preview/ReferenceArticle.mjs';
 
 async function openReader() {
     let record = {
@@ -106,4 +107,61 @@ test('preserves filters on a member round trip and resets them on a class change
 
     await reader.openMember({classId: 'Demo.Base'});
     expect(headings(reader)).toEqual(['Methods (1)'])
+});
+
+test('overlapping article vnodeSync preserves newer memberFilter typing and clears on explicit value write or removal', async () => {
+    let reader  = await openReader(),
+        article = Neo.create(ReferenceArticle, {appName: 'DocsPreviewMemberFilterTest'});
+
+    try {
+        // Verify MainContainer wires the article's vnodeSync event declaratively in its config.
+        let items       = MainContainer.config.items.value || MainContainer.config.items,
+            articleItem = items.workspace.items.find(item => item.reference === 'article');
+
+        expect(articleItem?.listeners).toMatchObject({vnodeSync: 'up.onArticleVnodeSync'});
+
+        reader.article = article;
+        article.on('vnodeSync', data => reader.onArticleVnodeSync(data));
+
+        let inputVnode = value => ({
+            id        : article.id,
+            childNodes: [{
+                id        : reader.memberFilterId,
+                nodeName  : 'input',
+                attributes: {value}
+            }]
+        });
+
+        article._vnode = inputVnode('');
+
+        // Keystroke 1 ('i') starts an article update, then keystroke 2 ('iC') arrives before render 1 settles.
+        reader.onMemberFilterInput({value: 'i'});
+        expect(article.vnode.childNodes[0].attributes.value).toBe('i');
+
+        reader.onMemberFilterInput({value: 'iC'});
+        expect(article.vnode.childNodes[0].attributes.value).toBe('iC');
+
+        // Render 1 settles with an older vnode ('i') and deltas that did not write or remove the input value.
+        article._vnode = inputVnode('i');
+        article.afterVnodeSync([{id: 'some-section', action: 'updateNode'}]);
+
+        expect(article.vnode.childNodes[0].attributes.value, 'newer typing stays synced onto article.vnode').toBe('iC');
+        expect(reader.memberFilterFromInput).toBe(true);
+
+        // An explicit value delta (or removeNode / null first-render deltas) clears the input-origin guard.
+        article._vnode = inputVnode('');
+        article.afterVnodeSync([{id: reader.memberFilterId, attributes: {value: ''}}]);
+        expect(article.vnode.childNodes[0].attributes.value).toBe('');
+        expect(reader.memberFilterFromInput).toBe(false);
+
+        // Explicit clear button resets memberFilter and memberFilterFromInput so VDom diffs '' against the live value.
+        reader.onMemberFilterInput({value: 'scroll'});
+        article._vnode = inputVnode('scroll');
+        reader.onClearMemberFilter();
+        expect(reader.memberFilter).toBe('');
+        expect(reader.memberFilterFromInput).toBe(false);
+        expect(article.vnode.childNodes[0].attributes.value).toBe('scroll')
+    } finally {
+        article.destroy()
+    }
 });

@@ -59,6 +59,16 @@ class ReferenceArticle extends Container {
     previewRoot   = {cls: ['example-preview'], cn: []}
 
     /**
+     * @summary Notifies the owning reader whenever a vnode update settles on the article subtree.
+     * @param {Object[]|null} deltas
+     * @protected
+     */
+    afterVnodeSync(deltas) {
+        super.afterVnodeSync(deltas);
+        this.fire('vnodeSync', {deltas})
+    }
+
+    /**
      * @summary Invalidates an outstanding import and releases the editor before replacing its article.
      */
     clearExample() {

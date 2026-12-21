@@ -147,16 +147,24 @@ class Navigator extends Base {
             focusedItem       = focusables.find(e => e === activeEl || e.contains(activeEl)),
             preservedItem     = focusedItem
                 || (activeFocusable && focusables.includes(activeFocusable) ? activeFocusable : null)
+                || (data.tabStop && focusables.includes(data.tabStop) && data.tabStop.tabIndex === 0 ? data.tabStop : null)
                 || focusables.find(e => e.tabIndex === 0),
-            defaultActiveItem = preservedItem || focusables[0] || items.find(el => !DomUtils.isInert(el));
+            defaultActiveItem = preservedItem || focusables[0] || items.find(el => !DomUtils.isInert(el)),
+            demoteCandidates  = items.slice();
+
+        for (let prior of [data.activeItem, data.tabStop]) {
+            if (prior && data.subject.contains(prior) && !demoteCandidates.includes(prior)) {
+                demoteCandidates.push(prior)
+            }
+        }
 
         // Ensure the items are not tabbable.
         // TAB navigates out of the subject.
         focusables.forEach(e => e !== defaultActiveItem && (e.tabIndex = -1));
 
-        // Demote any formerly tabbable item that lost eligibility (e.g. became inert) so restoring it
-        // later cannot leave duplicate tab stops in the group.
-        items.forEach(item => {
+        // Demote any formerly tabbable item that lost eligibility (e.g. became disabled or inert) so
+        // restoring it later cannot leave duplicate tab stops in the group.
+        demoteCandidates.forEach(item => {
             if (item !== defaultActiveItem && item.tabIndex === 0) {
                 item.tabIndex = -1
             }
@@ -172,6 +180,8 @@ class Navigator extends Base {
         if (defaultActiveItem) {
             defaultActiveItem.tabIndex = 0
         }
+
+        data.tabStop = defaultActiveItem || null
     }
 
     /**
@@ -205,8 +215,12 @@ class Navigator extends Base {
             // This was internal navigation.
             // The items must be focusable, but *not* tabbable.
             // So remove tabbability on the last active item
-            if (!data.focusOnly && subject.contains(relatedTarget)) {
-                relatedTarget.tabIndex = -1
+            if (!data.focusOnly) {
+                data.tabStop = e.target;
+
+                if (subject.contains(relatedTarget)) {
+                    relatedTarget.tabIndex = -1
+                }
             }
         }
     }
@@ -222,8 +236,12 @@ class Navigator extends Base {
         target.closest(data.selector)?.classList.remove(data.activeCls);
 
         // On focusout, leave the last active item as tabbable so user can TAB back in here
-        if (!data.focusOnly && !DomUtils.isTabbable(target)) {
-            target.tabIndex = 0
+        if (!data.focusOnly && DomUtils.isFocusable(target)) {
+            if (!DomUtils.isTabbable(target)) {
+                target.tabIndex = 0
+            }
+
+            data.tabStop = target
         }
     }
 
@@ -617,10 +635,12 @@ class Navigator extends Base {
             // TreeWalker so that we can easily move between navigable elements within the target.
             data.treeWalker = document.createTreeWalker(subject, NodeFilter.SHOW_ELEMENT, node => me.navigateNodeFilter(node, data));
 
-            // We have to know when the DOM mutates in case the active item is removed.
+            // Reconcile roving tab stops when navigable items are added, removed, disabled, or made inert.
             (data.targetMutationMonitor = new MutationObserver(e => me.navigateTargetChildListChange(e, data))).observe(subject, {
-                childList: true,
-                subtree  : true
+                attributeFilter: ['disabled', 'inert'],
+                attributes     : true,
+                childList      : true,
+                subtree        : true
             });
 
             let controller = data.listenerController = new AbortController(),
@@ -650,6 +670,7 @@ class Navigator extends Base {
 
             this.subscriptions.delete(id);
             this.setActiveItem(null, data);
+            data.tabStop = null;
 
             if (subject.$navigator === data) {
                 delete subject.$navigator

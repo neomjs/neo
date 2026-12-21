@@ -1153,16 +1153,17 @@ class Component extends Abstract {
     /**
      * @summary Loads a pending theme into this component's window and settles its intent, if it is still current. A held
      * write commits once its theme is in: as the container's theme when the container sent it, so the item stays
-     * inheriting. A failed load drops the intent: a held write reports the failure, a {@link #loadTheme} call rejects.
+     * inheriting. A failed load drops the intent: a held write reports the failure unless its window departed, and a
+     * {@link #loadTheme} call rejects.
      * @param {Object} intent The pending intent, see {@link #themeIntent}
      * @returns {Promise<Boolean>} `true` once the theme is in and the intent is still current
      * @protected
      */
     async loadThemeIntent(intent) {
-        let me = this;
+        let me = this, {windowId} = me;
 
         try {
-            await Neo.currentWorker.loadThemeFiles(me.windowId, intent.theme)
+            await Neo.currentWorker.loadThemeFiles(windowId, intent.theme)
         } catch (error) {
             if (me.isDestroyed || me.#themeIntent !== intent) {
                 return false
@@ -1174,7 +1175,7 @@ class Component extends Abstract {
                 throw error
             }
 
-            console.error(`${me.className}: theme '${intent.theme}' failed to load`, {error, id: me.id});
+            Neo.currentWorker?.isDeparture?.(error, windowId) || console.error(`${me.className}: theme '${intent.theme}' failed to load`, {error, id: me.id});
             return false
         }
 

@@ -151,6 +151,7 @@ class MainContainer extends Container {
                         module   : ReferenceArticle,
                         cls      : ['reference-content'],
                         flex     : 1,
+                        listeners: {vnodeSync: 'up.onArticleVnodeSync'},
                         reference: 'article',
                         tag      : 'main'
                     }]
@@ -230,19 +231,6 @@ class MainContainer extends Container {
             if (focusRequest === me.pendingRoute && !me.isDestroyed) {
                 me.focusRenderedHeading(focusRequest)
             }
-        }
-    }
-
-    /**
-     * @summary Keeps a render that started before the latest keystroke from restoring an older input value.
-     * @param {Object[]|null} deltas
-     * @protected
-     */
-    afterVnodeSync(deltas) {
-        super.afterVnodeSync(deltas);
-
-        if (this.memberFilterFromInput) {
-            this.syncMemberFilterInput()
         }
     }
 
@@ -558,6 +546,26 @@ class MainContainer extends Container {
      */
     memberHref(classId, {kind, name}) {
         return this.classHref(classId) + '/' + [kind, name].map(encodeURIComponent).join('/')
+    }
+
+    /**
+     * @summary Keeps an in-flight article render from reverting the member-filter vnode behind newer keystrokes.
+     * @param {Object}        data
+     * @param {Object[]|null} data.deltas
+     * @protected
+     */
+    onArticleVnodeSync({deltas}) {
+        let me = this;
+
+        if (me.memberFilterFromInput) {
+            let inputId = me.memberFilterId;
+
+            if (!deltas || deltas.some(delta => delta.id === inputId && (delta.action === 'removeNode' || Object.hasOwn(delta.attributes || {}, 'value')))) {
+                me.memberFilterFromInput = false
+            } else {
+                me.syncMemberFilterInput()
+            }
+        }
     }
 
     /**

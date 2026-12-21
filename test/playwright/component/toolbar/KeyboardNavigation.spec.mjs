@@ -249,5 +249,74 @@ test.describe('Neo.toolbar.Base — keyboardNavigation', () => {
                 document.getElementById('kb-after-toolbar')?.remove()
             })
         }
+    });
+
+    test('disabling or making the active tab stop inert in place promotes a sibling without childList mutations', async ({page}) => {
+        const id = await createToolbar(page, {
+                  id                : 'kb-toolbar-disable-active',
+                  keyboardNavigation: true,
+                  items             : [
+                      {id: 'kb-dis-one',   text: 'One'},
+                      {id: 'kb-dis-two',   text: 'Two'},
+                      {id: 'kb-dis-three', text: 'Three'}
+                  ]
+              }),
+              toolbar = page.locator(`#${id}`),
+              one     = toolbar.getByRole('button', {name: 'One'}),
+              two     = toolbar.getByRole('button', {name: 'Two'}),
+              three   = toolbar.getByRole('button', {name: 'Three'});
+
+        await expect(one).toHaveAttribute('tabindex', '0');
+        await expect(two).toHaveAttribute('tabindex', '-1');
+        await expect(three).toHaveAttribute('tabindex', '-1');
+
+        await page.evaluate(toolbarId => {
+            const el     = document.getElementById(toolbarId),
+                  before = document.createElement('button');
+
+            before.id          = 'kb-before-disable-toolbar';
+            before.textContent = 'Before';
+            el.before(before)
+        }, id);
+
+        try {
+            const before = page.locator('#kb-before-disable-toolbar');
+
+            // Disable the initial roving tab stop (One) in place — zero clicks, ripples, or childList changes.
+            await page.evaluate(() => Neo.worker.App.setConfigs({disabled: true, id: 'kb-dis-one'}));
+
+            await expect(one).toBeDisabled();
+            await expect(one).toHaveAttribute('tabindex', '-1');
+            await expect(two).toHaveAttribute('tabindex', '0');
+            await expect(three).toHaveAttribute('tabindex', '-1');
+
+            await before.focus();
+            await page.keyboard.press('Tab');
+            await expect(two).toBeFocused();
+
+            // Re-enabling One must leave a single roving tab stop on Two (no duplicate tabindex="0").
+            await before.focus();
+            await page.evaluate(() => Neo.worker.App.setConfigs({disabled: false, id: 'kb-dis-one'}));
+
+            await expect(one).toBeEnabled();
+            await expect(one).toHaveAttribute('tabindex', '-1');
+            await expect(two).toHaveAttribute('tabindex', '0');
+            await expect(three).toHaveAttribute('tabindex', '-1');
+
+            // Making the active tab stop (Two) inert in place with zero childList changes promotes One.
+            await page.evaluate(() => {document.getElementById('kb-dis-two').inert = true});
+
+            await expect(one).toHaveAttribute('tabindex', '0');
+            await expect(two).toHaveAttribute('tabindex', '-1');
+            await expect(three).toHaveAttribute('tabindex', '-1');
+
+            await before.focus();
+            await page.keyboard.press('Tab');
+            await expect(one).toBeFocused()
+        } finally {
+            await page.evaluate(() => {
+                document.getElementById('kb-before-disable-toolbar')?.remove()
+            })
+        }
     })
 });

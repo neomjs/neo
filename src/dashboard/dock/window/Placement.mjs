@@ -281,7 +281,7 @@ class Placement extends Base {
         let next = isMain ? me.observedHints() : {
             ...me.#hints, [key]: me.relativeHint(after, main, me.#hints[key].fallbackTarget)
         };
-        if (!isMain && Neo.isEqual(next[key], me.#hints[key])) return null;
+        if (isMain ? Neo.isEqual(next, me.#hints) : Neo.isEqual(next[key], me.#hints[key])) return null;
         return me.write(next, isMain ? 'main-frame-rebase' : 'native-popup-move', isMain ? 'preserve' : 'append')
     }
 
