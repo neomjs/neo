@@ -101,6 +101,12 @@ class App extends Base {
      */
     themeMapRequest = null
     /**
+     * Resolved URL of the worker's `resources/theme-map.json` fetch, kept for load-failure diagnostics.
+     * @member {String|null} themeMapUrl=null
+     * @protected
+     */
+    themeMapUrl = null
+    /**
      * The theme sheets each window holds: `windowId → mapClassName → folder → entry`. `mapClassName` is a registered
      * class's theme-map key, `appThemeFolder` included, and an entry is `{state: 'pending', holdsMounts, promise}` (one
      * request, which concurrent loads join, and whether it holds the mount barrier) or `{state: 'loaded'}`. A rejected
@@ -1117,7 +1123,7 @@ class App extends Base {
 
             me.themeMapRequest = fetch(url)
                 .then(response => {
-                    if (!response.ok) {
+                    if (response.ok === false) {
                         throw new Error(`HTTP ${response.status}`)
                     }
 
