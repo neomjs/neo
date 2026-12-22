@@ -9,16 +9,16 @@ const HISTORY_LIMIT = 64, PRINT_LIMIT = 32, OPENING_ROUNDS = 24, TICK_MS = 40;
  * @description selectedQuote is the canonical Company record. selectedHistory holds its
  * oldest-first {time, price} observations. prints holds the newest 32 all-market trades.
  * Times are epoch milliseconds, prices USD, and print sizes shares.
- * @class Finance.view.ViewportStateProvider
+ * @class Finance.view.WorkspaceStateProvider
  * @extends Neo.state.Provider
  */
-class ViewportStateProvider extends StateProvider {
+class WorkspaceStateProvider extends StateProvider {
     static config = {
         /**
-         * @member {String} className='Finance.view.ViewportStateProvider'
+         * @member {String} className='Finance.view.WorkspaceStateProvider'
          * @protected
          */
-        className: 'Finance.view.ViewportStateProvider',
+        className: 'Finance.view.WorkspaceStateProvider',
         /**
          * @member {Object} data
          */
@@ -191,4 +191,4 @@ class ViewportStateProvider extends StateProvider {
     }
 }
 
-export default Neo.setupClass(ViewportStateProvider);
+export default Neo.setupClass(WorkspaceStateProvider);

@@ -19,6 +19,18 @@ class NativeTarget extends BaseViewport{
          */
         layout:{ntype:'vbox',align:'stretch'}
     };
+
+    /**
+     * @summary Wears the theme of the Watchroom whose pane this window shows, now and whenever it changes.
+     * @param {Neo.container.Viewport} owner
+     */
+    followTheme(owner) {
+        let me = this;
+
+        me.theme = owner.getTheme();
+        me.observeConfig(owner, 'theme', theme => {me.theme = theme})
+    }
+
     /**
      * @summary Initializes the component after its base has been constructed.
      */
@@ -28,9 +40,7 @@ class NativeTarget extends BaseViewport{
         let {nativeRoute} = await Neo.Main.getWindowData({windowId:me.windowId});
         if(me.isDestroyed||nativeRoute?.targetWindowId!==me.windowId)return;
         let owner = Neo.apps[nativeRoute.ownerWindowId]?.mainView;
-        if(!owner)return;
-        me.theme=owner.getTheme();
-        me.observeConfig(owner,'theme',theme=>{me.theme=theme});
+        if(owner)me.followTheme(owner);
     }
 }
 export default Neo.setupClass(NativeTarget);
