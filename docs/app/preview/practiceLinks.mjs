@@ -100,8 +100,9 @@ export function renderPractice(reader, record, member) {
         const href = baseUrl + 'learn/' + guide.id + '#' + encodeURIComponent(guide.anchor);
 
         links.push({
-            tag: 'a', cls: ['practice-guide'], href,
-            cn : [
+            tag         : 'a', cls: ['practice-guide'], href,
+            'aria-label': 'Read ' + guide.title,
+            cn          : [
                 {tag: 'span', 'aria-hidden': 'true', cls: ['fa-solid', 'fa-book-open']},
                 {tag: 'span', text: guide.title}
             ],
@@ -117,7 +118,7 @@ export function renderPractice(reader, record, member) {
               cls  = ['practice-demo'];
 
         if (!card.environments?.includes('Mobile')) cls.push('practice-desktop');
-        links.push({tag: 'a', cls, href, ...separate, cn: [
+        links.push({tag: 'a', cls, href, 'aria-label': 'Run ' + card.name, ...separate, cn: [
             {tag: 'span', 'aria-hidden': 'true', cls: ['fa-solid', 'fa-play']},
             {tag: 'span', text: card.name},
             {tag: 'span', 'aria-hidden': 'true', cls: ['fa-solid', 'fa-arrow-up-right-from-square']}

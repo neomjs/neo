@@ -72,9 +72,11 @@ class ReferenceArticle extends Container {
     afterSetMounted(value, oldValue) {
         super.afterSetMounted(value, oldValue);
 
-        let visit = this.#visit;
-        if (value && visit?.guideId) {
-            this.focus({id: visit.guideId, preventScroll: true});
+        let me    = this,
+            visit = me.#visit;
+
+        if (value && visit?.guideId && !me.isDestroyed) {
+            me.focus({id: visit.guideId, preventScroll: true});
             delete visit.guideId
         }
     }
