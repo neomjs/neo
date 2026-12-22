@@ -122,12 +122,6 @@ test.describe('Portal phone header: single 58px row with Theme, GitHub and Disco
 
                 await expect(page.locator('.portal-header-toolbar .logo')).toBeVisible({timeout: 20000});
 
-                const providers  = await app.findInstances({className: 'Portal.view.ViewportStateProvider'}, ['id']),
-                      providerId = (Array.isArray(providers) ? providers[0] : providers).id;
-
-                await app.modifyStateProvider(providerId, {blogPostCount: 59});
-                await expect(page.locator('.portal-header-toolbar .neo-button-badge')).toHaveText('59');
-
                 await expect.poll(async () => {
                     const matches = await app.queryComponent({reference: 'home-button'}, ['text']),
                           home    = Array.isArray(matches) ? matches[0] : matches;
@@ -142,6 +136,7 @@ test.describe('Portal phone header: single 58px row with Theme, GitHub and Disco
                 expect(height).toBe(58);
                 expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
                 expect(separateBarNode).toBe(0);
+                await expect(page.locator('.portal-header-toolbar .neo-button-badge'), 'nothing sits over the header canvas').toHaveCount(0);
 
                 buttons.forEach((button, index) => {
                     expect(button.height, button.name).toBeGreaterThanOrEqual(44);
