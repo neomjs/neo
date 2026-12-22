@@ -70,6 +70,11 @@ class Toast extends Component {
          */
         floating: true,
         /**
+         * False, since a toast appears on its own: its action must not take the next key of somebody who is typing.
+         * @member {Boolean} focusOnMount=false
+         */
+        focusOnMount: false,
+        /**
          * If set, it shows this icon in front of the text
          * e.g. 'fa fa-cog'
          * @member {String|null} iconCls_=null

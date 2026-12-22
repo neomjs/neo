@@ -1859,6 +1859,7 @@ class Overflow extends Plugin {
                 autoInitVnode: false,
                 cls          : ['neo-tab-overflow-control'],
                 floating     : true,
+                focusOnMount : false, // it appears when the strip runs out of room, not because somebody opened it
                 iconCls      : me.getMainAxisConfig().dimension === 'height'
                     ? 'fa fa-ellipsis-vertical'
                     : 'fa fa-ellipsis',

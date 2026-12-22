@@ -79,6 +79,11 @@ class Tooltip extends Container {
          */
         floating: true,
         /**
+         * False, since a tooltip describes its target: the focus stays where it is, also when the text holds a link.
+         * @member {Boolean} focusOnMount=false
+         */
+        focusOnMount: false,
+        /**
          * The delay in ms before the tooltip hides once the pointer left its target, or the tooltip, for anywhere
          * else. null leaves only {@link #retargetWindow}, and 0 hides it at once; a hoverable tooltip needs no delay
          * to be reached, since its hit area spans the gap.
