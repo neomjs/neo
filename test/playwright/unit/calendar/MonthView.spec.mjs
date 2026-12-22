@@ -21,11 +21,13 @@ import * as core          from '../../../../src/core/_export.mjs';
 import DomApiVnodeCreator from '../../../../src/vdom/util/DomApiVnodeCreator.mjs';
 import VdomHelper         from '../../../../src/vdom/Helper.mjs';
 import CalendarsStore     from '../../../../src/calendar/store/Calendars.mjs';
+import EditEventContainer from '../../../../src/calendar/view/EditEventContainer.mjs';
 import EventsStore        from '../../../../src/calendar/store/Events.mjs';
 import MonthComponent     from '../../../../src/calendar/view/month/Component.mjs';
 import MonthDragDrop      from '../../../../src/calendar/view/month/plugin/DragDrop.mjs';
 import MonthEventDragZone from '../../../../src/calendar/view/month/EventDragZone.mjs';
 import MainContainer      from '../../../../src/calendar/view/MainContainer.mjs';
+import StateProvider      from '../../../../src/state/Provider.mjs';
 import DateUtil           from '../../../../src/util/Date.mjs';
 import VDomUtil           from '../../../../src/util/VDom.mjs';
 
@@ -639,5 +641,340 @@ test.describe('Neo.calendar.view.month.Component headerHeight lifecycle', () => 
             Neo.applyDeltas         = originalApplyDeltas;
             Neo.main.addon.DragDrop = originalDragDrop;
         }
+    });
+});
+
+/**
+ * @summary Unit tests for the all-day bar tracks of Neo.calendar.view.month.Component
+ */
+test.describe('Neo.calendar.view.month.Component all-day bars', () => {
+    let originalGetBoundingClientRect,
+        originalScrollTo;
+
+    test.beforeEach(() => {
+        originalGetBoundingClientRect = Neo.main.DomAccess.getBoundingClientRect;
+        originalScrollTo              = Neo.main.DomAccess.scrollTo;
+
+        // The days header measures 45px, and six week rows 624px
+        Neo.main.DomAccess.getBoundingClientRect = async ({id}) => id.map((nodeId, index) => (
+            {height: index === 0 ? 645 : 45, top: index * 624, width: 800, x: 0, y: 0}
+        ));
+        Neo.main.DomAccess.scrollTo = async () => {};
+    });
+
+    test.afterEach(() => {
+        Neo.main.DomAccess.getBoundingClientRect = originalGetBoundingClientRect;
+        Neo.main.DomAccess.scrollTo              = originalScrollTo;
+    });
+
+    // May 2026 starts on a Friday: with the week starting on Sunday, the rows begin on May 3, 10, 17 and 24
+    const allDay = (id, firstDay, lastDay=firstDay, calendarId=1) => ({
+        allDay   : true,
+        calendarId,
+        endDate  : new Date(`${lastDay}T23:59:00`),
+        id,
+        startDate: new Date(`${firstDay}T00:00:00`),
+        title    : `All-day ${id}`
+    });
+
+    const timed = (id, day) => ({
+        calendarId: 1,
+        endDate   : new Date(`${day}T10:00:00`),
+        id,
+        startDate : new Date(`${day}T09:00:00`),
+        title     : `Meeting ${id}`
+    });
+
+    const createMonth = async (events, config) => {
+        const calendarStore = Neo.create(CalendarsStore, {data: [
+                  {active: true,  color: 'blue',  id: 1, name: 'Work'},
+                  {active: true,  color: 'green', id: 2, name: 'Team'},
+                  {active: false, color: 'red',   id: 3, name: 'Hidden'}
+              ]}),
+              eventStore    = Neo.create(EventsStore, {data: events}),
+              component     = Neo.create(MonthComponent, {
+                  appName,
+                  calendarStore,
+                  currentDate: new Date(2026, 4, 15),
+                  enableDrag : false,
+                  eventStore,
+                  ...config
+              });
+
+        component.timeout = () => Promise.resolve();
+        await component.initVnode();
+        component.mounted = true;
+
+        return {calendarStore, component, eventStore}
+    };
+
+    const getWeekRows = component => component.vdom.cn[1].cn.filter(node => node.flag);
+
+    const getDayEvents = (component, day) => VDomUtil.find(component.vdom, `${component.id}__day__${day}`).vdom.cn
+        .slice(1).map(node => node.flag);
+
+    /**
+     * @summary Each bar as `<record id> <first day>..<last day> @<lane>`, read off the day cells under its grid columns.
+     * A `<` or `>` marks a start or an end which the bar shows as continuing.
+     */
+    const getBars = component => getWeekRows(component).flatMap(row => {
+        const days = row.cn.slice(0, 7).filter(day => !day.removeDom).map(day => day.flag);
+
+        return (row.cn[7]?.cn || []).map(({cls, flag, style}) => {
+            const [column, span] = style.gridColumn.split(' / span ').map(Number),
+                  before         = cls.includes('neo-continues-before') ? '<' : '',
+                  after          = cls.includes('neo-continues-after')  ? '>' : '';
+
+            return `${flag} ${before}${days[column - 1]}..${days[column + span - 2]}${after} @${style['--neo-calendar-month-bar-lane']}`
+        })
+    });
+
+    test('a month without all-day records renders no bar track', async () => {
+        const {component} = await createMonth([timed(1, '2026-05-13')]);
+
+        expect(getWeekRows(component)).toHaveLength(18);
+
+        getWeekRows(component).forEach(row => {
+            expect(row.cn).toHaveLength(7);
+            expect(row.style).toBeUndefined()
+        });
+
+        expect(getDayEvents(component, '2026-05-13')).toEqual([1]);
+
+        component.destroy()
+    });
+
+    test('a single-day all-day record is a bar without a time, not an entry of its day', async () => {
+        const {component} = await createMonth([allDay(1, '2026-05-13'), timed(2, '2026-05-13')]),
+              row         = getWeekRows(component).find(node => node.cn[7]),
+              [bar]       = row.cn[7].cn;
+
+        expect(getBars(component)).toEqual(['1 2026-05-13..2026-05-13 @0']);
+        expect(getDayEvents(component, '2026-05-13')).toEqual([2]);
+
+        expect(row.style).toEqual({'--neo-calendar-month-bar-lanes': 1});
+        expect(row.cn[7].style).toEqual({'--neo-calendar-month-bar-columns': 7});
+        expect(bar.cls).toEqual(['neo-allday-event', 'neo-month-bar', 'neo-blue']);
+        expect(bar.cn.map(node => node.text)).toEqual(['All-day 1']);
+
+        component.destroy()
+    });
+
+    test('a three-day all-day record is one bar inside its week', async () => {
+        const {component} = await createMonth([allDay(1, '2026-05-12', '2026-05-14')]);
+
+        expect(getBars(component)).toEqual(['1 2026-05-12..2026-05-14 @0']);
+
+        ['2026-05-12', '2026-05-13', '2026-05-14'].forEach(day => expect(getDayEvents(component, day)).toEqual([]));
+
+        component.destroy()
+    });
+
+    test('a record from Friday to Tuesday is one bar per week, marked where it continues', async () => {
+        const {component} = await createMonth([allDay(1, '2026-05-15', '2026-05-19')]);
+
+        expect(getBars(component)).toEqual(['1 2026-05-15..2026-05-16> @0', '1 <2026-05-17..2026-05-19 @0']);
+
+        component.destroy()
+    });
+
+    test('overlapping records stack in lanes, and only rows with records get a track', async () => {
+        const {component} = await createMonth([
+                  allDay(1, '2026-05-12', '2026-05-14'),
+                  allDay(2, '2026-05-14', '2026-05-14', 2),
+                  allDay(3, '2026-05-15'),
+                  allDay(4, '2026-05-13', '2026-05-13', 3) // its calendar is inactive
+              ]),
+              rows        = getWeekRows(component).filter(node => node.cn.length > 7);
+
+        expect(getBars(component)).toEqual([
+            '1 2026-05-12..2026-05-14 @0',
+            '2 2026-05-14..2026-05-14 @1',
+            '3 2026-05-15..2026-05-15 @0'
+        ]);
+        expect(rows).toHaveLength(1);
+        expect(rows[0].style).toEqual({'--neo-calendar-month-bar-lanes': 2});
+        expect(rows[0].cn[7].cn[1].cls).toContain('neo-green');
+
+        component.destroy()
+    });
+
+    test('hidden weekends clip the bars to the visible days, also when toggled while rendered', async () => {
+        const {component} = await createMonth([
+                  allDay(1, '2026-05-15', '2026-05-19'), // Friday to Tuesday
+                  allDay(2, '2026-05-16', '2026-05-17'), // the weekend only
+                  allDay(3, '2026-05-09', '2026-05-12'), // Saturday to Tuesday
+                  timed(4, '2026-05-16')                 // on a Saturday
+              ], {showWeekends: false}),
+              rowIds      = getWeekRows(component).map(row => row.id),
+              hidden      = [
+                  '3 <2026-05-11..2026-05-12 @0',
+                  '1 2026-05-15..2026-05-15> @0',
+                  '1 <2026-05-18..2026-05-19 @0'
+              ];
+
+        expect(getBars(component)).toEqual(hidden);
+        expect(getWeekRows(component).find(row => row.cn[7]).cn[7].style).toEqual({'--neo-calendar-month-bar-columns': 5});
+
+        component.showWeekends = true;
+
+        expect(getBars(component)).toEqual([
+            '3 2026-05-09..2026-05-09> @0',
+            '3 <2026-05-10..2026-05-12 @0',
+            '1 2026-05-15..2026-05-16> @0',
+            '2 2026-05-16..2026-05-16> @1',
+            '1 <2026-05-17..2026-05-19 @0',
+            '2 <2026-05-17..2026-05-17 @1'
+        ]);
+        expect(getDayEvents(component, '2026-05-16')).toEqual([4]);
+        expect(getWeekRows(component).map(row => row.id)).toEqual(rowIds);
+
+        component.showWeekends = false;
+
+        expect(getBars(component)).toEqual(hidden);
+
+        component.destroy()
+    });
+
+    test('bars keep their own day cells after the buffered weeks shift by six in either direction', async () => {
+        const {component} = await createMonth([
+                  allDay(1, '2026-02-13', '2026-02-17'),
+                  allDay(2, '2026-05-15', '2026-05-19'),
+                  allDay(3, '2026-07-17', '2026-07-21')
+              ]),
+              may         = ['2 2026-05-15..2026-05-16> @0', '2 <2026-05-17..2026-05-19 @0'],
+              shift       = async (deltaY, scrollTop) => {
+                  component.onWheel({clientHeight: 645, deltaX: 0, deltaY, scrollTop});
+                  await component.promiseUpdate()
+              };
+
+        await component.updateHeaderHeight(); // onWheel reads the measured header height
+
+        // the rendered weeks end with July 18
+        expect(getBars(component)).toEqual([...may, '3 2026-07-17..2026-07-18> @0']);
+
+        await shift(40, 1180);
+        expect(getBars(component)).toEqual([...may, '3 2026-07-17..2026-07-18> @0', '3 <2026-07-19..2026-07-21 @0']);
+
+        await shift(-40, 0);
+        expect(getBars(component)).toEqual([...may, '3 2026-07-17..2026-07-18> @0']);
+
+        await shift(-40, 0);
+        expect(getBars(component)).toEqual(['1 2026-02-13..2026-02-14> @0', '1 <2026-02-15..2026-02-17 @0', ...may]);
+
+        clearTimeout(component.scrollTaskId);
+        component.destroy()
+    });
+
+    test('the edit form sets and clears allDay, and new dates move the bars', async () => {
+        const provider = Neo.create(StateProvider, {
+                  appName,
+                  data  : {
+                      endTime             : '24:00',
+                      minimumEventDuration: 30,
+                      startTime           : '00:00',
+                      timeFormatter       : new Intl.DateTimeFormat('en-US', {hour: '2-digit', hour12: false, minute: '2-digit'})
+                  },
+                  stores: {
+                      calendars: {module: CalendarsStore, data: [{active: true, color: 'blue', id: 1, name: 'Work'}]},
+                      events   : {module: EventsStore, data: [timed(1, '2026-05-13')]}
+                  }
+              });
+
+        const {component} = await createMonth([], {
+                  calendarStore: provider.getStore('calendars'),
+                  eventStore   : provider.getStore('events')
+              }),
+              editor      = Neo.create(EditEventContainer, {appName, stateProvider: provider}),
+              record      = provider.getStore('events').get(1);
+
+        editor.record = record;
+        await Promise.resolve();
+
+        const allDayField = await editor.getField('allDay');
+
+        expect(getBars(component)).toEqual([]);
+        expect(getDayEvents(component, '2026-05-13')).toEqual([1]);
+
+        allDayField.checked = true;
+
+        expect(getBars(component)).toEqual(['1 2026-05-13..2026-05-13 @0']);
+        expect(getDayEvents(component, '2026-05-13')).toEqual([]);
+
+        record.set({endDate: new Date(2026, 4, 12, 23, 59), startDate: new Date(2026, 4, 8)});
+
+        expect(getBars(component)).toEqual(['1 2026-05-08..2026-05-09> @0', '1 <2026-05-10..2026-05-12 @0']);
+
+        record.set({endDate: new Date(2026, 4, 13, 10), startDate: new Date(2026, 4, 13, 9)});
+        allDayField.checked = false;
+
+        expect(getBars(component)).toEqual([]);
+        expect(getDayEvents(component, '2026-05-13')).toEqual([1]);
+        getWeekRows(component).forEach(row => expect(row.cn).toHaveLength(7));
+
+        editor.destroy();
+        component.destroy();
+        provider.destroy()
+    });
+
+    test('a double click on a bar opens the edit form under it, hung on the week row', async () => {
+        const {calendarStore, component, eventStore} = await createMonth([
+            allDay(1, '2026-05-12', '2026-05-14'),
+            timed(2, '2026-05-13')
+        ]);
+
+        const DomEvent            = (await import('../../../../src/manager/DomEvent.mjs')).default,
+              appliedDeltas       = [],
+              originalApplyDeltas = Neo.applyDeltas,
+              editor              = {style: {}, initVnode() {}, setSilent(values) {Object.assign(this, values)}};
+
+        component.owner         = {editEventContainer: editor};
+        component.stateProvider = {data: {events: {enableEdit: true}}, stores: {calendars: calendarStore, events: eventStore}};
+
+        const row             = getWeekRows(component).find(node => node.cn[7]),
+              track           = row.cn[7],
+              [bar]           = track.cn,
+              dayId           = `${component.id}__day__2026-05-13`,
+              eventNode       = VDomUtil.find(component.vdom, `${component.id}__2`).vdom,
+              scrollContainer = component.getScrollContainer(),
+              outerPath       = [
+                  {id: row.id,             cls: row.cls,             rect: {left: 10}},
+                  {id: scrollContainer.id, cls: scrollContainer.cls, rect: {top: 100}, scrollTop: 50},
+                  {id: component.id,       cls: ['neo-calendar-monthcomponent']}
+              ],
+              barPath         = [
+                  {id: bar.id,   cls: bar.cls, rect: {bottom: 322, left: 200, right: 500, top: 300}},
+                  {id: track.id, cls: track.cls},
+                  ...outerPath
+              ];
+
+        DomEvent.fire({data: {path: barPath}, eventName: 'dblclick', windowId: component.windowId});
+
+        expect(editor.record).toBe(eventStore.get(1));
+        expect(editor.parentId).toBe(row.id);
+        expect(editor.style).toEqual({left: '190px', top: '272px'});
+
+        // a timed event's form keeps its place beside it, in the day cell
+        DomEvent.fire({
+            data     : {path: [{id: eventNode.id, cls: eventNode.cls, rect: {right: 400, top: 300}}, {id: dayId, cls: ['neo-day']}, ...outerPath]},
+            eventName: 'dblclick',
+            windowId : component.windowId
+        });
+
+        expect(editor.record).toBe(eventStore.get(2));
+        expect(editor.parentId).toBe(dayId);
+        expect(editor.style).toEqual({left: '405px', top: '238px'});
+
+        Neo.applyDeltas = async (windowId, delta) => {appliedDeltas.push(delta)};
+
+        try {
+            component.onFocusChange({oldPath: barPath, path: barPath})
+        } finally {
+            Neo.applyDeltas = originalApplyDeltas
+        }
+
+        expect(appliedDeltas).toEqual([{id: bar.id, cls: {remove: ['neo-focus']}}, {id: bar.id, cls: {add: ['neo-focus']}}]);
+
+        component.destroy()
     });
 });

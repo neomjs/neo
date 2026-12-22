@@ -35,12 +35,14 @@
             overflow         : hidden;
             padding          : .3em;
 
-            &:last-child {
+            &:last-child,
+            &:has(+ .neo-month-bar-track) {
                 border-inline-end: 1px solid transparent;
             }
 
             .neo-day-number {
-                margin-bottom: .2em;
+                line-height  : var(--neo-calendar-month-day-number-height);
+                margin-bottom: calc(.2em + var(--neo-calendar-month-bar-lanes, 0) * var(--neo-calendar-month-bar-lane-height));
                 text-align   : end;
 
                 &[aria-current="date"] {
@@ -94,6 +96,61 @@
                 overflow     : hidden;
                 text-overflow: ellipsis;
                 white-space  : nowrap;
+            }
+        }
+
+        /* Absolute without `top` or `left`, so it sits at the row's start and the row stays unpositioned: the edit form
+           is placed against the scroll container. The margin steps over the day's padding, number and number margin. */
+        .neo-month-bar-track {
+            display              : grid;
+            grid-auto-rows       : var(--neo-calendar-month-bar-lane-height);
+            grid-template-columns: repeat(var(--neo-calendar-month-bar-columns, 7), minmax(0, 1fr));
+            margin-top           : calc(.5em + var(--neo-calendar-month-day-number-height));
+            pointer-events       : none;
+            position             : absolute;
+            width                : 100%;
+        }
+
+        .neo-month-bar {
+            align-items   : center;
+            border-radius : var(--neo-event-border-radius);
+            cursor        : pointer;
+            display       : flex;
+            font-size     : .7em;
+            grid-row      : calc(var(--neo-calendar-month-bar-lane, 0) + 1);
+            margin-block  : 0 1px;
+            margin-inline : 2px;
+            overflow      : hidden;
+            padding       : 0 3px;
+            pointer-events: auto;
+
+            &.neo-continues-after {
+                border-end-end-radius  : 0;
+                border-inline-end-width: 0;
+                border-start-end-radius: 0;
+                margin-inline-end      : 0;
+            }
+
+            &.neo-continues-before {
+                border-end-start-radius  : 0;
+                border-inline-start-width: 0;
+                border-start-start-radius: 0;
+                margin-inline-start      : 0;
+            }
+
+            &.neo-focus {
+                color         : var(--neo-calendar-month-event-color-focus);
+                outline       : var(--neo-calendar-event-focus-outline, 0);
+                outline-offset: var(--neo-calendar-event-focus-outline-offset, 0);
+            }
+
+            > .neo-event-title {
+                flex          : 1;
+                overflow      : hidden;
+                pointer-events: none;
+                text-overflow : ellipsis;
+                user-select   : none;
+                white-space   : nowrap;
             }
         }
 
@@ -163,4 +220,9 @@
         font-size           : 1.6em;
         padding-inline-start: calc(.3em / 1.6);
     }
+}
+
+/* During a drag, the day under the pointer is the drop target, also below a bar */
+.neo-cursor-move .neo-calendar-monthcomponent .neo-month-bar {
+    pointer-events: none;
 }
