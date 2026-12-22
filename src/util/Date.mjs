@@ -38,6 +38,31 @@ class DateUtil extends Base {
     }
 
     /**
+     * @summary Clips a span of days to the rendered days of a view.
+     * @param {String[]} days           The rendered days as yyyy-mm-dd values, ascending
+     * @param {Object}   span
+     * @param {Date}     span.startDate The first day of the span
+     * @param {Date}     span.endDate   The last day of the span, inclusive
+     * @returns {{startIndex: Number, endIndex: Number, continuesBefore: Boolean, continuesAfter: Boolean}|null}
+     * The first and the last index of `days` inside the span, and whether the span reaches beyond them.
+     * Null when no rendered day is inside the span.
+     */
+    static clipDaySpan(days, {startDate, endDate}) {
+        let start      = DateUtil.convertToyyyymmdd(startDate),
+            end        = DateUtil.convertToyyyymmdd(endDate),
+            isInside   = day => day >= start && day <= end,
+            startIndex = days.findIndex(isInside),
+            endIndex   = days.findLastIndex(isInside);
+
+        return startIndex < 0 ? null : {
+            continuesAfter : end > days[endIndex],
+            continuesBefore: start < days[startIndex],
+            endIndex,
+            startIndex
+        }
+    }
+
+    /**
      * Clones a Date instance using the same value
      * @param {Date|null} date
      * @returns {Date|null} the cloned date object
