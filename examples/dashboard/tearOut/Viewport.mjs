@@ -92,7 +92,7 @@ class Viewport extends BaseViewport {
                 module: ThemeSwitcher,
                 flex  : 'none'
             }]
-        }, {
+        }, Workspace.takeRetained(me.windowId) ?? {
             module: Workspace,
             flex  : 1
         }])

@@ -621,6 +621,14 @@ class Workspace extends Container {
     vesselHandles = {}
 
     /**
+     * Set while this workspace runs without a page, because one of its panes is in another window: the Group slot the
+     * reloaded page comes back to, and whether the page held only this one of its class (see {@link #takeRetained}).
+     * @member {{onlyOne: Boolean, workspaceKey: String}|null} retention=null
+     * @protected
+     */
+    retention = null
+
+    /**
      * Item ids with a `dockReload()` invocation in flight — the single-flight guard: a second
      * activation during the window neither invokes nor settles.
      * @member {Set<String>} dockReloadInFlight=new Set()
@@ -935,6 +943,21 @@ class Workspace extends Container {
     }
 
     /**
+     * @summary Gives a reloaded page the workspace which kept running while one of its panes was in another window.
+     *
+     * A host asks before it creates its workspace: `Workspace.takeRetained(me.windowId) ?? {module: Workspace}`.
+     * Call it on the host's own class; a page with two workspaces of one class also passes the `reference`. The
+     * instance keeps the configs of the page it came from, so a host sets those again which it derives from the window.
+     * A host that does not ask starts afresh: the other window keeps its live pane until it closes.
+     * @param {String} windowId The asking page's window.
+     * @param {String} [reference]
+     * @returns {Neo.dashboard.dock.Workspace|null} `null` on a first load, and after a page none of whose panes was out.
+     */
+    static takeRetained(windowId, reference) {
+        return NativeVesselTransaction.takeRetained({reference, windowId, Workspace: this})
+    }
+
+    /**
      * @summary Loads the Group registry and attaches this view's platform effects.
      * @returns {Promise<Neo.manager.Transaction>}
      */
@@ -942,7 +965,7 @@ class Workspace extends Container {
         return this.transactionManagerReady ??= import('../../manager/Transaction.mjs').then(({default: manager}) => {
             if (!this.isDestroyed) {
                 this.transactionManager = manager;
-                manager.on({bind: this.onTopologyGroupBinding, scope: this});
+                manager.on({bind: this.onTopologyGroupBinding, leaseExpired: this.onTopologyGroupLeaseExpired, scope: this});
                 this.resolveTopologyGroup(manager)
             }
             return manager
@@ -958,6 +981,14 @@ class Workspace extends Container {
             this.topologyGroupId = groupId;
             this.bindNativeWindowSource()
         }
+    }
+
+    /**
+     * @summary Ends this workspace when no page took it back and its last window is gone.
+     * @param {Object} data The Group's lease-expiry envelope.
+     */
+    onTopologyGroupLeaseExpired(data) {
+        NativeVesselTransaction.releaseRetained(this, data)
     }
 
     /**
@@ -1041,11 +1072,7 @@ class Workspace extends Container {
      * @returns {Boolean|Object|Promise<Boolean|Object>} Retention disposition for the native lifecycle.
      */
     onNativeWindowRelease(data) {
-        let   {nativeWindows} = this,
-              disposition     = NativeVesselTransaction.releaseWorkspace({workspaceSet: this.workspaceSet, nativeWindows}, data);
-
-        return disposition === true ? NativeVesselTransaction.holdReleasedVessel({handles: this.vesselHandles,
-            nativeWindows, sourceId: this.id, tearOut: this.tearOutHandlers}, data) : disposition
+        return NativeVesselTransaction.releaseWindow(this, data)
     }
 
     /**
@@ -1188,11 +1215,10 @@ class Workspace extends Container {
 
         try {
             // The vessel's size rule lives with the Group's placement, which a single-window app never loads.
-            let [hostUrl, winData, {default: Placement}, {default: NativeVesselTransaction}] = await Promise.all([
+            let [hostUrl, winData, {default: Placement}] = await Promise.all([
                     Neo.Main.getByPath({path: 'document.URL', windowId}),
                     Neo.Main.getWindowData({windowId}),
-                    import('./window/Placement.mjs'),
-                    import('./window/NativeVesselTransaction.mjs')
+                    import('./window/Placement.mjs')
                 ]),
                 url = new URL(hostUrl);
 
@@ -1242,13 +1268,11 @@ class Workspace extends Container {
      * @protected
      */
     async closeTearOutVessel(vessel) {
-        // Resolved before the await, the vessel's expected name included: a close can race teardown, and
-        // `destroy()` deletes the own properties a `tearOutWindowName` override may read.
-        let
-            {id, nativeWindows, windowId}      = this,
-            windowName                         = vessel?.itemId && this.tearOutWindowName(vessel.itemId, vessel.workspaceKey),
-            windowNameFor                      = itemId => itemId === vessel?.itemId ? windowName : null,
-            {default: NativeVesselTransaction} = await import('./window/NativeVesselTransaction.mjs');
+        // The vessel's expected name is resolved now: a close can race teardown, and `destroy()` deletes the own
+        // properties a `tearOutWindowName` override may read.
+        let {id, nativeWindows, windowId} = this,
+            windowName                    = vessel?.itemId && this.tearOutWindowName(vessel.itemId, vessel.workspaceKey),
+            windowNameFor                 = itemId => itemId === vessel?.itemId ? windowName : null;
 
         return NativeVesselTransaction.closeVessel({nativeWindows, ownerWindowId: windowId, sourceId: id, windowNameFor}, vessel)
     }
@@ -1719,7 +1743,7 @@ class Workspace extends Container {
         me.perspectiveSelection?.destroy();
         me.perspectiveSelection = null;
         me.releaseDeclaredPanes(null);
-        me.transactionManager?.un({bind: me.onTopologyGroupBinding, scope: me});
+        me.transactionManager?.un({bind: me.onTopologyGroupBinding, leaseExpired: me.onTopologyGroupLeaseExpired, scope: me});
         me.nativeWindows?.unregisterSource(me.id);
         // The workspace destroys the TearOut it created; a host-supplied one is released, never destroyed.
         me.enableDockTearOutLifecycle ? me.tearOutHandlers?.destroy?.() : me.tearOutHandlers?.retirePaneState?.();

@@ -46,7 +46,7 @@ class PlanningViewport extends Viewport {
                     ? 'Drag Focus lighting to another day or person. Switch tabs to follow the task.'
                     : 'Drag Focus lighting to another day or person. Pop out the Scheduler and Gantt to follow it across windows.'
             }, {module: ThemeSwitcher}]
-        }, {
+        }, Workspace.takeRetained(windowId) ?? {
             module: Workspace, flex: 1, reference: 'plan', compactRows: dimensions.innerHeight <= 640 && !compact,
             ...(compact && {enableDockTearOutLifecycle: false, zones: {center: {items: ['board', 'scheduler', 'gantt']}}})
         }])

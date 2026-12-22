@@ -38,8 +38,7 @@ class NativeLifecycle extends Base {
      * @returns {Boolean}
      */
     get hasResources() {
-        return [...this.sources.values()].some(source =>
-            source.admissions.size || source.connections.size || source.owners.size || source.retirements.size)
+        return [...this.sources.keys()].some(sourceId => this.holdsWindow(sourceId))
     }
 
     /**
@@ -123,6 +122,16 @@ class NativeLifecycle extends Base {
      * @returns {Object|null}
      */
     getOwner(sourceId, workspaceKey) { return this.sources.get(sourceId)?.owners.get(workspaceKey) ?? null }
+
+    /**
+     * @summary Whether one source has a window open, on its way or closing.
+     * @param {String} sourceId
+     * @returns {Boolean}
+     */
+    holdsWindow(sourceId) {
+        let {admissions, connections, owners, retirements} = this.sources.get(sourceId) ?? {};
+        return [admissions, connections, owners, retirements].some(entries => entries?.size > 0)
+    }
 
     /**
      * @summary Resolves the key of an item's newest resource: a pending admission first, then a connection,
