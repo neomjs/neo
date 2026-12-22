@@ -1,7 +1,7 @@
-import DateUtil   from '../../util/Date.mjs';
-import Event      from '../model/Event.mjs';
-import EventStore from '../../timeline/store/Events.mjs';
-import Store      from '../../../src/data/Store.mjs';
+import DateUtil       from '../../util/Date.mjs';
+import Event          from '../model/Event.mjs';
+import Store          from '../../../src/data/Store.mjs';
+import TimelineEvents from '../../timeline/store/Events.mjs';
 
 /**
  * @summary Event store for calendar views, with lookups for the events of a day and the bars of a range of days.
@@ -113,7 +113,7 @@ class Events extends Store {
 
             if (startDate && endDate && (
                 DateUtil.matchDate(date, startDate) && DateUtil.matchDate(date, endDate) ||
-                !me.isBarRecord(record) && EventStore.intersectsRange(+startDate, +endDate, +dayStart, +dayEnd)
+                !me.isBarRecord(record) && TimelineEvents.intersectsRange(+startDate, +endDate, +dayStart, +dayEnd)
             )) {
                 dayRecords.push(record)
             }
