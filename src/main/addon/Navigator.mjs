@@ -221,7 +221,7 @@ class Navigator extends Base {
             if (!data.focusOnly) {
                 data.tabStop = e.target;
 
-                if (subject.contains(relatedTarget)) {
+                if (subject.contains(relatedTarget) && relatedTarget.closest(data.selector)) {
                     relatedTarget.tabIndex = -1
                 }
             }
