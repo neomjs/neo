@@ -1038,7 +1038,7 @@ class App extends Base {
      * @param {String} msg.id The origin pipeline ID
      */
     onPipelinePush(msg) {
-        Neo.manager.Instance.get(msg.id)?.fire('push', msg.data)
+        Neo.manager.Instance.get(msg.id)?.fire('push', msg.data, msg.id)
     }
 
     /**
