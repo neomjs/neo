@@ -551,10 +551,10 @@ class Dialog extends Panel {
 
     /**
      * @summary Shrinks the dialog onto {@link #animateTargetId} while suppressing pointer hits, then closes or hides it.
-     * @param {'close'|'hide'} action The method that started the animation and finishes its work after it
+     * @param {'close'|'hide'} [action='hide'] The method that finishes its work after the animation
      * @returns {Promise<void>}
      */
-    async animateHide(action) {
+    async animateHide(action='hide') {
         let me                  = this,
             {animateTarget, id} = me,
             rects, windowId;
@@ -963,7 +963,7 @@ class Dialog extends Panel {
         me.retireSheetGesture();
 
         if (animate && me.presentation !== 'sheet' && me.mounted && !me.mountFlight) {
-            me.#afterAnimation(me.animateHide('hide'))
+            me.#afterAnimation(me.animateHide())
         } else {
             super.hide()
         }
