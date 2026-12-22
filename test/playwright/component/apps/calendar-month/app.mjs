@@ -16,9 +16,7 @@ import Viewport from '../../../../../src/container/Viewport.mjs';
  *
  * `neo-config.json` pins the locale to `en-US`, so the `Intl` day and month names do not follow
  * the machine. It sits in the config rather than in `modelData`: the config value seeds the state
- * provider as well as each view's static default, so the mount writes nothing. Sent through
- * `modelData` alone it differs from the default during the application construct and fires
- * `DateSelector.afterSetLocale`, which throws before the page mounts.
+ * provider as well as each view's static default, so the mount writes nothing.
  *
  * `monthComponentConfig` names the child view, because the container generates an id for each
  * card it creates. A named month view is what lets the spec count rows and day cells belonging to

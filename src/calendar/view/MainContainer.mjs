@@ -562,7 +562,7 @@ class MainContainer extends Container {
             height   : me.sideBarWidth,
             listeners: {dateChange: me.onDateSelectorChange, scope: me},
             parentId : me.id, // we need the parentId to access the model inside the ctor
-            value    : null,
+            value    : DateUtil.convertToyyyymmdd(me.data.currentDate),
 
             bind: {
                 locale              : data => data.locale,

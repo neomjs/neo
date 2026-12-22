@@ -119,7 +119,7 @@ class Component extends BaseComponent {
          */
         firstColumnDate: null,
         /**
-         * Internal flag to check if updateHeader(true) has already run
+         * Internal flag to check if updateHeader() has already created the columns
          * @member {Boolean} headerCreated=false
          * @protected
          */
@@ -296,7 +296,7 @@ class Component extends BaseComponent {
             me.needsEventUpdate = true
         }
 
-        me.updateHeader(true, me.needsEventUpdate);
+        me.updateHeader(me.needsEventUpdate);
 
         me.needsEventUpdate && me.updateEvents(false)
     }
@@ -385,7 +385,7 @@ class Component extends BaseComponent {
         let me = this;
 
         if (value && me.isConstructed) {
-            me.updateHeader(false, true);
+            me.updateHeader(true);
             me.updateEvents()
         }
     }
@@ -575,10 +575,10 @@ class Component extends BaseComponent {
 
         NeoArray[value ? 'add' : 'remove'](cls, 'neo-show-weekends');
 
-        me._cls = cls; // silent update
+        me.setSilent({cls});
 
         if (oldValue !== undefined) {
-            me.updateHeader(false, true);
+            me.updateHeader(true);
             me.updateEvents()
         }
     }
@@ -612,7 +612,7 @@ class Component extends BaseComponent {
      */
     afterSetWeekStartDay(value, oldValue) {
         if (oldValue !== undefined) {
-            this.updateHeader(false, true);
+            this.updateHeader(true);
             this.updateEvents()
         }
     }
@@ -1053,7 +1053,7 @@ class Component extends BaseComponent {
         me.getHeaderContainer().cn = [];
         me.headerCreated           = false;
 
-        me.updateHeader(true, true);
+        me.updateHeader(true);
         me.updateEvents()
     }
 
@@ -1279,11 +1279,10 @@ class Component extends BaseComponent {
     }
 
     /**
-     * @summary Defers header creation until currentDate is set.
-     * @param {Boolean} [create=false]
+     * @summary Creates the header and the columns once there is a currentDate, and updates them from then on.
      * @param {Boolean} [silent=false]
      */
-    updateHeader(create=false, silent=false) {
+    updateHeader(silent=false) {
         let me             = this,
             {showWeekends} = me,
             date           = me.currentDate, // cloned
@@ -1293,10 +1292,6 @@ class Component extends BaseComponent {
             columnCls, currentDate, currentDay, dateCls, headerId, removeDom;
 
         if (!date) return;
-
-        if (!me.headerCreated) {
-            create = true
-        }
 
         me.setFirstColumnDate(date);
 
@@ -1320,7 +1315,7 @@ class Component extends BaseComponent {
 
             headerId = me.getColumnHeaderId(date);
 
-            if (create) {
+            if (!me.headerCreated) {
                 content.cn.push({cls: columnCls, flag: DateUtil.convertToyyyymmdd(date), id: me.getColumnId(date), removeDom});
 
                 header.cn.push(
