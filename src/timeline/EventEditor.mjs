@@ -445,7 +445,6 @@ class EventEditor extends Dialog {
         me.footerToolbar = Neo.create({
             module  : Toolbar,
             appName,
-            cls     : ['neo-timeline-event-editor-footer', 'neo-toolbar'],
             dock    : 'bottom',
             flex    : 'none',
             id      : `${me.id}__footer`,
