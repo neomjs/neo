@@ -22,7 +22,7 @@ class ReferenceArticle extends Container {
 
     #positions = new Map()
     #visit     = null
-    stageBody  = {cls: ['stage-body'], cn: []}
+    stageBody  = {cls: ['stage-body', 'docs-live'], cn: []}
 
     /**
      * @summary Notifies the owning reader whenever a vnode update settles on the article subtree.

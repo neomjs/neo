@@ -18,18 +18,18 @@
     overflow: hidden;
     width: 100%;
 
-    /* The rules for plain elements end at a running example, whose component looks as it does in an app */
-    *, :where(:not(.docs-example-stage *))::before, :where(:not(.docs-example-stage *))::after { box-sizing: border-box; }
+    /* The rules for plain elements end at `docs-live`. A component in there looks as it does in an app */
+    *, :where(:not(.docs-live *))::before, :where(:not(.docs-live *))::after { box-sizing: border-box; }
 
-    :is(input, .reference-content button):where(:not(.docs-example-stage *)) { font: inherit; color: inherit; }
+    :is(input, .reference-content button):where(:not(.docs-live *)) { font: inherit; color: inherit; }
 
-    .reference-content button:where(:not(.docs-example-stage *)) { background: none; border: 0; cursor: pointer; }
+    .reference-content button:where(:not(.docs-live *)) { background: none; border: 0; cursor: pointer; }
 
-    a:where(:not(.docs-example-stage *)) { color: var(--accent); text-decoration: none; text-underline-offset: .22em; }
+    a:where(:not(.docs-live *)) { color: var(--accent); text-decoration: none; text-underline-offset: .22em; }
 
-    a:hover:where(:not(.docs-example-stage *)) { text-decoration: underline; }
+    a:hover:where(:not(.docs-live *)) { text-decoration: underline; }
 
-    :is(a, button, input, [tabindex]):focus-visible:where(:not(.docs-example-stage *)) {
+    :is(a, button, input, [tabindex]):focus-visible:where(:not(.docs-live *)) {
         outline: 2px solid var(--accent);
         outline-offset: 3px;
     }
@@ -100,7 +100,7 @@
 
     .reference-search { padding-inline-start: 42px; }
 
-    input:where(:not(.docs-example-stage *))::placeholder { opacity: .9; color: var(--muted); }
+    input:where(:not(.docs-live *))::placeholder { opacity: .9; color: var(--muted); }
 
     .browse-classes {
         width: 36px;
@@ -281,7 +281,7 @@
         scroll-padding-top: 28px;
     }
 
-    .reference-content code:where(:not(.docs-example-stage *)) { border: 0; }
+    .reference-content code:where(:not(.docs-live *)) { border: 0; }
 
     .reference-content h1:focus-visible { outline-offset: 4px; }
 
@@ -545,7 +545,7 @@
         &.browse-open .reference-content { visibility: hidden; }
     }
 
-    .docs-tree .ns-count, .reference-content button:where(:not(.docs-example-stage *)) > *, .browse-classes > * { pointer-events: none; }
+    .docs-tree .ns-count, .reference-content button:where(:not(.docs-live *)) > *, .browse-classes > * { pointer-events: none; }
 
     /* Class and member articles */
     .member-group-divider {
@@ -660,23 +660,23 @@
         font-size: 15px;
         color: var(--soft-ink);
 
-        p:where(:not(.docs-example-stage *)) { margin: 0; }
+        p:where(:not(.docs-live *)) { margin: 0; }
 
-        :is(h1, h2, h3):where(:not(.docs-example-stage *)) {
+        :is(h1, h2, h3):where(:not(.docs-live *)) {
             color: var(--ink);
             font-weight: 690;
             letter-spacing: -.036em;
             line-height: 1.26;
         }
 
-        h2:where(:not(.docs-example-stage *)) {
+        h2:where(:not(.docs-live *)) {
             font-size: 23px;
             margin: 31px 0 0;
             padding-bottom: 13px;
             border-bottom: 1px solid var(--line);
         }
 
-        code:where(:not(.docs-example-stage *)) {
+        code:where(:not(.docs-live *)) {
             font: 500 .89em/1.5 var(--mono);
             color: var(--accent);
             background: var(--mist);
