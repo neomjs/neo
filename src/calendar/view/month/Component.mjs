@@ -427,16 +427,11 @@ class Component extends BaseComponent {
      * @protected
      */
     afterSetShowWeekends(value, oldValue) {
-        // Provider bindings run during `super.construct` before `createContent` populates the week rows
-        if (oldValue !== undefined && this.isConstructed) {
-            let me   = this,
-                rows = me.vdom.cn[1].cn;
+        let me = this;
 
-            rows.forEach((row, index) => {
-                if (row.flag) {
-                    rows[index] = me.createWeek(DateUtil.convertFromyyyymmdd(row.cn[0].flag)).row
-                }
-            });
+        // Provider bindings run during `super.construct` before `createContent` populates the week rows
+        if (oldValue !== undefined && me.isConstructed) {
+            me.updateEvents(true);
 
             // triggers the vdom update
             me.updateHeader()
@@ -683,17 +678,19 @@ class Component extends BaseComponent {
     }
 
     /**
+     * @summary Rebuilds rendered rows after calendar loads without resetting the buffered week window.
      * @param {Object[]} data
      */
     onCalendarStoreLoad(data) {
-        this.eventStore.getCount() > 0 && this.createContent()
+        this.eventStore.getCount() > 0 && this.updateEvents()
     }
 
     /**
+     * @summary Rebuilds rendered rows after calendar changes without resetting the buffered week window.
      * @param {Object} data
      */
     onCalendarStoreRecordChange(data) {
-        this.createContent()
+        this.updateEvents()
     }
 
     /**
@@ -732,17 +729,19 @@ class Component extends BaseComponent {
     }
 
     /**
+     * @summary Rebuilds rendered rows after event loads and sort notifications without resetting the buffered week window.
      * @param {Object[]} data
      */
     onEventStoreLoad(data) {
-        this.calendarStore.getCount() > 0 && this.createContent()
+        this.calendarStore.getCount() > 0 && this.updateEvents()
     }
 
     /**
+     * @summary Rebuilds rendered rows after event changes without resetting the buffered week window.
      * @param {Object[]} data
      */
     onEventStoreRecordChange(data) {
-        this.createContent()
+        this.updateEvents()
     }
 
     /**
@@ -942,6 +941,28 @@ class Component extends BaseComponent {
                 value    : targetScrollTop,
                 windowId : me.windowId
             })
+        }
+    }
+
+    /**
+     * @summary Rebuilds the current week rows in place after event or calendar changes, preserving the rendered window.
+     * @param {Boolean} [silent=false]
+     */
+    updateEvents(silent=false) {
+        let me = this;
+
+        if (!me.mounted) {
+            me.needsEventUpdate = true
+        } else {
+            let rows = me.vdom.cn[1].cn;
+
+            rows.forEach((row, index) => {
+                if (row.flag) {
+                    rows[index] = me.createWeek(DateUtil.convertFromyyyymmdd(row.cn[0].flag)).row
+                }
+            });
+
+            !silent && me.update()
         }
     }
 

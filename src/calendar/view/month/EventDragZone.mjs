@@ -66,7 +66,7 @@ class EventDragZone extends DragZone {
     }
 
     /**
-     * @summary Moves the mounted drag proxy into the newly hovered `.neo-day` cell right below `.neo-day-number`.
+     * @summary Appends the mounted drag proxy after existing content in the newly hovered `.neo-day` cell.
      * @param {String|null} value
      * @param {String|null} oldValue
      * @protected
@@ -79,7 +79,6 @@ class EventDragZone extends DragZone {
                 Neo.applyDeltas(me.windowId, {
                     action  : 'moveNode',
                     id      : me.dragProxy.id,
-                    index   : 1,
                     parentId: value
                 })
             }
@@ -154,7 +153,7 @@ class EventDragZone extends DragZone {
 
         if (data?.cancelled) {
             me.removeBodyCursorCls();
-            owner?.createContent()
+            owner?.updateEvents()
         } else if (record && dayFlag) {
             if (owner.eventStore.isBarRecord(record)) {
                 ({endDate, startDate} = me.getMovedBarDates(record, dayFlag))
@@ -173,7 +172,7 @@ class EventDragZone extends DragZone {
 
             // A drop back onto the starting day changes no field and fires no recordChange: the proxy teardown
             // still needs one restore pass. A moved drop re-renders through the store's recordChange listeners.
-            if (+record.startDate === +startDate && +record.endDate === +endDate) owner?.createContent();
+            if (+record.startDate === +startDate && +record.endDate === +endDate) owner?.updateEvents();
 
             record.set({endDate, startDate})
         }
