@@ -130,7 +130,7 @@ test.describe('Docs compiled 4-mode startup and source-isolation gate', () => {
             await expect(article.locator('h1')).toHaveText('Neo.button.Base');
             await expect(article.locator('.example-link')).toHaveAttribute('href', mode.expectedExample);
 
-            await article.locator('.member-card-head a', {hasText: /^text$/}).click();
+            await article.locator('.member-card-name', {hasText: /^text$/}).click();
             await expect(article.locator('h1')).toHaveText('text');
             await expect(article.locator('.facts dt', {hasText: 'Default'}).locator('+ dd code')).toHaveText('null');
 
