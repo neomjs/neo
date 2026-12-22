@@ -115,6 +115,8 @@ class GridContainer extends BaseContainer {
         columnMenu_: false,
         /**
          * Column configs choosing their class by `module` (any `Neo.grid.column.Base` subclass) or `type` (from `columnTypes`).
+         * An entry also configures the header of its column: `text`, `width`, `flex`, `cellAlign` and `sortable` are
+         * described with {@link Neo.grid.header.Button}.
          *
          * An entry with its own `columns` array is a header group, e.g.
          * `{text: 'Q1', columns: [{dataField: 'jan'}, {dataField: 'feb'}, {dataField: 'mar'}]}`: its columns join the
@@ -2276,5 +2278,88 @@ class GridContainer extends BaseContainer {
         !silent && me.ariaWrapper.update()
     }
 }
+
+/**
+ * Fires when the grid gains or loses a body, because columns got locked or unlocked.
+ * @event bodiesChange
+ * @param {Object}             data
+ * @param {Neo.grid.Body[]}    data.bodies    All bodies, from left to right
+ * @param {Neo.grid.Body}      data.body      The one in the middle
+ * @param {Neo.grid.Body|null} data.bodyEnd   The one of the columns locked at the end
+ * @param {Neo.grid.Body|null} data.bodyStart The one of the columns locked at the start
+ * @protected
+ */
+
+/**
+ * Fires when a cell gets clicked. A click inside an open cell editor does not count.
+ * @event cellClick
+ * @param {Object}          data
+ * @param {Neo.grid.Body}   data.body      The body that drew the cell
+ * @param {Object}          data.data      The data of the DOM event
+ * @param {String}          data.dataField The `dataField` of the column
+ * @param {Neo.data.Record} data.record    The record of the row
+ */
+
+/**
+ * Fires when a cell gets double-clicked. A click inside an open cell editor does not count.
+ * @event cellDoubleClick
+ * @param {Object}          data
+ * @param {Neo.grid.Body}   data.body      The body that drew the cell
+ * @param {Object}          data.data      The data of the DOM event
+ * @param {String}          data.dataField The `dataField` of the column
+ * @param {Neo.data.Record} data.record    The record of the row
+ */
+
+/**
+ * Fires when a cell edit ends without saving. Needs {@link Neo.grid.plugin.CellEditing}.
+ * @event cellEditCancel
+ * @param {Object}               data
+ * @param {String}               data.dataField The `dataField` of the column
+ * @param {String}               data.reason    `'escape'`, `'notEditable'`, `'columnHidden'`, `'disabled'`,
+ * `'destroy'`, `'projectionLoss'` or `'api'`; see {@link Neo.grid.plugin.CellEditing#cancelEdit}
+ * @param {Neo.data.Record|null} data.record    Null when the store no longer has it
+ */
+
+/**
+ * Fires after a row of a tree grid was collapsed by its icon, a key or `toggleTreeNode()`.
+ * @event collapse
+ * @param {Object}          data
+ * @param {Neo.data.Record} data.record
+ */
+
+/**
+ * Fires when a row of a tree grid gets expanded by its icon, a key or `toggleTreeNode()`. Children that load later may
+ * still be on their way.
+ * @event expand
+ * @param {Object}          data
+ * @param {Neo.data.Record} data.record
+ */
+
+/**
+ * Fires when a row gets clicked. A click inside an open cell editor does not count.
+ * @event rowClick
+ * @param {Object}          data
+ * @param {Neo.grid.Body}   data.body      The body that drew the row
+ * @param {Object}          data.data      The data of the DOM event
+ * @param {Neo.data.Record} data.record    The record of the row
+ */
+
+/**
+ * Fires when a row gets right-clicked. A click inside an open cell editor does not count.
+ * @event rowContextMenu
+ * @param {Object}          data
+ * @param {Neo.grid.Body}   data.body      The body that drew the row
+ * @param {Object}          data.data      The data of the DOM event
+ * @param {Neo.data.Record} data.record    The record of the row
+ */
+
+/**
+ * Fires when a row gets double-clicked. A click inside an open cell editor does not count.
+ * @event rowDoubleClick
+ * @param {Object}          data
+ * @param {Neo.grid.Body}   data.body      The body that drew the row
+ * @param {Object}          data.data      The data of the DOM event
+ * @param {Neo.data.Record} data.record    The record of the row
+ */
 
 export default Neo.setupClass(GridContainer);

@@ -355,6 +355,8 @@ onUserRoute(params, value) {
 }
 ```
 
+In both routing modes, use `value.historyKey` to remember a scroll position per visit. Two history entries can share a URL, but Back and Forward return the key of the entry you land on. Neo omits this field when the browser doesn't expose `navigation.currentEntry.key`.
+
 ### `SharedWorker` Per-Window Links (`windowId`)
 
 In `SharedWorker` apps with multiple windows, pass an explicit `windowId` to `Neo.util.String.toRouteHref(route, this.windowId)` and read `Neo.windowConfigs[windowId]` instead of worker-global `Neo.config` so each window keeps its own `routerMode` and `routerBasePath`.

@@ -1439,4 +1439,16 @@ Give the config its default with a plain '${key}' entry in static config, or ren
     }
 }
 
+/**
+ * Fires once, after the constructor and {@link #onConstructed} ran. Only classes with
+ * {@link Neo.core.Observable} fire events; all components and stores have it.
+ * @event constructed
+ * @param {Neo.core.Base} instance
+ */
+
+/**
+ * Fires once, after {@link #initAsync} finished and {@link #isReady} turned true. Carries no data.
+ * @event ready
+ */
+
 export default Neo.setupClass(Base);

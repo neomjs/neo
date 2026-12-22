@@ -1904,4 +1904,17 @@ class Text extends Field {
     }
 }
 
+/**
+ * Fires when {@link #clearToOriginalValue} changes.
+ * @event changeClearToOriginalValue
+ * @param {Object}  data
+ * @param {Boolean} data.oldValue
+ * @param {Boolean} data.value
+ */
+
+/**
+ * Fires after `clear()` emptied the field or gave it back its original value. Carries no data.
+ * @event clear
+ */
+
 export default Neo.setupClass(Text);

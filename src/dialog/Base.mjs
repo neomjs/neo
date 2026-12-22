@@ -1515,4 +1515,38 @@ class Dialog extends Panel {
     }
 }
 
+/**
+ * Fires when the dialog closes for good, right before it gets destroyed. With `closeAction: 'hide'`, `hide` fires
+ * instead. Carries no data.
+ * @event close
+ */
+
+/**
+ * Fires once the dialog has the drag zone that moves it, so its settings can be changed.
+ * @event dragZoneCreated
+ * @param {Object}                 data
+ * @param {Neo.draggable.DragZone} data.dragZone
+ * @param {String}                 data.id The id of the dialog
+ */
+
+/**
+ * Fires after a click on a header action ran, also for actions of your own. A close that destroys the dialog at once
+ * fires only `close`.
+ * @event headerAction
+ * @param {Object}             data
+ * @param {String}             data.action    The name of the action, such as `'close'` or `'maximize'`
+ * @param {Neo.component.Base} data.component The clicked button
+ * @param {Neo.dialog.Base}    data.dialog
+ */
+
+/**
+ * Fires when the dialog gets hidden, after its animation if it has one.
+ * @event hide
+ */
+
+/**
+ * Fires when the dialog gets shown, after its animation if it has one.
+ * @event show
+ */
+
 export default Neo.setupClass(Dialog);

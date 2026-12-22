@@ -1,6 +1,11 @@
 import Container from './Base.mjs';
 
 /**
+ * @summary The outermost container of an app, which mounts itself on the page.
+ *
+ * Use it as the `mainView` of your app. On `document.body` it also sets the class `neo-body-viewport` and its
+ * {@link #theme}, so the page around it matches. {@link #monitorSize} makes it fire `resize`.
+ *
  * @class Neo.container.Viewport
  * @extends Neo.container.Base
  */
@@ -176,5 +181,13 @@ class Viewport extends Container {
         this.fire('resize', data)
     }
 }
+
+/**
+ * Fires when the viewport gets a new size. Needs {@link #monitorSize}.
+ * @event resize
+ * @param {Object} data
+ * @param {Object} data.contentRect The size without padding and border
+ * @param {Object} data.rect        The outer box
+ */
 
 export default Neo.setupClass(Viewport);

@@ -1,6 +1,5 @@
 {
   "src/form/Container.mjs": {
-    "class-summary-first": ["Container"],
     "max-positional-params": ["Container.adjustTreeLeaves","Container.createItem"]
   },
   "src/form/field/Base.mjs": {

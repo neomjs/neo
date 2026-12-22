@@ -247,7 +247,9 @@ class Observable extends Base {
     }
 
     /**
-     * @param name
+     * @summary Calls every listener of an event with the values that follow the name.
+     * When the only value is an object, it also gets `source`: the id of the instance that fired.
+     * @param {String} name
      */
     fire(name) {
         let me        = this,

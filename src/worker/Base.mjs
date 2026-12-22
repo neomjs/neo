@@ -880,4 +880,21 @@ class Worker extends Base {
     }
 }
 
+/**
+ * Fires in a SharedWorker when a window has connected its app. Listen on `Neo.currentWorker`.
+ * @event connect
+ * @param {Object} data
+ * @param {String} data.appName
+ * @param {Object} [data.windowData] The window's size, position, screen and `hidden` state, App Worker only
+ * @param {String} data.windowId
+ */
+
+/**
+ * Fires in a SharedWorker when a window was closed or reloaded. Listen on `Neo.currentWorker`.
+ * @event disconnect
+ * @param {Object} data
+ * @param {String} data.appName
+ * @param {String} data.windowId
+ */
+
 export default Neo.setupClass(Worker);

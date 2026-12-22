@@ -2602,4 +2602,57 @@ class Store extends Collection {
  * @param {Boolean} valueChanged Whether the reset also published ordinary value changes.
  */
 
+/**
+ * Fires when the items are ready to use: after a load, new `data`, each chunk of a stream, an added or removed item and
+ * a sort. A filter fires `filter` instead.
+ * @event load
+ * @param {Object}      data
+ * @param {Object[]}    data.items           The visible items: records, or raw rows while `autoInitRecords` is false
+ * @param {Boolean}     [data.isLoading]     True while more chunks of a stream follow
+ * @param {Boolean}     [data.isMutation]    True when `data`, `add()`, `insert()` or `remove()` changed the items
+ * @param {Boolean}     [data.isSort]        True when only the order changed
+ * @param {Boolean}     [data.postChunkLoad] True when this continues an earlier `load`; a grid keeps its scroll place
+ * @param {Number|null} [data.total]         All items to expect, when known
+ */
+
+/**
+ * Fires when the backend refused `remoteCreate()`, `remoteDestroy()` or `remoteUpdate()`. The store stays as it was,
+ * and the promise of the method rejects as well.
+ * @event mutationFailed
+ * @param {Object}                      data
+ * @param {'create'|'destroy'|'update'} data.action
+ * @param {Object}                      [data.data]   The values of a create or an update
+ * @param {Neo.data.Record}             [data.record] The record of a destroy or an update
+ * @param {Object}                      data.response The answer of the backend
+ */
+
+/**
+ * Fires for each piece of a streamed response.
+ * @event progress
+ * @param {Object} data
+ * @param {Number} data.loaded The bytes received so far
+ * @param {Number} data.total  The bytes to expect, 0 when the server does not say
+ */
+
+/**
+ * Fires after one or more fields of a record changed. Changes of one `record.set()` arrive together.
+ * @event recordChange
+ * @param {Object}          data
+ * @param {Object[]}        data.fields    One `{name, oldValue, value}` for each changed field
+ * @param {Number}          data.index     The index of the record, -1 when a filter hides it
+ * @param {Boolean}         [data.isBatch] True for a record inside an `updateRows()` batch
+ * @param {Neo.data.Model}  data.model
+ * @param {Neo.data.Record} data.record
+ */
+
+/**
+ * Fires after `updateKey()` gave a record a new key.
+ * @event updateKey
+ * @param {Object}          data
+ * @param {Neo.data.Record} data.item
+ * @param {String|Number}   data.newKey
+ * @param {String|Number}   data.oldKey
+ * @param {Neo.data.Store}  data.scope This store
+ */
+
 export default Neo.setupClass(Store);

@@ -27,6 +27,52 @@ test.describe('Docs release-gate developer journey', () => {
     test.beforeAll(ensureDocsOutput);
 
     for (const host of HOSTS) {
+        for (const viewport of VIEWPORTS) {
+            test(`${host.name} · ${viewport.name} remembers two reading positions on the same class`, async ({page}) => {
+                await page.setViewportSize(viewport.size);
+                await page.goto(host.base + 'Neo.grid.Container');
+
+                const article = page.locator('.docs-shell .reference-content'),
+                      heading = article.locator('h1'),
+                      offset  = () => article.evaluate(node => node.scrollTop),
+                      atClass = async top => {
+                          await expect(heading).toHaveText('Neo.grid.Container');
+                          await expect.poll(async () => Math.abs(await offset() - top)).toBeLessThanOrEqual(50)
+                      },
+                      openAt = async fraction => {
+                          const links = article.locator('.member-card-head a'),
+                                link  = links.nth(Math.floor(await links.count() * fraction));
+
+                          await link.evaluate(node => node.scrollIntoView({block: 'center'}));
+                          await expect(link).toBeInViewport();
+                          const top = await offset(), name = await link.innerText();
+                          expect(top).toBeGreaterThan(500);
+                          await link.click();
+                          await expect(heading).toHaveText(name);
+                          await expect.poll(offset).toBe(0);
+                          return {name, top}
+                      };
+
+                await atClass(0);
+                const first = await openAt(0.3);
+                await article.locator('.class-path a').click();
+                await atClass(0);
+                const second = await openAt(0.7);
+                expect(second.top).toBeGreaterThan(first.top + 500);
+
+                await page.goBack();
+                await atClass(second.top);
+                await page.goBack();
+                await expect(heading).toHaveText(first.name);
+                await page.goBack();
+                await atClass(first.top);
+                await page.goForward();
+                await expect(heading).toHaveText(first.name);
+                await page.goForward();
+                await atClass(second.top)
+            })
+        }
+
         for (const theme of THEMES) {
             for (const viewport of VIEWPORTS) {
                 test(`${host.name} · ${theme.name} · ${viewport.name} completes the OQ-6 journey`, async ({page}) => {
@@ -87,12 +133,12 @@ test.describe('Docs release-gate developer journey', () => {
                     await expect(article.locator('h1')).toBeFocused();
 
                     const configNames = await article.locator('.section-heading:has-text("Configs") + ul .member-card-head a').allTextContents(),
-                          vdomIndex   = configNames.indexOf('_vdom');
+                          clsIndex    = configNames.indexOf('cls');
 
-                    expect(vdomIndex).toBeGreaterThan(0);
+                    expect(clsIndex).toBeGreaterThan(0);
                     for (const ownConfig of ['body', 'columns', 'headerToolbar', 'store']) {
                         expect(configNames.indexOf(ownConfig)).toBeGreaterThanOrEqual(0);
-                        expect(configNames.indexOf(ownConfig)).toBeLessThan(vdomIndex)
+                        expect(configNames.indexOf(ownConfig)).toBeLessThan(clsIndex)
                     }
 
                     const firstMethod = article.locator('.section-heading:has-text("Methods") + ul .member-card-head a').first(),

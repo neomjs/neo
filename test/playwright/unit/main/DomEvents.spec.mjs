@@ -683,6 +683,30 @@ test.describe('Neo.main.DomEvents', () => {
         expect(Neo.config.routerIgnorePaths).toEqual([])
     });
 
+    for (const mode of ['hash', 'pathname']) {
+        test(`${mode} forwards the browser entry key at boot and on navigation without writing history`, () => {
+            const prefix = mode === 'hash' ? '/#' : '';
+
+            withRouter({mode, url: prefix + '/learn/Intro'}, ({calls, go, owner, window}) => {
+                const payloads = [];
+
+                Neo.worker.Manager.sendMessage = (dest, msg) => payloads.push(msg.data);
+                expect(owner.getRouteConfig(7)).not.toHaveProperty('historyKey');
+                window.navigation = {currentEntry: {key: 'first'}};
+                expect(owner.getRouteConfig(7).historyKey).toBe('first');
+
+                for (const [path, key] of [['/docs', 'second'], ['/learn/Intro', 'first'], ['/docs', 'third']]) {
+                    window.navigation.currentEntry = {key};
+                    go(prefix + path);
+                    owner.sendRoute()
+                }
+
+                expect(payloads.map(entry => entry.historyKey)).toEqual(['second', 'first', 'third']);
+                expect(calls).toEqual([])
+            })
+        })
+    }
+
     test('hash mode keeps the route in location.hash and forwards every hash change, as before', () => {
         withRouter({mode: 'hash', url: '/#/learn/Intro'}, ({calls, location, owner, sent, window}) => {
             expect(owner.getRouteConfig(7)).toMatchObject({hashString: '/learn/Intro', windowId: 7});

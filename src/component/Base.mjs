@@ -362,6 +362,7 @@ class Component extends Abstract {
         /**
          * The vdom markup for this component.
          * @member {VDomNodeConfig} _vdom={}
+         * @protected
          */
         _vdom: {}
     }
@@ -2474,6 +2475,35 @@ class Component extends Abstract {
  * @param {Object} data
  * @param {Object[]} data.path dom element ids upwards
  * @param {Object[]} data.oldPath dom element ids upwards
+ */
+
+/**
+ * Fires when the `hidden` config changes, after `hide` or `show`, and once at creation.
+ * @event hiddenChange
+ * @param {Object}            data
+ * @param {String}            data.id       The id of the component
+ * @param {Boolean|undefined} data.oldValue Undefined at creation
+ * @param {Boolean}           data.value
+ */
+
+/**
+ * Fires when the `hidden` config changes to true. The method `hide()` does not fire it.
+ * @event hide
+ * @param {Object} data
+ * @param {String} data.id The id of the component
+ */
+
+/**
+ * Fires each time the component got mounted, so its DOM node is in the page.
+ * @event mounted
+ * @param {String} id The id of the component
+ */
+
+/**
+ * Fires when the `hidden` config changes to false, and once at creation. The method `show()` does not fire it.
+ * @event show
+ * @param {Object} data
+ * @param {String} data.id The id of the component
  */
 
 export default Neo.setupClass(Component);

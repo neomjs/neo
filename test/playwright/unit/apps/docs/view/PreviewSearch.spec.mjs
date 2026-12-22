@@ -1041,13 +1041,14 @@ test.describe('Docs reader ranking, Markdown, own-first ordering, and keyboard n
             .filter(n => n.cls?.includes('member-card'))
             .map(n => n.cn[0].cn[0].text);
         const dividerIdx = configsList.findIndex(n => n.cls?.includes('member-group-divider'));
-        const vdomIdx    = cardNames.indexOf('_vdom');
+        const clsIdx     = cardNames.indexOf('cls');
 
         expect(dividerIdx).toBeGreaterThan(0);
-        expect(vdomIdx).toBeGreaterThan(0);
+        expect(clsIdx).toBeGreaterThan(0);
+        expect(cardNames).not.toContain('_vdom');
         for (const ownName of ['body', 'columns', 'headerToolbar', 'store']) {
             expect(cardNames.indexOf(ownName)).toBeGreaterThanOrEqual(0);
-            expect(cardNames.indexOf(ownName)).toBeLessThan(vdomIdx)
+            expect(cardNames.indexOf(ownName)).toBeLessThan(clsIdx)
         }
 
         // Pure helper preserves own-first order without mutating input

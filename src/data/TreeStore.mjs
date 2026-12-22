@@ -1799,4 +1799,12 @@ class TreeStore extends Store {
     }
 }
 
+/**
+ * Fires when the children of a node could not be loaded. The node has `hasError: true` then.
+ * @event loadError
+ * @param {Object}          data
+ * @param {Error}           data.error
+ * @param {Neo.data.Record} data.record The node
+ */
+
 export default Neo.setupClass(TreeStore);
