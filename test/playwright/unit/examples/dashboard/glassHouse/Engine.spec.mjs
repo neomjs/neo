@@ -14,20 +14,20 @@ setup({
     }
 });
 
-import {execFileSync}     from 'node:child_process';
-import * as acorn         from 'acorn';
-import {test, expect}     from '@playwright/test';
-import Neo                from '../../../../../../src/Neo.mjs';
-import * as core          from '../../../../../../src/core/_export.mjs';
-import AiClient           from '../../../../../../src/ai/Client.mjs';
-import Container          from '../../../../../../src/container/Base.mjs';
-import GridRow            from '../../../../../../src/grid/Row.mjs';
-import A2uiProtocol       from '../../../../../../examples/dashboard/glassHouse/engine/A2uiProtocol.mjs';
-import ArtifactCodec      from '../../../../../../examples/dashboard/glassHouse/engine/ArtifactCodec.mjs';
-import PossessionKernel   from '../../../../../../examples/dashboard/glassHouse/engine/PossessionKernel.mjs';
-import PossessionScenario from '../../../../../../examples/dashboard/glassHouse/engine/PossessionScenario.mjs';
-import SurfaceProjector   from '../../../../../../examples/dashboard/glassHouse/engine/SurfaceProjector.mjs';
-import ViewportController from '../../../../../../examples/dashboard/glassHouse/ViewportController.mjs';
+import {execFileSync}      from 'node:child_process';
+import * as acorn          from 'acorn';
+import {test, expect}      from '@playwright/test';
+import Neo                 from '../../../../../../src/Neo.mjs';
+import * as core           from '../../../../../../src/core/_export.mjs';
+import AiClient            from '../../../../../../src/ai/Client.mjs';
+import Container           from '../../../../../../src/container/Base.mjs';
+import GridRow             from '../../../../../../src/grid/Row.mjs';
+import A2uiProtocol        from '../../../../../../examples/dashboard/glassHouse/engine/A2uiProtocol.mjs';
+import ArtifactCodec       from '../../../../../../examples/dashboard/glassHouse/engine/ArtifactCodec.mjs';
+import PossessionKernel    from '../../../../../../examples/dashboard/glassHouse/engine/PossessionKernel.mjs';
+import PossessionScenario  from '../../../../../../examples/dashboard/glassHouse/engine/PossessionScenario.mjs';
+import SurfaceProjector    from '../../../../../../examples/dashboard/glassHouse/engine/SurfaceProjector.mjs';
+import WorkspaceController from '../../../../../../examples/dashboard/glassHouse/WorkspaceController.mjs';
 
 test.describe('Glass House Engine (#23508)', () => {
     let addedCanvasStub    = false,
@@ -635,7 +635,7 @@ test.describe('Glass House Engine (#23508)', () => {
         expect(freshChild.isDestroyed).toBe(true)
     });
 
-    test('covers ArtifactCodec prototype-key safety, SurfaceProjector status renderer / headerAlign / Card header guard, PossessionScenario stabilized /rows, and ViewportController guards', async () => {
+    test('covers ArtifactCodec prototype-key safety, SurfaceProjector status renderer / headerAlign / Card header guard, PossessionScenario stabilized /rows, and WorkspaceController guards', async () => {
         // 1. ArtifactCodec: inherited Object.prototype keys ("constructor", "toString", "__proto__") fall back safely to Label.
         const protoExport = ArtifactCodec.exportNeoModule({
             components: [
@@ -713,27 +713,17 @@ test.describe('Glass House Engine (#23508)', () => {
             expect(rec.get('status')).toBe('success')
         }
 
-        // 5. ViewportController: tear-out controller delegation & step concurrency guard.
-        const primaryHost = Neo.create(Container, {appName, controller: ViewportController});
-        const tearoutHost = Neo.create(Container, {appName, controller: ViewportController});
-        const primaryCtrl = primaryHost.controller;
-        const tearoutCtrl = tearoutHost.controller;
-        let   exported    = 0;
+        // 5. WorkspaceController: step concurrency guard.
+        const studioHost = Neo.create(Container, {appName, controller: WorkspaceController});
+        const studioCtrl = studioHost.controller;
 
-        primaryCtrl.onExportModule = () => { exported++ };
-        tearoutCtrl.delegateTo     = primaryCtrl;
+        studioCtrl.kernel    = kernel;
+        studioCtrl.projector = projector;
+        studioCtrl.steps     = steps;
+        studioCtrl.stepping  = true;
+        expect(await studioCtrl.executeNextStep()).toBeNull();
 
-        expect(tearoutCtrl.resolveStudioController()).toBe(primaryCtrl);
-        tearoutCtrl.onExportModule();
-        expect(exported).toBe(1);
-
-        primaryCtrl.kernel    = kernel;
-        primaryCtrl.projector = projector;
-        primaryCtrl.steps     = steps;
-        primaryCtrl.stepping  = true;
-        expect(await primaryCtrl.executeNextStep()).toBeNull();
-
-        // 6. ViewportController#onResetSession flushes hostContainer VDOM teardown before recreating same-ID nodes and guards re-entrancy.
+        // 6. WorkspaceController#onResetSession flushes hostContainer VDOM teardown before recreating same-ID nodes and guards re-entrancy.
         let order = [];
         let releaseFlush;
         const fakeHost = {
@@ -743,7 +733,7 @@ test.describe('Glass House Engine (#23508)', () => {
                 releaseFlush = () => { order.push('flush-end'); resolve() }
             })
         };
-        const resetHost = Neo.create(Container, {appName, controller: ViewportController});
+        const resetHost = Neo.create(Container, {appName, controller: WorkspaceController});
         const resetCtrl = resetHost.controller;
         resetCtrl.kernel    = {releaseAllLocks: () => 0};
         resetCtrl.projector = {
@@ -766,7 +756,7 @@ test.describe('Glass House Engine (#23508)', () => {
 
         // 7. executeNextStep's finally clears `stepping` only for its own sessionEpoch (stale step never clears a reset's step flag).
         let resolveStaleStep;
-        const epochHost = Neo.create(Container, {appName, controller: ViewportController});
+        const epochHost = Neo.create(Container, {appName, controller: WorkspaceController});
         const epochCtrl = epochHost.controller;
         epochCtrl.kernel = {runStep: () => new Promise(resolve => { resolveStaleStep = resolve })};
         epochCtrl.steps  = [{kind: 'a2ui', summary: 'stale', writerKey: 'claude'}];
@@ -786,11 +776,9 @@ test.describe('Glass House Engine (#23508)', () => {
         resetCtrl.projector = null;
         resetHost.destroy();
 
-        tearoutHost.destroy();
-        expect(primaryCtrl.isDestroyed).toBeFalsy();
-        primaryCtrl.kernel    = null;
-        primaryCtrl.projector = null;
-        primaryHost.destroy()
+        studioCtrl.kernel    = null;
+        studioCtrl.projector = null;
+        studioHost.destroy()
     });
 
     test('AC-1..AC-6 (#23536): exports live mutated JSON Blueprint, ComponentService toJSON(), VDOM/VNode, live .mjs, undo rollback, and container.add() round-trip rehydration', async () => {

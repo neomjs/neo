@@ -65,24 +65,18 @@ const
  * Neural Link possession, `WriteGuard` lock contention visualization, `TransactionService`
  * time-travel, URL hash sharing, and `.mjs` export for The Glass House.
  *
- * @class Neo.examples.dashboard.glassHouse.ViewportController
+ * @class Neo.examples.dashboard.glassHouse.WorkspaceController
  * @extends Neo.controller.Component
  */
-class ViewportController extends Component {
+class WorkspaceController extends Component {
     static config = {
         /**
-         * @member {String} className='Neo.examples.dashboard.glassHouse.ViewportController'
+         * @member {String} className='Neo.examples.dashboard.glassHouse.WorkspaceController'
          * @protected
          */
-        className: 'Neo.examples.dashboard.glassHouse.ViewportController'
+        className: 'Neo.examples.dashboard.glassHouse.WorkspaceController'
     }
 
-    /**
-     * Primary studio controller referenced by `?tearout=` windows so torn-out pane buttons still drive the live session.
-     * @member {Neo.examples.dashboard.glassHouse.ViewportController|null} delegateTo=null
-     * @protected
-     */
-    delegateTo = null
     /**
      * Reference to the initial projected root component used to verify zero remounts (`===`).
      * @member {Neo.component.Base|null} initialRootRef=null
@@ -287,8 +281,7 @@ class ViewportController extends Component {
      * @protected
      */
     getPaneControl(paneKey, refName) {
-        let workspace = this.getReference('workspace');
-        return workspace?.getStudioPane(paneKey)?.getReference(refName) || this.getReference(refName) || null
+        return this.component.getStudioPane?.(paneKey)?.getReference(refName) || this.getReference(refName) || null
     }
 
     /**
@@ -296,9 +289,8 @@ class ViewportController extends Component {
      * @param {String} [initialHash='']
      */
     async initStudio(initialHash='') {
-        let me        = this,
-            workspace = me.getReference('workspace'),
-            host      = workspace?.getStudioPane('surface');
+        let me   = this,
+            host = me.component.getStudioPane('surface');
 
         if (!host) {
             return
@@ -354,14 +346,8 @@ class ViewportController extends Component {
      * @summary Applies the JSONL stream currently in the Stream & Export editor in place.
      */
     async onApplyJsonl() {
-        let me = this.resolveStudioController();
-
-        if (me !== this) {
-            await me.onApplyJsonl();
-            return
-        }
-
-        let editor = me.getPaneControl('stream', 'jsonl-editor'),
+        let me     = this,
+            editor = me.getPaneControl('stream', 'jsonl-editor'),
             status = me.getPaneControl('stream', 'stream-status'),
             raw    = editor?.value || '';
 
@@ -394,12 +380,7 @@ class ViewportController extends Component {
      * @summary Exports the live mutated surface state as Neo's native `{modules, items}` JSON Blueprint.
      */
     onExportBlueprint() {
-        let me = this.resolveStudioController();
-
-        if (me !== this) {
-            me.onExportBlueprint();
-            return
-        }
+        let me = this;
 
         if (me.resetting || !me.projector) {
             return
@@ -425,12 +406,7 @@ class ViewportController extends Component {
      * @summary Exports the live recursive Neural Link `toJSON()` instance tree + `stateProvider.toJSON()`.
      */
     onExportLiveTree() {
-        let me = this.resolveStudioController();
-
-        if (me !== this) {
-            me.onExportLiveTree();
-            return
-        }
+        let me = this;
 
         if (me.resetting || !me.projector) {
             return
@@ -458,12 +434,7 @@ class ViewportController extends Component {
      * @summary Compiles the live projected surface (including live mutated state) into standalone `Neo.setupClass` ESM source.
      */
     onExportModule() {
-        let me = this.resolveStudioController();
-
-        if (me !== this) {
-            me.onExportModule();
-            return
-        }
+        let me = this;
 
         if (me.resetting || !me.projector) {
             return
@@ -491,12 +462,7 @@ class ViewportController extends Component {
      * @summary Exports the live persistent `vdom` and `vnode` JSON trees via `ComponentService#getVdomVnode()`.
      */
     onExportVdomVnode() {
-        let me = this.resolveStudioController();
-
-        if (me !== this) {
-            me.onExportVdomVnode();
-            return
-        }
+        let me = this;
 
         if (me.resetting || !me.projector) {
             return
@@ -523,7 +489,7 @@ class ViewportController extends Component {
      * @summary Loads the malformed JSONL diagnostic test preset into the Stream editor.
      */
     onLoadMalformedPreset() {
-        let me     = this.resolveStudioController(),
+        let me     = this,
             editor = me.getPaneControl('stream', 'jsonl-editor');
         editor && (editor.value = MALFORMED_JSONL)
     }
@@ -532,7 +498,7 @@ class ViewportController extends Component {
      * @summary Loads the default incremental A2UI 1.0 patch preset into the Stream editor.
      */
     onLoadTelemetryPreset() {
-        let me     = this.resolveStudioController(),
+        let me     = this,
             editor = me.getPaneControl('stream', 'jsonl-editor');
         editor && (editor.value = DEFAULT_PATCH_JSONL)
     }
@@ -541,7 +507,7 @@ class ViewportController extends Component {
      * @summary Loads the A2UI v0.8 compatibility envelope preset into the Stream editor.
      */
     onLoadV08Preset() {
-        let me     = this.resolveStudioController(),
+        let me     = this,
             editor = me.getPaneControl('stream', 'jsonl-editor');
         editor && (editor.value = V08_COMPAT_JSONL)
     }
@@ -550,12 +516,7 @@ class ViewportController extends Component {
      * @summary Plays all remaining multi-agent choreography steps sequentially with visible pacing.
      */
     async onPlayChoreography() {
-        let me = this.resolveStudioController();
-
-        if (me !== this) {
-            await me.onPlayChoreography();
-            return
-        }
+        let me = this;
 
         if (me.playing || me.stepping || me.resetting || !me.kernel) {
             return
@@ -592,12 +553,7 @@ class ViewportController extends Component {
      * @summary Redoes Gemini's latest undone Neural Link transaction via `TransactionService`.
      */
     async onRedoGemini() {
-        let me = this.resolveStudioController();
-
-        if (me !== this) {
-            await me.onRedoGemini();
-            return
-        }
+        let me = this;
 
         if (!me.kernel || me.resetting) {
             return
@@ -618,12 +574,7 @@ class ViewportController extends Component {
      * @summary Releases all active `WriteGuard` leases across writers.
      */
     async onReleaseLocks() {
-        let me = this.resolveStudioController();
-
-        if (me !== this) {
-            await me.onReleaseLocks();
-            return
-        }
+        let me = this;
 
         if (me.resetting) {
             return
@@ -644,14 +595,8 @@ class ViewportController extends Component {
      * @summary Cancels any running playback, resets locks, transaction stacks, event tape, and re-projects the initial surface.
      */
     async onResetSession() {
-        let me = this.resolveStudioController();
-
-        if (me !== this) {
-            await me.onResetSession();
-            return
-        }
-
-        let tape = me.getPaneControl('inspector', 'event-tape');
+        let me   = this,
+            tape = me.getPaneControl('inspector', 'event-tape');
 
         if (me.resetting || !me.kernel || !me.projector) {
             return
@@ -659,13 +604,11 @@ class ViewportController extends Component {
 
         me.resetting = true;
         me.playToken++;
-        let epoch   = ++me.sessionEpoch;
-        me.playing  = false;
-        me.spawning = false;
-        me.stepping = false;
+        let epoch = ++me.sessionEpoch;
+        me.set({playing: false, spawning: false, stepping: false});
 
         try {
-            let workspace = me.getReference('workspace');
+            let workspace = me.component;
 
             if (workspace?.dockModel?.items?.liveCopy) {
                 let closeDescriptor = {itemId: 'liveCopy', operation: 'closeItem'},
@@ -697,9 +640,11 @@ class ViewportController extends Component {
                 return
             }
 
-            me.steps        = PossessionScenario.createDefaultSteps({idPrefix: 'gh-studio', rowCount: 2000, surfaceId: 'ops'});
-            me.stepIndex    = 0;
-            me.remountCount = 0;
+            me.set({
+                remountCount: 0,
+                stepIndex   : 0,
+                steps       : PossessionScenario.createDefaultSteps({idPrefix: 'gh-studio', rowCount: 2000, surfaceId: 'ops'})
+            });
 
             await me.executeNextStep();
             await me.syncCockpit('Session reset — 2,000-row live surface ready for possession.')
@@ -712,14 +657,8 @@ class ViewportController extends Component {
      * @summary Encodes the active JSONL stream into a portable `#session=...` URL hash.
      */
     onShareUrl() {
-        let me = this.resolveStudioController();
-
-        if (me !== this) {
-            me.onShareUrl();
-            return
-        }
-
-        let editor  = me.getPaneControl('stream', 'jsonl-editor'),
+        let me      = this,
+            editor  = me.getPaneControl('stream', 'jsonl-editor'),
             jsonl   = editor?.value || DEFAULT_PATCH_JSONL,
             encoded = ArtifactCodec.encodeSession({jsonl, title: 'The Glass House Session'}),
             hash    = `#session=${encoded}`;
@@ -736,25 +675,20 @@ class ViewportController extends Component {
      * in a dockable, tear-out-capable pane right beside the original surface.
      */
     async onSpawnLiveCopy() {
-        let me = this.resolveStudioController();
-
-        if (me !== this) {
-            await me.onSpawnLiveCopy();
-            return
-        }
+        let me = this;
 
         if (me.resetting || me.spawning || !me.projector) {
             return
         }
 
-        let workspace = me.getReference('workspace'),
+        let workspace = me.component,
             snapshot  = me.projector.getSurfaceSnapshot('ops', {includeLiveState: true});
 
         if (!workspace || !snapshot) {
             return
         }
 
-        let epoch   = me.sessionEpoch;
+        let epoch = me.sessionEpoch;
         me.spawning = true;
 
         try {
@@ -844,12 +778,7 @@ class ViewportController extends Component {
      * @summary Advances the multi-agent possession choreography by exactly one deterministic step.
      */
     async onStepNext() {
-        let me = this.resolveStudioController();
-
-        if (me !== this) {
-            await me.onStepNext();
-            return
-        }
+        let me = this;
 
         if (me.playing || me.stepping || me.resetting) {
             return
@@ -859,22 +788,10 @@ class ViewportController extends Component {
     }
 
     /**
-     * @summary Boots the studio once the dock workspace finishes materializing its initial panes.
-     */
-    async onStudioReady() {
-        await this.initStudio(this.component?.initialHash || '')
-    }
-
-    /**
      * @summary Undoes Gemini's latest committed Neural Link transaction via `TransactionService`.
      */
     async onUndoGemini() {
-        let me = this.resolveStudioController();
-
-        if (me !== this) {
-            await me.onUndoGemini();
-            return
-        }
+        let me = this;
 
         if (!me.kernel || me.resetting) {
             return
@@ -895,12 +812,7 @@ class ViewportController extends Component {
      * @summary Undoes GPT's latest committed Neural Link transaction via `TransactionService`.
      */
     async onUndoGpt() {
-        let me = this.resolveStudioController();
-
-        if (me !== this) {
-            await me.onUndoGpt();
-            return
-        }
+        let me = this;
 
         if (!me.kernel || me.resetting) {
             return
@@ -915,16 +827,6 @@ class ViewportController extends Component {
         });
 
         await me.syncCockpit(entry.ok ? 'Undid GPT transaction via <code>TransactionService</code>.' : StringUtil.escapeHtml(String(entry.error || '')))
-    }
-
-    /**
-     * @summary Resolves the primary studio controller when a handler fires inside a torn-out pane window.
-     * @returns {Neo.examples.dashboard.glassHouse.ViewportController}
-     * @protected
-     */
-    resolveStudioController() {
-        let host = this.delegateTo;
-        return host && !host.isDestroyed ? host : this
     }
 
     /**
@@ -1021,4 +923,4 @@ class ViewportController extends Component {
     }
 }
 
-export default Neo.setupClass(ViewportController);
+export default Neo.setupClass(WorkspaceController);
