@@ -5,6 +5,7 @@ import {buildClassHierarchy,
         extractFileClasses,
         resolveClassCatalog}   from './extractor.mjs';
 import {collectEngineSourceFiles, resolveSourceRevision} from './sourceRevision.mjs';
+import {buildPractice}                                   from './practice.mjs';
 import {getThemeNamespace,
         getThemeSheetPath}     from '../../../src/util/Theme.mjs';
 
@@ -404,6 +405,7 @@ export async function generateClassHierarchy({
  * @param {String}   [options.engineRoot]          Optional explicit Engine root override.
  * @param {Object}   [options.env=process.env]     Environment map for staged source-revision provenance.
  * @param {Function|Object|null} [options.extraFiles=null] Optional extra files (`{[relPath]: string}` or async factory `({rawClasses, resolvedFiles}) => ({...})`) staged atomically alongside the manifest.
+ * @param {Boolean}  [options.includePractice=false] Validate lessons only for a complete reference build.
  * @param {Boolean}  [options.insideNeo]           Whether `cwd` is the Engine repository itself.
  * @param {Number}   [options.maxOutputBytes]      Maximum permitted total output size in bytes (defaults to `MAX_OUTPUT_BYTES`).
  * @param {String}   [options.outputDir]           Target directory (defaults to `<cwd>/docs/output`).
@@ -419,6 +421,7 @@ export async function buildReferencePreview({
     engineRoot         = null,
     env                = process.env,
     extraFiles         = null,
+    includePractice    = false,
     insideNeo          = null,
     maxOutputBytes     = MAX_OUTPUT_BYTES,
     outputDir          = null,
@@ -438,6 +441,7 @@ export async function buildReferencePreview({
     });
 
     const catalog        = resolveClassCatalog(rawClasses),
+          practice       = includePractice ? await buildPractice(resolvedRoot, catalog) : null,
           revision       = sourceRevision || resolveSourceRevision({cwd, engineRoot: resolvedRoot, env, insideNeo: isEngine}),
           coveredFiles   = revision.source === 'git-checkout' ? null : new Set(collectEngineSourceFiles(resolvedRoot)),
           themeHooks     = themeHooksManifest ?? loadLocalThemeHooks(cwd, resolvedRoot),
@@ -589,6 +593,12 @@ export async function buildReferencePreview({
             schemaVersion: SCHEMA_VERSION
         };
 
+        if (practice) {
+            indexPayload.practice = practice.binding;
+            totalBytes += practice.bytes;
+            writeJobs.push(fs.writeFile(path.join(stagingDir, 'practice.json'), practice.data, 'utf8'))
+        }
+
         queueJsonWrite('index.json', indexPayload);
         queueJsonWrite('search.json', searchPayload);
 
@@ -617,14 +627,15 @@ export async function buildReferencePreview({
 
         return {
             catalog,
-            classCount    : sortedIds.length,
-            classesDir    : path.join(targetDir, 'classes'),
-            fileCount     : sortedIds.length + 2,
-            index         : indexPayload,
-            outputDir     : targetDir,
+            classCount       : sortedIds.length,
+            classesDir       : path.join(targetDir, 'classes'),
+            fileCount        : writeJobs.length,
+            index            : indexPayload,
+            outputDir        : targetDir,
+            practiceOmissions: practice?.omitted || [],
             rawClasses,
             resolvedFiles,
-            sourceRevision: revision,
+            sourceRevision   : revision,
             totalBytes
         }
     } catch (error) {

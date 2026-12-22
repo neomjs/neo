@@ -1,6 +1,7 @@
 import HeadingTextRenderer from './HeadingTextRenderer.mjs';
 import Markdown            from '../../component/Markdown.mjs';
 import StringUtil          from '../../util/String.mjs';
+import {headingSlug}       from '../../util/Markdown.mjs';
 import {marked}            from '../../../dist/marked.mjs';
 
 const headingTextRenderer = new HeadingTextRenderer();
@@ -362,12 +363,9 @@ class Component extends Markdown {
             section      = {id: index, name: sideNavTitle, sourceId: me.id, tag};
 
         if (me.routeSections) {
-            let parser      = new marked.Parser(marked.getDefaults()),
-                headingText = parser.parseInline(marked.Lexer.lexInline(text), headingTextRenderer),
-                slugParts   = headingText.match(/&(?:#\w+|[a-z][\da-z]*);|[\p{L}\p{M}\p{N}_ -]+/giu) ?? [],
-                slug        = slugParts.filter(part => !part.startsWith('&')).join('').trim().toLowerCase().replaceAll(' ', '-'),
-                anchor      = slug,
-                suffix      = 1;
+            let slug   = headingSlug(text, marked, headingTextRenderer),
+                anchor = slug,
+                suffix = 1;
 
             while (me.#sectionSlugs.has(anchor)) {
                 anchor = `${slug}-${suffix++}`

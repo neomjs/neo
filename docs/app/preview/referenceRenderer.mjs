@@ -1,4 +1,5 @@
-import {architecture} from './illustrations.mjs';
+import {architecture}   from './illustrations.mjs';
+import {renderPractice} from './practiceLinks.mjs';
 import {
     hasBlockMarkdown,
     renderInlineProse,
@@ -180,7 +181,8 @@ export function renderClass(reader, record) {
                 })
             ]
         }] : []),
-        ...renderExamples(reader, record)
+        ...renderExamples(reader, record),
+        ...renderPractice(reader, record)
     ], rail = [
         ...(sections.length ? [{
             tag         : 'nav',
@@ -474,6 +476,7 @@ export function renderMember(reader) {
                     : [{tag: 'a', href: reader.memberHref(member.installedOn, member), text: member.installedOn}]}
             ] : [])
         ]},
+        ...renderPractice(reader, currentClass, member),
         ...(member.hooks?.length ? [{tag: 'h2', text: 'Lifecycle hooks'}, {tag: 'ul', cn: member.hooks.map(hook => ({tag: 'li', cn: [{tag: 'code', text: hook}]}))}] : []),
         ...renderDescriptor(member.descriptor),
         ...(member.eventProvenance ? [{tag: 'p', cls: ['event-origin'], text: member.eventProvenance.placement === 'inline'
@@ -497,7 +500,7 @@ export function renderMember(reader) {
         ]}))}] : []),
         {tag: 'nav', 'aria-label': 'Related resources', cls: ['member-resources'], cn: [
             ...(sourceNode ? [sourceNode] : []),
-            ...(memberExample ? [{tag: 'a', ...reader.exampleLink(memberExample)}] : [])
+            ...(memberExample ? [{tag: 'a', ...reader.exampleLink(memberExample), target: '_blank', rel: 'noopener noreferrer'}] : [])
         ]}
     ]
 }
