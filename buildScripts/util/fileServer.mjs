@@ -315,13 +315,17 @@ const matchesTag = (header, etag) => header.trim() === '*'
  * (RFC 9110 §13.2.2). A range under `If-Range` answers the whole current file: a size and a time
  * can repeat across revisions, so both validators are weak, and only a strong one may resume
  * a download without joining two revisions (§13.1.5).
- * A client that leaves mid-transfer closes the file with its response.
+ * A client that leaves mid-transfer closes the file with its response. A client that has
+ * already left opens no file at all.
  * @param {http.IncomingMessage} request
  * @param {http.ServerResponse} response
  * @param {String} file Absolute path.
  * @param {fs.Stats} stat
  */
 function sendFile(request, response, file, stat) {
+    // Nobody is left to answer. Opening the file here would leave its stream open with no owner.
+    if (response.destroyed) return;
+
     const {'if-modified-since': since, 'if-none-match': tags, 'if-range': ifRange} = request.headers;
 
     const etag     = `W/"${stat.size.toString(16)}-${Math.floor(stat.mtimeMs).toString(16)}"`,
@@ -364,7 +368,7 @@ function sendFile(request, response, file, stat) {
 
     if (request.method === 'HEAD' || stat.size === 0) return response.end();
 
-    // An error or a departed client destroys both streams; nothing is left to answer.
+    // An error or a client leaving during the transfer destroys both streams.
     pipeline(fs.createReadStream(file, {start, end}), response, () => {})
 }
 
