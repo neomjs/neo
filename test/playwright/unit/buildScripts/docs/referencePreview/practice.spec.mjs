@@ -2,18 +2,17 @@ import {setup} from '../../../../setup.mjs';
 
 setup({appConfig: {name: 'DocsPracticeTest'}});
 
-import {expect, test}                     from '@playwright/test';
-import {createHash}                       from 'node:crypto';
-import {readFileSync}                     from 'node:fs';
-import path                               from 'node:path';
-import Neo                                from '../../../../../../src/Neo.mjs';
-import * as core                          from '../../../../../../src/core/_export.mjs';
-import Example                            from '../../../../../../apps/portal/model/Example.mjs';
-import {EXAMPLES_DIR, readExampleCatalog} from '../../../../../../buildScripts/util/exampleCatalog.mjs';
-import {resolveLearnTreeLeaves}           from '../../../../../../buildScripts/docs/seo/seoJson.mjs';
-import {extractFileClasses}               from '../../../../../../buildScripts/docs/referencePreview/extractor.mjs';
-import {resolveClassCatalog}              from '../../../../../../buildScripts/docs/referencePreview/catalogResolver.mjs';
-import {compilePractice, readPassages}    from '../../../../../../buildScripts/docs/referencePreview/practice.mjs';
+import {expect, test}                                 from '@playwright/test';
+import {createHash}                                   from 'node:crypto';
+import {readFileSync}                                 from 'node:fs';
+import path                                           from 'node:path';
+import Neo                                            from '../../../../../../src/Neo.mjs';
+import * as core                                      from '../../../../../../src/core/_export.mjs';
+import Example                                        from '../../../../../../apps/portal/model/Example.mjs';
+import {EXAMPLES_DIR, readExampleCatalog}             from '../../../../../../buildScripts/util/exampleCatalog.mjs';
+import {extractFileClasses}                           from '../../../../../../buildScripts/docs/referencePreview/extractor.mjs';
+import {resolveClassCatalog}                          from '../../../../../../buildScripts/docs/referencePreview/catalogResolver.mjs';
+import {buildPractice, compilePractice, readPassages} from '../../../../../../buildScripts/docs/referencePreview/practice.mjs';
 
 const root    = path.resolve(import.meta.dirname, '../../../../../..'),
       api     = 'Neo.grid.Container/config/columns',
@@ -30,15 +29,16 @@ const root    = path.resolve(import.meta.dirname, '../../../../../..'),
       cards = (await readExampleCatalog(path.join(root, EXAMPLES_DIR))).records,
       card  = (key, target) => ({...cards.find(row => row.id === key), teaches: [target]}),
       build = (options = {}) => compilePractice({
-          cards: [], guides: [], catalog, packageVersion: '1.0.0', publishes: Example.publishes, ...options
+          cards: [], guides: [], catalog, packageVersion: '1.0.0', ...options
       });
 
 test('only a declaration attached to a unique real heading supplies the lesson', () => {
-    const read = markdown => readPassages({id, markdown}, text => text.toLowerCase().replaceAll('!', '')),
+    const read = markdown => readPassages({id, markdown}),
           text = '### Groups\n\n' + marker;
 
     expect(read(text)).toEqual([{api, anchor: 'groups', title: 'Groups'}]);
     expect(read(text.replace('Groups', 'Quarters'))[0].anchor).toBe('quarters');
+    expect(read('## Group `children` &amp; **labels** ![skip](icon.png)\n\n' + marker)[0].anchor).toBe('group-children--labels');
     expect(read('~~~html\n' + text + '\n~~~')).toEqual([]);
     expect(read('### Groups')).toEqual([]);
     expect(() => read(text + '\n\n## Groups!')).toThrow(/ambiguous heading/);
@@ -59,7 +59,7 @@ test('the real catalog supplies four working cards without pulling in unrelated 
 
     expect(build()).toBeNull();
     expect(build(pilot)).toEqual(result);
-    expect(result.digest).toBe(createHash('sha256').update(result.data).digest('hex'));
+    expect(result.binding.digest).toBe(createHash('sha256').update(result.data).digest('hex'));
     expect(packageVersion).toBe('1.0.0');
     expect(result.bytes).toBeLessThan(100_000);
     expect(result.omitted).toEqual([]);
@@ -73,20 +73,15 @@ test('the real catalog supplies four working cards without pulling in unrelated 
 });
 
 test('the published guide tree and catalog contain the selected passages and demonstrations', async () => {
-    const leaves = await resolveLearnTreeLeaves({root}),
-          guides = leaves.filter(leaf => leaf.id.startsWith('guides/')).map(leaf => {
-              const markdown = readFileSync(leaf.filePath, 'utf8');
+    const result    = await buildPractice(root, catalog),
+          {entries} = JSON.parse(result.data);
 
-              return {...leaf, passages: readPassages({...leaf, markdown}, text => text)}
-          }),
-          {entries} = JSON.parse(build({cards, guides}).data);
-
-    for (const [key, guide, title, example] of [
-        [paging, 'guides/datahandling/Tables', 'Loading changes what “all rows” means', 'grid-server-side'],
-        [api, id, 'Grouped Column Headers', 'grid-header-groups'],
-        ['Neo.dashboard.dock.Workspace', 'guides/uibuildingblocks/DockLayouts', 'Adopting docking in your application', 'dock-layouts']
+    for (const [key, guide, anchor, example] of [
+        [paging, 'guides/datahandling/Tables', 'loading-changes-what-all-rows-means', 'grid-server-side'],
+        [api, id, 'grouped-column-headers', 'grid-header-groups'],
+        ['Neo.dashboard.dock.Workspace', 'guides/uibuildingblocks/DockLayouts', 'adopting-docking-in-your-application', 'dock-layouts']
     ]) {
-        expect(entries[key].guides, key).toContainEqual(expect.objectContaining({id: guide, title}));
+        expect(entries[key].guides, key).toContainEqual(expect.objectContaining({id: guide, anchor}));
         expect(entries[key].examples.map(row => row.id), key).toContain(example)
     }
 

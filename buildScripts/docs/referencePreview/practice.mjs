@@ -1,12 +1,60 @@
-import {createHash} from 'node:crypto';
-import {marked}     from 'marked';
+import {createHash}                                 from 'node:crypto';
+import fs                                           from 'fs-extra';
+import path                                         from 'node:path';
+import {marked}                                     from 'marked';
+import {headingSlug}                                from '../../../src/util/Markdown.mjs';
+import {publishesExample}                           from '../../../src/util/ExampleLink.mjs';
+import {EXAMPLES_DIR, readExampleCatalog}           from '../../util/exampleCatalog.mjs';
+import {isRedirectMarkdown, resolveLearnTreeLeaves} from '../seo/seoJson.mjs';
 
 /**
  * @module buildScripts/docs/referencePreview/practice
  * @summary Validates explicit lessons against the Engine declarations that own them.
  */
 
-const modes = ['devmode', 'dist_dev', 'dist_esm', 'dist_prod'];
+/** @summary Mirror the article's exclusion of markup and images without booting the App Worker. */
+class GuideText extends marked.TextRenderer {
+    /** @returns {String} No heading text for HTML tags. */
+    html() {return ''}
+
+    /** @returns {String} No heading text for inline images. */
+    image() {return ''}
+}
+
+const modes    = ['devmode', 'dist_dev', 'dist_esm', 'dist_prod'],
+      headings = new GuideText();
+
+/**
+ * @summary Read both declaration sources from the same Engine as the API, even when
+ * the current working directory is a consumer with its own guides and package version.
+ * @param {String} root Engine package directory
+ * @param {Map} catalog
+ * @returns {Promise<Object|null>}
+ */
+export async function buildPractice(root, catalog) {
+    const tree     = path.join(root, 'learn/tree.json'),
+          examples = path.join(root, EXAMPLES_DIR);
+
+    if (!await fs.pathExists(tree) && !await fs.pathExists(path.join(examples, 'index.json'))) return null;
+
+    const [leaves, {records}, {version}] = await Promise.all([
+              resolveLearnTreeLeaves({root}),
+              readExampleCatalog(examples),
+              fs.readJson(path.join(root, 'package.json'))
+          ]),
+          guides = await Promise.all(leaves.filter(leaf => leaf.id.startsWith('guides/')).map(async leaf => {
+              const markdown = await fs.readFile(leaf.filePath, 'utf8'),
+                    passages = readPassages({id: leaf.id, markdown});
+
+              if (passages.length && isRedirectMarkdown(markdown)) {
+                  throw new Error(leaf.id + ': move the lesson to the destination guide')
+              }
+
+              return {id: leaf.id, hidden: leaf.hidden, passages}
+          }));
+
+    return compilePractice({catalog, guides, cards: records, packageVersion: version})
+}
 
 /**
  * @summary Accept bundled examples and fully qualified HTTPS launches from the catalog.
@@ -29,10 +77,9 @@ function isExampleUrl(value) {
  * @summary Pair top-level lesson comments with their heading. A numeric slug suffix
  * depends on document order, so only a unique base slug can identify a passage.
  * @param {Object} guide Learn leaf with its Markdown
- * @param {Function} slugOf Unsuffixed anchor used by the article
  * @returns {Object[]}
  */
-export function readPassages({id, markdown}, slugOf) {
+export function readPassages({id, markdown}) {
     if (!markdown.includes('neo-api')) return [];
 
     const counts   = new Map(),
@@ -43,7 +90,7 @@ export function readPassages({id, markdown}, slugOf) {
         if (token.type === 'space') continue;
 
         if (token.type === 'heading' && token.depth <= 3 && token.raw.startsWith('#')) {
-            const anchor = slugOf(token.text);
+            const anchor = headingSlug(token.text, marked, headings);
 
             counts.set(anchor, (counts.get(anchor) || 0) + 1);
             heading = {anchor, title: token.text};
@@ -106,10 +153,9 @@ function checkApi(catalog, api, source) {
  * @param {Object[]} options.guides Learn leaves with resolved IDs and heading passages
  * @param {Object[]} options.cards Catalog records in display order
  * @param {String} options.packageVersion Installed Engine version
- * @param {Function} options.publishes Catalog publication predicate
  * @returns {Object} Serialized UTF-8 data, the index binding, and omissions for the build log
  */
-export function compilePractice({catalog, guides, cards, packageVersion, publishes}) {
+export function compilePractice({catalog, guides, cards, packageVersion}) {
     const entries = new Map(),
           seen    = new Set(),
           omitted = [];
@@ -151,7 +197,7 @@ export function compilePractice({catalog, guides, cards, packageVersion, publish
 
         const urls = {};
         for (const mode of modes) {
-            if (publishes(card, mode)) {
+            if (publishesExample(card, mode)) {
                 const url = card.urls[mode];
 
                 if (!isExampleUrl(url)) {
@@ -176,10 +222,11 @@ export function compilePractice({catalog, guides, cards, packageVersion, publish
     if (!entries.size) return null;
     if (!packageVersion) throw new Error('Missing Engine version for practice.json');
 
-    const data  = JSON.stringify({practiceSchemaVersion: 1, packageVersion, entries: Object.fromEntries(entries)}),
-          bytes = Buffer.byteLength(data, 'utf8');
+    const header = {practiceSchemaVersion: 1, packageVersion},
+          data   = JSON.stringify({...header, entries: Object.fromEntries(entries)}),
+          bytes  = Buffer.byteLength(data, 'utf8');
 
     if (bytes >= 100_000) throw new Error('practice.json exceeds its 100 KB budget: ' + bytes);
 
-    return {data, bytes, omitted, digest: createHash('sha256').update(data).digest('hex')}
+    return {data, bytes, omitted, binding: {...header, digest: createHash('sha256').update(data).digest('hex')}}
 }

@@ -6,6 +6,7 @@ import semver                                                  from 'semver';
 import {readReleaseSeoStamp}                                   from '../../release/releaseNoteFrontmatter.mjs';
 import {EXAMPLES_DIR, readExampleCatalog}                      from '../../util/exampleCatalog.mjs';
 import {editionFamily, editionResource, withEditionMembership} from '../../../apps/portal/connection/catalogRecords.mjs';
+import {publishesExample}                                      from '../../../src/util/ExampleLink.mjs';
 import {
     FRONTMATTER_BLOCK_PATTERN, chunkArray, extractFrontmatterDateOnly, formatLastmodDate, getChangedGitPaths,
     getChangedLastmod, getGitLastModifiedBatch, getGitLastmodDateMap, getGitPath, hasReliableGitHistory,
@@ -648,7 +649,7 @@ export async function getPublishedExampleFamilies(options={}) {
               })
           ]),
           records = withEditionMembership(catalog.records, edition)
-              .filter(record => record?.image && !record.hidden && !record.hiddenIn?.includes('dist_prod') && record.urls?.dist_prod);
+              .filter(record => publishesExample(record, 'dist_prod'));
 
     return definitions
         .filter(definition => definition?.family && definition?.route)
