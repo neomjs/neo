@@ -152,7 +152,28 @@ class List extends ComponentList {
      * @param {String[]} items
      */
     onSelect(items) {
-        this.setState('activeCalendarId', this.getItemRecordId(items[0]))
+        this.setState('activeCalendarId', this.getItemRecordId(items[0]) ?? null)
+    }
+
+    /**
+     * @summary Keeps the selection on its calendar, since an item is named by its position. A deleted calendar passes it
+     * on to the one which takes that position. Without one, nothing stays selected.
+     */
+    onStoreLoad() {
+        let me               = this,
+            {selectionModel} = me,
+            calendarId       = me.getState('activeCalendarId');
+
+        if (selectionModel?.hasSelection()) {
+            if (me.store.has(calendarId)) {
+                selectionModel.items = [me.getItemId(calendarId)]
+            } else {
+                me.onSelect(selectionModel.items);
+                me.getState('activeCalendarId') === null && selectionModel.deselectAll(true)
+            }
+        }
+
+        super.onStoreLoad()
     }
 
     /**

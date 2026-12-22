@@ -251,9 +251,8 @@ class YearComponent extends Component {
             }
         ]);
 
-        if (me.calendarStore.getCount() > 0 && me.eventStore.getCount() > 0) {
-            me.createMonths(true) // silent update
-        }
+        // The months do not depend on the stores, only the marks on their days do
+        me.createMonths(true); // silent update
 
         me.updateHeaderYear()
     }
@@ -771,7 +770,7 @@ class YearComponent extends Component {
                     // getDayRecords() holds the day's own events and those running over midnight, so the bars across the
                     // day join them: a vacation marks each of its days. A single-day all-day event counts once.
                     dayRecords = [...new Set([...eventStore.getDayRecords(date), ...eventStore.getAllDayRecords(date, date)])];
-                    dayRecords = dayRecords.filter(record => calendarStore.get(record.calendarId).active);
+                    dayRecords = dayRecords.filter(record => calendarStore.get(record.calendarId)?.active);
 
                          if (dayRecords.length >= me.eventIndicatorHigh)   {configCls.push('neo-events-high');}
                     else if (dayRecords.length >= me.eventIndicatorMedium) {configCls.push('neo-events-medium');}
