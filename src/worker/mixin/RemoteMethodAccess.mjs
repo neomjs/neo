@@ -9,7 +9,10 @@ import Base from '../../core/Base.mjs';
  * the caller invokes the method and awaits a `Promise` that resolves with the return value from the other thread.
  *
  * **Crucial Constraints:**
- * - **Serialization:** All arguments passed to the method and the return value sent back MUST be **JSON-serializable**.
+ * - **One payload:** A remote call carries one argument. The proxy reads a second one as the list of transferables and
+ *   ignores any further ones, so pass several arguments as one array: {@link #onRemoteMethod} spreads it. A call which
+ *   a main thread addon queues until it is ready keeps the array as its one argument.
+ * - **Serialization:** The payload and the return value sent back MUST be **JSON-serializable**.
  *   This means you cannot pass DOM nodes, DOM Events, or complex class instances directly.
  * - **Transferables:** `ArrayBuffer`, `MessagePort` and `OffscreenCanvas` can be transferred (zero-copy) if explicitly handled.
  *
