@@ -12,6 +12,23 @@ import Neo            from '../../../../src/Neo.mjs';
 import * as core      from '../../../../src/core/_export.mjs';
 import DateUtil       from '../../../../src/util/Date.mjs';
 
+/**
+ * @summary Evaluates an expression which uses `DateUtil` inside a process of another timezone.
+ * @param {String} timeZone
+ * @param {String} expression
+ * @returns {*}
+ */
+const inTimeZone = (timeZone, expression) => JSON.parse(execFileSync(process.execPath, ['--input-type=module', '--eval', `
+    import './src/Neo.mjs';
+    import DateUtil from './src/util/Date.mjs';
+
+    process.stdout.write(JSON.stringify(${expression}));
+`], {
+    cwd     : new URL('../../../../', import.meta.url),
+    encoding: 'utf8',
+    env     : {...process.env, TZ: timeZone}
+}));
+
 test.describe('Neo.util.Date', () => {
     test('clipDaySpan returns the first and last rendered day inside a span and marks a clipped end', () => {
         const week = ['2026-05-10', '2026-05-11', '2026-05-12', '2026-05-13', '2026-05-14', '2026-05-15', '2026-05-16'],
@@ -70,22 +87,10 @@ test.describe('Neo.util.Date', () => {
     });
 
     test('convertToyyyymmdd preserves the local day with a historical Berlin offset', () => {
-        const days   = ['1800-01-01', '-000001-01-01'],
-              output = execFileSync(process.execPath, ['--input-type=module', '--eval', `
-                  import './src/Neo.mjs';
-                  import DateUtil from './src/util/Date.mjs';
+        const days = ['1800-01-01', '-000001-01-01'];
 
-                  const dates = ${JSON.stringify(days)}.map(day =>
-                      DateUtil.convertToyyyymmdd(DateUtil.convertFromyyyymmdd(day)));
-
-                  process.stdout.write(JSON.stringify(dates));
-              `], {
-                  cwd     : new URL('../../../../', import.meta.url),
-                  encoding: 'utf8',
-                  env     : {...process.env, TZ: 'Europe/Berlin'}
-              });
-
-        expect(JSON.parse(output)).toEqual(days)
+        expect(inTimeZone('Europe/Berlin', `${JSON.stringify(days)}.map(day =>
+            DateUtil.convertToyyyymmdd(DateUtil.convertFromyyyymmdd(day)))`)).toEqual(days)
     });
 
     test('formatWall formats UTC wall-clock dates and inclusive ranges without local-zone rollover', () => {
@@ -221,6 +226,41 @@ test.describe('Neo.util.Date', () => {
         expect(DateUtil.matchDate(new Date(2024, 6, 4), new Date(2024, 6, 5))).toBe(false);
         expect(DateUtil.matchDate(new Date(2024, 6, 4), new Date(2024, 7, 4))).toBe(false);
         expect(DateUtil.matchDate(new Date(2024, 6, 4), new Date(2025, 6, 4))).toBe(false)
+    });
+
+    test('shiftMonth moves by whole months, to the last day of a month which does not have the day', () => {
+        const shift = (day, options) => DateUtil.convertToyyyymmdd(DateUtil.shiftMonth({date: DateUtil.convertFromyyyymmdd(day), ...options}));
+
+        [
+            ['2026-06-15',   1, '2026-07-15'],
+            ['2026-12-31',   1, '2027-01-31'],
+            ['2027-01-31',   1, '2027-02-28'],
+            ['2028-01-31',   1, '2028-02-29'],
+            ['2026-10-31',   1, '2026-11-30'],
+            ['2026-03-31',  -1, '2026-02-28'],
+            ['2026-01-31',  -2, '2025-11-30'],
+            ['2028-02-29',  12, '2029-02-28'],
+            ['2028-02-29', -48, '2024-02-29']
+        ].forEach(([day, step, expected]) => {
+            expect(shift(day, {step}), `${day}, ${step} months`).toBe(expected)
+        });
+
+        expect(shift('2027-02-28', {day:  1, step: 0})).toBe('2027-02-01');
+        expect(shift('2027-02-28', {day: 31, step: 1})).toBe('2027-03-31')
+    });
+
+    test('shiftMonth returns a new date with the same time of day', () => {
+        const date = new Date(2027, 0, 31, 13, 45);
+
+        expect(DateUtil.shiftMonth({date, step: 1})).toEqual(new Date(2027, 1, 28, 13, 45));
+        expect(date).toEqual(new Date(2027, 0, 31, 13, 45))
+    });
+
+    test('shiftMonth keeps the time of day when a day in between lacks it', () => {
+        // In Sydney, October 1, 2028 has no time from 2 to 3 a.m.
+        expect(inTimeZone('Australia/Sydney', `[[8, 1], [9, -1]].map(([month, step]) =>
+            DateUtil.shiftMonth({date: new Date(2028, month, 30, 2, 15), step}).toString().slice(4, 21))`))
+            .toEqual(['Oct 30 2028 02:15', 'Sep 30 2028 02:15'])
     });
 
     test('toLocalNoon normalizes Date instances, ISO date strings, signed/early years, and timestamps without mutating inputs', () => {

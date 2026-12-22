@@ -146,5 +146,29 @@ test.describe('Neo.calendar.view.MainContainer header period', () => {
         calendar.onNextIntervalButtonClick();
         calendar.onTodayButtonClick();
         expect(DateUtil.matchDate(calendar.data.currentDate, todayAfterClick)).toBe(true)
+    });
+
+    test('the arrows reach the next month and year from a day which that one does not have', () => {
+        calendar = Neo.create({
+            module              : MainContainer,
+            activeView          : 'month',
+            appName,
+            calendarStoreConfig : {data: []},
+            eventStoreConfig    : {data: []},
+            useSettingsContainer: false
+        });
+
+        const step = (currentDate, method) => {
+            calendar.stateProvider.setData({currentDate});
+            calendar[method]();
+
+            return DateUtil.convertToyyyymmdd(calendar.data.currentDate)
+        };
+
+        expect(step(new Date(2027, 0, 31), 'onNextIntervalButtonClick')).toBe('2027-02-28');
+        expect(step(new Date(2027, 2, 31), 'onPreviousIntervalButtonClick')).toBe('2027-02-28');
+
+        calendar.activeView = 'year';
+        expect(step(new Date(2028, 1, 29), 'onNextIntervalButtonClick')).toBe('2029-02-28')
     })
 });
