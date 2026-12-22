@@ -26,9 +26,11 @@ const numberTypes = new Set(['float', 'int', 'integer', 'number']);
  * `animateTargetId` points at `card.id` so the dialog animates from and back to that card in the live browser.
  *
  * On {@link #save}, the editor diffs the form's current field values against the record:
- * - If the board's `statusField` or `laneField` changed, it routes the commit through
- *   `board.moveCard({record, status, lane, index: -1, fields: changed})`, which appends the card to the target column
- *   and merges all other changed fields into one `record.set()` call.
+ * - If the board's `statusField`, `laneField` or the position control changed, it routes the commit through
+ *   `board.moveCard({record, status, lane, beforeId, afterId, fields: changed})`, which places the card exactly in the
+ *   target column and merges all other changed fields into one `record.set()` call. The position control
+ *   ({@link #createPositionControl}) lists the target column's insertion slots by record title and resolves its anchor
+ *   against the current model at save time.
  * - Otherwise, if one or more fields changed, it calls `record.set(changed)` once.
  * - If nothing changed, or on {@link #cancel} / `Escape`, it writes nothing.
  *
@@ -187,6 +189,29 @@ class CardEditor extends Dialog {
      * @member {String|null} laneControlName=null
      */
     laneControlName = null
+    /**
+     * The select that gives a card an exact destination inside the column the status and lane controls name: one
+     * option per insertion slot, read from the board's records. It stays out of {@link #fieldMap}, since it edits
+     * placement rather than a record field.
+     * @member {Neo.form.field.Select|null} positionControl=null
+     */
+    positionControl = null
+    /**
+     * The position control's value when the editor bound its record, so an untouched control never moves a card.
+     * @member {String|null} initialPositionValue=null
+     */
+    initialPositionValue = null
+    /**
+     * The lane the position options were last built for, with {@link #positionStatus}: a change of column resets the
+     * choice to the column's last slot, so an untouched control keeps appending as it always did.
+     * @member {String|null} positionLane=null
+     */
+    positionLane = null
+    /**
+     * The status the position options were last built for.
+     * @member {String|null} positionStatus=null
+     */
+    positionStatus = null
 
     /**
      * @param {Object} config
@@ -264,6 +289,7 @@ class CardEditor extends Dialog {
         });
 
         me.fieldMap.clear();
+        me.positionControl = null;
         form.removeAll(true);
 
         me.formModel = me.board?.store?.model || null;
@@ -273,7 +299,13 @@ class CardEditor extends Dialog {
             me.fieldMap.set(field.name, field)
         });
 
-        me.ensureModelFields()
+        [me.board?.statusField || 'status', me.board?.laneField].forEach(name => {
+            me.fieldMap.get(name)?.on('change', me.onTargetFieldChange, me)
+        });
+
+        me.ensureModelFields();
+        me.positionLane = me.positionStatus = undefined;
+        me.createPositionControl()
     }
 
     /**
@@ -367,6 +399,37 @@ class CardEditor extends Dialog {
         }
 
         return me.labelOnTop(config)
+    }
+
+    /**
+     * @summary Adds the position control after the form's fields: the exact destination inside the column the status
+     * and lane controls name, as a native select usable by keyboard and pointer alike.
+     * @description The control exists only when the form holds the board's status field. Its options are the
+     * column's insertion slots ({@link #getPositionOptions}), so choosing one reproduces a drag's before/after
+     * placement without copying any drag maths: the save hands the anchor to `board.moveCard`.
+     * @protected
+     */
+    createPositionControl() {
+        let me          = this,
+            {board}     = me,
+            statusField = board?.statusField || 'status';
+
+        me.positionControl = null;
+
+        if (!board || !me.fieldMap.has(statusField)) {
+            return
+        }
+
+        me.positionControl = me.form.add({
+            module      : SelectField,
+            displayField: 'name',
+            id          : `${me.id}__position`,
+            labelText   : 'Move to position',
+            name        : '__movePosition',
+            valueField  : 'id'
+        });
+
+        me.syncPositionOptions()
     }
 
     /**
@@ -603,6 +666,63 @@ class CardEditor extends Dialog {
     }
 
     /**
+     * @summary Encodes one position slot as a Select value. JSON keeps a record key that contains a separator
+     * unambiguous.
+     * @param {'start'|'after'} side
+     * @param {String|Number} [key] The anchor record's key, for `after`
+     * @returns {String}
+     */
+    getPositionId(side, key) {
+        return JSON.stringify(key === undefined ? [side] : [side, key])
+    }
+
+    /**
+     * @summary The insertion slots of a column as select options, in board order: the top, then after each other
+     * record by title.
+     * @description Read from the board's records rather than rendered cards, so a target outside a sliced column's
+     * window is still listed by name. The moved card is never its own anchor.
+     * @param {String} status
+     * @param {String|null} [lane=null]
+     * @returns {Object[]}
+     */
+    getPositionOptions(status, lane=null) {
+        let me              = this,
+            {board, record} = me,
+            titleField      = me.getTitleField(),
+            records         = board?.getColumnRecords(status, lane).filter(item => item !== record) || [],
+            title           = item => item[titleField] ?? board.getKey(item),
+            options         = [{
+                id  : me.getPositionId('start'),
+                name: records.length ? `Top of column, before ${title(records[0])}` : 'Top of column'
+            }];
+
+        records.forEach(item => {
+            options.push({id: me.getPositionId('after', board.getKey(item)), name: `After ${title(item)}`})
+        });
+
+        return options
+    }
+
+    /**
+     * @summary Decodes the position control's value into a slot `{side, key}`; null when it holds no valid slot.
+     * @returns {{key: (String|Number|null), side: String}|null}
+     */
+    getPositionTarget() {
+        let value = this.positionControl?.value;
+
+        if (value == null) {
+            return null
+        }
+
+        try {
+            let [side, key] = JSON.parse(value);
+            return ['start', 'after'].includes(side) ? {side, key: key ?? null} : null
+        } catch {
+            return null
+        }
+    }
+
+    /**
      * @summary The configs of the standard fields, in form order: the title, description, status, lane, assignees,
      * tags, progress, color and due date of `Neo.board.CardModel`, the title, status and lane under the names the board
      * reads
@@ -725,6 +845,32 @@ class CardEditor extends Dialog {
     }
 
     /**
+     * @summary True when the named anchor is still a record of the destination column.
+     * @description The slot resolves against the current model at save time, so a record removed or moved since the
+     * options were built is refused instead of silently appending to a stale position.
+     * @param {Object} [data={}]
+     * @param {String|null} [data.lane=null]
+     * @param {String} data.status
+     * @param {{key: (String|Number|null), side: String}|null} data.target
+     * @returns {Boolean}
+     */
+    isPositionAnchorValid({lane=null, status, target}={}) {
+        let me              = this,
+            {board, record} = me,
+            anchor;
+
+        if (!target || target.side === 'start') {
+            return true
+        }
+
+        anchor = target.key != null ? board?.getSourceRecord(target.key) : null;
+
+        return Boolean(anchor) && anchor !== record
+            && anchor[board.statusField] === status
+            && (!board.laneField || (anchor[board.laneField] ?? null) === (lane ?? null))
+    }
+
+    /**
      * @summary Compares two form-level values for equality
      * @param {*} a
      * @param {*} b
@@ -741,6 +887,30 @@ class CardEditor extends Dialog {
             return a.length === b.length && a.every((item, index) => item === b[index])
         }
         return false
+    }
+
+    /**
+     * @summary True when the position control's slot is where the bound record already sits, so the save is a no-op.
+     * @returns {Boolean}
+     */
+    isSamePosition() {
+        let me              = this,
+            {board, record} = me,
+            index, position, records;
+
+        if (!board || !record || !me.positionControl?.value) {
+            return false
+        }
+
+        position = board.getCardPosition(record);
+        records  = board.getColumnRecords(position.status, position.lane);
+        index    = records.indexOf(record);
+
+        if (index < 0) {
+            return false
+        }
+
+        return (index === 0 ? me.getPositionId('start') : me.getPositionId('after', board.getKey(records[index - 1]))) === me.positionControl.value
     }
 
     /**
@@ -800,6 +970,13 @@ class CardEditor extends Dialog {
     }
 
     /**
+     * @summary Rebuilds the position options when the status or lane control picks another destination column.
+     */
+    onTargetFieldChange() {
+        this.syncPositionOptions()
+    }
+
+    /**
      * @summary Binds the editor to `card` (and `record`) and shows the dialog
      * @param {Neo.board.Card|null} card
      * @param {Object|null} [record=card?.record]
@@ -855,19 +1032,44 @@ class CardEditor extends Dialog {
     }
 
     /**
+     * @summary Turns a position slot into `moveCard` anchors against the column's current records: `beforeId` for
+     * the top, `afterId` for a named record. An empty column resolves to no anchor, which appends at position 0.
+     * @param {Object} [data={}]
+     * @param {String|null} [data.lane=null]
+     * @param {String} data.status
+     * @param {{key: (String|Number|null), side: String}|null} data.target
+     * @returns {{afterId: (String|Number|null), beforeId: (String|Number|null)}}
+     */
+    resolvePositionAnchor({lane=null, status, target}={}) {
+        let board = this.board,
+            first = board?.getColumnRecords(status, lane).filter(item => item !== this.record)[0];
+
+        if (!target || target.side === 'start') {
+            return {afterId: null, beforeId: first ? board.getKey(first) : null}
+        }
+
+        return {afterId: target.key, beforeId: null}
+    }
+
+    /**
      * @summary Diffs the form values against {@link #record} and commits in one write:
-     * routes status or lane changes through `board.moveCard({record, status, lane, index: -1, fields: changed})`,
-     * otherwise calls `record.set(changed)` once, and writes nothing when nothing changed.
+     * routes a status, lane or position change through
+     * `board.moveCard({record, status, lane, beforeId, afterId, fields: changed})`, otherwise calls
+     * `record.set(changed)` once, and writes nothing when nothing changed.
      * @description A reload or a replacement store can retire {@link #record} while the editor is open. Save then
      * writes nothing: the editor rebinds to the board's current Record of the same key and stays open with its values,
      * or hides when the key is gone, and the board announces either outcome.
+     * The position control resolves its anchor against the current model here: a target record that left the
+     * destination column refuses the save (nothing is written, the editor stays open and its options rebuild) rather
+     * than appending to a stale position, and a slot the card already fills is a no-op.
      * @returns {Object|null} The committed changes, or null when nothing was written
      */
     save() {
         let me              = this,
             {board, record} = me,
             current         = board && record ? (board.store && board.getSourceRecord(board.getKey(record))) || null : record,
-            changes, keys, lane, laneChanged, laneField, status, statusChanged, statusField;
+            anchor, changes, keys, lane, laneChanged, laneField, position, positionChanged, status, statusChanged,
+            statusField, willMove;
 
         if (current !== record) {
             board.announce(current ? 'The card changed before it was saved, so nothing was saved' : 'The card is gone, so nothing was saved');
@@ -882,12 +1084,13 @@ class CardEditor extends Dialog {
             return null
         }
 
-        changes     = me.getChanges();
-        keys        = Object.keys(changes);
-        statusField = board?.statusField || 'status';
-        laneField   = board?.laneField || null;
+        changes         = me.getChanges();
+        keys            = Object.keys(changes);
+        statusField     = board?.statusField || 'status';
+        laneField       = board?.laneField || null;
+        positionChanged = Boolean(me.positionControl) && me.positionControl.value !== me.initialPositionValue;
 
-        if (!record || !keys.length) {
+        if (!record || (!keys.length && !positionChanged)) {
             if (board && record) {
                 me.card = board.getCard(record)
             }
@@ -897,28 +1100,50 @@ class CardEditor extends Dialog {
 
         statusChanged = Object.hasOwn(changes, statusField) && changes[statusField] !== record[statusField];
         laneChanged   = Boolean(laneField && Object.hasOwn(changes, laneField) && changes[laneField] !== record[laneField]);
+        status        = statusChanged ? changes[statusField] : record[statusField];
+        lane          = laneField ? (laneChanged ? changes[laneField] : record[laneField]) ?? null : null;
+        position      = me.getPositionTarget();
+        willMove      = Boolean(board) && (statusChanged || laneChanged || (positionChanged && !me.isSamePosition()));
 
-        if ((statusChanged || laneChanged) && board) {
-            status = statusChanged ? changes[statusField] : record[statusField];
-            lane   = laneField ? (laneChanged ? changes[laneField] : record[laneField]) : null;
+        if (willMove) {
+            if (!board.getColumn(status, lane)) {
+                board.announce('That column is not available, so nothing was saved');
+                me.syncPositionOptions();
+                return null
+            }
+
+            if (!me.isPositionAnchorValid({target: position, status, lane})) {
+                board.announce('The card to move next to is no longer in that column, so nothing was saved');
+                me.syncPositionOptions();
+                return null
+            }
+
+            anchor = me.resolvePositionAnchor({target: position, status, lane});
 
             board.moveCard({
                 record,
                 status,
                 lane,
-                index : -1,
-                fields: changes
+                beforeId: anchor.beforeId,
+                afterId : anchor.afterId,
+                fields  : changes
             })
-        } else {
+        } else if (keys.length) {
             record.set(changes)
         }
 
         if (board) {
             me.card = board.getCard(record)
         }
-        me.hide();
 
-        return changes
+        if (willMove && board) {
+            let key = board.getKey(record);
+            me.hide().then(() => board.selectionModel?.focusRecord(key, {preserveAnchor: true}))
+        } else {
+            me.hide()
+        }
+
+        return keys.length || willMove ? changes : null
     }
 
     /**
@@ -971,7 +1196,41 @@ class CardEditor extends Dialog {
 
             me.initialValues[name] = formatted;
             me.setFieldValue(name, formatted)
-        })
+        });
+
+        me.positionLane = me.positionStatus = undefined;
+        me.syncPositionOptions();
+        me.initialPositionValue = me.positionControl?.value ?? null
+    }
+
+    /**
+     * @summary Rebuilds the position control's options for the column the status and lane controls name, disables
+     * it when no column exists there, and keeps a still-valid choice.
+     */
+    syncPositionOptions() {
+        let me                       = this,
+            {board, positionControl} = me,
+            columnChanged, lane, options, status, value;
+
+        if (!board || !positionControl) {
+            return
+        }
+
+        status        = me.getFieldValue(board.statusField || 'status');
+        lane          = board.laneField
+            ? (me.laneControlName && me.fieldMap.has(me.laneControlName) ? me.getFieldValue(me.laneControlName) : me.record?.[board.laneField] ?? null)
+            : null;
+        columnChanged = status !== me.positionStatus || lane !== me.positionLane;
+        options       = me.getPositionOptions(status, lane);
+
+        positionControl.options  = options;
+        positionControl.disabled = !board.getColumn(status, lane);
+
+        value = positionControl.value;
+        positionControl.value = !columnChanged && options.some(option => option.id === value) ? value : (options.at(-1)?.id ?? null);
+
+        me.positionLane   = lane;
+        me.positionStatus = status
     }
 }
 

@@ -328,6 +328,182 @@ test.describe('Neo.board.Card inline title editing & Neo.board.CardEditor', () =
         }])
     });
 
+    test('the position control lists the destination column by title; a status change rebuilds it and the save lands at the top', () => {
+        store = createStore();
+        board = createBoard({store});
+
+        const
+            events = recordChanges(store),
+            editor = board.openCardEditor('c1'),
+            status = editor.getField('status');
+
+        expect(editor.positionControl.options.map(option => option.name))
+            .toEqual(['Top of column, before Beacon trace', 'After Beacon trace']);
+
+        // A change event from the status select (as the native input fires) rebuilds the slots
+        status.value = 'in-progress';
+        status.fire('change', {value: 'in-progress'});
+
+        expect(editor.positionControl.options.map(option => option.name))
+            .toEqual(['Top of column, before Cipher deploy', 'After Cipher deploy']);
+
+        editor.positionControl.value = editor.getPositionId('start');
+        editor.save();
+
+        expect(events).toEqual([{
+            id     : 'c1',
+            changes: {order: 0, status: 'in-progress'},
+            names  : ['order', 'status']
+        }]);
+        expect(board.getColumn('in-progress').body.items.map(item => item.record.id)).toEqual(['c1', 'c3'])
+    });
+
+    test('a position in the same column reorders exactly, and an already-filled slot writes nothing', () => {
+        store = createStore([
+            {id: 'a', title: 'Alpha',   status: 'backlog', order: 1000},
+            {id: 'b', title: 'Bravo',   status: 'backlog', order: 2000},
+            {id: 'c', title: 'Charlie', status: 'backlog', order: 3000}
+        ]);
+        board = createBoard({store});
+
+        const
+            events = recordChanges(store),
+            editor = board.openCardEditor('c');
+
+        // The default slot is the end of the column, which Charlie already fills
+        expect(editor.positionControl.value).toBe(editor.getPositionId('after', 'b'));
+        expect(editor.save()).toBeNull();
+        expect(events).toEqual([]);
+
+        board.openCardEditor('c');
+        editor.positionControl.value = editor.getPositionId('after', 'a');
+        editor.save();
+
+        expect(events).toEqual([{id: 'c', changes: {order: 1500}, names: ['order']}]);
+        expect(board.getColumn('backlog').body.items.map(item => item.record.id)).toEqual(['a', 'c', 'b'])
+    });
+
+    test('an empty destination column takes the card at position 0', () => {
+        store = createStore();
+        board = createBoard({store, columns: [...columns, {status: 'archive', title: 'Archive'}]});
+
+        const
+            events = recordChanges(store),
+            editor = board.openCardEditor('c1');
+
+        editor.getField('status').value = 'archive';
+        editor.getField('status').fire('change', {value: 'archive'});
+
+        expect(editor.positionControl.options.map(option => option.name)).toEqual(['Top of column']);
+        editor.save();
+
+        expect(events).toEqual([{
+            id     : 'c1',
+            changes: {status: 'archive'},
+            names  : ['status']
+        }]);
+        expect(board.getColumnRecords('archive').map(item => item.id)).toEqual(['c1'])
+    });
+
+    test('a target removed before the save is refused, writes nothing and keeps the editor open', () => {
+        store = createStore([
+            {id: 'a', title: 'Alpha',   status: 'backlog', order: 1000},
+            {id: 'b', title: 'Bravo',   status: 'backlog', order: 2000},
+            {id: 'c', title: 'Charlie', status: 'backlog', order: 3000}
+        ]);
+        board = createBoard({store});
+
+        const
+            events = recordChanges(store),
+            editor = board.openCardEditor('c');
+
+        editor.positionControl.value = editor.getPositionId('after', 'a');
+        store.remove('a');
+
+        expect(editor.save()).toBeNull();
+        expect(events).toEqual([]);
+        expect(editor.hidden).toBe(false);
+        expect(board.liveRegionNode.text).toBe('The card to move next to is no longer in that column, so nothing was saved');
+        expect(editor.positionControl.options.map(option => option.name)).toEqual(['Top of column, before Bravo', 'After Bravo'])
+    });
+
+    test('a destination column removed while the editor is open disables the position and refuses the save', () => {
+        store = createStore();
+        board = createBoard({store});
+
+        const
+            events = recordChanges(store),
+            editor = board.openCardEditor('c1');
+
+        editor.getField('status').value = 'in-progress';
+        editor.getField('status').fire('change', {value: 'in-progress'});
+        expect(editor.positionControl.disabled).toBe(false);
+
+        board.columns = [{status: 'backlog', title: 'Backlog'}];
+
+        expect(editor.save()).toBeNull();
+        expect(events).toEqual([]);
+        expect(editor.positionControl.disabled).toBe(true);
+        expect(editor.hidden).toBe(false);
+        expect(store.get('c1').status).toBe('backlog');
+        expect(board.liveRegionNode.text).toBe('That column is not available, so nothing was saved')
+    });
+
+    test('a lane move keeps the exact chosen position', () => {
+        store = createStore([
+            {id: 'u1', title: 'Urgent one',   status: 'backlog', lane: 'urgent',   order: 1000},
+            {id: 's1', title: 'Standard one', status: 'backlog', lane: 'standard', order: 1000}
+        ]);
+        board = createBoard({
+            store,
+            laneField: 'lane',
+            columns  : [
+                {status: 'backlog', laneValue: 'urgent',   title: 'Backlog Urgent'},
+                {status: 'backlog', laneValue: 'standard', title: 'Backlog Standard'}
+            ]
+        });
+
+        const
+            events = recordChanges(store),
+            editor = board.openCardEditor('u1');
+
+        editor.getField('lane').value = 'standard';
+        editor.getField('lane').fire('change', {value: 'standard'});
+
+        expect(editor.positionControl.options.map(option => option.name))
+            .toEqual(['Top of column, before Standard one', 'After Standard one']);
+
+        editor.positionControl.value = editor.getPositionId('start');
+        editor.save();
+
+        expect(events).toEqual([{
+            id     : 'u1',
+            changes: {lane: 'standard', order: 0},
+            names  : ['lane', 'order']
+        }]);
+        expect(board.getColumn('backlog', 'standard').body.items.map(item => item.record.id)).toEqual(['u1', 's1'])
+    });
+
+    test('a target outside a sliced column\'s rendered window is still a valid anchor', () => {
+        store = createStore([
+            {id: 'v1', title: 'One',   status: 'backlog', order: 1000},
+            {id: 'v2', title: 'Two',   status: 'backlog', order: 2000},
+            {id: 'v3', title: 'Three', status: 'backlog', order: 3000},
+            {id: 'v4', title: 'Four',  status: 'backlog', order: 4000}
+        ]);
+        board = createBoard({store, columns: [{status: 'backlog', title: 'Backlog', maxRenderedCards: 1, overscan: 0}]});
+
+        const editor = board.openCardEditor('v1');
+
+        expect(board.getColumn('backlog').isSliced).toBe(true);
+        expect(board.getColumn('backlog').body.items.map(item => item.record.id)).not.toContain('v3');
+
+        editor.positionControl.value = editor.getPositionId('after', 'v3');
+        editor.save();
+
+        expect(board.getColumnRecords('backlog').map(item => item.id)).toEqual(['v2', 'v3', 'v1', 'v4'])
+    });
+
     test('Cancel, Escape, and Save with no change write nothing', () => {
         store = createStore();
         board = createBoard({store});
