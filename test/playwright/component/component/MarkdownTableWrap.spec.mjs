@@ -2,7 +2,8 @@ import {expect, test} from '@playwright/test';
 
 const markdown = [
     '---',
-    'seoTitle: "Table Wrap Check"',
+    'author: "Maryam"',
+    'status: "Active"',
     '---',
     '',
     'Surrounding prose stays anchored to the article container width.',
