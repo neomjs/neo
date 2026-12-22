@@ -50,6 +50,7 @@ test.describe('Docs app canonical routes and Portal integration', () => {
         // Direct member route renders member metadata, declaring class, and toggles
         await page.goto(`${DOCS}#/reference/Neo.button.Base/config/text`);
         await expect(heading).toHaveText('text');
+        await expect(page).toHaveTitle('text - Neo.button.Base - Neo Docs');
         await expect(page.locator('.member-kind')).toHaveText('Reactive config');
         await expect(page.locator('.class-path a')).toHaveText('Neo.button.Base')
     });
@@ -291,6 +292,7 @@ test.describe('Docs app canonical routes and Portal integration', () => {
         await shell.locator('.landing-card a', {hasText: 'Neo.button.Base'}).click();
         await expect(shell.locator('.reference-content h1')).toHaveText('Neo.button.Base');
         await expect(page).toHaveURL('/docs/Neo.button.Base');
+        await expect(page).toHaveTitle('Neo.button.Base - Neo.mjs');
 
         await page.reload();
         await expect(page.locator('.docs-shell .reference-content h1')).toHaveText('Neo.button.Base')
@@ -302,11 +304,11 @@ test.describe('Docs app canonical routes and Portal integration', () => {
 
             const heading = page.locator('.docs-shell .reference-content h1');
 
-            for (const [route, text] of [
-                ['Neo.util.Css',                        'Neo.util.Css'],
-                ['Neo.util.Json',                       'Neo.util.Json'],
-                ['Neo.grid.Container/config/columns',   'columns'],
-                ['Neo.collection.Filter/static/%3C%3D', '<=']
+            for (const [route, text, title] of [
+                ['Neo.util.Css',                        'Neo.util.Css',  'Neo.util.Css'],
+                ['Neo.util.Json',                       'Neo.util.Json', 'Neo.util.Json'],
+                ['Neo.grid.Container/config/columns',   'columns',       'columns - Neo.grid.Container'],
+                ['Neo.collection.Filter/static/%3C%3D', '<=',            '<= - Neo.collection.Filter']
             ]) {
                 for (const root of ['/docs/', '/docs-preview/']) {
                     await page.goto('/docs');
@@ -315,10 +317,12 @@ test.describe('Docs app canonical routes and Portal integration', () => {
                     await page.goto(`${root}${route}?inherited=0#own`);
                     await expect(heading).toHaveText(text);
                     await expect(page).toHaveURL(`/docs/${route}?inherited=0#own`);
+                    await expect(page).toHaveTitle(`${title} - Neo.mjs`);
 
                     // An old address leaves no entry of its own which Back would open again
                     await page.goBack();
-                    await expect(page).toHaveURL('/docs')
+                    await expect(page).toHaveURL('/docs');
+                    await expect(page).toHaveTitle(/^API Documentation/)
                 }
             }
         })

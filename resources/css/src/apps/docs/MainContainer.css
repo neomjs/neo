@@ -683,8 +683,6 @@
 
         code:where(:not(.docs-live *)) {
             font: 500 .89em/1.5 var(--mono);
-            color: var(--accent);
-            background: var(--mist);
             border-radius: 4px;
             padding: 2px 4px;
             white-space: break-spaces;
@@ -1122,7 +1120,6 @@
         .facts dt { background: var(--mist); }
 
         .facts dd code {
-            color: var(--accent);
             background: transparent;
             padding: 0;
             font-size: 14px;

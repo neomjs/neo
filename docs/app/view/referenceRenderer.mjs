@@ -597,9 +597,6 @@ export function renderMember(reader) {
         ]},
         ...(member.hooks?.length ? [{tag: 'h2', text: 'Lifecycle hooks'}, {tag: 'ul', cn: member.hooks.map(hook => ({tag: 'li', cn: [{tag: 'code', text: hook}]}))}] : []),
         ...renderDescriptor(member.descriptor),
-        ...(member.eventProvenance ? [{tag: 'p', cls: ['event-origin'], text: member.eventProvenance.placement === 'inline'
-            ? 'Inline event comment in ' + member.eventProvenance.method
-            : 'File-tail event comment'}] : []),
         ...(payload.length ? [
             {tag: 'h2', text: member.kind === 'event' ? 'Event payload' : 'Parameters'},
             {tag: 'dl', cls: ['payload'], cn: payload.flatMap(field => [
