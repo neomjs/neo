@@ -914,7 +914,7 @@
 
         .badge-accent {
             color: var(--neo-docs-maincontainer-color-success);
-            background: color-mix(in srgb, currentColor 10%, var(--paper));
+            background: color-mix(in srgb, currentColor 10%, transparent);
         }
 
         .badge-muted { color: var(--muted); background: var(--mist); }
@@ -1136,7 +1136,7 @@
 
         /* What a visitor has changed, in its row and in the code */
         .member-card.is-changed, .stage-code mark {
-            background: color-mix(in srgb, var(--neo-docs-maincontainer-color-success) 11%, transparent);
+            background: color-mix(in srgb, var(--neo-docs-maincontainer-color-success) 7%, transparent);
             box-shadow: inset 2px 0 var(--neo-docs-maincontainer-color-success);
         }
 
