@@ -119,4 +119,29 @@ test.describe('Neo.form.field.Number', () => {
         expect(await readValue()).toBe(0);
         await expect(input).toHaveValue('0');
     });
+
+    test('the spin buttons keep working when they change their place, go and come back', async ({page}) => {
+        const numberField = page.locator(`#${componentId}`),
+              input       = numberField.locator('input'),
+              triggers    = numberField.locator('.neo-field-trigger:not(.neo-trigger-clear)'),
+              setConfigs  = configs => page.evaluate(configs => Neo.worker.App.setConfigs(configs), {id: componentId, ...configs});
+
+        await setConfigs({triggerPosition: 'sides'});
+        await expect(triggers).toHaveCount(2);
+        await triggers.last().click();
+        await expect(input).toHaveValue('1');
+
+        await setConfigs({triggerPosition: 'right'});
+        await expect(triggers).toHaveCount(1);
+        await numberField.locator('.neo-spin-button.neo-up').click();
+        await expect(input).toHaveValue('2');
+
+        await setConfigs({useSpinButtons: false});
+        await expect(triggers).toHaveCount(0);
+
+        await setConfigs({triggerPosition: 'sides', useSpinButtons: true});
+        await expect(triggers).toHaveCount(2);
+        await triggers.first().click();
+        await expect(input).toHaveValue('1');
+    });
 });

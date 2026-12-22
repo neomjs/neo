@@ -209,17 +209,6 @@ class Chip extends ComboBox {
     }
 
     /**
-     * @summary Re-inserts the chip projection if a dynamic trigger change rebuilds the input wrapper.
-     * @param {Object[]} value
-     * @param {Object[]} oldValue
-     * @protected
-     */
-    afterSetTriggers(value, oldValue) {
-        super.afterSetTriggers(value, oldValue);
-        this.valueList && this.insertValueListVdom()
-    }
-
-    /**
      * @summary Synchronizes picker membership, the selected-value projection and `neo-has-content` after every value change.
      * @param {Object[]} value
      * @param {Object[]} oldValue
@@ -445,27 +434,15 @@ class Chip extends ComboBox {
      * @summary Groups the chip-list component reference and the real input in one flow node, where the input sat.
      *
      * The flow node wraps as chips are added, while the triggers keep their places at the input wrapper's start
-     * and end, so a trigger never wraps like a chip. `afterSetTriggers()` rebuilds the wrapper around the bare
-     * input, so this runs again after every trigger change.
+     * and end, so a trigger never wraps like a chip.
      * @protected
      */
     insertValueListVdom() {
-        let me      = this,
-            wrapper = VDomUtil.find(me.vdom, {id: me.getInputWrapperId()})?.vdom,
-            reference, inputIndex;
+        let me    = this,
+            {cn}  = VDomUtil.find(me.vdom, {id: me.getInputWrapperId()})?.vdom || me.vdom, // no trigger, no wrapper
+            index = cn.findIndex(item => VDomUtil.find(item, {flag: 'neo-real-input'}));
 
-        if (!wrapper || VDomUtil.find(wrapper, {id: me.valueList.id})) {
-            return
-        }
-
-        reference  = me.valueList.createVdomReference();
-        inputIndex = wrapper.cn.findIndex(item => item.flag === 'neo-real-input' || VDomUtil.find(item, {flag: 'neo-real-input'}));
-
-        if (inputIndex < 0) {
-            wrapper.cn.unshift(reference)
-        } else {
-            wrapper.cn[inputIndex] = {cls: ['neo-chipfield-flow'], cn: [reference, wrapper.cn[inputIndex]], id: `${me.id}__flow`}
-        }
+        cn[index] = {cls: ['neo-chipfield-flow'], cn: [me.valueList.createVdomReference(), cn[index]], id: `${me.id}__flow`}
     }
 
     /**

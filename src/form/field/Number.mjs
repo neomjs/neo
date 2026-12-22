@@ -1092,14 +1092,16 @@ class Number extends Text {
     }
 
     /**
-     *
+     * @summary Keeps the triggers in line with `useSpinButtons` and `triggerPosition`: both arrows in one trigger at the
+     * right, one arrow at each side, or none.
      */
     updateTriggers() {
-        let me       = this,
-            triggers = me.triggers || [];
+        let me                                = this,
+            {triggerPosition, useSpinButtons} = me, // first: reading a config which set() has not applied yet runs this method
+            triggers                          = me.triggers || [];
 
-        if (me.useSpinButtons) {
-            if (me.triggerPosition === 'right') {
+        if (useSpinButtons) {
+            if (triggerPosition === 'right') {
                 if (!me.hasTrigger('spinupdown')) {
                     triggers.push(SpinUpDownTrigger)
                 }
