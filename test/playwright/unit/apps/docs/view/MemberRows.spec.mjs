@@ -21,7 +21,7 @@ const
         id     : 'Demo.Grid',
         members: [
             {kind: 'config', name: 'align',     default: literal('start'), reactive: true, summary: 'The side of the text.', type: "'end'|'start'"},
-            {kind: 'config', name: 'columns',   default: {state: 'unresolved'}},
+            {kind: 'config', name: 'columns',   default: {state: 'unresolved'}, summary: 'Each one can have a width.'},
             {kind: 'config', name: 'layout',    default: literal({align: 'stretch', 'data-id': [1, null, "it's"]})},
             {kind: 'config', name: 'rowHeight', default: literal(32), summary: 'The height of a row.', type: 'Number'},
             {kind: 'config', name: 'width',     default: literal(null), declaringClass: 'Demo.Base'},
@@ -123,6 +123,13 @@ test('the id of a row is its route, also for a static method which shares its na
     expect(reader.currentMember.static).toBe(true);
     await reader.openMember({classId: record.id, kind: 'method', memberId: 'clone'});
     expect(reader.currentMember.static).toBeUndefined()
+});
+
+test('the filter puts a member found by its name first, also an inherited one', () => {
+    reader.memberFilter = 'width';
+    reader.renderReference();
+
+    expect(getRows().map(row => getText(row, 'member-card-name'))).toEqual(['width', 'columns'])
 });
 
 test('a keystroke in the filter only adds and removes rows', async () => {

@@ -43,7 +43,7 @@ test.describe('API reference examples', () => {
 
             // The article renders again. The component stays, with what the visitor did to it
             await article.locator('.member-filter-input').fill('activeIndex');
-            await expect(article.locator('.member-card')).toHaveCount(1);
+            await expect(article.locator('.member-card-name').first()).toHaveText('activeIndex');
             await expect(tabs.nth(1)).toHaveClass(/pressed/);
 
             await expect(page).toHaveURL(root + 'Neo.tab.Container');

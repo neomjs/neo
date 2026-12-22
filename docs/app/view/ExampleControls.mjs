@@ -81,11 +81,12 @@ class ExampleControls extends Base {
     writtenValues = {}
 
     /**
-     * @param {...*} args
+     * @param {Boolean} [updateParentVdom=false] True removes the fields from the page they stand in.
+     * @param {Boolean} [silent=false]           True leaves the update to the page.
      */
-    destroy(...args) {
-        this.fields.forEach(field => field.destroy());
-        super.destroy(...args)
+    destroy(updateParentVdom=false, silent=false) {
+        this.fields.forEach(field => field.destroy(updateParentVdom, silent));
+        super.destroy()
     }
 
     /**

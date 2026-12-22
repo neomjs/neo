@@ -818,8 +818,6 @@
 
         .class-stage > .stage-body, .stage-code::details-content { grid-column: 1 / -1; }
 
-        .stage-code:not([open])::details-content { position: absolute; }
-
         .stage-code .md-code-block {
             display: flex;
             flex-direction: column;
@@ -1234,7 +1232,6 @@
         .docs-class .stage-code > summary { display: none; }
 
         .docs-class .stage-code::details-content {
-            position: static;
             grid-column: 2;
             border-inline-start: 1px solid var(--line);
             content-visibility: visible;
@@ -1247,6 +1244,14 @@
         .docs-class .stage-body { height: 176px; }
 
         .docs-class .member-card { grid-template-columns: minmax(0, 1fr); }
+
+        /* Name and type share a line where both fit */
+        .docs-class .member-card > :first-child {
+            display: flex;
+            align-items: baseline;
+            flex-wrap: wrap;
+            gap: 0 9px;
+        }
 
         /* A switch stands beside the name, any other field below the text */
         .docs-class .member-card:has(.member-card-control) { grid-template-columns: minmax(0, 1fr) auto; }

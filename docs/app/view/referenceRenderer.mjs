@@ -257,12 +257,16 @@ export function renderClass(reader, record) {
         filterFn   = m => reader.isVisibleMember(m) &&
             (reader.showInherited || !m.declaringClass || m.declaringClass === record.id) &&
             (!query || [m.name, m.summary, m.description, m.type].some(matches)),
-        configs    = orderOwnMembersFirst((record.configs   || allMembers.filter(m => m.kind === 'config')).filter(filterFn)
-            .sort((a, b) => Boolean(findControl(reader, b)) - Boolean(findControl(reader, a))), record.id),
-        fields     = orderOwnMembersFirst((record.fields    || allMembers.filter(m => m.kind === 'field' || m.kind === 'static-field')).filter(filterFn), record.id),
-        accessors  = orderOwnMembersFirst((record.accessors || allMembers.filter(m => m.kind === 'getter' || m.kind === 'accessor')).filter(filterFn), record.id),
-        methods    = orderOwnMembersFirst((record.methods   || allMembers.filter(m => m.kind === 'method')).filter(filterFn), record.id),
-        events     = orderOwnMembersFirst((record.events    || allMembers.filter(m => m.kind === 'event')).filter(filterFn), record.id),
+        // Those with a control lead. A member found by its name comes before the ones whose text mentions the word
+        select     = (members, ...memberKinds) => orderOwnMembersFirst(
+            (members || allMembers.filter(({kind}) => memberKinds.includes(kind))).filter(filterFn)
+                .sort((a, b) => Boolean(findControl(reader, b)) - Boolean(findControl(reader, a))), record.id
+        ).sort((a, b) => matches(b.name) - matches(a.name)),
+        configs    = select(record.configs,   'config'),
+        fields     = select(record.fields,    'field', 'static-field'),
+        accessors  = select(record.accessors, 'getter', 'accessor'),
+        methods    = select(record.methods,   'method'),
+        events     = select(record.events,    'event'),
         themeHooks = reader.getClassThemeHooks(record).filter(hook => !query || matches(hook.name) || hook.roles?.some(matches)),
         section    = (kind, label, items, renderItem) => ({
             id  : reader.id + '__sec-' + kind,

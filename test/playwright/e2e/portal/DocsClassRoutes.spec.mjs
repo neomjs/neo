@@ -365,8 +365,9 @@ test.describe('Docs app canonical routes and Portal integration', () => {
         await expect(page.locator('.reference-content h1')).toHaveText('Neo.grid.Container');
         await expect(page.locator('.reference-content h1')).toBeFocused();
 
-        // Markdown prose renders lists, bold, and {@link}, with zero raw '**'
-        const summary = page.locator('.reference-content .summary');
+        // Markdown prose renders lists, bold, and {@link}, with zero raw '**'. Below a running example it starts folded
+        const summary = page.locator('.reference-content .class-more');
+        await summary.getByText('More about this class').click();
         await expect(summary.locator('ol li')).toHaveCount(2);
         await expect(summary.locator('ul li')).toHaveCount(4);
         await expect(summary.locator('strong', {hasText: 'Virtual Scrolling:'})).toBeVisible();
@@ -475,6 +476,7 @@ test.describe('Docs app canonical routes and Portal integration', () => {
 
         await page.goto(`${DOCS}#/reference/Neo.form.field.FileUpload`);
         await expect(page.locator('.reference-content h1')).toHaveText('Neo.form.field.FileUpload');
+        await page.getByText('More about this class').click();
         await expect(copyButton).toHaveText('Copy');
 
         // Resolve the stale Store clipboard promise after navigation: FileUpload must stay 'Copy'

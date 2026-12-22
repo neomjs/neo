@@ -15,6 +15,7 @@ import '../../../../../../src/vdom/Helper.mjs';
 import ComponentManager from '../../../../../../src/manager/Component.mjs';
 import MainContainer    from '../../../../../../docs/app/view/MainContainer.mjs';
 import ReferenceArticle from '../../../../../../docs/app/view/ReferenceArticle.mjs';
+import VNodeUtil        from '../../../../../../src/util/VNode.mjs';
 
 const
     windowId = 'docsExampleControls',
@@ -298,4 +299,15 @@ test('the page of another class has no fields, and a left page leaves none', asy
 
     article.clearExample();
     expect(ComponentManager.getCount()).toBe(before)
+});
+
+test('a page whose fields have left does not name them any more', async () => {
+    await open(button);
+    await article.initVnode();
+    article.mounted = true;
+
+    article.clearExample();
+
+    // An update of a component around the page walks through this tree before the page itself renders again
+    expect(() => VNodeUtil.createMap(article.vnode)).not.toThrow()
 });

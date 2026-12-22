@@ -78,8 +78,8 @@ class ExampleStage extends Container {
 
         super.destroy(...args);
 
-        // While the stage leaves, the page still refers to the fields
-        controls?.destroy()
+        // The page refers to the fields until they leave it, the same way as the stage
+        controls?.destroy(...args)
     }
 
     /**

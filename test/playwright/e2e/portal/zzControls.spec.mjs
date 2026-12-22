@@ -28,12 +28,12 @@ test.describe('config rows change the component', () => {
             await page.goto(PORTAL + 'Neo.grid.Container');
             await expect(stage.locator('.neo-grid-row').first()).toBeVisible();
 
-            const row   = article.locator('.member-card'),
+            const row   = article.locator('.member-card').first(),
                   input = row.locator('.member-card-control input'),
                   seen  = [];
 
             await article.locator('.member-filter-input').fill('rowHeight');
-            await expect(row).toHaveCount(1);
+            await expect(row.locator('.member-card-name')).toHaveText('rowHeight');
             await expect(input).toHaveValue('32');
             report('screen', String(size.width), {
                 stage: await stage.boundingBox(),
@@ -62,7 +62,7 @@ test.describe('config rows change the component', () => {
             await expect(input).toBeFocused();
             await expect(stage.locator('.neo-grid-row').first()).toHaveCSS('height', '44px');
             await expect(row).toHaveClass(/is-changed/);
-            await expect(stage.locator('.stage-code mark')).toContainText('rowHeight: 44');
+            await expect(stage.locator('.stage-code mark')).toHaveText(/^\s*rowHeight\s*: 44,\s*$/);
             report('heights', String(size.width), seen);
             report('changed', String(size.width), {
                 row  : await row.boundingBox(),
@@ -84,7 +84,7 @@ test.describe('config rows change the component', () => {
         const input = page.locator('[id="Neo.tab.Container/config/activeIndex"] input');
 
         await expect(input).toHaveValue('1');
-        await expect(stage.locator('.stage-code mark')).toContainText('activeIndex: 1')
+        await expect(stage.locator('.stage-code mark')).toHaveText(/^\s*activeIndex\s*: 1,\s*$/)
     });
 
     test('Reset brings a sorted grid back', async ({page}) => {
