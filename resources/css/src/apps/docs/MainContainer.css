@@ -952,6 +952,7 @@
         .member-card {
             display: grid;
             grid-template-columns: minmax(190px, 236px) minmax(0, 1fr);
+            align-items: baseline;
             gap: 4px 22px;
         }
 
