@@ -84,10 +84,10 @@ function renderExamples(reader, record) {
 
     if (!examples.length) return [];
 
-    let {article}  = reader,
-        [{of}]     = examples,
-        live       = article.items.length > 0,
-        linkText   = ({title}, index) => index === 0 && live || examples.length === 1 && !of ? 'Open example' :
+    let {article} = reader,
+        [{of}]    = examples,
+        live      = article.items.length > 0,
+        linkText  = ({title}, index) => index === 0 && live || examples.length === 1 && !of ? 'Open example' :
             of ? `Open ${borrowedExampleName(of)}` : title,
         navigation = {
             tag         : 'nav',

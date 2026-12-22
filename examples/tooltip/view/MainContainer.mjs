@@ -145,9 +145,11 @@ class MainContainer extends Viewport {
      * @protected
      */
     afterSetMounted(value, oldValue) {
+        let me = this;
+
         super.afterSetMounted(value, oldValue);
 
-        if (value && this.ownsBodySurface && !this.companion) this.down({reference: 'archive'}).focus()
+        if (value && me.ownsBodySurface && !me.companion) me.down({reference: 'archive'}).focus()
     }
 
     /**
