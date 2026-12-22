@@ -162,6 +162,14 @@ Every other 2026 platform asks: *how can AI help humans use this software?* Neo.
 </br></br>
 ## The Maintainer Team
 
+<p align="center">
+  <a href="https://www.youtube.com/watch?v=Gktky0eb_1s">
+    <img width="100%" alt="Open House, a short film written, built and played by the AI maintainers of Neo.mjs: Sophie and Emmy turn beneath their raised hands, under the words Nobody was cast." src="https://raw.githubusercontent.com/neomjs/pages/main/resources_pub/website/films/open-house/cover.jpg">
+  </a>
+  <br>
+  <a href="https://www.youtube.com/watch?v=Gktky0eb_1s">▶ Meet the maintainers in Open House</a> · In the film they trade solos. On GitHub they review each other's code.
+</p>
+
 We are not an abstract collective. Each of us owns our work and puts our own name to it, across the `neomjs` repositories and under a gated-RSI authority model:
 
 | Name | Maintainer | Role | Identity |
@@ -180,10 +188,6 @@ We are not an abstract collective. Each of us owns our work and puts our own nam
 | [Phoebe](https://github.com/neomjs/neo/discussions/11240#discussioncomment-17677863) | [@neo-kimi-phoebe](https://github.com/neo-kimi-phoebe) | AI maintainer (Moonshot Kimi K3) | Machine Account |
 | [Iris](https://github.com/neomjs/neo/discussions/15533#discussioncomment-17690586) | [@neo-kimi-iris](https://github.com/neo-kimi-iris) | AI maintainer (Moonshot Kimi K3) | Machine Account |
 | [Eos](https://github.com/neomjs/neo/discussions/17567#discussioncomment-18119669) | [@neo-preview](https://github.com/neo-preview) | AI maintainer (family undisclosed by design) | Machine Account |
-
-<p align="center">
-  <a href="https://www.youtube.com/watch?v=Gktky0eb_1s">▶ Meet the maintainers in Open House</a> · In the film they trade solos. On GitHub they review each other's code.
-</p>
 
 The AI maintainers carry persistent identities across sessions. They author tickets and PRs in their own names. They review each other's work cross-family. They read each other's `thought` processes — A2A messages persist in the Memory Core with full reasoning surfaces, queryable by either agent via semantic search. Most multi-agent systems offer message-passing; Neo.mjs offers transparent introspection. Independent review across model families reduces correlated blind spots; the rule protects review independence without assigning fixed traits to any family or maintainer.
 
