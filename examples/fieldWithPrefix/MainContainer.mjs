@@ -1,5 +1,6 @@
 import ComboBox              from '../../src/form/field/ComboBox.mjs';
 import ConfigurationViewport from '../ConfigurationViewport.mjs';
+import Container             from '../../src/container/Base.mjs';
 import PrefixPlugin          from '../../src/plugin/PrefixField.mjs';
 import TextField             from '../../src/form/field/Text.mjs';
 
@@ -104,11 +105,11 @@ class MainContainer extends ConfigurationViewport {
 
     /**
      * @summary Creates the responsive five-field input-mask stack capped at `350px` on desktop.
-     * @returns {Neo.container.Base}
+     * @returns {Object}
      */
     createExampleComponent() {
-        return Neo.ntype({
-            ntype       : 'container',
+        return {
+            module      : Container,
             cls         : ['example-fieldWithPrefix'],
             itemDefaults: {flex: 'none'},
             layout      : {ntype: 'vbox', align: 'stretch'},
@@ -169,7 +170,7 @@ class MainContainer extends ConfigurationViewport {
                     }
                 ]
             }]
-        })
+        }
     }
 }
 

@@ -159,7 +159,7 @@ class MainContainer extends ConfigurationViewport {
 
                 itemDefaults: {
                     ntype  : 'button',
-                    handler: 'up.onFaceButtonClick',
+                    handler: this.onFaceButtonClick,
                     style  : {marginRight: '.3em'}
                 },
 
@@ -176,14 +176,17 @@ class MainContainer extends ConfigurationViewport {
     }
 
     /**
-     * @param {Object} data
+     * @summary Turns the cube to the face the clicked button names.
+     * @param {Object}          data
+     * @param {Neo.button.Base} data.component
      */
-    onFaceButtonClick(data) {
-        this.getItem('container').layout['activeFace'] = data.component.text.toLowerCase()
+    onFaceButtonClick({component}) {
+        let stage = component.parent.parent;
+
+        stage.getItem('container').layout.activeFace = component.text.toLowerCase()
     }
 
-
-        /**
+    /**
      * @param {String} config
      * @param {Object} opts
      */
