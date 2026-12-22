@@ -362,7 +362,7 @@ function renderMemberSectionItems(reader, record, items) {
  * @returns {Object}
  */
 function renderMemberCard(reader, record, member) {
-    let {name}    = member,
+    let {name} = member,
         // Where both exist, the route of the kind opens the instance member
         isTwin    = member.static && reader.allClassMembers(record).some(item =>
             !item.static && item.kind === member.kind && item.name === name),

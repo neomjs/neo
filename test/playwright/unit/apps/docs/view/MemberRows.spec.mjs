@@ -7,9 +7,9 @@ setup({
     appConfig: {name: appName, isMounted: () => true, vnodeInitialising: false}
 });
 
-import {expect, test}   from '@playwright/test';
-import Neo              from '../../../../../../src/Neo.mjs';
-import * as core        from '../../../../../../src/core/_export.mjs';
+import {expect, test} from '@playwright/test';
+import Neo            from '../../../../../../src/Neo.mjs';
+import * as core      from '../../../../../../src/core/_export.mjs';
 import '../../../../../../src/vdom/util/DomApiVnodeCreator.mjs';
 import '../../../../../../src/vdom/Helper.mjs';
 import MainContainer    from '../../../../../../docs/app/view/MainContainer.mjs';
@@ -144,9 +144,9 @@ test('the filter puts a member found by its name first, also an inherited one', 
 });
 
 test('a keystroke in the filter only adds and removes rows', async () => {
-    let deltas = [],
-        filter = async value => {
-            deltas              = [];
+    let deltas     = [],
+        filter     = async value => {
+            deltas = [];
             reader.memberFilter = value;
             reader.renderReference();
             await article.promiseUpdate();
