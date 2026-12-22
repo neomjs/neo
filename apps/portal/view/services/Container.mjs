@@ -15,7 +15,8 @@ import StringUtil  from '../../../../src/util/String.mjs';
  * 1.  **Visual Layering:** Stacks the SharedWorker-driven canvas behind the UI content.
  * 2.  **Event Delegation:** Captures `mousemove` and `mouseleave` events and forwards them to the
  *     `Canvas` component to drive the "Neural Lattice" physics engine.
- * 3.  **Content Structure:** Offers practical next steps for building apps, adding agent memory and contributing,
+ * 3.  **Content Structure:** Opens with the two chat rooms, because the header has no room for Discord on the
+ *     narrowest phones. Offers practical next steps for building apps, adding agent memory and contributing,
  *     and ends with a direct way to reach the maintainers: one public link and one private one, with no form,
  *     inbox or offer.
  *
@@ -87,6 +88,21 @@ class ServicesContainer extends Container {
                 tag  : 'p',
                 text : 'Build with your coding agent, give it lasting project knowledge, take part in the work behind Neo, and reach its maintainers.'
             }, {
+                ntype       : 'container',
+                cls         : ['portal-connect-chats'],
+                flex        : 'none',
+                itemDefaults: {ntype: 'button', ui: 'secondary'},
+                layout      : {ntype: 'hbox', align: 'center', pack: 'center'},
+                items       : [{
+                    iconCls: 'fa-brands fa-discord',
+                    text   : 'Discord',
+                    url    : 'https://discord.gg/6p8paPq'
+                }, {
+                    iconCls: 'fa-brands fa-slack',
+                    text   : 'Slack',
+                    url    : 'https://join.slack.com/t/neomjs/shared_invite/zt-6c50ueeu-3E1~M4T9xkNnb~M_prEEOA'
+                }]
+            }, {
                 ntype: 'container',
                 cls  : ['portal-glass-card'],
                 items: [{
@@ -146,12 +162,6 @@ class ServicesContainer extends Container {
                         }, {
                             tag : 'a', href: 'https://github.com/neomjs/neo/blob/dev/CONTRIBUTING.md',
                             text: 'Contribute a change', target: '_blank', rel: 'noopener'
-                        }, {
-                            tag : 'a', href: 'https://join.slack.com/t/neomjs/shared_invite/zt-6c50ueeu-3E1~M4T9xkNnb~M_prEEOA',
-                            text: 'Slack', target: '_blank', rel: 'noopener noreferrer'
-                        }, {
-                            tag : 'a', href: 'https://discord.gg/6p8paPq',
-                            text: 'Discord', target: '_blank', rel: 'noopener noreferrer'
                         }]}
                     ]}
                 }]

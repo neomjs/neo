@@ -25,6 +25,12 @@
         width        : 100%;
     }
 
+    .portal-connect-chats {
+        --neo-button-height: 44px;
+        gap                : 12px;
+        margin-bottom      : 1em;
+    }
+
     .portal-connect-intro {
         font-size  : 1.2em;
         line-height: 1.6;

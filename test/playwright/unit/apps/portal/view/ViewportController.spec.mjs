@@ -320,5 +320,37 @@ test.describe('Portal.view.HeaderToolbar & ViewportController — single-row pho
 
         await host.timeout(20);
         host.destroy()
+    });
+
+    test('a page marks the header entry that leads to it, and /about-us marks none', async () => {
+        const host = Neo.create(Container, {
+            appName      : 'PortalViewportControllerTest',
+            stateProvider: ViewportStateProvider,
+            items        : [{module: HeaderToolbar, reference: 'header-toolbar'}]
+        });
+
+        const toolbar      = host.items[0],
+              controller   = ViewportController.prototype,
+              getReference = ref => ref === 'header-toolbar' ? toolbar : toolbar.getReference(ref),
+              markedOn     = async route => {
+                  // Only the index the route asks for matters here, so no page gets loaded
+                  const me = {activeIndex: null, getReference, setMainContentIndex(index) {me.activeIndex = index}};
+
+                  await controller[ViewportController.config.routes[route]].call(me, {}, {}, null);
+                  controller.updateHeaderToolbar.call(me);
+
+                  return toolbar.items.find(item => item.id === toolbar.activeId)?.reference ?? null
+              };
+
+        for (const {reference, route} of toolbar.items.filter(item => item.route)) {
+            expect(await markedOn(route), route).toBe(reference)
+        }
+
+        expect(await markedOn('/docs')).toBe('docs-button');
+        expect(await markedOn('/docs-preview/{classId}')).toBe('docs-button');
+        expect(await markedOn('/about-us')).toBeNull();
+
+        await host.timeout(20);
+        host.destroy()
     })
 });
