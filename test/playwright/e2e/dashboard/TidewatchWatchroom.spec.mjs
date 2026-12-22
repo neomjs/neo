@@ -1,9 +1,27 @@
-import {expect, test} from '../../fixtures.mjs';
+import {expect, test}              from '../../fixtures.mjs';
+import {attachPageSharedAppWorker} from '../../sharedWorkerAppWorker.mjs';
 
 const route = '/examples/tidewatchWatchroom/';
 
 /** @summary Finds an action by its visible label rather than its position in a pane. */
 const button = (page, name) => page.getByRole('button', {name, exact: true});
+
+/**
+ * @summary Tells whether a canvas worker draws the estuary map. Without one the map shows its still picture.
+ * @param {Object} browser
+ * @param {Object} page Watchroom window.
+ * @returns {Promise<Boolean>}
+ */
+async function isMapDrawn(browser, page) {
+    const worker = await attachPageSharedAppWorker({browser, page});
+
+    try {
+        return await worker.evaluate(() => Neo.manager.Component.items.some(item =>
+            item.className.endsWith('.EstuaryCanvas') && item.isCanvasReady))
+    } finally {
+        await worker.close()
+    }
+}
 
 /**
  * @summary Selects a real Dock pane and moves its live instance to another window.
@@ -175,8 +193,9 @@ test('Watchroom carries a native booking draft to a detached Scheduler and refus
     await expect(revision).toContainText('R2')
 });
 
-test('Watchroom keeps a detached Scheduler on its watch through a reload, with the unfiled booking', async ({page}) => {
+test('Watchroom keeps a detached Scheduler on its watch through a reload, with the unfiled booking', async ({browser, page}) => {
     await openDispatch(page);
+    await expect.poll(() => isMapDrawn(browser, page), {message: 'the map is drawn'}).toBe(true);
     await button(page, 'South Weir').click();
     await button(page, 'Propose move for selected visit').click();
     await page.getByLabel('Manual move reason').fill('Give the shore crew five minutes to load.');
@@ -189,6 +208,7 @@ test('Watchroom keeps a detached Scheduler on its watch through a reload, with t
     await page.reload();
 
     await expect(page.locator('.tw-dock-badge')).toContainText('R0');
+    await expect.poll(() => isMapDrawn(browser, page), {message: 'the map is drawn again', timeout: 20000}).toBe(true);
     await expect(button(page, 'South Weir')).toHaveAttribute('aria-pressed', 'true');
     await expect(tab).toHaveCount(0);
     await expect(editor.getByLabel('Manual move reason')).toHaveValue('Give the shore crew five minutes to load.');
