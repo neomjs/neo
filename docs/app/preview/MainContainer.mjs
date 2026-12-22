@@ -812,11 +812,14 @@ class MainContainer extends Container {
 
     /**
      * @summary Loads the selected reference from `docs/output/`, preserving filters within one class
-     * and the URL on missing or unsupported manifests.
+     * and the URL on missing or unsupported manifests. A JSDoc link does not name the kind of its member:
+     * `member` stands for any kind, and `static` for the static member of a name that an instance may share.
      * @param {Object} [route={}] Route selection (`{classId, kind, memberId, search, historyKey}`).
      * @returns {Promise<void>}
      */
     async openMember({classId = null, kind = null, memberId = null, search = '', historyKey = null}={}) {
+        if (kind === 'member') kind = null;
+
         let me             = this,
             focusSelection = me.focusSelection,
             focusAfterOpen = Boolean(focusSelection &&
@@ -866,7 +869,8 @@ class MainContainer extends Container {
 
             let members       = me.allClassMembers(currentClass),
                 currentMember = memberId
-                    ? members.find(member => member.name === memberId && (!kind || member.kind === kind)) || null
+                    ? members.find(member => member.name === memberId &&
+                        (!kind || (kind === 'static' ? member.static : member.kind === kind))) || null
                     : null;
 
             if (me.currentClass?.id !== classId) {
