@@ -229,6 +229,26 @@ test.describe('SharedWorker route-href windowId call-site audit (#22175)', () =>
         }
     });
 
+    test('apps/portal/neo-config.json names the address of every class below /docs and of no file in there', async () => {
+        const {routerIgnorePaths} = JSON.parse(fs.readFileSync(path.join(repoRoot, 'apps/portal/neo-config.json'), 'utf8')),
+              hierarchy           = JSON.parse(fs.readFileSync(path.join(repoRoot, 'docs/output/class-hierarchy.json'), 'utf8')),
+              classIds            = ['Neo', 'Neo.config', ...Object.keys(hierarchy)],
+              isRoute             = route => isManagedRoutePath(route, routerIgnorePaths);
+
+        expect(classIds.length).toBeGreaterThan(800);
+        expect(classIds).toEqual(expect.arrayContaining(['Neo.util.Css', 'Neo.util.Json']));
+
+        for (const root of ['/docs/', '/docs-preview/']) {
+            expect(classIds.filter(id => !isRoute(root + id) || !isRoute(root + id + '/static/%3C%3D'))).toEqual([])
+        }
+
+        for (const other of ['/docs/', '/docs/missing', '/docs/Missing', '/docs/Neo.util.Css/static', '/docs/output/classes/Neo.util.Css.json', '/favicon.ICO']) {
+            expect(isRoute(other), other).toBe(false)
+        }
+
+        expect((await fg(['docs/**/*'], {cwd: repoRoot})).filter(file => isRoute('/' + file))).toEqual([])
+    });
+
     test('apps/portal/view/**/*.mjs contains zero legacy #/... route literals (#22229)', async () => {
         const files      = await fg(['apps/portal/view/**/*.mjs'], {cwd: repoRoot}),
               violations = [];

@@ -12,7 +12,7 @@ import MainContainer  from '../../../../../../docs/app/view/MainContainer.mjs';
 function renderOverview(record, ...entries) {
     let view = Object.create(MainContainer.prototype, {
         id         : {value: 'reader'},
-        routePrefix: {value: '/docs-preview/'}
+        routePrefix: {value: '/docs/'}
     });
 
     view.activeMemberKinds = new Set();
@@ -27,8 +27,8 @@ test('links every ancestor from the root down to the immediate parent', () => {
         line = page.find(node => node.cls?.includes('extends-line'));
 
     expect(line.cn.filter(node => node.tag === 'a')).toMatchObject([
-        {href: '/docs-preview/Root', text: 'Root'},
-        {href: '/docs-preview/Parent', text: 'Parent'}
+        {href: '/docs/Root', text: 'Root'},
+        {href: '/docs/Parent', text: 'Parent'}
     ])
 });
 
@@ -63,8 +63,8 @@ test('links only direct subclasses in alphabetical order and targets their headi
         id: jumps[0].data.sectionTarget, text: 'Direct Subclasses (2)'
     });
     expect(list.cn.map(item => item.cn[0])).toMatchObject([
-        {tag: 'a', href: '/docs-preview/Ant', text: 'Ant'},
-        {tag: 'a', href: '/docs-preview/Zebra', text: 'Zebra'}
+        {tag: 'a', href: '/docs/Ant', text: 'Ant'},
+        {tag: 'a', href: '/docs/Zebra', text: 'Zebra'}
     ])
 });
 

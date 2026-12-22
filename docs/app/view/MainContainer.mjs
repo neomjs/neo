@@ -27,11 +27,11 @@ import {
 import {
     findReferenceMatches,
     getAncestorChain,
-    indexMembers,
     isListedClass,
     isSearchFocusKey,
     kindLabel,
-    moveSearchIndex
+    moveSearchIndex,
+    routeKind
 } from './referenceSearch.mjs';
 
 const LOAD_ERROR_MISSING  = 'API reference data is missing. Run npm run generate-docs-json to build it.';
@@ -166,7 +166,7 @@ class MainContainer extends Container {
          */
         layout: 'vbox',
         /**
-         * Route prefix supplied by the standalone Docs (`#/reference/`) or Portal (`/docs-preview/`) host.
+         * Route prefix supplied by the standalone Docs (`#/reference/`) or Portal (`/docs/`) host.
          * @member {String} routePrefix='#/reference/'
          */
         routePrefix: '#/reference/',
@@ -382,15 +382,6 @@ class MainContainer extends Container {
     }
 
     /**
-     * @summary Rehydrates visible slots from an inline declaration index without duplicating them in cold JSON.
-     * @param {Object} entry Class index entry.
-     * @returns {Object[]}
-     */
-    indexMembers(entry) {
-        return indexMembers(this.catalogClasses, entry)
-    }
-
-    /**
      * @summary Includes protected members on request, and keeps a directly opened protected member discoverable.
      * @param {Object} member Member descriptor.
      * @returns {Boolean}
@@ -522,12 +513,10 @@ class MainContainer extends Container {
         let me = this;
 
         return findReferenceMatches({
-            catalog        : me.catalog,
-            catalogClasses : me.catalogClasses,
-            isVisibleMember: member => me.isVisibleMember(member),
-            query          : me.query,
-            searchEntries  : me.searchEntries,
-            showProtected  : me.showProtected
+            catalog      : me.catalog,
+            query        : me.query,
+            searchEntries: me.searchEntries,
+            showProtected: me.showProtected
         })
     }
 
@@ -542,11 +531,11 @@ class MainContainer extends Container {
     /**
      * @summary Provides a copyable link to a class member route.
      * @param {String} classId Canonical class identifier.
-     * @param {Object} member  Member record containing `kind` and `name`.
+     * @param {Object} member  Member record containing `kind`, `name` and `static`.
      * @returns {String}
      */
-    memberHref(classId, {kind, name}) {
-        return this.classHref(classId) + '/' + [kind, name].map(encodeURIComponent).join('/')
+    memberHref(classId, member) {
+        return this.classHref(classId) + '/' + [routeKind(member), member.name].map(encodeURIComponent).join('/')
     }
 
     /**
@@ -739,22 +728,17 @@ class MainContainer extends Container {
         let match = matches[Math.min(me.activeSearchIndex, Math.max(matches.length - 1, 0))] || matches[0];
 
         if (key === 'Enter' && match) {
-            let selection = {
-                classId : match.classId,
-                kind    : match.kind || null,
-                memberId: match.kind ? match.name : null
-            };
+            let {currentClass, currentMember} = me,
+                href                          = me.resultHref(match);
 
-            if (me.currentClass?.id === selection.classId &&
-                (me.currentMember?.kind || null) === selection.kind &&
-                (me.currentMember?.name || null) === selection.memberId) {
+            if (currentClass && href === me.resultHref({...currentMember, classId: currentClass.id})) {
                 if (me.browsing) me.setBrowserOpen(false);
                 me.focus({id: me.headingId, modality: 'keyboard'});
                 return
             }
 
-            me.focusSelection = selection;
-            Neo.Main.setRoute({value: me.resultHref(match).replace(/^#/, ''), windowId: me.windowId})
+            me.focusSelection = href;
+            Neo.Main.setRoute({value: href.replace(/^#/, ''), windowId: me.windowId})
         }
     }
 
@@ -816,20 +800,17 @@ class MainContainer extends Container {
      * @summary Loads the selected reference from `docs/output/`, preserving filters within one class
      * and the URL on missing or unsupported manifests. A JSDoc link does not name the kind of its member:
      * `member` stands for any kind, and `static` for the static member of a name that an instance may share.
-     * @param {Object} [route={}] Route selection (`{classId, kind, memberId, search, historyKey}`).
+     * @param {Object} [route={}] Route selection (`{classId, kind, memberId, search, historyKey}`), with the member as
+     * `memberHref()` writes it into the address.
      * @returns {Promise<void>}
      */
     async openMember({classId = null, kind = null, memberId = null, search = '', historyKey = null}={}) {
-        if (kind === 'member') kind = null;
-
         let me             = this,
-            focusSelection = me.focusSelection,
-            focusAfterOpen = Boolean(focusSelection &&
-                focusSelection.classId === classId &&
-                focusSelection.kind === (kind || null) &&
-                focusSelection.memberId === (memberId || null)),
+            focusAfterOpen = me.focusSelection === me.classHref(classId) + (memberId ? `/${kind}/${memberId}` : ''),
             request        = ++me.pendingRoute,
             base           = me.referenceOutputBase;
+
+        if (kind === 'member') kind = null;
 
         me.resetCopyFeedback();
         me.set({error: '', focusSelection: null});
@@ -871,7 +852,7 @@ class MainContainer extends Container {
 
             let members       = me.allClassMembers(currentClass),
                 currentMember = memberId
-                    ? members.find(member => member.name === memberId &&
+                    ? members.find(member => encodeURIComponent(member.name) === memberId &&
                         (!kind || (kind === 'static' ? member.static : member.kind === kind))) || null
                     : null;
 
@@ -1050,8 +1031,7 @@ class MainContainer extends Container {
     renderReference(historyKey) {
         let me                                     = this,
             {article, currentClass, currentMember} = me,
-            // A static method can share its name with a method of the instances
-            route                                  = [currentClass?.id, currentMember?.static ? 'static' : currentMember?.kind, currentMember?.name],
+            route                                  = [currentClass?.id, currentMember && routeKind(currentMember), currentMember?.name],
             changed                                = article.enterPage([...route, me.error].join('/'), historyKey),
             page                                   = me.error || !me.catalog ? 'message' : currentMember ? 'member' : currentClass ? 'class' : 'landing',
             status                                 = !me.error && currentClass ? currentClass.id + ', ' + (currentMember

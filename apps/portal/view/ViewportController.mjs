@@ -59,21 +59,22 @@ class ViewportController extends Controller {
          * @member {Object} routes
          */
         routes: {
-            '/'                                        : 'onHomeRoute',
-            '/about-us'                                : 'onAboutUsRoute',
-            '/docs'                                    : 'onDocsRoute',
-            '/docs-preview'                            : 'onDocsRoute',
-            '/docs-preview/{classId}'                  : 'onDocsRoute',
-            '/docs-preview/{classId}/{kind}/{memberId}': 'onDocsRoute',
-            '/examples'                                : 'onExamplesRoute',
-            '/examples/{itemId}'                       : 'onExamplesRoute',
-            '/home'                                    : 'onHomeRoute',
-            '/learn'                                   : 'onLearnRoute',
-            '/learn/{*itemId}'                         : 'onLearnRoute',
-            '/news'                                    : 'onNewsRoute',
-            '/news/{*itemId}'                          : 'onNewsRoute',
-            '/services'                                : 'onServicesRoute',
-            '/services/{section}'                      : 'onServicesRoute'
+            '/'                                 : 'onHomeRoute',
+            '/about-us'                         : 'onAboutUsRoute',
+            '/docs'                             : 'onDocsRoute',
+            '/docs/{classId}'                   : 'onDocsRoute',
+            '/docs/{classId}/{kind}/{*memberId}': 'onDocsRoute',
+            '/docs-preview'                     : 'onDocsPreviewRoute',
+            '/docs-preview/{*path}'             : 'onDocsPreviewRoute',
+            '/examples'                         : 'onExamplesRoute',
+            '/examples/{itemId}'                : 'onExamplesRoute',
+            '/home'                             : 'onHomeRoute',
+            '/learn'                            : 'onLearnRoute',
+            '/learn/{*itemId}'                  : 'onLearnRoute',
+            '/news'                             : 'onNewsRoute',
+            '/news/{*itemId}'                   : 'onNewsRoute',
+            '/services'                         : 'onServicesRoute',
+            '/services/{section}'               : 'onServicesRoute'
         },
         /**
          * Values are: large, medium, small, xSmall
@@ -207,7 +208,21 @@ class ViewportController extends Controller {
     }
 
     /**
-     * @summary Opens the API Reference reader card for `/docs` and `/docs-preview/...` routes.
+     * @summary Replaces an address which was saved while the reference lived under `/docs-preview` with its present one.
+     * The history keeps one entry for both.
+     * @param {Object} params
+     * @param {Object} route
+     */
+    onDocsPreviewRoute(params, {fragment, hashString, search}) {
+        Neo.Main.setRoute({
+            replace : true,
+            value   : hashString.replace('/docs-preview', '/docs') + (search ? '?' + search : '') + (fragment ? '#' + fragment : ''),
+            windowId: this.windowId
+        })
+    }
+
+    /**
+     * @summary Opens the API Reference reader card for `/docs`, a class and a member.
      * @param {Object} params The optional class and member path segments.
      * @param {Object} route  The active route, including query state.
      * @returns {Promise<void>|undefined}

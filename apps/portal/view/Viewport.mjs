@@ -51,7 +51,7 @@ class Viewport extends BaseViewport {
                 {module: () => import('./services/Container.mjs')},
                 {module: () => import('./examples/MainContainer.mjs')},
                 {module: () => import('./about/Container.mjs')},
-                {module: () => import('../../../docs/app/view/MainContainer.mjs'), controller: null, routePrefix: '/docs-preview/'}
+                {module: () => import('../../../docs/app/view/MainContainer.mjs'), controller: null, routePrefix: '/docs/'}
             ]
         }],
         /**

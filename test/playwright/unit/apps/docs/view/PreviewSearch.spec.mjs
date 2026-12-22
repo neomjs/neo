@@ -21,7 +21,8 @@ import {findReferenceMatches,
         getDirectSubclasses,
         isSearchFocusKey,
         moveSearchIndex,
-        orderOwnMembersFirst}  from '../../../../../../docs/app/view/referenceSearch.mjs';
+        orderOwnMembersFirst,
+        routeKind}             from '../../../../../../docs/app/view/referenceSearch.mjs';
 import {buildReferencePreview} from '../../../../../../buildScripts/docs/referencePreview/build.mjs';
 import {extractFileClasses,
         resolveClassCatalog}   from '../../../../../../buildScripts/docs/referencePreview/extractor.mjs';
@@ -30,11 +31,9 @@ const repoRoot = fileURLToPath(new URL('../../../../../../', import.meta.url));
 
 test('finds a class without declared members and keeps inherited member search intact', () => {
     const classes = [
-        {id: 'Neo.core.Base', parent: null, members: []},
-        {id: 'Neo.component.Base', parent: 'Neo.core.Base', members: [
-            {id: 'Neo.component.Base#method/focus', kind: 'method', name: 'focus'}
-        ]},
-        {id: 'Neo.button.Split', parent: 'Neo.component.Base', members: []}
+        {id: 'Neo.core.Base',      parent: null},
+        {id: 'Neo.component.Base', parent: 'Neo.core.Base'},
+        {id: 'Neo.button.Split',   parent: 'Neo.component.Base'}
     ];
     const view = Object.assign(Object.create(MainContainer.prototype), {
         catalog       : {classes},
@@ -49,11 +48,7 @@ test('finds a class without declared members and keeps inherited member search i
     expect(view.matches).toEqual([{classId: 'Neo.core.Base', name: 'Neo.core.Base', kind: null}]);
     expect(view.resultHref(view.matches[0])).toBe('#/reference/Neo.core.Base');
 
-    view.query = 'Split focus';
-
-    expect(view.matches.map(match => view.resultHref(match))).toEqual(['#/reference/Neo.button.Split/method/focus']);
-
-    // Also verify inherited and mixin search when lazy search.json tuples are loaded
+    // Inherited and mixed in members are found once the lazy search.json tuples are loaded
     const tupleClasses = [
         {id: 'Neo.mixin.DomEvents', parent: null, mixins: []},
         {id: 'Neo.button.Base', parent: null, mixins: ['Neo.mixin.DomEvents']},
@@ -77,6 +72,83 @@ test('finds a class without declared members and keeps inherited member search i
     expect(tupleView.matches.map(match => tupleView.resultHref(match))).toEqual(['#/reference/Neo.button.Split/method/addDomListeners'])
 });
 
+test('a static and an instance method of one name are two results, and each opens its own member by click and by keyboard', async () => {
+    const id      = 'Neo.util.Rectangle',
+          members = [
+              {kind: 'method', name: 'clone', static: false},
+              {kind: 'method', name: 'clone', static: true},
+              {kind: 'method', name: '<=',    static: true}
+          ],
+          classes  = [{id, isEngineSource: true, mixins: [], parent: null, root: 'src'}],
+          tuples   = members.map(member => [0, 'm', member.name, null, 'p', member.static ? 2 : 0]),
+          focused  = [],
+          setRoute = Neo.Main?.setRoute,
+          view     = Object.assign(Object.create(MainContainer.prototype), {
+              catalogClasses : new Map([[id, classes[0]]]),
+              pendingRoute   : 0,
+              routePrefix    : '#/reference/',
+              focus          : options => focused.push(options.id),
+              loadClassRecord: async () => ({id, members}),
+              loadJson       : async () => ({classes}),
+              promiseUpdate  : async () => {},
+              renderReference() {},
+              set           : values => Object.assign(view, values),
+              waitForDomRect: async () => ({width: 100, height: 24})
+          });
+
+    Object.defineProperties(view, {
+        id                 : {value: 'reader'},
+        mounted            : {value: true},
+        referenceOutputBase: {value: new URL('https://example.invalid/docs/output/')},
+        windowId           : {value: 'win-1'}
+    });
+
+    Neo.ns('Neo.Main', true);
+
+    try {
+        for (const searchEntries of [tuples, tuples.toReversed()]) {
+            for (const {name, static: isStatic} of members) {
+                Object.assign(view, {catalog: {classes}, currentClass: null, currentMember: null, query: name, searchEntries});
+
+                const {matches} = view,
+                      index     = matches.findIndex(match => match.static === isStatic),
+                      row       = renderSearch(view, matches).find(node => node.role === 'listbox').cn[index],
+                      href      = `#/reference/${id}/${isStatic ? 'static' : 'method'}/${encodeURIComponent(name)}`,
+                      open      = value => {
+                          const [, , classId, kind, memberId] = value.split('/');
+                          return view.openMember({classId, kind, memberId})
+                      };
+
+                expect(matches).toHaveLength(name === 'clone' ? 2 : 1);
+                expect(row).toMatchObject({href, cn: [{text: name}, {text: isStatic ? `${id} · static` : id}]});
+
+                await open(row.href);
+                expect(view.currentMember).toMatchObject({name, static: isStatic});
+
+                // Enter on the open member focuses its heading, and from another page it opens the member first
+                Object.assign(view, {activeSearchIndex: index, browsing: false});
+                Neo.Main.setRoute = ({value}) => {view.opening = open(value)};
+                focused.length = 0;
+
+                view.onSearchKey({key: 'Enter'});
+                expect(view.opening).toBeUndefined();
+                view.currentMember = members.find(member => member.name === 'clone' && member.static !== isStatic);
+                view.onSearchKey({key: 'Enter'});
+                await view.opening;
+                delete view.opening;
+
+                expect(view.currentMember).toMatchObject({name, static: isStatic});
+                expect(focused).toEqual(['reader__main-heading', 'reader__main-heading'])
+            }
+        }
+
+        view.query = 'static clone';
+        expect(view.matches.map(match => match.static)).toEqual([true])
+    } finally {
+        setRoute ? Neo.Main.setRoute = setRoute : delete Neo.Main.setRoute
+    }
+});
+
 test('covers the Engine and a workspace, and finds a class of the apps that come with the Engine by its complete id only', () => {
     // The app's class stands before the workspace's, so a shortened list would shift the positions that search.json uses
     const classes = [
@@ -86,12 +158,10 @@ test('covers the Engine and a workspace, and finds a class of the apps that come
           ],
           catalogClasses = new Map(classes.map(entry => [entry.id, entry])),
           find           = (query, searchEntries) => findReferenceMatches({
-              catalog        : {classes},
-              catalogClasses,
-              isVisibleMember: () => true,
+              catalog      : {classes},
               query,
               searchEntries,
-              showProtected  : false
+              showProtected: false
           }).map(({classId, name}) => name === classId ? classId : `${classId}#${name}`),
           tuples         = [
               [0, 'c', 'columns',  null, 'p', 0],
@@ -267,18 +337,18 @@ test('links only producer-identified class references while preserving authored 
 test('passes keyboard modality for the current result and a newly rendered result', async () => {
     const member       = {kind: 'config', name: 'handler'};
     const record       = {id: 'Neo.button.Base', members: [member], schemaVersion: 2};
-    const selection    = {classId: record.id, kind: member.kind, memberId: member.name};
     const focusOptions = [];
     const requests     = [];
     const view         = Object.assign(Object.create(MainContainer.prototype), {
-        currentClass      : record,
-        currentMember     : member,
-        pendingRoute      : 0,
-        focusSelection    : selection,
-        set               : values => Object.assign(view, values),
-        focus             : options => focusOptions.push(options),
-        waitForDomRect    : async () => ({width: 100, height: 24}),
-        loadJson          : async url => {
+        currentClass  : record,
+        currentMember : member,
+        pendingRoute  : 0,
+        focusSelection: '#/reference/Neo.button.Base/config/handler',
+        routePrefix   : '#/reference/',
+        set           : values => Object.assign(view, values),
+        focus         : options => focusOptions.push(options),
+        waitForDomRect: async () => ({width: 100, height: 24}),
+        loadJson      : async url => {
             requests.push(new URL(url).pathname);
             return url.endsWith('/index.json') ? {schemaVersion: 2, classes: [record]} : record
         },
@@ -291,7 +361,7 @@ test('passes keyboard modality for the current result and a newly rendered resul
     Object.defineProperty(view, 'referenceOutputBase', {value: new URL('https://example.invalid/docs/output/')});
 
     MainContainer.prototype.onSearchKey.call(view, {key: 'Enter'});
-    await MainContainer.prototype.openMember.call(view, {...selection});
+    await MainContainer.prototype.openMember.call(view, {classId: record.id, kind: 'config', memberId: 'handler'});
 
     expect(requests).toEqual([
         '/docs/output/index.json',
@@ -706,21 +776,21 @@ test('generator-to-reader replay preserves installation-specific mixin overrides
         expect(ownPublic.has('#/reference/Neo.button.Base/config/iconPosition')).toBe(true);
         expect(ownPublic.has('#/reference/Neo.button.Base/config/cls')).toBe(false);
         expect(ownPublic.has('#/reference/Neo.button.Base/config/mounted')).toBe(false);
-        expect(ownPublic.has('#/reference/Neo.button.Base/static-field/iconPositions')).toBe(false);
+        expect(ownPublic.has('#/reference/Neo.button.Base/static/iconPositions')).toBe(false);
 
         const ownWithProtected = renderedHrefs({showInherited: false, showProtected: true});
-        expect(ownWithProtected.has('#/reference/Neo.button.Base/static-field/iconPositions')).toBe(true);
+        expect(ownWithProtected.has('#/reference/Neo.button.Base/static/iconPositions')).toBe(true);
         expect(ownWithProtected.has('#/reference/Neo.button.Base/config/cls')).toBe(false);
         expect(ownWithProtected.has('#/reference/Neo.button.Base/config/mounted')).toBe(false);
 
         const withInherited = renderedHrefs({showInherited: true, showProtected: false});
         expect(withInherited.has('#/reference/Neo.button.Base/config/cls')).toBe(true);
         expect(withInherited.has('#/reference/Neo.button.Base/config/mounted')).toBe(false);
-        expect(withInherited.has('#/reference/Neo.button.Base/static-field/iconPositions')).toBe(false);
+        expect(withInherited.has('#/reference/Neo.button.Base/static/iconPositions')).toBe(false);
 
         const withAll = renderedHrefs({showInherited: true, showProtected: true});
         expect(withAll.has('#/reference/Neo.button.Base/config/mounted')).toBe(true);
-        expect(withAll.has('#/reference/Neo.button.Base/static-field/iconPositions')).toBe(true);
+        expect(withAll.has('#/reference/Neo.button.Base/static/iconPositions')).toBe(true);
 
         // 3. Installation-specific mixin override: Neo.data.Store#config/ntype overrides Neo.data.Store (NOT Neo.core.Base)
         await MainContainer.prototype.openMember.call(view, {classId: 'Neo.data.Store', kind: 'config', memberId: 'ntype'});
@@ -800,25 +870,20 @@ test.describe('Docs reader ranking, Markdown, own-first ordering, and keyboard n
     test('ranks exact class-ID and short-name matches first ahead of prose hits and fetches search.json at most once', async () => {
         const catalog    = JSON.parse(fs.readFileSync(path.join(docsOutputDir, 'index.json'), 'utf8'));
         const searchData = JSON.parse(fs.readFileSync(path.join(docsOutputDir, 'search.json'), 'utf8'));
-        const catalogMap = new Map(catalog.classes.map(entry => [entry.id, entry]));
 
     const gridHits = findReferenceMatches({
         catalog,
-        catalogClasses : catalogMap,
-        isVisibleMember: member => member.access !== 'private' && member.access !== 'protected',
-        query          : 'Neo.grid.Container',
-        searchEntries  : searchData.entries,
-        showProtected  : false
+        query        : 'Neo.grid.Container',
+        searchEntries: searchData.entries,
+        showProtected: false
     });
     expect(gridHits[0]).toEqual({classId: 'Neo.grid.Container', kind: null, name: 'Neo.grid.Container'});
 
     const storeHits = findReferenceMatches({
         catalog,
-        catalogClasses : catalogMap,
-        isVisibleMember: member => member.access !== 'private' && member.access !== 'protected',
-        query          : 'Store',
-        searchEntries  : searchData.entries,
-        showProtected  : false
+        query        : 'Store',
+        searchEntries: searchData.entries,
+        showProtected: false
     });
     expect(storeHits[0]).toEqual({classId: 'Neo.data.Store', kind: null, name: 'Neo.data.Store'});
 
@@ -876,7 +941,7 @@ test.describe('Docs reader ranking, Markdown, own-first ordering, and keyboard n
         classHref        : id => '#/reference/' + encodeURIComponent(id),
         copiedCodeIndex  : null,
         currentClass     : {id: 'Neo.grid.Container'},
-        memberHref       : (id, m) => `#/reference/${encodeURIComponent(id)}/${m.kind}/${m.name}`,
+        memberHref       : (id, member) => `#/reference/${id}/${routeKind(member)}/${member.name}`,
         registerCodeBlock: code => {
             codeBlocks.push(code);
             return codeBlocks.length - 1
@@ -1223,7 +1288,7 @@ test('supports keyboard search navigation, ARIA 1.2 combobox/listbox, slash focu
         // Enter navigates to highlighted row 1 (not row 0)
         reader.onSearchKey({key: 'Enter'});
         expect(routeCalls).toEqual([{value: '/reference/Neo.component.Base/method/focus', windowId: 'win-1'}]);
-        expect(reader.focusSelection).toEqual({classId: 'Neo.component.Base', kind: 'method', memberId: 'focus'});
+        expect(reader.focusSelection).toBe('#/reference/Neo.component.Base/method/focus');
 
         // Non-empty Escape clears query and resets activeSearchIndex
         reader.onSearchKey({key: 'Escape'});

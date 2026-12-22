@@ -25,7 +25,7 @@ class MainContainerController extends Controller {
             '/'                                      : 'showLanding',
             '/reference'                             : 'showLanding',
             '/reference/{classId}'                   : 'showMember',
-            '/reference/{classId}/{kind}/{memberId}' : 'showMember',
+            '/reference/{classId}/{kind}/{*memberId}': 'showMember',
             '/viewClass/{classId}'                   : 'showMember',
             '/viewSource/{classId}'                  : 'showMember',
             '/viewSource/{classId}/line/{lineNumber}': 'showMember'

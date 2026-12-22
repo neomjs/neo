@@ -43,6 +43,7 @@ test.describe('fileServer pathname mounts', () => {
         write('apps/hash/index.html', '<title>hash</title>');
         write('docs/neo-config.json', {appPath: 'docs/app.mjs'});
         write('docs/index.html', '<title>standalone-docs</title>');
+        write('docs/Neo.real.Css', 'a file');
         write('examples/charts/neo-config.json', {appPath: 'examples/charts/app.mjs'});
         write('examples/charts/index.html', '<title>standalone-charts</title>');
         write('examples/dialog/neo-config.json', {appPath: 'examples/dialog/app.mjs'});
@@ -94,7 +95,7 @@ test.describe('fileServer pathname mounts', () => {
     test('classifies the raw path before trimming slashes and keeps ignored directories and non-catalog standalone demos static', async () => {
         write('apps/portal/neo-config.json', {
             routerMode       : 'pathname',
-            routerIgnorePaths: ['^/examples/(?:[^/]+/|(?!(?:charts|dialogs|tree)$)[^/]+$)', '^/docs/']
+            routerIgnorePaths: ['^/examples/(?:[^/]+/|(?!(?:charts|dialogs|tree)$)[^/]+$)', '^/docs/', '!^/docs/Neo\\.']
         });
         const later = new Date(Date.now() + 500);
         fs.utimesSync(path.join(root, 'apps/portal/neo-config.json'), later, later);
@@ -129,6 +130,22 @@ test.describe('fileServer pathname mounts', () => {
         expect(standaloneDocs.status).toBe(200);
         expect(await standaloneDocs.text()).toContain('<title>standalone-docs</title>');
         expect(missingDocs.status).toBe(404);
+
+        // The root app names some paths inside the folder of the standalone app as its own, whatever they end with
+        for (const route of ['/docs/Neo.grid.Container', '/docs/Neo.util.Css', '/docs/Neo.util.Json/static/%3C%3D']) {
+            const page     = await fetch(`${base}${route}?inherited=0`, {redirect: 'manual'}),
+                  redirect = await fetch(`${base}${route}/?inherited=0`, {redirect: 'manual'});
+
+            expect(page.status, route).toBe(200);
+            expect(await page.text(), route).toContain('<title>apps/portal</title>');
+            expect(redirect.status, route).toBe(307);
+            expect(redirect.headers.get('location')).toBe(`${route}?inherited=0`)
+        }
+
+        expect(await (await fetch(`${base}/docs/Neo.real.Css`)).text()).toBe('a file');
+        expect((await fetch(`${base}/docs/missing.css`)).status).toBe(404);
+        expect((await fetch(`${base}/favicon.ICO`)).status).toBe(404);
+
         expect(canonical.status).toBe(307);
         expect(canonical.headers.get('location')).toBe('/apps/route/users/42?x=1')
     });

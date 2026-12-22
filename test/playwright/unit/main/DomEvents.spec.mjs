@@ -763,7 +763,8 @@ test.describe('Neo.main.DomEvents', () => {
         const ignore = [
             '^/(?:dist|raw|resources)(?:/|$)',
             '^/examples/[^/]+/.+',
-            '^/docs/'
+            '^/docs/',
+            '!^/docs/Neo\\.'
         ];
 
         withRouter({ignore, mode: 'pathname', url: '/learn'}, ({calls, location, owner, sent}) => {
@@ -851,7 +852,13 @@ test.describe('Neo.main.DomEvents', () => {
             // '/docs' (without trailing slash) IS Portal's API Docs SPA route, not ignored '^/docs/'
             expect(clickAnchor('/docs')).toBe(true);
             expect(sent.at(-1)).toBe('/docs');
-            expect(calls).toHaveLength(callCountBeforeHash + 1)
+            expect(calls).toHaveLength(callCountBeforeHash + 1);
+
+            // Below it, a class the config names is a route, also one which ends like a file. A real file is none
+            expect(clickAnchor('/docs/Neo.util.Css?inherited=0#own')).toBe(true);
+            expect(calls.at(-1)).toEqual(['push', '/docs/Neo.util.Css?inherited=0#own']);
+            expect(sent.at(-1)).toBe('/docs/Neo.util.Css');
+            expect(clickAnchor('/docs/output/classes/Neo.util.Css.json')).toBe(false)
         });
 
         withRouter({mode: 'pathname', origin: 'https://app.example.test', url: '/'}, ({calls, owner, sent}) => {
