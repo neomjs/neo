@@ -11,7 +11,7 @@ class Schedule extends Scheduler {
         /** @member {String} className='Neo.examples.tidewatch.Schedule' */
         className: 'Neo.examples.tidewatch.Schedule',
         /** @member {Function} barRenderer Puts a deliberate short label on bars which cannot fit the full visit name. */
-        barRenderer: ({title, width}) => width >= 150 ? title : title.startsWith('North') ? 'N' : 'S',
+        barRenderer: bar => Ledger.barLabel(bar),
         /** @member {String[]} cls Scopes the example styling and browser assertions. */
         cls: ['tidewatch-schedule'],
         /** @member {Boolean} editable Disables the built-in editor. */
