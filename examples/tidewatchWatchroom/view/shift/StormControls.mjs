@@ -31,6 +31,15 @@ class StormControls extends Component{
     afterSetMounted(v,o){super.afterSetMounted(v,o);if(v)this.paint()}
 
     /**
+     * @summary Keep the panel's DOM nodes through a repaint: a drag of the time slider goes on, a pressed button keeps the focus.
+     * @protected
+     */
+    ensureStableIds(){
+        super.ensureStableIds();
+        this.nameNodes(this.vdom)
+    }
+
+    /**
      * @summary Show how the selected booking meets or misses the weather-adjusted access window.
      * @param {Object} options Weather path, score row and planned slots used to explain the selected visit.
      */
@@ -85,6 +94,19 @@ class StormControls extends Component{
                 ]})),Views.e({tag: 'td',cls: 'storm-count',content: p.count+'/5'})
             ]}))})
         ]})]});
+    }
+
+    /**
+     * @summary Name the nodes below a named one by their place. A node with an id of its own keeps it.
+     * @param {Object} node
+     */
+    nameNodes(node){
+        node.cn?.forEach((child, index) => {
+            if (child) {
+                child.id ??= node.id + '-' + index;
+                this.nameNodes(child)
+            }
+        })
     }
 
     /**

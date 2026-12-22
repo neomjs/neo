@@ -181,20 +181,37 @@ test('A Stormglass slot handle survives successive pointer moves without filing'
     await button(page, 'Fill today’s board').click();
     await page.getByRole('button', {name: /^Move (Sedge Basin|Outer Estuary|Morrow Creek|South Weir)$/}).first().click();
 
-    const slider   = page.getByRole('slider', {name: /^Move .* start$/}),
-          original = await slider.elementHandle(),
-          box      = await slider.boundingBox(),
-          y        = box.y + box.height / 2;
+    const slider           = page.getByRole('slider', {name: /^Move .* start$/}),
+          original         = await slider.elementHandle(),
+          box              = await slider.boundingBox(),
+          y                = box.y + box.height / 2,
+          {max, min, step} = await slider.evaluate(({max, min, step}) => ({max: +max, min: +min, step: +step}));
 
     await page.mouse.move(box.x + box.width * 0.3, y);
     await page.mouse.down();
-    const before = await slider.inputValue();
-    await page.mouse.move(box.x + box.width * 0.65, y, {steps: 6});
+
+    // Every step repaints the panel around the handle: it has to stay under the pointer, there and back
+    for (const ratio of [0.65, 0.2]) {
+        await page.mouse.move(box.x + box.width * ratio, y, {steps: 6});
+        await expect.poll(async () => Math.abs(await slider.inputValue() - min - (max - min) * ratio)).toBeLessThan(step)
+    }
+
     await page.mouse.up();
 
-    await expect.poll(() => slider.inputValue()).not.toBe(before);
     expect(await original.evaluate(element => element.isConnected)).toBe(true);
     await expect(page.locator('.storm-revision')).toContainText('LIVE R0')
+});
+
+test('A Stormglass weather button keeps the focus when Enter repaints the panel', async ({page}) => {
+    await page.goto(route + '#/stormglass');
+    await button(page, 'Start Stormglass exercise').click();
+
+    const stronger = button(page, 'Stronger');
+
+    await stronger.focus();
+    await page.keyboard.press('Enter');
+    await expect(stronger).toHaveAttribute('aria-pressed', 'true');
+    await expect(stronger).toBeFocused()
 });
 
 test('Watchroom returns a visit from the 390px field route and closes the same visit in the opener', async ({page}) => {
