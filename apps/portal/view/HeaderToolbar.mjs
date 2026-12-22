@@ -39,7 +39,6 @@ class HeaderToolbar extends BaseHeaderToolbar {
             route    : '/docs',
             text     : 'API'
         }, {
-            bind     : {badgeText: 'blogPostCount'},
             reference: 'news-header-button',
             route    : '/news',
             text     : 'News'
