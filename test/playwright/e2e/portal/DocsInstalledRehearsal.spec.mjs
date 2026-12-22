@@ -75,7 +75,7 @@ test('installed package serves its member lessons through the current neo-app wo
             onListening() {}, onRequest(name) {requested.push(name)}
         }});
         const origin = 'http://localhost:' + await listen(server, {port: 0, strict: true});
-        const opened = [];
+        const opened = [], documents = new Map();
         page.on('pageerror', err => console.log('INSTALLED_ERROR', String(err).slice(0, 320)));
 
         const visit = async (mode, width, cls, member, demo, guide) => {
@@ -94,10 +94,19 @@ test('installed package serves its member lessons through the current neo-app wo
                 expect(target).toBe('_blank');
                 expect(rel).toBe('noopener noreferrer')
             }
-            const calls = requested.slice(start);
-            expect(calls.filter(s => /practice\.json$/.test(s))).toHaveLength(1);
+            const calls   = requested.slice(start),
+                  stamp   = await page.evaluate(() => performance.timeOrigin),
+                  cold    = !documents.has(mode),
+                  lookups = calls.filter(s => /practice\.json$/.test(s)).length;
+            if (cold) {
+                expect(calls.some(s => s.endsWith('/docs/output/index.json'))).toBe(true);
+                documents.set(mode, stamp)
+            } else {
+                expect(stamp).toBe(documents.get(mode))
+            }
+            expect(lookups).toBe(cold ? 1 : 0);
             expect(calls.some(s => /monaco|LivePreview|\/examples\//i.test(s))).toBe(false);
-            console.log('INSTALLED_OPEN', JSON.stringify({mode:mode||'source',width,member,links,requests:calls.length}));
+            console.log('INSTALLED_OPEN', JSON.stringify({mode:mode||'source',width,member,lookups,requests:calls.length,links}));
             opened.push(member)
         };
         for (const mode of ['', 'dist/development/', 'dist/production/', 'dist/esm/']) {
@@ -115,6 +124,8 @@ test('installed package serves its member lessons through the current neo-app wo
             }
         }
         expect(opened).toHaveLength(16);
+        expect(documents.size).toBe(4);
+        expect(requested.filter(s => s.endsWith('/practice.json'))).toHaveLength(4);
         await page.goto(origin + '/docs/index.html#/reference/Reader.view.Viewport');
         await expect(page.locator('.reference-content h1')).toHaveText('Reader.view.Viewport');
         await expect(page.locator('.practice-links')).toHaveCount(0);
