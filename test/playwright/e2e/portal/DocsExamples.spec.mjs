@@ -15,6 +15,8 @@ test.describe('API reference examples', () => {
             const article = page.locator('.reference-content'),
                   stage   = article.locator('.class-stage'),
                   tabs    = stage.locator('.neo-tab-header-button'),
+                  // Portal starts its editor addon itself, with or without a class page
+                  editor  = host === 'Docs' ? /monaco|LivePreview/i : /LivePreview/,
                   errors  = [],
                   loads   = [];
 
@@ -22,19 +24,12 @@ test.describe('API reference examples', () => {
             page.context().on('request', request => {
                 const path = new URL(request.url()).pathname;
 
-                if (/monaco|LivePreview/i.test(path)) loads.push(path)
+                if (editor.test(path)) loads.push(path)
             });
 
             await page.goto(root + 'Neo.component.Base');
             await expect(article.locator('h1')).toHaveText('Neo.component.Base');
             await expect(stage).toHaveCount(0);
-
-            if (host === 'Portal') {
-                // Portal starts its addon independently of the reader. Measure after its assets arrive.
-                await page.waitForFunction(() => window.monaco?.editor?.getModels)
-            }
-
-            const baseline = [...loads];
 
             await page.goto(root + 'Neo.tab.Container');
             await expect(stage.locator('.example-link').first()).toHaveAttribute('href', '/examples/tab/container/index.html');
@@ -53,7 +48,7 @@ test.describe('API reference examples', () => {
             await expect(article.locator('h1')).toHaveText('Neo.mjs API Reference');
             await expect(tabs).toHaveCount(0);
 
-            expect(loads).toEqual(host === 'Docs' ? [] : baseline);
+            expect(loads).toEqual([]);
             expect(errors).toEqual([])
         });
 

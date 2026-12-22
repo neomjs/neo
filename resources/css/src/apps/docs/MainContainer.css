@@ -788,7 +788,7 @@
         }
 
         .stage-body {
-            height: 280px;
+            height: 340px;
             background:
                 radial-gradient(ellipse at 50% 38%, color-mix(in srgb, var(--accent) 17%, transparent), transparent 62%),
                 radial-gradient(circle, color-mix(in srgb, var(--ink) 13%, transparent) 1px, transparent 1.4px) center / 18px 18px,
@@ -1171,6 +1171,13 @@
         .docs-class .title-line h1 { font-size: 25px; }
 
         .docs-class .stage-body { height: 176px; }
+
+        /* One line, so the first member stands on the first screen of a phone */
+        .docs-class .filter-line { flex-wrap: nowrap; }
+
+        .docs-class .member-kinds { flex: 1; }
+
+        .docs-class .member-filter-input { flex: none; width: 130px; }
 
         .docs-class .member-card { grid-template-columns: minmax(0, 1fr); }
 

@@ -129,7 +129,7 @@ test.describe('Docs app canonical routes and Portal integration', () => {
     });
 
     for (const viewport of [{height: 900, width: 1440}, {height: 844, width: 390}]) {
-        test(`a row states the default of a config at ${viewport.width}px, inside the page`, async ({page}) => {
+        test(`a row states the default of a config at ${viewport.width}px, on the first screen`, async ({page}) => {
             const article = page.locator('.reference-content'),
                   row     = page.locator('[id="Neo.grid.Container/config/rowHeight"]');
 
@@ -140,7 +140,6 @@ test.describe('Docs app canonical routes and Portal integration', () => {
 
             await page.getByRole('searchbox', {name: 'Filter members in Neo.grid.Container'}).pressSequentially('rowHeight');
             await expect(page.locator('.member-card-name').first()).toHaveText('rowHeight');
-            await row.scrollIntoViewIfNeeded();
             await expect(row.getByText('Default 32')).toBeInViewport({ratio: 1})
         })
     }
