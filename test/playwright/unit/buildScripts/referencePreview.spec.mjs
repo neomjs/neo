@@ -831,6 +831,7 @@ test.describe('buildScripts/docs/referencePreview', () => {
         test('names no view for an example which needs a page of its own', () => {
             const needOwnPage = {
                 'Neo.component.GalleryBook': 'writes its page into the address',
+                'Neo.data.Pipeline'        : 'has the data worker load a module from its own project',
                 'Neo.remotes.Api'          : 'reads an API file of its own',
                 'Neo.toolbar.Breadcrumb'   : 'follows the address',
                 'Neo.toolbar.Navigation'   : 'writes its route into the address',

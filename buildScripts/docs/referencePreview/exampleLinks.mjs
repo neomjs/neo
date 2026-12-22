@@ -271,12 +271,12 @@ function findMainViewName(ast) {
 
 /**
  * @summary Reads one example module: its relative imports, the name of its class, the file of its superclass and of
- * the view it starts, whether it uses the address of its page, and what a workbench needs: the file of the class it
- * mounts, the configs it offers itself, and the ones of its superclass which it leaves out.
+ * the view it starts, whether it needs a page of its own, and what a workbench needs: the file of the class it mounts,
+ * the configs it offers itself, and the ones of its superclass which it leaves out.
  * @param {String} engineRoot
  * @param {String} file Engine-relative POSIX path.
  * @returns {{className: (String|undefined), configs: Object[], imports: String[], mainView: (String|undefined),
- * mounted: (String|undefined), omitted: (String[]|null), superFile: (String|undefined), usesAddress: Boolean}|null}
+ * mounted: (String|undefined), needsOwnPage: Boolean, omitted: (String[]|null), superFile: (String|undefined)}|null}
  * `omitted` is `null` for a module which offers none of the inherited configs, the whole result is `null` for a missing
  * or unparseable module.
  */
@@ -300,7 +300,7 @@ function parseExampleModule(engineRoot, file) {
 
     const bindings = new Map(),
           imports  = [];
-    let usesAddress = false;
+    let needsOwnPage = false;
 
     visit(ast, node => {
         if ((node.type === 'ImportDeclaration' || node.type === 'ImportExpression') && node.source.value?.startsWith?.('.')) {
@@ -310,8 +310,11 @@ function parseExampleModule(engineRoot, file) {
             node.specifiers?.forEach(specifier => bindings.set(specifier.local.name, target))
         }
 
-        // The key of an object or the called method of `Neo.Main`
-        usesAddress ||= ADDRESS_NAMES.has((node.type === 'Property' ? node.key : node.property)?.name)
+        needsOwnPage ||=
+            // The key of an object or the called method of `Neo.Main`
+            ADDRESS_NAMES.has((node.type === 'Property' ? node.key : node.property)?.name) ||
+            // The data worker looks for this module in the project of the page, which can be a workspace
+            node.key?.name === 'modulePath' && readLiteral(node.value)?.startsWith?.('examples/')
     });
 
     const classNode = ast.body.map(node => node.declaration || node).find(node => node.type === 'ClassDeclaration'),
@@ -334,9 +337,9 @@ function parseExampleModule(engineRoot, file) {
         imports,
         mainView : bindings.get(findMainViewName(ast)),
         mounted  : bindings.get(findMountedName(classNode)),
+        needsOwnPage,
         omitted,
-        superFile: bindings.get(classNode?.superClass?.name),
-        usesAddress
+        superFile: bindings.get(classNode?.superClass?.name)
     }
 }
 
@@ -415,7 +418,7 @@ function readWorkbench(engineRoot, file, modules) {
 function readExample(engineRoot, dir, modules) {
     const engineFiles = new Set(),
           files       = new Set([`${dir}/app.mjs`]);
-    let usesAddress = false,
+    let needsOwnPage = false,
         workbench;
 
     for (const file of files) {
@@ -425,7 +428,7 @@ function readExample(engineRoot, dir, modules) {
 
         workbench = readWorkbench(engineRoot, file, modules) ?? workbench;
 
-        usesAddress ||= module.usesAddress;
+        needsOwnPage ||= module.needsOwnPage;
 
         for (const target of module.imports) {
             if (target.startsWith('src/')) {
@@ -438,7 +441,7 @@ function readExample(engineRoot, dir, modules) {
 
     const mainView = readModule(engineRoot, `${dir}/app.mjs`, modules)?.mainView,
           // An Engine class as the main view gets its content from the app, so its name alone shows nothing
-          view     = !usesAddress && mainView?.startsWith('examples/') ? readModule(engineRoot, mainView, modules)?.className : undefined;
+          view     = !needsOwnPage && mainView?.startsWith('examples/') ? readModule(engineRoot, mainView, modules)?.className : undefined;
 
     return {engineFiles: [...engineFiles], stage: view ? readStage(engineRoot, dir, view) : {}, workbench}
 }
