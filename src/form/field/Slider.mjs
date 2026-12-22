@@ -63,7 +63,7 @@ class Slider extends Field {
          */
         errorTextRequired: 'Required',
         /**
-         * Hides the label node and clears automatic `aria-labelledby` wiring on the slider thumbs.
+         * Hides the label node and uses a string labelText as `aria-label` instead of `aria-labelledby` on the thumbs.
          * @member {Boolean} hideLabel_=false
          * @reactive
          */
@@ -906,14 +906,18 @@ class Slider extends Field {
     }
 
     /**
-     * @summary Wires or clears `aria-labelledby` on the wrapped slider when no explicit ARIA label was configured.
+     * @summary Wires visible labels through `aria-labelledby` and hidden string labels through `aria-label`.
      * @protected
      */
     syncSliderAria() {
-        let me = this;
+        let me        = this,
+            labelText = me.labelText;
 
         if (me.slider && !me.hasExplicitAriaLabel) {
-            me.slider.ariaLabelledBy = (!me.hideLabel && me.labelText) ? me.getLabelId() : null
+            me.slider.set({
+                ariaLabel     : me.hideLabel && labelText && Neo.isString(labelText) ? labelText : null,
+                ariaLabelledBy: !me.hideLabel && labelText ? me.getLabelId() : null
+            })
         }
     }
 

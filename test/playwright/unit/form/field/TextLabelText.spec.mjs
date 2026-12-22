@@ -19,7 +19,13 @@ import {test, expect} from '@playwright/test';
 import Neo            from '../../../../../src/Neo.mjs';
 import * as core      from '../../../../../src/core/_export.mjs';
 import '../../../../../src/manager/Instance.mjs';
-import TextField      from '../../../../../src/form/field/Text.mjs';
+import ComboBoxField from '../../../../../src/form/field/ComboBox.mjs';
+import DateField     from '../../../../../src/form/field/Date.mjs';
+import NumberField   from '../../../../../src/form/field/Number.mjs';
+import SearchField   from '../../../../../src/form/field/Search.mjs';
+import TextAreaField from '../../../../../src/form/field/TextArea.mjs';
+import TextField     from '../../../../../src/form/field/Text.mjs';
+import TimeField     from '../../../../../src/form/field/Time.mjs';
 
 test.describe('Neo.form.field.Text#labelText', () => {
     let instances;
@@ -102,5 +108,54 @@ test.describe('Neo.form.field.Text#labelText', () => {
         field.labelText = field.labelText;
 
         expect(field.labelText).toBe('Email')
+    });
+
+    test('uses a custom hidden label as the accessible name for text-based fields', () => {
+        const fieldClasses = [TextField, TextAreaField, NumberField, DateField, TimeField, ComboBoxField];
+
+        fieldClasses.forEach(fieldClass => {
+            const field = Neo.create(fieldClass, {
+                appName,
+                disabledChars: null,
+                hideLabel    : true,
+                labelText    : 'Start time'
+            });
+            instances.push(field);
+
+            expect(field.getInputEl()['aria-label']).toBe('Start time')
+        })
+    });
+
+    test('follows hidden label changes without using VDOM or the default text as a name', () => {
+        const field = createField({
+            hideLabel: true,
+            labelId  : '1',
+            labelText: 'Start time'
+        });
+
+        expect(field.getInputEl()['aria-label']).toBe('Start time');
+
+        field.labelText = 'End time';
+        expect(field.getInputEl()['aria-label']).toBe('End time');
+
+        field.labelText = {text: 'End time'};
+        expect(field.getInputEl()['aria-label']).toBeUndefined();
+
+        field.labelText = 'End time';
+        field.hideLabel = false;
+        expect(field.getInputEl()['aria-label']).toBeUndefined();
+
+        field.hideLabel = true;
+        expect(field.getInputEl()['aria-label']).toBe('End time')
+    });
+
+    test('does not expose the default label text on Text or Search inputs', () => {
+        const textField   = createField({hideLabel: true}),
+              searchField = Neo.create(SearchField, {appName});
+        instances.push(searchField);
+
+        expect(textField.getInputEl()['aria-label']).toBeUndefined();
+        expect(searchField.getInputEl()['aria-label']).toBeUndefined();
+        expect(searchField.placeholderText).toBe('Search')
     });
 });
