@@ -69,13 +69,13 @@ class Range extends Number {
         super.construct(config);
 
         let me      = this,
-            inputEl = me.vdom.cn[2];
+            inputEl = me.getInputEl();
 
         if (me.useInputEvent) {
             me.addDomListeners({
                 input: {
                     fn   : me.onInputValueChange,
-                    id   : me.vdom.cn[2].id,
+                    id   : me.getInputElId(),
                     scope: me
                 }
             });
