@@ -48,12 +48,14 @@ test.describe('Portal Connect', () => {
                 'https://www.linkedin.com/in/tobiasuhlig/'
             ]);
 
-            // The cards as the App worker holds them: the fourth and last one is the way to the maintainers.
-            const {tree}  = await app.getComponentTree(view.id, -1, true),
-                  wrapper = tree.items[1],
-                  cards   = wrapper.items.filter(item => item.className === 'Neo.container.Base'),
-                  card    = cards.at(-1),
-                  cardEl  = page.locator(`#${card.id}`);
+            // As the App worker holds them: the two chat rooms, then the cards. The last card is the way to the maintainers.
+            const {tree}            = await app.getComponentTree(view.id, -1, true),
+                  wrapper           = tree.items[1],
+                  [chats, ...cards] = wrapper.items.filter(item => item.className === 'Neo.container.Base'),
+                  card              = cards.at(-1),
+                  cardEl            = page.locator(`#${card.id}`);
+
+            expect(chats.items).toHaveLength(2);
 
             expect(cards).toHaveLength(4);
             expect((await app.getComponent(card.items[0].id, ['text'])).text).toBe('Talk to the maintainers');

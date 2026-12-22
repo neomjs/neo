@@ -53,6 +53,7 @@ class HeaderToolbar extends BaseHeaderToolbar {
             text     : 'Connect'
         }, {
             cls      : ['portal-header-actions'],
+            flex     : 'none', // when a wider fallback font needs the space, the four words give way, not the icons
             ntype    : 'container',
             layout   : 'hbox',
             reference: 'header-social-icons',

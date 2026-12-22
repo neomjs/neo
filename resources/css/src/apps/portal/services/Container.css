@@ -27,7 +27,8 @@
 
     .portal-connect-chats {
         --neo-button-height: 44px;
-        gap                : 12px;
+        background-color   : transparent;
+        gap                : 8px;
         margin-bottom      : 1em;
     }
 
