@@ -9,6 +9,23 @@ import {marked}     from 'marked';
 const modes = ['devmode', 'dist_dev', 'dist_esm', 'dist_prod'];
 
 /**
+ * @summary Accept bundled examples and fully qualified HTTPS launches from the catalog.
+ * The guide supplies an API key only and cannot set a destination.
+ * @param {String} value
+ * @returns {Boolean}
+ */
+function isExampleUrl(value) {
+    if (typeof value !== 'string' || /[\s\\]/.test(value)) return false;
+    if (value.startsWith('https://')) {
+        const url = URL.parse(value);
+
+        return Boolean(url && !url.username && !url.password)
+    }
+
+    return /^(?:dist\/(?:development|esm|production)\/)?examples\/(?:[\w$-]+\/)+index\.html(?:[?#].*)?$/.test(value)
+}
+
+/**
  * @summary Pair top-level lesson comments with their heading. A numeric slug suffix
  * depends on document order, so only a unique base slug can identify a passage.
  * @param {Object} guide Learn leaf with its Markdown
@@ -137,7 +154,7 @@ export function compilePractice({catalog, guides, cards, packageVersion, publish
             if (publishes(card, mode)) {
                 const url = card.urls[mode];
 
-                if (!/^(?:dist\/(?:development|esm|production)\/)?examples\/(?:[\w$-]+\/)+index\.html(?:[?#].*)?$/.test(url)) {
+                if (!isExampleUrl(url)) {
                     throw new Error(card.id + ': invalid ' + mode + ' lesson URL')
                 }
                 urls[mode] = url

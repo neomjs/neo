@@ -112,6 +112,26 @@ test('a hidden target retains its declaration and does not erase another availab
     expect(JSON.parse(build({cards: [demo]}).data).entries[api]).toEqual({guides: [], examples: []})
 });
 
+test('real mode exclusions keep the three published HTTPS links and query-bearing examples keep their edition', () => {
+    const glass     = card('liquid-glass', api),
+          book      = card('gallery-book', paging),
+          result    = build({cards: [glass, book]}),
+          {entries} = JSON.parse(result.data);
+
+    expect(result.omitted).toEqual(['liquid-glass/devmode']);
+    for (const [source, key] of [[glass, api], [book, paging]]) {
+        const record = entries[key].examples[0];
+
+        for (const mode of ['devmode', 'dist_dev', 'dist_esm', 'dist_prod']) {
+            const options = {theme: 'neo-theme-neo-dark'};
+
+            expect(Example.href(record, mode, options)).toBe(
+                Example.publishes(source, mode) ? Example.href(source, mode, options) : null
+            )
+        }
+    }
+});
+
 test('a malformed or ambiguous declaration cannot silently produce a plausible link', () => {
     const example = card('grid-server-side', paging),
           compile = target => build({cards: [{...example, teaches: [target]}]});
@@ -120,6 +140,8 @@ test('a malformed or ambiguous declaration cannot silently produce a plausible l
     expect(() => compile('Neo.data.Store/config/renamed')).toThrow(/grid-server-side.*renamed/);
     expect(() => compile('Neo.util.Rectangle/method/clone')).toThrow(/ambiguous.*instance.*static/);
     expect(() => build({cards: [example, example]})).toThrow(/duplicate lesson/);
-    expect(() => build({cards: [{...example, urls: {devmode: '//external.invalid/attack'}}]})).toThrow(/invalid devmode/);
+    for (const devmode of ['//external.invalid', 'examples/../index.html', 'https://name@external.invalid/', 'javascript:void(0)']) {
+        expect(() => build({cards: [{...example, urls: {devmode}}]})).toThrow(/invalid devmode/)
+    }
     expect(() => build({cards: [{...example, name: '漢'.repeat(34000)}]})).toThrow(/100 KB/)
 });
