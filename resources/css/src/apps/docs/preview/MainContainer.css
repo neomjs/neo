@@ -704,6 +704,42 @@
 
         .summary { font-size: 16px; line-height: 1.65; }
 
+        .practice-links {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 4px 20px;
+            margin: 20px 0;
+            padding: 14px 18px;
+            background: var(--mist);
+            border-inline-start: 3px solid var(--accent);
+            border-radius: 0 8px 8px 0;
+            font-size: 14px;
+            line-height: 1.5;
+
+            strong { color: var(--ink); }
+            small { color: var(--muted); }
+
+            a {
+                display: inline-flex;
+                gap: 9px;
+                align-items: center;
+                min-height: 40px;
+                font-weight: 580;
+            }
+
+            a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+        }
+
+        @media (max-width: 640px) {
+            .practice-links {
+                flex-direction: column;
+                align-items: flex-start;
+
+                .practice-desktop, &:not(:has(a:not(.practice-desktop))) { display: none; }
+            }
+        }
+
         .member-resources {
             display: flex;
             gap: 10px;

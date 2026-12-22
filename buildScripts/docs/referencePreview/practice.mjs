@@ -3,7 +3,7 @@ import fs                                           from 'fs-extra';
 import path                                         from 'node:path';
 import {marked}                                     from 'marked';
 import {headingSlug}                                from '../../../src/util/Markdown.mjs';
-import {publishesExample}                           from '../../../src/util/ExampleLink.mjs';
+import {isExampleUrl, publishesExample}             from '../../../src/util/ExampleLink.mjs';
 import {EXAMPLES_DIR, readExampleCatalog}           from '../../util/exampleCatalog.mjs';
 import {isRedirectMarkdown, resolveLearnTreeLeaves} from '../seo/seoJson.mjs';
 
@@ -54,23 +54,6 @@ export async function buildPractice(root, catalog) {
           }));
 
     return compilePractice({catalog, guides, cards: records, packageVersion: version})
-}
-
-/**
- * @summary Accept bundled examples and fully qualified HTTPS launches from the catalog.
- * The guide supplies an API key only and cannot set a destination.
- * @param {String} value
- * @returns {Boolean}
- */
-function isExampleUrl(value) {
-    if (typeof value !== 'string' || /[\s\\]/.test(value)) return false;
-    if (value.startsWith('https://')) {
-        const url = URL.parse(value);
-
-        return Boolean(url && !url.username && !url.password)
-    }
-
-    return /^(?:dist\/(?:development|esm|production)\/)?examples\/(?:[\w$-]+\/)+index\.html(?:[?#].*)?$/.test(value)
 }
 
 /**
@@ -228,5 +211,5 @@ export function compilePractice({catalog, guides, cards, packageVersion}) {
 
     if (bytes >= 100_000) throw new Error('practice.json exceeds its 100 KB budget: ' + bytes);
 
-    return {data, bytes, omitted, binding: {...header, digest: createHash('sha256').update(data).digest('hex')}}
+    return {data, bytes, omitted, binding: {...header, keys: [...entries.keys()], digest: createHash('sha256').update(data).digest('hex')}}
 }

@@ -55,3 +55,20 @@ export function getExampleHref(record, mode, {baseUrl='https://neomjs.com/', the
 
     return `${path.slice(0, queryStart)}?${params}${target.slice(hashStart)}`
 }
+
+/**
+ * @summary Accept bundled examples and fully qualified HTTPS launches from the catalog.
+ * The guide supplies an API key only and cannot set a destination.
+ * @param {String} value
+ * @returns {Boolean}
+ */
+export function isExampleUrl(value) {
+    if (typeof value !== 'string' || /[\s\\]/.test(value)) return false;
+    if (value.startsWith('https://')) {
+        const url = URL.parse(value);
+
+        return Boolean(url && !url.username && !url.password)
+    }
+
+    return /^(?:dist\/(?:development|esm|production)\/)?examples\/(?:[\w$-]+\/)+index\.html(?:[?#].*)?$/.test(value)
+}

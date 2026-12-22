@@ -49,6 +49,9 @@ class ReferenceArticle extends Container {
         domListeners: [{
             click   : 'onToggleExample',
             delegate: '.try-example'
+        }, {
+            delegate: '.practice-guide',
+            focusin : 'onGuideFocus'
         }],
         /**
          * @member {Object|null} layout=null
@@ -60,6 +63,21 @@ class ReferenceArticle extends Container {
     #visit = null
     previewAction = null
     previewRoot   = {cls: ['example-preview'], cn: []}
+
+    /**
+     * @summary Return keyboard focus to the guide link after the Portal remounts this card.
+     * @param {Boolean} value
+     * @param {Boolean} oldValue
+     */
+    afterSetMounted(value, oldValue) {
+        super.afterSetMounted(value, oldValue);
+
+        let visit = this.#visit;
+        if (value && visit?.guideId) {
+            this.focus({id: visit.guideId, preventScroll: true});
+            delete visit.guideId
+        }
+    }
 
     /**
      * @summary Notifies the owning reader whenever a vnode update settles on the article subtree.
@@ -136,6 +154,15 @@ class ReferenceArticle extends Container {
      */
     getVdomItemsRoot() {
         return this.previewRoot
+    }
+
+    /**
+     * @summary Remember the actual passage link within this visit only.
+     * @param {Object} data
+     * @protected
+     */
+    onGuideFocus({target}) {
+        if (this.#visit) this.#visit.guideId = target.id
     }
 
     /**
