@@ -626,6 +626,8 @@ class Tooltip extends Container {
             held.then(() => leaving[windowId] === held && delete leaving[windowId])
         }
 
+        me.fire('hide', {id: me.id});
+
         return out
     }
 
@@ -916,7 +918,9 @@ class Tooltip extends Container {
                 : me.initVnode(true))
         }
 
-        me._hidden = false
+        me._hidden = false;
+
+        me.fire('show', {id: me.id})
     }
 
     /**
