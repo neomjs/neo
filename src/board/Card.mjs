@@ -76,6 +76,14 @@ class Card extends Component {
     isEditingTitle = false
 
     /**
+     * Last default `aria-label` written by `Card` to its menu button, so subclasses that override the button's
+     * `aria-label` (such as `RequestCard`) keep their custom label across selection-model annotations.
+     * @member {String|null} lastMenuButtonLabel=null
+     * @protected
+     */
+    lastMenuButtonLabel = null
+
+    /**
      * @param {Object} config
      */
     construct(config) {
@@ -189,14 +197,15 @@ class Card extends Component {
     /**
      * @summary Builds an accessible label for the card's edit menu button that identifies the card and disambiguates
      * duplicate visible titles with column, lane, and position context.
+     * @param {Map<String, Number>|null} [titleCounts=null] Optional precomputed title frequency map over rendered cards
      * @returns {String}
      */
-    getMenuButtonLabel() {
-        let me         = this,
+    getMenuButtonLabel(titleCounts=null) {
+        let me              = this,
             {board, record} = me,
-            titleField = me.getTitleField(),
-            title      = String(record?.[titleField] ?? '').trim(),
-            key        = board?.store && record ? board.getKey(record) : record?.id;
+            titleField      = me.getTitleField(),
+            title           = String(record?.[titleField] ?? '').trim(),
+            key             = board?.store && record ? board.getKey(record) : record?.id;
 
         if (!title) {
             return key != null ? `Edit card ${key}` : 'Edit card'
@@ -204,11 +213,13 @@ class Card extends Component {
 
         let hasDuplicate = false;
 
-        if (board?.store?.items?.length > 1) {
+        if (titleCounts) {
+            hasDuplicate = (titleCounts.get(title) || 0) > 1
+        } else if (board?.cardMap?.size > 1) {
             let matchCount = 0;
 
-            for (const item of board.store.items) {
-                if (String(item?.[titleField] ?? '').trim() === title) {
+            for (const card of board.cardMap.values()) {
+                if (String(card?.record?.[titleField] ?? '').trim() === title) {
                     matchCount++;
                     if (matchCount > 1) {
                         hasDuplicate = true;
@@ -222,24 +233,31 @@ class Card extends Component {
             return `Edit card: ${title}`
         }
 
-        let context = [];
+        let context  = [],
+            column   = me.parent?.parent?.ntype === 'board-column' ? me.parent.parent : null,
+            posInSet = me.vdom['aria-posinset'],
+            colLabel, laneValue;
 
-        if (board && record) {
-            let pos    = board.getCardPosition?.(record),
-                column = pos ? board.getColumn?.(pos.status, pos.lane) : null,
-                colLabel = column?.title ?? column?.status ?? pos?.status;
+        if (column) {
+            colLabel  = column.title ?? column.status;
+            laneValue = column.laneValue
+        } else if (board && record) {
+            let pos = board.getCardPosition?.(record);
 
-            if (colLabel) {
-                context.push(String(colLabel))
-            }
-            if (pos?.lane != null && pos.lane !== '') {
-                context.push(String(pos.lane))
-            }
-            if (pos && pos.index > -1) {
-                context.push(`#${pos.index + 1}`)
-            } else if (key != null) {
-                context.push(String(key))
-            }
+            column    = pos ? board.getColumn?.(pos.status, pos.lane) : null;
+            colLabel  = column?.title ?? column?.status ?? pos?.status;
+            laneValue = pos?.lane;
+            posInSet  = pos && pos.index > -1 ? pos.index + 1 : null
+        }
+
+        if (colLabel) {
+            context.push(String(colLabel))
+        }
+        if (laneValue != null && laneValue !== '') {
+            context.push(String(laneValue))
+        }
+        if (posInSet != null) {
+            context.push(`#${posInSet}`)
         } else if (key != null) {
             context.push(String(key))
         }
@@ -447,7 +465,10 @@ class Card extends Component {
         }).filter(Boolean);
 
         if (me.board && vdom.cn.length) {
-            let isRovingActive = !me.board.selectionModel || vdom.tabIndex === 0;
+            let isRovingActive = !me.board.selectionModel || vdom.tabIndex === 0,
+                menuLabel      = me.getMenuButtonLabel();
+
+            me.lastMenuButtonLabel = menuLabel;
 
             vdom.cn.push({
                 tag         : 'button',
@@ -455,7 +476,7 @@ class Card extends Component {
                 id          : `${me.id}__menu`,
                 cls         : ['neo-board-card-menu-button'],
                 tabIndex    : isRovingActive ? 0 : -1,
-                'aria-label': me.getMenuButtonLabel(),
+                'aria-label': menuLabel,
                 text        : '⋯'
             })
         }

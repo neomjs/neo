@@ -66,15 +66,16 @@ class SelectionModel extends BaseModel {
 
     /**
      * @summary Applies `neo-selected`, supported `aria-description` selection state, roving `tabIndex` (`0` on the
-     * focused card and its menu action, `-1` on all others), and refreshed card action accessible name to a single card.
+     * focused card and its menu action, `-1` on all others), and refreshed default card action accessible name.
      * @param {Neo.board.Card} card
      * @param {String|Number|null} [rovingKey=this.getRovingTabKey()]
      * @param {Boolean} [silent=false]
+     * @param {Map<String, Number>|null} [titleCounts=null]
      */
-    annotateCard(card, rovingKey=this.getRovingTabKey(), silent=false) {
+    annotateCard(card, rovingKey=this.getRovingTabKey(), silent=false, titleCounts=null) {
         let me     = this,
             {view} = me,
-            changed, cls, hadSelectedCls, isSelected, key, menuBtn, nextDescription, nextMenuLabel, tabIndex;
+            changed, cls, hadSelectedCls, isSelected, key, menuBtn, nextDescription, nextMenuLabel, tabIndex, updateMenuLabel;
 
         if (!card || card.isDestroyed || !view?.store || !card.record) {
             return
@@ -87,7 +88,8 @@ class SelectionModel extends BaseModel {
         cls             = [...(card.cls || [])];
         hadSelectedCls  = cls.includes(me.selectedCls);
         menuBtn         = card.getMenuButtonNode?.() || null;
-        nextMenuLabel   = menuBtn ? card.getMenuButtonLabel?.() : null;
+        updateMenuLabel = Boolean(menuBtn && menuBtn['aria-label'] === card.lastMenuButtonLabel);
+        nextMenuLabel   = updateMenuLabel ? card.getMenuButtonLabel?.(titleCounts) : null;
 
         NeoArray.toggle(cls, me.selectedCls, isSelected);
 
@@ -115,7 +117,8 @@ class SelectionModel extends BaseModel {
         if (menuBtn) {
             menuBtn.tabIndex = tabIndex;
             if (nextMenuLabel) {
-                menuBtn['aria-label'] = nextMenuLabel
+                menuBtn['aria-label']    = nextMenuLabel;
+                card.lastMenuButtonLabel = nextMenuLabel
             }
         }
 
@@ -1068,15 +1071,27 @@ class SelectionModel extends BaseModel {
      * @param {Function} [recordsFor] Reuses ordered records read during the current projection.
      */
     syncAnnotations(silent=false, recordsFor) {
-        let me        = this,
-            {view}    = me,
-            rovingKey = me.getRovingTabKey(recordsFor);
+        let me          = this,
+            {view}      = me,
+            rovingKey   = me.getRovingTabKey(recordsFor),
+            titleCounts = new Map();
 
         if (!view) {
             return
         }
 
-        view.cardMap.forEach(card => me.annotateCard(card, rovingKey, silent))
+        view.cardMap.forEach(card => {
+            if (card && !card.isDestroyed && card.record) {
+                let titleField = card.getTitleField?.() || 'title',
+                    title      = String(card.record[titleField] ?? '').trim();
+
+                if (title) {
+                    titleCounts.set(title, (titleCounts.get(title) || 0) + 1)
+                }
+            }
+        });
+
+        view.cardMap.forEach(card => me.annotateCard(card, rovingKey, silent, titleCounts))
     }
 
     /**
