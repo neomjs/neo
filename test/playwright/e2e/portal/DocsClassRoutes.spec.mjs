@@ -103,11 +103,12 @@ test.describe('Docs app canonical routes and Portal integration', () => {
         await page.goto(route);
         await expect(jumps.filter({hasText: 'Theme Hooks'})).toBeVisible();
         await input.pressSequentially('iConPosition');
-        await expect(page.locator('.member-card-head a', {hasText: 'iconPosition'})).toBeVisible();
+        await expect(page.locator('.member-card-name', {hasText: 'iconPosition'})).toBeVisible();
         await expect(input).toBeFocused();
         await expect(configs).toHaveAttribute('aria-pressed', 'false');
         await configs.press('Space');
         await expect(configs).toHaveAttribute('aria-pressed', 'true');
+        await expect(configs).toBeFocused();
         await expect(jumps).toHaveText([/^Configs /, /^Subclasses /]);
         await expect(input).toHaveValue('iConPosition');
         await expect(configs).toHaveText(`Configs (${await page.locator('.member-card').count()})`);
@@ -127,22 +128,39 @@ test.describe('Docs app canonical routes and Portal integration', () => {
         expect(queries).toEqual([])
     });
 
+    for (const viewport of [{height: 900, width: 1440}, {height: 844, width: 390}]) {
+        test(`a row states the default of a config at ${viewport.width}px, inside the page`, async ({page}) => {
+            const article = page.locator('.reference-content'),
+                  row     = page.locator('[id="Neo.grid.Container/config/rowHeight"]');
+
+            await page.setViewportSize(viewport);
+            await page.goto(`${DOCS}#/reference/Neo.grid.Container`);
+            await expect(row).toContainText('Default 32');
+            expect(await article.evaluate(node => node.scrollWidth - node.clientWidth)).toBe(0);
+
+            await page.getByRole('searchbox', {name: 'Filter members in Neo.grid.Container'}).pressSequentially('rowHeight');
+            await expect(page.locator('.member-card-name').first()).toHaveText('rowHeight');
+            await row.scrollIntoViewIfNeeded();
+            await expect(row.getByText('Default 32')).toBeInViewport({ratio: 1})
+        })
+    }
+
     test('inherited and mixin members fold on demand and respond to the Show inherited toggle', async ({page}) => {
         await page.goto(`${DOCS}#/reference/Neo.data.Store`);
         await expect(page.locator('.reference-content h1')).toHaveText('Neo.data.Store');
 
-        const inheritedBadges = page.locator('.member-card .badge-muted');
-        await expect(inheritedBadges.first()).toBeVisible();
+        const origins = page.locator('.member-card-origin');
+        await expect(origins.first()).toBeVisible();
 
         const toggle = page.locator('button.inherited-toggle');
         await expect(toggle).toHaveAttribute('aria-pressed', 'true');
         await toggle.click();
         await expect(toggle).toHaveAttribute('aria-pressed', 'false');
-        await expect(inheritedBadges).toHaveCount(0);
+        await expect(origins).toHaveCount(0);
 
         await toggle.click();
         await expect(toggle).toHaveAttribute('aria-pressed', 'true');
-        await expect(inheritedBadges.first()).toBeVisible()
+        await expect(origins.first()).toBeVisible()
     });
 
     test('standalone paints the saved theme and treats a URL override as temporary', async ({page}) => {
@@ -357,7 +375,7 @@ test.describe('Docs app canonical routes and Portal integration', () => {
         expect(await summary.textContent()).not.toContain('**');
 
         // Own configs (columns, store, body, headerToolbar) render ahead of inherited cls
-        const configNames = await page.locator('.section-heading:has-text("Configs") + ul .member-card-head a').allTextContents();
+        const configNames = await page.locator('.section-heading:has-text("Configs") + ul .member-card-name').allTextContents();
         const clsIdx      = configNames.indexOf('cls');
         expect(clsIdx).toBeGreaterThan(0);
         expect(configNames, 'internals stay behind the protected filter').not.toContain('_vdom');

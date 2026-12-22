@@ -21,6 +21,23 @@ import {
 export const SCHEMA_VERSION = 2;
 
 /**
+ * @summary Gives every node without an id one made of its parent's id and its position. A page which is rendered
+ * again then keeps its nodes, and only what differs reaches the DOM.
+ *
+ * A functional component counts through its whole tree instead (`generateIds()`). On a page, one node which appears in
+ * the head would then rename the filter and the lists below it.
+ * @param {Object} node The root of a tree, with an id.
+ */
+export function assignIds({cn=[], id}) {
+    cn.forEach((child, index) => {
+        if (!child.componentId) {
+            child.id ??= `${id}__${index}`;
+            assignIds(child)
+        }
+    })
+}
+
+/**
  * @summary Accepts only canonical example directories from the generated class index.
  * @param {Object} record Current class manifest.
  * @returns {Object[]}
@@ -104,11 +121,15 @@ export function renderClass(reader, record) {
         filterFn   = m => reader.isVisibleMember(m) &&
             (reader.showInherited || !m.declaringClass || m.declaringClass === record.id) &&
             (!query || [m.name, m.summary, m.description, m.type].some(matches)),
-        configs    = orderOwnMembersFirst((record.configs   || allMembers.filter(m => m.kind === 'config')).filter(filterFn), record.id),
-        fields     = orderOwnMembersFirst((record.fields    || allMembers.filter(m => m.kind === 'field' || m.kind === 'static-field')).filter(filterFn), record.id),
-        accessors  = orderOwnMembersFirst((record.accessors || allMembers.filter(m => m.kind === 'getter' || m.kind === 'accessor')).filter(filterFn), record.id),
-        methods    = orderOwnMembersFirst((record.methods   || allMembers.filter(m => m.kind === 'method')).filter(filterFn), record.id),
-        events     = orderOwnMembersFirst((record.events    || allMembers.filter(m => m.kind === 'event')).filter(filterFn), record.id),
+        // A member found by its name comes before the ones whose text mentions the word
+        select     = (members, ...memberKinds) => orderOwnMembersFirst(
+            (members || allMembers.filter(({kind}) => memberKinds.includes(kind))).filter(filterFn), record.id
+        ).sort((a, b) => matches(b.name) - matches(a.name)),
+        configs    = select(record.configs,   'config'),
+        fields     = select(record.fields,    'field', 'static-field'),
+        accessors  = select(record.accessors, 'getter', 'accessor'),
+        methods    = select(record.methods,   'method'),
+        events     = select(record.events,    'event'),
         ancestors  = getAncestorChain(reader.catalogClasses, record),
         parentName = record.parent || record.parentBinding?.symbol,
         themeHooks = reader.getClassThemeHooks(record).filter(hook => !query || matches(hook.name) || hook.roles?.some(matches)),
@@ -127,7 +148,7 @@ export function renderClass(reader, record) {
             section('events',     'Events',      events),
             section('themehooks', 'Theme Hooks', themeHooks, hook => ({
                 tag: 'li',
-                cls: ['member-card'],
+                cls: ['theme-hook'],
                 cn : [
                     {tag: 'code', text: hook.name},
                     ...(hook.roles?.length ? [{tag: 'small', text: '→ ' + hook.roles.join(', ')}] : []),
@@ -142,6 +163,7 @@ export function renderClass(reader, record) {
             ...(subclasses.length ? [{
                 id        : reader.id + '__sec-subclasses',
                 items     : subclasses,
+                kind      : 'subclasses',
                 text      : `Subclasses (${subclasses.length})`,
                 heading   : `Direct Subclasses (${subclasses.length})`,
                 listCls   : 'subclass-list',
@@ -272,6 +294,7 @@ export function renderClass(reader, record) {
             {tag: 'h2', id: sec.id, cls: ['section-heading'], text: sec.heading || sec.text},
             {
                 tag: 'ul',
+                id : record.id + '/' + sec.kind,
                 cls: [sec.listCls || 'member-cards'],
                 cn : sec.renderItem
                     ? sec.items.map(sec.renderItem)
@@ -288,70 +311,93 @@ export function renderClass(reader, record) {
 }
 
 /**
- * @summary Renders a member section with own members first and a subtle separator before inherited/mixin members
- * whenever both partitions are present.
- * @param {Object}   reader Active `Docs.view.MainContainer` instance.
- * @param {Object}   record Active class manifest record.
- * @param {Object[]} items  Own-first ordered member descriptors.
- * @returns {Object[]}
+ * @summary Writes a literal on one line, the way source code states it.
+ * @param {*} value
+ * @returns {String}
  */
-function renderMemberSectionItems(reader, record, items) {
-    let own       = [],
-        inherited = [];
-
-    for (let member of items) {
-        if (isOwnMember(member, record.id)) {
-            own.push(member)
-        } else {
-            inherited.push(member)
-        }
+function formatLiteral(value) {
+    if (Array.isArray(value)) {
+        return `[${value.map(formatLiteral).join(', ')}]`
     }
 
-    if (!own.length || !inherited.length) {
-        return items.map(member => renderMemberCard(reader, record, member))
+    if (Neo.isObject(value)) {
+        return `{${Object.entries(value).map(([key, item]) =>
+            `${/^[$\w]+$/.test(key) ? key : formatLiteral(key)}: ${formatLiteral(item)}`).join(', ')}}`
     }
 
-    return [
-        ...own.map(member => renderMemberCard(reader, record, member)),
-        {
-            tag : 'li',
-            cls : ['member-group-divider'],
-            role: 'presentation',
-            text: `Inherited & Mixin (${inherited.length})`
-        },
-        ...inherited.map(member => renderMemberCard(reader, record, member))
-    ]
+    return typeof value === 'string'
+        ? `'${JSON.stringify(value).slice(1, -1).replaceAll('\\"', '"').replaceAll("'", "\\'")}'`
+        : String(value)
 }
 
 /**
- * @summary Renders a member in the context of the viewed class, including inherited members.
+ * @summary Renders the rows of a member section, with a separator between own and inherited/mixin members. A text in
+ * the filter orders the rows by their match instead, and an inherited one names its class.
+ * @param {Object}   reader Active `Docs.view.MainContainer` instance.
+ * @param {Object}   record Active class manifest record.
+ * @param {Object[]} items  Ordered member descriptors, without a text in the filter the own ones first.
+ * @returns {Object[]}
+ */
+function renderMemberSectionItems(reader, record, items) {
+    let rows      = items.map(member => renderMemberCard(reader, record, member)),
+        inherited = items.filter(member => !isOwnMember(member, record.id)).length;
+
+    if (!reader.memberFilter.trim() && inherited && inherited < items.length) {
+        rows.splice(-inherited, 0, {
+            tag : 'li',
+            cls : ['member-group-divider'],
+            role: 'presentation',
+            text: `Inherited & Mixin (${inherited})`
+        })
+    }
+
+    return rows
+}
+
+/**
+ * @summary Renders a member in the context of the viewed class: name, type and default, and beside them the first
+ * paragraph of its text and, for an inherited member, the class it comes from. The id of a row is its route.
  * @param {Object} reader Active `Docs.view.MainContainer` instance.
  * @param {Object} record Active class manifest record.
  * @param {Object} member Member descriptor.
  * @returns {Object}
  */
 function renderMemberCard(reader, record, member) {
-    let snippet = member.summary || (member.description ? member.description.split(/\n\s*\n/)[0] : '');
+    let {name} = member,
+        // Where both exist, the route of the kind opens the instance member
+        isTwin    = member.static && reader.allClassMembers(record).some(item =>
+            !item.static && item.kind === member.kind && item.name === name),
+        kind      = isTwin ? 'static' : member.kind,
+        [snippet] = (member.summary || member.description || '').split(/\n\s*\n/);
 
     return {
         tag: 'li',
+        id : [record.id, kind, name].join('/'),
         cls: ['member-card'],
-        cn : [
-            {
-                cls: ['member-card-head'],
+        cn : [{
+            cn: [{
+                tag : 'a',
+                cls : ['member-card-name'],
+                href: reader.memberHref(record.id, {kind, name}),
+                text: name
+            }, {
+                cls: ['member-card-type'],
                 cn : [
-                    {tag: 'a', href: reader.memberHref(record.id, member), text: member.name},
+                    ...(member.type ? [renderType(reader, member.type, member.typeReferences)] : []),
                     ...(member.reactive && member.kind === 'config' ? [{tag: 'span', cls: ['badge', 'badge-accent'], text: 'reactive'}] : []),
                     ...(member.static ? [{tag: 'span', cls: ['badge'], text: 'static'}] : []),
-                    ...(member.readOnly ? [{tag: 'span', cls: ['badge'], text: 'readonly'}] : []),
-                    ...(member.declaringClass && member.declaringClass !== record.id
-                        ? [{tag: 'span', cls: ['badge', 'badge-muted'], text: member.installedOn ? 'mixin' : 'inherited'}]
-                        : [])
+                    ...(member.readOnly ? [{tag: 'span', cls: ['badge'], text: 'readonly'}] : [])
                 ]
-            },
-            ...(member.type ? [{cls: ['member-card-type'], cn: [renderType(reader, member.type, member.typeReferences)]}] : []),
-            ...(snippet ? [{tag: 'p', cls: ['member-card-summary'], cn: renderProse(reader, snippet)}] : [])
-        ]
+            }, ...(member.default?.state === 'literal' ? [{
+                cls: ['member-card-default'],
+                cn : [{tag: 'span', text: 'Default '}, {tag: 'code', text: formatLiteral(member.default.value)}]
+            }] : [])]
+        }, {
+            cn: [
+                ...(snippet ? [{tag: 'p', cls: ['member-card-summary'], cn: renderProse(reader, snippet)}] : []),
+                ...(isOwnMember(member, record.id) ? [] : [{cls: ['member-card-origin'], text: 'from ' + member.declaringClass}])
+            ]
+        }]
     }
 }
 
@@ -368,7 +414,7 @@ export function renderDescriptor(descriptor) {
         rows    = [
             ...options.flatMap(([label, fact]) => [
                 {tag: 'dt', text: label},
-                {tag: 'dd', cn: [{tag: 'code', text: fact.state === 'literal' ? JSON.stringify(fact.value) : fact.state === 'callable' ? 'Callable' : 'Unresolved'}]}
+                {tag: 'dd', cn: [{tag: 'code', text: fact.state === 'literal' ? formatLiteral(fact.value) : fact.state === 'callable' ? 'Callable' : 'Unresolved'}]}
             ]),
             ...sources.flatMap(({path, source}) => [
                 {tag: 'dt', cn: [{tag: 'code', text: path.join('.')}]},
@@ -480,7 +526,7 @@ export function renderMember(reader) {
                 {tag: 'a', href: reader.memberHref(member.overrides, member), text: member.overrides}
             ]}] : []),
             ...(defaultState === 'literal' ? [{tag: 'dt', text: 'Default'}, {
-                tag: 'dd', cn: [{tag: 'code', text: JSON.stringify(member.default.value)}]
+                tag: 'dd', cn: [{tag: 'code', text: formatLiteral(member.default.value)}]
             }] : []),
             ...(defaultState === 'computed' ? [{tag: 'dt', text: 'Value'}, {tag: 'dd', text: 'Computed at runtime'}] : []),
             ...(defaultState === 'unresolved' ? [{tag: 'dt', text: 'Default'}, {tag: 'dd', text: 'Unresolved from source'}] : []),
