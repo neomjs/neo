@@ -52,6 +52,8 @@ class Container extends BaseContainer {
          */
         columnDefaults: null,
         /**
+         * One entry for each column, with the configs of its {@link Neo.table.header.Button}: `dataField`, `text`,
+         * `width`, `cellAlign`, `renderer` and more.
          * @member {Object[]} columns_=[]
          * @reactive
          */

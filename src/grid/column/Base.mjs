@@ -4,6 +4,10 @@ import {resolveCallback} from '../../util/Function.mjs';
 /**
  * @summary Base class for grid columns defining field binding, rendering, visibility, locking, editing, and theme injection.
  *
+ * Each entry of a grid's {@link Neo.grid.Container#columns} configures two objects: this column and its header button.
+ * `text`, `width`, `minWidth`, `flex`, `cellAlign`, `headerAlign` and `sortable` are described with the button, see
+ * {@link Neo.grid.header.Button}.
+ *
  * @class Neo.grid.column.Base
  * @extends Neo.core.Base
  */

@@ -115,6 +115,8 @@ class GridContainer extends BaseContainer {
         columnMenu_: false,
         /**
          * Column configs choosing their class by `module` (any `Neo.grid.column.Base` subclass) or `type` (from `columnTypes`).
+         * An entry also configures the header of its column: `text`, `width`, `flex`, `cellAlign` and `sortable` are
+         * described with {@link Neo.grid.header.Button}.
          *
          * An entry with its own `columns` array is a header group, e.g.
          * `{text: 'Q1', columns: [{dataField: 'jan'}, {dataField: 'feb'}, {dataField: 'mar'}]}`: its columns join the
