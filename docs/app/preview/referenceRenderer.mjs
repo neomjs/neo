@@ -32,6 +32,30 @@ function classExamples(record) {
 }
 
 /**
+ * @summary The label of an example which is about another class: it says whose it is.
+ * @param {String} of Id of the class the example is about.
+ * @returns {String}
+ */
+function borrowedExampleText(of) {
+    return `Open the ${of.replace(/^Neo\./, '')} example`
+}
+
+/**
+ * @summary Folds a long row of example links after its third one, so the first config stays on the first screen.
+ * @param {String}   id    Differs per class, so the next class starts folded.
+ * @param {Object[]} links
+ * @returns {Object[]}
+ */
+function foldExampleLinks(id, links) {
+    return links.length < 5 ? links : [...links.slice(0, 3), {
+        tag: 'details',
+        id,
+        cls: ['more-examples'],
+        cn : [{tag: 'summary', text: `${links.length - 3} more examples`}, ...links.slice(3)]
+    }]
+}
+
+/**
  * @summary Keeps example links available without an editor in the host window.
  * @param {Object} reader Active reader.
  * @param {Object} record Class record.
@@ -44,7 +68,7 @@ function renderExamples(reader, record) {
 
     let {article} = reader,
         action    = article.exampleAction(record),
-        links     = examples.map(({path, title}) => ({
+        links     = foldExampleLinks(`${reader.id}__examples-${record.id}`, examples.map(({path, title, of}) => ({
             tag   : 'a',
             cls   : ['example-link'],
             href  : reader.exampleLink(path).href,
@@ -52,10 +76,10 @@ function renderExamples(reader, record) {
             rel   : 'noopener',
             cn    : [
                 {tag: 'span', 'aria-hidden': 'true', cls: ['fa-solid', 'fa-code']},
-                {tag: 'span', text: examples.length === 1 ? 'Open example' : title},
+                {tag: 'span', text: of ? borrowedExampleText(of) : examples.length === 1 ? 'Open example' : title},
                 {tag: 'span', 'aria-hidden': 'true', cls: ['fa-solid', 'fa-arrow-up-right-from-square']}
             ]
-        }));
+        })));
 
     if (action) links.push(action);
 
@@ -440,7 +464,7 @@ export function renderMember(reader) {
         parameters    = member.kind === 'method' ? member.params ?? member.payload : member.payload,
         defaultState  = member.default?.state,
         sourceNode    = sourceLinkNode(reader, {line: member.source?.line, member, record: currentClass, sourcePath: member.source?.path}),
-        memberExample = classExamples(currentClass)[0]?.path,
+        memberExample = classExamples(currentClass)[0],
         payload       = parameters || [];
 
     return [
@@ -497,7 +521,11 @@ export function renderMember(reader) {
         ]}))}] : []),
         {tag: 'nav', 'aria-label': 'Related resources', cls: ['member-resources'], cn: [
             ...(sourceNode ? [sourceNode] : []),
-            ...(memberExample ? [{tag: 'a', ...reader.exampleLink(memberExample)}] : [])
+            ...(memberExample ? [{
+                tag: 'a',
+                ...reader.exampleLink(memberExample.path),
+                ...(memberExample.of && {text: borrowedExampleText(memberExample.of)})
+            }] : [])
         ]}
     ]
 }
