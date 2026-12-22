@@ -15,10 +15,11 @@ Both are what the framework itself uses for direct calls — the [RealWorld](htt
 // GET — resolves with the parsed body as `data`
 const user = await Neo.Fetch.get('https://api.example.com/users/1');
 
-// POST — the body is passed through as-is, so stringify JSON yourself
-await Neo.Fetch.post('https://api.example.com/users', {
+// POST — a call from the app worker carries one argument, so url, config and body go in one array.
+// The body is passed through as-is, so stringify JSON yourself
+await Neo.Fetch.post(['https://api.example.com/users', {
     headers: {'Content-Type': 'application/json'}
-}, JSON.stringify({name: 'Neo'}));
+}, JSON.stringify({name: 'Neo'})]);
 
 // The Xhr singleton's promise helper resolves with the parsed body as `json`
 const users = await Neo.Xhr.promiseJson({
@@ -32,10 +33,12 @@ const users = await Neo.Xhr.promiseJson({
 
 `Neo.Fetch` is a singleton exposing one method per HTTP verb ([`src/data/connection/Fetch.mjs`](../../../src/data/connection/Fetch.mjs)) — these seven are exactly what app code gets:
 
-| Method | Signature |
-|--------|-----------|
-| `get`, `head`, `options`, `delete` | `(url, config)` |
-| `post`, `put`, `patch` | `(url, config, data)` |
+| Method | Signature | From the app worker |
+|--------|-----------|---------------------|
+| `get`, `head`, `options`, `delete` | `(url, config)` | `(url)`, `({url, ...config})` or `([url, config])` |
+| `post`, `put`, `patch` | `(url, config, data)` | `([url, config, data])` |
+
+A call from the app worker carries one argument, and anything passed after it is ignored. To send a body, pass all the arguments of the signature as one array.
 
 The connection class behind the singleton also has `read({headers, url, ...query})` — the read-param form the data layer uses, where every param except `headers` and `url` is appended to the URL's query string. It is a connection-side detail: a `Store` read or pipeline connection calls it inside the Data Worker, and it is not registered into the app worker.
 
