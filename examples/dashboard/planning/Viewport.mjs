@@ -48,7 +48,7 @@ class PlanningViewport extends Viewport {
         let compact   = dimensions.innerWidth < 720,
             workspace = Workspace.takeRetained(windowId);
         workspace?.nativeWindows.ownerEntries(workspace.id).forEach(([, {windowId}]) =>
-            Neo.apps[windowId]?.mainView.followTheme(this));
+            Neo.apps[windowId]?.mainView?.followTheme(this));
         this.add([{
             module: Container, cls: ['planning-header'], flex: 'none', layout: {ntype: 'hbox', align: 'center', wrap: 'wrap'},
             items : [{

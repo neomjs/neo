@@ -239,7 +239,7 @@ class Canvas extends Component {
             me.offscreenRegistered = false
         }
 
-        if (value && oldValue && value !== oldValue && me.mounted && me.offscreen && me.canTransferOffscreenCanvas) {
+        if (value && oldValue && value !== oldValue && me.mounted && me.offscreen) {
             me.timeout(30).then(() => {
                 if (!me.isDestroyed && me.mounted && generation === me.#mountGeneration && me.windowId === value) {
                     return me.#transferOffscreenCanvas(id, generation)

@@ -855,6 +855,7 @@ test.describe('Neo.dashboard.dock.Workspace', () => {
             expect(desk.isDestroyed).toBeFalsy();
             expect(page.items).toEqual([]);
             expect(PlainWorkspace.takeRetained('page-1b'), 'another class').toBeNull();
+            expect(DockWorkspace.takeRetained('page-1b'), 'the class it extends').toBeNull();
             expect(DeskWorkspace.takeRetained('window-2'), 'another window of the Group').toBeNull();
             expect(DeskWorkspace.takeRetained('page-1b')).toBe(desk);
             expect(DeskWorkspace.takeRetained('page-1b'), 'it is taken').toBeNull()

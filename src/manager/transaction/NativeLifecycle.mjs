@@ -554,6 +554,7 @@ class NativeLifecycle extends Base {
                 await source.effects.expired?.({data, itemId, workspaceKey, entry, admission, vessel})
             }
         }
+        if (this.isDestroyed) return;
         for (const source of this.sources.values()) source.active && source.effects.leaseEnded?.()
     }
 

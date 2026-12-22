@@ -362,6 +362,8 @@ class SharedCanvas extends Canvas {
             tries   = 0,
             loaded;
 
+        me.rendererAdmitted = false; // an admission holds for one window
+
         try {
             if (path) {
                 await me.trap(Neo.worker.Manager.startWorker({name: 'canvas', windowId}));

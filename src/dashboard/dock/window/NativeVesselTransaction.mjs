@@ -169,11 +169,12 @@ class NativeVesselTransaction extends Base {
      * @returns {Neo.dashboard.dock.Workspace|null}
      */
     static takeRetained({reference, windowId, Workspace}) {
-        let binding = Neo.manager.Transaction?.findByWindow(windowId);
+        let binding     = Neo.manager.Transaction?.findByWindow(windowId),
+            {className} = Workspace.prototype;
 
         if (!binding) return null;
 
-        let matches = ComponentManager.items.filter(item => item instanceof Workspace && item.retention &&
+        let matches = ComponentManager.items.filter(item => item.className === className && item.retention &&
                 item.retention.workspaceKey === binding.workspaceKey && item.topologyGroupId === binding.groupId &&
                 (!reference || item.reference === reference)),
             [workspace] = matches;
@@ -181,7 +182,7 @@ class NativeVesselTransaction extends Base {
         if (!workspace) return null;
 
         if (matches.length > 1 || !reference && !workspace.retention.onlyOne) {
-            console.warn(`${Workspace.prototype.className}.takeRetained(): the page held several of these workspaces, ` +
+            console.warn(`${className}.takeRetained(): the page held several of these workspaces, ` +
                 'so each needs a reference of its own, passed as the second argument');
             return null
         }
