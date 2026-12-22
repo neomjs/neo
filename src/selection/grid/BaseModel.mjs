@@ -177,13 +177,20 @@ class BaseModel extends Model {
     /**
      * @summary Admits arrow navigation after the grid's edit terminal: inputs keep their own arrows, and an open
      * edit on the View must commit or return to its invalid editor before selection can move.
+     * A nested widget may explicitly own grid navigation; generic worker-key default suppression is not ownership.
      * @param {Object} data
      * @returns {Boolean}
      * @protected
      */
     canNavigate(data) {
-        return !this.hasEditorFocus(data) &&
-            this.view.gridContainer?.getPlugin('grid-cell-editing')?.onNavigationKey(data) !== false
+        let me          = this,
+            path        = data.path || [],
+            viewIndex   = path.findIndex(node => node.id === me.view.id),
+            nestedOwner = viewIndex > 0 ? path.slice(0, viewIndex).find(node => node.data?.neoOwnsGridNavigation === 'true') : null;
+
+        return !nestedOwner?.data?.neoWorkerKeys?.split(' ').includes(data.key) &&
+            !me.hasEditorFocus({path}) &&
+            me.view.gridContainer?.getPlugin('grid-cell-editing')?.onNavigationKey(data) !== false
     }
 
     /**

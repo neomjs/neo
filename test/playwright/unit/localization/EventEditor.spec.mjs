@@ -7,6 +7,8 @@ import Catalog     from '../../../../src/localization/Catalog.mjs';
 import deCatalog   from '../../../../src/localization/catalogs/de.mjs';
 import esCatalog   from '../../../../src/localization/catalogs/es.mjs';
 import EventEditor from '../../../../src/timeline/EventEditor.mjs';
+import Scheduler   from '../../../../src/scheduler/Container.mjs';
+import BarEditMenu from '../../../../src/timeline/BarEditMenu.mjs';
 import TimeAxis    from '../../../../src/timeline/TimeAxis.mjs';
 import '../../../../src/calendar/view/MainContainer.mjs';
 import '../../../../src/gantt/HeaderMenu.mjs';
@@ -47,14 +49,30 @@ function labels(editor) {
     }
 }
 
-test('bundled German and Spanish catalogs cover every registered calendar, gantt, grid, timeline and toolbar key', () => {
+test('bundled German and Spanish catalogs cover every registered calendar, gantt, grid, scheduler, timeline and toolbar key', () => {
     const registered = Catalog.getManifest()
         .map(entry => entry.id)
-        .filter(id => ['calendar', 'gantt', 'grid', 'timeline', 'toolbar'].includes(id.split('.')[1]))
+        .filter(id => ['calendar', 'gantt', 'grid', 'scheduler', 'timeline', 'toolbar'].includes(id.split('.')[1]))
         .sort();
 
     expect(Object.keys(deCatalog).sort()).toEqual(registered);
     expect(Object.keys(esCatalog).sort()).toEqual(registered)
+});
+
+test('scheduler entry and its logically owned menu use the same local locale', () => {
+    const scheduler = Neo.create(Scheduler, {appName, localeProvider: {locale: 'de'}}),
+          menu      = Neo.create(BarEditMenu, {appName, owner: scheduler, parentComponent: scheduler});
+
+    try {
+        expect(scheduler.view.getVdomRoot()['aria-description']).toBe(deCatalog['neo.scheduler.keyboard.entry']);
+        expect(menu.t('neo.scheduler.keyboard.earlier')).toBe('Vorverlegen');
+        scheduler.localeProvider.locale = 'es';
+        expect(scheduler.view.getVdomRoot()['aria-description']).toBe(esCatalog['neo.scheduler.keyboard.entry']);
+        expect(menu.t('neo.scheduler.keyboard.earlier')).toBe('Mover a una hora anterior')
+    } finally {
+        menu.destroy();
+        scheduler.destroy()
+    }
 });
 
 test('the editor switches between English, German and Spanish while open and keeps the draft', () => {

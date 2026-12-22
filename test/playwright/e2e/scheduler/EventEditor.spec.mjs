@@ -121,12 +121,13 @@ test.describe('Scheduler event editor example (#21615)', () => {
     test('Tab and Enter, or a double-click, open the editor, and Cancel and Escape change nothing', async ({page}) => {
         const errors = trackErrors(page);
 
-        // Two Tabs from the toolbar's last control, its theme switcher, reach the first appointment past the grid's
-        // header button; Enter opens it, Cancel closes it
+        // Two Tabs from the theme switcher reach the stable grid entry. Enter enters the timeline, then opens the first appointment.
         await page.locator('.neo-themeswitcher').first().focus();
         await page.keyboard.press('Tab');
         await page.keyboard.press('Tab');
-        expect(await focusedAppointment(page)).toBe('appt-1');
+        await expect(page.locator('.neo-grid-view')).toBeFocused();
+        await page.keyboard.press('Enter');
+        await expect.poll(() => focusedAppointment(page)).toBe('appt-1');
         await page.keyboard.press('Enter');
         await expect(page.locator(`${EDITOR} [id$="__field__title__input"]`)).toHaveValue('Exam');
         await clickButton(page, 'Cancel');

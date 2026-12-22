@@ -1,5 +1,6 @@
-import {test, expect}            from '../../fixtures.mjs';
-import {measureFinishStartLinks} from '../utils/ganttLinkGeometry.mjs';
+import {checkTimelineKeyboardNavigation} from '../utils/timelineKeyboardNavigation.mjs';
+import {test, expect}                    from '../../fixtures.mjs';
+import {measureFinishStartLinks}         from '../utils/ganttLinkGeometry.mjs';
 
 test('a linked project edit and a new dependency survive reload', async ({page, neuralLink}) => {
     await page.goto('/examples/gantt/basic/index.html');
@@ -59,7 +60,7 @@ test('a linked project edit and a new dependency survive reload', async ({page, 
     expect(Math.abs(arrowY - (portRect.y + portRect.height / 2))).toBeLessThan(0.25);
 
     await survey.focus();
-    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Control+ArrowRight');
     await expect.poll(async () => {
         const task = await app.callMethod(gantt.id, 'resolveTaskRecord', ['survey']);
         return [task.startDate, task.endDate]
@@ -283,7 +284,7 @@ test('reset stays authoritative when the initial saved-plan read resolves afterw
 
     // Persist a real edit so the next reload has a saved plan to restore from localStorage.
     await survey.focus();
-    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Control+ArrowRight');
     await expect(saveStatus).toHaveText('Saved on this device');
     await expect.poll(() => page.evaluate(() => {
         const saved = JSON.parse(localStorage.getItem('neo-examples-gantt-project-plan-v1') || '{}');
@@ -345,10 +346,20 @@ test('reset stays authoritative when the initial saved-plan read resolves afterw
 
     // Post-reset edits must still persist cleanly after an early reset.
     await survey.focus();
-    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Control+ArrowRight');
     await expect(saveStatus).toHaveText('Saved on this device');
     await expect.poll(() => page.evaluate(() => {
         const saved = JSON.parse(localStorage.getItem('neo-examples-gantt-project-plan-v1') || '{}');
         return saved.tasks?.find(row => row.id === 'survey')?.startDate
     })).toBe('2026-11-09T01:00:00.000Z')
+});
+
+
+test('gantt/basic: native keyboard navigation does not write, and editing is explicit', async ({page, neuralLink}) => {
+    await checkTimelineKeyboardNavigation({page, neuralLink}, {route: 'gantt/basic', appName: 'GanttBasic', className: 'Neo.gantt.Container', store: 'store', tree: true})
+});
+
+
+test('gantt/taskTree: native keyboard navigation does not write, and editing is explicit', async ({page, neuralLink}) => {
+    await checkTimelineKeyboardNavigation({page, neuralLink}, {route: 'gantt/taskTree', appName: 'GanttTaskTree', className: 'Neo.gantt.Container', store: 'store', tree: true})
 });

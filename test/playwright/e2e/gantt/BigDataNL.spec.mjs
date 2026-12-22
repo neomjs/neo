@@ -104,7 +104,7 @@ test('moving the first task a day moves every successor, and its zone and phase 
 
     await bar.focus();
     await expect(bar).toBeFocused();
-    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Control+ArrowRight');
 
     await expect.poll(async () => new Date((await task(first.id)).startDate).getTime()).toBe(new Date(first.startDate).getTime() + day);
     // The last task of the programme follows the first through the cascade
@@ -130,7 +130,7 @@ test('a phase or zone moved by itself settles back on its children\'s span', asy
 
         await bar.focus();
         await expect(bar).toBeFocused();
-        await page.keyboard.press('ArrowRight');
+        await page.keyboard.press('Control+ArrowRight');
 
         // The chart moves the bar a day; the example writes it back, so it ends where its children span
         await expect.poll(async () => {
