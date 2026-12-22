@@ -160,7 +160,7 @@ class Component extends BaseComponent {
         {cn: [
             {cls: ['neo-days-header'], cn: [
                 {cls: ['neo-static-header'], style: {}, cn: [
-                    {tag: 'span', cls: ['neo-month-name'], flag: 'month-name'},
+                    {tag: 'span', cls: ['neo-month-name']},
                     {vtype: 'text'}
                 ]}
             ]},
@@ -379,8 +379,7 @@ class Component extends BaseComponent {
                 intlFormat_time : new Intl.DateTimeFormat(value, me.timeFormat)
             });
 
-            me.updateMonthNames(true);
-            me.updateHeader()
+            me.updateMonthNames()
         }
     }
 
@@ -570,7 +569,6 @@ class Component extends BaseComponent {
                         cn : [{
                             tag : 'span',
                             cls : ['neo-month-name'],
-                            flag: 'month-name',
                             text: me.intlFormat_month.format(date)
                         }, {
                             vtype: 'text',
@@ -1036,19 +1034,20 @@ class Component extends BaseComponent {
     }
 
     /**
-     * @param {Boolean} [silent=false]
+     * @summary Writes the names of the rendered months again, after the locale or the format changed.
      */
-    updateMonthNames(silent=false) {
-        let me     = this,
-            date   = me.currentDate, // cloned
-            months = VDomUtil.getFlags(me.vdom, 'month-name');
+    updateMonthNames() {
+        let me = this;
 
-        months.forEach(month => {
-            month.text = me.intlFormat_month.format(date);
-            date.setMonth(date.getMonth() + 1);
+        // Provider bindings run during `super.construct` before `createContent` populates the week rows
+        me.vdom.cn[1].cn?.forEach((node, index, rows) => {
+            if (node.cls.includes('neo-month-header')) {
+                // The week below a month header carries the first day of that month as its flag
+                node.cn[0].cn[0].text = me.intlFormat_month.format(DateUtil.convertFromyyyymmdd(rows[index + 1].flag))
+            }
         });
 
-        me.update()
+        me.updateHeader()
     }
 }
 

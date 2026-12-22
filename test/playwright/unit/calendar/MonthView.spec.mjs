@@ -645,6 +645,38 @@ test.describe('Neo.calendar.view.month.Component headerHeight lifecycle', () => 
 });
 
 /**
+ * @summary Unit test for the month names of Neo.calendar.view.month.Component, which starts six weeks before its month
+ */
+test('Neo.calendar.view.month.Component names every month after itself, also in another format and language', () => {
+    const component = Neo.create(MonthComponent, {
+        appName,
+        calendarStore: Neo.create(CalendarsStore),
+        currentDate  : new Date(2026, 10, 15),
+        eventStore   : Neo.create(EventsStore)
+    });
+
+    component.mounted = true;
+    component.createContent(true);
+
+    const names = () => {
+        let [daysHeader, {cn}] = component.vdom.cn,
+            months             = cn.filter(node => node.cls.includes('neo-month-header')).map(node => node.cn[0]);
+
+        return [daysHeader.cn[0], ...months].map(({cn: [name, year]}) => name.text + year.text)
+    };
+
+    expect(names()).toEqual(['Nov 2026', 'Oct 2026', 'Nov 2026', 'Dec 2026', 'Jan 2027']);
+
+    component.monthNameFormat = 'long';
+    expect(names()).toEqual(['November 2026', 'October 2026', 'November 2026', 'December 2026', 'January 2027']);
+
+    component.locale = 'de-DE';
+    expect(names()).toEqual(['November 2026', 'Oktober 2026', 'November 2026', 'Dezember 2026', 'Januar 2027']);
+
+    component.destroy()
+});
+
+/**
  * @summary Unit tests for the all-day bar tracks of Neo.calendar.view.month.Component
  */
 test.describe('Neo.calendar.view.month.Component all-day bars', () => {
