@@ -93,6 +93,16 @@ class Base extends CoreBase {
     }
 
     /**
+     * @summary Parses the text of a JSON body. An empty body, as of a 204, is `null`.
+     * @param {String} text
+     * @returns {*}
+     * @throws {SyntaxError} The text is no JSON
+     */
+    parseJson(text) {
+        return text === '' ? null : JSON.parse(text)
+    }
+
+    /**
      * @summary Resolves workspace-relative data URLs against the realm's registered document base.
      * Package-hosted workers sit at a different depth from the page. Only that layout uses the
      * effective document base; Engine/dist workers and pages inside the package keep worker-relative

@@ -122,7 +122,8 @@ class Xhr extends Base {
     /**
      * @summary Resolves an accepted answer with its parsed body as `json`, and rejects a refused one with its response.
      * The rejection carries the response's `status` and `statusText`, and `json` when the refused body parses, so a
-     * caller reads a server's error body from it. An accepted body that does not parse rejects with the parse error.
+     * caller reads a server's error body from it. An accepted body that does not parse rejects with the parse error, an
+     * empty one resolves with `null`.
      * @param {Object} opts The request options of {@link #request}
      * @returns {Promise<Object>} The response, with its parsed body as `json`
      */
@@ -132,11 +133,8 @@ class Xhr extends Base {
         return new Promise((resolve, reject) => {
             me.request(opts, (data, success) => {
                 if (success) {
-                    let json;
                     try {
-                        json = JSON.parse(data.response);
-
-                        resolve(Object.assign(data, { json }))
+                        resolve(Object.assign(data, {json: me.parseJson(data.response)}))
                     } catch(err) {
                         reject({
                             reject: true,
