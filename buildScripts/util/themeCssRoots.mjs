@@ -5,14 +5,14 @@ import {declaredPackageRoots} from './declaredPackageRoots.mjs';
 /**
  * @summary Selects installed Engine demos for a normal consumer theme build and its watcher.
  * A docs config means docs, whether the workspace opens the Engine's app or holds a copy of it.
- * Only a copied docs app also loads Engine examples. Workspace and declared-package roots do
- * not use this filter.
+ * The docs run the Engine's examples on their class pages, so they need those sheets too.
+ * Workspace and declared-package roots do not use this filter.
  * @param {String} repoRoot Consumer workspace root.
  * @returns {{docs: Boolean, examples: Boolean, shouldSkipDir: Function}}
  */
 export function consumerDemoCssPolicy(repoRoot) {
     const docs     = fs.existsSync(path.join(repoRoot, 'docs/neo-config.json'));
-    let   examples = fs.existsSync(path.join(repoRoot, 'docs/app'));
+    let   examples = docs;
 
     if (!examples) {
         try {
