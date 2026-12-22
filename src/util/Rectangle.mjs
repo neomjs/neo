@@ -1,9 +1,3 @@
-/**
- * The class contains utility methods for working with DOMRect Objects
- * @class Neo.util.Rectangle
- * @extends DOMRect
- */
-
 const
     emptyArray = Object.freeze([]),
     // Convert edge array values into the [T,R,B,L] form.
@@ -103,6 +97,15 @@ const
     zeroMargins = [0, 0, 0, 0],
     edgeAlignRE = /^([trblc])(\d*)(%|px)?-([trblc])(\d*)(%|px)?$/;
 
+/**
+ * @summary A `DOMRect` with tests for overlap and containment, and with copies fitted into bounds or aligned to a
+ * target.
+ *
+ * {@link Neo.component.Base#getDomRect} returns it in the App worker, and {@link Neo.main.DomAccess} calls
+ * {@link #alignTo} on it to align elements. It extends `DOMRect`, not {@link Neo.core.Base}, so create one with `new`.
+ * @class Neo.util.Rectangle
+ * @extends DOMRect
+ */
 class Rectangle extends DOMRect {
     static config = {
         /**

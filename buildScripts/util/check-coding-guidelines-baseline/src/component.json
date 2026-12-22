@@ -1,6 +1,5 @@
 {
   "src/component/Abstract.mjs": {
-    "class-summary-first": ["Abstract"],
     "max-positional-params": ["Abstract.afterSetConfig"],
     "prefer-me-alias": ["Abstract.destroy"]
   },
@@ -20,7 +19,6 @@
     "no-private-methods": ["Canvas.#cancelPendingRegistration","Canvas.#transferOffscreenCanvas"]
   },
   "src/component/Carousel.mjs": {
-    "class-summary-first": ["Carousel"],
     "method-jsdoc": ["Carousel.#arrayRotate"],
     "method-order": ["Carousel.#arrayRotate","Carousel.#getItemRoot"],
     "no-private-methods": ["Carousel.#arrayRotate","Carousel.#getItemRoot"]
@@ -60,11 +58,7 @@
     "prefer-me-alias": ["Helix.applyGestureMotion","Helix.getRecordId","Helix.onGesturePan","Helix.onGesturePinch","Helix.onKeyDownSpace","Helix.recordGestureMotion","Helix.scheduleGestureFrame"],
     "static-config-order": ["Helix.backgroundColor_","Helix.selectedItemCls"]
   },
-  "src/component/Icon.mjs": {
-    "class-summary-first": ["Icon"]
-  },
   "src/component/Iframe.mjs": {
-    "class-summary-first": ["Iframe"],
     "missing-config-jsdoc": ["Iframe._vdom","Iframe.baseCls","Iframe.className"]
   },
   "src/component/Label.mjs": {
@@ -85,15 +79,12 @@
     "prefer-me-alias": ["MonthYearSelector.isMonthDisabled","MonthYearSelector.isYearDisabled","MonthYearSelector.select"]
   },
   "src/component/Process.mjs": {
-    "class-summary-first": ["Process"],
     "static-config-order": ["Process.arrowColor_"]
   },
   "src/component/Progress.mjs": {
-    "class-summary-first": ["Progress"],
     "method-order": ["Progress.afterSetLabelText"]
   },
   "src/component/Sparkline.mjs": {
-    "class-summary-first": ["Sparkline"],
     "method-order": ["Sparkline.afterSetMounted","Sparkline.afterSetTheme","Sparkline.afterSetValues","Sparkline.afterSetWindowId"],
     "prefer-me-alias": ["Sparkline.onMouseLeave","Sparkline.onMouseMove"],
     "static-config-order": ["Sparkline.ntype"]
@@ -105,17 +96,14 @@
     "prefer-me-alias": ["Splitter.afterSetSize","Splitter.hasSiblingMinSize"]
   },
   "src/component/Timer.mjs": {
-    "class-summary-first": ["Timer"],
     "method-order": ["Timer.afterSetColorEnd","Timer.afterSetColorStart","Timer.updateProperties"],
     "static-config-order": ["Timer.dimensions_"]
   },
   "src/component/Toast.mjs": {
-    "class-summary-first": ["Toast"],
     "method-order": ["Toast.afterSetClosable","Toast.afterSetMounted"],
     "prefer-me-alias": ["Toast.onToastAction"]
   },
   "src/component/Video.mjs": {
-    "class-summary-first": ["Video"],
     "missing-config-jsdoc": ["Video.baseCls","Video.className","Video.ntype"],
     "prefer-me-alias": ["Video.handleAutoplay"],
     "static-config-order": ["Video.autoPlay"]
@@ -125,12 +113,6 @@
     "method-order": ["MarkdownComponent.rangeEstimate"],
     "prefer-me-alias": ["MarkdownComponent.construct"]
   },
-  "src/component/mwc/Button.mjs": {
-    "class-summary-first": ["Button"]
-  },
-  "src/component/mwc/TextField.mjs": {
-    "class-summary-first": ["TextField"]
-  },
   "src/component/wrapper/AmChart.mjs": {
     "missing-config-jsdoc": ["AmChart.style"],
     "prefer-me-alias": ["AmChart.resolveTheme"]
@@ -139,7 +121,6 @@
     "class-summary-first": ["CesiumJS"]
   },
   "src/component/wrapper/GoogleMaps.mjs": {
-    "class-summary-first": ["GoogleMaps"],
     "method-order": ["GoogleMaps.onMapZoomChange"]
   },
   "src/component/wrapper/MapboxGL.mjs": {
@@ -150,8 +131,5 @@
     "class-summary-first": ["MonacoEditor"],
     "method-order": ["MonacoEditor.afterSetContextmenu","MonacoEditor.afterSetEditorTheme","MonacoEditor.afterSetTheme","MonacoEditor.afterSetWindowId","MonacoEditor.toJSON"],
     "static-config-order": ["MonacoEditor.useThemeAwareness_"]
-  },
-  "src/component/wrapper/OpenStreetMaps.mjs": {
-    "class-summary-first": ["OpenStreetMaps"]
   }
 }

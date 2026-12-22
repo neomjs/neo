@@ -71,6 +71,11 @@ const resolveNativeWindowRoute = win => {
 };
 
 /**
+ * @summary Applies the workers' DOM updates in the main thread and does the window work they ask for.
+ *
+ * It loads the `mainThreadAddons`, and the App worker calls it for things such as `Neo.Main.windowOpen()`,
+ * `setRoute()`, `redirectTo()`, `reloadWindow()` and `alert()`. DOM updates are queued and applied on an animation
+ * frame, or on a timer when no frame comes.
  * @class Neo.Main
  * @extends Neo.core.Base
  * @mixes Neo.core.Observable

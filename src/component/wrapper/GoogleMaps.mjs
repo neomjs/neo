@@ -3,6 +3,10 @@ import ClassSystemUtil from '../../util/ClassSystem.mjs';
 import Store           from '../../data/Store.mjs';
 
 /**
+ * @summary Shows a Google map with markers from a `markerStore`.
+ *
+ * `center` and `zoom` set the view, and it fires `markerClick` and `zoomChange`. It needs the `GoogleMaps` main thread
+ * addon and a `googleMapsApiKey` in `neo-config.json`.
  * @class Neo.component.wrapper.GoogleMaps
  * @extends Neo.component.Base
  */

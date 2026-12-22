@@ -2,6 +2,10 @@ import Base    from '../core/Base.mjs';
 import Manager from './Base.mjs';
 
 /**
+ * @summary The register of all Neo instances of a worker, through which any of them is found by its id.
+ *
+ * Every {@link Neo.core.Base} instance registers when it gets its `id` and leaves on `destroy()`, and `Neo.get()`,
+ * `Neo.find()` and `Neo.findFirst()` are shortcuts into it. The App worker and the Data worker each load their own.
  * @class Neo.manager.Instance
  * @extends Neo.manager.Base
  * @singleton

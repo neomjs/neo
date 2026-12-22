@@ -70,6 +70,10 @@ const
     preventDefaultKeys        = {};
 
 /**
+ * @summary Listens for DOM events in the main thread and sends them to the App worker.
+ *
+ * It reports route changes too. App worker code can call `Neo.main.DomEvents.registerPreventDefaultKeys()` and
+ * `registerPreventDefaultTargets()` to cancel browser defaults.
  * @class Neo.main.DomEvents
  * @extends Neo.core.Base
  * @mixes Neo.core.Observable

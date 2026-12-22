@@ -1,6 +1,10 @@
 import List from '../../../list/Base.mjs';
 
 /**
+ * @summary Color swatches to pick a calendar's color from.
+ *
+ * Setting {@link #value} to a color name such as `blue` selects its swatch, and a selection fires `change` with the
+ * color record. {@link Neo.calendar.view.calendars.EditContainer} creates it.
  * @class Neo.calendar.view.calendars.ColorsList
  * @extends Neo.list.Base
  */

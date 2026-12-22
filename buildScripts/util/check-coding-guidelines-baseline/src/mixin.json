@@ -7,7 +7,6 @@
     "no-method-const": ["StoreLoading.afterSetStore","StoreLoading.syncStoreLoading"]
   },
   "src/mixin/VdomLifecycle.mjs": {
-    "class-summary-first": ["VdomLifecycle"],
     "max-positional-params": ["VdomLifecycle.carriesScope","VdomLifecycle.getVdomUpdatePayload","VdomLifecycle.isParentUpdating","VdomLifecycle.mergeIntoParentUpdate","VdomLifecycle.syncVdomState","VdomLifecycle.syncVnodeTree","VdomLifecycle.unmountRemovedChildren"],
     "method-order": ["VdomLifecycle.afterSetUpdateDepth","VdomLifecycle.createVdomReference","VdomLifecycle.getVdomChild"],
     "no-method-const": ["VdomLifecycle.createVnodeTree","VdomLifecycle.ensureStableIds","VdomLifecycle.executeVdomUpdate","VdomLifecycle.getVdomUpdatePayload","VdomLifecycle.initVnode","VdomLifecycle.isParentUpdating","VdomLifecycle.promiseUpdate","VdomLifecycle.resolveVdomUpdate","VdomLifecycle.syncVnodeTree","VdomLifecycle.updateVdom"]

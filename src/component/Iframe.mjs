@@ -1,6 +1,9 @@
 import Base from '../component/Base.mjs';
 
 /**
+ * @summary Shows another page in an `<iframe>`, whose address is `src`.
+ *
+ * It has no `ntype` of its own, so add it with `module: Iframe`.
  * @class Neo.component.Iframe
  * @extends Neo.component.Base
  */

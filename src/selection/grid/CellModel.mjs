@@ -1,6 +1,10 @@
 import BaseModel from './BaseModel.mjs';
 
 /**
+ * @summary Grid selection model for cells: a click toggles a cell, the arrow keys move the selection.
+ *
+ * Set it with `view: {selectionModel: CellModel}` on a {@link Neo.grid.Container}. The grid's default is
+ * {@link Neo.selection.grid.RowModel}.
  * @class Neo.selection.grid.CellModel
  * @extends Neo.selection.grid.BaseModel
  */

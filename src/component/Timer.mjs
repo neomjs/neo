@@ -2,6 +2,10 @@ import Component from './Base.mjs';
 import NeoArray  from '../util/Array.mjs';
 
 /**
+ * @summary A countdown with a ring and a time readout, for which the user types a duration and presses play.
+ *
+ * `duration` takes `'10m'`, `'30s'` or milliseconds, and a click on a running timer stops and resets it. It fires no
+ * event when the time is up.
  * @class Neo.component.Timer
  * @extends Neo.component.Base
  */

@@ -3,6 +3,11 @@ import ComboBox        from '../form/field/ComboBox.mjs';
 import Toolbar         from './Base.mjs';
 
 /**
+ * @summary A toolbar which pages a store: first, previous, next and last page, rows per page and the row total.
+ *
+ * Give it a {@link #store} with a data source, and set the same `pageSize` on both (30 by default for the toolbar). A
+ * local store counts as one page. Change a built-in button or label through `items` by its key, and
+ * `items.rowsPerPage.value` along with {@link #pageSize}.
  * @class Neo.toolbar.Paging
  * @extends Neo.toolbar.Base
  */

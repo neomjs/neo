@@ -3,7 +3,6 @@
     "prefer-me-alias": ["Accordion.afterSetDisableSelection"]
   },
   "src/container/AccordionItem.mjs": {
-    "class-summary-first": ["AccordionContainer"],
     "method-order": ["AccordionContainer.afterSetExpanded"],
     "static-config-order": ["AccordionContainer.arrowCls"]
   },

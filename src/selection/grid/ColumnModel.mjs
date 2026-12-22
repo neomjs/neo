@@ -1,6 +1,7 @@
 import BaseModel from './BaseModel.mjs';
 
 /**
+ * @summary Grid selection model for one column at a time: a click toggles it, Left and Right move it.
  * @class Neo.selection.grid.ColumnModel
  * @extends Neo.selection.grid.BaseModel
  */

@@ -6,7 +6,6 @@
     "method-order": ["Base.assertFieldsShadowNoConfig","Base.getMixins","Base.registerAsync","Base.trap"]
   },
   "src/core/Observable.mjs": {
-    "class-summary-first": ["Observable"],
     "max-positional-params": ["Observable.addListener","Observable.callback","Observable.delayedCallback","Observable.removeListener"],
     "method-order": ["Observable.toJSON"]
   }

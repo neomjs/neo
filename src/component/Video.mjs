@@ -2,6 +2,10 @@ import BaseComponent from '../component/Base.mjs';
 import VDomUtil      from '../util/VDom.mjs';
 
 /**
+ * @summary Shows a play button first and then a `<video>` element with the browser's controls.
+ *
+ * Set `url` to the file, sent as `video/mp4` unless `type` says otherwise. `autoPlay` starts it muted. `pause()` brings
+ * back the play button, and the next `play()` starts from the beginning.
  * @class Neo.component.Video
  * @extends Neo.component.Base
  *

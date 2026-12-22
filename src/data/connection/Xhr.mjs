@@ -1,6 +1,9 @@
 import Base from './Base.mjs';
 
 /**
+ * @summary A data connection which loads with `XMLHttpRequest`; a {@link Neo.data.Store} with only a `url` uses it.
+ *
+ * `read()` puts the read params into the query and resolves with the response and its parsed `json`.
  * @class Neo.data.connection.Xhr
  * @extends Neo.data.connection.Base
  */

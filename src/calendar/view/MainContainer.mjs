@@ -11,6 +11,11 @@ import Toolbar                    from '../../toolbar/Base.mjs';
 const todayDate = new Date();
 
 /**
+ * @summary A calendar with day, week, month and year views, a date picker, a list of calendars and a settings panel.
+ *
+ * Configure its stores, records included, with {@link #calendarStoreConfig} and {@link #eventStoreConfig}. Choose the
+ * views with {@link #views}, and the first one of them with {@link #activeView} (default `week`). A view's module loads
+ * when the view is first shown.
  * @class Neo.calendar.view.MainContainer
  * @extends Neo.container.Base
  */

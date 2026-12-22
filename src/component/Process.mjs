@@ -2,6 +2,10 @@ import Base     from './Base.mjs';
 import NeoArray from '../util/Array.mjs';
 
 /**
+ * @summary Shows a sequence of steps, each with an icon, a heading and a text, joined by arrows.
+ *
+ * `items` takes `{iconCls, title, text}` objects, laid out left to right, or top to bottom with `horizontal: false` and
+ * on screens up to 700px wide.
  * @class Neo.component.Process
  * @extends Neo.component.Base
  *
@@ -11,11 +15,11 @@ import NeoArray from '../util/Array.mjs';
  *         arrowColor: 'darkred',
  *         items: [{
  *             iconCls: 'fa fa-car',
- *             header: '1. Wunschkennzeichen',
+ *             title: '1. Wunschkennzeichen',
  *             text: 'Lorem ipsum dolor sit amet, consectetuer adipiscing elit...'
  *         }, {
  *             iconCls: 'fa fa-house',
- *             header: '2. Termine',
+ *             title: '2. Termine',
  *             text: 'Lorem ipsum dolor sit amet, consectetuer adipiscing elit...'
  *         }]
  *     }
@@ -72,11 +76,11 @@ class Process extends Base {
          * @example
          *     items: [{
          *         iconCls: 'fa fa-car',
-         *         header: '1. First Step',
+         *         title: '1. First Step',
          *         text: 'Lorem ipsum dolor sit amet, consectetuer adipiscing elit. Maecenas porttitor congue massa. Fusce posuere, magna sed pulvinar ultricies, purus lectus malesuada libero, sit amet commodo magna eros quis urna.'
          *     }, {
          *         iconCls: 'fa fa-house',
-         *         header: '2. Second Step',
+         *         title: '2. Second Step',
          *         text: 'Lorem ipsum dolor sit amet, consectetuer adipiscing elit. Maecenas porttitor congue massa. Fusce posuere, magna sed pulvinar ultricies, purus lectus malesuada libero, sit amet commodo magna eros quis urna.'
          *     }]
          */

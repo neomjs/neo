@@ -7,6 +7,12 @@ import StateProvider  from '../../../src/state/Provider.mjs';
 const todayDate = new Date();
 
 /**
+ * @summary The state which a calendar's views share: current date, locale, visible hours, event options and three
+ * stores.
+ *
+ * {@link Neo.calendar.view.MainContainer} uses it by default. Set single data values, such as `startTime` or `events`,
+ * through the container's {@link Neo.component.Abstract#modelData}, and the stores through `calendarStoreConfig`,
+ * `colorStoreConfig` and `eventStoreConfig`.
  * @class Neo.calendar.view.MainContainerStateProvider
  * @extends Neo.state.Provider
  */

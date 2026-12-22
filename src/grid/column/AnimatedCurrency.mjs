@@ -1,6 +1,10 @@
 import AnimatedChange from './AnimatedChange.mjs';
 
 /**
+ * @summary A grid column which formats numbers as money and marks a cell when its value changes.
+ *
+ * Use `type: 'animatedCurrency'` and set {@link #currency} and {@link #locale}. The mark is styled negative or positive
+ * by the sign of {@link #compareField}, or else of the cell's own value.
  * @class Neo.grid.column.AnimatedCurrency
  * @extends Neo.grid.column.AnimatedChange
  */

@@ -3,6 +3,9 @@ import NeoArray     from '../../util/Array.mjs';
 import VDomUtil     from '../../util/VDom.mjs';
 
 /**
+ * @summary Lets the nodes of a tree list be dragged; `leafNodesOnly` limits this to leaf nodes.
+ *
+ * {@link Neo.tree.List} creates it when `draggable` is `true`, which cannot be combined with `dragResortable`.
  * @class Neo.draggable.tree.DragZone
  * @extends Neo.draggable.list.DragZone
  */

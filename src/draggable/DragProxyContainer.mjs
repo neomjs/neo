@@ -2,6 +2,10 @@ import BaseContainer      from '../container/Base.mjs';
 import DragProxyComponent from './DragProxyComponent.mjs';
 
 /**
+ * @summary A drag proxy which the dragged component itself moves into, so it keeps its state during the drag.
+ *
+ * Set it as `dragProxyConfig.module` of a sort zone, as {@link Neo.dashboard.Container} does. Its `destroy()` takes the
+ * items out without destroying them, since they are used again.
  * @class Neo.draggable.DragProxyContainer
  * @extends Neo.container.Base
  */

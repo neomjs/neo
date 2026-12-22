@@ -2,6 +2,7 @@ import BaseModel from './BaseModel.mjs';
 import VDomUtil  from '../../util/VDom.mjs';
 
 /**
+ * @summary Table selection model for one column at a time: a click selects it, Left and Right move it.
  * @class Neo.selection.table.ColumnModel
  * @extends Neo.selection.table.BaseModel
  */

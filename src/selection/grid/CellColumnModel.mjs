@@ -1,6 +1,7 @@
 import CellModel from './CellModel.mjs';
 
 /**
+ * @summary Grid selection model that selects the clicked cell together with its column.
  * @class Neo.selection.grid.CellColumnModel
  * @extends Neo.selection.grid.CellModel
  */

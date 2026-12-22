@@ -2,6 +2,10 @@ import BaseSortZone from '../../../container/SortZone.mjs';
 import NeoArray     from '../../../../util/Array.mjs';
 
 /**
+ * @summary Reorders the tabs of a tab container when a tab header button is dragged.
+ *
+ * {@link Neo.tab.header.Toolbar} creates it when `dragResortable` is `true`, which {@link Neo.tab.Container} passes
+ * down. Other items of the toolbar cannot be dragged.
  * @class Neo.draggable.tab.header.toolbar.SortZone
  * @extends Neo.draggable.container.SortZone
  */

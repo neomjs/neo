@@ -3,6 +3,10 @@ import ClassSystemUtil from '../util/ClassSystem.mjs';
 import Store           from './Store.mjs';
 
 /**
+ * @summary Shows the links of a sitemap store in columns, indented by level.
+ *
+ * A record's `actionType` makes its link a route, a URL in a new tab, or a call of the component method named in
+ * `action`. Records fill the columns in store order, so keep them sorted by `column`, counted from 0 without gaps.
  * @class Neo.sitemap.Component
  * @extends Neo.component.Base
  */

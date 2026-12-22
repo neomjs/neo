@@ -6,6 +6,10 @@ import RadioField    from '../../../form/field/Radio.mjs';
 import TimeField     from '../../../form/field/Time.mjs';
 
 /**
+ * @summary The General settings tab: font size, locale, week start, weekends, visible hours and event options.
+ *
+ * {@link Neo.calendar.view.SettingsContainer} creates it. Its fields write to the calendar's state provider, except the
+ * font size, which goes to {@link Neo.calendar.view.MainContainer#baseFontSize}.
  * @class Neo.calendar.view.settings.GeneralContainer
  * @extends Neo.container.Base
  */

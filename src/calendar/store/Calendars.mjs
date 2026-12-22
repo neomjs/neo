@@ -2,6 +2,10 @@ import Calendar from '../model/Calendar.mjs';
 import Store    from '../../../src/data/Store.mjs';
 
 /**
+ * @summary Holds the calendars which group the events, sorted by name.
+ *
+ * {@link Neo.calendar.view.MainContainerStateProvider} creates it as `stores.calendars`. Configure it, records
+ * included, with {@link Neo.calendar.view.MainContainer#calendarStoreConfig}.
  * @class Neo.calendar.store.Calendars
  * @extends Neo.data.Store
  */

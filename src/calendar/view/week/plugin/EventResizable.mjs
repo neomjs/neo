@@ -1,6 +1,11 @@
 import Resizable from '../../../../plugin/Resizable.mjs';
 
 /**
+ * @summary Resize handles on the top and bottom edge of the timed events in the week and day views.
+ *
+ * {@link Neo.calendar.view.week.Component} adds it together with the drag plugin. A handle dragged past the opposite
+ * edge flips the event to that side, unless `events.enableResizingAcrossOppositeEdge` is false. It shows no handles
+ * while dragging is disabled, or on parts of an event which runs over midnight.
  * @class Neo.calendar.view.week.plugin.EventResizable
  * @extends Neo.plugin.Resizable
  */

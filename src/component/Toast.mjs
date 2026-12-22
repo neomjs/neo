@@ -3,6 +3,10 @@ import NeoArray     from "../util/Array.mjs";
 import ToastManager from '../manager/Toast.mjs';
 
 /**
+ * @summary A short message that floats at an edge of the window and closes itself after a few seconds.
+ *
+ * Import the module and call `Neo.toast()` with `msg`, `appName` and `windowId`. Only three show per position, and the
+ * others wait. `closable` adds a close button, and `removeDelay: 0` keeps the toast until it is closed.
  * @class Neo.component.Toast
  * @extends Neo.component.Base
  *
