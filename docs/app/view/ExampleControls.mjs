@@ -209,11 +209,12 @@ class ExampleControls extends Base {
      * @protected
      */
     syncField(name) {
-        let field = this.fields.get(name);
+        let me    = this,
+            field = me.fields.get(name);
 
-        field[field instanceof Switch ? 'checked' : 'value'] = this.getValue(name);
+        field[field instanceof Switch ? 'checked' : 'value'] = me.getValue(name);
 
-        this.fire('change')
+        me.fire('change')
     }
 }
 
