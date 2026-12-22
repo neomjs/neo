@@ -25,19 +25,19 @@ export const SCHEMA_VERSION = 2;
  * @param {Object} record Current class manifest.
  * @returns {Object[]}
  */
-function classExamples(record) {
+export function classExamples(record) {
     return Array.isArray(record.examples)
         ? record.examples.filter(entry => typeof entry?.path === 'string' && /^examples\/(?:[\w$-]+\/)+index\.html$/.test(entry.path))
         : []
 }
 
 /**
- * @summary The label of an example which is about another class: it says whose it is.
+ * @summary Names an example which is about another class: it says whose it is.
  * @param {String} of Id of the class the example is about.
  * @returns {String}
  */
-function borrowedExampleText(of) {
-    return `Open the ${of.replace(/^Neo\./, '')} example`
+function borrowedExampleName(of) {
+    return `the ${of.replace(/^Neo\./, '')} example`
 }
 
 /**
@@ -56,7 +56,8 @@ function foldExampleLinks(id, links) {
 }
 
 /**
- * @summary Keeps example links available without an editor in the host window.
+ * @summary Renders the links to the examples of a class, below a bar with the first one running where this host can
+ * show it.
  * @param {Object} reader Active reader.
  * @param {Object} record Class record.
  * @returns {Object[]}
@@ -66,26 +67,130 @@ function renderExamples(reader, record) {
 
     if (!examples.length) return [];
 
-    let {article} = reader,
-        action    = article.exampleAction(record),
-        links     = foldExampleLinks(`${reader.id}__examples-${record.id}`, examples.map(({path, title, of}) => ({
-            tag   : 'a',
-            cls   : ['example-link'],
-            href  : reader.exampleLink(path).href,
-            target: '_blank',
-            rel   : 'noopener',
-            cn    : [
-                {tag: 'span', 'aria-hidden': 'true', cls: ['fa-solid', 'fa-code']},
-                {tag: 'span', text: of ? borrowedExampleText(of) : examples.length === 1 ? 'Open example' : title},
-                {tag: 'span', 'aria-hidden': 'true', cls: ['fa-solid', 'fa-arrow-up-right-from-square']}
-            ]
-        })));
+    let {article}  = reader,
+        [{of}]     = examples,
+        live       = article.items.length > 0,
+        linkText   = ({title}, index) => index === 0 && live || examples.length === 1 && !of ? 'Open example' :
+            of ? `Open ${borrowedExampleName(of)}` : title,
+        navigation = {
+            tag         : 'nav',
+            'aria-label': 'Examples',
+            cls         : ['class-examples'],
+            cn          : foldExampleLinks(`${reader.id}__examples-${record.id}`, examples.map((example, index) => ({
+                tag   : 'a',
+                cls   : ['example-link'],
+                href  : reader.exampleLink(example.path).href,
+                target: '_blank',
+                rel   : 'noopener',
+                cn    : [
+                    {tag: 'span', 'aria-hidden': 'true', cls: ['fa-solid', 'fa-code']},
+                    {tag: 'span', text: linkText(example, index)},
+                    {tag: 'span', 'aria-hidden': 'true', cls: ['fa-solid', 'fa-arrow-up-right-from-square']}
+                ]
+            })))
+        };
 
-    if (action) links.push(action);
+    return live ? [{
+        tag         : 'section',
+        'aria-label': 'Live example',
+        cls         : ['class-stage'],
+        cn          : [{
+            cls: ['stage-bar'],
+            cn : [{tag: 'span', cls: ['stage-live'], text: of ? `Live: ${borrowedExampleName(of)}` : 'Live'}, navigation]
+        }, article.getVdomItemsRoot()]
+    }] : [navigation]
+}
+
+/**
+ * @summary Links the classes above this one, or names a parent which the catalog doesn't know.
+ * @param {Object} reader Active reader.
+ * @param {Object} record Class record.
+ * @returns {Object[]}
+ */
+function renderExtends(reader, record) {
+    let ancestors  = getAncestorChain(reader.catalogClasses, record),
+        parentName = record.parent || record.parentBinding?.symbol,
+        nodes      = ancestors.length
+            ? ancestors.flatMap((id, index) => [
+                ...(index ? [{tag: 'span', 'aria-hidden': 'true', text: ' → '}] : []),
+                {tag: 'a', href: reader.classHref(id), text: id}
+            ])
+            : parentName && parentName !== record.id ? [{tag: 'code', text: parentName}] : [];
+
+    return nodes.length ? [{tag: 'p', cls: ['extends-line'], cn: [{tag: 'span', text: 'Extends '}, ...nodes]}] : []
+}
+
+/**
+ * @summary Links the mixins of a class.
+ * @param {Object} reader Active reader.
+ * @param {Object} record Class record.
+ * @returns {Object[]}
+ */
+function renderMixins(reader, record) {
+    return record.mixins?.length ? [{
+        tag: 'p',
+        cls: ['mixins-line'],
+        cn : [
+            {tag: 'span', text: 'Mixins: '},
+            ...record.mixins.flatMap((mixin, idx) => {
+                let mixinId = typeof mixin === 'string' ? mixin : (mixin.classId || mixin.symbol),
+                    node    = reader.catalogClasses.has(mixinId)
+                        ? {tag: 'a', href: reader.classHref(mixinId), text: mixinId}
+                        : {tag: 'code', text: mixinId};
+
+                return idx > 0 ? [{tag: 'span', text: ', '}, node] : [node]
+            })
+        ]
+    }] : []
+}
+
+/**
+ * @summary Renders the head of a class page. Below a running example the first config still has to fit on the first
+ * screen, so there only the first paragraph of the description stays open.
+ * @param {Object} reader Active reader.
+ * @param {Object} record Class record.
+ * @returns {Object[]}
+ */
+function renderClassIntro(reader, record) {
+    let live       = reader.article.items.length > 0,
+        prose      = record.description ? renderMarkdown(reader, record.description) : [],
+        summary    = live ? prose.slice(0, 1) : prose,
+        more       = [...prose.slice(summary.length), ...renderMixins(reader, record)],
+        sourceNode = sourceLinkNode(reader, {line: record.line, record, sourcePath: record.source || record.repoPath});
 
     return [
-        {tag: 'nav', cls: ['class-examples'], 'aria-label': 'Examples', cn: links},
-        ...(action ? [article.getVdomItemsRoot()] : [])
+        {
+            tag: 'p',
+            cls: ['class-path'],
+            cn : [
+                {tag: 'a', href: reader.usesPathname ? '/docs' : '#/reference', text: 'API Reference'},
+                {tag: 'span', 'aria-hidden': 'true', cls: ['fa-solid', 'fa-chevron-right']},
+                {tag: 'span', text: record.namespace || record.root || 'API'},
+                ...(sourceNode ? [{tag: 'span', cls: ['class-source'], cn: [sourceNode]}] : [])
+            ]
+        },
+        {
+            cls: ['title-line'],
+            cn : [
+                {tag: 'h1', id: reader.headingId, tabindex: -1, text: record.id},
+                ...(record.ntype || record.singleton ? [{
+                    cls: ['class-badges'],
+                    cn : [
+                        ...(record.ntype ? [{tag: 'span', cls: ['badge'], text: `ntype: ${record.ntype}`}] : []),
+                        ...(record.singleton ? [{tag: 'span', cls: ['badge', 'badge-accent'], text: 'singleton'}] : [])
+                    ]
+                }] : []),
+                ...renderExtends(reader, record)
+            ]
+        },
+        ...(summary.length ? [{cls: ['summary', 'md-prose'], cn: summary}] : []),
+        ...(live && more.length ? [{
+            tag: 'details',
+            id : `${reader.id}__more-${record.id}`,
+            cls: ['class-more'],
+            cn : [{tag: 'summary', text: 'More about this class'}, {cls: ['md-prose'], cn: more}]
+        }] : more),
+        ...renderExamples(reader, record)
     ]
 }
 
@@ -109,8 +214,6 @@ export function renderClass(reader, record) {
         accessors  = orderOwnMembersFirst((record.accessors || allMembers.filter(m => m.kind === 'getter' || m.kind === 'accessor')).filter(filterFn), record.id),
         methods    = orderOwnMembersFirst((record.methods   || allMembers.filter(m => m.kind === 'method')).filter(filterFn), record.id),
         events     = orderOwnMembersFirst((record.events    || allMembers.filter(m => m.kind === 'event')).filter(filterFn), record.id),
-        ancestors  = getAncestorChain(reader.catalogClasses, record),
-        parentName = record.parent || record.parentBinding?.symbol,
         themeHooks = reader.getClassThemeHooks(record).filter(hook => !query || matches(hook.name) || hook.roles?.some(matches)),
         section    = (kind, label, items, renderItem) => ({
             id  : reader.id + '__sec-' + kind,
@@ -151,62 +254,7 @@ export function renderClass(reader, record) {
                 })
             }] : [])
         ],
-        filterName = 'Filter members in ' + record.id,
-        sourceNode = sourceLinkNode(reader, {line: record.line, record, sourcePath: record.source || record.repoPath});
-
-    let intro = [
-        {
-            tag: 'p',
-            cls: ['class-path'],
-            cn : [
-                {tag: 'a', href: reader.usesPathname ? '/docs' : '#/reference', text: 'API Reference'},
-                {tag: 'span', 'aria-hidden': 'true', cls: ['fa-solid', 'fa-chevron-right']},
-                {tag: 'span', text: record.namespace || record.root || 'API'}
-            ]
-        },
-        {tag: 'h1', id: reader.headingId, tabindex: -1, text: record.id},
-        ...(record.ntype || record.singleton ? [{
-            cls: ['class-badges'],
-            cn : [
-                ...(record.ntype ? [{tag: 'span', cls: ['badge'], text: `ntype: ${record.ntype}`}] : []),
-                ...(record.singleton ? [{tag: 'span', cls: ['badge', 'badge-accent'], text: 'singleton'}] : [])
-            ]
-        }] : []),
-        ...(record.description ? [{cls: ['summary', 'md-prose'], cn: renderMarkdown(reader, record.description)}] : []),
-        ...(ancestors.length ? [{
-            tag: 'p',
-            cls: ['extends-line'],
-            cn : [
-                {tag: 'span', text: 'Extends '},
-                ...ancestors.flatMap((id, index) => {
-                    let link = {tag: 'a', href: reader.classHref(id), text: id};
-
-                    return index ? [{tag: 'span', 'aria-hidden': 'true', text: ' → '}, link] : [link]
-                })
-            ]
-        }] : parentName && parentName !== record.id ? [{
-            tag: 'p',
-            cls: ['extends-line'],
-            cn : [{tag: 'span', text: 'Extends '}, {tag: 'code', text: parentName}]
-        }] : []),
-        ...(record.mixins?.length ? [{
-            tag: 'p',
-            cls: ['mixins-line'],
-            cn : [
-                {tag: 'span', text: 'Mixins: '},
-                ...record.mixins.flatMap((mixin, idx) => {
-                    let mixinId = typeof mixin === 'string' ? mixin : (mixin.classId || mixin.symbol),
-                        node    = reader.catalogClasses.has(mixinId)
-                            ? {tag: 'a', href: reader.classHref(mixinId), text: mixinId}
-                            : {tag: 'code', text: mixinId};
-
-                    return idx > 0 ? [{tag: 'span', text: ', '}, node] : [node]
-                })
-            ]
-        }] : []),
-        ...renderExamples(reader, record)
-    ], rail = [
-        ...(sections.length ? [{
+        rail       = sections.length ? [{
             tag         : 'nav',
             'aria-label': 'On this page',
             cls         : ['section-toc'],
@@ -221,42 +269,42 @@ export function renderClass(reader, record) {
                     type        : 'button'
                 }))
             ]
-        }] : []),
-        ...(sourceNode ? [{tag: 'nav', 'aria-label': 'Class source', cls: ['member-resources'], cn: [sourceNode]}] : [])
-    ], items = [
+        }] : [];
+
+    let items = [
         {
             cls: ['filter-line'],
             cn : [
                 {
-                    tag         : 'input',
-                    id          : reader.memberFilterId,
-                    'aria-label': filterName,
-                    autocomplete: 'off',
-                    cls         : ['member-filter-input'],
-                    placeholder : filterName + '…',
-                    type        : 'search',
-                    value       : reader.memberFilter
+                    role        : 'group',
+                    'aria-label': 'Filter by member kind',
+                    cls         : ['member-kinds'],
+                    cn          : groups.map(({kind, text}) => ({
+                        tag           : 'button',
+                        'aria-pressed': String(kinds.has(kind)),
+                        cls           : ['member-kind-chip'],
+                        data          : {kind},
+                        text,
+                        type          : 'button'
+                    }))
                 },
                 {
-                    cls: ['visibility-options'],
-                    cn : [
-                        {tag: 'button', 'aria-pressed': String(reader.showInherited), cls: ['inherited-toggle'], type: 'button', text: 'Show inherited'},
-                        {tag: 'button', 'aria-pressed': String(reader.showProtected), cls: ['protected-toggle'], type: 'button', text: 'Show protected'}
-                    ]
+                    tag         : 'input',
+                    id          : reader.memberFilterId,
+                    'aria-label': 'Filter members in ' + record.id,
+                    autocomplete: 'off',
+                    cls         : ['member-filter-input'],
+                    placeholder : 'Filter members…',
+                    type        : 'search',
+                    value       : reader.memberFilter
                 }
             ]
         }, {
-            role        : 'group',
-            'aria-label': 'Filter by member kind',
-            cls         : ['member-kinds'],
-            cn          : groups.map(({kind, text}) => ({
-                tag           : 'button',
-                'aria-pressed': String(kinds.has(kind)),
-                cls           : ['member-kind-chip'],
-                data          : {kind},
-                text,
-                type          : 'button'
-            }))
+            cls: ['visibility-options'],
+            cn : [
+                {tag: 'button', 'aria-pressed': String(reader.showInherited), cls: ['inherited-toggle'], type: 'button', text: 'Show inherited'},
+                {tag: 'button', 'aria-pressed': String(reader.showProtected), cls: ['protected-toggle'], type: 'button', text: 'Show protected'}
+            ]
         },
         ...(!visible.length && (query || kinds.size) ? [{
             tag : 'p',
@@ -281,7 +329,7 @@ export function renderClass(reader, record) {
     ];
 
     return [
-        {cls: ['class-intro'], cn: intro},
+        {cls: ['class-intro'], cn: renderClassIntro(reader, record)},
         {tag: 'aside', cls: ['class-rail'], cn: rail},
         {cls: ['class-items'], cn: items}
     ]
@@ -524,7 +572,7 @@ export function renderMember(reader) {
             ...(memberExample ? [{
                 tag: 'a',
                 ...reader.exampleLink(memberExample.path),
-                ...(memberExample.of && {text: borrowedExampleText(memberExample.of)})
+                ...(memberExample.of && {text: `Open ${borrowedExampleName(memberExample.of)}`})
             }] : [])
         ]}
     ]

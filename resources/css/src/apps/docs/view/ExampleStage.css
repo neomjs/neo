@@ -1,0 +1,25 @@
+/* A component inherits what an app's body gives it, not the article around the stage */
+.docs-example-stage {
+    color        : var(--neo-global-color);
+    font         : 16px/normal var(--neo-global-font-family);
+    height       : 100%;
+    overflow-wrap: normal;
+
+    > .neo-container {
+        overflow: auto;
+    }
+
+    /* As on the stage of a workbench (`examples/ConfigurationViewport.css`) */
+    .neo-example-container {
+        box-sizing    : border-box;
+        display       : flex;
+        flex          : 1 1 auto;
+        flex-direction: column;
+        min-height    : 0;
+        min-width     : 0;
+    }
+
+    .neo-stage-compact > .neo-example-container > * {
+        margin: auto;
+    }
+}

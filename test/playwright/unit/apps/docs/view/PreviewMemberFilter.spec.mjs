@@ -25,6 +25,7 @@ async function openReader() {
         },
         classes = [record, {id: 'Demo.Base', members: [{kind: 'method', name: 'focus'}]}],
         reader  = Object.assign(Object.create(MainContainer.prototype), {
+            article           : {items: []},
             pendingRoute      : 0,
             query             : 'sidebar',
             routePrefix       : '#/reference/',
