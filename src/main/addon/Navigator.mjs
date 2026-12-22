@@ -114,9 +114,10 @@ class Navigator extends Base {
      * Only *one* must be tabbable, so that tabbing into the subject element goes to the
      * one active element. Tabbing *from* that must exit the subject element.
      *
-     * When re-running after a subtree DOM mutation (such as a button ripple clearing), preserve
-     * the currently focused, active, or already-tabbable item instead of resetting to the first item.
+     * Keeps `data.tabStop` pinned to the roving stop among `data.selector` items and evaluates
+     * `inert` strictly within `data.subject` so external inert ancestors cannot wipe internal stops.
      * @param {Object} data Navigator subscription descriptor
+     * @param {HTMLElement|null} [data.tabStop] Current roving Tab stop element among `data.selector` items
      */
     fixItemFocusability(data) {
         // The subscriber renders its own Tab stop
@@ -131,32 +132,42 @@ class Navigator extends Base {
             return
         }
 
-        let activeEl   = data.subject.ownerDocument?.activeElement,
-            items      = Array.from(data.subject.querySelectorAll(data.selector)),
-            focusables = items.reduce((value, item) => {
-                let f = DomUtils.query(item, DomUtils.isFocusable);
+        let {subject}   = data,
+            isFocusable = el => DomUtils.isFocusable(el, subject),
+            activeEl    = subject.ownerDocument?.activeElement,
+            items       = Array.from(subject.querySelectorAll(data.selector)),
+            focusables  = items.reduce((value, item) => {
+                let f = DomUtils.query(item, isFocusable);
 
                 if (f) {
                     value.push(f)
                 }
                 return value
             }, []),
-            activeFocusable   = data.activeItem && data.subject.contains(data.activeItem)
-                ? DomUtils.query(data.activeItem, DomUtils.isFocusable)
+            activeFocusable   = data.activeItem && subject.contains(data.activeItem)
+                ? DomUtils.query(data.activeItem, isFocusable)
                 : null,
             focusedItem       = focusables.find(e => e === activeEl || e.contains(activeEl)),
             preservedItem     = focusedItem
                 || (activeFocusable && focusables.includes(activeFocusable) ? activeFocusable : null)
+                || (data.tabStop && focusables.includes(data.tabStop) && data.tabStop.tabIndex === 0 ? data.tabStop : null)
                 || focusables.find(e => e.tabIndex === 0),
-            defaultActiveItem = preservedItem || focusables[0] || items.find(el => !DomUtils.isInert(el));
+            defaultActiveItem = preservedItem || focusables[0] || items.find(el => !DomUtils.isInert(el, subject)),
+            demoteCandidates  = items.slice();
+
+        for (let prior of [data.activeItem, data.tabStop]) {
+            if (prior && subject.contains(prior) && !demoteCandidates.includes(prior)) {
+                demoteCandidates.push(prior)
+            }
+        }
 
         // Ensure the items are not tabbable.
         // TAB navigates out of the subject.
         focusables.forEach(e => e !== defaultActiveItem && (e.tabIndex = -1));
 
-        // Demote any formerly tabbable item that lost eligibility (e.g. became inert) so restoring it
-        // later cannot leave duplicate tab stops in the group.
-        items.forEach(item => {
+        // Demote any formerly tabbable item that lost eligibility (e.g. became disabled or inert) so
+        // restoring it later cannot leave duplicate tab stops in the group.
+        demoteCandidates.forEach(item => {
             if (item !== defaultActiveItem && item.tabIndex === 0) {
                 item.tabIndex = -1
             }
@@ -172,6 +183,8 @@ class Navigator extends Base {
         if (defaultActiveItem) {
             defaultActiveItem.tabIndex = 0
         }
+
+        data.tabStop = defaultActiveItem || null
     }
 
     /**
@@ -199,14 +212,18 @@ class Navigator extends Base {
             {subject}       = data;
 
         // If our targets are focusable and recieve focus, that is a navigation.
-        if (target) {
+        if (target && subject.contains(target)) {
             this.setActiveItem(target, data);
 
             // This was internal navigation.
             // The items must be focusable, but *not* tabbable.
             // So remove tabbability on the last active item
-            if (!data.focusOnly && subject.contains(relatedTarget)) {
-                relatedTarget.tabIndex = -1
+            if (!data.focusOnly) {
+                data.tabStop = e.target;
+
+                if (subject.contains(relatedTarget)) {
+                    relatedTarget.tabIndex = -1
+                }
             }
         }
     }
@@ -216,14 +233,20 @@ class Navigator extends Base {
      * @param {Object} data
      */
     navigateFocusOutHandler(e, data) {
-        let {target} = e;
+        let {target}  = e,
+            {subject} = data,
+            item      = target.closest(data.selector);
 
         // Clear active class from the item we are leaving from.
-        target.closest(data.selector)?.classList.remove(data.activeCls);
+        item?.classList.remove(data.activeCls);
 
-        // On focusout, leave the last active item as tabbable so user can TAB back in here
-        if (!data.focusOnly && !DomUtils.isTabbable(target)) {
-            target.tabIndex = 0
+        // On focusout, leave the last active navigable item as tabbable so user can TAB back in here.
+        if (!data.focusOnly && item && subject.contains(item) && DomUtils.isFocusable(target, subject)) {
+            if (!DomUtils.isTabbable(target, subject)) {
+                target.tabIndex = 0
+            }
+
+            data.tabStop = target
         }
     }
 
@@ -617,10 +640,12 @@ class Navigator extends Base {
             // TreeWalker so that we can easily move between navigable elements within the target.
             data.treeWalker = document.createTreeWalker(subject, NodeFilter.SHOW_ELEMENT, node => me.navigateNodeFilter(node, data));
 
-            // We have to know when the DOM mutates in case the active item is removed.
+            // Reconcile roving tab stops when navigable items are added, removed, disabled, or made inert.
             (data.targetMutationMonitor = new MutationObserver(e => me.navigateTargetChildListChange(e, data))).observe(subject, {
-                childList: true,
-                subtree  : true
+                attributeFilter: ['disabled', 'inert'],
+                attributes     : true,
+                childList      : true,
+                subtree        : true
             });
 
             let controller = data.listenerController = new AbortController(),
@@ -650,6 +675,7 @@ class Navigator extends Base {
 
             this.subscriptions.delete(id);
             this.setActiveItem(null, data);
+            data.tabStop = null;
 
             if (subject.$navigator === data) {
                 delete subject.$navigator

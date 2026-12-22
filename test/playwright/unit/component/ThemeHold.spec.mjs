@@ -122,6 +122,41 @@ test.describe('Neo.component.Base — a theme write waits until its window can p
         }
     });
 
+    test('a held write whose window departed settles silently, while a non-departed NEO_DEAD_PORT still logs', async () => {
+        const errors        = [],
+              {error}       = console,
+              {isDeparture} = Neo.currentWorker,
+              departed      = new Set([windowId]),
+              deadPort      = targetWindowId => ({code: 'NEO_DEAD_PORT', destination: targetWindowId, windowId: targetWindowId});
+
+        console.error = (...args) => {errors.push(args)};
+        Neo.currentWorker.isDeparture = (reason, targetWindowId) => reason?.code === 'NEO_DEAD_PORT' && departed.has(targetWindowId);
+
+        const other = Neo.create(Container, {appName, theme: light, windowId: 2});
+
+        try {
+            root = Neo.create(Container, {appName, theme: light, windowId});
+
+            root.theme = dark;
+            held.loads[0].fail(deadPort(windowId));
+            await settle();
+
+            expect(root.theme).toBe(light);
+            expect(errors, 'a departed window settles silently').toEqual([]);
+
+            other.theme = dark;
+            held.loads[1].fail(deadPort(2));
+            await settle();
+
+            expect(other.theme).toBe(light);
+            expect(errors, 'a non-departed NEO_DEAD_PORT still reports an error').toHaveLength(1)
+        } finally {
+            console.error                 = error;
+            Neo.currentWorker.isDeparture = isDeparture;
+            other.destroy()
+        }
+    });
+
     test('a container item created with a theme its window lacks paints its container\'s, and keeps its own', async () => {
         root = Neo.create(Container, {appName, theme: light, windowId, items: [{module: Component, theme: dark}]});
 
@@ -398,6 +433,28 @@ test.describe('Neo.component.Base#loadTheme — the caller commits the theme', (
         held.loads[1].finish();
 
         expect(await retry).toBe(true)
+    });
+
+    test('explicit loadTheme() still rejects on a departed window without logging', async () => {
+        const errors        = [],
+              {error}       = console,
+              {isDeparture} = Neo.currentWorker,
+              deadPort      = {code: 'NEO_DEAD_PORT', destination: windowId, windowId};
+
+        console.error                 = (...args) => {errors.push(args)};
+        Neo.currentWorker.isDeparture = (reason, targetWindowId) => reason?.code === 'NEO_DEAD_PORT' && targetWindowId === windowId;
+
+        try {
+            const loading = root.loadTheme(dark);
+
+            held.loads[0].fail(deadPort);
+
+            await expect(loading).rejects.toEqual(deadPort);
+            expect(errors).toEqual([])
+        } finally {
+            console.error                 = error;
+            Neo.currentWorker.isDeparture = isDeparture
+        }
     });
 
     test('resolves false for a component without a window, which has nothing to load into', async () => {

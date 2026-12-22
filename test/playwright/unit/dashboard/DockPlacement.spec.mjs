@@ -182,6 +182,38 @@ test.describe('Dock relative placement participant', () => {
         expect(placement.hints).not.toHaveProperty('workstation-main')
     });
 
+    test('moving the main frame when no popups exist commits no transaction', async () => {
+        placement.destroy();
+        Transaction.release(popupWindow);
+        WindowManager.unregister(popupWindow);
+        placement = Neo.create(Placement, {groupId, mainWorkspaceKey: 'workstation-main', initialHints: {}});
+
+        const reports  = [],
+              original = placement.onGeometry;
+        placement.onGeometry = event => reports.push({...event, generation: placement.generation()});
+        try {
+            move(mainWindow, 220, 140)
+        } finally {
+            placement.onGeometry = original
+        }
+
+        const group    = Transaction.get(groupId),
+              before   = JSON.stringify({snapshot: group.snapshot, history: group.history?.toJSON() ?? null}),
+              commits  = [],
+              listener = event => {if (event.groupId === groupId) commits.push(event)};
+
+        Transaction.on('commit', listener);
+        try {
+            const result = await placement.ingest(reports[0]);
+
+            expect(result).toBeNull();
+            expect(commits).toEqual([]);
+            expect(JSON.stringify({snapshot: group.snapshot, history: group.history?.toJSON() ?? null})).toBe(before)
+        } finally {
+            Transaction.un('commit', listener)
+        }
+    });
+
     test('one main-frame observation rebases two popup hints in one snapshot and keeps headless hints', async () => {
         let secondDocument = document('second');
         workspaces.register('popup-two', {getDocument: () => secondDocument, setDocument: value => secondDocument = value});

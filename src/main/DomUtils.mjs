@@ -206,11 +206,12 @@ class DomUtils extends Base {
     /**
      * @summary Returns true when `e` is connected, visible, enabled, non-inert, and focusable.
      * @param {HTMLElement} e
+     * @param {HTMLElement} [root] Optional subtree boundary limiting which `[inert]` ancestors count.
      * @returns {Boolean}
      */
-    static isFocusable(e) {
+    static isFocusable(e, root) {
         // May be used as a scopeless callback, so use "DomUtils", not "this"
-        if (!e?.isConnected || e.disabled || DomUtils.isInert(e) || e.matches?.(':disabled')) {
+        if (!e?.isConnected || e.disabled || DomUtils.isInert(e, root) || e.matches?.(':disabled')) {
             return false
         }
 
@@ -231,18 +232,22 @@ class DomUtils extends Base {
     /**
      * @summary Returns true when `e` is inert itself or sits inside an `[inert]` ancestor subtree.
      * @param {HTMLElement} e
+     * @param {HTMLElement} [root] Optional subtree boundary limiting which `[inert]` ancestors count.
      * @returns {Boolean}
      */
-    static isInert(e) {
-        return Boolean(e?.inert || e?.closest?.('[inert]'))
+    static isInert(e, root) {
+        let host = e?.closest?.('[inert]') ?? (e?.inert ? e : null);
+
+        return Boolean(host && (!root || root.contains(host)))
     }
 
     /**
      * @summary Returns true when `e` can receive keyboard focus via the sequential Tab order.
      * @param {HTMLElement} e
+     * @param {HTMLElement} [root] Optional subtree boundary limiting which `[inert]` ancestors count.
      * @returns {Boolean}
      */
-    static isTabbable(e) {
+    static isTabbable(e, root) {
         let tabIndex = e?.getAttribute?.('tabIndex');
 
         // Negative tabIndex is focusable programmatically, but excluded from sequential Tab order.
@@ -250,7 +255,7 @@ class DomUtils extends Base {
             return false
         }
 
-        return DomUtils.isFocusable(e)
+        return DomUtils.isFocusable(e, root)
     }
 
     /**
@@ -261,7 +266,7 @@ class DomUtils extends Base {
      * @returns {HTMLElement} The first matching element
      */
     static query(el, filterFn) {
-        return [el, ...el.querySelectorAll('*')].find(filterFn);
+        return [el, ...el.querySelectorAll('*')].find(node => filterFn(node))
     }
 
     /**
@@ -272,7 +277,7 @@ class DomUtils extends Base {
      * @returns {HTMLElement[]} An array of matching elements
      */
     static queryAll(el, filterFn) {
-        return [el, ...el.querySelectorAll('*')].filter(filterFn)
+        return [el, ...el.querySelectorAll('*')].filter(node => filterFn(node))
     }
 }
 
