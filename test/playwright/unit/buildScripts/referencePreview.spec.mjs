@@ -180,12 +180,11 @@ test.describe('buildScripts/docs/referencePreview', () => {
             // Neo.component.Base: paired get/set vdom mutable + authored events
             const cmp = readCls('Neo.component.Base');
             expect(cmp.members.find(m => (m.kind === 'getter' || m.kind === 'accessor') && m.name === 'vdom')?.readOnly).toBe(false);
-            expect(byKind(cmp, 'event').map(e => e.name)).toEqual(
-                expect.arrayContaining(['focusChange', 'focusEnter', 'focusLeave', 'focusMove'])
-            );
+            expect(byKind(cmp, 'event').map(e => e.name)).toEqual(expect.arrayContaining(['drop', 'hide', 'mounted', 'show']));
 
             // Neo.component.Abstract: preserves raw own mounted_ even when same-class mixin VdomLifecycle collides
             const abs = readCls('Neo.component.Abstract');
+            expect(byKind(abs, 'event').map(e => e.name)).toEqual(['focusChange', 'focusEnter', 'focusLeave', 'focusMove']);
             expect(abs.directMixins).toEqual(
                 expect.arrayContaining(['Neo.core.Observable', 'Neo.mixin.DomEvents', 'Neo.mixin.VdomLifecycle'])
             );
