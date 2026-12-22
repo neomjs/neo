@@ -357,7 +357,7 @@ class Pipeline extends Base {
             if (me.isDestroyed) return;
             if (me.appPipelineId) {
                 Neo.currentWorker.sendMessage('app', {action: 'pipelinePush', data: shapedData, id: me.appPipelineId})
-            } else me.fire('push', shapedData);
+            } else me.fire('push', shapedData, me.id);
             observation && me.publishTelemetry(observation.telemetry)
         };
 
@@ -1164,6 +1164,7 @@ class Pipeline extends Base {
  * pipeline fires it on the App worker side.
  * @event push
  * @param {*} data The pushed data as parser and normalizer return it
+ * @param {String} sourceId The id of the pipeline
  * @protected
  */
 

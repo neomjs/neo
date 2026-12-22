@@ -399,9 +399,9 @@ test.describe('Pipeline awaited interceptor composition', () => {
         }});
         await pipeline.setInterceptors([descriptor('push')]);
         pipeline.on('push', value => {pushed.push(value); if (value.id === 2) completed.resolve()});
-        connection.fire('push', {id: 1});
+        connection.fire('push', {id: 1}, connection.id);
         track(pipeline.pushTail);
-        connection.fire('push', {id: 2});
+        connection.fire('push', {id: 2}, connection.id);
         track(pipeline.pushTail);
         await entered.promise;
         expect(started).toEqual([1]);
@@ -409,8 +409,8 @@ test.describe('Pipeline awaited interceptor composition', () => {
         release.resolve();
         await completed.promise;
         expect(pushed).toEqual([
-            {id: 1, transformed: true, source: pipeline.id},
-            {id: 2, transformed: true, source: pipeline.id}
+            {id: 1, transformed: true},
+            {id: 2, transformed: true}
         ]);
         expect(events).toEqual(['push.postParse', 'push.postParse'])
     });
@@ -424,13 +424,13 @@ test.describe('Pipeline awaited interceptor composition', () => {
         await pipeline.setInterceptors([descriptor('push')]);
         pipeline.on('error', value => errors.push(value));
         pipeline.on('push', value => {pushed.push(value); completed.resolve()});
-        connection.fire('push', {id: 1});
+        connection.fire('push', {id: 1}, connection.id);
         track(pipeline.pushTail);
-        connection.fire('push', {id: 2});
+        connection.fire('push', {id: 2}, connection.id);
         track(pipeline.pushTail);
         await completed.promise;
         expect(errors).toEqual([{operation: 'push', message: 'push refused', source: pipeline.id}]);
-        expect(pushed).toEqual([{id: 2, source: pipeline.id}])
+        expect(pushed).toEqual([{id: 2}])
     });
 
     test('destruction during a push handler releases its snapshot and publishes no late event', async () => {
@@ -439,7 +439,7 @@ test.describe('Pipeline awaited interceptor composition', () => {
         await pipeline.setInterceptors([descriptor('push')]);
         const handler = handlers.find(item => item.label === 'push');
         pipeline.on({push: value => published.push(value), error: value => published.push(value), telemetry: value => published.push(value)});
-        connection.fire('push', {id: 1});
+        connection.fire('push', {id: 1}, connection.id);
         const delivery = track(pipeline.pushTail);
         await entered.promise;
         pipeline.destroy();
