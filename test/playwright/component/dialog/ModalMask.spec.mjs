@@ -197,7 +197,7 @@ test.describe('Neo.dialog.Base: the modal mask follows the dialog', () => {
 
     test('the real App Worker projects owned floating roots with useDomIds disabled', async ({browser, page: controlPage}) => {
         const context = await browser.newContext({serviceWorkers: 'block'}),
-              page = await context.newPage();
+              page    = await context.newPage();
 
         try {
             await page.route('**/neo-config.json*', async route => {
@@ -214,9 +214,9 @@ test.describe('Neo.dialog.Base: the modal mask follows the dialog', () => {
             await expect.poll(() => axNames(page)).not.toContain('target');
             await drive(page, 'open-owned-portal');
 
-            const portal = page.getByRole('button', {name: 'Owned action'}),
+            const portal     = page.getByRole('button', {name: 'Owned action'}),
                   internalId = await portal.getAttribute('data-neo-id'),
-                  nativeId = await portal.getAttribute('id');
+                  nativeId   = await portal.getAttribute('id');
 
             expect(internalId).toBe('dialog-owned-portal');
             expect(nativeId).toBeTruthy();
