@@ -1,6 +1,5 @@
 {
   "src/list/Base.mjs": {
-    "class-summary-first": ["List"],
     "max-positional-params": ["List.createItem","List.createItemContent"],
     "method-order": ["List.getHeaderlessIndex","List.getInteractiveItemIndex","List.getItemRecordId"],
     "prefer-me-alias": ["List.afterSetDisableSelection","List.afterSetSelectionModel","List.getItemRecordId","List.getRecordId","List.hasCheckedField"],

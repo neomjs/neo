@@ -5,6 +5,12 @@ import NeoArray         from '../util/Array.mjs';
 import {isDescriptor}   from '../core/ConfigSymbols.mjs';
 
 /**
+ * @summary A container that reads, fills, validates and resets all fields inside it, at any depth.
+ *
+ * {@link #getSubmitValues} returns one object with the values by field `name`; a name such as `address.city` creates a
+ * nested object. {@link #setValues} takes the same shape, {@link #validate} shows what is wrong, {@link #setErrors}
+ * adds the errors of a server. Fields inside lazy cards get loaded first, so these methods return promises.
+ *
  * @class Neo.form.Container
  * @extends Neo.container.Base
  */
@@ -565,5 +571,35 @@ class Container extends BaseContainer {
         return isValid
     }
 }
+
+/**
+ * Fires when the value of any field inside the form changed, by the user or by code.
+ * @event fieldChange
+ * @param {Object}              data
+ * @param {Neo.form.field.Base} data.component    The field
+ * @param {Array}               [data.groupValue] All checked values of its group, for check boxes and radios
+ * @param {*}                   data.oldValue
+ * @param {*}                   data.value
+ */
+
+/**
+ * Fires when the focus leaves any field inside the form.
+ * @event fieldFocusLeave
+ * @param {Object}              data
+ * @param {Neo.form.field.Base} data.component    The field
+ * @param {Array}               [data.groupValue] All checked values of its group, for check boxes and radios
+ * @param {Object[]}            data.oldPath      The DOM nodes the focus was in, from the inside out
+ * @param {*}                   data.value        The value the field submits
+ */
+
+/**
+ * Fires when the user changed any field inside the form. A change by code fires only `fieldChange`.
+ * @event fieldUserChange
+ * @param {Object}              data
+ * @param {Neo.form.field.Base} data.component    The field
+ * @param {Array}               [data.groupValue] All checked values of its group, for check boxes and radios
+ * @param {*}                   data.oldValue
+ * @param {*}                   data.value
+ */
 
 export default Neo.setupClass(Container);

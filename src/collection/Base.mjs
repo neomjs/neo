@@ -1878,4 +1878,33 @@ class Collection extends Base {
  * @returns {Object}
  */
 
+/**
+ * Fires after the filters were applied, also when that hid nothing.
+ * @event filter
+ * @param {Object}              data
+ * @param {Boolean}             data.isFiltered True while at least one filter is active
+ * @param {Object[]}            data.items      The visible items
+ * @param {Object[]}            data.oldItems   The items that were visible before
+ * @param {Neo.collection.Base} data.scope      This collection
+ */
+
+/**
+ * Fires after the items were sorted.
+ * @event sort
+ * @param {Object}              data
+ * @param {Object[]}            data.items         The items in their new order
+ * @param {Object[]}            data.previousItems The items in their old order
+ * @param {Neo.collection.Base} data.scope         This collection
+ */
+
+/**
+ * Fires after `updateKey()` gave an item a new key.
+ * @event updateKey
+ * @param {Object}              data
+ * @param {Object}              data.item
+ * @param {String|Number}       data.newKey
+ * @param {String|Number}       data.oldKey
+ * @param {Neo.collection.Base} data.scope This collection
+ */
+
 export default Neo.setupClass(Collection);

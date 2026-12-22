@@ -1139,4 +1139,35 @@ class Container extends Component {
     }
 }
 
+/**
+ * Fires when a card layout loaded the module of a lazy item and put the new instance in its place.
+ * @event cardLoaded
+ * @param {Object}             data
+ * @param {Neo.component.Base} data.item The new instance
+ */
+
+/**
+ * Fires after items were added or inserted and drawn. A silent insert does not fire it.
+ * @event insert
+ * @param {Object}                                  data
+ * @param {Number}                                  data.index The index of the first new item
+ * @param {Neo.component.Base|Neo.component.Base[]} data.item  An array when an array was added
+ */
+
+/**
+ * Fires once, after the container created the items of its config.
+ * @event itemsCreated
+ * @param {Object}               data
+ * @param {String}               data.id    The id of the container
+ * @param {Neo.component.Base[]} data.items
+ */
+
+/**
+ * Fires after an item was taken out, and before it gets destroyed. A silent removal does not fire it.
+ * @event remove
+ * @param {Object}             data
+ * @param {Number}             data.index The index the item had
+ * @param {Neo.component.Base} data.item
+ */
+
 export default Neo.setupClass(Container);

@@ -6,8 +6,5 @@
     "class-summary-first": ["Controller"],
     "no-private-methods": ["Controller.#sortRoutes"],
     "prefer-me-alias": ["Controller.onHashChange"]
-  },
-  "src/controller/Component.mjs": {
-    "class-summary-first": ["Component"]
   }
 }

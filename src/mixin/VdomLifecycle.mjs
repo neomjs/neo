@@ -1652,4 +1652,10 @@ class VdomLifecycle extends Base {
     }
 }
 
+/**
+ * Fires once the vdom worker created the component's vnode tree. The DOM node follows with `mounted`.
+ * @event vnodeInitialized
+ * @param {String} id The id of the component
+ */
+
 export default Neo.setupClass(VdomLifecycle);
