@@ -354,20 +354,20 @@ function renderMemberSectionItems(reader, record, items) {
 }
 
 /**
- * @summary Renders a member in the context of the viewed class: name, type and badges, and beside them its text, its
- * default and, for an inherited member, the class it comes from. The id of a row is its route.
+ * @summary Renders a member in the context of the viewed class: name, type and badges, and beside them the first
+ * paragraph of its text, its default and, for an inherited member, the class it comes from. The id of a row is its route.
  * @param {Object} reader Active `Docs.view.MainContainer` instance.
  * @param {Object} record Active class manifest record.
  * @param {Object} member Member descriptor.
  * @returns {Object}
  */
 function renderMemberCard(reader, record, member) {
-    let {name}  = member,
+    let {name}    = member,
         // Where both exist, the route of the kind opens the instance member
-        isTwin  = member.static && reader.allClassMembers(record).some(item =>
+        isTwin    = member.static && reader.allClassMembers(record).some(item =>
             !item.static && item.kind === member.kind && item.name === name),
-        kind    = isTwin ? 'static' : member.kind,
-        snippet = member.summary || (member.description ? member.description.split(/\n\s*\n/)[0] : '');
+        kind      = isTwin ? 'static' : member.kind,
+        [snippet] = (member.summary || member.description || '').split(/\n\s*\n/);
 
     return {
         tag: 'li',

@@ -97,13 +97,13 @@ class GridContainer extends BaseContainer {
             value         : null
         },
         /**
-         * true uses grid.plugin.CellEditing
+         * `true` lets users edit cells in place, in the columns which are `editable`. See {@link Neo.grid.plugin.CellEditing}.
          * @member {Boolean} cellEditing_=false
          * @reactive
          */
         cellEditing_: false,
         /**
-         * Default configs for each column
+         * Configs which every column gets, unless it sets them itself
          * @member {Object} columnDefaults=null
          */
         columnDefaults: null,
@@ -136,7 +136,7 @@ class GridContainer extends BaseContainer {
          */
         contentSizedRows_: false,
         /**
-         * Configs for Neo.toolbar.Base
+         * Configs of the toolbar below the rows, a {@link Neo.grid.footer.Toolbar}. It gets the grid's store.
          * @member {Object|null} [footerToolbar_={[isDescriptor]:true,merge:'deep',value:null}]
          * @reactive
          */
@@ -201,7 +201,7 @@ class GridContainer extends BaseContainer {
          */
         role: null,
         /**
-         * Number in px
+         * The height of each row in px. With `contentSizedRows` it is the estimate for rows whose height is not known yet.
          * @member {Number} rowHeight_=32
          * @reactive
          */

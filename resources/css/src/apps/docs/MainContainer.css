@@ -976,14 +976,7 @@
 
         .member-card-type > code { color: var(--neo-docs-maincontainer-color-success); }
 
-        .member-card-summary { font-size: 14px; line-height: 1.5; -webkit-line-clamp: 2; }
-
-        /* The text opens as a whole while a link in it has the focus */
-        .member-card-summary:not(:focus-within) {
-            display: -webkit-box;
-            overflow: hidden;
-            -webkit-box-orient: vertical;
-        }
+        .member-card-summary { font-size: 14px; line-height: 1.5; }
 
         .member-card-facts > span {
             max-width: 100%;
@@ -1165,8 +1158,6 @@
                 flex-wrap: wrap;
                 gap: 0 9px;
             }
-
-            .member-card-summary { -webkit-line-clamp: 3; }
 
             .member-kind { font-size: 11px; }
         }
