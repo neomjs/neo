@@ -152,15 +152,25 @@ function readMountedName(argument) {
 }
 
 /**
- * @summary The local name of the class which a workbench's `createExampleComponent()` mounts.
- * @param {Object} classNode
+ * @summary The value of a class member: a method's function, or a field's expression.
+ * @param {Object|undefined} classNode
+ * @param {String}           name
+ * @returns {Object|undefined}
+ */
+function findMember(classNode, name) {
+    return classNode?.body.body.find(member => member.key?.name === name)?.value
+}
+
+/**
+ * @summary The local name of the class a workbench mounts: the one its `createExampleComponent()` returns, or the
+ * one of its config `field` as the form fields have it.
+ * @param {Object|undefined} classNode
  * @returns {String|undefined}
  */
 function findMountedName(classNode) {
-    const method = classNode.body.body.find(member => member.key?.name === 'createExampleComponent');
     let name;
 
-    visit(method?.value.body, node => {
+    visit(findMember(classNode, 'createExampleComponent')?.body, node => {
         if (node.type === 'ReturnStatement') {
             name ??= readMountedName(node.argument)
         }
@@ -169,7 +179,7 @@ function findMountedName(classNode) {
         return !FUNCTION_TYPES.has(node.type)
     });
 
-    return name
+    return name ?? readProperties(readProperties(findMember(classNode, 'config')).field).module?.name
 }
 
 /**
@@ -191,34 +201,42 @@ function readProperties(node) {
 }
 
 /**
- * @summary What a workbench offers to change: one entry per config, in source order.
- * @param {Object} classNode
+ * @summary What a module's class offers to change: one entry per config, in source order.
+ * @param {Object|undefined} classNode
  * @returns {Object[]} `{name, control, min, max, step, options}`. The last four only where the workbench has literals.
  */
 function readControls(classNode) {
-    const controls = new Map();
+    const controls = new Map(),
+          mapped   = new Map(),
+          read     = node => (node?.type === 'Identifier' && mapped.get(node.name)) || [readLiteral(node)];
 
     visit(classNode, node => {
         const field = readProperties(node);
 
+        // `['clearable', 'required'].map(config => ({…}))` writes one control per literal
+        if (node.callee?.property?.name === 'map' && node.callee.object.type === 'ArrayExpression') {
+            mapped.set(node.arguments[0].params?.[0]?.name, node.callee.object.elements.map(readLiteral))
+        }
+
         visit(field.listeners, ({type, callee, arguments: args}) => {
-            const handler = type === 'CallExpression' && callee.property?.name === 'bind' && callee.object?.property?.name,
-                  name    = CONFIG_HANDLERS.has(handler) && args[1]?.value;
+            const handler = type === 'CallExpression' && callee.property?.name === 'bind' && callee.object?.property?.name;
 
-            if (typeof name !== 'string') return;
+            for (const name of CONFIG_HANDLERS.has(handler) ? read(args[1]) : []) {
+                if (typeof name !== 'string') continue;
 
-            const entry   = controls.get(name) ?? {control: field.module?.name, options: []},
-                  options = handler === 'onRadioChange' ? [args[2]] :
-                      readProperties(field.store).data?.elements?.map(record => readProperties(record).id) ?? [];
+                const entry   = controls.get(name) ?? {control: field.module?.name, options: []},
+                      options = handler === 'onRadioChange' ? read(args[2]) :
+                          readProperties(field.store).data?.elements?.map(record => readLiteral(readProperties(record).id)) ?? [];
 
-            entry.options.push(...options.map(readLiteral).filter(option => option !== undefined));
+                entry.options.push(...options.filter(option => option !== undefined));
 
-            controls.set(name, {
-                ...entry,
-                min : readLiteral(field.minValue),
-                max : readLiteral(field.maxValue),
-                step: readLiteral(field.stepSize)
-            })
+                controls.set(name, {
+                    ...entry,
+                    min : readLiteral(field.minValue),
+                    max : readLiteral(field.maxValue),
+                    step: readLiteral(field.stepSize)
+                })
+            }
         })
     });
 
@@ -244,12 +262,13 @@ function findMainViewName(ast) {
 
 /**
  * @summary Reads one example module: its relative imports, the name of its class, the file of its superclass and of
- * the view it starts, and for a workbench the file of the class it mounts and the configs it offers.
+ * the view it starts, and what a workbench needs: the file of the class it mounts, the configs it offers itself, and
+ * the ones of its superclass which it leaves out.
  * @param {String} engineRoot
  * @param {String} file Engine-relative POSIX path.
- * @returns {{className: (String|undefined), configs: (Object[]|undefined), imports: String[],
- * mainView: (String|undefined), mounted: (String|undefined), superFile: (String|undefined)}|null} `null` for a missing or
- * unparseable module.
+ * @returns {{className: (String|undefined), configs: Object[], imports: String[], mainView: (String|undefined),
+ * mounted: (String|undefined), omitted: (String[]|null), superFile: (String|undefined)}|null} `omitted` is `null` for a
+ * module which offers none of the inherited configs, the whole result is `null` for a missing or unparseable module.
  */
 function parseExampleModule(engineRoot, file) {
     let source, ast;
@@ -282,18 +301,27 @@ function parseExampleModule(engineRoot, file) {
     });
 
     const classNode = ast.body.map(node => node.declaration || node).find(node => node.type === 'ClassDeclaration'),
-          superFile = bindings.get(classNode?.superClass?.name);
+          controls  = findMember(classNode, 'createConfigurationComponents');
+
+    let omitted = controls ? null : [];
+
+    visit(controls, ({arguments: args, callee, type}) => {
+        // `super.createConfigurationComponents().filter(control => !['required'].includes(control.labelText))`
+        if (callee?.property?.name === 'filter' && callee.object.callee?.object?.type === 'Super') {
+            visit(args[0], ({elements}) => {omitted ??= elements?.map(readLiteral)})
+        } else if (type === 'Super') {
+            omitted ??= []
+        }
+    });
 
     return {
-        className: readLiteral(readProperties(classNode?.body.body.find(member => member.key?.name === 'config')?.value).className),
+        className: readLiteral(readProperties(findMember(classNode, 'config')).className),
+        configs  : readControls(classNode),
         imports,
         mainView : bindings.get(findMainViewName(ast)),
-        superFile,
-
-        ...superFile === WORKBENCH_FILE && {
-            configs: readControls(classNode),
-            mounted: bindings.get(findMountedName(classNode))
-        }
+        mounted  : bindings.get(findMountedName(classNode)),
+        omitted,
+        superFile: bindings.get(classNode?.superClass?.name)
     }
 }
 
@@ -310,12 +338,33 @@ function readModule(engineRoot, file, modules) {
 }
 
 /**
+ * @summary What a workbench mounts and offers, with what it inherits from an abstract one.
+ * @param {String}              engineRoot
+ * @param {String|undefined}    file    Engine-relative POSIX path.
+ * @param {Map<String, Object>} modules Cache of parsed modules.
+ * @returns {{configs: Object[], mounted: (String|undefined)}|undefined} `undefined` for any other module.
+ */
+function readWorkbench(engineRoot, file, modules) {
+    if (file === WORKBENCH_FILE) {
+        return {configs: []}
+    }
+
+    const module = file?.startsWith('examples/') && readModule(engineRoot, file, modules),
+          parent = module && readWorkbench(engineRoot, module.superFile, modules);
+
+    return parent ? {
+        configs: [...parent.configs.filter(({name}) => module.omitted?.includes(name) === false), ...module.configs],
+        mounted: module.mounted ?? parent.mounted
+    } : undefined
+}
+
+/**
  * @summary Follows the relative imports of an example from its `app.mjs`, as far as its own folder goes.
  * @param {String}              engineRoot
  * @param {String}              dir     Engine-relative example folder.
  * @param {Map<String, Object>} modules Cache of parsed modules.
  * @returns {{engineFiles: String[], view: (String|undefined), workbench: (Object|undefined)}} The Engine files it
- * imports, the class name of its own main view, and its workbench module.
+ * imports, the class name of its own main view, and its workbench.
  */
 function readExample(engineRoot, dir, modules) {
     const engineFiles = new Set(),
@@ -327,7 +376,7 @@ function readExample(engineRoot, dir, modules) {
 
         if (!module) continue;
 
-        if (module.superFile === WORKBENCH_FILE) workbench = module;
+        workbench = readWorkbench(engineRoot, file, modules) ?? workbench;
 
         for (const target of module.imports) {
             if (target.startsWith('src/')) {

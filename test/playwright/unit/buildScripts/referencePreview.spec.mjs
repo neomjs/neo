@@ -832,6 +832,61 @@ test.describe('buildScripts/docs/referencePreview', () => {
             }])
         });
 
+        test('takes the component and the controls which a workbench inherits, without the ones it leaves out', async () => {
+            const field       = name => `class ${name} { static config = { className: 'Neo.form.field.${name}' } }\nexport default ${name};\n`,
+                  app         = "import MainContainer from './MainContainer.mjs';\nNeo.app({mainView: MainContainer});\n",
+                  workbench   = (name, controls = '') => [
+                      "import Workbench from '../Workbench.mjs';",
+                      `import ${name} from '../../../../src/form/field/${name}.mjs';`,
+                      `class MainContainer extends Workbench { static config = {field: {module: ${name}}}`,
+                      controls,
+                      '}\nexport default MainContainer;'
+                  ].join('\n'),
+                  folderLinks = await linksOfFolder({
+                      'src/form/field/Range.mjs'                  : field('Range'),
+                      'src/form/field/Text.mjs'                   : field('Text'),
+                      'examples/form/field/range/index.html'      : '<!doctype html>\n',
+                      'examples/form/field/range/app.mjs'         : app,
+                      'examples/form/field/range/MainContainer.mjs': workbench('Range', [
+                          "createConfigurationComponents() { return [...super.createConfigurationComponents()",
+                          "    .filter(control => !['clearable'].includes(control.labelText)),",
+                          "    {module: NumberField, listeners: {change: this.onConfigChange.bind(this, 'minValue')}}] }"
+                      ].join('\n')),
+                      'examples/form/field/text/index.html'       : '<!doctype html>\n',
+                      'examples/form/field/text/app.mjs'          : app,
+                      'examples/form/field/text/MainContainer.mjs': workbench('Text'),
+                      'examples/form/field/Workbench.mjs'         : [
+                          "import ConfigurationViewport from '../../ConfigurationViewport.mjs';",
+                          'class Workbench extends ConfigurationViewport {',
+                          '    createConfigurationComponents() { return [',
+                          "        ...['left', 'top'].map((side, index) => ({module: Radio, listeners: {change: this.onRadioChange.bind(this, 'labelPosition', side)}})),",
+                          "        ...[['a', 1]].map(([name, minValue]) => ({module: NumberField, listeners: {change: this.onConfigChange.bind(this, name)}, minValue})),",
+                          "        {module: NumberField, listeners: {change: this.onConfigChange.bind(this, 'width')}, maxValue: 500, minValue: 150},",
+                          "        ...['clearable', 'required'].map(config => ({module: CheckBox, listeners: {change: this.onConfigChange.bind(this, config)}}))",
+                          '    ] }',
+                          '    createExampleComponent() { return Neo.clone(this.field) }',
+                          '}\nexport default Workbench;'
+                      ].join('\n')
+                  }),
+                  configs     = [
+                      {name: 'labelPosition', control: 'Radio', options: ['left', 'top']},
+                      {name: 'width', control: 'NumberField', min: 150, max: 500},
+                      {name: 'clearable', control: 'CheckBox'},
+                      {name: 'required', control: 'CheckBox'}
+                  ];
+
+            expect(folderLinks.get('Neo.form.field.Text')).toMatchObject([{module: 'Neo.form.field.Text', configs}]);
+            expect(folderLinks.get('Neo.form.field.Range')).toMatchObject([{
+                module : 'Neo.form.field.Range',
+                configs: [...configs.filter(({name}) => name !== 'clearable'), {name: 'minValue', control: 'NumberField'}]
+            }]);
+
+            // A workbench with controls of its own shows none of the inherited ones, so no config comes twice
+            for (const {configs = [], path} of [...links.values()].flat()) {
+                expect(new Set(configs.map(({name}) => name)).size, path).toBe(configs.length)
+            }
+        });
+
         test('finds the class which builds a part through an _export module, but not through a parent or a comment', async () => {
             const component = name => `import Abstract from '../component/Abstract.mjs';\n` +
                       `class ${name} extends Abstract { static config = { className: 'Neo.panel.${name}' } }\nexport default ${name};\n`,
