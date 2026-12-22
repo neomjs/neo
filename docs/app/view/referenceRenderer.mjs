@@ -241,8 +241,7 @@ function renderClassIntro(reader, record) {
             id : `${reader.id}__more-${record.id}`,
             cls: ['class-more'],
             cn : [{tag: 'summary', text: 'More about this class'}, {cls: ['md-prose'], cn: more}]
-        }] : more),
-        ...renderExamples(reader, record)
+        }] : more)
     ]
 }
 
@@ -261,11 +260,10 @@ export function renderClass(reader, record) {
         isListed   = m => reader.isVisibleMember(m) &&
             (reader.showInherited || !m.declaringClass || m.declaringClass === record.id),
         isMatch    = m => !query || [m.name, m.summary, m.description, m.type, ...(m.roles || [])].some(matches),
-        // What a visitor can change on the stage leads, among the own members and among the inherited ones
+        // What a visitor can change on the stage leads
         select     = (members, ...memberKinds) => orderOwnMembersFirst(
-            (members || allMembers.filter(({kind}) => memberKinds.includes(kind))).filter(isListed)
-                .sort((a, b) => Boolean(findControl(reader, b)) - Boolean(findControl(reader, a))), record.id
-        ),
+            (members || allMembers.filter(({kind}) => memberKinds.includes(kind))).filter(isListed), record.id
+        ).sort((a, b) => Boolean(findControl(reader, b)) - Boolean(findControl(reader, a))),
         configs    = select(record.configs,   'config'),
         fields     = select(record.fields,    'field', 'static-field'),
         accessors  = select(record.accessors, 'getter', 'accessor'),
@@ -335,7 +333,14 @@ export function renderClass(reader, record) {
             ]
         }] : [];
 
-    let items = [
+    let leading   = sections[0]?.items ?? [],
+        // The members down to the last one with a field
+        withField = leading.slice(0, leading.findLastIndex(item => findControl(reader, item)) + 1),
+        heading   = sec => ({tag: 'h2', id: sec.id, cls: ['section-heading'], text: sec.heading || sec.text}),
+        list      = (sec, rows, name=sec.kind) => ({tag: 'ul', id: `${record.id}/${name}`, cls: [sec.listCls || 'member-cards'], cn: rows});
+
+    let live = [
+        ...renderExamples(reader, record),
         {
             cls: ['filter-line'],
             cn : [
@@ -371,33 +376,40 @@ export function renderClass(reader, record) {
                 {tag: 'button', 'aria-pressed': String(reader.showProtected), cls: ['protected-toggle'], type: 'button', text: 'Show protected'}
             ]
         },
-        ...(!visible.length && (query || kinds.size) ? [{
-            tag : 'p',
-            role: 'status',
-            text: query ? `No members match "${filter}"` : 'No members match the selected kinds'
-        }, {
-            tag : 'button',
-            cls : ['member-filter-clear'],
-            text: 'Clear filters',
-            type: 'button'
-        }] : []),
-        ...sections.flatMap(sec => [
-            {tag: 'h2', id: sec.id, cls: ['section-heading'], text: sec.heading || sec.text},
-            {
-                tag: 'ul',
-                id : record.id + '/' + sec.kind,
-                cls: [sec.listCls || 'member-cards'],
-                cn : sec.renderItem
-                    ? sec.items.map(sec.renderItem)
-                    : renderMemberSectionItems(reader, record, sec.items)
-            }
-        ])
+        ...(withField.length ? [
+            heading(sections[0]),
+            list(sections[0], withField.map(member => renderMemberCard(reader, record, member)), 'live')
+        ] : [])
     ];
 
     return [
         {cls: ['class-intro'], cn: renderClassIntro(reader, record)},
         {tag: 'aside', cls: ['class-rail'], cn: rail},
-        {cls: ['class-items'], cn: items}
+        {
+            cls: ['class-items'],
+            cn : [
+                // The stage stays on the screen inside this box, so it leaves with the last field
+                {cls: ['class-live'], cn: live},
+                ...(!visible.length && (query || kinds.size) ? [{
+                    tag : 'p',
+                    role: 'status',
+                    text: query ? `No members match "${filter}"` : 'No members match the selected kinds'
+                }, {
+                    tag : 'button',
+                    cls : ['member-filter-clear'],
+                    text: 'Clear filters',
+                    type: 'button'
+                }] : []),
+                ...sections.flatMap((sec, index) => {
+                    let start = index ? 0 : withField.length;
+
+                    return [
+                        ...(start ? [] : [heading(sec)]),
+                        list(sec, sec.renderItem ? sec.items.map(sec.renderItem) : renderMemberSectionItems(reader, record, sec.items, start))
+                    ]
+                })
+            ]
+        }
     ]
 }
 
@@ -424,14 +436,16 @@ function formatLiteral(value) {
 /**
  * @summary Renders the rows of a member section, with a separator between own and inherited/mixin members. A text in
  * the filter orders the rows by their match instead, and an inherited one names its class.
- * @param {Object}   reader Active `Docs.view.MainContainer` instance.
- * @param {Object}   record Active class manifest record.
- * @param {Object[]} items  Ordered member descriptors, without a text in the filter the own ones first.
+ * @param {Object}   reader    Active `Docs.view.MainContainer` instance.
+ * @param {Object}   record    Active class manifest record.
+ * @param {Object[]} items     Ordered member descriptors, without a text in the filter the own ones first.
+ * @param {Number}   [start=0] The first one to render. Those before it have fields and stand beside the stage.
  * @returns {Object[]}
  */
-function renderMemberSectionItems(reader, record, items) {
-    let rows      = items.map(member => renderMemberCard(reader, record, member)),
-        inherited = items.filter(member => !isOwnMember(member, record.id)).length;
+function renderMemberSectionItems(reader, record, items, start=0) {
+    let members   = items.slice(start),
+        rows      = members.map(member => renderMemberCard(reader, record, member)),
+        inherited = members.filter(member => !isOwnMember(member, record.id)).length;
 
     if (!reader.memberFilter.trim() && inherited && inherited < items.length) {
         rows.splice(-inherited, 0, {

@@ -741,6 +741,9 @@
     }
 
     .docs-class {
+        /* A low window keeps room for the rows below it */
+        --stage-height: clamp(180px, 38vh, 340px);
+
         display: grid;
         grid-template-columns: minmax(0, 1fr) 184px;
         grid-template-areas: 'intro rail' 'items rail';
@@ -797,7 +800,7 @@
         }
 
         .stage-body {
-            height: 340px;
+            height: var(--stage-height);
             background:
                 radial-gradient(ellipse at 50% 38%, color-mix(in srgb, var(--accent) 17%, transparent), transparent 62%),
                 radial-gradient(circle, color-mix(in srgb, var(--ink) 13%, transparent) 1px, transparent 1.4px) center / 18px 18px,
@@ -809,6 +812,19 @@
         .class-stage:has(.stage-code) {
             display: grid;
             grid-template-columns: minmax(0, 1fr) auto;
+        }
+
+        /* It stays on the screen while the rows with fields pass below it. The shadow covers them around its edges */
+        @media (min-height: 560px) {
+            .class-stage:has(.stage-code) {
+                position: sticky;
+                top: 10px;
+                z-index: 1;
+                box-shadow: 0 0 0 13px var(--paper);
+            }
+
+            /* What a jump or the Tab key reaches stops below it */
+            .class-live :is(.section-heading, a, input, select) { scroll-margin-top: calc(var(--stage-height) + 70px); }
         }
 
         .stage-code { display: contents; }
@@ -967,13 +983,14 @@
             text-underline-offset: 4px;
         }
 
-        .class-items { grid-area: items; min-width: 0; margin-top: 18px; }
+        .class-items { grid-area: items; min-width: 0; }
 
         /* One line, so the filter keeps its place while the counts change, and the first member stands on the first screen of a phone */
         .filter-line {
             display: flex;
             align-items: center;
             gap: 4px;
+            margin-top: 18px;
             border-bottom: 1px solid var(--line);
         }
 
@@ -1288,15 +1305,18 @@
             content-visibility: visible;
         }
 
-        .docs-class .stage-code .md-code-block { border: 0; }
+        .docs-class .stage-code .md-code-block { height: var(--stage-height); border: 0; }
     }
 
     @container (max-width: 595px) {
         .docs-class .title-line h1 { font-size: 25px; }
 
-        .docs-class .stage-body { height: 180px; }
+        .docs-class { --stage-height: 180px; }
 
-        .docs-class .class-items { margin-top: 14px; }
+        /* With the code open below the component there is no room left for the rows */
+        .docs-class .class-stage:has(.stage-code[open]) { position: static; }
+
+        .docs-class .filter-line { margin-top: 14px; }
 
         /* The links scroll sideways here, as the kinds of members do */
         .docs-class .stage-bar .class-examples {

@@ -131,7 +131,7 @@ test.describe('Docs release-gate developer journey', () => {
                     await expect(article.locator('h1')).toHaveText('Neo.grid.Container');
                     await expect(article.locator('h1')).toBeFocused();
 
-                    const configNames = await article.locator('.section-heading:has-text("Configs") + ul .member-card-name').allTextContents(),
+                    const configNames = await article.locator('.member-card[id*="/config/"] .member-card-name').allTextContents(),
                           clsIndex    = configNames.indexOf('cls');
 
                     expect(clsIndex).toBeGreaterThan(0);

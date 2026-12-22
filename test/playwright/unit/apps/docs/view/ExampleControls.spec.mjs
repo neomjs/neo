@@ -156,14 +156,19 @@ test('each config with a control has its field, and these rows lead their group'
     const {controls, items: [view]} = await open(button),
           component                 = view.items[0].items[0],
           rows                      = findAll('member-card'),
-          cells                     = rows.map(row => findAll('member-card-control', row)[0]);
+          cells                     = rows.map(row => findAll('member-card-control', row)[0]),
+          [live]                    = findAll('class-live');
 
     expect(rows.map(row => row.id.split('/').pop())).toEqual(
-        ['badgePosition', 'size', 'text', 'tone', 'align', 'disabled', 'height', 'windowId', 'size']
+        ['badgePosition', 'size', 'text', 'tone', 'disabled', 'height', 'align', 'windowId', 'size']
     );
     expect(cells.map(cell => cell?.cn[0].componentId)).toEqual(
-        ['badgePosition', 'size', 'text', 'tone', null, 'disabled', 'height', null, null].map(name => controls.fields.get(name)?.id)
+        ['badgePosition', 'size', 'text', 'tone', 'disabled', 'height', null, null, null].map(name => controls.fields.get(name)?.id)
     );
+
+    // The stage stays on the screen inside their box
+    expect(findAll('member-card', live)).toEqual(rows.slice(0, 6));
+    expect(live.cn[0].cls).toEqual(['class-stage']);
 
     expect(controls.fields.get('disabled').className).toBe('Neo.form.field.Switch');
     expect(controls.fields.get('height')).toMatchObject({

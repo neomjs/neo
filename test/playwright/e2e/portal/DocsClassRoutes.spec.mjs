@@ -435,7 +435,7 @@ test.describe('Docs app canonical routes and Portal integration', () => {
         expect(await summary.textContent()).not.toContain('**');
 
         // Own configs (columns, store, body, headerToolbar) render ahead of inherited cls
-        const configNames = await page.locator('.section-heading:has-text("Configs") + ul .member-card-name').allTextContents();
+        const configNames = await page.locator('.member-card[id*="/config/"] .member-card-name').allTextContents();
         const clsIdx      = configNames.indexOf('cls');
         expect(clsIdx).toBeGreaterThan(0);
         expect(configNames, 'internals stay behind the protected filter').not.toContain('_vdom');

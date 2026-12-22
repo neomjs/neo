@@ -57,6 +57,34 @@ test.describe('API reference config fields', () => {
             await expect(article.locator('.is-changed')).toHaveCount(0);
             await expect(marked).toBeEmpty();
             await expect(marked).toBeHidden()
+        });
+
+        test(`the component stays in sight down to its last field at ${size.width}×${size.height}`, async ({page}) => {
+            const button = stage.locator('.neo-button').first(),
+                  field  = article.getByRole('spinbutton', {name: 'width', exact: true});
+
+            await page.setViewportSize(size);
+            await page.goto(PORTAL + 'Neo.button.Base');
+            await expect(button).toHaveCSS('width', '150px');
+
+            // `width` is inherited, and its row comes after all the others with a field
+            await article.locator('.member-card').filter({has: page.locator('.member-card-control')}).nth(12).locator('a').first().focus();
+            await page.keyboard.press('Tab');
+            await expect(field).toBeFocused();
+            await page.keyboard.press('ControlOrMeta+a');
+            await page.keyboard.type('200');
+
+            await expect(button).toHaveCSS('width', '200px');
+            await expect(button).toBeInViewport({ratio: 1});
+            await expect(field).toBeInViewport({ratio: 1});
+
+            const {height, y} = await stage.boundingBox();
+
+            expect((await field.boundingBox()).y).toBeGreaterThan(y + height);
+
+            // The next members have no field, so the stage makes room
+            await article.locator('.member-card:not(:has(.member-card-control))').nth(1).evaluate(node => node.scrollIntoView());
+            await expect(stage).not.toBeInViewport()
         })
     }
 
