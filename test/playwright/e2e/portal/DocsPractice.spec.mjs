@@ -184,6 +184,48 @@ for (const [host, base] of [['Portal', portal], ['Standalone', standalone]]) {
     }
 }
 
+for (const host of ['Portal', 'Standalone']) {
+    test(host + ' updates the lesson destination on a theme change without a new visit', async ({page}) => {
+        const member = 'Neo.data.Store/config/pageSize',
+              dark   = 'neo-theme-neo-dark',
+              light  = 'neo-theme-neo-light',
+              demo   = page.locator('.practice-demo');
+
+        await page.setViewportSize({width: 1440, height: 900});
+        await page.goto(origin + (host === 'Portal'
+            ? portal + member + '?theme=' + dark
+            : '/docs/index.html?theme=' + dark + '#/reference/' + member));
+        await expect(demo).toHaveAttribute('href', new RegExp('theme=' + dark));
+        const before = await page.evaluate(() => performance.timeOrigin);
+        if (host === 'Portal') {
+            await page.getByRole('button', {name: 'Switch Theme', exact: true}).click()
+        } else {
+            await page.locator('.docs-scheme').click();
+            await page.getByText('Neo Light', {exact: true}).click()
+        }
+        await expect(page.locator('body')).toHaveClass(new RegExp(light));
+        await expect(demo).toHaveAttribute('href', new RegExp('theme=' + light));
+        expect(await page.evaluate(() => performance.timeOrigin)).toBe(before);
+        expect(practiceRequests()).toBe(1)
+    })
+}
+
+test('tabbing past a lesson before using the header never steals focus on Back', async ({page}) => {
+    await page.setViewportSize({width: 1440, height: 900});
+    await page.goto(origin + portal + 'Neo.data.Store/config/pageSize');
+    const guide  = page.locator('.practice-guide'),
+          header = page.locator('.portal-header-toolbar').getByText('Learn', {exact: true});
+    await guide.focus();
+    await page.keyboard.press('Tab');
+    await expect(page.locator('.practice-demo')).toBeFocused();
+    await header.click();
+    await expect(page.locator('.reference-content')).toHaveCount(0);
+    await page.goBack();
+    await expect(guide).toBeVisible();
+    await settle(page);
+    await expect(page.locator('.portal-header-toolbar a[href$="/learn"]')).toBeFocused()
+});
+
 test('no lesson on landing or an unrelated class, and one existing Button launcher', async ({page}) => {
     const article = page.locator('.docs-shell .reference-content');
     for (const [url, title] of [['/docs', 'Neo.mjs API Reference'], [portal + 'Neo.util.HashHistory', 'Neo.util.HashHistory']]) {
