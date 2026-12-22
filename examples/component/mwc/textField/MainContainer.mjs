@@ -65,7 +65,6 @@ class MainContainer extends ConfigurationViewport {
             value    : exampleComponent.placeholder
         }, {
             module   : TextField,
-            id       : `${me.id}__value`,
             labelText: 'value',
             listeners: {change: me.onConfigChange.bind(me, 'value')},
             style    : {marginTop: '.5em'},
@@ -78,10 +77,11 @@ class MainContainer extends ConfigurationViewport {
         }]
     }
 
-    /** @summary Returns the `Neo.component.mwc.TextField` config for the workbench stage. @returns {Object} */
+    /**
+     * @summary Returns the `Neo.component.mwc.TextField` config for the workbench stage.
+     * @returns {Object}
+     */
     createExampleComponent() {
-        let me = this;
-
         return {
             module      : MwcTextField,
             helper      : 'Helper Text',
@@ -90,16 +90,20 @@ class MainContainer extends ConfigurationViewport {
             label       : 'Hello World',
             outlined    : true,
             required    : true,
-            value       : 'Foo',
-
-            listeners: {
-                change: data => {
-                    if (data.oldValue) {
-                        Neo.getComponent(`${me.id}__value`).value = data.value
-                    }
-                }
-            }
+            value       : 'Foo'
         }
+    }
+
+    /**
+     * @summary Keeps the inspector's `value` control in step with what a user types into the example.
+     */
+    onConstructed() {
+        super.onConstructed();
+
+        let me    = this,
+            field = me.down({labelText: 'value'});
+
+        me.observeConfig(me.exampleComponent, 'value', value => {field.value = value})
     }
 }
 

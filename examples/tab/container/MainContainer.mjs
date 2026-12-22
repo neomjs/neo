@@ -199,10 +199,9 @@ class MainContainer extends ConfigurationViewport {
     }
 
     /**
-     * Overridden from `ConfigurationViewport`. This method creates the actual `TabContainer` instance
-     * to be demonstrated. It is configured with three initial tabs and a listener to sync user-driven
-     * tab changes back to the configuration panel.
-     * @returns {Neo.tab.Container} The configured TabContainer instance.
+     * Overridden from `ConfigurationViewport`. This method describes the `TabContainer` to be demonstrated:
+     * three initial tabs, and two header actions that step through them.
+     * @returns {Object} The TabContainer config.
      */
     createExampleComponent() {
         return {
@@ -243,11 +242,7 @@ class MainContainer extends ConfigurationViewport {
                 vdom  : {tabIndex: 0}
             }],
 
-            listeners: {
-                activeIndexChange: this.onUserActiveIndexChange,
-                headerAction     : this.onHeaderAction,
-                scope            : this
-            }
+            listeners: {headerAction: this.onHeaderAction}
         }
     }
 
@@ -324,6 +319,18 @@ class MainContainer extends ConfigurationViewport {
     }
 
     /**
+     * @summary Keeps the inspector's `activeIndex` control in step with the tab a user picks.
+     */
+    onConstructed() {
+        super.onConstructed();
+
+        let me    = this,
+            field = me.down({labelText: 'activeIndex'});
+
+        me.observeConfig(me.exampleComponent, 'activeIndex', value => {field.value = value})
+    }
+
+    /**
      * Handles the change event from various text fields in the configuration panel that control the
      * properties of the first tab's header.
      * @param {String} config The name of the config property to change (e.g., 'text', 'iconCls').
@@ -372,17 +379,6 @@ class MainContainer extends ConfigurationViewport {
             Neo.getComponent('reverseLayoutDirection').checked = value === 'left'
         }
 
-    }
-
-    /**
-     * This listener responds to the `activeIndexChange` event fired by the `TabContainer` when a user
-     * clicks on a tab. Its purpose is to synchronize the UI, ensuring that the `activeIndex` number field
-     * in the configuration panel accurately reflects the currently active tab.
-     * @param {Object} opts The event data from the `activeIndexChange` event.
-     * @param {Number} opts.value The new active index.
-     */
-    onUserActiveIndexChange(opts) {
-        Neo.getComponent('activeIndexField').value = opts.value
     }
 }
 
