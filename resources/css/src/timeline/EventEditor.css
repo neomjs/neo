@@ -6,6 +6,7 @@
     --neo-dialog-box-shadow                 : var(--neo-timeline-editor-box-shadow);
     --neo-dialog-footer-button-border-radius: var(--neo-timeline-editor-button-border-radius);
     --neo-dialog-footer-button-height       : var(--neo-control-height-medium);
+    --neo-dialog-footer-button-margin-left  : var(--neo-space-2);
 
     border-radius: var(--neo-timeline-editor-border-radius, 8px);
     color        : var(--neo-timeline-editor-color, #e3e8f0);

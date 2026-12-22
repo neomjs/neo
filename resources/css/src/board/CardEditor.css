@@ -6,6 +6,7 @@
     --neo-dialog-box-shadow                 : var(--neo-board-editor-box-shadow);
     --neo-dialog-footer-button-border-radius: var(--neo-board-editor-button-border-radius);
     --neo-dialog-footer-button-height       : var(--neo-control-height-medium);
+    --neo-dialog-footer-button-margin-left  : var(--neo-space-2);
 
     border-radius: var(--neo-board-border-radius);
     color        : var(--neo-board-color);
