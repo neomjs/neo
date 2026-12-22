@@ -1,0 +1,15 @@
+{
+  "sourceHead": "a55c8645c22900cbe81fe6c51a62474eb32af361",
+  "sourceTree": "37ee1428f554845a43456ffd10ebdc486241819f",
+  "devHead": "910d18a2d1eff965997ca71d751ea6dd2c461a79",
+  "priorPublicHead": "e9ea5447340995438574637773be460010269809",
+  "unit": 102,
+  "e2e": 28,
+  "component": 3,
+  "checks": {
+    "codingGuidelinesNewFindings": 0,
+    "fileSizeViolations": 0,
+    "visualDecodedPixelDifferences": 0,
+    "visualFrameCount": 12
+  }
+}
