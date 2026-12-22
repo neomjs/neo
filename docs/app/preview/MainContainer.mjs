@@ -5,6 +5,7 @@ import Splitter                  from '../../../src/component/Splitter.mjs';
 import {getThemeNamespace,
         getThemeSheetPath,
         loadThemeHookManifest}   from '../../../src/util/Theme.mjs';
+import HashHistory             from '../../../src/util/HashHistory.mjs';
 import VNodeUtil               from '../../../src/util/VNode.mjs';
 import MainContainerController from './MainContainerController.mjs';
 import NavigationList          from './NavigationList.mjs';
@@ -205,7 +206,6 @@ class MainContainer extends Container {
     memberFilterFromInput = false
     pendingRoute = 0
     query = ''
-    routeKey = null
     searchEntries = null
     searchRevealRequest = 0
     showInherited = true
@@ -819,6 +819,7 @@ class MainContainer extends Container {
      */
     async openMember({classId = null, kind = null, memberId = null, search = ''}={}) {
         let me             = this,
+            historyKey     = HashHistory.first(me.windowId)?.historyKey ?? null,
             focusSelection = me.focusSelection,
             focusAfterOpen = Boolean(focusSelection &&
                 focusSelection.classId === classId &&
@@ -852,7 +853,7 @@ class MainContainer extends Container {
 
             if (!classId) {
                 me.set({currentClass: null, currentMember: null});
-                me.renderReference();
+                me.renderReference(historyKey);
                 return
             }
 
@@ -884,7 +885,7 @@ class MainContainer extends Container {
             me.set({currentClass: null, currentMember: null, error: error?.message || LOAD_ERROR_TEXT})
         }
 
-        me.renderReference();
+        me.renderReference(historyKey);
 
         if (focusAfterOpen && !me.error && me.currentClass) {
             if (!me.mounted) {
@@ -1040,12 +1041,13 @@ class MainContainer extends Container {
 
     /**
      * @summary Projects the reader's current reference and live search results into semantic HTML.
+     * @param {String|null} [historyKey] Browser entry on navigation. Omit for an in-place update.
      */
-    renderReference() {
+    renderReference(historyKey) {
         let me                                     = this,
             {article, currentClass, currentMember} = me,
             key                                    = [currentClass?.id, currentMember?.kind, currentMember?.name, me.error].join('/'),
-            changed                                = key !== me.routeKey,
+            changed                                = article.enterPage(key, historyKey),
             page                                   = me.error || !me.catalog ? 'message' : currentMember ? 'member' : currentClass ? 'class' : 'landing',
             status                                 = !me.error && currentClass ? currentClass.id + ', ' + (currentMember
                 ? kindLabel(currentMember) + ' ' + currentMember.name
@@ -1053,7 +1055,6 @@ class MainContainer extends Container {
 
         if (changed) {
             article.clearExample();
-            me.routeKey = key;
             me.setBrowserOpen(false)
         }
 
@@ -1068,11 +1069,7 @@ class MainContainer extends Container {
         ];
 
         if (changed && me.mounted) {
-            article.promiseUpdate().then(() => {
-                if (!article.isDestroyed && key === me.routeKey) {
-                    Neo.main.DomAccess.scrollTo({id: article.id, value: 0, windowId: me.windowId})
-                }
-            }).catch(error => {
+            article.updatePage().catch(error => {
                 if (error !== Neo.isDestroyed) throw error
             })
         } else {
@@ -1199,7 +1196,7 @@ class MainContainer extends Container {
         me.pendingRoute++;
         me.resetCopyFeedback();
         me.set({currentClass: null, currentMember: null, error: 'This reference was not found in the API reference.', focusSelection: null});
-        me.renderReference()
+        me.renderReference(null)
     }
 
     /**

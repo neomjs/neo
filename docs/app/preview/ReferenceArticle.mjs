@@ -1,4 +1,5 @@
-import Container from '../../../src/container/Base.mjs';
+import Container   from '../../../src/container/Base.mjs';
+import HashHistory from '../../../src/util/HashHistory.mjs';
 
 /**
  * @summary Editable source owned by the reader. A catalog path is only a link.
@@ -31,7 +32,7 @@ class ButtonDemo extends Container {
 export default Neo.setupClass(ButtonDemo);`;
 
 /**
- * @summary Owns the optional editor in a class article. Filtering members retains the live child.
+ * @summary Owns the reading position and optional editor of the active reference article.
  * @class Docs.preview.ReferenceArticle
  * @extends Neo.container.Base
  */
@@ -55,6 +56,8 @@ class ReferenceArticle extends Container {
         layout: null
     }
 
+    #positions = new Map()
+    #visit = null
     previewAction = null
     previewRoot   = {cls: ['example-preview'], cn: []}
 
@@ -76,6 +79,34 @@ class ReferenceArticle extends Container {
 
         me.previewAction = null;
         me.items.length && me.removeAt(0, true, true)
+    }
+
+    /**
+     * @summary Save the outgoing article's captured scroll offset by browser entry. A fresh visit
+     * starts at zero, even when its URL has been read before. A filter edit keeps the current visit.
+     * @param {String} route Class, member or status being rendered.
+     * @param {String|null} [historyKey] Browser history slot, or null when unavailable.
+     * @returns {Boolean} Whether the reader changed pages.
+     */
+    enterPage(route, historyKey=this.#visit?.historyKey) {
+        let me        = this,
+            previous  = me.#visit,
+            positions = me.#positions,
+            saved     = positions.get(historyKey);
+
+        if (previous?.route === route && previous.historyKey === historyKey) return false;
+
+        positions.delete(historyKey);
+        if (previous?.historyKey && previous.historyKey !== historyKey) {
+            positions.set(previous.historyKey, {route: previous.route, top: me.getVdomRoot().scrollTop ?? 0});
+            if (positions.size > HashHistory.maxItems) positions.delete(positions.keys().next().value)
+        }
+
+        let top = saved?.route === route ? saved.top : 0;
+
+        me.#visit = {route, historyKey, top};
+        me.getVdomRoot().scrollTop = top;
+        return true
     }
 
     /**
@@ -142,6 +173,21 @@ class ReferenceArticle extends Container {
         previewAction.text             = 'Close example';
         previewAction['aria-expanded'] = 'true';
         me.add({module: module.default, activeView: 'preview', value: BUTTON_SOURCE})
+    }
+
+    /**
+     * @summary Restore only after the new article has its full height, ignoring superseded visits.
+     * @returns {Promise<void>}
+     */
+    async updatePage() {
+        let me    = this,
+            visit = me.#visit;
+
+        await me.promiseUpdate();
+
+        if (!me.isDestroyed && me.#visit === visit) {
+            await Neo.main.DomAccess.scrollTo({id: me.id, value: visit.top, windowId: me.windowId})
+        }
     }
 }
 
