@@ -200,12 +200,12 @@
     .neo-markdown-table-wrapper {
         max-width : 100%;
         overflow-x: auto;
+    }
 
-        > table {
-            margin   : 1em 0;
-            min-width: 100%;
-            width    : max-content;
-        }
+    .neo-markdown-table-wrapper > table th,
+    .neo-markdown-table-wrapper > table td {
+        box-sizing: border-box;
+        min-width : 6.5rem;
     }
 
     .neo-frontmatter-table {
