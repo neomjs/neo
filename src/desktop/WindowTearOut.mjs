@@ -429,7 +429,7 @@ class WindowTearOut extends Base {
 
     /** @summary Reads closure from the opener's retained handle, independently of document identity. @param {Object} entry */
     async #isClosed({route}) {
-        return route ? await NativeVesselTransaction.observeVesselClosure(route).catch(() => null) === true : false
+        return route ? await NativeVesselTransaction.observeVesselClosure(route) === true : false
     }
 
     /** @summary Releases borrowed contents and removes the worker listeners. @param {...*} args */
