@@ -10,9 +10,8 @@ const
     CYLINDER_R         = 0.07,
     PRESSURE_SCALE_CPU = 6.0,
     PRESSURE_SCALE_GPU = 2.6,
-    PROBE_H            = 8,
     PROBE_ROI          = [0.12, 0.2, 0.72, 0.8],
-    PROBE_W            = 16,
+    STALL_SPEED_RATIO  = 0.28, // averaged `aftSpeed` below which the airfoil counts as stalled
     STATION_COUNT      = 16;
 
 /**
@@ -71,15 +70,21 @@ class AeroTelemetry extends Base {
      */
     polarCurves = new Map()
     /**
-     * @member {Float32Array} probeBuf
+     * Sized to the solver's probe target on the first readback.
+     * @member {Float32Array|null} probeBuf=null
      * @protected
      */
-    probeBuf = new Float32Array(PROBE_W * PROBE_H * 4)
+    probeBuf = null
     /**
      * @member {Boolean} readbackBlocked=false
      * @protected
      */
     readbackBlocked = false
+    /**
+     * @member {Number} smoothedAftSpeed=0
+     * @protected
+     */
+    smoothedAftSpeed = 0
     /**
      * @member {Number} smoothedCd=0
      * @protected
@@ -152,7 +157,10 @@ class AeroTelemetry extends Base {
     }
 
     /**
-     * @summary Integrates airfoil lift, drag, and boundary-layer separation directly from the solver pressure and velocity fields.
+     * @summary Integrates airfoil lift, drag, and rear-half flow speed directly from the solver pressure and velocity fields.
+     *
+     * `aftSpeed` is the mean streamwise speed above the rear half of the slower surface, relative to the wind. It stays
+     * high while the flow follows the surface and drops towards zero, or below, once a recirculation bubble sits there.
      * @param {Object} data Sampling inputs
      * @param {Object} data.field Field sampler `{samplePressure, sampleVelocity}`
      * @param {Object} data.settings Active tunnel settings
@@ -168,11 +176,12 @@ class AeroTelemetry extends Base {
             cosR            = Math.cos(rad),
             sinR            = Math.sin(rad),
             offset          = 0.024,
-            sepOffset       = 0.045,
+            aftOffset       = 0.13,
             fxSum           = 0,
             fySum           = 0,
-            sepCount        = 0,
             aftCount        = 0,
+            aftLower        = 0,
+            aftUpper        = 0,
             pressureSamples = [],
             uSq             = wind * wind,
             qDyn            = 0.5 * uSq,
@@ -212,15 +221,11 @@ class AeroTelemetry extends Base {
             fySum += (-cpUpper * uNy - cpLower * lNy) * ds;
 
             if (s > 0.5) {
-                let sx   = AIRFOIL_CX + (rx * cosR - ryU * sinR) * 0.5 + uNx * sepOffset * 0.5,
-                    sy   = AIRFOIL_CY + (rx * sinR + ryU * cosR) + uNy * sepOffset,
-                    vSep = field.sampleVelocity(sx, sy);
+                let extra = aftOffset - offset;
 
                 aftCount++;
-
-                if (vSep.u < wind * 0.55) {
-                    sepCount++
-                }
+                aftLower += field.sampleVelocity(lx + lNx * extra * 0.5, ly + lNy * extra).u;
+                aftUpper += field.sampleVelocity(ux + uNx * extra * 0.5, uy + uNy * extra).u
             }
 
             pressureSamples.push({
@@ -241,14 +246,12 @@ class AeroTelemetry extends Base {
         }
 
         let wakeDrag   = (2 * wakeDeficit) / AIRFOIL_CHORD,
-            sepRatio   = aftCount ? sepCount / aftCount : 0,
+            aftSpeed   = Math.min(aftLower, aftUpper) / (aftCount * wind),
             cl         = Math.max(-1.85, Math.min(1.85, fySum)),
             cdPressure = Math.max(0, fxSum) * 0.85,
-            cd         = Math.max(0, Math.min(1.25, cdPressure + wakeDrag * 0.30)),
-            dragToLift = cd / Math.max(0.25, Math.abs(cl)),
-            stall      = (cd >= 0.30 && dragToLift >= 0.33) || (sepRatio >= 0.65 && cd >= 0.25 && wakeDrag >= 0.08);
+            cd         = Math.max(0, Math.min(1.25, cdPressure + wakeDrag * 0.30));
 
-        return {cd, cl, pressureSamples, stall}
+        return {aftSpeed, cd, cl, pressureSamples}
     }
 
     /**
@@ -302,7 +305,7 @@ class AeroTelemetry extends Base {
             cl       = Math.max(-1.2, Math.min(1.2, fySum + (wakeVel.v / wind) * 0.45)),
             cd       = Math.max(0, Math.min(1.85, Math.max(0, fxSum) * 0.85 + wakeDrag * 1.6));
 
-        return {cd, cl, pressureSamples, stall: false}
+        return {aftSpeed: 1, cd, cl, pressureSamples}
     }
 
     /**
@@ -338,7 +341,7 @@ class AeroTelemetry extends Base {
             })
         }
 
-        return {cd, cl: 0, pressureSamples, stall: false}
+        return {aftSpeed: 1, cd, cl: 0, pressureSamples}
     }
 
     /**
@@ -370,10 +373,17 @@ class AeroTelemetry extends Base {
             return null
         }
 
+        let {height, width} = glState.probe,
+            size            = width * height * 4;
+
+        if (me.probeBuf?.length !== size) {
+            me.probeBuf = new Float32Array(size)
+        }
+
         try {
             runProbe(PROBE_ROI);
             gl.bindFramebuffer(gl.FRAMEBUFFER, glState.probe.fbo);
-            gl.readPixels(0, 0, PROBE_W, PROBE_H, gl.RGBA, gl.FLOAT, me.probeBuf);
+            gl.readPixels(0, 0, width, height, gl.RGBA, gl.FLOAT, me.probeBuf);
             gl.bindFramebuffer(gl.FRAMEBUFFER, null)
         } catch {
             gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -390,18 +400,18 @@ class AeroTelemetry extends Base {
             sampleChan = (x, y, channel) => {
                 let nx  = Math.max(0, Math.min(1, (x - rx0) / rxW)),
                     ny  = Math.max(0, Math.min(1, (y - ry0) / ryH)),
-                    gx  = Math.max(0, Math.min(PROBE_W - 1.0001, nx * PROBE_W - 0.5)),
-                    gy  = Math.max(0, Math.min(PROBE_H - 1.0001, ny * PROBE_H - 0.5)),
+                    gx  = Math.max(0, Math.min(width  - 1.0001, nx * width  - 0.5)),
+                    gy  = Math.max(0, Math.min(height - 1.0001, ny * height - 0.5)),
                     x0  = Math.floor(gx),
                     y0  = Math.floor(gy),
-                    x1  = Math.min(PROBE_W - 1, x0 + 1),
-                    y1  = Math.min(PROBE_H - 1, y0 + 1),
+                    x1  = Math.min(width  - 1, x0 + 1),
+                    y1  = Math.min(height - 1, y0 + 1),
                     fx  = gx - x0,
                     fy  = gy - y0,
-                    i00 = (y0 * PROBE_W + x0) * 4 + channel,
-                    i10 = (y0 * PROBE_W + x1) * 4 + channel,
-                    i01 = (y1 * PROBE_W + x0) * 4 + channel,
-                    i11 = (y1 * PROBE_W + x1) * 4 + channel;
+                    i00 = (y0 * width + x0) * 4 + channel,
+                    i10 = (y0 * width + x1) * 4 + channel,
+                    i01 = (y1 * width + x0) * 4 + channel,
+                    i11 = (y1 * width + x1) * 4 + channel;
 
                 return (buf[i00] || 0) * (1 - fx) * (1 - fy) +
                     (buf[i10] || 0) * fx * (1 - fy) +
@@ -427,13 +437,14 @@ class AeroTelemetry extends Base {
         let me = this;
 
         me.set({
-            lastSampleMs   : 0,
-            lastWakeSign   : 0,
-            lastZeroCrossMs: 0,
-            latest         : null,
-            smoothedCd     : 0,
-            smoothedCl     : 0,
-            strouhal       : 0
+            lastSampleMs    : 0,
+            lastWakeSign    : 0,
+            lastZeroCrossMs : 0,
+            latest          : null,
+            smoothedAftSpeed: 0,
+            smoothedCd      : 0,
+            smoothedCl      : 0,
+            strouhal        : 0
         });
 
         if (clearPolar) {
@@ -459,7 +470,7 @@ class AeroTelemetry extends Base {
      * @param {Object} data Frame sampling context
      * @param {Object|null} data.cpu CPU solver instance
      * @param {Boolean} data.fallback True on CPU fallback
-     * @param {Boolean} [data.force=false] Bypass throttle interval
+     * @param {Boolean} [data.force=false] Bypass throttle interval, without restarting the running averages
      * @param {WebGL2RenderingContext|null} data.gl WebGL2 context
      * @param {Object|null} data.glState Renderer GL state
      * @param {Number} data.now Timestamp in milliseconds
@@ -469,12 +480,13 @@ class AeroTelemetry extends Base {
      * @returns {Object}
      */
     sample({cpu, fallback, force=false, gl, glState, now, runProbe=null, settings, settingsRevision=0}) {
-        let me       = this,
-            obstacle = settings.obstacle || 'airfoil',
-            profile  = settings.profile  || '2412',
-            curveKey = `${obstacle}:${profile}`;
+        let me           = this,
+            obstacle     = settings.obstacle || 'airfoil',
+            profile      = settings.profile  || '2412',
+            curveKey     = `${obstacle}:${profile}`,
+            curveChanged = curveKey !== me.curveKey;
 
-        if (curveKey !== me.curveKey) {
+        if (curveChanged) {
             me.curveKey = curveKey;
             force       = true
         }
@@ -535,10 +547,13 @@ class AeroTelemetry extends Base {
                 : obstacle === 'venturi'
                     ? me.integrateVenturi({field, settings})
                     : me.integrateAirfoil({field, settings}),
-            alpha    = force || !me.latest || !me.latest.available ? 1 : 0.35,
-            cl       = me.smoothedCl + (measured.cl - me.smoothedCl) * alpha,
-            cd       = me.smoothedCd + (measured.cd - me.smoothedCd) * alpha,
-            ldRatio  = cd > 0.001 ? cl / cd : 0;
+            restart  = curveChanged || !me.latest?.available || me.latest.settingsRevision !== settingsRevision,
+            smooth   = (average, value) => restart ? value : average + (value - average) * 0.35,
+            aftSpeed = smooth(me.smoothedAftSpeed, measured.aftSpeed),
+            cl       = smooth(me.smoothedCl, measured.cl),
+            cd       = smooth(me.smoothedCd, measured.cd),
+            ldRatio  = cd > 0.001 ? cl / cd : 0,
+            stall    = aftSpeed < STALL_SPEED_RATIO;
 
         me.updateStrouhal({field, now, settings});
 
@@ -556,7 +571,7 @@ class AeroTelemetry extends Base {
                 cd     : roundCd,
                 cl     : roundCl,
                 ldRatio: roundLd,
-                stall  : measured.stall
+                stall
             })
         }
 
@@ -576,16 +591,17 @@ class AeroTelemetry extends Base {
                 reynolds,
                 settings       : settingsClone,
                 settingsRevision,
-                stall          : measured.stall,
+                stall,
                 strouhal       : Math.round(me.strouhal * 1000) / 1000,
                 wind
             };
 
         me.set({
-            lastSampleMs: now,
-            latest      : snapshot,
-            smoothedCd  : cd,
-            smoothedCl  : cl
+            lastSampleMs    : now,
+            latest          : snapshot,
+            smoothedAftSpeed: aftSpeed,
+            smoothedCd      : cd,
+            smoothedCl      : cl
         });
 
         return snapshot

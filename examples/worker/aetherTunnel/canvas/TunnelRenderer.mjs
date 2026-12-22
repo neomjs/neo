@@ -635,7 +635,7 @@ class TunnelRenderer extends Base {
     }
 
     /**
-     * @summary Downsamples solver pressure and velocity within the obstacle ROI into a compact 16x8 float target.
+     * @summary Downsamples solver pressure and velocity within the obstacle ROI into the solver's float probe target.
      * @param {Number[]} roi Normalized `[x0, y0, x1, y1]` bounds
      * @protected
      */
