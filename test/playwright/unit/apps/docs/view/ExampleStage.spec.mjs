@@ -37,7 +37,10 @@ test.beforeEach(() => {
     Neo.currentWorker.importApp = path => import(`../../../../../../${path}`);
     Neo.windowConfigs           = {[windowId]: {mainThreadAddons: ['DragDrop', 'Stylesheet']}};
 
-    article = Neo.create(ReferenceArticle, {appName: 'DocsExampleStageTest', windowId})
+    article = Neo.create(ReferenceArticle, {appName: 'DocsExampleStageTest', windowId});
+
+    // The reader renders its page anew
+    article.onExampleChange = () => {}
 });
 
 test.afterEach(() => {

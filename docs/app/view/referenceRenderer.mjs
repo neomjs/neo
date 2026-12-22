@@ -1,6 +1,7 @@
 import {architecture} from './illustrations.mjs';
 import {
     hasBlockMarkdown,
+    renderCodeBlock,
     renderInlineProse,
     renderMarkdown
 } from './referenceMarkdown.mjs';
@@ -59,6 +60,18 @@ function borrowedExampleName(of) {
 }
 
 /**
+ * @summary Finds the control with which a visitor changes a config or a class field of the running example.
+ * @param {Object} reader Active reader.
+ * @param {Object} member Member descriptor.
+ * @returns {Object|undefined} An entry of the example's `configs`
+ */
+function findControl(reader, {kind, name}) {
+    let [stage] = reader.article.items;
+
+    return ['config', 'field'].includes(kind) ? stage?.configs.find(config => config.name === name) : undefined
+}
+
+/**
  * @summary Folds a long row of example links after its third one, so the first config stays on the first screen.
  * @param {String}   id    Differs per class, so the next class starts folded.
  * @param {Object[]} links
@@ -71,6 +84,23 @@ function foldExampleLinks(id, links) {
         cls: ['more-examples'],
         cn : [{tag: 'summary', text: `${links.length - 3} more examples`}, ...links.slice(3)]
     }]
+}
+
+/**
+ * @summary Renders the code which creates the component on the stage, beside it or folded below it.
+ * @param {Object}                 reader Active reader.
+ * @param {Docs.view.ExampleStage} stage
+ * @returns {Object}
+ */
+function renderExampleCode(reader, {controls}) {
+    return {
+        tag: 'details',
+        cls: ['stage-code'],
+        cn : [
+            {tag: 'summary', text: 'Code'},
+            ...(controls ? [renderCodeBlock(reader, {lang: 'javascript', ...controls.getCode()})] : [])
+        ]
+    }
 }
 
 /**
@@ -87,8 +117,8 @@ function renderExamples(reader, record) {
 
     let {article} = reader,
         [{of}]    = examples,
-        live      = article.items.length > 0,
-        linkText  = ({title}, index) => index === 0 && live || examples.length === 1 && !of ? 'Open example' :
+        [stage]   = article.items,
+        linkText  = ({title}, index) => index === 0 && stage || examples.length === 1 && !of ? 'Open example' :
             of ? `Open ${borrowedExampleName(of)}` : title,
         navigation = {
             tag         : 'nav',
@@ -108,14 +138,21 @@ function renderExamples(reader, record) {
             })))
         };
 
-    return live ? [{
-        tag         : 'section',
-        'aria-label': 'Live example',
-        cls         : ['class-stage'],
-        cn          : [{
-            cls: ['stage-bar'],
-            cn : [{tag: 'span', cls: ['stage-live'], text: of ? `Live: ${of.replace(/^Neo\./, '')}` : 'Live'}, navigation]
-        }, article.getVdomItemsRoot()]
+    return stage ? [{
+        cls: ['stage-dock'],
+        cn : [{
+            tag         : 'section',
+            'aria-label': 'Live example',
+            cls         : ['class-stage'],
+            cn          : [{
+                cls: ['stage-bar'],
+                cn : [
+                    {tag: 'span', cls: ['stage-live'], text: of ? `Live: ${of.replace(/^Neo\./, '')}` : 'Live'},
+                    {tag: 'button', 'aria-label': 'Reset the example', cls: ['stage-reset'], text: 'Reset', type: 'button'},
+                    navigation
+                ]
+            }, article.getVdomItemsRoot(), ...(stage.configs.length ? [renderExampleCode(reader, stage)] : [])]
+        }]
     }] : [navigation]
 }
 
@@ -207,8 +244,7 @@ function renderClassIntro(reader, record) {
             id : `${reader.id}__more-${record.id}`,
             cls: ['class-more'],
             cn : [{tag: 'summary', text: 'More about this class'}, {cls: ['md-prose'], cn: more}]
-        }] : more),
-        ...renderExamples(reader, record)
+        }] : more)
     ]
 }
 
@@ -227,9 +263,10 @@ export function renderClass(reader, record) {
         isListed   = m => reader.isVisibleMember(m) &&
             (reader.showInherited || !m.declaringClass || m.declaringClass === record.id),
         isMatch    = m => !query || [m.name, m.summary, m.description, m.type, ...(m.roles || [])].some(matches),
+        // What a visitor can change on the stage leads
         select     = (members, ...memberKinds) => orderOwnMembersFirst(
             (members || allMembers.filter(({kind}) => memberKinds.includes(kind))).filter(isListed), record.id
-        ),
+        ).sort((a, b) => Boolean(findControl(reader, b)) - Boolean(findControl(reader, a))),
         configs    = select(record.configs,   'config'),
         fields     = select(record.fields,    'field', 'static-field'),
         accessors  = select(record.accessors, 'getter', 'accessor'),
@@ -299,7 +336,14 @@ export function renderClass(reader, record) {
             ]
         }] : [];
 
-    let items = [
+    let leading = sections[0]?.items ?? [],
+        // The members down to the last one with a field
+        withField = leading.slice(0, leading.findLastIndex(item => findControl(reader, item)) + 1),
+        heading   = sec => ({tag: 'h2', id: sec.id, cls: ['section-heading'], text: sec.heading || sec.text}),
+        list      = (sec, rows, name=sec.kind) => ({tag: 'ul', id: `${record.id}/${name}`, cls: [sec.listCls || 'member-cards'], cn: rows});
+
+    let live = [
+        ...renderExamples(reader, record),
         {
             cls: ['filter-line'],
             cn : [
@@ -335,33 +379,40 @@ export function renderClass(reader, record) {
                 {tag: 'button', 'aria-pressed': String(reader.showProtected), cls: ['protected-toggle'], type: 'button', text: 'Show protected'}
             ]
         },
-        ...(!visible.length && (query || kinds.size) ? [{
-            tag : 'p',
-            role: 'status',
-            text: query ? `No members match "${filter}"` : 'No members match the selected kinds'
-        }, {
-            tag : 'button',
-            cls : ['member-filter-clear'],
-            text: 'Clear filters',
-            type: 'button'
-        }] : []),
-        ...sections.flatMap(sec => [
-            {tag: 'h2', id: sec.id, cls: ['section-heading'], text: sec.heading || sec.text},
-            {
-                tag: 'ul',
-                id : record.id + '/' + sec.kind,
-                cls: [sec.listCls || 'member-cards'],
-                cn : sec.renderItem
-                    ? sec.items.map(sec.renderItem)
-                    : renderMemberSectionItems(reader, record, sec.items)
-            }
-        ])
+        ...(withField.length ? [
+            heading(sections[0]),
+            list(sections[0], withField.map(member => renderMemberCard(reader, record, member)), 'live')
+        ] : [])
     ];
 
     return [
         {cls: ['class-intro'], cn: renderClassIntro(reader, record)},
         {tag: 'aside', cls: ['class-rail'], cn: rail},
-        {cls: ['class-items'], cn: items}
+        {
+            cls: ['class-items'],
+            cn : [
+                // The stage stays on the screen inside this box, so it leaves with the last field
+                {cls: ['class-live'], cn: live},
+                ...(!visible.length && (query || kinds.size) ? [{
+                    tag : 'p',
+                    role: 'status',
+                    text: query ? `No members match "${filter}"` : 'No members match the selected kinds'
+                }, {
+                    tag : 'button',
+                    cls : ['member-filter-clear'],
+                    text: 'Clear filters',
+                    type: 'button'
+                }] : []),
+                ...sections.flatMap((sec, index) => {
+                    let start = index ? 0 : withField.length;
+
+                    return [
+                        ...(start ? [] : [heading(sec)]),
+                        list(sec, sec.renderItem ? sec.items.map(sec.renderItem) : renderMemberSectionItems(reader, record, sec.items, start))
+                    ]
+                })
+            ]
+        }
     ]
 }
 
@@ -388,14 +439,16 @@ function formatLiteral(value) {
 /**
  * @summary Renders the rows of a member section, with a separator between own and inherited/mixin members. A text in
  * the filter orders the rows by their match instead, and an inherited one names its class.
- * @param {Object}   reader Active `Docs.view.MainContainer` instance.
- * @param {Object}   record Active class manifest record.
- * @param {Object[]} items  Ordered member descriptors, without a text in the filter the own ones first.
+ * @param {Object}   reader    Active `Docs.view.MainContainer` instance.
+ * @param {Object}   record    Active class manifest record.
+ * @param {Object[]} items     Ordered member descriptors, without a text in the filter the own ones first.
+ * @param {Number}   [start=0] The first one to render. Those before it have fields and stand beside the stage.
  * @returns {Object[]}
  */
-function renderMemberSectionItems(reader, record, items) {
-    let rows      = items.map(member => renderMemberCard(reader, record, member)),
-        inherited = items.filter(member => !isOwnMember(member, record.id)).length;
+function renderMemberSectionItems(reader, record, items, start=0) {
+    let members   = items.slice(start),
+        rows      = members.map(member => renderMemberCard(reader, record, member)),
+        inherited = members.filter(member => !isOwnMember(member, record.id)).length;
 
     if (!reader.memberFilter.trim() && inherited && inherited < items.length) {
         rows.splice(-inherited, 0, {
@@ -410,8 +463,30 @@ function renderMemberSectionItems(reader, record, items) {
 }
 
 /**
+ * @summary Renders the cell in which a visitor changes a config. It stands before the component runs, and its field
+ * follows then, so nothing moves.
+ * @param {Docs.view.ExampleStage} stage
+ * @param {Object}                 config An entry of the example's `configs`.
+ * @returns {Object}
+ */
+function renderControl({controls}, {control, name}) {
+    let field    = controls?.fields.get(name),
+        isSlider = control === 'RangeField';
+
+    return {
+        cls: ['member-card-control', 'docs-live', ...(control === 'CheckBox' ? ['is-switch'] : isSlider ? ['is-slider'] : [])],
+        cn : field ? [
+            field.createVdomReference(),
+            // A screen reader has it from the slider itself
+            ...(isSlider ? [{tag: 'span', 'aria-hidden': 'true', text: String(controls.getValue(name))}] : [])
+        ] : []
+    }
+}
+
+/**
  * @summary Renders a member in the context of the viewed class: name, type and default, and beside them the first
- * paragraph of its text and, for an inherited member, the class it comes from. The id of a row is its route.
+ * paragraph of its text and, for an inherited member, the class it comes from. The row of a config which a visitor can
+ * change on the stage ends with its field. The id of a row is its route.
  * @param {Object} reader Active `Docs.view.MainContainer` instance.
  * @param {Object} record Active class manifest record.
  * @param {Object} member Member descriptor.
@@ -419,12 +494,14 @@ function renderMemberSectionItems(reader, record, items) {
  */
 function renderMemberCard(reader, record, member) {
     let {name}    = member,
-        [snippet] = (member.summary || member.description || '').split(/\n\s*\n/);
+        [snippet] = (member.summary || member.description || '').split(/\n\s*\n/),
+        control   = findControl(reader, member),
+        [stage]   = reader.article.items;
 
     return {
         tag: 'li',
         id : [record.id, routeKind(member), name].join('/'),
-        cls: ['member-card'],
+        cls: ['member-card', ...(control && stage.controls?.isChanged(name) ? ['is-changed'] : [])],
         cn : [{
             cn: [{
                 tag : 'a',
@@ -448,7 +525,7 @@ function renderMemberCard(reader, record, member) {
                 ...(snippet ? [{tag: 'p', cls: ['member-card-summary'], cn: renderProse(reader, snippet)}] : []),
                 ...(isOwnMember(member, record.id) ? [] : [{cls: ['member-card-origin'], text: 'from ' + member.declaringClass}])
             ]
-        }]
+        }, ...(control ? [renderControl(stage, control)] : [])]
     }
 }
 

@@ -144,6 +144,46 @@ test('article scroll follows the history entry and survives in-place filter rend
     }
 });
 
+test('a position the browser reports while the article grows does not replace the one to restore', async () => {
+    let article                         = Neo.create(ReferenceArticle, {appName: 'DocsPreviewMemberFilterTest'}),
+        {promise: drawn, resolve: draw} = Promise.withResolvers(),
+        previous                        = Neo.main?.DomAccess,
+        restored                        = [],
+        root                            = article.getVdomRoot(),
+        leaveAndReturn                  = () => {
+            article.enterPage('Demo.Base', 'two');
+            article.enterPage('Demo.Grid', 'one')
+        };
+
+    Neo.ns('Neo.main', true).DomAccess = {scrollTo: async ({value}) => {restored.push(value)}};
+    article.promiseUpdate = () => drawn;
+
+    try {
+        article.enterPage('Demo.Grid', 'one');
+        root.scrollTop = 9100;
+        leaveAndReturn();
+
+        let updates = [article.updatePage()];
+        root.scrollTop = 268;
+        leaveAndReturn();
+        expect(root.scrollTop).toBe(9100);
+
+        updates.push(article.updatePage());
+        root.scrollTop = 268;
+        draw();
+        await Promise.all(updates);
+        expect(restored).toEqual([9100]);
+        expect(root.scrollTop).toBe(9100);
+
+        root.scrollTop = 9050;
+        leaveAndReturn();
+        expect(root.scrollTop).toBe(9050)
+    } finally {
+        article.destroy();
+        Neo.main.DomAccess = previous
+    }
+});
+
 test('overlapping article vnodeSync preserves newer memberFilter typing and clears on explicit value write or removal', async () => {
     let reader  = await openReader(),
         article = Neo.create(ReferenceArticle, {appName: 'DocsPreviewMemberFilterTest'});

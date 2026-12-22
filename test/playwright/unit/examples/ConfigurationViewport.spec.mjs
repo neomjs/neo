@@ -609,6 +609,19 @@ test.describe('ConfigurationViewport Workbench (Stage, Inspector, Reset, Theme)'
         }
     });
 
+    test('formatExampleCode comments out any other object which source cannot write', () => {
+        // A class page asks the prototype of a workbench for its component, so `scope: this` is that prototype
+        const code = ConfigFormatter.formatExampleCode('Neo.grid.Container', {
+            listeners: {scope: ConfigurationViewport.prototype},
+            lookup   : new Map(),
+            width    : 320
+        });
+
+        expect(code).toContain('        // scope: a Neo.examples.ConfigurationViewport instance, not shown');
+        expect(code).toContain('    // lookup: a Map instance, not shown');
+        expect(new Function('Neo', 'return ' + code)(Neo)).toEqual({listeners: {}, module: Neo.grid.Container, width: 320})
+    });
+
     test('serializeConfigParams and parseConfigParams round-trip typed literals and reject unsafe or malformed entries', () => {
         const store = Neo.create(Store, {autoLoad: false});
 

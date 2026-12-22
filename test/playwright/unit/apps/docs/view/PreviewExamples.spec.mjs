@@ -12,7 +12,7 @@ const
     row       = {id: 'Neo.grid.Row', examples: [{title: 'Container', path: 'examples/grid/container/index.html', of: 'Neo.grid.Container'}]},
     stageBody = {cls: ['stage-body'], cn: []},
     // An article whose host can run the first example, and one whose host can not
-    live      = {getVdomItemsRoot: () => stageBody, items: [{}]},
+    live      = {getVdomItemsRoot: () => stageBody, items: [{configs: []}]},
     linksOnly = {getVdomItemsRoot: () => stageBody, items: []};
 
 /**
@@ -39,13 +39,13 @@ function createReader(state) {
 }
 
 /**
- * @summary The head of a class page.
+ * @summary The nodes of a class page.
  * @param {Object} article
  * @param {Object} record
  * @returns {Object[]}
  */
-function renderIntro(article, record) {
-    return createReader({article}).renderClass(record)[0].cn
+function renderPage(article, record) {
+    return createReader({article}).renderClass(record)
 }
 
 /**
@@ -62,7 +62,7 @@ function findNode(nodes, cls) {
 }
 
 test('only the page of an example becomes a link', () => {
-    const links = examples => findNode(renderIntro(linksOnly, {...button, examples}), 'class-examples')?.cn;
+    const links = examples => findNode(renderPage(linksOnly, {...button, examples}), 'class-examples')?.cn;
 
     expect(links(button.examples)).toMatchObject([{
         cn    : [{}, {text: 'Open example'}, {}],
@@ -84,16 +84,16 @@ test('an example of another class says whose it is, on the class page, on its st
               currentMember: {kind: 'method', name: 'createVdom'},
               error        : ''
           }),
-          stage  = findNode(renderIntro(live, row), 'class-stage').cn;
+          stage  = findNode(renderPage(live, row), 'class-stage').cn;
 
-    expect(findNode(renderIntro(linksOnly, row), 'class-examples').cn).toMatchObject([{tag: 'a', cn: [{}, {text}, {}]}]);
+    expect(findNode(renderPage(linksOnly, row), 'class-examples').cn).toMatchObject([{tag: 'a', cn: [{}, {text}, {}]}]);
     expect(findNode(stage, 'stage-live').text).toBe('Live: grid.Container');
     expect(findNode(stage, 'class-examples').cn).toMatchObject([{tag: 'a', cn: [{}, {text: 'Open example'}, {}]}]);
     expect(reader.renderMember().at(-1).cn).toMatchObject([{href: 'https://neomjs.com/examples/grid/container/index.html', text}])
 });
 
 test('a class with more than four examples shows three and folds the others', () => {
-    const nodes = count => findNode(renderIntro(linksOnly, {
+    const nodes = count => findNode(renderPage(linksOnly, {
               id      : 'Neo.grid.Container',
               examples: Array.from({length: count}, (_, index) => ({title: `${index}`, path: `examples/grid/e${index}/index.html`}))
           }), 'class-examples').cn,
@@ -105,28 +105,32 @@ test('a class with more than four examples shows three and folds the others', ()
     expect(fold.cn[0].text).toBe('2 more examples')
 });
 
-test('a running example is the last thing before the members, and leaves the first paragraph open', () => {
-    const record = {...button, description: 'A button.\n\nIt opens menus.', mixins: ['Neo.core.Observable']},
-          intro  = renderIntro(live, record),
-          stage  = intro.at(-1),
-          more   = findNode(intro, 'class-more');
+test('a running example stands right before the members, and leaves the first paragraph open', () => {
+    const record  = {...button, description: 'A button.\n\nIt opens menus.', mixins: ['Neo.core.Observable']},
+          page    = renderPage(live, record),
+          [stage] = findNode(page, 'class-live').cn[0].cn,
+          more    = findNode(page, 'class-more');
 
     expect(stage).toMatchObject({tag: 'section', cls: ['class-stage'], cn: [{cls: ['stage-bar']}, stageBody]});
-    expect(stage.cn[0].cn).toMatchObject([{cls: ['stage-live'], text: 'Live'}, {tag: 'nav', cls: ['class-examples']}]);
+    expect(stage.cn[0].cn).toMatchObject([
+        {cls: ['stage-live'], text: 'Live'},
+        {tag: 'button', 'aria-label': 'Reset the example', cls: ['stage-reset']},
+        {tag: 'nav', cls: ['class-examples']}
+    ]);
 
-    expect(findNode(intro, 'summary').cn).toHaveLength(1);
+    expect(findNode(page, 'summary').cn).toHaveLength(1);
     expect(more).toMatchObject({tag: 'details', cn: [{tag: 'summary'}, {}]});
     expect(more.cn[1].cn).toHaveLength(2);
     expect(findNode(more.cn, 'mixins-line')).toBeDefined()
 });
 
 test('without a running example the whole description stays open', () => {
-    const intro = renderIntro(linksOnly, {...button, description: 'A button.\n\nIt opens menus.', mixins: ['Neo.core.Observable']});
+    const page = renderPage(linksOnly, {...button, description: 'A button.\n\nIt opens menus.', mixins: ['Neo.core.Observable']});
 
-    expect(findNode(intro, 'class-stage')).toBeUndefined();
-    expect(findNode(intro, 'class-more')).toBeUndefined();
-    expect(findNode(intro, 'summary').cn).toHaveLength(2);
-    expect(findNode(intro, 'mixins-line')).toBeDefined()
+    expect(findNode(page, 'class-stage')).toBeUndefined();
+    expect(findNode(page, 'class-more')).toBeUndefined();
+    expect(findNode(page, 'summary').cn).toHaveLength(2);
+    expect(findNode(page, 'mixins-line')).toBeDefined()
 });
 
 test('the filter line names the kinds of members a class has, also while someone types', () => {

@@ -68,7 +68,11 @@ class ReferenceArticle extends Container {
 
         positions.delete(historyKey);
         if (previous?.historyKey && previous.historyKey !== historyKey) {
-            positions.set(previous.historyKey, {route: previous.route, top: me.getVdomRoot().scrollTop ?? 0});
+            positions.set(previous.historyKey, {
+                route: previous.route,
+                top  : previous.isRestoring ? previous.top : me.getVdomRoot().scrollTop ?? 0
+            });
+
             if (positions.size > HashHistory.maxItems) positions.delete(positions.keys().next().value)
         }
 
@@ -90,31 +94,50 @@ class ReferenceArticle extends Container {
     /**
      * @summary Mounts an example when this window has the addons and workers it needs. A compiled workspace has no
      * examples at all.
-     * @param {Object} [example] An entry of the class record.
+     * @param {Object}   [example]    An entry of the class record.
+     * @param {Object[]} [configs=[]] Those which a visitor can change.
      */
-    showExample(example) {
+    showExample(example, configs=[]) {
         let me     = this,
             config = Neo.windowConfigs?.[me.windowId] || Neo.config;
 
         if (example?.view && !config.docsUseLiveExamples &&
             (example.needs || []).every(name => config[name] || config.mainThreadAddons.includes(name))) {
-            me.add({module: ExampleStage, example, listeners: {exampleError: 'up.onExampleError'}}, true);
+            me.add({
+                module   : ExampleStage,
+                configs,
+                example,
+                listeners: {exampleChange: 'up.onExampleChange', exampleError: 'up.onExampleError'}
+            }, true);
+
             me.updateDepth = -1
         }
     }
 
     /**
-     * @summary Restore only after the new article has its full height, ignoring superseded visits.
+     * @summary Restore only after the new article has its full height, ignoring superseded visits. While the article
+     * grows, the browser reports positions of its own, which are not the reader's.
      * @returns {Promise<void>}
      */
     async updatePage() {
-        let me    = this,
-            visit = me.#visit;
+        let me        = this,
+            visit     = me.#visit,
+            isCurrent = () => !me.isDestroyed && me.#visit === visit;
 
-        await me.promiseUpdate();
+        visit.isRestoring = true;
 
-        if (!me.isDestroyed && me.#visit === visit) {
-            await Neo.main.DomAccess.scrollTo({id: me.id, value: visit.top, windowId: me.windowId})
+        try {
+            await me.promiseUpdate();
+
+            if (isCurrent()) {
+                await Neo.main.DomAccess.scrollTo({id: me.id, value: visit.top, windowId: me.windowId});
+
+                if (isCurrent()) {
+                    me.getVdomRoot().scrollTop = visit.top
+                }
+            }
+        } finally {
+            visit.isRestoring = false
         }
     }
 }

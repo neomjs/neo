@@ -298,6 +298,18 @@ class ConfigurationViewport extends Viewport {
     }
 
     /**
+     * @summary Writes the evaluable Neo config snippet which creates a component. A class page of the API reference
+     * calls this on the prototype, so it must not need a workbench.
+     * @param {Neo.component.Base} component
+     * @param {Object}             configs
+     * @returns {String}
+     */
+    formatCode(component, {className, module, ntype, ...configs}) {
+        // ConfigFormatter.formatExampleCode() writes the root's identity as `module`, from the live class
+        return ConfigFormatter.formatExampleCode(component.className || 'Neo.component.Base', configs)
+    }
+
+    /**
      * @summary Returns only tracked configs whose current value differs from initial state.
      * @returns {Object} Map of changed config keys to their current values
      */
@@ -330,20 +342,11 @@ class ConfigurationViewport extends Viewport {
      * @returns {String}
      */
     getCodeText() {
-        let
-            me       = this,
-            authored = {...me.authoredConfig};
+        let me = this;
 
-        if (!me.exampleComponent) {
-            return '{\n}'
-        }
-
-        // ConfigFormatter.formatExampleCode() writes the root's identity as `module`, from the live class
-        delete authored.className;
-        delete authored.module;
-        delete authored.ntype;
-
-        return ConfigFormatter.formatExampleCode(me.exampleComponent.className || 'Neo.component.Base', {...authored, ...me.getChangedConfigs()})
+        return me.exampleComponent
+            ? me.formatCode(me.exampleComponent, {...me.authoredConfig, ...me.getChangedConfigs()})
+            : '{\n}'
     }
 
     /**

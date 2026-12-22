@@ -741,6 +741,9 @@
     }
 
     .docs-class {
+        /* On a low window the stage gives up its height before the rows below it do */
+        --stage-height: clamp(180px, 100vh - 560px, 340px);
+
         display: grid;
         grid-template-columns: minmax(0, 1fr) 184px;
         grid-template-areas: 'intro rail' 'items rail';
@@ -764,9 +767,10 @@
 
         .class-more > summary { color: var(--accent); cursor: pointer; font-size: 13.5px; font-weight: 560; }
 
+        .stage-dock { margin-top: 14px; }
+
         /* The first example, running. Its height stands before it has loaded, so nothing below it moves */
         .class-stage {
-            margin-top: 14px;
             border: 1px solid var(--line);
             border-radius: 14px;
             overflow: hidden;
@@ -797,12 +801,64 @@
         }
 
         .stage-body {
-            height: 340px;
+            height: var(--stage-height);
             background:
                 radial-gradient(ellipse at 50% 38%, color-mix(in srgb, var(--accent) 17%, transparent), transparent 62%),
                 radial-gradient(circle, color-mix(in srgb, var(--ink) 13%, transparent) 1px, transparent 1.4px) center / 18px 18px,
                 var(--neo-docs-maincontainer-background-color);
         }
+
+        /* The code which creates the component folds into the bar, and lies open where it has room beside the stage.
+           Its fold has no box of its own, as the one of the examples below */
+        .class-stage:has(.stage-code) {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto;
+        }
+
+        /* It stays on the screen while the rows with fields pass below it, and they fade out at its edge. A changed row is
+           12px wider on both sides */
+        @media (min-height: 560px) {
+            .stage-dock:has(.stage-code) {
+                position: sticky;
+                top: 0;
+                z-index: 1;
+                margin: 4px -13px -14px;
+                padding: 10px 13px 14px;
+                background: linear-gradient(to top, transparent, var(--paper) 14px);
+            }
+
+            /* What a jump or the Tab key reaches stops below it */
+            .class-live :is(.section-heading, a, input, select) { scroll-margin-top: calc(var(--stage-height) + 70px); }
+        }
+
+        .stage-code { display: contents; }
+
+        .stage-code > summary {
+            grid-area: 1 / 2;
+            align-content: center;
+            padding: 0 16px 0 10px;
+            border-bottom: 1px solid var(--line);
+            background: var(--mist);
+            color: var(--accent);
+            cursor: pointer;
+            font-size: 12.5px;
+            font-weight: 580;
+        }
+
+        .class-stage > .stage-body, .stage-code::details-content { grid-column: 1 / -1; }
+
+        .stage-code .md-code-block {
+            display: flex;
+            flex-direction: column;
+            height: 340px;
+            border-width: 1px 0 0;
+            border-radius: 0;
+        }
+
+        .stage-code pre { flex: 1; overflow: auto; }
+
+        /* As wide as the longest line, so a marked one is tinted to its end */
+        .stage-code pre code { width: max-content; min-width: 100%; }
 
         .class-examples, .example-link {
             display: flex;
@@ -811,21 +867,18 @@
             flex-wrap: wrap;
         }
 
-        .class-examples {
-            margin-top: 20px;
-            font-size: 14px;
-            font-weight: 580;
-        }
+        .class-examples { margin-top: 20px; font-size: 14px; }
 
-        .example-link, .more-examples summary {
+        .example-link, .more-examples summary, .stage-reset {
             padding: 8px 14px;
             min-height: 38px;
             border: 1px solid var(--line);
             border-radius: 8px;
             color: var(--accent);
+            font-weight: 580;
         }
 
-        .example-link:hover, .more-examples summary:hover {
+        :is(.example-link, .more-examples summary, .stage-reset):hover {
             background: var(--hover);
             text-decoration: none;
         }
@@ -856,7 +909,7 @@
 
         .stage-bar .class-examples:not(:has([open])) { flex-wrap: nowrap; }
 
-        .stage-bar :is(.example-link, .more-examples summary) {
+        .stage-bar :is(.example-link, .more-examples summary, .stage-reset) {
             flex: none;
             min-height: 0;
             padding: 6px 10px;
@@ -881,7 +934,7 @@
 
         .badge-accent {
             color: var(--neo-docs-maincontainer-color-success);
-            background: color-mix(in srgb, currentColor 10%, var(--paper));
+            background: color-mix(in srgb, currentColor 10%, transparent);
         }
 
         .badge-muted { color: var(--muted); background: var(--mist); }
@@ -934,24 +987,29 @@
             text-underline-offset: 4px;
         }
 
-        .class-items { grid-area: items; min-width: 0; margin-top: 18px; }
+        .class-items { grid-area: items; min-width: 0; }
 
+        /* One line, so the filter keeps its place while the counts change, and the first member stands on the first screen of a phone */
         .filter-line {
             display: flex;
             align-items: center;
-            flex-wrap: wrap;
-            gap: 6px 16px;
+            gap: 4px;
+            margin-top: 18px;
             border-bottom: 1px solid var(--line);
         }
 
+        /* What goes on beyond the edge fades out there, and scrolls sideways */
         .member-kinds {
             display: flex;
-            max-width: 100%;
+            flex: 1;
+            mask-image: linear-gradient(to left, transparent, black 20px);
             overflow-x: auto;
+            padding-inline-end: 20px;
             scrollbar-width: none;
         }
 
-        .member-filter-input { flex: 1 1 150px; height: 34px; margin-bottom: 4px; }
+        /* As wide as the fields in the rows below */
+        .member-filter-input { flex: none; width: 190px; height: 34px; margin-bottom: 4px; }
 
         /* On the line of the first heading */
         .visibility-options {
@@ -1065,6 +1123,57 @@
 
         .member-card-summary { font-size: 14px; line-height: 1.5; }
 
+        /* The field which changes a config of the running example ends the row */
+        .member-card:has(.member-card-control) { grid-template-columns: minmax(190px, 236px) minmax(0, 1fr) 190px; }
+
+        /* The field offers the values of a long union, so its type keeps to one line. The page of the member shows it whole */
+        .member-card:has(.member-card-control) .member-card-type {
+            flex-wrap: nowrap;
+            min-width: 0;
+
+            > code {
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+
+            > .badge { flex: none; }
+        }
+
+        .member-card-control { align-self: start; min-height: 32px; }
+
+        .member-card-control.is-switch { justify-self: end; }
+
+        .member-card-control.is-slider {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .member-card-control.is-slider > :first-child { flex: 1; min-width: 0; }
+
+        /* Room for four digits, so the slider keeps its length */
+        .member-card-control.is-slider > span {
+            width: 4ch;
+            font: 12.5px var(--mono);
+            text-align: end;
+        }
+
+        /* What a visitor has changed, in its row and in the code */
+        .member-card.is-changed, .stage-code mark {
+            background: color-mix(in srgb, var(--neo-docs-maincontainer-color-success) 7%, transparent);
+            box-shadow: inset 2px 0 var(--neo-docs-maincontainer-color-success);
+        }
+
+        .member-card.is-changed { margin-inline: -12px; padding-inline: 12px; }
+
+        .stage-code mark {
+            display: block;
+            margin-inline: -.9rem;
+            padding: 0 .9rem;
+            color: inherit;
+        }
+
         .theme-hook > small { display: block; color: var(--muted); margin-top: 5px; }
 
         .subclass-list {
@@ -1169,23 +1278,68 @@
         .docs-class .class-rail { display: none; }
     }
 
+    @container (min-width: 596px) and (max-width: 1140px) {
+        /* The kinds of members stay in sight, so the filter has a line of its own */
+        .docs-class .filter-line { flex-wrap: wrap; }
+
+        .docs-class .member-kinds { flex-basis: 100%; }
+
+        .docs-class .member-filter-input { width: 100%; }
+
+        /* The text needs the width, so any field but a switch stands below it */
+        .docs-class .member-card:has(.member-card-control) { grid-template-columns: minmax(190px, 236px) minmax(0, 1fr) auto; }
+
+        .docs-class .member-card:has(.member-card-control) > :first-child { grid-row: span 2; }
+
+        .docs-class .member-card-control:not(.is-switch) { grid-column: 2; max-width: 240px; }
+    }
+
+    @container (min-width: 596px) {
+        .docs-class .class-stage:has(.stage-code) { grid-template-columns: minmax(0, 1fr) 42%; }
+
+        .docs-class .stage-bar { grid-column: 1 / -1; }
+
+        .docs-class .class-stage > .stage-body { grid-column: 1; }
+
+        .docs-class .stage-code > summary { display: none; }
+
+        .docs-class .stage-code::details-content {
+            grid-column: 2;
+            border-inline-start: 1px solid var(--line);
+            content-visibility: visible;
+        }
+
+        .docs-class .stage-code .md-code-block { height: var(--stage-height); border: 0; }
+    }
+
     @container (max-width: 595px) {
         .docs-class .title-line h1 { font-size: 25px; }
 
-        .docs-class .stage-body { height: 180px; }
+        .docs-class { --stage-height: 180px; }
 
-        /* One line, so the first member stands on the first screen of a phone */
-        .docs-class .filter-line { flex-wrap: nowrap; }
+        /* With the code open below the component there is no room left for the rows */
+        .docs-class .stage-dock:has(.stage-code[open]) { position: static; }
 
-        .docs-class .member-kinds { flex: 1; }
+        .docs-class .filter-line { margin-top: 14px; }
 
-        /* These lines scroll sideways: what goes on beyond the edge fades out there */
-        .docs-class :is(.member-kinds, .stage-bar .class-examples) {
+        /* The links scroll sideways here, as the kinds of members do */
+        .docs-class .stage-bar .class-examples {
             mask-image: linear-gradient(to left, transparent, black 20px);
             padding-inline-end: 20px;
         }
 
-        .docs-class .member-filter-input { flex: none; width: 110px; }
+        /* Out of use it leaves its room to the kinds */
+        .docs-class .member-filter-input:placeholder-shown:not(:focus) { width: 110px; }
+
+        /* Enough for a finger, and Safari zooms into a field whose text is smaller */
+        .docs-class .member-card-control {
+            --neo-selectfield-input-font-size: 16px;
+            --neo-selectfield-input-height   : 34px;
+            --neo-textfield-input-font-size  : 16px;
+            --neo-textfield-input-height     : 34px;
+        }
+
+        .docs-class .member-filter-input { font-size: 16px; }
 
         .docs-class .member-card { grid-template-columns: minmax(0, 1fr); }
 
@@ -1196,6 +1350,13 @@
             flex-wrap: wrap;
             gap: 0 9px;
         }
+
+        /* A switch stands beside the name, any other field below the text */
+        .docs-class .member-card:has(.member-card-control) { grid-template-columns: minmax(0, 1fr) auto; }
+
+        .docs-class .member-card > :not(:first-child, .is-switch) { grid-column: 1 / -1; }
+
+        .docs-class .member-card > .is-switch { grid-area: 1 / 2; }
 
         :is(.docs-class, .docs-member) .class-path { gap: 6px; font-size: 12px; }
 
