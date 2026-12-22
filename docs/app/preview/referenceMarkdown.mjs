@@ -1,5 +1,3 @@
-import {indexMembers} from './referenceSearch.mjs';
-
 /**
  * @module Docs.preview.referenceMarkdown
  * @summary Zero-dependency structured Markdown and JSDoc prose renderer for the API reference reader.
@@ -29,23 +27,30 @@ function dedentLines(lines) {
 }
 
 /**
- * @summary Resolves a JSDoc `{@link ...}` reference against the reader's class catalog.
+ * @summary Resolves a JSDoc `{@link ...}` reference against the reader's class catalog. A member of the
+ * open class is looked up; one of another class gets the address of kind `member`, as the catalog lists none.
  * @param {Object}      reader Active API reference reader instance.
  * @param {String}      target Raw target identifier (e.g. `Neo.data.Store`, `Neo.core.Base#set`, `#foo`).
  * @param {String|null} label  Optional explicit link label.
  * @returns {Object}
  */
 function resolveLinkNode(reader, target, label) {
-    let [rawOwner, rawMember] = target.split('#'),
+    let classes = reader?.catalogClasses,
+        // JSDoc names a static member with a dot: `Neo.collection.Sorter.getValue`
+        path                  = classes?.has(target) ? target : target.replace(/\.(?=\w+$)/, '#'),
+        [rawOwner, rawMember] = path.split('#'),
         owner                 = rawOwner && rawOwner !== 'config' && rawOwner !== 'member' ? rawOwner : reader?.currentClass?.id,
-        memberName            = rawMember ? rawMember.replace(/^(?:member|property|config|method|event)-/, '') : null,
-        catalogClasses        = reader?.catalogClasses,
-        entry                 = catalogClasses?.get(owner),
-        members               = owner && owner === reader?.currentClass?.id && typeof reader?.allClassMembers === 'function'
-            ? reader.allClassMembers(reader.currentClass)
-            : entry ? indexMembers(catalogClasses, entry) : [],
-        member                = entry && memberName ? members.find(item => item.name === memberName) : null,
+        // A text may name a config the way its class declares it: `Neo.component.Canvas#drawn_`
+        memberName            = rawMember ? rawMember.replace(/^(?:member|property|config|method|event)-|_$/g, '') : null,
+        entry                 = classes?.get(owner),
+        member                = null,
         text                  = label || target;
+
+    if (entry && memberName) {
+        member = owner === reader.currentClass?.id
+            ? reader.allClassMembers?.(reader.currentClass).find(item => item.name === memberName)
+            : {kind: 'member', name: memberName}
+    }
 
     if (member) {
         return {tag: 'a', href: reader.memberHref(entry.id, member), text}

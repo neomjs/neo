@@ -691,7 +691,13 @@ test('generator-to-reader replay preserves installation-specific mixin overrides
         });
         expect(view.currentMember.overrides).toBeUndefined();
         const toJsonFacts = view.renderMember().find(node => node.tag === 'dl').cn;
-        expect(toJsonFacts.some(node => node.tag === 'dt' && node.text === 'Overrides')).toBe(false)
+        expect(toJsonFacts.some(node => node.tag === 'dt' && node.text === 'Overrides')).toBe(false);
+
+        // 5. The kind `member`, which a JSDoc link resolves to, opens a member of any kind
+        await MainContainer.prototype.openMember.call(view, {classId: 'Neo.core.Base', kind: 'member', memberId: 'set'});
+        expect(view.currentMember).toMatchObject({kind: 'method', name: 'set'});
+        await MainContainer.prototype.openMember.call(view, {classId: 'Neo.data.Store', kind: 'member', memberId: 'ntype'});
+        expect(view.currentMember).toMatchObject({kind: 'config', name: 'ntype'})
     } finally {
         globalThis.fetch = prevFetch;
         fs.rmSync(tmpOut, {force: true, recursive: true})
@@ -886,6 +892,21 @@ test.describe('Docs reader ranking, Markdown, own-first ordering, and keyboard n
     expect(collect(italicNodes, n => n.tag === 'a')).toEqual([
         {href: '#/reference/Neo.grid.Container/config/view', tag: 'a', text: '#view'}
     ]);
+
+    // 4b. A member of another known class gets the `member` address, `mounted_` names `mounted`, a dot names a static
+    // member, and an unknown class stays code
+    const linkNodes = renderInlineProse({
+        ...stubReader,
+        allClassMembers: () => [{kind: 'config', name: 'view'}],
+        currentClass   : {id: 'Neo.grid.Container'}
+    }, '{@link Neo.core.Base#set} {@link Neo.component.Abstract#mounted_} {@link Neo.core.Base.isClass} {@link #view_} {@link Neo.not.Known#set}');
+    expect(collect(linkNodes, n => n.tag === 'a').map(n => n.href)).toEqual([
+        '#/reference/Neo.core.Base/member/set',
+        '#/reference/Neo.component.Abstract/member/mounted',
+        '#/reference/Neo.core.Base/member/isClass',
+        '#/reference/Neo.grid.Container/config/view'
+    ]);
+    expect(collect(linkNodes, n => n.tag === 'code')).toEqual([{tag: 'code', text: 'Neo.not.Known#set'}]);
 
     // 5. MainContainer#onCopyCodeBlock scopes clipboard completion to the originating route and code block
     const prevDomAccess  = Neo.main?.DomAccess;

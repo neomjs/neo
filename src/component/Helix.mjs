@@ -1269,7 +1269,7 @@ class Helix extends Component {
      * @summary Applies the post-sort transforms. Reordering is NOT done here.
      *
      * `data.Store` re-fires a sort as a `load` (`Store.onCollectionSort`), and this component binds
-     * both events — so a single sort already drives {@link Helix#onStoreLoad}, which rebuilds the item
+     * both events — so a single sort already drives {@link #onStoreLoad}, which rebuilds the item
      * vdom in the new order and lets the differ reorder the DOM. This method used to hand-write one
      * `moveNode` delta per item on top of that, giving every sort two independent reorder passes over
      * the same nodes: ~1176 moves where 590 suffice, on 590 items. Node reordering is the expensive

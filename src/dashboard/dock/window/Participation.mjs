@@ -26,7 +26,7 @@ import PreviewContract   from '../model/PreviewContract.mjs';
  * - **Foreign drop** (the item belongs to a sibling window's workspace on the same App-Worker
  *   heap): the converted `addTab`/`splitNode` descriptor becomes the nested `target` of ONE
  *   semantic `transferItem` operation, executed through the landed atomic two-document executor
- *   ({@link Neo.dashboard.dock.model.WorkspaceDocument#transferItem}) — commit-or-neither, item record verbatim,
+ *   ({@link Neo.dashboard.dock.model.Operations#transferItem}) — commit-or-neither, item record verbatim,
  *   live component instances move and are never re-instantiated (§2.6). The adapter publishes
  *   those finite documents unchanged. Durable placement intent belongs to the separate topology
  *   hint layer; once that layer exists, its workspace-set owner must join it to the document-pair
