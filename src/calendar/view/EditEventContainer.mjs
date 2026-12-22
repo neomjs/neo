@@ -293,15 +293,16 @@ class EditEventContainer extends FormContainer {
      * @returns {String}
      */
     getEndTimeMinValue(record) {
+        let me   = this,
+            date = new Date(record.startDate.valueOf());
+
         if (!DateUtil.matchDate(record.startDate, record.endDate)) {
-            return this.startTime
+            return me.startTime
         }
 
-        let date = new Date(record.startDate.valueOf());
+        date.setMinutes(date.getMinutes() + me.minimumEventDuration);
 
-        date.setMinutes(date.getMinutes() + this.minimumEventDuration);
-
-        return this.intlFormat_time.format(date);
+        return me.intlFormat_time.format(date);
     }
 
     /**
@@ -311,15 +312,16 @@ class EditEventContainer extends FormContainer {
      * @returns {String}
      */
     getStartTimeMaxValue(record) {
+        let me   = this,
+            date = new Date(record.endDate.valueOf());
+
         if (!DateUtil.matchDate(record.startDate, record.endDate)) {
-            return this.endTime
+            return me.endTime
         }
 
-        let date = new Date(record.endDate.valueOf());
+        date.setMinutes(date.getMinutes() - me.minimumEventDuration);
 
-        date.setMinutes(date.getMinutes() - this.minimumEventDuration);
-
-        return this.intlFormat_time.format(date)
+        return me.intlFormat_time.format(date)
     }
 
     /**
