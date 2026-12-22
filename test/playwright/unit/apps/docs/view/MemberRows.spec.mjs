@@ -78,23 +78,23 @@ function getRows() {
 /**
  * @param {Object} node
  * @param {String} cls
- * @returns {String} The text inside the node with that class
+ * @returns {String} The text inside the nodes with that class
  */
 function getText(node, cls) {
-    return flatten([flatten([node]).find(item => item.cls?.includes(cls))]).map(item => item.text || '').join('')
+    return flatten(flatten([node]).filter(item => item.cls?.includes(cls))).map(item => item.text || '').join('')
 }
 
 test('a row shows the default as the source writes it, and where an inherited member comes from', () => {
-    expect(getRows().map(row => [getText(row, 'member-card-name'), getText(row, 'member-card-facts')])).toEqual([
-        ['align',     "Default 'start'"],
-        ['columns',   ''],
-        ['layout',    "Default {align: 'stretch', 'data-id': [1, null, 'it\\'s']}"],
-        ['rowHeight', 'Default 32'],
-        ['width',     'Default nullfrom Demo.Base'],
-        ['clone',     ''],
-        ['clone',     ''],
-        ['from',      ''],
-        ['focus',     'from Demo.Focusable']
+    expect(getRows().map(row => ['name', 'default', 'origin'].map(part => getText(row, 'member-card-' + part)))).toEqual([
+        ['align',     "Default 'start'",                                             ''],
+        ['columns',   '',                                                            ''],
+        ['layout',    "Default {align: 'stretch', 'data-id': [1, null, 'it\\'s']}", ''],
+        ['rowHeight', 'Default 32',                                                  ''],
+        ['width',     'Default null',                                                'from Demo.Base'],
+        ['clone',     '',                                                            ''],
+        ['clone',     '',                                                            ''],
+        ['from',      '',                                                            ''],
+        ['focus',     '',                                                            'from Demo.Focusable']
     ])
 });
 

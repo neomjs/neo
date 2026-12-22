@@ -354,8 +354,8 @@ function renderMemberSectionItems(reader, record, items) {
 }
 
 /**
- * @summary Renders a member in the context of the viewed class: name, type and badges, and beside them the first
- * paragraph of its text, its default and, for an inherited member, the class it comes from. The id of a row is its route.
+ * @summary Renders a member in the context of the viewed class: name, type and default, and beside them the first
+ * paragraph of its text and, for an inherited member, the class it comes from. The id of a row is its route.
  * @param {Object} reader Active `Docs.view.MainContainer` instance.
  * @param {Object} record Active class manifest record.
  * @param {Object} member Member descriptor.
@@ -387,20 +387,14 @@ function renderMemberCard(reader, record, member) {
                     ...(member.static ? [{tag: 'span', cls: ['badge'], text: 'static'}] : []),
                     ...(member.readOnly ? [{tag: 'span', cls: ['badge'], text: 'readonly'}] : [])
                 ]
-            }]
+            }, ...(member.default?.state === 'literal' ? [{
+                cls: ['member-card-default'],
+                cn : [{tag: 'span', text: 'Default '}, {tag: 'code', text: formatLiteral(member.default.value)}]
+            }] : [])]
         }, {
             cn: [
                 ...(snippet ? [{tag: 'p', cls: ['member-card-summary'], cn: renderProse(reader, snippet)}] : []),
-                {
-                    cls: ['member-card-facts'],
-                    cn : [
-                        ...(member.default?.state === 'literal' ? [{
-                            tag: 'span',
-                            cn : [{tag: 'span', text: 'Default '}, {tag: 'code', text: formatLiteral(member.default.value)}]
-                        }] : []),
-                        ...(isOwnMember(member, record.id) ? [] : [{tag: 'span', cls: ['member-card-origin'], text: 'from ' + member.declaringClass}])
-                    ]
-                }
+                ...(isOwnMember(member, record.id) ? [] : [{cls: ['member-card-origin'], text: 'from ' + member.declaringClass}])
             ]
         }]
     }
