@@ -123,11 +123,17 @@ for (const [host, base] of [['Portal', portal], ['Standalone', standalone]]) {
                     await expect(demoLink).toBeVisible();
                     await expect(demoLink).toHaveAttribute('rel', 'noopener noreferrer');
                     await settle(page);
+                    await expect(guideLink).toBeInViewport({ratio: 1});
+                    await expect(demoLink).toBeInViewport({ratio: 1});
+                    expect(await offset()).toBe(0);
                     const memberUrl     = page.url(),
                           documentStart = await page.evaluate(() => performance.timeOrigin);
+                    await article.evaluate(node => node.scrollTop = Math.min(120, node.scrollHeight - node.clientHeight));
+                    await settle(page);
                     await guideLink.focus();
                     await expect(guideLink).toBeInViewport();
                     report.memberBefore = await offset();
+                    if (member === 'columns' && width === 390) expect(report.memberBefore).toBeGreaterThan(50);
                     const start   = Date.now(),
                           pending = base === portal ? Promise.resolve(page) : page.context().waitForEvent('page');
 

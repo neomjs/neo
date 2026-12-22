@@ -450,6 +450,7 @@ export function renderMember(reader) {
         {tag: 'h1', id: reader.headingId, tabindex: -1, text: member.name},
         {tag: 'p', cls: ['member-kind'], text: kindLabel(member)},
         ...(member.description ? [{cls: ['summary', 'md-prose'], cn: renderMarkdown(reader, member.description)}] : []),
+        ...renderPractice(reader, currentClass, member),
         {tag: 'dl', cls: ['facts'], cn: [
             ...(member.signature ? [{tag: 'dt', text: 'Signature'}, {tag: 'dd', cn: [{tag: 'code', text: member.signature}]}] : []),
             ...(type ? [{tag: 'dt', text: 'Type'}, {tag: 'dd', cls: ['reference-type'], cn: [renderType(reader, type, member.typeReferences)]}] : []),
@@ -476,7 +477,6 @@ export function renderMember(reader) {
                     : [{tag: 'a', href: reader.memberHref(member.installedOn, member), text: member.installedOn}]}
             ] : [])
         ]},
-        ...renderPractice(reader, currentClass, member),
         ...(member.hooks?.length ? [{tag: 'h2', text: 'Lifecycle hooks'}, {tag: 'ul', cn: member.hooks.map(hook => ({tag: 'li', cn: [{tag: 'code', text: hook}]}))}] : []),
         ...renderDescriptor(member.descriptor),
         ...(member.eventProvenance ? [{tag: 'p', cls: ['event-origin'], text: member.eventProvenance.placement === 'inline'
