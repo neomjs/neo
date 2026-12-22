@@ -70,33 +70,26 @@ export function isListedClass(entry) {
 }
 
 /**
- * @summary Distinguishes reactive configs from static configuration.
+ * @summary Distinguishes reactive configs from static configuration, and the members of a class from those of its instances.
  * @param {Object} member Member descriptor.
  * @returns {String}
  */
-export function kindLabel(member) {
-    return member.reactive && member.kind === 'config' ? 'Reactive config' : kindLabels[member.kind] || member.kind
+export function kindLabel({kind, reactive, static: isStatic}) {
+    if (kind === 'config' && reactive) return 'Reactive config';
+
+    let label = kindLabels[kind] || kind;
+
+    return isStatic && kind !== 'static-field' ? 'Static ' + label.toLowerCase() : label
 }
 
 /**
- * @summary Rehydrates visible slots from an inline declaration index without duplicating them in cold JSON.
- * @param {Map<String, Object>} catalogClasses Class index map keyed by canonical class ID.
- * @param {Object|null}         entry          Class index entry.
- * @returns {Object[]}
+ * @summary Names the kind of a member in its route. A static member may share its name and kind with an instance member,
+ * now or in a later version, so its route always says `static`.
+ * @param {Object} member Member descriptor.
+ * @returns {String}
  */
-export function indexMembers(catalogClasses, entry) {
-    let visited = new Set(),
-        slots   = new Map();
-
-    for (let owner = entry; owner && !visited.has(owner.id); owner = catalogClasses.get(owner.parent)) {
-        visited.add(owner.id);
-        for (let member of owner.members || []) {
-            let key = member.kind + '/' + member.name;
-            if (!slots.has(key)) slots.set(key, member)
-        }
-    }
-
-    return [...slots.values()]
+export function routeKind(member) {
+    return member.static ? 'static' : member.kind
 }
 
 /**
@@ -181,16 +174,14 @@ function isEngineClassId(classId) {
  * @summary Finds classes and members from `index.json` plus lazy `search.json` without fetching class shards,
  * ranking exact class-ID matches ahead of prefix, substring, and prose summary hits. A class outside the reference's
  * scope is found by its complete ID only.
- * @param {Object}              params
- * @param {Object|null}         params.catalog
- * @param {Map<String, Object>} params.catalogClasses
- * @param {Function}            params.isVisibleMember
- * @param {String}              params.query
- * @param {Array|null}          params.searchEntries
- * @param {Boolean}             params.showProtected
+ * @param {Object}      params
+ * @param {Object|null} params.catalog
+ * @param {String}      params.query
+ * @param {Array|null}  params.searchEntries
+ * @param {Boolean}     params.showProtected
  * @returns {Object[]}
  */
-export function findReferenceMatches({catalog, catalogClasses, isVisibleMember, query, searchEntries, showProtected}) {
+export function findReferenceMatches({catalog, query, searchEntries, showProtected}) {
     let normalized = (query || '').trim().toLowerCase();
 
     if (!normalized || !catalog) return [];
@@ -225,15 +216,20 @@ export function findReferenceMatches({catalog, catalogClasses, isVisibleMember, 
                 if (access === 'private') return;
                 if (access === 'protected' && !showProtected) return;
 
-                let kind     = codeToKind[kindCode] || kindCode,
-                    key      = classId + '#' + kind + '/' + name,
-                    reactive = Boolean(flags & 1),
-                    label    = reactive && kind === 'config' ? 'reactive config' : (kindLabels[kind] || kind).toLowerCase(),
-                    haystack = (classId + ' ' + name + ' ' + (sourceKey || '') + ' ' + label).toLowerCase();
+                let member = {
+                        access,
+                        classId,
+                        kind    : codeToKind[kindCode] || kindCode,
+                        name,
+                        reactive: Boolean(flags & 1),
+                        static  : Boolean(flags & 2)
+                    },
+                    key      = classId + '#' + routeKind(member) + '/' + name,
+                    haystack = (classId + ' ' + name + ' ' + (sourceKey || '') + ' ' + kindLabel(member)).toLowerCase();
 
                 if (!seen.has(key) && matchesAll(haystack)) {
                     seen.add(key);
-                    memberMatches.push({access, classId, kind, name, reactive})
+                    memberMatches.push(member)
                 }
             };
 
@@ -279,16 +275,6 @@ export function findReferenceMatches({catalog, catalogClasses, isVisibleMember, 
                         if (srcEntry?.parent) queue.push(srcEntry.parent);
                         for (let mixinId of srcEntry?.mixins || []) queue.push(mixinId)
                     }
-                }
-            }
-        }
-    } else {
-        for (let entry of found) {
-            for (let member of indexMembers(catalogClasses, entry)) {
-                let haystack = (entry.id + ' ' + member.name + ' ' + kindLabel(member)).toLowerCase();
-
-                if (isVisibleMember(member) && matchesAll(haystack)) {
-                    memberMatches.push({classId: entry.id, ...member})
                 }
             }
         }

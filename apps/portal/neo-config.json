@@ -9,7 +9,8 @@
     "routerIgnorePaths"   : [
         "^/(?:dist|raw|resources|resources_pub|badges|node_modules|apps|test)(?:/|$)",
         "^/examples/(?:[^/]+/|(?!(?:apps|board|buttons|calendar|charts|components|dashboard|dialogs|drag-drop|forms|functional|gantt|grid|layouts|lists|multi-window|new-in-preview-01|platform|scheduler|state|tabs|tree)$)[^/]+$)",
-        "^/docs/"
+        "^/docs/",
+        "!^/docs(?:-preview)?/(?:Neo(?:\\.config)?|[A-Z]\\w*\\.(?:\\w+\\.)*[A-Z]\\w*)(?:/[^/]+/[^/]+)?/?$"
     ],
     "routerMode"                  : "pathname",
     "themeStorageKey"             : "portalTheme",

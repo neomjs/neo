@@ -8,7 +8,7 @@ const DOCS_URL   = '/docs/index.html',
       DARK       = 'neo-theme-neo-dark',
       HOSTS      = [
           {name: 'standalone', landing: DOCS_URL,   base: `${DOCS_URL}#/reference/`, isPortal: false},
-          {name: 'Portal',     landing: PORTAL_URL, base: '/docs-preview/',          isPortal: true}
+          {name: 'Portal',     landing: PORTAL_URL, base: '/docs/',                  isPortal: true}
       ],
       THEMES     = [
           {name: 'Light', cls: LIGHT},
@@ -221,7 +221,7 @@ test.describe('Docs release-gate developer journey', () => {
               button  = (root, name) => root.getByRole('button', {name, exact: true});
 
         page.context().on('weberror', event => errors.push(event.error().message));
-        await page.goto(`/docs-preview/Neo.button.Base?theme=${LIGHT}`);
+        await page.goto(`/docs/Neo.button.Base?theme=${LIGHT}`);
         await expect(page.locator('body')).toHaveClass(new RegExp(`\\b${LIGHT}\\b`));
 
         await toggle.click();

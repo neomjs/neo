@@ -125,7 +125,7 @@ test('the id of a row is its route, also for a static method which shares its na
         'Demo.Grid/config/width',
         'Demo.Grid/method/clone',
         'Demo.Grid/static/clone',
-        'Demo.Grid/method/from',
+        'Demo.Grid/static/from',
         'Demo.Grid/method/focus'
     ]);
     expect(getRows().map(row => flatten([row]).find(node => node.tag === 'a').href)).toEqual(ids.map(id => '#/reference/' + id));
@@ -138,7 +138,11 @@ test('the id of a row is its route, also for a static method which shares its na
 
     await reader.openMember({classId: record.id, kind: 'method', memberId: 'clone'});
     expect(reader.currentMember.static).toBeUndefined();
-    expect(getPageId()).toBe('docs-reader/member/Demo.Grid/method/clone')
+    expect(getPageId()).toBe('docs-reader/member/Demo.Grid/method/clone');
+
+    // A saved address names the kind, which opens a static member as long as no instance member has its name
+    await reader.openMember({classId: record.id, kind: 'method', memberId: 'from'});
+    expect(reader.currentMember.static).toBe(true)
 });
 
 test('the filter puts a member found by its name first, also an inherited one', () => {

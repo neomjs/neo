@@ -7,6 +7,7 @@ import {fileURLToPath} from 'node:url';
 import {
     STATIC_ASSET_EXTENSIONS,
     isManagedRoutePath,
+    isNamedRoutePath,
     normalizeRoutePathname,
     parseQueryParams
 } from '../../../../src/util/Route.mjs';
@@ -31,7 +32,7 @@ test.describe('Neo.util.Route', () => {
         ], {cwd: root, encoding: 'utf8', timeout: 10000});
 
         expect(JSON.parse(stdout.trim())).toEqual({
-            exports: ['STATIC_ASSET_EXTENSIONS', 'isManagedRoutePath', 'normalizeRoutePathname', 'parseQueryParams'],
+            exports: ['STATIC_ASSET_EXTENSIONS', 'isManagedRoutePath', 'isNamedRoutePath', 'normalizeRoutePathname', 'parseQueryParams'],
             hasNeo : false
         })
     });
@@ -72,6 +73,28 @@ test.describe('Neo.util.Route', () => {
         expect(isManagedRoutePath('/portal/examples/tree/', ['^/examples/[^/]+/'], '/portal')).toBe(false);
         expect(isManagedRoutePath('/portal/index.html', ['^/examples/[^/]+/'], '/portal')).toBe(true);
         expect(isManagedRoutePath('/other/examples/tree', ['^/examples/[^/]+/'], '/portal')).toBe(false)
+    });
+
+    test('an entry with a leading ! names routes, whatever the other entries or a file extension say', () => {
+        const named = '!^/docs/Neo\\.';
+
+        for (const entries of [['^/docs/', named], [named, '/docs/']]) {
+            for (const path of ['/docs/Neo.grid.Container', '/docs/Neo.util.Css', '/docs/Neo.util.Json/']) {
+                expect(isNamedRoutePath(path, entries), path).toBe(true);
+                expect(isManagedRoutePath(path, entries), path).toBe(true);
+                expect(isManagedRoutePath('/portal' + path, entries, '/portal'), path).toBe(true);
+                expect(isManagedRoutePath(path, entries, '/portal'), path).toBe(false)
+            }
+
+            for (const path of ['/docs/', '/docs/missing', '/docs/output/classes/Neo.util.Css.json']) {
+                expect(isManagedRoutePath(path, entries), path).toBe(false)
+            }
+        }
+
+        expect(isNamedRoutePath('/docs/Neo.util.Css', ['!/docs/Neo.'])).toBe(true);
+        expect(isManagedRoutePath('/docs/Neo.util.Css', ['/docs/'])).toBe(false);
+        expect(isManagedRoutePath('/learn', ['/docs/', named])).toBe(true);
+        expect(isNamedRoutePath('/learn', ['/docs/', named])).toBe(false)
     });
 
     test('normalizeRoutePathname strips routerBasePath, collapses /index.html to /, and trims trailing slashes on non-root paths', () => {

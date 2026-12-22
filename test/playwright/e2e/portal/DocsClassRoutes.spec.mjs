@@ -237,7 +237,7 @@ test.describe('Docs app canonical routes and Portal integration', () => {
         await expect(shell.locator('.reference-search')).toBeInViewport()
     });
 
-    for (const [host, path] of [['standalone', DOCS + '#/reference/'], ['Portal', '/docs-preview/']]) {
+    for (const [host, path] of [['standalone', DOCS + '#/reference/'], ['Portal', '/docs/']]) {
         test(host + ' keeps the class drawer one tap away at the end of a long article', async ({page}) => {
             await page.setViewportSize({width: 390, height: 844});
             await page.goto(path + 'Neo.button.Base');
@@ -291,11 +291,67 @@ test.describe('Docs app canonical routes and Portal integration', () => {
 
         await shell.locator('.landing-card a', {hasText: 'Neo.button.Base'}).click();
         await expect(shell.locator('.reference-content h1')).toHaveText('Neo.button.Base');
-        await expect(page).toHaveURL(/\/docs-preview\/Neo\.button\.Base$/);
+        await expect(page).toHaveURL('/docs/Neo.button.Base');
 
         await page.reload();
         await expect(page.locator('.docs-shell .reference-content h1')).toHaveText('Neo.button.Base')
     });
+
+    for (const [name, size] of [['desktop', {width: 1440, height: 900}], ['phone', {width: 390, height: 844}]]) {
+        test(`Portal · ${name} opens a class and a member by address, also by one saved under /docs-preview`, async ({page}) => {
+            await page.setViewportSize(size);
+
+            const heading = page.locator('.docs-shell .reference-content h1');
+
+            for (const [route, text] of [
+                ['Neo.util.Css',                        'Neo.util.Css'],
+                ['Neo.util.Json',                       'Neo.util.Json'],
+                ['Neo.grid.Container/config/columns',   'columns'],
+                ['Neo.collection.Filter/static/%3C%3D', '<=']
+            ]) {
+                for (const root of ['/docs/', '/docs-preview/']) {
+                    await page.goto('/docs');
+                    await expect(heading).toHaveText('Neo.mjs API Reference');
+
+                    await page.goto(`${root}${route}?inherited=0#own`);
+                    await expect(heading).toHaveText(text);
+                    await expect(page).toHaveURL(`/docs/${route}?inherited=0#own`);
+
+                    // An old address leaves no entry of its own which Back would open again
+                    await page.goBack();
+                    await expect(page).toHaveURL('/docs')
+                }
+            }
+        })
+    }
+
+    for (const [host, root] of [['standalone', DOCS + '#/reference/'], ['Portal', '/docs/']]) {
+        test(`${host} finds a static method beside the instance method of its name, and each result opens its own`, async ({page}) => {
+            await page.goto(root + 'Neo.util.Rectangle');
+
+            const shell   = page.locator('.docs-shell'),
+                  article = shell.locator('.reference-content'),
+                  results = shell.locator('.reference-nav [role="option"]'),
+                  search  = shell.getByRole('combobox', {name: 'Search API'});
+
+            await expect(article.locator('h1')).toHaveText('Neo.util.Rectangle');
+
+            for (const [kind, origin, label] of [['method', 'Neo.util.Rectangle', 'Method'], ['static', 'Neo.util.Rectangle · static', 'Static method']]) {
+                const address = root + `Neo.util.Rectangle/${kind}/clone`;
+
+                await search.fill('Rectangle clone');
+                await expect(results).toHaveCount(2);
+                await results.filter({has: page.getByText(origin, {exact: true})}).click();
+
+                await expect(article.locator('h1')).toHaveText('clone');
+                await expect(article.locator('.member-kind')).toHaveText(label);
+                await expect(page).toHaveURL(address);
+
+                await page.goBack();
+                await expect(article.locator('h1')).toHaveText('Neo.util.Rectangle')
+            }
+        })
+    }
 
     test('ranks Neo.grid.Container #1, renders Markdown prose + fenced code copy, puts own configs first, and supports keyboard nav', async ({page}) => {
         const searchRequests = [];

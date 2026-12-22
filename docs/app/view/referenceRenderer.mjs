@@ -10,7 +10,8 @@ import {
     getDirectSubclasses,
     isOwnMember,
     kindLabel,
-    orderOwnMembersFirst
+    orderOwnMembersFirst,
+    routeKind
 } from './referenceSearch.mjs';
 
 /**
@@ -363,22 +364,18 @@ function renderMemberSectionItems(reader, record, items) {
  * @returns {Object}
  */
 function renderMemberCard(reader, record, member) {
-    let {name} = member,
-        // Where both exist, the route of the kind opens the instance member
-        isTwin    = member.static && reader.allClassMembers(record).some(item =>
-            !item.static && item.kind === member.kind && item.name === name),
-        kind      = isTwin ? 'static' : member.kind,
+    let {name}    = member,
         [snippet] = (member.summary || member.description || '').split(/\n\s*\n/);
 
     return {
         tag: 'li',
-        id : [record.id, kind, name].join('/'),
+        id : [record.id, routeKind(member), name].join('/'),
         cls: ['member-card'],
         cn : [{
             cn: [{
                 tag : 'a',
                 cls : ['member-card-name'],
-                href: reader.memberHref(record.id, {kind, name}),
+                href: reader.memberHref(record.id, member),
                 text: name
             }, {
                 cls: ['member-card-type'],
@@ -624,7 +621,7 @@ export function renderSearch(reader, results) {
                 href           : reader.resultHref(result),
                 cn             : [
                     {tag: 'span', text: result.name},
-                    {tag: 'small', text: result.kind ? result.classId : 'Class'}
+                    {tag: 'small', text: result.kind ? result.classId + (result.static ? ' · static' : '') : 'Class'}
                 ]
             }))
         }

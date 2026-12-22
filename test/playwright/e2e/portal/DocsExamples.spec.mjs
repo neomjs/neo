@@ -2,7 +2,7 @@ import {ensureDocsOutput} from '../../util/docsOutput.mjs';
 import {expect, test}     from '../../fixtures.mjs';
 
 const BUTTON = 'Neo.button.Base',
-      PORTAL = '/docs-preview/';
+      PORTAL = '/docs/';
 
 /**
  * @summary Verifies the two hosts with the same class data, including the absence of an editor on a link-only route.

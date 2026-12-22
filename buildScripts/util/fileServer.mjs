@@ -1,17 +1,17 @@
-import {spawn}                                                               from 'node:child_process';
-import fs                                                                    from 'node:fs';
-import http                                                                  from 'node:http';
-import net                                                                   from 'node:net';
-import os                                                                    from 'node:os';
-import path                                                                  from 'node:path';
-import {pipeline}                                                            from 'node:stream';
-import {Command}                                                             from 'commander';
-import {getEngineReleaseNotesRoot}                                           from './contentRoot.mjs';
-import {createDevelopmentThemeFreshness}                                     from './developmentThemeFreshness.mjs';
-import {createDevWatcher, isCompiledDistributionPath}                        from './devWatcher.mjs';
-import isEntryModule                                                         from './isEntryModule.mjs';
-import {isManagedRoutePath, normalizeRoutePathname, STATIC_ASSET_EXTENSIONS} from '../../src/util/Route.mjs';
-import {recordGestures}                                                      from '../../test/playwright/gestureRecorder.mjs';
+import {spawn}                                                                                 from 'node:child_process';
+import fs                                                                                      from 'node:fs';
+import http                                                                                    from 'node:http';
+import net                                                                                     from 'node:net';
+import os                                                                                      from 'node:os';
+import path                                                                                    from 'node:path';
+import {pipeline}                                                                              from 'node:stream';
+import {Command}                                                                               from 'commander';
+import {getEngineReleaseNotesRoot}                                                             from './contentRoot.mjs';
+import {createDevelopmentThemeFreshness}                                                       from './developmentThemeFreshness.mjs';
+import {createDevWatcher, isCompiledDistributionPath}                                          from './devWatcher.mjs';
+import isEntryModule                                                                           from './isEntryModule.mjs';
+import {isManagedRoutePath, isNamedRoutePath, normalizeRoutePathname, STATIC_ASSET_EXTENSIONS} from '../../src/util/Route.mjs';
+import {recordGestures}                                                                        from '../../test/playwright/gestureRecorder.mjs';
 
 /**
  * @module buildScripts/util/fileServer
@@ -556,6 +556,7 @@ export function createFileServer({root = process.cwd(), freshness = createDevelo
      * A hash app directory owns its trailing-slash shell and sub-paths (`/docs/`, `/examples/tree/`, `/docs/...`),
      * while a slashless route (`/docs`, `/examples/tree`, `/examples/dialogs`) yields to `rootMount` only when
      * `rootClaimsPath` is true so non-catalog demos (`/examples/dialog`) keep their native `301` directory redirect.
+     * A sub-path which the root app names as its route (`/docs/Neo.grid.Container`) never gets here.
      * @param {String} decoded
      * @param {Boolean} rootClaimsPath
      * @returns {Promise<Object|null>}
@@ -677,16 +678,15 @@ export function createFileServer({root = process.cwd(), freshness = createDevelo
 
         // Physical files win, except the root app's own shell alias, which must canonicalize to '/'.
         if (!rootAlias && stat?.isFile()) return sendPage(request, response, file, stat);
-        if (!rootAlias && STATIC_ASSET_EXTENSIONS.has(path.posix.extname(decoded).slice(1).toLowerCase())) {
-            return send(response, 404, 'Not Found')
-        }
         if (rootAlias) return redirect('/');
 
         const rootDirectory  = rootMount ? resolveFile(rootMount) : null,
               rootConfig     = rootDirectory ? await readConfig(rootDirectory) : null,
-              rootClaimsPath = Boolean(rootConfig?.routerMode === 'pathname' && isManagedRoutePath(url.pathname, rootConfig.routerIgnorePaths, ''));
+              isRootRouted   = rootConfig?.routerMode === 'pathname',
+              rootClaimsPath = isRootRouted && isManagedRoutePath(url.pathname, rootConfig.routerIgnorePaths),
+              rootNamesPath  = isRootRouted && isNamedRoutePath(url.pathname, rootConfig.routerIgnorePaths);
 
-        let app = await findMount(decoded, rootClaimsPath);
+        let app = rootNamesPath ? null : await findMount(decoded, rootClaimsPath);
         if (!app && rootClaimsPath) {
             app = {mount: '', directory: rootDirectory, config: rootConfig}
         }
@@ -696,7 +696,10 @@ export function createFileServer({root = process.cwd(), freshness = createDevelo
             const index = path.join(app.directory, 'index.html'), indexStat = await fs.promises.stat(index).catch(() => null);
             return indexStat?.isFile() ? sendPage(request, response, index, indexStat) : send(response, 404, 'Not Found')
         }
-        if (rootDirectory && decoded === '/' && rootConfig?.routerMode !== 'pathname') {
+        if (STATIC_ASSET_EXTENSIONS.has(path.posix.extname(decoded).slice(1).toLowerCase())) {
+            return send(response, 404, 'Not Found')
+        }
+        if (rootDirectory && decoded === '/' && !isRootRouted) {
             const index = path.join(rootDirectory, 'index.html'), indexStat = await fs.promises.stat(index).catch(() => null);
             return indexStat?.isFile() ? sendPage(request, response, index, indexStat) : send(response, 404, 'Not Found')
         }

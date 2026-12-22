@@ -52,9 +52,11 @@ function resolveLinkNode(reader, target, label) {
                 item => item.name === memberName && (!staticPath || item.static));
 
         if (member || !isOpen) {
-            let kind = staticPath ? 'static' : member?.kind || 'member';
-
-            return {tag: 'a', href: reader.memberHref(entry.id, {kind, name: memberName}), text}
+            return {
+                tag : 'a',
+                href: reader.memberHref(entry.id, member || {kind: 'member', name: memberName, static: Boolean(staticPath)}),
+                text
+            }
         }
     }
 

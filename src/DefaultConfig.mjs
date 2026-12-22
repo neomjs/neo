@@ -259,7 +259,9 @@ const DefaultConfig = {
      * Path prefixes or regular-expression strings (starting with `'^'`) excluded from client-side link interception
      * when `Neo.config.routerMode === 'pathname'`. Matched against the path after `Neo.config.routerBasePath` so
      * standalone apps, static asset trees, or server-rendered endpoints under the same origin keep native browser
-     * navigation. Ignored in `'hash'` mode.
+     * navigation. An entry starting with `'!'` names routes instead: a path which matches the rest of it belongs to the
+     * router, whatever the other entries or a file extension say (`'!^/docs/Neo\\.'` inside an ignored `/docs/`).
+     * Ignored in `'hash'` mode.
      * @default []
      * @memberOf! module:Neo
      * @name config.routerIgnorePaths
