@@ -154,6 +154,17 @@ test.describe('Portal phone header: single 58px row with Theme, GitHub and Disco
         }
     }
 
+    for (const width of [360, 370, 390, 430]) {
+        test(`at ${width}px wide the theme which writes its buttons in capitals keeps every label inside its target`, async ({page}) => {
+            await page.addInitScript(() => localStorage.setItem('portalTheme', 'neo-theme-light'));
+            await page.setViewportSize({width, height: 844});
+            await page.goto('/apps/portal/index.html#/examples');
+            await expect(page.locator('.neo-theme-light .portal-header-toolbar .logo')).toBeVisible({timeout: 20000});
+
+            await expect.poll(async () => (await readHeaderGeometry(page)).buttons.filter(button => !button.textFits).map(button => button.name)).toEqual([])
+        })
+    }
+
     test('one tap on API opens the reference and marks that entry alone', async ({neuralLink, page}) => {
         await page.setViewportSize({width: 390, height: 844});
         await page.goto('/apps/portal/index.html#/examples');

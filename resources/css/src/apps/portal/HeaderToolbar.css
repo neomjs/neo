@@ -47,6 +47,7 @@
         --neo-button-min-width     : clamp(30px, 30px + (100vw - 370px) * .12, 36px);
         --neo-button-padding       : 0 clamp(4px, 4px + (100vw - 370px) * .04, 6px);
         --neo-button-text-font-size: 13px;
+        --neo-button-text-transform: none;
 
         /* Apply the phone layout before the App Worker receives the first viewport resize. */
         .portal-header-actions .portal-header-scheme-toggle {
