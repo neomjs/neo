@@ -121,6 +121,20 @@ class Time extends Picker {
             this.clock.windowId = value
         }
     }
+
+    /**
+     * @summary Releases the clock child component created in `construct()`.
+     * @param {Array} args
+     */
+    destroy(...args) {
+        let {clock} = this;
+
+        super.destroy(...args);
+
+        if (clock && !clock.isDestroyed) {
+            clock.destroy()
+        }
+    }
 }
 
 export default Neo.setupClass(Time);

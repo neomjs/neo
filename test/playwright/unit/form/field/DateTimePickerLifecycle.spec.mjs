@@ -258,5 +258,17 @@ test.describe('Neo.form.field.Date / Neo.form.field.Time picker lifecycle', () =
 
         expect(() => { field.value = '09:00' }).not.toThrow();
         expect(field.value).toBe('09:00')
+    });
+
+    test('Time: destroying the field also destroys its time trigger clock', async () => {
+        const before  = ComponentManager.items.length,
+              field   = await create(TimeField),
+              {clock} = field.getTrigger('time');
+
+        expect(clock).toBeDefined();
+        field.destroy();
+
+        expect(clock.isDestroyed).toBe(true);
+        expect(ComponentManager.items.length).toBe(before)
     })
 })

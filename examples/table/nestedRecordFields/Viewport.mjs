@@ -105,23 +105,13 @@ class Viewport extends BaseViewport {
     /**
      * @param {Object} data
      */
-    editRenderer({column, record, rowIndex, tableContainer}) {
-        let me                  = this,
-            {appName, windowId} = me,
-            widgetId            = `${column.id}-widget-${rowIndex}`,
-            button              = (column.widgetMap || (column.widgetMap = {}))[widgetId] || (column.widgetMap[widgetId] = Neo.create({
-                module  : Button,
-                appName,
-                handler : 'up.editButtonHandler',
-                parentId: tableContainer.id,
-                record,
-                text    : 'Edit',
-                windowId
-            }));
-
-        tableContainer.body.updateDepth = -1;
-
-        return button.createVdomReference()
+    editRenderer({record}) {
+        return {
+            module : Button,
+            handler: 'up.editButtonHandler',
+            record,
+            text   : 'Edit'
+        }
     }
 
     /**

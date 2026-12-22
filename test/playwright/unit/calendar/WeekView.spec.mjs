@@ -1166,4 +1166,27 @@ test.describe('Neo.calendar.view.week.Component - Issue #19930 & #1069', () => {
             Neo.main.DomAccess.getBoundingClientRect = originalGetRect
         }
     });
+
+    test('destroying a week view also destroys its timeAxis component', () => {
+        const componentManager = Neo.manager.Component,
+              before           = componentManager.items.length,
+              calendarStore    = Neo.create('Neo.calendar.store.Calendars'),
+              eventStore       = Neo.create('Neo.calendar.store.Events'),
+              component        = Neo.create({
+                  className: 'Neo.calendar.view.week.Component',
+                  appName,
+                  calendarStore,
+                  currentDate: new Date(2026, 4, 13),
+                  eventStore
+              }),
+              {timeAxis} = component;
+
+        expect(timeAxis).toBeDefined();
+        component.destroy();
+        calendarStore.destroy();
+        eventStore.destroy();
+
+        expect(timeAxis.isDestroyed).toBe(true);
+        expect(componentManager.items.length).toBe(before)
+    });
 });
