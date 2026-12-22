@@ -337,8 +337,7 @@ class SharedCanvas extends Canvas {
 
     /**
      * @summary Reports one live host's refused admission without rejecting its ordinary initialization.
-     * @event canvasLoadFailed
-     * @param {String} reason module-load-failed, renderer-unavailable or worker-unavailable.
+     * @param {String} reason
      * @param {String} message Failure diagnostic.
      * @protected
      */
@@ -702,5 +701,22 @@ class SharedCanvas extends Canvas {
         }
     }
 }
+
+/**
+ * Fires when the canvas could not move to its worker, or when its renderer did not load there.
+ * @event canvasLoadFailed
+ * @param {Object} data
+ * @param {String} data.message
+ * @param {String} [data.path]              The `rendererImportPath`, only when the renderer did not load
+ * @param {String} data.reason              `'module-load-failed'`, `'renderer-unavailable'`, `'worker-unavailable'`,
+ * `'transfer-failed'` or `'registration-timeout'`
+ * @param {String} [data.rendererClassName] Only when the renderer did not load
+ * @param {String} data.windowId
+ */
+
+/**
+ * Fires each time the renderer has the canvas and can draw on it, also after a remount. Carries no data.
+ * @event canvasReady
+ */
 
 export default Neo.setupClass(SharedCanvas);

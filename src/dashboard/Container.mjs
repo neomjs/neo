@@ -468,4 +468,56 @@ class Container extends BaseContainer {
     }
 }
 
+/**
+ * Fires after an item dragged out of the dashboard came back over it, once its popup window is closed.
+ * @event dragBoundaryEntry
+ * @param {Object}                           data
+ * @param {Neo.component.Base}               data.draggedItem
+ * @param {DOMRect}                          data.proxyRect   The rectangle of the drag proxy
+ * @param {Neo.draggable.dashboard.SortZone} data.sortZone
+ */
+
+/**
+ * Fires after an item dragged out of the dashboard got a popup window of its own. Needs `detachToNewWindow`. Nothing
+ * fires when no window opens.
+ * @event dragBoundaryExit
+ * @param {Object}                           data
+ * @param {Neo.component.Base}               data.draggedItem
+ * @param {DOMRect}                          data.proxyRect   The rectangle of the drag proxy, already 50px higher for
+ * the window header
+ * @param {Neo.draggable.dashboard.SortZone} data.sortZone
+ */
+
+/**
+ * Fires after a drag in this dashboard ended and the items are in their order; a cancelled drag fires it too. A drag
+ * which came from another window fires it without any data, also when the item just leaves again.
+ * @event dragEnd
+ * @param {Object}             data
+ * @param {Boolean}            [data.cancelled]   True for a cancelled drag
+ * @param {Number}             data.clientX
+ * @param {Number}             data.clientY
+ * @param {Neo.component.Base} data.component
+ * @param {String}             data.currentTarget
+ * @param {String|null}        data.dragZoneId
+ * @param {Boolean}            data.isDrop
+ * @param {Number}             data.offsetX
+ * @param {Number}             data.offsetY
+ * @param {Object[]}           data.path
+ * @param {Object}             data.proxyPosition
+ * @param {Object}             data.target
+ * @param {Object[]}           data.targetPath
+ * @param {Number}             data.timeStamp
+ * @param {String}             data.type
+ */
+
+/**
+ * Fires when an item with its own popup window gets released outside every dashboard, before `dragEnd`. The item stays
+ * in that window.
+ * @event windowDragTerminalDrop
+ * @param {Object}                           data
+ * @param {Object|undefined}                 data.detachedItem What the dashboard knows about the window
+ * @param {Neo.component.Base}               data.draggedItem
+ * @param {Neo.draggable.dashboard.SortZone} data.sortZone
+ */
+
 export default Neo.setupClass(Container);

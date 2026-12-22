@@ -1069,4 +1069,12 @@ class Circle extends Component {
     }
 }
 
+/**
+ * Fires when an item gets selected, by a key or by code. It needs a `selectionModel`.
+ * @event select
+ * @param {Object}   data
+ * @param {Array}    data.records   The new items, or their DOM ids again when the keys are numbers
+ * @param {String[]} data.selection The DOM ids of all selected items
+ */
+
 export default Neo.setupClass(Circle);

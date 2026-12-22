@@ -1348,4 +1348,40 @@ Object.defineProperties(Helix.prototype, {
     afterSetTranslateZ   : cfg
 });
 
+/**
+ * Fires on every move of the mouse wheel, with `mouseWheelEnabled`, even when the angle stays, and when a gesture
+ * turned the helix. Code which writes `rotationAngle` fires nothing. The argument is the angle itself, not an object.
+ * @event changeRotation
+ * @param {Number} rotationAngle
+ */
+
+/**
+ * Fires on every move of the mouse wheel, with `mouseWheelEnabled`, even when the depth stays, and when a gesture moved
+ * the helix in depth. Code which writes `translateZ` fires nothing. The argument is the value itself, not an object.
+ * @event changeTranslateZ
+ * @param {Number} translateZ
+ */
+
+/**
+ * Fires for every click in the helix, also beside the items.
+ * @event itemClick
+ * @param {Object}              data           The data of the DOM click event
+ * @param {Neo.component.Helix} data.component
+ * @param {Object[]}            data.path      The DOM nodes of the click, from the inside out
+ */
+
+/**
+ * Fires after the items got rendered. It fires again each time they get rebuilt, for example after a store load or
+ * sort, and can fire before there is any item. Carries no data.
+ * @event itemsMounted
+ */
+
+/**
+ * Fires when a click or an arrow key selects an item, also one which is selected already. Code which selects an item
+ * fires only `selectionChange` on the {@link Neo.selection.HelixModel selection model}.
+ * @event select
+ * @param {Object}          data
+ * @param {Neo.data.Record} data.record
+ */
+
 export default Neo.setupClass(Helix);
