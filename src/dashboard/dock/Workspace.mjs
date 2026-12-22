@@ -965,7 +965,7 @@ class Workspace extends Container {
         return this.transactionManagerReady ??= import('../../manager/Transaction.mjs').then(({default: manager}) => {
             if (!this.isDestroyed) {
                 this.transactionManager = manager;
-                manager.on({bind: this.onTopologyGroupBinding, leaseExpired: this.onTopologyGroupLeaseExpired, scope: this});
+                manager.on({bind: this.onTopologyGroupBinding, scope: this});
                 this.resolveTopologyGroup(manager)
             }
             return manager
@@ -981,14 +981,6 @@ class Workspace extends Container {
             this.topologyGroupId = groupId;
             this.bindNativeWindowSource()
         }
-    }
-
-    /**
-     * @summary Ends this workspace when no page took it back and its last window is gone.
-     * @param {Object} data The Group's lease-expiry envelope.
-     */
-    onTopologyGroupLeaseExpired(data) {
-        NativeVesselTransaction.releaseRetained(this, data)
     }
 
     /**
@@ -1044,7 +1036,8 @@ class Workspace extends Container {
                 delete me.vesselHandles[context.workspaceKey];
                 let pane = await me.tearOutHandlers.onBindingReleased({...context, committed});
                 me.afterTearOutWindowDisconnect({...context, committed, expired: true, pane})
-            }
+            },
+            leaseEnded: () => NativeVesselTransaction.releaseRetained(me)
         })
     }
 
@@ -1261,8 +1254,7 @@ class Workspace extends Container {
      * ({@link Neo.dashboard.dock.window.NativeVesselTransaction#closeVessel}) for the vessels this
      * workspace opens by default: identity, route authority and dispatch, with no staged embodiment to
      * settle. A host that stages embodiment or keeps close receipts overrides this and calls the same
-     * routine with its own descriptor. The routine loads on first use, so a single-window app never pays
-     * for it. A refusal is `false`, which retains retry authority.
+     * routine with its own descriptor. A refusal is `false`, which retains retry authority.
      * @param {Object} vessel
      * @returns {Promise<Boolean>}
      * @protected
@@ -1743,7 +1735,7 @@ class Workspace extends Container {
         me.perspectiveSelection?.destroy();
         me.perspectiveSelection = null;
         me.releaseDeclaredPanes(null);
-        me.transactionManager?.un({bind: me.onTopologyGroupBinding, leaseExpired: me.onTopologyGroupLeaseExpired, scope: me});
+        me.transactionManager?.un({bind: me.onTopologyGroupBinding, scope: me});
         me.nativeWindows?.unregisterSource(me.id);
         // The workspace destroys the TearOut it created; a host-supplied one is released, never destroyed.
         me.enableDockTearOutLifecycle ? me.tearOutHandlers?.destroy?.() : me.tearOutHandlers?.retirePaneState?.();

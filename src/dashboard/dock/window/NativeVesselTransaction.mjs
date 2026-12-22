@@ -193,16 +193,16 @@ class NativeVesselTransaction extends Base {
     /**
      * @summary Ends a retained workspace no page took back, once it has no window and none of its Group's is due back.
      *
-     * Runs at the end of every lease in the Group. Each slot of a departed window is held for one lease, so a page that
-     * is just loading always has that long to ask, and a pane which came home in the meantime waits with the workspace.
+     * Runs after every lease that ends in the Group. Each slot of a departed window is held for one lease, so a page
+     * that is just loading always has that long to ask, and a pane which came home in the meantime waits with the
+     * workspace.
      * @param {Neo.dashboard.dock.Workspace} workspace
-     * @param {Object} data The Group's lease-expiry envelope.
      */
-    static releaseRetained(workspace, {groupId}) {
+    static releaseRetained(workspace) {
         let {id, nativeWindows, retention, topologyGroupId, transactionManager} = workspace;
 
-        if (retention && groupId === topologyGroupId && !nativeWindows.holdsWindow(id) &&
-            [...transactionManager.get(groupId).bindings.values()].every(binding => binding.windowId)) {
+        if (retention && !nativeWindows.holdsWindow(id) &&
+            [...transactionManager.get(topologyGroupId).bindings.values()].every(binding => binding.windowId)) {
             workspace.destroy()
         }
     }

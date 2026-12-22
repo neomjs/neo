@@ -72,6 +72,7 @@ class NativeLifecycle extends Base {
      *     whose lineage did not bind again before its lease ended.
      * @param {Function} [effects.bindingExpired] Observes a formerly bound release awaiting native closure.
      * @param {Function} [effects.expired] Handles acknowledged cleanup of a provisional resource.
+     * @param {Function} [effects.leaseEnded] Runs after every lease that ends in the Group, its slot settled.
      * @returns {void}
      */
     registerSource(sourceId, effects) {
@@ -553,6 +554,7 @@ class NativeLifecycle extends Base {
                 await source.effects.expired?.({data, itemId, workspaceKey, entry, admission, vessel})
             }
         }
+        for (const source of this.sources.values()) source.active && source.effects.leaseEnded?.()
     }
 
     /**
