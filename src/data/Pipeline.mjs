@@ -357,7 +357,7 @@ class Pipeline extends Base {
             if (me.isDestroyed) return;
             if (me.appPipelineId) {
                 Neo.currentWorker.sendMessage('app', {action: 'pipelinePush', data: shapedData, id: me.appPipelineId})
-            } else me.fire('push', shapedData);
+            } else me.fire('push', shapedData, me.id);
             observation && me.publishTelemetry(observation.telemetry)
         };
 

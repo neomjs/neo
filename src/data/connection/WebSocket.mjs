@@ -231,8 +231,8 @@ class Socket extends Base {
         } else if (data.stream && me.streamCallbacks[data.stream]) {
             me.streamCallbacks[data.stream](data.data || data)
         } else {
-            // Unsolicited Push Data (Progressive Hydration)
-            me.fire('push', data.data || data)
+            // Unsolicited Push Data (Progressive Hydration). Alone, the data would get the sender's id as its `source`
+            me.fire('push', data.data || data, me.id)
         }
     }
 
@@ -311,5 +311,12 @@ class Socket extends Base {
         }
     }
 }
+
+/**
+ * Fires when the server sends data which answers no request and belongs to no stream.
+ * @event push
+ * @param {*} data The `data` of the message, or else the whole message, as the server sent it
+ * @param {String} sourceId The id of the connection
+ */
 
 export default Neo.setupClass(Socket);
