@@ -14,6 +14,7 @@ import {foldClassMembers}      from '../../../src/util/MemberFold.mjs';
 import {
     SCHEMA_VERSION,
     assignIds,
+    classExamples,
     renderClass,
     renderDescriptor,
     renderLanding,
@@ -651,6 +652,14 @@ class MainContainer extends Container {
     }
 
     /**
+     * @summary Leaves the links alone on a page whose example does not run.
+     */
+    onExampleError() {
+        this.article.clearExample();
+        this.renderReference()
+    }
+
+    /**
      * @summary Filters the current class without loading the global search index.
      * @param {Object} data DOM input event payload.
      */
@@ -1040,6 +1049,7 @@ class MainContainer extends Container {
 
         if (changed) {
             article.clearExample();
+            page === 'class' && article.showExample(classExamples(currentClass)[0]);
             me.setBrowserOpen(false)
         }
 

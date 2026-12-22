@@ -1,7 +1,7 @@
 import Store from '../../../../src/data/Store.mjs';
 import Model from './MainModel.mjs';
 
-const statesPath = 'resources/examples/data/us_states.json';
+const statesPath = 'examples/data/us_states.json';
 
 /**
  * @class Neo.examples.form.field.chip.MainStore
@@ -14,8 +14,8 @@ class MainStore extends Store {
         keyProperty: 'abbreviation',
         model      : Model,
         url        : Neo.config.url?.base
-            ? new URL(Neo.config.basePath + statesPath, Neo.config.url.base).href
-            : '../../' + statesPath,
+            ? new URL(Neo.config.resourcesPath + statesPath, Neo.config.url.base).href
+            : '../../resources/' + statesPath,
 
         sorters: [{
             property : 'name',

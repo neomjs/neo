@@ -64,7 +64,7 @@ class MainContainer extends ConfigurationViewport {
                         // @formatter:on
                     ]
                 },
-                url: '../../resources/examples/data/circles/group1.json'
+                url: new URL(Neo.config.resourcesPath + 'examples/data/circles/group1.json', Neo.config.url.base).href
             },
             // custom item cls
             itemCls: 'example-carousel-item',

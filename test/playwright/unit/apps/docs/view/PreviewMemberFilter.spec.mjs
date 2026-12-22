@@ -25,13 +25,14 @@ async function openReader() {
         },
         classes = [record, {id: 'Demo.Base', members: [{kind: 'method', name: 'focus'}]}],
         reader  = Object.assign(Object.create(MainContainer.prototype), {
-            pendingRoute      : 0,
-            query             : 'sidebar',
-            routePrefix       : '#/reference/',
-            showInherited     : true,
-            loadJson          : () => ({classes}),
-            loadClassRecord   : id => classes.find(entry => entry.id === id),
-            set               : values => Object.assign(reader, values),
+            article        : {items: []},
+            pendingRoute   : 0,
+            query          : 'sidebar',
+            routePrefix    : '#/reference/',
+            showInherited  : true,
+            loadJson       : () => ({classes}),
+            loadClassRecord: id => classes.find(entry => entry.id === id),
+            set            : values => Object.assign(reader, values),
             focus() {},
             renderReference() {
                 this.nodes = this.renderMember().flatMap(section => section.cn || [section])

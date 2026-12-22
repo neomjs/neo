@@ -1,6 +1,8 @@
 import MainModel from './MainModel.mjs';
 import Store     from '../../../src/data/Store.mjs';
 
+const circlesUrl = new URL(Neo.config.resourcesPath + 'examples/data/circles/', Neo.config.url.base).href;
+
 /**
  * @class Neo.examples.list.circle.MainStore
  * @extends Neo.data.Store
@@ -16,12 +18,12 @@ class MainStore extends Store {
          * @member {Object[]} data
          */
         data: [
-            {id: 1, name: 'Red',    url: '../../resources/examples/data/circles/group1.json'},
-            {id: 2, name: 'Pink',   url: '../../resources/examples/data/circles/group4.json'},
-            {id: 3, name: 'Orange', url: '../../resources/examples/data/circles/group3.json'},
-            {id: 4, name: 'Yellow', url: '../../resources/examples/data/circles/group1.json'},
-            {id: 5, name: 'Green',  url: '../../resources/examples/data/circles/group2.json'},
-            {id: 6, name: 'Blue',   url: '../../resources/examples/data/circles/group1.json'}
+            {id: 1, name: 'Red',    url: circlesUrl + 'group1.json'},
+            {id: 2, name: 'Pink',   url: circlesUrl + 'group4.json'},
+            {id: 3, name: 'Orange', url: circlesUrl + 'group3.json'},
+            {id: 4, name: 'Yellow', url: circlesUrl + 'group1.json'},
+            {id: 5, name: 'Green',  url: circlesUrl + 'group2.json'},
+            {id: 6, name: 'Blue',   url: circlesUrl + 'group1.json'}
         ],
         /**
          * @member {Neo.data.Model} model=MainModel

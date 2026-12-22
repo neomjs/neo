@@ -174,10 +174,10 @@ class ConfigurationViewport extends Viewport {
 
     /**
      * Checks if the example component requires wide/full-width stage layout
+     * @param {Neo.component.Base|null} [cmp=this.exampleComponent] The component, or the prototype of its class
      * @returns {Boolean}
      */
-    isWideComponent() {
-        let cmp = this.exampleComponent;
+    isWideComponent(cmp=this.exampleComponent) {
         if (!cmp) return false;
         let cls   = (cmp.className || '').toLowerCase();
         let ntype = (cmp.ntype || '').toLowerCase();
@@ -204,6 +204,31 @@ class ConfigurationViewport extends Viewport {
      */
     createExampleComponent() {
         return null;
+    }
+
+    /**
+     * Describes the part of the stage which holds the example component. A class page of the API reference calls this
+     * on the prototype, so it must not need a workbench.
+     * @param {Object[]|Neo.component.Base[]} items
+     * @returns {Object}
+     */
+    createExampleContainer(items) {
+        let {exampleContainerConfig} = this;
+
+        return {
+            module: Container,
+            cls   : ['neo-example-container'],
+            flex  : 1,
+            items,
+            layout: 'base',
+            ...exampleContainerConfig,
+            style : {
+                overflow: 'auto',
+                padding : '20px',
+                position: 'relative',
+                ...exampleContainerConfig?.style
+            }
+        }
     }
 
     /**
@@ -867,20 +892,7 @@ class ConfigurationViewport extends Viewport {
         me.items = [{
             module: Container,
             cls   : stageCls,
-            items : [stageHeader, {
-                module: Container,
-                cls   : ['neo-example-container'],
-                flex  : 1,
-                items : [me.exampleComponent, ...me.createStageItems()],
-                layout: 'base',
-                ...me.exampleContainerConfig,
-                style : {
-                    overflow: 'auto',
-                    padding : '20px',
-                    position: 'relative',
-                    ...me.exampleContainerConfig?.style
-                }
-            }],
+            items : [stageHeader, me.createExampleContainer([me.exampleComponent, ...me.createStageItems()])],
             flex  : me.exampleComponentFlex,
             layout: 'base'
         }, {

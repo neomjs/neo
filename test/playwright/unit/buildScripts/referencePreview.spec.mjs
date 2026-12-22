@@ -783,6 +783,10 @@ test.describe('buildScripts/docs/referencePreview', () => {
             expect(links.get('Neo.dashboard.Panel')).toMatchObject([{path: 'examples/dashboard/sortable/index.html', title: 'Sortable', of: 'Neo.dashboard.Container'}])
         });
 
+        test('takes no example for the container which holds its subject', () => {
+            expect(links.get('Neo.container.Base').map(entry => entry.path)).toEqual(['examples/container/base/index.html'])
+        });
+
         test('gives a component nothing builds no link', () => {
             expect(catalog.has('Neo.button.Segmented')).toBe(true);
             expect(links.has('Neo.button.Segmented')).toBe(false)
@@ -811,6 +815,33 @@ test.describe('buildScripts/docs/referencePreview', () => {
             expect(control('iconPosition')).toEqual({name: 'iconPosition', control: 'Radio', options: ['start', 'end', 'top', 'bottom']});
             expect(control('height')).toEqual({name: 'height', control: 'NumberField', min: 30, max: 300, step: 5});
             expect(control('ui')).toEqual({name: 'ui', control: 'ComboBox', options: ['primary', 'secondary', 'tertiary']})
+        });
+
+        test('says what an example needs from the window of a class page', () => {
+            const stageOf = id => (({needs, view}) => ({needs, view}))(links.get(id)[0]);
+
+            expect(stageOf('Neo.dialog.Base')).toEqual({needs: undefined, view: 'Neo.examples.dialog.MainContainer'});
+            expect(stageOf('Neo.component.Toast')).toEqual({needs: ['HighlightJS'], view: 'Neo.examples.component.toast.MainContainer'});
+            expect(stageOf('Neo.component.Canvas').needs).toEqual(['useCanvasWorker']);
+            expect(stageOf('Neo.worker.Task').needs).toEqual(['useTaskWorker']);
+            // A part shows the same example
+            expect(stageOf('Neo.gantt.Body')).toEqual(stageOf('Neo.gantt.Container'))
+        });
+
+        test('names no view for an example which needs a page of its own', () => {
+            const needOwnPage = {
+                'Neo.component.GalleryBook': 'writes its page into the address',
+                'Neo.data.Pipeline'        : 'has the data worker load a module from its own project',
+                'Neo.remotes.Api'          : 'reads an API file of its own',
+                'Neo.toolbar.Breadcrumb'   : 'follows the address',
+                'Neo.toolbar.Navigation'   : 'writes its route into the address',
+                'Neo.toolbar.Paging'       : 'reads an API file of its own'
+            };
+
+            for (const [id, reason] of Object.entries(needOwnPage)) {
+                expect(links.get(id)[0].path, id).toBeDefined();
+                expect(links.get(id)[0].view, `${id} ${reason}`).toBeUndefined()
+            }
         });
 
         test('finds a class by the last folder and takes the title from its words', () => {

@@ -86,7 +86,8 @@ test.describe('Docs classes under /docs', () => {
         await Promise.all(Array.from({length: 2}, async () => {
             const page      = await browser.newPage({reducedMotion: 'reduce'}),
                   article   = page.locator('.docs-shell .reference-content'),
-                  heading   = article.locator('h1'),
+                  // The running example of a class can have a heading too, below the one of the page
+                  heading   = article.locator('h1').first(),
                   documents = [],
                   firstHit  = page.locator('.docs-shell .result-link').first();
 
