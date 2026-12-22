@@ -42,8 +42,8 @@ class ShiftLedger extends Base {
     };
 
     /**
-     * @summary Construct for this shift ledger.
-     * @param {*} config
+     * @summary Start with revision zero and one save queue for all panes.
+     * @param {*} config Initial component config.
      */
     construct(config) {
         let me = this;
@@ -59,8 +59,8 @@ class ShiftLedger extends Base {
     }
 
     /**
-     * @summary After set snapshot for this shift ledger.
-     * @param {*} state
+     * @summary Project committed work into the store without adding a journal entry.
+     * @param {*} state Current committed watch.
      */
     afterSetSnapshot(state) {
         let me = this;
@@ -77,7 +77,7 @@ class ShiftLedger extends Base {
     }
 
     /**
-     * @summary Archive entry for this shift ledger.
+     * @summary Reject commands from another watch before advancing the journal or scheduling a save.
      * @param {Object} command Proposed ledger command.
      */
     async commit(command) {
@@ -112,7 +112,7 @@ class ShiftLedger extends Base {
     }
 
     /**
-     * @summary Install book for this shift ledger.
+     * @summary Replay the active journal before presenting its watch to the panes.
      * @param {Object} book Casebook containing the active journal and sealed watches.
      */
     installBook(book) {
@@ -125,7 +125,7 @@ class ShiftLedger extends Base {
     }
 
     /**
-     * @summary Persist for this shift ledger.
+     * @summary Advance the compare-and-set stamp only after IndexedDB confirms the write.
      * @param {Object} book Casebook containing the active journal and sealed watches.
      */
     async persist(book) {
@@ -175,7 +175,7 @@ class ShiftLedger extends Base {
     }
 
     /**
-     * @summary Select exercise for this shift ledger.
+     * @summary When storage is available, publish the exercise switch only after saving it.
      * @param {String} id Stable item identifier.
      */
     async selectExercise(id) {
@@ -204,8 +204,8 @@ class ShiftLedger extends Base {
     }
 
     /**
-     * @summary Start next for this shift ledger.
-     * @param {Object} options
+     * @summary Keep the sealed watch active unless the next watch saves successfully.
+     * @param {Object} options Expected watch, scenario and revision, plus the next exercise identifier.
      */
     async startNext({watch, revision, id, expectedScenario}) {
         let me = this;

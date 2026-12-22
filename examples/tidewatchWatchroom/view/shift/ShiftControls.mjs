@@ -69,19 +69,19 @@ class ShiftControls extends Component {
     timeDraft = '';
 
     /**
-     * @summary After set available for this shift controls.
+     * @summary Update the mounted view when restore makes the ledger available.
      */
     afterSetAvailable() {if (this.mounted) this.renderControls()}
 
     /**
-     * @summary After set field visit id for this shift controls.
+     * @summary Refresh the pinned visit only in field mode.
      */
     afterSetFieldVisitId(){
         let me = this;
         if(me.mounted&&me.mode==='field')me.renderControls()}
 
     /**
-     * @summary After set mode for this shift controls.
+     * @summary Defer the mode change repaint until the view is mounted.
      */
     afterSetMode() {if (this.mounted) this.renderControls()}
 
@@ -96,9 +96,9 @@ class ShiftControls extends Component {
     }
 
     /**
-     * @summary After set snapshot for this shift controls.
-     * @param {*} value
-     * @param {*} oldValue Previous config value.
+     * @summary Clear visit-scoped inputs on a new watch or exercise, not on every revision.
+     * @param {*} value    Current committed watch.
+     * @param {*} oldValue Previous committed watch.
      */
     afterSetSnapshot(value,oldValue) {
         let me = this;
@@ -120,12 +120,12 @@ class ShiftControls extends Component {
     }
 
     /**
-     * @summary After set storage for this shift controls.
+     * @summary Refresh the mounted status and storage-gated actions.
      */
     afterSetStorage() {if (this.mounted) this.renderControls()}
 
     /**
-     * @summary Dispatch panel for this shift controls.
+     * @summary Replace dispatch controls with the archive action once the watch is sealed.
      * @param {Object} s Current watch or drawing state.
      */
     dispatchPanel(s) {
@@ -180,7 +180,7 @@ class ShiftControls extends Component {
     }
 
     /**
-     * @summary Field panel for this shift controls.
+     * @summary Offer input only for released visits; a direct link never opens an inactive visit for writing.
      * @param {Object} s Current watch or drawing state.
      */
     fieldPanel(s) {
@@ -236,8 +236,8 @@ class ShiftControls extends Component {
     }
 
     /**
-     * @summary On action for this shift controls.
-     * @param {Object} options
+     * @summary Use the watch and revision stamped on the clicked control to reject stale actions.
+     * @param {Object} options Click target and ancestor path carrying the stamped action.
      */
     async onAction({target,path}) {
         let me = this;
@@ -278,8 +278,8 @@ class ShiftControls extends Component {
     }
 
     /**
-     * @summary On field for this shift controls.
-     * @param {Object} options
+     * @summary Keep input local until an explicit action files it.
+     * @param {Object} options Input target carrying the field name and the new local draft value.
      */
     onField({target,value}) {
         let me = this;
@@ -293,7 +293,7 @@ class ShiftControls extends Component {
     }
 
     /**
-     * @summary Render controls for this shift controls.
+     * @summary Stamp both views’ actions with the exact ledger snapshot they display.
      */
     renderControls() {
         let me = this;
@@ -315,7 +315,7 @@ class ShiftControls extends Component {
     }
 
     /**
-     * @summary Select work for this shift controls.
+     * @summary Clear the old visit’s observations and draft inputs before switching.
      * @param {String} id Stable item identifier.
      */
     selectWork(id) {
@@ -334,7 +334,7 @@ class ShiftControls extends Component {
     }
 
     /**
-     * @summary Status line for this shift controls.
+     * @summary Distinguish a local save from a saving, conflicted, or session-only watch.
      * @param {Object} s Current watch or drawing state.
      */
     statusLine(s) {

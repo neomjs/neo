@@ -79,14 +79,14 @@ class StormRoom extends Container{
     still=false;
     notice='';
     /**
-     * @summary Stale for this storm room.
+     * @summary A draft is stale after any change of watch, exercise, or revision.
      */
     get stale(){
         let me = this;
         return me.base&&me.live&&(me.live.revision!==me.base.revision||me.live.watch!==me.base.watch||me.live.scenario!==me.base.scenario)}
 
     /**
-     * @summary Adjusted for this storm room.
+     * @summary Preview a manual move against the draft’s original watch.
      */
     get adjusted(){
         let me = this;
@@ -96,7 +96,7 @@ class StormRoom extends Container{
     }
 
     /**
-     * @summary Wall score for this storm room.
+     * @summary Evaluate only committed bookings on the read-only wall.
      */
     get wallScore(){
         if(this.live?.scenario!==stormglass)return null;
@@ -105,12 +105,12 @@ class StormRoom extends Container{
     }
 
     /**
-     * @summary Wall look for this storm room.
+     * @summary Use the inspected path without changing the operating forecast.
      */
     get wallLook(){return this.inspected}
 
     /**
-     * @summary Act for this storm room.
+     * @summary Allow inspection on the wall; publish or observe only through the revision-checked ledger.
      * @param {String} action Action identifier from a visible control.
      */
     async act(action){
@@ -186,7 +186,7 @@ class StormRoom extends Container{
     }
 
     /**
-     * @summary Adjust for this storm room.
+     * @summary Keep a rejected time visible without replacing the last valid edit.
      * @param {Number} start Candidate start in UTC minutes.
      */
     adjust(start){
@@ -204,16 +204,16 @@ class StormRoom extends Container{
     afterSetActive(){if(this.mounted)this.refresh()}
 
     /**
-     * @summary After set focused station for this storm room.
+     * @summary Resolve the linked station against the live visit list.
      */
     afterSetFocusedStation(){
         let me = this;
         me.focusLiveVisit();if(me.mounted)me.refresh()}
 
     /**
-     * @summary After set live for this storm room.
-     * @param {Object} s Current watch or drawing state.
-     * @param {*} old
+     * @summary Reset the draft on a different watch or exercise; keep it stale after a revision change.
+     * @param {Object} s   Current ledger snapshot.
+     * @param {*}      old Previous ledger snapshot.
      */
     afterSetLive(s,old){
         let me = this;
@@ -242,22 +242,22 @@ class StormRoom extends Container{
     afterSetMounted(v,o){super.afterSetMounted(v,o);if(v){this.recompute();this.refresh()}}
 
     /**
-     * @summary After set ready for this storm room.
+     * @summary Defer the ready-state repaint while this pane is unmounted.
      */
     afterSetReady(){if(this.mounted)this.refresh()}
 
     /**
-     * @summary After set storage for this storm room.
+     * @summary Reflect storage changes in the mounted publish controls.
      */
     afterSetStorage(){if(this.mounted)this.refresh()}
 
     /**
-     * @summary After set wall for this storm room.
+     * @summary Switch the mounted pane between committed and draft projections.
      */
     afterSetWall(){if(this.mounted)this.refresh()}
 
     /**
-     * @summary Focus live visit for this storm room.
+     * @summary Start inspection at the requested visit on the current weather path.
      */
     focusLiveVisit(){
         let me = this;
@@ -269,7 +269,7 @@ class StormRoom extends Container{
     }
 
     /**
-     * @summary Recompute for this storm room.
+     * @summary Discard a manual time adjustment when the forecast or watch basis changes.
      */
     recompute(){
         let me = this;
@@ -280,7 +280,7 @@ class StormRoom extends Container{
         });}
 
     /**
-     * @summary Refresh for this storm room.
+     * @summary Show draft risk on the planning canvas, but committed risk on the wall.
      */
     refresh(){
         let me = this;

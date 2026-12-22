@@ -26,7 +26,7 @@ class TimelineReadout extends Component {
     afterSetMounted(v,o){super.afterSetMounted(v,o);if(v)this.paint()}
 
     /**
-     * @summary After set view for this timeline readout.
+     * @summary Repaint the changed access readout only while mounted.
      */
     afterSetView(){if(this.mounted)this.paint()}
 

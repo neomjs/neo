@@ -9,12 +9,12 @@ class ReadOnlyCard extends Card {
         className:'Neo.examples.tidewatchWatchroom.view.dock.ReadOnlyCard'
     };
     /**
-     * @summary On menu button click for this read only card.
+     * @summary Suppress the board menu: Watchroom cards only project filed work.
      */
     onMenuButtonClick(){}
 
     /**
-     * @summary Start title edit for this read only card.
+     * @summary Disable inline title changes on the read-only projection.
      */
     startTitleEdit(){}
 

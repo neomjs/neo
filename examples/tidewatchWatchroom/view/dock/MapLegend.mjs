@@ -27,7 +27,7 @@ class MapLegend extends Component {
     afterSetMounted(v,o){super.afterSetMounted(v,o);if(v)this.paint()}
 
     /**
-     * @summary After set summary for this map legend.
+     * @summary Update the mounted legend when its map summary changes.
      */
     afterSetSummary(){if(this.mounted)this.paint()}
 

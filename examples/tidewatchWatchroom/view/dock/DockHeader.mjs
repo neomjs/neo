@@ -27,8 +27,8 @@ class DockHeader extends Component {
     afterSetMounted(v,o){super.afterSetMounted(v,o);if(v)this.paint()}
 
     /**
-     * @summary On action for this dock header.
-     * @param {Object} options
+     * @summary Keep the exercise switch on the shared ledger even from a detached header.
+     * @param {Object} options Delegated header action carrying a target.
      */
     async onAction({target}) {
         let me = this;

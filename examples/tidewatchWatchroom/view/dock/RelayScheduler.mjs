@@ -52,7 +52,7 @@ class RelayScheduler extends Container {
     notice='';
     busy=false;
     /**
-     * @summary Act for this relay scheduler.
+     * @summary File only a validated draft from a locally saved watch, then clear the shared slot.
      * @param {String} action Action identifier from a visible control.
      */
     async act(action){
@@ -103,9 +103,9 @@ class RelayScheduler extends Container {
     chooseVisit({id}) {this.getWatchState().setDataAtSameLevel({watchroomVisit: id})}
 
     /**
-     * @summary Edit for this relay scheduler.
+     * @summary Replace the draft slot whole so detached panes cannot merge obsolete fields.
      * @param {String} field Name of the edited draft field.
-     * @param {*} value
+     * @param {*}      value Proposed crew, start time, or reason.
      */
     edit(field,value){
         let me = this;
@@ -141,8 +141,8 @@ class RelayScheduler extends Container {
     paint(){if(this.mounted)this.items[0]?.paint()}
 
     /**
-     * @summary Stage for this relay scheduler.
-     * @param {Object} options
+     * @summary Record the committed watch and revision with the proposed slot; do not move the booking yet.
+     * @param {Object} options Visit identifier, crew identifier and proposed UTC start minute.
      */
     stage({id,crew,start}){
         let me = this;
@@ -160,7 +160,7 @@ class RelayScheduler extends Container {
     }
 
     /**
-     * @summary Validate for this relay scheduler.
+     * @summary Reject stale drafts before previewing the command without a journal write.
      * @param {Object} draft Proposed change pinned to a watch and revision.
      */
     validate(draft){

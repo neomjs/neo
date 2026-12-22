@@ -122,7 +122,7 @@ class ShiftDesk extends Container {
     }
 
     /**
-     * @summary Ensure storm for this shift desk.
+     * @summary Import the storm pane once and mount it only while a storm route is active.
      */
     async ensureStorm() {
         let me = this;
@@ -144,7 +144,6 @@ class ShiftDesk extends Container {
     }
 
     /**
-     * @summary Focus station for this shift desk.
      * @param {String} station Station code in the exercise fixture.
      */
     focusStation(station) {
@@ -153,7 +152,7 @@ class ShiftDesk extends Container {
     }
 
     /**
-     * @summary Focus storm visit for this shift desk.
+     * @summary Retain the station for the lazy pane when reaching Stormglass by link.
      * @param {String} station Station code in the exercise fixture.
      */
     focusStormVisit(station) {
@@ -164,7 +163,7 @@ class ShiftDesk extends Container {
     }
 
     /**
-     * @summary Load dispatch board for this shift desk.
+     * @summary Wire the lazy board to the existing selection rather than creating a second selection owner.
      */
     async loadDispatchBoard() {
         let me = this;
@@ -190,7 +189,7 @@ class ShiftDesk extends Container {
     }
 
     /**
-     * @summary Pin field station for this shift desk.
+     * @summary Clear unknown station pins so the handset can return to active work.
      * @param {String} station Station code in the exercise fixture.
      */
     pinFieldStation(station) {
@@ -200,8 +199,8 @@ class ShiftDesk extends Container {
     }
 
     /**
-     * @summary Show mode for this shift desk.
-     * @param {*} mode
+     * @summary Keep the timeline and grid on the dispatch route only.
+     * @param {*} mode Dispatch, field, or a Stormglass display mode.
      */
     showMode(mode) {
         let me = this;

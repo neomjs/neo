@@ -9,8 +9,8 @@ class AccessColumn extends GanttColumn {
         className:'Neo.examples.tidewatchWatchroom.view.dock.AccessColumn'
     };
     /**
-     * @summary Cell renderer for this access column.
-     * @param {*} data
+     * @summary Draw the access window behind the booking on the existing time axis.
+     * @param {*} data Native timeline cell data and its visit record.
      */
     cellRenderer(data){
         let cell    = super.cellRenderer(data), track=cell.cn[0], axis=this.timeAxis,

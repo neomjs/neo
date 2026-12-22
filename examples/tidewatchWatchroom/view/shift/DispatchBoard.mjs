@@ -77,7 +77,7 @@ class DispatchBoard extends Container {
     }
 
     /**
-     * @summary After set selected for this dispatch board.
+     * @summary Forward selection to the access bands if their child view exists.
      * @param {*} value
      */
     afterSetSelected(value) {

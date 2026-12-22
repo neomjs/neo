@@ -32,15 +32,15 @@ class ShellController extends Controller {
     };
 
     /**
-     * @summary On default route for this shell controller.
+     * @summary Use the dispatch bridge for an empty or unrecognized route.
      */
     onDefaultRoute() {
         this.onViewRoute({view:'dock'});
     }
 
     /**
-     * @summary On field route for this shell controller.
-     * @param {Object} options
+     * @summary Keep the linked station pinned on the handset instead of picking another active visit.
+     * @param {Object} options Route parameters containing the linked station code.
      */
     onFieldRoute({station}) {
         this.getReference('shift-desk')?.pinFieldStation(station);
@@ -48,8 +48,8 @@ class ShellController extends Controller {
     }
 
     /**
-     * @summary On station route for this shell controller.
-     * @param {Object} options
+     * @summary Open Dispatch before applying the linked station to its work queue.
+     * @param {Object} options Route parameters containing the station to focus in Dispatch.
      */
     onStationRoute({station}) {
         this.onViewRoute({view:'shift'});
@@ -57,8 +57,8 @@ class ShellController extends Controller {
     }
 
     /**
-     * @summary On storm visit route for this shell controller.
-     * @param {Object} options
+     * @summary Retain the requested station even if the Stormglass pane has not loaded.
+     * @param {Object} options Route parameters containing the visit’s station code.
      */
     onStormVisitRoute({station}) {
         this.getReference('shift-desk')?.focusStormVisit(station);
@@ -66,8 +66,8 @@ class ShellController extends Controller {
     }
 
     /**
-     * @summary On view route for this shell controller.
-     * @param {Object} options
+     * @summary Clear the handset pin when the route no longer names a field visit.
+     * @param {Object} options Route target and whether the handset visit should remain pinned.
      */
     onViewRoute({view,fieldVisit=false}) {
         let me = this;

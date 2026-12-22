@@ -68,7 +68,7 @@ class RouteGantt extends Gantt {
     afterSetVisitId(id){if(this.timelineColumn)this.timelineColumn.highlightedRecordIds=id?[id]:[]}
 
     /**
-     * @summary Get timeline column class for this route gantt.
+     * @summary Use the access-window column rather than an editable booking column.
      */
     getTimelineColumnClass(){return AccessColumn}
 
@@ -78,8 +78,7 @@ class RouteGantt extends Gantt {
     onAfterConstructed(){super.onAfterConstructed();TimelineWiring.mountTimeline(this)}
 
     /**
-     * @summary Select visit from bar for this route gantt.
-     * @param {*} data
+     * @param {*} data Native timeline hit identifying the committed visit.
      */
     selectVisitFromBar(data){TimelineWiring.hit(this,data)}
 

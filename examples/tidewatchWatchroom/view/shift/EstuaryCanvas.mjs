@@ -39,9 +39,9 @@ class EstuaryCanvas extends MotionCanvas {
     };
 
     /**
-     * @summary After set is canvas ready for this estuary canvas.
-     * @param {*} value
-     * @param {*} oldValue Previous config value.
+     * @summary Send the latest scene and motion preferences once the worker surface is ready.
+     * @param {*} value    Whether the worker surface is ready.
+     * @param {*} oldValue Previous readiness state.
      */
     afterSetIsCanvasReady(value,oldValue) {
         let me = this;
@@ -61,12 +61,12 @@ class EstuaryCanvas extends MotionCanvas {
     }
 
     /**
-     * @summary After set scene for this estuary canvas.
+     * @summary Forward the scene through the readiness guard.
      */
     afterSetScene() {this.pushScene()}
 
     /**
-     * @summary After set still for this estuary canvas.
+     * @summary Keep the worker animation and the DOM motion marker in agreement.
      */
     afterSetStill() {
         let me = this;
@@ -79,18 +79,18 @@ class EstuaryCanvas extends MotionCanvas {
     }
 
     /**
-     * @summary After set suspended for this estuary canvas.
-     * @param {*} value
+     * @summary Pause the worker while this surface is suspended.
+     * @param {*} value Whether to suspend the worker surface.
      */
     afterSetSuspended(value) {value?this.pause():this.resume()}
 
     /**
-     * @summary On canvas load failed for this estuary canvas.
+     * @summary Leave the still fallback visible when canvas setup fails.
      */
     onCanvasLoadFailed() {this.setVisualStatus('fallback')}
 
     /**
-     * @summary Push motion for this estuary canvas.
+     * @summary Send motion to the canvas owned by this window, not to other Watchroom surfaces.
      */
     pushMotion() {
         let me = this;
@@ -100,7 +100,7 @@ class EstuaryCanvas extends MotionCanvas {
     }
 
     /**
-     * @summary Push scene for this estuary canvas.
+     * @summary Do not send an empty scene or write to a canvas that is not ready.
      */
     pushScene() {
         let me = this;
@@ -110,8 +110,8 @@ class EstuaryCanvas extends MotionCanvas {
     }
 
     /**
-     * @summary Set visual status for this estuary canvas.
-     * @param {*} status
+     * @summary Mark the visible worker or fallback state on the host.
+     * @param {*} status Worker or still-fallback status.
      */
     setVisualStatus(status) {
         let me = this;

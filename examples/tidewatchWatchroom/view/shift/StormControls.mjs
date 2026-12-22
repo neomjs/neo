@@ -31,8 +31,8 @@ class StormControls extends Component{
     afterSetMounted(v,o){super.afterSetMounted(v,o);if(v)this.paint()}
 
     /**
-     * @summary Explanation for this storm controls.
-     * @param {Object} options
+     * @summary Show how the selected booking meets or misses the weather-adjusted access window.
+     * @param {Object} options Weather path, score row and planned slots used to explain the selected visit.
      */
     explanation({analysis, plan, weather}){
         let id = this.parent.inspectId, result=analysis?.results.find(x=>x.id===id), slot=plan?.slots[id];
@@ -44,8 +44,8 @@ class StormControls extends Component{
     }
 
     /**
-     * @summary Lane for this storm controls.
-     * @param {Object} options
+     * @summary Keep pinned bookings visible for comparison without enabling their time editor.
+     * @param {Object} options Visit, proposed and baseline plans, weather, and permission to edit.
      */
     lane({job, plan, baseline, weather, editable}){
         let me      = this,
@@ -69,8 +69,8 @@ class StormControls extends Component{
     }
 
     /**
-     * @summary Matrix for this storm controls.
-     * @param {Object} options
+     * @summary Mark unscheduled visits separately from bookings that miss the tested path.
+     * @param {Object} options Scenario score, inspected path and whether to show the committed plan.
      */
     matrix({score, selected, liveOnly}){
         let header = Views.e({tag: 'tr',cls: '',content: [Views.e({tag: 'th',cls: '',content: 'Weather path',attrs: {scope:'col'}}),...Object.values(names).map(n=>Views.e({tag: 'th',cls: '',content: n,attrs: {scope:'col'}})),Views.e({tag: 'th',cls: '',content: 'Fits',attrs: {scope:'col'}})]});
@@ -88,20 +88,17 @@ class StormControls extends Component{
     }
 
     /**
-     * @summary On action for this storm controls.
-     * @param {Object} options
+     * @param {Object} options Delegated event target and ancestor path carrying the action.
      */
     onAction({target,path}){this.parent.act(target?.data?.action??path?.find(row=>row.data?.action)?.data?.action)}
 
     /**
-     * @summary On field for this storm controls.
-     * @param {Object} options
+     * @param {Object} options Input event containing the draft reason.
      */
     onField({value}){this.parent.reason=String(value??'')}
 
     /**
-     * @summary On slide for this storm controls.
-     * @param {Object} options
+     * @param {Object} options Native range event carrying the proposed UTC minute.
      */
     onSlide({value}){this.parent.adjust(Number(value))}
 

@@ -34,12 +34,12 @@ class DispatchFeed extends Component {
     }
 
     /**
-     * @summary After set snapshot for this dispatch feed.
+     * @summary Defer the receipt repaint until the feed is mounted.
      */
     afterSetSnapshot() {if (this.mounted) this.paintFeed()}
 
     /**
-     * @summary Paint feed for this dispatch feed.
+     * @summary Show committed receipts in newest-first order.
      */
     paintFeed() {
         let me = this;

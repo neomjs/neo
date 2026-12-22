@@ -67,7 +67,7 @@ class CrewScheduler extends Scheduler {
     afterSetVisitId(id){if(this.timelineColumn)this.timelineColumn.highlightedRecordIds=id?[id]:[]}
 
     /**
-     * @summary Move event for this crew scheduler.
+     * @summary Turn a user drag or keyboard move into a proposal without mutating the event store.
      * @param {...*} args Native Scheduler arguments in either supported calling form.
      */
     moveEvent(...args) {
@@ -87,8 +87,7 @@ class CrewScheduler extends Scheduler {
     onAfterConstructed(){super.onAfterConstructed();TimelineWiring.mountTimeline(this)}
 
     /**
-     * @summary Select visit from bar for this crew scheduler.
-     * @param {*} data
+     * @param {*} data Native timeline hit identifying the selected visit.
      */
     selectVisitFromBar(data){TimelineWiring.hit(this,data)}
 

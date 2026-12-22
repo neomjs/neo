@@ -67,8 +67,8 @@ class VisitInspector extends Component {
     }
 
     /**
-     * @summary Select visit for this visit inspector.
-     * @param {Object} options
+     * @summary A handset link keeps the selected visit in its route.
+     * @param {Object} options Click target and ancestor path carrying a station or handset action.
      */
     selectVisit({target,path}) {
         let id = target?.data?.action??path?.find(row=>row.data?.action)?.data?.action;

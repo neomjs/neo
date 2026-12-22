@@ -51,18 +51,17 @@ class ShiftBands extends Component {
     }
 
     /**
-     * @summary After set selected for this shift bands.
+     * @summary Update the selected access row only while mounted.
      */
     afterSetSelected() {if (this.mounted) this.renderBands()}
 
     /**
-     * @summary After set snapshot for this shift bands.
+     * @summary Redraw the access and booking bands when a committed snapshot arrives.
      */
     afterSetSnapshot() {if (this.mounted) this.renderBands()}
 
     /**
-     * @summary On selection for this shift bands.
-     * @param {Object} options
+     * @param {Object} options Click target and ancestor path carrying a visit ID.
      */
     onSelection({target,path}) {
         let action = target?.data?.action??path?.find(row=>row.data?.action)?.data.action;
@@ -70,7 +69,7 @@ class ShiftBands extends Component {
     }
 
     /**
-     * @summary Render bands for this shift bands.
+     * @summary Plot access, booked time, and the watch clock on the same UTC axis.
      */
     renderBands() {
         let me = this;

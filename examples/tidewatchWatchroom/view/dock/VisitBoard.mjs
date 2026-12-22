@@ -68,7 +68,7 @@ class VisitBoard extends Board {
     afterSetVisitId(id){this.selectionModel?.setSelection(id?[id]:[],true)}
 
     /**
-     * @summary Move card for this visit board.
+     * @summary The board mirrors filed changes; dragging a card cannot write the ledger.
      */
     moveCard(){return null}
 
@@ -85,7 +85,7 @@ class VisitBoard extends Board {
     }
 
     /**
-     * @summary Open card editor for this visit board.
+     * @summary Keep write controls out of the committed board projection.
      */
     openCardEditor(){return null}
 

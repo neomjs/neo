@@ -115,8 +115,6 @@
 .tw-visit-risk{color:light-dark(#8a331c,#ffbca8)}
 .tw-visit-link{color:light-dark(#1c5c4a,#c6f6d9)}
 @media(max-width:759px){.tw-dock-theme{right:7px;top:3px}.tw-dock-top{padding-right:36px}}
-.tw-lazy-pane{min-width:0;min-height:0}
-.tw-lazy-pane-loading{padding:16px;color:light-dark(#285748,#a7e4c4)}
 .tw-relay-scheduler{container-type:inline-size}
 .tw-move-form{display:grid;grid-template-columns:minmax(110px,1.3fr) minmax(74px,.68fr) minmax(94px,.8fr) minmax(125px,1.4fr) max-content}
 .tw-draft-field,.tw-draft-field :is(input,select){box-sizing:border-box;min-width:0;width:100%}

@@ -9,8 +9,8 @@ class EstuaryLease extends CanvasBase {
         className:'Neo.examples.tidewatchWatchroom.canvas.EstuaryLease'
     };
     /**
-     * @summary Clear graph for this estuary lease.
-     * @param {*} data
+     * @summary Release the captured lease after the base clears this canvas graph.
+     * @param {*} data Canvas graph selection passed to the base class.
      */
     clearGraph(data) {
         let release = this.release;
