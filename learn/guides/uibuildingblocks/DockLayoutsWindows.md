@@ -360,6 +360,12 @@ placement hints are "worker-owned shared truth"; projections, rails, splitter ma
 and derived, and none of them is ever persisted. Same objects and live history are this reload's guarantee, and it
 is bounded to exactly this case: the worker survived.
 
+One object has to be handed back. A page takes its components with it, and your workspace is one of them, so a
+workspace with a pane in another window steps out of the departing page and runs on without it. The reloaded page
+takes that same instance back with
+[one line in your host](DockLayoutsAdoption.md#keep-popped-out-panes-through-a-reload). If no page asks, because the
+window was closed for good, the panes stay alive where they are, and the workspace ends with its last window.
+
 A **cold** reload — the worker itself restarted — restores worker-owned truth first and lets windows catch up, in
 the order the record prescribes: validate the whole keyed topology as one finite record before mutating anything;
 match participants by workspace key only, never by shape affinity or position; commit the keyed documents atomically,
