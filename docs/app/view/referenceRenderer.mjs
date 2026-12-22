@@ -23,6 +23,9 @@ export const SCHEMA_VERSION = 2;
 /**
  * @summary Gives every node without an id one made of its parent's id and its position. A page which is rendered
  * again then keeps its nodes, and only what differs reaches the DOM.
+ *
+ * A functional component counts through its whole tree instead (`generateIds()`). On a page, one node which appears in
+ * the head would then rename the filter and the lists below it.
  * @param {Object} node The root of a tree, with an id.
  */
 export function assignIds({cn=[], id}) {
@@ -376,17 +379,18 @@ function formatLiteral(value) {
 }
 
 /**
- * @summary Renders the rows of a member section, with a separator between own and inherited/mixin members.
+ * @summary Renders the rows of a member section, with a separator between own and inherited/mixin members. A text in
+ * the filter orders the rows by their match instead, and an inherited one names its class.
  * @param {Object}   reader Active `Docs.view.MainContainer` instance.
  * @param {Object}   record Active class manifest record.
- * @param {Object[]} items  Own-first ordered member descriptors.
+ * @param {Object[]} items  Ordered member descriptors, without a text in the filter the own ones first.
  * @returns {Object[]}
  */
 function renderMemberSectionItems(reader, record, items) {
     let rows      = items.map(member => renderMemberCard(reader, record, member)),
         inherited = items.filter(member => !isOwnMember(member, record.id)).length;
 
-    if (inherited && inherited < items.length) {
+    if (!reader.memberFilter.trim() && inherited && inherited < items.length) {
         rows.splice(-inherited, 0, {
             tag : 'li',
             cls : ['member-group-divider'],
@@ -399,20 +403,20 @@ function renderMemberSectionItems(reader, record, items) {
 }
 
 /**
- * @summary Renders a member in the context of the viewed class: name, type and badges, and beside them its text, its
- * default and, for an inherited member, the class it comes from. The id of a row is its route.
+ * @summary Renders a member in the context of the viewed class: name, type and default, and beside them the first
+ * paragraph of its text and, for an inherited member, the class it comes from. The id of a row is its route.
  * @param {Object} reader Active `Docs.view.MainContainer` instance.
  * @param {Object} record Active class manifest record.
  * @param {Object} member Member descriptor.
  * @returns {Object}
  */
 function renderMemberCard(reader, record, member) {
-    let {name}  = member,
+    let {name} = member,
         // Where both exist, the route of the kind opens the instance member
-        isTwin  = member.static && reader.allClassMembers(record).some(item =>
+        isTwin    = member.static && reader.allClassMembers(record).some(item =>
             !item.static && item.kind === member.kind && item.name === name),
-        kind    = isTwin ? 'static' : member.kind,
-        snippet = member.summary || (member.description ? member.description.split(/\n\s*\n/)[0] : '');
+        kind      = isTwin ? 'static' : member.kind,
+        [snippet] = (member.summary || member.description || '').split(/\n\s*\n/);
 
     return {
         tag: 'li',
@@ -432,20 +436,14 @@ function renderMemberCard(reader, record, member) {
                     ...(member.static ? [{tag: 'span', cls: ['badge'], text: 'static'}] : []),
                     ...(member.readOnly ? [{tag: 'span', cls: ['badge'], text: 'readonly'}] : [])
                 ]
-            }]
+            }, ...(member.default?.state === 'literal' ? [{
+                cls: ['member-card-default'],
+                cn : [{tag: 'span', text: 'Default '}, {tag: 'code', text: formatLiteral(member.default.value)}]
+            }] : [])]
         }, {
             cn: [
                 ...(snippet ? [{tag: 'p', cls: ['member-card-summary'], cn: renderProse(reader, snippet)}] : []),
-                {
-                    cls: ['member-card-facts'],
-                    cn : [
-                        ...(member.default?.state === 'literal' ? [{
-                            tag: 'span',
-                            cn : [{tag: 'span', text: 'Default '}, {tag: 'code', text: formatLiteral(member.default.value)}]
-                        }] : []),
-                        ...(isOwnMember(member, record.id) ? [] : [{tag: 'span', cls: ['member-card-origin'], text: 'from ' + member.declaringClass}])
-                    ]
-                }
+                ...(isOwnMember(member, record.id) ? [] : [{cls: ['member-card-origin'], text: 'from ' + member.declaringClass}])
             ]
         }]
     }
