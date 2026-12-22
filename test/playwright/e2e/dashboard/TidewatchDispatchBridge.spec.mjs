@@ -41,6 +41,7 @@ test('Tidewatch files a draft once and refreshes the detached Gantt and opener B
     const board    = page.locator('.tidewatch-board .neo-board-card').filter({hasText: 'South Weir'});
     await expect(routeBar).toBeVisible();
     await expect(board).toContainText('08:30 UTC');
+    await slot.hover();
     const before = await routeBar.evaluate(el => el.style.insetInlineStart);
     const source = await slot.evaluate(el => el.style.insetInlineStart);
     const box    = await slot.boundingBox();
