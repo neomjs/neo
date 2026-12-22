@@ -1583,6 +1583,29 @@ test.describe('Neo.tab.plugin.Overflow (re-entrancy contract)', () => {
         plugin.destroy()
     });
 
+    test('a recapture measures a withheld tab again once it got a badge', async () => {
+        const plugin = createPlugin(async ids => ids[0] === 'tab-overflow-test-owner'
+                  ? [{height: 25, left: 0, top: 0, width: 70, x: 0, y: 0}]
+                  : [{height: 20, width: 50}, {height: 20, width: 120}]),
+              b2      = {badgeText: '3', cls: [], hidden: true, id: 'b2', maxWidth: null, text: 'same', vdom: {removeDom: true},
+                  addCls() {}, removeCls() {}, setSilent(values) { Object.assign(this, values) }};
+
+        await new Promise(resolve => setTimeout(resolve, 0));
+
+        plugin.owner.items         = [{cls: [], hidden: false, id: 'b1', maxWidth: null, vdom: {},
+            addCls() {}, removeCls() {}, setSilent(values) { Object.assign(this, values) }}, b2];
+        plugin.owner.promiseUpdate = async () => {};
+        plugin.owner.update        = () => {};
+        plugin.naturalWidths       = {b1: 50, b2: 80};
+        plugin.naturalWidthLabels  = {b1: Overflow.labelOf(plugin.owner.items[0]), b2: Overflow.labelOf({text: 'same'})};
+        plugin.syncControl         = () => {};
+
+        await plugin.project(true);
+
+        expect(plugin.naturalWidths.b2, 'its width is measured with the badge in its row').toBe(120);
+        plugin.destroy()
+    });
+
     test('destroy releases projection-idle waiters without a dead-owner snapshot callback', async () => {
         const plugin = createPlugin(async ids => ids[0] === 'tab-overflow-test-owner'
             ? [{height: 300, left: 0, top: 0, width: 1000, x: 0, y: 0}]

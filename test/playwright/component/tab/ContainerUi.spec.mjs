@@ -459,6 +459,42 @@ test.describe('Neo.tab.Container — ui variants', () => {
         expect(after.null).toBe('none')
     });
 
+    for (const position of ['top-end', 'top-start', 'bottom-end', 'bottom-start']) {
+        test(`a tab badge at ${position} stands beside its label inside the tab`, async ({page}) => {
+            await applyTheme(page, 'neo-theme-light');
+
+            await page.evaluate(async position => {
+                const id = document.querySelector('#tab-ui-null .neo-tab-header-button').id;
+
+                await Neo.worker.App.setConfigs({id, badgePosition: position, badgeText: '3'})
+            }, position);
+
+            await page.waitForSelector('#tab-ui-null .neo-tab-header-button .neo-button-badge');
+
+            const box = await page.evaluate(() => {
+                const rect   = selector => document.querySelector(`#tab-ui-null .neo-tab-header-button ${selector}`).getBoundingClientRect(),
+                      tab    = document.querySelector('#tab-ui-null .neo-tab-header-button').getBoundingClientRect(),
+                      badge  = rect('.neo-button-badge'),
+                      label  = rect('.neo-button-text');
+
+                return {
+                    badge: {bottom: badge.bottom, left: badge.left, right: badge.right, top: badge.top},
+                    label: {left: label.left, right: label.right},
+                    tab  : {bottom: tab.bottom, left: tab.left, right: tab.right, top: tab.top}
+                }
+            });
+
+            const gap = position.endsWith('start') ? box.label.left - box.badge.right : box.badge.left - box.label.right;
+
+            expect(box.badge.top,    'inside the tab, top').toBeGreaterThanOrEqual(box.tab.top);
+            expect(box.badge.bottom, 'inside the tab, bottom').toBeLessThanOrEqual(box.tab.bottom);
+            expect(box.badge.left,   'inside the tab, left').toBeGreaterThanOrEqual(box.tab.left);
+            expect(box.badge.right,  'inside the tab, right').toBeLessThanOrEqual(box.tab.right);
+            expect(gap, 'no overlap with the label').toBeGreaterThanOrEqual(0);
+            expect(gap, 'at most 8px beside the label').toBeLessThanOrEqual(8)
+        })
+    }
+
     test('a runtime ui change replaces the previous modifier class', async ({page}) => {
         const root = page.locator('#tab-ui-inline');
 

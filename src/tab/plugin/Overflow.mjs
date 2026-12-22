@@ -77,14 +77,14 @@ class Overflow extends Plugin {
     static buttonCaps = new WeakMap()
 
     /**
-     * @summary The parts of a tab button that decide its natural width: its text and its icon.
+     * @summary The parts of a tab button that decide its natural width: its text, its badge and its icon.
      * A cached width measured under another label no longer describes the button.
-     * @param {Object} button A tab button, or any object with `text` / `iconCls`
+     * @param {Object} button A tab button, or any object with `text` / `badgeText` / `iconCls`
      * @returns {String}
      * @static
      */
     static labelOf(button) {
-        return `${button.text ?? ''}|${[].concat(button.iconCls ?? []).join(' ')}`
+        return `${button.text ?? ''}|${button.badgeText ?? ''}|${[].concat(button.iconCls ?? []).join(' ')}`
     }
 
     /**
