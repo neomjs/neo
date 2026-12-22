@@ -2698,15 +2698,12 @@ test.describe('Workstation.view.Workspace', () => {
         const workspace            = Neo.create(Workspace, {windowId: Neo.config.windowId}),
               {state, workspaceId} = stageCommittedVessel(workspace), document = state.document,
               participant          = workspace.workspaceSet.getParticipant(workspaceId), native = participant.nativeWindow,
-              route                = {nativeHandleKey: 'popup-handle', ownerWindowId: workspace.windowId},
               reservation          = {groupId: workspace.topologyGroupId, workspaceKey: workspaceId, generationToken: 'lineage'};
         try {
-            state.nativeRoute = route;
             workspace.lastCrossWindowTransfer = {sourceWorkspaceId: workspaceId, topologyExited: false};
             expect(native.policy()).toBe('return');
             expect(native.returnTarget()).toBe('main');
             expect(native.ownerWindowId()).toBe(workspace.windowId);
-            expect(native.route()).toBe(route);
             workspace.tearOutHandlers.recordPlacement('alerts', {tabsNodeId: 'heavy-tabs', index: 2});
             expect(native.placements()).toEqual(workspace.tearOutHandlers.placements);
             expect(native.placements().alerts).toMatchObject({tabsNodeId: 'heavy-tabs', index: 2});

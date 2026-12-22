@@ -12,7 +12,6 @@ import {test, expect}          from '@playwright/test';
 import Neo                     from "../../../../src/Neo.mjs";
 import * as core               from "../../../../src/core/_export.mjs";
 import '../../../../src/manager/Instance.mjs';
-import Collection              from '../../../../src/collection/Base.mjs';
 import Component               from '../../../../src/component/Base.mjs';
 import Container               from '../../../../src/container/Base.mjs';
 import NativeVesselTransaction from '../../../../src/dashboard/dock/window/NativeVesselTransaction.mjs';
@@ -248,40 +247,6 @@ test.describe('Neo.dashboard.dock.window.NativeVesselTransaction', () => {
  * identity before resolution, route authority before the pane moves, the pane home before its window
  * goes, and the platform's own answer returned — the by-name `false` the copies used to swallow above all.
  */
-test.describe('Neo.dashboard.dock.window.NativeVesselTransaction#watchVesselHandle', () => {
-    test('a route that arrives only with its window\'s connect is recorded once, per watch', () => {
-        const previous = Neo.currentWorker,
-              // A real Observable: it drops a listener whose scope has no id, and removes by scope
-              worker   = Neo.create(Collection, {}),
-              handles  = {},
-              route    = key => ({nativeHandleKey: key, ownerWindowId: 'opener', targetWindowId: 'vessel'}),
-              connect  = (windowId, key) => worker.fire('connect', {windowId, windowData: {nativeRoute: route(key)}});
-
-        Neo.currentWorker = worker;
-
-        try {
-            ['a', 'b', 'c'].forEach(id => NativeVesselTransaction.watchVesselHandle(handles, {windowId: `vessel-${id}`, workspaceKey: `popup:${id}`}));
-
-            connect('vessel-other', 'other');
-            expect(handles).toEqual({});
-
-            connect('vessel-a', 'handle-a');
-            connect('vessel-b', 'handle-b');
-            worker.fire('disconnect', {windowId: 'vessel-c'});
-            connect('vessel-c', 'handle-c');
-            connect('vessel-a', 'stale');
-
-            expect(handles, 'each watch ends with its own window, and leaves the others').toEqual({
-                'popup:a': {nativeHandleKey: 'handle-a', ownerWindowId: 'opener'},
-                'popup:b': {nativeHandleKey: 'handle-b', ownerWindowId: 'opener'}
-            })
-        } finally {
-            Neo.currentWorker = previous;
-            worker.destroy()
-        }
-    })
-});
-
 test.describe('Neo.dashboard.dock.window.NativeVesselTransaction#holdReleasedVessel', () => {
     test('the held pane leaves the departed tree however deep the host nested it, and a pane elsewhere stays', () => {
         Neo.Main ??= {};
@@ -290,10 +255,10 @@ test.describe('Neo.dashboard.dock.window.NativeVesselTransaction#holdReleasedVes
               pane     = Neo.create(Component, {windowId: 'vessel'}),
               wrapper  = Neo.create(Container, {items: [pane], windowId: 'vessel'}),
               other    = Neo.create(Component, {windowId: 'elsewhere'}),
-              handles  = {'vessel:notes': {nativeHandleKey: 'handle-notes', ownerWindowId: 'opener'}},
-              hold     = held => NativeVesselTransaction.holdReleasedVessel({handles, sourceId: 'source-1',
+              binding  = {nativeRoute: {nativeHandleKey: 'handle-notes', ownerWindowId: 'opener'}},
+              hold     = held => NativeVesselTransaction.holdReleasedVessel({sourceId: 'source-1',
                   nativeWindows: {getOwner: () => ({itemId: 'notes'})}, tearOut: {heldPane: () => held}},
-                  {windowId: 'vessel', workspaceKey: 'vessel:notes'});
+                  {releasedBinding: binding, windowId: 'vessel', workspaceKey: 'vessel:notes'});
 
         Neo.Main.windowNativeIsClosed = async () => false;
         WindowManager.register({id: 'opener'});
@@ -582,6 +547,9 @@ test.describe('Neo.dashboard.dock.window.NativeVesselTransaction workspace retur
         const set            = Neo.create(WorkspaceSet, {manager: TransactionManager, documentModel: WorkspaceDocument, getGroupId: () => groupId}),
               reservation    = TransactionManager.reserve({groupId, workspaceKey: FLOATING}),
               sourceIdentity = bound ? TransactionManager.bind({...reservation, windowId: 'native-return-floating'}) : reservation;
+        // The handshake follows the binding, as it can in a browser
+        TransactionManager.onWindowConnect({windowId: 'native-return-floating', windowData: {
+            nativeRoute: {nativeHandleKey: 'independent-native-handle', ownerWindowId: 'native-return-landing'}}});
         host = {
             id     : 'independent-dock-document-owner', groupId, set, sourceIdentity, policy,
             calls  : [], returned: [], effects: [], logs: [],
@@ -620,7 +588,6 @@ test.describe('Neo.dashboard.dock.window.NativeVesselTransaction workspace retur
             returnTarget : () => LANDING,
             windowId     : () => state.windowId,
             ownerWindowId: () => host.target.windowId,
-            route        : () => ({nativeHandleKey: 'independent-native-handle', ownerWindowId: host.target.windowId}),
             placements   : () => ({'pane-first': {tabsNodeId: 'tabs', index: 1}, 'pane-last': {tabsNodeId: 'tabs', index: 2}}),
             openConfig   : () => ({url: '/independent-dock', name: 'independent-floating'}),
             detach       : () => { host.calls.push({name: 'detach'}); state.windowId = null },

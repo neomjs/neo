@@ -237,12 +237,6 @@ class PopupWorkspace extends DockWorkspace {
         return this.rootWorkspace.resolvePane(itemId, item)
     }
 
-    /**
-     * @summary Supplies this popup's current physical route to the shared native lifecycle.
-     * @returns {Object|null}
-     */
-    getNativeWindowRoute() { return this.runtimeState?.nativeRoute ?? null }
-
     /** @summary Identifies the root which opened this render target. @returns {String|null} */
     getNativeWindowOwnerWindowId() { return this.rootWorkspace.windowId }
 
