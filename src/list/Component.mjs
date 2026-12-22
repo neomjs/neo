@@ -84,7 +84,7 @@ class Component extends List {
     /**
      * @summary The inverse of `getItemId()`: strips the `${this.id}__` prefix, since the list id itself may contain `__`.
      * @param {String} vnodeId
-     * @returns {String|Number} itemId
+     * @returns {String|Number|undefined} Undefined once no record has the item's position
      */
     getItemRecordId(vnodeId) {
         let me      = this,
@@ -92,7 +92,7 @@ class Component extends List {
             prefix  = `${me.id}__`,
             itemId  = vnodeId.startsWith(prefix) ? vnodeId.slice(prefix.length) : vnodeId.split('__')[1];
 
-        return store.getKey(store.getAt(parseInt(itemId)))
+        return store.getKeyAt(parseInt(itemId))
     }
 
     /**

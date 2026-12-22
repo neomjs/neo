@@ -134,15 +134,21 @@ class DragDrop extends Base {
     }
 
     /**
-     * Returns the active field value of the active or first calendar record
+     * @summary Finds the calendar a new event belongs to: the selected one, or else the first one.
+     * @returns {Object|undefined} Undefined without any calendar
+     */
+    getTargetCalendar() {
+        let {calendarStore, data} = this.owner;
+
+        return calendarStore.get(data.activeCalendarId) || calendarStore.getAt(0)
+    }
+
+    /**
+     * @summary Tells whether a new event would be in sight.
      * @returns {Boolean}
      */
     isActiveCalendar() {
-        let {owner}         = this,
-            {calendarStore} = owner,
-            calendarId      = owner.data.activeCalendarId || calendarStore.getAt(0)[calendarStore.keyProperty];
-
-        return calendarStore.get(calendarId).active
+        return Boolean(this.getTargetCalendar()?.active)
     }
 
     /**
@@ -264,7 +270,7 @@ class DragDrop extends Base {
             endDate.getHours() === 0 && endDate.getMinutes() === 0 && endDate.setMinutes(endDate.getMinutes() - 1);
 
             record = owner.eventStore.add({
-                calendarId: owner.data.activeCalendarId || calendarStore.getAt(0)[calendarStore.keyProperty],
+                calendarId: me.getTargetCalendar()[calendarStore.keyProperty],
                 endDate,
                 startDate,
                 title     : 'New Event'

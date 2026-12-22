@@ -234,11 +234,10 @@ test.describe('Neo.calendar.view.YearComponent showDisabledDays', () => {
     });
 
     /**
-     * The stores are empty, so construct() leaves the months to a mounted createMonths() call
+     * Mounting draws the months, although the stores are empty
      */
     const render = () => {
-        component.mounted = true;
-        component.createMonths(true)
+        component.mounted = true
     };
 
     /**
