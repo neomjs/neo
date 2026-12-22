@@ -669,8 +669,11 @@ class Column extends Container {
 
         NeoArray.toggle(badge.cls, 'neo-board-column-wip-exceeded', exceeded);
 
+        let colLabel  = title.text || me.status || 'column',
+            laneLabel = me.laneValue != null ? ` (${me.laneValue})` : '';
+
         toggle['aria-expanded'] = String(!collapsed);
-        toggle['aria-label']    = collapsed ? 'Expand column' : 'Collapse column';
+        toggle['aria-label']    = `${collapsed ? 'Expand' : 'Collapse'} ${colLabel}${laneLabel} column`;
         toggle.text             = collapsed ? '›' : '‹';
 
         header.vdom.cn.length = 3;

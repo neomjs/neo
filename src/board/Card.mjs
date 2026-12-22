@@ -61,7 +61,7 @@ class Card extends Component {
          * @member {Object} _vdom
          */
         _vdom:
-        {tabIndex: 0, 'aria-roledescription': 'card', 'aria-selected': 'false', cn: []}
+        {tabIndex: 0, 'aria-roledescription': 'card', cn: []}
     }
 
     /**
@@ -187,6 +187,75 @@ class Card extends Component {
     }
 
     /**
+     * @summary Builds an accessible label for the card's edit menu button that identifies the card and disambiguates
+     * duplicate visible titles with column, lane, and position context.
+     * @returns {String}
+     */
+    getMenuButtonLabel() {
+        let me         = this,
+            {board, record} = me,
+            titleField = me.getTitleField(),
+            title      = String(record?.[titleField] ?? '').trim(),
+            key        = board?.store && record ? board.getKey(record) : record?.id;
+
+        if (!title) {
+            return key != null ? `Edit card ${key}` : 'Edit card'
+        }
+
+        let hasDuplicate = false;
+
+        if (board?.store?.items?.length > 1) {
+            let matchCount = 0;
+
+            for (const item of board.store.items) {
+                if (String(item?.[titleField] ?? '').trim() === title) {
+                    matchCount++;
+                    if (matchCount > 1) {
+                        hasDuplicate = true;
+                        break
+                    }
+                }
+            }
+        }
+
+        if (!hasDuplicate) {
+            return `Edit card: ${title}`
+        }
+
+        let context = [];
+
+        if (board && record) {
+            let pos    = board.getCardPosition?.(record),
+                column = pos ? board.getColumn?.(pos.status, pos.lane) : null,
+                colLabel = column?.title ?? column?.status ?? pos?.status;
+
+            if (colLabel) {
+                context.push(String(colLabel))
+            }
+            if (pos?.lane != null && pos.lane !== '') {
+                context.push(String(pos.lane))
+            }
+            if (pos && pos.index > -1) {
+                context.push(`#${pos.index + 1}`)
+            } else if (key != null) {
+                context.push(String(key))
+            }
+        } else if (key != null) {
+            context.push(String(key))
+        }
+
+        return context.length ? `Edit card: ${title} (${context.join(', ')})` : `Edit card: ${title}`
+    }
+
+    /**
+     * @summary Returns the card's edit menu button VDOM node when rendered
+     * @returns {Object|null}
+     */
+    getMenuButtonNode() {
+        return this.vdom.cn?.find?.(node => node?.id === `${this.id}__menu`) || null
+    }
+
+    /**
      * @summary Resolves the field name used by the card's `title` item
      * @returns {String}
      */
@@ -234,6 +303,27 @@ class Card extends Component {
 
         if (fromInline) {
             data && (data.cancelBubble = true);
+            return
+        }
+
+        let fromNestedControl = Boolean(path?.some(node => {
+            if (!node || node.id === me.id) {
+                return false
+            }
+
+            let tag = node.tagName || node.tag;
+
+            return (
+                tag === 'button' ||
+                tag === 'a' ||
+                tag === 'input' ||
+                tag === 'textarea' ||
+                tag === 'select' ||
+                node.cls?.includes?.('neo-board-card-menu-button')
+            )
+        }));
+
+        if (fromNestedControl) {
             return
         }
 
@@ -357,12 +447,15 @@ class Card extends Component {
         }).filter(Boolean);
 
         if (me.board && vdom.cn.length) {
+            let isRovingActive = !me.board.selectionModel || vdom.tabIndex === 0;
+
             vdom.cn.push({
                 tag         : 'button',
                 type        : 'button',
                 id          : `${me.id}__menu`,
                 cls         : ['neo-board-card-menu-button'],
-                'aria-label': 'Edit card',
+                tabIndex    : isRovingActive ? 0 : -1,
+                'aria-label': me.getMenuButtonLabel(),
                 text        : '⋯'
             })
         }
