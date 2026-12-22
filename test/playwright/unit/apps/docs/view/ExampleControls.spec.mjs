@@ -168,7 +168,7 @@ test('each config with a control has its field, and these rows lead their group'
 
     // The stage stays on the screen inside their box
     expect(findAll('member-card', live)).toEqual(rows.slice(0, 6));
-    expect(live.cn[0].cls).toEqual(['class-stage']);
+    expect(live.cn[0].cls).toEqual(['stage-dock']);
 
     expect(controls.fields.get('disabled').className).toBe('Neo.form.field.Switch');
     expect(controls.fields.get('height')).toMatchObject({

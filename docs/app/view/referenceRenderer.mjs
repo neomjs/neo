@@ -139,17 +139,20 @@ function renderExamples(reader, record) {
         };
 
     return stage ? [{
-        tag         : 'section',
-        'aria-label': 'Live example',
-        cls         : ['class-stage'],
-        cn          : [{
-            cls: ['stage-bar'],
-            cn : [
-                {tag: 'span', cls: ['stage-live'], text: of ? `Live: ${of.replace(/^Neo\./, '')}` : 'Live'},
-                {tag: 'button', 'aria-label': 'Reset the example', cls: ['stage-reset'], text: 'Reset', type: 'button'},
-                navigation
-            ]
-        }, article.getVdomItemsRoot(), ...(stage.configs.length ? [renderExampleCode(reader, stage)] : [])]
+        cls: ['stage-dock'],
+        cn : [{
+            tag         : 'section',
+            'aria-label': 'Live example',
+            cls         : ['class-stage'],
+            cn          : [{
+                cls: ['stage-bar'],
+                cn : [
+                    {tag: 'span', cls: ['stage-live'], text: of ? `Live: ${of.replace(/^Neo\./, '')}` : 'Live'},
+                    {tag: 'button', 'aria-label': 'Reset the example', cls: ['stage-reset'], text: 'Reset', type: 'button'},
+                    navigation
+                ]
+            }, article.getVdomItemsRoot(), ...(stage.configs.length ? [renderExampleCode(reader, stage)] : [])]
+        }]
     }] : [navigation]
 }
 
@@ -333,7 +336,7 @@ export function renderClass(reader, record) {
             ]
         }] : [];
 
-    let leading   = sections[0]?.items ?? [],
+    let leading = sections[0]?.items ?? [],
         // The members down to the last one with a field
         withField = leading.slice(0, leading.findLastIndex(item => findControl(reader, item)) + 1),
         heading   = sec => ({tag: 'h2', id: sec.id, cls: ['section-heading'], text: sec.heading || sec.text}),

@@ -741,8 +741,8 @@
     }
 
     .docs-class {
-        /* A low window keeps room for the rows below it */
-        --stage-height: clamp(180px, 38vh, 340px);
+        /* On a low window the stage gives up its height before the rows below it do */
+        --stage-height: clamp(180px, 100vh - 560px, 340px);
 
         display: grid;
         grid-template-columns: minmax(0, 1fr) 184px;
@@ -767,9 +767,10 @@
 
         .class-more > summary { color: var(--accent); cursor: pointer; font-size: 13.5px; font-weight: 560; }
 
+        .stage-dock { margin-top: 14px; }
+
         /* The first example, running. Its height stands before it has loaded, so nothing below it moves */
         .class-stage {
-            margin-top: 14px;
             border: 1px solid var(--line);
             border-radius: 14px;
             overflow: hidden;
@@ -814,13 +815,16 @@
             grid-template-columns: minmax(0, 1fr) auto;
         }
 
-        /* It stays on the screen while the rows with fields pass below it. The shadow covers them around its edges */
+        /* It stays on the screen while the rows with fields pass below it, and they fade out at its edge. A changed row is
+           12px wider on both sides */
         @media (min-height: 560px) {
-            .class-stage:has(.stage-code) {
+            .stage-dock:has(.stage-code) {
                 position: sticky;
-                top: 10px;
+                top: 0;
                 z-index: 1;
-                box-shadow: 0 0 0 13px var(--paper);
+                margin: 4px -13px -14px;
+                padding: 10px 13px 14px;
+                background: linear-gradient(to top, transparent, var(--paper) 14px);
             }
 
             /* What a jump or the Tab key reaches stops below it */
@@ -1314,7 +1318,7 @@
         .docs-class { --stage-height: 180px; }
 
         /* With the code open below the component there is no room left for the rows */
-        .docs-class .class-stage:has(.stage-code[open]) { position: static; }
+        .docs-class .stage-dock:has(.stage-code[open]) { position: static; }
 
         .docs-class .filter-line { margin-top: 14px; }
 

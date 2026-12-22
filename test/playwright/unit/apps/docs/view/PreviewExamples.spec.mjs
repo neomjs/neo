@@ -108,7 +108,7 @@ test('a class with more than four examples shows three and folds the others', ()
 test('a running example stands right before the members, and leaves the first paragraph open', () => {
     const record  = {...button, description: 'A button.\n\nIt opens menus.', mixins: ['Neo.core.Observable']},
           page    = renderPage(live, record),
-          [stage] = findNode(page, 'class-live').cn,
+          [stage] = findNode(page, 'class-live').cn[0].cn,
           more    = findNode(page, 'class-more');
 
     expect(stage).toMatchObject({tag: 'section', cls: ['class-stage'], cn: [{cls: ['stage-bar']}, stageBody]});
