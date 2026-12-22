@@ -188,7 +188,7 @@ class TaskContextMenu extends MenuList {
             disabled: isDisabled,
             iconCls,
             id,
-            text: resolvedText ?? key
+            text    : resolvedText ?? key
         };
 
         if (dependencyItems) {
