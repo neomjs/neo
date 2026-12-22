@@ -171,17 +171,220 @@ function isEngineClassId(classId) {
 }
 
 /**
+ * @summary Shortest query token that typo correction considers. Shorter tokens are too ambiguous to correct
+ * without flooding results with unrelated classes.
+ * @type {Number}
+ */
+export const FUZZY_MIN_TOKEN_LENGTH = 4;
+
+/**
+ * @summary Caps how many corrected queries one typo query expands into.
+ * @type {Number}
+ */
+const FUZZY_MAX_QUERIES = 6;
+
+const fuzzyClassVocabCache  = new WeakMap(),
+      fuzzyMemberVocabCache = new WeakMap();
+
+/**
+ * @summary Computes the optimal string alignment distance (Levenshtein plus adjacent transpositions), stopping early
+ * once the distance exceeds `max`.
+ * @param {String} a
+ * @param {String} b
+ * @param {Number} max Largest distance of interest.
+ * @returns {Number} The distance, or `max + 1` when it is larger than `max`.
+ */
+export function editDistance(a, b, max) {
+    if (a === b) return 0;
+    if (Math.abs(a.length - b.length) > max) return max + 1;
+
+    let prevPrev = null,
+        prev     = Array.from({length: b.length + 1}, (_, idx) => idx),
+        i, j, current, rowMin;
+
+    for (i = 1; i <= a.length; i++) {
+        current = [i];
+        rowMin  = i;
+
+        for (j = 1; j <= b.length; j++) {
+            let cost  = a[i - 1] === b[j - 1] ? 0 : 1,
+                value = Math.min(prev[j] + 1, current[j - 1] + 1, prev[j - 1] + cost);
+
+            if (prevPrev && i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+                value = Math.min(value, prevPrev[j - 2] + 1)
+            }
+
+            current[j] = value;
+            if (value < rowMin) rowMin = value
+        }
+
+        if (rowMin > max) return max + 1;
+
+        prevPrev = prev;
+        prev     = current
+    }
+
+    return Math.min(prev[b.length], max + 1)
+}
+
+/**
+ * @summary Splits an identifier into lowercase search words: the whole value, its `.`, `-`, `_` and whitespace
+ * segments, and the camelCase parts of each segment (`Neo.form.field.TextField` gives `textfield`, `text`, `field`).
+ * @param {String} value
+ * @param {Set<String>} target Set that receives the words.
+ */
+function addSearchWords(value, target) {
+    if (!value) return;
+
+    let text = String(value);
+
+    target.add(text.toLowerCase());
+
+    for (let segment of text.split(/[.\-_\s]+/)) {
+        if (!segment) continue;
+        target.add(segment.toLowerCase());
+
+        for (let part of segment.split(/(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])/)) {
+            part && target.add(part.toLowerCase())
+        }
+    }
+}
+
+/**
+ * @summary Builds (and caches per catalog and per `search.json` payload) the words that typo correction may
+ * suggest: class ID segments, `ntype` aliases, and member names of the classes inside the reference's scope.
+ * @param {Object[]}   classes       `index.json` class entries.
+ * @param {Array|null} searchEntries Lazy `search.json` tuples, if loaded.
+ * @returns {String[]}
+ */
+function getFuzzyVocabulary(classes, searchEntries) {
+    let classWords = fuzzyClassVocabCache.get(classes);
+
+    if (!classWords) {
+        let words = new Set();
+
+        for (let entry of classes) {
+            if (!isListedClass(entry)) continue;
+
+            addSearchWords(entry.id, words);
+            addSearchWords(entry.name, words);
+            addSearchWords(entry.ntype, words)
+        }
+
+        classWords = [...words];
+        fuzzyClassVocabCache.set(classes, classWords)
+    }
+
+    if (!Array.isArray(searchEntries)) return classWords;
+
+    let allWords = fuzzyMemberVocabCache.get(searchEntries);
+
+    if (!allWords) {
+        let words = new Set(classWords);
+
+        for (let tuple of searchEntries) {
+            let entry = classes[tuple[0]];
+            entry && isListedClass(entry) && addSearchWords(tuple[2], words)
+        }
+
+        allWords = [...words];
+        fuzzyMemberVocabCache.set(searchEntries, allWords)
+    }
+
+    return allWords
+}
+
+/**
+ * @summary Suggests the closest known words for a typo. Tokens shorter than `FUZZY_MIN_TOKEN_LENGTH`, and tokens
+ * already contained in a known word, are left alone. Allows one edit, or two for tokens of 8+ characters.
+ * @param {String}   token      Lowercase query token without dots.
+ * @param {String[]} vocabulary Known lowercase words.
+ * @returns {String[]|null} The closest words, or `null` when the token needs no (or has no) correction.
+ */
+export function suggestCorrections(token, vocabulary) {
+    if (token.length < FUZZY_MIN_TOKEN_LENGTH) return null;
+
+    let max       = token.length >= 8 ? 2 : 1,
+        best      = max + 1,
+        bestWords = [];
+
+    for (let word of vocabulary) {
+        if (word.includes(token)) return null;
+        if (word.length < FUZZY_MIN_TOKEN_LENGTH - 1 || Math.abs(word.length - token.length) > max) continue;
+
+        let distance = editDistance(token, word, Math.min(max, best));
+
+        if (distance < best) {
+            best      = distance;
+            bestWords = [word]
+        } else if (distance === best && distance <= max) {
+            bestWords.push(word)
+        }
+    }
+
+    return bestWords.length ? bestWords.sort() : null
+}
+
+/**
+ * @summary Rewrites a query whose tokens contain typos into corrected queries, one per combination of closest
+ * words (capped at `FUZZY_MAX_QUERIES`). Dotted tokens such as `neo.buton` are corrected segment by segment.
+ * @param {String[]} tokens     Lowercase query tokens.
+ * @param {String[]} vocabulary Known lowercase words.
+ * @returns {String[]} Corrected queries; empty when nothing was corrected.
+ */
+export function correctQuery(tokens, vocabulary) {
+    let corrected = false,
+        options   = tokens.map(token => {
+            let partOptions = token.split('.').map(part => {
+                let suggestions = suggestCorrections(part, vocabulary);
+
+                if (suggestions) {
+                    corrected = true;
+                    return suggestions
+                }
+
+                return [part]
+            });
+
+            return partOptions.reduce(
+                (acc, choices) => acc.flatMap(prefix => choices.map(choice => prefix === null ? choice : prefix + '.' + choice)),
+                [null]
+            )
+        });
+
+    if (!corrected) return [];
+
+    return options
+        .reduce((acc, choices) => acc.flatMap(prefix => choices.map(choice => prefix ? prefix + ' ' + choice : choice)), [''])
+        .slice(0, FUZZY_MAX_QUERIES)
+}
+
+/**
+ * @summary Builds a stable identity for a search result row so typo results never repeat exact results.
+ * @param {Object} match
+ * @returns {String}
+ */
+function matchKey(match) {
+    return match.classId + '#' + (match.kind ? routeKind(match) : '') + '/' + match.name
+}
+
+/**
  * @summary Finds classes and members from `index.json` plus lazy `search.json` without fetching class shards,
  * ranking exact class-ID matches ahead of prefix, substring, and prose summary hits. A class outside the reference's
  * scope is found by its complete ID only.
+ *
+ * When the exact pass finds no class, typo tokens (`buton`, `gird`, `containr`) are corrected to the closest known
+ * class, `ntype`, or member words, and the corrected query's matches are appended after every exact match, so
+ * exact, prefix, and Engine-first results always rank first.
  * @param {Object}      params
  * @param {Object|null} params.catalog
+ * @param {Boolean}     [params.fuzzy=true] Set to `false` to skip typo correction.
  * @param {String}      params.query
  * @param {Array|null}  params.searchEntries
  * @param {Boolean}     params.showProtected
  * @returns {Object[]}
  */
-export function findReferenceMatches({catalog, query, searchEntries, showProtected}) {
+export function findReferenceMatches({catalog, fuzzy = true, query, searchEntries, showProtected}) {
     let normalized = (query || '').trim().toLowerCase();
 
     if (!normalized || !catalog) return [];
@@ -285,7 +488,26 @@ export function findReferenceMatches({catalog, query, searchEntries, showProtect
         Number(isEngineClassId(b.classId)) - Number(isEngineClassId(a.classId))
     );
 
-    return [...classMatches, ...memberMatches]
+    let results = [...classMatches, ...memberMatches];
+
+    if (fuzzy && !classMatches.length) {
+        let seen = new Set(results.map(matchKey));
+
+        for (let correctedQuery of correctQuery(tokens, getFuzzyVocabulary(classes, searchEntries))) {
+            let fuzzyMatches = findReferenceMatches({catalog, fuzzy: false, query: correctedQuery, searchEntries, showProtected});
+
+            for (let match of fuzzyMatches) {
+                let key = matchKey(match);
+
+                if (!seen.has(key)) {
+                    seen.add(key);
+                    results.push(match)
+                }
+            }
+        }
+    }
+
+    return results
 }
 
 export const SEARCH_RESULT_LIMIT = 60;
