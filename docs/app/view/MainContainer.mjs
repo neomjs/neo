@@ -294,6 +294,16 @@ class MainContainer extends Container {
     }
 
     /**
+     * @summary Collects the events of a class, inherited ones included, by name.
+     * @param {Object} record Class record.
+     * @returns {Object} `{access, href}` for each event
+     */
+    documentedEvents(record) {
+        return Object.fromEntries(this.allClassMembers(record).filter(({kind}) => kind === 'event').map(member =>
+            [member.name, {access: member.access, href: this.memberHref(record.id, member)}]))
+    }
+
+    /**
      * @summary Lazily fetches the compact member search index (`search.json`) on first search interaction.
      * @returns {Promise<void>}
      */
@@ -696,11 +706,11 @@ class MainContainer extends Container {
      * @summary Runs the example anew, which also undoes what a visitor did inside its component.
      */
     onResetExample() {
-        let {article}            = this,
-            [{configs, example}] = article.items;
+        let {article}                                                      = this,
+            [{classId, configs, documentedEvents, example, showProtected}] = article.items;
 
         article.clearExample();
-        article.showExample(example, configs);
+        article.showExample(example, {classId, configs, documentedEvents, showProtected});
         this.renderReference()
     }
 
@@ -831,9 +841,15 @@ class MainContainer extends Container {
      * @summary Toggles protected members without invalidating direct links.
      */
     onToggleProtected() {
-        let me = this;
+        let me      = this,
+            [stage] = me.article.items;
 
         me.showProtected = !me.showProtected;
+
+        if (stage) {
+            stage.showProtected = me.showProtected
+        }
+
         me.renderReference()
     }
 
@@ -1095,8 +1111,13 @@ class MainContainer extends Container {
             if (page === 'class') {
                 let [example] = classExamples(currentClass);
 
-                // The rows describe this class, so they have no place for the controls of another one
-                article.showExample(example, example?.module === currentClass.id ? example.configs : [])
+                article.showExample(example, {
+                    classId         : currentClass.ancestors?.includes('Neo.component.Abstract') ? currentClass.id : null,
+                    // The rows describe this class, so they have no place for the controls of another one
+                    configs         : example?.module === currentClass.id && example.configs || [],
+                    documentedEvents: me.documentedEvents(currentClass),
+                    showProtected   : me.showProtected
+                })
             }
 
             me.setBrowserOpen(false)

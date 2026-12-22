@@ -39,6 +39,7 @@
  "Covid.view.mapboxGl.Container": "Neo.container.Base",
  "Covid.view.mapboxGl.ContainerController": "Neo.controller.Component",
  "Docs.view.ExampleControls": "Neo.core.Base",
+ "Docs.view.ExampleEvents": "Neo.component.Base",
  "Docs.view.ExampleStage": "Neo.container.Base",
  "Docs.view.MainContainer": "Neo.container.Base",
  "Docs.view.MainContainerController": "Neo.controller.Component",
