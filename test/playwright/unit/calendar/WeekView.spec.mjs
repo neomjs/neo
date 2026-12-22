@@ -1382,6 +1382,46 @@ test.describe('Neo.calendar.view.week.Component - Issue #19930 & #1069', () => {
         eventStore.destroy()
     });
 
+    test('a resize of an event which ends at midnight stays on its day (#24511)', async () => {
+        const originalApplyDeltas = Neo.applyDeltas,
+              originalDragDrop    = Neo.main.addon.DragDrop;
+
+        Neo.applyDeltas         = async () => {};
+        Neo.main.addon.DragDrop = {registerZone: async () => {}, unregisterZone: async () => {}};
+
+        try {
+            const {calendarStore, component, eventStore} = await createCalendarFixture({
+                      config    : {plugins: [{module: WeekDragDrop, appName}]},
+                      eventsData: [{calendarId: 1, endDate: new Date(2026, 4, 14, 0), id: 1, startDate: new Date(2026, 4, 13, 22), title: 'Until midnight'}]
+                  }),
+                  record   = eventStore.get(1),
+                  dragZone = component.getPlugin('calendar-week-dragdrop').getEventDragZone({
+                      dragElement                     : {cls: ['neo-event'], cn: [], id: `${component.id}__1`},
+                      enableResizingAcrossOppositeEdge: true,
+                      eventRecord                     : record,
+                      proxyParentId                   : component.getColumnContainer().cn.find(col => col.flag === '2026-05-13').id
+                  });
+
+            // A column of 960px holds 96 intervals of 10px: the event starts at 880px, and its bottom edge goes 20px up
+            Object.assign(dragZone, {columnHeight: 960, columnTop: 0, eventDuration: 120, keepStartDate: true, offsetY: 80});
+            dragZone.dragProxy = {id: 'proxy', vdom: {cn: [{id: 'time'}, {id: 'title'}, {id: 'endTime'}]}};
+            dragZone.dragMove({clientY: 940, targetPath: []});
+            dragZone.dragProxy = null;
+            dragZone.dragEnd({});
+
+            expect(+record.startDate).toBe(+new Date(2026, 4, 13, 22));
+            expect(+record.endDate).toBe(+new Date(2026, 4, 13, 23, 30));
+            expect(eventStore.isBarRecord(record)).toBe(false);
+
+            component.destroy();
+            calendarStore.destroy();
+            eventStore.destroy()
+        } finally {
+            Neo.applyDeltas         = originalApplyDeltas;
+            Neo.main.addon.DragDrop = originalDragDrop
+        }
+    });
+
     test('EditEventContainer limits neither time field by the other for an event which ends on a later day (#24511)', async () => {
         const provider = Neo.create(StateProvider, {
                   appName,

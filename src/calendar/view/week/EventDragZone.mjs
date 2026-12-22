@@ -302,6 +302,9 @@ class EventDragZone extends DragZone {
             endDate   = DateUtil.clone(record.endDate);
             startDate = DateUtil.clone(record.startDate);
 
+            // An end at midnight closes the day before, as adjustEndDate() writes it: a resize edits that day
+            endDate.getHours() === 0 && endDate.getMinutes() === 0 && endDate.setMinutes(-1);
+
             // events can have a smaller start time than the axis min value.
             // resizing via the north handle needs to adjust the duration to honor this.
             if (keepEndDate) {
