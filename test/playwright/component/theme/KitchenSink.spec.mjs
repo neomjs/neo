@@ -199,6 +199,7 @@ test.describe('Theme kitchen sink', () => {
 
         await expect(view.locator('.neo-status-badge')).toHaveCount(5);
         await expect(view.locator('.neo-progress')).toHaveCount(1);
+        await expect(view.locator('.process-step-header')).toHaveText(['Draft', 'Review']);
 
         await categoryBar.getByRole('button', {name: 'Inputs', exact: true}).click();
         await expect(visibleCards).toHaveCount(12);

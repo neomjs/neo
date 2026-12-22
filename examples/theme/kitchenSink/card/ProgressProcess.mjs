@@ -34,8 +34,8 @@ class ProgressProcessCard extends Card {
             body   : {items: [
                 {module: Progress, labelText: 'Uploading', value: 40},
                 {module: Process, horizontal: false, items: [
-                    {iconCls: 'fa fa-pen', header: 'Draft', text: 'Prepare the update.'},
-                    {iconCls: 'fa fa-check', header: 'Review', text: 'Approve the change.'}
+                    {iconCls: 'fa fa-pen', title: 'Draft', text: 'Prepare the update.'},
+                    {iconCls: 'fa fa-check', title: 'Review', text: 'Approve the change.'}
                 ]}
             ]}
         },
