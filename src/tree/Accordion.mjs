@@ -5,10 +5,13 @@ import TreeAccordionModel from '../selection/TreeAccordionModel.mjs';
 import VDomUtil           from '../util/VDom.mjs';
 
 /**
+ * @summary Displays hierarchical store items with configurable header, text and icon field mappings.
+ *
  * @class Neo.tree.Accordion
  * @extends Neo.tree.List
  *
- * Accordion Store expects the following fields
+ * The `fields` config maps a record's header, body text and icon CSS classes to accordion items,
+ * both when items are created and when records change. The store expects the following fields
  *
  *      [
  *          iconCls,        // can be defined in fields:icon
@@ -238,8 +241,10 @@ class AccordionTree extends TreeList {
                 cls         = [itemCls];
                 itemIconCls = ['neo-accordion-item-icon'];
 
-                if (item.iconCls) {
-                    NeoArray.add(itemIconCls, item.iconCls.split(' '))
+                let iconCls = item[me.fields.icon];
+
+                if (iconCls) {
+                    NeoArray.add(itemIconCls, iconCls.split(' ').filter(Boolean))
                 }
 
                 if (item.isLeaf) {
@@ -421,22 +426,32 @@ class AccordionTree extends TreeList {
             {fields, record} = data,
             itemId           = me.getItemId(me.store.getKey(record)),
             vdom             = me.getVdomChild(itemId),
-            itemVdom;
+            fieldMappings    = [
+                ['iconCls', me.fields.icon],
+                ['name',    me.fields.header],
+                ['content', me.fields.text]
+            ];
 
-        fields.forEach((field) => {
-            itemVdom = VDomUtil.getByFlag(vdom, field.name);
+        fields.forEach(field => {
+            fieldMappings.forEach(([flag, fieldName]) => {
+                if (field.name === fieldName) {
+                    let itemVdom = VDomUtil.getByFlag(vdom, flag);
 
-            if (itemVdom) {
-                if (field.name === 'iconCls') {
-                    let clsItems = field.value.split(' '),
-                        cls      = ['neo-accordion-item-icon'];
+                    if (itemVdom) {
+                        if (flag === 'iconCls') {
+                            let cls = ['neo-accordion-item-icon'];
 
-                    NeoArray.add(cls, clsItems);
-                    itemVdom.cls = cls
-                } else {
-                    itemVdom.text = field.value
+                            if (field.value) {
+                                NeoArray.add(cls, field.value.split(' ').filter(Boolean))
+                            }
+
+                            itemVdom.cls = cls
+                        } else {
+                            itemVdom.text = field.value
+                        }
+                    }
                 }
-            }
+            })
         });
 
         me.update()

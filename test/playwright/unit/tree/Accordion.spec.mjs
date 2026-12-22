@@ -196,6 +196,100 @@ test.describe('Neo.tree.Accordion showIcon', () => {
     })
 });
 
+test.describe('Neo.tree.Accordion field mappings', () => {
+    for (const custom of [false, true]) {
+        test(`renders and updates ${custom ? 'custom' : 'default'} fields`, async () => {
+            const fields = custom
+                ? {header: 'title', icon: 'glyphCls', text: 'summary'}
+                : {header: 'name', icon: 'iconCls', text: 'content'};
+
+            const tree = Neo.create(Accordion, {
+                appName,
+                ...(custom ? {fields} : {}),
+                showCollapseExpandAllIcons: false,
+                store                     : {
+                    model: {
+                        fields: [
+                            {name: 'collapsed', type: 'Boolean'},
+                            {name: 'content',   type: 'String'},
+                            {name: 'glyphCls',  type: 'String'},
+                            {name: 'iconCls',   type: 'String'},
+                            {name: 'id',        type: 'String'},
+                            {name: 'isLeaf',    type: 'Boolean'},
+                            {name: 'name',      type: 'String'},
+                            {name: 'parentId',  type: 'String'},
+                            {name: 'summary',   type: 'String'},
+                            {name: 'title',     type: 'String'}
+                        ]
+                    },
+                    data: [
+                        {id: 'section', name: 'Section', title: 'Section title', isLeaf: false, collapsed: false, parentId: null},
+                        {
+                            id        : 'leaf',
+                            isLeaf    : true,
+                            parentId  : 'section',
+                            name      : 'Default header',
+                            content   : 'Default text',
+                            iconCls   : 'default-icon',
+                            title     : 'Custom header',
+                            summary   : 'Custom text',
+                            glyphCls  : 'custom-icon extra-icon'
+                        }
+                    ]
+                }
+            });
+
+            try {
+                await tree.initVnode();
+
+                const record = tree.store.get('leaf'),
+                      node   = flag => VDomUtil.getByFlag(tree.getVdomChild(tree.getItemId('leaf')), flag);
+
+                expect(node('name').text).toBe(custom ? 'Custom header' : 'Default header');
+                expect(node('content').text).toBe(custom ? 'Custom text' : 'Default text');
+                expect(node('iconCls').cls).toEqual(custom
+                    ? ['neo-accordion-item-icon', 'custom-icon', 'extra-icon']
+                    : ['neo-accordion-item-icon', 'default-icon']);
+                expect(node('iconCls').removeDom).toBe(false);
+
+                record.set({
+                    [fields.header]: 'Changed header',
+                    [fields.text]  : 'Changed text',
+                    [fields.icon]  : 'changed-icon second-icon'
+                });
+
+                expect(node('name').text).toBe('Changed header');
+                expect(node('content').text).toBe('Changed text');
+                expect(node('iconCls').cls).toEqual(['neo-accordion-item-icon', 'changed-icon', 'second-icon']);
+
+                // Unmapped record fields must not overwrite the corresponding rendered roles.
+                record.set(custom
+                    ? {name: 'Ignored header', content: 'Ignored text', iconCls: 'ignored-icon'}
+                    : {title: 'Ignored header', summary: 'Ignored text', glyphCls: 'ignored-icon'});
+
+                expect(node('name').text).toBe('Changed header');
+                expect(node('content').text).toBe('Changed text');
+                expect(node('iconCls').cls).toEqual(['neo-accordion-item-icon', 'changed-icon', 'second-icon']);
+
+                tree.showIcon = false;
+                expect(node('iconCls').removeDom).toBe(true);
+
+                for (const value of ['', null]) {
+                    record.set({[fields.icon]: 'restored-icon'});
+                    expect(node('iconCls').cls).toEqual(['neo-accordion-item-icon', 'restored-icon']);
+                    record.set({[fields.icon]: value});
+                    expect(node('iconCls').cls).toEqual(['neo-accordion-item-icon'])
+                }
+
+                tree.showIcon = true;
+                expect(node('iconCls').removeDom).toBe(false)
+            } finally {
+                tree.destroy()
+            }
+        })
+    }
+});
+
 test.describe('Neo.tree.Accordion collapsed sections', () => {
     test('a section the store holds collapsed renders its children out of the DOM, and a click opens it', async () => {
         const tree = Neo.create(Accordion, {
