@@ -85,6 +85,21 @@ test.describe('member rows walk', () => {
                     })
                 }
 
+                await input.fill('rowHeight');
+                await page.waitForTimeout(900);
+                report('screen', id, String(size.width), await page.evaluate(() => {
+                    const rect = selector => {
+                        const box = document.querySelector('.reference-content ' + selector)?.getBoundingClientRect();
+                        return box ? [box.top, box.height].map(Math.round) : null
+                    };
+
+                    return {
+                        article: rect('.docs-class'),
+                        filter : rect('.member-filter-input'),
+                        row    : rect('.member-card'),
+                        name   : document.querySelector('.member-card-name, .member-card a')?.textContent
+                    }
+                }));
                 report('errors', id, String(size.width), errors)
             })
         }
