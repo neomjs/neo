@@ -1,3 +1,4 @@
+import {isDescriptor}     from '../core/ConfigSymbols.mjs';
 import ClassSystemUtil    from '../util/ClassSystem.mjs';
 import NeoArray           from '../util/Array.mjs';
 import TreeList           from '../tree/List.mjs';
@@ -32,13 +33,19 @@ class AccordionTree extends TreeList {
          */
         baseCls: ['neo-tree-list'],
         /**
-         * Define the field names for the store to show header, text and icon
-         * @member {Object} fields={header:'name',icon:'iconCls',text:'content'}
+         * Define the field names for the store to show header, text and icon.
+         * Partial overrides are shallow-merged with the defaults.
+         * @member {Object} fields_={header:'name',icon:'iconCls',text:'content'}
+         * @reactive
          */
-        fields: {
-            header: 'name',
-            icon  : 'iconCls',
-            text  : 'content'
+        fields_: {
+            [isDescriptor]: true,
+            merge         : 'shallow',
+            value         : {
+                header: 'name',
+                icon  : 'iconCls',
+                text  : 'content'
+            }
         },
         /**
          * Set to false to hide the initial root item
@@ -272,7 +279,7 @@ class AccordionTree extends TreeList {
                         cls  : [itemCls + '-content'],
                         id   : id + '__item-content',
                         style: {pointerEvents: 'none'},
-                        cn: [{
+                        cn   : [{
                             flag: 'name',
                             tag : 'span',
                             cls : [itemCls + '-content-header'],
@@ -415,12 +422,17 @@ class AccordionTree extends TreeList {
         let me               = this,
             {fields, record} = data,
             itemId           = me.getItemId(me.store.getKey(record)),
-            vdom             = me.getVdomChild(itemId),
-            fieldMappings    = [
-                ['iconCls', me.fields.icon],
-                ['name',    me.fields.header],
-                ['content', me.fields.text]
-            ];
+            vdom             = me.getVdomChild(itemId);
+
+        if (!vdom) {
+            return
+        }
+
+        let fieldMappings = [
+            ['iconCls', me.fields.icon],
+            ['name',    me.fields.header],
+            ['content', me.fields.text]
+        ];
 
         fields.forEach(field => {
             fieldMappings.forEach(([flag, fieldName]) => {
