@@ -178,3 +178,58 @@ test('a card editor subclass with explicit English-default title and fieldLabels
     editor.getLocaleProvider().locale = 'fr';
     expect(labels(editor)).toMatchObject({dialog: 'Edit card', title: 'Title', progress: 'Progression', cancel: 'Annuler', save: 'Enregistrer'})
 });
+
+test('runtime set({title}) and direct title assignment equal to the active default keep ownership across locale switches while unowned titles translate', () => {
+    // Control: an unowned title still translates on locale switch.
+    const unowned = openEditor();
+    expect(unowned.title).toBe('Edit card');
+    unowned.getLocaleProvider().locale = 'fr';
+    expect(unowned.title).toBe('Modifier la carte');
+    // Assigning the current localized default via set() locks ownership for subsequent switches.
+    unowned.set({title: 'Modifier la carte'});
+    unowned.getLocaleProvider().locale = 'de';
+    expect(unowned.title).toBe('Modifier la carte');
+    expect(labels(unowned)).toMatchObject({cancel: 'Abbrechen', save: 'Speichern'});
+    board.destroy();
+    board = null;
+
+    // Runtime set({title: 'Edit card'}) on an unowned English editor preserves ownership in French.
+    const viaSet = openEditor();
+    viaSet.set({title: 'Edit card', fieldLabels: {status: 'Status'}});
+    viaSet.getLocaleProvider().locale = 'fr';
+    expect(labels(viaSet)).toMatchObject({dialog: 'Edit card', status: 'Status', progress: 'Progression', cancel: 'Annuler', save: 'Enregistrer'});
+    board.destroy();
+    board = null;
+
+    // Direct property assignment editor.title = 'Edit card' preserves ownership in French.
+    const viaProp = openEditor();
+    viaProp.title = 'Edit card';
+    viaProp.getLocaleProvider().locale = 'fr';
+    expect(labels(viaProp)).toMatchObject({dialog: 'Edit card', status: 'Statut', cancel: 'Annuler', save: 'Enregistrer'})
+});
+
+test('explicit fields entry labelText survives unrelated runtime fieldLabels updates and subsequent locale switches', () => {
+    const editor = openEditor({
+        fields: [{module: TextField, name: 'title', labelText: 'Candidate'}, 'status', 'description']
+    });
+
+    expect(editor.getField('title').labelText).toBe('Candidate');
+    expect(editor.getField('status').labelText).toBe('Status');
+    expect(editor.getField('description').labelText).toBe('Description');
+
+    editor.set({fieldLabels: {status: 'Pipeline'}});
+    expect(editor.getField('title').labelText).toBe('Candidate');
+    expect(editor.getField('status').labelText).toBe('Pipeline');
+    expect(editor.getField('description').labelText).toBe('Description');
+
+    editor.getLocaleProvider().locale = 'de';
+    expect(editor.getField('title').labelText).toBe('Candidate');
+    expect(editor.getField('status').labelText).toBe('Pipeline');
+    expect(editor.getField('description').labelText).toBe('Beschreibung');
+
+    editor.getLocaleProvider().locale = 'fr';
+    expect(editor.title).toBe('Modifier la carte');
+    expect(editor.getField('title').labelText).toBe('Candidate');
+    expect(editor.getField('status').labelText).toBe('Pipeline');
+    expect(editor.getField('description').labelText).toBe('Description')
+});

@@ -259,7 +259,7 @@ class CardEditor extends Dialog {
 
     /**
      * @summary Updates existing form field labels in place when `fieldLabels` changes at runtime, preserving current
-     * field values and the save comparison baseline
+     * field values, the save comparison baseline, and the explicit `labelText` of any field config in {@link #fields}.
      * @param {Object} value
      * @param {Object} oldValue
      * @protected
@@ -269,11 +269,11 @@ class CardEditor extends Dialog {
             ownLabels;
 
         if (oldValue !== undefined) {
-            // A locale change keeps the label of a field that {@link #fields} supplies as a config of its own
-            ownLabels = me.applyingLocalizedStrings ? (me.fields || []).filter(entry => entry?.labelText != null).map(entry => entry.name) : [];
+            // Keep the explicit labelText of any field that {@link #fields} supplies as a config of its own
+            ownLabels = new Set((me.fields || []).filter(entry => entry?.labelText != null).map(entry => entry.name));
 
             me.fieldMap.forEach((field, name) => {
-                ownLabels.includes(name) || (field.labelText = me.getFieldLabel(name))
+                ownLabels.has(name) || (field.labelText = me.getFieldLabel(name))
             })
         }
     }
@@ -289,20 +289,6 @@ class CardEditor extends Dialog {
     }
 
     /**
-     * @summary Remembers a caller supplied title so locale changes keep it.
-     * @param {String|null} value
-     * @param {String|null} oldValue
-     * @protected
-     */
-    afterSetTitle(value, oldValue) {
-        super.afterSetTitle(value, oldValue);
-
-        if (!this.applyingLocalizedStrings && oldValue !== undefined) {
-            this.hasCustomTitle = value != null
-        }
-    }
-
-    /**
      * @summary Merges runtime `fieldLabels` updates shallowly over the current label map
      * @param {Object} value
      * @param {Object} oldValue
@@ -315,6 +301,22 @@ class CardEditor extends Dialog {
         }
 
         return oldValue ? {...oldValue, ...value} : value
+    }
+
+    /**
+     * @summary Remembers whether a caller or subclass explicitly supplied a dialog title before Neo's equality check,
+     * so assigning the active localized default string at runtime still locks ownership across locale switches.
+     * @param {String|null} value
+     * @param {String|null} oldValue
+     * @returns {String|null}
+     * @protected
+     */
+    beforeSetTitle(value, oldValue) {
+        if (!this.applyingLocalizedStrings && oldValue !== undefined) {
+            this.hasCustomTitle = value != null
+        }
+
+        return value
     }
 
     /**
@@ -937,6 +939,7 @@ class CardEditor extends Dialog {
     refreshLocalizedStrings() {
         let me                         = this,
             labels                     = {},
+            updates                    = {fieldLabels: labels},
             [cancelButton, saveButton] = me.footerToolbar?.items || [];
 
         ['assignees', 'color', 'description', 'dueDate', 'lane', 'progress', 'status', 'tags', 'title'].forEach(name => {
@@ -945,10 +948,16 @@ class CardEditor extends Dialog {
             }
         });
 
+        if (!me.hasCustomTitle) {
+            updates.title = me.t('neo.board.cardEditor.title')
+        }
+
         me.applyingLocalizedStrings = true;
-        me.hasCustomTitle || (me.title = me.t('neo.board.cardEditor.title'));
-        me.fieldLabels = labels;
-        me.applyingLocalizedStrings = false;
+        try {
+            me.set(updates)
+        } finally {
+            me.applyingLocalizedStrings = false
+        }
 
         cancelButton && (cancelButton.text = me.t('neo.board.cardEditor.action.cancel'));
         saveButton   && (saveButton.text   = me.t('neo.board.cardEditor.action.save'))
