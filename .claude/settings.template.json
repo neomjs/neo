@@ -1,4 +1,5 @@
 {
+  "autoCompactWindow": 850000,
   "permissions": {
     "allow": [
       "mcp__neo-mjs-github-workflow__*",
