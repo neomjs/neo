@@ -1,0 +1,126 @@
+[
+  {
+    "name": "scheduler",
+    "label": "base",
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    },
+    "before": {
+      "focus": "Autumn lookbook (Nov 9, 09:30 – 18:00) — at risk, 40% complete, Atelier Nord (9,500)",
+      "focusedId": "job-2",
+      "selected": [],
+      "tabs": 40
+    },
+    "after": {
+      "focus": "Autumn lookbook (Nov 9, 10:00 – 18:30) — at risk, 40% complete, Atelier Nord (9,500)",
+      "focusedId": "job-2",
+      "selected": [
+        "Press 2 · 4C"
+      ],
+      "tabs": 40
+    }
+  },
+  {
+    "name": "scheduler",
+    "label": "candidate",
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    },
+    "before": {
+      "focus": "Autumn lookbook (Nov 9, 09:30 – 18:00) — at risk, 40% complete, Atelier Nord (9,500)",
+      "focusedId": "job-2",
+      "selected": [],
+      "tabs": 0
+    },
+    "after": {
+      "focus": "Trade price list (Nov 9, 18:30 – Nov 10, 05:00) — at risk, 42% complete, Helvetia Tool (15,000)",
+      "focusedId": "job-8",
+      "selected": [
+        "Press 2 · 4C"
+      ],
+      "tabs": 0
+    }
+  },
+  {
+    "name": "gantt",
+    "label": "base",
+    "viewport": {
+      "width": 980,
+      "height": 600
+    },
+    "before": {
+      "focus": "Survey the site (Nov 9)",
+      "focusedId": "survey",
+      "selected": [],
+      "tabs": 15
+    },
+    "after": {
+      "focus": "Survey the site (Nov 9, 01:00 – Nov 10, 01:00)",
+      "focusedId": "survey",
+      "selected": [
+        "Survey the site"
+      ],
+      "tabs": 15
+    }
+  },
+  {
+    "name": "gantt",
+    "label": "candidate",
+    "viewport": {
+      "width": 980,
+      "height": 600
+    },
+    "before": {
+      "focus": "Survey the site (Nov 9)",
+      "focusedId": "survey",
+      "selected": [],
+      "tabs": 0
+    },
+    "after": {
+      "focus": "Design the beds (Nov 10)",
+      "focusedId": "design",
+      "selected": [
+        "Design the beds"
+      ],
+      "tabs": 0
+    }
+  },
+  {
+    "name": "last-connection",
+    "label": "base",
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    },
+    "text": "Bars show time at the platform. Move a bar with the arrow keys to shift it by one minute."
+  },
+  {
+    "name": "last-connection",
+    "label": "base",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "text": "Bars show time at the platform. Move a bar with the arrow keys to shift it by one minute."
+  },
+  {
+    "name": "last-connection",
+    "label": "candidate",
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    },
+    "text": "Bars show time at the platform. Control+Left/Right moves a bar by one minute."
+  },
+  {
+    "name": "last-connection",
+    "label": "candidate",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "text": "Bars show time at the platform. Control+Left/Right moves a bar by one minute."
+  }
+]

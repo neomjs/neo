@@ -1,0 +1,16 @@
+Running 248 tests using 2 workers
+🏃 Running 248 tests across 1 browsers
+  7 failed
+  241 passed (6.8m)
+  1 failed
+  97 passed (4.0m)
+  97 passed (13.6s)
+  1 passed (3.5s)
+  1 passed (12.7s)
+  1 passed (12.5s)
+  13 passed (59.4s)
+  2 passed (9.3s)
+
+All 7 E2E exceptions resolved: four pinned-column tests could not launch because test.use launchOptions replaced the local executable; re-ran untracked copy with executable-only options and all unchanged assertions. Other three Workstation tests intentionally expected ArrowRight to move bookings; migrated to Control+ArrowRight and all nine Workstation cases passed, including separate windows. Isolated MiddleWatch clock race passed on both base and head. New explicit nested marker preserves ordinary Grid View arrows even when generic worker keys registered; null fallback prevents false?.data dereference. 97 targeted unit tests, 97/98 original components + exact isolated rerun, additional real-native component test passed.
+
+Four original full-frame captures re-run on final source: pixel identical against round-one proof; Last Connection desktop/phone text corrected, layout retained.
