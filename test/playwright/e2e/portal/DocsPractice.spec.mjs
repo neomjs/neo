@@ -1,5 +1,8 @@
-import {expect, test}     from '../../fixtures.mjs';
-import {ensureDocsOutput} from '../../util/docsOutput.mjs';
+import {statSync}                 from 'node:fs';
+import path                       from 'node:path';
+import {createFileServer, listen} from '../../../../buildScripts/util/fileServer.mjs';
+import {expect, test}             from '../../fixtures.mjs';
+import {ensureDocsOutput}         from '../../util/docsOutput.mjs';
 
 const portal     = '/docs-preview/',
       standalone = '/docs/index.html#/reference/',
@@ -10,7 +13,34 @@ const portal     = '/docs-preview/',
               'Grouped Column Headers', 'headerGroups']
       ];
 
-test.beforeAll(ensureDocsOutput);
+// Page request events miss the Portal's shared worker. Measure both hosts at the server.
+const requests = [];
+let origin, server;
+
+test.beforeAll(async () => {
+    ensureDocsOutput();
+    const root  = path.resolve(import.meta.dirname, '../../../..'),
+          bytes = statSync(path.join(root, 'docs/output/practice.json')).size;
+    expect(bytes).toBeLessThan(100_000);
+    console.log('PRACTICE_BYTES', bytes);
+    server = createFileServer({
+        root,
+        freshness: {
+            onListening() {},
+            onRequest(pathname) {
+                if (pathname.startsWith('/docs/output/')) requests.push(pathname)
+            }
+        }
+    });
+    origin = 'http://localhost:' + await listen(server, {port: 0, strict: true})
+});
+
+test.beforeEach(() => {requests.length = 0});
+test.afterAll(async () => {
+    if (server) await new Promise(resolve => server.close(resolve))
+});
+
+const practiceRequests = () => requests.filter(url => url === '/docs/output/practice.json').length;
 
 /**
  * @summary Wait for the text and the following two frames that position the restored article.
@@ -74,22 +104,19 @@ for (const [host, base] of [['Portal', portal], ['Standalone', standalone]]) {
                       guideLink = article.locator('.practice-guide'),
                       demoLink  = article.locator('.practice-demo'),
                       offset    = () => article.evaluate(node => node.scrollTop),
-                      report    = {host, width, member, practiceRequests: 0};
-
-                page.context().on('request', request => {
-                    if (new URL(request.url()).pathname.endsWith('/practice.json')) report.practiceRequests++
-                });
+                      report    = {host, width, member};
 
                 try {
                     await page.setViewportSize({width, height});
-                    await page.goto(base + cls);
+                    await page.goto(origin + base + cls);
                     await expect(heading).toHaveText(cls);
                     await settle(page);
                     await link.evaluate(node => node.scrollIntoView({block: 'center', behavior: 'instant'}));
                     await expect(link).toBeInViewport();
                     report.classBefore = await offset();
                     expect(report.classBefore).toBeGreaterThan(0);
-                    expect(report.practiceRequests).toBe(0);
+                    expect(requests).toContain('/docs/output/index.json');
+                    expect(practiceRequests()).toBe(0);
                     await link.click();
                     await expect(heading).toHaveText(member);
                     await expect(guideLink).toHaveText(title);
@@ -141,8 +168,9 @@ for (const [host, base] of [['Portal', portal], ['Standalone', standalone]]) {
                     report.classBack = await offset();
                     expect(Math.abs(report.classBack - report.classBefore)).toBeLessThanOrEqual(1);
                     await expect(link).toBeInViewport();
-                    expect(report.practiceRequests).toBe(1)
+                    expect(practiceRequests()).toBe(1)
                 } finally {
+                    report.practiceRequests = practiceRequests();
                     console.log('PRACTICE_REPORT', JSON.stringify(report))
                 }
             })
@@ -151,21 +179,17 @@ for (const [host, base] of [['Portal', portal], ['Standalone', standalone]]) {
 }
 
 test('no lesson on landing or an unrelated class, and one existing Button launcher', async ({page}) => {
-    const article = page.locator('.docs-shell .reference-content'),
-          count   = {requests: 0};
-
-    page.context().on('request', request => {
-        if (new URL(request.url()).pathname.endsWith('/practice.json')) count.requests++
-    });
+    const article = page.locator('.docs-shell .reference-content');
     for (const [url, title] of [['/docs', 'Neo.mjs API Reference'], [portal + 'Neo.util.HashHistory', 'Neo.util.HashHistory']]) {
-        await page.goto(url);
+        await page.goto(origin + url);
         await expect(article.locator('h1')).toHaveText(title);
         await expect(article.locator('.practice-links')).toHaveCount(0);
-        expect(count.requests).toBe(0)
+        expect(requests).toContain('/docs/output/index.json');
+        expect(practiceRequests()).toBe(0)
     }
-    await page.goto(portal + 'Neo.button.Base');
+    await page.goto(origin + portal + 'Neo.button.Base');
     await expect(article.locator('.try-example')).toBeVisible();
-    await expect.poll(() => count.requests).toBe(1);
+    await expect.poll(practiceRequests).toBe(1);
     await settle(page);
     await expect(article.locator('.example-link, .practice-demo')).toHaveCount(1)
 });
@@ -174,7 +198,7 @@ test('the Dock guide remains on the phone and its desktop launch appears after w
     const nav = page.locator('.practice-links');
 
     await page.setViewportSize({width: 390, height: 844});
-    await page.goto(portal + 'Neo.dashboard.dock.Workspace');
+    await page.goto(origin + portal + 'Neo.dashboard.dock.Workspace');
     await expect(nav.locator('.practice-guide')).toHaveText('Adopting docking in your application');
     await expect(nav.locator('.practice-demo')).toBeHidden();
     await page.setViewportSize({width: 1440, height: 900});
