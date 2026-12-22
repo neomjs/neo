@@ -169,7 +169,7 @@
         border-block-end : 1px solid var(--neo-markdown-table-border);
         border-inline-end: 1px solid var(--neo-markdown-table-border);
         max-width        : 48ch;
-        overflow-wrap    : anywhere;
+        overflow-wrap    : break-word;
         padding          : 8px 12px;
         text-align       : start;
         vertical-align   : top;
@@ -200,12 +200,6 @@
     .neo-markdown-table-wrapper {
         max-width : 100%;
         overflow-x: auto;
-    }
-
-    .neo-markdown-table-wrapper > table th,
-    .neo-markdown-table-wrapper > table td {
-        box-sizing: border-box;
-        min-width : 6.5rem;
     }
 
     .neo-frontmatter-table {

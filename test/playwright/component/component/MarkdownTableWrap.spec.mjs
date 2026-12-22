@@ -8,20 +8,20 @@ const markdown = [
     '',
     'Surrounding prose stays anchored to the article container width.',
     '',
-    '| The review asks | The answer today | Check it yourself |',
+    '| Topic | The answer today | Ref |',
     '| --- | --- | --- |',
-    '| What are we adopting? | One npm package, `neo.mjs`, which holds the whole engine | Codebase Overview |',
-    '| Who maintains it? | One human at the merge gate and thirteen named AI maintainers; 1,264 pull requests merged in 30 days | merged pull requests |',
-    '| What is the security model? | Application code runs in a worker without DOM access, and no string is evaluated unless you load one of two named modules | security section |',
+    '| Adoption | One npm package, `neo.mjs`, which holds the whole engine | Docs |',
+    '| Team | One human at the merge gate and thirteen named AI peers; 1,264 pull requests merged in 30 days | Log |',
+    '| Implementation | App code runs in a worker with no DOM access, and no string is run unless you load one of two named parts | Guide |',
     '',
     '| Figure | Where it comes from |',
     '| --- | --- |',
     '| The suites run in Chrome | `channel: \'chrome\'` in `test/playwright/playwright.config.e2e.mjs` and `playwright.config.matrix.mjs` |',
     '| Module workers in every environment | `src/worker/Manager.mjs`: `new cls(filePath, {name, type: \'module\'})` |',
     '',
-    '| Col 1 | Col 2 | Col 3 | Col 4 | Col 5 | Col 6 | Col 7 | Col 8 |',
+    '| Component | Responsibility | Architecture | StateOwner | Persistence | Transport | Lifecycle | Verification |',
     '| --- | --- | --- | --- | --- | --- | --- | --- |',
-    '| Alpha | Beta | Gamma | Delta | Epsilon | Zeta | Eta | Theta |'
+    '| Container | Synchronization | Multithreaded | Provider | IndexedDB | Broadcast | Destructor | Playwright |'
 ].join('\n');
 
 for (const viewport of [
@@ -65,7 +65,24 @@ for (const viewport of [
                     details.open = true
                 }
 
-                const tables = [...root.querySelectorAll('.neo-markdown-table-wrapper')].map(wrapper => {
+                const findWordLineCount = (container, word) => {
+                          const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+                          let node;
+
+                          while ((node = walker.nextNode())) {
+                              const start = node.nodeValue.indexOf(word);
+
+                              if (start !== -1) {
+                                  const range = document.createRange();
+                                  range.setStart(node, start);
+                                  range.setEnd(node, start + word.length);
+                                  return range.getClientRects().length
+                              }
+                          }
+
+                          return 0
+                      },
+                      tables            = [...root.querySelectorAll('.neo-markdown-table-wrapper')].map(wrapper => {
                           const table = wrapper.querySelector('table'),
                                 prev  = wrapper.scrollLeft;
 
@@ -90,12 +107,14 @@ for (const viewport of [
                     innerWidth      : window.innerWidth,
                     proseRight      : Math.round(prose.getBoundingClientRect().right),
                     rootRight       : Math.round(root.getBoundingClientRect().right),
-                    tables
+                    tables,
+                    wordLines       : findWordLineCount(root.querySelectorAll('.neo-markdown-table-wrapper')[0], 'Implementation')
                 }
             });
 
             expect(geometry.docScrollW).toBeLessThanOrEqual(geometry.innerWidth);
             expect(geometry.proseRight).toBeLessThanOrEqual(geometry.rootRight + 1);
+            expect(geometry.wordLines, `long word must stay on one line at ${viewport.width}px`).toBe(1);
 
             // 3-column and 2-column tables wrap cleanly inside the wrapper with zero horizontal overflow.
             for (const index of [0, 1]) {

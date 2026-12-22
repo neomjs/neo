@@ -273,10 +273,8 @@
                         td {
                             border-bottom : 1px solid var(--neo-portal-gh-timeline-border-color);
                             border-right  : 1px solid var(--neo-portal-gh-timeline-border-color);
-                            box-sizing    : border-box;
                             max-width     : 48ch;
-                            min-width     : 6.5rem;
-                            overflow-wrap : anywhere;
+                            overflow-wrap : break-word;
                             padding       : 8px 12px;
                             text-align    : left;
                             vertical-align: top;
