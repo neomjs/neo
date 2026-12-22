@@ -14,38 +14,6 @@ import Viewport             from '../../../src/container/Viewport.mjs';
 const layout = {ntype: 'base'};
 
 /**
- * @summary A panel heading that identifies a native planning surface.
- * @param {String} title
- * @param {String} detail
- * @returns {Object}
- */
-const heading = (title, detail) => ({
-    cls : ['meridian-section'],
-    vdom: {
-        cn: [
-            {tag: 'h2', text: title},
-            {tag: 'small', text: detail}
-        ]
-    }
-});
-
-/**
- * @summary A keyboard-accessible control for the planning desk.
- * @param {Object} data
- * @param {String} [data.cls='meridian-secondary']
- * @param {String} data.handler
- * @param {String} data.text
- * @returns {Object}
- */
-const button = ({cls='meridian-secondary', handler, text}) => ({
-    module   : Button,
-    cls      : [cls],
-    handler  : 'up.' + handler,
-    reference: handler,
-    text
-});
-
-/**
  * @summary Operates a simulated observing night with a native Task Board, Scheduler and dependency Gantt.
  * A held observation uses isolated task and dependency records. A release revalidates the displayed option
  * against the current desk before the same Gantt writer places it on the live plan.
@@ -99,7 +67,7 @@ class Observatory extends Viewport {
                     cls   : ['meridian-panel'],
                     layout,
                     items : [
-                        heading('Request board', 'Crew clearance'),
+                        Observatory.heading('Request board', 'Crew clearance'),
                         {
                             module   : RequestBoard,
                             reference: 'board',
@@ -119,9 +87,9 @@ class Observatory extends Viewport {
                             cls   : ['meridian-actions'],
                             layout,
                             items : [
-                                button({cls: 'meridian-primary', handler: 'compare', text: 'Compare slots'}),
-                                button({handler: 'observe',    text: 'Run observation'}),
-                                button({handler: 'resetNight', text: 'Reset night'})
+                                Observatory.button({cls: 'meridian-primary', handler: 'compare', text: 'Compare slots'}),
+                                Observatory.button({handler: 'observe',    text: 'Run observation'}),
+                                Observatory.button({handler: 'resetNight', text: 'Reset night'})
                             ]
                         },
                         {
@@ -131,11 +99,11 @@ class Observatory extends Viewport {
                             layout,
                             reference: 'comparison',
                             items    : [
-                                button({handler: 'switchScope', text: 'Switch telescope'}),
-                                button({handler: 'earlier',     text: '−1 min'}),
-                                button({handler: 'later',       text: '+1 min'}),
-                                button({cls: 'meridian-primary', handler: 'book', text: 'Book this slot'}),
-                                button({handler: 'cancelComparison', text: 'Cancel'})
+                                Observatory.button({handler: 'switchScope', text: 'Switch telescope'}),
+                                Observatory.button({handler: 'earlier',     text: '−1 min'}),
+                                Observatory.button({handler: 'later',       text: '+1 min'}),
+                                Observatory.button({cls: 'meridian-primary', handler: 'book', text: 'Book this slot'}),
+                                Observatory.button({handler: 'cancelComparison', text: 'Cancel'})
                             ]
                         }
                     ]
@@ -149,10 +117,10 @@ class Observatory extends Viewport {
                     cls   : ['meridian-panel'],
                     layout,
                     items : [
-                        heading('Telescope allocation', 'Occultation band · 22:14–22:16 UTC'),
+                        Observatory.heading('Telescope allocation', 'Occultation band · 22:14–22:16 UTC'),
                         {
-                            module         : ObservationScheduler,
-                            reference      : 'scheduler',
+                            module   : ObservationScheduler,
+                            reference: 'scheduler',
                             ...Night.axis(),
                             store          : {model: {fields: [{name: 'id'}, {name: 'name'}]}, data: Night.telescopes},
                             eventStore     : {},
@@ -165,7 +133,7 @@ class Observatory extends Viewport {
                     cls   : ['meridian-panel'],
                     layout,
                     items : [
-                        {...heading('Observation sequence', 'Guide lock moves its successors'), reference: 'sequenceHeading'},
+                        {...Observatory.heading('Observation sequence', 'Guide lock moves its successors'), reference: 'sequenceHeading'},
                         {module: Sequence, reference: 'gantt', ...Night.axis(), listeners: {taskChange: 'up.onSequenceChange'}}
                     ]
                 }, {
@@ -398,7 +366,7 @@ class Observatory extends Viewport {
 
         if (!token || token !== me.#hold) return false;
 
-        let same   = token.revision === me.#revision && token.snapshot === JSON.stringify(me.snapshotNight()) &&
+        let same = token.revision === me.#revision && token.snapshot === JSON.stringify(me.snapshotNight()) &&
                 token.record === me.board.store.get('arc17') &&
                 slot && slot.resourceId === token.slot?.resourceId && +slot.startDate === +token.slot.startDate,
             result = same && me.inspectSlot(slot);
@@ -662,9 +630,12 @@ class Observatory extends Viewport {
      * @param {String} mode
      */
     present(result, mode) {
-        let me     = this,
-            title  = result ? (mode === 'observed' ? 'Observation recorded · ' + result.samples + ' samples' :
-                mode === 'committed' && result.accepted ? 'Booked · ' + result.short : result.short) : 'Awaiting a telescope',
+        let me    = this,
+            title = result
+                ? (mode === 'observed'
+                    ? 'Observation recorded · ' + result.samples + ' samples'
+                    : (mode === 'committed' && result.accepted ? 'Booked · ' + result.short : result.short))
+                : 'Awaiting a telescope',
             detail = result?.detail || (me.board.store.get('arc17').status === 'queue'
                 ? 'Move ARC-17 into Cleared for crew approval.' : 'North samples faster. South keeps the mosaic on time.');
 
@@ -855,6 +826,42 @@ class Observatory extends Viewport {
         let north = me.#hold.slot.resourceId !== 'north';
 
         me.previewRequest(me.#hold, {resourceId: north ? 'north' : 'south', startDate: Night.at(north ? 13 : 12)})
+    }
+
+    /**
+     * @summary A keyboard-accessible control for the planning desk.
+     * @param {Object} data
+     * @param {String} [data.cls='meridian-secondary']
+     * @param {String} data.handler
+     * @param {String} data.text
+     * @returns {Object}
+     */
+    static button({cls='meridian-secondary', handler, text}) {
+        return {
+            module   : Button,
+            cls      : [cls],
+            handler  : 'up.' + handler,
+            reference: handler,
+            text
+        }
+    }
+
+    /**
+     * @summary A panel heading that identifies a native planning surface.
+     * @param {String} title
+     * @param {String} detail
+     * @returns {Object}
+     */
+    static heading(title, detail) {
+        return {
+            cls : ['meridian-section'],
+            vdom: {
+                cn: [
+                    {tag: 'h2', text: title},
+                    {tag: 'small', text: detail}
+                ]
+            }
+        }
     }
 }
 

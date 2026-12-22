@@ -1,11 +1,11 @@
 import Button        from '../../../src/button/Base.mjs';
 import Component     from '../../../src/component/Base.mjs';
 import Container     from '../../../src/container/Base.mjs';
-import EventModel    from '../../../src/timeline/model/Event.mjs';
 import EventStore    from '../../../src/timeline/store/Events.mjs';
 import Label         from '../../../src/component/Label.mjs';
-import Model         from '../../../src/data/Model.mjs';
+import RoomModel     from './RoomModel.mjs';
 import Scheduler     from '../../../src/scheduler/Container.mjs';
+import SessionModel  from './SessionModel.mjs';
 import Store         from '../../../src/data/Store.mjs';
 import ThemeSwitcher from '../../../src/button/ThemeSwitcher.mjs';
 import Toolbar       from '../../../src/toolbar/Base.mjs';
@@ -126,81 +126,6 @@ const LEGEND = [
 const LATE_ROOMS = new Set(['north', 'room-b', 'room-d']);
 
 /**
- * @summary Builds the week's 122 sessions from the day programs, in the order a visitor reads them.
- * @returns {Object[]}
- */
-function buildSessions() {
-    const handedOut = {};
-
-    return DAYS.flatMap((day, dayIndex) => {
-        const program = dayIndex < 5 ? CONFERENCE_DAY : dayIndex === 5 ? SATURDAY : SUNDAY;
-
-        return program.map(([resourceId, start, end, kind], index) => {
-            const
-                late   = dayIndex % 2 === 1 && kind === 'talk' && LATE_ROOMS.has(resourceId) ? 1_800_000 : 0,
-                titles = TITLES[kind],
-                count  = handedOut[kind] = (handedOut[kind] || 0) + 1;
-
-            return {
-                id       : `${day}-${index + 1}`,
-                endDate  : new Date(Date.parse(`${day}T${end}:00Z`) + late).toISOString(),
-                kind,
-                resourceId,
-                startDate: new Date(Date.parse(`${day}T${start}:00Z`) + late).toISOString(),
-                title    : titles[(count - 1) % titles.length]
-            }
-        })
-    })
-}
-
-/**
- * @summary Labels a minor tick: a day by its weekday and date ("Tue 8"), so the week level does not read as hours,
- * and an hour by its clock time ("08:00").
- * @param {{date: Date, unit: String}} tick
- * @param {Neo.timeline.TimeAxis} axis
- * @returns {String}
- */
-function formatMinor(tick, axis) {
-    const wall = axis.wallTime(tick.date);
-
-    return tick.unit === 'day'
-        ? `${WEEKDAYS[wall.getUTCDay()]} ${wall.getUTCDate()}`
-        : `${String(wall.getUTCHours()).padStart(2, '0')}:00`
-}
-
-/**
- * @summary A room of the venue and how many people it seats.
- * @class Neo.examples.scheduler.zoom.RoomModel
- * @extends Neo.data.Model
- */
-class RoomModel extends Model {
-    static config = {
-        className: 'Neo.examples.scheduler.zoom.RoomModel',
-        fields   : [
-            {name: 'id',    type: 'String'},
-            {name: 'name',  type: 'String'},
-            {name: 'seats', type: 'Integer'}
-        ]
-    }
-}
-RoomModel = Neo.setupClass(RoomModel);
-
-/**
- * @summary A session, extending `Neo.timeline.model.Event` with its kind: talk, keynote, workshop and so on.
- * @class Neo.examples.scheduler.zoom.SessionModel
- * @extends Neo.timeline.model.Event
- */
-class SessionModel extends EventModel {
-    static config = {
-        className: 'Neo.examples.scheduler.zoom.SessionModel',
-        fields   : [
-            {name: 'kind', type: 'String'}
-        ]
-    }
-}
-SessionModel = Neo.setupClass(SessionModel);
-
-/**
  * @summary A conference venue's week, twelve rooms and 122 sessions, read at three zoom levels: Hours for one
  * morning, Days for a day and a half, Week for the whole week.
  * @description The levels are `Neo.scheduler.Container`'s own `zoomPresets`, switched through `zoomTo()`, which keeps
@@ -263,10 +188,10 @@ class VenueViewport extends Viewport {
             eventStore: {
                 module: EventStore,
                 model : SessionModel,
-                data  : buildSessions()
+                data  : VenueViewport.buildSessions()
             },
             flex           : 1,
-            minorFormatter : formatMinor,
+            minorFormatter : VenueViewport.formatMinor,
             reference      : 'scheduler',
             resizableBars  : false,
             resourceColumns: [{
@@ -330,6 +255,49 @@ class VenueViewport extends Viewport {
 
         LEVELS.forEach(level => this.getReference(`level-${level.preset}`).pressed = level.preset === preset);
         this.getReference('scheduler').zoomTo(preset)
+    }
+
+    /**
+     * @summary Builds the week's 122 sessions from the day programs, in the order a visitor reads them.
+     * @returns {Object[]}
+     */
+    static buildSessions() {
+        let handedOut = {};
+
+        return DAYS.flatMap((day, dayIndex) => {
+            let program = dayIndex < 5 ? CONFERENCE_DAY : dayIndex === 5 ? SATURDAY : SUNDAY;
+
+            return program.map(([resourceId, start, end, kind], index) => {
+                let
+                    late   = dayIndex % 2 === 1 && kind === 'talk' && LATE_ROOMS.has(resourceId) ? 1_800_000 : 0,
+                    titles = TITLES[kind],
+                    count  = handedOut[kind] = (handedOut[kind] || 0) + 1;
+
+                return {
+                    id       : `${day}-${index + 1}`,
+                    endDate  : new Date(Date.parse(`${day}T${end}:00Z`) + late).toISOString(),
+                    kind,
+                    resourceId,
+                    startDate: new Date(Date.parse(`${day}T${start}:00Z`) + late).toISOString(),
+                    title    : titles[(count - 1) % titles.length]
+                }
+            })
+        })
+    }
+
+    /**
+     * @summary Labels a minor tick: a day by its weekday and date ("Tue 8"), so the week level does not read as hours,
+     * and an hour by its clock time ("08:00").
+     * @param {{date: Date, unit: String}} tick
+     * @param {Neo.timeline.TimeAxis} axis
+     * @returns {String}
+     */
+    static formatMinor(tick, axis) {
+        let wall = axis.wallTime(tick.date);
+
+        return tick.unit === 'day'
+            ? `${WEEKDAYS[wall.getUTCDay()]} ${wall.getUTCDate()}`
+            : `${String(wall.getUTCHours()).padStart(2, '0')}:00`
     }
 }
 
