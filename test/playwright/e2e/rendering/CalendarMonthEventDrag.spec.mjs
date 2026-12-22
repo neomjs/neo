@@ -217,7 +217,7 @@ test.describe('Neo.calendar event drag, drop, and Escape cancel', () => {
                     (globalThis.Neo.manager.DomEvent.items?.[id]?.['drag:start']?.length ?? 0) > 0, weekId
                 )).toBe(true);
 
-                const measure = eventId => page.evaluate(({weekId, eventId}) => {
+                const measure = (eventId, selector = '.neo-event.neo-draggable') => page.evaluate(({weekId, eventId, selector}) => {
                     const weekCmp       = document.getElementById(weekId),
                         activeColumns = [...weekCmp.querySelectorAll('.neo-c-w-column')].slice(7, 14),
                         centerOf      = el => {
@@ -230,7 +230,7 @@ test.describe('Neo.calendar event drag, drop, and Escape cancel', () => {
                         },
                         candidates    = eventId
                             ? [document.getElementById(eventId)].filter(Boolean)
-                            : activeColumns.flatMap(col => [...col.querySelectorAll('.neo-event')]),
+                            : activeColumns.flatMap(col => [...col.querySelectorAll(selector)]),
                         eventEl       = candidates.find(isHittable);
 
                     if (!eventEl) return {hit: false};
@@ -251,13 +251,27 @@ test.describe('Neo.calendar event drag, drop, and Escape cancel', () => {
                         endX       : end.x,
                         endY       : start.y
                     };
-                }, {weekId, eventId});
+                }, {weekId, eventId, selector});
 
                 let drag;
 
-                // Pick a hittable event in the active week
+                // Pick a hittable event in the active week that takes a drag
                 await expect.poll(async () => (drag = await measure()).hit,
                     {message: `${timezoneId}: an event in the active week is hittable`}).toBe(true);
+
+                // A part of an event split over midnight takes no drag. Auckland's active week opens with one: the
+                // fixture's Saturday event, 09:15 to 16:45 in Berlin, ends there on Sunday at 02:45.
+                const eventCount = await weekLocator.locator('.neo-event').count(),
+                      part       = await measure(null, '.neo-continues-before');
+
+                expect(part.hit, `${timezoneId}: a part in the active week`).toBe(timezoneId === 'Pacific/Auckland');
+
+                if (part.hit) {
+                    await page.mouse.move(part.startX, part.startY);
+                    await page.mouse.down();
+                    await page.mouse.move(part.endX, part.endY, {steps: 15});
+                    await page.mouse.up();
+                }
 
                 // Warm-up drag, cancelled with Escape
                 await page.mouse.move(drag.startX, drag.startY);
@@ -269,6 +283,10 @@ test.describe('Neo.calendar event drag, drop, and Escape cancel', () => {
                 await expect(page.locator('.neo-dragproxy')).toHaveCount(0);
                 await expect(page.locator('body')).not.toHaveClass(/neo-cursor-move/);
                 await expect(page.locator(`#${drag.sourceColId} #${drag.eventId}`)).toHaveCount(1);
+
+                // The warm-up ran behind the gesture on the part: the part kept its day and no event was added
+                part.hit && await expect(page.locator(`#${part.sourceColId} #${part.eventId}`)).toHaveCount(1);
+                await expect(weekLocator.locator('.neo-event')).toHaveCount(eventCount);
 
                 // Escape re-renders the week view: measure the same event again
                 const eventId = drag.eventId;

@@ -199,7 +199,7 @@ class Component extends BaseComponent {
     }
 
     /**
-     * @summary Adds a week row's bar track: one bar per all-day record of an active calendar, from its first to its last
+     * @summary Adds a week row's bar track: one bar per bar record of an active calendar, from its first to its last
      * rendered day in the row, stacked in lanes. A row without such a record stays as it is.
      * @param {Object} row The week row vdom, holding its seven day cells
      * @protected
@@ -216,7 +216,7 @@ class Component extends BaseComponent {
 
         records.forEach(record => {
             let calendarRecord = calendarStore.get(record.calendarId),
-                span           = calendarRecord?.active && DateUtil.clipDaySpan(days, record);
+                span           = calendarRecord?.active && DateUtil.clipDaySpan(days, eventStore.getBarSpan(record));
 
             span && spans.push({...span, calendarRecord, end: span.endIndex + 1, record})
         });
@@ -536,7 +536,7 @@ class Component extends BaseComponent {
     }
 
     /**
-     * @summary Builds one week row: the day cells with their timed events, and the bar track of the all-day records.
+     * @summary Builds one week row: the day cells with their timed events, and the row's bar track.
      * @param {Date} date The first day of the row, advanced past it while building
      * @returns {Object} The row vdom as `row`, plus `header`: a month header vdom when a month starts in the row, else null
      */
@@ -614,8 +614,8 @@ class Component extends BaseComponent {
 
                     // An event whose calendar is not in the store has nothing to give it a color, and
                     // `get()` answers `null` for it. The day is still drawn; the event is not.
-                    // All-day records are drawn as bars instead.
-                    if (calendarRecord?.active && !record.allDay) {
+                    // Bars are drawn in the track instead, and a timed event has its one entry on getEntryDay().
+                    if (calendarRecord?.active && !eventStore.isBarRecord(record) && DateUtil.matchDate(date, me.getEntryDay(record))) {
                         dayConfig.cn.push({
                             cls     : ['neo-event', 'neo-draggable', `neo-${calendarRecord.color}`],
                             flag    : recordKey,
@@ -644,6 +644,24 @@ class Component extends BaseComponent {
         me.addBarTrack(row);
 
         return {header, row}
+    }
+
+    /**
+     * @summary Returns the day which holds a timed event's one entry: its start day, or the day after it when the start
+     * day is a hidden weekend day. The entry shows if that day is rendered and the event reaches it.
+     * @param {Neo.calendar.model.Event} record
+     * @returns {Date}
+     * @protected
+     */
+    getEntryDay(record) {
+        let day     = DateUtil.clone(record.startDate),
+            weekDay = day.getDay();
+
+        if (!this.showWeekends && (weekDay === 0 || weekDay === 6)) {
+            day.setDate(day.getDate() + 1)
+        }
+
+        return day
     }
 
     /**

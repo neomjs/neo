@@ -146,6 +146,18 @@ class DragDrop extends Base {
     }
 
     /**
+     * @summary True when the pressed node is a part of an event split over midnight. A drag of it would keep only one of
+     * the event's days, so the event drag handlers ignore it.
+     * @param {Object} [data] The drag data, whose `path[0]` is the pressed node
+     * @returns {Boolean}
+     */
+    isSplitPart(data) {
+        let cls = data?.path?.[0]?.cls;
+
+        return Boolean(cls?.includes('neo-continues-after') || cls?.includes('neo-continues-before'))
+    }
+
+    /**
      * @param {Object} path
      * @returns {Boolean}
      */
@@ -299,7 +311,7 @@ class DragDrop extends Base {
             {owner}         = me,
             {eventDragZone} = owner;
 
-        if (me.isDragging && !me[newRecordSymbol]) {
+        if (me.isDragging && !me[newRecordSymbol] && !me.isSplitPart(data)) {
             me.isDragging = false;
 
             if (me.isEventResizing) {
@@ -315,6 +327,7 @@ class DragDrop extends Base {
     }
 
     /**
+     * @summary Commits a move or a resize of an event, unless the drag comes from a part of a split event.
      * @param {Object} data
      */
     onEventDragEnd(data) {
@@ -322,7 +335,7 @@ class DragDrop extends Base {
             {owner}         = me,
             {eventDragZone} = owner;
 
-        if (owner.enableDrag) {
+        if (owner.enableDrag && !me.isSplitPart(data)) {
             eventDragZone.dragEnd();
 
             if (!me.isTopLevelEvent(data)) {
@@ -338,13 +351,14 @@ class DragDrop extends Base {
     }
 
     /**
+     * @summary Forwards a move or a resize of an event to the drag zone, unless it comes from a part of a split event.
      * @param {Object} data
      */
     onEventDragMove(data) {
         let me      = this,
             {owner} = me;
 
-        if (owner.enableDrag) {
+        if (owner.enableDrag && !me.isSplitPart(data)) {
             if (!me.isTopLevelEvent(data)) {
                 data = me.adjustResizeEvent(data)
             }
@@ -354,6 +368,7 @@ class DragDrop extends Base {
     }
 
     /**
+     * @summary Starts a move or a resize of an event, unless the drag comes from a part of a split event.
      * @param {Object} data
      */
     onEventDragStart(data) {
@@ -361,7 +376,7 @@ class DragDrop extends Base {
             {owner}   = me,
             modelData = owner.data;
 
-        if (owner.enableDrag) {
+        if (owner.enableDrag && !me.isSplitPart(data)) {
             let isTopLevelEvent = me.isTopLevelEvent(data),
                 dragElement, eventDragZone;
 

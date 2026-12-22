@@ -287,27 +287,41 @@ class EditEventContainer extends FormContainer {
     }
 
     /**
+     * @summary The lowest value of the end time field: the minimum duration after the start, or the start of the day
+     * for an event which ends on a later one.
      * @param {Neo.calendar.model.Event} record
      * @returns {String}
      */
     getEndTimeMinValue(record) {
-        let date = new Date(record.startDate.valueOf());
+        let me   = this,
+            date = new Date(record.startDate.valueOf());
 
-        date.setMinutes(date.getMinutes() + this.minimumEventDuration);
+        if (!DateUtil.matchDate(record.startDate, record.endDate)) {
+            return me.startTime
+        }
 
-        return this.intlFormat_time.format(date);
+        date.setMinutes(date.getMinutes() + me.minimumEventDuration);
+
+        return me.intlFormat_time.format(date);
     }
 
     /**
+     * @summary The highest value of the start time field: the minimum duration before the end, or the end of the day for
+     * an event which ends on a later one.
      * @param {Neo.calendar.model.Event} record
      * @returns {String}
      */
     getStartTimeMaxValue(record) {
-        let date = new Date(record.endDate.valueOf());
+        let me   = this,
+            date = new Date(record.endDate.valueOf());
 
-        date.setMinutes(date.getMinutes() - this.minimumEventDuration);
+        if (!DateUtil.matchDate(record.startDate, record.endDate)) {
+            return me.endTime
+        }
 
-        return this.intlFormat_time.format(date)
+        date.setMinutes(date.getMinutes() - me.minimumEventDuration);
+
+        return me.intlFormat_time.format(date)
     }
 
     /**

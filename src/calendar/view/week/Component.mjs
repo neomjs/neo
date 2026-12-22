@@ -1065,7 +1065,7 @@ class Component extends BaseComponent {
     }
 
     /**
-     * @summary Packs and positions active all-day bars into the sticky all-day row across rendered columns.
+     * @summary Packs and positions the active bar records into the sticky all-day row across rendered columns.
      * @protected
      */
     updateAllDayEvents() {
@@ -1091,7 +1091,7 @@ class Component extends BaseComponent {
 
         records.forEach(record => {
             let calendarRecord = calendarStore.get(record.calendarId),
-                span           = calendarRecord?.active && DateUtil.clipDaySpan(days, record);
+                span           = calendarRecord?.active && DateUtil.clipDaySpan(days, eventStore.getBarSpan(record));
 
             span && spans.push({
                 ...span,
@@ -1145,7 +1145,8 @@ class Component extends BaseComponent {
     }
 
     /**
-     * @summary Projects visible timed events into each day column and refreshes the all-day row.
+     * @summary Projects visible timed events into each day column, one clipped part per day for an event over midnight,
+     * and refreshes the all-day row.
      * @param {Boolean} [silent=false]
      * @param {Number} [startIndex=0]
      * @param {Number} [endIndex=this.totalColumns]
@@ -1165,16 +1166,21 @@ class Component extends BaseComponent {
                 date                                                          = DateUtil.clone(me.firstColumnDate),
                 content                                                       = me.getColumnContainer(),
                 j                                                             = startIndex,
-                calendarRecord, column, dayRecords, duration, endDate, eventCls, eventIntervals, hasOverflow, height, i,
-                len, record, recordKey, showEndTime, startDate, startMinutes, top;
+                calendarRecord, column, continuesAfter, continuesBefore, dayRecords, duration, endDate, eventCls,
+                eventIntervals, hasOverflow, height, i, idSuffix, len, record, recordKey, showEndTime, startDate,
+                startMinutes, top;
 
             date.setDate(date.getDate() + startIndex);
 
             for (; j < endIndex; j++) {
                 let events       = [],
+                    dayStart     = DateUtil.clone(date),
+                    dayEnd       = DateUtil.clone(date),
                     visibleStart = DateUtil.clone(date),
                     visibleEnd   = DateUtil.clone(date);
 
+                dayStart.setHours(0, 0, 0, 0);
+                dayEnd.setHours(24, 0, 0, 0);
                 visibleStart.setHours(startTime, 0, 0, 0);
                 visibleEnd.setHours(endTime, 0, 0, 0);
 
@@ -1186,13 +1192,18 @@ class Component extends BaseComponent {
                     record         = dayRecords[i];
                     calendarRecord = calendarStore.get(record.calendarId);
 
-                    if (calendarRecord?.active && !record.allDay) {
+                    if (calendarRecord?.active && !eventStore.isBarRecord(record)) {
                         if (record.startDate >= visibleEnd || record.endDate <= visibleStart) {
                             continue
                         }
 
                         endDate   = record.endDate > visibleEnd ? visibleEnd : record.endDate;
                         startDate = record.startDate < visibleStart ? visibleStart : record.startDate;
+
+                        continuesAfter  = record.endDate > dayEnd;
+                        continuesBefore = record.startDate < dayStart;
+                        // The part on the start day keeps the event's ids
+                        idSuffix        = continuesBefore ? `__${column.flag}` : '';
 
                         duration       = (endDate - startDate) / minuteInMs / 60; // duration in hours
                         eventCls       = ['neo-event', 'neo-draggable', `neo-${calendarRecord.color}`];
@@ -1202,6 +1213,14 @@ class Component extends BaseComponent {
                         recordKey      = record[eventStore.keyProperty];
                         startMinutes   = startDate.getHours() * 60 + startDate.getMinutes();
                         top            = Math.round((startMinutes / 60 - startTime) / totalTime * 100 * 1000) / 1000;
+
+                        if (continuesAfter || continuesBefore) {
+                            // A drag or a resize keeps an event inside one day, so a part of a split one takes neither
+                            NeoArray.remove(eventCls, 'neo-draggable');
+
+                            continuesAfter  && eventCls.push('neo-continues-after');
+                            continuesBefore && eventCls.push('neo-continues-before')
+                        }
 
                         if (eventIntervals <= 2) {
                             hasOverflow = timeAxis.rowHeight * eventIntervals < (showEventEndTime ? 50 : eventHeadingHeight);
@@ -1218,20 +1237,20 @@ class Component extends BaseComponent {
                         let node = {
                             cls     : eventCls,
                             flag    : recordKey,
-                            id      : me.getEventId(recordKey),
+                            id      : me.getEventId(recordKey) + idSuffix,
                             tabIndex: -1,
 
                             cn: [{
                                 cls : ['neo-event-time'],
-                                id  : `${me.id}__time__${recordKey}`,
+                                id  : `${me.id}__time__${recordKey}${idSuffix}`,
                                 text: me.intlFormat_time.format(record.startDate)
                             }, {
                                 cls : ['neo-event-title'],
-                                id  : `${me.id}__title__${recordKey}`,
+                                id  : `${me.id}__title__${recordKey}${idSuffix}`,
                                 text: record.title
                             }, {
                                 cls      : ['neo-event-time', 'neo-event-end-time'],
-                                id       : `${me.id}__enddate__${recordKey}`,
+                                id       : `${me.id}__enddate__${recordKey}${idSuffix}`,
                                 removeDom: !showEndTime,
                                 text     : me.intlFormat_time.format(record.endDate)
                             }],

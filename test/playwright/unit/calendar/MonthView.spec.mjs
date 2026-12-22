@@ -760,6 +760,58 @@ test.describe('Neo.calendar.view.month.Component all-day bars', () => {
         component.destroy()
     });
 
+    test('an event over midnight has one entry, on the day it starts, and no bar (#24511)', async () => {
+        const {component} = await createMonth([
+            {calendarId: 1, endDate: new Date('2026-05-14T02:00:00'), id: 1, startDate: new Date('2026-05-13T22:00:00'), title: 'Night shift'},
+            {calendarId: 1, endDate: new Date('2026-05-21T00:00:00'), id: 2, startDate: new Date('2026-05-20T22:00:00'), title: 'Until midnight'}
+        ]);
+
+        expect(['2026-05-13', '2026-05-14', '2026-05-20', '2026-05-21'].map(day => getDayEvents(component, day))).toEqual([[1], [], [2], []]);
+        expect(getBars(component)).toEqual([]);
+
+        component.destroy()
+    });
+
+    // With the week starting on Monday, a Sunday ends its row and the Monday after it starts the next one
+    [0, 1].forEach(weekStartDay => {
+        test(`with weekends hidden, an event from a Sunday night has its entry on the Monday, week start ${weekStartDay} (#24511)`, async () => {
+            const overnight   = (id, start, end) => ({calendarId: 1, endDate: new Date(end), id, startDate: new Date(start), title: `Night ${id}`}),
+                  {component} = await createMonth([
+                      overnight(1, '2026-05-17T22:00:00', '2026-05-18T02:00:00'), // Sunday to Monday
+                      overnight(2, '2026-05-16T23:00:00', '2026-05-17T01:00:00'), // inside the weekend
+                      overnight(3, '2026-05-15T22:00:00', '2026-05-16T02:00:00'), // Friday to Saturday
+                      overnight(4, '2026-05-10T22:00:00', '2026-05-11T00:00:00')  // Sunday until midnight
+                  ], {showWeekends: false, weekStartDay}),
+                  getEntries  = () => ['10', '11', '15', '16', '17', '18'].map(day => getDayEvents(component, `2026-05-${day}`)),
+                  hidden      = [[], [], [3], [], [], [1]];
+
+            // event 2 has no rendered day, and event 4 does not reach the Monday
+            expect(getEntries()).toEqual(hidden);
+
+            component.showWeekends = true;
+            expect(getEntries()).toEqual([[4], [], [3], [2], [1], []]);
+
+            component.showWeekends = false;
+            expect(getEntries()).toEqual(hidden);
+
+            component.destroy()
+        })
+    });
+
+    test('a timed event of a day or more is a bar up to the day of its last minute (#24511)', async () => {
+        const {component} = await createMonth([
+            {calendarId: 1, endDate: new Date('2026-05-14T15:00:00'), id: 1, startDate: new Date('2026-05-12T10:00:00'), title: 'Conference'},
+            {calendarId: 1, endDate: new Date('2026-05-20T00:00:00'), id: 2, startDate: new Date('2026-05-18T10:00:00'), title: 'Until midnight'}
+        ]);
+
+        expect(getBars(component)).toEqual(['1 2026-05-12..2026-05-14 @0', '2 2026-05-18..2026-05-19 @0']);
+
+        ['2026-05-12', '2026-05-13', '2026-05-14', '2026-05-18', '2026-05-19', '2026-05-20']
+            .forEach(day => expect(getDayEvents(component, day)).toEqual([]));
+
+        component.destroy()
+    });
+
     test('a three-day all-day record is one bar inside its week', async () => {
         const {component} = await createMonth([allDay(1, '2026-05-12', '2026-05-14')]);
 
@@ -1240,6 +1292,124 @@ test.describe('Neo.calendar.view.month.Component all-day bars', () => {
             for (const trackRect of [undefined, null, {left: 0, width: 0}]) {
                 expect(component.eventDragZone.getAnchorDay({clientX: 500, isRtl: true, trackId, trackRect})).toBe('2026-05-12')
             }
+
+            component.destroy()
+        });
+
+        test('a timed bar moves by whole days and keeps its clock times (#24511)', async () => {
+            const {component, eventStore} = await createDraggableMonth([
+                {calendarId: 1, endDate: new Date('2026-05-14T15:00:00'), id: 1, startDate: new Date('2026-05-12T10:00:00'), title: 'Conference'}
+            ]);
+
+            await dragBar(component, {dropDay: '2026-05-20', grabDay: '2026-05-13', recordId: 1});
+
+            expect(+eventStore.get(1).startDate).toBe(+new Date('2026-05-19T10:00:00'));
+            expect(+eventStore.get(1).endDate).toBe(+new Date('2026-05-21T15:00:00'));
+            expect(getBars(component)).toEqual(['1 2026-05-19..2026-05-21 @0']);
+
+            component.destroy()
+        });
+
+        test('a timed bar which ends at midnight is grabbed on no day past its last minute (#24511)', async () => {
+            const {component, eventStore} = await createDraggableMonth([
+                      {calendarId: 1, endDate: new Date('2026-05-14T00:00:00'), id: 1, startDate: new Date('2026-05-12T10:00:00'), title: 'Freeze'}
+                  ]),
+                  plugin = component.getPlugin('calendar-month-dragdrop');
+
+            // the pointer is beside the bar, on the day which begins at its end
+            await plugin.onEventDragStart(getBarPointer(component, 1, '2026-05-14'));
+            expect(component.eventDragZone.anchorDay).toBe('2026-05-13');
+
+            plugin.onEventDragMove(overDay(component, '2026-05-21'));
+            plugin.onEventDragEnd({});
+
+            expect(+eventStore.get(1).startDate).toBe(+new Date('2026-05-20T10:00:00'));
+            expect(+eventStore.get(1).endDate).toBe(+new Date('2026-05-22T00:00:00'));
+            expect(getBars(component)).toEqual(['1 2026-05-20..2026-05-21 @0']);
+
+            component.destroy()
+        });
+
+        test('a timed bar keeps its clock times across a daylight-saving change (#24511)', async () => {
+            const originalTimeZone = process.env.TZ;
+
+            process.env.TZ = 'America/New_York';
+
+            try {
+                // this zone skips an hour on March 8, 2026
+                expect(new Date(2026, 2, 7).getTimezoneOffset()).not.toBe(new Date(2026, 2, 9).getTimezoneOffset());
+
+                const {component, eventStore} = await createDraggableMonth([
+                    {calendarId: 1, endDate: new Date('2026-03-04T15:00:00'), id: 1, startDate: new Date('2026-03-02T10:00:00'), title: 'Conference'}
+                ], {currentDate: new Date('2026-03-02T12:00:00')});
+
+                await dragBar(component, {dropDay: '2026-03-07', grabDay: '2026-03-02', recordId: 1});
+
+                // Moving the minutes instead of the days would end an hour later
+                expect(+eventStore.get(1).startDate).toBe(+new Date('2026-03-07T10:00:00'));
+                expect(+eventStore.get(1).endDate).toBe(+new Date('2026-03-09T15:00:00'));
+
+                component.destroy()
+            } finally {
+                if (originalTimeZone === undefined) {
+                    delete process.env.TZ
+                } else {
+                    process.env.TZ = originalTimeZone
+                }
+            }
+        });
+
+        test('an event over midnight, dragged from its entry, keeps its start time and duration (#24511)', async () => {
+            const {component, eventStore} = await createDraggableMonth([
+                      {calendarId: 1, endDate: new Date('2026-05-14T02:00:00'), id: 1, startDate: new Date('2026-05-13T22:00:00'), title: 'Night shift'}
+                  ]),
+                  plugin = component.getPlugin('calendar-month-dragdrop'),
+                  path   = [
+                      {id: `${component.id}__1`,               cls: ['neo-event'], rect: {height: 22, left: 100, width: 100, x: 100, y: 20}},
+                      {id: `${component.id}__day__2026-05-13`, cls: ['neo-day'],   rect: {height: 90, left: 100, width: 100, x: 100, y: 0}}
+                  ];
+
+            await plugin.onEventDragStart({clientX: 120, clientY: 30, path, targetPath: path});
+            expect(component.eventDragZone.anchorDay).toBeNull();
+
+            plugin.onEventDragMove(overDay(component, '2026-05-20'));
+            plugin.onEventDragEnd({});
+
+            expect(+eventStore.get(1).startDate).toBe(+new Date('2026-05-20T22:00:00'));
+            expect(+eventStore.get(1).endDate).toBe(+new Date('2026-05-21T02:00:00'));
+            expect(['2026-05-20', '2026-05-21'].map(day => getDayEvents(component, day))).toEqual([[1], []]);
+
+            component.destroy()
+        });
+
+        test('an entry shown after its hidden start day takes the drop day, and a drop on its own day moves nothing (#24511)', async () => {
+            const {component, eventStore} = await createDraggableMonth([
+                      {calendarId: 1, endDate: new Date('2026-05-18T02:00:00'), id: 1, startDate: new Date('2026-05-17T22:00:00'), title: 'Night shift'}
+                  ], {showWeekends: false}),
+                  plugin        = component.getPlugin('calendar-month-dragdrop'),
+                  recordChanges = [],
+                  dates         = () => [+eventStore.get(1).startDate, +eventStore.get(1).endDate],
+                  path          = [
+                      {id: `${component.id}__1`,               cls: ['neo-event'], rect: {height: 22, left: 100, width: 100, x: 100, y: 20}},
+                      {id: `${component.id}__day__2026-05-18`, cls: ['neo-day'],   rect: {height: 90, left: 100, width: 100, x: 100, y: 0}}
+                  ],
+                  drag          = async dropDay => {
+                      await plugin.onEventDragStart({clientX: 120, clientY: 30, path, targetPath: path});
+                      plugin.onEventDragMove(overDay(component, dropDay));
+                      plugin.onEventDragEnd({})
+                  };
+
+            eventStore.on('recordChange', data => recordChanges.push(data));
+
+            await drag('2026-05-18');
+
+            expect(recordChanges).toEqual([]);
+            expect(dates()).toEqual([+new Date('2026-05-17T22:00:00'), +new Date('2026-05-18T02:00:00')]);
+
+            await drag('2026-05-20');
+
+            expect(dates()).toEqual([+new Date('2026-05-20T22:00:00'), +new Date('2026-05-21T02:00:00')]);
+            expect(['2026-05-18', '2026-05-20'].map(day => getDayEvents(component, day))).toEqual([[], [1]]);
 
             component.destroy()
         });
