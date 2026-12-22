@@ -8,9 +8,10 @@ import VDomUtil           from '../util/VDom.mjs';
  * @summary A tree list in accordion style, with sticky folder headers and items which show a title and a line of text.
  *
  * Its records are tree records (`id`, `parentId`, `isLeaf`, `collapsed`) with `name`, `content` and `iconCls`, and a
- * root has `parentId: null`. {@link #fields} can name other fields for the title and the text. Leaves show the icon
- * unless {@link #showIcon} is false. Root folders start open and a click does not close them, unless
- * {@link #rootParentsAreCollapsible} is true. {@link #selection} holds the records selected last, for bindings.
+ * root has `parentId: null`. {@link #fields} can name other fields for the title, text and icon CSS classes, both
+ * when items are created and when records change. Leaves show the icon unless {@link #showIcon} is false. Root
+ * folders start open and a click does not close them, unless {@link #rootParentsAreCollapsible} is true.
+ * {@link #selection} holds the records selected last, for bindings.
  * @class Neo.tree.Accordion
  * @extends Neo.tree.List
  */
@@ -230,8 +231,10 @@ class AccordionTree extends TreeList {
                 cls         = [itemCls];
                 itemIconCls = ['neo-accordion-item-icon'];
 
-                if (item.iconCls) {
-                    NeoArray.add(itemIconCls, item.iconCls.split(' '))
+                let iconCls = item[me.fields.icon];
+
+                if (iconCls) {
+                    NeoArray.add(itemIconCls, iconCls.split(' ').filter(Boolean))
                 }
 
                 if (item.isLeaf) {
@@ -413,22 +416,32 @@ class AccordionTree extends TreeList {
             {fields, record} = data,
             itemId           = me.getItemId(me.store.getKey(record)),
             vdom             = me.getVdomChild(itemId),
-            itemVdom;
+            fieldMappings    = [
+                ['iconCls', me.fields.icon],
+                ['name',    me.fields.header],
+                ['content', me.fields.text]
+            ];
 
-        fields.forEach((field) => {
-            itemVdom = VDomUtil.getByFlag(vdom, field.name);
+        fields.forEach(field => {
+            fieldMappings.forEach(([flag, fieldName]) => {
+                if (field.name === fieldName) {
+                    let itemVdom = VDomUtil.getByFlag(vdom, flag);
 
-            if (itemVdom) {
-                if (field.name === 'iconCls') {
-                    let clsItems = field.value.split(' '),
-                        cls      = ['neo-accordion-item-icon'];
+                    if (itemVdom) {
+                        if (flag === 'iconCls') {
+                            let cls = ['neo-accordion-item-icon'];
 
-                    NeoArray.add(cls, clsItems);
-                    itemVdom.cls = cls
-                } else {
-                    itemVdom.text = field.value
+                            if (field.value) {
+                                NeoArray.add(cls, field.value.split(' ').filter(Boolean))
+                            }
+
+                            itemVdom.cls = cls
+                        } else {
+                            itemVdom.text = field.value
+                        }
+                    }
                 }
-            }
+            })
         });
 
         me.update()
