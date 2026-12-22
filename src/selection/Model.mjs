@@ -510,4 +510,19 @@ class Model extends Base {
     }
 }
 
+/**
+ * Fires when a call would select or deselect something and nothing had to change. Carries no data.
+ * @event noChange
+ */
+
+/**
+ * Fires after the selection changed, by the user or by code.
+ * @event selectionChange
+ * @param {Object}            data
+ * @param {Array}             data.selection    Everything selected now, as ids or keys
+ * @param {Array}             [data.deselected] What a single deselect took out
+ * @param {Neo.data.Record[]} [data.records]    The records of the newly selected items; a grid that selects rows passes
+ * the records of all selected rows
+ */
+
 export default Neo.setupClass(Model);

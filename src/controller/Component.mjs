@@ -2,6 +2,13 @@ import Base              from './Base.mjs';
 import {resolveCallback} from '../util/Function.mjs';
 
 /**
+ * @summary Holds the event handlers of a view, and finds its components, state and stores.
+ *
+ * Extend it and set your class as the `controller` of a component. When a listener or handler in that view is a string,
+ * the method of this name runs: from the component itself, this controller, or the next controller above. Use
+ * {@link #getReference} for a component with a `reference`, {@link #getStore}, {@link #getState} and {@link #setState}
+ * for the state provider, and override {@link #onComponentConstructed} to start.
+ *
  * @class Neo.controller.Component
  * @extends Neo.controller.Base
  */

@@ -1654,4 +1654,21 @@ for (const configName of Object.keys(Container.timelineRelays)) {
     }
 }
 
+/**
+ * Fires after an event got new times, another resource or other field values: by a drag, a resize, a key, the event
+ * editor or code.
+ * @event eventChange
+ * @param {Object}             data
+ * @param {String}             data.action       `'move'` or `'resize'`, or the one a `moveEvent()` call names
+ * @param {String}             data.changeSource `'drag'`, `'resize'`, `'keyboard'`, `'editor'` or `'api'`
+ * @param {Object}             data.changes      The new values by field name
+ * @param {Date}               data.endDate
+ * @param {Object}             data.previous     The old values of the same fields
+ * @param {Neo.data.Record}    data.record       The event's record
+ * @param {'start'|'end'|null} data.resizeEdge   The edge a resize moved
+ * @param {String|Number}      data.resourceId
+ * @param {Date}               data.startDate
+ * @param {Object}             data.updates      The same object as `changes`
+ */
+
 export default Neo.setupClass(Container);

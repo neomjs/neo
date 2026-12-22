@@ -8,6 +8,12 @@ import StringUtil      from '../util/String.mjs';
 import VDomUpdate      from '../manager/VDomUpdate.mjs';
 
 /**
+ * @summary Shows the records of a store as a list, with selection, keyboard navigation and drag and drop.
+ *
+ * Each record becomes one item. {@link #displayField} names the field to show; override {@link #createItemContent} to
+ * draw more. The items follow the store when it loads, filters or sorts, or when a record changes. For long lists,
+ * {@link Neo.list.Buffered} draws only the visible part.
+ *
  * @class Neo.list.Base
  * @extends Neo.component.Base
  */
@@ -998,10 +1004,10 @@ class List extends Component {
         data.record = record;
 
         /**
-         * The itemClick event fires when a click occurs on a list item
+         * Fires when an item gets clicked.
          * @event itemClick
-         * @param {String} id the record matching the list item
-         * @returns {Object}
+         * @param {Object}          data
+         * @param {Neo.data.Record} data.record The record of the item
          */
         me.fire('itemClick', {
             record
@@ -1203,5 +1209,34 @@ class List extends Component {
         }
     }
 }
+
+/**
+ * Fires after the list drew all its items again, such as after a load, a filter or a sort. Carries no data.
+ * @event createItems
+ */
+
+/**
+ * Fires when a key moves the focus to another item. The selection does not have to follow, see {@link #selectOnFocus}.
+ * @event itemNavigate
+ * @param {Object}          data
+ * @param {Number}          data.activeIndex The index of the item among the drawn items
+ * @param {Neo.data.Record} data.record      The record of the item
+ */
+
+/**
+ * Fires when the user pulls the list down, or when `refresh()` of the plugin gets called. Needs
+ * {@link Neo.list.plugin.PullToRefresh}.
+ * @event refresh
+ * @param {Object}   data
+ * @param {Function} data.waitUntil Call it at once with a promise; the plugin counts as refreshing until it settles
+ */
+
+/**
+ * Fires when an item gets selected, by the user or by code.
+ * @event select
+ * @param {Object}            data
+ * @param {Neo.data.Record[]} data.records   The records of the new items
+ * @param {String[]}          data.selection The DOM ids of all selected items
+ */
 
 export default Neo.setupClass(List);

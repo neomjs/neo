@@ -959,4 +959,67 @@ class Container extends BaseContainer {
     }
 }
 
+/**
+ * Fires after another tab became the active one. The module of a lazy tab is loaded by then.
+ * @event activeIndexChange
+ * @param {Object}                  data
+ * @param {Neo.component.Base|null} data.item     The active card, null when the last tab was removed
+ * @param {Number|null}             data.oldValue
+ * @param {Number|null}             data.value
+ */
+
+/**
+ * Fires before `closeTab()` removes a tab. A listener can set `abort` or `restoreFocus` on the object it receives.
+ * @event beforeTabClose
+ * @param {Object}                    data
+ * @param {Boolean}                   data.abort        False. Set it to true to keep the tab
+ * @param {Neo.component.Base|Object} data.card         The config object while a lazy card is not loaded
+ * @param {String|null}               data.cardId
+ * @param {Neo.tab.header.Button}     data.header
+ * @param {String}                    data.headerId
+ * @param {Number}                    data.index
+ * @param {Boolean}                   data.restoreFocus True when the focus is in the header or the card. Set it to
+ * false to place the focus yourself
+ * @param {String}                    data.text
+ */
+
+/**
+ * Fires after an action button in the tab header was clicked.
+ * @event headerAction
+ * @param {Object}             data
+ * @param {String}             data.action       The name of the action
+ * @param {Neo.component.Base} data.activeCard
+ * @param {Neo.component.Base} data.component    The clicked button
+ * @param {Neo.tab.Container}  data.tabContainer
+ */
+
+/**
+ * Fires after a tab got a new place.
+ * @event moveTo
+ * @param {Object} data
+ * @param {Number} data.fromIndex
+ * @param {Number} data.toIndex
+ */
+
+/**
+ * Fires when `tabBarPosition` changes on a tab container that is already rendered.
+ * @event tabBarPositionChange
+ * @param {Object}                        data
+ * @param {Neo.tab.Container}             data.component
+ * @param {'top'|'right'|'bottom'|'left'} data.oldValue
+ * @param {'top'|'right'|'bottom'|'left'} data.value
+ */
+
+/**
+ * Fires after `closeTab()` removed a tab. Card and header may be destroyed by then, so use the ids and the text.
+ * @event tabClose
+ * @param {Object}                    data
+ * @param {Neo.component.Base|Object} data.card
+ * @param {String|null}               data.cardId
+ * @param {Neo.tab.header.Button}     data.header
+ * @param {String}                    data.headerId
+ * @param {Number}                    data.index The index the tab had
+ * @param {String}                    data.text
+ */
+
 export default Neo.setupClass(Container);

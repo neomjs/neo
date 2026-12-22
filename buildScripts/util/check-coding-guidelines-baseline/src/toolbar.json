@@ -1,6 +1,5 @@
 {
   "src/toolbar/Base.mjs": {
-    "class-summary-first": ["Toolbar"],
     "max-positional-params": ["Toolbar.insert"],
     "method-jsdoc": ["Toolbar.bindActionItems"],
     "method-order": ["Toolbar.addActionContribution","Toolbar.afterSetActions","Toolbar.afterSetShowOnHover","Toolbar.applyContextualActionState","Toolbar.assertUniqueActionNames","Toolbar.bindActionItems","Toolbar.createActionItemConfig","Toolbar.destroy","Toolbar.getAction","Toolbar.getLayoutConfig","Toolbar.getNavigatorConfig","Toolbar.isFocusGatedAction","Toolbar.onFocusSubjectMouseEnter"],

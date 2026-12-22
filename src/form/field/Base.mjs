@@ -753,11 +753,23 @@ class Field extends Component {
 }
 
 /**
- * The change event fires after the value config gets changed
+ * Fires after the value changed, by the user or by code. Each form around the field fires `fieldChange`.
  * @event change
- * @param {*} value
- * @param {*} oldValue
- * @returns {Object}
+ * @param {Object}              data
+ * @param {Neo.form.field.Base} data.component    This field
+ * @param {Array}               [data.groupValue] All checked values of the group, for check boxes and radios
+ * @param {*}                   data.oldValue
+ * @param {*}                   data.value
+ */
+
+/**
+ * Fires after the user changed the value, following `change`. A change by code does not fire it.
+ * @event userChange
+ * @param {Object}              data
+ * @param {Neo.form.field.Base} data.component    This field
+ * @param {Array}               [data.groupValue] All checked values of the group, for check boxes and radios
+ * @param {*}                   data.oldValue
+ * @param {*}                   data.value
  */
 
 export default Neo.setupClass(Field);

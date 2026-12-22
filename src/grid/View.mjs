@@ -2405,4 +2405,21 @@ class View extends Base {
  * @returns {Object}
  */
 
+/**
+ * Fires when a click deselects a row.
+ * @event deselect
+ * @param {Object}          data
+ * @param {Neo.data.Record} data.record
+ */
+
+/**
+ * Fires when a click or an arrow key selects a row. To hear every change, also one by code, listen to
+ * {@link Neo.selection.Model} and its `selectionChange` instead.
+ * @event select
+ * @param {Object}            data
+ * @param {Neo.data.Record}   [data.record]    The row
+ * @param {Neo.data.Record[]} [data.records]   Set instead of `record` when a cell was selected
+ * @param {String[]}          [data.selection] The ids of the selected cells
+ */
+
 export default Neo.setupClass(View);

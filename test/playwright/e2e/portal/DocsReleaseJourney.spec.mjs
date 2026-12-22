@@ -87,12 +87,12 @@ test.describe('Docs release-gate developer journey', () => {
                     await expect(article.locator('h1')).toBeFocused();
 
                     const configNames = await article.locator('.section-heading:has-text("Configs") + ul .member-card-head a').allTextContents(),
-                          vdomIndex   = configNames.indexOf('_vdom');
+                          clsIndex    = configNames.indexOf('cls');
 
-                    expect(vdomIndex).toBeGreaterThan(0);
+                    expect(clsIndex).toBeGreaterThan(0);
                     for (const ownConfig of ['body', 'columns', 'headerToolbar', 'store']) {
                         expect(configNames.indexOf(ownConfig)).toBeGreaterThanOrEqual(0);
-                        expect(configNames.indexOf(ownConfig)).toBeLessThan(vdomIndex)
+                        expect(configNames.indexOf(ownConfig)).toBeLessThan(clsIndex)
                     }
 
                     const firstMethod = article.locator('.section-heading:has-text("Methods") + ul .member-card-head a').first(),

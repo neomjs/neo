@@ -488,4 +488,50 @@ class Container extends BaseContainer {
     }
 }
 
+/**
+ * Fires when a cell gets clicked.
+ * @event cellClick
+ * @param {Object}          data
+ * @param {Neo.table.Body}  data.body      The body that drew the cell
+ * @param {Object}          data.data      The data of the DOM event
+ * @param {String}          data.dataField The `dataField` of the column
+ * @param {Neo.data.Record} data.record    The record of the row
+ */
+
+/**
+ * Fires when a cell gets double-clicked.
+ * @event cellDoubleClick
+ * @param {Object}          data
+ * @param {Neo.table.Body}  data.body      The body that drew the cell
+ * @param {Object}          data.data      The data of the DOM event
+ * @param {String}          data.dataField The `dataField` of the column
+ * @param {Neo.data.Record} data.record    The record of the row
+ */
+
+/**
+ * Fires when a row gets clicked.
+ * @event rowClick
+ * @param {Object}          data
+ * @param {Neo.table.Body}  data.body      The body that drew the row
+ * @param {Object}          data.data      The data of the DOM event
+ * @param {Neo.data.Record} data.record    The record of the row
+ */
+
+/**
+ * Fires when a row gets double-clicked.
+ * @event rowDoubleClick
+ * @param {Object}          data
+ * @param {Neo.table.Body}  data.body      The body that drew the row
+ * @param {Object}          data.data      The data of the DOM event
+ * @param {Neo.data.Record} data.record    The record of the row
+ */
+
+/**
+ * Fires for each selected row the table draws, so again with every new drawing. To hear a selection once, listen to
+ * {@link Neo.selection.Model} and its `selectionChange` instead.
+ * @event select
+ * @param {Object}          data
+ * @param {Neo.data.Record} data.record
+ */
+
 export default Neo.setupClass(Container);

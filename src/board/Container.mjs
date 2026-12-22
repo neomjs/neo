@@ -1685,4 +1685,51 @@ class Board extends Container {
     }
 }
 
+/**
+ * Fires when a double click, a key or `activateCard()` opens a card, before the card editor shows.
+ * @event cardActivate
+ * @param {Object}              data
+ * @param {Neo.board.Card|null} data.card   Null when the card is not drawn at the moment
+ * @param {Neo.data.Record}     data.record
+ */
+
+/**
+ * Fires after `moveCard()` changed a record: by a drag, a key or code. A drag of several cards fires it for each one.
+ * @event cardMove
+ * @param {Object}          data
+ * @param {String}          data.action   Always `'move'`
+ * @param {Object}          data.changes  The new values by field name: status, order, and the lane when there are lanes
+ * @param {Object}          data.from     The old place as `{index, lane, status}`
+ * @param {Object}          data.previous The old values of the fields in `changes`
+ * @param {Neo.data.Record} data.record
+ * @param {Object}          data.to       The new place as `{index, lane, status}`; `index` is -1 for a hidden card
+ */
+
+/**
+ * Fires once after several selected cards were dragged together, after the `cardMove` of each card.
+ * @event cardsMove
+ * @param {Object}            data
+ * @param {String|null}       data.laneValue The lane they landed in, null without lanes
+ * @param {Neo.data.Record[]} data.records   The moved records in board order
+ * @param {String}            data.status    The status of the column they landed in
+ */
+
+/**
+ * Fires after `moveColumn()` gave a column a new place.
+ * @event columnMove
+ * @param {Object}      data
+ * @param {Number}      data.fromIndex
+ * @param {String|null} data.laneValue The lane of the column, null without lanes
+ * @param {String}      data.status    The status the column stands for
+ * @param {Number}      data.toIndex
+ */
+
+/**
+ * Fires when cards get selected or deselected. The board's selection model fires the same event.
+ * @event selectionChange
+ * @param {Object}            data
+ * @param {Neo.data.Record[]} data.records   The records of all selected cards
+ * @param {Array}             data.selection Their keys
+ */
+
 export default Neo.setupClass(Board);

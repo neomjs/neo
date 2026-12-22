@@ -17,7 +17,6 @@
     "static-config-order": ["Panel._layout"]
   },
   "src/container/Viewport.mjs": {
-    "class-summary-first": ["Viewport"],
     "method-order": ["Viewport.onDomResize"],
     "prefer-me-alias": ["Viewport.afterSetMonitorSize"]
   }
