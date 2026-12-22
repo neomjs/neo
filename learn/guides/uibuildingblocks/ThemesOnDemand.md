@@ -19,9 +19,9 @@ A theme menu is a promise: pick a look, get it now. The usual ways to keep that 
 - **Decide the theme after the first paint.** This is the classic dark-mode flash: the page paints a default, then a
   script reads the stored preference and repaints. Every visitor with a dark system and a light default sees it.
 
-Neo.mjs pays none of these bills, because three parts of the Engine each own one decision. The loader decides the start
-theme before the main thread renders anything. The App Worker, off the main thread, decides which sheets a window
-admits. A component decides when its new theme commits: only once the sheets are in.
+Neo.mjs pays none of these bills, because each decision has one owner. The App Worker, off the main thread, decides the
+start theme before anything paints, and which sheets a window admits. A component decides when its new theme commits:
+only once the sheets are in.
 
 On the CheckBox workbench, a development build used to request 89 stylesheets (763.8 KB) at boot. 52 of them
 (469.5 KB) came from fifteen theme folders the window never painted. With themes on demand it requests 37 (294.3 KB),
