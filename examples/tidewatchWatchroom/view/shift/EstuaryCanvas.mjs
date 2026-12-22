@@ -1,13 +1,13 @@
 import MotionCanvas from '../../../../src/app/MotionCanvas.mjs';
 
 /**
- * @summary Owns estuary canvas in the Tidewatch Watchroom.
+ * @summary Hosts the OffscreenCanvas worker view and its still fallback.
  * @class Neo.examples.tidewatchWatchroom.view.shift.EstuaryCanvas
  */
 class EstuaryCanvas extends MotionCanvas {
     static config={
         /**
-         * @member {String} className Fully qualified class name used by Neo and the stylesheet loader.
+         * @member {String} className
          */
         className:'Neo.examples.tidewatchWatchroom.view.shift.EstuaryCanvas',
         /**
@@ -15,33 +15,33 @@ class EstuaryCanvas extends MotionCanvas {
          */
         cls:['estuary-canvas'],
         /**
-         * @member {String} rendererClassName Configures renderer class name for estuary canvas.
+         * @member {String} rendererClassName
          */
         rendererClassName:'Neo.examples.tidewatchWatchroom.canvas.Estuary',
         /**
-         * @member {*} rendererImportPath Configures renderer import path for estuary canvas.
+         * @member {String} rendererImportPath Module loaded by the Canvas Worker.
          */
-        rendererImportPath:(Neo.config.environment==='development'?'../../':'')+'apps/tidewatch/canvas/Estuary.mjs',
+        rendererImportPath:'examples/tidewatchWatchroom/canvas/Estuary.mjs',
         /**
-         * @member {*} scene Configures scene for estuary canvas.
+         * @member {*} scene
          * @reactive
          */
         scene_:null,
         /**
-         * @member {Boolean} suspended Configures suspended for estuary canvas.
+         * @member {Boolean} suspended
          * @reactive
          */
         suspended_:false,
         /**
-         * @member {Object} _vdom Configures _vdom for estuary canvas.
+         * @member {Object} _vdom
          */
         _vdom:{tag:'canvas','aria-hidden':'true','data-motion':'still'}
     };
 
     /**
      * @summary After set is canvas ready for this estuary canvas.
-     * @param {*} value The value used by this operation.
-     * @param {*} oldValue The old value used by this operation.
+     * @param {*} value
+     * @param {*} oldValue Previous config value.
      */
     afterSetIsCanvasReady(value,oldValue) {
         let me = this;
@@ -52,8 +52,8 @@ class EstuaryCanvas extends MotionCanvas {
 
     /**
      * @summary Refreshes the visible projection when this view mounts.
-     * @param {*} value The value used by this operation.
-     * @param {*} oldValue The old value used by this operation.
+     * @param {*} value
+     * @param {*} oldValue Previous config value.
      */
     afterSetMounted(value,oldValue) {
         if(value&&this.suspended)this.pause();
@@ -80,7 +80,7 @@ class EstuaryCanvas extends MotionCanvas {
 
     /**
      * @summary After set suspended for this estuary canvas.
-     * @param {*} value The value used by this operation.
+     * @param {*} value
      */
     afterSetSuspended(value) {value?this.pause():this.resume()}
 
@@ -111,7 +111,7 @@ class EstuaryCanvas extends MotionCanvas {
 
     /**
      * @summary Set visual status for this estuary canvas.
-     * @param {*} status The status used by this operation.
+     * @param {*} status
      */
     setVisualStatus(status) {
         let me = this;

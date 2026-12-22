@@ -1,9 +1,9 @@
-import Component             from '../../../../src/component/Base.mjs';
-import {definition, fmtTime} from '../../shift/Scenario.mjs';
-import {workQueue}           from '../../shift/Shift.mjs';
-import {byStation}           from '../../model/Mission.mjs';
-import {btn, d, e}           from '../Views.mjs';
-import ShiftBandsLogic       from './ShiftBandsLogic.mjs';
+import Component       from '../../../../src/component/Base.mjs';
+import Scenario        from '../../shift/Scenario.mjs';
+import Shift           from '../../shift/Shift.mjs';
+import Mission         from '../../model/Mission.mjs';
+import Views           from '../Views.mjs';
+import ShiftBandsLogic from './ShiftBandsLogic.mjs';
 
 /** @summary Owns the operations for ShiftBands. */
 
@@ -17,7 +17,7 @@ const end   = 610;
 class ShiftBands extends Component {
     static config = {
         /**
-         * @member {String} className Fully qualified class name used by Neo and the stylesheet loader.
+         * @member {String} className
          */
         className:'Neo.examples.tidewatchWatchroom.view.shift.ShiftBands',
         /**
@@ -25,11 +25,11 @@ class ShiftBands extends Component {
          */
         cls:['shift-bands'],
         /**
-         * @member {Array} domListeners Configures dom listeners for shift bands.
+         * @member {Array} domListeners
          */
         domListeners:[{click:'onSelection',delegate:'.shift-band-select'}],
         /**
-         * @member {*} selected Configures selected for shift bands.
+         * @member {*} selected
          * @reactive
          */
         selected_:null,
@@ -42,8 +42,8 @@ class ShiftBands extends Component {
 
     /**
      * @summary Refreshes the visible projection when this view mounts.
-     * @param {*} value The value used by this operation.
-     * @param {*} oldValue The old value used by this operation.
+     * @param {*} value
+     * @param {*} oldValue Previous config value.
      */
     afterSetMounted(value,oldValue) {
         super.afterSetMounted(value,oldValue);
@@ -62,7 +62,7 @@ class ShiftBands extends Component {
 
     /**
      * @summary On selection for this shift bands.
-     * @param {Object} options Inputs for this operation.
+     * @param {Object} options
      */
     onSelection({target,path}) {
         let action = target?.data?.action??path?.find(row=>row.data?.action)?.data.action;
@@ -76,24 +76,24 @@ class ShiftBands extends Component {
         let me = this;
         let s  = me.snapshot;
         if(!s) return;
-        let rows = workQueue(s);
+        let rows = Shift.workQueue(s);
         me.vdom.cn=[
-            d('shift-band-head',d('',e({tag: 'span',cls: 'eyebrow',content: 'ACCESS / RESOURCE PLAN'}),e({tag: 'h2',cls: '',content: 'Tide windows'})),
-              d('shift-legend',e({tag: 'span',cls: 'access-key',content: 'Access'}),e({tag: 'span',cls: 'booking-key',content: 'Booking'}),e({tag: 'span',cls: 'clock-key',content: 'Now'}))),
-            d('shift-band-axis',e({tag: 'span',cls: '', content: 'Station'}),d('shift-axis-inner',
-                ...[450,480,510,540,570,600].map(n=>e({tag: 'time',cls: '',content: fmtTime(n),attrs: {style:{left:ShiftBandsLogic.track(n)}}})))),
+            Views.d('shift-band-head',Views.d('',Views.e({tag: 'span',cls: 'eyebrow',content: 'ACCESS / RESOURCE PLAN'}),Views.e({tag: 'h2',cls: '',content: 'Tide windows'})),
+              Views.d('shift-legend',Views.e({tag: 'span',cls: 'access-key',content: 'Access'}),Views.e({tag: 'span',cls: 'booking-key',content: 'Booking'}),Views.e({tag: 'span',cls: 'clock-key',content: 'Now'}))),
+            Views.d('shift-band-axis',Views.e({tag: 'span',cls: '', content: 'Station'}),Views.d('shift-axis-inner',
+                ...[450,480,510,540,570,600].map(n=>Views.e({tag: 'time',cls: '',content: Scenario.fmtTime(n),attrs: {style:{left:ShiftBandsLogic.track(n)}}})))),
             ...rows.map(row=>{
-                let station   = byStation(row.station);
-                let selection = btn({label: row.station,action: row.id,cls: 'shift-band-select'+(row.id===me.selected?' selected':''),attrs: {'aria-label':'Select '+station.name,'aria-pressed':String(row.id===me.selected)}});
-                return d('shift-band-row',selection,d('shift-track',
-                    ...[480,510,540,570].map(n=>e({tag: 'span',cls: 'shift-tick',content: '',attrs: {style:{left:ShiftBandsLogic.track(n)},'aria-hidden':'true'}})),
-                    ShiftBandsLogic.band({from: row.start,to: row.end,cls: 'shift-access',attrs: {role:'img','aria-label':station.name+' access '+fmtTime(row.start)+' to '+fmtTime(row.end)}}),
+                let station   = Mission.byStation(row.station);
+                let selection = Views.btn({label: row.station,action: row.id,cls: 'shift-band-select'+(row.id===me.selected?' selected':''),attrs: {'aria-label':'Select '+station.name,'aria-pressed':String(row.id===me.selected)}});
+                return Views.d('shift-band-row',selection,Views.d('shift-track',
+                    ...[480,510,540,570].map(n=>Views.e({tag: 'span',cls: 'shift-tick',content: '',attrs: {style:{left:ShiftBandsLogic.track(n)},'aria-hidden':'true'}})),
+                    ShiftBandsLogic.band({from: row.start,to: row.end,cls: 'shift-access',attrs: {role:'img','aria-label':station.name+' access '+Scenario.fmtTime(row.start)+' to '+Scenario.fmtTime(row.end)}}),
                     row.booking?ShiftBandsLogic.band({from: row.booking.start,to: row.booking.end,cls: 'shift-booking'+(row.needsReplan?' warning':'')+(row.booking.pinned?' pinned':''),attrs: {
-                        role:'img','aria-label':'Booked '+fmtTime(row.booking.start)+' to '+fmtTime(row.booking.end)+(row.needsReplan?', needs replanning':'')
+                        role:'img','aria-label':'Booked '+Scenario.fmtTime(row.booking.start)+' to '+Scenario.fmtTime(row.booking.end)+(row.needsReplan?', needs replanning':'')
                     }}):null,
-                    e({tag: 'span',cls: 'shift-needle',content: '',attrs: {style:{left:ShiftBandsLogic.track(s.minute)},'aria-hidden':'true'}})));
+                    Views.e({tag: 'span',cls: 'shift-needle',content: '',attrs: {style:{left:ShiftBandsLogic.track(s.minute)},'aria-hidden':'true'}})));
             }),
-            d('shift-disruptions',...definition(s.scenario).disruptions.map(change=>e({tag: 'span',cls: s.disruptions.includes(change.id)?'seen':'forecast',content: fmtTime(change.at)+'  '+change.title})))
+            Views.d('shift-disruptions',...Scenario.definition(s.scenario).disruptions.map(change=>Views.e({tag: 'span',cls: s.disruptions.includes(change.id)?'seen':'forecast',content: Scenario.fmtTime(change.at)+'  '+change.title})))
         ];
         me.update();
     }

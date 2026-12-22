@@ -1,11 +1,11 @@
 
 import Container from '../../../../src/container/Base.mjs';
 
-import {applyCommand,workQueue} from '../../shift/Shift.mjs';
-import ShiftLedger              from '../../shift/ShiftLedger.mjs';
+import Shift       from '../../shift/Shift.mjs';
+import ShiftLedger from '../../shift/ShiftLedger.mjs';
 
 import CrewScheduler       from './CrewScheduler.mjs';
-import {project}           from './Projection.mjs';
+import Projection          from './Projection.mjs';
 import RelaySchedulerLogic from './RelaySchedulerLogic.mjs';
 import MoveDraft           from './MoveDraft.mjs';
 
@@ -14,18 +14,20 @@ import MoveDraft           from './MoveDraft.mjs';
 class RelayScheduler extends Container {
     static config={
         /**
-         * @member {String} className Fully qualified class name used by Neo and the stylesheet loader.
+         * @member {String} className
          */
         className:'Neo.examples.tidewatchWatchroom.view.dock.RelayScheduler',
         /**
          * @member {Array} cls CSS classes for this view.
          */
         cls:['tw-relay-scheduler'],
+        /** @member {Function} getWatchState Resolves the originating Watchroom even after a cross-window move. */
+        getWatchState: null,
         /**
          * @member {Array} items Child components or their declarative configs.
          */
         items:[{module:MoveDraft,flex:'none'},{module:CrewScheduler,flex:1,
-            listeners:{visitPick:'up.forwardVisit',proposeMove:'up.stage'}}],
+            listeners:{visitPick:'up.chooseVisit',proposeMove:'up.stage'}}],
         /**
          * @member {Object} layout Layout used by the child views.
          */
@@ -35,78 +37,92 @@ class RelayScheduler extends Container {
          * @reactive
          */
         visitId_:'j-oxy'
+
     };
-    draft=null;
-    reason='';
+    /**
+     * @returns {Object|undefined} The single draft slot owned by the originating Watchroom.
+     * @summary The provider replaces a whole slot; it never merges fields from a discarded draft.
+     */
+    get draft() {return this.getWatchState()?.getData('watchroomDraft')?.[0]}
+    /**
+     * @returns {String} The reason currently typed into that draft.
+     */
+    get reason() {return this.getWatchState()?.getData('watchroomReason') ?? ''}
+
     notice='';
     busy=false;
     /**
      * @summary Act for this relay scheduler.
-     * @param {*} action The action used by this operation.
+     * @param {String} action Action identifier from a visible control.
      */
     async act(action){
         let me = this;
 
         if(me.busy)return;
         if(action==='open'){
-            let row = workQueue(ShiftLedger.snapshot).find(row=>row.id===me.visitId);
+            let row = Shift.workQueue(ShiftLedger.snapshot).find(row => row.id === me.getWatchState().getData('watchroomVisit'));
             if(row?.booking)me.stage({id:row.id,crew:row.booking.crew,start:row.booking.start+5});
         }
-        if(action==='discard'){me.set({
-            draft : null,
-            reason: '',
-            notice: ''
-        });me.paint()}
+        if (action === 'discard') {
+            me.getWatchState().setDataAtSameLevel({watchroomDraft: [], watchroomReason: ''});
+            me.notice = '';
+            me.paint()
+        }
         if(action!=='file'||!me.draft||ShiftLedger.storage!=='local'||me.reason.trim().length<12)return;
         let d = me.draft, guard=me.validate(d);
         if(!guard.ok){me.notice=guard.detail;me.paint();return}
         me.busy=true;me.paint();
         try{
             let r = await ShiftLedger.commit({...RelaySchedulerLogic.decision(d),expectedWatch:d.watch,expectedScenario:d.scenario,reason:me.reason.trim()});
-            if(r.ok){me.set({
-                draft : null,
-                notice: 'Move filed at R'+r.state.revision+'.',
-                reason: ''
-            });}
+            if (r.ok) {
+                me.getWatchState().setDataAtSameLevel({watchroomDraft: [], watchroomReason: ''});
+                me.notice = 'Move filed at R' + r.state.revision + '.'
+            }
             else me.notice=r.detail;
         }finally{me.busy=false;me.paint()}
     }
 
     /**
      * @summary Refreshes the visible projection when this view mounts.
-     * @param {*} v The v used by this operation.
-     * @param {*} o The o used by this operation.
+     * @param {*} v
+     * @param {*} o Previous mounted value.
      */
     afterSetMounted(v,o){super.afterSetMounted(v,o);if(v)this.paint()}
 
     /**
      * @summary Updates the projection for the newly selected visit.
-     * @param {*} id The id used by this operation.
+     * @param {String} id Stable item identifier.
      */
     afterSetVisitId(id){
         let me = this;
         if(me.items?.[1])me.items[1].visitId=id;me.paint()}
 
     /**
+     * @param {Object} options
+     */
+    chooseVisit({id}) {this.getWatchState().setDataAtSameLevel({watchroomVisit: id})}
+
+    /**
      * @summary Edit for this relay scheduler.
-     * @param {*} field The field used by this operation.
-     * @param {*} value The value used by this operation.
+     * @param {String} field Name of the edited draft field.
+     * @param {*} value
      */
     edit(field,value){
         let me = this;
 
         if(!me.draft||me.busy)return;
-        if(field==='crew'&&RelaySchedulerLogic.crewName(value))me.draft.crew=value;
-        if(field==='start'&&RelaySchedulerLogic.readTime(value)!==null)me.draft.start=RelaySchedulerLogic.readTime(value);
-        if(field==='reason')me.reason=String(value??'');
+        if (field === 'crew' && RelaySchedulerLogic.crewName(value)) {
+            me.getWatchState().setDataAtSameLevel({watchroomDraft: [{...me.draft, crew: value}]})
+        }
+        if (field === 'start' && RelaySchedulerLogic.readTime(value) !== null) {
+            me.getWatchState().setDataAtSameLevel({watchroomDraft: [{...me.draft, start: RelaySchedulerLogic.readTime(value)}]})
+        }
+        if (field === 'reason') {
+            me.getWatchState().setDataAtSameLevel({watchroomReason: String(value ?? '')})
+        }
         me.paint();
     }
 
-    /**
-     * @summary Forward visit for this relay scheduler.
-     * @param {Object} options Inputs for this operation.
-     */
-    forwardVisit({id}){this.fire('visitPick',{id})}
 
     /**
      * @summary Attaches the listeners needed by this view.
@@ -126,32 +142,32 @@ class RelayScheduler extends Container {
 
     /**
      * @summary Stage for this relay scheduler.
-     * @param {Object} options Inputs for this operation.
+     * @param {Object} options
      */
     stage({id,crew,start}){
         let me = this;
 
         if(me.busy)return;
-        let s = ShiftLedger.snapshot,row=project(s).find(row=>row.id===id);
+        let s = ShiftLedger.snapshot,row=Projection.project(s).find(row=>row.id===id);
         if(!row||!Number.isInteger(start))return;
-        me.fire('visitPick',{id});
-        me.set({
-            draft : {id,crew,start,watch:s.watch,revision:s.revision,scenario:s.scenario,title:row.title,before:row.booked},
-            reason: '',
-            notice: ''
+        me.chooseVisit({id});
+        me.getWatchState().setDataAtSameLevel({
+            watchroomDraft : [{id, crew, start, watch: s.watch, revision: s.revision, scenario: s.scenario, title: row.title, before: row.booked}],
+            watchroomReason: ''
         });
+        me.notice = '';
         me.paint();
     }
 
     /**
      * @summary Validate for this relay scheduler.
-     * @param {*} draft The draft used by this operation.
+     * @param {Object} draft Proposed change pinned to a watch and revision.
      */
     validate(draft){
         let s = ShiftLedger.snapshot;
         if(draft.watch!==s.watch||draft.scenario!==s.scenario||draft.revision!==s.revision)
             return {ok:false,detail:'The watch changed. Discard this draft and review the current booking.'};
-        return applyCommand(s,{...RelaySchedulerLogic.decision(draft),reason:'Preview only, not a journal entry.'});
+        return Shift.applyCommand(s,{...RelaySchedulerLogic.decision(draft),reason:'Preview only, not a journal entry.'});
     }
 }
 export default Neo.setupClass(RelayScheduler);

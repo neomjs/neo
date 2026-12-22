@@ -1,14 +1,14 @@
-import Component             from '../../../../src/component/Base.mjs';
-import {definition, fmtTime} from '../../shift/Scenario.mjs';
-import {workQueue}           from '../../shift/Shift.mjs';
-import ShiftLedger           from '../../shift/ShiftLedger.mjs';
-import {d, e}                from '../Views.mjs';
+import Component   from '../../../../src/component/Base.mjs';
+import Scenario    from '../../shift/Scenario.mjs';
+import Shift       from '../../shift/Shift.mjs';
+import ShiftLedger from '../../shift/ShiftLedger.mjs';
+import Views       from '../Views.mjs';
 
 /** @summary Watch Pulse for the Tidewatch Watchroom. */
 class WatchPulse extends Component {
     static config={
         /**
-         * @member {String} className Fully qualified class name used by Neo and the stylesheet loader.
+         * @member {String} className
          */
         className:'Neo.examples.tidewatchWatchroom.view.dock.WatchPulse',
         /**
@@ -18,8 +18,8 @@ class WatchPulse extends Component {
     };
     /**
      * @summary Refreshes the visible projection when this view mounts.
-     * @param {*} v The v used by this operation.
-     * @param {*} o The o used by this operation.
+     * @param {*} v
+     * @param {*} o Previous mounted value.
      */
     afterSetMounted(v,o){super.afterSetMounted(v,o);if(v)this.paint()}
 
@@ -35,12 +35,12 @@ class WatchPulse extends Component {
      * @summary Updates the rendered projection from the current inputs.
      */
     paint(){
-        let state = ShiftLedger.snapshot, rows=workQueue(state), changes=state.events.slice(-4).reverse();
+        let state = ShiftLedger.snapshot, rows=Shift.workQueue(state), changes=state.events.slice(-4).reverse();
         this.vdom.cn=[
-            e({tag: 'span',cls: 'tw-dock-kicker',content: 'LIVE WATCH '+state.watch+' / R'+state.revision}),
-            e({tag: 'h2',cls: '',content: definition(state.scenario).title}),
-            e({tag: 'p',cls: '',content: rows.filter(row=>row.needsReplan).length+' flagged for replan · '+fmtTime(state.minute)+' exercise time'}),
-            ...changes.map(event=>d('tw-dock-event',e({tag: 'strong',cls: '',content: event.title}),e({tag: 'p',cls: '',content: event.detail})))
+            Views.e({tag: 'span',cls: 'tw-dock-kicker',content: 'LIVE WATCH '+state.watch+' / R'+state.revision}),
+            Views.e({tag: 'h2',cls: '',content: Scenario.definition(state.scenario).title}),
+            Views.e({tag: 'p',cls: '',content: rows.filter(row=>row.needsReplan).length+' flagged for replan · '+Scenario.fmtTime(state.minute)+' exercise time'}),
+            ...changes.map(event=>Views.d('tw-dock-event',Views.e({tag: 'strong',cls: '',content: event.title}),Views.e({tag: 'p',cls: '',content: event.detail})))
         ];
         this.update();
     }

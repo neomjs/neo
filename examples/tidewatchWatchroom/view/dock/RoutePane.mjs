@@ -2,19 +2,19 @@
 import Container from '../../../../src/container/Base.mjs';
 
 import ShiftLedger from '../../shift/ShiftLedger.mjs';
-import {project}   from './Projection.mjs';
+import Projection  from './Projection.mjs';
 
 import RouteGantt      from './RouteGantt.mjs';
 import TimelineReadout from './TimelineReadout.mjs';
 
 /**
- * @summary Owns route pane in the Tidewatch Watchroom.
+ * @summary Presents the access timeline and the current visit’s cutoff.
  * @class Neo.examples.tidewatchWatchroom.view.dock.RoutePane
  */
 class RoutePane extends Container {
     static config={
         /**
-         * @member {String} className Fully qualified class name used by Neo and the stylesheet loader.
+         * @member {String} className
          */
         className:'Neo.examples.tidewatchWatchroom.view.dock.RoutePane',
         /**
@@ -24,7 +24,7 @@ class RoutePane extends Container {
         /**
          * @member {Array} items Child components or their declarative configs.
          */
-        items:[{module:TimelineReadout,flex:'none'},{module:RouteGantt,flex:1,listeners:{visitPick:'up.forwardVisit'}}],
+        items:[{module:TimelineReadout,flex:'none'},{module:RouteGantt,flex:1,listeners:{visitPick:'up.chooseVisit'}}],
         /**
          * @member {Object} layout Layout used by the child views.
          */
@@ -37,8 +37,8 @@ class RoutePane extends Container {
     };
     /**
      * @summary Refreshes the visible projection when this view mounts.
-     * @param {*} v The v used by this operation.
-     * @param {*} o The o used by this operation.
+     * @param {*} v
+     * @param {*} o Previous mounted value.
      */
     afterSetMounted(v,o){super.afterSetMounted(v,o);if(v)this.paint()}
 
@@ -48,10 +48,9 @@ class RoutePane extends Container {
     afterSetVisitId(){if(this.mounted)this.paint()}
 
     /**
-     * @summary Forward visit for this route pane.
-     * @param {Object} options Inputs for this operation.
+     * @param {Object} options
      */
-    forwardVisit({id}){this.fire('visitPick',{id})}
+    chooseVisit({id}) {this.setState({watchroomVisit: id})}
 
     /**
      * @summary Attaches the listeners needed by this view.
@@ -67,7 +66,7 @@ class RoutePane extends Container {
     paint(){
         let me = this;
 
-        let state = ShiftLedger.snapshot, rows=project(state), visit=rows.find(row=>row.id===me.visitId)??rows[0];
+        let state = ShiftLedger.snapshot, rows=Projection.project(state), visit=rows.find(row=>row.id===me.visitId)??rows[0];
         if(me.items[0])me.items[0].view={revision:state.revision,visit};
         if(me.items[1])me.items[1].visitId=visit.id;
     }

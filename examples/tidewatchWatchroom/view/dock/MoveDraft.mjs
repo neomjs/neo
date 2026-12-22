@@ -1,80 +1,186 @@
+import Button              from '../../../../src/button/Base.mjs';
 import Component           from '../../../../src/component/Base.mjs';
-import {crews, fmtTime}    from '../../shift/Scenario.mjs';
-import {workQueue}         from '../../shift/Shift.mjs';
+import Container           from '../../../../src/container/Base.mjs';
+import Select              from '../../../../src/form/field/Select.mjs';
+import Text                from '../../../../src/form/field/Text.mjs';
+import Scenario, {crews}   from '../../shift/Scenario.mjs';
+import Shift               from '../../shift/Shift.mjs';
 import ShiftLedger         from '../../shift/ShiftLedger.mjs';
-import {btn, d, e}         from '../Views.mjs';
 import RelaySchedulerLogic from './RelaySchedulerLogic.mjs';
 
-/** @summary Move Draft for the Tidewatch Watchroom. */
-class MoveDraft extends Component {
-    static config={
-        /**
-         * @member {String} className Fully qualified class name used by Neo and the stylesheet loader.
-         */
-        className:'Neo.examples.tidewatchWatchroom.view.dock.MoveDraft',
-        /**
-         * @member {Array} cls CSS classes for this view.
-         */
-        cls:['tw-move-draft'],
-        /**
-         * @member {Array} domListeners Configures dom listeners for move draft.
-         */
-        domListeners:[{delegate:'.tw-action',click:'handleAction'},{delegate:'.tw-move-field',change:'handleField',input:'handleInput'}]
+/**
+ * @summary Keeps the three live inputs mounted while the booking and its guard are recalculated.
+ * @class Neo.examples.tidewatchWatchroom.view.dock.MoveDraft
+ */
+class MoveDraft extends Container {
+    static config = {
+        /** @member {String} className */
+        className: 'Neo.examples.tidewatchWatchroom.view.dock.MoveDraft',
+        /** @member {String[]} cls */
+        cls: ['tw-move-draft'],
+        /** @member {Object[]} items */
+        items: [{
+            module: Container,
+            cls   : ['tw-move-mast'],
+            layout: null,
+            items : [{
+                module   : Component,
+                reference: 'mast',
+                vdom     : {cn: [{tag: 'strong'}, {tag: 'span', cls: ['tw-move-caption']}]}
+            }, {
+                module   : Button,
+                reference: 'propose',
+                cls      : ['tw-move-secondary'],
+                text     : 'Propose move for selected visit',
+                handler  : 'up.onPropose'
+            }, {
+                module   : Button,
+                reference: 'discard',
+                cls      : ['tw-move-secondary'],
+                text     : 'Discard draft',
+                handler  : 'up.onDiscard',
+                hidden   : true
+            }]
+        }, {
+            module   : Container,
+            reference: 'draftForm',
+            cls      : ['tw-move-form'],
+            layout   : null,
+            hidden   : true,
+            items    : [{
+                module   : Component,
+                reference: 'summary',
+                cls      : ['tw-move-summary'],
+                vdom     : {cn: [{tag: 'strong'}, {tag: 'span'}]}
+            }, {
+                module      : Select,
+                reference   : 'crew',
+                cls         : ['tw-draft-field'],
+                customizable: false,
+                labelText   : 'Proposed crew',
+                options     : crews.map(({id, name}) => ({id, name})),
+                listeners   : {userChange: 'up.onCrewChange'}
+            }, {
+                module       : Text,
+                reference    : 'start',
+                cls          : ['tw-draft-field'],
+                inputType    : 'time',
+                labelPosition: 'top',
+                labelText    : 'Proposed start UTC',
+                listeners    : {userChange: 'up.onStartChange'}
+            }, {
+                module       : Text,
+                reference    : 'reason',
+                cls          : ['tw-draft-field', 'tw-move-reason'],
+                labelPosition: 'top',
+                labelText    : 'Manual move reason',
+                maxLength    : 200,
+                listeners    : {userChange: 'up.onReasonChange'}
+            }, {
+                module   : Button,
+                reference: 'file',
+                cls      : ['tw-move-primary'],
+                text     : 'File this move',
+                handler  : 'up.onFile'
+            }]
+        }, {
+            module   : Component,
+            reference: 'status',
+            vdom     : {tag: 'p', role: 'status'},
+            hidden   : true
+        }],
+        /** @member {Object|null} layout */
+        layout: null
     };
-    /**
-     * @summary Refreshes the visible projection when this view mounts.
-     * @param {*} v The v used by this operation.
-     * @param {*} o The o used by this operation.
-     */
-    afterSetMounted(v,o){super.afterSetMounted(v,o);if(v)this.paint()}
 
     /**
-     * @summary Handle action for this move draft.
-     * @param {Object} options Inputs for this operation.
+     * @param {Object} options
      */
-    handleAction({target,path}) {
-        let action = target?.data?.action??path?.find(row=>row.data?.action)?.data?.action;
-        if(action)this.parent.act(action)
+    onCrewChange({value}) {
+        this.parent.edit('crew', value)
     }
 
     /**
-     * @summary Handle field for this move draft.
-     * @param {Object} options Inputs for this operation.
+     * @summary Drops the proposed edit, including the unsaved reason.
      */
-    handleField({target,value}){this.parent.edit(target?.data?.field,value)}
+    onDiscard() {
+        this.parent.act('discard')
+    }
 
     /**
-     * @summary Handle input for this move draft.
-     * @param {Object} options Inputs for this operation.
+     * @summary Asks the scheduler to validate and file the current draft.
      */
-    handleInput({target,value}){this.parent.edit(target?.data?.field,value)}
+    onFile() {
+        this.parent.act('file')
+    }
 
     /**
-     * @summary Updates the rendered projection from the current inputs.
+     * @summary Opens a draft for the selected visit without writing the ledger.
      */
-    paint(){
-        let me = this;
+    onPropose() {
+        this.parent.act('open')
+    }
 
-        let r        = me.parent,s=ShiftLedger.snapshot,p=r.draft, name=p?.title;
-        let selected = workQueue(s).find(row=>row.id===r.visitId);
-        let guard    = p?r.validate(p):null;
-        let ready    = guard?.ok&&r.reason.trim().length>=12&&ShiftLedger.storage==='local'&&!r.busy;
-        me.vdom.cn=[
-            d('tw-move-mast',d('',
-                e({tag: 'strong',cls: '',content: p?'Proposed booking':'Crew schedule'}),
-                e({tag: 'span',cls: 'tw-move-caption',content: p?' · based on R'+p.revision+' · not filed':' · Drag a booking to propose a move.'})),
-                !p?btn({label: 'Propose move for selected visit',action: 'open',cls: 'tw-move-secondary',attrs: {disabled:!selected?.booking||selected.status!=='planned'||selected.booking?.pinned||Boolean(s.handoff)}}):
-                    btn({label: 'Discard draft',action: 'discard',cls: 'tw-move-secondary'})),
-            p?d('tw-move-form',d('tw-move-summary',e({tag: 'strong',cls: '',content: name}),e({tag: 'span',cls: '',content: p.before+'  →  '+RelaySchedulerLogic.crewName(p.crew)+' · '+fmtTime(p.start)})),
-                e({tag: 'label',cls: '',content: [e({tag: 'span',cls: '',content: 'Crew'}),e({tag: 'select',cls: 'tw-move-field',content: crews.map(c=>e({tag: 'option',cls: '',content: c.name,attrs: {value:c.id,selected:c.id===p.crew}})),attrs: {data:{field:'crew'},'aria-label':'Proposed crew'}})]}),
-                e({tag: 'label',cls: '',content: [e({tag: 'span',cls: '',content: 'Start UTC'}),e({tag: 'input',cls: 'tw-move-field',content: '',attrs: {type:'time',value:fmtTime(p.start),data:{field:'start'},'aria-label':'Proposed start UTC'}})]}),
-                e({tag: 'label',cls: 'tw-move-reason',content: [e({tag: 'span',cls: '',content: 'Decision reason'}),e({tag: 'input',cls: 'tw-move-field',content: '',attrs: {value:r.reason,maxLength:200,data:{field:'reason'},'aria-label':'Manual move reason'}})]}),
-                btn({label: 'File this move',action: 'file',cls: 'tw-move-primary',attrs: {disabled:!ready}})):null,
-            p&&!guard?.ok?e({tag: 'p',cls: 'tw-move-error',content: guard?.detail,attrs: {role:'status'}}):null,
-            p&&guard?.ok?e({tag: 'p',cls: 'tw-move-hint',content: 'Fits the live operating limits. The route and board update only on filing.'}) :null,
-            r.notice?e({tag: 'p',cls: 'tw-move-notice',content: r.notice,attrs: {role:'status'}}):null
-        ];
-        me.update();
+    /**
+     * @param {Object} options
+     */
+    onReasonChange({value}) {
+        this.parent.edit('reason', value)
+    }
+
+    /**
+     * @param {Object} options
+     */
+    onStartChange({value}) {
+        this.parent.edit('start', value)
+    }
+
+    /**
+     * @summary Synchronizes field values and filing controls without replacing the editor.
+     */
+    paint() {
+        let me                                     = this,
+            {draft, reason, notice, busy, visitId} = me.parent,
+            state                                  = ShiftLedger.snapshot,
+            selected                               = Shift.workQueue(state).find(row => row.id === visitId),
+            guard                                  = draft ? me.parent.validate(draft) : null,
+            mast                                   = me.getReference('mast'),
+            status                                 = me.getReference('status');
+
+        if (!mast) {
+            return
+        }
+
+        mast.vdom.cn[0].text = draft ? 'Proposed booking' : 'Crew schedule';
+        mast.vdom.cn[1].text = draft ? ' · based on R' + draft.revision + ' · not filed' : ' · Drag a booking to propose a move.';
+        mast.update();
+        me.getReference('propose').set({
+            hidden  : Boolean(draft),
+            disabled: !selected?.booking || selected.status !== 'planned' || selected.booking.pinned || Boolean(state.handoff)
+        });
+        me.getReference('discard').hidden = !draft;
+        me.getReference('draftForm').hidden = !draft;
+
+        if (draft) {
+            let summary = me.getReference('summary');
+
+            summary.vdom.cn[0].text = draft.title;
+            summary.vdom.cn[1].text = draft.before + '  →  ' + RelaySchedulerLogic.crewName(draft.crew) + ' · ' + Scenario.fmtTime(draft.start);
+            summary.update();
+            me.getReference('crew').value = draft.crew;
+            me.getReference('start').value = Scenario.fmtTime(draft.start);
+            me.getReference('reason').value = reason;
+            me.getReference('file').disabled = !guard.ok || reason.trim().length < 12 || ShiftLedger.storage !== 'local' || busy;
+        }
+
+        let detail = notice || (draft && (guard.ok
+            ? 'Fits the live operating limits. The route and board update only on filing.'
+            : guard.detail));
+
+        status.cls = [notice ? 'tw-move-notice' : guard?.ok ? 'tw-move-hint' : 'tw-move-error'];
+        status.hidden = !detail;
+        status.vdom.text = detail || '';
+        status.update()
     }
 }
 

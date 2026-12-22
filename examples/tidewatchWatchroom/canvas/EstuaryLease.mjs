@@ -4,13 +4,13 @@ import CanvasBase from '../../../src/canvas/Base.mjs';
 class EstuaryLease extends CanvasBase {
     static config={
         /**
-         * @member {String} className Fully qualified class name used by Neo and the stylesheet loader.
+         * @member {String} className
          */
         className:'Neo.examples.tidewatchWatchroom.canvas.EstuaryLease'
     };
     /**
      * @summary Clear graph for this estuary lease.
-     * @param {*} data The data used by this operation.
+     * @param {*} data
      */
     clearGraph(data) {
         let release = this.release;

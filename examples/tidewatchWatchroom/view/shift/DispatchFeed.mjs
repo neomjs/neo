@@ -1,6 +1,6 @@
 import Component from '../../../../src/component/Base.mjs';
-import {fmtTime} from '../../shift/Scenario.mjs';
-import {d,e}     from '../Views.mjs';
+import Scenario  from '../../shift/Scenario.mjs';
+import Views     from '../Views.mjs';
 
 /**
  * @summary Lists time-ordered watch and dispatch receipts.
@@ -9,7 +9,7 @@ import {d,e}     from '../Views.mjs';
 class DispatchFeed extends Component {
     static config={
         /**
-         * @member {String} className Fully qualified class name used by Neo and the stylesheet loader.
+         * @member {String} className
          */
         className:'Neo.examples.tidewatchWatchroom.view.shift.DispatchFeed',
         /**
@@ -25,8 +25,8 @@ class DispatchFeed extends Component {
 
     /**
      * @summary Refreshes the visible projection when this view mounts.
-     * @param {*} value The value used by this operation.
-     * @param {*} oldValue The old value used by this operation.
+     * @param {*} value
+     * @param {*} oldValue Previous config value.
      */
     afterSetMounted(value,oldValue) {
         super.afterSetMounted(value,oldValue);
@@ -48,13 +48,13 @@ class DispatchFeed extends Component {
         if(!s) return;
         let recent = s.events.filter(row=>row.key!=='clock').slice(-3).reverse();
         me.vdom.cn=[
-            d('dispatch-feed-head',d('',e({tag: 'span',cls: 'eyebrow',content: 'WATCH '+s.watch+' / CHANGE LOG'}),e({tag: 'h2',cls: '',content: 'Latest decisions'})),
-                e({tag: 'span',cls: 'dispatch-revision',content: 'R'+s.revision})),
-            recent.length?e({tag: 'ol',cls: 'dispatch-feed-list',content: recent.map(event=>e({tag: 'li',cls: 'dispatch-feed-item',content: [
-                e({tag: 'time',cls: '',content: fmtTime(event.minute)}),
-                d('',e({tag: 'strong',cls: '',content: event.title}),e({tag: 'span',cls: 'dispatch-detail',content: event.detail})),
-                e({tag: 'span',cls: 'dispatch-actor',content: event.actor})
-            ]}))}):e({tag: 'p',cls: 'shift-muted',content: 'No decisions recorded. Book a visit or advance the watch.'})
+            Views.d('dispatch-feed-head',Views.d('',Views.e({tag: 'span',cls: 'eyebrow',content: 'WATCH '+s.watch+' / CHANGE LOG'}),Views.e({tag: 'h2',cls: '',content: 'Latest decisions'})),
+                Views.e({tag: 'span',cls: 'dispatch-revision',content: 'R'+s.revision})),
+            recent.length?Views.e({tag: 'ol',cls: 'dispatch-feed-list',content: recent.map(event=>Views.e({tag: 'li',cls: 'dispatch-feed-item',content: [
+                Views.e({tag: 'time',cls: '',content: Scenario.fmtTime(event.minute)}),
+                Views.d('',Views.e({tag: 'strong',cls: '',content: event.title}),Views.e({tag: 'span',cls: 'dispatch-detail',content: event.detail})),
+                Views.e({tag: 'span',cls: 'dispatch-actor',content: event.actor})
+            ]}))}):Views.e({tag: 'p',cls: 'shift-muted',content: 'No decisions recorded. Book a visit or advance the watch.'})
         ];
         me.update();
     }

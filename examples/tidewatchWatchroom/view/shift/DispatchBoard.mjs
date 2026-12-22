@@ -11,7 +11,7 @@ import ShiftLedger  from '../../shift/ShiftLedger.mjs';
 class DispatchBoard extends Container {
     static config={
         /**
-         * @member {String} className Fully qualified class name used by Neo and the stylesheet loader.
+         * @member {String} className
          */
         className:'Neo.examples.tidewatchWatchroom.view.shift.DispatchBoard',
         /**
@@ -45,7 +45,7 @@ class DispatchBoard extends Container {
          */
         layout:{ntype:'vbox',align:'stretch'},
         /**
-         * @member {*} selected Configures selected for dispatch board.
+         * @member {*} selected
          * @reactive
          */
         selected_:null
@@ -53,8 +53,8 @@ class DispatchBoard extends Container {
 
     /**
      * @summary Refreshes the visible projection when this view mounts.
-     * @param {*} value The value used by this operation.
-     * @param {*} oldValue The old value used by this operation.
+     * @param {*} value
+     * @param {*} oldValue Previous config value.
      */
     afterSetMounted(value,oldValue) {
         let me = this;
@@ -78,7 +78,7 @@ class DispatchBoard extends Container {
 
     /**
      * @summary After set selected for this dispatch board.
-     * @param {*} value The value used by this operation.
+     * @param {*} value
      */
     afterSetSelected(value) {
         let bands = this.getReference('bands');

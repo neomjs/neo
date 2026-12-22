@@ -1,28 +1,25 @@
 import Scheduler from '../../../../src/scheduler/Container.mjs';
 import {crews}   from '../../shift/Scenario.mjs';
 
-import {project}                from './Projection.mjs';
-import {axis,hit,mountTimeline} from './TimelineWiring.mjs';
+import Projection     from './Projection.mjs';
+import TimelineWiring from './TimelineWiring.mjs';
 
 /**
- * @summary Owns crew scheduler in the Tidewatch Watchroom.
+ * @summary Displays crew bookings and turns a native drag into a proposal, not a ledger write.
  * @class Neo.examples.tidewatchWatchroom.view.dock.CrewScheduler
  */
 class CrewScheduler extends Scheduler {
     static config={
         /**
-         * @member {String} className Fully qualified class name used by Neo and the stylesheet loader.
+         * @member {String} className
          */
         className:'Neo.examples.tidewatchWatchroom.view.dock.CrewScheduler',
         /**
-         * @member {Boolean} barDraggable Configures bar draggable for crew scheduler.
-         */
-        barDraggable:true,
-        /**
-         * @member {*} barRenderer Configures bar renderer for crew scheduler.
+         * @member {*} barRenderer
          */
         barRenderer(bar,{vdom}){
             vdom.cls.push('neo-scheduler-bar-'+(bar.resourceId==='tern'?'violet':bar.resourceId==='heron'?'emerald':'amber'));
+            if (bar.needsReplan) vdom.cls.push('tw-crew-replan');
             return vdom
         },
         /**
@@ -30,33 +27,33 @@ class CrewScheduler extends Scheduler {
          */
         cls:['tw-native-crew'],
         /**
-         * @member {Boolean} editable Configures editable for crew scheduler.
+         * @member {Boolean} editable
          */
         editable:false,
         /**
-         * @member {Object} eventStore Configures event store for crew scheduler.
+         * @member {Object} eventStore
          */
         eventStore:{},
         /**
-         * @member {Boolean} resizableBars Configures resizable bars for crew scheduler.
+         * @member {Boolean} resizableBars
          */
         resizableBars:false,
         /**
-         * @member {Array} resourceColumns Configures resource columns for crew scheduler.
+         * @member {Array} resourceColumns
          */
         resourceColumns:[{dataField:'name',text:'Crew',width:95,locked:'start',columnMenu:false}],
         /**
-         * @member {Number} rowHeight Configures row height for crew scheduler.
+         * @member {Number} rowHeight
          */
         rowHeight:44,
         /**
-         * @member {Object} store Configures store for crew scheduler.
+         * @member {Object} store
          */
         store:{model:{fields:[{name:'id'},{name:'name'}]},data:crews.map(({id,name})=>({id,name}))},
         /**
-         * @member {*} timeAxis Configures time axis for crew scheduler.
+         * @member {*} timeAxis
          */
-        timeAxis:axis(),
+        timeAxis:TimelineWiring.axis(5.5),
         /**
          * @member {*} visitId The selected visit; changes refresh the projection.
          * @reactive
@@ -65,7 +62,7 @@ class CrewScheduler extends Scheduler {
     };
     /**
      * @summary Updates the projection for the newly selected visit.
-     * @param {*} id The id used by this operation.
+     * @param {String} id Stable item identifier.
      */
     afterSetVisitId(id){if(this.timelineColumn)this.timelineColumn.highlightedRecordIds=id?[id]:[]}
 
@@ -87,23 +84,21 @@ class CrewScheduler extends Scheduler {
     /**
      * @summary Attaches the listeners needed by this view.
      */
-    onAfterConstructed(){super.onAfterConstructed();mountTimeline(this)}
+    onAfterConstructed(){super.onAfterConstructed();TimelineWiring.mountTimeline(this)}
 
     /**
      * @summary Select visit from bar for this crew scheduler.
-     * @param {*} data The data used by this operation.
+     * @param {*} data
      */
-    selectVisitFromBar(data){hit(this,data)}
+    selectVisitFromBar(data){TimelineWiring.hit(this,data)}
 
     /**
      * @summary Projects the current committed ledger into the visible store.
-     * @param {*} state The state used by this operation.
+     * @param {*} state
      */
     syncLedger(state){
         if(!state||!this.eventStore)return;
-        this.eventStore.data=project(state).filter(row=>row.resourceId&&row.status!=='carried').map(row=>({
-            ...row,title:(row.pinned?'Pinned · ':row.needsReplan?'Replan · ':'')+row.title
-        }));
+        this.eventStore.data = Projection.project(state).filter(row => row.resourceId && row.status !== 'carried');
     }
 }
 export default Neo.setupClass(CrewScheduler);

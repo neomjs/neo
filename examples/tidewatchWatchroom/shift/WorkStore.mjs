@@ -8,15 +8,15 @@ import WorkOrder from './WorkOrder.mjs';
 class WorkStore extends Store {
     static config = {
         /**
-         * @member {String} className Fully qualified class name used by Neo and the stylesheet loader.
+         * @member {String} className
          */
         className  : 'Neo.examples.tidewatchWatchroom.shift.WorkStore',
         /**
-         * @member {String} keyProperty Configures key property for work store.
+         * @member {String} keyProperty
          */
         keyProperty: 'id',
         /**
-         * @member {*} model Configures model for work store.
+         * @member {*} model
          */
         model      : WorkOrder
     }

@@ -1,6 +1,5 @@
 import WatchroomBase     from '../../../src/core/Base.mjs';
-import {drawWaterline}   from './Waterline.mjs';
-import {drawStorm}       from './StormFront.mjs';
+import StormFront        from './StormFront.mjs';
 import {TAU}             from './Estuary.mjs';
 import {sheets}          from './Estuary.mjs';
 import {historicalColor} from './Estuary.mjs';
@@ -10,55 +9,41 @@ import {color}           from './Estuary.mjs';
 class EstuaryLogic extends WatchroomBase {
     static config = {
         /**
-         * @member {String} className Fully qualified class name used by Neo and the stylesheet loader.
+         * @member {String} className
          */
         className: 'Neo.examples.tidewatchWatchroom.canvas.EstuaryLogic'
     };
 
     /**
-     * @summary seed for this Watchroom module.
-     * @param {*} i The i used by this operation.
+     * @param {*} i
      */
     static seed(i) {let f=Math.sin(i*129.41+73.2)*43831.147; return f-Math.floor(f)}
 
     /**
-     * @summary frame for this Watchroom module.
-     * @param {*} cb The cb used by this operation.
+     * @param {*} cb
      */
     static frame(cb) {return (typeof requestAnimationFrame==='function'?requestAnimationFrame(cb):setTimeout(()=>cb(performance.now()),33))}
 
     /**
-     * @summary cancel for this Watchroom module.
-     * @param {*} id The id used by this operation.
+     * @summary Cancels the pending animation frame and clears its handle.
+     * @param {String} id Stable item identifier.
      */
     static cancel(id) {return (typeof cancelAnimationFrame==='function'?cancelAnimationFrame(id):clearTimeout(id))}
 
     /**
-     * @summary theme Of for this Watchroom module.
-     * @param {*} s The s used by this operation.
+     * @param {Object} s Current watch or drawing state.
      */
     static themeOf(s) {return (s.scene?.historical?historicalColor:color[s.theme]??color.dark)}
 
     /**
-     * @summary river for this Watchroom module.
-     *
-     * @param {Object} options Inputs for this operation.
-     * @param {*} options.x The x used by this operation.
-     * @param {*} options.i The i used by this operation.
-     * @param {*} options.t The t used by this operation.
+     * @param {Object} options
      */
     static river({x, i, t}) {
         return 156+40*Math.sin(x/95+0.28)+i*4.5+3.1*Math.sin(x/27+t*0.65+i*.32);
     }
 
     /**
-     * @summary trace for this Watchroom module.
-     *
-     * @param {Object} options Inputs for this operation.
-     * @param {*} options.ctx The ctx used by this operation.
-     * @param {*} options.x The x used by this operation.
-     * @param {*} options.y The y used by this operation.
-     * @param {*} options.r The r used by this operation.
+     * @param {Object} options
      */
     static trace({ctx, x, y, r}) {
         ctx.beginPath();
@@ -66,15 +51,7 @@ class EstuaryLogic extends WatchroomBase {
     }
 
     /**
-     * @summary route for this Watchroom module.
-     *
-     * @param {Object} options Inputs for this operation.
-     * @param {*} options.ctx The ctx used by this operation.
-     * @param {*} options.ox The ox used by this operation.
-     * @param {*} options.oy The oy used by this operation.
-     * @param {*} options.x The x used by this operation.
-     * @param {*} options.y The y used by this operation.
-     * @param {*} options.selected The selected used by this operation.
+     * @param {Object} options
      */
     static route({ctx, ox, oy, x, y, selected}) {
         ctx.beginPath();
@@ -83,8 +60,7 @@ class EstuaryLogic extends WatchroomBase {
     }
 
     /**
-     * @summary make Layer for this Watchroom module.
-     * @param {*} s The s used by this operation.
+     * @param {Object} s Current watch or drawing state.
      */
     static makeLayer(s) {
         if(!s.width||!s.height) return;
@@ -120,9 +96,8 @@ class EstuaryLogic extends WatchroomBase {
     }
 
     /**
-     * @summary draw Journal for this Watchroom module.
-     * @param {*} s The s used by this operation.
-     * @param {*} now The now used by this operation.
+     * @param {Object} s Current watch or drawing state.
+     * @param {*} now
      */
     static drawJournal(s, now) {
         let {ctx:g,width:w,height:h,ratio} = s,c=EstuaryLogic.themeOf(s), journal=s.scene?.journal??[];
@@ -152,14 +127,12 @@ class EstuaryLogic extends WatchroomBase {
     }
 
     /**
-     * @summary render for this Watchroom module.
-     * @param {*} s The s used by this operation.
-     * @param {*} now The now used by this operation.
+     * @param {Object} s Current watch or drawing state.
+     * @param {*} now
      */
     static render(s, now) {
         if(!s.ctx||!s.width||!s.height)return;
-        if(s.scene?.kind==='storm'){drawStorm(s);return}
-        if(s.scene?.kind==='tide'){drawWaterline(s);return}
+        if(s.scene?.kind==='storm'){StormFront.drawStorm(s);return}
         if(s.scene?.kind==='journal'){EstuaryLogic.drawJournal(s,now);return}
         if(!s.layer)return;
         let {ctx:g,ratio,canvas} = s,c=EstuaryLogic.themeOf(s), time=s.still?0:s.time;
@@ -219,9 +192,8 @@ class EstuaryLogic extends WatchroomBase {
     }
 
     /**
-     * @summary draw for this Watchroom module.
-     * @param {*} s The s used by this operation.
-     * @param {*} now The now used by this operation.
+     * @param {Object} s Current watch or drawing state.
+     * @param {*} now
      */
     static draw(s, now=performance.now()) {
         if(s.disposed||s.paused)return;
@@ -232,15 +204,13 @@ class EstuaryLogic extends WatchroomBase {
     }
 
     /**
-     * @summary stop for this Watchroom module.
-     * @param {*} s The s used by this operation.
+     * @param {Object} s Current watch or drawing state.
      */
     static stop(s) {if(s.id!==null)EstuaryLogic.cancel(s.id);s.id=null;s.last=0}
 
     /**
-     * @summary scene Data for this Watchroom module.
-     * @param {*} canvas The canvas used by this operation.
-     * @param {*} windowId The window id used by this operation.
+     * @param {*} canvas
+     * @param {*} windowId
      */
     static sceneData(canvas, windowId) {
         let shore = sheets.shore.map(d=>new Path2D(d)), water=new Path2D('M0 0H600V300H0Z'), debris=new Float32Array(180*4);

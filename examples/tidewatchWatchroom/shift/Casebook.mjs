@@ -1,24 +1,24 @@
-import WatchroomBase         from '../../../src/core/Base.mjs';
-import {replay}              from './Shift.mjs';
-import {definition,scenario} from './Scenario.mjs';
+import WatchroomBase        from '../../../src/core/Base.mjs';
+import Shift                from './Shift.mjs';
+import Scenario, {scenario} from './Scenario.mjs';
 
 /** @summary Owns the operations for Casebook. */
 class Casebook extends WatchroomBase {
     static config = {
         /**
-         * @member {String} className Fully qualified class name used by Neo and the stylesheet loader.
+         * @member {String} className
          */
         className: 'Neo.examples.tidewatchWatchroom.shift.Casebook'
     };
 
     /**
-     * @summary open Casebook for this Watchroom module.
+     * @returns {Object} An empty active watch; no prior journal is overwritten.
      */
     static openCasebook() {return ({version:1,active:{number:1,journal:[]},sealed:[]})}
 
     /**
-     * @summary read Casebook for this Watchroom module.
-     * @param {*} value The value used by this operation.
+     * @summary Validates and replays saved journals before exposing them as the active watch.
+     * @param {*} value
      */
     static readCasebook(value) {
         if (!value || value.version!==1 || !Array.isArray(value.sealed) || value.sealed.length>maxSealedWatches) {
@@ -26,8 +26,8 @@ class Casebook extends WatchroomBase {
         }
         let populate = (entry,number,sealed)=>{
             if (!entry || entry.number!==number || !Array.isArray(entry.journal)) throw new Error('Invalid watch sequence.');
-            let id    = definition(entry.scenario).id;
-            let state = replay({commands: entry.journal,limit: undefined,id});
+            let id    = Scenario.definition(entry.scenario).id;
+            let state = Shift.replay({commands: entry.journal,limit: undefined,id});
             if (sealed && !state.handoff) throw new Error('An archived watch must have a sealed handoff.');
             return {number,journal:state.journal,...(id===scenario?{}:{scenario:id})};
         };
@@ -39,24 +39,18 @@ class Casebook extends WatchroomBase {
     }
 
     /**
-     * @summary record Journal for this Watchroom module.
-     * @param {*} book The book used by this operation.
-     * @param {*} journal The journal used by this operation.
+     * @param {Object} book Casebook containing the active journal and sealed watches.
+     * @param {*} journal
      */
     static recordJournal(book, journal) {
         return {...book,active:{...book.active,journal}};
     }
 
     /**
-     * @summary next Watch for this Watchroom module.
-     *
-     * @param {Object} options Inputs for this operation.
-     * @param {*} options.book The book used by this operation.
-     * @param {*} options.liveState The live state used by this operation.
-     * @param {*} options.id The id used by this operation.
+     * @param {Object} options
      */
     static nextWatch({book, liveState, id=liveState.scenario}) {
-        definition(id);
+        Scenario.definition(id);
         if (!liveState.handoff) {
             return {ok:false,detail:'Seal the active watch before opening another one.'};
         }
@@ -68,39 +62,15 @@ class Casebook extends WatchroomBase {
     }
 
     /**
-     * @summary archive Summary for this Watchroom module.
-     * @param {*} entry The entry used by this operation.
-     */
-    static archiveSummary(entry) {
-        let {revision,handoff,alert,scenario:id} = replay({commands: entry.journal,limit: undefined,id: entry.scenario});
-        return {number:entry.number,revision,minute:handoff.minute,note:handoff.note,alert:alert.status,scenario:id};
-    }
-
-    /**
-     * @summary choose Exercise for this Watchroom module.
-     *
-     * @param {Object} options Inputs for this operation.
-     * @param {*} options.book The book used by this operation.
-     * @param {*} options.liveState The live state used by this operation.
-     * @param {*} options.id The id used by this operation.
+     * @param {Object} options
      */
     static chooseExercise({book, liveState, id}) {
-        definition(id);
+        Scenario.definition(id);
         if (liveState.revision!==0) return {ok:false,detail:'Seal the active watch before changing exercises.'};
         let active = {number:book.active.number,journal:[],...(id===scenario?{}:{scenario:id})};
         return {ok:true,book:{...book,active}};
     }
 }
-Neo.setupClass(Casebook);
-
-export const {openCasebook, readCasebook, recordJournal, nextWatch, archiveSummary, chooseExercise} = Casebook;
+export default Neo.setupClass(Casebook);
 
 export const maxSealedWatches=12;
-
-/** Decode a local casebook without replacing a working watch on malformed data. */
-
-/**
- * Sealing and starting another watch are distinct. Never silently discard a journal.
- * @param {Object} book
- * @param {Object} liveState Already-decoded active snapshot
- */

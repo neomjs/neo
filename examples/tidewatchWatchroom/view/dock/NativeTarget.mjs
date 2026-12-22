@@ -7,7 +7,7 @@ import BaseViewport from '../../../../src/container/Viewport.mjs';
 class NativeTarget extends BaseViewport{
     static config={
         /**
-         * @member {String} className Fully qualified class name used by Neo and the stylesheet loader.
+         * @member {String} className
          */
         className:'Neo.examples.tidewatchWatchroom.view.dock.NativeTarget',
         /**

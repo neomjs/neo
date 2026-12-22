@@ -8,8 +8,7 @@
         "ResizeObserver",
         "DragDrop",
         "Navigator",
-        "Stylesheet",
-        "LocalStorage"
+        "Stylesheet"
     ],
     "themes": [
         "neo-theme-neo-dark",

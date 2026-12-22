@@ -7,11 +7,11 @@ import Model from '../../../src/data/Model.mjs';
 class WorkOrder extends Model {
     static config = {
         /**
-         * @member {String} className Fully qualified class name used by Neo and the stylesheet loader.
+         * @member {String} className
          */
         className  : 'Neo.examples.tidewatchWatchroom.shift.WorkOrder',
         /**
-         * @member {Array} fields Configures fields for work order.
+         * @member {Array} fields
          */
         fields     : [
             {name:'id',type:'String'},
@@ -23,7 +23,7 @@ class WorkOrder extends Model {
             {name:'visit',type:'String'}
         ],
         /**
-         * @member {String} keyProperty Configures key property for work order.
+         * @member {String} keyProperty
          */
         keyProperty: 'id'
     }

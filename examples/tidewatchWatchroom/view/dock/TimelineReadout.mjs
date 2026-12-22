@@ -1,11 +1,11 @@
 import Component from '../../../../src/component/Base.mjs';
-import {d, e}    from '../Views.mjs';
+import Views     from '../Views.mjs';
 
 /** @summary Timeline Readout for the Tidewatch Watchroom. */
 class TimelineReadout extends Component {
     static config={
         /**
-         * @member {String} className Fully qualified class name used by Neo and the stylesheet loader.
+         * @member {String} className
          */
         className:'Neo.examples.tidewatchWatchroom.view.dock.TimelineReadout',
         /**
@@ -13,15 +13,15 @@ class TimelineReadout extends Component {
          */
         cls:['tw-route-readout'],
         /**
-         * @member {*} view Configures view for timeline readout.
+         * @member {*} view
          * @reactive
          */
         view_:null
     };
     /**
      * @summary Refreshes the visible projection when this view mounts.
-     * @param {*} v The v used by this operation.
-     * @param {*} o The o used by this operation.
+     * @param {*} v
+     * @param {*} o Previous mounted value.
      */
     afterSetMounted(v,o){super.afterSetMounted(v,o);if(v)this.paint()}
 
@@ -39,11 +39,11 @@ class TimelineReadout extends Component {
         let model = me.view;
         if(!model)return;
         me.vdom.cn=[
-            d('',e({tag: 'span',cls: 'tw-route-eyebrow',content: 'ROUTE TIMELINE / R'+model.revision}),
-                e({tag: 'h2',cls: '',content: model.visit.title})),
-            d('tw-route-readout-focus',e({tag: 'span',cls: '',content: model.visit.booked}),
-                e({tag: 'strong',cls: model.visit.needsReplan?'tw-visit-risk':'',content: model.visit.problem||model.visit.marginText})),
-            d('tw-route-key',e({tag: 'span',cls: 'tw-key-access',content: 'Open access'}),e({tag: 'span',cls: 'tw-key-cutoff',content: 'Access cutoff'}))
+            Views.d('',Views.e({tag: 'span',cls: 'tw-route-eyebrow',content: 'ROUTE TIMELINE / R'+model.revision}),
+                Views.e({tag: 'h2',cls: '',content: model.visit.title})),
+            Views.d('tw-route-readout-focus',Views.e({tag: 'span',cls: '',content: model.visit.booked}),
+                Views.e({tag: 'strong',cls: model.visit.needsReplan?'tw-visit-risk':'',content: model.visit.problem||model.visit.marginText})),
+            Views.d('tw-route-key',Views.e({tag: 'span',cls: 'tw-key-access',content: 'Open access'}),Views.e({tag: 'span',cls: 'tw-key-cutoff',content: 'Access cutoff'}))
         ];
         me.update();
     }

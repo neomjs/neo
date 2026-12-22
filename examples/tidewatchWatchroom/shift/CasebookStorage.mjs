@@ -5,13 +5,13 @@ import StorageConflict from './StorageConflict.mjs';
 class CasebookStorage extends WatchroomBase {
     static config = {
         /**
-         * @member {String} className Fully qualified class name used by Neo and the stylesheet loader.
+         * @member {String} className
          */
         className: 'Neo.examples.tidewatchWatchroom.shift.CasebookStorage'
     };
 
     /**
-     * @summary open Storage for this Watchroom module.
+     * @returns {Promise<IDBDatabase>} Local casebook database after its object store exists.
      */
     static openStorage() {
         return new Promise((resolve,reject)=>{
@@ -24,9 +24,8 @@ class CasebookStorage extends WatchroomBase {
     }
 
     /**
-     * @summary read Stored Book for this Watchroom module.
-     * @param {*} database The database used by this operation.
-     * @param {*} storageKey The storage key used by this operation.
+     * @param {*} database
+     * @param {*} storageKey
      */
     static readStoredBook(database, storageKey=key) {
         return new Promise((resolve,reject)=>{
@@ -38,13 +37,8 @@ class CasebookStorage extends WatchroomBase {
     }
 
     /**
-     * @summary write Stored Book for this Watchroom module.
-     *
-     * @param {Object} options Inputs for this operation.
-     * @param {*} options.database The database used by this operation.
-     * @param {*} options.envelope The envelope used by this operation.
-     * @param {*} options.priorStamp The prior stamp used by this operation.
-     * @param {*} options.storageKey The storage key used by this operation.
+     * @summary Compares the stored stamp and writes the new book in one IndexedDB transaction.
+     * @param {Object} options
      */
     static writeStoredBook({database, envelope, priorStamp, storageKey=key}) {
         return new Promise((resolve,reject)=>{
@@ -65,9 +59,7 @@ class CasebookStorage extends WatchroomBase {
         });
     }
 }
-Neo.setupClass(CasebookStorage);
-
-export const {openStorage, readStoredBook, writeStoredBook} = CasebookStorage;
+export default Neo.setupClass(CasebookStorage);
 
 const name   = 'tidewatch-field-operations';
 const bucket = 'casebooks';

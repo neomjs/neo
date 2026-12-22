@@ -1,5 +1,5 @@
 import WatchroomBase from '../../../../src/core/Base.mjs';
-import {e}           from '../Views.mjs';
+import Views         from '../Views.mjs';
 import {start}       from './ShiftBands.mjs';
 import {end}         from './ShiftBands.mjs';
 
@@ -7,28 +7,21 @@ import {end}         from './ShiftBands.mjs';
 class ShiftBandsLogic extends WatchroomBase {
     static config = {
         /**
-         * @member {String} className Fully qualified class name used by Neo and the stylesheet loader.
+         * @member {String} className
          */
         className: 'Neo.examples.tidewatchWatchroom.view.shift.ShiftBandsLogic'
     };
 
     /**
-     * @summary track for this Watchroom module.
-     * @param {*} v The v used by this operation.
+     * @param {*} v
      */
     static track(v) {return (Math.min(100,(v-start)/(end-start)*100)+'%')}
 
     /**
-     * @summary band for this Watchroom module.
-     *
-     * @param {Object} options Inputs for this operation.
-     * @param {*} options.from The from used by this operation.
-     * @param {*} options.to The to used by this operation.
-     * @param {*} options.cls The cls used by this operation.
-     * @param {*} options.attrs The attrs used by this operation.
+     * @param {Object} options
      */
     static band({from, to, cls, attrs={}}) {
-        return e({tag: 'span',cls,content: '',attrs: {style:{left:ShiftBandsLogic.track(from),width:(to-from)/(end-start)*100+'%'},...attrs}});
+        return Views.e({tag: 'span',cls,content: '',attrs: {style:{left:ShiftBandsLogic.track(from),width:(to-from)/(end-start)*100+'%'},...attrs}});
     }
 }
 Neo.setupClass(ShiftBandsLogic);

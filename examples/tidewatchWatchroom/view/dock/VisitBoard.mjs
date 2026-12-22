@@ -1,34 +1,34 @@
 
-import Board           from '../../../../src/board/Container.mjs';
-import CardItems       from '../../../../src/board/CardItems.mjs';
-import ShiftLedger     from '../../shift/ShiftLedger.mjs';
-import {lanes,project} from './Projection.mjs';
-import ReadOnlyCard    from './ReadOnlyCard.mjs';
+import Board               from '../../../../src/board/Container.mjs';
+import CardItems           from '../../../../src/board/CardItems.mjs';
+import ShiftLedger         from '../../shift/ShiftLedger.mjs';
+import Projection, {lanes} from './Projection.mjs';
+import ReadOnlyCard        from './ReadOnlyCard.mjs';
 
 CardItems.registerCardItem('tidewatch-visit-detail',record=>({cls:['tw-route-card-meta'],cn:[
     {tag:'span',text:record.bookingLabel},{tag:'span',text:record.detail}
 ]}));
 
 /**
- * @summary Owns visit board in the Tidewatch Watchroom.
+ * @summary Projects visit workflow lanes from the filed ledger without enabling board writes.
  * @class Neo.examples.tidewatchWatchroom.view.dock.VisitBoard
  */
 class VisitBoard extends Board {
     static config={
         /**
-         * @member {String} className Fully qualified class name used by Neo and the stylesheet loader.
+         * @member {String} className
          */
         className:'Neo.examples.tidewatchWatchroom.view.dock.VisitBoard',
         /**
-         * @member {String} ariaLabel Configures aria label for visit board.
+         * @member {String} ariaLabel
          */
         ariaLabel:'Visit workflow board',
         /**
-         * @member {Array} cardItems Configures card items for visit board.
+         * @member {Array} cardItems
          */
         cardItems:[{type:'title'},{type:'tidewatch-visit-detail'}],
         /**
-         * @member {*} cardModule Configures card module for visit board.
+         * @member {*} cardModule
          */
         cardModule:ReadOnlyCard,
         /**
@@ -36,23 +36,23 @@ class VisitBoard extends Board {
          */
         cls:['tw-native-board'],
         /**
-         * @member {*} columns Configures columns for visit board.
+         * @member {*} columns
          */
         columns:lanes,
         /**
-         * @member {Boolean} columnsResortable Configures columns resortable for visit board.
+         * @member {Boolean} columnsResortable
          */
         columnsResortable:false,
         /**
-         * @member {Boolean} dragResortable Configures drag resortable for visit board.
+         * @member {Boolean} dragResortable
          */
         dragResortable:false,
         /**
-         * @member {Object} selectionModel Configures selection model for visit board.
+         * @member {Object} selectionModel
          */
         selectionModel:{ntype:'selection-board',singleSelect:true},
         /**
-         * @member {Object} store Configures store for visit board.
+         * @member {Object} store
          */
         store:{model:{fields:['id','title','status','order','bookingLabel','detail'].map(name=>({name}))},data:[]},
         /**
@@ -63,7 +63,7 @@ class VisitBoard extends Board {
     };
     /**
      * @summary Updates the projection for the newly selected visit.
-     * @param {*} id The id used by this operation.
+     * @param {String} id Stable item identifier.
      */
     afterSetVisitId(id){this.selectionModel?.setSelection(id?[id]:[],true)}
 
@@ -91,13 +91,13 @@ class VisitBoard extends Board {
 
     /**
      * @summary Projects the current committed ledger into the visible store.
-     * @param {*} state The state used by this operation.
+     * @param {*} state
      */
     syncLedger(state){
         let me = this;
 
         if(!state||!me.store)return;
-        me.store.data=project(state).map(row=>({id:row.id,title:row.title,status:row.phase,order:row.order,
+        me.store.data=Projection.project(state).map(row=>({id:row.id,title:row.title,status:row.phase,order:row.order,
             bookingLabel:row.booked,detail:row.problem||row.marginText}));
         me.afterSetVisitId(me.visitId);
     }

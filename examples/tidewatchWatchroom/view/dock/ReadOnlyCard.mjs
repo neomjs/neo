@@ -4,7 +4,7 @@ import Card from '../../../../src/board/Card.mjs';
 class ReadOnlyCard extends Card {
     static config={
         /**
-         * @member {String} className Fully qualified class name used by Neo and the stylesheet loader.
+         * @member {String} className
          */
         className:'Neo.examples.tidewatchWatchroom.view.dock.ReadOnlyCard'
     };

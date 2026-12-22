@@ -1,21 +1,21 @@
 
-import Container        from '../../../../src/container/Base.mjs';
-import {projectEstuary} from '../shift/EstuaryStage.mjs';
-import EstuaryCanvas    from '../shift/EstuaryCanvas.mjs';
-import ShiftLedger      from '../../shift/ShiftLedger.mjs';
+import Container         from '../../../../src/container/Base.mjs';
+import EstuaryStageLogic from '../shift/EstuaryStageLogic.mjs';
+import EstuaryCanvas     from '../shift/EstuaryCanvas.mjs';
+import ShiftLedger       from '../../shift/ShiftLedger.mjs';
 
-import {project} from './Projection.mjs';
-import Markers   from './Markers.mjs';
-import MapLegend from './MapLegend.mjs';
+import Projection from './Projection.mjs';
+import Markers    from './Markers.mjs';
+import MapLegend  from './MapLegend.mjs';
 
 /**
- * @summary Owns watch map in the Tidewatch Watchroom.
+ * @summary Layers accessible visit controls over the worker-rendered estuary.
  * @class Neo.examples.tidewatchWatchroom.view.dock.WatchMap
  */
 class WatchMap extends Container {
     static config={
         /**
-         * @member {String} className Fully qualified class name used by Neo and the stylesheet loader.
+         * @member {String} className
          */
         className:'Neo.examples.tidewatchWatchroom.view.dock.WatchMap',
         /**
@@ -27,7 +27,7 @@ class WatchMap extends Container {
          */
         items:[{module:Container,cls:['tw-dock-map-stage'],style:{backgroundImage:`url("${new URL('../../resources/coast.svg', import.meta.url)}")`},flex:'none',layout:{ntype:'fit'},items:[
             {module:EstuaryCanvas},
-            {module:Markers,listeners:{visitPick:'up.forwardVisit'}}
+            {module:Markers,listeners:{visitPick:'up.chooseVisit'}}
         ]},{module:MapLegend,flex:'none'}],
         /**
          * @member {Object} layout Layout used by the child views.
@@ -41,8 +41,8 @@ class WatchMap extends Container {
     };
     /**
      * @summary Refreshes the visible projection when this view mounts.
-     * @param {*} v The v used by this operation.
-     * @param {*} o The o used by this operation.
+     * @param {*} v
+     * @param {*} o Previous mounted value.
      */
     afterSetMounted(v,o){super.afterSetMounted(v,o);if(v)this.paint()}
 
@@ -52,10 +52,9 @@ class WatchMap extends Container {
     afterSetVisitId(){if(this.mounted)this.paint()}
 
     /**
-     * @summary Forward visit for this watch map.
-     * @param {Object} options Inputs for this operation.
+     * @param {Object} options
      */
-    forwardVisit({id}){this.fire('visitPick',{id})}
+    chooseVisit({id}) {this.setState({watchroomVisit: id})}
 
     /**
      * @summary Attaches the listeners needed by this view.
@@ -71,8 +70,8 @@ class WatchMap extends Container {
     paint(){
         let me = this;
 
-        let s       = ShiftLedger.snapshot, rows=project(s), visit=rows.find(row=>row.id===me.visitId)??rows[0],
-              scene = projectEstuary(s,visit.station),[canvas,markers]=me.items[0].items;
+        let s       = ShiftLedger.snapshot, rows=Projection.project(s), visit=rows.find(row=>row.id===me.visitId)??rows[0],
+              scene = EstuaryStageLogic.projectEstuary(s,visit.station),[canvas,markers]=me.items[0].items;
         canvas.scene=scene;
         markers.set({visitId:visit.id,pins:rows.map(row=>{
             let pin = scene.stations.find(pin=>pin.id===row.station);

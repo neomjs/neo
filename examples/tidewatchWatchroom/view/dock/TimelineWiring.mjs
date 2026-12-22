@@ -1,24 +1,24 @@
 import WatchroomBase from '../../../../src/core/Base.mjs';
 import ShiftLedger   from '../../shift/ShiftLedger.mjs';
-import {utc}         from './Projection.mjs';
+import Projection    from './Projection.mjs';
 
 /** @summary Owns the operations for TimelineWiring. */
 class TimelineWiring extends WatchroomBase {
     static config = {
         /**
-         * @member {String} className Fully qualified class name used by Neo and the stylesheet loader.
+         * @member {String} className
          */
         className: 'Neo.examples.tidewatchWatchroom.view.dock.TimelineWiring'
     };
 
     /**
-     * @summary axis for this Watchroom module.
+     * @param {Number} pxPerMinute Timeline scale in CSS pixels per simulated minute.
      */
-    static axis() {return ({start:utc(455),end:utc(625),timeZone:'UTC',tickUnit:'minute',tickStep:30,pxPerMinute:4,snapMinutes:5})}
+    static axis(pxPerMinute = 4) {return ({start:Projection.utc(455),end:Projection.utc(625),timeZone:'UTC',tickUnit:'minute',tickStep:30,pxPerMinute,snapMinutes:5})}
 
     /**
-     * @summary mount Timeline for this Watchroom module.
-     * @param {*} pane The pane used by this operation.
+     * @summary Makes the native timeline reflect only committed bookings from the shared ledger.
+     * @param {Neo.component.Base} pane Native timeline pane.
      */
     static mountTimeline(pane) {
         pane.addDomListeners([
@@ -33,9 +33,8 @@ class TimelineWiring extends WatchroomBase {
     }
 
     /**
-     * @summary hit for this Watchroom module.
-     * @param {*} pane The pane used by this operation.
-     * @param {*} data The data used by this operation.
+     * @param {Neo.component.Base} pane Native timeline pane.
+     * @param {*} data
      */
     static hit(pane, data) {
         let {barNode} = pane.extractBarTarget(data.path||data.targetPath||[]);
@@ -43,6 +42,4 @@ class TimelineWiring extends WatchroomBase {
         if(id) pane.fire('visitPick',{id});
     }
 }
-Neo.setupClass(TimelineWiring);
-
-export const {axis, mountTimeline, hit} = TimelineWiring;
+export default Neo.setupClass(TimelineWiring);

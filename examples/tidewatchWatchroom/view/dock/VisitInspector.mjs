@@ -1,14 +1,14 @@
 import Component    from '../../../../src/component/Base.mjs';
-import {project}    from './Projection.mjs';
+import Projection   from './Projection.mjs';
 import {stormglass} from '../../shift/Scenario.mjs';
 import ShiftLedger  from '../../shift/ShiftLedger.mjs';
-import {btn, d, e}  from '../Views.mjs';
+import Views        from '../Views.mjs';
 
 /** @summary Visit Inspector for the Tidewatch Watchroom. */
 class VisitInspector extends Component {
     static config={
         /**
-         * @member {String} className Fully qualified class name used by Neo and the stylesheet loader.
+         * @member {String} className
          */
         className:'Neo.examples.tidewatchWatchroom.view.dock.VisitInspector',
         /**
@@ -16,7 +16,7 @@ class VisitInspector extends Component {
          */
         cls:['tw-visit-inspector'],
         /**
-         * @member {Array} domListeners Configures dom listeners for visit inspector.
+         * @member {Array} domListeners
          */
         domListeners:[{delegate:'.tw-action',click:'selectVisit'}],
         /**
@@ -27,8 +27,8 @@ class VisitInspector extends Component {
     };
     /**
      * @summary Refreshes the visible projection when this view mounts.
-     * @param {*} v The v used by this operation.
-     * @param {*} o The o used by this operation.
+     * @param {*} v
+     * @param {*} o Previous mounted value.
      */
     afterSetMounted(v,o){super.afterSetMounted(v,o);if(v)this.paint()}
 
@@ -51,16 +51,16 @@ class VisitInspector extends Component {
     paint(){
         let me = this;
 
-        let rows = project(ShiftLedger.snapshot), visit=rows.find(row=>row.id===me.visitId)??rows[0];
+        let rows = Projection.project(ShiftLedger.snapshot), visit=rows.find(row=>row.id===me.visitId)??rows[0];
         let link = visit.status==='field'?['Open field visit','#/field/'+visit.station]:
             [visit.needsReplan?'Review weather and repair':'Open this visit in Dispatch',visit.needsReplan&&ShiftLedger.snapshot.scenario===stormglass?'#/stormglass/'+visit.station:'#/shift/'+visit.station];
         me.vdom.cn=[
-            d('tw-visit-selector',...rows.map(row=>btn({label: row.title,action: row.id,cls: 'tw-choose-visit',attrs: {'aria-pressed':String(row.id===visit.id)}}))),
-            d('tw-visit-detail',d('',e({tag: 'span',cls: 'tw-dock-kicker',content: visit.pinned?'PROTECTED BOOKING':'VISIT FOCUS'}),e({tag: 'h2',cls: '',content: visit.title}),
-                e({tag: 'p',cls: '',content: visit.description})),d('tw-visit-facts',e({tag: 'span',cls: '',content: visit.booked}),e({tag: 'span',cls: '',content: 'Access '+visit.window}),
-                e({tag: 'strong',cls: visit.needsReplan?'tw-visit-risk':'',content: visit.problem||visit.marginText})),
-                d('tw-visit-actions',e({tag: 'a',cls: 'tw-visit-link',content: link[0],attrs: {href:link[1]}}),
-                    visit.status==='field'?btn({label: 'Open handset window',action: 'handset:'+visit.station,cls: 'tw-field-launch'}):null))
+            Views.d('tw-visit-selector',...rows.map(row=>Views.btn({label: row.title,action: row.id,cls: 'tw-choose-visit',attrs: {'aria-pressed':String(row.id===visit.id)}}))),
+            Views.d('tw-visit-detail',Views.d('',Views.e({tag: 'span',cls: 'tw-dock-kicker',content: visit.pinned?'PROTECTED BOOKING':'VISIT FOCUS'}),Views.e({tag: 'h2',cls: '',content: visit.title}),
+                Views.e({tag: 'p',cls: '',content: visit.description})),Views.d('tw-visit-facts',Views.e({tag: 'span',cls: '',content: visit.booked}),Views.e({tag: 'span',cls: '',content: 'Access '+visit.window}),
+                Views.e({tag: 'strong',cls: visit.needsReplan?'tw-visit-risk':'',content: visit.problem||visit.marginText})),
+                Views.d('tw-visit-actions',Views.e({tag: 'a',cls: 'tw-visit-link',content: link[0],attrs: {href:link[1]}}),
+                    visit.status==='field'?Views.btn({label: 'Open handset window',action: 'handset:'+visit.station,cls: 'tw-field-launch'}):null))
 
         ];
         me.update();
@@ -68,7 +68,7 @@ class VisitInspector extends Component {
 
     /**
      * @summary Select visit for this visit inspector.
-     * @param {Object} options Inputs for this operation.
+     * @param {Object} options
      */
     selectVisit({target,path}) {
         let id = target?.data?.action??path?.find(row=>row.data?.action)?.data?.action;

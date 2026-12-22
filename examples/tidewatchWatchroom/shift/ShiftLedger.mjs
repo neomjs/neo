@@ -1,19 +1,9 @@
-import Base                                                                                   from '../../../src/core/Base.mjs';
-import WorkStore                                                                              from './WorkStore.mjs';
-import {crews, definition, fmtTime}                                                           from './Scenario.mjs';
-import {applyCommand, newShift, replay, workQueue}                                            from './Shift.mjs';
-import {archiveSummary, chooseExercise, nextWatch, openCasebook, readCasebook, recordJournal} from './Casebook.mjs';
-import {openStorage,readStoredBook,StorageConflict,writeStoredBook}                           from './CasebookStorage.mjs';
-
-const key = 'tidewatch.king-tide-1';
-
-const labels = {
-    unplanned: 'Needs booking',
-    planned  : 'Booked',
-    field    : 'In field',
-    complete : 'Returned',
-    carried  : 'Carried'
-};
+import Base                               from '../../../src/core/Base.mjs';
+import WorkStore                          from './WorkStore.mjs';
+import Scenario, {crews}                  from './Scenario.mjs';
+import Shift                              from './Shift.mjs';
+import Casebook                           from './Casebook.mjs';
+import CasebookStorage, {StorageConflict} from './CasebookStorage.mjs';
 
 /**
  * @summary One command boundary in the App Worker. Each window observes a view of the same ledger.
@@ -22,14 +12,19 @@ const labels = {
 class ShiftLedger extends Base {
     static config = {
         /**
-         * @member {String} className Fully qualified class name used by Neo and the stylesheet loader.
+         * @member {String} className
          */
         className : 'Neo.examples.tidewatchWatchroom.shift.ShiftLedger',
         /**
-         * @member {Boolean} ready Configures ready for shift ledger.
+         * @member {Boolean} ready
          * @reactive
          */
         ready_    : false,
+        /**
+         * @member {String|null} recoveryNotice Notice for a stored watch that cannot be replayed.
+         * @reactive
+         */
+        recoveryNotice_: null,
         /**
          * @member {Boolean} singleton Share this instance within its owning worker.
          */
@@ -40,7 +35,7 @@ class ShiftLedger extends Base {
          */
         snapshot_ : null,
         /**
-         * @member {String} storage Configures storage for shift ledger.
+         * @member {String} storage
          * @reactive
          */
         storage_  : 'pending'
@@ -48,7 +43,7 @@ class ShiftLedger extends Base {
 
     /**
      * @summary Construct for this shift ledger.
-     * @param {*} config The config used by this operation.
+     * @param {*} config
      */
     construct(config) {
         let me = this;
@@ -57,42 +52,33 @@ class ShiftLedger extends Base {
         me.set({
             orders   : Neo.create(WorkStore),
             saveQueue: Promise.resolve(),
-            book     : openCasebook(),
+            book     : Casebook.openCasebook(),
             stamp    : null,
-            archives : [],
-            snapshot : {...newShift(),watch:1}
+            snapshot : {...Shift.newShift(),watch:1}
         });
     }
 
     /**
      * @summary After set snapshot for this shift ledger.
-     * @param {*} state The state used by this operation.
+     * @param {*} state
      */
     afterSetSnapshot(state) {
         let me = this;
         if (!state || !me.orders) return;
-        me.orders.data = workQueue(state).map(row=>({
+        me.orders.data = Shift.workQueue(state).map(row=>({
             id     : row.id,
             title  : row.title,
             station: row.station,
-            status : row.needsReplan ? 'Replan' : labels[row.status],
+            status : Shift.statusLabel(row),
             crew   : crews.find(c=>c.id===row.booking?.crew)?.name ?? '—',
-            access : fmtTime(row.start)+'–'+fmtTime(row.end),
-            visit  : row.booking ? fmtTime(row.booking.start)+'–'+fmtTime(row.booking.end)+(row.booking.pinned?' • pinned':'') : '—'
+            access : Scenario.fmtTime(row.start)+'–'+Scenario.fmtTime(row.end),
+            visit  : row.booking ? Scenario.fmtTime(row.booking.start)+'–'+Scenario.fmtTime(row.booking.end)+(row.booking.pinned?' • pinned':'') : '—'
         }));
     }
 
     /**
      * @summary Archive entry for this shift ledger.
-     * @param {*} number The number used by this operation.
-     */
-    archiveEntry(number) {
-        return this.book.sealed.find(entry=>entry.number===number)??null;
-    }
-
-    /**
-     * @summary Commit for this shift ledger.
-     * @param {*} command The command used by this operation.
+     * @param {Object} command Proposed ledger command.
      */
     async commit(command) {
         let me = this;
@@ -100,31 +86,10 @@ class ShiftLedger extends Base {
         if (command.expectedWatch!==me.snapshot.watch || command.expectedScenario!==me.snapshot.scenario) {
             return {ok:false,detail:'A new watch opened. Review the current watch before trying again.',code:'stale-watch'};
         }
-        let {expectedWatch,expectedScenario,...action} = command;
-        let mission                                    = action.type==='sample'?definition(me.snapshot.scenario).mission.find(row=>row.id===action.id):null;
-        if (mission?.instrument) {
-            let crew = crews.find(person=>person.id===me.snapshot.tasks[mission.id].booking?.crew)?.name;
-            if (!crew) return {ok:false,detail:'Dispatch a crew before recording instrument custody.'};
-            try {
-                let [{default:office},{custodyProof}] = await Promise.all([
-                    import('../office/OfficeLedger.mjs'),import('../office/Office.mjs')
-                ]);
-                await office.restore();
-                await office.saveQueue;
-                if (me.snapshot.watch!==expectedWatch||me.snapshot.scenario!==expectedScenario||me.snapshot.revision!==action.expectedRevision) {
-                    return {ok:false,detail:'The field visit changed. Review the current watch and try again.'};
-                }
-                let result = custodyProof({state: office.snapshot, id: mission.instrument, crew});
-                if (!result.ok) return result;
-                if(office.storage!=='local') return {ok:false,detail:'Instrument custody must be saved locally before logging the sample.'};
-                action.proof=result.proof;
-            } catch {
-                return {ok:false,detail:'The office custody register could not be opened. No observation was added.'};
-            }
-        }
-        let result = applyCommand(me.snapshot,action);
+        let {expectedWatch, expectedScenario, ...action} = command;
+        let result                                       = Shift.applyCommand(me.snapshot,action);
         if (!result.ok) return result;
-        let book = recordJournal(me.book,result.state.journal);
+        let book = Casebook.recordJournal(me.book,result.state.journal);
         me.book=book;
         me.snapshot=result.state;
         if (me.database) {
@@ -148,51 +113,55 @@ class ShiftLedger extends Base {
 
     /**
      * @summary Install book for this shift ledger.
-     * @param {*} book The book used by this operation.
+     * @param {Object} book Casebook containing the active journal and sealed watches.
      */
     installBook(book) {
         let me = this;
 
         me.set({
             book,
-            archives: book.sealed.map(archiveSummary),
-            snapshot: {...replay({commands: book.active.journal,limit: undefined,id: book.active.scenario}),watch:book.active.number}
+            snapshot: {...Shift.replay({commands: book.active.journal,limit: undefined,id: book.active.scenario}),watch:book.active.number}
         });
     }
 
     /**
      * @summary Persist for this shift ledger.
-     * @param {*} book The book used by this operation.
+     * @param {Object} book Casebook containing the active journal and sealed watches.
      */
     async persist(book) {
         let me = this;
 
         let stamp = globalThis.crypto.randomUUID();
-        await writeStoredBook({database: me.database,envelope: {stamp,book},priorStamp: me.stamp});
+        await CasebookStorage.writeStoredBook({database: me.database,envelope: {stamp,book},priorStamp: me.stamp});
         me.stamp=stamp;
     }
 
     /**
-     * @summary Restore for this shift ledger.
-     * @param {*} windowId The window id used by this operation.
+     * @summary Restore the last saved watch without overwriting it during load.
      */
-    async restore(windowId) {
+    async restore() {
         let me = this;
         if (me.restoring) return me.restoring;
         me.restoring=(async()=>{
             try {
-                me.database=await openStorage();
-                let stored = await readStoredBook(me.database);
+                me.database=await CasebookStorage.openStorage();
+                let stored = await CasebookStorage.readStoredBook(me.database);
                 if (stored) {
                     if (typeof stored.stamp!=='string') throw new Error('Unreadable casebook stamp.');
-                    me.installBook(readCasebook(stored.book));
-                    me.stamp=stored.stamp;
-                } else {
-                    let {value} = await Neo.main.addon.LocalStorage.readLocalStorageItem({key,windowId});
-                    if (value) {
-                        me.installBook(readCasebook(recordJournal(openCasebook(),JSON.parse(value))));
-                        await me.persist(me.book);
+                    // Keep the observed stamp even if replay fails. A later explicit save
+                    // can replace this record, but never a newer write from another worker.
+                    me.stamp = stored.stamp;
+
+                    let book;
+
+                    try {
+                        book = Casebook.readCasebook(stored.book);
+                    } catch {
+                        book = Casebook.openCasebook();
+                        me.recoveryNotice = 'The saved watch could not be replayed. A fresh watch is open. Your next save will replace the old record.';
                     }
+
+                    me.installBook(book);
                 }
                 me.storage='local';
             } catch {
@@ -207,13 +176,13 @@ class ShiftLedger extends Base {
 
     /**
      * @summary Select exercise for this shift ledger.
-     * @param {*} id The id used by this operation.
+     * @param {String} id Stable item identifier.
      */
     async selectExercise(id) {
         let me = this;
         if (!me.ready || me.opening || me.storage==='saving') return {ok:false,detail:'Wait until the casebook is ready.'};
         if (me.snapshot.scenario===id) return {ok:true,detail:''};
-        let result = chooseExercise({book: me.book,liveState: me.snapshot,id});
+        let result = Casebook.chooseExercise({book: me.book,liveState: me.snapshot,id});
         if (!result.ok) return result;
         if (!me.database) {
             me.installBook(result.book);
@@ -236,12 +205,7 @@ class ShiftLedger extends Base {
 
     /**
      * @summary Start next for this shift ledger.
-     *
-     * @param {Object} options Inputs for this operation.
-     * @param {*} options.watch The watch used by this operation.
-     * @param {*} options.revision The revision used by this operation.
-     * @param {*} options.id The id used by this operation.
-     * @param {*} options.expectedScenario The expected scenario used by this operation.
+     * @param {Object} options
      */
     async startNext({watch, revision, id, expectedScenario}) {
         let me = this;
@@ -249,7 +213,7 @@ class ShiftLedger extends Base {
         if (watch!==me.snapshot.watch || revision!==me.snapshot.revision || expectedScenario!==me.snapshot.scenario) {
             return {ok:false,detail:'A different watch is now live. Review it before trying again.'};
         }
-        let result = nextWatch({book: me.book,liveState: me.snapshot,id});
+        let result = Casebook.nextWatch({book: me.book,liveState: me.snapshot,id});
         if (!result.ok) return result;
         me.opening=true;
         me.storage='saving';

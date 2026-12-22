@@ -31,7 +31,7 @@ const color = {
 class Estuary extends Base {
     static config={
         /**
-         * @member {String} className Fully qualified class name used by Neo and the stylesheet loader.
+         * @member {String} className
          */
         className:'Neo.examples.tidewatchWatchroom.canvas.Estuary',
         /**
@@ -44,15 +44,14 @@ class Estuary extends Base {
         singleton:true
     };
     scenes=new Map();
+
     /**
-     * @summary Clear graph for this estuary.
-     * @param {*} data The data used by this operation.
+     * @param {*} data
      */
     clearGraph(data){this.drop(this.key(data))}
 
     /**
-     * @summary Drop for this estuary.
-     * @param {*} key The key used by this operation.
+     * @param {*} key
      */
     drop(key) {
         let s = this.scenes.get(key);
@@ -64,8 +63,7 @@ class Estuary extends Base {
     }
 
     /**
-     * @summary Init graph for this estuary.
-     * @param {*} data The data used by this operation.
+     * @param {*} data
      */
     initGraph(data) {
         let me = this;
@@ -82,26 +80,22 @@ class Estuary extends Base {
     }
 
     /**
-     * @summary Key for this estuary.
-     * @param {Object} options Inputs for this operation.
+     * @param {Object} options
      */
     key({windowId,canvasId}) {return windowId+'|'+canvasId}
 
     /**
-     * @summary Pause for this estuary.
-     * @param {*} data The data used by this operation.
+     * @param {*} data
      */
     pause(data){let s=this.scenes.get(this.key(data));if(s){s.paused=true;EstuaryLogic.stop(s)}}
 
     /**
-     * @summary Resume for this estuary.
-     * @param {*} data The data used by this operation.
+     * @param {*} data
      */
     resume(data){let s=this.scenes.get(this.key(data));if(s){s.paused=false;EstuaryLogic.draw(s)}}
 
     /**
-     * @summary Set motion for this estuary.
-     * @param {*} data The data used by this operation.
+     * @param {*} data
      */
     setMotion(data) {
         let s = this.scenes.get(this.key(data));if(!s||s.still===data.still)return;
@@ -110,8 +104,7 @@ class Estuary extends Base {
     }
 
     /**
-     * @summary Set scene for this estuary.
-     * @param {*} data The data used by this operation.
+     * @param {*} data
      */
     setScene(data) {
         let s   = this.scenes.get(this.key(data));if(!s)return;
@@ -127,21 +120,20 @@ class Estuary extends Base {
     }
 
     /**
-     * @summary Set theme for this estuary.
-     * @param {*} data The data used by this operation.
+     * @param {*} data
      */
     setTheme(data) {let s=this.scenes.get(this.key(data));if(!s||s.theme===data.theme)return;s.theme=data.theme;EstuaryLogic.makeLayer(s);EstuaryLogic.render(s,performance.now())}
 
     /**
-     * @summary Stats for this estuary.
-     * @param {*} data The data used by this operation.
+     * @returns {Object|null} Renderer diagnostics for the requested lease, if it is still active.
+     * @param {*} data
      */
     stats(data){let s=this.scenes.get(this.key(data));return s?{width:s.width,height:s.height,frames:s.frames,revision:s.scene?.revision,
         active:s.scene?.stations?.filter(st=>st.kind==='active').length,still:s.still,paused:s.paused,thread:typeof document==='undefined'?'worker':'main'}:null}
 
     /**
      * @summary Resizes the canvas to the current viewport and pixel ratio.
-     * @param {*} data The data used by this operation.
+     * @param {*} data
      */
     updateSize(data) {
         let s = this.scenes.get(this.key(data));

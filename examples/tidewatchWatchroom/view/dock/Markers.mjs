@@ -1,11 +1,11 @@
 import Component from '../../../../src/component/Base.mjs';
-import {btn}     from '../Views.mjs';
+import Views     from '../Views.mjs';
 
 /** @summary Markers for the Tidewatch Watchroom. */
 class Markers extends Component {
     static config={
         /**
-         * @member {String} className Fully qualified class name used by Neo and the stylesheet loader.
+         * @member {String} className
          */
         className:'Neo.examples.tidewatchWatchroom.view.dock.MapMarkers',
         /**
@@ -13,11 +13,11 @@ class Markers extends Component {
          */
         cls:['tw-map-markers'],
         /**
-         * @member {Array} domListeners Configures dom listeners for markers.
+         * @member {Array} domListeners
          */
         domListeners:[{delegate:'.tw-action',click:'selectVisit'}],
         /**
-         * @member {*} pins Configures pins for markers.
+         * @member {*} pins
          * @reactive
          */
         pins_:null,
@@ -29,13 +29,13 @@ class Markers extends Component {
     };
     /**
      * @summary Refreshes the visible projection when this view mounts.
-     * @param {*} v The v used by this operation.
-     * @param {*} o The o used by this operation.
+     * @param {*} v
+     * @param {*} o Previous mounted value.
      */
     afterSetMounted(v,o){super.afterSetMounted(v,o);if(v)this.paint()}
 
     /**
-     * @summary After set pins for this markers.
+     * @summary Refreshes station controls when a filed revision changes the map pins.
      */
     afterSetPins(){if(this.mounted)this.paint()}
 
@@ -50,15 +50,14 @@ class Markers extends Component {
     paint(){
         let me = this;
 
-        me.vdom.cn=(me.pins??[]).map(row=>btn({label: row.station,action: row.id,cls: 'tw-station-marker '+row.phase,
+        me.vdom.cn=(me.pins??[]).map(row=>Views.btn({label: row.station,action: row.id,cls: 'tw-station-marker '+row.phase,
             attrs: {'aria-label':row.title+' on map','aria-pressed':String(row.id===me.visitId),
                 style:{left:row.x/6+'%',top:row.y/3+'%'}}}));
         me.update();
     }
 
     /**
-     * @summary Select visit for this markers.
-     * @param {Object} options Inputs for this operation.
+     * @param {Object} options
      */
     selectVisit({target,path}) {
         let id = target?.data?.action??path?.find(row=>row.data?.action)?.data?.action;

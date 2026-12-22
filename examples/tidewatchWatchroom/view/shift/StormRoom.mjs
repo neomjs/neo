@@ -1,11 +1,10 @@
 
-import Container                                                          from '../../../../src/container/Base.mjs';
-import {site,stations}                                                    from '../../office/Directory.mjs';
-import {definition, stormglass}                                           from '../../shift/Scenario.mjs';
-import {workQueue}                                                        from '../../shift/Shift.mjs';
-import ShiftLedger                                                        from '../../shift/ShiftLedger.mjs';
-import {makeStormReceipt}                                                 from '../../shift/StormReceipt.mjs';
-import {adjustStorm, assessStorm, defaultWeather, stormDraft, stormPaths} from '../../shift/StormModel.mjs';
+import Container                                from '../../../../src/container/Base.mjs';
+import StationDirectory, {stations}             from '../../model/StationDirectory.mjs';
+import Scenario, {stormglass}                   from '../../shift/Scenario.mjs';
+import Shift                                    from '../../shift/Shift.mjs';
+import ShiftLedger                              from '../../shift/ShiftLedger.mjs';
+import StormModel, {defaultWeather, stormPaths} from '../../shift/StormModel.mjs';
 
 import EstuaryCanvas from './EstuaryCanvas.mjs';
 
@@ -13,17 +12,17 @@ import StormControls from './StormControls.mjs';
 
 /** @summary Owns the operations for StormRoom. */
 
-const names      = Object.fromEntries(definition(stormglass).mission.map(({id,station})=>[id,site(station).name]));
+const names      = Object.fromEntries(Scenario.definition(stormglass).mission.map(({id,station})=>[id,StationDirectory.site(station).name]));
 const objectives = {protect:['Shield the plan','Most visits survive the worst path.'],deliver:['Fill today’s board','Most work under the chosen filing conditions.'],hold:['Keep commitments','Move the fewest existing bookings.']};
 
 /**
- * @summary Owns storm room in the Tidewatch Watchroom.
+ * @summary Plans a forecast response without mutating the committed watch until release.
  * @class Neo.examples.tidewatchWatchroom.view.shift.StormRoom
  */
 class StormRoom extends Container{
     static config={
         /**
-         * @member {String} className Fully qualified class name used by Neo and the stylesheet loader.
+         * @member {String} className
          */
         className:'Neo.examples.tidewatchWatchroom.view.shift.StormRoom',
         /**
@@ -36,7 +35,7 @@ class StormRoom extends Container{
          */
         cls:['storm-room'],
         /**
-         * @member {*} focusedStation Configures focused station for storm room.
+         * @member {*} focusedStation
          * @reactive
          */
         focusedStation_:null,
@@ -46,22 +45,22 @@ class StormRoom extends Container{
         items:[{module:EstuaryCanvas,reference:'front',cls:['storm-canvas'],hidden:true},
             {module:StormControls,reference:'storm-controls'}],
         /**
-         * @member {*} live Configures live for storm room.
+         * @member {*} live
          * @reactive
          */
         live_:null,
         /**
-         * @member {Boolean} ready Configures ready for storm room.
+         * @member {Boolean} ready
          * @reactive
          */
         ready_:false,
         /**
-         * @member {*} storage Configures storage for storm room.
+         * @member {*} storage
          * @reactive
          */
         storage_:null,
         /**
-         * @member {Boolean} wall Configures wall for storm room.
+         * @member {Boolean} wall
          * @reactive
          */
         wall_:false
@@ -93,7 +92,7 @@ class StormRoom extends Container{
         let me = this;
 
         let p = me.draft?.plans.find(q=>q.goal===me.goal);
-        return (me.base&&adjustStorm({s: me.base,w: me.weather,plan: p,edit: me.edit}))??null;
+        return (me.base&&StormModel.adjustStorm({s: me.base,w: me.weather,plan: p,edit: me.edit}))??null;
     }
 
     /**
@@ -102,7 +101,7 @@ class StormRoom extends Container{
     get wallScore(){
         if(this.live?.scenario!==stormglass)return null;
         let state = this.live,slots=Object.fromEntries(Object.entries(state.tasks).map(([id,t])=>[id,['planned','field'].includes(t.status)?t.booking:null]));
-        return {slots,score:assessStorm({s: state,slots,w: state.weather})};
+        return {slots,score:StormModel.assessStorm({s: state,slots,w: state.weather})};
     }
 
     /**
@@ -112,26 +111,12 @@ class StormRoom extends Container{
 
     /**
      * @summary Act for this storm room.
-     * @param {*} action The action used by this operation.
+     * @param {String} action Action identifier from a visible control.
      */
     async act(action){
         let me = this;
 
         if(!action)return;
-        if(action==='receipt-file'&&me.live?.weather?.observed&&me.storage==='local'){
-            if(me.busy)return;
-            me.busy=true;me.refresh();
-            try{
-                let live  = me.live, content=await me.trap(makeStormReceipt(live)),
-                    addon = await me.trap(Neo.currentWorker.getAddon('FileDownload',me.windowId));
-                await me.trap(addon.saveText({content,fileName:'stormglass-watch-'+live.watch+'-R'+live.revision+'.json',mimeType:'application/json',windowId:me.windowId}));
-                me.notice='Watch receipt downloaded. Open it in a fresh profile to replay the same decisions.';
-            }catch(error){
-                if(error===Neo.isDestroyed||me.isDestroyed)return;
-                me.notice=error.message||'The watch receipt could not be exported.';
-            }finally{if(!me.isDestroyed){me.busy=false;me.refresh()}}
-            return;
-        }
         if(action==='bridge')return Neo.Main.windowOpen({url:'#/dock',windowId:me.windowId,
             windowName:'tidewatch-bridge',windowFeatures:'popup,width=1120,height=900'});
         if(action==='wall')return Neo.Main.windowOpen({url:'#/storm-wall',windowId:me.windowId,windowName:'tidewatch-storm-wall',windowFeatures:'popup,width=1000,height=860'});
@@ -193,7 +178,7 @@ class StormRoom extends Container{
                     reason : '',
                     editId : null
                 });me.recompute();
-                me.notice=(publishing?'Plan published.':'Observation logged. '+workQueue(me.base).filter(x=>x.needsReplan).length+' visits need replanning.')+
+                me.notice=(publishing?'Plan published.':'Observation logged. '+Shift.workQueue(me.base).filter(x=>x.needsReplan).length+' visits need replanning.')+
                     (ShiftLedger.storage==='local'?' Saved revision R'+me.base.revision+'.':' Session only; storage did not confirm.');
             }else me.notice=response.detail;
         }
@@ -202,14 +187,14 @@ class StormRoom extends Container{
 
     /**
      * @summary Adjust for this storm room.
-     * @param {*} start The start used by this operation.
+     * @param {Number} start Candidate start in UTC minutes.
      */
     adjust(start){
         let me = this;
 
         if(me.wall||me.stale||!me.editId||!me.base)return;
         let p = me.draft?.plans.find(item=>item.goal===me.goal), edit={id:me.editId,start};
-        if(adjustStorm({s: me.base,w: me.weather,plan: p,edit})){me.edit=edit;me.invalidTime=null}else me.invalidTime=start;
+        if(StormModel.adjustStorm({s: me.base,w: me.weather,plan: p,edit})){me.edit=edit;me.invalidTime=null}else me.invalidTime=start;
         me.refresh();
     }
 
@@ -227,8 +212,8 @@ class StormRoom extends Container{
 
     /**
      * @summary After set live for this storm room.
-     * @param {*} s The s used by this operation.
-     * @param {*} old The old used by this operation.
+     * @param {Object} s Current watch or drawing state.
+     * @param {*} old
      */
     afterSetLive(s,old){
         let me = this;
@@ -251,8 +236,8 @@ class StormRoom extends Container{
 
     /**
      * @summary Refreshes the visible projection when this view mounts.
-     * @param {*} v The v used by this operation.
-     * @param {*} o The o used by this operation.
+     * @param {*} v
+     * @param {*} o Previous mounted value.
      */
     afterSetMounted(v,o){super.afterSetMounted(v,o);if(v){this.recompute();this.refresh()}}
 
@@ -277,7 +262,7 @@ class StormRoom extends Container{
     focusLiveVisit(){
         let me = this;
 
-        let selected = definition(stormglass).mission.find(row=>row.station===me.focusedStation);
+        let selected = Scenario.definition(stormglass).mission.find(row=>row.station===me.focusedStation);
         if(!selected)return;
         me.inspectId=selected.id;
         me.inspected=me.live?.weather?.path??defaultWeather.path;
@@ -289,7 +274,7 @@ class StormRoom extends Container{
     recompute(){
         let me = this;
         me.set({
-            draft      : me.base?stormDraft(me.base,me.weather):null,
+            draft      : me.base?StormModel.stormDraft(me.base,me.weather):null,
             edit       : null,
             invalidTime: null
         });}
@@ -304,7 +289,7 @@ class StormRoom extends Container{
               plan = me.wall?me.wallScore:me.adjusted, weather=me.wall?me.live?.weather:me.weather, selected=me.inspected??weather?.path;
         if(yes&&weather){
             let check = plan?.score.cases.find(p=>p.id===selected);
-            let sites = definition(stormglass).mission.map(m=>{
+            let sites = Scenario.definition(stormglass).mission.map(m=>{
                 let station = stations.find(s=>s.id===m.station);
                 return {id:m.station,x:station.x,y:station.y,risk:Boolean(check?.loss.includes(m.id))};
             });

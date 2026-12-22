@@ -3,27 +3,24 @@ import WatchroomBase from '../../../src/core/Base.mjs';
 class StormFront extends WatchroomBase {
     static config = {
         /**
-         * @member {String} className Fully qualified class name used by Neo and the stylesheet loader.
+         * @member {String} className
          */
         className: 'Neo.examples.tidewatchWatchroom.canvas.StormFront'
     };
 
     /**
-     * @summary wave for this Watchroom module.
-     * @param {*} x The x used by this operation.
-     * @param {*} y The y used by this operation.
+     * @param {*} x
+     * @param {*} y
      */
     static wave(x, y) {return (Math.sin(x*.027+y*.043)+.6*Math.cos(x*.059-y*.025))}
 
     /**
-     * @summary noise for this Watchroom module.
-     * @param {*} n The n used by this operation.
+     * @param {*} n
      */
     static noise(n) {let x=Math.sin((n+9)*745.31)*12338.789;return x-Math.floor(x)}
 
     /**
-     * @summary draw Storm for this Watchroom module.
-     * @param {*} s The s used by this operation.
+     * @param {Object} s Current watch or drawing state.
      */
     static drawStorm(s) {
         let {ctx:g,width,height,ratio:r} = s, {paths,sites,selected,rough,lead}=s.scene, W=720,H=340;
@@ -93,9 +90,7 @@ class StormFront extends WatchroomBase {
         s.frames++;
     }
 }
-Neo.setupClass(StormFront);
-
-export const {drawStorm} = StormFront;
+export default Neo.setupClass(StormFront);
 
 const TAU = Math.PI*2;
 

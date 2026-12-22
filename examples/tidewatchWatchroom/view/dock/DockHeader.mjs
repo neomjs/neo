@@ -1,13 +1,13 @@
-import Component             from '../../../../src/component/Base.mjs';
-import {fmtTime, stormglass} from '../../shift/Scenario.mjs';
-import ShiftLedger           from '../../shift/ShiftLedger.mjs';
-import {btn, d, e}           from '../Views.mjs';
+import Component              from '../../../../src/component/Base.mjs';
+import Scenario, {stormglass} from '../../shift/Scenario.mjs';
+import ShiftLedger            from '../../shift/ShiftLedger.mjs';
+import Views                  from '../Views.mjs';
 
 /** @summary Dock Header for the Tidewatch Watchroom. */
 class DockHeader extends Component {
     static config={
         /**
-         * @member {String} className Fully qualified class name used by Neo and the stylesheet loader.
+         * @member {String} className
          */
         className:'Neo.examples.tidewatchWatchroom.view.dock.DockHeader',
         /**
@@ -15,20 +15,20 @@ class DockHeader extends Component {
          */
         cls:['tw-dock-header'],
         /**
-         * @member {Array} domListeners Configures dom listeners for dock header.
+         * @member {Array} domListeners
          */
         domListeners:[{click:'onAction',delegate:'.tw-action'}]
     };
     /**
      * @summary Refreshes the visible projection when this view mounts.
-     * @param {*} v The v used by this operation.
-     * @param {*} o The o used by this operation.
+     * @param {*} v
+     * @param {*} o Previous mounted value.
      */
     afterSetMounted(v,o){super.afterSetMounted(v,o);if(v)this.paint()}
 
     /**
      * @summary On action for this dock header.
-     * @param {Object} options Inputs for this operation.
+     * @param {Object} options
      */
     async onAction({target}) {
         let me = this;
@@ -44,7 +44,11 @@ class DockHeader extends Component {
      */
     onAfterConstructed(){
         let me = this;
-        super.onAfterConstructed();me.observeConfig(ShiftLedger,'snapshot',()=>me.paint());me.observeConfig(ShiftLedger,'ready',()=>me.paint())}
+        super.onAfterConstructed();
+        for (const property of ['snapshot', 'ready', 'recoveryNotice']) {
+            me.observeConfig(ShiftLedger, property, () => me.paint());
+        }
+    }
 
     /**
      * @summary Updates the rendered projection from the current inputs.
@@ -54,12 +58,13 @@ class DockHeader extends Component {
 
         let s = ShiftLedger.snapshot;
         me.vdom.cn=[
-            d('tw-dock-top',e({tag: 'a',cls: '',content: 'Back to Stormglass',attrs: {href:'#/stormglass'}}),e({tag: 'a',cls: '',content: 'Field handset',attrs: {href:'#/field'}}),e({tag: 'span',cls: 'tw-dock-kicker',content: 'WREN ESTUARY / DISPATCH BRIDGE'})),
-            d('tw-dock-mast',e({tag: 'h1',cls: '',content: 'Dispatch bridge'}),
-                d('tw-dock-badge',e({tag: 'span',cls: '',content: 'WATCH '+s.watch+' / R'+s.revision}),e({tag: 'strong',cls: '',content: fmtTime(s.minute)+' UTC'}))),
-            e({tag: 'p',cls: '',content: 'One committed watch, three native views. Select a visit anywhere. Drag its timeline out to keep the access cutoff beside Stormglass.'}),
-            s.scenario!==stormglass?btn({label: 'Start Stormglass exercise',action: 'storm',cls: '',attrs: {disabled:!ShiftLedger.ready||s.revision>0}}):null,
-            me.notice?e({tag: 'p',cls: '',content: me.notice,attrs: {role:'status'}}):null
+            Views.d('tw-dock-top',Views.e({tag: 'a',cls: '',content: 'Back to Stormglass',attrs: {href:'#/stormglass'}}),Views.e({tag: 'a',cls: '',content: 'Field handset',attrs: {href:'#/field'}}),Views.e({tag: 'span',cls: 'tw-dock-kicker',content: 'WREN ESTUARY / DISPATCH BRIDGE'})),
+            Views.d('tw-dock-mast',Views.e({tag: 'h1',cls: '',content: 'Dispatch bridge'}),
+                Views.d('tw-dock-badge',Views.e({tag: 'span',cls: '',content: 'WATCH '+s.watch+' / R'+s.revision}),Views.e({tag: 'strong',cls: '',content: Scenario.fmtTime(s.minute)+' UTC'}))),
+            Views.e({tag: 'p',cls: '',content: 'One committed watch, three native views. Select a visit anywhere. Drag its timeline out to keep the access cutoff beside Stormglass.'}),
+            s.scenario!==stormglass?Views.btn({label: 'Start Stormglass exercise',action: 'storm',cls: '',attrs: {disabled:!ShiftLedger.ready||s.revision>0}}):null,
+            ShiftLedger.recoveryNotice ? Views.e({tag: 'p', cls: '', content: ShiftLedger.recoveryNotice, attrs: {role: 'status'}}) : null,
+            me.notice?Views.e({tag: 'p',cls: '',content: me.notice,attrs: {role:'status'}}):null
         ];
         me.update();
     }

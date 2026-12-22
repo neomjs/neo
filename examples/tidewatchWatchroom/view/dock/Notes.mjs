@@ -6,7 +6,7 @@ import TextField from '../../../../src/form/field/Text.mjs';
 class Notes extends Container {
     static config={
         /**
-         * @member {String} className Fully qualified class name used by Neo and the stylesheet loader.
+         * @member {String} className
          */
         className:'Neo.examples.tidewatchWatchroom.view.dock.HandoffNotes',
         /**

@@ -1,56 +1,49 @@
 import WatchroomBase                 from '../../../src/core/Base.mjs';
-import {crews,definition,stormglass} from './Scenario.mjs';
+import Scenario, {crews, stormglass} from './Scenario.mjs';
 
 /** @summary Owns the operations for StormModel. */
 class StormModel extends WatchroomBase {
     static config = {
         /**
-         * @member {String} className Fully qualified class name used by Neo and the stylesheet loader.
+         * @member {String} className
          */
         className: 'Neo.examples.tidewatchWatchroom.shift.StormModel'
     };
 
     /**
-     * @summary active for this Watchroom module.
-     * @param {*} t The t used by this operation.
+     * @param {*} t
      */
     static active(t) {return (t.status==='field')}
 
     /**
-     * @summary fixed for this Watchroom module.
-     * @param {*} t The t used by this operation.
+     * @param {*} t
      */
     static fixed(t) {return (StormModel.active(t)||t.status==='planned'&&t.booking?.pinned)}
 
     /**
-     * @summary mutable for this Watchroom module.
-     * @param {*} t The t used by this operation.
+     * @param {*} t
      */
     static mutable(t) {return (['planned','unplanned'].includes(t.status)&&!t.booking?.pinned)}
 
     /**
-     * @summary overlap for this Watchroom module.
-     * @param {*} a The a used by this operation.
-     * @param {*} b The b used by this operation.
+     * @param {*} a
+     * @param {*} b
      */
     static overlap(a, b) {return (a.crew===b.crew&&a.start<b.end&&b.start<a.end)}
 
     /**
-     * @summary is Same for this Watchroom module.
-     * @param {*} a The a used by this operation.
-     * @param {*} b The b used by this operation.
+     * @param {*} a
+     * @param {*} b
      */
     static isSame(a, b) {return (a?.crew===b?.crew&&a?.start===b?.start)}
 
     /**
-     * @summary type Of for this Watchroom module.
-     * @param {*} id The id used by this operation.
+     * @param {String} id Stable item identifier.
      */
     static typeOf(id) {return (stormPaths.find(path=>path.id===id))}
 
     /**
-     * @summary storm Weather for this Watchroom module.
-     * @param {*} w The w used by this operation.
+     * @param {*} w
      */
     static stormWeather(w) {
         return Boolean(w&&Number.isInteger(w.lead)&&w.lead>=0&&w.lead<=20&&w.lead%5===0&&
@@ -58,12 +51,7 @@ class StormModel extends WatchroomBase {
     }
 
     /**
-     * @summary weather Limits for this Watchroom module.
-     *
-     * @param {Object} options Inputs for this operation.
-     * @param {*} options.m The m used by this operation.
-     * @param {*} options.w The w used by this operation.
-     * @param {*} options.crew The crew used by this operation.
+     * @param {Object} options
      */
     static weatherLimits({m, w, crew}) {
         let p     = StormModel.typeOf(w.path)??StormModel.typeOf('center'), coeff=stationOffsets[m.id];
@@ -73,12 +61,7 @@ class StormModel extends WatchroomBase {
     }
 
     /**
-     * @summary usable for this Watchroom module.
-     *
-     * @param {Object} options Inputs for this operation.
-     * @param {*} options.m The m used by this operation.
-     * @param {*} options.b The b used by this operation.
-     * @param {*} options.w The w used by this operation.
+     * @param {Object} options
      */
     static usable({m, b, w}) {
         if(!b)return false;
@@ -87,29 +70,17 @@ class StormModel extends WatchroomBase {
     }
 
     /**
-     * @summary rule for this Watchroom module.
-     *
-     * @param {Object} options Inputs for this operation.
-     * @param {*} options.s The s used by this operation.
-     * @param {*} options.m The m used by this operation.
-     * @param {*} options.b The b used by this operation.
-     * @param {*} options.w The w used by this operation.
-     * @param {*} options.neighbors The neighbors used by this operation.
+     * @param {Object} options
      */
     static rule({s, m, b, w, neighbors}) {return (Boolean(b&&crewList[b.crew]?.skills.includes(m.skill)&&
     !s.unavailable.includes(b.crew)&&Number.isInteger(b.start)&&b.start>=s.minute&&
     b.end===b.start+m.duration&&StormModel.usable({m,b,w})&&!neighbors.some(other=>StormModel.overlap(b,other))))}
 
     /**
-     * @summary assess Storm for this Watchroom module.
-     *
-     * @param {Object} options Inputs for this operation.
-     * @param {*} options.s The s used by this operation.
-     * @param {*} options.slots The slots used by this operation.
-     * @param {*} options.w The w used by this operation.
+     * @param {Object} options
      */
     static assessStorm({s, slots, w}) {
-        let jobs  = definition(s.scenario).mission;
+        let jobs  = Scenario.definition(s.scenario).mission;
         let cases = stormPaths.map(p=>{
             let results = jobs.map(m=>{
                 let b = slots[m.id], task=s.tasks[m.id], limits=StormModel.weatherLimits({m,w: {...w,path:p.id},crew: b?.crew});
@@ -123,13 +94,12 @@ class StormModel extends WatchroomBase {
     }
 
     /**
-     * @summary storm Draft for this Watchroom module.
-     * @param {*} s The s used by this operation.
-     * @param {*} w The w used by this operation.
+     * @param {Object} s Current watch or drawing state.
+     * @param {*} w
      */
     static stormDraft(s, w) {
         if(s.scenario!==stormglass||s.handoff||!StormModel.stormWeather(w))return null;
-        let jobs       = definition(s.scenario).mission, draftJobs=jobs.filter(m=>StormModel.mutable(s.tasks[m.id])),
+        let jobs       = Scenario.definition(s.scenario).mission, draftJobs=jobs.filter(m=>StormModel.mutable(s.tasks[m.id])),
               heldJobs = jobs.filter(m=>StormModel.fixed(s.tasks[m.id])),
               held     = heldJobs.map(m=>s.tasks[m.id].booking);
         if(heldJobs.some(m=>!StormModel.usable({m,b: s.tasks[m.id].booking,w})||s.unavailable.includes(s.tasks[m.id].booking.crew)))
@@ -190,18 +160,12 @@ class StormModel extends WatchroomBase {
     }
 
     /**
-     * @summary adjust Storm for this Watchroom module.
-     *
-     * @param {Object} options Inputs for this operation.
-     * @param {*} options.s The s used by this operation.
-     * @param {*} options.w The w used by this operation.
-     * @param {*} options.plan The plan used by this operation.
-     * @param {*} options.edit The edit used by this operation.
+     * @param {Object} options
      */
     static adjustStorm({s, w, plan, edit}) {
         if(!edit)return plan;
         if(!plan||!StormModel.stormWeather(w)||typeof edit.id!=='string')return null;
-        let m = definition(s.scenario).mission.find(row=>row.id===edit.id), old=plan.changes.find(row=>row.id===edit.id);
+        let m = Scenario.definition(s.scenario).mission.find(row=>row.id===edit.id), old=plan.changes.find(row=>row.id===edit.id);
         if(!m||!old||!old.after||!StormModel.mutable(s.tasks[m.id])||!Number.isInteger(edit.start)||edit.start%5!==0)return null;
         let b         = {...old.after,start:edit.start,end:edit.start+m.duration};
         let neighbors = Object.entries(plan.slots).filter(([id,slot])=>id!==edit.id&&slot).map(([,slot])=>slot);
@@ -211,9 +175,7 @@ class StormModel extends WatchroomBase {
         return {...plan,slots,changes,score:StormModel.assessStorm({s,slots,w})};
     }
 }
-Neo.setupClass(StormModel);
-
-export const {stormWeather, weatherLimits, assessStorm, stormDraft, adjustStorm} = StormModel;
+export default Neo.setupClass(StormModel);
 
 export const stormPaths=[
     {id:'late',label:'Late arrival',surge:14,wind:4,delay:0,mark:[-.48,.26]},

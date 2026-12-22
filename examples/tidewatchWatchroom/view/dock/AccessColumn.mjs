@@ -4,13 +4,13 @@ import GanttColumn from '../../../../src/gantt/Column.mjs';
 class AccessColumn extends GanttColumn {
     static config={
         /**
-         * @member {String} className Fully qualified class name used by Neo and the stylesheet loader.
+         * @member {String} className
          */
         className:'Neo.examples.tidewatchWatchroom.view.dock.AccessColumn'
     };
     /**
      * @summary Cell renderer for this access column.
-     * @param {*} data The data used by this operation.
+     * @param {*} data
      */
     cellRenderer(data){
         let cell    = super.cellRenderer(data), track=cell.cn[0], axis=this.timeAxis,

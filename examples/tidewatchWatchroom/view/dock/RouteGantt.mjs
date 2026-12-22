@@ -1,30 +1,30 @@
-import TaskModel                  from '../../../../src/gantt/TaskModel.mjs';
-import Gantt                      from '../../../../src/gantt/Container.mjs';
-import TaskStore                  from '../../../../src/gantt/TaskStore.mjs';
-import {project}                  from './Projection.mjs';
-import {axis, hit, mountTimeline} from './TimelineWiring.mjs';
-import AccessColumn               from './AccessColumn.mjs';
+import TaskModel      from '../../../../src/gantt/TaskModel.mjs';
+import Gantt          from '../../../../src/gantt/Container.mjs';
+import TaskStore      from '../../../../src/gantt/TaskStore.mjs';
+import Projection     from './Projection.mjs';
+import TimelineWiring from './TimelineWiring.mjs';
+import AccessColumn   from './AccessColumn.mjs';
 
 /** @summary Route Gantt for the Tidewatch Watchroom. */
 class RouteGantt extends Gantt {
     static config={
         /**
-         * @member {String} className Fully qualified class name used by Neo and the stylesheet loader.
+         * @member {String} className
          */
         className:'Neo.examples.tidewatchWatchroom.view.dock.RouteGantt',
         /**
-         * @member {Boolean} barDraggable Configures bar draggable for route gantt.
+         * @member {Boolean} barDraggable
          */
         barDraggable:false,
         /**
-         * @member {*} barRenderer Configures bar renderer for route gantt.
+         * @member {*} barRenderer
          */
         barRenderer(descriptor,{vdom}){
             if(descriptor.bar.risk)vdom.cls.push('tw-gantt-risk');
             return vdom
         },
         /**
-         * @member {Boolean} cascadeDependencies Configures cascade dependencies for route gantt.
+         * @member {Boolean} cascadeDependencies
          */
         cascadeDependencies:false,
         /**
@@ -32,29 +32,29 @@ class RouteGantt extends Gantt {
          */
         cls:['tw-native-gantt'],
         /**
-         * @member {Boolean} editable Configures editable for route gantt.
+         * @member {Boolean} editable
          */
         editable:false,
         /**
-         * @member {Number} rowHeight Configures row height for route gantt.
+         * @member {Number} rowHeight
          */
         rowHeight:33,
         /**
-         * @member {Object} store Configures store for route gantt.
+         * @member {Object} store
          */
         store:{module:TaskStore,model:{module:TaskModel,fields:[{name:'accessStart'},{name:'accessEnd'},{name:'risk',type:'Boolean'}]},data:[]},
         /**
-         * @member {Array} taskColumns Configures task columns for route gantt.
+         * @member {Array} taskColumns
          */
         taskColumns:[{type:'tree',dataField:'title',text:'Site',width:137,locked:'start',columnMenu:false,sortable:false}],
         /**
-         * @member {Boolean} taskContextMenu Configures task context menu for route gantt.
+         * @member {Boolean} taskContextMenu
          */
         taskContextMenu:false,
         /**
-         * @member {*} timeAxis Configures time axis for route gantt.
+         * @member {*} timeAxis
          */
-        timeAxis:axis(),
+        timeAxis:TimelineWiring.axis(5.25),
         /**
          * @member {*} visitId The selected visit; changes refresh the projection.
          * @reactive
@@ -63,7 +63,7 @@ class RouteGantt extends Gantt {
     };
     /**
      * @summary Updates the projection for the newly selected visit.
-     * @param {*} id The id used by this operation.
+     * @param {String} id Stable item identifier.
      */
     afterSetVisitId(id){if(this.timelineColumn)this.timelineColumn.highlightedRecordIds=id?[id]:[]}
 
@@ -75,21 +75,21 @@ class RouteGantt extends Gantt {
     /**
      * @summary Attaches the listeners needed by this view.
      */
-    onAfterConstructed(){super.onAfterConstructed();mountTimeline(this)}
+    onAfterConstructed(){super.onAfterConstructed();TimelineWiring.mountTimeline(this)}
 
     /**
      * @summary Select visit from bar for this route gantt.
-     * @param {*} data The data used by this operation.
+     * @param {*} data
      */
-    selectVisitFromBar(data){hit(this,data)}
+    selectVisitFromBar(data){TimelineWiring.hit(this,data)}
 
     /**
      * @summary Projects the current committed ledger into the visible store.
-     * @param {*} state The state used by this operation.
+     * @param {*} state
      */
     syncLedger(state){
         if(!state||!this.store)return;
-        this.store.data=project(state).map(row=>({...row,risk:row.needsReplan,description:row.milestone?
+        this.store.data=Projection.project(state).map(row=>({...row,risk:row.needsReplan,description:row.milestone?
             'Access cutoff, not a booking. '+row.description:row.marginText+' · '+row.description}));
     }
 }
