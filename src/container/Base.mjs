@@ -891,7 +891,7 @@ class Container extends Component {
                 if (Neo.isArray(ctorItems)) {
                     me.items = Neo.clone(config.items, true, true)
                 } else {
-                    me.items = Neo.merge(Neo.clone(ctorItems), config.items)
+                    me.items = Neo.merge(Neo.clone(ctorItems, true, true), Neo.clone(config.items, true, true))
                 }
             } else {
                 me._items = Neo.clone(config.items, true, true)
