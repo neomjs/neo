@@ -29,10 +29,10 @@ class Component extends Markdown {
             record: data => data.currentPageRecord
         },
         /**
-         * @member {String[]} contentObserverSelectors=['.neo-h2','.neo-h3']
+         * @member {String[]} contentObserverSelectors Selectors for the article's section records.
          * @protected
          */
-        contentObserverSelectors: ['.neo-h2', '.neo-h3'],
+        contentObserverSelectors: ['.neo-h1[data-record-id]', '.neo-h2[data-record-id]', '.neo-h3[data-record-id]'],
         /**
          * The route prefix a relative Markdown link is rewritten onto, e.g. `'/learn/'`.
          *
@@ -133,14 +133,17 @@ class Component extends Markdown {
         let me = this;
 
         if (value) {
-            me.timeout(50).then(() => {
-                Neo.main.addon.IntersectionObserver.register({
-                    callback: me.routeSections ? 'findActiveContentSection' : 'findTopmostItem',
-                    id      : me.id,
-                    root    : `#${me.parentId}`,
-                    windowId: me.windowId
-                })
-            })
+            // Timeline articles sit inside a canvas wrapper that scrolls with the page.
+            Neo.main.addon.IntersectionObserver.register({
+                callback: 'findActiveContentSection',
+                id      : me.id,
+                root    : `#${me.up({tag: 'main'})?.id ?? me.parentId}`,
+                windowId: me.windowId
+            });
+
+            if (me.#renderedRecord) me.observeSections()
+        } else if (oldValue) {
+            Neo.main.addon.IntersectionObserver.disconnect({id: me.id, windowId: me.windowId})
         }
     }
 
@@ -160,7 +163,7 @@ class Component extends Markdown {
 
             if (!me.isCurrentContentRequest(request)) return;
 
-            if (me.routeSections && value.isLeaf) {
+            if (value.isLeaf) {
                 await me.#contentRender;
 
                 if (!me.isCurrentContentRequest(request)) return;
@@ -173,15 +176,19 @@ class Component extends Markdown {
 
                 me.#renderedRecord = value;
 
-                if (me.updateSectionsStore) {
+                if (me.routeSections && me.updateSectionsStore) {
                     me.getStateProvider().getStore('sections').data = me.#renderedSections
                 }
 
                 me.observeSections();
 
-                me.applyRouteSection();
-                return
-            } else if (oldValue) {
+                if (me.routeSections) {
+                    me.applyRouteSection();
+                    return
+                }
+            }
+
+            if (oldValue) {
                 await me.timeout(50).catch(error => {
                     if (error !== Neo.isDestroyed) throw error
                 })
@@ -199,7 +206,7 @@ class Component extends Markdown {
     }
 
     /**
-     * @summary Tracks the Markdown render so route scrolling can wait for its DOM update.
+     * @summary Tracks the Markdown render so section observation and routing wait for its DOM update.
      * @param {String|null} value
      * @param {String|null} oldValue
      * @returns {Promise<void>}
@@ -266,9 +273,7 @@ class Component extends Markdown {
             if (!me.isCurrentContentRequest(request)) return;
 
             me.value = content;
-            me.toggleCls('lab', record.name?.startsWith('Lab:'));
-
-            if (!me.routeSections) me.observeSections()
+            me.toggleCls('lab', record.name?.startsWith('Lab:'))
         }
     }
 
@@ -322,18 +327,16 @@ class Component extends Markdown {
     }
 
     /**
-     * @summary Watches the headings owned by this article.
+     * @summary Watches only the headings or timeline entries owned by this article.
      * @protected
      */
     observeSections() {
-        let {contentObserverSelectors, id, routeSections, windowId} = this;
+        let {contentObserverSelectors, id, windowId} = this;
 
         Neo.main.addon.IntersectionObserver.observe({
             disconnect: true,
             id,
-            observe   : routeSections
-                ? ['.neo-h1', ...contentObserverSelectors].map(selector => `#${id} ${selector}`)
-                : contentObserverSelectors,
+            observe   : contentObserverSelectors.map(selector => `#${id} ${selector}`),
             windowId
         })
     }
