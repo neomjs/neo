@@ -70,14 +70,16 @@ class NavigationList extends TreeList {
      * @param {Object} reader The catalog owner
      */
     loadCatalog(reader) {
-        let groups = new Map(),
-            leaves = [];
+        let groups      = new Map(),
+            leaves      = [],
+            firstLeaves = [];
 
         for (let entry of reader.catalog.classes || []) {
-            let path     = '',
-                parentId = null;
+            let path      = '',
+                parentId  = null,
+                namespace = entry.namespace || entry.name || entry.id || 'Core';
 
-            for (let segment of (entry.namespace || entry.root || 'Core').split('.')) {
+            for (let segment of namespace.split('.')) {
                 path = path ? path + '.' + segment : segment;
 
                 let id = 'ns-' + path;
@@ -88,13 +90,16 @@ class NavigationList extends TreeList {
                 groups.get(path).count++;
                 parentId = id
             }
-            leaves.push({id: entry.id, name: entry.name || entry.id, parentId, route: reader.classHref(entry.id)})
+
+            let leaf = {id: entry.id, name: entry.name || entry.id, parentId, route: reader.classHref(entry.id)};
+
+            (entry.namespace ? leaves : firstLeaves).push(leaf)
         }
 
         let folders = [...groups.values()].sort((a, b) =>
             Number(b.id === 'ns-Neo') - Number(a.id === 'ns-Neo') || a.name.localeCompare(b.name));
 
-        this.store.data = [...folders, ...leaves]
+        this.store.data = [...firstLeaves, ...folders, ...leaves]
     }
 
     /**
