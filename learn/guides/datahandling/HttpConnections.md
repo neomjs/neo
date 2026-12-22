@@ -68,7 +68,7 @@ let response = await Neo.Fetch.get(url);
 - **`Neo.Xhr.promiseJson(opts)`** — resolves with the response record plus the parsed body as `json` (`null` for an empty body); rejects when the request fails (HTTP status outside 200–299) or an accepted body does not parse.
 - **`Neo.Xhr.promiseRequest(opts)`** — same, without the JSON parsing: the response **record** comes back for you to interpret, its `response` field carrying the body (text by default, following the requested `responseType`).
 
-The response record carries `readyState`, `response`, `status`, `statusText`, and `headers`, plus `json` from `promiseJson()`. A status outside 200–299 is a failure, like the Fetch connection; a `file://` read reports status `0` on its `load` event, so a status-`0` load with a body counts as a success, while a failed network request fires `error` instead:
+The response record carries `readyState`, `response`, `status`, `statusText`, `type`, and `headers`, plus `json` from `promiseJson()`. `type` is the native event which ended the request: `load`, `error`, `timeout`, or `abort`. A status outside 200–299 is a failure, like the Fetch connection; a `file://` read reports status `0` on its `load` event, so a status-`0` load with a body counts as a success, while a failed network request fires `error` instead:
 
 ```javascript readonly
 try {
@@ -105,7 +105,7 @@ The options object accepts:
 | `responseType` | The XHR `responseType`, default `'text'` |
 | `scope` | Scope for a callback-based `request()` (connection-side) |
 
-The connection also has a `timeout` config (default `5000` ms) and a `sendForm(form, opts)` helper that posts an HTML form's fields as `FormData` — both connection-side details inside the Data Worker, not per-request options and not registered into the app worker. `Neo.Xhr.setDefaultHeaders(headers)` *is* registered, so remote (RPC) callers can change the defaults.
+The connection also has a `timeout` config (default `5000` ms; a request without its full answer by then rejects with the `type` `timeout`) and a `sendForm(form, opts)` helper that posts an HTML form's fields as `FormData` — both connection-side details inside the Data Worker, not per-request options and not registered into the app worker. `Neo.Xhr.setDefaultHeaders(headers)` *is* registered, so remote (RPC) callers can change the defaults.
 
 ## Query params: appendParams()
 
