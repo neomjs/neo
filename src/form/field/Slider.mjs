@@ -565,16 +565,15 @@ class Slider extends Field {
             sliderCfg.disabled = me.disabled;
             sliderCfg.readOnly = me.readOnly;
 
+            if (touchesAria && !me.hasExplicitAriaLabel) {
+                sliderCfg = {ariaLabel: null, ariaLabelledBy: null, ...sliderCfg}
+            }
+
             me.slider.set(sliderCfg);
 
             if (touchesAria) {
                 me.hasExplicitAriaLabel = Boolean(me.slider.ariaLabel || me.slider.ariaLabelledBy);
-
-                if (me.hasExplicitAriaLabel && !Object.hasOwn(value, 'ariaLabelledBy') && me.slider.ariaLabelledBy === me.getLabelId()) {
-                    me.slider.ariaLabelledBy = null
-                } else if (!me.hasExplicitAriaLabel) {
-                    me.syncSliderAria()
-                }
+                me.syncSliderAria()
             }
         }
     }

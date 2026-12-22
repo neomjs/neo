@@ -117,6 +117,32 @@ test.describe('Neo.form.field.Slider unit contract (#23124)', () => {
         field.destroy()
     });
 
+    test('restores automatic ARIA ownership after an app clears ariaLabelledBy on a hidden label', () => {
+        const field = createField({
+            hideLabel: true,
+            labelText: 'Volume',
+            value    : 30
+        });
+
+        expect(field.slider.ariaLabel).toBe('Volume');
+
+        field.sliderConfig = {ariaLabelledBy: 'my-heading'};
+        expect(field.slider.ariaLabelledBy).toBe('my-heading');
+        expect(field.hasExplicitAriaLabel).toBe(true);
+
+        field.sliderConfig = {ariaLabelledBy: null};
+        expect(field.hasExplicitAriaLabel).toBe(false);
+
+        field.labelText = 'Loudness';
+        expect(field.slider.ariaLabel).toBe('Loudness');
+
+        field.hideLabel = false;
+        expect(field.slider.ariaLabel).toBeNull();
+        expect(field.slider.ariaLabelledBy).toBe(field.getLabelId());
+
+        field.destroy()
+    });
+
     test('forwards initial and live proxy configs without clobbering sliderConfig defaults', () => {
         const field = createField({
             marks       : [0, 50, 100],
