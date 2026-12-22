@@ -683,9 +683,16 @@ class Component extends BaseComponent {
     }
 
     /**
-     *
+     * @summary Releases the eagerly created timeAxis component before clearing its reference.
+     * @param {Array} args
      */
     destroy(...args) {
+        let {timeAxis} = this;
+
+        if (timeAxis && !timeAxis.isDestroyed) {
+            timeAxis.destroy()
+        }
+
         this.timeAxis = null;
 
         super.destroy(...args)

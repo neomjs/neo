@@ -211,5 +211,19 @@ test.describe('article request settlement', () => {
     test('the timeline shares request settlement and keeps its observer selector', () => {
         expect(PortalContent.prototype.doFetchContent).toBe(Content.prototype.doFetchContent);
         expect(PortalContent.prototype.contentObserverSelectors).toEqual(['.neo-timeline-item[data-record-id]'])
+    });
+
+    test('the not-found state replaces the article, escapes the id and links to the start route', () => {
+        component.startRoute = '/learn';
+        component.getStateProvider = () => null;
+        component.html = '<h1>Earlier article</h1>';
+
+        component.setNotFound('guides/<missing>&');
+
+        expect(component.html).toContain('<h1 class="neo-h1">Page not found</h1>');
+        expect(component.html).toContain('guides/&lt;missing&gt;&amp;');
+        expect(component.html).toContain('href="#/learn"');
+        expect(component.html).not.toContain('Earlier article');
+        expect(component.vdom.html).toBe(component.html);
     })
 });
