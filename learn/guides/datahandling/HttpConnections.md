@@ -57,15 +57,15 @@ let response = await Neo.Fetch.get(url);
 // }
 ```
 
-- `data` is parsed with the native response's `responseType` reader, defaulting to `json` — pass `responseType: 'text'` (or `blob`, `formData`) in the config to read the body differently. The body is read *before* the status is checked, so an empty body — a successful `HEAD`, a `204` — or an unexpected plain-text body rejects with a raw `SyntaxError` instead of resolving or rejecting with a record. For endpoints that can answer empty or non-JSON bodies, request them with `responseType: 'text'`.
-- A non-2xx response whose body **parses** rejects with the same record, so a rejected record still carries `status` and `statusText`, plus `data` when the error body is JSON. A body that does not parse rejects with the parse error instead — without a status. In one `catch`, a network failure surfaces as the browser's `TypeError`, a parse failure as a `SyntaxError`, and an HTTP-level failure as the response record.
+- `data` is parsed with the native response's `responseType` reader, defaulting to `json` — pass `responseType: 'text'` (or `blob`, `formData`) in the config to read the body differently. An empty JSON body — a successful `HEAD`, a `204` — is `null`.
+- A status outside 200–299 rejects with the same record. Its `data` is the parsed error body, or the text when that body is no JSON, such as a proxy's HTML page. In one `catch`, a network failure surfaces as the browser's `TypeError`, an accepted body that is no JSON as a `SyntaxError`, and an HTTP-level failure as the response record.
 - `data` is handed to `fetch()` as the body untouched. Objects must be serialized by the caller — exactly what [`src/manager/rpc/Message.mjs`](../../../src/manager/rpc/Message.mjs) does with `JSON.stringify({tid, requests})`.
 
 ## Neo.Xhr: timeout and JSON helpers
 
 `Neo.Xhr` is the `XMLHttpRequest` counterpart ([`src/data/connection/Xhr.mjs`](../../../src/data/connection/Xhr.mjs)). Its core `request(opts, callback)` is callback-based and lives on the connection inside the Data Worker; the two promise helpers wrap it and are the app-facing surface:
 
-- **`Neo.Xhr.promiseJson(opts)`** — resolves with the response record plus the parsed body as `json`; rejects when the request fails (HTTP status outside 200–299) or an accepted body does not parse.
+- **`Neo.Xhr.promiseJson(opts)`** — resolves with the response record plus the parsed body as `json` (`null` for an empty body); rejects when the request fails (HTTP status outside 200–299) or an accepted body does not parse.
 - **`Neo.Xhr.promiseRequest(opts)`** — same, without the JSON parsing: the response **record** comes back for you to interpret, its `response` field carrying the body (text by default, following the requested `responseType`).
 
 The response record carries `readyState`, `response`, `status`, `statusText`, and `headers`, plus `json` from `promiseJson()`. A status outside 200–299 is a failure, like the Fetch connection; a `file://` read reports status `0` on its `load` event, so a status-`0` load with a body counts as a success, while a failed network request fires `error` instead:

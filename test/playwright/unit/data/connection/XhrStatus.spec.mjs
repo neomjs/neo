@@ -170,6 +170,14 @@ test.describe('An Xhr read accepts a 2xx answer and rejects an HTTP error status
         }
     });
 
+    test('an empty 2xx answer resolves with null as its json', async () => {
+        for (const status of [200, 201, 204]) {
+            respond(status);
+
+            expect(await settle(xhr.promiseJson({url: '/api/rows'}))).toMatchObject({resolved: {json: null, status}})
+        }
+    });
+
     test('a url store loads the rows of a 200', async () => {
         const store = create({url: '/api/rows'});
 

@@ -32,11 +32,11 @@ test.describe('connection URLs use the registering document base only in workspa
             return {
                 body      : new ReadableStream({start: controller => controller.close()}),
                 headers   : {get: () => null},
-                json      : async () => ({}),
                 ok        : true,
                 redirected: false,
                 status    : 200,
                 statusText: 'OK',
+                text      : async () => '{}',
                 type      : 'basic',
                 url
             }
