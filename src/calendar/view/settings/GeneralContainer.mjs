@@ -117,7 +117,7 @@ class GeneralContainer extends Container {
             listeners     : {change: me.onRadioDataChange, scope: me},
             name          : 'weekStartDay',
             style         : {marginTop: '10px'},
-            valueLabelText: 'Sunday'
+            valueLabel    : 'Sunday'
         }, {
             module        : RadioField,
             checked       : data.weekStartDay === 1,
@@ -129,7 +129,7 @@ class GeneralContainer extends Container {
             listeners     : {change: me.onRadioDataChange, scope: me},
             name          : 'weekStartDay',
             style         : {marginTop: '5px'},
-            valueLabelText: 'Monday'
+            valueLabel    : 'Monday'
         }, {
             module        : CheckBoxField,
             checked       : data.showWeekends,
@@ -139,7 +139,7 @@ class GeneralContainer extends Container {
             listeners     : {change: me.onDataChange, scope: me},
             name          : 'showWeekends',
             style         : {marginTop: '10px'},
-            valueLabelText: 'showWeekends'
+            valueLabel    : 'showWeekends'
         }, {
             module        : CheckBoxField,
             checked       : data.scrollNewYearFromTop,
@@ -149,7 +149,7 @@ class GeneralContainer extends Container {
             listeners     : {change: me.onDataChange, scope: me},
             name          : 'scrollNewYearFromTop',
             style         : {marginTop: '10px'},
-            valueLabelText: 'scrollNewYearFromTop'
+            valueLabel    : 'scrollNewYearFromTop'
         }, {
             module              : TimeField,
             clearToOriginalValue: true,
@@ -192,7 +192,7 @@ class GeneralContainer extends Container {
                 labelWidth    : 80,
                 listeners     : {change: me.onRadioDataChange, scope: me},
                 name          : 'events.border',
-                valueLabelText: 'All sides'
+                valueLabel    : 'All sides'
             }, {
                 module        : RadioField,
                 checked       : data.events.border === 'left',
@@ -204,7 +204,7 @@ class GeneralContainer extends Container {
                 listeners     : {change: me.onRadioDataChange, scope: me},
                 name          : 'events.border',
                 style         : {marginTop: '5px'},
-                valueLabelText: 'Left'
+                valueLabel    : 'Left'
             }, {
                 module        : RadioField,
                 checked       : data.events.border === 'right',
@@ -216,7 +216,7 @@ class GeneralContainer extends Container {
                 listeners     : {change: me.onRadioDataChange, scope: me},
                 name          : 'events.border',
                 style         : {marginTop: '5px'},
-                valueLabelText: 'Right'
+                valueLabel    : 'Right'
             }, {
                 module        : RadioField,
                 checked       : data.events.enableResizingAcrossOppositeEdge,
@@ -228,7 +228,7 @@ class GeneralContainer extends Container {
                 listeners     : {change: me.onRadioDataChange, scope: me},
                 name          : 'events.enableResizingAcrossOppositeEdge',
                 style         : {marginTop: '15px'},
-                valueLabelText: 'X opposite edge'
+                valueLabel    : 'X opposite edge'
             }, {
                 module        : RadioField,
                 checked       : !data.events.enableResizingAcrossOppositeEdge,
@@ -240,7 +240,7 @@ class GeneralContainer extends Container {
                 listeners     : {change: me.onRadioDataChange, scope: me},
                 name          : 'events.enableResizingAcrossOppositeEdge',
                 style         : {marginTop: '5px'},
-                valueLabelText: 'Min duration'
+                valueLabel    : 'Min duration'
             }, {
                 module        : CheckBoxField,
                 checked       : data.events.enableDrag,
@@ -250,7 +250,7 @@ class GeneralContainer extends Container {
                 listeners     : {change: me.onDataChange, scope: me},
                 name          : 'events.enableDrag',
                 style         : {marginTop: '15px'},
-                valueLabelText: 'Enable drag'
+                valueLabel    : 'Enable drag'
             }, {
                 module        : CheckBoxField,
                 checked       : data.events.enableEdit,
@@ -260,7 +260,7 @@ class GeneralContainer extends Container {
                 listeners     : {change: me.onDataChange, scope: me},
                 name          : 'events.enableEdit',
                 style         : {marginTop: '10px'},
-                valueLabelText: 'Enable edit'
+                valueLabel    : 'Enable edit'
             }]
         }];
 

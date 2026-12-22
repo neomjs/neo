@@ -63,20 +63,12 @@ class MainContainerController extends ComponentController {
      * @summary Aligns the header toolbar background and toggle button label/icon with the viewport's current theme.
      */
     syncThemeChrome() {
-        let me            = this,
-            button        = me.getReference('theme-button'),
-            headerToolbar = me.getReference('headerToolbar'),
-            isDark        = Boolean(me.component.getTheme()?.includes('dark')),
-            style         = {...headerToolbar?.style, backgroundColor: isDark ? '#33343d' : '#f2f2f2'};
+        let isDark = Boolean(this.component.getTheme()?.includes('dark'));
 
-        button?.set({
+        this.getReference('theme-button')?.set({
             iconCls: isDark ? 'fa fa-sun' : 'fa fa-moon',
             text   : isDark ? 'Theme Light' : 'Theme Dark'
-        });
-
-        if (headerToolbar) {
-            headerToolbar.style = style
-        }
+        })
     }
 }
 

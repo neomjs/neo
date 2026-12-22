@@ -1,5 +1,6 @@
 import Container    from '../../container/Base.mjs';
 import TabContainer from '../../tab/Container.mjs';
+import TabOverflow  from '../../tab/plugin/Overflow.mjs';
 
 /**
  * @summary The calendar's collapsible settings panel, with the tabs General, Day, Week, Month and Year.
@@ -89,6 +90,7 @@ class SettingsContainer extends Container {
             html  : '<i class="fa fa-cog"></i>Settings'
         }, {
             module             : TabContainer,
+            headerToolbar      : {plugins: [{module: TabOverflow, projectAsAction: true}]},
             removeInactiveCards: me.removeInactiveCards,
 
             items: [{
