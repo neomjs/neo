@@ -225,15 +225,15 @@ test.describe('Neo.tree.Accordion field mappings', () => {
                     data: [
                         {id: 'section', name: 'Section', title: 'Section title', isLeaf: false, collapsed: false, parentId: null},
                         {
-                            id        : 'leaf',
-                            isLeaf    : true,
-                            parentId  : 'section',
-                            name      : 'Default header',
-                            content   : 'Default text',
-                            iconCls   : 'default-icon',
-                            title     : 'Custom header',
-                            summary   : 'Custom text',
-                            glyphCls  : 'custom-icon extra-icon'
+                            id      : 'leaf',
+                            isLeaf  : true,
+                            parentId: 'section',
+                            name    : 'Default header',
+                            content : 'Default text',
+                            iconCls : 'default-icon',
+                            title   : 'Custom header',
+                            summary : 'Custom text',
+                            glyphCls: 'custom-icon extra-icon'
                         }
                     ]
                 }
