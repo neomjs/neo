@@ -41,7 +41,7 @@ import Base from '../../core/Base.mjs';
  *
  * 1. **Singleton Routing (Namespace-Driven):**
  *    Historically, RMA was used exclusively for singletons. When a singleton class defines a `remote` config,
- *    the framework broadcasts a `registerRemote` message. The target threads generate proxy functions and attach
+ *    the Engine broadcasts a `registerRemote` message. The target threads generate proxy functions and attach
  *    them directly to the static namespace (e.g., `Neo.main.addon.LocalStorage.readLocalStorageItem`).
  *    This mode supports an `interceptRemotes` config. Calls arriving before a singleton is `isReady`
  *    can be intercepted and queued until the singleton is fully functional.

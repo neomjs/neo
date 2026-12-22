@@ -28,7 +28,7 @@ const
 /**
  * @typedef {Object|ComponentReferenceConfig} VDomNodeConfig
  * @property {String} [tag='div'] The HTML tag name used to create the node. `fragment` creates a transparent container.
- * @property {String} [id] A stable VNode id. Component code usually lets the framework generate this value.
+ * @property {String} [id] A stable VNode id. Component code usually lets the Engine generate this value.
  * @property {String|String[]} [cls] CSS classes to apply to the node.
  * @property {Object|String} [style] Inline style declaration for the node.
  * @property {String|Number} [html] Raw HTML content. Exclusive with `text` and `cn`.

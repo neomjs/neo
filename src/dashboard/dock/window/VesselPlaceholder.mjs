@@ -7,7 +7,7 @@ import Component from '../../../component/Base.mjs';
  * and inserts this component at the same index, so the surrounding layout keeps its shape for the
  * duration of the cross-window settlement instead of collapsing and re-expanding.
  *
- * The visible surface is the framework load mask, driven by {@link Neo.component.Base#isLoading}.
+ * The visible surface is the Engine's load mask, driven by {@link Neo.component.Base#isLoading}.
  * That mask paints `background-color: inherit` and `color: inherit` **by design** — it takes its
  * ground and ink from whatever hosts it. This class exists to BE that host. The previous filler was
  * an inline `Neo.create({module: Component, cls: [...]})`, which resolves `Neo.component.Base` and
@@ -42,7 +42,7 @@ class VesselPlaceholder extends Component {
          * `'Moving pane to another window…'`). A config rather than a literal so a consumer can localise
          * or re-word the wait without subclassing. Declared WITHOUT the trailing underscore: `isLoading`
          * is already reactive on {@link Neo.component.Base}, so this overrides the inherited default
-         * rather than redefining the config — the framework rejects the underscored form outright.
+         * rather than redefining the config — the Engine rejects the underscored form outright.
          * @member {Boolean|String} isLoading
          */
         isLoading: 'Moving pane to another window…',

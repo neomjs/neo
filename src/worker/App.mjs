@@ -15,7 +15,7 @@ import {generateUUID}                                                           
 const vdomReplyTimeout = 30_000;
 
 /**
- * The App worker contains most parts of the framework as well as all apps which get created.
+ * The App worker contains most parts of the Engine as well as all apps which get created.
  * See the tutorials for further infos.
  * @class Neo.worker.App
  * @extends Neo.worker.Base

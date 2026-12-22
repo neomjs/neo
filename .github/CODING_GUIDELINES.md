@@ -76,7 +76,7 @@ import Component from '../component/Base.mjs';
 import NeoArray  from '../util/Array.mjs';
 
 /**
- * @summary The default button component for the Neo.mjs framework.
+ * @summary A button with text, an icon and a badge, which runs a handler, opens a menu or a URL, or changes the route.
  *
  * This class extends `Neo.component.Base` and offers comprehensive configurations for
  * text, icons, badges, and event handling. It supports advanced features like

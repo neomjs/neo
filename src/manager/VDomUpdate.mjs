@@ -2,7 +2,7 @@ import Collection from '../collection/Base.mjs';
 
 /**
  * The VDomUpdate manager is a singleton responsible for orchestrating and optimizing
- * component VDOM updates within the Neo.mjs framework. It acts as a central coordinator
+ * component VDOM updates within the Engine. It acts as a central coordinator
  * to optimize the VDOM update process. Its primary goal is to reduce the amount of
  * message roundtrips between the application and VDOM workers by aggregating multiple
  * component updates into a single, optimized VDOM tree.
@@ -31,7 +31,7 @@ import Collection from '../collection/Base.mjs';
  * 4. **State Tracking:** Keeps track of updates that are "in-flight" (i.e., currently
  *    being processed), which helps to avoid race conditions and redundant work.
  *
- * By centralizing these concerns, VDomUpdate plays a critical role in the framework's
+ * By centralizing these concerns, VDomUpdate plays a critical role in the Engine's
  * performance and rendering efficiency.
  *
  * @class Neo.manager.VDomUpdate

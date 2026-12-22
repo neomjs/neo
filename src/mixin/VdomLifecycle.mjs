@@ -263,7 +263,7 @@ class VdomLifecycle extends Base {
      * (e.g., a Button in a Table Header being wrapped by a `<td>`), the reference will also
      * include the wrapper's `id`. This happens when a component uses `getVdomRoot()` to
      * designate a deeper node as its logical root, causing the component's `id` and its
-     * VDOM root's `id` to differ. The framework uses this dual-ID reference to correctly
+     * VDOM root's `id` to differ. The Engine uses this dual-ID reference to correctly
      * assemble the final VDOM tree.
      *
      * @returns {{componentId: String, id: String|undefined}} The VDOM reference object.

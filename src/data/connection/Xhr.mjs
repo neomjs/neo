@@ -171,13 +171,13 @@ class Xhr extends Base {
     }
 
     /**
-     * @summary Dispatches Xhr after URL resolution, retaining the framework-scope bypass.
+     * @summary Dispatches Xhr after URL resolution, keeping the bypass for URLs inside the Neo package.
      * @param {Object} opts
      * @param {Function} opts.callback
      * @param {Object} opts.data
      * @param {Object} opts.headers Request headers. They replace `defaultHeaders` of the same name in any case, as HTTP
      * header names are, the way the Fetch connection merges them
-     * @param {Boolean} opts.insideNeo true for calls with relative URLs inside the framework scope
+     * @param {Boolean} opts.insideNeo true for calls with relative URLs inside the Neo package
      * @param {String} opts.method DELETE, GET, POST, PUT
      * @param {Object|URLSearchParams|Array[]|String} opts.params Composed into the query by `appendParams()`
      * @param {String} opts.responseType

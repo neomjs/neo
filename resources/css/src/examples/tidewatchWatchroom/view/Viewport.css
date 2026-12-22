@@ -1,0 +1,45 @@
+.tidewatch {
+    --tw-bg: #0c171c;
+    --tw-panel: #12232a;
+    --tw-raise: #182d34;
+    --tw-line: #2b444a;
+    --tw-ink: #edf2e8;
+    --tw-muted: #a4b9b7;
+    --tw-accent: #8de0c1;
+    --tw-alert: #ffa58c;
+    --tw-warn: #f0c47e;
+    --tw-accent-ink: #092821;
+}
+.neo-theme-neo-light .tidewatch,
+.tidewatch.neo-theme-neo-light {
+    --tw-bg: #edf3ee;
+    --tw-panel: #fcfdf9;
+    --tw-raise: #e1eee6;
+    --tw-line: #c1d5cd;
+    --tw-ink: #142c2b;
+    --tw-muted: #425f5a;
+    --tw-accent: #19674f;
+    --tw-alert: #983b27;
+    --tw-warn: #755319;
+    --tw-accent-ink: #fff;
+}
+
+.tidewatch {
+    --tw-mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+    height:100%; min-width:0; width:100%; overflow:hidden; background:var(--tw-bg);
+    font: 15px/1.45 system-ui, sans-serif; color:var(--tw-ink); display:flex; flex-direction:column;
+}
+.tidewatch *, .tidewatch *::before, .tidewatch *::after {box-sizing:border-box}
+.tidewatch h1,.tidewatch h2,.tidewatch p {margin:0}
+.tidewatch h1 {font-size:clamp(34px,4vw,60px);letter-spacing:-.055em;font-weight:650;line-height:1.04;margin:6px 0 9px}
+.tidewatch h2 {font-size:21px;line-height:1.2;letter-spacing:-.025em;font-weight:660;margin-top:3px}
+.tidewatch .mast-status,.tidewatch .eyebrow,.tidewatch .footer {font:600 10px/1.3 var(--tw-mono);letter-spacing:.13em;color:var(--tw-muted)}
+.tidewatch .tw-action,.tidewatch .tw-field {font:inherit;color:var(--tw-ink);border:1px solid var(--tw-line);background:var(--tw-raise);border-radius:7px;min-height:38px;padding:6px 12px}
+.tidewatch .tw-action {cursor:pointer;font-weight:650;font-size:13px}
+.tidewatch .tw-action:hover {border-color:var(--tw-accent)}
+.tidewatch .tw-action:focus-visible,.tidewatch .tw-field:focus-visible {outline:2px solid var(--tw-warn);outline-offset:3px}
+.tidewatch .tw-action.nav-item.active,.tidewatch .tw-action.selected {color:var(--tw-accent);border-color:var(--tw-line);background:var(--tw-raise)}
+.tidewatch .tw-action.primary {background:var(--tw-accent);color:var(--tw-accent-ink);margin-top:5px}
+.tidewatch .badge {flex:none;font:650 10px/1.2 var(--tw-mono);text-transform:uppercase;letter-spacing:.08em;border:1px solid currentColor;border-radius:999px;padding:5px 8px;color:var(--tw-accent);white-space:nowrap}
+.tidewatch .badge.alert {color:var(--tw-alert)}
+.tidewatch .badge.watch {color:var(--tw-warn)}
