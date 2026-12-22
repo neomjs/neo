@@ -1,9 +1,13 @@
-/* Neo.board.CardEditor: the board's shared modal card editor dialog. */
+/* Neo.board.CardEditor: the board's shared modal card editor dialog. It re-values the dialog's variables instead of
+   painting its root, so the header, the body and the footer stay one surface. */
 .neo-board-card-editor {
-    background   : var(--neo-board-editor-background, var(--neo-board-column-background));
-    border       : 1px solid var(--neo-board-editor-border-color, var(--neo-board-column-border-color));
+    --neo-dialog-background-color           : var(--neo-board-editor-background);
+    --neo-dialog-border-color               : var(--neo-board-editor-border-color);
+    --neo-dialog-box-shadow                 : var(--neo-board-editor-box-shadow);
+    --neo-dialog-footer-button-border-radius: var(--neo-board-editor-button-border-radius);
+    --neo-dialog-footer-button-height       : var(--neo-control-height-medium);
+
     border-radius: var(--neo-board-border-radius);
-    box-shadow   : var(--neo-board-editor-box-shadow, var(--neo-board-card-box-shadow));
     color        : var(--neo-board-color);
     font-family  : var(--neo-board-font-family);
     font-size    : var(--neo-board-font-size);
@@ -18,12 +22,8 @@
         padding       : 14px 16px;
     }
 
-    .neo-board-card-editor-footer {
-        border-top     : 1px solid var(--neo-board-editor-border-color, var(--neo-board-column-border-color));
-        display        : flex;
-        gap            : 8px;
+    > .neo-dock-bottom {
         justify-content: flex-end;
-        padding        : 10px 16px;
     }
 
     .neo-board-card-editor-save {
@@ -32,7 +32,6 @@
         --neo-button-color-hover : var(--neo-board-on-accent-color, var(--neo-board-background));
         background                : var(--neo-board-accent-color);
         border-color              : var(--neo-board-accent-color);
-        border-radius             : var(--neo-board-editor-button-border-radius);
         color                     : var(--neo-board-on-accent-color, var(--neo-board-background));
         font-weight               : 600;
     }
@@ -43,7 +42,6 @@
         --neo-button-color-hover : var(--neo-board-color);
         background                : var(--neo-board-badge-background);
         border-color              : var(--neo-board-card-border-color);
-        border-radius             : var(--neo-board-editor-button-border-radius);
         color                     : var(--neo-board-color);
     }
 }

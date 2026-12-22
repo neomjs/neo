@@ -311,7 +311,6 @@ class CardEditor extends Dialog {
         me.footerToolbar = Neo.create({
             module  : Toolbar,
             appName,
-            cls     : ['neo-board-card-editor-footer', 'neo-toolbar'],
             dock    : 'bottom',
             flex    : 'none',
             id      : `${me.id}__footer`,
