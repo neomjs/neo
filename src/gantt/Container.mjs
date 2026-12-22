@@ -982,6 +982,15 @@ class Container extends SchedulerContainer {
     }
 
     /**
+     * @summary A derived parent is not an independent time-editable task.
+     * @param {Neo.data.Model|null} record
+     * @returns {Boolean}
+     */
+    canKeyboardStep(record) {
+        return super.canKeyboardStep(record) && !this.store?.isDerivedParent(record)
+    }
+
+    /**
      * @summary Checks whether the configured link affordance accepts the endpoints.
      * @param {Neo.data.Model}      from      The predecessor task
      * @param {Neo.data.Model|null} [to=null] The successor task; null asks whether `from` can start a link

@@ -297,22 +297,27 @@ class KeyboardNavigation extends Base {
             {barNode} = owner.extractBarTarget(data.path || []),
             target    = me.getTarget(data.path || []);
 
-        if (!target || !owner.canKeyboardEdit() || owner.editable || barNode?.data?.keyboardEditMenu !== 'true') return;
+        if (!target || owner.editable || barNode?.data?.keyboardEditMenu !== 'true') return;
 
         let {record, bars, index} = target,
             event                 = bars[index].bar,
             menu                  = me.editMenu;
 
+        if (!owner.canKeyboardStep(event)) return;
+
         me.cancelPending();
 
         if (!menu || menu.windowId !== owner.windowId) {
             me.closeEditMenu(true);
-            menu = me.editMenu = Neo.create(BarEditMenu, {
-                appName : owner.appName,
+            menu = me.editMenu = Neo.create({
+                module         : BarEditMenu,
+                appName        : owner.appName,
                 owner,
-                parentId: 'document.body',
-                theme   : owner.getTheme(),
-                windowId: owner.windowId
+                parentComponent: owner,
+                parentId       : 'document.body',
+                theme          : owner.getTheme(),
+                windowId       : owner.windowId,
+                ...owner.barEditMenuConfig
             })
         }
 

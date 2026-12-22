@@ -11,12 +11,32 @@ import EventDragZone          from '../../../../src/timeline/draggable/EventDrag
 import TimeAxis               from '../../../../src/timeline/TimeAxis.mjs';
 import TimeAxisHeader         from '../../../../src/timeline/TimeAxisHeader.mjs';
 import TimelineColumn         from '../../../../src/timeline/Column.mjs';
+import KeyboardNavigation     from '../../../../src/timeline/KeyboardNavigation.mjs';
 
 const appName = 'SchedulerContainerUnitTest';
 setup({neoConfig: {unitTestMode: true, allowVdomUpdatesInTests: false, useDomApiRenderer: false},
     appConfig: {name: appName, isMounted: () => true, vnodeInitialising: false}});
 
 test.describe('Neo.scheduler.Container', () => {
+    test('a scheduler can supply a registered navigation subclass and its configuration', () => {
+        class CustomNavigation extends KeyboardNavigation {
+            static config = {
+                className: 'Neo.test.timeline.CustomNavigation',
+                witness  : null
+            }
+        }
+        const Custom    = Neo.setupClass(CustomNavigation),
+              scheduler = Neo.create(SchedulerContainer, {appName, keyboardNavigationConfig: {module: Custom, witness: 'custom'}});
+
+        try {
+            expect(scheduler.keyboardNavigation).toBeInstanceOf(Custom);
+            expect(scheduler.keyboardNavigation.owner).toBe(scheduler);
+            expect(scheduler.keyboardNavigation.witness).toBe('custom')
+        } finally {
+            scheduler.destroy()
+        }
+    });
+
     test('a theme change keeps editor creation lazy and preserves an explicitly themed editor', () => {
         const scheduler = Neo.create(SchedulerContainer, {appName, editorConfig: {theme: 'neo-theme-cyberpunk'}});
 
@@ -660,6 +680,23 @@ test.describe('Neo.scheduler.Container', () => {
             {action: 'resize', changeSource: 'keyboard', source: scheduler.id},
             {action: 'resize', changeSource: 'keyboard', source: scheduler.id}
         ]);
+
+        scheduler.barDraggable = false;
+        const disabledBar = getRowTrackBars(scheduler, 0)[0];
+        expect(disabledBar.data.keyboardStep).toBeUndefined();
+        expect(disabledBar['aria-keyshortcuts']).not.toContain('Control+');
+        expect(scheduler.onBarKeyDown({key: 'ArrowRight', ctrlKey: true, path: [barNode]})).toBeNull();
+        expect(scheduler.applyBarKeyStep({eventId: 'ev-1', isRtl: false, key: 'ArrowRight', shiftKey: false})).toBeNull();
+        expect(record.startDate.toISOString()).toBe('2026-11-09T02:00:00.000Z');
+        expect(record.endDate.toISOString()).toBe('2026-11-09T03:00:00.000Z');
+        expect(changes).toHaveLength(4);
+        scheduler.barDraggable = true;
+        expect(getRowTrackBars(scheduler, 0)[0].data.keyboardStep).toBe('true');
+
+        const nonDraggableBar = {...barNode, data: {...barNode.data}};
+        delete nonDraggableBar.data.keyboardStep;
+        expect(scheduler.onBarKeyDown({key: 'ArrowRight', ctrlKey: true, path: [nonDraggableBar]})).toBeNull();
+        expect(changes).toHaveLength(4);
 
         eventStore.destroy();
         resourceStore.destroy()

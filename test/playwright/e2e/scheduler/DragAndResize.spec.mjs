@@ -471,12 +471,24 @@ test('a stale command and a newly read-only owner cannot mutate a booking', asyn
     const stop = page.locator('.neo-timeline-bar[data-event-id="stop-14"]'),
         menu   = page.getByRole('menu', {name: 'Scheduling commands'});
 
+    await expect(stop).toBeVisible();
+    await expect.poll(() => page.workers().some(worker => worker.url().includes('worker/App'))).toBe(true);
+    const worker = getAppWorker(page);
+    await worker.evaluate(async () => {
+        const {default: BarEditMenu} = await import('../timeline/BarEditMenu.mjs');
+        class CustomMenu extends BarEditMenu {
+            static config = {className: 'Neo.test.timeline.CustomMenu'}
+        }
+        const owner = [...Neo.manager.Instance.items.values()]
+            .find(inst => inst.className === 'Neo.scheduler.Container');
+        owner.barEditMenuConfig = {module: Neo.setupClass(CustomMenu), cls: ['custom-edit-menu']}
+    });
     await stop.focus();
     await page.keyboard.press('Enter');
     await expect(menu.getByRole('menuitem', {name: 'Move earlier'})).toBeFocused();
+    await expect(menu).toHaveClass(/custom-edit-menu/);
     const before = await readWorkerBooking(page, 'stop-14');
 
-    const worker  = getAppWorker(page);
     const refused = await worker.evaluate(() => {
         const owner = [...Neo.manager.Instance.items.values()]
             .find(inst => inst.className === 'Neo.scheduler.Container'),

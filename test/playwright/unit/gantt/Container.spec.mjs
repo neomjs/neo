@@ -537,6 +537,9 @@ test.describe('Neo.gantt.Container', () => {
         gantt = Neo.create(GanttContainer, {appName, store:taskStore, dependencyStore, timeAxis:{
             start:at('12', 0), end:at('21', 0), nonWorkingDays:[0,6], tickUnit:'hour', tickStep:6, pxPerMinute:0.5
         }});
+        expect(gantt.canKeyboardStep(taskStore.get('P'))).toBe(false);
+        expect(gantt.canKeyboardStep(taskStore.get('A'))).toBe(true);
+        expect(gantt.applyBarKeyStep({eventId: 'P', isRtl: false, key: 'ArrowRight', shiftKey: false})).toBeNull();
         const observations = [], batches = [];
         taskStore.on('recordChange', () => observations.push([
             taskStore.get('P').endDate.getTime(), taskStore.get('B').startDate.getTime()

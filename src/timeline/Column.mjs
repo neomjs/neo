@@ -750,22 +750,23 @@ class Column extends BaseColumn {
         if (me.managedKeyboard) {
             let grid             = context.gridContainer,
                 editable         = grid?.editable,
-                keyboardEditable = grid?.canKeyboardEdit?.(),
-                resizable        = keyboardEditable && grid.resizableBars && !bar?.milestone && draggable,
+                keyboardEditable = draggable && grid?.canKeyboardStep?.(bar),
+                resizable        = keyboardEditable && grid.resizableBars && !bar?.milestone,
                 descriptions     = [grid?.t('neo.scheduler.keyboard.bar')],
                 shortcuts        = [];
 
             if (editable) {
                 descriptions.push(grid.t('neo.scheduler.keyboard.edit'));
                 shortcuts.push('Enter', 'Space')
-            } else if (keyboardEditable && draggable) {
+            } else if (keyboardEditable) {
                 descriptions.push(grid.t('neo.scheduler.keyboard.menu'));
                 shortcuts.push('Enter', 'Space');
                 node['aria-haspopup'] = 'menu';
                 node.data.keyboardEditMenu = 'true'
             }
 
-            if (keyboardEditable && draggable) {
+            if (keyboardEditable) {
+                node.data.keyboardStep = 'true';
                 descriptions.push(grid.t('neo.scheduler.keyboard.move'));
                 shortcuts.push('Control+ArrowLeft', 'Control+ArrowRight');
                 if (resizable) {

@@ -1,3 +1,4 @@
+import Catalog  from '../localization/Catalog.mjs';
 import MenuList from '../menu/List.mjs';
 
 /**
@@ -85,7 +86,7 @@ class BarEditMenu extends MenuList {
         let me      = this,
             {owner} = me;
 
-        if (!me.isCurrent(ctx) || owner.editable || !owner.canKeyboardEdit()) return;
+        if (!me.isCurrent(ctx) || owner.editable || !owner.canKeyboardStep(ctx.event)) return;
 
         let focused = me.containsFocus;
 
@@ -180,4 +181,5 @@ class BarEditMenu extends MenuList {
     }
 }
 
+Catalog.registerDefaults(BarEditMenu.i18n, 'Neo.timeline.BarEditMenu');
 export default Neo.setupClass(BarEditMenu);

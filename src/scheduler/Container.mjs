@@ -1,3 +1,4 @@
+import Catalog                from '../localization/Catalog.mjs';
 import ClassSystemUtil        from '../util/ClassSystem.mjs';
 import EventEditor            from '../timeline/EventEditor.mjs';
 import EventStore             from '../timeline/store/Events.mjs';
@@ -160,6 +161,11 @@ class Container extends GridContainer {
          */
         barDraggable_: true,
         /**
+         * Config overrides or a replacement module for the optional snap-edit command menu.
+         * @member {Object|null} barEditMenuConfig=null
+         */
+        barEditMenuConfig: null,
+        /**
          * Vertical padding percentage (`0..45`) left above and below packed bars inside a row cell.
          * @member {Number} barMarginPct_=8
          * @reactive
@@ -219,6 +225,15 @@ class Container extends GridContainer {
          * @reactive
          */
         keyboardEditable_: null,
+        /**
+         * Config overrides or a replacement module for the logical timeline navigation owner.
+         * @member {Object|null} keyboardNavigationConfig=null
+         */
+        keyboardNavigationConfig: null,
+        /**
+         * @member {Boolean} localized=true
+         */
+        localized: true,
         /**
          * Optional formatter `(tick, timeAxis) => String` forwarded to `TimeAxisHeader`.
          * @member {Function|null} majorFormatter_=null
@@ -391,7 +406,7 @@ class Container extends GridContainer {
 
         let me = this;
 
-        me.keyboardNavigation = Neo.create(KeyboardNavigation, {owner: me});
+        me.keyboardNavigation = Neo.create({module: KeyboardNavigation, owner: me, ...me.keyboardNavigationConfig});
         let root = me.view.getVdomRoot();
         root.tabIndex = 0;
         root['aria-description'] = me.t('neo.scheduler.keyboard.entry');
@@ -434,13 +449,18 @@ class Container extends GridContainer {
      * @protected
      */
     afterSetBarDraggable(value, oldValue) {
-        if (oldValue !== undefined && this.isConstructed) {
+        let me = this;
+
+        if (oldValue !== undefined && me.isConstructed) {
             if (value) {
-                this.ensureEventDragZone()
-            } else if (this.eventDragZone) {
-                this.eventDragZone.destroy();
-                this.eventDragZone = null
+                me.ensureEventDragZone()
+            } else {
+                me.eventDragZone?.destroy();
+                me.eventDragZone = null;
+                me.keyboardNavigation?.closeEditMenu()
             }
+
+            me.timelineColumn?.refreshMountedRows()
         }
     }
 
@@ -552,7 +572,7 @@ class Container extends GridContainer {
             record = me.resolveEventRecord(eventId),
             deltaMs, direction, endMs, rtlSign, startMs, stepMinutes;
 
-        if (!me.canKeyboardEdit() || !record || !axis) {
+        if (!me.canKeyboardStep(record) || !axis) {
             return null
         }
 
@@ -765,11 +785,20 @@ class Container extends GridContainer {
     }
 
     /**
-     * @summary Reports whether a focused bar may use the explicit immediate move or resize shortcuts.
+     * @summary Reports whether the owner permits explicit keyboard move or resize commands.
      * @returns {Boolean}
      */
     canKeyboardEdit() {
         return this.keyboardEditable ?? this.editable
+    }
+
+    /**
+     * @summary Reports whether an existing record may be moved by an explicit keyboard command.
+     * @param {Neo.data.Model|null} record
+     * @returns {Boolean}
+     */
+    canKeyboardStep(record) {
+        return Boolean(record && this.barDraggable && this.canKeyboardEdit())
     }
 
     /**
@@ -1487,14 +1516,14 @@ class Container extends GridContainer {
         if ((barNode && path[0]?.id !== barNode.id) || data.altKey || data.metaKey) return;
 
         if (data.ctrlKey && (key === 'ArrowLeft' || key === 'ArrowRight')) {
-            if (!me.canKeyboardEdit()) return null;
+            if (barNode?.data?.keyboardStep !== 'true') return null;
 
             let eventId  = barNode?.data?.eventId,
                 record   = me.resolveEventRecord(eventId),
                 shiftKey = Boolean(data.shiftKey),
                 run;
 
-            if (!record || !me.timeAxis) return null;
+            if (!me.canKeyboardStep(record) || !me.timeAxis) return null;
 
             if (me.mounted && me.windowId && Neo.main?.DomAccess?.getComputedStyle) {
                 run = () => !me.isDestroyed && me.syncRtlDirection().then(isRtl => (
@@ -1545,6 +1574,7 @@ class Container extends GridContainer {
         let me = this;
 
         if (me.keyboardNavigation && me.view) {
+            me.keyboardNavigation.closeEditMenu();
             me.view.getVdomRoot()['aria-description'] = me.t('neo.scheduler.keyboard.entry');
             me.view.update();
             me.timelineColumn?.refreshMountedRows()
@@ -1765,4 +1795,5 @@ for (const configName of Object.keys(Container.timelineRelays)) {
  * @param {Object}             data.updates      The same object as `changes`
  */
 
+Catalog.registerDefaults(Container.i18n, 'Neo.scheduler.Container');
 export default Neo.setupClass(Container);
