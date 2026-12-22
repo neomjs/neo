@@ -481,6 +481,7 @@ class Toolbar extends BaseToolbar {
      *
      * Each button is measured at its outermost node, the box this toolbar lays out. A header with
      * a column menu wraps its button, and that wrapper is also the button's offset parent.
+     * Skips while `sortZone.itemRects` is active so a mid-drag resize cannot overwrite live drag positions.
      * @param {Boolean} [silent=false]
      * @param {Boolean} [forceRefresh=true] Pass `false` on resize echoes so bit-for-bit identical column
      *     geometry skips redundant full-body rebuilds while any sub-pixel delta still repaints.
@@ -500,8 +501,8 @@ class Toolbar extends BaseToolbar {
         for (let attempt = 0; attempt < 20; attempt++) {
             ({body, items} = me);
 
-            // `body` resolves nothing once the grid is gone, as a late resize delivery can find it
-            if (!body || me.isDestroyed || generation !== me.passSizeToBodyGeneration) {
+            // `body` resolves nothing once the grid is gone; an active drag owns `columnPositions` until drop
+            if (!body || me.isDestroyed || generation !== me.passSizeToBodyGeneration || me.sortZone?.itemRects) {
                 return
             }
 
@@ -526,7 +527,7 @@ class Toolbar extends BaseToolbar {
             if (hasDynamicWidth) {
                 rects = await me.getLayoutRect(items.map(item => item.vdom.id));
 
-                if (!me.body || me.isDestroyed || generation !== me.passSizeToBodyGeneration) {
+                if (!me.body || me.isDestroyed || generation !== me.passSizeToBodyGeneration || me.sortZone?.itemRects) {
                     return
                 }
 
