@@ -13,6 +13,7 @@ import ReferenceToolbar        from './ReferenceToolbar.mjs';
 import {foldClassMembers}      from '../../../src/util/MemberFold.mjs';
 import {
     SCHEMA_VERSION,
+    assignIds,
     renderClass,
     renderDescriptor,
     renderLanding,
@@ -1068,8 +1069,13 @@ class MainContainer extends Container {
         me.codeBlocks = [];
         article.vdom.cn = [
             {tag: 'p', role: 'status', cls: ['route-status'], 'aria-live': 'polite', 'aria-atomic': 'true', text: status},
-            {cls: ['docs-' + page], cn: me.renderMember()}
+            {
+                id : [me.id, page, currentClass?.id, currentMember?.kind, currentMember?.name].filter(Boolean).join('/'),
+                cls: ['docs-' + page],
+                cn : me.renderMember()
+            }
         ];
+        assignIds(article.vdom);
 
         if (changed && me.mounted) {
             article.updatePage().catch(error => {
