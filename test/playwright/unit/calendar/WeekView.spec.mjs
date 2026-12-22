@@ -1382,6 +1382,67 @@ test.describe('Neo.calendar.view.week.Component - Issue #19930 & #1069', () => {
         eventStore.destroy()
     });
 
+    test('the event handlers of week.plugin.DragDrop do nothing with a drag reported from a part of a split event (#24511)', async () => {
+        const VDomUtil = (await import('../../../../src/util/VDom.mjs')).default,
+              calls    = [],
+              spy      = name => () => calls.push(name),
+              {calendarStore, component, eventStore} = await createCalendarFixture({
+                  config    : {enableDrag: true, plugins: [{module: WeekDragDrop, appName}]},
+                  eventsData: [
+                      {calendarId: 1, endDate: new Date(2026, 4, 14,  2), id: 1, startDate: new Date(2026, 4, 13, 22), title: 'Night shift'},
+                      {calendarId: 1, endDate: new Date(2026, 4, 15, 10), id: 2, startDate: new Date(2026, 4, 15,  9), title: 'Standup'}
+                  ]
+              }),
+              viewId   = component.id,
+              dragDrop = component.getPlugin('calendar-week-dragdrop'),
+              getData  = id => ({clientX: 40, clientY: 20, path: [{cls: VDomUtil.find(component.vdom, id).vdom.cls, id}]}),
+              record   = eventStore.get(1),
+              dates    = [+record.startDate, +record.endDate],
+              // a zone which the drag before this one left behind
+              zone     = {
+                  addBodyCursorCls   : spy('addBodyCursorCls'),
+                  destroy() {},
+                  dragEnd            : spy('dragEnd'),
+                  dragMove           : spy('dragMove'),
+                  dragStart          : spy('dragStart'),
+                  removeBodyCursorCls: spy('removeBodyCursorCls'),
+                  set                : spy('set'),
+                  un() {}
+              };
+
+        component.eventDragZone = zone;
+
+        for (const id of [`${viewId}__1`, `${viewId}__1__2026-05-14`]) {
+            dragDrop.onEventDragStart(getData(id));
+            expect(dragDrop.isDragging).toBe(false);
+
+            dragDrop.onEventDragMove(getData(id));
+            dragDrop.onEventDragEnd(getData(id));
+
+            dragDrop.isDragging = true;
+            dragDrop.onEventDragCancel(getData(id));
+            dragDrop.isDragging = false
+        }
+
+        expect(calls).toEqual([]);
+        expect([+record.startDate, +record.endDate]).toEqual(dates);
+
+        // the move and the end of a refused start must not reach for a zone which does not exist yet
+        component.eventDragZone = null;
+        dragDrop.onEventDragMove(getData(`${viewId}__1`));
+        dragDrop.onEventDragEnd(getData(`${viewId}__1`));
+
+        // an event inside its day still reaches the zone
+        component.eventDragZone = zone;
+        dragDrop.onEventDragMove(getData(`${viewId}__2`));
+        dragDrop.onEventDragEnd(getData(`${viewId}__2`));
+        expect(calls).toEqual(['dragMove', 'dragEnd', 'removeBodyCursorCls']);
+
+        component.destroy();
+        calendarStore.destroy();
+        eventStore.destroy()
+    });
+
     test('a resize of an event which ends at midnight stays on its day (#24511)', async () => {
         const originalApplyDeltas = Neo.applyDeltas,
               originalDragDrop    = Neo.main.addon.DragDrop;
