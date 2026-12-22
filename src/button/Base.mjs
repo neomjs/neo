@@ -81,11 +81,13 @@ class Button extends Component {
          */
         ariaLabel_: null,
         /**
+         * The corner of the button where the badge stands
          * @member {'bottom-end'|'bottom-start'|'top-end'|'top-start'} badgePosition_='top-end'
          * @reactive
          */
         badgePosition_: 'top-end',
         /**
+         * The text of the badge. Without one, the button has no badge.
          * @member {String|null} badgeText_=null
          * @reactive
          */
