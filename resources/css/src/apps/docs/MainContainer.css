@@ -948,7 +948,7 @@
 
         .member-card, .theme-hook { border-bottom: 1px solid var(--line); padding: 11px 0; }
 
-        /* Name and type stand beside the text, so a row is as high as the longer of the two */
+        /* Name, type and default stand beside the text, so a row is as high as the longer of the two */
         .member-card {
             display: grid;
             grid-template-columns: minmax(190px, 236px) minmax(0, 1fr);
@@ -958,34 +958,34 @@
 
         .member-card-name { font: 640 14.5px/1.5 var(--mono); letter-spacing: -.02em; }
 
-        .member-card-type, .member-card-facts {
+        .member-card-type {
             display: flex;
             align-items: baseline;
             flex-wrap: wrap;
             gap: 0 9px;
-            color: var(--muted);
-            font-size: 12.5px;
         }
 
-        :is(.member-card-type, .member-card-facts) code {
+        /* A long default ends after three lines, the page of the member shows it whole */
+        .member-card-default {
+            display: -webkit-box;
+            -webkit-box-orient: vertical;
+            -webkit-line-clamp: 3;
+            overflow: hidden;
+            overflow-wrap: anywhere;
+        }
+
+        .member-card-type, .member-card-default, .member-card-origin { color: var(--muted); font-size: 12.5px; }
+
+        :is(.member-card-type, .member-card-default) code {
             padding: 0;
             background: none;
-            color: var(--soft-ink);
+            color: var(--ink);
             font-size: 1em;
         }
 
         .member-card-type > code { color: var(--neo-docs-maincontainer-color-success); }
 
         .member-card-summary { font-size: 14px; line-height: 1.5; }
-
-        .member-card-facts > span {
-            max-width: 100%;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            white-space: nowrap;
-        }
-
-        .member-card-facts code { white-space: inherit; }
 
         .theme-hook > small { display: block; color: var(--muted); margin-top: 5px; }
 

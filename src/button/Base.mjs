@@ -97,7 +97,7 @@ class Button extends Component {
          */
         baseCls: ['neo-button'],
         /**
-         * true calls Neo.Main.editRoute() on click instead of rendering an anchor tag
+         * `true` calls `Neo.Main.editRoute()` on click instead of rendering an anchor tag
          * @member {Boolean} editRoute=false
          */
         editRoute: false,
