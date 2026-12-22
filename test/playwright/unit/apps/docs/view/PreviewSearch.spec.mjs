@@ -14,9 +14,11 @@ import * as core       from '../../../../../../src/core/_export.mjs';
 import MainContainer   from '../../../../../../docs/app/view/MainContainer.mjs';
 import {renderInlineProse,
         renderMarkdown}        from '../../../../../../docs/app/view/referenceMarkdown.mjs';
-import {renderSearch,
+import {renderLanding,
+        renderSearch,
         renderSearchField}          from '../../../../../../docs/app/view/referenceRenderer.mjs';
 import {findReferenceMatches,
+        getDirectSubclasses,
         isSearchFocusKey,
         moveSearchIndex,
         orderOwnMembersFirst}  from '../../../../../../docs/app/view/referenceSearch.mjs';
@@ -73,6 +75,55 @@ test('finds a class without declared members and keeps inherited member search i
     expect(tupleView.matches.map(match => tupleView.resultHref(match))).toEqual(['#/reference/Neo.button.Split/config/iconPosition']);
     tupleView.query = 'Split addDomListeners';
     expect(tupleView.matches.map(match => tupleView.resultHref(match))).toEqual(['#/reference/Neo.button.Split/method/addDomListeners'])
+});
+
+test('covers the Engine and a workspace, and finds a class of the apps that come with the Engine by its complete id only', () => {
+    // The app's class stands before the workspace's, so a shortened list would shift the positions that search.json uses
+    const classes = [
+              {id: 'Neo.grid.Container', isEngineSource: true,  mixins: [], parent: null,                 root: 'src'},
+              {id: 'Portal.view.Grid',   isEngineSource: true,  mixins: [], parent: 'Neo.grid.Container', root: 'apps'},
+              {id: 'Shop.view.Grid',     isEngineSource: false, mixins: [], parent: 'Neo.grid.Container', root: 'apps'}
+          ],
+          catalogClasses = new Map(classes.map(entry => [entry.id, entry])),
+          find           = (query, searchEntries) => findReferenceMatches({
+              catalog        : {classes},
+              catalogClasses,
+              isVisibleMember: () => true,
+              query,
+              searchEntries,
+              showProtected  : false
+          }).map(({classId, name}) => name === classId ? classId : `${classId}#${name}`),
+          tuples         = [
+              [0, 'c', 'columns',  null, 'p', 0],
+              [1, 'm', 'openHero', null, 'p', 0],
+              [2, 'm', 'openCart', null, 'p', 0]
+          ];
+
+    expect(find('grid').sort()).toEqual(['Neo.grid.Container', 'Shop.view.Grid']);
+    expect(find('grid', tuples).sort()).toEqual([
+        'Neo.grid.Container', 'Neo.grid.Container#columns', 'Shop.view.Grid', 'Shop.view.Grid#openCart'
+    ]);
+    expect(find('view columns', tuples)).toEqual(['Shop.view.Grid#columns']);
+    expect(find('openHero', tuples)).toEqual([]);
+    expect(find('portal.view.grid', tuples)).toEqual(['Portal.view.Grid', 'Portal.view.Grid#openHero']);
+
+    expect(getDirectSubclasses(catalogClasses, 'Neo.grid.Container').map(entry => entry.id)).toEqual(['Shop.view.Grid'])
+});
+
+test('the landing page counts the Engine and says how many classes a workspace adds', () => {
+    const src   = {classes: 584, configs: 4058, events: 164, methods: 8079},
+          apps  = {classes: 286, configs: 1300, events: 4, methods: 1000},
+          texts = counts => {
+              const [, , intro, stats] = renderLanding({catalog: {counts}, catalogClasses: new Map(), headingId: 'heading'})[0].cn;
+
+              return [intro.text, ...(stats?.cn || []).map(card => card.cn.map(node => node.text).join(' '))]
+          },
+          intro = 'Explore classes, trace inheritance and find the members you need.';
+
+    expect(texts({apps, src})).toEqual([intro, '584 Engine classes', '4,058 Configs', '8,079 Methods', '164 Events']);
+    expect(texts({src, workspace: {...apps, classes: 1}})[0]).toBe(intro + ' Your workspace adds 1 class.');
+    expect(texts({src, workspace: {...apps, classes: 1240}}).slice(0, 2)).toEqual([intro + ' Your workspace adds 1,240 classes.', '584 Engine classes']);
+    expect(texts()).toEqual([intro])
 });
 
 test('resolves docs/output/ across all Engine, Pages, and neo-app deployment cells', () => {

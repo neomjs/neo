@@ -100,7 +100,7 @@ buildReferencePreview({
 })
     .then(result => {
         const sizeMb = (result.totalBytes / 1_000_000).toFixed(2);
-        console.log(`Generated docs/output (${result.index.counts.classes} classes, ${sizeMb} MB, sourceRevision: ${result.index.sourceRevision.status})`);
+        console.log(`Generated docs/output (${result.index.classes.length} classes, ${sizeMb} MB, sourceRevision: ${result.index.sourceRevision.status})`);
         console.log(`Generated docs/output/class-hierarchy.json (${hierarchyCount} classes)`);
 
         const totalTime = (Math.round((new Date() - totalStartTime) * 100) / 100000).toFixed(2);
