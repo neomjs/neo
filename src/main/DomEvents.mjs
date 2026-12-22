@@ -471,8 +471,8 @@ class DomEvents extends Base {
     }
 
     /**
-     * @summary Shares the route payload between boot and navigation. The optional browser key
-     * distinguishes separate visits to the same URL without modifying history.state.
+     * @summary Builds the route payload at boot and on navigation. When available, `historyKey`
+     * carries `navigation.currentEntry.key` to distinguish visits to the same URL without writing `history.state`.
      * @param {String} hashString
      * @param {Number|String} windowId
      * @returns {Object}
