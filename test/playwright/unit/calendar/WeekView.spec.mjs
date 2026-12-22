@@ -1542,4 +1542,64 @@ test.describe('Neo.calendar.view.week.Component - Issue #19930 & #1069', () => {
         editor.destroy();
         provider.destroy()
     });
+
+    test('EditEventContainer offers the event\'s own times when it lies outside the visible hours (#24545)', async () => {
+        const provider = Neo.create(StateProvider, {
+                  appName,
+                  data: {
+                      endTime             : '19:00',
+                      minimumEventDuration: 30,
+                      startTime           : '08:00',
+                      timeFormatter       : new Intl.DateTimeFormat('en-US', {hour: '2-digit', hour12: false, minute: '2-digit'})
+                  },
+                  stores: {
+                      calendars: {
+                          module: CalendarsStore,
+                          data  : [{active: true, color: 'blue', id: 1, name: 'Work'}]
+                      },
+                      events: {
+                          module: EventsStore,
+                          data  : [
+                              {calendarId: 1, endDate: new Date(2026, 4, 13, 7),  id: 1, startDate: new Date(2026, 4, 13, 6),  title: 'Early'},
+                              {calendarId: 1, endDate: new Date(2026, 4, 14, 2),  id: 2, startDate: new Date(2026, 4, 13, 22), title: 'Night shift'},
+                              {calendarId: 1, endDate: new Date(2026, 4, 13, 10), id: 3, startDate: new Date(2026, 4, 13, 9),  title: 'Standup'}
+                          ]
+                      }
+                  }
+              }),
+              eventStore = provider.getStore('events'),
+              editor     = Neo.create(EditEventContainer, {appName, stateProvider: provider});
+
+        // AC-1: an early event gets its own times into both lists
+        editor.record = eventStore.get(1);
+
+        let endField   = await editor.getField('endTime'),
+            startField = await editor.getField('startTime'),
+            getBounds  = () => [startField.minValue, startField.maxValue, endField.minValue, endField.maxValue];
+
+        expect([startField.value, endField.value]).toEqual(['06:00', '07:00']);
+        expect(getBounds()).toEqual(['00:00', '06:30', '06:30', '23:59:00']);
+
+        // AC-2: an overnight event gets the whole day in both lists
+        editor.record = eventStore.get(2);
+        expect(getBounds()).toEqual(['00:00', '23:59:00', '00:00', '23:59:00']);
+        expect([startField.value, endField.value]).toEqual(['22:00', '02:00']);
+
+        // the change listeners keep all four limits on the same rule; the end write lands on the
+        // event's own end day, so the event becomes a multi-day one with both times inside
+        startField.value = '09:00';
+        await editor.getField('endTime');
+        expect(getBounds()).toEqual(['00:00', '23:59:00', '00:00', '23:59:00']);
+
+        endField.value = '10:00';
+        await editor.getField('startTime');
+        expect(getBounds()).toEqual(['08:00', '19:00', '08:00', '19:00']);
+
+        // AC-3: an event inside the visible hours keeps today's limits
+        editor.record = eventStore.get(3);
+        expect(getBounds()).toEqual(['08:00', '09:30', '09:30', '19:00']);
+
+        editor.destroy();
+        provider.destroy()
+    });
 });
