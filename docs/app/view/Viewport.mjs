@@ -76,12 +76,15 @@ class Viewport extends BaseViewport {
     }
 
     /**
-     * @summary Starts in the theme the loader selected, so a workspace's entry stays two lines.
+     * @summary Starts in the theme the loader selected, so a workspace's entry stays two lines. An example on a class
+     * page finds its data and pictures in the Engine it comes from, since a workspace has no copy of them.
      * @param {Object} config
      */
     construct(config={}) {
         let me        = this,
             windowCfg = Neo.windowConfigs?.[Neo.bootingWindowId] || Neo.config;
+
+        Neo.config.resourcesPath = windowCfg.resourcesPath = new URL('../../resources/', globalThis.location.href).href;
 
         config.theme ??= getStartTheme(windowCfg);
 

@@ -1,6 +1,9 @@
 import {setup} from '../../setup.mjs';
 
-setup({appConfig: {name: 'WorkbenchTest'}});
+setup({
+    appConfig: {name: 'WorkbenchTest'},
+    neoConfig: {url: {base: 'http://localhost/examples/'}}
+});
 
 import {expect, test}        from '@playwright/test';
 import Neo                   from '../../../../src/Neo.mjs';

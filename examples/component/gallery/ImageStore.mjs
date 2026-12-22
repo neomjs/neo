@@ -24,7 +24,7 @@ class ImageStore extends Store {
         /**
          * @member {String} url Absolute dataset URL resolved from the app's registered base.
          */
-        url: new URL(Neo.config.basePath + 'resources/examples/data/ai_contacts.json', Neo.config.url.base).href
+        url: new URL(Neo.config.resourcesPath + 'examples/data/ai_contacts.json', Neo.config.url.base).href
     }
 }
 

@@ -1,11 +1,51 @@
-import {ensureDocsOutput} from '../../util/docsOutput.mjs';
-import {expect, test}     from '../../fixtures.mjs';
+import fs                         from 'node:fs';
+import os                         from 'node:os';
+import path                       from 'node:path';
+import {createFileServer, listen} from '../../../../buildScripts/util/fileServer.mjs';
+import {ensureDocsOutput}         from '../../util/docsOutput.mjs';
+import {expect, test}             from '../../fixtures.mjs';
 
-const HOSTS     = [['Docs', '/docs/index.html#/reference/'], ['Portal', '/docs-preview/']],
+const ENGINE    = path.resolve(import.meta.dirname, '../../../..'),
+      HOSTS     = [['Docs', '/docs/index.html#/reference/'], ['Portal', '/docs-preview/']],
       VIEWPORTS = [{width: 1440, height: 900}, {width: 390, height: 844}];
 
 /**
- * @summary Runs the first example of a class on its page, in both hosts of the API reference.
+ * @summary Creates a workspace whose reader runs this Engine as its installed package. Themes and class index are the
+ * workspace's own, the data and pictures of the Engine's examples are not among its `resources`.
+ * @returns {String} Path of the temporary folder.
+ */
+function createDocsWorkspace() {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-docs-workspace-')),
+          read = file => fs.readFileSync(path.join(ENGINE, file), 'utf8');
+
+    for (const [source, target = source] of [
+        ['.', 'node_modules/neo.mjs'],
+        ['node_modules/@fortawesome'],
+        ['dist/development/css'],
+        ['docs/index.html'],
+        ['docs/output'],
+        ['resources/theme-hooks.json'],
+        ['resources/theme-map.json'],
+        ['src/MicroLoader.mjs']
+    ]) {
+        fs.mkdirSync(path.dirname(path.join(root, target)), {recursive: true});
+        fs.symlinkSync(path.join(ENGINE, source), path.join(root, target))
+    }
+
+    fs.writeFileSync(path.join(root, 'docs/app.mjs'),
+        read('docs/app.mjs').replace('./app/', '../node_modules/neo.mjs/docs/app/'));
+    fs.writeFileSync(path.join(root, 'docs/neo-config.json'), JSON.stringify({
+        ...JSON.parse(read('docs/neo-config.json')),
+        appPath       : '../../docs/app.mjs',
+        mainPath      : '../node_modules/neo.mjs/src/Main.mjs',
+        workerBasePath: '../node_modules/neo.mjs/src/worker/'
+    }));
+
+    return root
+}
+
+/**
+ * @summary Runs the first example of a class on its page, in every host of the API reference.
  */
 test.describe('API reference examples', () => {
     test.beforeAll(ensureDocsOutput);
@@ -95,6 +135,27 @@ test.describe('API reference examples', () => {
 
         await page.goto('/docs-preview/Neo.toolbar.Base');
         await expect(stage.getByText('Toolbar ready')).toBeVisible()
+    });
+
+    test('an example finds its data and pictures in the reader of a workspace', async ({page}) => {
+        const root   = createDocsWorkspace(),
+              server = createFileServer({root, freshness: {onListening() {}, onRequest() {}}});
+
+        try {
+            const port = await listen(server, {port: 0, strict: true});
+
+            // The first takes the path of its pictures from the app worker's config, the second from the window's
+            for (const id of ['Neo.component.Carousel', 'Neo.component.Gallery']) {
+                await page.goto(`http://localhost:${port}/docs/index.html#/reference/${id}`);
+                await expect(page.locator('.class-intro h1').getByText(id, {exact: true})).toBeVisible();
+                await expect.poll(() => page.locator('.stage-body img').evaluateAll(
+                    images => images.some(image => image.naturalWidth > 0))).toBe(true)
+            }
+        } finally {
+            server.closeAllConnections();
+            server.close();
+            fs.rmSync(root, {recursive: true, force: true})
+        }
     });
 
     for (const size of VIEWPORTS) {
