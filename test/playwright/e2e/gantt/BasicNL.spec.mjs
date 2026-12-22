@@ -1,6 +1,6 @@
 import {checkTimelineKeyboardNavigation} from '../utils/timelineKeyboardNavigation.mjs';
-import {test, expect}            from '../../fixtures.mjs';
-import {measureFinishStartLinks} from '../utils/ganttLinkGeometry.mjs';
+import {test, expect}                    from '../../fixtures.mjs';
+import {measureFinishStartLinks}         from '../utils/ganttLinkGeometry.mjs';
 
 test('a linked project edit and a new dependency survive reload', async ({page, neuralLink}) => {
     await page.goto('/examples/gantt/basic/index.html');

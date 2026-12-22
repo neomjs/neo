@@ -1,5 +1,5 @@
 import {checkTimelineKeyboardNavigation} from '../utils/timelineKeyboardNavigation.mjs';
-import {test, expect} from '../../fixtures.mjs';
+import {test, expect}                    from '../../fixtures.mjs';
 
 for (const theme of ['neo-theme-neo-light', 'neo-theme-neo-dark']) {
     test(`default drag previews move and resize without changing a booking until release (${theme})`, async ({page, neuralLink}, testInfo) => {
@@ -320,15 +320,15 @@ test('scheduler/barRenderer: native keyboard navigation does not write, and edit
 test('read-only timeline keyboard navigation materializes horizontal and vertical offscreen bars', async ({page, neuralLink}) => {
     await page.setViewportSize({width: 660, height: 325});
     await page.goto('/examples/scheduler/barRenderer/index.html');
-    const view = page.locator('.neo-grid-view'),
+    const view   = page.locator('.neo-grid-view'),
           active = page.locator('.neo-timeline-bar:focus'),
-          key = () => active.getAttribute('data-event-id'),
-          row = () => active.getAttribute('data-resource-id');
+          key    = () => active.getAttribute('data-event-id'),
+          row    = () => active.getAttribute('data-resource-id');
 
     await expect(view).toBeVisible();
-    const app = await neuralLink.connectToApp('SchedulerBarRenderer'),
+    const app     = await neuralLink.connectToApp('SchedulerBarRenderer'),
           [owner] = await app.findInstances({className: 'Neo.scheduler.Container'}, ['id']),
-          read = async () => (await app.callMethod(owner.id, 'eventStore.getRange', [0, 40]))
+          read    = async () => (await app.callMethod(owner.id, 'eventStore.getRange', [0, 40]))
               .map(({id, startDate, endDate, resourceId}) => ({id, startDate, endDate, resourceId})),
           baseline = await read();
 

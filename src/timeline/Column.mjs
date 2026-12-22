@@ -729,7 +729,7 @@ class Column extends BaseColumn {
                 : `${barKey}`,
             data        : {
                 eventId   : String(barKey),
-                ...(me.managedKeyboard ? {neoWorkerKeys: 'ArrowLeft ArrowRight ArrowUp ArrowDown Enter Space Escape'} : {}),
+                ...(me.managedKeyboard ? {neoOwnsGridNavigation: 'true', neoWorkerKeys: 'ArrowLeft ArrowRight ArrowUp ArrowDown Enter Space Escape'} : {}),
                 lane      : String(lane),
                 laneCount : String(laneCount),
                 resourceId: String(resourceId),
@@ -748,12 +748,12 @@ class Column extends BaseColumn {
         };
 
         if (me.managedKeyboard) {
-            let grid = context.gridContainer,
-                editable = grid?.editable,
+            let grid             = context.gridContainer,
+                editable         = grid?.editable,
                 keyboardEditable = grid?.canKeyboardEdit?.(),
-                resizable = keyboardEditable && grid.resizableBars && !bar?.milestone && draggable,
-                descriptions = [grid?.t('neo.scheduler.keyboard.bar')],
-                shortcuts = [];
+                resizable        = keyboardEditable && grid.resizableBars && !bar?.milestone && draggable,
+                descriptions     = [grid?.t('neo.scheduler.keyboard.bar')],
+                shortcuts        = [];
 
             if (editable) {
                 descriptions.push(grid.t('neo.scheduler.keyboard.edit'));

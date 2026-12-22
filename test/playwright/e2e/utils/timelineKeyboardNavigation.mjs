@@ -12,10 +12,10 @@ export async function checkTimelineKeyboardNavigation({page, neuralLink}, {route
           view = page.locator('.neo-grid-view');
 
     await expect(bars.first()).toBeVisible();
-    const app = await neuralLink.connectToApp(appName),
+    const app     = await neuralLink.connectToApp(appName),
           [owner] = await app.findInstances({className}, ['id']),
-          count = (await app.getComponent(owner.id, [store]))[store].count,
-          read = async () => {
+          count   = (await app.getComponent(owner.id, [store]))[store].count,
+          read    = async () => {
               const rows = tree
                   ? await app.callMethod(owner.id, 'collectAllTasks')
                   : await app.callMethod(owner.id, 'eventStore.getRange', [0, count]);
@@ -28,7 +28,7 @@ export async function checkTimelineKeyboardNavigation({page, neuralLink}, {route
           row = () => focused().getAttribute('data-resource-id'),
           rowSelectionMatches = () => page.evaluate(() => {
               const focusedRow = document.activeElement?.closest('.neo-grid-row'),
-                    selected = document.querySelector('.neo-grid-row[aria-selected="true"]');
+                    selected   = document.querySelector('.neo-grid-row[aria-selected="true"]');
               return Boolean(focusedRow && selected && focusedRow.dataset.recordId === selected.dataset.recordId)
           });
 
@@ -78,7 +78,7 @@ export async function checkTimelineKeyboardNavigation({page, neuralLink}, {route
         await expect.poll(read).toEqual(baseline)
     } else {
         await page.keyboard.press('Space');
-        const editor = page.locator('.neo-timeline-event-editor:visible'),
+        const editor  = page.locator('.neo-timeline-event-editor:visible'),
               endTime = editor.locator('input[name="endDate__time"]');
         await expect(editor).toBeVisible();
         const value = await endTime.inputValue();

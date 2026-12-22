@@ -47,14 +47,14 @@ class KeyboardNavigation extends Base {
      * @returns {Promise|undefined}
      */
     enter(fromId) {
-        let me = this,
-            {view} = me.owner,
+        let me      = this,
+            {view}  = me.owner,
             {store} = view,
-            start = Math.max(0, store.indexOf(view.selectedRecords[0]));
+            start   = Math.max(0, store.indexOf(view.selectedRecords[0]));
 
         for (let offset = 0; offset < store.count; offset++) {
             let record = store.getAt((start + offset) % store.count),
-                bars = me.getBars(record);
+                bars   = me.getBars(record);
 
             if (bars.length) return me.focusBar({record, bar: bars[0], fromId})
         }
@@ -70,13 +70,13 @@ class KeyboardNavigation extends Base {
      * @returns {Promise<String|null>}
      */
     async focusBar({record, bar, fromId}) {
-        let me = this,
-            {owner} = me,
+        let me                     = this,
+            {owner}                = me,
             {view, timelineColumn} = owner,
-            {store} = view,
-            eventStore = owner.getTimelineRecordStore(),
-            generation = ++me.#generation,
-            valid = () => !me.isDestroyed && !owner.isDestroyed && generation === me.#generation &&
+            {store}                = view,
+            eventStore             = owner.getTimelineRecordStore(),
+            generation             = ++me.#generation,
+            valid                  = () => !me.isDestroyed && !owner.isDestroyed && generation === me.#generation &&
                 view.store === store && owner.getTimelineRecordStore() === eventStore &&
                 owner.resolveEventRecord(bar.bar) === bar.bar &&
                 owner.timelineColumn === timelineColumn && store.indexOf(record) !== -1,
@@ -86,7 +86,7 @@ class KeyboardNavigation extends Base {
             },
             horizontallyVisible = () => {
                 let start = Math.abs(timelineColumn.scrollLeft),
-                    left = timelineColumn.axisLeft + bar.left;
+                    left  = timelineColumn.axisLeft + bar.left;
 
                 return left + bar.width > start && left < start + timelineColumn.effectiveViewportWidth
             },
@@ -95,8 +95,8 @@ class KeyboardNavigation extends Base {
                 return view.rowGeometry?.offsetAt(index) ?? index * view.rowHeight
             },
             verticallyVisible = () => {
-                let index = store.indexOf(record),
-                    top = rowOffset(),
+                let index  = store.indexOf(record),
+                    top    = rowOffset(),
                     height = view.rowGeometry?.heightAt(index) ?? view.rowHeight;
 
                 return top + height > view.scrollTop && top < view.scrollTop + view.availableHeight
@@ -121,7 +121,7 @@ class KeyboardNavigation extends Base {
 
             id = await new Promise(resolve => {
                 let finished = false,
-                    finish = () => {
+                    finish   = () => {
                         if (finished) return;
                         finished = true;
                         clearTimeout(timer);
@@ -155,7 +155,7 @@ class KeyboardNavigation extends Base {
 
         if (!valid() || !receipt?.focused) return null;
 
-        let model = view.rowSelectionModel,
+        let model    = view.rowSelectionModel,
             recordId = view.getRecordId(record);
 
         if (model && !model.isSelectedRow(recordId)) {
@@ -187,16 +187,16 @@ class KeyboardNavigation extends Base {
      * @returns {Object|null}
      */
     getTarget(path) {
-        let {owner} = this,
-            {barNode} = owner.extractBarTarget(path),
+        let {owner}                 = this,
+            {barNode}               = owner.extractBarTarget(path),
             {store, timelineColumn} = owner,
-            resourceId = barNode?.data?.resourceId,
-            record = path.map(node => Neo.getComponent(node.id)?.record).find(row =>
+            resourceId              = barNode?.data?.resourceId,
+            record                  = path.map(node => Neo.getComponent(node.id)?.record).find(row =>
                 row && store.indexOf(row) !== -1 && String(timelineColumn.getResourceId(row)) === resourceId);
 
         if (!barNode || !record) return null;
 
-        let bars = this.getBars(record),
+        let bars  = this.getBars(record),
             index = bars.findIndex(bar => String(bar.barKey) === barNode.data.eventId);
 
         return index === -1 ? null : {record, bars, index}
@@ -216,19 +216,19 @@ class KeyboardNavigation extends Base {
      * @returns {Promise|undefined}
      */
     async navigate(data) {
-        let me = this,
-            {owner} = me,
-            {view} = owner,
-            {store} = view,
-            {barNode} = owner.extractBarTarget(data.path || []),
-            target = me.getTarget(data.path || []),
+        let me         = this,
+            {owner}    = me,
+            {view}     = owner,
+            {store}    = view,
+            {barNode}  = owner.extractBarTarget(data.path || []),
+            target     = me.getTarget(data.path || []),
             generation = ++me.#generation,
-            key = data.key;
+            key        = data.key;
 
         if (!target) return;
 
         let {bars, index, record} = target,
-            source = bars[index];
+            source                = bars[index];
 
         if (key === 'ArrowLeft' || key === 'ArrowRight') {
             let rtl = owner.mounted && owner.windowId && Neo.main?.DomAccess?.getComputedStyle
@@ -244,7 +244,7 @@ class KeyboardNavigation extends Base {
 
         for (let rowIndex = store.indexOf(record) + step; rowIndex >= 0 && rowIndex < store.count; rowIndex += step) {
             let nextRecord = store.getAt(rowIndex),
-                nextBars = me.getBars(nextRecord);
+                nextBars   = me.getBars(nextRecord);
 
             if (nextBars.length) return me.focusBar({record: nextRecord, bar: me.nearest(source, nextBars), fromId: barNode.id})
         }
@@ -257,7 +257,7 @@ class KeyboardNavigation extends Base {
      * @returns {Object}
      */
     nearest(source, bars) {
-        let center = source.left + source.width / 2,
+        let center   = source.left + source.width / 2,
             distance = bar => Math.max(bar.left - center, center - bar.left - bar.width, 0);
 
         return bars.reduce((best, bar) => distance(bar) < distance(best) ? bar : best)

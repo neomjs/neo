@@ -1464,7 +1464,7 @@ class Container extends GridContainer {
      * @protected
      */
     onBarKeyDown(data={}) {
-        let me = this,
+        let me    = this,
             {key} = data;
 
         if (key === 'Escape' && (me.eventDragZone?.initialSnapshot || me.eventDragZone?.isDragStarting)) {
@@ -1472,7 +1472,7 @@ class Container extends GridContainer {
             return
         }
 
-        let path = data.path || data.targetPath || [],
+        let path      = data.path || data.targetPath || [],
             {barNode} = me.extractBarTarget(path);
 
         // A custom bar renderer may contain a native control: its keyboard actions belong to that control,
@@ -1482,8 +1482,8 @@ class Container extends GridContainer {
         if (data.ctrlKey && (key === 'ArrowLeft' || key === 'ArrowRight')) {
             if (!me.canKeyboardEdit()) return null;
 
-            let eventId = barNode?.data?.eventId,
-                record = me.resolveEventRecord(eventId),
+            let eventId  = barNode?.data?.eventId,
+                record   = me.resolveEventRecord(eventId),
                 shiftKey = Boolean(data.shiftKey),
                 run;
 

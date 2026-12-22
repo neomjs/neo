@@ -107,7 +107,7 @@ test.describe('RTL support for Timeline, Gantt & Scheduler', () => {
         await enableRtl(page);
         await page.goto('/examples/scheduler/basic/index.html');
 
-        const first = page.locator('.neo-timeline-bar[data-event-id="ev-1"]'),
+        const first  = page.locator('.neo-timeline-bar[data-event-id="ev-1"]'),
               second = page.locator('.neo-timeline-bar[data-event-id="ev-2"]');
 
         await expect(first).toBeVisible();

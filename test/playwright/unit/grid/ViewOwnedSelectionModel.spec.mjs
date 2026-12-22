@@ -123,6 +123,19 @@ test.describe('Grid View-owned SelectionModel (#12758)', () => {
         expect(bodiesOf(grid).map(body => body.selectionModel), 'no readable alias on any body').toEqual([undefined, undefined, undefined])
     });
 
+    test('Grid navigation is owned only by an explicitly nested navigation widget, not generic worker keys', () => {
+        const sm   = grid.view.selectionModel,
+              view = {id: grid.view.id, data: {neoWorkerKeys: 'ArrowDown'}},
+              cell = {id: 'ordinary-cell', data: {neoWorkerKeys: 'ArrowDown'}},
+              bar  = {id: 'timeline-bar', data: {neoOwnsGridNavigation: 'true', neoWorkerKeys: 'ArrowDown'}};
+
+        expect(sm.canNavigate({key: 'ArrowDown', path: [view]}), 'direct View target').toBe(true);
+        expect(sm.canNavigate({key: 'ArrowDown', path: [cell, view]}), 'ordinary nested worker-key region').toBe(true);
+        expect(sm.canNavigate({key: 'ArrowDown', path: [bar, view]}), 'explicit nested owner').toBe(false);
+        expect(sm.canNavigate({key: 'ArrowRight', path: [bar, view]}), 'unowned key').toBe(true);
+        expect(sm.canNavigate({key: 'ArrowDown', path: [{cls: ['neo-grid-editor']}, view]}), 'existing editor ownership').toBe(false)
+    });
+
     test('AC2: a dynamic view.selectionModel swap replaces the one instance and destroys the previous one', async () => {
         const previous = grid.view.selectionModel;
 

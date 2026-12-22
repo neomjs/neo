@@ -51,7 +51,7 @@ The Neo.mjs planning views are not three separate components. They are one line 
 
 Rendering is buffered in both directions. Rows recycle as in the grid, and bars, ticks and dependency arrows are drawn only for the part of the time axis in view plus a buffer. All dependency arrows share one SVG layer.
 
-**Records are the truth, and each view has one writer.** Events and tasks are records in a store. Every edit, whether it starts as a pointer drag, a resize at either end, an arrow key, the editor dialog or a method call, commits through a single method that validates it, applies it to the record and fires one event. A drag that ends on `Escape` changes nothing. In the Gantt chart the same writer then runs the cascade: each reachable successor moves to the start its incoming links require, and a cycle is reported instead of looping.
+**Records are the truth, and each view has one writer.** Events and tasks are records in a store. Every edit, whether it starts as a pointer drag, a resize at either end, an explicit keyboard command, the editor dialog or a method call, commits through a single method that validates it, applies it to the record and fires one event. A drag that ends on `Escape` changes nothing. In the Gantt chart the same writer then runs the cascade: each reachable successor moves to the start its incoming links require, and a cycle is reported instead of looping.
 
 ## Where the Work Runs
 
@@ -73,7 +73,7 @@ On 21 November 2025 Bryntum and AG Grid announced a strategic partnership backed
 
 The Neo.mjs engine in the public repository is MIT-licensed. The list below is what its planning views include on the `dev` branch in November 2026, the state planned as version 14:
 
-*   **The scheduler.** Resources as rows with locked resource columns, events as bars from an event store, and overlapping events packed into lanes. An event moves by drag, also onto another resource, and resizes from either end. Arrow keys shift or resize it, `Enter` opens an editor dialog. Zoom presets for hours, days and weeks, formatters for both tick rows, shaded non-working time and a custom bar renderer.
+*   **The scheduler.** Resources as rows with locked resource columns, events as bars from an event store, and overlapping events packed into lanes. An event moves by drag, also onto another resource, and resizes from either end. Plain arrow keys navigate; Control+Left/Right moves an event, Control+Shift+Left/Right resizes it, and `Enter` or `Space` opens a cancellable editor dialog. Zoom presets for hours, days and weeks, formatters for both tick rows, shaded non-working time and a custom bar renderer.
 *   **The Gantt chart.** A task tree that expands and collapses, bars with a progress fill, and milestones. Dependencies of four types (finish to start, start to start, finish to finish, start to finish) with a lag, drawn as arrows. A pointer gesture or the keyboard creates a finish-to-start link, with announcements for a screen reader. A cascade that reschedules successors after an edit and reports cycles. A working-time mode that counts a task's duration on the axis calendar.
 *   **Two hooks for your own logic.** An application can hand the chart a scheduling service that owns the edits, for example a solver on a server, and it can register an analysis that highlights tasks and links, for example a critical path it computes itself.
 

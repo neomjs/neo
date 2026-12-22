@@ -51,7 +51,7 @@ test.describe('Neo.main.DomAccess: focus handed back from a departure', () => {
 
         const result = await page.evaluate(() => {
             const source = document.getElementById('fd-inner'),
-                  other = document.getElementById('fd-other');
+                  other  = document.getElementById('fd-other');
 
             source.focus();
             const accepted = Neo.main.DomAccess.focus({id: 'fd-target', expectedFocusId: 'fd-inner', modality: 'keyboard'});
