@@ -99,12 +99,18 @@ test.describe('Neo.desktop.WindowManager with a stock Neo.dialog.Base', () => {
         return window
     };
 
+    /**
+     * @param {Neo.dialog.Base} window
+     * @returns {Promise<void>} Once its hide animation landed: `hidden` is true from the start of it
+     */
+    const gone = window => expect.poll(() => window.mounted).toBe(false);
+
     test('the close button hides the window for the next open, and its task goes', async () => {
         const mail = await open('mail');
 
         mail.executeHeaderAction({action: 'close'});
 
-        await expect.poll(() => mail.hidden || mail.isDestroyed).toBe(true);
+        await gone(mail);
 
         expect(mail.isDestroyed, 'kept').toBeFalsy();
         expect(tasks.getCount()).toBe(0);
@@ -118,7 +124,7 @@ test.describe('Neo.desktop.WindowManager with a stock Neo.dialog.Base', () => {
 
         mail.executeHeaderAction({action: 'minimize'});
 
-        await expect.poll(() => mail.hidden || mail.isDestroyed).toBe(true);
+        await gone(mail);
 
         expect(mail.isDestroyed, 'kept').toBeFalsy();
         expect(tasks.get('mail').minimized).toBe(true);
@@ -127,6 +133,25 @@ test.describe('Neo.desktop.WindowManager with a stock Neo.dialog.Base', () => {
 
         expect(mail.hidden).toBe(false);
         expect(tasks.get('mail').minimized).toBe(false)
+    });
+
+    test('an open or a restore during the hide animation brings the window back, and its task stays', async () => {
+        const mail = await open('mail');
+
+        for (const [action, back] of [['close', () => manager.openApp(apps.get('mail'))], ['minimize', () => manager.restore('mail')]]) {
+            let shows = 0;
+
+            mail.on('show', () => {shows++}, null, {once: true});
+
+            mail.executeHeaderAction({action});
+            await new Promise(resolve => setTimeout(resolve, 95));
+            back();
+
+            await expect.poll(() => shows, `the window is back after ${action}`).toBe(1);
+
+            expect({hidden: mail.hidden, mounted: mail.mounted}).toEqual({hidden: false, mounted: true});
+            expect(tasks.get('mail')?.minimized, `the task is still there after ${action}`).toBe(false)
+        }
     });
 
     test('a window the manager creates offers minimize first, since the manager can restore it', async () => {
@@ -170,7 +195,7 @@ test.describe('Neo.desktop.WindowManager with a stock Neo.dialog.Base', () => {
         expect(tasks.getCount()).toBe(1);
 
         mail.executeHeaderAction({action: 'minimize'});
-        await expect.poll(() => mail.hidden).toBe(true);
+        await gone(mail);
         expect(tasks.get('mail').minimized).toBe(true);
 
         manager.restore('mail');
@@ -187,7 +212,7 @@ test.describe('Neo.desktop.WindowManager with a stock Neo.dialog.Base', () => {
 
         tasks.add({id: 'other', text: 'Another owner'});
         mail.executeHeaderAction({action: 'minimize'});
-        await expect.poll(() => mail.hidden).toBe(true);
+        await gone(mail);
 
         manager.taskStore = next;
 
@@ -216,7 +241,7 @@ test.describe('Neo.desktop.WindowManager with a stock Neo.dialog.Base', () => {
 
         next.add({id: 'mail', text: 'Another owner'});
         mail.executeHeaderAction({action: 'minimize'});
-        await expect.poll(() => mail.hidden).toBe(true);
+        await gone(mail);
 
         manager.taskStore = next;
 
