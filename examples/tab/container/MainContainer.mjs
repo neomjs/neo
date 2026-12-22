@@ -220,7 +220,6 @@ class MainContainer extends ConfigurationViewport {
                 plugins: [{module: TabOverflow}]
             },
             width: 500,
-            style: {margin: '20px'},
 
             itemDefaults: {
                 ntype: 'component',

@@ -223,26 +223,31 @@ export function renderClass(reader, record) {
         filter     = reader.memberFilter.trim(),
         query      = filter.toLowerCase(),
         matches    = text => String(text ?? '').toLowerCase().includes(query),
-        filterFn   = m => reader.isVisibleMember(m) &&
-            (reader.showInherited || !m.declaringClass || m.declaringClass === record.id) &&
-            (!query || [m.name, m.summary, m.description, m.type].some(matches)),
-        // A member found by its name comes before the ones whose text mentions the word
+        isListed   = m => reader.isVisibleMember(m) &&
+            (reader.showInherited || !m.declaringClass || m.declaringClass === record.id),
+        isMatch    = m => !query || [m.name, m.summary, m.description, m.type, ...(m.roles || [])].some(matches),
         select     = (members, ...memberKinds) => orderOwnMembersFirst(
-            (members || allMembers.filter(({kind}) => memberKinds.includes(kind))).filter(filterFn), record.id
-        ).sort((a, b) => matches(b.name) - matches(a.name)),
+            (members || allMembers.filter(({kind}) => memberKinds.includes(kind))).filter(isListed), record.id
+        ),
         configs    = select(record.configs,   'config'),
         fields     = select(record.fields,    'field', 'static-field'),
         accessors  = select(record.accessors, 'getter', 'accessor'),
         methods    = select(record.methods,   'method'),
         events     = select(record.events,    'event'),
-        themeHooks = reader.getClassThemeHooks(record).filter(hook => !query || matches(hook.name) || hook.roles?.some(matches)),
-        section    = (kind, label, items, renderItem) => ({
-            id  : reader.id + '__sec-' + kind,
-            items,
-            kind,
-            renderItem,
-            text: `${label} (${items.length})`
-        }),
+        themeHooks = reader.getClassThemeHooks(record),
+        section    = (kind, label, members, renderItem) => {
+            // A member found by its name comes before the ones whose text mentions the word
+            let items = members.filter(isMatch).sort((a, b) => matches(b.name) - matches(a.name));
+
+            return {
+                id  : reader.id + '__sec-' + kind,
+                items,
+                kind,
+                members,
+                renderItem,
+                text: `${label} (${items.length})`
+            }
+        },
         groups     = [
             section('configs',    'Configs',     configs),
             section('fields',     'Fields',      fields),
@@ -301,7 +306,8 @@ export function renderClass(reader, record) {
                     role        : 'group',
                     'aria-label': 'Filter by member kind',
                     cls         : ['member-kinds'],
-                    cn          : groups.map(({kind, text}) => ({
+                    // Not by the typed filter: the line must not move while someone types into it
+                    cn          : groups.filter(({kind, members}) => members.length || kinds.has(kind)).map(({kind, text}) => ({
                         tag           : 'button',
                         'aria-pressed': String(kinds.has(kind)),
                         cls           : ['member-kind-chip'],

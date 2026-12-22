@@ -39,4 +39,11 @@
     .neo-stage-compact > .neo-example-container > * {
         margin: auto;
     }
+
+    /* A phone's stage is low, so its component gets the room */
+    @container (max-width: 595px) {
+        .neo-example-container {
+            padding: 10px !important;
+        }
+    }
 }

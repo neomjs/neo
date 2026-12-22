@@ -128,3 +128,13 @@ test('without a running example the whole description stays open', () => {
     expect(findNode(intro, 'summary').cn).toHaveLength(2);
     expect(findNode(intro, 'mixins-line')).toBeDefined()
 });
+
+test('the filter line names the kinds of members a class has, also while someone types', () => {
+    const record = {id: 'Leaf', configs: [{kind: 'config', name: 'width'}], methods: [{kind: 'method', name: 'read'}]},
+          kinds  = memberFilter => findNode(
+              createReader({article: linksOnly, memberFilter}).renderClass(record), 'member-kinds'
+          ).cn.map(({text}) => text);
+
+    expect(kinds('')).toEqual(['Configs (1)', 'Methods (1)']);
+    expect(kinds('read')).toEqual(['Configs (0)', 'Methods (1)'])
+});

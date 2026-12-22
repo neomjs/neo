@@ -1164,7 +1164,7 @@
     @container (max-width: 595px) {
         .docs-class .title-line h1 { font-size: 25px; }
 
-        .docs-class .stage-body { height: 176px; }
+        .docs-class .stage-body { height: 180px; }
 
         /* One line, so the first member stands on the first screen of a phone */
         .docs-class .filter-line { flex-wrap: nowrap; }
