@@ -292,6 +292,7 @@ the menu's static `defaultActions`:
 | `indent`          | Indent               |
 | `outdent`         | Outdent              |
 | `toggleMilestone` | Convert to milestone |
+| `dependencies`    | Dependencies: lists the task's incoming and outgoing links with both task names, type and lag; each link's submenu selects or removes it |
 | `deleteTask`      | Delete task          |
 
 Pass `false` to switch the menu off entirely:

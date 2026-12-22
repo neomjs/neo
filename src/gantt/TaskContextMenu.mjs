@@ -20,6 +20,7 @@ class TaskContextMenu extends MenuList {
         indent         : {weight: 30, labelKey: 'indentTask',         handler: 'onIndentTask'},
         outdent        : {weight: 40, labelKey: 'outdentTask',        handler: 'onOutdentTask'},
         toggleMilestone: {weight: 50, labelKey: 'convertToMilestone', handler: 'onToggleMilestone'},
+        dependencies   : {weight: 55, labelKey: 'dependencies'},
         deleteTask     : {weight: 60, labelKey: 'deleteTask',         handler: 'onDeleteTask', separatorBefore: true}
     }
 
@@ -124,6 +125,10 @@ class TaskContextMenu extends MenuList {
             labels                                                             = gantt?.labels || {},
             isDisabled;
 
+        if (key === 'dependencies' && !handler) {
+            return me.createDependencyItems(ctx)
+        }
+
         if (typeof disabled === 'function') {
             isDisabled = Boolean(disabled({gantt, menu: me, task}))
         } else if (disabled !== undefined) {
@@ -178,6 +183,77 @@ class TaskContextMenu extends MenuList {
         return separatorBefore
             ? [{id: `${me.opening}-sep-${key}`, separator: true}, row]
             : [row]
+    }
+
+    /**
+     * @summary Projects one link into a menu row whose submenu selects or removes exactly that record.
+     * @param {Object}                   data
+     * @param {Object}                   data.ctx   Live task invocation accepted by {@link #isCurrent}
+     * @param {Neo.gantt.DependencyModel} data.edge  The link record
+     * @param {Number}                   data.index Position in the relationship list, keeping row ids unique
+     * @returns {Object} A menu record carrying its own `items`
+     * @protected
+     */
+    createDependencyItem({ctx, edge, index}) {
+        let me        = this,
+            gantt     = me.gantt,
+            labels    = gantt?.labels || {},
+            from      = gantt?.resolveTaskRecord(edge.fromId),
+            to        = gantt?.resolveTaskRecord(edge.toId),
+            direction = String(edge.toId) === String(ctx.taskKey) ? 'dependencyIncoming' : 'dependencyOutgoing',
+            lag       = gantt?.dependencyLayer?.formatLag(edge.lag, edge.lagUnit) || '',
+            template  = lag ? labels.dependencySummary : labels.dependencySummaryNoLag,
+            type      = String(edge.type || 'FS').toUpperCase(),
+            values    = {
+                direction: labels[direction],
+                from     : from?.[gantt?.titleField] ?? String(edge.fromId),
+                lag,
+                to       : to?.[gantt?.titleField] ?? String(edge.toId),
+                type     : labels[`dependencyType${type}`] || type
+            },
+            id        = `${me.opening}-dependency-${index}`,
+            command   = name => () => me.runDependencyCommand({command: name, ctx, edge});
+
+        return {
+            id,
+            text : String(template ?? '').replace(/\{(\w+)\}/g, (match, name) => values[name] ?? match),
+            items: [{
+                id     : `${id}-select`,
+                handler: command('select'),
+                text   : labels.selectDependency
+            }, {
+                disabled: !gantt?.canLinkTasks(from, to),
+                id      : `${id}-remove`,
+                handler : command('remove'),
+                text    : labels.removeDependency
+            }]
+        }
+    }
+
+    /**
+     * @summary Builds the relationship list for the invoking task from both link directions.
+     * @param {Object} ctx Live task invocation
+     * @returns {Object[]} One row whose `items` list the links, empty without links
+     * @protected
+     */
+    createDependencyItems(ctx) {
+        let me      = this,
+            gantt   = me.gantt,
+            taskKey = ctx.taskKey,
+            store   = gantt?.dependencyStore,
+            edges   = store ? [...new Set([...store.getPredecessors(taskKey), ...store.getSuccessors(taskKey)])] : [],
+            labels  = gantt?.labels || {},
+            id      = `${me.opening}-action-dependencies`;
+
+        if (!edges.length) {
+            return []
+        }
+
+        return [{
+            id,
+            items: edges.map((edge, index) => me.createDependencyItem({ctx, edge, index})),
+            text : String(labels.dependencyList ?? '').replace('{count}', edges.length)
+        }]
     }
 
     /**
@@ -429,6 +505,59 @@ class TaskContextMenu extends MenuList {
         }
 
         super.revertFocusOnDeparture()
+    }
+
+    /**
+     * @summary Applies a relationship command to the record it was projected from, announces the result, and
+     * closes the menu, returning focus to the invoking task.
+     * @param {Object}                   data
+     * @param {String}                   data.command `'select'` or `'remove'`
+     * @param {Object}                   data.ctx     The invocation the row was projected for
+     * @param {Neo.gantt.DependencyModel} data.edge    The link record the row was projected from
+     * @protected
+     */
+    runDependencyCommand({command, ctx, edge}) {
+        let me      = this,
+            gantt   = me.gantt,
+            store   = gantt?.dependencyStore,
+            key     = store?.getKey(edge),
+            current = store?.get(key),
+            from    = current && gantt.resolveTaskRecord(current.fromId),
+            to      = current && gantt.resolveTaskRecord(current.toId),
+            titles  = {
+                from: from?.[gantt.titleField] ?? String(current?.fromId ?? edge.fromId),
+                to  : to?.[gantt.titleField] ?? String(current?.toId ?? edge.toId)
+            },
+            labels  = gantt?.labels || {},
+            text;
+
+        // A record removed or replaced under its key while the menu was open is not the one the row named
+        if (!me.isCurrent(ctx) || !current || current !== edge) {
+            text = labels.dependencyStale
+        } else if (command === 'select') {
+            gantt.selectedDependencyIds = [key];
+            text = String(labels.dependencySelected ?? '').replace(/\{(from|to)\}/g, (match, end) => titles[end])
+        } else {
+            let result = gantt.unlinkTasks(current);
+
+            text = result?.status === 'committed'
+                ? String(labels.dependencyRemoved ?? '').replace(/\{(from|to)\}/g, (match, end) => titles[end])
+                : result?.message || (result?.reason === 'unknown-link' ? labels.dependencyStale : labels.dependencyRemoveRefused)
+        }
+
+        gantt?.announceLinkStatus?.(text);
+
+        let focused                  = me.containsFocus || ctx.keyboard,
+            {focusReturnId, taskKey} = ctx,
+            modality                 = ctx.keyboard ? 'keyboard' : undefined;
+
+        // Clear invocation before unmount so revertFocusOnDeparture does not race the restored focus
+        me.invocation = null;
+        me.unmount();
+
+        if (focused && focusReturnId) {
+            me.restoreTaskFocus({focusReturnId, gantt, modality, restoreFrom: me.id, taskKey})
+        }
     }
 }
 

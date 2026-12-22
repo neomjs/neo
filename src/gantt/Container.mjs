@@ -756,6 +756,20 @@ class Container extends SchedulerContainer {
     }
 
     /**
+     * @summary Announces a link operation in the chart's polite live region, creating it when needed.
+     * @param {String} text The message to announce
+     */
+    announceLinkStatus(text) {
+        let me = this;
+
+        me.ensureKeyboardLinkStatus();
+
+        if (me.#keyboardLinkStatus) {
+            me.#keyboardLinkStatus.text = text
+        }
+    }
+
+    /**
      * @summary Runs `write` as the chart's own task write: meanwhile its store listeners leave the overlay and a
      * running move to the writer. The previous state returns afterwards, also when `write` throws, so a nested
      * write keeps the outer one's. The shape of {@link Neo.data.Store#asContinuation}.
