@@ -63,7 +63,6 @@ class Task extends Manager {
             task.id = Neo.core.IdGenerator.getId('task')
         }
 
-        task.scope          && task.run.bind(task.scope);
         task.addCountToArgs && task.args.push(0);
 
         task = {
@@ -75,6 +74,8 @@ class Task extends Manager {
             runOnStart: false,
             ...task
         };
+
+        task.scope && (task.run = task.run.bind(task.scope));
 
         me.register(task);
 
@@ -167,17 +168,15 @@ class Task extends Manager {
 
         task.isRunning && clearInterval(task.runner);
 
-        if (remove) {
-            this.removeTask(task)
-        } else {
-            task.isRunning = false;
-            task.runCount  = 0;
-            task.runner    = null;
+        task.isRunning = false;
+        task.runCount  = 0;
+        task.runner    = null;
 
-            if (task.addCountToArgs) {
-                task.args[task.args.length - 1] = 0
-            }
+        if (task.addCountToArgs) {
+            task.args[task.args.length - 1] = 0
         }
+
+        remove && this.removeTask(task)
     }
 
     /**
@@ -186,8 +185,9 @@ class Task extends Manager {
      * @param {Boolean} remove
      */
     stopAll(remove) {
-        Object.keys(this.map).forEach(key => {
-            this.stop(key, remove)
+        // `items` is a copy, so removing a task does not skip the next one
+        this.items.forEach(task => {
+            this.stop(task.id, remove)
         })
     }
 }
