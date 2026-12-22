@@ -1653,7 +1653,7 @@ class VdomLifecycle extends Base {
 }
 
 /**
- * Fires once the vdom worker created the component's vnode tree. The DOM node follows with `mounted`.
+ * Fires once the vdom worker created the component's vnode tree. The DOM node follows later.
  * @event vnodeInitialized
  * @param {String} id The id of the component
  */

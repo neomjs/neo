@@ -1172,11 +1172,10 @@ class ComboBox extends Picker {
 }
 
 /**
- * The select event fires when a list item gets selected
+ * Fires after an item of the list got picked, once `value` holds it and the picker is closed.
  * @event select
- * @param {Object} record
- * @param {value} record[store.getKeyProperty()]
- * @returns {Object}
+ * @param {Object}          data
+ * @param {Neo.data.Record} data.value The picked record
  */
 
 export default Neo.setupClass(ComboBox);

@@ -238,4 +238,13 @@ class TextField extends Component {
     }
 }
 
+/**
+ * Fires after every change of `value`, by the user or by code, and once at creation.
+ * @event change
+ * @param {Object}                      data
+ * @param {Neo.component.mwc.TextField} data.component
+ * @param {String|undefined}            data.oldValue  Undefined at creation
+ * @param {String}                      data.value
+ */
+
 export default Neo.setupClass(TextField);

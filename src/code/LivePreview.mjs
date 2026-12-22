@@ -555,4 +555,11 @@ class LivePreview extends Container {
     }
 }
 
+/**
+ * Fires after the code in the mounted editor changed, by typing or by a write to `value`, before the preview runs it.
+ * @event editorChange
+ * @param {Object} data
+ * @param {String} data.value The whole code
+ */
+
 export default Neo.setupClass(LivePreview);

@@ -475,4 +475,14 @@ class AccordionTree extends TreeList {
     }
 }
 
+/**
+ * Fires when an arrow key moves on from the last visible item. Nothing is selected any more by then. Carries no data.
+ * @event selectPostLastItem
+ */
+
+/**
+ * Fires when an arrow key moves back from the first visible item. Nothing is selected any more by then. Carries no data.
+ * @event selectPreFirstItem
+ */
+
 export default Neo.setupClass(AccordionTree)

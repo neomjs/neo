@@ -263,4 +263,22 @@ class Accordion extends Panel {
     }
 }
 
+/**
+ * Fires when an item gets selected, by the user or by code.
+ * @event select
+ * @param {Object}                        data
+ * @param {Neo.container.AccordionItem[]} data.records   The new items
+ * @param {String[]}                      data.selection The ids of all selected items
+ */
+
+/**
+ * Fires when an arrow key moves on from the last item. Nothing is selected any more by then. Carries no data.
+ * @event selectPostLastItem
+ */
+
+/**
+ * Fires when an arrow key moves back from the first item. Nothing is selected any more by then. Carries no data.
+ * @event selectPreFirstItem
+ */
+
 export default Neo.setupClass(Accordion);

@@ -890,11 +890,24 @@ class Worker extends Base {
  */
 
 /**
+ * Fires in a SharedWorker for each window which connects, the first one included, before `connect`. Listen on
+ * `Neo.currentWorker`. Carries no data.
+ * @event connected
+ * @protected
+ */
+
+/**
  * Fires in a SharedWorker when a window was closed or reloaded. Listen on `Neo.currentWorker`.
  * @event disconnect
  * @param {Object} data
  * @param {String} data.appName
  * @param {String} data.windowId
+ */
+
+/**
+ * Fires after `Neo.config` took a change made at runtime.
+ * @event neoConfigChange
+ * @param {Object} data The changed keys of `Neo.config` with their new values
  */
 
 export default Neo.setupClass(Worker);

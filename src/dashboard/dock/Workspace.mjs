@@ -3110,4 +3110,93 @@ class Workspace extends Container {
     }
 }
 
+/**
+ * Fires when `activePerspective` changes, not at creation. The new layout can still be on its way. A switch which fails
+ * fires a second time, back to the kept name.
+ * @event activePerspectiveChange
+ * @param {Object} data
+ * @param {String} data.oldValue
+ * @param {String} data.value    The name of a declared perspective
+ */
+
+/**
+ * Fires before a committed document gets projected into the shell, so a listener can release temporary view state. It
+ * also fires for a first projection on mount. A listener can not stop the change.
+ * @event beforeDockZoneDocumentChange
+ * @param {Object}      data
+ * @param {Object|null} data.descriptor       The operation which produced the document
+ * @param {Object|null} data.document         Null clears the workspace to the empty layout
+ * @param {Object|null} data.previousDocument
+ * @param {String}      [data.workspaceKey]   Set for a commit inside a multi window group
+ * @protected
+ */
+
+/**
+ * Fires when a plugin of the workspace fails to sync with a new layout. The refresh goes on with the next plugin.
+ * @event dockCollaboratorSyncFailed
+ * @param {Object}                       data
+ * @param {Neo.dashboard.dock.Workspace} data.component
+ * @param {Error}                        data.error
+ * @param {Neo.plugin.Base}              data.plugin
+ */
+
+/**
+ * Fires for a header button whose action the workspace does not run itself, such as one of your own from
+ * `resolveDockHeaderActions`.
+ * @event dockHeaderAction
+ * @param {Object}            data
+ * @param {String}            data.action       The name of the action
+ * @param {String}            data.dockNodeId   The tabs node of the header
+ * @param {Neo.tab.Container} data.tabContainer
+ */
+
+/**
+ * Fires when a torn out pane comes back: before it moves (`phase: 'before'`) and once that is done (`'after'`). With no
+ * place to go back to, only `'after'` fires. Needs `enableDockTearOutLifecycle`.
+ * @event dockPaneReturn
+ * @param {Object}                       data
+ * @param {Neo.dashboard.dock.Workspace} data.component
+ * @param {Error}                        [data.error]    A rejected projection, only on a failed `'after'`
+ * @param {String[]}                     [data.errors]   Why the document refused the return, only on a failed `'after'`
+ * @param {String}                       data.itemId
+ * @param {Neo.component.Base|null}      data.pane
+ * @param {String}                       data.phase      `'before'` or `'after'`
+ * @param {Boolean}                      [data.returned] Only on `'after'`, true when the return worked
+ */
+
+/**
+ * Fires when a rendering step fails while a document gets projected into the shell. The workspace then tries once more,
+ * unless this was that retry.
+ * @event dockProjectionFailed
+ * @param {Object}                       data
+ * @param {Neo.dashboard.dock.Workspace} data.component
+ * @param {Error}                        data.error
+ * @param {Boolean}                      data.isRetry   True when the failed run was the retry
+ * @param {String}                       data.recovery  `'retained-root'`, `'retired-staged'`, `'completed-swap'`,
+ * `'retired-initial'` or `'unrecoverable'`
+ */
+
+/**
+ * Fires when a rail reveals another auto-hidden item or none, and when the state of the reveal changes.
+ * @event dockRailRevealChange
+ * @param {Object}                              data
+ * @param {String|null}                         data.cause    Why the item before stopped being revealed, such as
+ * `'escape'` or `'tab'`; null when none did
+ * @param {Object}                              data.next     `revealedItemId` and `state`
+ * @param {Object}                              data.previous
+ * @param {Neo.dashboard.dock.interaction.Rail} data.rail
+ * @param {Object|null}                         data.railItem The tab data of the revealed item
+ */
+
+/**
+ * Fires when a torn out pane could not move into its new window, after the attempt to put it back.
+ * @event dockTearOutAdoptionFailed
+ * @param {Object}                       data
+ * @param {Neo.dashboard.dock.Workspace} data.component
+ * @param {Object}                       data.entry        The record of the window
+ * @param {String}                       data.itemId
+ * @param {Neo.component.Base|null}      data.pane
+ * @param {Boolean}                      data.reintegrated True when the pane is back in the layout
+ */
+
 export default Neo.setupClass(Workspace);
