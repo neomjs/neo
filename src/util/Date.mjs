@@ -208,7 +208,7 @@ class DateUtil extends Base {
 
     /**
      * @summary Moves a date by whole months. A day which the target month does not have becomes its last day, so one
-     * month after January 31 is the end of February.
+     * month after January 31 is the end of February. The time of day stays, unless the clocks skip it on the new day.
      * @param {Object} data
      * @param {Date}   data.date                 The date to start from, which stays as it is
      * @param {Number} [data.day=date.getDate()] The day to land on, in place of the date's own
@@ -216,11 +216,13 @@ class DateUtil extends Base {
      * @returns {Date}
      */
     static shiftMonth({date, day=date.getDate(), step}) {
-        let target = DateUtil.clone(date);
+        let lastDay = new Date(0),
+            month   = date.getMonth() + step,
+            target  = DateUtil.clone(date);
 
-        target.setDate(1);
-        target.setMonth(target.getMonth() + step);
-        target.setDate(Math.min(day, DateUtil.getDaysInMonth(target)));
+        // Moving in one step: a day in between can lack the time of day, when the clocks go forward
+        lastDay.setUTCFullYear(date.getFullYear(), month + 1, 0);
+        target.setMonth(month, Math.min(day, lastDay.getUTCDate()));
 
         return target
     }
