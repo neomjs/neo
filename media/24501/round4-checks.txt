@@ -1,0 +1,7 @@
+Round 4 local exact commit 4b48896cccd3a699caeccc49a405399135e5184b, tree 55a3e002e0bd38b8fc61289c77ed337de4cf24a2
+  74 passed (5.0s)
+  28 passed (50.9s)
+  3 passed (9.2s)
+check-coding-guidelines: OK — no findings added since c9f548f2bd98d83bc1bfb1e4ae61406e3ddb1631.
+check-file-sizes: 25 path(s) evaluated, 13 reported, 0 violations.
+All 12 previously published matched English PNG screenshots were recaptured and pixel-identical (zero different pixels). See round4-receipt.json for exact focus/selection. Bundled locale parity and actual owner-locale DE/ES switch tested in unit; screen-reader speech and live macOS system-level keyboard still untested.

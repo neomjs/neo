@@ -1,0 +1,78 @@
+[
+  {
+    "name": "last-connection",
+    "label": "base",
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    },
+    "text": "Bars show time at the platform. Move a bar with the arrow keys to shift it by one minute."
+  },
+  {
+    "name": "last-connection-menu",
+    "label": "base",
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    },
+    "menu": null,
+    "focus": "Wrenford"
+  },
+  {
+    "name": "last-connection",
+    "label": "base",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "text": "Bars show time at the platform. Move a bar with the arrow keys to shift it by one minute."
+  },
+  {
+    "name": "last-connection-menu",
+    "label": "base",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "menu": null,
+    "focus": "Wrenford"
+  },
+  {
+    "name": "last-connection",
+    "label": "candidate",
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    },
+    "text": "Bars show time at the platform. Enter opens commands to move a bar by one minute."
+  },
+  {
+    "name": "last-connection-menu",
+    "label": "candidate",
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    },
+    "menu": "- menu \"Scheduling commands\":\n  - menuitem \"Move earlier\"\n  - menuitem \"Move later\"",
+    "focus": "Move earlier"
+  },
+  {
+    "name": "last-connection",
+    "label": "candidate",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "text": "Bars show time at the platform. Enter opens commands to move a bar by one minute."
+  },
+  {
+    "name": "last-connection-menu",
+    "label": "candidate",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "menu": "- menu \"Scheduling commands\":\n  - menuitem \"Move earlier\"\n  - menuitem \"Move later\"",
+    "focus": "Move earlier"
+  }
+]
