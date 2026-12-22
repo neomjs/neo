@@ -790,6 +790,19 @@ test.describe('buildScripts/docs/referencePreview', () => {
             expect(paths.filter(path => !path.startsWith('examples/stateProvider/'))).toEqual([])
         });
 
+        test('does not take the container a workbench puts its subject into for the subject', () => {
+            const wrapped = [...links].flatMap(([id, entries]) => entries
+                .filter(({module, path}) => module === 'Neo.container.Base' && !path.startsWith('examples/container/'))
+                .map(({path}) => `${id}: ${path}`));
+
+            expect(wrapped).toEqual([]);
+            expect(links.get('Neo.component.Timer')).toEqual([{
+                path : 'examples/component/timer/index.html',
+                title: 'Timer',
+                view : 'Neo.examples.component.timer.MainContainer'
+            }])
+        });
+
         test('gives the same links whatever order the classes arrive in', () => {
             const reversed = resolveExampleLinks(new Map([...catalog].reverse()), exampleIndex, repoRoot);
 
@@ -808,7 +821,7 @@ test.describe('buildScripts/docs/referencePreview', () => {
                     'class MainContainer extends ConfigurationViewport {',
                     "    static config = {className: 'Neo.examples.list.tiles.MainContainer'}",
                     '    createConfigurationComponents() { return [',
-                    "        {module: NumberField, listeners: {change: this.onConfigChange.bind(this, 'left')}, maxValue: 0, minValue: -50, stepSize: step},",
+                    "        {module: NumberField, listeners: {change: this.onConfigChange.bind(this, 'left')}, maxValue: 0, minValue: -50, stepSize: -step},",
                     "        {module: Radio, listeners: {change: this.onRadioChange.bind(this, 'itemWidth', null)}},",
                     "        {module: Radio, listeners: {change: this.onRadioChange.bind(this, 'itemWidth', 100)}},",
                     "        ...tones.map(tone => ({module: Radio, listeners: {change: this.onRadioChange.bind(this, 'tone', tone)}}))",
