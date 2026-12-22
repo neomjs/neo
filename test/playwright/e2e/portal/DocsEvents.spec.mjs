@@ -63,6 +63,8 @@ test.describe('API reference events of a running example', () => {
         await expect(entries.nth(1)).toHaveText(/^change\{value: '.*Neo', oldValue: /);
 
         await stage.locator('.md-code-copy').focus();
+        // The field tells that it lost the focus. A line which arrives later would end the scroll below
+        await expect(entries.first()).toHaveText(/^focusChange/);
         await page.keyboard.press('Tab');
         // Chromium stops at the code first, because it scrolls
         await list.evaluate(node => node === document.activeElement) || await page.keyboard.press('Tab');
