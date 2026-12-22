@@ -619,10 +619,10 @@ test.describe('Neo tab header actions', () => {
             addon            = Neo.main.addon,
             hadMonacoAddon   = Object.hasOwn(addon, 'MonacoEditor'),
             hadResizeAddon   = Object.hasOwn(addon, 'ResizeObserver'),
-            oldGetByPath     = Neo.Main.getByPath,
             oldMonacoAddon   = addon.MonacoEditor,
             oldResizeAddon   = addon.ResizeObserver,
             oldSharedWorkers = Neo.config.useSharedWorkers,
+            oldWindowConfigs = Neo.windowConfigs,
             previousPopupApp = Neo.apps[42];
 
         let livePreview,
@@ -655,7 +655,7 @@ test.describe('Neo tab header actions', () => {
             expect(fullscreen.handler).toBe(handler);
             expect(popout.hidden).toBe(false);
 
-            livePreview.createPopupWindow = async () => {};
+            livePreview.popout.open = async () => true;
             await popout.handler({component: popout});
             expect(popout.disabled).toBe(true);
 
@@ -663,17 +663,18 @@ test.describe('Neo tab header actions', () => {
                   previewView      = previewContainer.add({module: Component});
 
             popupMain = Neo.create(BaseContainer);
-            Neo.apps[42] = {mainView: popupMain};
-            Neo.Main.getByPath = async () => `http://localhost/preview?id=${livePreview.id}`;
+            popupMain.windowId = 42;
+            Neo.apps[42]          = {mainView: popupMain};
+            Neo.windowConfigs     = {42: {url: {search: `?id=${livePreview.popout.id}`}}};
 
-            await livePreview.onWindowConnect({windowId: 42});
+            livePreview.popout.onWindowConnect({windowId: 42});
 
             expect(livePreview.connectedWindowId).toBe(42);
             expect(popupMain.items).toContain(previewView);
             expect(tabs.getTabAtIndex(1).disabled).toBe(true);
             expect(popout.disabled).toBe(true);
 
-            await livePreview.onWindowDisconnect({windowId: 42});
+            livePreview.popout.onWindowDisconnect({windowId: 42});
 
             expect(livePreview.connectedWindowId).toBe(null);
             expect(previewContainer.items).toContain(previewView);
@@ -684,7 +685,7 @@ test.describe('Neo tab header actions', () => {
             popupMain && !popupMain.isDestroyed && popupMain.destroy();
 
             previousPopupApp === undefined ? delete Neo.apps[42] : Neo.apps[42] = previousPopupApp;
-            Neo.Main.getByPath = oldGetByPath;
+            Neo.windowConfigs = oldWindowConfigs;
             Neo.config.useSharedWorkers = oldSharedWorkers;
             hadMonacoAddon ? addon.MonacoEditor = oldMonacoAddon : delete addon.MonacoEditor;
             hadResizeAddon ? addon.ResizeObserver = oldResizeAddon : delete addon.ResizeObserver
