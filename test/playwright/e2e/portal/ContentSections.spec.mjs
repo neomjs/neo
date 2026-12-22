@@ -40,10 +40,22 @@ for (const [route, first, second, end, markdown] of [
                 }})
             });
             await page.route('**/resources/content/**/*.md*', route => route.fulfill({body: markdown}))
+        } else {
+            // End targets the current scroll height. Late article images can move the bottom during the scroll.
+            await page.route('https://raw.githubusercontent.com/neomjs/**/*.{jpg,png}', route => route.fulfill({
+                contentType: 'image/svg+xml',
+                body       : '<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720"/>'
+            }))
         }
 
         await page.goto(route);
         await expect.soft(selected).toHaveText(first);
+
+        if (!markdown) {
+            await expect.poll(() => scroller.locator('.neo-markdown-image-wrapper img').evaluateAll(images =>
+                images.every(image => image.complete)
+            )).toBe(true)
+        }
 
         await scroller.click({position: {x: 12, y: 12}});
         await page.keyboard.press('End');
