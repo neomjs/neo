@@ -1306,6 +1306,228 @@ test.describe('Neo.calendar.view.week.Component - Issue #19930 & #1069', () => {
         eventStore.destroy()
     });
 
+    test.describe('dragging an all-day bar (#24518)', () => {
+        let appliedDeltas,
+            originalApplyDeltas,
+            originalDragDrop;
+
+        test.beforeEach(() => {
+            appliedDeltas      = [];
+            originalApplyDeltas = Neo.applyDeltas;
+            originalDragDrop    = Neo.main.addon.DragDrop;
+
+            Neo.applyDeltas = async (windowId, deltas) => {
+                appliedDeltas.push(...(Array.isArray(deltas) ? deltas : [deltas]))
+            };
+            Neo.main.addon.DragDrop = {
+                registerZone       : async () => {},
+                setConfigs         : async () => ({}),
+                setDragProxyElement: async () => {},
+                unregisterZone     : async () => {}
+            };
+            Neo.main.DomAccess.getBoundingClientRect = async ({id}) => {
+                if (!Array.isArray(id)) {
+                    return {height: 600, left: 0, top: 0, width: 2100, x: 0, y: 0}
+                }
+
+                return id.map((nodeId, index) => index === 0
+                    ? {height: 22, left: 1000, top: 2, width: 100, x: 1000, y: 2}
+                    : {height: 48, left: 0, top: 0, width: 2100, x: 0, y: 0})
+            }
+        });
+
+        test.afterEach(() => {
+            Neo.applyDeltas         = originalApplyDeltas;
+            Neo.main.addon.DragDrop = originalDragDrop
+        });
+
+        const createDraggableWeek = (eventsData, config={}) => createCalendarFixture({
+            config     : {enableDrag: true, plugins: [{module: WeekDragDrop, appName}], ...config},
+            currentDate: config.currentDate || new Date(2026, 4, 13),
+            eventsData
+        });
+
+        const getBarPointer = (component, recordId, day) => {
+            const bar      = component.getAllDayLanesContainer().cn.find(node => node.flag === recordId),
+                  days     = component.getColumnContainer().cn.filter(node => !node.removeDom).map(node => node.flag),
+                  lanes    = component.getAllDayLanesContainer(),
+                  dayIndex = days.indexOf(day),
+                  path     = [
+                      {id: bar.id, cls: bar.cls, rect: {height: 22, left: 1000, top: 2, width: 100, x: 1000, y: 2}},
+                      {id: lanes.id, cls: ['neo-allday-lanes'], rect: {height: 48, left: 0, top: 0, width: days.length * 100, x: 0, y: 0}},
+                      {id: component.id, cls: ['neo-calendar-weekcomponent']}
+                  ];
+
+            return {clientX: (dayIndex + .5) * 100, clientY: 12, path, targetPath: path}
+        };
+
+        test('moves a single-day bar to the drop day through the DOM listeners', async () => {
+            const {calendarStore, component, eventStore} = await createDraggableWeek([{
+                      allDay   : true, calendarId: 1, endDate: new Date(2026, 4, 13, 23, 59), id: 1,
+                      startDate: new Date(2026, 4, 13), title: 'Release freeze'
+                  }]),
+                  DomEvent      = (await import('../../../../src/manager/DomEvent.mjs')).default,
+                  pointer       = getBarPointer(component, 1, '2026-05-13'),
+                  recordChanges = [],
+                  fire          = (eventName, data) => DomEvent.fire({data, eventName, windowId: component.windowId});
+
+            eventStore.on('recordChange', data => recordChanges.push(data));
+            expect(pointer.path[0].cls).toContain('neo-draggable');
+
+            fire('drag:start', pointer);
+
+            const dragZone = component.eventDragZone;
+            await expect.poll(() => Boolean(dragZone?.dragProxy), {interval: 5, timeout: 500}).toBe(true);
+
+            expect(dragZone.anchorDay).toBe('2026-05-13');
+            expect(dragZone.proxyParentId).toBe(component.getAllDayLanesContainer().id);
+            expect(dragZone.dragProxy.parentId).toBe(component.getAllDayLanesContainer().id);
+
+            fire('drag:move', {...pointer, clientX: 1150, clientY: 500});
+            expect(dragZone.dropDay).toBe('2026-05-14');
+            expect(appliedDeltas).toContainEqual({id: dragZone.dragProxy.id, style: {left: '1100px'}});
+
+            fire('drag:end', pointer);
+
+            const record = eventStore.get(1);
+            expect(recordChanges.map(change => change.record.id)).toEqual([1]);
+            expect(+record.startDate).toBe(+new Date(2026, 4, 14));
+            expect(+record.endDate).toBe(+new Date(2026, 4, 14, 23, 59));
+            expect(component.getPlugin('calendar-week-dragdrop').isDragging).toBe(false);
+            expect(dragZone.anchorDay).toBeNull();
+            expect(dragZone.dropDay).toBeNull();
+            expect(dragZone.dragProxy).toBeNull();
+            expect(appliedDeltas).toContainEqual({id: 'document.body', cls: {add: ['neo-cursor-move']}});
+            expect(appliedDeltas).toContainEqual({id: 'document.body', cls: {remove: ['neo-cursor-move']}});
+
+            component.destroy();
+            calendarStore.destroy();
+            eventStore.destroy()
+        });
+
+        test('moves a timed bar from its third day by one calendar day and keeps its clock times across DST', async () => {
+            const originalTimeZone = process.env.TZ;
+
+            process.env.TZ = 'America/New_York';
+
+            try {
+                const {calendarStore, component, eventStore} = await createDraggableWeek([{
+                          calendarId: 1, endDate: new Date('2026-03-07T15:00:00'), id: 1,
+                          startDate : new Date('2026-03-05T10:00:00'), title: 'Architecture summit'
+                      }], {currentDate: new Date(2026, 2, 4), weekStartDay: 1}),
+                      DomEvent      = (await import('../../../../src/manager/DomEvent.mjs')).default,
+                      pointer       = getBarPointer(component, 1, '2026-03-07'),
+                      recordChanges = [],
+                      fire          = (eventName, data) => DomEvent.fire({data, eventName, windowId: component.windowId});
+
+                eventStore.on('recordChange', data => recordChanges.push(data));
+                fire('drag:start', pointer);
+
+                const dragZone = component.eventDragZone;
+                await expect.poll(() => Boolean(dragZone?.dragProxy), {interval: 5, timeout: 500}).toBe(true);
+                expect(dragZone.anchorDay).toBe('2026-03-07');
+
+                fire('drag:move', {...pointer, clientX: pointer.clientX + 100});
+                fire('drag:end', pointer);
+
+                const record = eventStore.get(1);
+                expect(recordChanges.map(change => change.record.id)).toEqual([1]);
+                expect(+record.startDate).toBe(+new Date('2026-03-06T10:00:00'));
+                expect(+record.endDate).toBe(+new Date('2026-03-08T15:00:00'));
+                expect(record.endDate.getHours()).toBe(15);
+
+                component.destroy();
+                calendarStore.destroy();
+                eventStore.destroy()
+            } finally {
+                if (originalTimeZone === undefined) {
+                    delete process.env.TZ
+                } else {
+                    process.env.TZ = originalTimeZone
+                }
+            }
+        });
+
+        test('a drop on the grabbed day and a cancelled drag change no field and restore the row', async () => {
+            const {calendarStore, component, eventStore} = await createDraggableWeek([{
+                      allDay   : true, calendarId: 1, endDate: new Date(2026, 4, 14, 23, 59), id: 1,
+                      startDate: new Date(2026, 4, 12), title: 'Release freeze'
+                  }]),
+                  DomEvent      = (await import('../../../../src/manager/DomEvent.mjs')).default,
+                  plugin        = component.getPlugin('calendar-week-dragdrop'),
+                  record        = eventStore.get(1),
+                  initialDates  = [+record.startDate, +record.endDate],
+                  initialStyle  = {...component.getAllDayLanesContainer().cn[0].style},
+                  recordChanges = [],
+                  updateEvents  = component.updateEvents.bind(component),
+                  fire          = (eventName, data) => DomEvent.fire({data, eventName, windowId: component.windowId});
+            let redraws = 0;
+
+            component.updateEvents = (...args) => {redraws++; return updateEvents(...args)};
+            eventStore.on('recordChange', data => recordChanges.push(data));
+
+            let pointer = getBarPointer(component, 1, '2026-05-13');
+            fire('drag:start', pointer);
+            await expect.poll(() => Boolean(component.eventDragZone?.dragProxy), {interval: 5, timeout: 500}).toBe(true);
+            fire('drag:move', {...pointer, clientX: pointer.clientX + 200});
+            fire('drag:move', pointer);
+            fire('drag:end', pointer);
+
+            expect(recordChanges).toEqual([]);
+            expect([+record.startDate, +record.endDate]).toEqual(initialDates);
+            expect(redraws).toBe(1);
+            expect(component.getAllDayLanesContainer().cn[0].style).toEqual(initialStyle);
+
+            pointer = getBarPointer(component, 1, '2026-05-13');
+            fire('drag:start', pointer);
+            await expect.poll(() => Boolean(component.eventDragZone?.dragProxy), {interval: 5, timeout: 500}).toBe(true);
+            fire('drag:move', {...pointer, clientX: pointer.clientX + 200});
+            fire('drag:cancel', pointer);
+
+            expect(recordChanges).toEqual([]);
+            expect([+record.startDate, +record.endDate]).toEqual(initialDates);
+            expect(redraws).toBe(2);
+            expect(plugin.isDragging).toBe(false);
+            expect(plugin.isBarDragging).toBe(false);
+            expect(component.eventDragZone.anchorDay).toBeNull();
+            expect(component.eventDragZone.dropDay).toBeNull();
+            expect(component.eventDragZone.dragProxy).toBeNull();
+            expect(component.getAllDayLanesContainer().cn[0].style).toEqual(initialStyle);
+
+            component.destroy();
+            calendarStore.destroy();
+            eventStore.destroy()
+        });
+
+        test('without enableDrag a bar has no drag class and starts no drag, including after a runtime toggle', async () => {
+            const {calendarStore, component, eventStore} = await createDraggableWeek([{
+                      allDay   : true, calendarId: 1, endDate: new Date(2026, 4, 13, 23, 59), id: 1,
+                      startDate: new Date(2026, 4, 13), title: 'Release freeze'
+                  }], {enableDrag: false}),
+                  DomEvent = (await import('../../../../src/manager/DomEvent.mjs')).default,
+                  plugin   = component.getPlugin('calendar-week-dragdrop'),
+                  bar      = () => component.getAllDayLanesContainer().cn[0];
+
+            expect(bar().cls).not.toContain('neo-draggable');
+
+            component.enableDrag = true;
+            expect(bar().cls).toContain('neo-draggable');
+            component.enableDrag = false;
+            expect(bar().cls).not.toContain('neo-draggable');
+
+            const pointer = getBarPointer(component, 1, '2026-05-13');
+            DomEvent.fire({data: pointer, eventName: 'drag:start', windowId: component.windowId});
+
+            expect(component.eventDragZone).toBeFalsy();
+            expect(plugin.isDragging).toBe(false);
+            expect(plugin.isBarDragging).toBe(false);
+
+            component.destroy();
+            calendarStore.destroy();
+            eventStore.destroy()
+        });
+    });
+
     test('offers no drag and no resize handle on a part of a split event, and opens the edit form for it (#24511)', async () => {
         const VDomUtil      = (await import('../../../../src/util/VDom.mjs')).default,
               calendarStore = Neo.create(CalendarsStore, {data: [{active: true, color: 'blue', id: 1, name: 'Work'}]}),

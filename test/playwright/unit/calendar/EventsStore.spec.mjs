@@ -322,6 +322,58 @@ test.describe('Neo.calendar.store.Events#getAllDayRecords', () => {
 });
 
 /**
+ * @summary Unit tests for Neo.calendar.store.Events#getMovedBarDates
+ */
+test.describe('Neo.calendar.store.Events#getMovedBarDates', () => {
+    let store;
+
+    test.afterEach(() => store?.destroy());
+
+    test('returns clones of both dates, unchanged for a move to the same day', () => {
+        store = Neo.create(EventsStore, {data: [{
+            endDate  : new Date(2026, 4, 14, 15),
+            id       : 1,
+            startDate: new Date(2026, 4, 12, 10),
+            title    : 'Conference'
+        }]});
+
+        const record = store.get(1),
+              moved  = store.getMovedBarDates(record, {fromDay: '2026-05-13', toDay: '2026-05-13'});
+
+        expect(moved.startDate).not.toBe(record.startDate);
+        expect(moved.endDate).not.toBe(record.endDate);
+        expect(+moved.startDate).toBe(+record.startDate);
+        expect(+moved.endDate).toBe(+record.endDate)
+    });
+
+    test('counts calendar days and keeps clock times across a daylight-saving change', () => {
+        const originalTimeZone = process.env.TZ;
+
+        process.env.TZ = 'America/New_York';
+
+        try {
+            store = Neo.create(EventsStore, {data: [{
+                endDate  : new Date('2026-03-08T15:00:00'),
+                id       : 1,
+                startDate: new Date('2026-03-06T10:00:00'),
+                title    : 'Conference'
+            }]});
+
+            const moved = store.getMovedBarDates(store.get(1), {fromDay: '2026-03-06', toDay: '2026-03-07'});
+
+            expect(+moved.startDate).toBe(+new Date('2026-03-07T10:00:00'));
+            expect(+moved.endDate).toBe(+new Date('2026-03-09T15:00:00'))
+        } finally {
+            if (originalTimeZone === undefined) {
+                delete process.env.TZ
+            } else {
+                process.env.TZ = originalTimeZone
+            }
+        }
+    });
+});
+
+/**
  * @summary Unit tests for Neo.calendar.store.Events#isBarRecord and #getBarSpan
  */
 test.describe('Neo.calendar.store.Events#isBarRecord', () => {

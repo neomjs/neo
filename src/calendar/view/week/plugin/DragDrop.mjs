@@ -27,6 +27,11 @@ class DragDrop extends Base {
          */
         ntype: 'plugin-calendar-week-dragdrop',
         /**
+         * @member {Boolean} isBarDragging=false
+         * @protected
+         */
+        isBarDragging: false,
+        /**
          * @member {Boolean} isDragging=false
          * @protected
          */
@@ -44,16 +49,21 @@ class DragDrop extends Base {
         super.construct(config);
 
         let me         = this,
+            barOpts    = {scope: me, delegate: '.neo-allday-event'},
             columnOpts = {scope: me, delegate: '.neo-c-w-column'},
             eventOpts  = {scope: me, delegate: '.neo-event'};
 
         me.owner.addDomListeners([
+            {'drag:cancel': me.onEventBarDragCancel,    ...barOpts},
             {'drag:cancel': me.onColumnDragCancel, ...columnOpts},
             {'drag:cancel': me.onEventDragCancel,  ...eventOpts},
+            {'drag:end'   : me.onEventBarDragEnd,       ...barOpts},
             {'drag:end'   : me.onColumnDragEnd,    ...columnOpts},
             {'drag:end'   : me.onEventDragEnd,     ...eventOpts},
+            {'drag:move'  : me.onEventBarDragMove,      ...barOpts},
             {'drag:move'  : me.onColumnDragMove,   ...columnOpts},
             {'drag:move'  : me.onEventDragMove,    ...eventOpts},
+            {'drag:start' : me.onEventBarDragStart,     ...barOpts},
             {'drag:start' : me.onColumnDragStart,  ...columnOpts},
             {'drag:start' : me.onEventDragStart,   ...eventOpts}
         ]);
@@ -314,6 +324,79 @@ class DragDrop extends Base {
     }
 
     /**
+     * @summary Cancels an active all-day bar drag without mutating its record and restores the unchanged week view.
+     * @param {Object} [data]
+     */
+    onEventBarDragCancel(data) {
+        let me              = this,
+            {owner}         = me,
+            {eventDragZone} = owner;
+
+        if (me.isBarDragging) {
+            me.isBarDragging = false;
+            me.isDragging    = false;
+
+            if (eventDragZone && (!data?.dragZoneId || Neo.get(data.dragZoneId) !== eventDragZone)) {
+                eventDragZone.dragEnd({...data, cancelled: true})
+            }
+        }
+    }
+
+    /**
+     * @summary Completes an all-day bar drag, commits its new dates and clears the shared drag state.
+     * @param {Object} data
+     */
+    onEventBarDragEnd(data) {
+        let me              = this,
+            {owner}         = me,
+            {eventDragZone} = owner;
+
+        if (owner.enableDrag && eventDragZone && me.isBarDragging) {
+            eventDragZone.dragEnd(data);
+            eventDragZone.removeBodyCursorCls();
+            me.isBarDragging = false;
+            me.isDragging    = false
+        }
+    }
+
+    /**
+     * @summary Forwards pointer moves of an active all-day bar drag to the shared EventDragZone.
+     * @param {Object} data
+     */
+    onEventBarDragMove(data) {
+        let me = this;
+
+        if (me.owner.enableDrag && me.isBarDragging) {
+            me.owner.eventDragZone?.dragMove(data)
+        }
+    }
+
+    /**
+     * @summary Starts dragging an all-day bar inside its lanes container when dragging is enabled.
+     * @param {Object} data
+     */
+    onEventBarDragStart(data) {
+        let me      = this,
+            {owner} = me,
+            dragElement, eventDragZone;
+
+        if (owner.enableDrag) {
+            dragElement = VDomUtil.find(owner.vdom, data.path[0].id).vdom;
+
+            eventDragZone = me.getEventDragZone({
+                dragElement,
+                eventRecord  : owner.eventStore.get(dragElement.flag),
+                proxyParentId: data.path[1].id
+            });
+
+            me.isBarDragging = true;
+            me.isDragging    = true;
+            eventDragZone.addBodyCursorCls();
+            return eventDragZone.dragStart(data)
+        }
+    }
+
+    /**
      * @summary Cancels an active week event move or resize without mutating `eventRecord`, restoring resize handles, cursor classes, and `isDragging`.
      * @param {Object} [data]
      */
@@ -422,7 +505,13 @@ class DragDrop extends Base {
      * @param {Object} [data]
      */
     onZoneDragCancel(data) {
-        this[this[newRecordSymbol] ? 'onColumnDragCancel' : 'onEventDragCancel'](data)
+        let me = this;
+
+        if (me.isBarDragging) {
+            me.onEventBarDragCancel(data)
+        } else {
+            me[me[newRecordSymbol] ? 'onColumnDragCancel' : 'onEventDragCancel'](data)
+        }
     }
 }
 
