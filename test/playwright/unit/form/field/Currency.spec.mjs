@@ -120,6 +120,37 @@ test.describe('Neo.form.field.Currency', () => {
         expect(field.inputValueRenderer(0.125)).toBe('0.13');
     });
 
+    test('useLocalizedFormat reads both decimal separators, and shows two decimals in the locale', async () => {
+        for (const [locale, shown] of [['de-DE', '1234,50'], ['en-US', '1234.50']]) {
+            for (const typed of ['1234,5', '1234.5']) {
+                const field = Neo.create(Currency, {appName, locale, useLocalizedFormat: true});
+
+                await field.initVnode();
+                field.mounted       = true;
+                field.containsFocus = true;
+
+                field.onInputValueChange({value: typed});
+                expect(field.value).toBe(1234.5);
+
+                field.containsFocus = false;
+                field.onFocusLeave({oldPath: []});
+                expect(field.getInputEl().value).toBe(shown);
+
+                field.destroy()
+            }
+        }
+    });
+
+    test('useLocalizedFormat rounds to two decimals, and refuses text', () => {
+        const field = Neo.create(Currency, {appName, locale: 'de-DE', useLocalizedFormat: true, value: 12.345});
+
+        expect(field.value).toBe(12.35);
+        expect(field.inputValueRenderer(5)).toBe('5,00');
+        expect(field.inputValueRenderer(null)).toBe(null);
+        expect(field.inputValueAdjustor('')).toBe(null);
+        expect(field.inputValueAdjustor('abc')).toBe(null)
+    });
+
     test('uses the default maximum value and step size', () => {
         const field = createField();
 

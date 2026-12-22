@@ -180,6 +180,12 @@ class Number extends Text {
      */
     localizedInputState = 'empty'
     /**
+     * The fraction digits which a value always shows with `useLocalizedFormat`, such as the two of an amount of money.
+     * @member {Number} minFractionDigits=0
+     * @protected
+     */
+    minFractionDigits = 0
+    /**
      * Raw text most recently typed by the user while `useLocalizedFormat` is active; preserved while focused
      * (or while invalid) so partial and unparseable spellings are never overwritten mid-keystroke.
      * @member {String|null} rawInputValue=null
@@ -587,13 +593,15 @@ class Number extends Text {
             return me.#scientificFormatter
         }
 
-        let maxDigits = me.stepSizeDigits > 0 ? Math.min(20, me.stepSizeDigits) : 20,
+        let minDigits = me.minFractionDigits,
+            maxDigits = me.stepSizeDigits > 0 ? Math.max(minDigits, Math.min(20, me.stepSizeDigits)) : 20,
             key       = `${locale ?? ''}|${maxDigits}`;
 
         if (!me.#numberFormatter || me.#numberFormatterKey !== key) {
             me.#numberFormatterKey = key;
             me.#numberFormatter    = new Intl.NumberFormat(locale, {
                 maximumFractionDigits: maxDigits,
+                minimumFractionDigits: minDigits,
                 numberingSystem      : 'latn',
                 useGrouping          : false
             })
