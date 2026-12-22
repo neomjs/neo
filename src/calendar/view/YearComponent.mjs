@@ -1010,12 +1010,10 @@ class YearComponent extends Component {
      * @param {Object} data
      */
     onNavButtonClick(data) {
-        let me            = this,
-            {currentDate} = me; // cloned
+        let me   = this,
+            step = data.path[0].cls.includes('neo-next-button') ? 12 : -12;
 
-        currentDate.setFullYear(currentDate.getFullYear() + (data.path[0].cls.includes('neo-next-button') ? 1 : -1));
-
-        me.getStateProvider().setData({currentDate})
+        me.getStateProvider().setData({currentDate: DateUtil.shiftMonth({date: me.currentDate, step})})
     }
 
     /**
@@ -1048,12 +1046,10 @@ class YearComponent extends Component {
      */
     onWheel(data) {
         if (Math.abs(data.deltaY) > Math.abs(data.deltaX)) {
-            let me            = this,
-                {currentDate} = me; // cloned
+            let me   = this,
+                step = data.deltaY > 0 ? 12 : -12;
 
-            currentDate.setFullYear(currentDate.getFullYear() + (data.deltaY > 0 ? 1 : -1));
-
-            me.getStateProvider().setData({currentDate})
+            me.getStateProvider().setData({currentDate: DateUtil.shiftMonth({date: me.currentDate, step})})
         }
     }
 

@@ -223,6 +223,34 @@ test.describe('Neo.util.Date', () => {
         expect(DateUtil.matchDate(new Date(2024, 6, 4), new Date(2025, 6, 4))).toBe(false)
     });
 
+    test('shiftMonth moves by whole months, to the last day of a month which does not have the day', () => {
+        const shift = (day, options) => DateUtil.convertToyyyymmdd(DateUtil.shiftMonth({date: DateUtil.convertFromyyyymmdd(day), ...options}));
+
+        [
+            ['2026-06-15',   1, '2026-07-15'],
+            ['2026-12-31',   1, '2027-01-31'],
+            ['2027-01-31',   1, '2027-02-28'],
+            ['2028-01-31',   1, '2028-02-29'],
+            ['2026-10-31',   1, '2026-11-30'],
+            ['2026-03-31',  -1, '2026-02-28'],
+            ['2026-01-31',  -2, '2025-11-30'],
+            ['2028-02-29',  12, '2029-02-28'],
+            ['2028-02-29', -48, '2024-02-29']
+        ].forEach(([day, step, expected]) => {
+            expect(shift(day, {step}), `${day}, ${step} months`).toBe(expected)
+        });
+
+        expect(shift('2027-02-28', {day:  1, step: 0})).toBe('2027-02-01');
+        expect(shift('2027-02-28', {day: 31, step: 1})).toBe('2027-03-31')
+    });
+
+    test('shiftMonth returns a new date with the same time of day', () => {
+        const date = new Date(2027, 0, 31, 13, 45);
+
+        expect(DateUtil.shiftMonth({date, step: 1})).toEqual(new Date(2027, 1, 28, 13, 45));
+        expect(date).toEqual(new Date(2027, 0, 31, 13, 45))
+    });
+
     test('toLocalNoon normalizes Date instances, ISO date strings, signed/early years, and timestamps without mutating inputs', () => {
         const input = new Date(2026, 9, 21, 23, 45),
               noon  = DateUtil.toLocalNoon(input);

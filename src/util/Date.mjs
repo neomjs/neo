@@ -207,6 +207,25 @@ class DateUtil extends Base {
     }
 
     /**
+     * @summary Moves a date by whole months. A day which the target month does not have becomes its last day, so one
+     * month after January 31 is the end of February.
+     * @param {Object} data
+     * @param {Date}   data.date                 The date to start from, which stays as it is
+     * @param {Number} [data.day=date.getDate()] The day to land on, in place of the date's own
+     * @param {Number} data.step                 Signed amount of months, 12 for a year
+     * @returns {Date}
+     */
+    static shiftMonth({date, day=date.getDate(), step}) {
+        let target = DateUtil.clone(date);
+
+        target.setDate(1);
+        target.setMonth(target.getMonth() + step);
+        target.setDate(Math.min(day, DateUtil.getDaysInMonth(target)));
+
+        return target
+    }
+
+    /**
      * @summary Normalizes a `Date`, ISO `yyyy-mm-dd` date string, or timestamp into local noon (`12:00:00`) of its
      * calendar day, avoiding UTC midnight rollover, time-of-day skew in day-bound comparisons, and DST midnight gaps
      * across date selectors, calendars, schedulers, and Gantt charts.

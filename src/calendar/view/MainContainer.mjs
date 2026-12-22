@@ -756,10 +756,10 @@ class MainContainer extends Container {
             currentDate = DateUtil.clone(me.data.currentDate),
 
         map = {
-            day  : () => {currentDate.setDate(    currentDate.getDate()     + multiplier)},
-            month: () => {currentDate.setMonth(   currentDate.getMonth()    + multiplier)},
-            week : () => {currentDate.setDate(    currentDate.getDate() + 7 * multiplier)},
-            year : () => {currentDate.setFullYear(currentDate.getFullYear() + multiplier)}
+            day  : () => {currentDate.setDate(currentDate.getDate() + multiplier)},
+            month: () => {currentDate = DateUtil.shiftMonth({date: currentDate, step: multiplier})},
+            week : () => {currentDate.setDate(currentDate.getDate() + 7 * multiplier)},
+            year : () => {currentDate = DateUtil.shiftMonth({date: currentDate, step: 12 * multiplier})}
         };
 
         map[me.activeView]();
