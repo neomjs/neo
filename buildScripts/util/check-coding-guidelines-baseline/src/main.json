@@ -13,7 +13,7 @@
     "class-summary-first": ["DomEvents"],
     "max-positional-params": ["DomEvents.getDistance","DomEvents.getSelectionPath","DomEvents.getTargetData","DomEvents.testPathInclusion"],
     "method-order": ["DomEvents.addDomListener","DomEvents.flushMouseMove","DomEvents.getHashEntrySearch","DomEvents.getLocalWheelTarget","DomEvents.getRouteKey","DomEvents.onFontChange","DomEvents.onHashChange"],
-    "no-method-const": ["DomEvents.construct","DomEvents.destroy","DomEvents.getEventData","DomEvents.getHashEntrySearch","DomEvents.getRouteConfig","DomEvents.getRouteKey","DomEvents.handlePathnameLinkClick","DomEvents.onFontChange","DomEvents.onKeyDown","DomEvents.parseQueryValues","DomEvents.recordHashSearchEntry","DomEvents.resolveRouterBasePath","DomEvents.sendRoute","DomEvents.setRoute"],
+    "no-method-const": ["DomEvents.construct","DomEvents.destroy","DomEvents.getEventData","DomEvents.getHashEntrySearch","DomEvents.getRouteKey","DomEvents.handlePathnameLinkClick","DomEvents.onFontChange","DomEvents.onKeyDown","DomEvents.parseQueryValues","DomEvents.recordHashSearchEntry","DomEvents.resolveRouterBasePath","DomEvents.setRoute"],
     "prefer-me-alias": ["DomEvents.getEventData","DomEvents.onMouseDown","DomEvents.onMouseUp","DomEvents.onWheel"],
     "static-config-order": ["DomEvents.remote"]
   },

@@ -109,6 +109,40 @@ test('preserves filters on a member round trip and resets them on a class change
     expect(headings(reader)).toEqual(['Methods (1)'])
 });
 
+test('article scroll follows the history entry and survives in-place filter renders', () => {
+    let article = Neo.create(ReferenceArticle, {appName: 'DocsPreviewMemberFilterTest'}),
+        root    = article.getVdomRoot();
+
+    try {
+        article.enterPage('Demo.Grid', 'one');
+        root.scrollTop = 9100;
+        expect(article.enterPage('Demo.Grid')).toBe(false);
+        expect(root.scrollTop).toBe(9100);
+
+        article.enterPage('Demo.Base', 'two');
+        expect(root.scrollTop).toBe(0);
+        root.scrollTop = 540;
+        article.enterPage('Demo.Grid', 'three');
+        expect(root.scrollTop).toBe(0);
+        root.scrollTop = 2200;
+        article.enterPage('Demo.Base', 'two');
+        expect(root.scrollTop).toBe(540);
+        article.enterPage('Demo.Grid', 'one');
+        expect(root.scrollTop).toBe(9100);
+        article.enterPage('Demo.Grid', 'three');
+        expect(root.scrollTop).toBe(2200);
+
+        // A replaced slot cannot transfer its position to a different article.
+        article.enterPage('Demo.Other', 'one');
+        expect(root.scrollTop).toBe(0);
+        root.scrollTop = 300;
+        article.enterPage('Demo.Grid', null);
+        expect(root.scrollTop).toBe(0)
+    } finally {
+        article.destroy()
+    }
+});
+
 test('overlapping article vnodeSync preserves newer memberFilter typing and clears on explicit value write or removal', async () => {
     let reader  = await openReader(),
         article = Neo.create(ReferenceArticle, {appName: 'DocsPreviewMemberFilterTest'});
