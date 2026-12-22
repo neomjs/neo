@@ -1,0 +1,9 @@
+Cloud verified runtime source tree: 20399b0166c1c7e47d089db44344bb53854ab13a
+Exact local commit 4e0558506155bc4bc1313a8b9607a8229de3c5ad
+  21 passed (50.2s)
+  3 passed (11.2s)
+  362 passed (16.1s)
+check-coding-guidelines: OK — no findings added since c9f548f2bd98d83bc1bfb1e4ae61406e3ddb1631.
+The 362 unit tests preceded a behavior-preserving parameter-object and method-order change; the exact candidate has 21 E2E and 3 component passes after that change.
+Size guard: 23 evaluated, 13 reported, zero violations with existing DomAccess growth declaration; Scheduler not enrolled.
+No actual speech/audio screen-reader or macOS keyboard OS-level test; Apple documentation identifies the potential reservation; Linux native keyboard verifies Enter/Space path.
