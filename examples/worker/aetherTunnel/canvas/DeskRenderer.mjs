@@ -635,7 +635,7 @@ class DeskRenderer extends Base {
                 withFallbackTex: false
             });
 
-            if (solver.setup({probeH: PROBE_H, probeW: PROBE_W, simH: SIM_H, simW: SIM_W})) {
+            if (solver.setup({simH: SIM_H, simW: SIM_W})) {
                 me.set({fallback: false, gpuSolver: solver, masterGl: gl});
                 me.uploadMask();
                 me.resetFlow();
@@ -1077,7 +1077,7 @@ class DeskRenderer extends Base {
         if (!me.fallback && me.masterGl && state?.probe) {
             let gl = me.masterGl;
 
-            me.gpuSolver.runProbe(roi);
+            me.gpuSolver.runProbe(roi, {height: PROBE_H, width: PROBE_W});
             gl.bindFramebuffer(gl.FRAMEBUFFER, state.probe.fbo);
 
             try {
