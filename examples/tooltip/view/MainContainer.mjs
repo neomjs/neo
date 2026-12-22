@@ -138,15 +138,18 @@ class MainContainer extends Viewport {
     }
 
     /**
-     * @summary The primary board opens with the Archive hint visible. The companion leaves focus to the visitor.
+     * @summary The primary board opens with the Archive hint visible. The companion, and a board inside another page,
+     * leave focus to the visitor.
      * @param {Boolean} value
      * @param {Boolean} oldValue
      * @protected
      */
     afterSetMounted(value, oldValue) {
+        let me = this;
+
         super.afterSetMounted(value, oldValue);
 
-        if (value && !this.companion) this.down({reference: 'archive'}).focus()
+        if (value && me.ownsBodySurface && !me.companion) me.down({reference: 'archive'}).focus()
     }
 
     /**
