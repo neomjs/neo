@@ -94,6 +94,33 @@ test.describe("Neo.form.field.Range", () => {
     field.destroy();
   });
 
+  test("keeps neo-rangefield-input on the input when clearable is set after creation", () => {
+    const field = Neo.create(Range, { appName });
+
+    field.clearable = true;
+
+    const wrapperEl = field.vdom.cn[2];
+    const inputEl   = field.getInputEl();
+
+    expect(inputEl.type).toBe("range");
+    expect(inputEl.cls).toEqual(["neo-rangefield-input"]);
+    expect(wrapperEl.cls).toEqual(["neo-input-wrapper"]);
+
+    field.destroy();
+  });
+
+  test("keeps neo-rangefield-input on the input when created with clearable: true", () => {
+    const field     = Neo.create(Range, { appName, clearable: true });
+    const wrapperEl = field.vdom.cn[2];
+    const inputEl   = field.getInputEl();
+
+    expect(inputEl.type).toBe("range");
+    expect(inputEl.cls).toEqual(["neo-rangefield-input"]);
+    expect(wrapperEl.cls).toEqual(["neo-input-wrapper"]);
+
+    field.destroy();
+  });
+
   test("defaults clearable and useSpinButtons to false", () => {
     const field = Neo.create(Range, { appName });
 
