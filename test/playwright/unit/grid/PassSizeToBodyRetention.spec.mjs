@@ -136,18 +136,23 @@ test.describe('grid.header.Toolbar & grid.Container passSizeToBody retention (#2
               body         = grid.body,
               origGroupRow = grid.headerWrapper.groupRow;
 
-        let projectCalls = 0,
+        let measureCalls = 0,
+            projectCalls = 0,
             refreshCalls = 0;
 
         body.items          = [{}];
         body.refreshColumns = () => {refreshCalls++};
-        toolbar.getLayoutRect = async () => [
-            {height: 32, width: 150, x: 0,   y: 0},
-            {height: 32, width: 150, x: 150, y: 0},
-            {height: 32, width: 300, x: 300, y: 0}
-        ];
+        toolbar.getLayoutRect = async () => {
+            measureCalls++;
+            return [
+                {height: 32, width: 150, x: 0,   y: 0},
+                {height: 32, width: 150, x: 150, y: 0},
+                {height: 32, width: 300, x: 300, y: 0}
+            ]
+        };
 
         await toolbar.passSizeToBody(true);
+        measureCalls = 0;
 
         grid.headerWrapper.groupRow = {project: () => {projectCalls++}};
 
@@ -168,14 +173,27 @@ test.describe('grid.header.Toolbar & grid.Container passSizeToBody retention (#2
         julPos.hidden = true;
         body.columnPositions.move(1, 0);
 
-        // 1. A resize delivery landing mid-drag must not reset columnPositions or re-project Q2 back to pre-drag x
+        // 1. A resize delivery landing mid-drag must bail before measuring and preserve live columnPositions
         await toolbar.passSizeToBody(false, false);
 
         expect(body.columnPositions.getAt(0).dataField).toBe('jul');
         expect(body.columnPositions.get('jul').hidden).toBe(true);
         expect(body.columnPositions.get('apr').x).toBe(150);
+        expect(measureCalls).toBe(0);
         expect(projectCalls).toBe(0);
         expect(refreshCalls).toBe(0);
+
+        // With fixed widths only, nothing is measured: the pre-measurement guard is the sole protection
+        toolbar.items[2].set({flex: 'none', width: 300});
+        await toolbar.passSizeToBody(false, false);
+
+        expect(body.columnPositions.getAt(0).dataField).toBe('jul');
+        expect(body.columnPositions.get('jul').hidden).toBe(true);
+        expect(body.columnPositions.get('apr').x).toBe(150);
+        expect(measureCalls).toBe(0);
+        expect(projectCalls).toBe(0);
+        expect(refreshCalls).toBe(0);
+        toolbar.items[2].set({flex: 1, width: null});
 
         // 2. An in-flight measurement started before drag-start must bail if a drag begins before getLayoutRect resolves
         toolbar.sortZone.itemRects = null;
