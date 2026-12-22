@@ -157,7 +157,7 @@ class EventDragZone extends DragZone {
             owner?.createContent()
         } else if (record && dayFlag) {
             if (owner.eventStore.isBarRecord(record)) {
-                ({endDate, startDate} = me.getMovedAllDayDates(record, dayFlag))
+                ({endDate, startDate} = me.getMovedBarDates(record, dayFlag))
             } else if (dayFlag === DateUtil.convertToyyyymmdd(owner.getEntryDay(record))) {
                 // The entry can sit after a hidden start day: a drop on the entry's own day moves nothing
                 ({endDate, startDate} = record)
@@ -298,7 +298,7 @@ class EventDragZone extends DragZone {
      * @returns {{endDate: Date, startDate: Date}} Clones of the record's dates, unchanged for a drop on the anchor day
      * @protected
      */
-    getMovedAllDayDates(record, dayFlag) {
+    getMovedBarDates(record, dayFlag) {
         // rounded, since a day with a daylight-saving change has 23 or 25 hours
         let deltaDays = Math.round((DateUtil.convertFromyyyymmdd(dayFlag) - DateUtil.convertFromyyyymmdd(this.anchorDay)) / dayInMs),
             endDate   = DateUtil.clone(record.endDate),
