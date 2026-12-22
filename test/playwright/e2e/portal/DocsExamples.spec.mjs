@@ -23,8 +23,8 @@ test.describe('API reference examples', () => {
                 if (/monaco|LivePreview/i.test(path)) loads.push(path)
             });
 
-            await page.goto(root + 'Neo.grid.Body');
-            await expect(article.locator('h1')).toHaveText('Neo.grid.Body');
+            await page.goto(root + 'Neo.component.Base');
+            await expect(article.locator('h1')).toHaveText('Neo.component.Base');
             await expect(article.locator('.class-examples')).toHaveCount(0);
 
             if (host === 'Portal') {
