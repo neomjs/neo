@@ -440,6 +440,32 @@ test.describe('buildScripts/util/fileServer (#21215)', () => {
         }
     });
 
+    test('a client that has already left opens no file', async () => {
+        const {createReadStream} = fs,
+              opened             = [],
+              leave              = request => request.destroy();
+
+        fs.writeFileSync(path.join(root, 'gone.txt'), 'gone');
+        fs.createReadStream = (...args) => {
+            const stream = createReadStream(...args);
+            opened.push(stream);
+            return stream
+        };
+        server.prependListener('request', leave);
+
+        try {
+            await new Promise(resolve => {
+                http.get(`${base}/gone.txt`).on('error', resolve)
+            });
+            await new Promise(resolve => setTimeout(resolve, 300));
+
+            expect(opened, 'no file stream was opened for the departed client').toEqual([])
+        } finally {
+            server.removeListener('request', leave);
+            fs.createReadStream = createReadStream
+        }
+    });
+
     test('a directory answers with its index.html, or else a listing; without its slash it redirects', async () => {
         const redirect = await fetch(`${base}/app?x=1`, {redirect: 'manual'}),
               index    = await fetch(`${base}/app/`),
