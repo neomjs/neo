@@ -8,7 +8,7 @@ import Neo                       from '../../../../../src/Neo.mjs';
 import * as core                 from '../../../../../src/core/_export.mjs';
 import {nextQuote, openingQuote} from '../../../../../apps/finance/store/quote.mjs';
 import GridContainer             from '../../../../../apps/finance/view/GridContainer.mjs';
-import Market                    from '../../../../../apps/finance/view/ViewportStateProvider.mjs';
+import Market                    from '../../../../../apps/finance/view/WorkspaceStateProvider.mjs';
 
 const fixtures = JSON.parse(readFileSync(new URL('../../../../../apps/finance/resources/data/companies.json', import.meta.url)));
 

@@ -120,7 +120,7 @@ class Tape extends Container {
          */
         layout: {ntype: 'vbox', align: 'stretch'},
         /**
-         * Borrowed root `Finance.view.ViewportStateProvider` reference; never destroyed by this pane.
+         * The desk's `Finance.view.WorkspaceStateProvider`, borrowed; never destroyed by this pane.
          * @member {Neo.state.Provider|null} market=null
          */
         market: null,
