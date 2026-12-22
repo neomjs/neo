@@ -178,13 +178,19 @@ class Dialog extends Panel {
          */
         restoreCls: 'far fa-clone',
         /**
+         * Both modal and non-modal dialog presentations expose the dialog boundary.
+         * @member {String} role='dialog'
+         * @reactive
+         */
+        role: 'dialog',
+        /**
          * @member {String|null} title_=null
          * @reactive
          */
         title_: null,
         /**
-         * Set to `true` to have tabbing wrap within this Dialog.
-         * Should be used with `modal`.
+         * Set to `true` to have tabbing wrap within a non-modal Dialog.
+         * Modal dialogs always trap focus as part of their modal contract.
          * @member {Boolean} trapFocus_=false
          * @reactive
          */
@@ -196,6 +202,11 @@ class Dialog extends Panel {
      * @member {Number} #animations=0
      */
     #animations = 0
+    /**
+     * The last accessible title supplied by the dialog rather than by a caller.
+     * @member {String|null} #automaticAccessibleTitle=null
+     */
+    #automaticAccessibleTitle = null
     /**
      * Counts the boundary checks: one that a newer check overtook writes nothing
      * @member {Number} #boundaryChecks=0
@@ -400,7 +411,7 @@ class Dialog extends Panel {
 
         if (me.vnodeInitialized) {
             me.syncModalMask();
-            me.presentation === 'sheet' && me.syncTrapFocus()
+            me.syncTrapFocus()
         }
     }
 
@@ -506,11 +517,14 @@ class Dialog extends Panel {
      * @protected
      */
     afterSetTitle(value, oldValue) {
-        let {headerToolbar} = this;
+        let me              = this,
+            {headerToolbar} = me;
 
         if (headerToolbar) {
             headerToolbar.title = value
         }
+
+        me.syncAccessibleTitle(value)
     }
 
     /**
@@ -1005,6 +1019,7 @@ class Dialog extends Panel {
             id: me.getHeaderToolbarId()
         });
 
+        me.syncAccessibleTitle(me.headerToolbar?.title ?? me.title);
         me.syncSheetHandle();
         me.#syncBoundaryListener()
     }
@@ -1402,6 +1417,20 @@ class Dialog extends Panel {
     }
 
     /**
+     * @summary Uses the visible dialog title as its accessible name unless the caller supplied a name.
+     * @param {String|null} value
+     */
+    syncAccessibleTitle(value) {
+        let me   = this,
+            root = me.getVdomRoot();
+
+        if (!root['aria-labelledby'] && (!root['aria-label'] || root['aria-label'] === me.#automaticAccessibleTitle)) {
+            me.#automaticAccessibleTitle = value || null;
+            me.changeVdomRootKey('aria-label', me.#automaticAccessibleTitle)
+        }
+    }
+
+    /**
      * States `maximized` as the maximize action's `pressed`, for a click and a programmatic change alike. A header
      * without that action has nothing to sync.
      * @protected
@@ -1498,7 +1527,7 @@ class Dialog extends Panel {
             {id, windowId} = me;
 
         if (me.mounted) {
-            const trap = me.trapFocus || (me.modal && me.presentation === 'sheet');
+            const trap = me.trapFocus || me.modal;
 
             Neo.main.DomAccess.trapFocus({id, trap, windowId})
         }

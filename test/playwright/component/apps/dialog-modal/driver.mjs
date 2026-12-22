@@ -1,3 +1,4 @@
+import Button from '../../../../../src/button/Base.mjs';
 import Dialog from '../../../../../src/dialog/Base.mjs';
 
 /**
@@ -26,8 +27,60 @@ switch (action) {
     case 'hide':
         Neo.getComponent(id).hide();
         break;
+    case 'open-second':
+        Neo.create(Dialog, {
+            appName  : 'DialogModalTestApp',
+            height   : 180,
+            id       : 'dialog-modal-second',
+            modal    : true,
+            parentId : 'document.body',
+            title    : 'Second probe',
+            trapFocus: true,
+            width    : 280
+        });
+        break;
+    case 'close-second':
+        Neo.getComponent('dialog-modal-second')?.destroy(true);
+        break;
+    case 'open-nonmodal':
+    case 'open-nonmodal-explicit':
+        Neo.create(Dialog, {
+            appName : 'DialogModalTestApp',
+            id      : 'dialog-nonmodal',
+            parentId: 'document.body',
+            title   : 'Floating notes',
+            ...(action.endsWith('explicit') ? {vdom: {'aria-label': 'Explicit notes name'}} : {})
+        });
+        break;
+    case 'rename-nonmodal':
+        Neo.getComponent('dialog-nonmodal').title = 'Revised notes';
+        break;
+    case 'open-owned-portal':
+        Neo.create(Button, {
+            appName        : 'DialogModalTestApp',
+            autoInitVnode  : true,
+            autoMount      : true,
+            floating       : true,
+            id             : 'dialog-owned-portal',
+            parentComponent: Neo.getComponent(id),
+            parentId       : 'document.body',
+            text           : 'Owned action'
+        });
+        break;
+    case 'close-owned-portal':
+        Neo.getComponent('dialog-owned-portal')?.destroy(true);
+        break;
+    case 'detach-portal-owner':
+        Neo.getComponent('dialog-owned-portal').parentComponent = null;
+        break;
+    case 'restore-portal-owner':
+        Neo.getComponent('dialog-owned-portal').parentComponent = Neo.getComponent(id);
+        break;
     case 'destroy':
-        Neo.getComponent(id)?.destroy();
+        Neo.getComponent(id)?.destroy(true);
+        Neo.getComponent('dialog-modal-second')?.destroy(true);
+        Neo.getComponent('dialog-nonmodal')?.destroy(true);
+        Neo.getComponent('dialog-owned-portal')?.destroy(true);
         break;
     default:
         throw new Error(`Unknown dialog-modal driver action: ${action}`)
