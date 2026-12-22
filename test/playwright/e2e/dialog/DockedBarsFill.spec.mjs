@@ -35,12 +35,21 @@ async function dialogPaints(page, theme, style) {
 
     if (style) await page.addStyleTag({content: style});
 
+    return readPaints(dialog)
+}
+
+/**
+ * @summary Reads the paint of an open dialog's body and its docked bars.
+ * @param {import('@playwright/test').Locator} dialog
+ * @returns {Promise<Object>} `{body, footer, header, theme}`
+ */
+function readPaints(dialog) {
     return dialog.evaluate((element, paintSource) => {
         const paint = new Function(`return (${paintSource})`)();
 
         return {
             body  : paint(element.querySelector(':scope > .neo-container:not(.neo-toolbar)')),
-            footer: paint(element.querySelector('.neo-footer-toolbar')),
+            footer: paint(element.querySelector('.neo-dock-bottom')),
             header: paint(element.querySelector('.neo-header-toolbar')),
             theme : [...element.classList].find(name => name.startsWith('neo-theme-'))
         }
@@ -57,6 +66,61 @@ for (const theme of ['neo-theme-neo-dark', 'neo-theme-neo-light', 'neo-theme-dar
         expect(paints.footer).toBe(paints.body)
     });
 }
+
+const editors = [
+    // The example re-values the timeline editor's own background in theme Neo
+    ['timeline.EventEditor', '/examples/gantt/basic/index.html',      '.neo-timeline-event-editor', page => page.locator('.neo-timeline-bar').first().press('Enter')],
+    ['board.CardEditor',     '/examples/board/cardEditor/index.html', '.neo-board-card-editor',     page => page.locator('.neo-board-card-menu-button').first().click()]
+];
+
+for (const [name, url, selector, open] of editors) {
+    for (const theme of ['neo-theme-neo-dark', 'neo-theme-neo-light']) {
+        test(`${theme}: the header, the body and the footer of ${name} paint one fill`, async ({page}) => {
+            await page.goto(`${url}?theme=${theme}`);
+            await open(page);
+
+            const dialog = page.locator(selector);
+
+            await expect(dialog).toBeVisible();
+
+            const paints = await readPaints(dialog);
+
+            expect(paints.theme).toBe(theme);
+            expect(paints.header).toBe(paints.body);
+            expect(paints.footer).toBe(paints.body)
+        })
+    }
+}
+
+test('neo-theme-neo-dark: a bar docked in a panel inside the dialog keeps its own paint', async ({page}) => {
+    await dialogPaints(page, 'neo-theme-neo-dark');
+
+    await page.workers().find(worker => worker.url().includes('worker/App')).evaluate(() => {
+        const dialog = [...globalThis.Neo.manager.Instance.items.values()].find(item => item.className === 'Neo.examples.dialog.DemoDialog');
+
+        dialog.getReference('bodyContainer').add({ntype: 'panel', headers: [{dock: 'bottom', items: [{ntype: 'button', text: 'Inner'}]}]})
+    });
+
+    const inner = page.locator('.neo-dialog .neo-panel .neo-dock-bottom');
+
+    await expect(inner).toBeVisible();
+
+    const {own, toolbar} = await inner.evaluate(element => {
+        const probe = document.createElement('div');
+
+        element.appendChild(probe);
+        probe.style.backgroundColor = 'var(--neo-toolbar-background-color)';
+
+        const toolbar = getComputedStyle(probe).backgroundColor;
+
+        probe.remove();
+
+        return {own: getComputedStyle(element).backgroundColor, toolbar}
+    });
+
+    expect(toolbar).not.toBe('rgba(0, 0, 0, 0)');
+    expect(own).toBe(toolbar)
+});
 
 test('neo-theme-neo-dark: a fill set on one dialog reaches its docked bars', async ({page}) => {
     const paints = await dialogPaints(page, 'neo-theme-neo-dark', '.neo-dialog {--neo-dialog-background-color: rgb(30, 52, 64)}');
@@ -90,7 +154,7 @@ for (const theme of ['neo-theme-neo-light', 'neo-theme-neo-dark']) {
 
             return {
                 elevation,
-                footerId: element.querySelector('.neo-footer-toolbar').id,
+                footerId: element.querySelector('.neo-dock-bottom').id,
                 headerId: element.querySelector('.neo-header-toolbar').id,
                 raisedFill
             }
@@ -99,12 +163,12 @@ for (const theme of ['neo-theme-neo-light', 'neo-theme-neo-dark']) {
         await nlApp.setProperties(headerId, {raised: true});
         await nlApp.setProperties(footerId, {raised: true});
         await expect(dialog.locator('.neo-header-toolbar')).toHaveClass(/neo-raised/);
-        await expect(dialog.locator('.neo-footer-toolbar')).toHaveClass(/neo-raised/);
+        await expect(dialog.locator('.neo-dock-bottom')).toHaveClass(/neo-raised/);
 
         const whenRaised = await dialog.evaluate((element, paintSource) => {
             const paint  = new Function(`return (${paintSource})`)(),
                   header = element.querySelector('.neo-header-toolbar'),
-                  footer = element.querySelector('.neo-footer-toolbar');
+                  footer = element.querySelector('.neo-dock-bottom');
 
             return {
                 footerOwn   : getComputedStyle(footer).backgroundColor,
@@ -126,12 +190,12 @@ for (const theme of ['neo-theme-neo-light', 'neo-theme-neo-dark']) {
         await nlApp.setProperties(headerId, {raised: false});
         await nlApp.setProperties(footerId, {raised: false});
         await expect(dialog.locator('.neo-header-toolbar')).not.toHaveClass(/neo-raised/);
-        await expect(dialog.locator('.neo-footer-toolbar')).not.toHaveClass(/neo-raised/);
+        await expect(dialog.locator('.neo-dock-bottom')).not.toHaveClass(/neo-raised/);
 
         const whenCleared = await dialog.evaluate((element, paintSource) => {
             const paint  = new Function(`return (${paintSource})`)(),
                   header = element.querySelector('.neo-header-toolbar'),
-                  footer = element.querySelector('.neo-footer-toolbar');
+                  footer = element.querySelector('.neo-dock-bottom');
 
             return {
                 footerPaint : paint(footer),

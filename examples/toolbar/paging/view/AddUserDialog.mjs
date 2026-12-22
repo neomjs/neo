@@ -24,7 +24,6 @@ class AddUserDialog extends Dialog {
          * @member {Object[]} headers
          */
         headers: [{
-            cls  : ['neo-footer-toolbar', 'neo-toolbar'],
             dock : 'bottom',
             items: ['->', {
                 text: 'Submit'

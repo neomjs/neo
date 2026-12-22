@@ -48,11 +48,14 @@ class EventResizable extends Resizable {
     }
 
     /**
-     * Only show the resize handles in case dragging is enabled.
+     * @summary Shows the resize handles while dragging is enabled, and never on a part of an event split over midnight:
+     * a resize keeps an event inside one day.
      * @param {Object} data
      */
     onMouseMove(data) {
-        if (this.owner.enableDrag) {
+        let isPart = data.path.some(node => node.cls.includes('neo-continues-after') || node.cls.includes('neo-continues-before'));
+
+        if (this.owner.enableDrag && !isPart) {
             super.onMouseMove(data)
         }
     }

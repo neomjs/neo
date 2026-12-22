@@ -457,6 +457,52 @@ not required boilerplate for every workspace. Application-specific grant policy 
 lifecycle observers and unrelated window routes remain extension points. The deeper journey mechanics — claims,
 vessels, conversion and reintegration — are Part 2's territory.
 
+## Keep popped-out panes through a reload
+
+Someone has your schedule on a second monitor, with a booking half filled in, and presses F5 in the main window. A
+popup that lives off its opener dies right there. Yours does not have to: the second window keeps the shared worker
+alive, and a workspace with a pane in another window does not leave with its page. It runs on with all its panes and
+its layout. The reloaded page only has to ask for it, at the place where your host creates its workspace:
+
+```javascript readonly
+me.add(Workspace.takeRetained(me.windowId) ?? {module: Workspace, flex: 1})
+```
+
+`takeRetained()` hands the running workspace over once. On a first load, and after a reload with every pane at home,
+it returns `null` and your host creates a workspace as before. The booking stays where it was, still half filled in,
+and filing it updates the reloaded page. Four things are yours to get right:
+
+- **Call it on your own class.** `Planner.takeRetained(windowId)` finds a `Planner` and nothing else. If one page
+  holds two workspaces of the same class, give each a `reference` and pass it along:
+  `Planner.takeRetained(windowId, 'left')`. Without it the call returns `null` and warns, because the wrong desk would
+  be worse than a new one.
+- **Set again what you derive from the window.** The workspace comes back with the configs of the page it left, and
+  the reloaded window may have another size. Such a config has to be reactive, since its panes exist already.
+- **Keep the state of your panes on the workspace.** A state provider or a controller on your viewport goes with the
+  page, and a popped-out pane that reads from it stands still from that moment on. The
+  [planning desk](https://github.com/neomjs/neo/blob/dev/examples/dashboard/planning/Workspace.mjs) puts its state
+  provider on the workspace class instead: after a reload, picking a task on the board still marks it in the Gantt on
+  the other screen.
+- **Move the controls that drive your panes in as well.** A header above the workspace stays outside of it only as long
+  as it has nothing to do with the panes. The
+  [market desk](https://github.com/neomjs/neo/blob/dev/apps/finance/view/Workspace.mjs) adds its header in
+  `onAfterConstructed()` and counts it in `dockShellIndex`, so search field, feed buttons and controller survive with
+  the desk they control.
+
+With a config that depends on the window, the line becomes four:
+
+```javascript readonly
+let compactRows = innerHeight <= 640,
+    workspace   = Planner.takeRetained(me.windowId);
+
+workspace?.set({compactRows});
+me.add(workspace ?? {module: Planner, compactRows})
+```
+
+Without the line, the reloaded page starts a workspace of its own. The other window keeps its live pane until someone
+closes it, and the old workspace ends with it. The same happens when the first window is closed for good.
+`test/playwright/e2e/dashboard/DockTearOutDefaultRoute.spec.mjs` plays all three cases.
+
 ## Migrating a consumer that already does this by hand
 
 If you adopted docking before the declarations existed, you wrote the boot half yourself: a document

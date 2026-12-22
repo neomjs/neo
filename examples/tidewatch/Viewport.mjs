@@ -48,7 +48,7 @@ class DispatchViewport extends Viewport {
                 text   : 'Simulate external update',
                 handler: 'up.onAdvance'
             },
-            {module: Bridge, flex: 1, ...(compact && {
+            Bridge.takeRetained(windowId) ?? {module: Bridge, flex: 1, ...(compact && {
                 enableDockTearOutLifecycle: false,
                 zones                     : {center: {items: ['schedule', 'routes', 'board']}}
             })}

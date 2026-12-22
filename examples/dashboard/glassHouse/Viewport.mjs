@@ -1,18 +1,13 @@
-import BaseViewport       from '../../../src/container/Viewport.mjs';
-import Button             from '../../../src/button/Base.mjs';
-import Component          from '../../../src/component/Base.mjs';
-import ComponentManager   from '../../../src/manager/Component.mjs';
-import Container          from '../../../src/container/Base.mjs';
-import Label              from '../../../src/component/Label.mjs';
-import ThemeSwitcher      from '../../../src/button/ThemeSwitcher.mjs';
-import ViewportController from './ViewportController.mjs';
-import Workspace          from './Workspace.mjs';
+import BaseViewport     from '../../../src/container/Viewport.mjs';
+import ComponentManager from '../../../src/manager/Component.mjs';
+import Workspace        from './Workspace.mjs';
 
 /**
  * @summary Main viewport for The Glass House — live A2UI 1.0 and Neural Link multi-agent possession studio.
  *
- * Mounts the studio header bar and dockable `Workspace` in the primary window. Tear-out windows opened
- * with `?tearout=<itemId>` stay empty render targets receiving the live torn-out pane from the SharedWorker.
+ * Mounts the dockable `Workspace` in the primary window. After a reload it takes back the one that kept running while
+ * one of its panes was in another window. Tear-out windows opened with `?tearout=<itemId>` stay empty render targets
+ * receiving the live torn-out pane from the SharedWorker.
  *
  * @class Neo.examples.dashboard.glassHouse.Viewport
  * @extends Neo.container.Viewport
@@ -34,11 +29,6 @@ class Viewport extends BaseViewport {
          * @reactive
          */
         cls: ['neo-example-glasshouse'],
-        /**
-         * @member {Neo.controller.Component} controller=ViewportController
-         * @reactive
-         */
-        controller: ViewportController,
         /**
          * @member {Object} layout={align:'stretch',ntype:'vbox'}
          * @reactive
@@ -97,69 +87,14 @@ class Viewport extends BaseViewport {
         if (parsedUrl.searchParams.has('tearout')) {
             me.isTearOutTarget = true;
             me.addCls('tear-out-target');
-
-            if (sibling?.controller && me.controller) {
-                me.controller.delegateTo = sibling.controller
-            }
-
             return
         }
 
-        me.initialHash = parsedUrl.hash || '';
-
-        me.add([{
-            module: Container,
-            cls   : ['neo-example-glasshouse-header'],
-            flex  : 'none',
-            layout: {align: 'center', ntype: 'hbox', wrap: 'wrap'},
-            items : [{
-                module: Component,
-                cls   : ['neo-example-glasshouse-brand'],
-                flex  : 1,
-                html  : '<b>The Glass House</b> <span>A2UI 1.0 &times; Neural Link possession. Pop any pane out &mdash; state stays live.</span>'
-            }, {
-                module   : Button,
-                cls      : ['neo-example-glasshouse-play-btn'],
-                flex     : 'none',
-                handler  : 'onPlayChoreography',
-                reference: 'play-btn',
-                text     : 'Play Choreography'
-            }, {
-                module   : Button,
-                flex     : 'none',
-                handler  : 'onStepNext',
-                reference: 'step-btn',
-                text     : 'Step 2/6'
-            }, {
-                module   : Button,
-                flex     : 'none',
-                handler  : 'onResetSession',
-                reference: 'reset-btn',
-                text     : 'Reset'
-            }, {
-                module   : Label,
-                cls      : ['neo-example-glasshouse-pill'],
-                flex     : 'none',
-                reference: 'permanence-pill',
-                text     : 'Remounts: 0'
-            }, {
-                module   : Label,
-                cls      : ['neo-example-glasshouse-pill'],
-                flex     : 'none',
-                reference: 'lock-pill',
-                text     : 'Locks: 0'
-            }, {
-                module: ThemeSwitcher,
-                flex  : 'none'
-            }]
-        }, {
-            module   : Workspace,
-            flex     : 1,
-            listeners: {
-                studioReady: 'onStudioReady'
-            },
-            reference: 'workspace'
-        }])
+        me.add(Workspace.takeRetained(me.windowId) ?? {
+            module     : Workspace,
+            flex       : 1,
+            initialHash: parsedUrl.hash
+        })
     }
 }
 

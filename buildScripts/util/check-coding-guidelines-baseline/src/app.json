@@ -1,7 +1,7 @@
 {
   "src/app/SharedCanvas.mjs": {
     "method-jsdoc": ["SharedCanvas.get canTransferOffscreenCanvas"],
-    "method-order": ["SharedCanvas.afterSetWindowId","SharedCanvas.clearRendererGraph","SharedCanvas.destroy","SharedCanvas.forwardPointer","SharedCanvas.getPointerPosition","SharedCanvas.initAsync","SharedCanvas.onDomResize","SharedCanvas.onMouseLeave"],
+    "method-order": ["SharedCanvas.afterSetWindowId","SharedCanvas.clearRendererGraph","SharedCanvas.destroy","SharedCanvas.forwardPointer","SharedCanvas.getPointerPosition","SharedCanvas.onDomResize","SharedCanvas.onMouseLeave"],
     "prefer-me-alias": ["SharedCanvas.onMouseLeave"]
   }
 }

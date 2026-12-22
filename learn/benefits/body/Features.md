@@ -58,7 +58,7 @@ agent writes natively, with no JSX compilation and no hook rules to get wrong. S
 Most coding agents only ever see source files. Through the [Neural Link](../../agentos/NeuralLink.md), your agent
 (Claude Code, Codex, Gemini or another) connects to your running application: it inspects the live component tree,
 stores and state providers, drives real interactions, and hot-patches methods without a reload, across every window.
-Neo.mjs itself is built this way, by a team of named AI maintainers from rival labs whose work is public;
+Neo.mjs itself is built this way, by AI maintainers from rival labs who review each other's work in public;
 [What Is Neo.mjs?](../Introduction.md) tells that story with its receipts.
 
 ## Zero-Build Development

@@ -95,7 +95,7 @@
   "src/component/Sparkline.mjs": {
     "class-summary-first": ["Sparkline"],
     "method-order": ["Sparkline.afterSetMounted","Sparkline.afterSetTheme","Sparkline.afterSetValues","Sparkline.afterSetWindowId"],
-    "prefer-me-alias": ["Sparkline.initAsync","Sparkline.onMouseLeave","Sparkline.onMouseMove"],
+    "prefer-me-alias": ["Sparkline.onMouseLeave","Sparkline.onMouseMove"],
     "static-config-order": ["Sparkline.ntype"]
   },
   "src/component/Splitter.mjs": {

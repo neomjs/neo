@@ -117,6 +117,32 @@ test.describe('Neo.form.field.Slider unit contract (#23124)', () => {
         field.destroy()
     });
 
+    test('restores automatic ARIA ownership after an app clears ariaLabelledBy on a hidden label', () => {
+        const field = createField({
+            hideLabel: true,
+            labelText: 'Volume',
+            value    : 30
+        });
+
+        expect(field.slider.ariaLabel).toBe('Volume');
+
+        field.sliderConfig = {ariaLabelledBy: 'my-heading'};
+        expect(field.slider.ariaLabelledBy).toBe('my-heading');
+        expect(field.hasExplicitAriaLabel).toBe(true);
+
+        field.sliderConfig = {ariaLabelledBy: null};
+        expect(field.hasExplicitAriaLabel).toBe(false);
+
+        field.labelText = 'Loudness';
+        expect(field.slider.ariaLabel).toBe('Loudness');
+
+        field.hideLabel = false;
+        expect(field.slider.ariaLabel).toBeNull();
+        expect(field.slider.ariaLabelledBy).toBe(field.getLabelId());
+
+        field.destroy()
+    });
+
     test('forwards initial and live proxy configs without clobbering sliderConfig defaults', () => {
         const field = createField({
             marks       : [0, 50, 100],
@@ -199,14 +225,24 @@ test.describe('Neo.form.field.Slider unit contract (#23124)', () => {
         expect(field.cls).not.toContain('neo-label-left');
         expect(field.getLabelEl().width).toBeUndefined();
 
-        // Hiding label clears ariaLabelledBy and restores on unhide
+        // Hiding replaces the label linkage with its string text and follows live changes
         field.hideLabel = true;
         expect(field.getLabelEl().removeDom).toBe(true);
+        expect(field.slider.ariaLabel).toBe('Volume');
         expect(field.slider.ariaLabelledBy).toBeNull();
+        expect(field.slider.vdom.cn[0].cn[1].cn[0]['aria-label']).toBe('Volume');
         expect(field.slider.vdom.cn[0].cn[1].cn[0]['aria-labelledby']).toBeUndefined();
 
+        field.labelText = 'Updated Volume';
+        expect(field.slider.ariaLabel).toBe('Updated Volume');
+
+        field.labelText = {text: 'Volume'};
+        expect(field.slider.ariaLabel).toBeNull();
+
+        field.labelText = 'Volume';
         field.hideLabel = false;
         expect(field.getLabelEl().removeDom).toBe(false);
+        expect(field.slider.ariaLabel).toBeNull();
         expect(field.slider.ariaLabelledBy).toBe(field.getLabelId());
 
         // Explicit sliderConfig.ariaLabel is preserved across labelText/hideLabel updates
@@ -219,6 +255,11 @@ test.describe('Neo.form.field.Slider unit contract (#23124)', () => {
         expect(explicitField.slider.ariaLabelledBy).toBeNull();
         expect(explicitField.slider.ariaLabel).toBe('Explicit ARIA Name');
         explicitField.labelText = 'Updated Visual Label';
+        expect(explicitField.slider.ariaLabelledBy).toBeNull();
+        explicitField.hideLabel = true;
+        expect(explicitField.slider.ariaLabel).toBe('Explicit ARIA Name');
+        explicitField.hideLabel = false;
+        expect(explicitField.slider.ariaLabel).toBe('Explicit ARIA Name');
         expect(explicitField.slider.ariaLabelledBy).toBeNull();
 
         field.destroy();

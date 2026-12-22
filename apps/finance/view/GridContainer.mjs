@@ -71,7 +71,7 @@ class GridContainer extends BaseGridContainer {
         }],
         /** @member {Number} flex=1 */
         flex: 1,
-        /** @member {Finance.view.ViewportStateProvider|null} market The root market borrowed by the watchlist. */
+        /** @member {Finance.view.WorkspaceStateProvider|null} market The desk's market, borrowed by the watchlist. */
         market: null,
         /** @member {Number} rowHeight=40 Space for company and ticker on a narrow watchlist. */
         rowHeight: 40,

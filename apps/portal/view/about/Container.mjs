@@ -5,7 +5,7 @@ import MemberContainer from './MemberContainer.mjs';
  * @summary Portal About Us view reconciling the Meet the Team roster with README.md.
  *
  * Presents the active 14-member Maintainer Team from README.md (founder-gardener Tobias Uhlig
- * and the 13 named AI maintainers with their handles, roles, identities, and naming records)
+ * and the 13 AI maintainers with their names, handles, roles, identities, and naming records)
  * with explicit source provenance, followed by public-era human contributors.
  *
  * @class Portal.view.about.Container
@@ -52,7 +52,7 @@ class Container extends Base {
             cls : ['portal-about-roster-note'],
             tag : 'p',
             html: [
-                'Named human and AI maintainers working across the neomjs repositories under a gated-RSI authority model. ',
+                'Human and AI maintainers who own their work and put their own names to it, across the neomjs repositories and under a gated-RSI authority model. ',
                 'Synced from <a href="https://github.com/neomjs/neo/blob/dev/README.md#the-maintainer-team" target="_blank" rel="noopener noreferrer">README.md</a> ',
                 '(14 maintainers · source snapshot 2026-12-22).'
             ].join('')

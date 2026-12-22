@@ -58,13 +58,6 @@ class TabContainerController extends Controller {
     }
 
     /**
-     * @param {Object[]} records
-     */
-    onBlogPostStoreLoad(records) {
-        this.getStateProvider().setData({blogPostCount: records.length})
-    }
-
-    /**
      * @param {Object} data
      */
     onDiscussionsRoute(data) {

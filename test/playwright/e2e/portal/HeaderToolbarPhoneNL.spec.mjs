@@ -1,7 +1,11 @@
 import {expect, test} from '../../fixtures.mjs';
 
+// The row from left to right. Below 370px it ends with GitHub
+const NARROW_ROW = ['Neo.mjs Home', 'Learn', 'API Reference', 'News', 'Examples', 'Connect', expect.stringMatching(/^Theme: /), 'GitHub'],
+      PHONE_ROW  = [...NARROW_ROW, 'Join Discord'];
+
 /**
- * @summary Measures `.portal-header-toolbar` and its interactive buttons in viewport pixels.
+ * @summary Measures `.portal-header-toolbar` and the buttons it shows in viewport pixels.
  * @param {import('@playwright/test').Page} page
  * @returns {Promise<Object>}
  */
@@ -9,19 +13,19 @@ async function readHeaderGeometry(page) {
     return page.evaluate(() => {
         const toolbar = document.querySelector('.portal-header-toolbar'),
               rect    = toolbar.getBoundingClientRect(),
-              buttons = [...toolbar.querySelectorAll('a.neo-button, button.neo-button')].map(node => {
+              shown   = node => node.checkVisibility({visibilityProperty: true}) && node.getBoundingClientRect().width > 0,
+              buttons = [...toolbar.querySelectorAll('a.neo-button, button.neo-button')].filter(shown).map(node => {
                   const box   = node.getBoundingClientRect(),
-                        style = getComputedStyle(node);
+                        label = node.querySelector('.neo-button-text'),
+                        text  = label && shown(label) ? label.getBoundingClientRect() : box;
 
                   return {
-                      ariaLabel: node.getAttribute('aria-label'),
-                      height   : Math.round(box.height),
-                      left     : +box.left.toFixed(2),
-                      right    : +box.right.toFixed(2),
-                      text     : node.innerText.trim(),
-                      top      : Math.round(box.top),
-                      visible  : style.display !== 'none' && style.visibility !== 'hidden' && box.width > 0 && box.height > 0,
-                      width    : +box.width.toFixed(2)
+                      height  : Math.round(box.height),
+                      left    : +box.left.toFixed(2),
+                      name    : node.getAttribute('aria-label') || label.innerText.trim(),
+                      right   : +box.right.toFixed(2),
+                      textFits: text.left >= box.left && text.right <= box.right,
+                      top     : Math.round(box.top)
                   }
               });
 
@@ -100,98 +104,73 @@ test.describe('Portal phone header: single 58px row with Theme, GitHub and Disco
         await expect.poll(() => headerWavesMatchButtons(page, app)).toBe(true)
     });
 
-    for (const width of [360, 390, 640]) {
-        test(`at ${width}px wide #/examples fits all 8 header targets (>=44px high) on one 58px row with zero horizontal scroll`, async ({neuralLink, page}) => {
+    for (const fonts of ['web fonts', 'fallback fonts']) {
+        for (const width of [360, 370, 390, 640]) {
+            const row = width < 370 ? NARROW_ROW : PHONE_ROW;
+
+            test(`at ${width}px wide with ${fonts} #/examples shows its ${row.length} header targets on one 58px row`, async ({neuralLink, page}) => {
+                // The engine ships its theme faces (`resources/fonts`); abort both local and any third-party font routes
+                if (fonts === 'fallback fonts') {
+                    await page.route('**/resources/fonts/**', route => route.abort());
+                    await page.route('**/*fonts.googleapis.com/**', route => route.abort())
+                }
+
+                await page.setViewportSize({width, height: 844});
+                await page.goto('/apps/portal/index.html#/examples');
+
+                const app = await neuralLink.connectToApp('Portal');
+
+                await expect(page.locator('.portal-header-toolbar .logo')).toBeVisible({timeout: 20000});
+
+                await expect.poll(async () => {
+                    const matches = await app.queryComponent({reference: 'home-button'}, ['text']),
+                          home    = Array.isArray(matches) ? matches[0] : matches;
+                    return home?.properties?.text === null
+                }, {timeout: 10000}).toBe(true);
+
+                await expect.poll(async () => (await readHeaderGeometry(page)).buttons.map(button => button.name), {timeout: 10000}).toEqual(row);
+                await expect.poll(() => headerWavesMatchButtons(page, app)).toBe(true);
+
+                const {buttons, clientWidth, height, scrollWidth, separateBarNode} = await readHeaderGeometry(page);
+
+                expect(height).toBe(58);
+                expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
+                expect(separateBarNode).toBe(0);
+                await expect(page.locator('.portal-header-toolbar .neo-button-badge'), 'nothing sits over the header canvas').toHaveCount(0);
+
+                buttons.forEach((button, index) => {
+                    expect(button.height, button.name).toBeGreaterThanOrEqual(44);
+                    expect(button.top, button.name).toBe(5);
+                    expect(button.left, button.name).toBeGreaterThanOrEqual(buttons[index - 1]?.right ?? 0);
+                    expect(button.right, button.name).toBeLessThanOrEqual(width);
+                    expect(button.textFits, `${button.name} keeps its label inside its target`).toBe(true)
+                })
+            })
+        }
+    }
+
+    for (const width of [360, 370, 390, 430]) {
+        test(`at ${width}px wide the theme which writes its buttons in capitals keeps every label inside its target`, async ({page}) => {
+            await page.addInitScript(() => localStorage.setItem('portalTheme', 'neo-theme-light'));
             await page.setViewportSize({width, height: 844});
             await page.goto('/apps/portal/index.html#/examples');
+            await expect(page.locator('.neo-theme-light .portal-header-toolbar .logo')).toBeVisible({timeout: 20000});
 
-            const app = await neuralLink.connectToApp('Portal');
-
-            await expect(page.locator('.portal-header-toolbar .logo')).toBeVisible({timeout: 20000});
-
-            const providers  = await app.findInstances({className: 'Portal.view.ViewportStateProvider'}, ['id']),
-                  providerId = (Array.isArray(providers) ? providers[0] : providers).id;
-
-            await app.modifyStateProvider(providerId, {blogPostCount: 59});
-
-            const newsMatches = await app.queryComponent({reference: 'news-header-button'}, ['badgeText']),
-                  newsBtn     = Array.isArray(newsMatches) ? newsMatches[0] : newsMatches;
-
-            expect(newsBtn?.properties?.badgeText).toBe(59);
-
-            await expect.poll(async () => {
-                const matches = await app.queryComponent({reference: 'home-button'}, ['text']),
-                      home    = Array.isArray(matches) ? matches[0] : matches;
-                return home?.properties?.text === null
-            }, {timeout: 10000}).toBe(true);
-
-            await expect.poll(async () => {
-                const g = await readHeaderGeometry(page);
-                return g.buttons.length === 8 && g.buttons.every(b => b.visible && b.top === 5)
-            }, {timeout: 10000}).toBe(true);
-
-            const geometry = await readHeaderGeometry(page);
-
-            expect(geometry.height).toBe(58);
-            expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.clientWidth);
-            expect(geometry.separateBarNode).toBe(0);
-            expect(geometry.buttons).toHaveLength(8);
-
-            for (const btn of geometry.buttons) {
-                expect(btn.visible).toBe(true);
-                expect(btn.height).toBeGreaterThanOrEqual(44);
-                expect(btn.top).toBe(5);
-                expect(btn.left).toBeGreaterThanOrEqual(0);
-                expect(btn.right).toBeLessThanOrEqual(width)
-            }
-
-            expect(geometry.buttons[0].text).toBe('');
-            expect(geometry.buttons[0].ariaLabel).toBe('Neo.mjs Home');
-            expect(geometry.buttons[5].ariaLabel).toMatch(/^Theme: /);
-            expect(geometry.buttons[6].ariaLabel).toBe('GitHub');
-            expect(geometry.buttons[7].ariaLabel).toBe('Join Discord')
+            await expect.poll(async () => (await readHeaderGeometry(page)).buttons.filter(button => !button.textFits).map(button => button.name)).toEqual([])
         })
     }
 
-    test('at 360px wide #/examples fits all 8 header targets under fallback sans-serif when its web fonts are blocked', async ({neuralLink, page}) => {
-        // The engine ships its theme faces (`resources/fonts`); abort both local and any third-party font routes
-        await page.route('**/resources/fonts/**', route => route.abort());
-        await page.route('**/*fonts.googleapis.com/**', route => route.abort());
-        await page.setViewportSize({width: 360, height: 844});
+    test('one tap on API opens the reference and marks that entry alone', async ({neuralLink, page}) => {
+        await page.setViewportSize({width: 390, height: 844});
         await page.goto('/apps/portal/index.html#/examples');
+        await neuralLink.connectToApp('Portal');
 
-        const app = await neuralLink.connectToApp('Portal');
+        const toolbar = page.locator('.portal-header-toolbar');
 
-        await expect(page.locator('.portal-header-toolbar .logo')).toBeVisible({timeout: 20000});
-
-        const providers  = await app.findInstances({className: 'Portal.view.ViewportStateProvider'}, ['id']),
-              providerId = (Array.isArray(providers) ? providers[0] : providers).id;
-
-        await app.modifyStateProvider(providerId, {blogPostCount: 59});
-
-        await expect.poll(async () => {
-            const matches = await app.queryComponent({reference: 'home-button'}, ['text']),
-                  home    = Array.isArray(matches) ? matches[0] : matches;
-            return home?.properties?.text === null
-        }, {timeout: 10000}).toBe(true);
-
-        await expect.poll(async () => {
-            const g = await readHeaderGeometry(page);
-            return g.buttons.length === 8 && g.buttons.every(b => b.visible && b.top === 5)
-        }, {timeout: 10000}).toBe(true);
-
-        const geometry = await readHeaderGeometry(page);
-
-        expect(geometry.height).toBe(58);
-        expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.clientWidth);
-        expect(geometry.buttons).toHaveLength(8);
-
-        for (const btn of geometry.buttons) {
-            expect(btn.height).toBeGreaterThanOrEqual(44);
-            expect(btn.top).toBe(5);
-            expect(btn.left).toBeGreaterThanOrEqual(0);
-            expect(btn.right).toBeLessThanOrEqual(360)
-        }
+        await toolbar.getByRole('link', {name: 'API Reference', exact: true}).click();
+        await expect(page.locator('.docs-shell')).toBeVisible({timeout: 20000});
+        await expect(toolbar.locator('[aria-current]')).toHaveCount(1);
+        await expect(toolbar.locator('[aria-current]')).toHaveAccessibleName('API Reference')
     });
 
     test('at 390x844 the appearance menu chooses either Amber Thread scheme and the choice survives reload', async ({neuralLink, page}) => {
@@ -227,9 +206,9 @@ test.describe('Portal phone header: single 58px row with Theme, GitHub and Disco
                 buttonCount: buttons.length,
                 height,
                 separateBarNode,
-                singleRow  : buttons.every(button => button.visible && button.top === 5)
+                singleRow  : buttons.every(button => button.top === 5)
             }
-        }, {timeout: 10000}).toEqual({buttonCount: 8, height: 58, separateBarNode: 0, singleRow: true})
+        }, {timeout: 10000}).toEqual({buttonCount: 9, height: 58, separateBarNode: 0, singleRow: true})
     });
 
     test('at 1440x900 desktop header preserves the Neo.mjs wordmark', async ({neuralLink, page}) => {

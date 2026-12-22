@@ -73,8 +73,8 @@ async function openInstrument(page, context) {
 /** @summary Captures live object identity at the root and compares it after the same pane changes windows. */
 async function readIdentity(worker, {rootId, remember=false}) {
     return worker.evaluate(({rootId, remember}) => {
-        const viewport = Neo.get(rootId), desk = viewport.down({className: 'Finance.view.Workspace'}),
-              market   = viewport.stateProvider, pane = Neo.get(desk.getPaneDeclaration('instrument').id);
+        const desk   = Neo.get(rootId).down({className: 'Finance.view.Workspace'}),
+              market = desk.stateProvider, pane = Neo.get(desk.getPaneDeclaration('instrument').id);
         if (remember) globalThis.financeDeskWitness = {pane, market, store: market.getStore('companies')};
         const saved = globalThis.financeDeskWitness;
         return {
@@ -120,6 +120,45 @@ test('a live instrument keeps its identity and new home through a perspective sw
     await page.getByRole('button', {name: 'My layout', exact: true}).click();
     await expect(page.getByText('Layout restored', {exact: true})).toBeVisible();
     await expect(page.getByRole('button', {name: 'Instrument research', exact: true})).toHaveAttribute('aria-pressed', 'true')
+});
+
+test('a reload of the desk keeps a detached watchlist on its market, in both directions', async ({context, page}) => {
+    await page.goto(route + '?theme=neo-theme-teal-alloy-dark');
+
+    const search = page.locator('.finance-search input'), tab = page.getByRole('tab', {name: 'Watchlist', exact: true});
+    await search.fill('Information');
+    await tab.click();
+
+    const [list] = await Promise.all([context.waitForEvent('page'), panePopOut(page, 'Watchlist').click()]),
+          prices = () => list.locator('.finance-grid [data-field="value"]').allTextContents();
+    await expect(list.locator('.finance-grid .neo-grid-row').first()).toBeVisible();
+
+    await page.reload();
+
+    await expect(search, 'the desk comes back as it was').toHaveValue('Information');
+    await expect(tab).toHaveCount(0);
+
+    const before = await prices();
+    await expect.poll(prices, 'prices keep moving in the detached watchlist').not.toEqual(before);
+
+    await list.getByRole('gridcell', {name: /^AMD\b/}).click();
+    await expect(page.locator('.finance-instrument-symbol')).toHaveText('AMD');
+
+    await page.getByRole('button', {name: 'Stop', exact: true}).click();
+    await expect(page.locator('.finance-status')).toContainText('Paused');
+    const print  = page.locator('.finance-tape-row:not([data-symbol="AMD"])').first(),
+          symbol = await print.getAttribute('data-symbol');
+    await print.press('Enter');
+    await search.fill(symbol);
+    await expect(list.locator('.finance-grid .neo-grid-row.neo-selected strong')).toHaveText(symbol);
+
+    await page.getByRole('button', {name: 'Theme: Teal Alloy Dark', exact: true}).click();
+    await page.locator('.neo-themeswitcher-menu:visible').getByText('Teal Alloy Light', {exact: true}).click();
+    await expect(page.locator('body')).toHaveClass(/neo-theme-teal-alloy-light/);
+    await expect(list.locator('body')).toHaveClass(/neo-theme-teal-alloy-light/);
+
+    await list.close({runBeforeUnload: true});
+    await expect(tab).toBeVisible()
 });
 
 test('a real tab drag opens a native instrument and a refused popup keeps the pane usable', async ({context, page}) => {
@@ -226,7 +265,8 @@ test('selecting a trade on the tape follows its symbol through chart and watchli
         // Fix the input to the journey without changing selection. At 40 ms per tick, the opening
         // Onsemi print can rotate out before the desk pauses on a slow runner.
         await worker.evaluate(({rootId, symbol}) => {
-            const market = Neo.get(rootId).stateProvider, quote = market.getStore('companies').getRow(symbol),
+            const market = Neo.get(rootId).down({className: 'Finance.view.Workspace'}).stateProvider,
+                  quote  = market.getStore('companies').getRow(symbol),
                   print  = market.recordTick({previousVolume: quote.volume - 1, quote, symbol, time: Date.now()});
             market.setData('prints', [print, ...market.getData('prints').slice(0, -1)])
         }, {rootId, symbol})

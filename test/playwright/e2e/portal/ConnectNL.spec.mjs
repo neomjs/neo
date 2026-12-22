@@ -10,7 +10,7 @@ const ROOT = '.portal-services-component';
  * the assertions to this page's own view.
  */
 test.describe('Portal Connect', () => {
-    for (const viewport of [{width: 1440, height: 1000}, {width: 390, height: 844}]) {
+    for (const viewport of [{width: 1440, height: 1000}, {width: 390, height: 844}, {width: 360, height: 640}]) {
         test(`${viewport.width}px: public next steps replace the obsolete offers`, async ({page, neuralLink}, testInfo) => {
             await page.setViewportSize(viewport);
             await page.goto(PAGE);
@@ -37,23 +37,25 @@ test.describe('Portal Connect', () => {
 
             const links = root.getByRole('link');
             expect(await links.evaluateAll(nodes => nodes.map(node => node.getAttribute('href')))).toEqual([
+                'https://discord.gg/6p8paPq',
+                'https://join.slack.com/t/neomjs/shared_invite/zt-6c50ueeu-3E1~M4T9xkNnb~M_prEEOA',
                 'https://github.com/neomjs/create-app',
                 '/examples',
                 'https://github.com/neomjs/neo-agent-brain',
                 'https://github.com/orgs/neomjs/discussions',
                 'https://github.com/neomjs/neo/blob/dev/CONTRIBUTING.md',
-                'https://join.slack.com/t/neomjs/shared_invite/zt-6c50ueeu-3E1~M4T9xkNnb~M_prEEOA',
-                'https://discord.gg/6p8paPq',
                 'https://github.com/orgs/neomjs/discussions/new?category=q-a',
                 'https://www.linkedin.com/in/tobiasuhlig/'
             ]);
 
-            // The cards as the App worker holds them: the fourth and last one is the way to the maintainers.
-            const {tree}  = await app.getComponentTree(view.id, -1, true),
-                  wrapper = tree.items[1],
-                  cards   = wrapper.items.filter(item => item.className === 'Neo.container.Base'),
-                  card    = cards.at(-1),
-                  cardEl  = page.locator(`#${card.id}`);
+            // As the App worker holds them: the two chat rooms, then the cards. The last card is the way to the maintainers.
+            const {tree}            = await app.getComponentTree(view.id, -1, true),
+                  wrapper           = tree.items[1],
+                  [chats, ...cards] = wrapper.items.filter(item => item.className === 'Neo.container.Base'),
+                  card              = cards.at(-1),
+                  cardEl            = page.locator(`#${card.id}`);
+
+            expect(chats.items).toHaveLength(2);
 
             expect(cards).toHaveLength(4);
             expect((await app.getComponent(card.items[0].id, ['text'])).text).toBe('Talk to the maintainers');
@@ -70,9 +72,21 @@ test.describe('Portal Connect', () => {
                 'the content fits the viewport without horizontal scrolling').toBe(true);
             await page.screenshot({path: testInfo.outputPath('connect-top.png')});
 
-            const create = root.getByRole('link', {name: 'Create an app', exact: true});
-            await create.focus();
-            await expect(create).toBeFocused();
+            // The header has no room for Discord on the narrowest phones, so both rooms stand above the fold here.
+            const discord = root.getByRole('link', {name: 'Discord', exact: true}),
+                  slack   = root.getByRole('link', {name: 'Slack', exact: true});
+
+            for (const chat of [discord, slack]) {
+                await expect(chat).toBeInViewport({ratio: 1});
+                expect((await chat.boundingBox()).height).toBeGreaterThanOrEqual(44)
+            }
+
+            await discord.focus();
+            await expect(discord).toBeFocused();
+            await page.keyboard.press('Tab');
+            await expect(slack).toBeFocused();
+            await page.keyboard.press('Tab');
+            await expect(root.getByRole('link', {name: 'Create an app', exact: true})).toBeFocused();
             await page.keyboard.press('Tab');
             await expect(root.getByRole('link', {name: 'Explore examples', exact: true})).toBeFocused();
             await page.keyboard.press('Tab');
@@ -83,13 +97,6 @@ test.describe('Portal Connect', () => {
             const contribute = root.getByRole('link', {name: 'Contribute a change', exact: true});
             await expect(contribute).toBeFocused();
             await expect(contribute).toBeInViewport();
-
-            for (const name of ['Slack', 'Discord']) {
-                await page.keyboard.press('Tab');
-                const chat = root.getByRole('link', {name, exact: true});
-                await expect(chat).toBeFocused();
-                await expect(chat).toBeInViewport();
-            }
 
             await page.keyboard.press('Tab');
             await expect(root.getByRole('link', {name: 'Ask in the discussions', exact: true})).toBeFocused();

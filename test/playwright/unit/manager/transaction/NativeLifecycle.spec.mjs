@@ -662,6 +662,19 @@ test.describe('Group native lifecycle (#18314)', () => {
         expect(windows.getAdmission('view', key)).toBeNull()
     });
 
+    test('a Group which retires while one of its leases ends settles quietly', async () => {
+        const windows = owner('root'), closing = deferred(), ended = [];
+        windows.registerSource('view', effects({close: () => closing.promise, leaseEnded: () => ended.push('view')}));
+        const {workspaceKey} = await windows.acquire('view', {itemId: 'one'}),
+              settled        = windows.onLeaseExpired({generation: 0, groupId: windows.groupId, workspaceKey});
+
+        manager.retireGroup(windows.groupId);
+        closing.resolve(true);
+        await settled;
+
+        expect(ended).toEqual([])
+    });
+
     test('a source releases without waiting for another source\'s main-thread round trip', async () => {
         const windows = owner('root'), roundTrip = deferred(), unbound = [];
         windows.registerSource('first', effects({

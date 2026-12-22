@@ -362,10 +362,10 @@ test.describe('Neo.worker.Canvas departed-window cleanup', () => {
                 windowId   : 'win-opener'
             });
             cmp.timeout = () => Promise.resolve();
+            const mountSettled = () => new Promise(resolve => setTimeout(resolve));
 
             cmp.mounted = true;
-            await Promise.resolve();
-            await Promise.resolve();
+            await mountSettled();
 
             // Deliver Transfer 1 ('old') to Canvas -> queues canvasRegistered #1 on canvasToApp
             canvasWorker.registerCanvasDirect(mainToCanvas.shift());
@@ -373,8 +373,7 @@ test.describe('Neo.worker.Canvas departed-window cleanup', () => {
             // Unmount and remount on same (nodeId, windowId) before canvasRegistered #1 reaches App
             cmp.mounted = false;
             cmp.mounted = true;
-            await Promise.resolve();
-            await Promise.resolve();
+            await mountSettled();
 
             // Transfer 2 ('new') is now pending on cmp (callback parked) and queued in mainToCanvas
             report.transfer2QueuedBeforeStaleAck = mainToCanvas.length === 1 && !cmp.offscreenRegistered;
@@ -434,8 +433,7 @@ test.describe('Neo.worker.Canvas departed-window cleanup', () => {
             });
             disposedCmp.timeout = () => Promise.resolve();
             disposedCmp.mounted = true;
-            await Promise.resolve();
-            await Promise.resolve();
+            await mountSettled();
 
             const firstDisposeTransferId = mainToCanvas[0]?.transferId;
             canvasWorker.registerCanvasDirect(mainToCanvas.shift()); // queues canvasRegistered for disposedCmp
@@ -449,8 +447,7 @@ test.describe('Neo.worker.Canvas departed-window cleanup', () => {
             });
             recreatedCmp.timeout = () => Promise.resolve();
             recreatedCmp.mounted = true;
-            await Promise.resolve();
-            await Promise.resolve();
+            await mountSettled();
 
             const secondDisposeTransferId = mainToCanvas[0]?.transferId;
             report.distinctTokensAcrossRecreate = Boolean(firstDisposeTransferId && secondDisposeTransferId && firstDisposeTransferId !== secondDisposeTransferId);

@@ -436,6 +436,15 @@ class HostedWorkspace extends DockWorkspace {
     }
 }
 
+/** @summary A host on the default tear-out route which overrides nothing. */
+class DeskWorkspace extends DockWorkspace {
+    static config = {
+        className                 : 'Test.Unit.Dashboard.DockWorkspace.DeskWorkspace',
+        enableDockTearOutLifecycle: true,
+        layout                    : {ntype: 'vbox', align: 'stretch'}
+    }
+}
+
 /**
  * The minimal tear-out consumer: platform open/close, optional grant and pane embodiment are
  * hooks; every admission, document, connection, return and teardown transition stays inherited.
@@ -637,6 +646,7 @@ Neo.setupClass(ChromeWorkspace);
 Neo.setupClass(HostedWorkspace);
 Neo.setupClass(BrokenHostWorkspace);
 Neo.setupClass(TearOutWorkspace);
+Neo.setupClass(DeskWorkspace);
 Neo.setupClass(LazyPaneTearOutWorkspace);
 Neo.setupClass(RetainingTearOutWorkspace);
 Neo.setupClass(ObjectRetainingTearOutWorkspace);
@@ -796,6 +806,101 @@ test.describe('Neo.dashboard.dock.Workspace', () => {
             expect(workspace.windowId).toBe(binding.windowId);
             expect(workspace.dockModel).toBe(document)
         } finally { workspace.destroy(); set.destroy() }
+    });
+
+    test.describe('a page that goes while a pane is in another window', () => {
+        const desks = [];
+
+        /** @summary Adds a desk to the first page. */
+        const createDesk = async (page, config) => {
+            const desk = Neo.create(DeskWorkspace, {dockModel: createDocument(), windowId: page.windowId, ...config});
+            desks.push(desk);
+            page.add(desk);
+            await desk.loadTransactionManager();
+            return desk
+        };
+
+        /** @summary Binds the window which shows one of the desk's panes. */
+        const showPane = (desk, windowId) => {
+            const reservation = TransactionManager.reserve({groupId: desk.topologyGroupId, workspaceKey: `popup:${windowId}`});
+            desk.nativeWindows.recordOwner(desk.id, reservation.workspaceKey, {itemId: 'inspector', windowId});
+            TransactionManager.bind({...reservation, windowId})
+        };
+
+        /** @summary Reloads `page-1`: its slot is released and bound again under the same lineage. */
+        const reload = async (groupId, windowId) => {
+            const {generationToken} = TransactionManager.getBinding(groupId, 'main');
+            TransactionManager.release('page-1');
+            await Promise.resolve();
+            return TransactionManager.bind({generationToken, groupId, windowId, workspaceKey: 'main'})
+        };
+
+        let page;
+
+        test.beforeEach(() => {
+            TransactionManager.bind({windowId: 'page-1', workspaceKey: 'main'});
+            page = Neo.create(Container, {windowId: 'page-1'})
+        });
+
+        test.afterEach(() => {
+            desks.splice(0).forEach(desk => desk.isDestroyed || desk.destroy());
+            page.destroy()
+        });
+
+        test('leaves its desk running, and hands it to the reloaded page once', async () => {
+            const desk = await createDesk(page);
+            showPane(desk, 'window-2');
+            await reload(desk.topologyGroupId, 'page-1b');
+
+            expect(desk.isDestroyed).toBeFalsy();
+            expect(page.items).toEqual([]);
+            expect(PlainWorkspace.takeRetained('page-1b'), 'another class').toBeNull();
+            expect(DockWorkspace.takeRetained('page-1b'), 'the class it extends').toBeNull();
+            expect(DeskWorkspace.takeRetained('window-2'), 'another window of the Group').toBeNull();
+            expect(DeskWorkspace.takeRetained('page-1b')).toBe(desk);
+            expect(DeskWorkspace.takeRetained('page-1b'), 'it is taken').toBeNull()
+        });
+
+        test('takes its desk with it when every pane is at home', async () => {
+            const desk = await createDesk(page);
+            await reload(desk.topologyGroupId, 'page-1b');
+
+            expect(page.items).toEqual([desk]);
+            expect(DeskWorkspace.takeRetained('page-1b')).toBeNull()
+        });
+
+        test('with two desks of one class gives each back by its reference, and none by chance', async () => {
+            const left  = await createDesk(page, {reference: 'left'}),
+                  right = await createDesk(page, {reference: 'right'}),
+                  warn  = console.warn, warnings = [];
+            showPane(right, 'window-2');
+            await reload(left.topologyGroupId, 'page-1b');
+
+            console.warn = (...args) => warnings.push(args.join(' '));
+            try {
+                expect(DeskWorkspace.takeRetained('page-1b')).toBeNull()
+            } finally {
+                console.warn = warn
+            }
+
+            expect(warnings.join()).toContain('needs a reference');
+            expect(DeskWorkspace.takeRetained('page-1b', 'left'), 'its panes were at home').toBeNull();
+            expect(DeskWorkspace.takeRetained('page-1b', 'right')).toBe(right)
+        });
+
+        test('ends a desk nobody took back after its last window, not before', async () => {
+            TransactionManager.reconnectLeaseMs = 20;
+            const desk = await createDesk(page), groupId = desk.topologyGroupId;
+            showPane(desk, 'window-2');
+            await reload(groupId, 'page-1b');
+
+            TransactionManager.release('page-1b');
+            await expect.poll(() => TransactionManager.getBinding(groupId, 'main')).toBeNull();
+            expect(desk.isDestroyed, 'its pane is still in a window').toBeFalsy();
+
+            TransactionManager.release('window-2');
+            await expect.poll(() => desk.isDestroyed).toBe(true)
+        })
     });
 
     test.describe('Group refresh classification', () => {

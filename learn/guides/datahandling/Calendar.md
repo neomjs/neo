@@ -146,7 +146,7 @@ The side panel list toggles `active` when a reader clicks a calendar, and every 
 | `allDay` | `Boolean` | True for events that span whole days instead of hours. |
 | `attendees` | `Array` | Optional list of attendee names. |
 
-`Neo.calendar.store.Events` keeps records sorted by `startDate` and reapplies that order when a record changes, which the view layout algorithms rely on. It also answers the two lookups the views need most: `getDayRecords(date)` for the events of one day and `getAllDayRecords(startDate, endDate)` for all day events overlapping a range.
+`Neo.calendar.store.Events` keeps records sorted by `startDate` and reapplies that order when a record changes, which the view layout algorithms rely on. It also answers the two lookups the views need most: `getDayRecords(date)` for the events of one day, where a timed event across midnight belongs to both of its days, and `getAllDayRecords(startDate, endDate)` for the events drawn as bars over a range: all day events, and timed events of a day or more.
 
 Because events are ordinary records, creating one from code is a store operation. The views update on their own:
 
@@ -197,7 +197,7 @@ Shared display state lives on the state provider and can be seeded through `mode
 
 Editing is on by default and needs no wiring:
 
-- **Drag to move.** In the week and month views an event can be dragged to a new time or day. The record dates update when the drag commits.
+- **Drag to move.** In the week and month views an event can be dragged to a new time or day. The record dates update when the drag commits. A timed event across midnight is drawn as one part per day in the week and day views. Its parts take no drag and no resize, so its times change in the editor.
 - **Drag the edge to resize.** The event edge handles change the start or end time. `minimumEventDuration` on the state provider, default `30` minutes, stops a resize from collapsing an event to nothing.
 - **Double click to edit.** Double clicking an event opens `Neo.calendar.view.EditEventContainer`, a small floating editor for the title, the owning calendar, the all day flag, and the start and end times. Field changes write straight to the record, so the views repaint as you type.
 - **Edit calendars.** The side panel can open the calendar editor to rename a calendar or change its color, backed by the same calendars store.
