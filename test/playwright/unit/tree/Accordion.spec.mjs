@@ -288,6 +288,69 @@ test.describe('Neo.tree.Accordion field mappings', () => {
             }
         })
     }
+
+    test('shallow-merges partial fields overrides and guards pre-render record changes', async () => {
+        const tree = Neo.create(Accordion, {
+            appName,
+            fields                    : {icon: 'glyphCls'},
+            showCollapseExpandAllIcons: false,
+            store                     : {
+                model: {
+                    fields: [
+                        {name: 'collapsed', type: 'Boolean'},
+                        {name: 'content',   type: 'String'},
+                        {name: 'glyphCls',  type: 'String'},
+                        {name: 'iconCls',   type: 'String'},
+                        {name: 'id',        type: 'String'},
+                        {name: 'isLeaf',    type: 'Boolean'},
+                        {name: 'name',      type: 'String'},
+                        {name: 'parentId',  type: 'String'}
+                    ]
+                },
+                data: [
+                    {id: 'section', name: 'Section', isLeaf: false, collapsed: false, parentId: null},
+                    {
+                        id      : 'leaf',
+                        isLeaf  : true,
+                        parentId: 'section',
+                        name    : 'Default header',
+                        content : 'Default text',
+                        iconCls : 'ignored-icon',
+                        glyphCls: 'partial-icon'
+                    }
+                ]
+            }
+        });
+
+        try {
+            const record = tree.store.get('leaf');
+
+            expect(tree.fields).toEqual({
+                header: 'name',
+                icon  : 'glyphCls',
+                text  : 'content'
+            });
+
+            // Mutating before initVnode() creates the item VDOM node must not throw.
+            expect(() => record.set({name: 'Updated before render', glyphCls: 'updated-icon'})).not.toThrow();
+
+            await tree.initVnode();
+
+            const node = flag => VDomUtil.getByFlag(tree.getVdomChild(tree.getItemId('leaf')), flag);
+
+            expect(node('name').text).toBe('Updated before render');
+            expect(node('content').text).toBe('Default text');
+            expect(node('iconCls').cls).toEqual(['neo-accordion-item-icon', 'updated-icon']);
+
+            record.set({name: 'Live header', content: 'Live text', glyphCls: 'live-icon'});
+
+            expect(node('name').text).toBe('Live header');
+            expect(node('content').text).toBe('Live text');
+            expect(node('iconCls').cls).toEqual(['neo-accordion-item-icon', 'live-icon'])
+        } finally {
+            tree.destroy()
+        }
+    })
 });
 
 test.describe('Neo.tree.Accordion collapsed sections', () => {
