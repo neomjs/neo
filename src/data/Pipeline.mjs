@@ -1137,7 +1137,7 @@ class Pipeline extends Base {
 
 /**
  * Fires when the connection pushes data nobody asked for, after the parser and the normalizer ran. A Data worker
- * pipeline fires it on the App worker side. The id of the pipeline replaces a `source` field of a pushed object.
+ * pipeline fires it on the App worker side.
  * @event push
  * @param {*} data The pushed data as parser and normalizer return it
  * @protected
