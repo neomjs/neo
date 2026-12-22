@@ -23,6 +23,9 @@ export const SCHEMA_VERSION = 2;
 /**
  * @summary Gives every node without an id one made of its parent's id and its position. A page which is rendered
  * again then keeps its nodes, and only what differs reaches the DOM.
+ *
+ * A functional component counts through its whole tree instead (`generateIds()`). On a page, one node which appears in
+ * the head would then rename the filter and the lists below it.
  * @param {Object} node The root of a tree, with an id.
  */
 export function assignIds({cn=[], id}) {
