@@ -1174,6 +1174,14 @@
 
         .docs-class .member-card { grid-template-columns: minmax(0, 1fr); }
 
+        /* Name and type share a line where both fit */
+        .docs-class .member-card > :first-child {
+            display: flex;
+            align-items: baseline;
+            flex-wrap: wrap;
+            gap: 0 9px;
+        }
+
         .docs-class .member-card-summary { -webkit-line-clamp: 3; }
 
         :is(.docs-class, .docs-member) .class-path { gap: 6px; font-size: 12px; }
