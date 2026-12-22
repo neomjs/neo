@@ -134,7 +134,7 @@ class MainContainer extends StatesViewport {
             module   : NumberField,
             labelText: 'stepSize',
             listeners: {change: me.onConfigChange.bind(me, 'stepSize')},
-            maxValue : 60 * 60 * 3, // 3h
+            maxValue : 10800, // 3h
             minValue : 1,
             stepSize : 1, // 1s
             style    : {marginTop: '10px'},

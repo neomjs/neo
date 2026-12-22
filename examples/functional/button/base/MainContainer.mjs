@@ -187,28 +187,29 @@ class MainContainer extends ConfigurationViewport {
      * @returns {Object}
      */
     createExampleComponent() {
-        let me = this;
-
         return {
             module   : FunctionalButton,
             badgeText: '0',
             flex     : 'none',
-            handler  : data => {
-                let next    = String((Number.parseInt(data.component.badgeText, 10) || 0) + 1),
-                      field = me.down({labelText: 'badgeText'});
-
-                data.component.badgeText = next;
-
-                if (field) {
-                    field.value = next
-                }
-            },
-            height : 50,
-            iconCls: 'fa fa-home',
-            text   : 'Hello World',
-            ui     : 'primary',
-            width  : 150
+            handler  : ({component}) => {component.badgeText = String((Number.parseInt(component.badgeText, 10) || 0) + 1)},
+            height   : 50,
+            iconCls  : 'fa fa-home',
+            text     : 'Hello World',
+            ui       : 'primary',
+            width    : 150
         }
+    }
+
+    /**
+     * @summary Keeps the inspector's `badgeText` control in step with the clicks the button counts.
+     */
+    onConstructed() {
+        super.onConstructed();
+
+        let me    = this,
+            field = me.down({labelText: 'badgeText'});
+
+        me.observeConfig(me.exampleComponent, 'badgeText', value => {field.value = value})
     }
 }
 

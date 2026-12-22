@@ -3,7 +3,8 @@ import Base from '../../src/core/Base.mjs';
 const
     JSON_NUMBER_RE      = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/,
     PROTO_CHAIN_KEYS    = new Set(['__proto__', 'constructor', 'prototype']),
-    VALID_IDENTIFIER_RE = /^[a-zA-Z_$][\w$]*$/;
+    VALID_IDENTIFIER_RE = /^[a-zA-Z_$][\w$]*$/,
+    WRITABLE_TYPES      = new Set(['Array', 'Date', 'Object', 'RegExp']);
 
 /**
  * @summary Formats workbench configs as source and converts changed configs to and from URL hash parameters.
@@ -77,9 +78,9 @@ class ConfigFormatter extends Base {
     }
 
     /**
-     * @summary Returns why one value cannot be written as source where it sits: a function, a live Neo instance, or a
-     * container that is one of its own ancestors. Null for anything else, plain objects and arrays included: they format
-     * entry by entry, so a function inside one costs a comment line, not the whole value.
+     * @summary Returns why one value cannot be written as source where it sits: a function, an instance of any class but
+     * `Date` and `RegExp`, or a container that is one of its own ancestors. Null for anything else, plain objects and
+     * arrays included: they format entry by entry, so a function inside one costs a comment line, not the whole value.
      * @param {*} value
      * @param {Set<Object>} ancestors The objects and arrays currently being formatted around `value`
      * @protected
@@ -92,8 +93,8 @@ class ConfigFormatter extends Base {
             return 'a function, not shown'
         }
 
-        if (type === 'NeoInstance') {
-            return `a ${value.className || 'Neo'} instance, not shown`
+        if (value !== null && typeof value === 'object' && !WRITABLE_TYPES.has(type)) {
+            return `a ${value.className || type} instance, not shown`
         }
 
         if ((type === 'Array' || type === 'Object') && ancestors.has(value)) {

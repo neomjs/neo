@@ -13,6 +13,8 @@ import ReferenceToolbar        from './ReferenceToolbar.mjs';
 import {foldClassMembers}      from '../../../src/util/MemberFold.mjs';
 import {
     SCHEMA_VERSION,
+    assignIds,
+    classExamples,
     renderClass,
     renderDescriptor,
     renderLanding,
@@ -46,6 +48,16 @@ const KNOWN_LOAD_ERRORS = new Set([LOAD_ERROR_MISSING, LOAD_ERROR_OUTDATED, LOAD
  * @extends Neo.container.Base
  */
 class MainContainer extends Container {
+    /**
+     * A slider reports each pixel, and each report renders the page.
+     * @member {Object} delayable
+     * @protected
+     * @static
+     */
+    static delayable = {
+        onExampleChange: {type: 'throttle', timer: 100}
+    }
+
     static config = {
         /**
          * @member {String} className='Docs.view.MainContainer'
@@ -94,6 +106,9 @@ class MainContainer extends Container {
         }, {
             click   : 'onSectionJump',
             delegate: '.section-jump'
+        }, {
+            click   : 'onResetExample',
+            delegate: '.stage-reset'
         }, {
             delegate: '.reference-search',
             focusin : 'onSearchFocus',
@@ -661,6 +676,21 @@ class MainContainer extends Container {
     }
 
     /**
+     * @summary Shows the fields, the code and the marks for the component as it is now.
+     */
+    onExampleChange() {
+        this.renderReference()
+    }
+
+    /**
+     * @summary Leaves the links alone on a page whose example does not run.
+     */
+    onExampleError() {
+        this.article.clearExample();
+        this.renderReference()
+    }
+
+    /**
      * @summary Filters the current class without loading the global search index.
      * @param {Object} data DOM input event payload.
      */
@@ -671,6 +701,18 @@ class MainContainer extends Container {
         me.memberFilterFromInput = true;
         me.syncMemberFilterInput();
         me.renderReference()
+    }
+
+    /**
+     * @summary Runs the example anew, which also undoes what a visitor did inside its component.
+     */
+    onResetExample() {
+        let {article}            = this,
+            [{configs, example}] = article.items;
+
+        article.clearExample();
+        article.showExample(example, configs);
+        this.renderReference()
     }
 
     /**
@@ -1058,6 +1100,14 @@ class MainContainer extends Container {
 
         if (changed) {
             article.clearExample();
+
+            if (page === 'class') {
+                let [example] = classExamples(currentClass);
+
+                // The rows describe this class, so they have no place for the controls of another one
+                article.showExample(example, example?.module === currentClass.id ? example.configs : [])
+            }
+
             me.setBrowserOpen(false)
         }
 
@@ -1068,8 +1118,13 @@ class MainContainer extends Container {
         me.codeBlocks = [];
         article.vdom.cn = [
             {tag: 'p', role: 'status', cls: ['route-status'], 'aria-live': 'polite', 'aria-atomic': 'true', text: status},
-            {cls: ['docs-' + page], cn: me.renderMember()}
+            {
+                id : [me.id, page, currentClass?.id, currentMember?.kind, currentMember?.name].filter(Boolean).join('/'),
+                cls: ['docs-' + page],
+                cn : me.renderMember()
+            }
         ];
+        assignIds(article.vdom);
 
         if (changed && me.mounted) {
             article.updatePage().catch(error => {

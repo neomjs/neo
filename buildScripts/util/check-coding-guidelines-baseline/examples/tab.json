@@ -5,7 +5,6 @@
   },
   "examples/tab/container/MainContainer.mjs": {
     "max-positional-params": ["MainContainer.onBadgeRadioChange"],
-    "method-order": ["MainContainer.getBadgeTabHeader"],
-    "prefer-me-alias": ["MainContainer.createExampleComponent"]
+    "method-order": ["MainContainer.getBadgeTabHeader"]
   }
 }

@@ -1,5 +1,6 @@
 import CheckBox              from '../../../src/form/field/CheckBox.mjs';
 import ConfigurationViewport from '../../ConfigurationViewport.mjs';
+import Container             from '../../../src/container/Base.mjs';
 import NumberField           from '../../../src/form/field/Number.mjs';
 import Splitter              from '../../../src/component/Splitter.mjs';
 
@@ -88,14 +89,13 @@ class MainContainer extends ConfigurationViewport {
     }
 
     /**
-     * Overridden from `ConfigurationViewport`. This method creates the actual component instance to be
-     * demonstrated. It sets up a container with two child components separated by a `Splitter`, which
-     * is the focus of this example.
+     * Overridden from `ConfigurationViewport`. This method describes the component to be demonstrated:
+     * a container with two child components separated by a `Splitter`, which is the focus of this example.
      * @returns {Object} A container config object.
      */
     createExampleComponent() {
-        return Neo.ntype({
-            ntype : 'container',
+        return {
+            module: Container,
             cls   : ['neo-examples-splitter-panes'],
             height: 600,
             layout: {ntype: 'hbox', align: 'stretch'},
@@ -124,7 +124,7 @@ class MainContainer extends ConfigurationViewport {
                     {tag: 'p',  text: 'With live resize on, both panels follow the pointer; with it off, they resize on release.'}
                 ]}
             }]
-        })
+        }
     }
 
     /**

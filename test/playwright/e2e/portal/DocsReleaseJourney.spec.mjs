@@ -3,7 +3,6 @@ import {expect, test}     from '../../fixtures.mjs';
 
 const DOCS_URL   = '/docs/index.html',
       PORTAL_URL = '/docs',
-      PORTAL_CFG = 'apps/portal/neo-config.json',
       LIGHT      = 'neo-theme-neo-light',
       DARK       = 'neo-theme-neo-dark',
       HOSTS      = [
@@ -40,7 +39,7 @@ test.describe('Docs release-gate developer journey', () => {
                           await expect.poll(async () => Math.abs(await offset() - top)).toBeLessThanOrEqual(50)
                       },
                       openAt = async fraction => {
-                          const links = article.locator('.member-card-head a'),
+                          const links = article.locator('.member-card-name'),
                                 link  = links.nth(Math.floor(await links.count() * fraction));
 
                           await link.evaluate(node => node.scrollIntoView({block: 'center'}));
@@ -112,9 +111,9 @@ test.describe('Docs release-gate developer journey', () => {
                     await article.locator('.landing-card a', {hasText: 'Neo.button.Base'}).click();
                     await expect(article.locator('h1')).toHaveText('Neo.button.Base');
                     await expect(article.locator('.example-link')).toHaveAttribute('href', '/examples/button/base/index.html');
-                    await expect(article.locator('.try-example')).toHaveCount(host.isPortal ? 1 : 0);
+                    await expect(article.locator('.class-stage .neo-button')).toBeInViewport();
 
-                    await article.locator('.member-card-head a', {hasText: /^text$/}).click();
+                    await article.locator('.member-card-name', {hasText: /^text$/}).click();
                     await expect(article.locator('h1')).toHaveText('text');
                     await expect(article.locator('.member-kind')).toHaveText('Reactive config');
                     await expect(article.locator('.facts dt', {hasText: 'Default'}).locator('+ dd code')).toHaveText('null');
@@ -132,7 +131,7 @@ test.describe('Docs release-gate developer journey', () => {
                     await expect(article.locator('h1')).toHaveText('Neo.grid.Container');
                     await expect(article.locator('h1')).toBeFocused();
 
-                    const configNames = await article.locator('.section-heading:has-text("Configs") + ul .member-card-head a').allTextContents(),
+                    const configNames = await article.locator('.section-heading:has-text("Configs") + ul .member-card-name').allTextContents(),
                           clsIndex    = configNames.indexOf('cls');
 
                     expect(clsIndex).toBeGreaterThan(0);
@@ -141,7 +140,7 @@ test.describe('Docs release-gate developer journey', () => {
                         expect(configNames.indexOf(ownConfig)).toBeLessThan(clsIndex)
                     }
 
-                    const firstMethod = article.locator('.section-heading:has-text("Methods") + ul .member-card-head a').first(),
+                    const firstMethod = article.locator('.section-heading:has-text("Methods") + ul .member-card-name').first(),
                           methodName  = (await firstMethod.innerText()).trim();
 
                     await firstMethod.click();
@@ -208,50 +207,5 @@ test.describe('Docs release-gate developer journey', () => {
         await page.goto(DOCS_URL);
         await expect(page.locator('.reference-content h1')).toHaveText('Neo.mjs API Reference');
         expect(await page.evaluate(() => window.__firstPaintedTheme)).toBe(LIGHT)
-    });
-
-    test('Portal Light theme edits Button LivePreview inline and pops out the edited preview', async ({page}) => {
-        test.setTimeout(60000);
-        expect(PORTAL_CFG).toBe('apps/portal/neo-config.json');
-
-        const article = page.locator('.reference-content'),
-              toggle  = article.locator('.try-example'),
-              preview = article.locator('.neo-code-live-preview'),
-              errors  = [],
-              button  = (root, name) => root.getByRole('button', {name, exact: true});
-
-        page.context().on('weberror', event => errors.push(event.error().message));
-        await page.goto(`/docs-preview/Neo.button.Base?theme=${LIGHT}`);
-        await expect(page.locator('body')).toHaveClass(new RegExp(`\\b${LIGHT}\\b`));
-
-        await toggle.click();
-        await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-        await button(preview, 'Add item (0)').click();
-        await expect(button(preview, 'Add item (1)')).toBeVisible();
-
-        await preview.getByRole('tab', {name: 'Source'}).click();
-        await expect(preview.locator('.view-lines')).toContainText('Add item');
-        const source = await page.evaluate(() => window.monaco.editor.getModels()
-            .map(model => model.getValue()).find(value => value.includes('Add item')));
-
-        await preview.locator('.monaco-editor').first().click();
-        await page.keyboard.press('ControlOrMeta+a');
-        await page.keyboard.insertText(source.replace('Add item', 'Publish'));
-        await expect.poll(() => page.evaluate(() => window.monaco.editor.getModels()
-            .some(model => model.getValue().includes("const label = 'Publish'")))).toBe(true);
-        await preview.getByRole('tab', {name: 'Preview'}).click();
-        await expect(button(preview, 'Publish (0)')).toBeVisible();
-
-        const [child] = await Promise.all([
-            page.waitForEvent('popup'),
-            button(preview, 'Open preview in a separate window').click()
-        ]);
-
-        await expect(child).toHaveURL(/\/apps\/portal\/childapps\/preview\/index\.html\?id=/);
-        await button(child, 'Publish (0)').click();
-        await expect(button(child, 'Publish (1)')).toBeVisible();
-        await child.close();
-        await expect(button(preview, 'Publish (1)')).toBeVisible();
-        expect(errors).toEqual([])
     })
 });
