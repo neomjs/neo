@@ -20,7 +20,8 @@ const
     // Dedicated workers, the default: one app worker and one canvas worker per window
     APP_OWN   = '/examples/button/base/index.html',
     GROUP_KEY = 'neo-canvas-group',
-    MIN_DRAWN = 20,
+    // More than the one row of page behind it that the screenshot of a 160 px witness on a half pixel includes
+    MIN_DRAWN = 320,
     // The engine fails a canvas group whose worker never answers after `CanvasGroups#startBound`, read from its source
     // rather than restated. A worker's `error` event usually reports a failed load much sooner, but a loaded runner can
     // deliver it late, and a wait shorter than the bound then fails a correct engine.
@@ -80,6 +81,15 @@ async function createWitness(page, id) {
 }
 
 /**
+ * @summary Waits until a witness shows its sparkline in the page it is in.
+ * @param {Object} witness `{id, page}`
+ */
+async function isDrawn(witness) {
+    await expect.poll(async () => countPixelsUnlikeDominant(await shot(witness)).unlike,
+        {message: `${witness.id} is drawn`, timeout: 20000}).toBeGreaterThanOrEqual(MIN_DRAWN)
+}
+
+/**
  * @summary Adds a witness and waits until its group's canvas worker adopted and drew it.
  * @param {Object} page
  * @param {String} id
@@ -91,8 +101,7 @@ async function addWitness(page, id) {
     await expect.poll(() => RmaHelpers.getComponentConfig(page, id, 'offscreenRegistered'),
         {message: `${id}: main hands the canvas to its group's worker, which acknowledges it to the app`, timeout: 20000}).toBe(true);
 
-    await expect.poll(async () => countPixelsUnlikeDominant(await shot(witness)).unlike,
-        {message: `${id} is drawn`, timeout: 20000}).toBeGreaterThanOrEqual(MIN_DRAWN);
+    await isDrawn(witness);
 
     return witness
 }
@@ -192,6 +201,21 @@ test.describe('canvas groups: every root paints through its own group\'s canvas 
 
         await paintsAlone(r, [p], VALUES[1]);
         await paintsAlone(p, [r], VALUES[1])
+    });
+
+    test('a canvas that moves into a root with another canvas worker is drawn there', async ({context, page}) => {
+        const groupA = await bootRoot(page, APP_LAZY),
+              {id}   = await addWitness(page, 'witness-moved'),
+              rootB  = await context.newPage(),
+              groupB = await bootRoot(rootB, APP_LAZY),
+              moved  = {id, page: rootB};
+
+        expect(groupB, 'the second root has its own canvas worker').not.toBe(groupA);
+
+        await RmaHelpers.moveComponent(page, {id, parentId: await rootB.locator('.neo-viewport').first().getAttribute('id')});
+
+        await isDrawn(moved);
+        await paintsAlone(moved, [], VALUES[1])
     });
 
     test('a root on dedicated workers paints through the canvas worker its first canvas starts', async ({page}) => {

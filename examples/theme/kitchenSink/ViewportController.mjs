@@ -546,7 +546,6 @@ class ViewportController extends ComponentController {
             wrapperStyle,
             vdom           : me.component.rtl ? {dir: 'rtl'} : {},
             headers        : [{
-                cls  : ['neo-footer-toolbar', 'neo-toolbar'],
                 dock : 'bottom',
                 items: ['->', {
                     handler     : 'onCloseDialog',

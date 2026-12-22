@@ -43,8 +43,9 @@
 
     /* Must stay aligned with `Viewport#getSize` (`x-small` <= 640px) and `HeaderToolbar` `home-button` text bind */
     @media (max-width: 640px) {
-        --neo-button-min-width     : 30px;
-        --neo-button-padding       : 0 4px;
+        /* Nine buttons fit from 370px on. From there the spacing grows with the width, up to 420px */
+        --neo-button-min-width     : clamp(30px, 30px + (100vw - 370px) * .12, 36px);
+        --neo-button-padding       : 0 clamp(4px, 4px + (100vw - 370px) * .04, 6px);
         --neo-button-text-font-size: 13px;
 
         /* Apply the phone layout before the App Worker receives the first viewport resize. */
@@ -60,7 +61,7 @@
             &.no-text {
                 margin-left: 0;
                 padding    : 0;
-                width      : 30px;
+                width      : var(--neo-button-min-width);
 
                 .neo-button-glyph {
                     font-size: 18px;
@@ -71,7 +72,7 @@
             &.logo {
                 margin-left: 0;
                 padding    : 0;
-                width      : 30px;
+                width      : var(--neo-button-min-width);
 
                 .neo-button-glyph.neo-logo-blue {
                     height    : 22px;
@@ -89,23 +90,14 @@
 
         .portal-header-actions {
             gap        : 2px;
-            margin-left: 2px;
+            margin-left: clamp(2px, 2px + (100vw - 370px) * .08, 6px);
         }
     }
 
-    @media (min-width: 390px) and (max-width: 640px) {
-        --neo-button-min-width: 36px;
-        --neo-button-padding  : 0 6px;
-
-        .neo-button.neo-button-ghost {
-            &.no-text,
-            &.logo {
-                width: 36px;
-            }
-        }
-
-        .portal-header-actions {
-            margin-left: 6px;
+    /* Eight buttons fit here. Discord is one tap away, on the first screen of Connect */
+    @media (max-width: 369px) {
+        .portal-header-actions .portal-header-discord {
+            display: none;
         }
     }
 }

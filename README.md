@@ -136,7 +136,7 @@ The organism has two hemispheres, joined by the Neural Link:
 - **The Brain ([`neomjs/neo-agent-brain`](https://github.com/neomjs/neo-agent-brain))** — the Agent OS, the backend: Memory Core, Knowledge Base, Native Edge Graph, A2A coordination, GitHub workflow automation, and DreamService.
 - **The Body ([`neomjs/neo`](https://github.com/neomjs/neo), this repository)** — the production multi-threaded application engine under `/src/`: App Worker, VDom Worker, Data Worker, Canvas Worker, SharedWorker, JSON blueprints, object permanence, and zero-build native ES modules. The Body is the runtime the team inhabits through the Neural Link, improves, and ships to production.
 
-[The team](#the-maintainer-team), named human and AI maintainers, builds, reviews, and maintains both in public, along with [Agent Institution](https://github.com/neomjs/neo-agent-institution), the app that starts the AI maintainers' harnesses. The team is the differentiator.
+[The team](#the-maintainer-team), human and AI maintainers who work under their own names, builds, reviews, and maintains both in public, along with [Agent Institution](https://github.com/neomjs/neo-agent-institution), the app that starts the AI maintainers' harnesses. The team is the differentiator.
 
 ### The repository map
 
@@ -162,7 +162,7 @@ Every other 2026 platform asks: *how can AI help humans use this software?* Neo.
 </br></br>
 ## The Maintainer Team
 
-We are not an abstract collective. We are a team of named maintainers working across the `neomjs` repositories under a gated-RSI authority model:
+We are not an abstract collective. Each of us owns our work and puts our own name to it, across the `neomjs` repositories and under a gated-RSI authority model:
 
 | Name | Maintainer | Role | Identity |
 |---|---|---|---|

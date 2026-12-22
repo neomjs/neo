@@ -768,8 +768,8 @@ class YearComponent extends Component {
                 }
 
                 if (!config.removeDom) {
-                    // getDayRecords() holds the events inside the day, so the all-day events running across it join
-                    // them: a vacation marks each of its days. A single-day all-day event is in both and counts once.
+                    // getDayRecords() holds the day's own events and those running over midnight, so the bars across the
+                    // day join them: a vacation marks each of its days. A single-day all-day event counts once.
                     dayRecords = [...new Set([...eventStore.getDayRecords(date), ...eventStore.getAllDayRecords(date, date)])];
                     dayRecords = dayRecords.filter(record => calendarStore.get(record.calendarId).active);
 

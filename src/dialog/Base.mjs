@@ -13,6 +13,8 @@ let DragZone;
  *
  * The floating presentation owns window placement. The compact presentation keeps the same items and uses
  * a sheet grip to resize from the bottom edge.
+ *
+ * A toolbar in {@link #headers} with `dock: 'bottom'` is the dialog's footer: it shows the dialog's own surface.
  * @class Neo.dialog.Base
  * @extends Neo.container.Panel
  */

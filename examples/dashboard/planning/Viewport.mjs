@@ -17,7 +17,21 @@ class PlanningViewport extends Viewport {
         layout   : {ntype: 'vbox', align: 'stretch'}
     }
 
-    /** @summary Creates the visible desk only in its owning window. */
+    /**
+     * @summary Wears the theme of the desk whose pane this window shows, now and whenever it changes.
+     * @param {Neo.examples.dashboard.planning.Viewport} desk
+     */
+    followTheme(desk) {
+        let me = this;
+
+        me.theme = desk.getTheme();
+        me.observeConfig(desk, 'theme', theme => { if (theme) me.theme = theme })
+    }
+
+    /**
+     * @summary Creates the visible desk only in its owning window. After a reload that is the desk whose panes stayed
+     * open in other windows, and those windows follow this page from now on.
+     */
     async onConstructed() {
         super.onConstructed();
         let {windowId} = this, [url, dimensions] = await Promise.all([
@@ -28,13 +42,13 @@ class PlanningViewport extends Viewport {
             this.addCls('planning-target');
             let route   = dimensions.nativeRoute,
                   owner = route?.targetWindowId === windowId && Neo.apps[route.ownerWindowId]?.mainView;
-            if (owner instanceof PlanningViewport) {
-                this.theme = owner.getTheme();
-                this.observeConfig(owner, 'theme', theme => { if (theme) this.theme = theme })
-            }
+            if (owner instanceof PlanningViewport) this.followTheme(owner);
             return
         }
-        let compact = dimensions.innerWidth < 720;
+        let compact   = dimensions.innerWidth < 720,
+            workspace = Workspace.takeRetained(windowId);
+        workspace?.nativeWindows.ownerEntries(workspace.id).forEach(([, {windowId}]) =>
+            Neo.apps[windowId]?.mainView?.followTheme(this));
         this.add([{
             module: Container, cls: ['planning-header'], flex: 'none', layout: {ntype: 'hbox', align: 'center', wrap: 'wrap'},
             items : [{
@@ -46,7 +60,7 @@ class PlanningViewport extends Viewport {
                     ? 'Drag Focus lighting to another day or person. Switch tabs to follow the task.'
                     : 'Drag Focus lighting to another day or person. Pop out the Scheduler and Gantt to follow it across windows.'
             }, {module: ThemeSwitcher}]
-        }, {
+        }, workspace ?? {
             module: Workspace, flex: 1, reference: 'plan', compactRows: dimensions.innerHeight <= 640 && !compact,
             ...(compact && {enableDockTearOutLifecycle: false, zones: {center: {items: ['board', 'scheduler', 'gantt']}}})
         }])

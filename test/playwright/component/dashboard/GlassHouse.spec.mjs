@@ -102,6 +102,34 @@ test.describe('The Glass House — A2UI 1.0 x Neural Link Studio', () => {
         expect(errors).toEqual([])
     });
 
+    test('a write lock holds when its pane is popped out', async ({context, page}) => {
+        const
+            banner  = page.locator('.neo-example-glasshouse-lock-banner'),
+            stepBtn = page.getByRole('button', {name: /^Step \d+\/6$/}),
+            tab     = page.getByRole('tab', {name: /^Live Surface/}),
+            triaged = 'Incident Triage — eu-central p99 elevated';
+
+        await page.setViewportSize({height: 900, width: 1440});
+        await page.goto(`${APP_URL}?theme=neo-theme-neo-dark`);
+        await expect(page.locator('.gh-text-h2')).toHaveText('Live Telemetry Control Surface', {timeout: 15000});
+
+        await stepBtn.click();
+        await expect(page.locator('.gh-text-h2')).toHaveText(triaged);
+
+        await tab.click();
+
+        const [popup] = await Promise.all([
+            context.waitForEvent('page'),
+            page.locator('.neo-dashboard-dock-tabs').filter({has: tab}).getByRole('button', {name: 'pop out', exact: true}).click()
+        ]);
+
+        await expect(popup.locator('.gh-text-h2')).toHaveText(triaged);
+
+        await stepBtn.click();
+        await expect(banner).toContainText('WriteGuard refused Gemini');
+        await expect(popup.locator('.gh-text-h2')).toHaveText(triaged)
+    });
+
     test('escapes untrusted #session= A2UI action markup in the event tape as plain text', async ({page}) => {
         const errors = [];
 

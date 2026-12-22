@@ -1177,7 +1177,7 @@ class Container extends SchedulerContainer {
             deps        = me.dependencyStore,
             resources   = me.resourceStore,
             tasks       = me.store;
-        me.dependencyLayer?.destroy();
+        me.dependencyLayer?.destroy(true, true); // the body's vdom holds its reference
         me.dependencyLayer = null;
         super.destroy(...args);
         if (cascade) {

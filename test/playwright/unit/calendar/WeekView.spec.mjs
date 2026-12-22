@@ -494,7 +494,7 @@ test.describe('Neo.calendar.view.week.Component - Issue #19930 & #1069', () => {
     });
 
     const createCalendarFixture = async ({
-        currentDate = new Date(2026, 4, 13), endTime = '24:00', eventsData = [], module = WeekComponent, parent, startTime = '00:00'
+        config, currentDate = new Date(2026, 4, 13), endTime = '24:00', eventsData = [], module = WeekComponent, parent, startTime = '00:00'
     } = {}) => {
         const calendarStore = Neo.create(CalendarsStore, {
                   data: [
@@ -513,7 +513,8 @@ test.describe('Neo.calendar.view.week.Component - Issue #19930 & #1069', () => {
                   intlFormat_time: new Intl.DateTimeFormat('en-US', {hour: '2-digit', hour12: false, minute: '2-digit'}),
                   startTime,
                   weekStartDay   : 0,
-                  ...(parent ? {parentId: parent.id} : {})
+                  ...(parent ? {parentId: parent.id} : {}),
+                  ...config
               });
 
         component.timeout = () => Promise.resolve();
@@ -534,6 +535,10 @@ test.describe('Neo.calendar.view.week.Component - Issue #19930 & #1069', () => {
 
     const timedStyles = (component, dateKey) => Object.fromEntries(component.getColumnContainer().cn
         .find(col => col.flag === dateKey).cn.map(node => [node.flag, {...node.style}]));
+
+    const getColumnNodes = component => Object.fromEntries(component.getColumnContainer().cn
+        .filter(col => col.cn?.length)
+        .map(col => [col.flag, col.cn]));
 
     test('keeps a chained timed overlap stable across store order changes (#23148)', async () => {
         const eventsData = [
@@ -1188,5 +1193,353 @@ test.describe('Neo.calendar.view.week.Component - Issue #19930 & #1069', () => {
 
         expect(timeAxis.isDestroyed).toBe(true);
         expect(componentManager.items.length).toBe(before)
+    });
+
+    test('renders a week of events inside their days with the ids, classes and styles it always had (#24511)', async () => {
+        const at = (day, hour, minute=0) => new Date(2026, 4, day, hour, minute);
+
+        const {calendarStore, component, eventStore} = await createCalendarFixture({
+            eventsData: [
+                {calendarId: 1, endDate: at(13, 10),     id: 1, startDate: at(13, 9),     title: 'Standup'},
+                {calendarId: 2, endDate: at(13, 11),     id: 2, startDate: at(13, 9, 30), title: 'Review'},
+                {calendarId: 1, endDate: at(14, 23, 30), id: 3, startDate: at(14, 23),    title: 'Late call'},
+                {calendarId: 1, endDate: at(15, 23, 59), id: 4, startDate: at(15, 22),    title: 'Release'},
+                {allDay: true, calendarId: 1, endDate: at(13, 23, 59), id: 5, startDate: at(12, 0), title: 'Freeze'}
+            ]
+        });
+
+        const viewId = component.id,
+              node   = ({color='blue', extra=[], height, id, left, start, end, title, top, width='calc(100% - 1px)'}) => ({
+                  cls     : ['neo-event', 'neo-draggable', `neo-${color}`, ...extra],
+                  flag    : id,
+                  id      : `${viewId}__${id}`,
+                  tabIndex: -1,
+                  cn      : [
+                      {cls: ['neo-event-time'],                       id: `${viewId}__time__${id}`,    text: start},
+                      {cls: ['neo-event-title'],                      id: `${viewId}__title__${id}`,   text: title},
+                      {cls: ['neo-event-time', 'neo-event-end-time'], id: `${viewId}__enddate__${id}`, removeDom: true, text: end}
+                  ],
+                  style   : {height: `calc(${height}% - 2px)`, ...(left ? {left} : {}), top: `calc(${top}% + 1px)`, width}
+              });
+
+        expect(getColumnNodes(component)).toEqual({
+            '2026-05-13': [
+                node({end: '10:00', height: 4.167, id: 1, left: '0%',  start: '09:00', title: 'Standup', top: 37.5,   width: 'calc(50% - 1px)'}),
+                node({color: 'green', end: '11:00', height: 6.25, id: 2, left: '50%', start: '09:30', title: 'Review', top: 39.583, width: 'calc(50% - 1px)'})
+            ],
+            '2026-05-14': [node({end: '23:30', extra: ['neo-overflow'], height: 2.083, id: 3, start: '23:00', title: 'Late call', top: 95.833})],
+            '2026-05-15': [node({end: '23:59', height: 8.264, id: 4, start: '22:00', title: 'Release', top: 91.667})]
+        });
+
+        expect(component.getAllDayLanesContainer().cn).toEqual([{
+            cls     : ['neo-allday-event', 'neo-blue'],
+            flag    : 5,
+            id      : `${viewId}__allday__5`,
+            tabIndex: -1,
+            style   : {height: '22px', left: 'calc(42.8571% + 1px)', top: '2px', width: 'calc(9.5238% - 3px)'},
+            cn      : [{cls: ['neo-event-title'], id: `${viewId}__allday__5__title`, text: 'Freeze'}]
+        }]);
+
+        component.destroy();
+        calendarStore.destroy();
+        eventStore.destroy()
+    });
+
+    test('draws an event over midnight once per day, each part clipped to its day, in the week and the day view (#24511)', async () => {
+        for (const module of [WeekComponent, DayComponent]) {
+            const {calendarStore, component, eventStore} = await createCalendarFixture({
+                currentDate: new Date(2026, 4, 14),
+                module,
+                eventsData : [{calendarId: 1, endDate: new Date(2026, 4, 14, 2), id: 1, startDate: new Date(2026, 4, 13, 22), title: 'Night shift'}]
+            });
+
+            const viewId = component.id,
+                  part   = (suffix, continues, top) => ({
+                      cls     : ['neo-event', 'neo-blue', `neo-continues-${continues}`],
+                      flag    : 1,
+                      id      : `${viewId}__1${suffix}`,
+                      tabIndex: -1,
+                      cn      : [
+                          {cls: ['neo-event-time'],                       id: `${viewId}__time__1${suffix}`,    text: '22:00'},
+                          {cls: ['neo-event-title'],                      id: `${viewId}__title__1${suffix}`,   text: 'Night shift'},
+                          {cls: ['neo-event-time', 'neo-event-end-time'], id: `${viewId}__enddate__1${suffix}`, removeDom: true, text: '02:00'}
+                      ],
+                      style   : {height: 'calc(8.333% - 2px)', top: `calc(${top}% + 1px)`, width: 'calc(100% - 1px)'}
+                  });
+
+            expect(getColumnNodes(component)).toEqual({
+                '2026-05-13': [part('', 'after', 91.667)],
+                '2026-05-14': [part('__2026-05-14', 'before', 0)]
+            });
+            expect(component.getAllDayLanesContainer().cn).toEqual([]);
+
+            // An end at midnight does not reach the day which begins then
+            eventStore.get(1).set({endDate: new Date(2026, 4, 14, 0)});
+
+            expect(Object.keys(getColumnNodes(component))).toEqual(['2026-05-13']);
+            expect(getColumnNodes(component)['2026-05-13'].map(node => node.id)).toEqual([`${viewId}__1`]);
+            expect(getColumnNodes(component)['2026-05-13'][0].cls.filter(cls => cls.startsWith('neo-continues'))).toEqual([]);
+
+            component.destroy();
+            calendarStore.destroy();
+            eventStore.destroy()
+        }
+    });
+
+    test('draws a timed event of a day or more as a bar in the all-day row, not in a day column (#24511)', async () => {
+        const {calendarStore, component, eventStore} = await createCalendarFixture({
+            eventsData: [
+                {calendarId: 1, endDate: new Date(2026, 4, 14, 15), id: 1, startDate: new Date(2026, 4, 12, 10), title: 'Conference'},
+                {calendarId: 1, endDate: new Date(2026, 4, 20,  0), id: 2, startDate: new Date(2026, 4, 18, 10), title: 'Until midnight'}
+            ]
+        });
+
+        expect(getColumnNodes(component)).toEqual({});
+        expect(component.getAllDayContainer().removeDom).toBe(false);
+        expect(component.getAllDayLanesContainer().cn.map(bar => [bar.flag, bar.cls, bar.style.left, bar.style.width])).toEqual([
+            [1, ['neo-allday-event', 'neo-blue'], 'calc(42.8571% + 1px)', 'calc(14.2857% - 3px)'],
+            [2, ['neo-allday-event', 'neo-blue'], 'calc(71.4286% + 1px)', 'calc(9.5238% - 3px)']
+        ]);
+
+        component.destroy();
+        calendarStore.destroy();
+        eventStore.destroy()
+    });
+
+    test('offers no drag and no resize handle on a part of a split event, and opens the edit form for it (#24511)', async () => {
+        const VDomUtil      = (await import('../../../../src/util/VDom.mjs')).default,
+              calendarStore = Neo.create(CalendarsStore, {data: [{active: true, color: 'blue', id: 1, name: 'Work'}]}),
+              eventStore    = Neo.create(EventsStore, {data: [
+                  {calendarId: 1, endDate: new Date(2026, 4, 14,  2), id: 1, startDate: new Date(2026, 4, 13, 22), title: 'Night shift'},
+                  {calendarId: 1, endDate: new Date(2026, 4, 15, 10), id: 2, startDate: new Date(2026, 4, 15,  9), title: 'Standup'}
+              ]}),
+              {component}   = await createCalendarFixture({
+                  config: {
+                      calendarStore,
+                      enableDrag   : true,
+                      eventStore,
+                      stateProvider: {
+                          data: {
+                              activeCalendarId    : 1,
+                              currentDate         : new Date(2026, 4, 13),
+                              endTime             : '24:00',
+                              events              : {enableDrag: true, enableEdit: true, enableResizingAcrossOppositeEdge: true},
+                              minimumEventDuration: 30,
+                              showWeekends        : true,
+                              startTime           : '00:00',
+                              weekStartDay        : 0
+                          },
+                          stores: {calendars: calendarStore, events: eventStore}
+                      }
+                  }
+              });
+
+        await expect.poll(() => Boolean(component.getPlugin('calendar-week-eventresizable'))).toBe(true);
+
+        const viewId    = component.id,
+              dragDrop  = component.getPlugin('calendar-week-dragdrop'),
+              resizable = component.getPlugin('calendar-week-eventresizable'),
+              getNode   = id => VDomUtil.find(component.vdom, id).vdom,
+              // the pointer at the bottom edge of the node, where a resize handle appears
+              hover     = id => resizable.onMouseMove({
+                  clientX: 40,
+                  clientY: 249,
+                  path   : [{cls: getNode(id).cls, id, rect: {height: 50, width: 120, x: 10, y: 200}}]
+              }),
+              laterPart = `${viewId}__1__2026-05-14`;
+
+        for (const id of [`${viewId}__1`, laterPart]) {
+            expect(getNode(id).cls).not.toContain('neo-draggable');
+
+            hover(id);
+            expect(getNode(id).cn).toHaveLength(3)
+        }
+
+        hover(`${viewId}__2`);
+        expect(getNode(`${viewId}__2`).cls).toContain('neo-draggable');
+        expect(getNode(`${viewId}__2`).cn.at(-1).cls).toEqual(['neo-resizable', 'neo-resizable-bottom']);
+
+        // Without the drag class the column takes the press, and it starts no new event on top of a part
+        const column = component.getColumnContainer().cn.find(col => col.flag === '2026-05-14'),
+              path   = [{cls: column.cls, id: column.id, rect: {height: 600, left: 10, top: 0, width: 120}}];
+
+        await dragDrop.onColumnDragStart({clientX: 40, clientY: 20, path, targetPath: [{cls: getNode(laterPart).cls, id: laterPart}, ...path]});
+        expect(eventStore.getCount()).toBe(2);
+
+        const editor = {style: {}, initVnode() {}, setSilent(values) {Object.assign(this, values)}};
+
+        component.owner = {editEventContainer: editor};
+        component.onEventDoubleClick({
+            path: [{cls: getNode(laterPart).cls, id: laterPart, offsetLeft: 0, rect: {width: 120}}, ...path]
+        });
+
+        expect(editor.record).toBe(eventStore.get(1));
+        expect(editor.parentId).toBe(column.id);
+        expect(editor.style).toEqual({left: '135px', top: 'calc(0% + 1px)'});
+
+        component.destroy();
+        calendarStore.destroy();
+        eventStore.destroy()
+    });
+
+    test('the event handlers of week.plugin.DragDrop do nothing with a drag reported from a part of a split event (#24511)', async () => {
+        const {calendarStore, component, eventStore} = await createCalendarFixture({
+            config    : {enableDrag: true, plugins: [{module: WeekDragDrop, appName}]},
+            eventsData: [
+                {calendarId: 1, endDate: new Date(2026, 4, 14,  2), id: 1, startDate: new Date(2026, 4, 13, 22), title: 'Night shift'},
+                {calendarId: 1, endDate: new Date(2026, 4, 15, 10), id: 2, startDate: new Date(2026, 4, 15,  9), title: 'Standup'}
+            ]
+        });
+
+        const VDomUtil = (await import('../../../../src/util/VDom.mjs')).default,
+              calls    = [],
+              spy      = name => () => calls.push(name),
+              viewId   = component.id,
+              dragDrop = component.getPlugin('calendar-week-dragdrop'),
+              getData  = id => ({clientX: 40, clientY: 20, path: [{cls: VDomUtil.find(component.vdom, id).vdom.cls, id}]}),
+              record   = eventStore.get(1),
+              dates    = [+record.startDate, +record.endDate],
+              // a zone which the drag before this one left behind
+              zone     = {
+                  addBodyCursorCls   : spy('addBodyCursorCls'),
+                  destroy() {},
+                  dragEnd            : spy('dragEnd'),
+                  dragMove           : spy('dragMove'),
+                  dragStart          : spy('dragStart'),
+                  removeBodyCursorCls: spy('removeBodyCursorCls'),
+                  set                : spy('set'),
+                  un() {}
+              };
+
+        component.eventDragZone = zone;
+
+        for (const id of [`${viewId}__1`, `${viewId}__1__2026-05-14`]) {
+            dragDrop.onEventDragStart(getData(id));
+            expect(dragDrop.isDragging).toBe(false);
+
+            dragDrop.onEventDragMove(getData(id));
+            dragDrop.onEventDragEnd(getData(id));
+
+            dragDrop.isDragging = true;
+            dragDrop.onEventDragCancel(getData(id));
+            dragDrop.isDragging = false
+        }
+
+        expect(calls).toEqual([]);
+        expect([+record.startDate, +record.endDate]).toEqual(dates);
+
+        // the move and the end of a refused start must not reach for a zone which does not exist yet
+        component.eventDragZone = null;
+        dragDrop.onEventDragMove(getData(`${viewId}__1`));
+        dragDrop.onEventDragEnd(getData(`${viewId}__1`));
+
+        // an event inside its day still reaches the zone
+        component.eventDragZone = zone;
+        dragDrop.onEventDragMove(getData(`${viewId}__2`));
+        dragDrop.onEventDragEnd(getData(`${viewId}__2`));
+        expect(calls).toEqual(['dragMove', 'dragEnd', 'removeBodyCursorCls']);
+
+        component.destroy();
+        calendarStore.destroy();
+        eventStore.destroy()
+    });
+
+    test('a resize of an event which ends at midnight stays on its day (#24511)', async () => {
+        const originalApplyDeltas = Neo.applyDeltas,
+              originalDragDrop    = Neo.main.addon.DragDrop;
+
+        Neo.applyDeltas         = async () => {};
+        Neo.main.addon.DragDrop = {registerZone: async () => {}, unregisterZone: async () => {}};
+
+        try {
+            const {calendarStore, component, eventStore} = await createCalendarFixture({
+                      config    : {plugins: [{module: WeekDragDrop, appName}]},
+                      eventsData: [{calendarId: 1, endDate: new Date(2026, 4, 14, 0), id: 1, startDate: new Date(2026, 4, 13, 22), title: 'Until midnight'}]
+                  }),
+                  record   = eventStore.get(1),
+                  dragZone = component.getPlugin('calendar-week-dragdrop').getEventDragZone({
+                      dragElement                     : {cls: ['neo-event'], cn: [], id: `${component.id}__1`},
+                      enableResizingAcrossOppositeEdge: true,
+                      eventRecord                     : record,
+                      proxyParentId                   : component.getColumnContainer().cn.find(col => col.flag === '2026-05-13').id
+                  });
+
+            // A column of 960px holds 96 intervals of 10px: the event starts at 880px, and its bottom edge goes 20px up
+            Object.assign(dragZone, {columnHeight: 960, columnTop: 0, eventDuration: 120, keepStartDate: true, offsetY: 80});
+            dragZone.dragProxy = {id: 'proxy', vdom: {cn: [{id: 'time'}, {id: 'title'}, {id: 'endTime'}]}};
+            dragZone.dragMove({clientY: 940, targetPath: []});
+            dragZone.dragProxy = null;
+            dragZone.dragEnd({});
+
+            expect(+record.startDate).toBe(+new Date(2026, 4, 13, 22));
+            expect(+record.endDate).toBe(+new Date(2026, 4, 13, 23, 30));
+            expect(eventStore.isBarRecord(record)).toBe(false);
+
+            component.destroy();
+            calendarStore.destroy();
+            eventStore.destroy()
+        } finally {
+            Neo.applyDeltas         = originalApplyDeltas;
+            Neo.main.addon.DragDrop = originalDragDrop
+        }
+    });
+
+    test('EditEventContainer limits neither time field by the other for an event which ends on a later day (#24511)', async () => {
+        const provider = Neo.create(StateProvider, {
+                  appName,
+                  data: {
+                      endTime             : '24:00',
+                      minimumEventDuration: 30,
+                      startTime           : '00:00',
+                      timeFormatter       : new Intl.DateTimeFormat('en-US', {hour: '2-digit', hour12: false, minute: '2-digit'})
+                  },
+                  stores: {
+                      calendars: {
+                          module: CalendarsStore,
+                          data  : [{active: true, color: 'blue', id: 1, name: 'Work'}]
+                      },
+                      events: {
+                          module: EventsStore,
+                          data  : [
+                              {calendarId: 1, endDate: new Date(2026, 4, 14,  2), id: 1, startDate: new Date(2026, 4, 13, 22), title: 'Night shift'},
+                              {calendarId: 1, endDate: new Date(2026, 4, 13, 10), id: 2, startDate: new Date(2026, 4, 13,  9), title: 'Standup'}
+                          ]
+                      }
+                  }
+              }),
+              eventStore = provider.getStore('events'),
+              editor     = Neo.create(EditEventContainer, {appName, stateProvider: provider}),
+              overnight  = eventStore.get(1);
+
+        editor.record = overnight;
+
+        const startField = await editor.getField('startTime'),
+              endField   = await editor.getField('endTime'),
+              titleField = await editor.getField('title'),
+              getBounds  = () => [startField.minValue, startField.maxValue, endField.minValue, endField.maxValue];
+
+        expect([startField.value, endField.value]).toEqual(['22:00', '02:00']);
+        expect(getBounds()).toEqual(['00:00', '23:59:00', '00:00', '23:59:00']);
+
+        titleField.value = 'Night watch';
+        expect(overnight.title).toBe('Night watch');
+
+        // a record inside one day keeps the limits, also in the fields which held the other one
+        editor.record = eventStore.get(2);
+        expect(getBounds()).toEqual(['00:00', '09:30', '09:30', '23:59:00']);
+
+        editor.record = overnight;
+        expect(getBounds()).toEqual(['00:00', '23:59:00', '00:00', '23:59:00']);
+
+        // each time stays on its own day
+        startField.value = '21:00';
+        endField  .value = '03:00';
+        await editor.getField('endTime');
+
+        expect(overnight).toMatchObject({endDate: new Date(2026, 4, 14, 3), startDate: new Date(2026, 4, 13, 21)});
+        expect(getBounds()).toEqual(['00:00', '23:59:00', '00:00', '23:59:00']);
+
+        editor.destroy();
+        provider.destroy()
     });
 });

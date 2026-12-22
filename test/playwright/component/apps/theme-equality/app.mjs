@@ -609,7 +609,11 @@ export const onStart = () => {
                     module: Component,
                     vdom  : {
                         cn: [
-                            {cls: ['neo-timeline-event-editor'], style: {padding: '8px'}, text: 'Event editor'},
+                            {
+                                cls  : ['neo-dialog', 'neo-panel', 'neo-container', 'neo-timeline-event-editor'],
+                                style: {padding: '8px'},
+                                text : 'Event editor'
+                            },
                             {
                                 cls: ['neo-grid-body'],
                                 cn : [{

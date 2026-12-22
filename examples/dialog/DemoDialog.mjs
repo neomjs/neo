@@ -69,7 +69,6 @@ class DemoDialog extends Dialog {
             ...config,
             headers: [{
                 module: Toolbar,
-                cls   : ['neo-footer-toolbar', 'neo-toolbar'],
                 dock  : 'bottom',
                 layout: {ntype: 'hbox', align: 'center', wrap: 'wrap'},
                 items : [{
