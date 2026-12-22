@@ -1,4 +1,9 @@
 /**
+ * @module Neo.util.MemberFold
+ * @summary Dependency-free class-member folding helpers shared by the Docs runtime and reference extractor.
+ */
+
+/**
  * @summary Merges reactive config descriptors across inheritance and mixin layers using Neo's last-defined-wins semantics.
  * @param {Object|null} cur  Incoming descriptor from the overriding class or mixin.
  * @param {Object|null} prev Inherited descriptor from the prior class or mixin in the fold order.

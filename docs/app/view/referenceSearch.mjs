@@ -1,5 +1,5 @@
 /**
- * @module Docs.preview.referenceSearch
+ * @module Docs.view.referenceSearch
  * @summary Pure lookup, label, and search-index traversal helpers for the API reference reader.
  */
 

@@ -61,12 +61,12 @@ test.describe('static ESM package graph boundaries', () => {
 
     test('a Docs entry without views of its own brings the Engine Docs app into the tree', () => {
         const engineView = path.join(engine, 'docs/app/view/Viewport.mjs'),
-              engineMain = path.join(engine, 'docs/app/preview/MainContainer.mjs'),
+              engineMain = path.join(engine, 'docs/app/view/MainContainer.mjs'),
               docsPlan   = () => createEsmBuildPlan({workspaceRoot: workspace, engineRoot: engine,
                   sourceRoots: ['apps', 'docs', 'node_modules/neo.mjs/src'], packageRoots: []}).files;
 
-        write('node_modules/neo.mjs/docs/app/view/Viewport.mjs', "export {default} from '../preview/MainContainer.mjs';");
-        write('node_modules/neo.mjs/docs/app/preview/MainContainer.mjs', "export {default} from '../../../src/core/Base.mjs';");
+        write('node_modules/neo.mjs/docs/app/view/Viewport.mjs', "export {default} from './MainContainer.mjs';");
+        write('node_modules/neo.mjs/docs/app/view/MainContainer.mjs', "export {default} from '../../../src/core/Base.mjs';");
         expect(docsPlan().has(engineView), 'a workspace without docs').toBe(false);
 
         write('docs/neo-config.json', '{"appPath":"../../docs/app.mjs"}');
@@ -75,7 +75,7 @@ test.describe('static ESM package graph boundaries', () => {
         const files = docsPlan();
 
         expect(files.get(engineView)).toEqual({outputPath: path.join(workspace, 'dist/esm/docs/app/view/Viewport.mjs'), type: 'module'});
-        expect(files.get(engineMain)).toEqual({outputPath: path.join(workspace, 'dist/esm/docs/app/preview/MainContainer.mjs'), type: 'module'});
+        expect(files.get(engineMain)).toEqual({outputPath: path.join(workspace, 'dist/esm/docs/app/view/MainContainer.mjs'), type: 'module'});
         expect(files.get(path.join(workspace, 'docs/app.mjs')).outputPath).toBe(path.join(workspace, 'dist/esm/docs/app.mjs'));
 
         // A copied Docs app keeps its own views: the two trees share their destinations

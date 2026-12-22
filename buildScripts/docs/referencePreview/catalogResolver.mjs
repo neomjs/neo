@@ -1,4 +1,4 @@
-import {foldClassMembers}    from '../../../docs/app/preview/memberFold.mjs';
+import {foldClassMembers}    from '../../../src/util/MemberFold.mjs';
 import {buildTypeReferences} from './jsdocParser.mjs';
 
 /**

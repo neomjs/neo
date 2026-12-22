@@ -530,7 +530,8 @@ jobs:
             // `webServer.command`), `fixtures.mjs`, `e2e/globalSetup.mjs` and the workflow's steps:
             //
             //   src/                  the engine under test
-            //   examples/, apps/      navigated by the grid, colors, dock and workstation specs
+            //   examples/, apps/,
+            //   docs/app/             navigated by the grid, colors, dock, docs and workstation specs
             //   resources/css/        built into the theme the paint and geometry arms measure
             //   buildScripts/         the theme assets, the file server `server-start` runs,
             //                         and `e2eCiSelection.mjs`, which DECIDES the spec population
@@ -577,6 +578,7 @@ jobs:
               (file.startsWith('src/') && (file !== 'src/DefaultConfig.mjs' || defaultConfigChange)) ||
               file.startsWith('examples/') ||
               (file.startsWith('apps/') && !isPortalBlogRegistry(file) && !isPortalServerOnlySeoData(file)) ||
+              file.startsWith('docs/app/') ||
               file.startsWith('resources/css/') ||
               (file.startsWith('buildScripts/') && !isOutsideE2eLaunchChain(file)) ||
               isE2eTestSupportPath(file) ||

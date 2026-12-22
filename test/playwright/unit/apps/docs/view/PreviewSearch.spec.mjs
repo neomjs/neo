@@ -11,15 +11,15 @@ import {fileURLToPath} from 'node:url';
 import {test, expect}  from '@playwright/test';
 import Neo             from '../../../../../../src/Neo.mjs';
 import * as core       from '../../../../../../src/core/_export.mjs';
-import MainContainer   from '../../../../../../docs/app/preview/MainContainer.mjs';
+import MainContainer   from '../../../../../../docs/app/view/MainContainer.mjs';
 import {renderInlineProse,
-        renderMarkdown}        from '../../../../../../docs/app/preview/referenceMarkdown.mjs';
+        renderMarkdown}        from '../../../../../../docs/app/view/referenceMarkdown.mjs';
 import {renderSearch,
-        renderSearchField}          from '../../../../../../docs/app/preview/referenceRenderer.mjs';
+        renderSearchField}          from '../../../../../../docs/app/view/referenceRenderer.mjs';
 import {findReferenceMatches,
         isSearchFocusKey,
         moveSearchIndex,
-        orderOwnMembersFirst}  from '../../../../../../docs/app/preview/referenceSearch.mjs';
+        orderOwnMembersFirst}  from '../../../../../../docs/app/view/referenceSearch.mjs';
 import {buildReferencePreview} from '../../../../../../buildScripts/docs/referencePreview/build.mjs';
 import {extractFileClasses,
         resolveClassCatalog}   from '../../../../../../buildScripts/docs/referencePreview/extractor.mjs';

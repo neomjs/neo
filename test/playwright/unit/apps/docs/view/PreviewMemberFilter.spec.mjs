@@ -5,8 +5,8 @@ setup({appConfig: {name: 'DocsPreviewMemberFilterTest'}});
 import {test, expect}   from '@playwright/test';
 import Neo              from '../../../../../../src/Neo.mjs';
 import * as core        from '../../../../../../src/core/_export.mjs';
-import MainContainer    from '../../../../../../docs/app/preview/MainContainer.mjs';
-import ReferenceArticle from '../../../../../../docs/app/preview/ReferenceArticle.mjs';
+import MainContainer    from '../../../../../../docs/app/view/MainContainer.mjs';
+import ReferenceArticle from '../../../../../../docs/app/view/ReferenceArticle.mjs';
 
 async function openReader() {
     let record = {

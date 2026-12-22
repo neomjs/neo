@@ -2,16 +2,16 @@ import TreeList from '../../../src/tree/List.mjs';
 
 /**
  * @summary The namespace browser for the reference. The host owns routes and the catalog.
- * @class Docs.preview.NavigationList
+ * @class Docs.view.NavigationList
  * @extends Neo.tree.List
  */
 class NavigationList extends TreeList {
     static config = {
         /**
-         * @member {String} className='Docs.preview.NavigationList'
+         * @member {String} className='Docs.view.NavigationList'
          * @protected
          */
-        className: 'Docs.preview.NavigationList',
+        className: 'Docs.view.NavigationList',
         /**
          * @member {String[]} cls=['docs-tree']
          * @reactive

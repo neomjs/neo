@@ -33,16 +33,16 @@ export default Neo.setupClass(ButtonDemo);`;
 
 /**
  * @summary Owns the reading position and optional editor of the active reference article.
- * @class Docs.preview.ReferenceArticle
+ * @class Docs.view.ReferenceArticle
  * @extends Neo.container.Base
  */
 class ReferenceArticle extends Container {
     static config = {
         /**
-         * @member {String} className='Docs.preview.ReferenceArticle'
+         * @member {String} className='Docs.view.ReferenceArticle'
          * @protected
          */
-        className: 'Docs.preview.ReferenceArticle',
+        className: 'Docs.view.ReferenceArticle',
         /**
          * @member {Object[]} domListeners
          */
