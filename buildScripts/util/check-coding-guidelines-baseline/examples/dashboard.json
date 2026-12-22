@@ -90,7 +90,6 @@
     "prefer-me-alias": ["PlanningScheduler.moveEvent"]
   },
   "examples/dashboard/planning/Viewport.mjs": {
-    "method-jsdoc": ["PlanningViewport.onConstructed"],
     "missing-config-jsdoc": ["PlanningViewport.className","PlanningViewport.cls","PlanningViewport.layout"],
     "prefer-me-alias": ["PlanningViewport.onConstructed"]
   },

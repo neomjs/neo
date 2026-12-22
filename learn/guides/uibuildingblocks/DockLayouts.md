@@ -214,7 +214,9 @@ of the guide series this page fronts. Once you extend the class, the adoption su
 4. **Give vessels a render target.** Tear-out windows load a viewport that is deliberately empty — a render target
    that joins the SharedWorker session; detached panes arrive at runtime. The canonical example is the cross-window
    demo's `?popout` boot branch (`examples/dashboard/crossWindow/Viewport.mjs`), whose own JSDoc says it all: "This
-   window carries no workspace of its own; the opener's workspace reparents the live pane into it on connect."
+   window carries no workspace of its own; the opener's workspace reparents the live pane into it on connect." The
+   opener takes [one more line](DockLayoutsAdoption.md#keep-popped-out-panes-through-a-reload) to keep those panes
+   through its own reload.
 5. **Persist through the wrappers, not by hand.** `persistence.PerspectiveLibrary` owns named
    single-Workspace `neo.dock.layout.v1` records. `model.Persistence` separately validates keyed
    `neo.dock.topology.v1` / `neo.dock.topologyCollection.v1` records for the Group-level topology owner.

@@ -120,6 +120,25 @@ test('Tidewatch returns the same live draft when its themed Dock window closes',
     await expect(board).toContainText('08:35 UTC');
 });
 
+test('Tidewatch keeps an unfiled draft in its own window while the first window reloads', async ({page}) => {
+    await page.goto(URL);
+    await page.getByRole('button', {name: 'Propose +5 min'}).click();
+
+    const popup    = await popOut(page, 'Crew schedule', 'schedule'),
+          proposal = view => view.getByRole('status').filter({hasText: 'Filed'}),
+          board    = page.locator('.tidewatch-board .neo-board-card').filter({hasText: 'South Weir'});
+
+    await expect(proposal(popup)).toContainText('Draft 08:35 UTC');
+    await page.reload();
+
+    await expect(board).toContainText('08:30 UTC');
+    await expect(page.getByRole('tab', {name: 'Crew schedule', exact: true})).toHaveCount(0);
+    await expect(proposal(popup), 'the draft survives the reload').toContainText('Draft 08:35 UTC');
+
+    await popup.getByRole('button', {name: 'File this move'}).click();
+    await expect(board, 'and filing it reaches the reloaded page').toContainText('08:35 UTC')
+});
+
 test('Tidewatch bar labels use the visit name when it fits and one letter on a phone', async ({page}) => {
     const labels = cls => page.locator(`.${cls} .neo-timeline-bar-label`);
 

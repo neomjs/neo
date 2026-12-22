@@ -1,5 +1,6 @@
-import Base          from '../../../core/Base.mjs';
-import WindowManager from '../../../manager/Window.mjs';
+import Base             from '../../../core/Base.mjs';
+import ComponentManager from '../../../manager/Component.mjs';
+import WindowManager    from '../../../manager/Window.mjs';
 
 /**
  * @summary The native window transactions dock hosts share: the parked vessel's re-show behind
@@ -113,6 +114,98 @@ class NativeVesselTransaction extends Base {
             }
             return {retained: true, awaitingClosure: false, receipt}
         })
+    }
+
+    /**
+     * @summary Answers a host's release: of its own page, of a participant's window, or of a tear-out vessel.
+     * @param {Neo.dashboard.dock.Workspace} workspace
+     * @param {Object} data The Group's release envelope.
+     * @returns {Boolean|Object|Promise<Boolean|Object>} Retention disposition for the native lifecycle.
+     */
+    static releaseWindow(workspace, data) {
+        let me                                                                                            = this,
+            {id: sourceId, nativeWindows, tearOutHandlers: tearOut, vesselHandles: handles, workspaceSet} = workspace;
+
+        if (me.retainWorkspace(workspace, data)) return false;
+
+        let disposition = me.releaseWorkspace({nativeWindows, workspaceSet}, data);
+
+        return disposition === true ? me.holdReleasedVessel({handles, nativeWindows, sourceId, tearOut}, data) : disposition
+    }
+
+    /**
+     * @summary Keeps a workspace without participants running when its page goes while it still has a window.
+     *
+     * It leaves the departed window's tree at once, as a participant does in {@link #releaseWorkspace}, and keeps
+     * its window id until a page takes it back ({@link #takeRetained}). Without a window it stays in that tree and
+     * goes with the page.
+     * @param {Neo.dashboard.dock.Workspace} workspace
+     * @param {Object} data The Group's release envelope.
+     * @returns {Boolean} Whether the released window was this workspace's page and the workspace stays.
+     */
+    static retainWorkspace(workspace, {releasedWindowId, workspaceKey}) {
+        let {className, id, nativeWindows, windowId, workspaceSet} = workspace;
+
+        if (workspaceSet || !releasedWindowId || releasedWindowId !== windowId || !nativeWindows?.holdsWindow(id)) return false;
+
+        workspace.retention = {
+            onlyOne: ComponentManager.items.filter(item => item.className === className && item.windowId === windowId).length === 1,
+            workspaceKey
+        };
+        workspace.parent?.remove(workspace, false, true);
+
+        return true
+    }
+
+    /**
+     * @summary Hands a reloaded page the workspace which kept running without it.
+     *
+     * The page's Group slot names the candidates, the class narrows them. A page that held two workspaces of one
+     * class has to name the `reference`: the slot cannot tell them apart, and the wrong one is worse than none.
+     * @param {Object} request
+     * @param {String} [request.reference]
+     * @param {String} request.windowId The asking page's window.
+     * @param {Function} request.Workspace The workspace class the page is about to create.
+     * @returns {Neo.dashboard.dock.Workspace|null}
+     */
+    static takeRetained({reference, windowId, Workspace}) {
+        let binding     = Neo.manager.Transaction?.findByWindow(windowId),
+            {className} = Workspace.prototype;
+
+        if (!binding) return null;
+
+        let matches = ComponentManager.items.filter(item => item.className === className && item.retention &&
+                item.retention.workspaceKey === binding.workspaceKey && item.topologyGroupId === binding.groupId &&
+                (!reference || item.reference === reference)),
+            [workspace] = matches;
+
+        if (!workspace) return null;
+
+        if (matches.length > 1 || !reference && !workspace.retention.onlyOne) {
+            console.warn(`${className}.takeRetained(): the page held several of these workspaces, ` +
+                'so each needs a reference of its own, passed as the second argument');
+            return null
+        }
+
+        workspace.retention = null;
+        return workspace
+    }
+
+    /**
+     * @summary Ends a retained workspace no page took back, once it has no window and none of its Group's is due back.
+     *
+     * Runs after every lease that ends in the Group. Each slot of a departed window is held for one lease, so a page
+     * that is just loading always has that long to ask, and a pane which came home in the meantime waits with the
+     * workspace.
+     * @param {Neo.dashboard.dock.Workspace} workspace
+     */
+    static releaseRetained(workspace) {
+        let {id, nativeWindows, retention, topologyGroupId, transactionManager} = workspace;
+
+        if (retention && !nativeWindows.holdsWindow(id) &&
+            [...transactionManager.get(topologyGroupId).bindings.values()].every(binding => binding.windowId)) {
+            workspace.destroy()
+        }
     }
 
     /**

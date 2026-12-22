@@ -195,6 +195,30 @@ test.describe('One plan in three windows', () => {
         }
     });
 
+    test('a reload of the desk leaves the Gantt in its window, where it still follows the plan and the theme', async ({page, context}) => {
+        await page.setViewportSize({width: 1440, height: 980});
+        await page.goto(`${URL}?theme=neo-theme-neo-dark`);
+
+        const gantt = await popOut(page, context, 'Gantt', 'gantt', '.planning-gantt'),
+              card  = page.locator('.neo-board-card').filter({hasText: 'Sound check'}),
+              bar   = gantt.locator('.neo-timeline-bar').filter({hasText: 'Sound check'});
+
+        await page.reload();
+
+        await expect(page.getByRole('tab', {name: 'Scheduler', exact: true})).toBeVisible();
+        await expect(page.getByRole('tab', {name: 'Gantt', exact: true})).toHaveCount(0);
+
+        await card.click();
+        await expect(bar, 'a task picked on the reloaded desk is marked in the Gantt').toHaveClass(/highlight/);
+
+        await page.locator('.planning-header button').click();
+        await expect(page.locator('.planning-viewport.neo-theme-neo-light')).toBeVisible();
+        await expect(gantt.locator('.planning-viewport.neo-theme-neo-light')).toBeVisible();
+
+        await gantt.close({runBeforeUnload: true});
+        await expect(page.getByRole('tab', {name: 'Gantt', exact: true})).toBeVisible()
+    });
+
     for (const theme of ['neo-theme-neo-dark', 'neo-theme-neo-light']) {
         test(`phone uses three tabs and no popup in ${theme}`, async ({page}) => {
             await page.setViewportSize({width: 390, height: 844});
