@@ -195,7 +195,9 @@ function findMountedName(classNode) {
  * @returns {*}
  */
 function readLiteral(node) {
-    return node?.type === 'UnaryExpression' && node.operator === '-' ? -node.argument.value : node?.value
+    const negated = node?.type === 'UnaryExpression' && node.operator === '-' ? node.argument.value : undefined;
+
+    return typeof negated === 'number' ? -negated : node?.value
 }
 
 /**
@@ -616,10 +618,12 @@ export function resolveExampleLinks(catalog, exampleIndex, engineRoot) {
               near                            = engineFiles.map(engineFile => classByFile.get(engineFile))
                   .filter(cls => cls && (cls.name.toLowerCase() === folder || folderOf(cls).split('/')[0] === root)),
               exact                    = classByFolder.get(folder),
-              mounted                  = workbench && findEngineClass(engineRoot, workbench.mounted, modules, classByFile),
-              // A plain container only holds what a workbench is about, and its imports include its controls
-              subject                  = exact ?? (mounted?.id === 'Neo.container.Base' ? undefined : mounted) ??
-                  findByName(folder, near, classByPackageName) ?? (workbench ? undefined : findMainComponent(near));
+              wrapped                  = workbench && findEngineClass(engineRoot, workbench.mounted, modules, classByFile),
+              // Outside its own examples, a plain container only holds what the workbench shows
+              mounted                  = wrapped?.id === 'Neo.container.Base' && root !== 'container' ? undefined : wrapped,
+              // The imports of a workbench include its controls, so they do not say what it is about
+              subject                  = exact ?? mounted ?? findByName(folder, near, classByPackageName) ??
+                  (workbench ? undefined : findMainComponent(near));
 
         if (!subject) continue;
 
