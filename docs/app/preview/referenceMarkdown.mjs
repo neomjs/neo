@@ -28,7 +28,8 @@ function dedentLines(lines) {
 
 /**
  * @summary Resolves a JSDoc `{@link ...}` reference against the reader's class catalog. A member of the
- * open class is looked up; one of another class gets the address of kind `member`, as the catalog lists none.
+ * open class is looked up. The catalog lists no members, so one of another class gets the kind `member`, or
+ * `static` when the text names it with a dot.
  * @param {Object}      reader Active API reference reader instance.
  * @param {String}      target Raw target identifier (e.g. `Neo.data.Store`, `Neo.core.Base#set`, `#foo`).
  * @param {String|null} label  Optional explicit link label.
@@ -36,24 +37,25 @@ function dedentLines(lines) {
  */
 function resolveLinkNode(reader, target, label) {
     let classes = reader?.catalogClasses,
-        // JSDoc names a static member with a dot: `Neo.collection.Sorter.getValue`
-        path                  = classes?.has(target) ? target : target.replace(/\.(?=\w+$)/, '#'),
-        [rawOwner, rawMember] = path.split('#'),
+        // A dot names a static member (`Neo.collection.Sorter.getValue`), but right after `Neo` it names a class
+        staticPath            = classes?.has(target) ? null : target.match(/^(\w+\.[\w.]+|)\.(\w+)$/),
+        [rawOwner, rawMember] = staticPath?.slice(1) || target.split('#'),
         owner                 = rawOwner && rawOwner !== 'config' && rawOwner !== 'member' ? rawOwner : reader?.currentClass?.id,
         // A text may name a config the way its class declares it: `Neo.component.Canvas#drawn_`
         memberName            = rawMember ? rawMember.replace(/^(?:member|property|config|method|event)-|_$/g, '') : null,
         entry                 = classes?.get(owner),
-        member                = null,
         text                  = label || target;
 
     if (entry && memberName) {
-        member = owner === reader.currentClass?.id
-            ? reader.allClassMembers?.(reader.currentClass).find(item => item.name === memberName)
-            : {kind: 'member', name: memberName}
-    }
+        let isOpen = owner === reader.currentClass?.id,
+            member = isOpen && reader.allClassMembers?.(reader.currentClass).find(
+                item => item.name === memberName && (!staticPath || item.static));
 
-    if (member) {
-        return {tag: 'a', href: reader.memberHref(entry.id, member), text}
+        if (member || !isOpen) {
+            let kind = staticPath ? 'static' : member?.kind || 'member';
+
+            return {tag: 'a', href: reader.memberHref(entry.id, {kind, name: memberName}), text}
+        }
     }
 
     if (entry && !rawMember) {

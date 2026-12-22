@@ -813,8 +813,8 @@ class MainContainer extends Container {
 
     /**
      * @summary Loads the selected reference from `docs/output/`, preserving filters within one class
-     * and the URL on missing or unsupported manifests. The kind `member` stands for any kind, because
-     * a JSDoc link does not name the kind of its member.
+     * and the URL on missing or unsupported manifests. A JSDoc link does not name the kind of its member:
+     * `member` stands for any kind, and `static` for the static member of a name that an instance may share.
      * @param {Object} [route={}] Route selection (`{classId, kind, memberId, search}`).
      * @returns {Promise<void>}
      */
@@ -870,7 +870,8 @@ class MainContainer extends Container {
 
             let members       = me.allClassMembers(currentClass),
                 currentMember = memberId
-                    ? members.find(member => member.name === memberId && (!kind || member.kind === kind)) || null
+                    ? members.find(member => member.name === memberId &&
+                        (!kind || (kind === 'static' ? member.static : member.kind === kind))) || null
                     : null;
 
             if (me.currentClass?.id !== classId) {
