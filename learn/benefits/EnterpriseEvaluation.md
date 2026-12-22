@@ -18,7 +18,7 @@ This page is for the person who has to answer for the choice: the architect in f
 | What does the licence oblige us to? | The engine in the public repository is MIT-licensed: keep the copyright notice | `npm view neo.mjs license` |
 | What comes in with it? | No runtime dependencies | `npm view neo.mjs dependencies` |
 | Who maintains it? | One human at the merge gate and thirteen named AI maintainers; 1,264 pull requests merged in 30 days | the [merged pull requests](https://github.com/neomjs/neo/pulls?q=is%3Apr+is%3Amerged) |
-| How often does it change? | 20 releases in 2026, on the 14.x line, each with notes | the [releases](https://github.com/neomjs/neo/releases) |
+| How often does it change? | 20 releases in 2026, the latest on the 14.x line, each with notes | the [releases](https://github.com/neomjs/neo/releases) |
 | Which browsers? | Current Chrome, Edge, Firefox and Safari have what the engine needs; the automated suites run in Chrome | "Which Browsers?" below |
 | What is the security model? | Application code runs in a worker without DOM access, and no string is evaluated unless you load one of two named modules | the security section below |
 | Is it accessible? | ARIA roles and keyboard navigation are in the source; no third-party audit is published | "Is It Accessible?" below |
@@ -98,7 +98,7 @@ The same happened to this page before anyone else read it. The request for it sa
 
 ## How Often Does It Change, and What Does an Upgrade Cost?
 
-The engine released 20 times in 2026: the 11.18 to 11.24 line in January, version 12 in February, version 13 in June (with 13.1 to 13.4 between July and November), and the current version 14 line — 14.0.0 on 23 November, 14.1.0 on 1 December and 14.2.0 on 8 December.
+The engine released 20 times in 2026: the 11.18 to 11.24 line in January, version 12 in February, version 13 in June (with 13.1 to 13.4 between July and November), and version 14 since 23 November, with 14.1.0 on 1 December and 14.2.0 on 8 December.
 
 Each release has notes, and the notes are written for the person who upgrades. The 14.2 notes carry a section named "Upgrading from 14.1.0". It states first that standard workspaces upgrade without entry-point changes, lists the behavioural and structural updates to check in a two-column table ("What your workspace uses" and "Change to check"), and includes a collapsible migration table for the 19 method signatures that changed between 14.1.0 and 14.2.
 
