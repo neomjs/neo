@@ -230,10 +230,11 @@ class ViewportController extends Controller {
         if (!reader || me.activeIndex !== index || me.docsRoute !== route) return;
 
         return reader.openMember({
-            classId : classId || null,
-            kind    : classId ? kind : null,
-            memberId: classId ? memberId : null,
-            search  : route?.search ?? windowConfig?.url?.search ?? ''
+            classId   : classId || null,
+            historyKey: route?.historyKey,
+            kind      : classId ? kind : null,
+            memberId  : classId ? memberId : null,
+            search    : route?.search ?? windowConfig?.url?.search ?? ''
         })
     }
 

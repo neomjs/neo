@@ -5,7 +5,6 @@ import Splitter                  from '../../../src/component/Splitter.mjs';
 import {getThemeNamespace,
         getThemeSheetPath,
         loadThemeHookManifest}   from '../../../src/util/Theme.mjs';
-import HashHistory             from '../../../src/util/HashHistory.mjs';
 import VNodeUtil               from '../../../src/util/VNode.mjs';
 import MainContainerController from './MainContainerController.mjs';
 import NavigationList          from './NavigationList.mjs';
@@ -814,12 +813,11 @@ class MainContainer extends Container {
     /**
      * @summary Loads the selected reference from `docs/output/`, preserving filters within one class
      * and the URL on missing or unsupported manifests.
-     * @param {Object} [route={}] Route selection (`{classId, kind, memberId, search}`).
+     * @param {Object} [route={}] Route selection (`{classId, kind, memberId, search, historyKey}`).
      * @returns {Promise<void>}
      */
-    async openMember({classId = null, kind = null, memberId = null, search = ''}={}) {
+    async openMember({classId = null, kind = null, memberId = null, search = '', historyKey = null}={}) {
         let me             = this,
-            historyKey     = HashHistory.first(me.windowId)?.historyKey ?? null,
             focusSelection = me.focusSelection,
             focusAfterOpen = Boolean(focusSelection &&
                 focusSelection.classId === classId &&
