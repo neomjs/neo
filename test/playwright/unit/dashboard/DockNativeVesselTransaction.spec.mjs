@@ -697,20 +697,25 @@ test.describe('Neo.dashboard.dock.window.NativeVesselTransaction workspace retur
         }
     });
 
-    test('unknown native closure waits for its exact formerly-bound lease expiry', async () => {
-        const owner = createHost({leaseMs: 0});
-        owner.answers.observe = null;
-        expect(await owner.release()).toEqual({retained: true, awaitingClosure: true});
-        expect(TransactionManager.get(owner.groupId).history).toBeNull();
-        expect(Object.keys(owner.source.document.items)).toHaveLength(2);
-        const stale = {...owner.releaseData, generationToken: 'foreign-lineage', expired: true};
-        expect(await NativeVesselTransaction.releaseWorkspace(owner.descriptor, stale)).toBe(false);
-        await expect.poll(() => owner.returned.length).toBe(1);
-        expect(owner.expiryData.releasedBinding).toBe(owner.releaseData.releasedBinding);
-        expect(owner.source.document.items).toEqual({});
-        expect(TransactionManager.get(owner.groupId).history.current.cause).toBe('popup-reconnect-expired');
-        expect(owner.calls.filter(call => call.name === 'observe')).toHaveLength(1)
-    });
+    for (const [answer, observe] of [
+        ['an opener without its handle', null],
+        ['an opener which fails to answer', () => Promise.reject(new Error('the port closed'))]
+    ]) {
+        test(`unknown native closure waits for its exact formerly-bound lease expiry: ${answer}`, async () => {
+            const owner = createHost({leaseMs: 0});
+            owner.answers.observe = observe;
+            expect(await owner.release()).toEqual({retained: true, awaitingClosure: true});
+            expect(TransactionManager.get(owner.groupId).history).toBeNull();
+            expect(Object.keys(owner.source.document.items)).toHaveLength(2);
+            const stale = {...owner.releaseData, generationToken: 'foreign-lineage', expired: true};
+            expect(await NativeVesselTransaction.releaseWorkspace(owner.descriptor, stale)).toBe(false);
+            await expect.poll(() => owner.returned.length).toBe(1);
+            expect(owner.expiryData.releasedBinding).toBe(owner.releaseData.releasedBinding);
+            expect(owner.source.document.items).toEqual({});
+            expect(TransactionManager.get(owner.groupId).history.current.cause).toBe('popup-reconnect-expired');
+            expect(owner.calls.filter(call => call.name === 'observe')).toHaveLength(1)
+        })
+    }
 
     test('expiry during deferred closure observation recovers once through the original pending latch', async () => {
         const owner = createHost({leaseMs: 0});

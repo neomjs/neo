@@ -291,10 +291,10 @@ class NativeVesselTransaction extends Base {
      * @param {Object} handle The opener's retained handle, which survives a renderer reload.
      * @param {String} handle.nativeHandleKey
      * @param {String} handle.ownerWindowId
-     * @returns {Promise<Boolean|null>} Unknown handles return null.
+     * @returns {Promise<Boolean|null>} Null while nobody can tell: an unknown handle, or an opener which fails to answer.
      */
     static async observeVesselClosure({nativeHandleKey, ownerWindowId}) {
-        return Neo.Main.windowNativeIsClosed({nativeHandleKey, windowId: ownerWindowId})
+        return Neo.Main.windowNativeIsClosed({nativeHandleKey, windowId: ownerWindowId}).catch(() => null)
     }
 
     /**
