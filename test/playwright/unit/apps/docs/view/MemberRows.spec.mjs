@@ -130,17 +130,28 @@ test('the id of a row is its route, also for a static method which shares its na
     ]);
     expect(getRows().map(row => flatten([row]).find(node => node.tag === 'a').href)).toEqual(ids.map(id => '#/reference/' + id));
 
+    const getPageId = () => article.vdom.cn.at(-1).id;
+
     await reader.openMember({classId: record.id, kind: 'static', memberId: 'clone'});
     expect(reader.currentMember.static).toBe(true);
+    expect(getPageId()).toBe('docs-reader/member/Demo.Grid/static/clone');
+
     await reader.openMember({classId: record.id, kind: 'method', memberId: 'clone'});
-    expect(reader.currentMember.static).toBeUndefined()
+    expect(reader.currentMember.static).toBeUndefined();
+    expect(getPageId()).toBe('docs-reader/member/Demo.Grid/method/clone')
 });
 
 test('the filter puts a member found by its name first, also an inherited one', () => {
+    const getConfigs = () => flatten([article.vdom]).find(node => node.id === 'Demo.Grid/configs').cn
+        .map(row => row.text || getText(row, 'member-card-name'));
+
+    expect(getConfigs()).toEqual(['align', 'columns', 'layout', 'rowHeight', 'Inherited & Mixin (1)', 'width']);
+
+    // Ordered by the match, own and inherited rows mix: a divider would name the wrong ones
     reader.memberFilter = 'width';
     reader.renderReference();
 
-    expect(getRows().map(row => getText(row, 'member-card-name'))).toEqual(['width', 'columns'])
+    expect(getConfigs()).toEqual(['width', 'columns'])
 });
 
 test('a keystroke in the filter only adds and removes rows', async () => {

@@ -331,17 +331,18 @@ function formatLiteral(value) {
 }
 
 /**
- * @summary Renders the rows of a member section, with a separator between own and inherited/mixin members.
+ * @summary Renders the rows of a member section, with a separator between own and inherited/mixin members. A text in
+ * the filter orders the rows by their match instead, and an inherited one names its class.
  * @param {Object}   reader Active `Docs.view.MainContainer` instance.
  * @param {Object}   record Active class manifest record.
- * @param {Object[]} items  Own-first ordered member descriptors.
+ * @param {Object[]} items  Ordered member descriptors, without a text in the filter the own ones first.
  * @returns {Object[]}
  */
 function renderMemberSectionItems(reader, record, items) {
     let rows      = items.map(member => renderMemberCard(reader, record, member)),
         inherited = items.filter(member => !isOwnMember(member, record.id)).length;
 
-    if (inherited && inherited < items.length) {
+    if (!reader.memberFilter.trim() && inherited && inherited < items.length) {
         rows.splice(-inherited, 0, {
             tag : 'li',
             cls : ['member-group-divider'],

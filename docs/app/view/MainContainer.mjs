@@ -1050,8 +1050,9 @@ class MainContainer extends Container {
     renderReference(historyKey) {
         let me                                     = this,
             {article, currentClass, currentMember} = me,
-            key                                    = [currentClass?.id, currentMember?.kind, currentMember?.name, me.error].join('/'),
-            changed                                = article.enterPage(key, historyKey),
+            // A static method can share its name with a method of the instances
+            route                                  = [currentClass?.id, currentMember?.static ? 'static' : currentMember?.kind, currentMember?.name],
+            changed                                = article.enterPage([...route, me.error].join('/'), historyKey),
             page                                   = me.error || !me.catalog ? 'message' : currentMember ? 'member' : currentClass ? 'class' : 'landing',
             status                                 = !me.error && currentClass ? currentClass.id + ', ' + (currentMember
                 ? kindLabel(currentMember) + ' ' + currentMember.name
@@ -1070,7 +1071,7 @@ class MainContainer extends Container {
         article.vdom.cn = [
             {tag: 'p', role: 'status', cls: ['route-status'], 'aria-live': 'polite', 'aria-atomic': 'true', text: status},
             {
-                id : [me.id, page, currentClass?.id, currentMember?.kind, currentMember?.name].filter(Boolean).join('/'),
+                id : [me.id, page, ...route].filter(Boolean).join('/'),
                 cls: ['docs-' + page],
                 cn : me.renderMember()
             }
