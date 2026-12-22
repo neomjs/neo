@@ -62,7 +62,7 @@ test.describe('Docs app canonical routes and Portal integration', () => {
 
         await jump.click();
         await expect(content.getByRole('heading', {name: /^Direct Subclasses /})).toBeInViewport();
-        await content.getByRole('link', {name: 'Neo.layout.HBox', exact: true}).click();
+        await content.locator('.subclass-list').getByRole('link', {name: 'Neo.layout.HBox', exact: true}).click();
         await expect(content.locator('h1')).toHaveText('Neo.layout.HBox');
         await expect(jump).toHaveCount(0);
 
