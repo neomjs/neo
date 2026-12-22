@@ -127,9 +127,15 @@ saw comes from configs:
 - **`draggable`** and **`resizable`** default to `true`. A drag stays inside `boundaryContainerId`, which is
   `'document.body'` unless you name another node; `keepInBoundary: true` also moves the dialog back inside when that
   node shrinks.
-- **`modal: true`** puts a mask below the dialog. **`trapFocus: true`** makes Tab wrap inside it, so a keyboard user
-  cannot wander into the page the mask covers. The two are separate configs because a non-modal tool window can still
-  want neither.
+- The dialog exposes a `dialog` role and uses its title as the accessible name unless the caller supplies
+  an explicit ARIA name. **`modal: true`** puts a mask below the dialog, traps Tab, and makes the background
+  unavailable to keyboard, pointer, and accessibility navigation. Only the top modal is announced as modal.
+  Floating controls owned by that dialog (such as a resource picker) remain part of its accessibility scope.
+  **`trapFocus: true`** enables Tab wrapping independently for a non-modal tool window; it does not claim modality.
+  The main-thread `Neo.main.ModalScope` owns the document's physical mask and inert boundaries; `DomAccess.modalScopeConfig`
+  is a construction-time extension seam for a compatible registered owner, not a way to bypass a live modal.
+  This also works when `useDomIds: false`: owned floating roots receive a temporary native ID if needed for
+  `aria-owns`, without changing their Neo identity or replacing an existing caller-supplied ID.
 - **`closeAction`** decides what the close button and Escape do. The default, `'close'`, destroys the dialog and fires
   `close`. `'hide'` keeps the instance, so `show()` brings back the same component with the same field values. That
   is why the title you typed survived.
@@ -148,8 +154,8 @@ flowchart TD
 
 Now check **Present as a bottom sheet** and open the dialog again. It is the same instance with the same title field,
 anchored to the bottom of the window with a grip above its header. The grip moves it between a lower and an upper
-resting height, by pointer or with the arrow keys once it has focus. A modal dialog presented as a sheet traps focus
-on its own, because a sheet that covers half the screen has nowhere else for Tab to go.
+resting height, by pointer or with the arrow keys once it has focus. Both modal presentations trap focus and isolate
+the background, even when the sheet covers only part of the screen.
 
 This is the `presentation` config: `'dialog'` or `'sheet'`. The items are mounted once and keep their state when it
 changes, so a phone layout does not need a second editor that has to be kept in step with the desktop one. You

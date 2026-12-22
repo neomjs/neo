@@ -95,6 +95,8 @@ test('the landing editor names its visible appointment and can be reopened by ke
     const editor      = page.locator(EDITOR), title = editor.locator('[id$="__field__title__input"]'),
           appointment = bar(page, 'appt-22');
     await expect(title).toHaveValue('Root canal');
+    await expect(page.getByRole('dialog', {name: 'Edit appointment'})).toHaveAttribute('aria-modal', 'true');
+    await expect(page.locator('.neo-viewport')).toHaveAttribute('inert', '');
     await expect(title).toBeFocused();
     await expect(editor).toBeInViewport({ratio: 1});
     await expect(appointment).toBeInViewport();
@@ -103,8 +105,10 @@ test('the landing editor names its visible appointment and can be reopened by ke
     expect(barBox.y).toBeLessThan(540);
     await page.keyboard.press('Escape');
     await expect(editor).toBeHidden();
+    await expect(page.locator('.neo-viewport')).not.toHaveAttribute('inert', '');
     await appointment.focus();
     await page.keyboard.press('Enter');
+    await expect(page.getByRole('dialog', {name: 'Edit appointment'})).toBeVisible();
     await expect(title).toHaveValue('Root canal');
     await editor.getByRole('button', {name: 'close'}).click();
     await expect(editor).toBeHidden()

@@ -994,6 +994,8 @@ class VdomLifecycle extends Base {
 
                 me.ensureStableIds();
 
+                me.syncModalPortalOwner();
+
                 // Ensure child components do not trigger updates while the vnode generation is in progress
                 VDomUpdate.registerInFlightUpdate(me.id, -1);
 
@@ -1329,6 +1331,34 @@ class VdomLifecycle extends Base {
 
         if (Neo.getComponent(id) === me && !me.isDestroyed && !me.isVdomUpdating && me.needsVdomUpdate) {
             me.update()
+        }
+    }
+
+    /**
+     * @summary Projects the logical dialog owner on a physically detached floating root before DOM insertion.
+     * @description The main thread can admit the portal into the modal scope without allowing unrelated
+     * body children. The ownership is recalculated on a retained component's owner or render-parent change.
+     * @param {Boolean} [update=false] Render the changed owner on an already mounted root
+     */
+    syncModalPortalOwner(update=false) {
+        let me   = this,
+            root = me.vdom;
+
+        if (root && (root.data?.neoDialogOwner || me.floating && me.parentId === 'document.body')) {
+            let dialog = me.floating && me.parentId === 'document.body' && me.parentComponent
+                ? ComponentManager.up(me.id, {}, false)?.find(component =>
+                    ComponentManager.hasPrototypePropertyValue(component, 'ntype', 'dialog'))
+                : null;
+
+            if (dialog?.id !== root.data?.neoDialogOwner) {
+                if (dialog) {
+                    root.data = {...root.data, neoDialogOwner: dialog.id}
+                } else if (root.data) {
+                    delete root.data.neoDialogOwner
+                }
+
+                update && me.mounted && me.update()
+            }
         }
     }
 

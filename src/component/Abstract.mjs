@@ -438,8 +438,13 @@ class Abstract extends Base {
      * @protected
      */
     afterSetParentComponent(value, oldValue) {
-        ComponentManager.onParentComponentChange(this, oldValue);
-        oldValue !== undefined && this.syncLocaleRegistration(true)
+        let me = this;
+
+        ComponentManager.onParentComponentChange(me, oldValue);
+        if (oldValue !== undefined) {
+            me.syncLocaleRegistration(true);
+            me.syncModalPortalOwner(true)
+        }
     }
 
     /**
@@ -449,8 +454,13 @@ class Abstract extends Base {
      * @protected
      */
     afterSetParentId(value, oldValue) {
-        ComponentManager.onParentIdChange(this, oldValue);
-        oldValue !== undefined && this.syncLocaleRegistration(true)
+        let me = this;
+
+        ComponentManager.onParentIdChange(me, oldValue);
+        if (oldValue !== undefined) {
+            me.syncLocaleRegistration(true);
+            me.syncModalPortalOwner(true)
+        }
     }
 
     /**

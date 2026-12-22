@@ -1,5 +1,6 @@
 import Base       from '../core/Base.mjs';
 import DomUtils   from './DomUtils.mjs';
+import ModalScope from './ModalScope.mjs';
 import Rectangle  from '../util/Rectangle.mjs';
 import StringUtil from '../util/String.mjs';
 
@@ -64,6 +65,13 @@ class DomAccess extends Base {
          */
         className: 'Neo.main.DomAccess',
         /**
+         * Construction config for this document's modal scope owner. The default module is
+         * Neo.main.ModalScope; a compatible registered replacement may supply its own config.
+         * The scope is created lazily on the first modal and then retained.
+         * @member {Object|null} modalScopeConfig=null
+         */
+        modalScopeConfig: null,
+        /**
          * Remote method access for other workers
          * @member {Object} remote
          * @protected
@@ -123,6 +131,13 @@ class DomAccess extends Base {
      * @member {Number} #focusGeneration=0
      */
     #focusGeneration = 0
+
+    /**
+     * The modal mask and its physical and accessibility scope share one main-thread owner.
+     * @member {Neo.main.ModalScope|null} modalScope=null
+     * @protected
+     */
+    modalScope = null
 
     /**
      * @param {Object} config
@@ -354,6 +369,14 @@ class DomAccess extends Base {
         document.head.appendChild(element);
 
         return element
+    }
+
+    /**
+     * @summary Release the document's modal scope with its main-thread owner.
+     */
+    destroy() {
+        this.modalScope?.destroy();
+        super.destroy()
     }
 
     /**
@@ -1690,28 +1713,18 @@ class DomAccess extends Base {
     }
 
     /**
-     * @summary Keeps the one modal mask just below the topmost modal element on the page.
-     * @description `id` holds the mask while it is in the document, displayed and `modal`. Otherwise the mask goes
-     * below the topmost other displayed `.neo-modal`, or leaves the document. `id` is never that other: a dialog that
-     * stops being modal, or departs, can still be in the document, since its removal and this call land in no fixed
-     * order.
+     * @summary Reconciles the mask, background inertness and accessibility ownership of the top modal.
+     * @description The main-thread scope follows the latest displayed modal in this document. It excludes a
+     * departing dialog that has already relinquished modality even if its DOM removal is still in flight.
      * @param {Object}  data
      * @param {String}  data.id
      * @param {Boolean} data.modal
      */
     syncModalMask({id, modal}) {
-        let me        = this,
-            el        = id && me.getElement(id),
-            displayed = node => node.ownerDocument.contains(node) &&
-                node.ownerDocument.defaultView.getComputedStyle(node).getPropertyValue('display') !== 'none',
-            holder    = el && modal && displayed(el) ? el :
-                [...document.querySelectorAll('.neo-modal')].findLast(node => node.id !== id && displayed(node));
+        let me = this;
 
-        if (holder) {
-            document.body.insertBefore(me.modalMask, holder)
-        } else {
-            me._modalMask?.remove()
-        }
+        if (modal) me.modalScope ||= Neo.create({module: ModalScope, ...me.modalScopeConfig});
+        me.modalScope?.sync({id, mask: me.modalMask, modal})
     }
 
     /**

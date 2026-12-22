@@ -408,7 +408,7 @@ test.describe('dialog.Base keepInBoundary', () => {
         expect(plugin.suspended).toBe(true)
     });
 
-    test('modal sheet presentation traps focus even with the default desktop setting', async () => {
+    test('both modal presentations trap focus regardless of the nonmodal setting', async () => {
         const traps = [];
 
         Neo.main.DomAccess.trapFocus = ({trap}) => traps.push(trap);
@@ -416,14 +416,20 @@ test.describe('dialog.Base keepInBoundary', () => {
         const dialog = await create({modal: true});
 
         expect(dialog.trapFocus).toBe(false);
-        expect(traps.at(-1)).toBe(false);
+        expect(traps.at(-1)).toBe(true);
 
         dialog.presentation = 'sheet';
         expect(traps.at(-1)).toBe(true);
         expect(dialog.trapFocus).toBe(false);
 
         dialog.presentation = 'dialog';
-        expect(traps.at(-1)).toBe(false)
+        expect(traps.at(-1)).toBe(true);
+
+        dialog.modal = false;
+        expect(traps.at(-1)).toBe(false);
+
+        dialog.trapFocus = true;
+        expect(traps.at(-1)).toBe(true)
     });
 
     test('a hidden or missing container writes nothing, and a drop beside one lands where the gesture ended', async () => {
