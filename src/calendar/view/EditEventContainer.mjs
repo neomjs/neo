@@ -345,7 +345,7 @@ class EditEventContainer extends FormContainer {
      * @protected
      */
     isEventOutsideVisibleHours(record) {
-        let me      = this,
+        let me = this,
             // The times of day are compared as minutes, so the locale's time format plays no part.
             minutes = date => date.getHours() * 60 + date.getMinutes(),
             toMinutes = time => time.split(':').reduce((sum, part) => sum * 60 + Number(part), 0),

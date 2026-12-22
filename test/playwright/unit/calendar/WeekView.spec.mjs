@@ -580,7 +580,7 @@ test.describe('Neo.calendar.view.week.Component - Issue #19930 & #1069', () => {
     });
 
     test('reflows both timed columns when a record moves across a collision boundary (#23148)', async () => {
-        const eventsData = [timedEvent(1, 13, 8, 9), timedEvent(2, 13, 8, 10), timedEvent(3, 14, 8, 9)],
+        const eventsData                             = [timedEvent(1, 13, 8, 9), timedEvent(2, 13, 8, 10), timedEvent(3, 14, 8, 9)],
               {calendarStore, component, eventStore} = await createCalendarFixture({eventsData});
 
         try {
@@ -661,7 +661,7 @@ test.describe('Neo.calendar.view.week.Component - Issue #19930 & #1069', () => {
             fixture = await createCalendarFixture({currentDate: new Date(2026, 10, 1), eventsData});
 
             const {component, eventStore} = fixture,
-                  styles = timedStyles(component, '2026-11-01');
+                  styles                  = timedStyles(component, '2026-11-01');
 
             expect(+eventsData[0].endDate).toBeLessThan(+eventsData[1].startDate);
             expect(styles[1].top).toBe(styles[2].top);
@@ -1643,11 +1643,11 @@ test.describe('Neo.calendar.view.week.Component - Issue #19930 & #1069', () => {
         expect(startField.collection.items.at(-1).value).toBe('02:30 PM');
         expect(endField.collection.items.at(-1).value).toBe('07:00 PM');
 
-        // a late event gets the whole day in both lists
+        // a late event gets the whole day in both lists, still honouring the minimum duration between its own times
         editor.record = eventStore.get(2);
-        expect(getBounds()).toEqual(['00:00', '23:59:00', '00:00', '23:59:00']);
+        expect(getBounds()).toEqual(['00:00', '22:30', '22:30', '23:59:00']);
         expect(startField.collection.items[0].value).toBe('12:00 AM');
-        expect(startField.collection.items.at(-1).value).toBe('11:45 PM');
+        expect(startField.collection.items.at(-1).value).toBe('10:30 PM');
 
         editor.destroy();
         provider.destroy()
