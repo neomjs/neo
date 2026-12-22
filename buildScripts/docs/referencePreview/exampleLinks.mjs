@@ -173,30 +173,83 @@ function findMountedName(classNode) {
 }
 
 /**
- * @summary The names of the configs which a workbench's controls write, in source order.
- * @param {Object} classNode
- * @returns {String[]}
+ * @summary The number or text an AST node writes, `undefined` for anything which is not a literal.
+ * @param {Object|undefined} node
+ * @returns {*}
  */
-function readConfigNames(classNode) {
-    const names = new Set();
-
-    visit(classNode, ({type, callee, arguments: args}) => {
-        if (type === 'CallExpression' && callee.property?.name === 'bind' &&
-            CONFIG_HANDLERS.has(callee.object?.property?.name) && typeof args[1]?.value === 'string'
-        ) {
-            names.add(args[1].value)
-        }
-    });
-
-    return [...names]
+function readLiteral(node) {
+    return node?.type === 'UnaryExpression' && node.operator === '-' ? -node.argument.value : node?.value
 }
 
 /**
- * @summary Reads one example module: its relative imports, the file of its superclass and, for a
- * workbench, the file of the class it mounts and the configs it offers.
+ * @summary The properties of an object literal by name.
+ * @param {Object|undefined} node
+ * @returns {Object} Name to AST node, empty for anything but an object literal.
+ */
+function readProperties(node) {
+    return Object.fromEntries(node?.properties?.map(({key, value}) => [key?.name, value]) ?? [])
+}
+
+/**
+ * @summary What a workbench offers to change: one entry per config, in source order.
+ * @param {Object} classNode
+ * @returns {Object[]} `{name, control, min, max, step, options}`. The last four only where the workbench has literals.
+ */
+function readControls(classNode) {
+    const controls = new Map();
+
+    visit(classNode, node => {
+        const field = readProperties(node);
+
+        visit(field.listeners, ({type, callee, arguments: args}) => {
+            const handler = type === 'CallExpression' && callee.property?.name === 'bind' && callee.object?.property?.name,
+                  name    = CONFIG_HANDLERS.has(handler) && args[1]?.value;
+
+            if (typeof name !== 'string') return;
+
+            const entry   = controls.get(name) ?? {control: field.module?.name, options: []},
+                  options = handler === 'onRadioChange' ? [args[2]] :
+                      readProperties(field.store).data?.elements?.map(record => readProperties(record).id) ?? [];
+
+            entry.options.push(...options.map(readLiteral).filter(option => option !== undefined));
+
+            controls.set(name, {
+                ...entry,
+                min : readLiteral(field.minValue),
+                max : readLiteral(field.maxValue),
+                step: readLiteral(field.stepSize)
+            })
+        })
+    });
+
+    return [...controls].map(([name, {control, max, min, options, step}]) =>
+        ({name, control, min, max, step, options: options.length ? options : undefined}))
+}
+
+/**
+ * @summary The local name of the class an `app.mjs` starts with: `mainView: X` or `mainView: {module: X}`.
+ * @param {Object} ast
+ * @returns {String|undefined}
+ */
+function findMainViewName(ast) {
+    let name;
+
+    visit(ast, node => {
+        const {mainView} = readProperties(node);
+        name ??= mainView?.name ?? readProperties(mainView).module?.name
+    });
+
+    return name
+}
+
+/**
+ * @summary Reads one example module: its relative imports, the name of its class, the file of its superclass and of
+ * the view it starts, and for a workbench the file of the class it mounts and the configs it offers.
  * @param {String} engineRoot
  * @param {String} file Engine-relative POSIX path.
- * @returns {{imports: String[], superFile: (String|undefined), mounted: (String|undefined), configs: (String[]|undefined)}|null} `null` for a missing or unparseable module.
+ * @returns {{className: (String|undefined), configs: (Object[]|undefined), imports: String[],
+ * mainView: (String|undefined), mounted: (String|undefined), superFile: (String|undefined)}|null} `null` for a missing or
+ * unparseable module.
  */
 function parseExampleModule(engineRoot, file) {
     let source, ast;
@@ -231,11 +284,17 @@ function parseExampleModule(engineRoot, file) {
     const classNode = ast.body.map(node => node.declaration || node).find(node => node.type === 'ClassDeclaration'),
           superFile = bindings.get(classNode?.superClass?.name);
 
-    if (superFile !== WORKBENCH_FILE) {
-        return {imports, superFile}
-    }
+    return {
+        className: readLiteral(readProperties(classNode?.body.body.find(member => member.key?.name === 'config')?.value).className),
+        imports,
+        mainView : bindings.get(findMainViewName(ast)),
+        superFile,
 
-    return {configs: readConfigNames(classNode), imports, mounted: bindings.get(findMountedName(classNode)), superFile}
+        ...superFile === WORKBENCH_FILE && {
+            configs: readControls(classNode),
+            mounted: bindings.get(findMountedName(classNode))
+        }
+    }
 }
 
 /**
@@ -255,7 +314,8 @@ function readModule(engineRoot, file, modules) {
  * @param {String}              engineRoot
  * @param {String}              dir     Engine-relative example folder.
  * @param {Map<String, Object>} modules Cache of parsed modules.
- * @returns {{engineFiles: String[], workbench: (Object|undefined)}} The Engine files it imports and its workbench module.
+ * @returns {{engineFiles: String[], view: (String|undefined), workbench: (Object|undefined)}} The Engine files it
+ * imports, the class name of its own main view, and its workbench module.
  */
 function readExample(engineRoot, dir, modules) {
     const engineFiles = new Set(),
@@ -278,7 +338,11 @@ function readExample(engineRoot, dir, modules) {
         }
     }
 
-    return {engineFiles: [...engineFiles], workbench}
+    const mainView = readModule(engineRoot, `${dir}/app.mjs`, modules)?.mainView,
+          // An Engine class as the main view gets its content from the app, so its name alone shows nothing
+          view     = mainView?.startsWith('examples/') ? readModule(engineRoot, mainView, modules)?.className : undefined;
+
+    return {engineFiles: [...engineFiles], view, workbench}
 }
 
 /**
@@ -414,7 +478,11 @@ function findHostExample(file, importers, classByFile, own) {
 
         const [host] = next.map(importer => classByFile.get(importer)?.id).filter(id => own.has(id)).sort();
 
-        if (host) return {file: own.get(host)[0].file, of: host};
+        if (host) {
+            const [{file, view}] = own.get(host);
+
+            return {file, of: host, view}
+        }
 
         level = next
     }
@@ -445,11 +513,11 @@ export function resolveExampleLinks(catalog, exampleIndex, engineRoot) {
           links              = new Map();
 
     for (const file of [...exampleIndex.values()].sort()) {
-        const dir                      = path.posix.dirname(file),
-              folder                   = dir.slice('examples/'.length).toLowerCase(),
-              root                     = folder.split('/')[0],
-              {engineFiles, workbench} = readExample(engineRoot, dir, modules),
-              near                     = engineFiles.map(engineFile => classByFile.get(engineFile))
+        const dir                            = path.posix.dirname(file),
+              folder                         = dir.slice('examples/'.length).toLowerCase(),
+              root                           = folder.split('/')[0],
+              {engineFiles, view, workbench} = readExample(engineRoot, dir, modules),
+              near                           = engineFiles.map(engineFile => classByFile.get(engineFile))
                   .filter(cls => cls && (cls.name.toLowerCase() === folder || folderOf(cls).split('/')[0] === root)),
               exact                    = classByFolder.get(folder),
               mounted                  = workbench && findEngineClass(engineRoot, workbench.mounted, modules, classByFile),
@@ -464,7 +532,8 @@ export function resolveExampleLinks(catalog, exampleIndex, engineRoot) {
             control: mounted && {module: mounted.id, configs: workbench.configs},
             file,
             folder,
-            rank   : exact ? 0 : folder.endsWith('/basic') ? 1 : 2
+            rank   : exact ? 0 : folder.endsWith('/basic') ? 1 : 2,
+            view
         };
 
         own.set(subject.id, [...(own.get(subject.id) ?? []), example].sort((a, b) => a.rank - b.rank));
@@ -472,7 +541,7 @@ export function resolveExampleLinks(catalog, exampleIndex, engineRoot) {
         // Only an example placed by its imports shows the other classes of its package
         if (!exact && !workbench) {
             for (const cls of near) {
-                if (cls !== subject && !borrowed.has(cls.id)) borrowed.set(cls.id, {file, of: subject.id})
+                if (cls !== subject && !borrowed.has(cls.id)) borrowed.set(cls.id, {file, of: subject.id, view})
             }
         }
     }
@@ -484,15 +553,16 @@ export function resolveExampleLinks(catalog, exampleIndex, engineRoot) {
         const examples = own.get(cls.id);
 
         if (examples) {
-            links.set(cls.id, examples.map(({control, file, folder}) => ({
+            links.set(cls.id, examples.map(({control, file, folder, view}) => ({
                 path : file,
                 title: folder === folderOf(cls) ? cls.name : folderTitle(file),
+                view,
                 ...control
             })))
         } else if (isComponent(cls)) {
             const lent = borrowed.get(cls.id) ?? findHostExample(cls.repoPath, importers, classByFile, own);
 
-            lent && links.set(cls.id, [{path: lent.file, title: folderTitle(lent.file), of: lent.of}])
+            lent && links.set(cls.id, [{path: lent.file, title: folderTitle(lent.file), of: lent.of, view: lent.view}])
         }
     }
 
