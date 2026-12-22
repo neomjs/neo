@@ -35,12 +35,13 @@
             overflow         : hidden;
             padding          : .3em;
 
-            &:last-child {
+            &:last-child,
+            &:has(+ .neo-month-bar-track) {
                 border-inline-end: 1px solid transparent;
             }
 
             .neo-day-number {
-                margin-bottom: .2em;
+                margin-bottom: calc(.2em + var(--neo-calendar-month-bar-lanes, 0) * var(--neo-calendar-month-bar-lane-height));
                 text-align   : end;
 
                 &[aria-current="date"] {
@@ -94,6 +95,95 @@
                 overflow     : hidden;
                 text-overflow: ellipsis;
                 white-space  : nowrap;
+            }
+        }
+
+        /* Absolute without `top` or `left`, so it sits at the row's start and the row stays unpositioned: the edit form
+           is placed against the scroll container. The margin steps over the day's padding, the number's line (`1lh`,
+           the track shares the number's font) and the number's margin. Its padding and gap repeat a day's padding and
+           border and an event's margin, so a bar starts and ends where the events of its days do. The track is a
+           stacking context, which keeps a bar's opaque base above the day cells. */
+        .neo-month-bar-track {
+            column-gap           : calc(.6em + 3px);
+            display              : grid;
+            grid-auto-rows       : var(--neo-calendar-month-bar-lane-height);
+            grid-template-columns: repeat(var(--neo-calendar-month-bar-columns, 7), minmax(0, 1fr));
+            margin-top           : calc(.5em + 1lh);
+            padding-inline       : calc(.3em + 1px) calc(.3em + 2px);
+            pointer-events       : none;
+            position             : absolute;
+            width                : 100%;
+            z-index              : 0;
+        }
+
+        /* A bar is as high as an event: the title carries the event's font size, the bar its padding and margin */
+        .neo-month-bar {
+            align-items   : center;
+            cursor        : pointer;
+            display       : flex;
+            grid-row      : calc(var(--neo-calendar-month-bar-lane, 0) + 1);
+            margin-block  : 1px;
+            overflow      : hidden;
+            padding       : 0 3px;
+            pointer-events: auto;
+            position      : relative;
+
+            /* The calendar colors are tints. An opaque base keeps day borders and the weekend shade out of a bar. */
+            &::before {
+                background-color: var(--neo-calendar-month-background-color);
+                border-radius   : inherit;
+                content         : '';
+                inset           : 0;
+                position        : absolute;
+                z-index         : -1;
+            }
+
+            /* A clipped end runs to the edge of the row. The drag proxy is a whole chip in a day cell, so it keeps
+               both of its ends. */
+            &.neo-continues-after:not(.neo-dragproxy) {
+                border-end-end-radius  : 0;
+                border-inline-end-width: 0;
+                border-start-end-radius: 0;
+                margin-inline-end      : calc(-.3em - 2px);
+            }
+
+            &.neo-continues-before:not(.neo-dragproxy) {
+                border-end-start-radius  : 0;
+                border-inline-start-width: 0;
+                border-start-start-radius: 0;
+                margin-inline-start      : calc(-.3em - 1px);
+            }
+
+            &.neo-dragproxy {
+                margin-inline: 1px;
+                padding-block: 3px;
+                position     : relative !important;
+
+                /* The proxy stacks on its own, so the base would cover its tint. In a day cell it is tinted like an event. */
+                &::before {
+                    content: none;
+                }
+
+                > * {
+                    height: unset;
+                    width : unset;
+                }
+            }
+
+            &.neo-focus {
+                color         : var(--neo-calendar-month-event-color-focus);
+                outline       : var(--neo-calendar-event-focus-outline, 0);
+                outline-offset: var(--neo-calendar-event-focus-outline-offset, 0);
+            }
+
+            > .neo-event-title {
+                flex          : 1;
+                font-size     : .7em;
+                overflow      : hidden;
+                pointer-events: none;
+                text-overflow : ellipsis;
+                user-select   : none;
+                white-space   : nowrap;
             }
         }
 
@@ -163,4 +253,9 @@
         font-size           : 1.6em;
         padding-inline-start: calc(.3em / 1.6);
     }
+}
+
+/* During a drag, the day under the pointer is the drop target, also below a bar */
+.neo-cursor-move .neo-calendar-monthcomponent .neo-month-bar {
+    pointer-events: none;
 }

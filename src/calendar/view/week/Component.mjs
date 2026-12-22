@@ -1086,42 +1086,20 @@ class Component extends BaseComponent {
         let [startY, startM, startD] = columns[0].flag.split('-').map(Number),
             [endY,   endM,   endD]   = columns[colCount - 1].flag.split('-').map(Number),
             records                  = eventStore.getAllDayRecords(new Date(startY, startM - 1, startD), new Date(endY, endM - 1, endD)),
+            days                     = columns.map(column => column.flag),
             spans                    = [];
 
         records.forEach(record => {
-            let calendarRecord = calendarStore.get(record.calendarId);
+            let calendarRecord = calendarStore.get(record.calendarId),
+                span           = calendarRecord?.active && DateUtil.clipDaySpan(days, record);
 
-            if (!calendarRecord?.active) {
-                return
-            }
-
-            let eventStartKey = DateUtil.convertToyyyymmdd(record.startDate),
-                eventEndKey   = DateUtil.convertToyyyymmdd(record.endDate),
-                startIdx      = -1,
-                endIdx        = -1,
-                k             = 0;
-
-            for (; k < colCount; k++) {
-                let colKey = columns[k].flag;
-
-                if (colKey >= eventStartKey && colKey <= eventEndKey) {
-                    if (startIdx === -1) {
-                        startIdx = k
-                    }
-                    endIdx = k
-                }
-            }
-
-            if (startIdx !== -1) {
-                spans.push({
-                    calendarRecord,
-                    end  : new Date((endIdx + 1) * dayInMs),
-                    endIdx,
-                    record,
-                    start: new Date(startIdx * dayInMs),
-                    startIdx
-                })
-            }
+            span && spans.push({
+                ...span,
+                calendarRecord,
+                end  : new Date((span.endIndex + 1) * dayInMs),
+                record,
+                start: new Date(span.startIndex * dayInMs)
+            })
         });
 
         if (!spans.length) {
@@ -1137,11 +1115,11 @@ class Component extends BaseComponent {
         lanesContainer.cn = packed.map(({item, lane}) => {
             maxLanes = Math.max(maxLanes, lane + 1);
 
-            let {calendarRecord, endIdx, record, startIdx} = item,
-                recordKey                                  = record[eventStore.keyProperty],
-                barId                                      = me.getAllDayEventId(recordKey),
-                leftPct                                    = (startIdx / colCount * 100).toFixed(4),
-                widthPct                                   = ((endIdx - startIdx + 1) / colCount * 100).toFixed(4);
+            let {calendarRecord, endIndex, record, startIndex} = item,
+                recordKey                                      = record[eventStore.keyProperty],
+                barId                                          = me.getAllDayEventId(recordKey),
+                leftPct                                        = (startIndex / colCount * 100).toFixed(4),
+                widthPct                                       = ((endIndex - startIndex + 1) / colCount * 100).toFixed(4);
 
             return {
                 cls     : ['neo-allday-event', `neo-${calendarRecord.color}`],

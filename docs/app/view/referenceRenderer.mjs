@@ -145,7 +145,7 @@ function renderMixins(reader, record) {
         tag: 'p',
         cls: ['mixins-line'],
         cn : [
-            {tag: 'span', text: 'Mixins: '},
+            {tag: 'span', text: 'Mixins '},
             ...record.mixins.flatMap((mixin, idx) => {
                 let mixinId = typeof mixin === 'string' ? mixin : (mixin.classId || mixin.symbol),
                     node    = reader.catalogClasses.has(mixinId)
@@ -472,13 +472,16 @@ export function renderDescriptor(descriptor) {
 }
 
 /**
- * @summary Renders the API Reference landing overview when no class is selected.
+ * @summary Renders the API Reference landing overview when no class is selected. Its numbers cover the Engine's own API,
+ * and a workspace reads how many classes it adds.
  * @param {Object} reader Active `Docs.view.MainContainer` instance.
  * @returns {Object[]}
  */
 export function renderLanding(reader) {
-    let counts   = reader.catalog?.counts,
-        overview = [
+    let {src, workspace} = reader.catalog?.counts || {},
+        ownClasses       = workspace?.classes,
+        added            = ownClasses ? ` Your workspace adds ${ownClasses.toLocaleString('en-US')} ${ownClasses === 1 ? 'class' : 'classes'}.` : '',
+        overview         = [
             ['Neo.button.Base',     'Buttons',       'circle-dot',        'Use icons, menus and click handlers.'],
             ['Neo.grid.Container',  'Data grids',    'table-cells',       'Build tables with columns, sorting and editing.'],
             ['Neo.data.Store',      'Stores',        'database',          'Load, filter and update records.'],
@@ -496,15 +499,12 @@ export function renderLanding(reader) {
             cn : [
                 {tag: 'img', cls: ['hero-plate'], alt: '', src: architecture},
                 {tag: 'h1', id: reader.headingId, tabindex: -1, cn: [{tag: 'span', text: 'Neo.mjs '}, {tag: 'span', text: 'API Reference'}]},
-                {tag: 'p', text: 'Explore classes, trace inheritance and find the members you need.'},
-                ...(counts ? [{
+                {tag: 'p', text: 'Explore classes, trace inheritance and find the members you need.' + added},
+                ...(src ? [{
                     cls: ['landing-stats'],
-                    cn : ['classes', 'configs', 'methods', 'events'].map(key => ({
+                    cn : [['classes', 'Engine classes'], ['configs', 'Configs'], ['methods', 'Methods'], ['events', 'Events']].map(([key, text]) => ({
                         cls: ['stat-card'],
-                        cn : [
-                            {tag: 'strong', text: (counts[key] ?? 0).toLocaleString('en-US')},
-                            {tag: 'span', text: key[0].toUpperCase() + key.slice(1)}
-                        ]
+                        cn : [{tag: 'strong', text: src[key].toLocaleString('en-US')}, {tag: 'span', text}]
                     }))
                 }] : [])
             ]

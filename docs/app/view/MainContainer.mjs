@@ -29,6 +29,7 @@ import {
     findReferenceMatches,
     getAncestorChain,
     indexMembers,
+    isListedClass,
     isSearchFocusKey,
     kindLabel,
     moveSearchIndex
@@ -1029,7 +1030,7 @@ class MainContainer extends Container {
                 cn            : [{tag: 'span', 'aria-hidden': 'true', cls: ['fa-solid', 'fa-book-open']}, {tag: 'span', text: 'Overview'}]
             }, {
                 tag: 'h2',
-                cn : [{tag: 'span', text: 'Classes'}, {tag: 'span', text: String(me.catalogClasses.size)}]
+                cn : [{tag: 'span', text: 'Classes'}, {tag: 'span', text: String([...me.catalogClasses.values()].filter(isListedClass).length)}]
             }];
             index.update();
 

@@ -4,6 +4,8 @@ import DragZone           from '../../../draggable/DragZone.mjs';
 import NeoArray           from '../../../util/Array.mjs';
 import VDomUtil           from '../../../util/VDom.mjs';
 
+const dayInMs = 86400000;
+
 /**
  * @class Neo.calendar.view.month.EventDragZone
  * @extends Neo.draggable.DragZone
@@ -19,6 +21,12 @@ class EventDragZone extends DragZone {
          * @member {Boolean} addDragProxyCls=false
          */
         addDragProxyCls: false,
+        /**
+         * The yyyy-mm-dd day on which the dragged all-day bar got grabbed. Null for a timed event and between drags.
+         * @member {String|null} anchorDay=null
+         * @protected
+         */
+        anchorDay: null,
         /**
          * Time in minutes
          * @member {Number} eventDuration=0
@@ -128,8 +136,10 @@ class EventDragZone extends DragZone {
     }
 
     /**
-     * @summary Commits the dragged event's new start and end dates from the target `.neo-day` cell on drop, or skips the commit when `data.cancelled` is set and re-renders the month view from the unchanged record.
-     * @param {Object} [data]
+     * @summary Commits the drop on the target `.neo-day` cell: a timed event takes that day and keeps its start time and
+     * duration, an all-day record moves by the days between the grabbed day and that one. A `data.cancelled` drag
+     * commits nothing and re-renders the month view from the unchanged record.
+     * @param {Object} [data] The `drag:end` data, or `{cancelled: true}` for a cancelled drag
      */
     dragEnd(data) {
         let me              = this,
@@ -146,13 +156,17 @@ class EventDragZone extends DragZone {
             me.removeBodyCursorCls();
             owner?.createContent()
         } else if (record && dayFlag) {
-            [year, month, day] = dayFlag.split('-').map(Number);
+            if (record.allDay) {
+                ({endDate, startDate} = me.getMovedAllDayDates(record, dayFlag))
+            } else {
+                [year, month, day] = dayFlag.split('-').map(Number);
 
-            startDate = DateUtil.clone(record.startDate);
-            startDate.setFullYear(year, month - 1, day);
+                startDate = DateUtil.clone(record.startDate);
+                startDate.setFullYear(year, month - 1, day);
 
-            endDate = DateUtil.clone(startDate);
-            endDate.setMinutes(endDate.getMinutes() + me.eventDuration);
+                endDate = DateUtil.clone(startDate);
+                endDate.setMinutes(endDate.getMinutes() + me.eventDuration);
+            }
 
             // A drop back onto the starting day changes no field and fires no recordChange: the proxy teardown
             // still needs one restore pass. A moved drop re-renders through the store's recordChange listeners.
@@ -161,7 +175,8 @@ class EventDragZone extends DragZone {
             record.set({endDate, startDate})
         }
 
-        Object.assign(me, {
+        me.set({
+            anchorDay    : null,
             eventDuration: 0,
             proxyParentId: null
         })
@@ -188,30 +203,46 @@ class EventDragZone extends DragZone {
     }
 
     /**
-     * @summary Syncs main-thread DragDrop configs, measures the dragged event rect, creates the proxy, and runs initial target resolution.
-     * @param {Object} data
+     * @summary Syncs main-thread DragDrop configs, measures the dragged node, creates the proxy, and runs initial target
+     * resolution. For an all-day bar it also reads the day which got grabbed, and puts the proxy into that day cell.
+     * @param {Object} data The `drag:start` data: `path[0]` is the dragged node, `path[1]` its day cell or bar track
      */
     async dragStart(data) {
-        let me        = this,
-            [, rects] = await Promise.all([
+        let me                = this,
+            {eventRecord}     = me,
+            parentId          = data.path[1].id,
+            [, rects, styles] = await Promise.all([
                 Neo.main.addon.DragDrop?.setConfigs({
                     appName : me.appName,
                     windowId: me.windowId,
                     ...me.getMainThreadConfigs()
                 }),
-                me.owner.getDomRect([me.getDragElementRoot().id, data.path[1].id])
+                me.owner.getDomRect([me.getDragElementRoot().id, parentId]),
+                eventRecord.allDay ? Neo.main.DomAccess.getComputedStyle?.({id: parentId, style: 'direction', windowId: me.windowId}) : null
             ]),
-            eventDuration = (me.eventRecord.endDate - me.eventRecord.startDate) / 60 / 1000,
+            eventDuration = (eventRecord.endDate - eventRecord.startDate) / 60 / 1000,
             rect          = rects?.[0] || me.getDragElementRect(data) || {height: 0, left: 0, top: 0, width: 0, x: 0, y: 0},
             offsetX       = data.clientX - rect.left,
-            offsetY       = data.clientY - rect.top;
+            offsetY       = data.clientY - rect.top,
+            anchorDay     = !eventRecord.allDay ? null : me.getAnchorDay({
+                clientX  : data.clientX,
+                isRtl    : styles?.direction === 'rtl',
+                trackId  : parentId,
+                trackRect: rects?.[1] || data.path[1].rect
+            });
 
-        Object.assign(me, {
+        me.set({
+            anchorDay,
             dragElementRect: rect,
             eventDuration,
             offsetX,
             offsetY
         });
+
+        // A bar hangs in the grid of its track, so its proxy goes into the day cell of the grabbed day instead
+        if (anchorDay) {
+            me.proxyParentId = `${me.owner.id}__day__${anchorDay}`
+        }
 
         await me.createDragProxy(rect);
 
@@ -223,6 +254,58 @@ class EventDragZone extends DragZone {
         });
 
         me.dragMove(data)
+    }
+
+    /**
+     * @summary Returns the day on which an all-day bar got grabbed: the rendered day of its week row below the pointer,
+     * kept inside the days which the bar covers in that row.
+     * @param {Object}  data
+     * @param {Number}  data.clientX   The horizontal pointer position at the drag start
+     * @param {Boolean} data.isRtl     True when the row flows from right to left, which mirrors the day index
+     * @param {String}  data.trackId   The id of the bar track
+     * @param {Object}  data.trackRect The rect of the bar track, which is as wide as its week row. Without a measured
+     * width the bar's first day in the row is the grabbed one.
+     * @returns {String} The yyyy-mm-dd value of the day
+     * @protected
+     */
+    getAnchorDay({clientX, isRtl, trackId, trackRect}) {
+        let me                     = this,
+            {owner}                = me,
+            days                   = owner.getRenderedDays(VDomUtil.find(owner.vdom, trackId).parentNode),
+            {endIndex, startIndex} = DateUtil.clipDaySpan(days, me.eventRecord),
+            index                  = startIndex;
+
+        if (trackRect?.width > 0) {
+            index = Math.floor((clientX - trackRect.left) / (trackRect.width / days.length));
+
+            if (isRtl) {
+                index = days.length - 1 - index
+            }
+        }
+
+        return days[Math.min(Math.max(index, startIndex), endIndex)]
+    }
+
+    /**
+     * @summary Returns an all-day record's dates moved by the days from the anchor day to the drop day. The move counts
+     * calendar days rather than minutes, so the record keeps its number of days across a daylight-saving change.
+     * @param {Neo.calendar.model.Event} record  The dragged all-day record
+     * @param {String}                   dayFlag The yyyy-mm-dd value of the day which received the drop
+     * @returns {{endDate: Date, startDate: Date}} Clones of the record's dates, unchanged for a drop on the anchor day
+     * @protected
+     */
+    getMovedAllDayDates(record, dayFlag) {
+        // rounded, since a day with a daylight-saving change has 23 or 25 hours
+        let deltaDays = Math.round((DateUtil.convertFromyyyymmdd(dayFlag) - DateUtil.convertFromyyyymmdd(this.anchorDay)) / dayInMs),
+            endDate   = DateUtil.clone(record.endDate),
+            startDate = DateUtil.clone(record.startDate);
+
+        if (deltaDays) {
+            endDate  .setDate(endDate  .getDate() + deltaDays);
+            startDate.setDate(startDate.getDate() + deltaDays)
+        }
+
+        return {endDate, startDate}
     }
 
     /**

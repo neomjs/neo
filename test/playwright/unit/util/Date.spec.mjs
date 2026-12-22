@@ -13,6 +13,28 @@ import * as core      from '../../../../src/core/_export.mjs';
 import DateUtil       from '../../../../src/util/Date.mjs';
 
 test.describe('Neo.util.Date', () => {
+    test('clipDaySpan returns the first and last rendered day inside a span and marks a clipped end', () => {
+        const week = ['2026-05-10', '2026-05-11', '2026-05-12', '2026-05-13', '2026-05-14', '2026-05-15', '2026-05-16'],
+              span = (firstDay, lastDay) => ({endDate: new Date(`${lastDay}T23:59:00`), startDate: new Date(`${firstDay}T00:00:00`)});
+
+        expect(DateUtil.clipDaySpan(week, span('2026-05-12', '2026-05-14'))).toEqual({continuesAfter: false, continuesBefore: false, endIndex: 4, startIndex: 2});
+        expect(DateUtil.clipDaySpan(week, span('2026-05-13', '2026-05-13'))).toEqual({continuesAfter: false, continuesBefore: false, endIndex: 3, startIndex: 3});
+        expect(DateUtil.clipDaySpan(week, span('2026-05-08', '2026-05-11'))).toEqual({continuesAfter: false, continuesBefore: true,  endIndex: 1, startIndex: 0});
+        expect(DateUtil.clipDaySpan(week, span('2026-05-15', '2026-05-19'))).toEqual({continuesAfter: true,  continuesBefore: false, endIndex: 6, startIndex: 5});
+        expect(DateUtil.clipDaySpan(week, span('2026-05-01', '2026-05-31'))).toEqual({continuesAfter: true,  continuesBefore: true,  endIndex: 6, startIndex: 0})
+    });
+
+    test('clipDaySpan follows the rendered days when some are left out, and returns null for a span on none of them', () => {
+        const weekdays = ['2026-05-11', '2026-05-12', '2026-05-13', '2026-05-14', '2026-05-15'],
+              span     = (firstDay, lastDay) => ({endDate: new Date(`${lastDay}T23:59:00`), startDate: new Date(`${firstDay}T00:00:00`)});
+
+        // Friday to the hidden Saturday: the bar ends on Friday and still continues
+        expect(DateUtil.clipDaySpan(weekdays, span('2026-05-15', '2026-05-16'))).toEqual({continuesAfter: true, continuesBefore: false, endIndex: 4, startIndex: 4});
+        expect(DateUtil.clipDaySpan(weekdays, span('2026-05-16', '2026-05-17'))).toBeNull();
+        expect(DateUtil.clipDaySpan(weekdays, span('2026-05-04', '2026-05-08'))).toBeNull();
+        expect(DateUtil.clipDaySpan([],       span('2026-05-11', '2026-05-12'))).toBeNull()
+    });
+
     test('clone returns a new Date instance with the same value and passes null through', () => {
         const date = new Date(2024, 3, 17, 13, 45),
               copy = DateUtil.clone(date);

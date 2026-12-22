@@ -20,6 +20,7 @@ test.describe('Docs app canonical routes and Portal integration', () => {
         const heading = page.locator('.reference-content h1');
         await expect(heading).toHaveText('Neo.mjs API Reference');
         await expect(page.locator('.landing-stats .stat-card')).toHaveCount(4);
+        await expect(page.locator('.landing-stats')).toContainText('Engine classes');
         await expect(page.locator('.landing-card a', {hasText: 'Neo.button.Base'})).toBeVisible();
         await expect(page.locator('.top-bar .brand')).toHaveText('Neo API Reference');
         await expect(page.getByText('Current API Docs')).toHaveCount(0);
