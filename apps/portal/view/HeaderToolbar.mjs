@@ -34,6 +34,11 @@ class HeaderToolbar extends BaseHeaderToolbar {
             text     : 'Learn',
             route    : '/learn'
         }, {
+            ariaLabel: 'API Reference',
+            reference: 'docs-button',
+            route    : '/docs',
+            text     : 'API'
+        }, {
             bind     : {badgeText: 'blogPostCount'},
             reference: 'news-header-button',
             route    : '/news',
@@ -48,6 +53,7 @@ class HeaderToolbar extends BaseHeaderToolbar {
             text     : 'Connect'
         }, {
             cls      : ['portal-header-actions'],
+            flex     : 'none', // when a wider fallback font needs the space, the four words give way, not the icons
             ntype    : 'container',
             layout   : 'hbox',
             reference: 'header-social-icons',
@@ -85,6 +91,7 @@ class HeaderToolbar extends BaseHeaderToolbar {
                 }
             }, {
                 ariaLabel: 'Join Discord',
+                cls      : ['portal-header-discord'],
                 iconCls  : 'fa-brands fa-discord',
                 reference: 'discord-header-button',
                 url      : 'https://discord.gg/6p8paPq',
