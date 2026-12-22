@@ -41,7 +41,6 @@
             }
 
             .neo-day-number {
-                line-height  : var(--neo-calendar-month-day-number-height);
                 margin-bottom: calc(.2em + var(--neo-calendar-month-bar-lanes, 0) * var(--neo-calendar-month-bar-lane-height));
                 text-align   : end;
 
@@ -100,12 +99,13 @@
         }
 
         /* Absolute without `top` or `left`, so it sits at the row's start and the row stays unpositioned: the edit form
-           is placed against the scroll container. The margin steps over the day's padding, number and number margin. */
+           is placed against the scroll container. The margin steps over the day's padding, the number's line (`1lh`,
+           the track shares the number's font) and the number's margin. */
         .neo-month-bar-track {
             display              : grid;
             grid-auto-rows       : var(--neo-calendar-month-bar-lane-height);
             grid-template-columns: repeat(var(--neo-calendar-month-bar-columns, 7), minmax(0, 1fr));
-            margin-top           : calc(.5em + var(--neo-calendar-month-day-number-height));
+            margin-top           : calc(.5em + 1lh);
             pointer-events       : none;
             position             : absolute;
             width                : 100%;
