@@ -181,8 +181,8 @@ class NativeVesselTransaction extends Base {
         if (!workspace) return null;
 
         if (matches.length > 1 || !reference && !workspace.retention.onlyOne) {
-            Neo.warn(`${Workspace.prototype.className}.takeRetained(): this page held several of these workspaces, ` +
-                'so each needs a reference of its own, passed as the second argument.');
+            console.warn(`${Workspace.prototype.className}.takeRetained(): the page held several of these workspaces, ` +
+                'so each needs a reference of its own, passed as the second argument');
             return null
         }
 
