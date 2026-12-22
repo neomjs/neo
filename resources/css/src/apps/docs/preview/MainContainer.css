@@ -770,17 +770,16 @@
 
         .example-link .fa-arrow-up-right-from-square { font-size: 10px; }
 
-        .more-examples[open] { flex-basis: 100%; }
-
-        .more-examples summary {
-            width: fit-content;
-            cursor: pointer;
+        /* Without a box of its own the fold keeps its summary in place, and what it opens starts a new row */
+        .more-examples { display: contents; }
+        .more-examples[open]::details-content {
+            display: flex;
+            flex: 1 0 100%;
+            flex-wrap: wrap;
+            gap: 10px;
         }
-
-        .more-examples .example-link {
-            display: inline-flex;
-            margin: 10px 10px 0 0;
-        }
+        .more-examples:not([open])::details-content { position: absolute; }
+        .more-examples summary { cursor: pointer; }
 
         .class-examples .try-example:hover { border-color: var(--accent); }
 
