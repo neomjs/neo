@@ -193,7 +193,7 @@ export function renderClass(reader, record) {
             tag: 'p',
             cls: ['mixins-line'],
             cn : [
-                {tag: 'span', text: 'Mixins: '},
+                {tag: 'span', text: 'Mixins '},
                 ...record.mixins.flatMap((mixin, idx) => {
                     let mixinId = typeof mixin === 'string' ? mixin : (mixin.classId || mixin.symbol),
                         node    = reader.catalogClasses.has(mixinId)
