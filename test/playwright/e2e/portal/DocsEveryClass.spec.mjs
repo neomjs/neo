@@ -28,11 +28,16 @@ async function walkSubclasses(article, id) {
           names    = links().map(link => link.textContent);
 
     for (const name of names) {
-        const link = linkOf(name);
+        const link = linkOf(name),
+              end  = performance.now() + 5000;
 
-        link.scrollIntoView({block: 'center'});
-        // The browser reports a scroll right before the next frame
-        await paint();
+        // Back places the page twice, so the first scroll to the next row may not last. The browser reports a scroll
+        // right before the next frame
+        while (!isInView(name) && performance.now() < end) {
+            link.scrollIntoView({block: 'center'});
+            await paint()
+        }
+
         link.click();
         if (!await until(() => title() === name)) return {failure: `${name} opens ${title()}`, names};
 
@@ -76,23 +81,27 @@ test.describe('Docs classes under /docs', () => {
               visited = new Set(pages),
               failed  = [];
 
-        // A class is a link on the page of its parent. Four readers share those pages: one alone takes more than a minute
-        await Promise.all(Array.from({length: 4}, async () => {
-            const page      = await browser.newPage(),
+        // A class is a link on the page of its parent. Two readers share those pages, more of them slow each other down on
+        // a hosted runner. An animated header and inherited members would more than double the time
+        await Promise.all(Array.from({length: 2}, async () => {
+            const page      = await browser.newPage({reducedMotion: 'reduce'}),
                   article   = page.locator('.docs-shell .reference-content'),
                   heading   = article.locator('h1'),
-                  documents = [];
+                  documents = [],
+                  firstHit  = page.locator('.docs-shell .result-link').first();
 
             page.on('request', request => request.isNavigationRequest() && documents.push(new URL(request.url()).pathname));
 
-            await page.goto('/docs');
+            await page.goto('/docs?inherited=0');
 
             while (pages.length) {
                 const id = pages.shift();
 
                 await expect(heading).toHaveText('Neo.mjs API Reference');
                 await page.locator('.docs-shell input.reference-search').fill(id);
-                await page.locator('.docs-shell .result-link').first().click();
+                // The class can also be a later hit of the search before, whose row opens something else a moment later
+                await expect(firstHit).toHaveAttribute('href', '/docs/' + id);
+                await firstHit.click();
                 await expect(heading).toHaveText(id);
 
                 const {failure, names} = await article.evaluate(walkSubclasses, id).catch(error => {
