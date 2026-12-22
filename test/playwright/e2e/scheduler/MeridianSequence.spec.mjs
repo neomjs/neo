@@ -47,7 +47,14 @@ test('keyboard comparison projects two linked plans, Escape restores, and the ac
     // Moving the actual Gantt prerequisite moves the exposure and readout through finish-to-start links.
     const guide = page.locator(bar(gantt, 'guide'));
     await guide.focus();
-    await page.keyboard.press('Control+ArrowRight');
+    await page.keyboard.press('Enter');
+    const commands = page.getByRole('menu', {name: 'Scheduling commands'});
+    await expect(commands.getByRole('menuitem', {name: 'Move earlier'})).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(commands.getByRole('menuitem', {name: 'Move later'})).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(commands).not.toBeVisible();
+    await expect(guide).toBeFocused();
     await expect.poll(state).toMatchObject({start: 14, mosaicStart: 22, stackStart: 30});
     await expect(page.locator(bar(schedule, 'arc17'))).toBeVisible();
     await page.keyboard.press('Control+ArrowRight');

@@ -49,15 +49,19 @@ class Container extends GridContainer {
         },
         'neo.scheduler.keyboard.move': {
             context: 'Keyboard instructions for explicitly moving a timeline bar without a dialog',
-            default: 'Control+Left or Right moves immediately.'
+            default: 'If available, Control+Left or Right moves immediately.'
         },
         'neo.scheduler.keyboard.resize': {
             context: 'Keyboard instruction for explicitly resizing a timeline bar',
-            default: 'Control+Shift+Left or Right resizes immediately.'
+            default: 'If available, Control+Shift+Left or Right resizes immediately.'
         },
         'neo.scheduler.keyboard.edit': {
             context: 'Keyboard instructions for explicitly editing and moving a timeline bar',
             default: 'Enter or Space opens the editor.'
+        },
+        'neo.scheduler.keyboard.menu': {
+            context: 'Keyboard instruction for the snap edit command menu',
+            default: 'Enter or Space opens scheduling commands.'
         }
     }
 
@@ -447,6 +451,7 @@ class Container extends GridContainer {
      * @protected
      */
     afterSetEditable(value, oldValue) {
+        this.keyboardNavigation?.closeEditMenu();
         if (!value && this.eventEditor && !this.eventEditor.hidden) {
             this.eventEditor.hide()
         }
@@ -465,6 +470,7 @@ class Container extends GridContainer {
      * @protected
      */
     afterSetKeyboardEditable() {
+        this.keyboardNavigation?.closeEditMenu();
         this.timelineColumn?.refreshMountedRows()
     }
 
@@ -476,7 +482,7 @@ class Container extends GridContainer {
      */
     afterSetMounted(value, oldValue) {
         super.afterSetMounted(value, oldValue);
-        value && this.syncRtlDirection()
+        value ? this.syncRtlDirection() : this.keyboardNavigation?.closeEditMenu()
     }
 
     /**
@@ -521,6 +527,7 @@ class Container extends GridContainer {
     afterSetWindowId(value, oldValue) {
         super.afterSetWindowId(value, oldValue);
 
+        this.keyboardNavigation?.closeEditMenu(true);
         if (this.eventDragZone) {
             this.eventDragZone.windowId = value
         }
@@ -1516,7 +1523,7 @@ class Container extends GridContainer {
         }
 
         if (key === 'Enter' || key === ' ') {
-            if (!me.editable) return null;
+            if (!me.editable) return me.keyboardNavigation?.openEditMenu(data) ?? null;
 
             let eventId = barNode?.data?.eventId ?? data.target?.data?.eventId;
 

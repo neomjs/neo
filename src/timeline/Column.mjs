@@ -758,6 +758,11 @@ class Column extends BaseColumn {
             if (editable) {
                 descriptions.push(grid.t('neo.scheduler.keyboard.edit'));
                 shortcuts.push('Enter', 'Space')
+            } else if (keyboardEditable && draggable) {
+                descriptions.push(grid.t('neo.scheduler.keyboard.menu'));
+                shortcuts.push('Enter', 'Space');
+                node['aria-haspopup'] = 'menu';
+                node.data.keyboardEditMenu = 'true'
             }
 
             if (keyboardEditable && draggable) {

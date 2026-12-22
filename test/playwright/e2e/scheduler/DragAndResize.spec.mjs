@@ -220,15 +220,26 @@ test.describe('Scheduler dragAndResize example', () => {
         });
         await expect(page.locator('.depot-status-text')).toHaveText('Stop 14 → Van 3, 11:00 to 11:30');
 
-        // AC-3: Keyboard move (ArrowLeft -> -30m) and keyboard resize (Shift+ArrowRight -> +30m, Shift+ArrowLeft x2 -> clamps at 30m)
+        // AC-3: Ordinary keyboard menu move and resize, then optional immediate shortcut clamping.
         await stop14.focus();
-        await page.keyboard.press('Control+ArrowLeft');
+        const menu = page.getByRole('menu', {name: 'Scheduling commands'});
+        await page.keyboard.press('Enter');
+        await expect(menu.getByRole('menuitem', {name: 'Move earlier'})).toBeFocused();
+        await page.keyboard.press('Enter');
+        await expect(menu).not.toBeVisible();
+        await expect(stop14).toBeFocused();
         await expect.poll(() => readWorkerBooking(page, 'stop-14')).toMatchObject({
             endDate  : '2026-11-20T11:00:00.000Z',
             startDate: '2026-11-20T10:30:00.000Z'
         });
 
-        await page.keyboard.press('Control+Shift+ArrowRight');
+        await page.keyboard.press('Space');
+        await expect(menu.getByRole('menuitem', {name: 'Move earlier'})).toBeFocused();
+        await page.keyboard.press('End');
+        await expect(menu.getByRole('menuitem', {name: 'Lengthen'})).toBeFocused();
+        await page.keyboard.press('Enter');
+        await expect(menu).not.toBeVisible();
+        await expect(stop14).toBeFocused();
         await expect.poll(() => readWorkerBooking(page, 'stop-14')).toMatchObject({
             endDate  : '2026-11-20T11:30:00.000Z',
             startDate: '2026-11-20T10:30:00.000Z'
@@ -452,5 +463,44 @@ test.describe('Scheduler dragAndResize example', () => {
         }
 
         expect(consoleErrors).toEqual([])
+    })
+});
+
+test('a stale command and a newly read-only owner cannot mutate a booking', async ({page}) => {
+    await page.goto(EXAMPLE_URL);
+    const stop = page.locator('.neo-timeline-bar[data-event-id="stop-14"]'),
+        menu   = page.getByRole('menu', {name: 'Scheduling commands'});
+
+    await stop.focus();
+    await page.keyboard.press('Enter');
+    await expect(menu.getByRole('menuitem', {name: 'Move earlier'})).toBeFocused();
+    const before = await readWorkerBooking(page, 'stop-14');
+
+    const worker  = getAppWorker(page);
+    const refused = await worker.evaluate(() => {
+        const owner = [...Neo.manager.Instance.items.values()]
+            .find(inst => inst.className === 'Neo.scheduler.Container'),
+            commandMenu = owner.keyboardNavigation.editMenu,
+            oldHandler = commandMenu.store.getAt(0).handler;
+
+        // Same booking identity, but the menu opening belongs to the old resource.
+        const first = owner.eventStore.get('stop-14');
+        first.resourceId = 'van-3';
+        oldHandler();
+        const unchanged = first.startDate.toISOString();
+
+        owner.keyboardEditable = false;
+        oldHandler();
+        return {unchanged, readOnly: first.startDate.toISOString()}
+    });
+
+    expect(refused).toEqual({unchanged: before.startDate, readOnly: before.startDate});
+    await expect(menu).not.toBeVisible();
+    await expect(stop).not.toHaveAttribute('aria-haspopup', 'menu');
+    await stop.focus();
+    await page.keyboard.press('Enter');
+    await expect(menu).not.toBeVisible();
+    await expect.poll(() => readWorkerBooking(page, 'stop-14')).toMatchObject({
+        startDate: before.startDate, endDate: before.endDate, resourceId: 'van-3'
     })
 });

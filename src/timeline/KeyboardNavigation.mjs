@@ -1,4 +1,5 @@
-import Base from '../core/Base.mjs';
+import BarEditMenu from './BarEditMenu.mjs';
+import Base        from '../core/Base.mjs';
 
 /**
  * @summary Record-based keyboard focus for Scheduler and Gantt timeline bars.
@@ -21,6 +22,9 @@ class KeyboardNavigation extends Base {
         owner: null
     }
 
+    /** @member {Neo.timeline.BarEditMenu|null} editMenu=null */
+    editMenu = null
+
     #generation = 0
     #cancelProjection = null
 
@@ -33,11 +37,31 @@ class KeyboardNavigation extends Base {
     }
 
     /**
+     * @summary Disposes the floating edit surface when its owning policy or window changes.
+     * @param {Boolean} [destroy=false]
+     */
+    closeEditMenu(destroy=false) {
+        let menu = this.editMenu;
+
+        if (menu) {
+            if (destroy) {
+                menu.destroy();
+                this.editMenu = null
+            } else {
+                menu.unmount()
+            }
+        }
+    }
+
+    /**
      * @summary Invalidates any projection wait before disposing the owned navigation helper.
      */
     destroy() {
-        this.#generation++;
-        this.#cancelProjection?.();
+        let me = this;
+
+        me.#generation++;
+        me.#cancelProjection?.();
+        me.closeEditMenu(true);
         super.destroy()
     }
 
@@ -261,6 +285,49 @@ class KeyboardNavigation extends Base {
             distance = bar => Math.max(bar.left - center, center - bar.left - bar.width, 0);
 
         return bars.reduce((best, bar) => distance(bar) < distance(best) ? bar : best)
+    }
+    /**
+     * @summary Opens the explicit snap-edit menu for the focused row without requiring a system shortcut.
+     * @param {Object} data
+     * @returns {Neo.timeline.BarEditMenu|undefined}
+     */
+    openEditMenu(data) {
+        let me        = this,
+            {owner}   = me,
+            {barNode} = owner.extractBarTarget(data.path || []),
+            target    = me.getTarget(data.path || []);
+
+        if (!target || !owner.canKeyboardEdit() || owner.editable || barNode?.data?.keyboardEditMenu !== 'true') return;
+
+        let {record, bars, index} = target,
+            event                 = bars[index].bar,
+            menu                  = me.editMenu;
+
+        me.cancelPending();
+
+        if (!menu || menu.windowId !== owner.windowId) {
+            me.closeEditMenu(true);
+            menu = me.editMenu = Neo.create(BarEditMenu, {
+                appName : owner.appName,
+                owner,
+                parentId: 'document.body',
+                theme   : owner.getTheme(),
+                windowId: owner.windowId
+            })
+        }
+
+        menu.openFor({
+            column    : owner.timelineColumn,
+            event,
+            eventId   : barNode.data.eventId,
+            eventStore: owner.getTimelineRecordStore(),
+            row       : record,
+            rowStore  : owner.view.store,
+            targetId  : barNode.id,
+            windowId  : owner.windowId
+        });
+
+        return menu
     }
 }
 
