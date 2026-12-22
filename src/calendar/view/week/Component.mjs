@@ -410,7 +410,9 @@ class Component extends BaseComponent {
      * @protected
      */
     afterSetEnableDrag(value, oldValue) {
-        if (value && !this.getPlugin('calendar-week-dragdrop')) {
+        let me = this;
+
+        if (value && !me.getPlugin('calendar-week-dragdrop')) {
             Promise.all([
                 import('./plugin/DragDrop.mjs'),
                 import('./plugin/EventResizable.mjs')
@@ -434,6 +436,8 @@ class Component extends BaseComponent {
                 me.plugins = plugins
             })
         }
+
+        oldValue !== undefined && me.updateEvents()
     }
 
     /**
@@ -1122,7 +1126,7 @@ class Component extends BaseComponent {
                 widthPct                                       = ((endIndex - startIndex + 1) / colCount * 100).toFixed(4);
 
             return {
-                cls     : ['neo-allday-event', `neo-${calendarRecord.color}`],
+                cls     : ['neo-allday-event', ...(me.enableDrag ? ['neo-draggable'] : []), `neo-${calendarRecord.color}`],
                 flag    : recordKey,
                 id      : barId,
                 tabIndex: -1,

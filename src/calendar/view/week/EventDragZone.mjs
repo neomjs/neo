@@ -20,6 +20,12 @@ class EventDragZone extends DragZone {
          */
         addDragProxyCls: false,
         /**
+         * The yyyy-mm-dd day on which an all-day bar got grabbed. Null for a timed event and between drags.
+         * @member {String|null} anchorDay=null
+         * @protected
+         */
+        anchorDay: null,
+        /**
          * @member {Boolean} enableResizingAcrossOppositeEdge=true
          */
         enableResizingAcrossOppositeEdge: true,
@@ -44,9 +50,21 @@ class EventDragZone extends DragZone {
          */
         columnTop: 0,
         /**
+         * Width of one rendered day column for an all-day bar drag.
+         * @member {Number} columnWidth=0
+         * @protected
+         */
+        columnWidth: 0,
+        /**
          * @member {Number} currentInterval=0
          */
         currentInterval: 0,
+        /**
+         * The yyyy-mm-dd day below the pointer during an all-day bar drag.
+         * @member {String|null} dropDay=null
+         * @protected
+         */
+        dropDay: null,
         /**
          * time in minutes
          * @member {Number} eventDuration=0
@@ -169,7 +187,9 @@ class EventDragZone extends DragZone {
             vdom      = me.dragProxyConfig?.vdom,
             clone     = VDomUtil.clone(vdom ? vdom : me.dragElement);
 
-            clone.cn[2].removeDom = false;
+        if (clone.cn[2]) {
+            clone.cn[2].removeDom = false
+        }
 
         const config = {
             module          : DragProxyComponent,
@@ -214,14 +234,138 @@ class EventDragZone extends DragZone {
     }
 
     /**
+     * @summary Commits an all-day bar moved by the calendar days from its grabbed day to its drop day. A cancelled drag
+     * and a drop on the grabbed day restore the unchanged row without firing `recordChange`.
+     * @param {Object} [data] The drag end data, or `{cancelled: true}` for a cancelled drag
+     * @protected
+     */
+    dragBarEnd(data) {
+        let me                   = this,
+            {owner}              = me,
+            record               = me.eventRecord,
+            {anchorDay, dropDay} = me,
+            endDate, startDate;
+
+        super.dragEnd(data);
+
+        if (data?.cancelled) {
+            me.removeBodyCursorCls();
+            owner.updateEvents()
+        } else if (record && anchorDay && dropDay) {
+            ({endDate, startDate} = owner.eventStore.getMovedBarDates(record, {fromDay: anchorDay, toDay: dropDay}));
+
+            if (+record.startDate === +startDate && +record.endDate === +endDate) owner.updateEvents();
+
+            record.set({endDate, startDate})
+        }
+
+        me.set({
+            anchorDay    : null,
+            columnWidth  : 0,
+            dropDay      : null,
+            moveVertical : true,
+            proxyParentId: null
+        })
+    }
+
+    /**
+     * @summary Moves an all-day bar proxy by whole day columns inside its original lane and records the day below the
+     * pointer. Vertical movement stays disabled, so the proxy cannot enter the time grid.
+     * @param {Object} data The drag move data, whose `clientX` identifies the rendered day column
+     * @protected
+     */
+    dragBarMove(data) {
+        let me = this;
+
+        if (me.dragProxy && me.columnWidth > 0) {
+            let days        = me.owner.getColumnContainer().cn.filter(column => !column.removeDom).map(column => column.flag),
+                index       = Math.floor((data.clientX - me.columnLeft) / me.columnWidth),
+                anchorIndex = days.indexOf(me.anchorDay),
+                left;
+
+            index = Math.min(Math.max(index, 0), days.length - 1);
+            me.dropDay = days[index];
+
+            left = me.dragElementRect.left - me.columnLeft + (index - anchorIndex) * me.columnWidth;
+
+            Neo.applyDeltas(me.windowId, {
+                id   : me.dragProxy.id,
+                style: {left: `${left}px`}
+            })
+        }
+    }
+
+    /**
+     * @summary Measures an all-day bar and its lanes container, records the grabbed day, and opens a proxy which can
+     * only move horizontally by rendered day columns.
+     * @param {Object} data The `drag:start` data for the bar
+     * @protected
+     */
+    async dragBarStart(data) {
+        let me       = this,
+            {owner}  = me,
+            parentId = me.proxyParentId,
+            rects;
+
+        me.moveVertical = false;
+
+        [, rects] = await Promise.all([
+            Neo.main.addon.DragDrop?.setConfigs({
+                appName : me.appName,
+                windowId: me.windowId,
+                ...me.getMainThreadConfigs()
+            }),
+            owner.getDomRect([me.getDragElementRoot().id, parentId])
+        ]);
+
+        let rect          = rects?.[0] || me.getDragElementRect(data),
+            lanesRect     = rects?.[1] || data.path[1].rect,
+            days          = owner.getColumnContainer().cn.filter(column => !column.removeDom),
+            eventDuration = (me.eventRecord.endDate - me.eventRecord.startDate) / 60 / 1000,
+            offsetX       = data.clientX - rect.left,
+            offsetY       = data.clientY - rect.top;
+
+        me.set({
+            columnHeight   : lanesRect.height,
+            columnLeft     : lanesRect.left,
+            columnTop      : lanesRect.top,
+            columnWidth    : lanesRect.width / days.length,
+            dragElementRect: rect,
+            eventDuration,
+            offsetX,
+            offsetY
+        });
+
+        me.anchorDay = me.getAnchorDay(data.clientX);
+        me.dropDay   = me.anchorDay;
+
+        await me.createDragProxy(rect);
+
+        me.fire('dragStart', {
+            dragElementRect: rect,
+            id             : me.id,
+            offsetX,
+            offsetY
+        });
+
+        me.dragMove(data)
+    }
+
+    /**
      * @summary Commits the dragged event's new start and end dates on drop, or skips the commit when `data.cancelled` is set and re-renders the week view from the unchanged record.
      * @param {Object} [data]
      */
     dragEnd(data) {
+        let me = this;
+
+        if (me.owner.eventStore.isBarRecord(me.eventRecord)) {
+            me.dragBarEnd(data);
+            return
+        }
+
         super.dragEnd(data);
 
-        let me      = this,
-            {owner} = me,
+        let {owner} = me,
             record  = me.eventRecord,
             endDate, startDate;
 
@@ -271,14 +415,20 @@ class EventDragZone extends DragZone {
      * @param {Object} data
      */
     dragMove(data) {
-        let me              = this,
-            {axisEndTime, axisStartTime, columnHeight, eventDuration, intervalSize, keepEndDate, keepStartDate, owner} = me,
-            i               = 0,
-            path            = data.targetPath,
-            len             = path.length,
-            record          = me.eventRecord,
-            switchDirection = false,
-            {timeAxis}      = owner,
+        let me = this;
+
+        if (me.owner.eventStore.isBarRecord(me.eventRecord)) {
+            me.dragBarMove(data);
+            return
+        }
+
+        let {axisEndTime, axisStartTime, columnHeight, eventDuration, intervalSize, keepEndDate, keepStartDate, owner} = me,
+            i                                                                                                          = 0,
+            path                                                                                                       = data.targetPath,
+            len                                                                                                        = path.length,
+            record                                                                                                     = me.eventRecord,
+            switchDirection                                                                                            = false,
+            {timeAxis}                                                                                                 = owner,
             axisStartDate, currentInterval, deltas, duration, endDate, eventIntervals, height, intervalHeight,
             intervals, limitInterval, minimumEventIntervals, position, startDate, startInterval;
 
@@ -507,8 +657,15 @@ class EventDragZone extends DragZone {
      * @param {Object} data
      */
     async dragStart(data) {
-        let me        = this,
-            [, rects] = await Promise.all([
+        let me = this;
+
+        if (me.owner.eventStore.isBarRecord(me.eventRecord)) {
+            return me.dragBarStart(data)
+        }
+
+        me.moveVertical = true;
+
+        let [, rects] = await Promise.all([
                 Neo.main.addon.DragDrop?.setConfigs({
                     appName : me.appName,
                     windowId: me.windowId,
@@ -540,6 +697,26 @@ class EventDragZone extends DragZone {
         });
 
         me.dragMove(data)
+    }
+
+    /**
+     * @summary Returns the rendered day on which an all-day bar got grabbed, kept inside the days which the bar covers.
+     * @param {Number} clientX The horizontal pointer position at drag start
+     * @returns {String} The yyyy-mm-dd value of the grabbed day
+     * @protected
+     */
+    getAnchorDay(clientX) {
+        let me                     = this,
+            {owner}                = me,
+            days                   = owner.getColumnContainer().cn.filter(column => !column.removeDom).map(column => column.flag),
+            {endIndex, startIndex} = DateUtil.clipDaySpan(days, owner.eventStore.getBarSpan(me.eventRecord)),
+            index                  = startIndex;
+
+        if (me.columnWidth > 0) {
+            index = Math.floor((clientX - me.columnLeft) / me.columnWidth)
+        }
+
+        return days[Math.min(Math.max(index, startIndex), endIndex)]
     }
 
     /**

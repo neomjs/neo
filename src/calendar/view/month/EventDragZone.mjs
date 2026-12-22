@@ -4,8 +4,6 @@ import DragZone           from '../../../draggable/DragZone.mjs';
 import NeoArray           from '../../../util/Array.mjs';
 import VDomUtil           from '../../../util/VDom.mjs';
 
-const dayInMs = 86400000;
-
 /**
  * @class Neo.calendar.view.month.EventDragZone
  * @extends Neo.draggable.DragZone
@@ -156,7 +154,7 @@ class EventDragZone extends DragZone {
             owner?.updateEvents()
         } else if (record && dayFlag) {
             if (owner.eventStore.isBarRecord(record)) {
-                ({endDate, startDate} = me.getMovedBarDates(record, dayFlag))
+                ({endDate, startDate} = owner.eventStore.getMovedBarDates(record, {fromDay: me.anchorDay, toDay: dayFlag}))
             } else if (dayFlag === DateUtil.convertToyyyymmdd(owner.getEntryDay(record))) {
                 // The entry can sit after a hidden start day: a drop on the entry's own day moves nothing
                 ({endDate, startDate} = record)
@@ -287,28 +285,6 @@ class EventDragZone extends DragZone {
         }
 
         return days[Math.min(Math.max(index, startIndex), endIndex)]
-    }
-
-    /**
-     * @summary Returns a bar record's dates moved by the days from the anchor day to the drop day. The move counts
-     * calendar days rather than minutes, so the record keeps its clock times and days across a daylight-saving change.
-     * @param {Neo.calendar.model.Event} record  The dragged bar record
-     * @param {String}                   dayFlag The yyyy-mm-dd value of the day which received the drop
-     * @returns {{endDate: Date, startDate: Date}} Clones of the record's dates, unchanged for a drop on the anchor day
-     * @protected
-     */
-    getMovedBarDates(record, dayFlag) {
-        // rounded, since a day with a daylight-saving change has 23 or 25 hours
-        let deltaDays = Math.round((DateUtil.convertFromyyyymmdd(dayFlag) - DateUtil.convertFromyyyymmdd(this.anchorDay)) / dayInMs),
-            endDate   = DateUtil.clone(record.endDate),
-            startDate = DateUtil.clone(record.startDate);
-
-        if (deltaDays) {
-            endDate  .setDate(endDate  .getDate() + deltaDays);
-            startDate.setDate(startDate.getDate() + deltaDays)
-        }
-
-        return {endDate, startDate}
     }
 
     /**

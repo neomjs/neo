@@ -3,6 +3,8 @@ import Event          from '../model/Event.mjs';
 import Store          from '../../../src/data/Store.mjs';
 import TimelineEvents from '../../timeline/store/Events.mjs';
 
+const dayInMs = 86400000;
+
 /**
  * @summary Event store for calendar views, with lookups for the events of a day and the bars of a range of days.
  * @class Neo.calendar.store.Events
@@ -120,6 +122,30 @@ class Events extends Store {
         }
 
         return dayRecords
+    }
+
+    /**
+     * @summary Returns a bar record's dates moved by the calendar days from one rendered day to another. Counting days
+     * rather than minutes keeps both clock times and the number of days across a daylight-saving change.
+     * @param {Neo.calendar.model.Event} record The dragged bar record
+     * @param {Object} days The rendered day endpoints of the move
+     * @param {String} days.fromDay The yyyy-mm-dd day on which the bar got grabbed
+     * @param {String} days.toDay The yyyy-mm-dd day which received the drop
+     * @returns {{endDate: Date, startDate: Date}} Clones of the record's dates, unchanged for a drop on the grabbed day
+     * @protected
+     */
+    getMovedBarDates(record, {fromDay, toDay}) {
+        // rounded, since a day with a daylight-saving change has 23 or 25 hours
+        let deltaDays = Math.round((DateUtil.convertFromyyyymmdd(toDay) - DateUtil.convertFromyyyymmdd(fromDay)) / dayInMs),
+            endDate   = DateUtil.clone(record.endDate),
+            startDate = DateUtil.clone(record.startDate);
+
+        if (deltaDays) {
+            endDate  .setDate(endDate  .getDate() + deltaDays);
+            startDate.setDate(startDate.getDate() + deltaDays)
+        }
+
+        return {endDate, startDate}
     }
 
     /**
