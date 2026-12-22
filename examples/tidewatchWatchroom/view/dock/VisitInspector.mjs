@@ -18,7 +18,7 @@ class VisitInspector extends Component {
         /**
          * @member {Array} domListeners
          */
-        domListeners:[{delegate:'.tw-action',click:'selectVisit'}],
+        domListeners:[{delegate:'.tw-action',click:'onActionClick'}],
         /**
          * @member {String} visitId The selected visit; changes refresh the projection.
          * @reactive
@@ -36,6 +36,20 @@ class VisitInspector extends Component {
      * @summary Updates the projection for the newly selected visit.
      */
     afterSetVisitId(){if(this.mounted)this.paint()}
+
+    /**
+     * @summary Reports a picked visit, or opens the handset window with the visit in its route.
+     * @param {Object} options Click target and ancestor path carrying a station or handset action.
+     */
+    onActionClick({target,path}) {
+        let id = target?.data?.action??path?.find(row=>row.data?.action)?.data?.action;
+        if(id?.startsWith('handset:')){
+            let station = id.slice(8);
+            return Neo.Main.windowOpen({url:'#/field/'+station,windowId:this.windowId,
+                windowName:'tidewatch-field-'+station,windowFeatures:'popup,width=410,height=850'});
+        }
+        if(id)this.fire('visitPick',{id});
+    }
 
     /**
      * @summary Attaches the listeners needed by this view.
@@ -64,20 +78,6 @@ class VisitInspector extends Component {
 
         ];
         me.update();
-    }
-
-    /**
-     * @summary A handset link keeps the selected visit in its route.
-     * @param {Object} options Click target and ancestor path carrying a station or handset action.
-     */
-    selectVisit({target,path}) {
-        let id = target?.data?.action??path?.find(row=>row.data?.action)?.data?.action;
-        if(id?.startsWith('handset:')){
-            let station = id.slice(8);
-            return Neo.Main.windowOpen({url:'#/field/'+station,windowId:this.windowId,
-                windowName:'tidewatch-field-'+station,windowFeatures:'popup,width=410,height=850'});
-        }
-        if(id)this.fire('visitPick',{id});
     }
 }
 

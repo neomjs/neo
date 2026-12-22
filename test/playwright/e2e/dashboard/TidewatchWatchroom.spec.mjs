@@ -175,6 +175,35 @@ test('Watchroom carries a native booking draft to a detached Scheduler and refus
     await expect(revision).toContainText('R2')
 });
 
+test('Watchroom keeps a detached Scheduler on its watch through a reload, with the unfiled booking', async ({page}) => {
+    await openDispatch(page);
+    await button(page, 'South Weir').click();
+    await button(page, 'Propose move for selected visit').click();
+    await page.getByLabel('Manual move reason').fill('Give the shore crew five minutes to load.');
+
+    const editor = await popOut(page, 'Crew schedule', 'schedule'),
+          marked = editor.locator('.neo-timeline-bar-highlighted'),
+          tab    = page.locator('.neo-tab-header-button').filter({hasText: 'Crew schedule'});
+    await expect(marked).toHaveText('South Weir');
+
+    await page.reload();
+
+    await expect(page.locator('.tw-dock-badge')).toContainText('R0');
+    await expect(button(page, 'South Weir')).toHaveAttribute('aria-pressed', 'true');
+    await expect(tab).toHaveCount(0);
+    await expect(editor.getByLabel('Manual move reason')).toHaveValue('Give the shore crew five minutes to load.');
+
+    await button(page, 'Sedge Basin').click();
+    await expect(marked, 'a visit picked on the reloaded page').toHaveText('Sedge Basin');
+    await editor.locator('.neo-timeline-bar').filter({hasText: 'North Jetty'}).click();
+    await expect(button(page, 'North Jetty'), 'a visit picked in the other window').toHaveAttribute('aria-pressed', 'true');
+
+    await button(editor, 'File this move').click();
+    await expect(page.locator('.tw-dock-badge')).toContainText('R1');
+    await editor.close({runBeforeUnload: true});
+    await expect(tab).toBeVisible()
+});
+
 test('A Stormglass slot handle survives successive pointer moves without filing', async ({page}) => {
     await page.goto(route + '#/stormglass');
     await button(page, 'Start Stormglass exercise').click();
