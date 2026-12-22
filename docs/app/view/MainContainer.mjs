@@ -48,6 +48,16 @@ const KNOWN_LOAD_ERRORS = new Set([LOAD_ERROR_MISSING, LOAD_ERROR_OUTDATED, LOAD
  * @extends Neo.container.Base
  */
 class MainContainer extends Container {
+    /**
+     * A slider reports each pixel, and each report renders the page.
+     * @member {Object} delayable
+     * @protected
+     * @static
+     */
+    static delayable = {
+        onExampleChange: {type: 'throttle', timer: 100}
+    }
+
     static config = {
         /**
          * @member {String} className='Docs.view.MainContainer'
@@ -96,6 +106,9 @@ class MainContainer extends Container {
         }, {
             click   : 'onSectionJump',
             delegate: '.section-jump'
+        }, {
+            click   : 'onResetExample',
+            delegate: '.stage-reset'
         }, {
             delegate: '.reference-search',
             focusin : 'onSearchFocus',
@@ -652,6 +665,13 @@ class MainContainer extends Container {
     }
 
     /**
+     * @summary Shows the fields, the code and the marks for the component as it is now.
+     */
+    onExampleChange() {
+        this.renderReference()
+    }
+
+    /**
      * @summary Leaves the links alone on a page whose example does not run.
      */
     onExampleError() {
@@ -670,6 +690,18 @@ class MainContainer extends Container {
         me.memberFilterFromInput = true;
         me.syncMemberFilterInput();
         me.renderReference()
+    }
+
+    /**
+     * @summary Runs the example anew, which also undoes what a visitor did inside its component.
+     */
+    onResetExample() {
+        let {article}            = this,
+            [{configs, example}] = article.items;
+
+        article.clearExample();
+        article.showExample(example, configs);
+        this.renderReference()
     }
 
     /**
@@ -1059,7 +1091,14 @@ class MainContainer extends Container {
 
         if (changed) {
             article.clearExample();
-            page === 'class' && article.showExample(classExamples(currentClass)[0]);
+
+            if (page === 'class') {
+                let [example] = classExamples(currentClass);
+
+                // The rows describe this class, so they have no place for the controls of another one
+                article.showExample(example, example?.module === currentClass.id ? example.configs : [])
+            }
+
             me.setBrowserOpen(false)
         }
 

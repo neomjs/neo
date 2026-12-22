@@ -90,15 +90,22 @@ class ReferenceArticle extends Container {
     /**
      * @summary Mounts an example when this window has the addons and workers it needs. A compiled workspace has no
      * examples at all.
-     * @param {Object} [example] An entry of the class record.
+     * @param {Object}   [example]    An entry of the class record.
+     * @param {Object[]} [configs=[]] Those which a visitor can change.
      */
-    showExample(example) {
+    showExample(example, configs=[]) {
         let me     = this,
             config = Neo.windowConfigs?.[me.windowId] || Neo.config;
 
         if (example?.view && !config.docsUseLiveExamples &&
             (example.needs || []).every(name => config[name] || config.mainThreadAddons.includes(name))) {
-            me.add({module: ExampleStage, example, listeners: {exampleError: 'up.onExampleError'}}, true);
+            me.add({
+                module   : ExampleStage,
+                configs,
+                example,
+                listeners: {exampleChange: 'up.onExampleChange', exampleError: 'up.onExampleError'}
+            }, true);
+
             me.updateDepth = -1
         }
     }

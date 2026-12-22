@@ -12,7 +12,7 @@ const
     row       = {id: 'Neo.grid.Row', examples: [{title: 'Container', path: 'examples/grid/container/index.html', of: 'Neo.grid.Container'}]},
     stageBody = {cls: ['stage-body'], cn: []},
     // An article whose host can run the first example, and one whose host can not
-    live      = {getVdomItemsRoot: () => stageBody, items: [{}]},
+    live      = {getVdomItemsRoot: () => stageBody, items: [{configs: []}]},
     linksOnly = {getVdomItemsRoot: () => stageBody, items: []};
 
 /**
@@ -112,7 +112,11 @@ test('a running example is the last thing before the members, and leaves the fir
           more   = findNode(intro, 'class-more');
 
     expect(stage).toMatchObject({tag: 'section', cls: ['class-stage'], cn: [{cls: ['stage-bar']}, stageBody]});
-    expect(stage.cn[0].cn).toMatchObject([{cls: ['stage-live'], text: 'Live'}, {tag: 'nav', cls: ['class-examples']}]);
+    expect(stage.cn[0].cn).toMatchObject([
+        {cls: ['stage-live'], text: 'Live'},
+        {tag: 'button', 'aria-label': 'Reset the example', cls: ['stage-reset']},
+        {tag: 'nav', cls: ['class-examples']}
+    ]);
 
     expect(findNode(intro, 'summary').cn).toHaveLength(1);
     expect(more).toMatchObject({tag: 'details', cn: [{tag: 'summary'}, {}]});

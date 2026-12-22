@@ -1,0 +1,148 @@
+import {ensureDocsOutput} from '../../util/docsOutput.mjs';
+import {expect, test}     from '../../fixtures.mjs';
+
+const PORTAL = '/docs/';
+
+/**
+ * @summary Changes the running example of a class page with the fields in its config rows.
+ */
+test.describe('API reference config fields', () => {
+    let article, marked, reset, stage;
+
+    test.beforeAll(ensureDocsOutput);
+
+    test.beforeEach(({page}) => {
+        article = page.locator('.reference-content');
+        stage   = article.locator('.class-stage');
+        marked  = stage.locator('.stage-code mark');
+        reset   = stage.getByRole('button', {name: 'Reset the example'})
+    });
+
+    for (const size of [{width: 1440, height: 900}, {width: 390, height: 844}]) {
+        test(`the keyboard changes rowHeight of the running grid at ${size.width}×${size.height}`, async ({page}) => {
+            const field   = article.getByRole('spinbutton', {name: 'rowHeight', exact: true}),
+                  gridRow = stage.locator('.neo-grid-row').first(),
+                  row     = article.locator('.member-card').first();
+
+            await page.setViewportSize(size);
+            await page.goto(PORTAL + 'Neo.grid.Container');
+            await expect(gridRow).toHaveCSS('height', '32px');
+
+            await article.locator('.member-filter-input').fill('rowHeight');
+            await expect(row.locator('.member-card-name')).toHaveText('rowHeight');
+            await expect(field).toHaveValue('32');
+            await expect(field).toBeInViewport({ratio: 1});
+
+            await row.locator('a').last().focus();
+            await page.keyboard.press('Tab');
+            await expect(field).toBeFocused();
+            await page.keyboard.press('ControlOrMeta+a');
+            await page.keyboard.type('44');
+
+            await expect(gridRow).toHaveCSS('height', '44px');
+            await expect(row).toHaveClass(/is-changed/);
+            await expect(marked).toHaveText(/^\s*rowHeight\s*: 44,\s*$/);
+            await expect(field).toBeFocused();
+
+            await reset.click();
+            await expect(gridRow).toHaveCSS('height', '32px');
+            await expect(field).toHaveValue('32');
+            await expect(article.locator('.is-changed')).toHaveCount(0);
+            await expect(marked).toBeEmpty();
+            await expect(marked).toBeHidden()
+        })
+    }
+
+    test('a field follows what a visitor does with the component', async ({page}) => {
+        await page.goto(PORTAL + 'Neo.tab.Container');
+        await stage.locator('.neo-tab-header-button').nth(1).click();
+
+        await expect(article.getByRole('spinbutton', {name: 'activeIndex', exact: true})).toHaveValue('1');
+        await expect(marked).toHaveText(/^\s*activeIndex\s*: 1,\s*$/)
+    });
+
+    test('Reset brings back the order of a grid which a visitor has sorted', async ({page}) => {
+        const cell   = stage.locator('.neo-grid-row .neo-grid-cell').first(),
+              header = stage.locator('.neo-grid-header-button').first();
+
+        await page.goto(PORTAL + 'Neo.grid.Container');
+        await expect(cell).toHaveText('Amara Okafor');
+
+        await header.click();
+        await header.click();
+        await expect(cell).toHaveText('Zoe Papadopoulos');
+
+        await reset.click();
+        await expect(cell).toHaveText('Amara Okafor')
+    });
+
+    test('the copy button copies the whole code, with what a visitor has changed', async ({context, page}) => {
+        const copy = stage.locator('.md-code-copy');
+
+        await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+        await page.goto(PORTAL + 'Neo.button.Base');
+        await article.getByRole('textbox', {name: 'text', exact: true}).fill('Save');
+        await expect(stage.locator('.neo-button-text').first()).toHaveText('Save');
+        await expect(marked).toHaveText(/^\s*text\s*: 'Save',\s*$/);
+
+        await copy.click();
+        await expect(copy).toHaveText('Copied');
+        expect(await page.evaluate(() => navigator.clipboard.readText()))
+            .toBe((await stage.locator('.stage-code pre').textContent()).trimEnd())
+    });
+
+    test('a slider sends its row and the code, and nothing else of the page', async ({page}) => {
+        const slider = article.getByRole('slider', {name: 'innerRadius', exact: true});
+
+        await page.goto(PORTAL + 'Neo.component.Circle');
+        await slider.scrollIntoViewIfNeeded();
+        await page.evaluate(() => {
+            window.touched = new Set();
+
+            new MutationObserver(records => records.forEach(({target}) => {
+                const element = target.nodeType === Node.ELEMENT_NODE ? target : target.parentElement;
+
+                window.touched.add(element.closest('.member-card')?.id ||
+                    ['stage-code', 'stage-body'].find(cls => element.closest('.' + cls)) || element.outerHTML.slice(0, 200))
+            })).observe(document.querySelector('.reference-content'), {
+                attributes: true, characterData: true, childList: true, subtree: true
+            })
+        });
+
+        const {height, width, x, y} = await slider.boundingBox();
+
+        await page.mouse.move(x + 8, y + height / 2);
+        await page.mouse.down();
+        await page.mouse.move(x + width * .8, y + height / 2, {steps: 12});
+        await page.mouse.up();
+
+        const value = await slider.inputValue();
+
+        await expect(marked).toHaveText(new RegExp(`^\\s*innerRadius\\s*: ${value},\\s*$`));
+        await expect(article.locator('.member-card.is-changed .is-slider')).toHaveText(value);
+
+        expect(await page.evaluate(() => [...window.touched].sort()))
+            .toEqual(['Neo.component.Circle/config/innerRadius', 'stage-body', 'stage-code'])
+    });
+
+    test('the fields load with the first example which has controls', async ({page}) => {
+        // Not the Portal: what its shared worker loads is no request of the page
+        const loads = [],
+              root  = '/docs/index.html#/reference/';
+
+        page.context().on('request', request => {
+            const {pathname} = new URL(request.url());
+
+            pathname.endsWith('/ExampleControls.mjs') && loads.push(pathname)
+        });
+
+        await page.goto(root + 'Neo.container.Panel');
+        await expect(stage.locator('.neo-panel').first()).toBeVisible();
+        await expect(article.locator('.member-card-control')).toHaveCount(0);
+        expect(loads).toEqual([]);
+
+        await page.goto(root + 'Neo.button.Base');
+        await expect(article.locator('.member-card-control input').first()).toBeVisible();
+        expect(loads).toEqual(['/docs/app/view/ExampleControls.mjs'])
+    })
+});
