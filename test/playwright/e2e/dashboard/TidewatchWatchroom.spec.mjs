@@ -1,9 +1,27 @@
-import {expect, test} from '../../fixtures.mjs';
+import {expect, test}              from '../../fixtures.mjs';
+import {attachPageSharedAppWorker} from '../../sharedWorkerAppWorker.mjs';
 
 const route = '/examples/tidewatchWatchroom/';
 
 /** @summary Finds an action by its visible label rather than its position in a pane. */
 const button = (page, name) => page.getByRole('button', {name, exact: true});
+
+/**
+ * @summary Tells whether a canvas worker draws the estuary map. Without one the map shows its still picture.
+ * @param {Object} browser
+ * @param {Object} page Watchroom window.
+ * @returns {Promise<Boolean>}
+ */
+async function isMapDrawn(browser, page) {
+    const worker = await attachPageSharedAppWorker({browser, page});
+
+    try {
+        return await worker.evaluate(() => Neo.manager.Component.items.some(item =>
+            item.className.endsWith('.EstuaryCanvas') && item.isCanvasReady))
+    } finally {
+        await worker.close()
+    }
+}
 
 /**
  * @summary Selects a real Dock pane and moves its live instance to another window.
@@ -175,26 +193,74 @@ test('Watchroom carries a native booking draft to a detached Scheduler and refus
     await expect(revision).toContainText('R2')
 });
 
+test('Watchroom keeps a detached Scheduler on its watch through a reload, with the unfiled booking', async ({browser, page}) => {
+    await openDispatch(page);
+    await expect.poll(() => isMapDrawn(browser, page), {message: 'the map is drawn'}).toBe(true);
+    await button(page, 'South Weir').click();
+    await button(page, 'Propose move for selected visit').click();
+    await page.getByLabel('Manual move reason').fill('Give the shore crew five minutes to load.');
+
+    const editor = await popOut(page, 'Crew schedule', 'schedule'),
+          marked = editor.locator('.neo-timeline-bar-highlighted'),
+          tab    = page.locator('.neo-tab-header-button').filter({hasText: 'Crew schedule'});
+    await expect(marked).toHaveText('South Weir');
+
+    await page.reload();
+
+    await expect(page.locator('.tw-dock-badge')).toContainText('R0');
+    await expect.poll(() => isMapDrawn(browser, page), {message: 'the map is drawn again', timeout: 20000}).toBe(true);
+    await expect(button(page, 'South Weir')).toHaveAttribute('aria-pressed', 'true');
+    await expect(tab).toHaveCount(0);
+    await expect(editor.getByLabel('Manual move reason')).toHaveValue('Give the shore crew five minutes to load.');
+
+    await button(page, 'Sedge Basin').click();
+    await expect(marked, 'a visit picked on the reloaded page').toHaveText('Sedge Basin');
+    await editor.locator('.neo-timeline-bar').filter({hasText: 'North Jetty'}).click();
+    await expect(button(page, 'North Jetty'), 'a visit picked in the other window').toHaveAttribute('aria-pressed', 'true');
+
+    await button(editor, 'File this move').click();
+    await expect(page.locator('.tw-dock-badge')).toContainText('R1');
+    await editor.close({runBeforeUnload: true});
+    await expect(tab).toBeVisible()
+});
+
 test('A Stormglass slot handle survives successive pointer moves without filing', async ({page}) => {
     await page.goto(route + '#/stormglass');
     await button(page, 'Start Stormglass exercise').click();
     await button(page, 'Fill today’s board').click();
     await page.getByRole('button', {name: /^Move (Sedge Basin|Outer Estuary|Morrow Creek|South Weir)$/}).first().click();
 
-    const slider   = page.getByRole('slider', {name: /^Move .* start$/}),
-          original = await slider.elementHandle(),
-          box      = await slider.boundingBox(),
-          y        = box.y + box.height / 2;
+    const slider           = page.getByRole('slider', {name: /^Move .* start$/}),
+          original         = await slider.elementHandle(),
+          box              = await slider.boundingBox(),
+          y                = box.y + box.height / 2,
+          {max, min, step} = await slider.evaluate(({max, min, step}) => ({max: +max, min: +min, step: +step}));
 
     await page.mouse.move(box.x + box.width * 0.3, y);
     await page.mouse.down();
-    const before = await slider.inputValue();
-    await page.mouse.move(box.x + box.width * 0.65, y, {steps: 6});
+
+    // Every step repaints the panel around the handle: it has to stay under the pointer, there and back
+    for (const ratio of [0.65, 0.2]) {
+        await page.mouse.move(box.x + box.width * ratio, y, {steps: 6});
+        await expect.poll(async () => Math.abs(await slider.inputValue() - min - (max - min) * ratio)).toBeLessThan(step)
+    }
+
     await page.mouse.up();
 
-    await expect.poll(() => slider.inputValue()).not.toBe(before);
     expect(await original.evaluate(element => element.isConnected)).toBe(true);
     await expect(page.locator('.storm-revision')).toContainText('LIVE R0')
+});
+
+test('A Stormglass weather button keeps the focus when Enter repaints the panel', async ({page}) => {
+    await page.goto(route + '#/stormglass');
+    await button(page, 'Start Stormglass exercise').click();
+
+    const stronger = button(page, 'Stronger');
+
+    await stronger.focus();
+    await page.keyboard.press('Enter');
+    await expect(stronger).toHaveAttribute('aria-pressed', 'true');
+    await expect(stronger).toBeFocused()
 });
 
 test('Watchroom returns a visit from the 390px field route and closes the same visit in the opener', async ({page}) => {

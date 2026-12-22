@@ -6,15 +6,15 @@ setup({
     }
 });
 
-import {test, expect}        from '@playwright/test';
-import fs                    from 'node:fs';
-import Neo                   from '../../../../../src/Neo.mjs';
-import * as core             from '../../../../../src/core/_export.mjs';
-import CompaniesStore        from '../../../../../apps/finance/store/Companies.mjs';
-import Instrument            from '../../../../../apps/finance/view/Instrument.mjs';
-import StateProvider         from '../../../../../src/state/Provider.mjs';
-import Tape                  from '../../../../../apps/finance/view/Tape.mjs';
-import ViewportStateProvider from '../../../../../apps/finance/view/ViewportStateProvider.mjs';
+import {test, expect}         from '@playwright/test';
+import fs                     from 'node:fs';
+import Neo                    from '../../../../../src/Neo.mjs';
+import * as core              from '../../../../../src/core/_export.mjs';
+import CompaniesStore         from '../../../../../apps/finance/store/Companies.mjs';
+import Instrument             from '../../../../../apps/finance/view/Instrument.mjs';
+import StateProvider          from '../../../../../src/state/Provider.mjs';
+import Tape                   from '../../../../../apps/finance/view/Tape.mjs';
+import WorkspaceStateProvider from '../../../../../apps/finance/view/WorkspaceStateProvider.mjs';
 
 const
     COMPANIES_FIXTURES = JSON.parse(fs.readFileSync(new URL('../../../../../apps/finance/resources/data/companies.json', import.meta.url))),
@@ -480,10 +480,10 @@ test.describe('Finance.view.Instrument and Finance.view.Tape', () => {
         expect(harness.market.getData('selectedSymbol')).toBe('NVDA')
     });
 
-    test('integrates live with Finance.view.ViewportStateProvider across ticks, selection, pause/resume, and teardown', async () => {
+    test('integrates live with Finance.view.WorkspaceStateProvider across ticks, selection, pause/resume, and teardown', async () => {
         const
-            storeConfig = ViewportStateProvider.config.stores.companies,
-            market      = Neo.create(ViewportStateProvider, {
+            storeConfig = WorkspaceStateProvider.config.stores.companies,
+            market      = Neo.create(WorkspaceStateProvider, {
                 component: {getController: () => null},
                 stores   : {
                     companies: {
@@ -521,7 +521,7 @@ test.describe('Finance.view.Instrument and Finance.view.Tape', () => {
             expect(instrument.selectedSymbol).toBe(otherSymbol);
             expect(market.getData('selectedSymbol')).toBe(otherSymbol);
 
-            // Live tick on the real ViewportStateProvider updates Tape and keeps Instrument synced
+            // Live tick on the real WorkspaceStateProvider updates Tape and keeps Instrument synced
             const prevTopId = market.getData('prints')[0].id;
             market.tick();
             expect(market.getData('prints')[0].id).toBe(prevTopId + 1);
@@ -535,7 +535,7 @@ test.describe('Finance.view.Instrument and Finance.view.Tape', () => {
             market.stop();
             expect(findVdomNodes(instrument.vdom, n => n.cls?.includes('finance-instrument-feed'))[0].text).toBe('❚❚ Paused');
 
-            // Destroying panes preserves the root ViewportStateProvider
+            // Destroying panes preserves the root WorkspaceStateProvider
             instrument.destroy();
             tape.destroy();
             expect(market.isDestroyed).toBeFalsy();

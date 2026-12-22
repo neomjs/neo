@@ -470,7 +470,7 @@ me.add(Workspace.takeRetained(me.windowId) ?? {module: Workspace, flex: 1})
 
 `takeRetained()` hands the running workspace over once. On a first load, and after a reload with every pane at home,
 it returns `null` and your host creates a workspace as before. The booking stays where it was, still half filled in,
-and filing it updates the reloaded page. Three things are yours to get right:
+and filing it updates the reloaded page. Four things are yours to get right:
 
 - **Call it on your own class.** `Planner.takeRetained(windowId)` finds a `Planner` and nothing else. If one page
   holds two workspaces of the same class, give each a `reference` and pass it along:
@@ -483,6 +483,11 @@ and filing it updates the reloaded page. Three things are yours to get right:
   [planning desk](https://github.com/neomjs/neo/blob/dev/examples/dashboard/planning/Workspace.mjs) puts its state
   provider on the workspace class instead: after a reload, picking a task on the board still marks it in the Gantt on
   the other screen.
+- **Move the controls that drive your panes in as well.** A header above the workspace stays outside of it only as long
+  as it has nothing to do with the panes. The
+  [market desk](https://github.com/neomjs/neo/blob/dev/apps/finance/view/Workspace.mjs) adds its header in
+  `onAfterConstructed()` and counts it in `dockShellIndex`, so search field, feed buttons and controller survive with
+  the desk they control.
 
 With a config that depends on the window, the line becomes four:
 

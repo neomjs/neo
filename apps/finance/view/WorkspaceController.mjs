@@ -2,16 +2,16 @@ import Controller from '../../../src/controller/Component.mjs';
 
 /**
  * @summary Routes watchlist search and feed controls to the owning desk.
- * @class Finance.view.ViewportController
+ * @class Finance.view.WorkspaceController
  * @extends Neo.controller.Component
  */
-class ViewportController extends Controller {
+class WorkspaceController extends Controller {
     static config = {
         /**
-         * @member {String} className='Finance.view.ViewportController'
+         * @member {String} className='Finance.view.WorkspaceController'
          * @protected
          */
-        className: 'Finance.view.ViewportController'
+        className: 'Finance.view.WorkspaceController'
     }
 
     /**
@@ -38,4 +38,4 @@ class ViewportController extends Controller {
     }
 }
 
-export default Neo.setupClass(ViewportController);
+export default Neo.setupClass(WorkspaceController);
