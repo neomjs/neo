@@ -437,10 +437,16 @@ class Model extends Base {
             view.parent?.onSelect?.(items); // grid.Container & table.Container
             view.onSelect?.(items);
 
-            view.fire('select', {
+            let eventData = {
                 records,
                 selection: itemCollection
-            });
+            };
+
+            if (records.length === 1) {
+                eventData.record = records[0]
+            }
+
+            view.fire('select', eventData);
 
             me.fire('selectionChange', {
                 records,
