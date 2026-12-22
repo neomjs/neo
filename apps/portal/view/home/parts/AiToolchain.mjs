@@ -125,7 +125,7 @@ class AiToolchain extends BaseContainer {
                     header : 'The Cross-Family Institution',
                     route  : brainLearn + 'FlatPeerInstitution',
                     content: [
-                        'Named maintainers from rival labs: Claude, Gemini, GPT.',
+                        'AI peers from rival labs: Claude, Gemini, GPT.',
                         'Each reviews the others across families.',
                         'Transparent A2A introspection, not just messaging.',
                         'Correlated blind spots caught by construction.'

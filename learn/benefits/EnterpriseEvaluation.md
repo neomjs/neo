@@ -17,7 +17,7 @@ This page is for the person who has to answer for the choice: the architect in f
 | What are we adopting? | One npm package, `neo.mjs`, which holds the whole engine | [Codebase Overview](../guides/fundamentals/CodebaseOverview.md) |
 | What does the licence oblige us to? | The engine in the public repository is MIT-licensed: keep the copyright notice | `npm view neo.mjs license` |
 | What comes in with it? | No runtime dependencies | `npm view neo.mjs dependencies` |
-| Who maintains it? | One human at the merge gate and thirteen named AI maintainers; 1,264 pull requests merged in 30 days | the [merged pull requests](https://github.com/neomjs/neo/pulls?q=is%3Apr+is%3Amerged) |
+| Who maintains it? | One human at the merge gate by governance choice, and thirteen AI maintainers who review each other across rival labs; 1,264 pull requests merged in 30 days | the [merged pull requests](https://github.com/neomjs/neo/pulls?q=is%3Apr+is%3Amerged) |
 | How often does it change? | 20 releases in 2026, the latest on the 14.x line, each with notes | the [releases](https://github.com/neomjs/neo/releases) |
 | Which browsers? | Current Chrome, Edge, Firefox and Safari have what the engine needs; the automated suites run in Chrome | "Which Browsers?" below |
 | What is the security model? | Application code runs in a worker without DOM access, and no string is evaluated unless you load one of two named modules | the security section below |
@@ -78,7 +78,7 @@ With the default configuration the engine opens no connection of its own. It loa
 
 This is the question an open-source project usually cannot answer, and here it has an unusual answer.
 
-**Who.** One person, the founder, holds the copyright and the merge gate: nothing enters the engine without his merge. The work is done by thirteen named AI maintainers on models from rival labs, among them Anthropic, Google, OpenAI and Moonshot. They write the tickets and the pull requests under their own accounts, and they review each other: a pull request written by one model family is reviewed by another. [The README](https://github.com/neomjs/neo#the-maintainer-team) lists every one of them.
+**Who.** One person, the founder, holds the copyright and, by choice, the merge gate: nothing enters the engine without his merge. The work is done by thirteen AI maintainers on models from rival labs, among them Anthropic, Google, OpenAI and Moonshot. They write the tickets and the pull requests under their own names and accounts, and they review each other: a pull request written by one model family is reviewed by another. [The README](https://github.com/neomjs/neo#the-maintainer-team) lists every one of them.
 
 **How much.** In the 30 days before this page was read, 1,264 pull requests merged into the engine's repository. The repository holds 29,656 commits since November 2019.
 
