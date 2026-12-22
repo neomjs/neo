@@ -775,15 +775,15 @@ test.describe('Neo.calendar.view.month.Component all-day bars', () => {
     // With the week starting on Monday, a Sunday ends its row and the Monday after it starts the next one
     [0, 1].forEach(weekStartDay => {
         test(`with weekends hidden, an event from a Sunday night has its entry on the Monday, week start ${weekStartDay} (#24511)`, async () => {
-            const overnight    = (id, start, end) => ({calendarId: 1, endDate: new Date(end), id, startDate: new Date(start), title: `Night ${id}`}),
+            const overnight   = (id, start, end) => ({calendarId: 1, endDate: new Date(end), id, startDate: new Date(start), title: `Night ${id}`}),
                   {component} = await createMonth([
                       overnight(1, '2026-05-17T22:00:00', '2026-05-18T02:00:00'), // Sunday to Monday
                       overnight(2, '2026-05-16T23:00:00', '2026-05-17T01:00:00'), // inside the weekend
                       overnight(3, '2026-05-15T22:00:00', '2026-05-16T02:00:00'), // Friday to Saturday
                       overnight(4, '2026-05-10T22:00:00', '2026-05-11T00:00:00')  // Sunday until midnight
                   ], {showWeekends: false, weekStartDay}),
-                  getEntries   = () => ['10', '11', '15', '16', '17', '18'].map(day => getDayEvents(component, `2026-05-${day}`)),
-                  hidden       = [[], [], [3], [], [], [1]];
+                  getEntries  = () => ['10', '11', '15', '16', '17', '18'].map(day => getDayEvents(component, `2026-05-${day}`)),
+                  hidden      = [[], [], [3], [], [], [1]];
 
             // event 2 has no rendered day, and event 4 does not reach the Monday
             expect(getEntries()).toEqual(hidden);

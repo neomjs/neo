@@ -1196,16 +1196,17 @@ test.describe('Neo.calendar.view.week.Component - Issue #19930 & #1069', () => {
     });
 
     test('renders a week of events inside their days with the ids, classes and styles it always had (#24511)', async () => {
-        const at = (day, hour, minute=0) => new Date(2026, 4, day, hour, minute),
-              {calendarStore, component, eventStore} = await createCalendarFixture({
-                  eventsData: [
-                      {calendarId: 1, endDate: at(13, 10),     id: 1, startDate: at(13, 9),     title: 'Standup'},
-                      {calendarId: 2, endDate: at(13, 11),     id: 2, startDate: at(13, 9, 30), title: 'Review'},
-                      {calendarId: 1, endDate: at(14, 23, 30), id: 3, startDate: at(14, 23),    title: 'Late call'},
-                      {calendarId: 1, endDate: at(15, 23, 59), id: 4, startDate: at(15, 22),    title: 'Release'},
-                      {allDay: true, calendarId: 1, endDate: at(13, 23, 59), id: 5, startDate: at(12, 0), title: 'Freeze'}
-                  ]
-              });
+        const at = (day, hour, minute=0) => new Date(2026, 4, day, hour, minute);
+
+        const {calendarStore, component, eventStore} = await createCalendarFixture({
+            eventsData: [
+                {calendarId: 1, endDate: at(13, 10),     id: 1, startDate: at(13, 9),     title: 'Standup'},
+                {calendarId: 2, endDate: at(13, 11),     id: 2, startDate: at(13, 9, 30), title: 'Review'},
+                {calendarId: 1, endDate: at(14, 23, 30), id: 3, startDate: at(14, 23),    title: 'Late call'},
+                {calendarId: 1, endDate: at(15, 23, 59), id: 4, startDate: at(15, 22),    title: 'Release'},
+                {allDay: true, calendarId: 1, endDate: at(13, 23, 59), id: 5, startDate: at(12, 0), title: 'Freeze'}
+            ]
+        });
 
         const viewId = component.id,
               node   = ({color='blue', extra=[], height, id, left, start, end, title, top, width='calc(100% - 1px)'}) => ({
@@ -1307,12 +1308,11 @@ test.describe('Neo.calendar.view.week.Component - Issue #19930 & #1069', () => {
 
     test('offers no drag and no resize handle on a part of a split event, and opens the edit form for it (#24511)', async () => {
         const VDomUtil      = (await import('../../../../src/util/VDom.mjs')).default,
-              eventsData    = [
+              calendarStore = Neo.create(CalendarsStore, {data: [{active: true, color: 'blue', id: 1, name: 'Work'}]}),
+              eventStore    = Neo.create(EventsStore, {data: [
                   {calendarId: 1, endDate: new Date(2026, 4, 14,  2), id: 1, startDate: new Date(2026, 4, 13, 22), title: 'Night shift'},
                   {calendarId: 1, endDate: new Date(2026, 4, 15, 10), id: 2, startDate: new Date(2026, 4, 15,  9), title: 'Standup'}
-              ],
-              calendarStore = Neo.create(CalendarsStore, {data: [{active: true, color: 'blue', id: 1, name: 'Work'}]}),
-              eventStore    = Neo.create(EventsStore, {data: eventsData}),
+              ]}),
               {component}   = await createCalendarFixture({
                   config: {
                       calendarStore,
@@ -1383,16 +1383,17 @@ test.describe('Neo.calendar.view.week.Component - Issue #19930 & #1069', () => {
     });
 
     test('the event handlers of week.plugin.DragDrop do nothing with a drag reported from a part of a split event (#24511)', async () => {
+        const {calendarStore, component, eventStore} = await createCalendarFixture({
+            config    : {enableDrag: true, plugins: [{module: WeekDragDrop, appName}]},
+            eventsData: [
+                {calendarId: 1, endDate: new Date(2026, 4, 14,  2), id: 1, startDate: new Date(2026, 4, 13, 22), title: 'Night shift'},
+                {calendarId: 1, endDate: new Date(2026, 4, 15, 10), id: 2, startDate: new Date(2026, 4, 15,  9), title: 'Standup'}
+            ]
+        });
+
         const VDomUtil = (await import('../../../../src/util/VDom.mjs')).default,
               calls    = [],
               spy      = name => () => calls.push(name),
-              {calendarStore, component, eventStore} = await createCalendarFixture({
-                  config    : {enableDrag: true, plugins: [{module: WeekDragDrop, appName}]},
-                  eventsData: [
-                      {calendarId: 1, endDate: new Date(2026, 4, 14,  2), id: 1, startDate: new Date(2026, 4, 13, 22), title: 'Night shift'},
-                      {calendarId: 1, endDate: new Date(2026, 4, 15, 10), id: 2, startDate: new Date(2026, 4, 15,  9), title: 'Standup'}
-                  ]
-              }),
               viewId   = component.id,
               dragDrop = component.getPlugin('calendar-week-dragdrop'),
               getData  = id => ({clientX: 40, clientY: 20, path: [{cls: VDomUtil.find(component.vdom, id).vdom.cls, id}]}),
