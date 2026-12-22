@@ -1247,3 +1247,32 @@ test('supports keyboard search navigation, ARIA 1.2 combobox/listbox, slash focu
         }
     }
 });
+
+test('ranks Engine entry classes first in reference search', () => {
+    const classes = [
+        {id: 'Portal.view.home.parts.Grid', isEngineSource: true, members: [], root: 'apps'},
+        {id: 'Neo.layout.Grid', members: [], root: 'src'},
+        {id: 'Neo.grid.Row', members: [], root: 'src'},
+        {id: 'Neo.grid.Body', members: [], root: 'src'},
+        {id: 'Neo.grid.View', members: [], root: 'src'},
+        {id: 'Neo.grid.Columns', members: [], root: 'src'},
+        {id: 'Neo.grid.Container', members: [], root: 'src'},
+        {id: 'Neo.button.Split', members: [], root: 'src'},
+        {id: 'Neo.button.Base', members: [], root: 'src'},
+        {id: 'Neo.data.Store', members: [], root: 'src'}
+    ];
+    const search = query => findReferenceMatches({
+        catalog        : {classes},
+        catalogClasses : new Map(classes.map(entry => [entry.id, entry])),
+        isVisibleMember: () => true,
+        query,
+        searchEntries  : null,
+        showProtected  : false
+    }).filter(match => match.kind === null).map(match => match.classId);
+
+    expect(search('grid').slice(0, 3)).toEqual(['Neo.layout.Grid', 'Neo.grid.Container', 'Neo.grid.View']);
+    expect(search('grid')).not.toContain('Portal.view.home.parts.Grid');
+    expect(search('button').slice(0, 2)).toEqual(['Neo.button.Base', 'Neo.button.Split']);
+    expect(search('store')[0]).toBe('Neo.data.Store');
+    expect(search('Portal.view.home.parts.Grid')[0]).toBe('Portal.view.home.parts.Grid')
+});
