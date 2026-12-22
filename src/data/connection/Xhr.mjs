@@ -36,6 +36,7 @@ class Xhr extends Base {
          */
         scope: null,
         /**
+         * The milliseconds after which a request without its full answer fails. 0 waits forever.
          * @member {Number} timeout=5000
          */
         timeout: 5000
@@ -55,11 +56,12 @@ class Xhr extends Base {
     }
 
     /**
-     * We cannot clone event objects across messaging
+     * @summary The record of a request's outcome, since an event object cannot be cloned across messaging.
      * @param {Object} event
+     * @returns {Object} `type` is the native event which ended the request: 'abort', 'error', 'load' or 'timeout'
      */
     getResponse(event) {
-        let {target}                                   = event,
+        let {target, type}                             = event,
             {readyState, response, status, statusText} = target;
 
         return {
@@ -67,6 +69,7 @@ class Xhr extends Base {
             response,
             status,
             statusText,
+            type,
             headers: target.getAllResponseHeaders()
         }
     }
@@ -224,6 +227,7 @@ class Xhr extends Base {
             xhr.addEventListener('error',    me.onError.bind(me));
             xhr.addEventListener('load',     me.onLoad.bind(me));
             xhr.addEventListener('progress', me.onProgress.bind(me));
+            xhr.addEventListener('timeout',  me.onError.bind(me));
 
             xhr.open(method, url, true);
 
