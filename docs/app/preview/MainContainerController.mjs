@@ -48,7 +48,7 @@ class MainContainerController extends Controller {
     showLanding(params, route) {
         let search = route?.search ?? Neo.windowConfigs?.[this.windowId]?.url?.search ?? '';
 
-        return this.component.openMember({classId: null, kind: null, memberId: null, search})
+        return this.component.openMember({classId: null, kind: null, memberId: null, search, historyKey: route?.historyKey})
     }
 
     /**
@@ -61,7 +61,7 @@ class MainContainerController extends Controller {
     showMember({classId, kind, memberId}, route) {
         let search = route?.search ?? Neo.windowConfigs?.[this.windowId]?.url?.search ?? '';
 
-        return this.component.openMember({classId, kind: kind || null, memberId: memberId || null, search})
+        return this.component.openMember({classId, kind: kind || null, memberId: memberId || null, search, historyKey: route?.historyKey})
     }
 }
 
