@@ -42,12 +42,17 @@
 
             .neo-day-number {
                 margin-bottom: calc(.2em + var(--neo-calendar-month-bar-lanes, 0) * var(--neo-calendar-month-bar-lane-height));
+                order        : -2;
                 text-align   : end;
 
                 &[aria-current="date"] {
                     text-decoration: var(--neo-calendar-month-today-decoration, none);
                     text-underline-offset: .15em;
                 }
+            }
+
+            .neo-dragproxy {
+                order: -1;
             }
         }
 

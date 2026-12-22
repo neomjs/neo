@@ -525,7 +525,7 @@ test.describe('Neo.calendar.view.month.Component headerHeight lifecycle', () => 
                 !Array.isArray(delta) &&
                 delta.action === 'moveNode' &&
                 delta.parentId === targetDayId &&
-                delta.index === 1
+                delta.index === undefined
             )).toBe(true);
 
             // End drag -> commits new date (2026-05-15) while preserving 09:30 -> 11:00 local time and resorts store
@@ -569,9 +569,12 @@ test.describe('Neo.calendar.view.month.Component headerHeight lifecycle', () => 
             recordChanges.length = 0;
 
             const createContentCalls = {count: 0},
-                  origCreateContent  = component.createContent.bind(component);
+                  origCreateContent  = component.createContent.bind(component),
+                  updateEventsCalls  = {count: 0},
+                  origUpdateEvents   = component.updateEvents.bind(component);
 
             component.createContent = (...args) => {createContentCalls.count++; return origCreateContent(...args)};
+            component.updateEvents  = (...args) => {updateEventsCalls.count++; return origUpdateEvents(...args)};
 
             await plugin.onEventDragStart({
                 clientX: 25,
@@ -588,7 +591,8 @@ test.describe('Neo.calendar.view.month.Component headerHeight lifecycle', () => 
             plugin.onEventDragEnd({});
 
             expect(recordChanges).toEqual([]);
-            expect(createContentCalls.count).toBe(1);
+            expect(createContentCalls.count).toBe(0);
+            expect(updateEventsCalls.count).toBe(1);
 
             // A platform-cancelled (`drag:cancel`) or Escape-cancelled month drag resets `plugin.isDragging`,
             // tears down the proxy, and leaves `eventRecord` untouched
@@ -1211,10 +1215,13 @@ test.describe('Neo.calendar.view.month.Component all-day bars', () => {
                   dates                   = () => [+record.startDate, +record.endDate],
                   initialDates            = dates(),
                   createContent           = component.createContent.bind(component),
+                  updateEvents            = component.updateEvents.bind(component),
                   recordChanges           = [];
-            let redraws = 0;
+            let fullRedraws = 0,
+                redraws     = 0;
 
-            component.createContent = (...args) => {redraws++; return createContent(...args)};
+            component.createContent = (...args) => {fullRedraws++; return createContent(...args)};
+            component.updateEvents  = (...args) => {redraws++; return updateEvents(...args)};
             eventStore.on('recordChange', data => recordChanges.push(data));
 
             // over another day and back again
@@ -1225,6 +1232,7 @@ test.describe('Neo.calendar.view.month.Component all-day bars', () => {
 
             expect(recordChanges).toEqual([]);
             expect(dates()).toEqual(initialDates);
+            expect(fullRedraws).toBe(0);
             expect(redraws).toBe(1);
 
             await plugin.onEventDragStart(getBarPointer(component, 1, '2026-05-13'));
@@ -1233,12 +1241,64 @@ test.describe('Neo.calendar.view.month.Component all-day bars', () => {
 
             expect(recordChanges).toEqual([]);
             expect(dates()).toEqual(initialDates);
+            expect(fullRedraws).toBe(0);
             expect(redraws).toBe(2);
             expect(plugin.isDragging).toBe(false);
             expect(component.eventDragZone.anchorDay).toBeNull();
             expect(component.eventDragZone.dragProxy).toBeNull();
             expect(getBars(component)).toEqual(['1 2026-05-12..2026-05-14 @0']);
 
+            component.destroy()
+        });
+
+        test('record changes and drag restores preserve the rendered week window', async () => {
+            const {component, eventStore} = await createDraggableMonth([allDay(1, '2026-05-12', '2026-05-14')]),
+                  plugin                  = component.getPlugin('calendar-month-dragdrop'),
+                  windowIds               = () => component.vdom.cn[1].cn.map(node => node.id),
+                  initialIds              = windowIds();
+            let fullRedraws = 0;
+
+            await component.updateHeaderHeight();
+            component.onWheel({clientHeight: 645, deltaX: 0, deltaY: 40, scrollTop: 1180});
+            await component.promiseUpdate();
+
+            const shiftedIds = windowIds();
+            expect(shiftedIds).not.toEqual(initialIds);
+
+            const createContent = component.createContent.bind(component);
+            component.createContent = (...args) => {fullRedraws++; return createContent(...args)};
+
+            eventStore.get(1).set({title: 'Updated title'});
+            await component.promiseUpdate();
+
+            expect(fullRedraws).toBe(0);
+            expect(windowIds()).toEqual(shiftedIds);
+
+            component.onEventStoreLoad();
+            await component.promiseUpdate();
+
+            expect(fullRedraws).toBe(0);
+            expect(windowIds()).toEqual(shiftedIds);
+
+            component.onCalendarStoreLoad();
+            await component.promiseUpdate();
+
+            expect(fullRedraws).toBe(0);
+            expect(windowIds()).toEqual(shiftedIds);
+
+            await dragBar(component, {dropDay: '2026-05-13', grabDay: '2026-05-13', recordId: 1});
+
+            expect(fullRedraws).toBe(0);
+            expect(windowIds()).toEqual(shiftedIds);
+
+            await plugin.onEventDragStart(getBarPointer(component, 1, '2026-05-13'));
+            plugin.onEventDragMove(overDay(component, '2026-05-21'));
+            plugin.onEventDragCancel({});
+
+            expect(fullRedraws).toBe(0);
+            expect(windowIds()).toEqual(shiftedIds);
+
+            clearTimeout(component.scrollTaskId);
             component.destroy()
         });
 
