@@ -109,7 +109,8 @@ class MainContainer extends Viewport {
     #landingOpened = false;
 
     /**
-     * @summary Opens the first editor after its real focus-return target has mounted.
+     * @summary Opens the first editor after its real focus-return target has mounted. Inside another page, the visitor
+     * opens it.
      * @param {Boolean} value
      * @param {Boolean} oldValue
      * @protected
@@ -117,7 +118,7 @@ class MainContainer extends Viewport {
     afterSetMounted(value, oldValue) {
         super.afterSetMounted(value, oldValue);
 
-        if (value && !this.#landingOpened) {
+        if (value && this.ownsBodySurface && !this.#landingOpened) {
             this.#landingOpened = true;
 
             let opener = this.getReference('editorOpener');

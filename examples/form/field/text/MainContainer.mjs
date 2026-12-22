@@ -214,20 +214,14 @@ class MainContainer extends StatesViewport {
     }
 
     /**
-     * @summary The live field clears the inspector's `error` control whenever its value changes.
-     * @returns {Object}
+     * @summary Clears the inspector's `error` control whenever the live field's value changes.
      */
-    createExampleComponent() {
-        return {
-            ...super.createExampleComponent(),
+    onConstructed() {
+        super.onConstructed();
 
-            listeners: {
-                change() {
-                    this.down({reference: 'error-field'}).clear()
-                },
-                scope: this
-            }
-        }
+        let errorField = this.down({reference: 'error-field'});
+
+        this.exampleComponent.on('change', errorField.clear, errorField)
     }
 }
 

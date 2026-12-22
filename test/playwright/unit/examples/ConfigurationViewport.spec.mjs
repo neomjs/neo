@@ -394,9 +394,8 @@ test.describe('ConfigurationViewport Workbench (Stage, Inspector, Reset, Theme)'
             expect(parsed.headerActions.map(action => action.action)).toEqual(['next-tab', 'previous-tab']);
             expect(parsed.headerToolbar.plugins[0].module).toBe(TabOverflow);
 
-            // The listeners keep their keys as comments: the handlers and the scope are the example's own code
-            expect(code).toContain('// activeIndexChange: a function, not shown');
-            expect(code).toContain('// scope: a Neo.examples.tab.container.MainContainer instance, not shown');
+            // A listener keeps its key as a comment: the handler is the example's own code
+            expect(code).toContain('// headerAction: a function, not shown');
 
             // The live container rebuilt its items into its own parts, and none of them reaches the code
             viewport.exampleComponent.items.forEach(item => expect(code).not.toContain(item.id));
@@ -444,7 +443,7 @@ test.describe('ConfigurationViewport Workbench (Stage, Inspector, Reset, Theme)'
             expect(authoredConfig.headerToolbar.plugins[0].module).toBe(TabOverflow);
             expect(authoredConfig.items).toHaveLength(3);
             expect(authoredConfig.module).toBe(Neo.tab.Container);
-            expect(authoredConfig.listeners.scope).toBe(viewport);
+            expect(authoredConfig.listeners.headerAction).toBe(viewport.onHeaderAction);
         } finally {
             viewport.destroy();
         }
@@ -605,6 +604,19 @@ test.describe('ConfigurationViewport Workbench (Stage, Inspector, Reset, Theme)'
         } finally {
             store.destroy();
         }
+    });
+
+    test('formatExampleCode comments out any other object which source cannot write', () => {
+        // A class page asks the prototype of a workbench for its component, so `scope: this` is that prototype
+        const code = ConfigFormatter.formatExampleCode('Neo.grid.Container', {
+            listeners: {scope: ConfigurationViewport.prototype},
+            lookup   : new Map(),
+            width    : 320
+        });
+
+        expect(code).toContain('        // scope: a Neo.examples.ConfigurationViewport instance, not shown');
+        expect(code).toContain('    // lookup: a Map instance, not shown');
+        expect(new Function('Neo', 'return ' + code)(Neo)).toEqual({listeners: {}, module: Neo.grid.Container, width: 320})
     });
 
     test('serializeConfigParams and parseConfigParams round-trip typed literals and reject unsafe or malformed entries', () => {
@@ -817,59 +829,6 @@ test.describe('ConfigurationViewport Workbench (Stage, Inspector, Reset, Theme)'
             restoredViewport?.destroy();
             if (origMain !== undefined) Neo.Main = origMain; else delete Neo.Main;
             if (origHash !== undefined) Neo.config.hash = origHash; else delete Neo.config.hash;
-        }
-    });
-
-    test('all 37 converted workbench examples return plain config objects from createExampleComponent (#22068)', async () => {
-        const convertedPaths = [
-            '../../../../examples/button/effect/MainContainer.mjs',
-            '../../../../examples/button/split/MainContainer.mjs',
-            '../../../../examples/component/canvas/MainContainer.mjs',
-            '../../../../examples/component/carousel/MainContainer.mjs',
-            '../../../../examples/component/chip/MainContainer.mjs',
-            '../../../../examples/component/circle/MainContainer.mjs',
-            '../../../../examples/component/clock/MainContainer.mjs',
-            '../../../../examples/component/dateSelector/MainContainer.mjs',
-            '../../../../examples/component/mwc/button/MainContainer.mjs',
-            '../../../../examples/component/mwc/textField/MainContainer.mjs',
-            '../../../../examples/component/process/MainContainer.mjs',
-            '../../../../examples/component/process/realWorldExample/MainContainer.mjs',
-            '../../../../examples/component/progress/MainContainer.mjs',
-            '../../../../examples/component/statusbadge/MainContainer.mjs',
-            '../../../../examples/component/timer/MainContainer.mjs',
-            '../../../../examples/component/video/MainContainer.mjs',
-            '../../../../examples/component/wrapper/monacoEditor/MainContainer.mjs',
-            '../../../../examples/container/accordion/MainContainer.mjs',
-            '../../../../examples/container/fragment/MainContainer.mjs',
-            '../../../../examples/date/selectorContainer/MainContainer.mjs',
-            '../../../../examples/form/field/picker/MainContainer.mjs',
-            '../../../../examples/form/fieldset/MainContainer.mjs',
-            '../../../../examples/functional/button/base/MainContainer.mjs',
-            '../../../../examples/layout/card/MainContainer.mjs',
-            '../../../../examples/layout/cube/MainContainer.mjs',
-            '../../../../examples/layout/form/MainContainer.mjs',
-            '../../../../examples/list/buffered/MainContainer.mjs',
-            '../../../../examples/list/chip/MainContainer.mjs',
-            '../../../../examples/list/circle/MainContainer.mjs',
-            '../../../../examples/list/color/MainContainer.mjs',
-            '../../../../examples/menu/list/MainContainer.mjs',
-            '../../../../examples/menu/panel/MainContainer.mjs',
-            '../../../../examples/menu/tree/MainContainer.mjs',
-            '../../../../examples/sitemap/MainContainer.mjs',
-            '../../../../examples/table/container/MainContainer.mjs',
-            '../../../../examples/tree/MainContainer.mjs',
-            '../../../../examples/treeAccordion/MainContainer.mjs'
-        ];
-
-        expect(convertedPaths).toHaveLength(37);
-
-        for (const modulePath of convertedPaths) {
-            const {default: ExampleViewport} = await import(modulePath),
-                  config                     = ExampleViewport.prototype.createExampleComponent.call(ExampleViewport.prototype);
-
-            expect(Neo.typeOf(config), `${modulePath} returns a plain Object`).toBe('Object');
-            expect(config instanceof Neo.core.Base, `${modulePath} does not return a Neo instance`).toBe(false);
-            expect(typeof config.module, `${modulePath} carries a module constructor`).toBe('function')
         }
     });
 

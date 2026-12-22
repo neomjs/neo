@@ -1,5 +1,6 @@
 import Component             from '../../src/component/Base.mjs';
 import ConfigurationViewport from '../ConfigurationViewport.mjs';
+import Container             from '../../src/container/Base.mjs';
 import PopoverPlugin         from '../../src/plugin/Popover.mjs';
 import Button                from '../../src/button/Base.mjs';
 import Radio                 from '../../src/form/field/Radio.mjs';
@@ -38,11 +39,11 @@ class MainContainer extends ConfigurationViewport {
     }
 
     /**
-     * @returns {*}
+     * @returns {Object}
      */
     createExampleComponent() {
-        return Neo.ntype({
-            ntype : 'container',
+        return {
+            module: Container,
             height: '30%',
             layout: {ntype: 'vbox', align: 'center', pack: 'center'},
             items : [{
@@ -69,7 +70,7 @@ class MainContainer extends ConfigurationViewport {
                     }]
                 }]
             }]
-        })
+        }
     }
 
     /**

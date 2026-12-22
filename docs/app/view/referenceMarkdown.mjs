@@ -131,6 +131,52 @@ function buildListNode(reader, frame) {
 }
 
 /**
+ * @summary Renders source code below a line with its language and a button which copies it.
+ * @param {Object}   reader             Active API reference reader instance.
+ * @param {Object}   data
+ * @param {String}   data.code
+ * @param {String}   [data.lang]
+ * @param {Number[]} [data.markedLines] The first line to highlight, and the one after the last.
+ * @returns {Object}
+ */
+export function renderCodeBlock(reader, {code, lang, markedLines}) {
+    let index    = reader.registerCodeBlock(code),
+        isCopied = reader.copiedCodeIndex === index,
+        lines    = code.split('\n'),
+        text     = (...range) => lines.slice(...range).map(line => line + '\n').join('');
+
+    return {
+        cls: ['md-code-block'],
+        cn : [{
+            cls: ['md-code-head'],
+            cn : [{
+                tag : 'span',
+                cls : ['md-code-lang'],
+                text: lang || 'code'
+            }, {
+                tag         : 'button',
+                'aria-label': isCopied ? 'Copied code block' : 'Copy code block',
+                cls         : isCopied ? ['md-code-copy', 'is-copied'] : ['md-code-copy'],
+                data        : {codeIndex: String(index)},
+                text        : isCopied ? 'Copied' : 'Copy',
+                type        : 'button'
+            }]
+        }, {
+            tag: 'pre',
+            cn : [{
+                tag: 'code',
+                ...(lang ? {cls: [`language-${lang}`]} : {}),
+                ...(markedLines ? {cn: [
+                    {tag: 'span', text: text(0, markedLines[0])},
+                    {tag: 'mark', text: text(...markedLines)},
+                    {tag: 'span', text: text(markedLines[1])}
+                ]} : {text: code})
+            }]
+        }]
+    }
+}
+
+/**
  * @summary Renders structured zero-dependency Markdown blocks (headings, paragraphs, nested bullet
  * and ordered lists, dedented fenced code blocks with copy buttons, and inline formatting/`{@link}`).
  * @param {Object} reader Active API reference reader instance.
@@ -146,7 +192,6 @@ export function renderMarkdown(reader, text) {
         blocks         = [],
         paragraph      = [],
         listStack      = [],
-        codeBlockIndex = 0,
         flushParagraph = () => {
             if (!paragraph.length) return;
             blocks.push({
@@ -193,36 +238,7 @@ export function renderMarkdown(reader, text) {
                 rawLines.push(lines[i])
             }
 
-            let code      = dedentLines(rawLines),
-                blockIdx  = typeof reader?.registerCodeBlock === 'function' ? reader.registerCodeBlock(code) : codeBlockIndex++,
-                isCopied  = reader?.copiedCodeIndex === blockIdx,
-                codeAttrs = lang ? {cls: [`language-${lang}`]} : {};
-
-            blocks.push({
-                cls: ['md-code-block'],
-                cn : [{
-                    cls: ['md-code-head'],
-                    cn : [{
-                        tag : 'span',
-                        cls : ['md-code-lang'],
-                        text: lang || 'code'
-                    }, {
-                        tag         : 'button',
-                        'aria-label': isCopied ? 'Copied code block' : 'Copy code block',
-                        cls         : isCopied ? ['md-code-copy', 'is-copied'] : ['md-code-copy'],
-                        data        : {codeIndex: String(blockIdx)},
-                        text        : isCopied ? 'Copied' : 'Copy',
-                        type        : 'button'
-                    }]
-                }, {
-                    tag: 'pre',
-                    cn : [{
-                        tag : 'code',
-                        ...codeAttrs,
-                        text: code
-                    }]
-                }]
-            });
+            blocks.push(renderCodeBlock(reader, {code: dedentLines(rawLines), lang}));
             continue
         }
 
