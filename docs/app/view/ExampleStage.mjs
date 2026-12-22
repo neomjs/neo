@@ -1,5 +1,7 @@
+import Component     from '../../../src/component/Base.mjs';
 import Container     from '../../../src/container/Base.mjs';
 import ExampleEvents from './ExampleEvents.mjs';
+import Popout        from '../../../src/plugin/Popout.mjs';
 
 /**
  * @summary Shows the component of an example on a class page, without the workbench or the page around it.
@@ -50,7 +52,12 @@ class ExampleStage extends Container {
          * @member {Boolean} showProtected_=false
          * @reactive
          */
-        showProtected_: false
+        showProtected_: false,
+        /**
+         * The page which can show the component in a window of its own. Null for a host without such a page.
+         * @member {String|null} windowUrl=null
+         */
+        windowUrl: null
     }
 
     /**
@@ -178,12 +185,19 @@ class ExampleStage extends Container {
     }
 
     /**
-     * @summary Creates the list of events with the stage, so its place is there before the example has loaded.
+     * @summary Creates the list of events with the stage, so its place is there before the example has loaded, and
+     * prepares the way into another window.
      */
     onConstructed() {
         super.onConstructed();
 
         let me = this;
+
+        // The other window loads no code editor, so an example with one stays here
+        if (me.windowUrl && Neo.currentWorker.isSharedWorker && !me.example.needs?.includes('MonacoEditor')) {
+            me.plugins = [{module: Popout, url: me.windowUrl}];
+            me.on({popin: me.onPopin, popout: me.onPopout, scope: me})
+        }
 
         if (me.classId) {
             me.eventList = Neo.create(ExampleEvents, {
@@ -195,6 +209,40 @@ class ExampleStage extends Container {
                 windowId     : me.windowId
             })
         }
+    }
+
+    /**
+     * @summary Takes the note away, since the component is back.
+     * @protected
+     */
+    onPopin() {
+        this.removeAt(0);
+        this.fire('exampleChange')
+    }
+
+    /**
+     * @summary Leaves a note for the component. In the other window it stands on a stage with the same styles.
+     * @param {Object}             data
+     * @param {Neo.container.Base} data.target The main view of the other window.
+     * @protected
+     */
+    onPopout({target}) {
+        let me = this;
+
+        Neo.currentWorker.insertThemeFiles(target.windowId, me.__proto__);
+        target.addCls('docs-example-stage');
+
+        me.add({module: Component, cls: ['stage-away'], text: 'Running in its own window. Close it to bring the component back.'});
+        me.fire('exampleChange')
+    }
+
+    /**
+     * @summary Moves the component into a window of its own, or back.
+     */
+    toggleWindow() {
+        let popout = this.getPlugin('popout');
+
+        popout.target ? popout.close() : popout.open()
     }
 }
 

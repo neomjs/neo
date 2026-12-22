@@ -5,7 +5,7 @@ import Plugin from './Base.mjs';
  *
  * Both windows share one App Worker, so the items stay the same instances and keep their state. This takes
  * `useSharedWorkers`. The other window opens where the container stands on the screen. It shows a child app whose main view
- * is an empty container, and it gets the theme of the owner.
+ * is an empty container, and it follows the theme of the owner.
  * @class Neo.plugin.Popout
  * @extends Neo.plugin.Base
  * @see Neo.code.LivePreview
@@ -106,12 +106,14 @@ class Popout extends Plugin {
     onWindowConnect({windowId}) {
         let me      = this,
             {owner} = me,
+            home    = Neo.apps[owner.windowId]?.mainView,
             target  = Neo.apps[windowId]?.mainView;
 
         if (target && new URLSearchParams(Neo.windowConfigs[windowId]?.url?.search).get('id') === me.id) {
             target.theme = owner.getTheme();
-            me.target    = target;
+            home && target.observeConfig(home, 'theme', () => {target.theme = owner.getTheme()});
 
+            me.target = target;
             me.moveItems(owner, target);
             owner.fire('popout', {target})
         }

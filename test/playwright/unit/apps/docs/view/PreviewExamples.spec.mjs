@@ -114,7 +114,7 @@ test('a running example stands right before the members, and leaves the first pa
     expect(stage).toMatchObject({tag: 'section', cls: ['class-stage'], cn: [{cls: ['stage-bar']}, stageBody]});
     expect(stage.cn[0].cn).toMatchObject([
         {cls: ['stage-live'], text: 'Live'},
-        {tag: 'button', 'aria-label': 'Reset the example', cls: ['stage-reset']},
+        {tag: 'button', 'aria-label': 'Reset the example', cls: ['stage-button', 'stage-reset']},
         {tag: 'nav', cls: ['class-examples']}
     ]);
 

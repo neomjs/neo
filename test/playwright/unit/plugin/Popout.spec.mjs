@@ -84,6 +84,28 @@ test('the same items go there and come back, in their order', async () => {
     expect(events).toEqual([view, 'popin'])
 });
 
+test('the window follows a theme switch at home', async () => {
+    const home                      = Neo.create(Container, {appName, theme: 'neo-theme-neo-dark'}),
+          {appName: name, windowId} = owner,
+          before                    = Neo.apps[windowId];
+
+    Neo.apps[windowId] = {mainView: home, name};
+    owner.set({parentComponent: home, theme: null});
+
+    try {
+        await plugin.open();
+        worker.fire('connect', {windowId: popup});
+        expect(view.theme).toBe('neo-theme-neo-dark');
+
+        home.theme = 'neo-theme-neo-light';
+        expect(view.theme).toBe('neo-theme-neo-light')
+    } finally {
+        before ? Neo.apps[windowId] = before : delete Neo.apps[windowId];
+        owner.destroy();
+        home.destroy()
+    }
+});
+
 test('a window of someone else moves nothing', () => {
     Neo.windowConfigs[popup].url.search = '?id=another';
     worker.fire('connect', {windowId: popup});
