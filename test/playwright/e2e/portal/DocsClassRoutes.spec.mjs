@@ -129,7 +129,7 @@ test.describe('Docs app canonical routes and Portal integration', () => {
     });
 
     for (const viewport of [{height: 900, width: 1440}, {height: 844, width: 390}]) {
-        test(`a row states the default of a config at ${viewport.width}px, inside the page`, async ({page}) => {
+        test(`a row states the default of a config at ${viewport.width}px, on the first screen`, async ({page}) => {
             const article = page.locator('.reference-content'),
                   row     = page.locator('[id="Neo.grid.Container/config/rowHeight"]');
 
@@ -140,7 +140,6 @@ test.describe('Docs app canonical routes and Portal integration', () => {
 
             await page.getByRole('searchbox', {name: 'Filter members in Neo.grid.Container'}).pressSequentially('rowHeight');
             await expect(page.locator('.member-card-name').first()).toHaveText('rowHeight');
-            await row.scrollIntoViewIfNeeded();
             await expect(row.getByText('Default 32')).toBeInViewport({ratio: 1})
         })
     }
@@ -422,8 +421,9 @@ test.describe('Docs app canonical routes and Portal integration', () => {
         await expect(page.locator('.reference-content h1')).toHaveText('Neo.grid.Container');
         await expect(page.locator('.reference-content h1')).toBeFocused();
 
-        // Markdown prose renders lists, bold, and {@link}, with zero raw '**'
-        const summary = page.locator('.reference-content .summary');
+        // Markdown prose renders lists, bold, and {@link}, with zero raw '**'. Below a running example it starts folded
+        const summary = page.locator('.reference-content .class-more');
+        await summary.getByText('More about this class').click();
         await expect(summary.locator('ol li')).toHaveCount(2);
         await expect(summary.locator('ul li')).toHaveCount(4);
         await expect(summary.locator('strong', {hasText: 'Virtual Scrolling:'})).toBeVisible();
@@ -532,6 +532,7 @@ test.describe('Docs app canonical routes and Portal integration', () => {
 
         await page.goto(`${DOCS}#/reference/Neo.form.field.FileUpload`);
         await expect(page.locator('.reference-content h1')).toHaveText('Neo.form.field.FileUpload');
+        await page.getByText('More about this class').click();
         await expect(copyButton).toHaveText('Copy');
 
         // Resolve the stale Store clipboard promise after navigation: FileUpload must stay 'Copy'

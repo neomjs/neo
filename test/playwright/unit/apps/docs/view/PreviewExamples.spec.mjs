@@ -2,17 +2,18 @@ import {setup} from '../../../../setup.mjs';
 
 setup({appConfig: {name: 'DocsExamplesTest'}});
 
-import {expect, test}   from '@playwright/test';
-import Neo              from '../../../../../../src/Neo.mjs';
-import * as core        from '../../../../../../src/core/_export.mjs';
-import MainContainer    from '../../../../../../docs/app/view/MainContainer.mjs';
-import ReferenceArticle from '../../../../../../docs/app/view/ReferenceArticle.mjs';
+import {expect, test} from '@playwright/test';
+import Neo            from '../../../../../../src/Neo.mjs';
+import * as core      from '../../../../../../src/core/_export.mjs';
+import MainContainer  from '../../../../../../docs/app/view/MainContainer.mjs';
 
-const button = {
-    id            : 'Neo.button.Base',
-    isEngineSource: true,
-    examples      : [{title: 'Base', path: 'examples/button/base/index.html'}]
-};
+const
+    button    = {id: 'Neo.button.Base', examples: [{title: 'Base', path: 'examples/button/base/index.html'}]},
+    row       = {id: 'Neo.grid.Row', examples: [{title: 'Container', path: 'examples/grid/container/index.html', of: 'Neo.grid.Container'}]},
+    stageBody = {cls: ['stage-body'], cn: []},
+    // An article whose host can run the first example, and one whose host can not
+    live      = {getVdomItemsRoot: () => stageBody, items: [{}]},
+    linksOnly = {getVdomItemsRoot: () => stageBody, items: []};
 
 /**
  * @summary A reader of a consumer workspace, without a window behind it.
@@ -38,62 +39,65 @@ function createReader(state) {
 }
 
 /**
- * @summary The example links and buttons at the top of a class page.
- * @param {Object} reader
+ * @summary The head of a class page.
+ * @param {Object} article
  * @param {Object} record
- * @returns {Object[]|undefined}
+ * @returns {Object[]}
  */
-function exampleNodes(reader, record) {
-    return reader.renderClass(record)[0].cn.find(node => node.cls?.includes('class-examples'))?.cn
+function renderIntro(article, record) {
+    return createReader({article}).renderClass(record)[0].cn
 }
 
-test('a verified link alone does not grant an editor or supply executable source', () => {
-    const configs = Neo.windowConfigs,
-          article = Object.create(ReferenceArticle.prototype, {windowId: {value: 'docs'}}),
-          reader  = createReader({article});
+/**
+ * @param {Object[]} nodes
+ * @param {String} cls
+ * @returns {Object|undefined}
+ */
+function findNode(nodes, cls) {
+    for (const node of nodes) {
+        const found = node.cls?.includes(cls) ? node : findNode(node.cn || [], cls);
 
-    try {
-        Neo.windowConfigs = {docs: {mainThreadAddons: []}};
-
-        const links = record => exampleNodes(reader, record);
-
-        expect(links(button)).toMatchObject([{href: 'https://neomjs.com/examples/button/base/index.html'}]);
-        Neo.windowConfigs.docs.mainThreadAddons = ['MonacoEditor'];
-        expect(links({...button, id: 'Other.Button'})).toHaveLength(1);
-        expect(links({...button, isEngineSource: false})).toHaveLength(1);
-        expect(links({...button, examples: [{path: 'examples/grid/container/index.html'}]})).toHaveLength(1);
-        expect(links({...button, examples: [
-            {path: 'examples/../private/index.html'}, {path: 'https://other.test/index.html'}, {path: 'demo.mjs'}
-        ]})).toBeUndefined();
-        expect(links(button)).toMatchObject([{tag: 'a'}, {tag: 'button', 'aria-expanded': 'false'}])
-    } finally {
-        if (configs === undefined) delete Neo.windowConfigs;
-        else Neo.windowConfigs = configs
+        if (found) return found
     }
+}
+
+test('only the page of an example becomes a link', () => {
+    const links = examples => findNode(renderIntro(linksOnly, {...button, examples}), 'class-examples')?.cn;
+
+    expect(links(button.examples)).toMatchObject([{
+        cn    : [{}, {text: 'Open example'}, {}],
+        href  : 'https://neomjs.com/examples/button/base/index.html',
+        target: '_blank'
+    }]);
+
+    expect(links([
+        {path: 'examples/../private/index.html'}, {path: 'https://other.test/index.html'}, {path: 'demo.mjs'}
+    ])).toBeUndefined()
 });
 
-test('an example of another class says whose it is, on the class page and on a member page', () => {
+test('an example of another class says whose it is, on the class page, on its stage and on a member page', () => {
     const text   = 'Open the grid.Container example',
-          row    = {id: 'Neo.grid.Row', examples: [{title: 'Container', path: 'examples/grid/container/index.html', of: 'Neo.grid.Container'}]},
           reader = createReader({
-              article      : {exampleAction: () => null},
+              article      : linksOnly,
               catalog      : {},
               currentClass : row,
               currentMember: {kind: 'method', name: 'createVdom'},
               error        : ''
-          });
+          }),
+          stage  = findNode(renderIntro(live, row), 'class-stage').cn;
 
-    expect(exampleNodes(reader, row)).toMatchObject([{tag: 'a', cn: [{}, {text}, {}]}]);
+    expect(findNode(renderIntro(linksOnly, row), 'class-examples').cn).toMatchObject([{tag: 'a', cn: [{}, {text}, {}]}]);
+    expect(findNode(stage, 'stage-live').text).toBe('Live: grid.Container');
+    expect(findNode(stage, 'class-examples').cn).toMatchObject([{tag: 'a', cn: [{}, {text: 'Open example'}, {}]}]);
     expect(reader.renderMember().at(-1).cn).toMatchObject([{href: 'https://neomjs.com/examples/grid/container/index.html', text}])
 });
 
 test('a class with more than four examples shows three and folds the others', () => {
-    const reader = createReader({article: {exampleAction: () => null}}),
-          nodes  = count => exampleNodes(reader, {
+    const nodes = count => findNode(renderIntro(linksOnly, {
               id      : 'Neo.grid.Container',
               examples: Array.from({length: count}, (_, index) => ({title: `${index}`, path: `examples/grid/e${index}/index.html`}))
-          }),
-          fold   = nodes(5)[3];
+          }), 'class-examples').cn,
+          fold  = nodes(5)[3];
 
     expect(nodes(4).map(node => node.tag)).toEqual(['a', 'a', 'a', 'a']);
     expect(nodes(5).map(node => node.tag)).toEqual(['a', 'a', 'a', 'details']);
@@ -101,26 +105,36 @@ test('a class with more than four examples shows three and folds the others', ()
     expect(fold.cn[0].text).toBe('2 more examples')
 });
 
-test('a stale preview import cannot take over a return visit to the same class', async () => {
-    const article = Neo.create(ReferenceArticle),
-          configs = Neo.windowConfigs;
+test('a running example is the last thing before the members, and leaves the first paragraph open', () => {
+    const record = {...button, description: 'A button.\n\nIt opens menus.', mixins: ['Neo.core.Observable']},
+          intro  = renderIntro(live, record),
+          stage  = intro.at(-1),
+          more   = findNode(intro, 'class-more');
 
-    try {
-        Neo.windowConfigs = {[article.windowId]: {mainThreadAddons: ['MonacoEditor']}};
-        const first   = article.exampleAction(button),
-              pending = article.onToggleExample();
+    expect(stage).toMatchObject({tag: 'section', cls: ['class-stage'], cn: [{cls: ['stage-bar']}, stageBody]});
+    expect(stage.cn[0].cn).toMatchObject([{cls: ['stage-live'], text: 'Live'}, {tag: 'nav', cls: ['class-examples']}]);
 
-        expect(first.text).toBe('Loading…');
-        article.clearExample();
-        const second = article.exampleAction(button);
+    expect(findNode(intro, 'summary').cn).toHaveLength(1);
+    expect(more).toMatchObject({tag: 'details', cn: [{tag: 'summary'}, {}]});
+    expect(more.cn[1].cn).toHaveLength(2);
+    expect(findNode(more.cn, 'mixins-line')).toBeDefined()
+});
 
-        await pending;
-        expect(article.items).toHaveLength(0);
-        expect(second.text).toBe('Try it here');
-        expect(second).not.toBe(first)
-    } finally {
-        if (configs === undefined) delete Neo.windowConfigs;
-        else Neo.windowConfigs = configs;
-        article.destroy()
-    }
+test('without a running example the whole description stays open', () => {
+    const intro = renderIntro(linksOnly, {...button, description: 'A button.\n\nIt opens menus.', mixins: ['Neo.core.Observable']});
+
+    expect(findNode(intro, 'class-stage')).toBeUndefined();
+    expect(findNode(intro, 'class-more')).toBeUndefined();
+    expect(findNode(intro, 'summary').cn).toHaveLength(2);
+    expect(findNode(intro, 'mixins-line')).toBeDefined()
+});
+
+test('the filter line names the kinds of members a class has, also while someone types', () => {
+    const record = {id: 'Leaf', configs: [{kind: 'config', name: 'width'}], methods: [{kind: 'method', name: 'read'}]},
+          kinds  = memberFilter => findNode(
+              createReader({article: linksOnly, memberFilter}).renderClass(record), 'member-kinds'
+          ).cn.map(({text}) => text);
+
+    expect(kinds('')).toEqual(['Configs (1)', 'Methods (1)']);
+    expect(kinds('read')).toEqual(['Configs (0)', 'Methods (1)'])
 });
