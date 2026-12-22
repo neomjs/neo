@@ -115,7 +115,7 @@ test.describe('Portal pathname routing (un-mocked spaRoot + SharedWorker, Neural
         expect(bootConfig.baseURI).toMatch(/\/apps\/portal\/$/);
 
         const headerHrefs = await header.locator('a[href]').evaluateAll(nodes => nodes.map(node => node.getAttribute('href')));
-        expect(headerHrefs.slice(0, 5)).toEqual(['/', '/learn', '/news', '/examples', '/services']);
+        expect(headerHrefs.slice(0, 6)).toEqual(['/', '/learn', '/docs', '/news', '/examples', '/services']);
 
         // Snapshot main-thread Neo.Main and every registered Neo.main.addon singleton before navigation
         const addonCount = await page.evaluate(() => {
