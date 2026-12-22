@@ -80,7 +80,7 @@ class NativeVesselTransaction extends Base {
         return nativeWindows.withReleasedBinding(data, async () => {
             let   current = () => nativeWindows.isCurrentRelease(data) &&
                 workspaceSet.getParticipant(source.workspaceId) === source.participant,
-                  windowId = native.windowId(), route = native.route();
+                  windowId = native.windowId(), route = data.releasedBinding.nativeRoute;
             if (!current() || windowId && windowId !== data.releasedWindowId) return false;
             let awaitingClosure = policy === 'return' && data.generation > 0 &&
                 Object.keys(source.participant.getDocument().items).length > 0;
@@ -88,8 +88,7 @@ class NativeVesselTransaction extends Base {
             if (!awaitingClosure) return {retained: true, awaitingClosure: false};
 
             let observed = data.expired === true && nativeWindows.isLeaseExpired(data) ? true
-                : route ? !WindowManager.get(route.ownerWindowId) || await Neo.Main.windowNativeIsClosed({
-                    nativeHandleKey: route.nativeHandleKey, windowId: route.ownerWindowId}).catch(() => null) : null;
+                : route ? !WindowManager.get(route.ownerWindowId) || await this.observeVesselClosure(route) : null;
             if (!current()) return false;
             if (observed !== true && !nativeWindows.isLeaseExpired(data)) return {retained: true, awaitingClosure: true};
 
@@ -123,14 +122,14 @@ class NativeVesselTransaction extends Base {
      * @returns {Boolean|Object|Promise<Boolean|Object>} Retention disposition for the native lifecycle.
      */
     static releaseWindow(workspace, data) {
-        let me                                                                                            = this,
-            {id: sourceId, nativeWindows, tearOutHandlers: tearOut, vesselHandles: handles, workspaceSet} = workspace;
+        let me                                                                    = this,
+            {id: sourceId, nativeWindows, tearOutHandlers: tearOut, workspaceSet} = workspace;
 
         if (me.retainWorkspace(workspace, data)) return false;
 
         let disposition = me.releaseWorkspace({nativeWindows, workspaceSet}, data);
 
-        return disposition === true ? me.holdReleasedVessel({handles, nativeWindows, sourceId, tearOut}, data) : disposition
+        return disposition === true ? me.holdReleasedVessel({nativeWindows, sourceId, tearOut}, data) : disposition
     }
 
     /**
@@ -214,11 +213,10 @@ class NativeVesselTransaction extends Base {
      * A reload releases the binding exactly as a close does, and the reloaded document binds again within
      * milliseconds, so the slot is held at once: its own lineage re-embodies the same live pane — a window
      * is a render target, never the state's owner. The opener's handle then decides: closed returns the
-     * pane home, and a lease that ends first does too. An expiry, a key the host holds no handle for, or a
-     * handle whose opener departed (a reloaded main window, whose new document never held this window)
+     * pane home, and a lease that ends first does too. An expiry, a binding without a route, or a route
+     * whose opener departed (a reloaded main window, whose new document never held this window)
      * releases at once, as before.
      * @param {Object} descriptor
-     * @param {Object} descriptor.handles The host's opener handles by Group key (see {@link #watchVesselHandle}).
      * @param {Object|null} descriptor.nativeWindows The Group's native lifecycle.
      * @param {String} descriptor.sourceId The host's native source.
      * @param {Neo.dashboard.dock.window.TearOut|null} descriptor.tearOut The host's pane choreography.
@@ -226,13 +224,13 @@ class NativeVesselTransaction extends Base {
      * @returns {Boolean|Object} `true` releases; the object holds the key for its lineage, with the opener's
      *     answer as its `closed` promise.
      */
-    static holdReleasedVessel({handles, nativeWindows, sourceId, tearOut}, data) {
-        let   {windowId, workspaceKey} = data,
-              handle                   = handles[workspaceKey],
-              owner                    = nativeWindows?.getOwner(sourceId, workspaceKey),
-              pane                     = owner && tearOut?.heldPane(owner.itemId);
+    static holdReleasedVessel({nativeWindows, sourceId, tearOut}, data) {
+        let   {releasedBinding, windowId, workspaceKey} = data,
+              route                                     = releasedBinding?.nativeRoute,
+              owner                                     = nativeWindows?.getOwner(sourceId, workspaceKey),
+              pane                                      = owner && tearOut?.heldPane(owner.itemId);
 
-        if (data.expired || !handle || !owner || !WindowManager.get(handle.ownerWindowId)) return true;
+        if (data.expired || !route || !owner || !WindowManager.get(route.ownerWindowId)) return true;
 
         // The departed window takes no more updates: the held pane leaves its tree silently, however deep the host
         // nested it, and stays headless until its lineage re-embodies it, as a detached Workspace does
@@ -243,34 +241,7 @@ class NativeVesselTransaction extends Base {
         }
 
         return {retained: true, awaitingClosure: true, readmit: true,
-            closed: this.observeVesselClosure(handle)}
-    }
-
-    /**
-     * @summary Records the opener's handle of a vessel that bound into `handles`, once its route is known.
-     *
-     * A window binds when its app registers, and its first geometry report can register it route-less, both
-     * before the connect handshake that carries its route; a reloaded document connects without a route at
-     * all, so the first document's handle stays.
-     * @param {Object} handles The host's opener handles by Group key.
-     * @param {Object} connection
-     * @param {String} connection.windowId
-     * @param {String} connection.workspaceKey
-     */
-    static watchVesselHandle(handles, {windowId, workspaceKey}) {
-        let   record = route => route?.nativeHandleKey && (handles[workspaceKey] =
-                  {nativeHandleKey: route.nativeHandleKey, ownerWindowId: route.ownerWindowId}),
-              known  = WindowManager.get(windowId)?.nativeRoute;
-
-        if (known) return record(known);
-
-        // A scope of its own, with an id: Observable drops a listener whose scope has none, and removes by scope
-        let   scope        = {id: Neo.getId('vessel-handle-watch')},
-              stop         = () => Neo.currentWorker.un({connect: onConnect, disconnect: onDisconnect, scope}),
-              onConnect    = data => data.windowId === windowId && (stop(), record(data.windowData?.nativeRoute)),
-              onDisconnect = data => data.windowId === windowId && stop();
-
-        Neo.currentWorker?.on?.({connect: onConnect, disconnect: onDisconnect, scope})
+            closed: this.observeVesselClosure(route)}
     }
 
     /**
@@ -320,10 +291,10 @@ class NativeVesselTransaction extends Base {
      * @param {Object} handle The opener's retained handle, which survives a renderer reload.
      * @param {String} handle.nativeHandleKey
      * @param {String} handle.ownerWindowId
-     * @returns {Promise<Boolean|null>} Unknown handles return null.
+     * @returns {Promise<Boolean|null>} Null while nobody can tell: an unknown handle, or an opener which fails to answer.
      */
     static async observeVesselClosure({nativeHandleKey, ownerWindowId}) {
-        return Neo.Main.windowNativeIsClosed({nativeHandleKey, windowId: ownerWindowId})
+        return Neo.Main.windowNativeIsClosed({nativeHandleKey, windowId: ownerWindowId}).catch(() => null)
     }
 
     /**

@@ -43,3 +43,26 @@ test('visual configs drive rendering while scheduler flags stay outside the depe
         button.destroy()
     }
 });
+
+test('a url stays as it is, a route becomes the href of the router mode', () => {
+    const
+        button   = Neo.create(EffectButton, {editRoute: false, text: 'Link', url: 'https://neomjs.com/#/home'}),
+        previous = {routerBasePath: Neo.config.routerBasePath, routerMode: Neo.config.routerMode};
+
+    try {
+        expect(button.vdom).toMatchObject({href: 'https://neomjs.com/#/home', tag: 'a', target: '_blank'});
+
+        button.set({route: '/learn', url: null});
+        expect(button.vdom).toMatchObject({href: '#/learn', tag: 'a', target: null});
+
+        Object.assign(Neo.config, {routerBasePath: '/docs', routerMode: 'pathname'});
+        button.route = '#/home';
+        expect(button.vdom.href).toBe('/docs/home');
+
+        button.route = null;
+        expect(button.vdom).toMatchObject({href: null, tag: 'button'})
+    } finally {
+        Object.assign(Neo.config, previous);
+        button.destroy()
+    }
+});

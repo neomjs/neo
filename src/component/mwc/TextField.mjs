@@ -3,6 +3,10 @@ import Component from '../../../src/component/Base.mjs';
 let moduleLoaded = false;
 
 /**
+ * @summary Wraps the `<mwc-textfield>` element of Material Web Components.
+ *
+ * It needs the {@link Neo.main.addon.Mwc} main thread addon, whose page describes the setup, and it fires `change`.
+ * {@link Neo.form.field.Text} is the engine's own field.
  * @class Neo.component.mwc.TextField
  * @extends Neo.component.Base
  */

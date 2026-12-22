@@ -13,7 +13,6 @@
     "prefer-me-alias": ["Navigation.construct"]
   },
   "src/toolbar/Paging.mjs": {
-    "class-summary-first": ["Paging"],
     "static-config-order": ["Paging.items"]
   }
 }

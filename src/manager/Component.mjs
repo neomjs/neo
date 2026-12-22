@@ -3,6 +3,10 @@ import VDomUtil  from '../util/VDom.mjs';
 import VNodeUtil from '../util/VNode.mjs';
 
 /**
+ * @summary The register of all components in the App worker, with lookup by id, by selector and along the tree.
+ *
+ * A component registers itself when it gets its `id` and leaves on `destroy()`. `Neo.getComponent()` and `Neo.first()`
+ * are shortcuts into it, and `up()` and `down()` of {@link Neo.component.Base} search through it.
  * @class Neo.manager.Component
  * @extends Neo.manager.Base
  * @singleton

@@ -1,7 +1,11 @@
 import FunctionalBase from '../../functional/component/Base.mjs';
 import NeoArray       from '../../util/Array.mjs';
+import StringUtil     from '../../util/String.mjs';
 
 /**
+ * @summary A button written as a functional component: it runs a handler, opens a menu or changes the route.
+ *
+ * It takes `text`, `iconCls` and `badgeText`. Unlike {@link Neo.button.Base} it has no `size`, `tone` or `ui` configs.
  * @class Neo.functional.button.Base
  * @extends Neo.functional.component.Base
  */
@@ -108,6 +112,8 @@ class Button extends FunctionalBase {
          */
         ripples_: [],
         /**
+         * Use route for internal navigation and url for external links. Do not use both on the same instance.
+         * With `editRoute: false`, the button is a link to this route.
          * @member {String|null} route_=null
          * @reactive
          */
@@ -123,6 +129,7 @@ class Button extends FunctionalBase {
          */
         text_: null,
         /**
+         * The button is a link to this address [optional]
          * @member {String|null} url_=null
          * @reactive
          */
@@ -182,13 +189,13 @@ class Button extends FunctionalBase {
         NeoArray.toggle(vdomCls, 'pressed', pressed);
         vdomCls.push('icon-' + iconPosition);
 
-        let link     = !editRoute && route || url,
+        let link     = !editRoute && route ? StringUtil.toRouteHref(route, me.windowId) : url,
             finalTag = link ? 'a' : tag,
             vdom     = {
             tag   : finalTag,
             cls   : vdomCls,
             style,
-            href  : link ? (link.startsWith('#') ? link : '#' + link) : null,
+            href  : link || null,
             target: url ? urlTarget : null,
             type  : finalTag === 'button' ? 'button' : null,
             cn    : [

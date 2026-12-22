@@ -1,6 +1,10 @@
 import Canvas from './Canvas.mjs';
 
 /**
+ * @summary A small line chart of `values`, drawn by the canvas worker, that shows the nearest value on hover.
+ *
+ * It needs at least two values and starts the canvas worker itself. {@link Neo.grid.column.Sparkline} uses it for its
+ * cells.
  * @class Neo.component.Sparkline
  * @extends Neo.component.Canvas
  */

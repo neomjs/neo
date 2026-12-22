@@ -3,6 +3,10 @@ import ComboBox  from './ComboBox.mjs';
 import VDomUtil  from '../../util/VDom.mjs';
 
 /**
+ * @summary A combo box for picking a color, with a swatch in each option and in front of the input.
+ *
+ * Give it a `store` whose model has the field which {@link #colorField} names (default `name`). {@link #colorFormatter}
+ * can turn its value into another CSS color, such as a theme variable.
  * @class Neo.form.field.Color
  * @extends Neo.form.field.ComboBox
  */

@@ -3,6 +3,10 @@ import NeoArray     from '../../util/Array.mjs';
 import VDomUtil     from '../../util/VDom.mjs';
 
 /**
+ * @summary Lets the items of a list be dragged, with the item's `record` in the drag data.
+ *
+ * {@link Neo.list.Base} creates it when `draggable` is `true`. {@link Neo.draggable.list.SortZone} and
+ * {@link Neo.draggable.tree.DragZone} extend it.
  * @class Neo.draggable.list.DragZone
  * @extends Neo.draggable.DragZone
  */

@@ -234,11 +234,10 @@ test.describe('Neo.calendar.view.YearComponent showDisabledDays', () => {
     });
 
     /**
-     * The stores are empty, so construct() leaves the months to a mounted createMonths() call
+     * Mounting draws the months, although the stores are empty
      */
     const render = () => {
-        component.mounted = true;
-        component.createMonths(true)
+        component.mounted = true
     };
 
     /**
@@ -313,4 +312,30 @@ test.describe('Neo.calendar.view.YearComponent showDisabledDays', () => {
             component.showDisabledDays = true
         }).not.toThrow()
     })
+});
+
+/**
+ * @summary Unit tests for the year arrows and the wheel of Neo.calendar.view.YearComponent
+ */
+test('Neo.calendar.view.YearComponent turns the year from February 29 to February 28', () => {
+    const
+        dates     = [],
+        component = Neo.create(YearComponent, {
+            appName,
+            calendarStore: Neo.create(CalendarsStore),
+            currentDate  : new Date(2028, 1, 29),
+            eventStore   : Neo.create(EventsStore)
+        });
+
+    component.getStateProvider = () => ({setData: ({currentDate}) => dates.push(DateUtil.convertToyyyymmdd(currentDate))});
+
+    component.onNavButtonClick({path: [{cls: ['neo-next-button']}]});
+    component.onNavButtonClick({path: [{cls: ['neo-prev-button']}]});
+    component.onWheel({deltaX: 0, deltaY:  5});
+    component.onWheel({deltaX: 0, deltaY: -5});
+
+    expect(dates).toEqual(['2029-02-28', '2027-02-28', '2029-02-28', '2027-02-28']);
+
+    delete component.getStateProvider;
+    component.destroy()
 });

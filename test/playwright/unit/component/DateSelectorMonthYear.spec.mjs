@@ -60,6 +60,27 @@ test.describe('Neo.component.DateSelector month and year selector', () => {
         dateSelector.destroy()
     });
 
+    test('the month buttons and the wheel move the value the same way, never past a month without the day', () => {
+        const dateSelector = createDateSelector({maxValue: '2029-02-10'}),
+              click        = cls => dateSelector.onComponentClick({path: [{cls: [cls]}]}),
+              wheel        = (deltaX, deltaY) => dateSelector.onComponentWheel({deltaX, deltaY});
+
+        [
+            ['2027-01-31', () => click('neo-next-button'), '2027-02-28'],
+            ['2027-03-31', () => click('neo-prev-button'), '2027-02-28'],
+            ['2026-10-31', () => wheel(5, 0),              '2026-11-30'],
+            ['2026-07-31', () => wheel(-5, 0),             '2026-06-30'],
+            ['2024-02-29', () => wheel(0, 5),              '2025-02-28'],
+            ['2028-02-29', () => wheel(0, 5),              '2029-02-10']
+        ].forEach(([value, move, expected]) => {
+            dateSelector.value = value;
+            move();
+            expect(dateSelector.value, `from ${value}`).toBe(expected)
+        });
+
+        dateSelector.destroy()
+    });
+
     test('the wheel leaves the day view alone while the month and year selector is open', () => {
         const dateSelector = createDateSelector({value: '2026-01-15'});
 

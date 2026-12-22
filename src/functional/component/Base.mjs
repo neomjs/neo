@@ -13,6 +13,10 @@ const
     vdomToApplySymbol        = Symbol('vdomToApply');
 
 /**
+ * @summary A component whose `createVdom()` returns its `vdom` and runs again when a reactive value it reads changes.
+ *
+ * Extend it or use `defineComponent()`. `useConfig()` holds local state and `useEvent()` adds DOM listeners.
+ * {@link Neo.component.Base} is the class-based counterpart.
  * @class Neo.functional.component.Base
  * @extends Neo.component.Abstract
  */

@@ -1,6 +1,10 @@
 import Base from '../core/Base.mjs';
 
 /**
+ * @summary Static array helpers: add, remove, insert, move and toggle items in place, plus set operations.
+ *
+ * `add()` and `unshift()` skip items which are there already, and `insert()` moves them. `difference()`,
+ * `intersection()` and `union()` return a new array.
  * @class Neo.util.Array
  * @extends Neo.core.Base
  */

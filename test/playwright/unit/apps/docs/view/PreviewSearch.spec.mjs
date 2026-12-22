@@ -692,7 +692,7 @@ test('generator-to-reader replay preserves installation-specific mixin overrides
             set               : values => Object.assign(view, values),
             renderReference() {}
         });
-        view.article = {exampleAction: () => null};
+        view.article = {items: []};
         Object.defineProperty(view, 'docsRoot', {value: new URL('http://127.0.0.1:8080/docs/')});
         Object.defineProperty(view, 'headingId', {value: 'test-reader__main-heading'});
         Object.defineProperty(view, 'id', {value: 'test-reader'});
@@ -1011,7 +1011,7 @@ test.describe('Docs reader ranking, Markdown, own-first ordering, and keyboard n
     }, 'Use *fast* mode for 2*3*4 and a * b * c with {@link #view}.');
     expect(collect(italicNodes, n => n.tag === 'em').map(textOf)).toEqual(['fast']);
     expect(collect(italicNodes, n => n.tag === 'a')).toEqual([
-        {href: '#/reference/Neo.grid.Container/config/view', tag: 'a', text: '#view'}
+        {href: '#/reference/Neo.grid.Container/config/view', tag: 'a', text: 'view'}
     ]);
 
     // 4b. A member of another known class gets the `member` address, or `static` after a dot, `mounted_` names `mounted`.
@@ -1031,6 +1031,10 @@ test.describe('Docs reader ranking, Markdown, own-first ordering, and keyboard n
         '#/reference/Neo.grid.Container/method/pack',
         '#/reference/Neo.grid.Container/static/pack',
         '#/reference/Neo.grid.Container/static/pack'
+    ]);
+    expect(collect(linkNodes, n => n.tag === 'a').map(n => n.text)).toEqual([
+        'Neo.core.Base#set', 'Neo.component.Abstract#mounted', 'Neo.core.Base.isClass', 'view', 'Neo.grid.Container#pack',
+        'Neo.grid.Container.pack', 'pack'
     ]);
     expect(collect(linkNodes, n => n.tag === 'code').map(n => n.text)).toEqual(['Neo.grid.Container.view', 'Neo.not.Known#set', 'Neo.Mian']);
 
@@ -1133,7 +1137,7 @@ test.describe('Docs reader ranking, Markdown, own-first ordering, and keyboard n
         Object.defineProperty(view, 'id', {value: 'test-reader'});
         Object.defineProperty(view, 'referenceOutputBase', {value: new URL('http://127.0.0.1:8080/docs/output/')});
 
-        view.article = {exampleAction: () => null};
+        view.article = {items: []};
         Object.defineProperty(view, 'docsRoot', {value: new URL('http://127.0.0.1:8080/docs/')});
         Object.defineProperty(view, 'windowId', {value: 'test-win'});
 
@@ -1177,8 +1181,8 @@ test.describe('Docs reader ranking, Markdown, own-first ordering, and keyboard n
         // 3. 300+-member classes render cleanly
         for (const bigClass of ['Neo.component.Base', 'Neo.grid.View']) {
             await MainContainer.prototype.openMember.call(view, {classId: bigClass});
-            const bigNodes = view.renderClass(view.currentClass).find(n => n.cls.includes('class-intro')).cn;
-            expect(bigNodes.find(n => n.tag === 'h1')?.text).toBe(bigClass);
+            const titleLine = view.renderClass(view.currentClass)[0].cn.find(n => n.cls.includes('title-line')).cn;
+            expect(titleLine.find(n => n.tag === 'h1')?.text).toBe(bigClass);
             expect(view.allClassMembers(view.currentClass).length).toBeGreaterThan(200)
         }
         } finally {

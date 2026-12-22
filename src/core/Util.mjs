@@ -1,4 +1,8 @@
 /**
+ * @summary Static helpers for type checks and for converting strings and styles, aliased onto `Neo` like
+ * `Neo.isString()`.
+ *
+ * `Neo.isNumber()` is `false` for `NaN` and `Infinity`, and `Neo.isObject()` is `true` only for plain objects.
  * @class Neo.core.Util
  */
 class Util {

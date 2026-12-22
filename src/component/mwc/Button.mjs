@@ -3,6 +3,10 @@ import Component from '../../../src/component/Base.mjs';
 let moduleLoaded = false;
 
 /**
+ * @summary Wraps the `<mwc-button>` element of Material Web Components.
+ *
+ * It needs the {@link Neo.main.addon.Mwc} main thread addon, whose page describes the setup. {@link Neo.button.Base} is
+ * the engine's own button.
  * @class Neo.component.mwc.Button
  * @extends Neo.component.Base
  */

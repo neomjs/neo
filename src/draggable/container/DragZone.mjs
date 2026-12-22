@@ -3,6 +3,10 @@ import NeoArray     from '../../util/Array.mjs';
 import VDomUtil     from '../../util/VDom.mjs';
 
 /**
+ * @summary Base class for dragging the items of a container: it marks them as drag targets.
+ *
+ * Use {@link Neo.draggable.container.SortZone}, which extends it with sorting. A container creates that one for
+ * `dragResortable`.
  * @class Neo.draggable.container.DragZone
  * @extends Neo.draggable.DragZone
  */

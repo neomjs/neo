@@ -44,7 +44,8 @@ function resolveLinkNode(reader, target, label) {
         // A text may name a config the way its class declares it: `Neo.component.Canvas#drawn_`
         memberName            = rawMember ? rawMember.replace(/^(?:member|property|config|method|event)-|_$/g, '') : null,
         entry                 = classes?.get(owner),
-        text                  = label || target;
+        // A member of the open class goes by its name: `#drawn_` would read like source
+        text                  = label || (rawOwner || !memberName ? target.replace(/_$/, '') : memberName);
 
     if (entry && memberName) {
         let isOpen = owner === reader.currentClass?.id,

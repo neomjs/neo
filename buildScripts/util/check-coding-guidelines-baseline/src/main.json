@@ -10,7 +10,6 @@
     "max-positional-params": ["DomAccess.loadStylesheet"]
   },
   "src/main/DomEvents.mjs": {
-    "class-summary-first": ["DomEvents"],
     "max-positional-params": ["DomEvents.getDistance","DomEvents.getSelectionPath","DomEvents.getTargetData","DomEvents.testPathInclusion"],
     "method-order": ["DomEvents.addDomListener","DomEvents.flushMouseMove","DomEvents.getHashEntrySearch","DomEvents.getLocalWheelTarget","DomEvents.getRouteKey","DomEvents.onFontChange","DomEvents.onHashChange"],
     "no-method-const": ["DomEvents.construct","DomEvents.destroy","DomEvents.getEventData","DomEvents.getHashEntrySearch","DomEvents.getRouteKey","DomEvents.handlePathnameLinkClick","DomEvents.onFontChange","DomEvents.onKeyDown","DomEvents.parseQueryValues","DomEvents.recordHashSearchEntry","DomEvents.resolveRouterBasePath","DomEvents.setRoute"],
@@ -18,7 +17,6 @@
     "static-config-order": ["DomEvents.remote"]
   },
   "src/main/DomUtils.mjs": {
-    "class-summary-first": ["DomUtils"],
     "max-positional-params": ["DomUtils.closest","DomUtils.createRevealAnimation"],
     "no-method-const": ["DomUtils.createRevealAnimation"]
   },
@@ -59,7 +57,6 @@
     "no-method-const": ["DocumentHead.getTag"]
   },
   "src/main/addon/DragDrop.mjs": {
-    "class-summary-first": ["DragDrop"],
     "max-positional-params": ["DragDrop.applyProxyPosition"],
     "method-order": ["DragDrop.addGlobalEventListeners","DragDrop.applyProxyPosition","DragDrop.cancelDrag","DragDrop.getMouseSensor","DragDrop.registerZone","DragDrop.resolveDragZoneId","DragDrop.setConfigs"],
     "no-method-const": ["DragDrop.onDeltaUpdate","DragDrop.onDeltaUpdated","DragDrop.onDragMove","DragDrop.resolvePressedElement","DragDrop.resolveSensorPath","DragDrop.setConfigs"],
@@ -86,7 +83,6 @@
     "prefer-me-alias": ["Gesture.cancelClaim","Gesture.listen","Gesture.observeDetachment","Gesture.onContextMenu","Gesture.onDragStart","Gesture.onPageHide","Gesture.onPointer","Gesture.onTouch","Gesture.onVisibility","Gesture.onWebKitGesture","Gesture.pruneClaims","Gesture.publish","Gesture.refreshPanScrollNodes","Gesture.register","Gesture.retainPressMenu","Gesture.revoke","Gesture.sample","Gesture.stopListening","Gesture.syncObserver","Gesture.syncPanScrollRegistration","Gesture.unregister"]
   },
   "src/main/addon/GoogleMaps.mjs": {
-    "class-summary-first": ["GoogleMaps"],
     "no-method-const": ["GoogleMaps.loadFiles"]
   },
   "src/main/addon/GridDragScroll.mjs": {
@@ -201,7 +197,6 @@
     "class-summary-first": ["WebComponent"]
   },
   "src/main/addon/WindowPosition.mjs": {
-    "class-summary-first": ["WindowPosition"],
     "method-order": ["WindowPosition.adjustPositions","WindowPosition.armViewportProbe","WindowPosition.dockDirectionChange","WindowPosition.setConfigs"],
     "prefer-me-alias": ["WindowPosition.afterSetObserveMovement"]
   },

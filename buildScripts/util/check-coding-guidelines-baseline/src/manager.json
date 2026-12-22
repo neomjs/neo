@@ -3,7 +3,6 @@
     "class-summary-first": ["Manager"]
   },
   "src/manager/Component.mjs": {
-    "class-summary-first": ["Component"],
     "max-positional-params": ["Component.addToIndex","Component.down","Component.hasPrototypePropertyValue","Component.removeFromIndex","Component.up","Component.walkDown"],
     "no-method-const": ["Component.addVnodeComponentReferences","Component.getFirst","Component.getOwnedChildren","Component.removeFromIndex","Component.unregister","Component.up"]
   },
@@ -16,7 +15,6 @@
     "prefer-me-alias": ["DomEvent.flushGestureRegistrations","DomEvent.releaseWindowGestures","DomEvent.syncGestureRegistrations"]
   },
   "src/manager/DragCoordinator.mjs": {
-    "class-summary-first": ["DragCoordinator"],
     "max-positional-params": ["DragCoordinator.abandonNativeDrop","DragCoordinator.getWindowAtExcept","DragCoordinator.handleVoid","DragCoordinator.settleNativeWindowDisposition"],
     "method-order": ["DragCoordinator.abandonNativeDrop","DragCoordinator.admitsOwnership","DragCoordinator.commitNativeWindowDrop","DragCoordinator.getNativeWindowDropCandidate","DragCoordinator.holdsDrop","DragCoordinator.onDragCancel","DragCoordinator.onDragEnd","DragCoordinator.onDragMove","DragCoordinator.onWindowPositionChange","DragCoordinator.recordClaimResolution","DragCoordinator.recordNativeWindowOrigin","DragCoordinator.reportAbandonedGesture","DragCoordinator.resolveClaimedTarget","DragCoordinator.toJSON"],
     "no-method-const": ["DragCoordinator.abandonNativeDrop","DragCoordinator.commitNativeWindowDrop","DragCoordinator.getNativeWindowDropCandidate","DragCoordinator.onDragEnd","DragCoordinator.onDragMove","DragCoordinator.recordNativeWindowOrigin","DragCoordinator.register","DragCoordinator.reportAbandonedGesture","DragCoordinator.resolveClaimedTarget","DragCoordinator.retryNativeWindowPark","DragCoordinator.settleNativeWindowDisposition","DragCoordinator.unregister"],
@@ -24,18 +22,8 @@
     "static-config-order": ["DragCoordinator.nativeWindowDispositionRetryMs","DragCoordinator.nativeWindowDropAnchorInset","DragCoordinator.nativeWindowDropDwellMs","DragCoordinator.nativeWindowParkRetryLimit","DragCoordinator.nativeWindowRetireRetryLimit"]
   },
   "src/manager/Focus.mjs": {
-    "class-summary-first": ["Focus"],
     "no-method-const": ["Focus.getClosestCommonComponentId"],
     "prefer-me-alias": ["Focus.addToHistory"]
-  },
-  "src/manager/Instance.mjs": {
-    "class-summary-first": ["Instance"]
-  },
-  "src/manager/Store.mjs": {
-    "class-summary-first": ["Store"]
-  },
-  "src/manager/Task.mjs": {
-    "class-summary-first": ["Task"]
   },
   "src/manager/Toast.mjs": {
     "class-summary-first": ["Toast"],
@@ -63,11 +51,7 @@
     "no-method-const": ["Window.calculateGeometry","Window.onWindowConnect","Window.onWindowPositionChange","Window.resolveNativeRoute","Window.usableViewportOffset"],
     "prefer-me-alias": ["Window.onWindowConnect"]
   },
-  "src/manager/rpc/Api.mjs": {
-    "class-summary-first": ["Api"]
-  },
   "src/manager/rpc/Message.mjs": {
-    "class-summary-first": ["Message"],
     "max-positional-params": ["Message.onMessageStreamWebsocket"],
     "method-order": ["Message.onMessageAjax","Message.onMessageStreamUnsubscribeWebsocket","Message.onMessageStreamWebsocket"]
   },

@@ -458,4 +458,21 @@ test.describe('Neo.data.RecordFactory', () => {
 
         dateModel.destroy();
     });
+
+    test('Integer field truncates exponent-notation numbers instead of keeping only the leading digit (#24390)', () => {
+        const count = value => RecordFactory.createRecord(model, {id: '1', age: value}).age;
+
+        expect(count(1e21)).toBe(1e21);
+        expect(count(5e-7)).toBe(0);
+        expect(Object.is(count(-5e-7), -0)).toBe(true);
+        expect(count(0.1 + 0.2 - 0.3)).toBe(0);
+        expect(count(3.7)).toBe(3);
+        expect(count(-3.7)).toBe(-3);
+        expect(count('42')).toBe(42);
+        expect(Number.isNaN(count(Infinity))).toBe(true);
+
+        const record = RecordFactory.createRecord(model, {id: '2', age: 1});
+        record.set({age: 2e-7});
+        expect(record.age).toBe(0);
+    });
 });

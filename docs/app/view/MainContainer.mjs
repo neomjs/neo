@@ -14,6 +14,7 @@ import {foldClassMembers}      from '../../../src/util/MemberFold.mjs';
 import {
     SCHEMA_VERSION,
     assignIds,
+    classExamples,
     renderClass,
     renderDescriptor,
     renderLanding,
@@ -651,6 +652,14 @@ class MainContainer extends Container {
     }
 
     /**
+     * @summary Leaves the links alone on a page whose example does not run.
+     */
+    onExampleError() {
+        this.article.clearExample();
+        this.renderReference()
+    }
+
+    /**
      * @summary Filters the current class without loading the global search index.
      * @param {Object} data DOM input event payload.
      */
@@ -887,6 +896,16 @@ class MainContainer extends Container {
     }
 
     /**
+     * @summary Names the page in sight for the title of the window: `columns - Neo.grid.Container`.
+     * @returns {String} Empty on the landing page, and when nothing was found.
+     */
+    get pageTitle() {
+        let {currentClass, currentMember, error} = this;
+
+        return error ? '' : [currentMember?.name, currentClass?.id].filter(Boolean).join(' - ')
+    }
+
+    /**
      * @summary Resolves the generated `docs/output/` directory across Engine source,
      * `dist/esm`, `dist/development`, `dist/production`, `neomjs/pages`, and `npx neo-app --docs`.
      * @returns {URL}
@@ -1040,6 +1059,7 @@ class MainContainer extends Container {
 
         if (changed) {
             article.clearExample();
+            page === 'class' && article.showExample(classExamples(currentClass)[0]);
             me.setBrowserOpen(false)
         }
 

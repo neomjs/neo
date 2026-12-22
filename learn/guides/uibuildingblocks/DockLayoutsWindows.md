@@ -232,8 +232,8 @@ workspaceSet.register('notes', popup.getDockParticipantSeams('notes-window'));
 ```
 
 `NotesWorkspace` still supplies the product URL and window features through `getNativeWindowOpenConfig`, resolves
-the live opener through `getNativeWindowOwnerWindowId`, retains its exact route through `getNativeWindowRoute`, and
-mounts the same registered owner when a popup binds. The opener hook matters after detachment: the popup owner's own
+the live opener through `getNativeWindowOwnerWindowId`, and mounts the same registered owner when a popup binds. The
+opener hook matters after detachment: the popup owner's own
 `windowId` is then null, while the desk remains a live place from which to open its next render target.
 Its document uses a persistent edge-zone root, so transferring the final pane leaves a valid empty workspace.
 There is no close-return reducer or replay loop to write. The receiving Workspace's existing landing hook chooses

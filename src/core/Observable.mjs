@@ -12,6 +12,9 @@ import {resolveCallback} from '../util/Function.mjs';
 const eventMapSymbol = Symbol('eventMap');
 
 /**
+ * @summary Mixin that gives a class events: `on()`, `un()`, `fire()` and the `listeners` config.
+ *
+ * A class gets it with `static observable = true` or through `mixins`. Components, collections and stores have it.
  * @class Neo.core.Observable
  * @extends Neo.core.Base
  */

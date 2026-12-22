@@ -14,6 +14,10 @@ const
 let instance;
 
 /**
+ * @summary Creates the records of a {@link Neo.data.Model}: one class per model, with accessors for its fields.
+ *
+ * {@link Neo.data.Store} creates records through it, and {@link Neo.data.Model} rebuilds the class when its `fields`
+ * change. A committed change reaches the record's store and the listeners added with {@link #observeRecord}.
  * @class Neo.data.RecordFactory
  * @extends Neo.core.Base
  * @singleton
@@ -801,7 +805,7 @@ class RecordFactory extends Base {
 
         else if ((type === 'int' || type === 'integer') && value) {
             if (!Number.isSafeInteger(value)) {
-                value = parseInt(value)
+                value = Number.isFinite(value) ? Math.trunc(value) : parseInt(value)
             }
         }
 

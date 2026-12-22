@@ -1,6 +1,11 @@
 import Base from '../core/Base.mjs';
 
 /**
+ * @summary Fires `drop`, `drop:enter` and `drop:leave` on a component which takes what gets dragged onto it.
+ *
+ * A component creates it, configured by `dropZoneConfig`, when `droppable` is `true`. The drag zone's
+ * `dropZoneIdentifier` has to match the component, best by `cls`, since `ids` match only the node under the pointer.
+ * The events carry the drag zone's `data`.
  * @class Neo.draggable.DropZone
  * @extends Neo.core.Base
  */

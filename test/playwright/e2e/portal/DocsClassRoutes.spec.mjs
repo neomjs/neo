@@ -50,6 +50,7 @@ test.describe('Docs app canonical routes and Portal integration', () => {
         // Direct member route renders member metadata, declaring class, and toggles
         await page.goto(`${DOCS}#/reference/Neo.button.Base/config/text`);
         await expect(heading).toHaveText('text');
+        await expect(page).toHaveTitle('text - Neo.button.Base - Neo Docs');
         await expect(page.locator('.member-kind')).toHaveText('Reactive config');
         await expect(page.locator('.class-path a')).toHaveText('Neo.button.Base')
     });
@@ -62,7 +63,7 @@ test.describe('Docs app canonical routes and Portal integration', () => {
 
         await jump.click();
         await expect(content.getByRole('heading', {name: /^Direct Subclasses /})).toBeInViewport();
-        await content.getByRole('link', {name: 'Neo.layout.HBox', exact: true}).click();
+        await content.locator('.subclass-list').getByRole('link', {name: 'Neo.layout.HBox', exact: true}).click();
         await expect(content.locator('h1')).toHaveText('Neo.layout.HBox');
         await expect(jump).toHaveCount(0);
 
@@ -129,7 +130,7 @@ test.describe('Docs app canonical routes and Portal integration', () => {
     });
 
     for (const viewport of [{height: 900, width: 1440}, {height: 844, width: 390}]) {
-        test(`a row states the default of a config at ${viewport.width}px, inside the page`, async ({page}) => {
+        test(`a row states the default of a config at ${viewport.width}px, on the first screen`, async ({page}) => {
             const article = page.locator('.reference-content'),
                   row     = page.locator('[id="Neo.grid.Container/config/rowHeight"]');
 
@@ -140,7 +141,6 @@ test.describe('Docs app canonical routes and Portal integration', () => {
 
             await page.getByRole('searchbox', {name: 'Filter members in Neo.grid.Container'}).pressSequentially('rowHeight');
             await expect(page.locator('.member-card-name').first()).toHaveText('rowHeight');
-            await row.scrollIntoViewIfNeeded();
             await expect(row.getByText('Default 32')).toBeInViewport({ratio: 1})
         })
     }
@@ -292,6 +292,7 @@ test.describe('Docs app canonical routes and Portal integration', () => {
         await shell.locator('.landing-card a', {hasText: 'Neo.button.Base'}).click();
         await expect(shell.locator('.reference-content h1')).toHaveText('Neo.button.Base');
         await expect(page).toHaveURL('/docs/Neo.button.Base');
+        await expect(page).toHaveTitle('Neo.button.Base - Neo.mjs');
 
         await page.reload();
         await expect(page.locator('.docs-shell .reference-content h1')).toHaveText('Neo.button.Base')
@@ -303,11 +304,11 @@ test.describe('Docs app canonical routes and Portal integration', () => {
 
             const heading = page.locator('.docs-shell .reference-content h1');
 
-            for (const [route, text] of [
-                ['Neo.util.Css',                        'Neo.util.Css'],
-                ['Neo.util.Json',                       'Neo.util.Json'],
-                ['Neo.grid.Container/config/columns',   'columns'],
-                ['Neo.collection.Filter/static/%3C%3D', '<=']
+            for (const [route, text, title] of [
+                ['Neo.util.Css',                        'Neo.util.Css',  'Neo.util.Css'],
+                ['Neo.util.Json',                       'Neo.util.Json', 'Neo.util.Json'],
+                ['Neo.grid.Container/config/columns',   'columns',       'columns - Neo.grid.Container'],
+                ['Neo.collection.Filter/static/%3C%3D', '<=',            '<= - Neo.collection.Filter']
             ]) {
                 for (const root of ['/docs/', '/docs-preview/']) {
                     await page.goto('/docs');
@@ -316,10 +317,12 @@ test.describe('Docs app canonical routes and Portal integration', () => {
                     await page.goto(`${root}${route}?inherited=0#own`);
                     await expect(heading).toHaveText(text);
                     await expect(page).toHaveURL(`/docs/${route}?inherited=0#own`);
+                    await expect(page).toHaveTitle(`${title} - Neo.mjs`);
 
                     // An old address leaves no entry of its own which Back would open again
                     await page.goBack();
-                    await expect(page).toHaveURL('/docs')
+                    await expect(page).toHaveURL('/docs');
+                    await expect(page).toHaveTitle(/^API Documentation/)
                 }
             }
         })
@@ -422,8 +425,9 @@ test.describe('Docs app canonical routes and Portal integration', () => {
         await expect(page.locator('.reference-content h1')).toHaveText('Neo.grid.Container');
         await expect(page.locator('.reference-content h1')).toBeFocused();
 
-        // Markdown prose renders lists, bold, and {@link}, with zero raw '**'
-        const summary = page.locator('.reference-content .summary');
+        // Markdown prose renders lists, bold, and {@link}, with zero raw '**'. Below a running example it starts folded
+        const summary = page.locator('.reference-content .class-more');
+        await summary.getByText('More about this class').click();
         await expect(summary.locator('ol li')).toHaveCount(2);
         await expect(summary.locator('ul li')).toHaveCount(4);
         await expect(summary.locator('strong', {hasText: 'Virtual Scrolling:'})).toBeVisible();
@@ -532,6 +536,7 @@ test.describe('Docs app canonical routes and Portal integration', () => {
 
         await page.goto(`${DOCS}#/reference/Neo.form.field.FileUpload`);
         await expect(page.locator('.reference-content h1')).toHaveText('Neo.form.field.FileUpload');
+        await page.getByText('More about this class').click();
         await expect(copyButton).toHaveText('Copy');
 
         // Resolve the stale Store clipboard promise after navigation: FileUpload must stay 'Copy'

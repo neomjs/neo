@@ -1,6 +1,10 @@
 import Base from '../core/Base.mjs';
 
 /**
+ * @summary Finds a country's code by its name or an alias and returns the URL of its flag.
+ *
+ * {@link Neo.form.field.Country}, {@link Neo.list.Country} and {@link Neo.grid.column.component.CountryFlag} use it.
+ * The images are SVG files which load from `hatscripts.github.io`.
  * @class Neo.util.CountryFlags
  * @extends Neo.core.Base
  */
@@ -301,7 +305,7 @@ class CountryFlags extends Base {
         {"code":"ve", "name":"venezuela"},
         {"code":"vn", "name":"vietnam"},
         {"code":"vg", "name":"virgin islands, british"},
-        {"code":"vi", "name":"virgin islands, u.s."}, 
+        {"code":"vi", "name":"virgin islands, u.s."},
         {"code":"wf", "name":"wallis and futuna"},
         {"code":"eh", "name":"western sahara"},
         {"code":"ye", "name":"yemen"},

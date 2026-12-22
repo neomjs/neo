@@ -1,6 +1,10 @@
 import Component from '../../../component/Base.mjs';
 
 /**
+ * @summary The column of time labels beside the week and day views, from `startTime` to `endTime`.
+ *
+ * {@link #interval} sets rows of 15, 30 or 60 minutes, {@link #rowHeight} their height and {@link #timeFormat} the
+ * labels. {@link Neo.calendar.view.week.Component} creates it and sizes its day columns after the axis' `change` event.
  * @class Neo.calendar.view.week.TimeAxisComponent
  * @extends Neo.container.Base
  */

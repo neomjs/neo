@@ -1013,6 +1013,18 @@ class DateSelector extends Component {
     }
 
     /**
+     * @summary The value `step` months away, within minValue and maxValue.
+     * @param {Number} step Signed amount of months, 12 for a year
+     * @returns {String}
+     * @protected
+     */
+    getShiftedValue(step) {
+        let date = DateUtil.shiftMonth({date: this.currentDate, step});
+
+        return DateUtil.convertToyyyymmdd(this.clampDateToBounds(date))
+    }
+
+    /**
      * @summary Reports whether a date falls outside `minValue` or `maxValue`.
      * @param {Date|String|null} value
      * @returns {Boolean}
@@ -1062,7 +1074,7 @@ class DateSelector extends Component {
     onComponentClick(data) {
         let me  = this,
             cls = data.path[0].cls,
-            date, monthIncrement;
+            monthIncrement;
 
              if (cls.includes('neo-cell'))        {me.onCellClick(data)}
         else if (cls.includes('neo-next-button')) {monthIncrement =  1}
@@ -1073,9 +1085,7 @@ class DateSelector extends Component {
 
         if (monthIncrement) {
             me.preserveHeaderFocus = me.mounted;
-            date = me.currentDate; // cloned
-            date.setMonth(date.getMonth() + monthIncrement);
-            me.value = DateUtil.convertToyyyymmdd(me.clampDateToBounds(date))
+            me.value               = me.getShiftedValue(monthIncrement)
         }
     }
 
@@ -1106,7 +1116,7 @@ class DateSelector extends Component {
         let me               = this,
             {deltaX, deltaY} = data,
             wheelDelta       = me.mouseWheelDelta,
-            date, monthIncrement, yearIncrement;
+            step;
 
         // The open month and year selector covers the day view, which must not move underneath it
         if (me.monthYearSelector?.hidden === false) {
@@ -1114,21 +1124,15 @@ class DateSelector extends Component {
         }
 
         if (Math.abs(deltaY) >= Math.abs(deltaX)) {
-                 if (deltaY >=  wheelDelta) {yearIncrement  =  1}
-            else if (deltaY <= -wheelDelta) {yearIncrement  = -1}
+                 if (deltaY >=  wheelDelta) {step =  12}
+            else if (deltaY <= -wheelDelta) {step = -12}
         } else {
-                 if (deltaX >=  wheelDelta) {monthIncrement =  1}
-            else if (deltaX <= -wheelDelta) {monthIncrement = -1}
+                 if (deltaX >=  wheelDelta) {step =   1}
+            else if (deltaX <= -wheelDelta) {step =  -1}
         }
 
-        if (monthIncrement) {
-            date = me.currentDate; // cloned
-            date.setMonth(date.getMonth() + monthIncrement);
-            me.value = DateUtil.convertToyyyymmdd(me.clampDateToBounds(date))
-        } else if (yearIncrement) {
-            date = me.currentDate; // cloned
-            date.setFullYear(date.getFullYear() + yearIncrement);
-            me.value = DateUtil.convertToyyyymmdd(me.clampDateToBounds(date))
+        if (step) {
+            me.value = me.getShiftedValue(step)
         }
     }
 
@@ -1150,12 +1154,10 @@ class DateSelector extends Component {
      * @protected
      */
     async onMonthYearSelect({month, year}) {
-        let me   = this,
-            date = new Date(2000, 0, 1, 12),
-            value;
-
-        date.setFullYear(year, month, Math.min(me.currentDate.getDate(), DateUtil.getDaysInMonth(new Date(year, month, 1))));
-        value = DateUtil.convertToyyyymmdd(me.clampDateToBounds(date));
+        let me            = this,
+            {currentDate} = me,
+            step          = 12 * (year - currentDate.getFullYear()) + month - currentDate.getMonth(),
+            value         = me.getShiftedValue(step);
 
         await me.closeMonthYearSelector();
 

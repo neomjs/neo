@@ -1,6 +1,7 @@
 import Model from '../../data/Model.mjs';
 
 /**
+ * @summary A named, colored group of events which can be shown or hidden.
  * @class Neo.calendar.model.Calendar
  * @extends Neo.data.Model
  */

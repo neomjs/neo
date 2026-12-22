@@ -4,6 +4,11 @@ import Observable     from '../core/Observable.mjs';
 import {isDescriptor} from '../core/ConfigSymbols.mjs';
 
 /**
+ * @summary Keeps track of what a view has selected and marks those nodes with `neo-selected` and `aria-selected`.
+ *
+ * A view takes one through its `selectionModel` config, usually a subclass such as {@link Neo.selection.ListModel}. For
+ * a grid that config belongs into `view`, for a table into `bodyConfig`. `singleSelect` defaults to `true`, and
+ * {@link #select} and {@link #deselect} fire `selectionChange`.
  * @class Neo.selection.Model
  * @extends Neo.core.Base
  * @mixes Neo.core.Observable

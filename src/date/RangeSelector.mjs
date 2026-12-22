@@ -505,7 +505,7 @@ class RangeSelector extends Container {
             date = me.parseDate(me.initialDate) ?? me.parseDate(me.value?.start) ?? DateUtil.toLocalNoon(new Date());
 
         me.activeDate = DateUtil.convertToyyyymmdd(date);
-        me.firstMonth = me.shiftMonth({date, day: 1, step: 0});
+        me.firstMonth = DateUtil.shiftMonth({date, day: 1, step: 0});
         me.syncLocaleText();
         me.createFormatters();
         me.syncMonths()
@@ -572,7 +572,7 @@ class RangeSelector extends Container {
         }[key];
 
         if (step === undefined) {
-            date = me.shiftMonth({date, step: key === 'PageUp' ? -1 : 1})
+            date = DateUtil.shiftMonth({date, step: key === 'PageUp' ? -1 : 1})
         } else {
             date.setDate(date.getDate() + step)
         }
@@ -635,11 +635,11 @@ class RangeSelector extends Container {
      */
     pageMonth(step) {
         let me    = this,
-            month = me.shiftMonth({date: me.firstMonth, day: 1, step}),
-            date  = me.shiftMonth({date: DateUtil.toLocalNoon(me.activeDate), step}),
+            month = DateUtil.shiftMonth({date: me.firstMonth, day: 1, step}),
+            date  = DateUtil.shiftMonth({date: DateUtil.toLocalNoon(me.activeDate), step}),
             key   = DateUtil.convertToyyyymmdd(date);
 
-        if (me.parseDate(key) && me.parseDate(DateUtil.convertToyyyymmdd(me.shiftMonth({date: month, day: 1, step: me.visibleMonths - 1})))) {
+        if (me.parseDate(key) && me.parseDate(DateUtil.convertToyyyymmdd(DateUtil.shiftMonth({date: month, day: 1, step: me.visibleMonths - 1})))) {
             me.setSilent({
                 activeDate      : key,
                 firstMonth      : month,
@@ -686,12 +686,12 @@ class RangeSelector extends Container {
     revealDate(date) {
         let me   = this,
             day  = DateUtil.toLocalNoon(date),
-            next = me.shiftMonth({date: me.firstMonth, day: 1, step: me.visibleMonths});
+            next = DateUtil.shiftMonth({date: me.firstMonth, day: 1, step: me.visibleMonths});
 
         if (day < me.firstMonth) {
-            me.firstMonth = me.shiftMonth({date: day, day: 1, step: 0})
+            me.firstMonth = DateUtil.shiftMonth({date: day, day: 1, step: 0})
         } else if (day >= next) {
-            me.firstMonth = me.shiftMonth({date: day, day: 1, step: 1 - me.visibleMonths})
+            me.firstMonth = DateUtil.shiftMonth({date: day, day: 1, step: 1 - me.visibleMonths})
         }
     }
 
@@ -723,25 +723,6 @@ class RangeSelector extends Container {
                 me.value = value
             }
         }
-    }
-
-    /**
-     * @summary Shifts a local civil date by months, clamping the day to the destination month.
-     * @param {Object} data
-     * @param {Date}   data.date                 Base civil date
-     * @param {Number} [data.day=date.getDate()] Preferred day-of-month to preserve
-     * @param {Number} data.step                 Signed month offset
-     * @returns {Date}
-     * @protected
-     */
-    shiftMonth({date, day=date.getDate(), step}) {
-        let target = DateUtil.clone(date);
-
-        target.setDate(1);
-        target.setMonth(target.getMonth() + step);
-        target.setDate(Math.min(day, DateUtil.getDaysInMonth(target)));
-
-        return target
     }
 
     /**
@@ -788,7 +769,7 @@ class RangeSelector extends Container {
         if (me.firstMonth) {
             ({value, visibleMonths, weekStartDay} = me);
             month         = me.firstMonth;
-            second        = me.shiftMonth({date: month, day: 1, step: 1});
+            second        = DateUtil.shiftMonth({date: month, day: 1, step: 1});
             firstHeading  = me.monthFormatter.format(month);
             secondHeading = me.monthFormatter.format(second);
             shared        = {

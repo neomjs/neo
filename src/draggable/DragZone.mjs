@@ -8,6 +8,12 @@ import VDomUtil           from '../util/VDom.mjs';
 import {isThemeClass}     from '../util/Theme.mjs';
 
 /**
+ * @summary Runs the drag of an element, with a proxy of it under the pointer.
+ *
+ * {@link Neo.component.Splitter}, {@link Neo.component.Circle} and {@link Neo.dialog.Base} create one. The owner calls
+ * {@link #dragStart} and {@link #dragEnd} from its `drag:start` and `drag:end` listeners, and the element needs the
+ * class `neo-draggable`. It runs in the App worker and uses the `DragDrop` main thread addon, which is on by default.
+ * `useProxy: false` shows no proxy.
  * @class Neo.draggable.DragZone
  * @extends Neo.core.Base
  * @mixes Neo.core.Observable

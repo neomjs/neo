@@ -9,6 +9,11 @@ const
     regexRouteParam    = /{(\*|\.\.\.)?([^}]+)}/g;
 
 /**
+ * @summary Adds URL routing: `routes` calls a method when the URL of its window matches a pattern.
+ *
+ * Extend {@link Neo.controller.Component} for a view, or use {@link Neo.controller.Application} for the app. A pattern
+ * can hold `{id}` or `{*path}` placeholders, whose values the method gets as its first argument. The `default` key
+ * catches the rest.
  * @class Neo.controller.Base
  * @extends Neo.core.Base
  */

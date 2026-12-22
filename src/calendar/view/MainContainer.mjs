@@ -11,6 +11,11 @@ import Toolbar                    from '../../toolbar/Base.mjs';
 const todayDate = new Date();
 
 /**
+ * @summary A calendar with day, week, month and year views, a date picker, a list of calendars and a settings panel.
+ *
+ * Configure its stores, records included, with {@link #calendarStoreConfig} and {@link #eventStoreConfig}. Choose the
+ * views with {@link #views}, and the first one of them with {@link #activeView} (default `week`). A view's module loads
+ * when the view is first shown.
  * @class Neo.calendar.view.MainContainer
  * @extends Neo.container.Base
  */
@@ -557,7 +562,7 @@ class MainContainer extends Container {
             height   : me.sideBarWidth,
             listeners: {dateChange: me.onDateSelectorChange, scope: me},
             parentId : me.id, // we need the parentId to access the model inside the ctor
-            value    : null,
+            value    : DateUtil.convertToyyyymmdd(me.data.currentDate),
 
             bind: {
                 locale              : data => data.locale,
@@ -756,10 +761,10 @@ class MainContainer extends Container {
             currentDate = DateUtil.clone(me.data.currentDate),
 
         map = {
-            day  : () => {currentDate.setDate(    currentDate.getDate()     + multiplier)},
-            month: () => {currentDate.setMonth(   currentDate.getMonth()    + multiplier)},
-            week : () => {currentDate.setDate(    currentDate.getDate() + 7 * multiplier)},
-            year : () => {currentDate.setFullYear(currentDate.getFullYear() + multiplier)}
+            day  : () => {currentDate.setDate(currentDate.getDate() + multiplier)},
+            month: () => {currentDate = DateUtil.shiftMonth({date: currentDate, step: multiplier})},
+            week : () => {currentDate.setDate(currentDate.getDate() + 7 * multiplier)},
+            year : () => {currentDate = DateUtil.shiftMonth({date: currentDate, step: 12 * multiplier})}
         };
 
         map[me.activeView]();

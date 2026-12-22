@@ -1,6 +1,9 @@
 import Base from '../component/Base.mjs';
 
 /**
+ * @summary A bar with an optional label which shows `value` of `max` in a `<progress>` element.
+ *
+ * `labelText` adds the label, and {@link Neo.grid.column.Progress} uses it for its cells.
  * @class Neo.component.Progress
  * @extends Neo.component.Base
  */

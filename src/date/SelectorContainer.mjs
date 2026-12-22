@@ -464,12 +464,9 @@ class SelectorContainer extends Container {
      * @param {Number} increment
      */
     changeMonth(increment) {
-        let me    = this,
-            date  = new Date(2000, 0, 1, 12),
-            month = me.currentDate.getMonth() + increment,
-            year  = me.currentDate.getFullYear();
+        let me   = this,
+            date = DateUtil.shiftMonth({date: me.currentDate, step: increment});
 
-        date.setFullYear(year, month, Math.min(me.currentDate.getDate(), DateUtil.getDaysInMonth(new Date(year, month, 1))));
         me.value = DateUtil.convertToyyyymmdd(me.clampDateToBounds(date))
     }
 

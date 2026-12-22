@@ -2,6 +2,10 @@ import BaseSortZone from '../../../container/SortZone.mjs';
 import NeoArray     from  '../../../../util/Array.mjs';
 
 /**
+ * @summary Reorders the columns of a table when a header button is dragged sideways.
+ *
+ * {@link Neo.table.header.Toolbar} creates it, as its `dragResortable` is `true` by default. The table body rebuilds
+ * its view data when the drag ends.
  * @class Neo.draggable.table.header.toolbar.SortZone
  * @extends Neo.draggable.container.SortZone
  */

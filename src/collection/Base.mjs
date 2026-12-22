@@ -17,6 +17,10 @@ const
     updatingIndex      = Symbol.for('updatingIndex');
 
 /**
+ * @summary An observable list of items with unique keys, which can be sorted and filtered.
+ *
+ * `get()` finds an item by its `keyProperty` (default `id`), and `add()`, `remove()` and `splice()` fire `mutate`.
+ * {@link Neo.data.Store} extends it with records, a `model` and loading.
  * @class Neo.collection.Base
  * @extends Neo.core.Base
  * @mixes Neo.core.Observable

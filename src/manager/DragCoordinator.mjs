@@ -5,6 +5,11 @@ import Window              from './Window.mjs';
 import {buffer}            from '../util/Function.mjs';
 
 /**
+ * @summary The register of sort zones by `sortGroup` and window, through which a drag moves into another window.
+ *
+ * {@link Neo.draggable.dashboard.SortZone}, {@link Neo.dashboard.dock.window.DragTarget} and
+ * {@link Neo.desktop.NativeReturnTarget} register themselves here. During a drag it looks for a zone of the same group
+ * in the window under the pointer.
  * @class Neo.manager.DragCoordinator
  * @extends Neo.manager.Base
  * @singleton

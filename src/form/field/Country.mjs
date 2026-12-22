@@ -4,6 +4,12 @@ import CountryList from '../../list/Country.mjs';
 import VDomUtil from '../../util/VDom.mjs';
 
 /**
+ * @summary A combo box preloaded with the countries of the world, which can show their flags.
+ *
+ * {@link #showFlags} puts flags into the list and the input, and {@link #zipCodeField} links a
+ * {@link Neo.form.field.ZipCode}, which then checks the chosen country's pattern (Austria, Germany and Switzerland).
+ * Names and codes are lower case, so set `value` to `germany` or `de`. The submitted value is the name unless
+ * {@link #valueField} is `code`.
  * @class Neo.form.field.Country
  * @extends Neo.form.field.ComboBox
  */

@@ -4,6 +4,10 @@ import FormContainer from '../../../form/Container.mjs';
 import TextField     from '../../../form/field/Text.mjs';
 
 /**
+ * @summary A floating form to rename, recolor or delete one calendar.
+ *
+ * Changes go to the {@link #record} at once, without a save button, and the form closes when it loses focus.
+ * {@link Neo.calendar.view.calendars.List} opens it from a calendar's edit icon.
  * @class Neo.calendar.view.calendars.EditContainer
  * @extends Neo.form.Container
  */

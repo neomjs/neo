@@ -3,6 +3,9 @@ import ClassSystemUtil from '../util/ClassSystem.mjs';
 import NeoArray        from '../util/Array.mjs';
 
 /**
+ * @summary Starts an app in one window: creates the `mainView`, renders it into `document.body` and registers the app.
+ *
+ * `app.mjs` creates it with `Neo.app({mainView, name})`. Being a {@link Neo.controller.Base}, it also takes `routes`.
  * @class Neo.controller.Application
  * @extends Neo.controller.Base
  */

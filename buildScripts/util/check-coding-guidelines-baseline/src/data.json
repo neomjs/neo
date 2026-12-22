@@ -12,7 +12,6 @@
     "static-config-order": ["Pipeline.logTelemetry"]
   },
   "src/data/RecordFactory.mjs": {
-    "class-summary-first": ["RecordFactory"],
     "max-positional-params": ["RecordFactory.applyPreparedFields","RecordFactory.deriveFieldValue"],
     "method-order": ["RecordFactory.#bumpWriteEpoch","RecordFactory.applyPreparedFields","RecordFactory.isCanonicalFieldValue","RecordFactory.observeRecord","RecordFactory.releaseRecordClass"],
     "no-private-methods": ["RecordFactory.#bumpWriteEpoch"],
@@ -33,29 +32,22 @@
     "prefer-me-alias": ["TreeStore.get"]
   },
   "src/data/connection/Base.mjs": {
-    "class-summary-first": ["Base"],
     "method-order": ["Base.appendParams"]
   },
   "src/data/connection/Fetch.mjs": {
-    "class-summary-first": ["Fetch"],
     "max-positional-params": ["Fetch.patch","Fetch.post","Fetch.put","Fetch.request"],
     "method-order": ["Fetch.delete"],
     "prefer-me-alias": ["Fetch.read"]
-  },
-  "src/data/connection/Rpc.mjs": {
-    "class-summary-first": ["Rpc"]
   },
   "src/data/connection/Stream.mjs": {
     "class-summary-first": ["Stream"]
   },
   "src/data/connection/WebSocket.mjs": {
-    "class-summary-first": ["Socket"],
     "method-jsdoc": ["Socket.destroy","Socket.onError"],
     "method-order": ["Socket.sendMessage"],
     "prefer-me-alias": ["Socket.onClose","Socket.onOpen"]
   },
   "src/data/connection/Xhr.mjs": {
-    "class-summary-first": ["Xhr"],
     "method-order": ["Xhr.getResponse"]
   },
   "src/data/interceptor/Base.mjs": {

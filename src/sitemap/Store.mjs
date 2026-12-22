@@ -2,6 +2,7 @@ import BaseStore from '../data/Store.mjs';
 import Model     from './Model.mjs';
 
 /**
+ * @summary Holds the {@link Neo.sitemap.Model} records which a {@link Neo.sitemap.Component} shows.
  * @class Neo.sitemap.Store
  * @extends Neo.data.Store
  */

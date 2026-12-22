@@ -1,6 +1,10 @@
 import CoreBase from '../core/Base.mjs';
 
 /**
+ * @summary Tracks focus per window in the App worker and calls the focus hooks of the components along its path.
+ *
+ * {@link Neo.manager.DomEvent} passes it each `focusin` and `focusout`. Components get `containsFocus`,
+ * `onFocusEnter()` and `onFocusLeave()`, and fire `focusEnter`, `focusLeave`, `focusMove` and `focusChange`.
  * @class Neo.manager.Focus
  * @extends Neo.core.Base
  * @singleton

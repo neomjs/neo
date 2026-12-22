@@ -2,6 +2,10 @@ import Base     from '../Base.mjs';
 import NeoArray from '../../util/Array.mjs';
 
 /**
+ * @summary Sends the calls of the Remotes API from the Data worker, as batched HTTP POSTs or over WebSockets.
+ *
+ * Ajax calls to one URL which arrive within `requestBuffer` milliseconds (20) go out together. WebSocket calls share
+ * one {@link Neo.data.connection.WebSocket} per URL.
  * @class Neo.manager.rpc.Message
  * @extends Neo.manager.Base
  * @singleton

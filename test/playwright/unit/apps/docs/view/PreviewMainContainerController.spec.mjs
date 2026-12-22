@@ -12,17 +12,23 @@ import MainContainerController from '../../../../../../docs/app/view/MainContain
 test('dispatches landing, canonical reference, and legacy viewClass/viewSource routes while preserving startup window query', async () => {
     const
         calls     = [],
+        titles    = new Set(),
         windowId  = 'docs-preview-routing-test',
         component = {
             isConstructed: true,
-            openMember   : selection => calls.push(selection),
-            showMissing  : () => calls.push('missing')
+            showMissing  : () => calls.push('missing'),
+
+            openMember(selection) {
+                calls.push(selection);
+                this.pageTitle = selection.classId || ''
+            }
         },
         controller = Neo.create(MainContainerController, {component, defaultHash: null, windowId});
 
-    const previousWindowConfigs = Neo.windowConfigs;
+    const {currentWorker} = Neo, previousWindowConfigs = Neo.windowConfigs;
 
     try {
+        Neo.currentWorker = {getAddon: async () => ({setTitle: data => titles.add(data.value)})};
         await controller.ready();
         Neo.windowConfigs = {...previousWindowConfigs, [windowId]: {url: {search: '?protected=1'}}};
 
@@ -59,9 +65,11 @@ test('dispatches landing, canonical reference, and legacy viewClass/viewSource r
             {classId: 'Neo.button.Base', kind: null, memberId: null, search: '?protected=1'},
             {classId: 'Neo.button.Base', kind: null, memberId: null, search: '?protected=1'},
             'missing'
-        ])
+        ]);
+        expect([...titles]).toEqual(['Neo Docs', 'Neo.button.Split - Neo Docs', 'Neo.button.Base - Neo Docs'])
     } finally {
         controller.destroy();
+        Neo.currentWorker = currentWorker;
         if (previousWindowConfigs === undefined) {
             delete Neo.windowConfigs
         } else {

@@ -2,6 +2,10 @@ import TreeModel from './TreeModel.mjs';
 import NeoArray  from "../util/Array.mjs";
 
 /**
+ * @summary Selection model of {@link Neo.tree.Accordion}: the arrow keys move the selection, and ArrowRight opens a
+ * closed group.
+ *
+ * {@link Neo.tree.Accordion} creates it by default. `Escape` clears the selection.
  * @class Neo.selection.TreeAccordionModel
  * @extends Neo.selection.TreeModel
  */

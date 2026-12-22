@@ -17,6 +17,10 @@ const
     twoWayBindingSymbol = Symbol.for('twoWayBinding');
 
 /**
+ * @summary The shared part of class-based and functional components: events, DOM listeners, bindings and rendering.
+ *
+ * It also holds the localization configs and `t()`. Extend {@link Neo.component.Base} for a component with its own
+ * `vdom`, or {@link Neo.functional.component.Base} for one written as `createVdom()`.
  * @class Neo.component.Abstract
  * @extends Neo.core.Base
  * @mixes Neo.component.mixin.DomEvents

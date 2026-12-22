@@ -35,9 +35,6 @@ class Workspace extends DockWorkspace {
         layout: {ntype: 'vbox', align: 'stretch'}
     }
 
-    /** @member {Object|null} nativeRoute=null Route retained when a render target disconnects. */
-    nativeRoute = null
-
     /** @member {Object|null} lastReturnReceipt=null Latest shared return outcome for the host's presentation. */
     lastReturnReceipt = null
 
@@ -53,9 +50,6 @@ class Workspace extends DockWorkspace {
             ntype: 'component', id: `native-return-pane-${itemId}`, text: itemId
         }
     }
-
-    /** @summary Supplies the exact opener-minted native route after detachment. @returns {Object|null} */
-    getNativeWindowRoute() { return this.nativeRoute }
 
     /** @summary Opens a retained document from the root's live render target. @returns {String|null} */
     getNativeWindowOwnerWindowId() { return this.rootWorkspace?.windowId ?? this.windowId }
@@ -109,7 +103,6 @@ class Viewport extends BaseViewport {
         if (params.has('popup')) {
             const participant = TransactionManager.getParticipant(binding.groupId, 'detached-document'),
                   workspace   = Neo.get(participant.componentId);
-            workspace.nativeRoute = (await Neo.Main.getWindowData({windowId: this.windowId})).nativeRoute ?? workspace.nativeRoute;
             this.add(workspace);
             if (!workspace.items.length) workspace.add(workspace.projectDockModel());
             return

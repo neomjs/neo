@@ -1,6 +1,10 @@
 import Manager from './Base.mjs';
 
 /**
+ * @summary Runs functions at an interval and keeps them in a register, so each can be stopped by its id.
+ *
+ * `start()` takes an object with `run`, `interval` and an optional `id`, and `stop()` takes the `id`.
+ * {@link Neo.component.Carousel} uses it for autoplay.
  * @class Neo.manager.Task
  * @extends Neo.manager.Base
  * @singleton

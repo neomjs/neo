@@ -1,6 +1,5 @@
 {
   "src/collection/Base.mjs": {
-    "class-summary-first": ["Collection"],
     "max-positional-params": ["Collection.find","Collection.findBy","Collection.splice"],
     "method-order": ["Collection.afterSetSourceId","Collection.evaluateFilters","Collection.forEach","Collection.getKeyType","Collection.mirrorMutation"],
     "prefer-me-alias": ["Collection.evaluateFilters","Collection.findBy","Collection.get"],

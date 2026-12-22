@@ -436,12 +436,10 @@ const CUSTOM_TOGGLE_EXAMPLES = [{
     url          : '/examples/calendar/basic/index.html',
     assertControl: async (page, app, expectedTheme) => {
         const isDark = expectedTheme === 'neo-theme-dark',
-              btn    = await queryProps(app, {reference: 'theme-button'}, ['iconCls', 'text']),
-              bar    = await queryProps(app, {reference: 'headerToolbar'}, ['style']);
+              btn    = await queryProps(app, {reference: 'theme-button'}, ['iconCls', 'text']);
 
         expect(btn.text).toBe(isDark ? 'Theme Light' : 'Theme Dark');
-        expect(btn.iconCls).toBe(isDark ? 'fa fa-sun' : 'fa fa-moon');
-        expect(bar.style.backgroundColor).toBe(isDark ? '#33343d' : '#f2f2f2')
+        expect(btn.iconCls).toBe(isDark ? 'fa fa-sun' : 'fa fa-moon')
     },
     triggerSwitch: async page => {
         await page.locator('.neo-button', {hasText: /Theme (Light|Dark)/}).click()
