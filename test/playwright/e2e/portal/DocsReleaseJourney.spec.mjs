@@ -40,7 +40,7 @@ test.describe('Docs release-gate developer journey', () => {
                           await expect.poll(async () => Math.abs(await offset() - top)).toBeLessThanOrEqual(50)
                       },
                       openAt = async fraction => {
-                          const links = article.locator('.member-card-head a'),
+                          const links = article.locator('.member-card-name'),
                                 link  = links.nth(Math.floor(await links.count() * fraction));
 
                           await link.evaluate(node => node.scrollIntoView({block: 'center'}));
@@ -114,7 +114,7 @@ test.describe('Docs release-gate developer journey', () => {
                     await expect(article.locator('.example-link')).toHaveAttribute('href', '/examples/button/base/index.html');
                     await expect(article.locator('.try-example')).toHaveCount(host.isPortal ? 1 : 0);
 
-                    await article.locator('.member-card-head a', {hasText: /^text$/}).click();
+                    await article.locator('.member-card-name', {hasText: /^text$/}).click();
                     await expect(article.locator('h1')).toHaveText('text');
                     await expect(article.locator('.member-kind')).toHaveText('Reactive config');
                     await expect(article.locator('.facts dt', {hasText: 'Default'}).locator('+ dd code')).toHaveText('null');
@@ -132,7 +132,7 @@ test.describe('Docs release-gate developer journey', () => {
                     await expect(article.locator('h1')).toHaveText('Neo.grid.Container');
                     await expect(article.locator('h1')).toBeFocused();
 
-                    const configNames = await article.locator('.section-heading:has-text("Configs") + ul .member-card-head a').allTextContents(),
+                    const configNames = await article.locator('.section-heading:has-text("Configs") + ul .member-card-name').allTextContents(),
                           clsIndex    = configNames.indexOf('cls');
 
                     expect(clsIndex).toBeGreaterThan(0);
@@ -141,7 +141,7 @@ test.describe('Docs release-gate developer journey', () => {
                         expect(configNames.indexOf(ownConfig)).toBeLessThan(clsIndex)
                     }
 
-                    const firstMethod = article.locator('.section-heading:has-text("Methods") + ul .member-card-head a').first(),
+                    const firstMethod = article.locator('.section-heading:has-text("Methods") + ul .member-card-name').first(),
                           methodName  = (await firstMethod.innerText()).trim();
 
                     await firstMethod.click();

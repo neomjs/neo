@@ -946,33 +946,54 @@
 
         .member-cards, .subclass-list { list-style: none; padding: 0; margin: 0; }
 
-        .member-card { border-bottom: 1px solid var(--line); padding: 19px 0; }
+        .member-card, .theme-hook { border-bottom: 1px solid var(--line); padding: 11px 0; }
 
-        .member-card-head {
+        /* Name and type stand beside the text, so a row is as high as the longer of the two */
+        .member-card {
+            display: grid;
+            grid-template-columns: minmax(190px, 236px) minmax(0, 1fr);
+            gap: 4px 22px;
+        }
+
+        .member-card-name { font: 640 14.5px/1.5 var(--mono); letter-spacing: -.02em; }
+
+        .member-card-type, .member-card-facts {
             display: flex;
             align-items: baseline;
-            gap: 6px 9px;
             flex-wrap: wrap;
+            gap: 0 9px;
+            color: var(--muted);
+            font-size: 12.5px;
         }
 
-        .member-card-head > a {
-            font: 640 16px/1.55 var(--mono);
-            letter-spacing: -.028em;
-            overflow-wrap: anywhere;
-            max-width: 100%;
-        }
-
-        .member-card-type { font-size: 15px; max-width: 100%; }
-
-        .member-card-type > code {
+        :is(.member-card-type, .member-card-facts) code {
             padding: 0;
             background: none;
-            color: var(--neo-docs-maincontainer-color-success);
+            color: var(--soft-ink);
+            font-size: 1em;
         }
 
-        .member-card-summary { margin-top: 6px; font-size: 14.5px; line-height: 1.6; }
+        .member-card-type > code { color: var(--neo-docs-maincontainer-color-success); }
 
-        .member-card > small { display: block; color: var(--muted); margin-top: 5px; }
+        .member-card-summary { font-size: 14px; line-height: 1.5; -webkit-line-clamp: 2; }
+
+        /* The text opens as a whole while a link in it has the focus */
+        .member-card-summary:not(:focus-within) {
+            display: -webkit-box;
+            overflow: hidden;
+            -webkit-box-orient: vertical;
+        }
+
+        .member-card-facts > span {
+            max-width: 100%;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .member-card-facts code { white-space: inherit; }
+
+        .theme-hook > small { display: block; color: var(--muted); margin-top: 5px; }
 
         .subclass-list {
             display: flex;
@@ -1134,7 +1155,9 @@
 
             .visibility-options { gap: 18px; }
 
-            .member-card-summary { font-size: 14px; }
+            .member-card { grid-template-columns: minmax(0, 1fr); }
+
+            .member-card-summary { -webkit-line-clamp: 3; }
 
             .member-kind { font-size: 11px; }
         }

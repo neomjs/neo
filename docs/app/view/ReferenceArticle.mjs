@@ -82,6 +82,16 @@ class ReferenceArticle extends Container {
     }
 
     /**
+     * @summary Names the one node which all pages share. An id from its place on the first page could later belong to
+     * another node there.
+     * @protected
+     */
+    ensureStableIds() {
+        super.ensureStableIds();
+        this.previewRoot.id = this.id + '__preview'
+    }
+
+    /**
      * @summary Save the outgoing article's captured scroll offset by browser entry. A fresh visit
      * starts at zero, even when its URL has been read before. A filter edit keeps the current visit.
      * @param {String} route Class, member or status being rendered.
