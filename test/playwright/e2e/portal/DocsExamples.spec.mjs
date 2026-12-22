@@ -56,7 +56,7 @@ test.describe('API reference examples', () => {
             const stage = page.locator('.class-stage');
 
             await page.goto(root + 'Neo.grid.Row');
-            await expect(stage.locator('.stage-live')).toHaveText('Live: the grid.Container example');
+            await expect(stage.locator('.stage-live')).toHaveText('Live: grid.Container');
             await expect(stage.locator('.neo-grid-row').first()).toBeVisible()
         });
 
@@ -66,6 +66,36 @@ test.describe('API reference examples', () => {
             await expect(page.locator('.class-stage')).toHaveCount(0)
         })
     }
+
+    for (const [id, component] of [
+        ['Neo.button.FloatingAction', '.neo-floating-action-button'],
+        ['Neo.sheet.Base',            '.neo-sheet']
+    ]) {
+        test(`${id} stands at an edge of its stage instead of the window`, async ({page}) => {
+            const node  = page.locator(`.stage-body ${component}`).first(),
+                  stage = page.locator('.stage-body');
+
+            await page.goto('/docs-preview/' + id);
+            await expect(node).toBeVisible();
+
+            const inner = await node.boundingBox(),
+                  outer = await stage.boundingBox();
+
+            expect(inner.y).toBeGreaterThan(outer.y);
+            expect(inner.y + inner.height).toBeLessThanOrEqual(outer.y + outer.height)
+        })
+    }
+
+    test('an example leaves the focus where the visitor has it, and finds its own files', async ({page}) => {
+        const stage = page.locator('.stage-body');
+
+        await page.goto('/docs-preview/Neo.component.Gallery');
+        await expect(stage.locator('.neo-gallery-item').first()).toBeVisible();
+        expect(await stage.evaluate(node => node.contains(document.activeElement))).toBe(false);
+
+        await page.goto('/docs-preview/Neo.toolbar.Base');
+        await expect(stage.getByText('Toolbar ready')).toBeVisible()
+    });
 
     for (const size of VIEWPORTS) {
         for (const [id, component] of [

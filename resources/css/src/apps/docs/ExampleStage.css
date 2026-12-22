@@ -1,12 +1,25 @@
-/* A component inherits what an app's body gives it, not the article around the stage */
+/* A component inherits what an app's body gives it, not the article around the stage. For its example the stage is
+   the window: what is fixed to an edge of the window stands at an edge of the stage */
 .docs-example-stage {
     color        : var(--neo-global-color);
+    contain      : layout;
     font         : 16px/normal var(--neo-global-font-family);
     height       : 100%;
+    overflow     : auto;
     overflow-wrap: normal;
 
     > .neo-container {
         overflow: auto;
+    }
+
+    /* A whole view shows more than its own header. A stage which is lower than that scrolls */
+    > :not(:has(> .neo-example-container)) {
+        min-height: 300px;
+    }
+
+    /* Its snap points are shares of the window's height, and what lies behind it stays in sight */
+    .neo-sheet {
+        max-height: calc(100% - 48px) !important;
     }
 
     /* As on the stage of a workbench (`examples/ConfigurationViewport.css`) */
@@ -17,6 +30,10 @@
         flex-direction: column;
         min-height    : 0;
         min-width     : 0;
+
+        > * {
+            max-width: 100%;
+        }
     }
 
     .neo-stage-compact > .neo-example-container > * {

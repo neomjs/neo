@@ -18,7 +18,8 @@ class MainContainer extends Panel {
         },
 
         style: {
-            border: 0
+            border   : 0,
+            minHeight: '460px'
         },
 
         headers: [{

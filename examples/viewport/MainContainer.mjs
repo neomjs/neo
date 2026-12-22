@@ -15,7 +15,8 @@ class MainContainer extends Viewport {
         },
 
         style: {
-            padding: '50px'
+            minHeight: '640px',
+            padding  : '50px'
         },
 
         itemDefaults: {

@@ -13,6 +13,12 @@
         }
     }
 
+    /* A slider takes its length from the field, which has none by itself */
+    .neo-sliderfield {
+        max-width: 100%;
+        width    : 532px;
+    }
+
     .neo-sliderfield-actions {
         background-color: transparent;
         display         : flex;

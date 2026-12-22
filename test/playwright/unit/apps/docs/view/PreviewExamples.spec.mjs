@@ -87,7 +87,7 @@ test('an example of another class says whose it is, on the class page, on its st
           stage  = findNode(renderIntro(live, row), 'class-stage').cn;
 
     expect(findNode(renderIntro(linksOnly, row), 'class-examples').cn).toMatchObject([{tag: 'a', cn: [{}, {text}, {}]}]);
-    expect(findNode(stage, 'stage-live').text).toBe('Live: the grid.Container example');
+    expect(findNode(stage, 'stage-live').text).toBe('Live: grid.Container');
     expect(findNode(stage, 'class-examples').cn).toMatchObject([{tag: 'a', cn: [{}, {text: 'Open example'}, {}]}]);
     expect(reader.renderMember().at(-1).cn).toMatchObject([{href: 'https://neomjs.com/examples/grid/container/index.html', text}])
 });

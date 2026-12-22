@@ -113,7 +113,7 @@ function renderExamples(reader, record) {
         cls         : ['class-stage'],
         cn          : [{
             cls: ['stage-bar'],
-            cn : [{tag: 'span', cls: ['stage-live'], text: of ? `Live: ${borrowedExampleName(of)}` : 'Live'}, navigation]
+            cn : [{tag: 'span', cls: ['stage-live'], text: of ? `Live: ${of.replace(/^Neo\./, '')}` : 'Live'}, navigation]
         }, article.getVdomItemsRoot()]
     }] : [navigation]
 }
