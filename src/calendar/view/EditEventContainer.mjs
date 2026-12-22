@@ -171,16 +171,12 @@ class EditEventContainer extends FormContainer {
             }
 
             if (startField) {
-                startField.hidden   = allDay;
-                startField.maxValue = limits.startMax;
-                startField.minValue = limits.startMin;
+                startField.set({hidden: allDay, maxValue: limits.startMax, minValue: limits.startMin});
                 startField.reset(timeFormat.format(record.startDate))
             }
 
             if (endField) {
-                endField.hidden   = allDay;
-                endField.maxValue = limits.endMax;
-                endField.minValue = limits.endMin;
+                endField.set({hidden: allDay, maxValue: limits.endMax, minValue: limits.endMin});
                 endField.reset(timeFormat.format(record.endDate))
             }
         } finally {
@@ -349,12 +345,16 @@ class EditEventContainer extends FormContainer {
      * @protected
      */
     isEventOutsideVisibleHours(record) {
-        let me         = this,
-            timeFormat = me.intlFormat_time,
-            end        = timeFormat.format(record.endDate),
-            start      = timeFormat.format(record.startDate);
+        let me      = this,
+            // The times of day are compared as minutes, so the locale's time format plays no part.
+            minutes = date => date.getHours() * 60 + date.getMinutes(),
+            toMinutes = time => time.split(':').reduce((sum, part) => sum * 60 + Number(part), 0),
+            end          = minutes(record.endDate),
+            start        = minutes(record.startDate),
+            visibleEnd   = toMinutes(me.endTime),
+            visibleStart = toMinutes(me.startTime);
 
-        return start < me.startTime || start > me.endTime || end < me.startTime || end > me.endTime
+        return start < visibleStart || start > visibleEnd || end < visibleStart || end > visibleEnd
     }
 
     /**
@@ -449,15 +449,8 @@ class EditEventContainer extends FormContainer {
 
         let limits = me.getTimeFieldLimits(record);
 
-        me.getField('startTime').then(startField => {
-            startField.maxValue = limits.startMax;
-            startField.minValue = limits.startMin
-        });
-
-        me.getField('endTime')  .then(endField => {
-            endField.maxValue = limits.endMax;
-            endField.minValue = limits.endMin
-        })
+        me.getField('startTime').then(startField => startField.set({maxValue: limits.startMax, minValue: limits.startMin}));
+        me.getField('endTime')  .then(endField => endField.set({maxValue: limits.endMax, minValue: limits.endMin}))
     }
 
     /**
