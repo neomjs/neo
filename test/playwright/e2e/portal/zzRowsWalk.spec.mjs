@@ -20,7 +20,7 @@ test.describe('member rows walk', () => {
 
                 report('rows', id, String(size.width), await page.evaluate(() => {
                     const article = document.querySelector('.reference-content'),
-                          cards   = [...article.querySelectorAll('.member-card')],
+                          cards   = [...article.querySelectorAll('.member-card')].filter(card => card.querySelector('.member-card-head, .member-card-name')),
                           heights = cards.map(card => card.getBoundingClientRect().height).sort((a, b) => a - b),
                           sum     = heights.reduce((total, height) => total + height, 0),
                           ids     = [...document.querySelectorAll('[id]')].map(node => node.id),
