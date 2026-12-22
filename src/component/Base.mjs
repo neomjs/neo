@@ -2448,33 +2448,40 @@ class Component extends Abstract {
 }
 
 /**
- * manager.Focus fires the event after focusEnter, focusLeave or focusMove
+ * Fires after `focusEnter`, `focusLeave` or `focusMove`, with the same data.
  * @event focusChange
- * @param {Object} data
- * @param {Object[]} [data.path] dom element ids upwards
- * @param {Object[]} [data.oldPath] dom element ids upwards
+ * @param {Object}             data
+ * @param {Neo.component.Base} data.component
+ * @param {Object[]}           [data.oldPath] Not after `focusEnter`
+ * @param {Object[]}           [data.path]    Not after `focusLeave`
  */
 
 /**
- * manager.Focus fires the event when the component id is included inside the dom id path
+ * Fires when the focus enters the component, its children included.
  * @event focusEnter
- * @param {Object} data
- * @param {Object[]} data.path dom element ids upwards
+ * @param {Object}             data
+ * @param {Neo.component.Base} data.component
+ * @param {Object[]}           data.path            The DOM nodes the focus is in, from the inside out
+ * @param {Object}             [data.relatedTarget] The node which lost the focus
  */
 
 /**
- * manager.Focus fires the event when the component id is not included inside the dom id path
+ * Fires when the focus leaves the component, its children included. When it moves on to another component, `oldPath`
+ * holds the nodes it is in now and `relatedTarget` the node which lost it.
  * @event focusLeave
- * @param {Object} data
- * @param {Object[]} data.oldPath dom element ids upwards
+ * @param {Object}             data
+ * @param {Neo.component.Base} data.component
+ * @param {Object[]}           data.oldPath         The DOM nodes the focus was in, from the inside out
+ * @param {Object}             [data.relatedTarget] The node which got the focus, if any
  */
 
 /**
- * manager.Focus fires the event when the component id is included inside the dom id path, but the path itself changed
+ * Fires when the focus moves between two children of the component, on the closest component around both.
  * @event focusMove
- * @param {Object} data
- * @param {Object[]} data.path dom element ids upwards
- * @param {Object[]} data.oldPath dom element ids upwards
+ * @param {Object}             data
+ * @param {Neo.component.Base} data.component
+ * @param {Object[]}           data.oldPath   The DOM nodes the focus was in, from the inside out
+ * @param {Object[]}           data.path      The DOM nodes it is in now
  */
 
 /**

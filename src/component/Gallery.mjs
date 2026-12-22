@@ -1192,4 +1192,26 @@ class Gallery extends Component {
     }
 }
 
+/**
+ * Fires on every move of the mouse wheel, with `mouseWheelEnabled`, also when only the depth changed. Code which writes
+ * `translateX` fires nothing. The argument is the value itself, not an object.
+ * @event changeTranslateX
+ * @param {Number} translateX
+ */
+
+/**
+ * Fires on every move of the mouse wheel, with `mouseWheelEnabled`, and when a pinch changed the depth, with
+ * `pinchZoom`. Code which writes `translateZ` fires nothing. The argument is the value itself, not an object.
+ * @event changeTranslateZ
+ * @param {Number} translateZ
+ */
+
+/**
+ * Fires for every click in the gallery, also beside the items, but not for the tap which stopped a coasting swipe.
+ * @event itemClick
+ * @param {Object}                data           The data of the DOM click event
+ * @param {Neo.component.Gallery} data.component
+ * @param {Object[]}              data.path      The DOM nodes of the click, from the inside out
+ */
+
 export default Neo.setupClass(Gallery);

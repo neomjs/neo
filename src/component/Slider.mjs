@@ -1992,4 +1992,15 @@ class Slider extends Component {
     }
 }
 
+/**
+ * Fires after `value` changed, by pointer, keys or code, not at creation. With `snapMode: 'release'` a drag changes it
+ * only when it ends.
+ * @event change
+ * @param {Object}               data
+ * @param {Neo.component.Slider} data.component
+ * @param {Number|Number[]}      data.oldValue
+ * @param {Number}               data.thumbIndex The thumb which moved
+ * @param {Number|Number[]}      data.value      Two numbers for a range
+ */
+
 export default Neo.setupClass(Slider);

@@ -473,4 +473,12 @@ class Card extends Base {
     }
 }
 
+/**
+ * Fires on the container of this layout, not on the layout, once a lazy item's module is loaded and the new instance is
+ * in its place. Nothing fires when the item was removed meanwhile.
+ * @event cardLoaded
+ * @param {Object}             data
+ * @param {Neo.component.Base} data.item The new instance
+ */
+
 export default Neo.setupClass(Card);

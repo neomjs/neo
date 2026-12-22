@@ -689,4 +689,23 @@ class SelectorContainer extends Container {
     }
 }
 
+/**
+ * Fires after `value` changed, at creation too. Setting it to null fires nothing.
+ * @event change
+ * @param {Object}                     data
+ * @param {Neo.date.SelectorContainer} data.component
+ * @param {String|null|undefined}      data.oldValue  Undefined at creation
+ * @param {String}                     data.value     yyyy-mm-dd
+ */
+
+/**
+ * Fires after the day the calendar shows as current changed: with each value change, before `change`, and at creation.
+ * With `selectionModel.selectOnNavigate: false` the arrow keys fire it too, before a day is selected.
+ * @event dateChange
+ * @param {Object}                     data
+ * @param {Neo.date.SelectorContainer} data.component
+ * @param {Date|null}                  data.oldValue  Null at creation
+ * @param {Date}                       data.value
+ */
+
 export default Neo.setupClass(SelectorContainer);

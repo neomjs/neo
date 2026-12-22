@@ -1135,4 +1135,45 @@ class Pipeline extends Base {
     }
 }
 
+/**
+ * Fires when the connection pushes data nobody asked for, after the parser and the normalizer ran. A Data worker
+ * pipeline fires it on the App worker side. The id of the pipeline replaces a `source` field of a pushed object.
+ * @event push
+ * @param {*} data The pushed data as parser and normalizer return it
+ * @protected
+ */
+
+/**
+ * Fires after the Data worker created the counterpart of a pipeline with `workerExecution: 'data'`, and again when a
+ * retry creates a new one. The argument is the id of the counterpart, not an object.
+ * @event remoteConnected
+ * @param {String} remoteId
+ */
+
+/**
+ * Fires once for each create, execute, read, update or push of a pipeline with `telemetry: true`, failed ones included.
+ * It carries times and sizes, no data. A Data worker pipeline fires it on the App worker side.
+ * @event telemetry
+ * @param {Object}      data
+ * @param {Number|null} data.connectionEnd   `performance.now()` there, null for a stage which did not run
+ * @param {Number|null} data.connectionStart
+ * @param {String}      data.id              A new id for each operation
+ * @param {Number|null} data.normalizerEnd
+ * @param {Number|null} data.normalizerStart
+ * @param {String}      data.operation       `'create'`, `'execute'`, `'read'`, `'update'` or `'push'`
+ * @param {Object}      data.parsedSize      `bytes` and `records`, each null where not known
+ * @param {Number|null} data.parserEnd
+ * @param {Number|null} data.parserStart
+ * @param {String}      data.pipelineId
+ * @param {Number|null} data.postParseEnd
+ * @param {Number|null} data.postParseStart
+ * @param {Object}      data.rawSize         `bytes` and `records`, each null where not known
+ * @param {Number|null} data.requestEnd
+ * @param {Number|null} data.requestStart
+ * @param {Number|null} data.responseEnd
+ * @param {Number|null} data.responseStart
+ * @param {String}      data.status          `'fulfilled'` or `'rejected'`
+ * @param {String|null} data.worker          The worker which ran the stages
+ */
+
 export default Neo.setupClass(Pipeline);

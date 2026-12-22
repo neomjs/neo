@@ -863,4 +863,36 @@ test.describe('buildScripts/docs/referencePreview', () => {
             expect(hierarchy['WebDesktop.view.apps.Reports'], `hierarchy with appNames=${JSON.stringify(appNames)}`).toBe('WebDesktop.view.apps.GlassGrid')
         }
     })
+
+    test('the catalog has an entry for every event of the classes an application uses', async () => {
+        const {rawClasses} = await extractWorkspaceClasses({cwd: repoRoot, files: ['src/**/*.mjs'], isEngine: true}),
+              catalog      = resolveClassCatalog(rawClasses),
+              examples     = collectCanonicalExampleIndex(repoRoot),
+              hasExample   = id => examples.has(`examples/${id.slice(4).toLowerCase().replaceAll('.', '/')}/index.html`),
+              // Besides the classes with an example of their own, ids without "Neo."
+              more         = new Set(('app.SharedCanvas code.LivePreview component.Canvas component.DateSelector ' +
+                  'component.GalleryBook component.Slider component.mwc.TextField component.wrapper.GoogleMaps ' +
+                  'component.wrapper.MonacoEditor component.wrapper.OpenStreetMaps dashboard.Container ' +
+                  'dashboard.dock.Workspace data.Pipeline date.RangeSelector date.SelectorContainer form.field.Base ' +
+                  'form.field.ComboBox grid.Container layout.Card list.plugin.PullToRefresh sheet.Base tooltip.Base ' +
+                  'worker.Base').split(' ').map(id => `Neo.${id}`)),
+              // A literal name. app.fire() announces on the application, not on the class
+              fireCall     = /(?<!\bapp\??)\.fire(?:\?\.)?\(\s*'(\w+)'/g,
+              firedIn      = srcPath => [...fs.readFileSync(path.join(repoRoot, srcPath), 'utf8')
+                  .replace(/^\s*(?:\/\*|\*|\/\/).*$/gm, '').matchAll(fireCall)].map(match => match[1]),
+              missing      = new Set();
+
+        for (const cls of catalog.values()) {
+            if (!hasExample(cls.id) && !more.has(cls.id)) continue;
+
+            const known = new Set(cls.events.map(event => event.name));
+
+            for (const id of [cls.id, ...cls.ancestors, ...cls.mixins.map(mixin => mixin.classId)]) {
+                const record = catalog.get(id);
+                record && firedIn(record.srcPath).forEach(name => known.has(name) || missing.add(`${cls.id}: ${name}`))
+            }
+        }
+
+        expect([...missing]).toEqual([])
+    })
 });

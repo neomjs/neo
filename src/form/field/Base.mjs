@@ -763,6 +763,19 @@ class Field extends Component {
  */
 
 /**
+ * Fires on each form around the field, not on the field, when the focus leaves it. When it moves on to another
+ * component, `oldPath` holds the nodes it is in now and `relatedTarget` the node which lost it. Nothing fires while
+ * events are suspended.
+ * @event fieldFocusLeave
+ * @param {Object}              data
+ * @param {Neo.form.field.Base} data.component       The field
+ * @param {Array}               [data.groupValue]    All checked values of its group, for check boxes and radios
+ * @param {Object[]}            data.oldPath         The DOM nodes the focus was in, from the inside out
+ * @param {Object}              [data.relatedTarget] The node which got the focus, if any
+ * @param {*}                   data.value           The value the field submits
+ */
+
+/**
  * Fires after the user changed the value, following `change`. A change by code does not fire it.
  * @event userChange
  * @param {Object}              data
