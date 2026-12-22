@@ -205,7 +205,6 @@ class MainContainer extends Container {
     memberFilterFromInput = false
     pendingRoute = 0
     query = ''
-    routeKey = null
     searchEntries = null
     searchRevealRequest = 0
     showInherited = true
@@ -813,11 +812,14 @@ class MainContainer extends Container {
 
     /**
      * @summary Loads the selected reference from `docs/output/`, preserving filters within one class
-     * and the URL on missing or unsupported manifests.
-     * @param {Object} [route={}] Route selection (`{classId, kind, memberId, search}`).
+     * and the URL on missing or unsupported manifests. A JSDoc link does not name the kind of its member:
+     * `member` stands for any kind, and `static` for the static member of a name that an instance may share.
+     * @param {Object} [route={}] Route selection (`{classId, kind, memberId, search, historyKey}`).
      * @returns {Promise<void>}
      */
-    async openMember({classId = null, kind = null, memberId = null, search = ''}={}) {
+    async openMember({classId = null, kind = null, memberId = null, search = '', historyKey = null}={}) {
+        if (kind === 'member') kind = null;
+
         let me             = this,
             focusSelection = me.focusSelection,
             focusAfterOpen = Boolean(focusSelection &&
@@ -852,7 +854,7 @@ class MainContainer extends Container {
 
             if (!classId) {
                 me.set({currentClass: null, currentMember: null});
-                me.renderReference();
+                me.renderReference(historyKey);
                 return
             }
 
@@ -867,7 +869,8 @@ class MainContainer extends Container {
 
             let members       = me.allClassMembers(currentClass),
                 currentMember = memberId
-                    ? members.find(member => member.name === memberId && (!kind || member.kind === kind)) || null
+                    ? members.find(member => member.name === memberId &&
+                        (!kind || (kind === 'static' ? member.static : member.kind === kind))) || null
                     : null;
 
             if (me.currentClass?.id !== classId) {
@@ -884,7 +887,7 @@ class MainContainer extends Container {
             me.set({currentClass: null, currentMember: null, error: error?.message || LOAD_ERROR_TEXT})
         }
 
-        me.renderReference();
+        me.renderReference(historyKey);
 
         if (focusAfterOpen && !me.error && me.currentClass) {
             if (!me.mounted) {
@@ -1040,12 +1043,13 @@ class MainContainer extends Container {
 
     /**
      * @summary Projects the reader's current reference and live search results into semantic HTML.
+     * @param {String|null} [historyKey] Browser entry on navigation. Omit for an in-place update.
      */
-    renderReference() {
+    renderReference(historyKey) {
         let me                                     = this,
             {article, currentClass, currentMember} = me,
             key                                    = [currentClass?.id, currentMember?.kind, currentMember?.name, me.error].join('/'),
-            changed                                = key !== me.routeKey,
+            changed                                = article.enterPage(key, historyKey),
             page                                   = me.error || !me.catalog ? 'message' : currentMember ? 'member' : currentClass ? 'class' : 'landing',
             status                                 = !me.error && currentClass ? currentClass.id + ', ' + (currentMember
                 ? kindLabel(currentMember) + ' ' + currentMember.name
@@ -1053,7 +1057,6 @@ class MainContainer extends Container {
 
         if (changed) {
             article.clearExample();
-            me.routeKey = key;
             me.setBrowserOpen(false)
         }
 
@@ -1068,11 +1071,7 @@ class MainContainer extends Container {
         ];
 
         if (changed && me.mounted) {
-            article.promiseUpdate().then(() => {
-                if (!article.isDestroyed && key === me.routeKey) {
-                    Neo.main.DomAccess.scrollTo({id: article.id, value: 0, windowId: me.windowId})
-                }
-            }).catch(error => {
+            article.updatePage().catch(error => {
                 if (error !== Neo.isDestroyed) throw error
             })
         } else {
@@ -1199,7 +1198,7 @@ class MainContainer extends Container {
         me.pendingRoute++;
         me.resetCopyFeedback();
         me.set({currentClass: null, currentMember: null, error: 'This reference was not found in the API reference.', focusSelection: null});
-        me.renderReference()
+        me.renderReference(null)
     }
 
     /**

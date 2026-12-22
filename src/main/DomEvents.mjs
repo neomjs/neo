@@ -465,36 +465,44 @@ class DomEvents extends Base {
      * @returns {Object|null} null without a route
      */
     getRouteConfig(windowId) {
-        let me         = this,
-            hashString = me.getRoute();
+        let hashString = this.getRoute();
 
-        if (!hashString) {
-            return null
-        }
+        return hashString ? this.getRouteEntry(hashString, windowId) : null
+    }
+
+    /**
+     * @summary Builds the route payload at boot and on navigation. When available, `historyKey`
+     * carries `navigation.currentEntry.key` to distinguish visits to the same URL without writing `history.state`.
+     * @param {String} hashString
+     * @param {Number|String} windowId
+     * @returns {Object}
+     * @protected
+     */
+    getRouteEntry(hashString, windowId) {
+        let me         = this,
+            historyKey = globalThis.window?.navigation?.currentEntry?.key,
+            entry      = {hashString, ...(historyKey ? {historyKey} : {}), windowId};
 
         if (Neo.config.routerMode !== 'pathname') {
-            const search = me.getHashEntrySearch();
+            let search = me.getHashEntrySearch();
 
             return {
+                ...entry,
                 hash: me.parseHash(hashString),
-                hashString,
-                ...(search ? {search} : {}),
-                windowId
+                ...(search ? {search} : {})
             }
         }
 
-        const
-            fragment = location.hash?.length > 1 ? location.hash.substring(1) : undefined,
+        let fragment = location.hash?.length > 1 ? location.hash.substring(1) : undefined,
             search   = location.search?.startsWith('?') ? location.search.substring(1) : (location.search || ''),
             query    = parseQueryParams(search);
 
         return {
+            ...entry,
             ...(fragment ? {fragment} : {}),
             hash: me.parseQueryValues(query),
-            hashString,
             query,
-            search,
-            windowId
+            search
         }
     }
 
@@ -1444,8 +1452,7 @@ class DomEvents extends Base {
             hashString = me.getRoute();
 
         if (Neo.config.routerMode === 'pathname') {
-            const
-                currentFragment = location.hash?.length > 1 ? location.hash.substring(1) : '',
+            let currentFragment = location.hash?.length > 1 ? location.hash.substring(1) : '',
                 fragment        = currentFragment || undefined,
                 routeKey        = me.getRouteKey();
 
@@ -1467,38 +1474,12 @@ class DomEvents extends Base {
             }
 
             me.#lastRoute    = routeKey;
-            me.#lastFragment = currentFragment;
-
-            const
-                search = location.search?.startsWith('?') ? location.search.substring(1) : (location.search || ''),
-                query  = parseQueryParams(search);
-
-            Manager.sendMessage('app', {
-                action: 'hashChange',
-                data  : {
-                    appNames: Manager.appNames,
-                    ...(fragment ? {fragment} : {}),
-                    hash    : me.parseQueryValues(query),
-                    hashString,
-                    query,
-                    search,
-                    windowId: Manager.windowId
-                }
-            });
-            return
+            me.#lastFragment = currentFragment
         }
-
-        const search = me.getHashEntrySearch();
 
         Manager.sendMessage('app', {
             action: 'hashChange',
-            data  : {
-                appNames: Manager.appNames,
-                hash    : me.parseHash(hashString),
-                hashString,
-                ...(search ? {search} : {}),
-                windowId: Manager.windowId
-            }
+            data  : {appNames: Manager.appNames, ...me.getRouteEntry(hashString, Manager.windowId)}
         })
     }
 

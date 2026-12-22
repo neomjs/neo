@@ -1269,7 +1269,7 @@ class Helix extends Component {
      * @summary Applies the post-sort transforms. Reordering is NOT done here.
      *
      * `data.Store` re-fires a sort as a `load` (`Store.onCollectionSort`), and this component binds
-     * both events — so a single sort already drives {@link Helix#onStoreLoad}, which rebuilds the item
+     * both events — so a single sort already drives {@link #onStoreLoad}, which rebuilds the item
      * vdom in the new order and lets the differ reorder the DOM. This method used to hand-write one
      * `moveNode` delta per item on top of that, giving every sort two independent reorder passes over
      * the same nodes: ~1176 moves where 590 suffice, on 590 items. Node reordering is the expensive
@@ -1347,5 +1347,41 @@ Object.defineProperties(Helix.prototype, {
     afterSetTranslateY   : cfg,
     afterSetTranslateZ   : cfg
 });
+
+/**
+ * Fires on every move of the mouse wheel, with `mouseWheelEnabled`, even when the angle stays, and when a gesture
+ * turned the helix. Code which writes `rotationAngle` fires nothing. The argument is the angle itself, not an object.
+ * @event changeRotation
+ * @param {Number} rotationAngle
+ */
+
+/**
+ * Fires on every move of the mouse wheel, with `mouseWheelEnabled`, even when the depth stays, and when a gesture moved
+ * the helix in depth. Code which writes `translateZ` fires nothing. The argument is the value itself, not an object.
+ * @event changeTranslateZ
+ * @param {Number} translateZ
+ */
+
+/**
+ * Fires for every click in the helix, also beside the items.
+ * @event itemClick
+ * @param {Object}              data           The data of the DOM click event
+ * @param {Neo.component.Helix} data.component
+ * @param {Object[]}            data.path      The DOM nodes of the click, from the inside out
+ */
+
+/**
+ * Fires after the items got rendered. It fires again each time they get rebuilt, for example after a store load or
+ * sort, and can fire before there is any item. Carries no data.
+ * @event itemsMounted
+ */
+
+/**
+ * Fires when a click or an arrow key selects an item, also one which is selected already. Code which selects an item
+ * fires only `selectionChange` on the {@link Neo.selection.HelixModel selection model}.
+ * @event select
+ * @param {Object}          data
+ * @param {Neo.data.Record} data.record
+ */
 
 export default Neo.setupClass(Helix);

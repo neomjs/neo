@@ -1678,4 +1678,13 @@ class GalleryBook extends Component {
     }
 }
 
+/**
+ * Fires after the open page changed, by a page turn or by writing `pageId`, not at creation. A turn reports the page
+ * once its animation ended. The id is null on the cover.
+ * @event changePage
+ * @param {Object}      data
+ * @param {String|null} data.oldPageId
+ * @param {String|null} data.pageId
+ */
+
 export default Neo.setupClass(GalleryBook);

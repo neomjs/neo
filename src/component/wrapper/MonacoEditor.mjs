@@ -622,4 +622,17 @@ class MonacoEditor extends Base {
     }
 }
 
+/**
+ * Fires after the text of the mounted editor changed, by typing or by code. The `value` config does not follow typing.
+ * @event editorChange
+ * @param {Object}                             data
+ * @param {Neo.component.wrapper.MonacoEditor} data.component
+ * @param {String}                             data.currentTarget
+ * @param {Object}                             data.event         The change event of Monaco
+ * @param {String}                             data.id
+ * @param {Object[]}                           data.path
+ * @param {String}                             data.type
+ * @param {String}                             data.value         The whole text
+ */
+
 export default Neo.setupClass(MonacoEditor);

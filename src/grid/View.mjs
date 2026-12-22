@@ -2413,6 +2413,12 @@ class View extends Base {
  */
 
 /**
+ * Fires after a resize or after rows got redrawn, while the rows take their height from their content. Carries no data.
+ * @event rowMeasureRequest
+ * @protected
+ */
+
+/**
  * Fires when a click or an arrow key selects a row. To hear every change, also one by code, listen to
  * {@link Neo.selection.Model} and its `selectionChange` instead.
  * @event select

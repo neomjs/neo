@@ -932,4 +932,21 @@ class Tooltip extends Container {
     }
 }
 
+/**
+ * Fires when the pointer or the focus leaves the active target, before the tooltip gets hidden.
+ * @event targetOut
+ * @param {Object}                  data
+ * @param {Object}                  data.data   The data of the DOM event
+ * @param {Neo.component.Base|null} data.target
+ */
+
+/**
+ * Fires when the pointer or the keyboard focus enters a new target, before the tooltip is aligned and shown, so a
+ * listener can still set it up. `target` is null when the node is no component.
+ * @event targetOver
+ * @param {Object}                  data
+ * @param {Object}                  data.data   The data of the DOM event
+ * @param {Neo.component.Base|null} data.target
+ */
+
 export default Neo.setupClass(Tooltip);

@@ -459,5 +459,66 @@ test.describe('Neo.toolbar.Base — keyboardNavigation', () => {
                 document.getElementById('kb-outside-field-toolbar')?.remove()
             })
         }
+    });
+
+    test('a text field between buttons keeps its Tab stop after Shift Tab and Tab', async ({page}) => {
+        const id = await createToolbar(page, {
+                  id                : 'kb-toolbar-tab-field',
+                  keyboardNavigation: true,
+                  items             : [{id: 'kb-tab-one', text: 'One'}]
+              }),
+              fieldResult = await page.evaluate(toolbarId => Neo.worker.App.createNeoInstance({
+                  importPath: '../form/field/Text.mjs',
+                  id        : 'kb-tab-field',
+                  labelText : 'Filter',
+                  ntype     : 'textfield',
+                  parentId  : toolbarId
+              }), id);
+
+        if (!fieldResult.success) {
+            throw new Error(`TextField creation failed: ${fieldResult.error.message}`)
+        }
+
+        const twoResult = await page.evaluate(toolbarId => Neo.worker.App.createNeoInstance({
+            importPath: '../button/Base.mjs',
+            id        : 'kb-tab-two',
+            ntype     : 'button',
+            parentId  : toolbarId,
+            text      : 'Two'
+        }), id);
+
+        if (!twoResult.success) {
+            throw new Error(`Button creation failed: ${twoResult.error.message}`)
+        }
+
+        const toolbar = page.locator(`#${id}`),
+              one     = toolbar.getByRole('button', {name: 'One'}),
+              two     = toolbar.getByRole('button', {name: 'Two'}),
+              input   = toolbar.getByRole('textbox', {name: 'Filter'});
+
+        await expect(one).toHaveAttribute('tabindex', '0');
+        await expect(two).toHaveAttribute('tabindex', '-1');
+        await expect(input).toBeVisible();
+
+        await input.click();
+        await page.keyboard.type('abc');
+        await expect(input).toHaveValue('abc');
+
+        await page.keyboard.press('Shift+Tab');
+        await expect(one).toBeFocused();
+        expect(await input.evaluate(el => el.tabIndex)).toBeGreaterThanOrEqual(0);
+
+        await page.keyboard.press('Tab');
+        await expect(input).toBeFocused();
+        expect(await input.evaluate(el => el.tabIndex)).toBeGreaterThanOrEqual(0);
+        await expect(one).toHaveAttribute('tabindex', '0');
+        await expect(two).toHaveAttribute('tabindex', '-1');
+
+        await page.keyboard.press('Shift+Tab');
+        await expect(one).toBeFocused();
+        await page.keyboard.press('ArrowRight');
+        await expect(two).toBeFocused();
+        await page.keyboard.press('ArrowLeft');
+        await expect(one).toBeFocused()
     })
 });

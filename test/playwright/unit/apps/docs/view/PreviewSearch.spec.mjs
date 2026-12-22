@@ -529,7 +529,8 @@ test('generator-to-reader replay preserves installation-specific mixin overrides
         'src/app/content/Container.mjs',
         'src/button/Base.mjs',
         'src/collection/Base.mjs',
-        'src/data/Store.mjs'
+        'src/data/Store.mjs',
+        'src/util/Rectangle.mjs'
     ];
     const tmpOut    = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-preview-parity-'));
     const prevFetch = globalThis.fetch;
@@ -691,7 +692,17 @@ test('generator-to-reader replay preserves installation-specific mixin overrides
         });
         expect(view.currentMember.overrides).toBeUndefined();
         const toJsonFacts = view.renderMember().find(node => node.tag === 'dl').cn;
-        expect(toJsonFacts.some(node => node.tag === 'dt' && node.text === 'Overrides')).toBe(false)
+        expect(toJsonFacts.some(node => node.tag === 'dt' && node.text === 'Overrides')).toBe(false);
+
+        // 5. A JSDoc link names no kind: `member` opens a member of any kind, `static` the static one of two with one name
+        await MainContainer.prototype.openMember.call(view, {classId: 'Neo.core.Base', kind: 'member', memberId: 'set'});
+        expect(view.currentMember).toMatchObject({kind: 'method', name: 'set'});
+        await MainContainer.prototype.openMember.call(view, {classId: 'Neo.data.Store', kind: 'member', memberId: 'ntype'});
+        expect(view.currentMember).toMatchObject({kind: 'config', name: 'ntype'});
+        await MainContainer.prototype.openMember.call(view, {classId: 'Neo.util.Rectangle', kind: 'member', memberId: 'clone'});
+        expect(view.currentMember).toMatchObject({kind: 'method', name: 'clone', static: false});
+        await MainContainer.prototype.openMember.call(view, {classId: 'Neo.util.Rectangle', kind: 'static', memberId: 'clone'});
+        expect(view.currentMember).toMatchObject({kind: 'method', name: 'clone', static: true})
     } finally {
         globalThis.fetch = prevFetch;
         fs.rmSync(tmpOut, {force: true, recursive: true})
@@ -886,6 +897,26 @@ test.describe('Docs reader ranking, Markdown, own-first ordering, and keyboard n
     expect(collect(italicNodes, n => n.tag === 'a')).toEqual([
         {href: '#/reference/Neo.grid.Container/config/view', tag: 'a', text: '#view'}
     ]);
+
+    // 4b. A member of another known class gets the `member` address, or `static` after a dot, `mounted_` names `mounted`.
+    // An unknown class stays code, a misspelled one right below the class `Neo` included
+    const linkNodes = renderInlineProse({
+        ...stubReader,
+        allClassMembers: () => [{kind: 'config', name: 'view'}, {kind: 'method', name: 'pack'}, {kind: 'method', name: 'pack', static: true}],
+        catalogClasses : new Map([...catalogMap, ['Neo', {id: 'Neo'}]]),
+        currentClass   : {id: 'Neo.grid.Container'}
+    }, '{@link Neo.core.Base#set} {@link Neo.component.Abstract#mounted_} {@link Neo.core.Base.isClass} {@link #view_} ' +
+       '{@link Neo.grid.Container#pack} {@link Neo.grid.Container.pack} {@link .pack} {@link Neo.grid.Container.view} {@link Neo.not.Known#set} {@link Neo.Mian}');
+    expect(collect(linkNodes, n => n.tag === 'a').map(n => n.href)).toEqual([
+        '#/reference/Neo.core.Base/member/set',
+        '#/reference/Neo.component.Abstract/member/mounted',
+        '#/reference/Neo.core.Base/static/isClass',
+        '#/reference/Neo.grid.Container/config/view',
+        '#/reference/Neo.grid.Container/method/pack',
+        '#/reference/Neo.grid.Container/static/pack',
+        '#/reference/Neo.grid.Container/static/pack'
+    ]);
+    expect(collect(linkNodes, n => n.tag === 'code').map(n => n.text)).toEqual(['Neo.grid.Container.view', 'Neo.not.Known#set', 'Neo.Mian']);
 
     // 5. MainContainer#onCopyCodeBlock scopes clipboard completion to the originating route and code block
     const prevDomAccess  = Neo.main?.DomAccess;

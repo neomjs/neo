@@ -583,13 +583,15 @@ class Container extends BaseContainer {
  */
 
 /**
- * Fires when the focus leaves any field inside the form.
+ * Fires when the focus leaves any field inside the form. When it moves on to another component, `oldPath` holds the
+ * nodes it is in now and `relatedTarget` the node which lost it.
  * @event fieldFocusLeave
  * @param {Object}              data
- * @param {Neo.form.field.Base} data.component    The field
- * @param {Array}               [data.groupValue] All checked values of its group, for check boxes and radios
- * @param {Object[]}            data.oldPath      The DOM nodes the focus was in, from the inside out
- * @param {*}                   data.value        The value the field submits
+ * @param {Neo.form.field.Base} data.component       The field
+ * @param {Array}               [data.groupValue]    All checked values of its group, for check boxes and radios
+ * @param {Object[]}            data.oldPath         The DOM nodes the focus was in, from the inside out
+ * @param {Object}              [data.relatedTarget] The node which got the focus, if any
+ * @param {*}                   data.value           The value the field submits
  */
 
 /**

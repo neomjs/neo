@@ -436,4 +436,30 @@ class Canvas extends Component {
     }
 }
 
+/**
+ * Fires when the canvas could not move to its worker. Not every failure is reported: a node which never shows up gives
+ * no event.
+ * @event canvasLoadFailed
+ * @param {Object} data
+ * @param {String} data.message
+ * @param {String} data.reason   `'worker-unavailable'`, `'transfer-failed'` or `'registration-timeout'`
+ * @param {String} data.windowId
+ */
+
+/**
+ * Fires once after mount and each time the observed node changes its size. Needs `monitorSize`.
+ * @event resize
+ * @param {Object}               data
+ * @param {Object}               data.borderBoxSize             `blockSize` and `inlineSize`
+ * @param {Neo.component.Canvas} data.component
+ * @param {String[]}             data.componentIds
+ * @param {Object}               data.contentBoxSize
+ * @param {Object}               data.contentRect               The size without padding and border
+ * @param {String}               data.currentTarget
+ * @param {Object}               data.devicePixelContentBoxSize Its values are undefined in Safari
+ * @param {String}               data.id                        The observed DOM node
+ * @param {Object[]}             data.path
+ * @param {Object}               data.rect                      The outer box
+ */
+
 export default Neo.setupClass(Canvas);

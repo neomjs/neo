@@ -813,4 +813,14 @@ class RangeSelector extends Container {
 }
 
 Catalog.registerDefaults(RangeSelector.i18n, 'Neo.date.RangeSelector');
+/**
+ * Fires when a range gets picked, changed or cleared, and after the first of its two days. Code which writes `value`
+ * fires it too, not at creation.
+ * @event selectionChange
+ * @param {Object}      data
+ * @param {String|null} data.anchor The first day, while the second one is missing
+ * @param {Object|null} data.value  `{start, end}` as yyyy-mm-dd. While `anchor` is set it still holds the range from
+ * before
+ */
+
 export default Neo.setupClass(RangeSelector);
