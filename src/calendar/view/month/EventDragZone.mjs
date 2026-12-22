@@ -263,7 +263,8 @@ class EventDragZone extends DragZone {
      * @param {Number}  data.clientX   The horizontal pointer position at the drag start
      * @param {Boolean} data.isRtl     True when the row flows from right to left, which mirrors the day index
      * @param {String}  data.trackId   The id of the bar track
-     * @param {Object}  data.trackRect The rect of the bar track, which is as wide as its week row
+     * @param {Object}  data.trackRect The rect of the bar track, which is as wide as its week row. Without a measured
+     * width the bar's first day in the row is the grabbed one.
      * @returns {String} The yyyy-mm-dd value of the day
      * @protected
      */
@@ -272,10 +273,14 @@ class EventDragZone extends DragZone {
             {owner}                = me,
             days                   = owner.getRenderedDays(VDomUtil.find(owner.vdom, trackId).parentNode),
             {endIndex, startIndex} = DateUtil.clipDaySpan(days, me.eventRecord),
-            index                  = Math.floor((clientX - trackRect.left) / (trackRect.width / days.length));
+            index                  = startIndex;
 
-        if (isRtl) {
-            index = days.length - 1 - index
+        if (trackRect?.width > 0) {
+            index = Math.floor((clientX - trackRect.left) / (trackRect.width / days.length));
+
+            if (isRtl) {
+                index = days.length - 1 - index
+            }
         }
 
         return days[Math.min(Math.max(index, startIndex), endIndex)]

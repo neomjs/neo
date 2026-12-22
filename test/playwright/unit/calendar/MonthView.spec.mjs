@@ -1229,6 +1229,21 @@ test.describe('Neo.calendar.view.month.Component all-day bars', () => {
             component.destroy()
         });
 
+        test('without a measured track the grabbed day is the first day of the bar in its row', async () => {
+            const {component} = await createDraggableMonth([allDay(1, '2026-05-12', '2026-05-13')]),
+                  plugin      = component.getPlugin('calendar-month-dragdrop'),
+                  trackId     = `${component.id}__week__2026-05-10__bars`;
+
+            await plugin.onEventDragStart(getBarPointer(component, 1, '2026-05-13'));
+            plugin.onEventDragCancel({});
+
+            for (const trackRect of [undefined, null, {left: 0, width: 0}]) {
+                expect(component.eventDragZone.getAnchorDay({clientX: 500, isRtl: true, trackId, trackRect})).toBe('2026-05-12')
+            }
+
+            component.destroy()
+        });
+
         test('a timed event dragged after a bar keeps its own start time', async () => {
             const {component, eventStore} = await createDraggableMonth([allDay(1, '2026-05-13'), timed(2, '2026-05-13')]),
                   plugin                  = component.getPlugin('calendar-month-dragdrop'),
