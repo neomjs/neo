@@ -1173,7 +1173,7 @@ test.describe('Neo.calendar.view.week.Component - Issue #19930 & #1069', () => {
               calendarStore    = Neo.create('Neo.calendar.store.Calendars'),
               eventStore       = Neo.create('Neo.calendar.store.Events'),
               component        = Neo.create({
-                  className: 'Neo.calendar.view.week.Component',
+                  className  : 'Neo.calendar.view.week.Component',
                   appName,
                   calendarStore,
                   currentDate: new Date(2026, 4, 13),
