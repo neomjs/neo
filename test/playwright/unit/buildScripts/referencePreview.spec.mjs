@@ -876,8 +876,9 @@ test.describe('buildScripts/docs/referencePreview', () => {
                   'dashboard.dock.Workspace data.Pipeline date.RangeSelector date.SelectorContainer form.field.Base ' +
                   'form.field.ComboBox grid.Container layout.Card list.plugin.PullToRefresh sheet.Base tooltip.Base ' +
                   'worker.Base').split(' ').map(id => `Neo.${id}`)),
-              // A literal name. app.fire() announces on the application, not on the class
-              fireCall     = /(?<!\bapp\??)\.fire(?:\?\.)?\(\s*'(\w+)'/g,
+              // Fired on the instance itself, the last two through a helper of Slider and Pipeline. An event which a
+              // class fires on another component belongs to that component
+              fireCall     = /\b(?:this|me)\.(?:fire(?:\?\.)?\(\s*|fireDragEvent\(\{eventName: |publishPipelineEvent\()'(\w+)'/g,
               firedIn      = srcPath => [...fs.readFileSync(path.join(repoRoot, srcPath), 'utf8')
                   .replace(/^\s*(?:\/\*|\*|\/\/).*$/gm, '').matchAll(fireCall)].map(match => match[1]),
               missing      = new Set();

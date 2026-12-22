@@ -1172,16 +1172,6 @@ class ComboBox extends Picker {
 }
 
 /**
- * Fires on each form around the field, not on the field, after its `change`. Not at creation, and not while events are
- * suspended.
- * @event fieldChange
- * @param {Object}                  data
- * @param {Neo.form.field.ComboBox} data.component
- * @param {*}                       data.oldValue
- * @param {*}                       data.value     The picked record, the typed value or null
- */
-
-/**
  * Fires after an item of the list got picked, once `value` holds it and the picker is closed.
  * @event select
  * @param {Object}          data

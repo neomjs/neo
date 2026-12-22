@@ -708,4 +708,13 @@ class SelectorContainer extends Container {
  * @param {Date}                       data.value
  */
 
+/**
+ * Fires when a click or a key selects a day, once `value` holds it. Code which sets `value` fires only
+ * `change`.
+ * @event select
+ * @param {Object}   data
+ * @param {String[]} data.records   The same as `selection`, a day has no record
+ * @param {String[]} data.selection The DOM id of the day, which ends with the date as yyyy-mm-dd
+ */
+
 export default Neo.setupClass(SelectorContainer);

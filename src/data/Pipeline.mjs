@@ -1136,6 +1136,30 @@ class Pipeline extends Base {
 }
 
 /**
+ * Fires for each batch of rows while a streamed response arrives, with {@link Neo.data.parser.Stream} as the parser. The
+ * argument is the array itself, not an object. A Data worker pipeline fires it on the App worker side.
+ * @event data
+ * @param {Object[]} rows The next rows from the parser; a normalizer does not see them
+ */
+
+/**
+ * Fires when an interceptor rejects pushed data, which then gets dropped. A Data worker pipeline fires it on the App
+ * worker side.
+ * @event error
+ * @param {Object} data
+ * @param {String} data.message   The message of the error
+ * @param {String} data.operation Always `'push'`
+ */
+
+/**
+ * Fires for each piece of a streamed response, with {@link Neo.data.parser.Stream} as the parser. The store fires it too.
+ * @event progress
+ * @param {Object} data
+ * @param {Number} data.loaded The bytes received so far
+ * @param {Number} data.total  The bytes to expect, 0 when the server does not say
+ */
+
+/**
  * Fires when the connection pushes data nobody asked for, after the parser and the normalizer ran. A Data worker
  * pipeline fires it on the App worker side.
  * @event push

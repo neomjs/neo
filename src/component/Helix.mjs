@@ -1376,4 +1376,12 @@ Object.defineProperties(Helix.prototype, {
  * @event itemsMounted
  */
 
+/**
+ * Fires when a click or an arrow key selects an item, also one which is selected already. Code which selects an item
+ * fires only `selectionChange` on the {@link Neo.selection.HelixModel selection model}.
+ * @event select
+ * @param {Object}          data
+ * @param {Neo.data.Record} data.record
+ */
+
 export default Neo.setupClass(Helix);

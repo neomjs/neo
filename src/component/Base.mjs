@@ -2448,6 +2448,15 @@ class Component extends Abstract {
 }
 
 /**
+ * Fires when a drag ends on the component. It takes `droppable: true`, and a drag zone whose `dropZoneIdentifier` names
+ * the component. While such a drag moves in and out, `drop:enter` and `drop:leave` fire with the same data.
+ * @event drop
+ * @param {Object} data             The `data` of the drag zone, a subclass can add to it
+ * @param {Object} data.dragElement The vdom of the dragged element
+ * @param {String} data.dragZoneId
+ */
+
+/**
  * Fires after `focusEnter`, `focusLeave` or `focusMove`, with the same data.
  * @event focusChange
  * @param {Object}             data

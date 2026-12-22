@@ -1214,4 +1214,12 @@ class Gallery extends Component {
  * @param {Object[]}              data.path      The DOM nodes of the click, from the inside out
  */
 
+/**
+ * Fires when a click or an arrow key selects an item, also one which is selected already. Code which selects an item
+ * fires only `selectionChange` on the {@link Neo.selection.GalleryModel selection model}.
+ * @event select
+ * @param {Object}          data
+ * @param {Neo.data.Record} data.record
+ */
+
 export default Neo.setupClass(Gallery);

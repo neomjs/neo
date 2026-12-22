@@ -2362,11 +2362,4 @@ class GridContainer extends BaseContainer {
  * @param {Neo.data.Record} data.record    The record of the row
  */
 
-/**
- * Fires on `grid.view`, not on the grid, after a resize or after rows got redrawn, while the rows take their height
- * from their content. Carries no data.
- * @event rowMeasureRequest
- * @protected
- */
-
 export default Neo.setupClass(GridContainer);
