@@ -1,5 +1,6 @@
 import {expect, test}              from '../../fixtures.mjs';
 import {attachPageSharedAppWorker} from '../../sharedWorkerAppWorker.mjs';
+import {readGlState}               from '../utils/glState.mjs';
 
 const URL = '/examples/worker/aetherTunnel/index.html';
 
@@ -196,48 +197,56 @@ test.describe('examples/worker/aetherTunnel — WebGL2 wind tunnel, telemetry, s
         await expect(page.locator('.aether-tunnel-canvas[data-drawn="true"]')).toBeVisible({timeout: 30000});
 
         const
-            worker = await attachPageSharedAppWorker({browser, page}),
-            stats  = () => worker.evaluate(() => {
-                const vp = Neo.manager.Instance.find({className: 'Neo.examples.worker.aetherTunnel.Viewport'})[0];
-                return vp.getReference('tunnel').getStats()
-            }),
-            // 375 steps are 6 s of flow. Waiting on steps instead of time also settles the flow on a slow renderer.
-            settledRun = async preset => {
+            worker  = await attachPageSharedAppWorker({browser, page}),
+            {state} = await readGlState(page),
+            // Solver steps of 0.016 s. A GPU covers 6 s to 26 s of flow. Software GL draws about 10 steps a second in CI,
+            // so it reads a short window right after the flow has separated, where both readings already tell right from wrong.
+            [first, last] = state === 'accelerated' ? [375, 1625] : [125, 175],
+            settledRun    = async (preset, angle) => {
                 await page.getByRole('button', {name: preset, exact: true}).click();
-                await expect.poll(async () => (await stats()).steps, {timeout: 40000}).toBeGreaterThanOrEqual(375);
 
-                const samples = await worker.evaluate(async () => {
+                const samples = await worker.evaluate(async ({angle, first, last}) => {
                     const
                         vp   = Neo.manager.Instance.find({className: 'Neo.examples.worker.aetherTunnel.Viewport'})[0],
+                        wait = () => new Promise(resolve => setTimeout(resolve, 100)),
                         list = [];
 
-                    for (let i = 0; i < 80; i++) {
-                        const {angle, cl, stall} = vp.latestTelemetry;
+                    // The step count restarts with the preset, so a reading at its angle rules out the previous run's count
+                    while (vp.latestTelemetry?.angle !== angle) {
+                        await wait()
+                    }
 
-                        list.push({angle, cl, stall});
-                        await new Promise(resolve => setTimeout(resolve, 250))
+                    for (let steps = 0; steps < last; await wait()) {
+                        ({steps} = await vp.getReference('tunnel').getStats());
+
+                        if (steps >= first) {
+                            const {cl, stall} = vp.latestTelemetry;
+                            list.push({cl, stall})
+                        }
                     }
 
                     return list
-                });
+                }, {angle, first, last});
 
                 return {
-                    angles  : [...new Set(samples.map(sample => sample.angle))],
-                    medianCl: samples.map(sample => sample.cl).sort((a, b) => a - b)[samples.length / 2],
+                    medianCl: samples.map(sample => sample.cl).sort((a, b) => a - b)[samples.length >> 1],
                     stalled : samples.filter(sample => sample.stall).length / samples.length
                 }
             };
 
-        expect((await stats()).fallback, 'runs on the WebGL2 solver').toBe(false);
+        const {fallback} = await worker.evaluate(() =>
+            Neo.manager.Instance.find({className: 'Neo.examples.worker.aetherTunnel.Viewport'})[0].getReference('tunnel').getStats());
+
+        expect(fallback, 'runs on the WebGL2 solver').toBe(false);
 
         const
-            highLift = await settledRun('High-Lift 12°'),
-            cruise   = await settledRun('Cruise 4°'),
-            stall    = await settledRun('Deep Stall 22°');
+            highLift = await settledRun('High-Lift 12°', 12),
+            cruise   = await settledRun('Cruise 4°', 4),
+            stall    = await settledRun('Deep Stall 22°', 22);
 
-        expect(cruise).toMatchObject({angles: [4], stalled: 0});
-        expect(highLift).toMatchObject({angles: [12], stalled: 0});
-        expect(stall).toMatchObject({angles: [22], stalled: 1});
+        expect(cruise.stalled,   'Cruise never reads STALL').toBe(0);
+        expect(highLift.stalled, 'High-Lift never reads STALL').toBe(0);
+        expect(stall.stalled,    'Deep Stall always reads STALL').toBe(1);
         expect(cruise.medianCl,   'cambered airfoil lifts at 4°').toBeGreaterThan(0);
         expect(highLift.medianCl, 'and lifts more at 12°').toBeGreaterThan(cruise.medianCl)
     });
