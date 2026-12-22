@@ -177,6 +177,27 @@ function isEngineClassId(classId) {
     return classId === 'Neo' || classId.startsWith('Neo.')
 }
 
+const entryClassIds = new Set([
+    'Neo.button.Base',
+    'Neo.button.Split',
+    'Neo.component.Base',
+    'Neo.container.Base',
+    'Neo.core.Base',
+    'Neo.data.Store',
+    'Neo.grid.Container',
+    'Neo.grid.View',
+    'Neo.state.Provider'
+]);
+
+/**
+ * @summary Identifies the entry class of each topic on the reference landing page.
+ * @param {String} classId Canonical class identifier.
+ * @returns {Boolean}
+ */
+function isEntryClassId(classId) {
+    return entryClassIds.has(classId)
+}
+
 /**
  * @summary Finds classes and members from `index.json` plus lazy `search.json` without fetching class shards,
  * ranking exact class-ID matches ahead of prefix, substring, and prose summary hits. A class outside the reference's
@@ -207,9 +228,10 @@ export function findReferenceMatches({catalog, catalogClasses, isVisibleMember, 
                 rank: classMatchRank(entry, normalized, matchesAll)
             }))
             .sort((a, b) =>
-                a.rank - b.rank ||
+                Number(a.rank !== 0) - Number(b.rank !== 0) ||
                 Number(isEngineClassId(b.entry.id)) - Number(isEngineClassId(a.entry.id)) ||
-                a.entry.id.length - b.entry.id.length ||
+                a.rank - b.rank ||
+                Number(isEntryClassId(b.entry.id)) - Number(isEntryClassId(a.entry.id)) ||
                 a.entry.id.localeCompare(b.entry.id)
             )
             .map(({entry}) => ({classId: entry.id, kind: null, name: entry.id})),
