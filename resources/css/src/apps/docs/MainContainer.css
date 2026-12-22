@@ -1157,6 +1157,14 @@
 
             .member-card { grid-template-columns: minmax(0, 1fr); }
 
+            /* Name and type share a line where both fit */
+            .member-card > :first-child {
+                display: flex;
+                align-items: baseline;
+                flex-wrap: wrap;
+                gap: 0 9px;
+            }
+
             .member-card-summary { -webkit-line-clamp: 3; }
 
             .member-kind { font-size: 11px; }
