@@ -140,6 +140,20 @@ test.describe('Docs compiled 4-mode startup and source-isolation gate', () => {
             await search.press('Enter');
             await expect(article.locator('h1')).toHaveText('Neo.grid.Container');
 
+            await article.locator('.member-card-head a', {hasText: /^columns$/}).click();
+            await expect(article.locator('h1')).toHaveText('columns');
+            const demo  = article.locator('.practice-demo'),
+                  guide = article.locator('.practice-guide');
+            await expect(demo).toBeVisible();
+            const destination = new URL(await demo.getAttribute('href'), page.url()),
+                  passage     = new URL(await guide.getAttribute('href'), page.url());
+
+            expect(destination.pathname).toBe(mode.expectedExample.replace('button/base', 'grid/headerGroups'));
+            expect(destination.searchParams.get('theme')).toMatch(/^neo-theme-/);
+            expect(passage.pathname + passage.hash).toBe('/learn/guides/datahandling/Grids#grouped-column-headers');
+            await expect(guide).toHaveAttribute('target', '_blank');
+            await expect(article.locator('.neo-code-live-preview, .neo-monaco-editor')).toHaveCount(0);
+
             expect(okPaths.has(mode.expectedLoader), `expected loader ${mode.expectedLoader}`).toBe(true);
             expect(okPaths.has(mode.expectedMain),   `expected main ${mode.expectedMain}`).toBe(true);
             expect(unbuiltSource, 'compiled mode must not request unbuilt source JS').toEqual([]);
