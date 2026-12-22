@@ -772,7 +772,7 @@ test.describe('Neo.calendar.view.month.Component all-day bars', () => {
         component.destroy()
     });
 
-    test('a timed event of 24 hours or more is a bar up to the day of its last minute (#24511)', async () => {
+    test('a timed event of a day or more is a bar up to the day of its last minute (#24511)', async () => {
         const {component} = await createMonth([
             {calendarId: 1, endDate: new Date('2026-05-14T15:00:00'), id: 1, startDate: new Date('2026-05-12T10:00:00'), title: 'Conference'},
             {calendarId: 1, endDate: new Date('2026-05-20T00:00:00'), id: 2, startDate: new Date('2026-05-18T10:00:00'), title: 'Until midnight'}

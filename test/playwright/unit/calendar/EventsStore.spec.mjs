@@ -117,7 +117,7 @@ test.describe('Neo.calendar.store.Events#getDayRecords', () => {
         expect([14, 15, 16].map(getIds)).toEqual([[], [1, 2], []])
     });
 
-    test('keeps an all-day record of one day and leaves a timed record of 24 hours to no day', () => {
+    test('keeps an all-day record of one day and leaves a timed record of a whole day to no day', () => {
         store = Neo.create(EventsStore, {
             data: [{
                 id       : 1,
@@ -292,7 +292,7 @@ test.describe('Neo.calendar.store.Events#getAllDayRecords', () => {
         expect(store.getAllDayRecords(new Date(2026, 9, 25), new Date(2026, 9, 26))).toEqual([])
     });
 
-    test('returns timed records of 24 hours or more, on their days up to the one of their last minute', () => {
+    test('returns timed records of a day or more, on their days up to the one of their last minute', () => {
         store = Neo.create(EventsStore, {
             data: [{
                 id       : 1,
@@ -329,19 +329,64 @@ test.describe('Neo.calendar.store.Events#isBarRecord', () => {
 
     test.afterEach(() => store?.destroy());
 
-    test('is true for an all-day record of any length and for a timed record of 24 hours or more', () => {
+    test('is true for an all-day record and for a timed record which reaches its start time on the next day', () => {
         const at = (day, hour, minute=0) => new Date(2026, 9, day, hour, minute);
 
         store = Neo.create(EventsStore, {
             data: [
                 {allDay: true,  endDate: at(15, 23, 59), id: 1, startDate: at(15, 0),  title: 'All-day'},
-                {allDay: false, endDate: at(16, 10),     id: 2, startDate: at(15, 10), title: '24 hours'},
-                {allDay: false, endDate: at(16, 9, 59),  id: 3, startDate: at(15, 10), title: '23 hours 59'},
+                {allDay: false, endDate: at(16, 10),     id: 2, startDate: at(15, 10), title: 'Until its start time'},
+                {allDay: false, endDate: at(16, 9, 59),  id: 3, startDate: at(15, 10), title: 'A minute short'},
                 {allDay: false, endDate: at(15, 11),     id: 4, startDate: at(15, 10), title: 'An hour'}
             ]
         });
 
         expect([1, 2, 3, 4].map(id => store.isBarRecord(store.get(id)))).toEqual([true, true, false, false])
+    });
+
+    test('follows the calendar on a daylight-saving day, not the elapsed time', () => {
+        const originalTimeZone = process.env.TZ;
+
+        process.env.TZ = 'America/New_York';
+
+        try {
+            const record = (id, start, end) => ({endDate: new Date(end), id, startDate: new Date(start), title: `${id}`});
+
+            store = Neo.create(EventsStore, {
+                data: [
+                    record(1, '2026-11-01T00:00:00', '2026-11-01T23:00:00'),
+                    record(2, '2026-03-08T00:00:00', '2026-03-09T00:00:00')
+                ]
+            });
+
+            const hours = item => (item.endDate - item.startDate) / 3600000;
+
+            // 24 hours pass inside the day of 25 hours, and 23 hours fill the day of 23
+            expect([1, 2].map(id => hours(store.get(id)))).toEqual([24, 23]);
+            expect([1, 2].map(id => store.isBarRecord(store.get(id)))).toEqual([false, true]);
+
+            expect(store.getDayRecords(new Date('2026-11-01T12:00:00')).map(item => item.id)).toEqual([1]);
+            expect(store.getDayRecords(new Date('2026-03-08T12:00:00'))).toEqual([]);
+            expect(store.getAllDayRecords(new Date('2026-03-08T00:00:00'), new Date('2026-11-01T00:00:00')).map(item => item.id)).toEqual([2])
+        } finally {
+            if (originalTimeZone === undefined) {
+                delete process.env.TZ
+            } else {
+                process.env.TZ = originalTimeZone
+            }
+        }
+    });
+
+    test('is false for a record without both dates, also an all-day one', () => {
+        store = Neo.create(EventsStore, {
+            data: [
+                {allDay: false, id: 1, startDate: new Date(2026, 9, 15, 9), title: 'No end'},
+                {allDay: false, endDate  : new Date(2026, 9, 15, 9), id: 2, title: 'No start'},
+                {allDay: true,  id: 3, title: 'No dates'}
+            ]
+        });
+
+        expect([1, 2, 3].map(id => store.isBarRecord(store.get(id)))).toEqual([false, false, false])
     });
 
     test('ends an all-day span on the day of its end, and a timed one on the day of its last minute', () => {

@@ -1285,7 +1285,7 @@ test.describe('Neo.calendar.view.week.Component - Issue #19930 & #1069', () => {
         }
     });
 
-    test('draws a timed event of 24 hours or more as a bar in the all-day row, not in a day column (#24511)', async () => {
+    test('draws a timed event of a day or more as a bar in the all-day row, not in a day column (#24511)', async () => {
         const {calendarStore, component, eventStore} = await createCalendarFixture({
             eventsData: [
                 {calendarId: 1, endDate: new Date(2026, 4, 14, 15), id: 1, startDate: new Date(2026, 4, 12, 10), title: 'Conference'},
