@@ -21,14 +21,14 @@ class MainContainerController extends Controller {
          * @member {Object} routes
          */
         routes: {
-            ''                                       : 'showLanding',
-            '/'                                      : 'showLanding',
-            '/reference'                             : 'showLanding',
-            '/reference/{classId}'                   : 'showMember',
-            '/reference/{classId}/{kind}/{*memberId}': 'showMember',
-            '/viewClass/{classId}'                   : 'showMember',
-            '/viewSource/{classId}'                  : 'showMember',
-            '/viewSource/{classId}/line/{lineNumber}': 'showMember'
+            ''                                       : 'showPage',
+            '/'                                      : 'showPage',
+            '/reference'                             : 'showPage',
+            '/reference/{classId}'                   : 'showPage',
+            '/reference/{classId}/{kind}/{*memberId}': 'showPage',
+            '/viewClass/{classId}'                   : 'showPage',
+            '/viewSource/{classId}'                  : 'showPage',
+            '/viewSource/{classId}/line/{lineNumber}': 'showPage'
         }
     }
 
@@ -40,28 +40,21 @@ class MainContainerController extends Controller {
     }
 
     /**
-     * @summary Opens the API reference landing view while retaining owning-window startup query state.
+     * @summary Opens the landing page, a class or a member, and names the window after it. The query parameters come
+     * from the route or the owning window's startup URL (`Neo.windowConfigs[windowId].url.search`) with zero RPC overhead.
      * @param {Object} params
      * @param {Object} route
      * @returns {Promise<void>}
      */
-    showLanding(params, route) {
-        let search = route?.search ?? Neo.windowConfigs?.[this.windowId]?.url?.search ?? '';
+    async showPage({classId = null, kind = null, memberId = null}, route) {
+        let {component, windowId} = this,
+            search                = route?.search ?? Neo.windowConfigs?.[windowId]?.url?.search ?? '',
+            DocumentHead;
 
-        return this.component.openMember({classId: null, kind: null, memberId: null, search, historyKey: route?.historyKey})
-    }
+        await component.openMember({classId, kind, memberId, search, historyKey: route?.historyKey});
 
-    /**
-     * @summary Selects the class or member and reads query parameters from the route or the owning
-     * window's startup URL (`Neo.windowConfigs[windowId].url.search`) with zero RPC overhead.
-     * @param {Object} params
-     * @param {Object} route
-     * @returns {Promise<void>}
-     */
-    showMember({classId, kind, memberId}, route) {
-        let search = route?.search ?? Neo.windowConfigs?.[this.windowId]?.url?.search ?? '';
-
-        return this.component.openMember({classId, kind: kind || null, memberId: memberId || null, search, historyKey: route?.historyKey})
+        DocumentHead = await Neo.currentWorker.getAddon('DocumentHead', windowId);
+        DocumentHead.setTitle({value: [component.pageTitle, 'Neo Docs'].filter(Boolean).join(' - '), windowId})
     }
 }
 

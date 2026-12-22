@@ -1011,7 +1011,7 @@ test.describe('Docs reader ranking, Markdown, own-first ordering, and keyboard n
     }, 'Use *fast* mode for 2*3*4 and a * b * c with {@link #view}.');
     expect(collect(italicNodes, n => n.tag === 'em').map(textOf)).toEqual(['fast']);
     expect(collect(italicNodes, n => n.tag === 'a')).toEqual([
-        {href: '#/reference/Neo.grid.Container/config/view', tag: 'a', text: '#view'}
+        {href: '#/reference/Neo.grid.Container/config/view', tag: 'a', text: 'view'}
     ]);
 
     // 4b. A member of another known class gets the `member` address, or `static` after a dot, `mounted_` names `mounted`.
@@ -1031,6 +1031,10 @@ test.describe('Docs reader ranking, Markdown, own-first ordering, and keyboard n
         '#/reference/Neo.grid.Container/method/pack',
         '#/reference/Neo.grid.Container/static/pack',
         '#/reference/Neo.grid.Container/static/pack'
+    ]);
+    expect(collect(linkNodes, n => n.tag === 'a').map(n => n.text)).toEqual([
+        'Neo.core.Base#set', 'Neo.component.Abstract#mounted', 'Neo.core.Base.isClass', 'view', 'Neo.grid.Container#pack',
+        'Neo.grid.Container.pack', 'pack'
     ]);
     expect(collect(linkNodes, n => n.tag === 'code').map(n => n.text)).toEqual(['Neo.grid.Container.view', 'Neo.not.Known#set', 'Neo.Mian']);
 

@@ -222,7 +222,7 @@ class ViewportController extends Controller {
     }
 
     /**
-     * @summary Opens the API Reference reader card for `/docs`, a class and a member.
+     * @summary Opens the API Reference reader card for `/docs`, a class and a member, and names the window after it.
      * @param {Object} params The optional class and member path segments.
      * @param {Object} route  The active route, including query state.
      * @returns {Promise<void>|undefined}
@@ -244,12 +244,18 @@ class ViewportController extends Controller {
 
         if (!reader || me.activeIndex !== index || me.docsRoute !== route) return;
 
-        return reader.openMember({
+        await reader.openMember({
             classId   : classId || null,
             historyKey: route?.historyKey,
             kind      : classId ? kind : null,
             memberId  : classId ? memberId : null,
             search    : route?.search ?? windowConfig?.url?.search ?? ''
+        });
+
+        SeoService.setRouteTitle({
+            route   : route?.hashString,
+            title   : reader.pageTitle && `${reader.pageTitle} - Neo.mjs`,
+            windowId: me.windowId
         })
     }
 

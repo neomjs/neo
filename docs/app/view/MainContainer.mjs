@@ -887,6 +887,16 @@ class MainContainer extends Container {
     }
 
     /**
+     * @summary Names the page in sight for the title of the window: `columns - Neo.grid.Container`.
+     * @returns {String} Empty on the landing page, and when nothing was found.
+     */
+    get pageTitle() {
+        let {currentClass, currentMember, error} = this;
+
+        return error ? '' : [currentMember?.name, currentClass?.id].filter(Boolean).join(' - ')
+    }
+
+    /**
      * @summary Resolves the generated `docs/output/` directory across Engine source,
      * `dist/esm`, `dist/development`, `dist/production`, `neomjs/pages`, and `npx neo-app --docs`.
      * @returns {URL}
