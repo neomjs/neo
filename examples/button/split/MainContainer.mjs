@@ -101,7 +101,7 @@ class MainContainer extends ConfigurationViewport {
             module        : ComboBox,
             forceSelection: true,
             labelText     : 'ui',
-            listeners     : {change: me.onConfigChange.bind(me, 'ui')},
+            listeners     : {change: me.onConfigRecordChange.bind(me, 'ui')},
             style         : {marginTop: '10px'},
             value         : me.exampleComponent.ui,
 

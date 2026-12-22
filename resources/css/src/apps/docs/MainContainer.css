@@ -755,7 +755,7 @@
             font-weight: 580;
         }
 
-        .example-link, .class-examples .try-example {
+        .example-link, .more-examples summary, .class-examples .try-example {
             padding: 8px 14px;
             min-height: 38px;
             border: 1px solid var(--line);
@@ -763,12 +763,23 @@
             color: var(--accent);
         }
 
-        .example-link:hover, .class-examples .try-example {
+        .example-link:hover, .more-examples summary:hover, .class-examples .try-example {
             background: var(--hover);
             text-decoration: none;
         }
 
         .example-link .fa-arrow-up-right-from-square { font-size: 10px; }
+
+        /* Without a box of its own the fold keeps its summary in place, and what it opens starts a new row */
+        .more-examples { display: contents; }
+        .more-examples[open]::details-content {
+            display: flex;
+            flex: 1 0 100%;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+        .more-examples:not([open])::details-content { position: absolute; }
+        .more-examples summary { cursor: pointer; }
 
         .class-examples .try-example:hover { border-color: var(--accent); }
 

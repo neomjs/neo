@@ -893,7 +893,8 @@ class Text extends Field {
     }
 
     /**
-     * Triggered after the triggers config got changed
+     * @summary Exchanges the triggers inside the input wrapper. What a field shows beside or around its input (chips,
+     * a swatch, the type-ahead hint) stays, and the wrapper goes once nothing but the input is left in it.
      * @param {Object[]} value
      * @param {Object[]} oldValue
      * @protected
@@ -902,52 +903,44 @@ class Text extends Field {
         let me           = this,
             {vdom}       = me,
             inputEl      = vdom.cn[2], // inputEl or inputWrapperEl
-            preTriggers  = [],
-            postTriggers = [],
-            width;
+            isWrapped    = inputEl.flag === 'neo-input-wrapper',
+            nodes        = isWrapped ? inputEl.cn.filter(node => !oldValue.some(item => item.id === node.componentId)) : [inputEl],
+            postTriggers = value.filter(item => item.align !== 'start').sort((a, b) => b.weight - a.weight), // DESC
+            preTriggers  = value.filter(item => item.align === 'start').sort((a, b) => a.weight - b.weight); // ASC
 
+        nodes = [
+            ...preTriggers.map( trigger => trigger.createVdomReference()),
+            ...nodes,
+            ...postTriggers.map(trigger => trigger.createVdomReference())
+        ];
+
+        if (isWrapped) {
+            inputEl.cn = nodes;
+
+            if (nodes.length === 1 && nodes[0].flag === 'neo-real-input') {
+                // replacing the input wrapper div with the input tag
+                vdom.cn[2]       = nodes[0];
+                vdom.cn[2].width = inputEl.width
+            }
+        } else if (value.length > 0) {
+            // wrap the input tag
+            vdom.cn[2] = {
+                cls  : ['neo-input-wrapper'],
+                cn   : nodes,
+                flag : 'neo-input-wrapper',
+                id   : me.getInputWrapperId(),
+                width: inputEl.width
+            };
+
+            delete inputEl.width
+        }
+
+        // Last, so the vdom never holds a reference to a destroyed trigger
         oldValue?.forEach(item => {
             if (!me.getTrigger(item.type)) {
                 item.destroy()
             }
         });
-
-        if (value.length > 0) {
-            value.forEach(item => {
-                if (item.align === 'start') {
-                    preTriggers.push(item);
-                } else {
-                    postTriggers.push(item);
-                }
-            });
-
-            postTriggers.sort((a, b) => b.weight - a.weight); // DESC
-            preTriggers.sort( (a, b) => a.weight - b.weight); // ASC
-
-            postTriggers = postTriggers.map(trigger => trigger.createVdomReference());
-            preTriggers  = preTriggers.map( trigger => trigger.createVdomReference());
-
-            if (inputEl.tag === 'input') {
-                // wrap the input tag
-                vdom.cn[2] = {
-                    cls  : ['neo-input-wrapper'],
-                    cn   : [...preTriggers, inputEl, ...postTriggers],
-                    id   : me.getInputWrapperId(),
-                    width: inputEl.width
-                };
-
-                delete inputEl.width
-            } else {
-                inputEl.cn = [...preTriggers, me.getInputEl(), ...postTriggers]
-            }
-        } else {
-            if (inputEl.tag !== 'input') {
-                // replacing the input wrapper div with the input tag
-                width            = inputEl.width;
-                vdom.cn[2]       = me.getInputEl();
-                vdom.cn[2].width = width;
-            }
-        }
 
         me.promiseUpdate().then(() => {
             me.updateTriggerVnodes()

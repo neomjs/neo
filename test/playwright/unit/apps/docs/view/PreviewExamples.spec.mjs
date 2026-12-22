@@ -14,15 +14,18 @@ const button = {
     examples      : [{title: 'Base', path: 'examples/button/base/index.html'}]
 };
 
-test('a verified link alone does not grant an editor or supply executable source', () => {
-    const configs = Neo.windowConfigs,
-          article = Object.create(ReferenceArticle.prototype, {windowId: {value: 'docs'}}),
-          reader  = Object.assign(Object.create(MainContainer.prototype), {
-              activeMemberKinds: new Set(),
-              article,
-              catalogClasses   : new Map(),
-              memberFilter     : ''
-          });
+/**
+ * @summary A reader of a consumer workspace, without a window behind it.
+ * @param {Object} state Fields the rendered page reads.
+ * @returns {Object}
+ */
+function createReader(state) {
+    const reader = Object.assign(Object.create(MainContainer.prototype), {
+        activeMemberKinds: new Set(),
+        catalogClasses   : new Map(),
+        memberFilter     : '',
+        ...state
+    });
 
     Object.defineProperties(reader, {
         docsRoot   : {value: new URL('https://host.test/node_modules/neo.mjs/docs/')},
@@ -31,10 +34,28 @@ test('a verified link alone does not grant an editor or supply executable source
         windowId   : {value: 'docs'}
     });
 
+    return reader
+}
+
+/**
+ * @summary The example links and buttons at the top of a class page.
+ * @param {Object} reader
+ * @param {Object} record
+ * @returns {Object[]|undefined}
+ */
+function exampleNodes(reader, record) {
+    return reader.renderClass(record)[0].cn.find(node => node.cls?.includes('class-examples'))?.cn
+}
+
+test('a verified link alone does not grant an editor or supply executable source', () => {
+    const configs = Neo.windowConfigs,
+          article = Object.create(ReferenceArticle.prototype, {windowId: {value: 'docs'}}),
+          reader  = createReader({article});
+
     try {
         Neo.windowConfigs = {docs: {mainThreadAddons: []}};
 
-        const links = record => reader.renderClass(record)[0].cn.find(node => node.cls?.includes('class-examples'))?.cn;
+        const links = record => exampleNodes(reader, record);
 
         expect(links(button)).toMatchObject([{href: 'https://neomjs.com/examples/button/base/index.html'}]);
         Neo.windowConfigs.docs.mainThreadAddons = ['MonacoEditor'];
@@ -49,6 +70,35 @@ test('a verified link alone does not grant an editor or supply executable source
         if (configs === undefined) delete Neo.windowConfigs;
         else Neo.windowConfigs = configs
     }
+});
+
+test('an example of another class says whose it is, on the class page and on a member page', () => {
+    const text   = 'Open the grid.Container example',
+          row    = {id: 'Neo.grid.Row', examples: [{title: 'Container', path: 'examples/grid/container/index.html', of: 'Neo.grid.Container'}]},
+          reader = createReader({
+              article      : {exampleAction: () => null},
+              catalog      : {},
+              currentClass : row,
+              currentMember: {kind: 'method', name: 'createVdom'},
+              error        : ''
+          });
+
+    expect(exampleNodes(reader, row)).toMatchObject([{tag: 'a', cn: [{}, {text}, {}]}]);
+    expect(reader.renderMember().at(-1).cn).toMatchObject([{href: 'https://neomjs.com/examples/grid/container/index.html', text}])
+});
+
+test('a class with more than four examples shows three and folds the others', () => {
+    const reader = createReader({article: {exampleAction: () => null}}),
+          nodes  = count => exampleNodes(reader, {
+              id      : 'Neo.grid.Container',
+              examples: Array.from({length: count}, (_, index) => ({title: `${index}`, path: `examples/grid/e${index}/index.html`}))
+          }),
+          fold   = nodes(5)[3];
+
+    expect(nodes(4).map(node => node.tag)).toEqual(['a', 'a', 'a', 'a']);
+    expect(nodes(5).map(node => node.tag)).toEqual(['a', 'a', 'a', 'details']);
+    expect(fold.cn.map(node => node.tag)).toEqual(['summary', 'a', 'a']);
+    expect(fold.cn[0].text).toBe('2 more examples')
 });
 
 test('a stale preview import cannot take over a return visit to the same class', async () => {

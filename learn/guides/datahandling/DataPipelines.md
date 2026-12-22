@@ -238,6 +238,24 @@ The true power of the Pipeline architecture shines with real-time data.
 If a WebSocket Connection receives an unsolicited "push" from the server (e.g., `{ "id": 4, "status": "offline" }`), the Connection fires a `push` event.
 The Pipeline catches this, passes it through the Parser and Normalizer, and forwards it to the Store.
 
+A Connection of your own fires the event with its id as the second value:
+
+```javascript readonly
+this.fire('push', data, this.id)
+```
+
+When the data is the only value, `fire()` writes that id into it as `source`. A record with a field of this name would
+lose what the server sent.
+
+A `push` listener on a Connection or a Pipeline gets the data and that id. What you pass to `on()` for your own
+listener comes third:
+
+```javascript readonly
+pipeline.on('push', (data, sourceId, own) => update(own.binding, data), undefined, undefined, {binding: 5})
+```
+
+Up to 14.2 it came second, and the id was in `data.source`.
+
 The Store intercepts the `push` event, automatically looks up Record ID #4, and calls `record.set({ status: 'offline' })`. This triggers the surgical reactivity engine, updating **only that specific row** in the Grid, without ever reloading the collection.
 
 By default, pushed records whose id is not already present in the Store are ignored. This keeps filtered,

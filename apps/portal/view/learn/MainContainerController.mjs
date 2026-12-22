@@ -160,7 +160,20 @@ class MainContainerController extends Controller {
                           : fragment
                   );
 
-            this.getReference('content')?.setRouteSection(record, resolvedFragment);
+            let content = this.getReference('content');
+
+            if (record) {
+                content?.setRouteSection(record, resolvedFragment)
+            } else {
+                content?.setNotFound(recordId);
+                SeoService.setRouteTitle({
+                    navigationId,
+                    route,
+                    title   : 'Page not found - Neo.mjs',
+                    windowId: this.windowId
+                })
+            }
+
             stateProvider.data.currentPageRecord = record;
 
             if (record?.name) {
@@ -172,10 +185,12 @@ class MainContainerController extends Controller {
                 })
             }
 
-            if (!oldValue?.hashString?.startsWith('/learn')) {
-                await tree.expandAndScrollToItem(recordId)
-            } else {
-                tree.expandParents(recordId)
+            if (record) {
+                if (!oldValue?.hashString?.startsWith('/learn')) {
+                    await tree.expandAndScrollToItem(recordId)
+                } else {
+                    tree.expandParents(recordId)
+                }
             }
         };
 

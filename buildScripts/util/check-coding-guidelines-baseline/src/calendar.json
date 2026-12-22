@@ -77,7 +77,6 @@
   },
   "src/calendar/view/week/Component.mjs": {
     "max-positional-params": ["Component.updateEvents"],
-    "method-jsdoc": ["Component.destroy"],
     "method-order": ["Component.afterSetShowEventEndTime","Component.getColumnHeaderId","Component.onDomResize"],
     "missing-config-jsdoc": ["Component.updateDepth"],
     "prefer-me-alias": ["Component.afterSetColumnsBuffer","Component.afterSetColumnsVisible"],
