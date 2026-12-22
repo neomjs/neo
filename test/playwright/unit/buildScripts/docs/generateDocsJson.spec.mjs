@@ -108,11 +108,36 @@ test.describe('Docs generated source paths', () => {
         expect(practice.digest).toBe(createHash('sha256').update(data).digest('hex'));
         expect(JSON.parse(data).entries['Neo.data.Store/config/pageSize'].guides[0].anchor).toBe('server-pages');
 
+        const tree      = engine + 'learn/tree.json',
+              redirects = (route, hidden = false) => write(tree, {data: [
+                  {id: 'ApiDocs', route: '/docs'},
+                  {id: 'guides/Old', route: '/learn/guides/Next'},
+                  {id: 'guides/Next', route},
+                  {id: 'guides/Records', name: 'Records', hidden}
+              ]});
+
+        redirects('/learn/guides/Records#server-pages');
+        expect(run().status).toBe(0);
+        expect(read('practice.json')).toBe(data);
+        const valid = read('index.json');
+
+        for (const [target, hidden = false] of [
+            ['/learn/guides/Old'], ['/docs'], ['https://outside.invalid/'], ['/learn/guides/Absent'],
+            ['/learn/guides/Records#missing'], ['/learn/guides/Records', true]
+        ]) {
+            redirects(target, hidden);
+            const invalid = run();
+            expect(invalid.status, target).not.toBe(0);
+            expect(invalid.stderr, target).toContain('guides/Old');
+            expect(read('index.json')).toBe(valid)
+        }
+
+        write(tree, {data: [{id: 'guides/Records', name: 'Records'}]});
         write(guide, '## Wrong\n\n<!-- neo-api: Neo.data.Store/config/renamed -->\n');
         const failed = run();
         expect(failed.status).not.toBe(0);
         expect(failed.stderr).toContain('guides/Records#wrong');
-        expect(read('index.json')).toBe(index);
+        expect(read('index.json')).toBe(valid);
         expect(read('practice.json')).toBe(data);
 
         write(guide, '## No declared lessons\n');

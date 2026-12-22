@@ -25,6 +25,41 @@ const modes    = ['devmode', 'dist_dev', 'dist_esm', 'dist_prod'],
       headings = new GuideText();
 
 /**
+ * @summary Check old guide addresses against the same tree as the article. The
+ * declaration moves with its heading. Only its new address enters the lookup.
+ * @param {Object[]} leaves Guide leaves including redirects
+ * @returns {Map} Final guide IDs and the sections targeted by their aliases
+ */
+function redirectSections(leaves) {
+    const records = new Map(leaves.map(leaf => [leaf.id, leaf])),
+          targets = new Map();
+
+    for (const source of leaves) {
+        if (!source.node.route) continue;
+
+        const seen  = new Set();
+        let   guide = source, anchor;
+
+        while (guide.node.route) {
+            if (seen.has(guide.id)) throw new Error(source.id + ': guide redirect cycle at ' + guide.id);
+            seen.add(guide.id);
+            const route = guide.node.route,
+                  match = /^\/learn\/(guides(?:\/[\w-]+)+)(?:#([^#/?]+))?$/.exec(route);
+
+            guide = match && records.get(match[1]);
+            if (!guide || guide.hidden) throw new Error(source.id + ': invalid guide redirect ' + route);
+            if (anchor && anchor !== match[2]) throw new Error(source.id + ': redirect loses #' + anchor);
+            anchor = match[2]
+        }
+
+        if (!targets.has(guide.id)) targets.set(guide.id, []);
+        if (anchor) targets.get(guide.id).push({from: source.id, anchor: decodeURIComponent(anchor)})
+    }
+
+    return targets
+}
+
+/**
  * @summary Read both declaration sources from the same Engine as the API, even when
  * the current working directory is a consumer with its own guides and package version.
  * @param {String} root Engine package directory
@@ -38,15 +73,17 @@ export async function buildPractice(root, catalog) {
     if (!await fs.pathExists(tree) && !await fs.pathExists(path.join(examples, 'index.json'))) return null;
 
     const [leaves, {records}, {version}] = await Promise.all([
-              resolveLearnTreeLeaves({root}),
+              resolveLearnTreeLeaves({root, includeRedirects: true}),
               readExampleCatalog(examples),
               fs.readJson(path.join(root, 'package.json'))
           ]),
-          guides = await Promise.all(leaves.filter(leaf => leaf.id.startsWith('guides/')).map(async leaf => {
+          articles = leaves.filter(leaf => leaf.id.startsWith('guides/')),
+          targets = redirectSections(articles),
+          guides = await Promise.all(articles.filter(leaf => !leaf.node.route).map(async leaf => {
               const markdown = await fs.readFile(leaf.filePath, 'utf8'),
-                    passages = readPassages({id: leaf.id, markdown});
+                    passages = readPassages({id: leaf.id, markdown, aliases: targets.get(leaf.id)});
 
-              if (passages.length && isRedirectMarkdown(markdown)) {
+              if ((passages.length || targets.has(leaf.id)) && isRedirectMarkdown(markdown)) {
                   throw new Error(leaf.id + ': move the lesson to the destination guide')
               }
 
@@ -62,8 +99,8 @@ export async function buildPractice(root, catalog) {
  * @param {Object} guide Learn leaf with its Markdown
  * @returns {Object[]}
  */
-export function readPassages({id, markdown}) {
-    if (!markdown.includes('neo-api')) return [];
+export function readPassages({id, markdown, aliases = []}) {
+    if (!aliases.length && !markdown.includes('neo-api')) return [];
 
     const counts   = new Map(),
           passages = [];
@@ -90,6 +127,10 @@ export function readPassages({id, markdown}) {
             passages.push({...heading, api: match[1]})
         }
         heading = null
+    }
+
+    for (const {anchor, from} of aliases) {
+        if (counts.get(anchor) !== 1) throw new Error(from + ': missing or ambiguous section ' + id + '#' + anchor)
     }
 
     for (const {anchor, api} of passages) {
