@@ -3,6 +3,10 @@
  * @summary Bundled German UI messages. Register this dictionary with the Engine catalog before creating the app.
  */
 export default {
+    'neo.calendar.mainContainer.next'                : 'Nächster Zeitraum',
+    'neo.calendar.mainContainer.previous'            : 'Vorheriger Zeitraum',
+    'neo.calendar.mainContainer.settings'            : 'Einstellungen ein- oder ausblenden',
+    'neo.calendar.mainContainer.sidebar'             : 'Seitenleiste ein- oder ausblenden',
     'neo.gantt.headerMenu.addTaskColumn'             : 'Aufgabenspalte hinzufügen',
     'neo.grid.headerMenu.clearFilter'                : 'Filter für {column} entfernen',
     'neo.grid.headerMenu.columns'                    : 'Spalten',
@@ -53,5 +57,9 @@ export default {
     'neo.timeline.eventEditor.field.start'           : 'Start',
     'neo.timeline.eventEditor.field.startTime'       : 'Startzeit',
     'neo.timeline.eventEditor.field.title'           : 'Titel',
-    'neo.timeline.eventEditor.title'                 : 'Termin bearbeiten'
+    'neo.timeline.eventEditor.title'                 : 'Termin bearbeiten',
+    'neo.toolbar.paging.first'                       : 'Erste Seite',
+    'neo.toolbar.paging.last'                        : 'Letzte Seite',
+    'neo.toolbar.paging.next'                        : 'Nächste Seite',
+    'neo.toolbar.paging.prev'                        : 'Vorherige Seite'
 };

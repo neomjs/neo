@@ -19,6 +19,7 @@ import {test, expect} from '@playwright/test';
 import Neo            from '../../../../src/Neo.mjs';
 import * as core      from '../../../../src/core/_export.mjs';
 import DateUtil       from '../../../../src/util/Date.mjs';
+import deCatalog      from '../../../../src/localization/catalogs/de.mjs';
 import MainContainer  from '../../../../src/calendar/view/MainContainer.mjs';
 
 /**
@@ -170,5 +171,28 @@ test.describe('Neo.calendar.view.MainContainer header period', () => {
 
         calendar.activeView = 'year';
         expect(step(new Date(2028, 1, 29), 'onNextIntervalButtonClick')).toBe('2029-02-28')
+    });
+
+    test('the icon buttons have names, in the language of the view', async () => {
+        calendar = Neo.create({
+            module             : MainContainer,
+            appName,
+            calendarStoreConfig: {data: []},
+            eventStoreConfig   : {data: []},
+            localeProvider     : {catalogs: {de: deCatalog}, locale: 'en'}
+        });
+
+        const names = () => ['sidebar', 'previous', 'next', 'settings']
+            .map(key => calendar.getReference(`${key}-button`)?.vdom['aria-label']);
+
+        // The settings button arrives a moment after the others
+        await expect.poll(names).toEqual([
+            'Show or hide the sidebar', 'Previous period', 'Next period', 'Show or hide the settings'
+        ]);
+
+        calendar.localeProvider.locale = 'de';
+        await expect.poll(names).toEqual([
+            'Seitenleiste ein- oder ausblenden', 'Vorheriger Zeitraum', 'Nächster Zeitraum', 'Einstellungen ein- oder ausblenden'
+        ])
     })
 });

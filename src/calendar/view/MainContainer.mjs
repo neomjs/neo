@@ -1,4 +1,5 @@
 import CalendarsContainer         from './calendars/Container.mjs';
+import Catalog                    from '../../localization/Catalog.mjs';
 import Component                  from '../../component/Base.mjs';
 import Container                  from '../../container/Base.mjs';
 import DateSelector               from '../../component/DateSelector.mjs';
@@ -20,6 +21,14 @@ const todayDate = new Date();
  * @extends Neo.container.Base
  */
 class MainContainer extends Container {
+    /** @member {Object} i18n English defaults and translator context for the names of the header's icon buttons. */
+    static i18n = {
+        'neo.calendar.mainContainer.next'    : {default: 'Next period', context: 'Accessible name of the icon button that moves the view one day, week, month or year forward'},
+        'neo.calendar.mainContainer.previous': {default: 'Previous period', context: 'Accessible name of the icon button that moves the view one day, week, month or year back'},
+        'neo.calendar.mainContainer.settings': {default: 'Show or hide the settings', context: 'Accessible name of the icon button that folds the settings panel in or out'},
+        'neo.calendar.mainContainer.sidebar' : {default: 'Show or hide the sidebar', context: 'Accessible name of the icon button that folds the panel with the date picker and the calendars in or out'}
+    }
+
     /**
      * Valid entries for the views config
      * @member {String[]} validViews=['day','week','month','year']
@@ -217,6 +226,8 @@ class MainContainer extends Container {
             sideBar._vdom.style     = style; // silent update
             sideBar._vdom.removeDom = true
         }
+
+        me.updateButtonNames()
     }
 
     /**
@@ -382,11 +393,14 @@ class MainContainer extends Container {
             me.timeout(10).then(() => {
                 if (!me.isDestroyed && me.items?.[0]?.items?.[1]) {
                     me.items[0].items[1].add({
-                        cls    : ['neo-calendar-settings-button'],
-                        handler: me.toggleSettings.bind(me),
-                        iconCls: 'fa fa-cog',
-                        size   : 'small'
-                    })
+                        cls      : ['neo-calendar-settings-button'],
+                        handler  : me.toggleSettings.bind(me),
+                        iconCls  : 'fa fa-cog',
+                        reference: 'settings-button',
+                        size     : 'small'
+                    });
+
+                    me.updateButtonNames()
                 }
             })
         } else if (!value && oldValue) {
@@ -492,25 +506,28 @@ class MainContainer extends Container {
             cls   : ['neo-calendar-header-toolbar', 'neo-left', 'neo-toolbar'],
             width : me.sideBarWidth,
             items : [{
-                handler: me.toggleSidebar.bind(me),
-                iconCls: 'fa fa-bars',
-                size   : 'small'
+                handler  : me.toggleSidebar.bind(me),
+                iconCls  : 'fa fa-bars',
+                reference: 'sidebar-button',
+                size     : 'small'
             }, {
                 module: Component,
                 cls   : ['neo-calendar-nav-spacer'],
                 flex  : 1
             }, {
-                handler: me.onPreviousIntervalButtonClick.bind(me),
-                iconCls: 'fa fa-chevron-left',
-                size   : 'small'
+                handler  : me.onPreviousIntervalButtonClick.bind(me),
+                iconCls  : 'fa fa-chevron-left',
+                reference: 'previous-button',
+                size     : 'small'
             }, {
                 handler: me.onTodayButtonClick.bind(me),
                 size   : 'small',
                 text   : 'Today'
             }, {
-                handler: me.onNextIntervalButtonClick.bind(me),
-                iconCls: 'fa fa-chevron-right',
-                size   : 'small'
+                handler  : me.onNextIntervalButtonClick.bind(me),
+                iconCls  : 'fa fa-chevron-right',
+                reference: 'next-button',
+                size     : 'small'
             }]
         }, {
             module: Toolbar,
@@ -717,6 +734,21 @@ class MainContainer extends Container {
     }
 
     /**
+     * @summary Names the header's icon buttons again in the new locale.
+     * @param {Object} payload
+     * @protected
+     */
+    onLocaleChange(payload) {
+        super.onLocaleChange(payload);
+
+        let me = this;
+
+        if (me.isConstructed && !me.isDestroying && !me.isDestroyed) {
+            me.updateButtonNames()
+        }
+    }
+
+    /**
      * @param data
      */
     onNextIntervalButtonClick(data) {
@@ -771,6 +803,24 @@ class MainContainer extends Container {
 
         me.stateProvider.setData({currentDate})
     }
+
+    /**
+     * @summary Names the header's icon buttons for screen readers.
+     * @protected
+     */
+    updateButtonNames() {
+        let me = this;
+
+        ['next', 'previous', 'settings', 'sidebar'].forEach(key => {
+            let button = me.getReference(key + '-button');
+
+            // The settings button only exists with useSettingsContainer
+            if (button) {
+                button.ariaLabel = me.t('neo.calendar.mainContainer.' + key)
+            }
+        })
+    }
 }
 
+Catalog.registerDefaults(MainContainer.i18n, 'Neo.calendar.view.MainContainer');
 export default Neo.setupClass(MainContainer);
