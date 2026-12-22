@@ -743,8 +743,8 @@
     .docs-class {
         /* On a low window the stage gives up its height before the rows below it do */
         --stage-height: clamp(180px, 100vh - 560px, 340px);
-        /* What the component fires stands below its code, inside this height */
-        --events-height: calc(var(--stage-height) * .28);
+        /* What the component fires stands below its code, inside this height. Whole lines of 20px, and 11px around them */
+        --events-height: calc(round(down, var(--stage-height) * .3 - 11px, 20px) + 11px);
 
         display: grid;
         grid-template-columns: minmax(0, 1fr) 184px;
@@ -881,26 +881,37 @@
             text-transform: uppercase;
         }
 
-        /* One line for each event, and a long one scrolls sideways like the code */
+        /* One line for each event, and a long one scrolls sideways like the code. The newest gets a second one */
         .events-list {
-            height: 100%;
-            margin: 0;
+            height: calc(100% - 10px);
+            margin: 5px 0;
             overflow: auto;
-            padding: 5px .65rem;
+            padding: 0 .65rem;
             font: 12px/20px var(--mono);
             list-style: none;
             white-space: nowrap;
         }
 
-        .events-list li { display: flex; gap: 8px; width: max-content; }
+        .events-list li { width: max-content; }
 
-        .event-name { color: var(--accent); }
+        .events-list li:first-child {
+            display: -webkit-box;
+            overflow: hidden;
+            width: auto;
+            -webkit-box-orient: vertical;
+            -webkit-line-clamp: 2;
+            white-space: normal;
+        }
+
+        .event-name { margin-inline-end: 8px; color: var(--accent); }
 
         .event-name.is-undocumented {
             color: inherit;
             text-decoration: underline dotted;
             text-underline-offset: 3px;
         }
+
+        .event-count { margin-inline-end: 8px; }
 
         .event-count, .no-event { color: var(--muted); }
 
@@ -1362,7 +1373,9 @@
         /* Together low enough for the first row of configs to stand on the first screen */
         .docs-class { --stage-height: 154px; --events-height: 27px; }
 
-        .docs-class .events-list { padding-block: 3px; }
+        .docs-class .events-list { height: calc(100% - 6px); margin-block: 3px; }
+
+        .docs-class .stage-events:not(:focus-within, :hover) li:first-child { -webkit-line-clamp: 1; }
 
         /* The newest event is in sight, and a tap or the Tab key opens the list */
         .docs-class .stage-events:focus-within { height: 112px; }

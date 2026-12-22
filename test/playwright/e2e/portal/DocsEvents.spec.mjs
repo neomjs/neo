@@ -37,8 +37,8 @@ test.describe('API reference events of a running example', () => {
         // The code gives up the room, the stage takes no more of the screen
         expect(await stage.boundingBox()).toEqual(box);
 
-        const {height, y}  = await body.boundingBox(),
-              listBox      = await stage.locator('.stage-events').boundingBox();
+        const {height, y} = await body.boundingBox(),
+              listBox     = await stage.locator('.stage-events').boundingBox();
 
         expect(listBox.y + listBox.height).toBeCloseTo(y + height, 0);
         expect((await code.boundingBox()).height + listBox.height).toBeCloseTo(height, 0);
