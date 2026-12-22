@@ -833,9 +833,9 @@ test.describe('buildScripts/docs/referencePreview', () => {
         });
 
         test('takes the component and the controls which a workbench inherits, without the ones it leaves out', async () => {
-            const field       = name => `class ${name} { static config = { className: 'Neo.form.field.${name}' } }\nexport default ${name};\n`,
-                  app         = "import MainContainer from './MainContainer.mjs';\nNeo.app({mainView: MainContainer});\n",
-                  workbench   = (name, controls = '') => [
+            const field     = name => `class ${name} { static config = { className: 'Neo.form.field.${name}' } }\nexport default ${name};\n`,
+                  app       = "import MainContainer from './MainContainer.mjs';\nNeo.app({mainView: MainContainer});\n",
+                  workbench = (name, controls = '') => [
                       "import Workbench from '../Workbench.mjs';",
                       `import ${name} from '../../../../src/form/field/${name}.mjs';`,
                       `class MainContainer extends Workbench { static config = {field: {module: ${name}}}`,
@@ -843,10 +843,10 @@ test.describe('buildScripts/docs/referencePreview', () => {
                       '}\nexport default MainContainer;'
                   ].join('\n'),
                   folderLinks = await linksOfFolder({
-                      'src/form/field/Range.mjs'                  : field('Range'),
-                      'src/form/field/Text.mjs'                   : field('Text'),
-                      'examples/form/field/range/index.html'      : '<!doctype html>\n',
-                      'examples/form/field/range/app.mjs'         : app,
+                      'src/form/field/Range.mjs'                   : field('Range'),
+                      'src/form/field/Text.mjs'                    : field('Text'),
+                      'examples/form/field/range/index.html'       : '<!doctype html>\n',
+                      'examples/form/field/range/app.mjs'          : app,
                       'examples/form/field/range/MainContainer.mjs': workbench('Range', [
                           "createConfigurationComponents() { return [...super.createConfigurationComponents()",
                           "    .filter(control => !['clearable'].includes(control.labelText)),",
