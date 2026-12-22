@@ -1,5 +1,5 @@
 /**
- * @module Docs.preview.referenceMarkdown
+ * @module Docs.view.referenceMarkdown
  * @summary Zero-dependency structured Markdown and JSDoc prose renderer for the API reference reader.
  */
 

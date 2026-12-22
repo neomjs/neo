@@ -3,16 +3,16 @@ import Controller from '../../../src/controller/Component.mjs';
 /**
  * @summary Opens API reference records through the owning window's hash router, preserving legacy
  * `#/viewClass/` and `#/viewSource/` route aliases alongside `#/reference/`.
- * @class Docs.preview.MainContainerController
+ * @class Docs.view.MainContainerController
  * @extends Neo.controller.Component
  */
 class MainContainerController extends Controller {
     static config = {
         /**
-         * @member {String} className='Docs.preview.MainContainerController'
+         * @member {String} className='Docs.view.MainContainerController'
          * @protected
          */
-        className: 'Docs.preview.MainContainerController',
+        className: 'Docs.view.MainContainerController',
         /**
          * @member {String|null} defaultHash='/reference'
          */

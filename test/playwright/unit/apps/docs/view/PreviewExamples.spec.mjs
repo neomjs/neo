@@ -5,8 +5,8 @@ setup({appConfig: {name: 'DocsExamplesTest'}});
 import {expect, test}   from '@playwright/test';
 import Neo              from '../../../../../../src/Neo.mjs';
 import * as core        from '../../../../../../src/core/_export.mjs';
-import MainContainer    from '../../../../../../docs/app/preview/MainContainer.mjs';
-import ReferenceArticle from '../../../../../../docs/app/preview/ReferenceArticle.mjs';
+import MainContainer    from '../../../../../../docs/app/view/MainContainer.mjs';
+import ReferenceArticle from '../../../../../../docs/app/view/ReferenceArticle.mjs';
 
 const button = {
     id            : 'Neo.button.Base',

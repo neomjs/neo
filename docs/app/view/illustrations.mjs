@@ -1,5 +1,5 @@
 /**
- * @module Docs.preview.illustrations
+ * @module Docs.view.illustrations
  * @summary Inline the artwork with the reader so compiled and installed hosts need no workspace asset paths.
  */
 

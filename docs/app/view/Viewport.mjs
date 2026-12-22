@@ -1,9 +1,9 @@
 import BaseViewport    from '../../../src/container/Viewport.mjs';
-import MainContainer   from '../preview/MainContainer.mjs';
+import MainContainer   from './MainContainer.mjs';
 import StateProvider   from '../../../src/state/Provider.mjs';
 import ThemeSwitcher   from '../../../src/button/ThemeSwitcher.mjs';
 import {getStartTheme} from '../../../src/util/Theme.mjs';
-import {logo}          from '../preview/illustrations.mjs';
+import {logo}          from './illustrations.mjs';
 
 /**
  * @summary The API reference as an app of its own, for a workspace that opens the Engine's Docs.

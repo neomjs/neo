@@ -10,7 +10,7 @@ import MainContainerController from './MainContainerController.mjs';
 import NavigationList          from './NavigationList.mjs';
 import ReferenceArticle        from './ReferenceArticle.mjs';
 import ReferenceToolbar        from './ReferenceToolbar.mjs';
-import {foldClassMembers}      from './memberFold.mjs';
+import {foldClassMembers}      from '../../../src/util/MemberFold.mjs';
 import {
     SCHEMA_VERSION,
     renderClass,
@@ -41,16 +41,16 @@ const KNOWN_LOAD_ERRORS = new Set([LOAD_ERROR_MISSING, LOAD_ERROR_OUTDATED, LOAD
 /**
  * @summary Reads compact own-members-only `schemaVersion: 2` API reference manifests inside the Neo
  * app worker, assembling ancestor and mixin shards on demand from canonical `docs/output/`.
- * @class Docs.preview.MainContainer
+ * @class Docs.view.MainContainer
  * @extends Neo.container.Base
  */
 class MainContainer extends Container {
     static config = {
         /**
-         * @member {String} className='Docs.preview.MainContainer'
+         * @member {String} className='Docs.view.MainContainer'
          * @protected
          */
-        className: 'Docs.preview.MainContainer',
+        className: 'Docs.view.MainContainer',
         /**
          * @member {String[]} baseCls=['docs-shell', 'neo-container']
          */

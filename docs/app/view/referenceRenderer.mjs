@@ -14,8 +14,8 @@ import {
 } from './referenceSearch.mjs';
 
 /**
- * @module Docs.preview.referenceRenderer
- * @summary Pure VDOM projection and source-link helpers for `Docs.preview.MainContainer`.
+ * @module Docs.view.referenceRenderer
+ * @summary Pure VDOM projection and source-link helpers for `Docs.view.MainContainer`.
  */
 
 export const SCHEMA_VERSION = 2;
@@ -91,7 +91,7 @@ function renderExamples(reader, record) {
 
 /**
  * @summary Filters the six member sections while keeping ancestor and subclass navigation available.
- * @param {Object} reader Active `Docs.preview.MainContainer` instance.
+ * @param {Object} reader Active `Docs.view.MainContainer` instance.
  * @param {Object} record Active class manifest record.
  * @returns {Object[]}
  */
@@ -290,7 +290,7 @@ export function renderClass(reader, record) {
 /**
  * @summary Renders a member section with own members first and a subtle separator before inherited/mixin members
  * whenever both partitions are present.
- * @param {Object}   reader Active `Docs.preview.MainContainer` instance.
+ * @param {Object}   reader Active `Docs.view.MainContainer` instance.
  * @param {Object}   record Active class manifest record.
  * @param {Object[]} items  Own-first ordered member descriptors.
  * @returns {Object[]}
@@ -325,7 +325,7 @@ function renderMemberSectionItems(reader, record, items) {
 
 /**
  * @summary Renders a member in the context of the viewed class, including inherited members.
- * @param {Object} reader Active `Docs.preview.MainContainer` instance.
+ * @param {Object} reader Active `Docs.view.MainContainer` instance.
  * @param {Object} record Active class manifest record.
  * @param {Object} member Member descriptor.
  * @returns {Object}
@@ -381,7 +381,7 @@ export function renderDescriptor(descriptor) {
 
 /**
  * @summary Renders the API Reference landing overview when no class is selected.
- * @param {Object} reader Active `Docs.preview.MainContainer` instance.
+ * @param {Object} reader Active `Docs.view.MainContainer` instance.
  * @returns {Object[]}
  */
 export function renderLanding(reader) {
@@ -436,7 +436,7 @@ export function renderLanding(reader) {
 
 /**
  * @summary Renders a selected member's API facts, provenance, and verified/unverified Source link.
- * @param {Object} reader Active `Docs.preview.MainContainer` instance.
+ * @param {Object} reader Active `Docs.view.MainContainer` instance.
  * @returns {Object[]}
  */
 export function renderMember(reader) {
@@ -532,7 +532,7 @@ export function renderMember(reader) {
 
 /**
  * @summary Renders comment links, inline code, and inline emphasis as text or known reference routes.
- * @param {Object} reader Active `Docs.preview.MainContainer` instance.
+ * @param {Object} reader Active `Docs.view.MainContainer` instance.
  * @param {String} text   Authored markdown/JSDoc prose.
  * @returns {Object[]}
  */
@@ -552,7 +552,7 @@ function activeResultIndex(reader, results) {
 
 /**
  * @summary Renders search results (capped at `SEARCH_RESULT_LIMIT` rows) in an ARIA listbox.
- * @param {Object}   reader  Active `Docs.preview.MainContainer` instance.
+ * @param {Object}   reader  Active `Docs.view.MainContainer` instance.
  * @param {Object[]} results Ranked search results.
  * @returns {Object[]}
  */
@@ -619,7 +619,7 @@ export function renderSearchField(reader, results) {
 
 /**
  * @summary Links known classes using producer-supplied spans without parsing type syntax in the reader.
- * @param {Object}   reader          Active `Docs.preview.MainContainer` instance.
+ * @param {Object}   reader          Active `Docs.view.MainContainer` instance.
  * @param {String}   text            Authored type expression text.
  * @param {Object[]} [references=[]] Producer-supplied class-reference spans.
  * @returns {Object}
@@ -647,7 +647,7 @@ export function renderType(reader, text, references=[]) {
  * @summary Builds a GitHub blob link for verified Engine sources (requiring a 40-char commit SHA
  * and `sha256:` package digest), a local workspace file link for workspace-owned classes, or an
  * explicit unverified source badge whenever Engine provenance fails verification.
- * @param {Object}      reader             Active `Docs.preview.MainContainer` instance.
+ * @param {Object}      reader             Active `Docs.view.MainContainer` instance.
  * @param {Object}      data
  * @param {Object|null} [data.member=null] Active member descriptor (carries declaring shard provenance when inherited).
  * @param {Object}      data.record        Active class manifest record.

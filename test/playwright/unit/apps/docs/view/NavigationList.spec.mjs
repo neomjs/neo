@@ -7,7 +7,7 @@ setup({
 import {expect, test} from '@playwright/test';
 import Neo            from '../../../../../../src/Neo.mjs';
 import * as core      from '../../../../../../src/core/_export.mjs';
-import NavigationList from '../../../../../../docs/app/preview/NavigationList.mjs';
+import NavigationList from '../../../../../../docs/app/view/NavigationList.mjs';
 
 const classes = [
     {id: 'Neo',            name: 'Neo',  namespace: '',           root: 'src'},

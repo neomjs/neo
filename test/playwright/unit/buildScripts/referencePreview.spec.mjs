@@ -18,7 +18,7 @@ import {computeEnginePackageDigest,
         resolveSourceRevision,
         writeSourceRevisionFile} from '../../../../buildScripts/docs/referencePreview/sourceRevision.mjs';
 import {findForbiddenEntries} from '../../../../buildScripts/util/check-package-contents.mjs';
-import {foldClassMembers}     from '../../../../docs/app/preview/memberFold.mjs';
+import {foldClassMembers}     from '../../../../src/util/MemberFold.mjs';
 
 const repoRoot = fileURLToPath(new URL('../../../../', import.meta.url));
 
@@ -474,7 +474,7 @@ test.describe('buildScripts/docs/referencePreview', () => {
     });
 
     test('forbids test/fixtures/reference-preview/ in npm pack and enforces docs/app/ module depth <= 2', () => {
-        const forbidden = findForbiddenEntries(['test/fixtures/reference-preview/index.json', 'resources/css/src/apps/docs/preview/MainContainer.css']);
+        const forbidden = findForbiddenEntries(['test/fixtures/reference-preview/index.json', 'resources/css/src/apps/docs/MainContainer.css']);
         expect(forbidden.map(f => f.path)).toEqual(['test/fixtures/reference-preview/index.json']);
 
         const docsAppRoot = path.join(repoRoot, 'docs/app'),

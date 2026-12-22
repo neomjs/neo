@@ -6,16 +6,16 @@ import Toolbar        from '../../../src/toolbar/Base.mjs';
 /**
  * @summary Both hosts keep search mounted while results, routes and filters change underneath it.
  * Hosts may insert their own actions before or after search using the keyed items.
- * @class Docs.preview.ReferenceToolbar
+ * @class Docs.view.ReferenceToolbar
  * @extends Neo.toolbar.Base
  */
 class ReferenceToolbar extends Toolbar {
     static config = {
         /**
-         * @member {String} className='Docs.preview.ReferenceToolbar'
+         * @member {String} className='Docs.view.ReferenceToolbar'
          * @protected
          */
-        className: 'Docs.preview.ReferenceToolbar',
+        className: 'Docs.view.ReferenceToolbar',
         /**
          * @member {String[]} cls=['reader-tools']
          * @reactive

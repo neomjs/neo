@@ -7,7 +7,7 @@ setup({
 import {test, expect}          from '@playwright/test';
 import Neo                     from '../../../../../../src/Neo.mjs';
 import * as core               from '../../../../../../src/core/_export.mjs';
-import MainContainerController from '../../../../../../docs/app/preview/MainContainerController.mjs';
+import MainContainerController from '../../../../../../docs/app/view/MainContainerController.mjs';
 
 test('dispatches landing, canonical reference, and legacy viewClass/viewSource routes while preserving startup window query', async () => {
     const

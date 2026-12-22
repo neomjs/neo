@@ -7,7 +7,7 @@ setup({
 import {expect, test} from '@playwright/test';
 import Neo            from '../../../../../../src/Neo.mjs';
 import * as core      from '../../../../../../src/core/_export.mjs';
-import MainContainer  from '../../../../../../docs/app/preview/MainContainer.mjs';
+import MainContainer  from '../../../../../../docs/app/view/MainContainer.mjs';
 
 function renderOverview(record, ...entries) {
     let view = Object.create(MainContainer.prototype, {

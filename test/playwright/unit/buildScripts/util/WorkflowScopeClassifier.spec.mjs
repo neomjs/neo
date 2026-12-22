@@ -1095,6 +1095,7 @@ test.describe('Tests scope classifier — the e2e engine tier predicate', () => 
         {file: 'src/dashboard/dock/model/Operations.mjs',            why: 'the engine under test; imported by the dock specs directly'},
         {file: 'examples/dashboard/dock/index.html',                 why: 'navigated by the dock specs'},
         {file: 'apps/workstation/index.html',                        why: 'navigated by the workstation specs'},
+        {file: 'docs/app/view/MainContainer.mjs',                    why: 'navigated by the Docs e2e specs (standalone and Portal)'},
         {file: 'test/playwright/component/apps/dock-lock/app.mjs',   why: 'a harness app the e2e specs navigate to'},
         {file: 'test/playwright/e2e/grid/RowPinning.spec.mjs',       why: 'the specs themselves'},
         {file: 'test/playwright/fixtures.mjs',                       why: 'imported by the specs'},
