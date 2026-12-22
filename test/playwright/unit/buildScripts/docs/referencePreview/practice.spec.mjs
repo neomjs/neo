@@ -10,6 +10,7 @@ import Neo                                from '../../../../../../src/Neo.mjs';
 import * as core                          from '../../../../../../src/core/_export.mjs';
 import Example                            from '../../../../../../apps/portal/model/Example.mjs';
 import {EXAMPLES_DIR, readExampleCatalog} from '../../../../../../buildScripts/util/exampleCatalog.mjs';
+import {resolveLearnTreeLeaves}           from '../../../../../../buildScripts/docs/seo/seoJson.mjs';
 import {extractFileClasses}               from '../../../../../../buildScripts/docs/referencePreview/extractor.mjs';
 import {resolveClassCatalog}              from '../../../../../../buildScripts/docs/referencePreview/catalogResolver.mjs';
 import {compilePractice, readPassages}    from '../../../../../../buildScripts/docs/referencePreview/practice.mjs';
@@ -69,6 +70,28 @@ test('the real catalog supplies four working cards without pulling in unrelated 
     expect(entries['Neo.button.Base'].examples).toHaveLength(1);
     expect(entries[api].examples[0]).not.toHaveProperty('image');
     expect(entries[api].examples[0]).not.toHaveProperty('sourceUrl')
+});
+
+test('the published guide tree and catalog contain the selected passages and demonstrations', async () => {
+    const leaves = await resolveLearnTreeLeaves({root}),
+          guides = leaves.filter(leaf => leaf.id.startsWith('guides/')).map(leaf => {
+              const markdown = readFileSync(leaf.filePath, 'utf8');
+
+              return {...leaf, passages: readPassages({...leaf, markdown}, text => text)}
+          }),
+          {entries} = JSON.parse(build({cards, guides}).data);
+
+    for (const [key, guide, title, example] of [
+        [paging, 'guides/datahandling/Tables', 'Loading changes what “all rows” means', 'grid-server-side'],
+        [api, id, 'Grouped Column Headers', 'grid-header-groups'],
+        ['Neo.dashboard.dock.Workspace', 'guides/uibuildingblocks/DockLayouts', 'Adopting docking in your application', 'dock-layouts']
+    ]) {
+        expect(entries[key].guides, key).toContainEqual(expect.objectContaining({id: guide, title}));
+        expect(entries[key].examples.map(row => row.id), key).toContain(example)
+    }
+
+    expect(entries['Neo.button.Base'].examples.map(row => row.id)).toEqual(['button-base']);
+    expect(entries['Neo.util.HashHistory']).toBeUndefined()
 });
 
 test('a hidden target retains its declaration and does not erase another available action', () => {

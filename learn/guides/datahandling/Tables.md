@@ -168,6 +168,8 @@ from unexpectedly retiring the data another consumer still uses.
 
 ## Loading changes what “all rows” means
 
+<!-- neo-api: Neo.data.Store/config/pageSize -->
+
 Local data makes the first example easy to reason about: all three records are already present. A server
 introduces a second question: does the Store hold the whole dataset, or only the page the server returned?
 A local filter can only judge the records the application actually has.
