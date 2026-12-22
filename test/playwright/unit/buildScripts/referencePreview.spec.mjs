@@ -462,7 +462,7 @@ test.describe('buildScripts/docs/referencePreview', () => {
     });
 
     test('forbids test/fixtures/reference-preview/ in npm pack and enforces docs/app/ module depth <= 2', () => {
-        const forbidden = findForbiddenEntries(['test/fixtures/reference-preview/index.json', 'resources/css/src/apps/docs/view/MainContainer.css']);
+        const forbidden = findForbiddenEntries(['test/fixtures/reference-preview/index.json', 'resources/css/src/apps/docs/MainContainer.css']);
         expect(forbidden.map(f => f.path)).toEqual(['test/fixtures/reference-preview/index.json']);
 
         const docsAppRoot = path.join(repoRoot, 'docs/app'),
