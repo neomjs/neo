@@ -74,6 +74,11 @@ test.describe('Neo.calendar.view.calendars.List selection', () => {
         expect(read(list)).toEqual({activeCalendarId: 3, names: ['Jonas', 'Maya*']});
 
         list.store.remove(3);
-        expect(read(list)).toEqual({activeCalendarId: null, names: ['Jonas']})
+        expect(read(list)).toEqual({activeCalendarId: null, names: ['Jonas']});
+        expect(list.selectionModel.hasSelection()).toBe(false);
+
+        // Nobody clicked the calendar which joins at the free position
+        list.store.add({active: true, color: 'blue', id: 4, name: 'Zoe'});
+        expect(read(list)).toEqual({activeCalendarId: null, names: ['Jonas', 'Zoe']})
     })
 });
