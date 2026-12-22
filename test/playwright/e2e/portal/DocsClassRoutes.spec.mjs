@@ -37,7 +37,7 @@ test.describe('Docs app canonical routes and Portal integration', () => {
 
         const heading = page.locator('.reference-content h1');
         await expect(heading).toHaveText('Neo.button.Base');
-        await expect(page.locator('.reference-content .summary')).toContainText('The default button component for the Neo.mjs framework.');
+        await expect(page.locator('.reference-content .summary')).toContainText('A button with text, an icon and a badge');
         await expect(page.locator('.section-toc .section-jump', {hasText: /^Configs \(\d+\)$/})).toBeVisible();
         await expect(page.locator('.section-toc .section-jump', {hasText: /^Methods \(\d+\)$/})).toBeVisible();
         await expect(page.locator('.section-toc .section-jump', {hasText: /^Theme Hooks \(\d+\)$/})).toBeVisible();

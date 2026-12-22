@@ -15,7 +15,7 @@ import {isDescriptor} from '../core/ConfigSymbols.mjs';
  * layout defaults to removing the DOM of inactive tabs, while keeping the component instances and
  * their VDOM trees in memory for fast switching. This behavior can be changed via the `removeInactiveCards` config.
  *
- * This class is a key example of the framework's **push-based reactivity** model and demonstrates concepts like
+ * This class is a key example of the Engine's **push-based reactivity** model and demonstrates concepts like
  * **component composition**, **event handling**, and **data binding**.
  *
  * @see Neo.examples.tab.Container

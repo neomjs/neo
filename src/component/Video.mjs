@@ -256,7 +256,7 @@ class Video extends BaseComponent {
      *
      * Rationale: update() sends the vdom & vnode on a workers roundtrip to get the deltas.
      * While this is happening,  the component locks itself for future updates until the new vnode got back (async).
-     * After the delay the framework  would trigger a 2nd roundtrip to get the deltas for the visible node.
+     * After the delay the Engine would trigger a 2nd roundtrip to get the deltas for the visible node.
      *
      * @protected
      */

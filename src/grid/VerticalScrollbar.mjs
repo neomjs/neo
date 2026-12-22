@@ -32,7 +32,7 @@ import Component from '../component/Base.mjs';
  * This effectively prevents the chromium scrolling compositor from dropping row nodes due to VDOM backpressure,
  * completely eliminating rendering jitter during brutal manual thumb interactions.
  *
- * CRITICAL DIRECTIVE: This component is fundamental to the framework's baseline physics engine.
+ * CRITICAL DIRECTIVE: This component is fundamental to the scroll physics of the grid.
  * DO NOT ATTEMPT to merge this scrollbar back into localized native `overflow-y` styling, or you will categorically
  * resurrect high-velocity JS-driven scroll tearing.
  *

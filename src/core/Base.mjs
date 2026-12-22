@@ -16,7 +16,7 @@ const configSymbol       = Symbol.for('configSymbol'),
  *
  * `className` and `ntype` intentionally live on instances as well as on static class config.
  * This costs a few prototype slots, but it keeps Chrome DevTools and Neural Link inspection
- * direct: expanding an instance immediately reveals its framework identity and creation
+ * direct: expanding an instance immediately reveals its class name and creation
  * shortcut without walking the constructor or prototype chain. That ergonomics choice is part
  * of the core debugging contract; do not demote these values to static-only metadata without
  * measuring the runtime/debugging trade-off and updating every consumer that serializes,
@@ -73,7 +73,7 @@ class Base {
      * There are two main types of configs:
      *
      * 1.  **Reactive Configs:** Property names ending with a trailing underscore (e.g., `myConfig_`).
-     *     The framework automatically generates a public getter and setter, removing the underscore
+     *     The Engine automatically generates a public getter and setter, removing the underscore
      *     from the property name (e.g., `this.myConfig`). This system enables powerful, optional
      *     lifecycle hooks that are called automatically if they are implemented on the class:
      *     - `beforeGetMyConfig(value)`: Executed before the getter returns. Can be used to dynamically modify the returned value.
@@ -399,7 +399,7 @@ class Base {
      * It looks for a matching entry in the global `Neo.overwrites` object based on the
      * class's `className`. If found, it merges the properties from the overwrite object
      * into the class's static `config`. This provides a powerful mechanism for theming
-     * or applying application-wide customizations to framework or library classes without
+     * or applying application-wide customizations to classes of the Engine or of a library without
      * needing to extend them.
      *
      * @example
@@ -612,7 +612,7 @@ class Base {
      * or the registration of remote methods will get delayed.
      *
      * **[WARNING] DO NOT AWAIT THIS METHOD EXTERNALLY**
-     * The `initAsync()` method is automatically triggered by the framework during `Neo.create()`.
+     * The `initAsync()` method is automatically triggered by the Engine during `Neo.create()`.
      * Calling it externally (e.g. `await myInstance.initAsync()`) will execute it twice, leading to fatal duplication bugs.
      * If you need to wait for a class to finish initializing, **always** use `await myInstance.ready()` instead.
      *

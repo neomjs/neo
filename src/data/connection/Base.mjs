@@ -92,7 +92,7 @@ class Base extends CoreBase {
      * effective document base; Engine/dist workers and pages inside the package keep worker-relative
      * URLs. The base belongs to the realm's registration owner. Use an absolute URL for another base.
      * @param {String} url
-     * @param {Boolean} [insideNeo=false] True retains a framework-scoped worker-relative URL.
+     * @param {Boolean} [insideNeo=false] True keeps a worker-relative URL inside the Neo package.
      * @returns {String} The resolved workspace URL, or the original URL outside that layout.
      */
     resolveUrl(url, insideNeo=false) {

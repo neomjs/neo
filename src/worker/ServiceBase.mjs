@@ -10,7 +10,7 @@ import RemoteMethodAccess from './mixin/RemoteMethodAccess.mjs';
  * the application's "physical reality"—network requests, caching, and asset availability—in real-time.
  *
  * **Key Responsibilities:**
- * 1.  **Asset Caching:** Manages the `neo-runtime` cache, storing core framework files, app logic, and resources.
+ * 1.  **Asset Caching:** Manages the `neo-runtime` cache, storing core files of the Engine, app logic, and resources.
  * 2.  **Offline Support:** Intercepts fetch requests to serve cached assets when offline (`onFetch`).
  * 3.  **Pre-emptive Asset Resolution:** Exposes the `preloadAssets` remote method, enabling AI Agents to
  *     time-shift network latency by predicting user intent and physically preparing the application state
@@ -132,7 +132,7 @@ class ServiceBase extends Base {
      * Without Network First, the browser might serve the stale config again, causing an infinite reload loop.
      *
      * App data JSON (`/resources/data/`) is also network-first: these files are generated independently
-     * of the framework version and must reflect fresh content syncs even when `/resources/` assets are
+     * of the Neo version and must reflect fresh content syncs even when `/resources/` assets are
      * otherwise cache-first.
      *
      * @member {String[]} networkFirstPaths=['DefaultConfig.mjs','neo-config.json','/resources/data/']

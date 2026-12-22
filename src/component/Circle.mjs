@@ -14,7 +14,7 @@ let DragZone;
  * When expanded, it reveals a series of items arranged in an outer circle. The component is flippable, showing a backside
  * with additional actions. Items within the circle are draggable.
  *
- * This class is a sophisticated example of leveraging the framework's VDOM manipulation for complex animations
+ * This class is a sophisticated example of leveraging the Engine's VDOM manipulation for complex animations
  * and interactions. It demonstrates concepts like dynamic styling, event handling for custom drag-and-drop,
  * and managing a collection of items within a non-standard layout.
  *
