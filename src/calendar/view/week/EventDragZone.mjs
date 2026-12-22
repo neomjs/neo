@@ -5,6 +5,10 @@ import NeoArray           from '../../../util/Array.mjs';
 import VDomUtil           from '../../../util/VDom.mjs';
 
 /**
+ * @summary Moves and resizes the timed events of the week and day views by dragging, in 15 minute steps.
+ *
+ * On drop it writes the new `startDate` and `endDate` to the record. A cancelled drag changes nothing.
+ * {@link Neo.calendar.view.week.plugin.DragDrop} creates it.
  * @class Neo.calendar.view.week.EventDragZone
  * @extends Neo.draggable.DragZone
  */

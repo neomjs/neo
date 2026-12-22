@@ -1,6 +1,10 @@
 import BaseModel from './BaseModel.mjs';
 
 /**
+ * @summary Table selection model for cells: a click toggles a cell, the arrow keys move the selection.
+ *
+ * Set it with `bodyConfig: {selectionModel: CellModel}` on a {@link Neo.table.Container}. The table's default is
+ * {@link Neo.selection.table.RowModel}.
  * @class Neo.selection.table.CellModel
  * @extends Neo.selection.table.BaseModel
  */

@@ -1,10 +1,8 @@
 {
   "src/functional/button/Base.mjs": {
-    "class-summary-first": ["Button"],
     "method-order": ["Button.afterSetMenu"]
   },
   "src/functional/component/Base.mjs": {
-    "class-summary-first": ["FunctionalBase"],
     "max-positional-params": ["FunctionalBase.diffAndSet","FunctionalBase.generateIds","FunctionalBase.processVdomForComponents"],
     "method-order": ["FunctionalBase.generateIds"],
     "static-config-order": ["FunctionalBase.ntype"]

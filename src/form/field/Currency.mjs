@@ -1,6 +1,10 @@
 import Number from './Number.mjs';
 
 /**
+ * @summary A number field for money amounts, which reads and shows them with two decimals.
+ *
+ * {@link #maxValue} is 1,000,000 by default and the inherited minimum stays 0, so negative amounts need a lower
+ * `minValue`. It adds no currency symbol.
  * @class Neo.form.field.Currency
  * @extends Neo.form.field.Number
  */

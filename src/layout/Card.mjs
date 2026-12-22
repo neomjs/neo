@@ -2,6 +2,11 @@ import Base     from './Base.mjs';
 import NeoArray from '../util/Array.mjs';
 
 /**
+ * @summary Shows one item of a container at a time, picked by `activeIndex`.
+ *
+ * Set `layout: {ntype: 'card', activeIndex: 1}` on the container. `removeInactiveCards: false` keeps the inactive items
+ * in the DOM, hidden, and an item with a function `module` loads when first shown. {@link Neo.tab.Container} uses it
+ * for its body.
  * @class Neo.layout.Card
  * @extends Neo.layout.Base
  */

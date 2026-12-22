@@ -3,6 +3,7 @@ import CellModel      from './CellModel.mjs';
 import NeoArray       from '../../util/Array.mjs';
 
 /**
+ * @summary Table selection model that selects the clicked cell together with its row.
  * @class Neo.selection.table.CellRowModel
  * @extends Neo.selection.table.CellModel
  */

@@ -11,6 +11,10 @@ import Observable from '../../core/Observable.mjs';
 const readyCallbackName = 'neoGoogleMapsApiLoaded';
 
 /**
+ * @summary Loads the Google Maps JavaScript API in the main thread and draws maps and markers for the App worker.
+ *
+ * Add `GoogleMaps` to `mainThreadAddons` and set `googleMapsApiKey`. {@link Neo.component.wrapper.GoogleMaps} is the
+ * component which calls it, and it fires `markerClick` for a click on a marker.
  * @class Neo.main.addon.GoogleMaps
  * @extends Neo.main.addon.Base
  * @mixes Neo.core.Observable

@@ -2,6 +2,11 @@ import Base     from '../core/Base.mjs';
 import NeoArray from '../util/Array.mjs';
 
 /**
+ * @summary Calls a handler when a given key is pressed in a component, as its `keys` config sets it up.
+ *
+ * {@link Neo.component.Base} creates it from `keys`, such as `keys: {Enter: 'onEnter'}`, where a string names a method
+ * of the component. Set `keys` when you create the component, and add more later with {@link #add}. Arrow and space
+ * keys are written `Up`, `Down`, `Left`, `Right` and `Space`.
  * @class Neo.util.KeyNavigation
  * @extends Neo.core.Base
  */

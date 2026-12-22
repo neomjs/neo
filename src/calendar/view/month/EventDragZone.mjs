@@ -7,6 +7,10 @@ import VDomUtil           from '../../../util/VDom.mjs';
 const dayInMs = 86400000;
 
 /**
+ * @summary Moves a dragged event or bar of the month view to another day.
+ *
+ * An event keeps its start time and duration, a bar moves by whole days, and a cancelled drag changes nothing.
+ * {@link Neo.calendar.view.month.plugin.DragDrop} creates it.
  * @class Neo.calendar.view.month.EventDragZone
  * @extends Neo.draggable.DragZone
  */

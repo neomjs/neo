@@ -1,6 +1,10 @@
 import Base from '../core/Base.mjs';
 
 /**
+ * @summary Creates App worker methods for the backend services which the Remotes API file lists.
+ *
+ * With `remotesApiUrl` set, each method becomes `<namespace>.<Service>.<method>()`, and the Data worker sends its
+ * request. A method with a `parser`, `normalizer` or `pipeline` runs through a {@link Neo.data.Pipeline}.
  * @class Neo.remotes.Api
  * @extends Neo.core.Base
  * @singleton

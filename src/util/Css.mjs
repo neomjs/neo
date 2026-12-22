@@ -1,6 +1,10 @@
 import Base from '../core/Base.mjs';
 
 /**
+ * @summary Inserts and deletes CSS rules of a window from the App worker.
+ *
+ * `insertRules()` and `deleteRules()` call the `Stylesheet` main thread addon, which is in `mainThreadAddons` by
+ * default.
  * @class Neo.util.Css
  * @extends Neo.core.Base
  */

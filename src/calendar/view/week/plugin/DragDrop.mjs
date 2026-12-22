@@ -6,6 +6,11 @@ import VDomUtil      from '../../../../util/VDom.mjs';
 const newRecordSymbol = Symbol.for('newRecordSymbol');
 
 /**
+ * @summary Plugin of the week and day views which moves, resizes and creates events by dragging.
+ *
+ * {@link Neo.calendar.view.week.Component} adds it. A drag over an empty part of a column creates an event in the
+ * selected calendar, or in the first one if none is selected, as long as that calendar is checked. Parts of an event
+ * which runs over midnight cannot be dragged.
  * @class Neo.calendar.view.week.plugin.DragDrop
  * @extends Neo.plugin.Base
  */

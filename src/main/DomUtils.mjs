@@ -12,6 +12,9 @@ const focusableTags = {
 };
 
 /**
+ * @summary Static DOM helpers for main thread code: find elements, check focusability and build reveal animations.
+ *
+ * {@link Neo.main.DomAccess} and {@link Neo.main.addon.Navigator} use it.
  * @class Neo.main.DomUtils
  * @extends Neo.core.Base
  * @singleton

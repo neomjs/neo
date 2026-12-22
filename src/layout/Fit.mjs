@@ -2,6 +2,10 @@ import Base     from './Base.mjs';
 import NeoArray from '../util/Array.mjs';
 
 /**
+ * @summary Stretches a container's item to the container's full size.
+ *
+ * Set `layout: 'fit'` for a single item, because every item gets the full width. Items with `ignoreLayout` are left
+ * out.
  * @class Neo.layout.Fit
  * @extends Neo.layout.Base
  */

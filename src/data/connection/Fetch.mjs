@@ -1,6 +1,10 @@
 import Base from './Base.mjs';
 
 /**
+ * @summary A data connection which loads its data with the browser's `fetch()`.
+ *
+ * `read()` sends a GET to `url` with the read params as query. `request()` resolves with the status and the body,
+ * parsed as `responseType` (`json` by default), and rejects for a status outside 200-299.
  * @class Neo.data.connection.Fetch
  * @extends Neo.data.connection.Base
  */

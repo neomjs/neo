@@ -31,6 +31,12 @@ function toFlexFactor(token) {
 }
 
 /**
+ * @summary Sorts the widgets of a dashboard by dragging them, also into another window or into a popup.
+ *
+ * {@link Neo.dashboard.Container} creates it. Zones with the same `sortGroup` exchange widgets between windows which
+ * share an App worker, through {@link Neo.manager.DragCoordinator}. With
+ * {@link Neo.dashboard.Container#detachToNewWindow} and a `popupUrl`, a widget dragged out of the dashboard opens in a
+ * popup.
  * @class Neo.draggable.dashboard.SortZone
  * @extends Neo.draggable.container.SortZone
  */

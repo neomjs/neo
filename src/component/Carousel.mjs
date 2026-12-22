@@ -4,6 +4,10 @@ import Store           from '../data/Store.mjs';
 import TaskManager     from '../manager/Task.mjs';
 
 /**
+ * @summary Shows the records of a `store` one at a time, with arrow buttons or an `autoRun` timer to move between them.
+ *
+ * `itemTpl` is a function which returns the content of a record's slide, an array of `vdom` nodes. `autoRun` takes the
+ * milliseconds per slide and hides the arrows.
  * @class Neo.component.Carousel
  * @extends Neo.component.Base
  */

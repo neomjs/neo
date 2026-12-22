@@ -2,6 +2,11 @@ import Base                from './Base.mjs';
 import {createInterceptor} from '../../util/Function.mjs';
 
 /**
+ * @summary A data connection over a WebSocket, which reconnects after a drop and matches replies to their requests.
+ *
+ * The server goes into `serverAddress`. It has no `read()`: `promiseMessage()` resolves with a reply, and unasked data
+ * arrives as a `push` event. {@link Neo.manager.rpc.Message} opens one per URL, and `reconnectFailed` fires when the
+ * retries end.
  * @class Neo.data.connection.WebSocket
  * @extends Neo.data.connection.Base
  */

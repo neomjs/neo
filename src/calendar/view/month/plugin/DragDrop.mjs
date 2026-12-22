@@ -3,6 +3,10 @@ import EventDragZone from '../EventDragZone.mjs';
 import VDomUtil      from '../../../../util/VDom.mjs';
 
 /**
+ * @summary Plugin of the month view which makes its events and bars draggable to other days.
+ *
+ * {@link Neo.calendar.view.month.Component} adds it when {@link Neo.calendar.view.month.Component#enableDrag} is true.
+ * It passes the drag events to a {@link Neo.calendar.view.month.EventDragZone}.
  * @class Neo.calendar.view.month.plugin.DragDrop
  * @extends Neo.plugin.Base
  */

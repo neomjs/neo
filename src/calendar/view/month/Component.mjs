@@ -5,6 +5,11 @@ import NeoArray       from '../../../util/Array.mjs';
 import VDomUtil       from '../../../util/VDom.mjs';
 
 /**
+ * @summary The calendar's month view: a grid of weeks with each day's events, which the mouse wheel scrolls without
+ * end.
+ *
+ * All-day events and events of 24 hours or more show as bars. A double click opens an event's edit form, and dragging
+ * moves it to another day. {@link Neo.calendar.view.MainContainer} loads it for the `month` view.
  * @class Neo.calendar.view.month.Component
  * @extends Neo.component.Base
  */

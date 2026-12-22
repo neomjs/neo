@@ -2,6 +2,10 @@ import CheckBoxField from '../../../form/field/CheckBox.mjs';
 import ComponentList from '../../../list/Component.mjs';
 
 /**
+ * @summary The calendars as checkboxes: a check shows a calendar's events, and an edit icon opens its form.
+ *
+ * It reads `stores.calendars` and stores the selected one as `activeCalendarId`, the calendar which gets the events
+ * created by dragging in the week and day views.
  * @class Neo.calendar.view.calendars.List
  * @extends Neo.list.Component
  */

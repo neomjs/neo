@@ -2,6 +2,11 @@ import Base     from './Base.mjs';
 import NeoArray from '../util/Array.mjs';
 
 /**
+ * @summary Arranges the items of a container with CSS flexbox, set through `direction`, `align`, `pack`, `wrap` and
+ * `gap`.
+ *
+ * {@link Neo.layout.HBox} (`'hbox'`) and {@link Neo.layout.VBox} (`'vbox'`) fix the `direction`. A container uses
+ * `vbox` with `align: 'stretch'` by default, where an item without `flex` gets `flex: 1`.
  * @class Neo.layout.Flexbox
  * @extends Neo.layout.Base
  */

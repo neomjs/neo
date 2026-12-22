@@ -3,6 +3,7 @@ import CellModel      from './CellModel.mjs';
 import VDomUtil       from '../../util/VDom.mjs';
 
 /**
+ * @summary Table selection model that selects the clicked cell together with its column.
  * @class Neo.selection.table.CellColumnModel
  * @extends Neo.selection.table.CellModel
  */

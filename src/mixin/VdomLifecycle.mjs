@@ -17,6 +17,11 @@ const {currentWorker} = Neo;
 const initializationAttempt = Symbol('vnodeInitializationAttempt');
 
 /**
+ * @summary Mixin that renders a component: `initVnode()` for the first render, `update()` for later changes of its
+ * `vdom`.
+ *
+ * {@link Neo.component.Abstract} mixes it in, so `update()`, `promiseUpdate()`, `silentVdomUpdate` and `updateDepth` of
+ * a component come from here.
  * @class Neo.mixin.VdomLifecycle
  * @extends Neo.core.Base
  */

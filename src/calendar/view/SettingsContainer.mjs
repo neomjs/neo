@@ -2,6 +2,10 @@ import Container    from '../../container/Base.mjs';
 import TabContainer from '../../tab/Container.mjs';
 
 /**
+ * @summary The calendar's collapsible settings panel, with the tabs General, Day, Week, Month and Year.
+ *
+ * {@link Neo.calendar.view.MainContainer} loads it when {@link Neo.calendar.view.MainContainer#settingsExpanded} first
+ * turns true. Opening the Day, Week, Month or Year tab also switches the calendar to that view.
  * @class Neo.calendar.view.SettingsContainer
  * @extends Neo.container.Base
  */

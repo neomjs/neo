@@ -2,6 +2,9 @@ import FunctionalBase from '../../functional/component/Base.mjs';
 import NeoArray       from '../../util/Array.mjs';
 
 /**
+ * @summary A button written as a functional component: it runs a handler, opens a menu or changes the route.
+ *
+ * It takes `text`, `iconCls` and `badgeText`. Unlike {@link Neo.button.Base} it has no `size`, `tone` or `ui` configs.
  * @class Neo.functional.button.Base
  * @extends Neo.functional.component.Base
  */

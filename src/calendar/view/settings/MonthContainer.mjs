@@ -3,6 +3,10 @@ import Container     from '../../../container/Base.mjs';
 import RadioField    from '../../../form/field/Radio.mjs';
 
 /**
+ * @summary The Month settings tab: day name format, month name format and the month view's scroll shadows.
+ *
+ * {@link Neo.calendar.view.SettingsContainer} creates it. Its fields set configs of
+ * {@link Neo.calendar.view.month.Component}.
  * @class Neo.calendar.view.settings.MonthContainer
  * @extends Neo.container.Base
  */

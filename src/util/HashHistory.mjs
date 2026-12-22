@@ -2,6 +2,10 @@ import Base       from '../core/Base.mjs';
 import Observable from '../core/Observable.mjs';
 
 /**
+ * @summary Keeps the recent route changes of each window and fires `change` for each new one.
+ *
+ * {@link Neo.controller.Base} listens to it and runs its route handlers. `first()`, `second()` and `getAt()` read
+ * entries back, up to `maxItems` (50) per window.
  * @class Neo.util.HashHistory
  * @extends Neo.core.Base
  * @mixes Neo.core.Observable

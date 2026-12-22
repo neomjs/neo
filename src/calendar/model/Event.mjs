@@ -1,6 +1,7 @@
 import Model from '../../data/Model.mjs';
 
 /**
+ * @summary An appointment of the calendar: title, start, end, all-day flag and the id of the calendar it belongs to.
  * @class Neo.calendar.model.Event
  * @extends Neo.data.Model
  */

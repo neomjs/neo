@@ -1,6 +1,11 @@
 import Base from './Base.mjs';
 
 /**
+ * @summary Reports where this browser window is on screen to the App worker and docks popup windows to its edges.
+ *
+ * Add `WindowPosition` to `mainThreadAddons` to use it. It sends `windowPositionChange` for {@link Neo.manager.Window}.
+ * Popups added with `registerWindow()` change sides with `setDock()` and follow this window while
+ * `adjustWindowPositions` is `true`.
  * @class Neo.main.addon.WindowPosition
  * @extends Neo.main.addon.Base
  */

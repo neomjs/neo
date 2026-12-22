@@ -1,6 +1,7 @@
 import Model from '../../data/Model.mjs';
 
 /**
+ * @summary An entry of the calendar's color list: an id and a color name.
  * @class Neo.calendar.model.Color
  * @extends Neo.data.Model
  */
