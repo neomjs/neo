@@ -29,7 +29,7 @@ class Observable extends Base {
         ntype: 'mixin-observable',
         /**
          * A declarative way to assign event listeners to an instance upon creation.
-         * The framework processes this config and calls `on()` to populate the
+         * The Engine processes this config and calls `on()` to populate the
          * internal event registry. This config should not be manipulated directly after
          * instantiation; use `on()` and `un()` instead.
          * @member {Object|null} listeners_
@@ -176,7 +176,7 @@ class Observable extends Base {
 
     /**
      * This hook is the bridge between the declarative `listeners_` config and the
-     * imperative `on()`/`un()` methods. It's called automatically by the framework
+     * imperative `on()`/`un()` methods. It's called automatically by the Engine
      * whenever the `listeners` config property is changed.
      * @param {Object} value The new listeners object
      * @param {Object} oldValue The old listeners object

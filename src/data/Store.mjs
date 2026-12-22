@@ -26,7 +26,7 @@ const
  *
  * @summary A powerful, observable collection that manages a set of data records.
  *
- * Neo.data.Store is the central data management class in the framework. It handles the lifecycle of
+ * Neo.data.Store is the central data management class of the Engine. It handles the lifecycle of
  * data records, including loading, filtering, sorting, and synchronization with backend APIs.
  *
  * ### Record Instantiation Strategies: Eager vs. Lazy ("Turbo Mode")

@@ -3,7 +3,7 @@ const Neo = globalThis.Neo || {};
 Neo.config = Neo.config || {};
 
 /**
- * Config object for the neo.mjs framework which will get passed to all workers
+ * Config object of the Engine, which gets passed to all workers
  * You can change the configs, e.g. inside the index.html of your app
  * @memberOf module:Neo
  * @name config
@@ -187,7 +187,7 @@ const DefaultConfig = {
     logVdomUpdateCollisions: false,
     /**
      * Add addons for the main thread
-     * ./src/main/addon/ contains all framework related options.
+     * ./src/main/addon/ contains the addons that come with the Engine.
      * You can also create your own addons within your workspace scope. Make sure to put them inside 'src/main/addon/'
      * and prefix them with 'WS/' inside your neo-config.json file.
      * Example: ['DragDrop', 'Stylesheet', 'WS/MyAddon']

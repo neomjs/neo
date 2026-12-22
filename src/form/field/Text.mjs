@@ -1536,7 +1536,7 @@ class Text extends Field {
             // This is the critical synchronization step. The user's input has changed the
             // real DOM on the Main Thread. We must manually update our "last known state"
             // (this.vnode) to match this reality *before* the next diffing cycle runs.
-            // This prevents the framework from sending a redundant delta update that could
+            // This prevents the Engine from sending a redundant delta update that could
             // overwrite the user's input or cause cursor jumps.
             // Required e.g. for validation -> revert a wrong user input
             inputVNode.attributes.value = inputValue;

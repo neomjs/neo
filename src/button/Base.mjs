@@ -7,7 +7,7 @@ import {isDescriptor} from '../core/ConfigSymbols.mjs';
 const releaseClickMs = 400;
 
 /**
- * @summary The default button component for the Neo.mjs framework.
+ * @summary A button with text, an icon and a badge, which runs a handler, opens a menu or a URL, or changes the route.
  *
  * This class extends `Neo.component.Base` and offers comprehensive configurations for
  * text, icons, badges, sizes, and event handling. It supports advanced features like
@@ -398,7 +398,7 @@ class Button extends Component {
     }
 
     /**
-     * Mirrors the framework-generic disabled state onto an effective native button root.
+     * Mirrors the disabled state, which every component has, onto an effective native button root.
      * The parent hook keeps toggling the `neo-disabled` class, which remains the sole styling
      * authority: projecting the attribute activates the UA `button:disabled` cascade, so
      * `button/Base.css` pins the one axis the class does not declare (`color`), and the

@@ -101,7 +101,7 @@ class Manager extends Base {
         stopCommunication: false,
         /**
          * True in case the current browser supports window.Worker.
-         * The neo.mjs framework is not able to run without web workers.
+         * The Engine cannot run without web workers.
          * @member {Boolean} sharedWorkersEnabled=false
          * @protected
          */
