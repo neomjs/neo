@@ -47,10 +47,10 @@ test('keyboard comparison projects two linked plans, Escape restores, and the ac
     // Moving the actual Gantt prerequisite moves the exposure and readout through finish-to-start links.
     const guide = page.locator(bar(gantt, 'guide'));
     await guide.focus();
-    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Control+ArrowRight');
     await expect.poll(state).toMatchObject({start: 14, mosaicStart: 22, stackStart: 30});
     await expect(page.locator(bar(schedule, 'arc17'))).toBeVisible();
-    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Control+ArrowRight');
     await expect.poll(state).toMatchObject({start: 15, mosaicStart: 23, stackStart: 31});
     await expect(page.locator('.meridian-verdict-title')).toContainText('Misses ingress');
     await expect(control('Run observation')).toBeDisabled();
@@ -67,7 +67,7 @@ test('the phone-sized desk lets a visitor compare, book, and move the scheduled 
     const arc = page.locator(bar(schedule, 'arc17'));
     await expect(arc).toBeVisible();
     await arc.focus();
-    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Control+ArrowRight');
     await expect(page.locator('.meridian-verdict-detail')).toContainText('22:13–22:17 UTC');
     await expect(page.locator('.meridian-board')).toContainText('22:13');
     expect(await page.locator('.meridian-desk').evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)

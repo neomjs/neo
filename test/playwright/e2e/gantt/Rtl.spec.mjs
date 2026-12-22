@@ -103,6 +103,24 @@ async function readRecordTimes(page, containerClass, recordId) {
 }
 
 test.describe('RTL support for Timeline, Gantt & Scheduler', () => {
+    test('Scheduler plain arrows follow visual RTL order without editing either booking', async ({page}) => {
+        await enableRtl(page);
+        await page.goto('/examples/scheduler/basic/index.html');
+
+        const first = page.locator('.neo-timeline-bar[data-event-id="ev-1"]'),
+              second = page.locator('.neo-timeline-bar[data-event-id="ev-2"]');
+
+        await expect(first).toBeVisible();
+        const initial = await Promise.all(['ev-1', 'ev-2'].map(id => readRecordTimes(page, 'Neo.scheduler.Container', id)));
+
+        await first.focus();
+        await page.keyboard.press('ArrowLeft');
+        await expect(second).toBeFocused();
+        await page.keyboard.press('ArrowRight');
+        await expect(first).toBeFocused();
+        expect(await Promise.all(['ev-1', 'ev-2'].map(id => readRecordTimes(page, 'Neo.scheduler.Container', id)))).toEqual(initial)
+    });
+
     test('Gantt basic: locked column sits on the right, ticks/bars/milestones mirror RTL, and FS arrows stay exact before & after horizontal scroll', async ({page}) => {
         await enableRtl(page);
         await page.goto('/examples/gantt/basic/index.html');
@@ -376,14 +394,14 @@ test.describe('RTL support for Timeline, Gantt & Scheduler', () => {
 
         // 5. Keyboard ArrowLeft moves later (+15m), ArrowRight moves earlier (-15m)
         await stop14.focus();
-        await page.keyboard.press('ArrowLeft');
+        await page.keyboard.press('Control+ArrowLeft');
 
         await expect.poll(() => readRecordTimes(page, 'Neo.scheduler.Container', 'stop-14')).toEqual({
             startMs: Date.parse('2026-11-20T08:30:00.000Z'),
             endMs  : Date.parse('2026-11-20T09:00:00.000Z')
         });
 
-        await page.keyboard.press('ArrowRight');
+        await page.keyboard.press('Control+ArrowRight');
 
         await expect.poll(() => readRecordTimes(page, 'Neo.scheduler.Container', 'stop-14')).toEqual({
             startMs: Date.parse('2026-11-20T08:15:00.000Z'),
@@ -402,14 +420,14 @@ test.describe('RTL support for Timeline, Gantt & Scheduler', () => {
         // 1. Focus stop-14 in LTR (07:15-07:45) and move/resize right
         await stop14.focus();
         await expect(stop14).toBeFocused();
-        await page.keyboard.press('ArrowRight');
+        await page.keyboard.press('Control+ArrowRight');
 
         await expect.poll(() => readRecordTimes(page, 'Neo.scheduler.Container', 'stop-14')).toEqual({
             startMs: Date.parse('2026-11-20T07:30:00.000Z'),
             endMs  : Date.parse('2026-11-20T08:00:00.000Z')
         });
 
-        await page.keyboard.press('Shift+ArrowRight');
+        await page.keyboard.press('Control+Shift+ArrowRight');
 
         await expect.poll(() => readRecordTimes(page, 'Neo.scheduler.Container', 'stop-14')).toEqual({
             startMs: Date.parse('2026-11-20T07:30:00.000Z'),
@@ -424,7 +442,7 @@ test.describe('RTL support for Timeline, Gantt & Scheduler', () => {
         await expect.poll(() => stop14.evaluate(el => getComputedStyle(el).direction)).toBe('rtl');
 
         // ArrowLeft now advances LATER (+15m -> 07:45-08:30)
-        await page.keyboard.press('ArrowLeft');
+        await page.keyboard.press('Control+ArrowLeft');
 
         await expect.poll(() => readRecordTimes(page, 'Neo.scheduler.Container', 'stop-14')).toEqual({
             startMs: Date.parse('2026-11-20T07:45:00.000Z'),
@@ -432,14 +450,14 @@ test.describe('RTL support for Timeline, Gantt & Scheduler', () => {
         });
 
         // Shift+ArrowLeft extends endDate LATER (+15m -> 07:45-08:45); Shift+ArrowRight shrinks (-15m -> 07:45-08:30)
-        await page.keyboard.press('Shift+ArrowLeft');
+        await page.keyboard.press('Control+Shift+ArrowLeft');
 
         await expect.poll(() => readRecordTimes(page, 'Neo.scheduler.Container', 'stop-14')).toEqual({
             startMs: Date.parse('2026-11-20T07:45:00.000Z'),
             endMs  : Date.parse('2026-11-20T08:45:00.000Z')
         });
 
-        await page.keyboard.press('Shift+ArrowRight');
+        await page.keyboard.press('Control+Shift+ArrowRight');
 
         await expect.poll(() => readRecordTimes(page, 'Neo.scheduler.Container', 'stop-14')).toEqual({
             startMs: Date.parse('2026-11-20T07:45:00.000Z'),
@@ -453,7 +471,7 @@ test.describe('RTL support for Timeline, Gantt & Scheduler', () => {
         await expect(stop14).toBeFocused();
         await expect.poll(() => stop14.evaluate(el => getComputedStyle(el).direction)).toBe('ltr');
 
-        await page.keyboard.press('ArrowLeft');
+        await page.keyboard.press('Control+ArrowLeft');
 
         await expect.poll(() => readRecordTimes(page, 'Neo.scheduler.Container', 'stop-14')).toEqual({
             startMs: Date.parse('2026-11-20T07:30:00.000Z'),

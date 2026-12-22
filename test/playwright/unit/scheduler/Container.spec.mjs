@@ -617,6 +617,7 @@ test.describe('Neo.scheduler.Container', () => {
         // ArrowRight shifts +15m -> 02:15..03:15
         scheduler.onBarKeyDown({
             key     : 'ArrowRight',
+            ctrlKey : true,
             path    : [barNode],
             shiftKey: false
         });
@@ -626,6 +627,7 @@ test.describe('Neo.scheduler.Container', () => {
         // ArrowLeft shifts -15m -> 02:00..03:00
         scheduler.onBarKeyDown({
             key     : 'ArrowLeft',
+            ctrlKey : true,
             path    : [barNode],
             shiftKey: false
         });
@@ -635,6 +637,7 @@ test.describe('Neo.scheduler.Container', () => {
         // Shift+ArrowRight resizes endDate +15m -> 02:00..03:15
         scheduler.onBarKeyDown({
             key     : 'ArrowRight',
+            ctrlKey : true,
             path    : [barNode],
             shiftKey: true
         });
@@ -644,6 +647,7 @@ test.describe('Neo.scheduler.Container', () => {
         // Shift+ArrowLeft resizes endDate -15m -> 02:00..03:00
         scheduler.onBarKeyDown({
             key     : 'ArrowLeft',
+            ctrlKey : true,
             path    : [barNode],
             shiftKey: true
         });
@@ -896,14 +900,14 @@ test.describe('Neo.scheduler.Container', () => {
                 barNode = getRowTrackBars(scheduler, 0)[0];
 
             // LTR: ArrowRight moves +15m (07:30..08:00)
-            await scheduler.onBarKeyDown({key: 'ArrowRight', path: [barNode], shiftKey: false});
+            await scheduler.onBarKeyDown({key: 'ArrowRight', ctrlKey : true, path: [barNode], shiftKey: false});
             expect(record.startDate.toISOString()).toBe('2026-11-20T07:30:00.000Z');
             expect(record.endDate.toISOString()).toBe('2026-11-20T08:00:00.000Z');
 
             // Flip document direction to RTL without firing focusin; rapid ArrowLeft + Shift+ArrowLeft serialize in order
             liveDirection = 'rtl';
-            const p1 = scheduler.onBarKeyDown({key: 'ArrowLeft', path: [barNode], shiftKey: false});
-            const p2 = scheduler.onBarKeyDown({key: 'ArrowLeft', path: [barNode], shiftKey: true});
+            const p1 = scheduler.onBarKeyDown({key: 'ArrowLeft', ctrlKey : true, path: [barNode], shiftKey: false});
+            const p2 = scheduler.onBarKeyDown({key: 'ArrowLeft', ctrlKey : true, path: [barNode], shiftKey: true});
             await Promise.all([p1, p2]);
 
             expect(scheduler.isRtlDirection).toBe(true);
@@ -912,7 +916,7 @@ test.describe('Neo.scheduler.Container', () => {
 
             // Flip back to LTR without focusin: ArrowLeft moves -15m (07:30..08:15)
             liveDirection = 'ltr';
-            await scheduler.onBarKeyDown({key: 'ArrowLeft', path: [barNode], shiftKey: false});
+            await scheduler.onBarKeyDown({key: 'ArrowLeft', ctrlKey : true, path: [barNode], shiftKey: false});
             expect(scheduler.isRtlDirection).toBe(false);
             expect(record.startDate.toISOString()).toBe('2026-11-20T07:30:00.000Z');
             expect(record.endDate.toISOString()).toBe('2026-11-20T08:15:00.000Z')

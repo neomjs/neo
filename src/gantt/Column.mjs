@@ -105,7 +105,7 @@ class Column extends TimelineColumn {
                 node.cls.push('neo-gantt-link-armed')
             }
 
-            node['aria-keyshortcuts'] = 'L';
+            node['aria-keyshortcuts'] = [node['aria-keyshortcuts'], 'L'].filter(Boolean).join(' ');
 
             if (grid.barTooltip === false) {
                 node.title ||= 'Press L on the predecessor, then L on the successor to link the tasks'

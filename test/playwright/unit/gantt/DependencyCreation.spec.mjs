@@ -86,7 +86,7 @@ test('summary and milestone bars identify the record they represent, and milesto
         expect(milestoneBar.cn.some(node => node.cls?.includes('neo-timeline-bar-handle'))).toBe(false);
 
         const beforeStart = +inspection.startDate;
-        gantt.onBarKeyDown({key: 'ArrowRight', shiftKey: true, path: [milestoneBar, root(gantt)]});
+        gantt.onBarKeyDown({key: 'ArrowRight', ctrlKey : true, shiftKey: true, path: [milestoneBar, root(gantt)]});
         expect(+inspection.endDate).toBe(beforeStart);
 
         gantt.moveTask('inspect', {endDate: new Date(beforeStart + 3_600_000)}, {resizeEdge: 'end', source: 'resize'});

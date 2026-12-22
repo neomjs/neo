@@ -2,6 +2,7 @@ import ClassSystemUtil        from '../util/ClassSystem.mjs';
 import EventEditor            from '../timeline/EventEditor.mjs';
 import EventStore             from '../timeline/store/Events.mjs';
 import GridContainer          from '../grid/Container.mjs';
+import KeyboardNavigation     from '../timeline/KeyboardNavigation.mjs';
 import SchedulerEventDragZone from './EventDragZone.mjs';
 import TimeAxis               from '../timeline/TimeAxis.mjs';
 import TimelineColumn         from '../timeline/Column.mjs';
@@ -15,7 +16,7 @@ const MS_PER_MINUTE = 60_000;
  *
  * 1. **Records as the truth:** Resources live in `store` (`Neo.data.Store`) and events live in `eventStore`
  *    ({@link Neo.timeline.store.Events}). Every event mutation — pointer drag move, start/end handle resize,
- *    keyboard rescheduling (`ArrowLeft` / `ArrowRight` / `Shift+ArrowLeft` / `Shift+ArrowRight`), or programmatic /
+ *    explicit keyboard rescheduling (`Ctrl+ArrowLeft/Right`, `Ctrl+Shift+ArrowLeft/Right`), or programmatic /
  *    Neural Link invocation — commits through the single writer {@link #moveEvent}, which validates and clamps
  *    `[startDate, endDate]`, applies one reactive `record.set(updates)` + `eventStore.doSort()`, and fires
  *    `eventChange`.
@@ -37,6 +38,29 @@ const MS_PER_MINUTE = 60_000;
  * @see Neo.timeline.store.Events
  */
 class Container extends GridContainer {
+    static i18n = {
+        'neo.scheduler.keyboard.entry': {
+            context: 'Keyboard instructions for entering a timeline from grid row selection',
+            default: 'Use arrow keys to select a row, Enter to enter its timeline. Escape returns here.'
+        },
+        'neo.scheduler.keyboard.bar': {
+            context: 'Keyboard instructions for a non-editable timeline bar',
+            default: 'Arrow keys navigate bookings. Escape returns to row navigation.'
+        },
+        'neo.scheduler.keyboard.move': {
+            context: 'Keyboard instructions for explicitly moving a timeline bar without a dialog',
+            default: 'Control+Left or Right moves immediately.'
+        },
+        'neo.scheduler.keyboard.resize': {
+            context: 'Keyboard instruction for explicitly resizing a timeline bar',
+            default: 'Control+Shift+Left or Right resizes immediately.'
+        },
+        'neo.scheduler.keyboard.edit': {
+            context: 'Keyboard instructions for explicitly editing and moving a timeline bar',
+            default: 'Enter or Space opens the editor.'
+        }
+    }
+
     /**
      * Built-in zoom scale presets consumed by {@link #zoomTo}.
      * @member {Object} zoomPresets
@@ -184,6 +208,13 @@ class Container extends GridContainer {
          * @reactive
          */
         eventStore_: null,
+        /**
+         * Enables explicit keyboard move and resize commands. Null follows editable (the safe default).
+         * A pointer-editable application with its own editor may explicitly opt into the keyboard commands.
+         * @member {Boolean|null} keyboardEditable_=null
+         * @reactive
+         */
+        keyboardEditable_: null,
         /**
          * Optional formatter `(tick, timeAxis) => String` forwarded to `TimeAxisHeader`.
          * @member {Function|null} majorFormatter_=null
@@ -344,6 +375,9 @@ class Container extends GridContainer {
     /** Event stores constructed from this container's config. */
     #ownedStores = new WeakSet()
 
+    /** @member {Neo.timeline.KeyboardNavigation|null} keyboardNavigation=null */
+    keyboardNavigation = null
+
     /**
      * @summary Installs the Scheduler's bar editing, drag and keyboard handlers.
      * @param {Object} config
@@ -352,6 +386,11 @@ class Container extends GridContainer {
         super.construct(config);
 
         let me = this;
+
+        me.keyboardNavigation = Neo.create(KeyboardNavigation, {owner: me});
+        let root = me.view.getVdomRoot();
+        root.tabIndex = 0;
+        root['aria-description'] = me.t('neo.scheduler.keyboard.entry');
 
         me.addDomListeners([
             {dblclick    : me.onBarDoubleClick, delegate: '.neo-timeline-bar', scope: me},
@@ -411,12 +450,22 @@ class Container extends GridContainer {
         if (!value && this.eventEditor && !this.eventEditor.hidden) {
             this.eventEditor.hide()
         }
+
+        this.timelineColumn?.refreshMountedRows()
     }
 
     /** @summary Relays a replacement store before releasing the previous owned store. */
     afterSetEventStore(value, oldValue) {
         this.relayTimelineConfig('eventStore', value, oldValue);
         if (oldValue && oldValue !== value && this.#ownedStores.has(oldValue)) oldValue.destroy()
+    }
+
+    /**
+     * @summary Refreshes keyboard affordances when the focused bar edit policy changes.
+     * @protected
+     */
+    afterSetKeyboardEditable() {
+        this.timelineColumn?.refreshMountedRows()
     }
 
     /**
@@ -496,7 +545,7 @@ class Container extends GridContainer {
             record = me.resolveEventRecord(eventId),
             deltaMs, direction, endMs, rtlSign, startMs, stepMinutes;
 
-        if (!record || !axis) {
+        if (!me.canKeyboardEdit() || !record || !axis) {
             return null
         }
 
@@ -690,6 +739,7 @@ class Container extends GridContainer {
             majorFormatter    : me.majorFormatter,
             majorTickStep     : me.majorTickStep,
             majorTickUnit     : me.majorTickUnit,
+            managedKeyboard   : true,
             minBarWidthPx     : me.minBarWidthPx,
             minorFormatter    : me.minorFormatter,
             percentDoneField  : me.percentDoneField,
@@ -705,6 +755,14 @@ class Container extends GridContainer {
         });
 
         return built
+    }
+
+    /**
+     * @summary Reports whether a focused bar may use the explicit immediate move or resize shortcuts.
+     * @returns {Boolean}
+     */
+    canKeyboardEdit() {
+        return this.keyboardEditable ?? this.editable
     }
 
     /**
@@ -731,6 +789,8 @@ class Container extends GridContainer {
      */
     destroy(...args) {
         let axis = this.timeAxis, store = this.eventStore;
+        this.keyboardNavigation?.destroy();
+        this.keyboardNavigation = null;
         this.eventEditor?.destroy();
         this.eventEditor    = null;
         this.eventDragZone?.destroy();
@@ -1396,70 +1456,92 @@ class Container extends GridContainer {
     }
 
     /**
-     * @summary Keyboard handler for focused `.neo-timeline-bar` elements:
-     * - `Enter` opens the shared {@link #eventEditor} when {@link #editable} is `true`;
-     * - `Escape` aborts an active drag gesture;
-     * - `ArrowLeft` / `ArrowRight` shifts `[startDate, endDate]` by `±snapMinutes`;
-     * - `Shift+ArrowLeft` / `Shift+ArrowRight` resizes `endDate` by `±snapMinutes`.
+     * @summary Plain arrows navigate; Enter/Space opens the cancellable editor; Escape leaves bar focus.
+     * Control+Left/Right immediately moves the focused booking, Control+Shift+Left/Right resizes it.
+     * These explicit commit shortcuts remain distinct from the draft editor and never apply to a read-only timeline.
      * @param {Object} data
      * @returns {Neo.timeline.EventEditor|Promise|Object|null|undefined}
      * @protected
      */
     onBarKeyDown(data={}) {
-        let
-            me   = this,
-            key  = data.key,
-            axis = me.timeAxis;
+        let me = this,
+            {key} = data;
 
         if (key === 'Escape' && (me.eventDragZone?.initialSnapshot || me.eventDragZone?.isDragStarting)) {
             me.eventDragZone.onDragCancel(data);
             return
         }
 
-        if (key === 'Enter') {
-            if (!me.editable) {
-                return null
+        let path = data.path || data.targetPath || [],
+            {barNode} = me.extractBarTarget(path);
+
+        // A custom bar renderer may contain a native control: its keyboard actions belong to that control,
+        // not to the scheduler. Programmatic compatibility calls without a path are handled by their own gates.
+        if ((barNode && path[0]?.id !== barNode.id) || data.altKey || data.metaKey) return;
+
+        if (data.ctrlKey && (key === 'ArrowLeft' || key === 'ArrowRight')) {
+            if (!me.canKeyboardEdit()) return null;
+
+            let eventId = barNode?.data?.eventId,
+                record = me.resolveEventRecord(eventId),
+                shiftKey = Boolean(data.shiftKey),
+                run;
+
+            if (!record || !me.timeAxis) return null;
+
+            if (me.mounted && me.windowId && Neo.main?.DomAccess?.getComputedStyle) {
+                run = () => !me.isDestroyed && me.syncRtlDirection().then(isRtl => (
+                    !me.isDestroyed && me.resolveEventRecord(eventId) === record
+                        ? me.applyBarKeyStep({eventId, isRtl, key, shiftKey})
+                        : null
+                ));
+
+                me.keyboardMoveQueue = (me.keyboardMoveQueue || Promise.resolve()).then(run, run);
+                return me.keyboardMoveQueue
             }
 
-            let
-                {barNode} = me.extractBarTarget(data.path || data.targetPath || []),
-                eventId   = barNode?.data?.eventId ?? data.target?.data?.eventId;
-
-            if (eventId === undefined || eventId === null) {
-                return null
-            }
-
-            return me.openEventEditor(eventId, barNode?.id || data.target?.id || null)
+            return me.applyBarKeyStep({
+                eventId,
+                isRtl: me.vdom?.dir ? me.vdom.dir === 'rtl' : me.isRtlDirection,
+                key,
+                shiftKey
+            })
         }
 
-        if (key !== 'ArrowLeft' && key !== 'ArrowRight') {
+        if (data.ctrlKey || data.shiftKey) return;
+
+        if (key === 'Escape') {
+            me.keyboardNavigation.leave();
             return
         }
 
-        let {barNode} = me.extractBarTarget(data.path || data.targetPath || []),
-            eventId   = barNode?.data?.eventId,
-            shiftKey  = Boolean(data.shiftKey),
-            run;
+        if (key === 'Enter' || key === ' ') {
+            if (!me.editable) return null;
 
-        if (eventId === undefined || eventId === null || !axis || !me.resolveEventRecord(eventId)) {
-            return
+            let eventId = barNode?.data?.eventId ?? data.target?.data?.eventId;
+
+            return eventId != null ? me.openEventEditor(eventId, barNode?.id || data.target?.id || null) : null
         }
 
-        if (me.mounted && me.windowId && Neo.main?.DomAccess?.getComputedStyle) {
-            run = () => !me.isDestroyed && me.syncRtlDirection().then(isRtl => (
-                me.isDestroyed ? null : me.applyBarKeyStep({eventId, isRtl, key, shiftKey})
-            ));
-
-            me.keyboardMoveQueue = (me.keyboardMoveQueue || Promise.resolve()).then(run, run);
-            return me.keyboardMoveQueue
+        if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(key)) {
+            return me.keyboardNavigation.navigate(data)
         }
+    }
 
-        return me.applyBarKeyStep({
-            eventId,
-            isRtl: me.vdom?.dir ? me.vdom.dir === 'rtl' : me.isRtlDirection,
-            key,
-            shiftKey
-        })
+    /**
+     * @summary Refreshes translated timeline keyboard descriptions after a locale change.
+     * @param {Object} payload
+     */
+    onLocaleChange(payload) {
+        super.onLocaleChange(payload);
+
+        let me = this;
+
+        if (me.keyboardNavigation && me.view) {
+            me.view.getVdomRoot()['aria-description'] = me.t('neo.scheduler.keyboard.entry');
+            me.view.update();
+            me.timelineColumn?.refreshMountedRows()
+        }
     }
 
     /**
@@ -1470,6 +1552,11 @@ class Container extends GridContainer {
     onSchedulerKeyDown(data={}) {
         if (data.key === 'Escape' && (this.eventDragZone?.initialSnapshot || this.eventDragZone?.isDragStarting)) {
             this.eventDragZone.onDragCancel(data)
+        } else if (data.key === 'Enter' && !data.altKey && !data.ctrlKey && !data.metaKey && !data.shiftKey &&
+            data.path?.[0]?.id === this.view.id) {
+            return this.keyboardNavigation.enter(this.view.id)
+        } else if (data.path?.[0]?.id === this.view.id) {
+            this.keyboardNavigation.cancelPending()
         }
     }
 

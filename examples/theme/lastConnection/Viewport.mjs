@@ -39,7 +39,7 @@ class Viewport extends BaseViewport {
                     {module: Component, text: 'Bars show time at the platform. Move a bar with the arrow keys to shift it by one minute.'},
                     {module: Component, cls: ['connection-scroll-hint'], text: 'Swipe the timetable sideways to see both sides of midnight.'},
                     {module: Scheduler, reference: 'schedule', height: 226, rowHeight: 46, minimumDuration: 1,
-                        editable       : false, resizableBars: false, sortable: false,
+                        editable       : false, keyboardEditable: true, resizableBars: false, sortable: false,
                         resourceColumns: [{dataField: 'name', text: 'Track', width: 70, locked: 'start'}],
                         store          : {model: {fields: [{name: 'id'}, {name: 'name'}]}, data: ['1','2','4'].map(id => ({id, name: id}))},
                         eventStore     : {}, timeAxis: {start: at(40), end: at(80), timeZone: 'UTC', tickUnit: 'minute', tickStep: 5, snapMinutes: 1, pxPerMinute: 12},

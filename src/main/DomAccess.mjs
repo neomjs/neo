@@ -385,27 +385,35 @@ class DomAccess extends Base {
      * @param {String}  [data.unlessFocusWithin] The id of a container whose current focus wins: while focus sits
      * inside it, the call leaves focus where it is. A worker decides focus one round trip late, so a choice the user
      * made in between, such as a picked list item, would otherwise be taken back.
-     * @returns {Object|Promise<Object>} obj.id => the passed id
+     * @param {String} [data.expectedFocusId] Move only if this exact DOM node still has focus. A virtualized
+     * navigation owner can hold focus on a stable entry while it reveals its destination.
+     * @returns {Object|Promise<Object>} obj.id => the passed id; focused when expectedFocusId is supplied
      */
-    focus({children, id, modality, preventScroll, restoreFrom, unlessFocusWithin}) {
+    focus({children, id, modality, preventScroll, restoreFrom, unlessFocusWithin, expectedFocusId}) {
         let me = this;
+
+        let result = focused => expectedFocusId ? {id, focused} : {id};
+
+        if (expectedFocusId && document.activeElement !== me.getElement(expectedFocusId)) {
+            return result(false)
+        }
 
         if (restoreFrom) {
             return me.settleFocusDeparture(restoreFrom).then(lost =>
-                lost() ? me.focus({children, id, modality, preventScroll, unlessFocusWithin}) : {id})
+                lost() ? me.focus({children, id, modality, preventScroll, unlessFocusWithin, expectedFocusId}) : result(false))
         }
 
         let node = me.getElement(id);
 
         if (unlessFocusWithin && me.getElement(unlessFocusWithin)?.contains(document.activeElement)) {
-            return {id}
+            return result(false)
         }
 
         let generation = ++me.#focusGeneration;
 
         if (node?.isConnected && getComputedStyle(node).visibility === 'hidden') {
             return me.settleFocusVisibility({generation, node}).then(ready =>
-                ready() ? me.focus({children, id, modality, preventScroll, unlessFocusWithin}) : {id})
+                ready() ? me.focus({children, id, modality, preventScroll, unlessFocusWithin, expectedFocusId}) : result(false))
         }
 
         if (node) {
@@ -456,7 +464,7 @@ class DomAccess extends Base {
             }
         }
 
-        return {id}
+        return result(!!node && document.activeElement === node)
     }
 
     /**

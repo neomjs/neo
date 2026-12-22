@@ -222,20 +222,20 @@ test.describe('Scheduler dragAndResize example', () => {
 
         // AC-3: Keyboard move (ArrowLeft -> -30m) and keyboard resize (Shift+ArrowRight -> +30m, Shift+ArrowLeft x2 -> clamps at 30m)
         await stop14.focus();
-        await page.keyboard.press('ArrowLeft');
+        await page.keyboard.press('Control+ArrowLeft');
         await expect.poll(() => readWorkerBooking(page, 'stop-14')).toMatchObject({
             endDate  : '2026-11-20T11:00:00.000Z',
             startDate: '2026-11-20T10:30:00.000Z'
         });
 
-        await page.keyboard.press('Shift+ArrowRight');
+        await page.keyboard.press('Control+Shift+ArrowRight');
         await expect.poll(() => readWorkerBooking(page, 'stop-14')).toMatchObject({
             endDate  : '2026-11-20T11:30:00.000Z',
             startDate: '2026-11-20T10:30:00.000Z'
         });
 
-        await page.keyboard.press('Shift+ArrowLeft');
-        await page.keyboard.press('Shift+ArrowLeft');
+        await page.keyboard.press('Control+Shift+ArrowLeft');
+        await page.keyboard.press('Control+Shift+ArrowLeft');
         await expect.poll(() => readWorkerBooking(page, 'stop-14')).toMatchObject({
             endDate  : '2026-11-20T11:00:00.000Z',
             startDate: '2026-11-20T10:30:00.000Z'

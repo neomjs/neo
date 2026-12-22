@@ -182,8 +182,14 @@ class BaseModel extends Model {
      * @protected
      */
     canNavigate(data) {
-        return !this.hasEditorFocus(data) &&
-            this.view.gridContainer?.getPlugin('grid-cell-editing')?.onNavigationKey(data) !== false
+        let me = this,
+            path = data.path || [],
+            viewIndex = path.findIndex(node => node.id === me.view.id),
+            nestedOwner = viewIndex > 0 && path.slice(0, viewIndex).find(node => node.data?.neoWorkerKeys);
+
+        return !nestedOwner?.data.neoWorkerKeys.split(' ').includes(data.key) &&
+            !me.hasEditorFocus(data) &&
+            me.view.gridContainer?.getPlugin('grid-cell-editing')?.onNavigationKey(data) !== false
     }
 
     /**

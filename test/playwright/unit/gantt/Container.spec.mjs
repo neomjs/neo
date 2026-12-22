@@ -357,6 +357,7 @@ test.describe('Neo.gantt.Container', () => {
 
         gantt.onBarKeyDown({
             key     : 'ArrowRight',
+            ctrlKey : true,
             path    : [barNode],
             shiftKey: false
         });
@@ -366,6 +367,7 @@ test.describe('Neo.gantt.Container', () => {
 
         gantt.onBarKeyDown({
             key     : 'ArrowRight',
+            ctrlKey : true,
             path    : [barNode],
             shiftKey: true
         });

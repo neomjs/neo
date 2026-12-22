@@ -76,7 +76,7 @@ test('a drag from a finish dot to another task adds a finish-to-start link, and 
     // A day later for translating: drafting the emails now starts where translating ends
     const label = await emails.getAttribute('aria-label');
     await translate.focus();
-    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Control+ArrowRight');
     await expect(emails).not.toHaveAttribute('aria-label', label);
     await expect.poll(async () => {
         const from = await translate.boundingBox(), to = await emails.boundingBox();

@@ -129,6 +129,12 @@ class Column extends BaseColumn {
          */
         majorTickUnit_: null,
         /**
+         * A Scheduler/Gantt owner supplies a single grid entry for managed timeline keyboard focus.
+         * Standalone timeline columns retain their existing focus behavior.
+         * @member {Boolean} managedKeyboard=false
+         */
+        managedKeyboard: false,
+        /**
          * Minimum rendered bar width in pixels so zero-duration or very short events remain visible and grabbable.
          * @member {Number} minBarWidthPx_=4
          * @reactive
@@ -717,12 +723,13 @@ class Column extends BaseColumn {
             id          : barId,
             cls,
             role        : 'button',
-            tabIndex    : 0,
+            tabIndex    : me.managedKeyboard ? -1 : 0,
             'aria-label': title
                 ? `${title} (${me.formatBarDates(startDate, endDate)})`
                 : `${barKey}`,
             data        : {
                 eventId   : String(barKey),
+                ...(me.managedKeyboard ? {neoWorkerKeys: 'ArrowLeft ArrowRight ArrowUp ArrowDown Enter Space Escape'} : {}),
                 lane      : String(lane),
                 laneCount : String(laneCount),
                 resourceId: String(resourceId),
@@ -739,6 +746,32 @@ class Column extends BaseColumn {
             },
             cn
         };
+
+        if (me.managedKeyboard) {
+            let grid = context.gridContainer,
+                editable = grid?.editable,
+                keyboardEditable = grid?.canKeyboardEdit?.(),
+                resizable = keyboardEditable && grid.resizableBars && !bar?.milestone && draggable,
+                descriptions = [grid?.t('neo.scheduler.keyboard.bar')],
+                shortcuts = [];
+
+            if (editable) {
+                descriptions.push(grid.t('neo.scheduler.keyboard.edit'));
+                shortcuts.push('Enter', 'Space')
+            }
+
+            if (keyboardEditable && draggable) {
+                descriptions.push(grid.t('neo.scheduler.keyboard.move'));
+                shortcuts.push('Control+ArrowLeft', 'Control+ArrowRight');
+                if (resizable) {
+                    descriptions.push(grid.t('neo.scheduler.keyboard.resize'));
+                    shortcuts.push('Control+Shift+ArrowLeft', 'Control+Shift+ArrowRight')
+                }
+            }
+
+            node['aria-description'] = descriptions.filter(Boolean).join(' ');
+            if (shortcuts.length) node['aria-keyshortcuts'] = shortcuts.join(' ')
+        }
 
         if (typeof me.barRenderer === 'function') {
             let custom = me.barRenderer(barDescriptor, {...context, column: me, vdom: node});

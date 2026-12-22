@@ -50,10 +50,10 @@ test('native Scheduler keyboard edits respect the five-minute walk at phone widt
     await expect(page.locator('.connection-desk')).toHaveClass(/neo-theme-emmy-light/);
     await train.focus();
     for (const gap of [7,6,5]) {
-        await page.keyboard.press('ArrowRight');
+        await page.keyboard.press('Control+ArrowRight');
         await expect(answer).toContainText(gap + ' minutes to change')
     }
-    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Control+ArrowRight');
     await expect(answer).toContainText('1 minute short');
     await page.getByRole('button', {name: 'Undo', exact: true}).click();
     await expect(answer).toContainText('5 minutes to change');

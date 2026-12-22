@@ -947,10 +947,13 @@ class DomEvents extends Base {
             // When the target is `document.body`, callers register against `'document.body'` because body often has no id.
             const preventId = target === document.body ? (target.id || 'document.body') : target.id;
 
-            const regionKeys = !isInput && !target.isContentEditable && !event.altKey && !event.ctrlKey &&
-                !event.metaKey && !event.shiftKey && target.closest?.('[data-neo-worker-keys]')?.dataset?.neoWorkerKeys;
+            const keyRegion = target.closest?.('[data-neo-worker-keys]'),
+                  nestedNativeAction = keyRegion && target !== keyRegion && target.closest?.('button,a[href]') &&
+                    (event.key === ' ' || event.key === 'Enter'),
+                  regionKeys = !nestedNativeAction && !isInput && !target.isContentEditable && !event.altKey && !event.ctrlKey &&
+                !event.metaKey && !event.shiftKey && keyRegion?.dataset?.neoWorkerKeys;
 
-            if (preventDefaultKeys[preventId]?.includes(event.key) || regionKeys && regionKeys.split(' ').includes(event.key)) {
+            if (preventDefaultKeys[preventId]?.includes(event.key) || regionKeys && regionKeys.split(' ').includes(event.key === ' ' ? 'Space' : event.key)) {
                 event.preventDefault()
             }
 

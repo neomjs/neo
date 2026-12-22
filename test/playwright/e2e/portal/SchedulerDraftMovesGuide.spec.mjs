@@ -133,7 +133,7 @@ test('the Scheduler guide holds a pointer drop as a draft until Confirm writes i
 
     // A keyboard edit is not drafted: ArrowRight writes one 30-minute snap step (15px) at once
     await scoreMix.focus();
-    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Control+ArrowRight');
     await expectFiledAt('Rehearsal Room', 105, 90);
     await expect(status).toHaveText(HINT);
     await expect(confirm).toBeDisabled();

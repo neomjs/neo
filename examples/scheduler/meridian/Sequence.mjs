@@ -10,6 +10,8 @@ class Sequence extends Gantt {
     static config = {
         className         : 'Neo.examples.scheduler.meridian.Sequence',
         cls               : ['meridian-gantt'], editable: false, resizableBars: false, rowHeight: 32, baseline: null,
+        /** @member {Boolean} keyboardEditable=true */
+        keyboardEditable: true,
         planningController: null, useInternalId: false,
         taskColumns       : [{type: 'tree', dataField: 'title', text: 'Operation', width: 132, locked: 'start'}]
     }
