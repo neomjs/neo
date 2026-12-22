@@ -159,6 +159,11 @@
                 padding-block: 3px;
                 position     : relative !important;
 
+                /* The proxy stacks on its own, so the base would cover its tint. In a day cell it is tinted like an event. */
+                &::before {
+                    content: none;
+                }
+
                 > * {
                     height: unset;
                     width : unset;
