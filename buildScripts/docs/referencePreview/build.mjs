@@ -328,16 +328,8 @@ export async function buildReferencePreview({
     await fs.mkdir(stagingClasses, {recursive: true});
 
     const classEntries = [],
-          searchRows   = [],
-          totals       = {
-              accessors  : 0,
-              classes    : sortedIds.length,
-              configs    : 0,
-              diagnostics: 0,
-              events     : 0,
-              fields     : 0,
-              methods    : 0
-          };
+          counts       = {},
+          searchRows   = [];
 
     const kindToCode = {
         config        : 'c',
@@ -370,6 +362,12 @@ export async function buildReferencePreview({
                   ownMembers   = [...ownConfigs, ...ownFields, ...ownAccs, ...ownMethods, ...ownEvents],
                   shardMembers = cls.ownMembers || ownMembers;
 
+            // One set of totals per origin, so the reader adds up exactly the classes it lists
+            const totals = counts[cls.isEngineSource ? cls.root : 'workspace'] ??= {
+                accessors: 0, classes: 0, configs: 0, diagnostics: 0, events: 0, fields: 0, methods: 0
+            };
+
+            totals.classes++;
             totals.configs     += ownConfigs.length;
             totals.fields      += ownFields.length;
             totals.accessors   += ownAccs.length;
@@ -456,7 +454,7 @@ export async function buildReferencePreview({
 
         const indexPayload = {
             classes        : classEntries,
-            counts         : totals,
+            counts,
             generatedAt    : new Date().toISOString(),
             schemaVersion  : SCHEMA_VERSION,
             searchIndexFile: 'search.json',

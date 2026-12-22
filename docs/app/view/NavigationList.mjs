@@ -1,4 +1,5 @@
-import TreeList from '../../../src/tree/List.mjs';
+import TreeList        from '../../../src/tree/List.mjs';
+import {isListedClass} from './referenceSearch.mjs';
 
 /**
  * @summary The namespace browser for the reference. The host owns routes and the catalog.
@@ -74,7 +75,7 @@ class NavigationList extends TreeList {
             leaves      = [],
             firstLeaves = [];
 
-        for (let entry of reader.catalog.classes || []) {
+        for (let entry of (reader.catalog.classes || []).filter(isListedClass)) {
             let path      = '',
                 parentId  = null,
                 namespace = entry.namespace || entry.name || entry.id || 'Core';

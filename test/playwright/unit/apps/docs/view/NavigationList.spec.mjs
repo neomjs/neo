@@ -65,6 +65,30 @@ test('places a namespace-less class as the first leaf of its own-named folder an
     }
 });
 
+test('lists the Engine and the classes of a workspace, not the apps that come with the Engine', () => {
+    const tree = Neo.create(NavigationList, {
+        appName: 'DocsNavigationListTest',
+        id     : 'test-docs-navigation-list-scope'
+    });
+
+    try {
+        tree.loadCatalog({
+            ...reader,
+            catalog: {classes: [
+                {id: 'Docs.view.Viewport',   isEngineSource: true,  name: 'Viewport',  namespace: 'Docs.view',   root: 'docs'},
+                {id: 'Neo.grid.Container',   isEngineSource: true,  name: 'Container', namespace: 'Neo.grid',    root: 'src'},
+                {id: 'Portal.view.Viewport', isEngineSource: true,  name: 'Viewport',  namespace: 'Portal.view', root: 'apps'},
+                {id: 'Shop.view.Cart',       isEngineSource: false, name: 'Cart',      namespace: 'Shop.view',   root: 'apps'}
+            ]}
+        });
+
+        expect(tree.store.find('parentId', null).map(record => [record.name, record.count])).toEqual([['Neo', 1], ['Shop', 1]]);
+        expect(tree.store.get('Portal.view.Viewport')).toBeFalsy()
+    } finally {
+        tree.destroy()
+    }
+});
+
 test('uses the class name instead of entry.root for any namespace-less class', () => {
     const tree = Neo.create(NavigationList, {
         appName: 'DocsNavigationListTest',

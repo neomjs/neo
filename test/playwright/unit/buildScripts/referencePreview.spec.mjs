@@ -557,6 +557,40 @@ test.describe('buildScripts/docs/referencePreview', () => {
         }
     });
 
+    test('counts the Engine, its apps and a workspace apart and keeps every class at its position', async () => {
+        const tmpWs = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-ref-preview-origin-')),
+              write = (rel, content) => {
+                  fs.mkdirSync(path.dirname(path.join(tmpWs, rel)), {recursive: true});
+                  fs.writeFileSync(path.join(tmpWs, rel), content)
+              };
+
+        try {
+            write('package.json', JSON.stringify({name: 'consumer-app', version: '1.0.0'}));
+            write('node_modules/neo.mjs/package.json', JSON.stringify({name: 'neo.mjs', version: '14.2.0'}));
+            write('node_modules/neo.mjs/src/button/Base.mjs', "class Base { static config = { className: 'Neo.button.Base', text: null }\nfocus() {} }\nexport default Base;\n");
+            write('node_modules/neo.mjs/apps/portal/view/Hero.mjs', "class Hero { static config = { className: 'Portal.view.Hero' }\nfly() {} }\nexport default Hero;\n");
+            write('apps/shop/view/Cart.mjs', "class Cart { static config = { className: 'Shop.view.Cart' }\nadd() {}\nclear() {} }\nexport default Cart;\n");
+
+            const {index} = await buildReferencePreview({
+                appNames : ['Portal', 'Shop'],
+                cwd      : tmpWs,
+                files    : ['node_modules/neo.mjs/src/**/*.mjs', 'node_modules/neo.mjs/apps/**/*.mjs', 'apps/**/*.mjs'],
+                insideNeo: false,
+                outputDir: path.join(tmpWs, 'out')
+            });
+
+            expect(Object.fromEntries(Object.entries(index.counts).map(([origin, {classes, methods}]) => [origin, [classes, methods]])))
+                .toEqual({apps: [1, 1], src: [1, 1], workspace: [1, 2]});
+
+            const {entries} = JSON.parse(fs.readFileSync(path.join(tmpWs, 'out/search.json'), 'utf8'));
+
+            expect(entries.filter(entry => entry[1] === 'm').map(entry => `${index.classes[entry[0]].id}#${entry[2]}`))
+                .toEqual(['Neo.button.Base#focus', 'Portal.view.Hero#fly', 'Shop.view.Cart#add', 'Shop.view.Cart#clear'])
+        } finally {
+            fs.rmSync(tmpWs, {force: true, recursive: true})
+        }
+    });
+
     test('resolves all 13 live Engine mixed-case example classes and matches exact disk case across examples/', async () => {
         const index = collectCanonicalExampleIndex(repoRoot);
         expect(index.size).toBeGreaterThan(0);

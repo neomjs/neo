@@ -48,15 +48,25 @@ export function getAncestorChain(catalogClasses, record) {
 }
 
 /**
- * @summary Lists immediate subclasses in alphabetical order by canonical ID.
+ * @summary Lists immediate subclasses inside the reference's scope in alphabetical order by canonical ID.
  * @param {Map<String, Object>} catalogClasses Class index keyed by canonical ID.
  * @param {String}              classId        Parent class ID.
  * @returns {Object[]}
  */
 export function getDirectSubclasses(catalogClasses, classId) {
     return [...catalogClasses.values()]
-        .filter(entry => entry.parent === classId && entry.id !== classId)
+        .filter(entry => entry.parent === classId && entry.id !== classId && isListedClass(entry))
         .sort((a, b) => a.id.localeCompare(b.id))
+}
+
+/**
+ * @summary Decides which classes the reference counts, lists and finds: the Engine's own API and, inside a workspace,
+ * the classes of the workspace. The Engine's apps stay in the catalog, so their pages keep working by address.
+ * @param {Object} entry Class index entry.
+ * @returns {Boolean}
+ */
+export function isListedClass(entry) {
+    return entry.root === 'src' || !entry.isEngineSource
 }
 
 /**
@@ -169,7 +179,8 @@ function isEngineClassId(classId) {
 
 /**
  * @summary Finds classes and members from `index.json` plus lazy `search.json` without fetching class shards,
- * ranking exact class-ID matches ahead of prefix, substring, and prose summary hits.
+ * ranking exact class-ID matches ahead of prefix, substring, and prose summary hits. A class outside the reference's
+ * scope is found by its complete ID only.
  * @param {Object}              params
  * @param {Object|null}         params.catalog
  * @param {Map<String, Object>} params.catalogClasses
@@ -187,7 +198,9 @@ export function findReferenceMatches({catalog, catalogClasses, isVisibleMember, 
     let classes      = catalog.classes || [],
         tokens       = normalized.split(/\s+/).filter(Boolean),
         matchesAll   = haystack => tokens.every(token => haystack.includes(token)),
-        classMatches = classes
+        // search.json names a class by its position in the catalog, so the catalog itself keeps every class
+        found        = new Set(classes.filter(entry => isListedClass(entry) || entry.id.toLowerCase() === normalized)),
+        classMatches = [...found]
             .filter(entry => matchesAll((entry.id + ' ' + (entry.ntype || '') + ' ' + (entry.summary || '')).toLowerCase()))
             .map(entry => ({
                 entry,
@@ -236,13 +249,13 @@ export function findReferenceMatches({catalog, catalogClasses, isVisibleMember, 
                 byClassIdx.set(classIdx, bucket)
             }
             bucket.push(tuple);
-            pushTuple(entry.id, tuple)
+            found.has(entry) && pushTuple(entry.id, tuple)
         }
 
         if (tokens.length > 1) {
             let classIndexById = new Map(classes.map((entry, idx) => [entry.id, idx]));
 
-            for (let entry of classes) {
+            for (let entry of found) {
                 let idLower = (entry.id + ' ' + (entry.ntype || '')).toLowerCase();
                 if (!tokens.some(token => idLower.includes(token))) continue;
 
@@ -270,7 +283,7 @@ export function findReferenceMatches({catalog, catalogClasses, isVisibleMember, 
             }
         }
     } else {
-        for (let entry of classes) {
+        for (let entry of found) {
             for (let member of indexMembers(catalogClasses, entry)) {
                 let haystack = (entry.id + ' ' + member.name + ' ' + kindLabel(member)).toLowerCase();
 
