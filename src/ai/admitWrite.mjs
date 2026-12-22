@@ -30,7 +30,7 @@ import {resolveWriteLock} from './resolveWriteLock.mjs';
  * @param {String}        params.componentId The target component id (the write's subtree node).
  * @param {Function}      params.parentOf    `(id: String) => String|null|undefined` — injected parent lookup, exactly
  *                                            as {@link Neo.ai.deriveSubtreePath} consumes it (`id => Neo.getComponent(id)?.parentId`).
- * @param {Object}        params.writeGuard  The heap's {@link Neo.ai.WriteGuard} instance (`requestWrite(lock) →
+ * @param {Object}        params.writeGuard  The heap's {@link Neo.ai.WriteGuard} instance (`requestWrite(lock, parentOf) →
  *                                            {granted, conflict, errors, acquisition}`). Required only when enforced.
  * @returns {{admitted: Boolean, reason: (String|null), conflict: (Object|null), acquisition: (Object|null)}}
  *   `admitted:true` ⇒ the caller may mutate (the lock, if any, is held). `admitted:false` ⇒ the caller must NOT mutate;
@@ -55,7 +55,7 @@ export function admitWrite({context, componentId, parentOf, writeGuard}) {
     }
 
     // Acquire-and-hold; a cross-writer overlap is denied with a copy of the conflicting holder.
-    const {granted, conflict, errors=[], acquisition} = writeGuard.requestWrite(decision.lock);
+    const {granted, conflict, errors=[], acquisition} = writeGuard.requestWrite(decision.lock, parentOf);
 
     return granted
         ? {admitted: true,  reason: null,       conflict: null, acquisition: acquisition || null}

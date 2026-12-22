@@ -1,5 +1,6 @@
-import Base         from '../core/Base.mjs';
-import LockRegistry from './LockRegistry.mjs';
+import Base                from '../core/Base.mjs';
+import {deriveSubtreePath} from './deriveSubtreePath.mjs';
+import LockRegistry        from './LockRegistry.mjs';
 
 /**
  * @summary Defensively copies one held lease, including its nested subtree path.
@@ -114,10 +115,14 @@ class WriteGuard extends Base {
      * token; a newly-created hold receives a new token. Invalid clock/TTL configuration denies without
      * mutating existing state. `reclaimed` contains the independently inspectable expiry receipts observed
      * by this request.
+     *
+     * A lease belongs to its component, wherever that one goes: with `parentOf` the held paths are brought up to
+     * date first, so they are compared on the same tree as the requested one.
      * @param {Object} lock
+     * @param {Function} [parentOf] The parent id lookup which `lock.subtreePath` was derived with.
      * @returns {{granted: Boolean, conflict: Object|null, errors: String[], created: Boolean, reentrant: Boolean, token: Number|null, acquisition: Object|null, reclaimed: Object[]}}
      */
-    requestWrite(lock) {
+    requestWrite(lock, parentOf) {
         let now = this.readNow();
 
         if (now === null || !this.hasValidTtl()) {
@@ -134,6 +139,9 @@ class WriteGuard extends Base {
         }
 
         let reclaimed = this.sweepExpired(now);
+
+        parentOf && this.followComponents(parentOf);
+
         let {lockTable, granted, conflict, errors, created, reentrant, acquiredLock} =
             LockRegistry.acquire(this.locks, lock);
 
@@ -371,7 +379,9 @@ class WriteGuard extends Base {
     }
 
     /**
-     * @summary Resolve a live lease only when descriptor and fenced token both match.
+     * @summary Resolve a live lease only when writer, component and fenced token all match.
+     *
+     * The path is no part of that: the component can have moved since the acquisition.
      * @param {Object} acquisition
      * @returns {Object|null}
      * @protected
@@ -383,9 +393,23 @@ class WriteGuard extends Base {
             return null
         }
 
-        let key = LockRegistry.lockKey(norm);
+        return this.locks.find(held =>
+            held.token === acquisition.token &&
+            held.subtreePath.at(-1) === norm.subtreePath.at(-1) &&
+            LockRegistry.sameWriter(held, norm)
+        ) || null
+    }
 
-        return this.locks.find(held => held.token === acquisition.token && LockRegistry.lockKey(held) === key) || null
+    /**
+     * @summary Brings the path of every held lease up to date: a pane in another window or dock zone has other parents.
+     * @param {Function} parentOf
+     * @protected
+     */
+    followComponents(parentOf) {
+        this.locks = this.locks.map(held => ({
+            ...held,
+            subtreePath: deriveSubtreePath(held.subtreePath.at(-1), parentOf) ?? held.subtreePath
+        }))
     }
 
     /**
