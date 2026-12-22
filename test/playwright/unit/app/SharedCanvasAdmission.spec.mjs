@@ -313,11 +313,13 @@ test.describe('SharedCanvas renderer admission', () => {
         try {
             const host = create({offscreen:true, windowId:windowIds[0]});
 
+            host.timeout = async () => {}; // a visit runs in microtasks only, so it is over before the next task
+
             for (const windowId of windowIds) {
                 live || (host.mounted = false);
                 host.windowId = windowId;
                 host.mounted  = true;
-                await new Promise(resolve => setTimeout(resolve, 10));
+                await new Promise(resolve => setTimeout(resolve));
             }
         } finally {
             Neo.main.DomAccess = DomAccess;
