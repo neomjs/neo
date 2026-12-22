@@ -113,4 +113,32 @@ test.describe('Neo.form.field.TextArea', () => {
         await expect(input).toHaveValue('set in code');
         expect(await page.evaluate(() => window.__valueWrites)).toEqual(['set in code']);
     });
+
+    test('a Clear button which comes at run time keeps the typed text, empties it, and can go again', async ({page}) => {
+        fieldsetId = await createFieldsetWithTextArea(page, {id: 'textarea-clear-probe'});
+
+        const textArea     = page.locator('#textarea-clear-probe'),
+              clear        = textArea.locator('.neo-trigger-clear'),
+              input        = textArea.locator('textarea'),
+              setClearable = clearable => page.evaluate(clearable =>
+                  Neo.worker.App.setConfigs({clearable, id: 'textarea-clear-probe'}), clearable);
+
+        await input.click();
+        await page.keyboard.type('two lines\nof notes');
+
+        await setClearable(true);
+        await expect(clear).toHaveCount(1);
+        await expect(input).toHaveValue('two lines\nof notes');
+
+        await textArea.hover();
+        await clear.click();
+        await expect(input).toHaveValue('');
+
+        await setClearable(false);
+        await expect(clear).toHaveCount(0);
+
+        await input.click();
+        await page.keyboard.type('again');
+        await expect(input).toHaveValue('again');
+    });
 });

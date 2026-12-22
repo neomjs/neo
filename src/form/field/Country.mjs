@@ -64,7 +64,7 @@ class Country extends ComboBox {
     #zipCodeDestroyCleanup = null
 
     /**
-     * Triggered after the triggers config got changed
+     * @summary Puts the flag in front of the input as soon as there is an input wrapper, which keeps it from then on.
      * @param {Object[]} value
      * @param {Object[]} oldValue
      * @protected
@@ -75,7 +75,7 @@ class Country extends ComboBox {
         let me           = this,
             inputWrapper = VDomUtil.find(me.vdom, me.getInputWrapperId());
 
-        if (inputWrapper) {
+        if (inputWrapper && !VDomUtil.find(me.vdom, me.getFlagIconId())) {
             inputWrapper.vdom.cn.unshift({
                 cls      : 'neo-country-flag-icon',
                 id       : me.getFlagIconId(),

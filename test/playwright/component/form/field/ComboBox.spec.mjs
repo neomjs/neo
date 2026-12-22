@@ -242,6 +242,20 @@ test.describe('Neo.form.field.ComboBox', () => {
         await expect(inputField).toHaveValue('Marshall Islands'); // Assuming forceSelection picks the closest value
     });
 
+    test('typing still shows the type-ahead hint once the Clear button is gone', async ({page}) => {
+        componentId = await createComboBox(page);
+
+        const comboBox = page.locator(`#${componentId}`);
+
+        await page.evaluate(id => Neo.worker.App.setConfigs({clearable: false, id}), componentId);
+        await expect(comboBox.locator('.neo-trigger-clear')).toHaveCount(0);
+
+        await comboBox.getByRole('combobox').click();
+        await page.keyboard.type('Mar');
+
+        await expect(comboBox.locator('.neo-typeahead-input')).toHaveValue('Marshall Islands');
+    });
+
     test('a press on a disabled row of the open list keeps focus in the input, and the list open', async ({page}) => {
         // The Navigator drives this list from the input, so focus lives OUTSIDE the list it navigates: the one
         // consumer where a press on the list's dead space must not move focus at all
