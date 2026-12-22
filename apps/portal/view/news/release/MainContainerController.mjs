@@ -108,7 +108,8 @@ class MainContainerController extends Controller {
         }
 
         let select = async () => {
-            let record = store.get(recordId);
+            let record  = store.get(recordId),
+                content = me.getReference('content');
 
             stateProvider.data.currentPageRecord = record;
 
@@ -119,12 +120,22 @@ class MainContainerController extends Controller {
                     title   : `Neo.mjs v${record.id.replace(/^v/, '')} Release Notes`,
                     windowId: me.windowId
                 })
+            } else {
+                content?.setNotFound(recordId);
+                SeoService.setRouteTitle({
+                    navigationId,
+                    route,
+                    title   : 'Page not found - Neo.mjs',
+                    windowId: me.windowId
+                })
             }
 
-            if (!oldValue?.hashString?.startsWith('/news/releases')) {
-                await tree.expandAndScrollToItem(recordId)
-            } else {
-                tree.expandParents(recordId)
+            if (record) {
+                if (!oldValue?.hashString?.startsWith('/news/releases')) {
+                    await tree.expandAndScrollToItem(recordId)
+                } else {
+                    tree.expandParents(recordId)
+                }
             }
         };
 

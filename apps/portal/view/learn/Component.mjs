@@ -22,7 +22,11 @@ class Component extends ContentComponent {
         /**
          * @member {String} issuesUrl='/news/tickets/'
          */
-        issuesUrl: '/news/tickets/'
+        issuesUrl: '/news/tickets/',
+        /**
+         * @member {String} startRoute='/learn'
+         */
+        startRoute: '/learn'
     }
 
     /**

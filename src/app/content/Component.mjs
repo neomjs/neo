@@ -61,6 +61,11 @@ class Component extends Markdown {
          */
         routeSections: false,
         /**
+         * Route of this content section's start page, linked from the not-found state.
+         * @member {String|null} startRoute=null
+         */
+        startRoute: null,
+        /**
          * @member {String} tag='article'
          * @reactive
          */
@@ -507,6 +512,34 @@ class Component extends Markdown {
 
             return `${openTag.slice(0, valueStart)}${routePrefix}${id}${fragment ? `#${fragment}` : ''}${quote}${targetAttr}${openTag.slice(attrEnd)}`
         })
+    }
+
+    /**
+     * @summary Replaces the article with a not-found state for an id the loaded tree does not hold.
+     * @param {String} recordId
+     */
+    setNotFound(recordId) {
+        let me       = this,
+            route    = me.startRoute ? StringUtil.toRouteHref(me.startRoute, me.windowId) : null,
+            id       = me.escapeHtml(recordId),
+            sentence = route
+                ? `No page exists for <code>${id}</code>; <a href="${me.escapeHtml(route)}">go to the start page</a>.`
+                : `No page exists for <code>${id}</code>.`,
+            sections = me.updateSectionsStore ? me.getStateProvider?.()?.getStore('sections') : null;
+
+        me.#contentRequest++;
+        me.#renderedRecord = null;
+        me.#routeSection  = null;
+
+        me.destroyComponents();
+        me.value = null;
+
+        if (sections) {
+            sections.data = []
+        }
+
+        me.set({html: `<h1 class="neo-h1">Page not found</h1><p>${sentence}</p>`});
+        me.fire('routeSection', {record: null, scrollToHeading: false})
     }
 
     /**
