@@ -17,11 +17,12 @@ import ReferenceArticle from '../../../../../../docs/app/view/ReferenceArticle.m
 
 const
     literal = value => ({state: 'literal', value}),
+    text    = 'Each one can have a width.\n\nA group holds columns of its own.',
     record  = {
         id     : 'Demo.Grid',
         members: [
             {kind: 'config', name: 'align',     default: literal('start'), reactive: true, summary: 'The side of the text.', type: "'end'|'start'"},
-            {kind: 'config', name: 'columns',   default: {state: 'unresolved'}, summary: 'Each one can have a width.'},
+            {kind: 'config', name: 'columns',   default: {state: 'unresolved'}, description: text, summary: text},
             {kind: 'config', name: 'layout',    default: literal({align: 'stretch', 'data-id': [1, null, "it's"]})},
             {kind: 'config', name: 'rowHeight', default: literal(32), summary: 'The height of a row.', type: 'Number'},
             {kind: 'config', name: 'width',     default: literal(null), declaringClass: 'Demo.Base'},
@@ -95,6 +96,16 @@ test('a row shows the default as the source writes it, and where an inherited me
         ['from',      ''],
         ['focus',     'from Demo.Focusable']
     ])
+});
+
+test('a row shows the first paragraph of a text, the page of the member shows them all', async () => {
+    expect(getText(getRows()[1], 'member-card-summary')).toBe('Each one can have a width.');
+
+    await reader.openMember({classId: record.id, kind: 'config', memberId: 'columns'});
+
+    const texts = flatten([article.vdom]).map(node => node.text);
+
+    text.split('\n\n').forEach(paragraph => expect(texts).toContain(paragraph))
 });
 
 test('the page of a member writes the default as its row does', async () => {
