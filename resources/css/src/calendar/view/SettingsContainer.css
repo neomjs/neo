@@ -7,8 +7,13 @@
         overflow-y: auto;
     }
 
-    .neo-tab-container > .neo-tab-body-container {
-        border: 0;
+    /* A long tab scrolls inside the panel, instead of growing out of it */
+    .neo-tab-container {
+        min-height: 0;
+
+        > .neo-tab-body-container {
+            border: 0;
+        }
     }
 }
 
