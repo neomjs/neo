@@ -140,6 +140,7 @@ test.describe('Docs app canonical routes and Portal integration', () => {
 
             await page.getByRole('searchbox', {name: 'Filter members in Neo.grid.Container'}).pressSequentially('rowHeight');
             await expect(page.locator('.member-card-name').first()).toHaveText('rowHeight');
+            await row.scrollIntoViewIfNeeded();
             await expect(row.getByText('Default 32')).toBeInViewport({ratio: 1})
         })
     }
