@@ -51,6 +51,18 @@ class Task extends Manager {
     }
 
     /**
+     * Counts a call of a task and returns the arguments for it.
+     * @param {Object} task
+     * @returns {Array} The task's `args`, followed by the number of the call if `addCountToArgs` is set
+     * @protected
+     */
+    countCall(task) {
+        task.runCount++;
+
+        return task.addCountToArgs ? [...task.args, task.runCount] : task.args
+    }
+
+    /**
      * Adds a task to collection.
      * Typically used via `start(task)`
      * @param {Object} task
@@ -62,8 +74,6 @@ class Task extends Manager {
         if (!task.id) {
             task.id = Neo.core.IdGenerator.getId('task')
         }
-
-        task.addCountToArgs && task.args.push(0);
 
         task = {
             args      : [],
@@ -105,17 +115,13 @@ class Task extends Manager {
 
         try {
             let fn = (task) => {
-                task.runCount++;
-
-                if (task.addCountToArgs) {
-                    task.args[task.args.length - 1] = task.runCount
-                }
+                let args = me.countCall(task);
 
                 if (task.repeat && task.runCount === task.repeat) {
                     me.stop(task.id)
                 }
 
-                task.run(...task.args)
+                task.run(...args)
             };
 
             task.isRunning = true;
@@ -148,8 +154,7 @@ class Task extends Manager {
         }
 
         if (task.runOnStart) {
-            task.runCount++;
-            task.run(...task.args)
+            task.run(...me.countCall(task))
         }
 
         me.run(task.id);
@@ -171,10 +176,6 @@ class Task extends Manager {
         task.isRunning = false;
         task.runCount  = 0;
         task.runner    = null;
-
-        if (task.addCountToArgs) {
-            task.args[task.args.length - 1] = 0
-        }
 
         remove && this.removeTask(task)
     }

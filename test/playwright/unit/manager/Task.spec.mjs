@@ -79,6 +79,50 @@ test.describe('Neo.manager.Task', () => {
         await expect.poll(() => counter.ticks).toBeGreaterThan(0)
     });
 
+    test('a removed task gets its own arguments and one count after each new start', async () => {
+        const calls = [];
+
+        let task = TaskManager.start({
+            addCountToArgs: true,
+            args          : ['A'],
+            id            : 'task-count',
+            interval      : 5,
+            run           : (...args) => calls.push(args)
+        });
+
+        ids.push('task-count');
+
+        for (const remove of [() => TaskManager.stop('task-count', true), () => TaskManager.stopAll(true)]) {
+            await expect.poll(() => calls.length).toBeGreaterThan(1);
+            expect(calls.slice(0, 2)).toEqual([['A', 1], ['A', 2]]);
+
+            remove();
+            calls.length = 0;
+            task = TaskManager.start(task)
+        }
+
+        await expect.poll(() => calls.length).toBeGreaterThan(1);
+        expect(calls.slice(0, 2)).toEqual([['A', 1], ['A', 2]])
+    });
+
+    test('the count numbers every call, the one on start and the last one too', async () => {
+        const counts = [];
+
+        ids.push('task-repeat');
+
+        TaskManager.start({
+            addCountToArgs: true,
+            id            : 'task-repeat',
+            interval      : 5,
+            repeat        : 3,
+            run           : count => counts.push(count),
+            runOnStart    : true
+        });
+
+        await expect.poll(() => TaskManager.get('task-repeat').isRunning).toBe(false);
+        expect(counts).toEqual([1, 2, 3])
+    });
+
     test('removing while iterating does not skip a task', () => {
         for (let i = 0; i < 5; i++) {
             ids.push(TaskManager.createTask({id: `task-skip-${i}`, interval: 5, run: Neo.emptyFn}).id)
