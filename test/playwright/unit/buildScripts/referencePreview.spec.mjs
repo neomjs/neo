@@ -5,13 +5,13 @@ import path            from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {test, expect}  from '@playwright/test';
 import {buildReferencePreview,
-        collectCanonicalExampleIndex,
         extractWorkspaceClasses,
         generateClassHierarchy,
         MAX_OUTPUT_BYTES,
-        resolveClassExamples,
         SCHEMA_VERSION}          from '../../../../buildScripts/docs/referencePreview/build.mjs';
 import {resolveClassCatalog}     from '../../../../buildScripts/docs/referencePreview/catalogResolver.mjs';
+import {collectCanonicalExampleIndex,
+        resolveExampleLinks}     from '../../../../buildScripts/docs/referencePreview/exampleLinks.mjs';
 import {parseJsdocComment,
         parseMemberDeclaration}  from '../../../../buildScripts/docs/referencePreview/jsdocParser.mjs';
 import {computeEnginePackageDigest,
@@ -37,6 +37,18 @@ function hasExactDiskCase(rootDir, relPath) {
         cur = path.join(cur, segment)
     }
     return true
+}
+
+/**
+ * @summary The resolved class catalog of Engine source files, as the generator builds it.
+ * @param {String}   cwd
+ * @param {String[]} files Paths or globs.
+ * @returns {Promise<Map<String, Object>>}
+ */
+async function catalogOf(cwd, files) {
+    const {rawClasses} = await extractWorkspaceClasses({cwd, excludePattern: /(^|\/|\\)_/, files, isEngine: true});
+
+    return resolveClassCatalog(rawClasses)
 }
 
 /**
@@ -155,7 +167,7 @@ test.describe('buildScripts/docs/referencePreview', () => {
             expect(split.members.every(m => m.provenance?.via === 'own')).toBe(true);
             expect(split.members.some(m => m.name === 'iconPosition')).toBe(false);
             expect(split.members.some(m => m.name === 'addDomListeners')).toBe(false);
-            expect(split.examples).toEqual([{path: 'examples/button/split/index.html', title: 'Split'}]);
+            expect(split.examples).toMatchObject([{path: 'examples/button/split/index.html', title: 'Split'}]);
 
             // Neo.grid.View: readonly getter + file-tail @event scrollEdge
             const gridView = readCls('Neo.grid.View');
@@ -517,7 +529,7 @@ test.describe('buildScripts/docs/referencePreview', () => {
 
             for (const [id, title, canonicalPath] of expected) {
                 const record = readCls(withExamplesDir, id);
-                expect(record.examples).toEqual([{path: canonicalPath, title}]);
+                expect(record.examples).toMatchObject([{path: canonicalPath, title}]);
                 expect(hasExactDiskCase(tmpWs, record.examples[0].path)).toBe(true)
             }
 
@@ -570,20 +582,22 @@ test.describe('buildScripts/docs/referencePreview', () => {
 
         const tmpOut = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-ref-preview-live-case-'));
         try {
+            const files = mixedCaseCases.map(([, srcFile]) => srcFile),
+                  links = resolveExampleLinks(await catalogOf(repoRoot, files), index, repoRoot);
+
             await buildReferencePreview({
                 cwd      : repoRoot,
-                files    : mixedCaseCases.map(([, srcFile]) => srcFile),
+                files,
                 insideNeo: true,
                 outputDir: tmpOut
             });
 
             for (const [id, , expectedPath] of mixedCaseCases) {
                 const name   = id.split('.').at(-1),
-                      direct = resolveClassExamples({id, isEngineSource: true, name}, index),
                       record = JSON.parse(fs.readFileSync(path.join(tmpOut, 'classes', `${id}.json`), 'utf8'));
 
-                expect(direct).toEqual([{path: expectedPath, title: name}]);
-                expect(record.examples).toEqual([{path: expectedPath, title: name}]);
+                expect(links.get(id)).toMatchObject([{path: expectedPath, title: name}]);
+                expect(record.examples).toMatchObject([{path: expectedPath, title: name}]);
                 expect(hasExactDiskCase(repoRoot, record.examples[0].path)).toBe(true)
             }
         } finally {
@@ -634,13 +648,280 @@ test.describe('buildScripts/docs/referencePreview', () => {
             });
 
             const splitRecord = JSON.parse(fs.readFileSync(path.join(outDir, 'classes/Neo.button.Split.json'), 'utf8'));
-            expect(splitRecord.examples).toEqual([{path: 'examples/button/split/index.html', title: 'Split'}])
+            expect(splitRecord.examples).toMatchObject([{path: 'examples/button/split/index.html', title: 'Split'}])
         } finally {
             if (fs.existsSync(unreadableDir)) {
                 fs.chmodSync(unreadableDir, 0o700)
             }
             fs.rmSync(tmpWs, {force: true, recursive: true})
         }
+    });
+
+    test.describe('example links', () => {
+        let catalog, exampleIndex, links;
+
+        test.beforeAll(async () => {
+            catalog      = await catalogOf(repoRoot, ['src/**/*.mjs', 'docs/app/**/*.mjs']);
+            exampleIndex = collectCanonicalExampleIndex(repoRoot);
+            links        = resolveExampleLinks(catalog, exampleIndex, repoRoot)
+        });
+
+        /**
+         * @summary The example links of a temporary Engine folder which holds the given files.
+         * @param {Object<String, String>} files Path to content.
+         * @returns {Promise<Map<String, Object[]>>}
+         */
+        async function linksOfFolder(files) {
+            const root = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-ref-preview-links-'));
+
+            try {
+                for (const [rel, content] of Object.entries(files)) {
+                    fs.mkdirSync(path.dirname(path.join(root, rel)), {recursive: true});
+                    fs.writeFileSync(path.join(root, rel), content)
+                }
+
+                return resolveExampleLinks(await catalogOf(root, ['src/**/*.mjs']), collectCanonicalExampleIndex(root), root)
+            } finally {
+                fs.rmSync(root, {force: true, recursive: true})
+            }
+        }
+
+        test('links the example of a class whose folder has another name', () => {
+            const examples = {
+                'Neo.board.Container'            : 'examples/board/basic/index.html',
+                'Neo.calendar.view.MainContainer': 'examples/calendar/basic/index.html',
+                'Neo.container.Panel'            : 'examples/panel/index.html',
+                'Neo.container.Viewport'         : 'examples/viewport/index.html',
+                'Neo.dashboard.Container'        : 'examples/dashboard/base/index.html',
+                'Neo.dialog.Base'                : 'examples/dialog/index.html',
+                'Neo.gantt.Container'            : 'examples/gantt/basic/index.html',
+                'Neo.plugin.Popover'             : 'examples/popover/index.html',
+                'Neo.scheduler.Container'        : 'examples/scheduler/basic/index.html',
+                'Neo.state.Provider'             : 'examples/stateProvider/inline/index.html',
+                'Neo.toolbar.Base'               : 'examples/toolbar/application/index.html',
+                'Neo.tooltip.Base'               : 'examples/tooltip/index.html',
+                'Neo.tree.List'                  : 'examples/tree/index.html'
+            };
+
+            for (const [id, path] of Object.entries(examples)) {
+                const entry = links.get(id)?.find(link => link.path === path);
+
+                expect(entry, id).toBeDefined();
+                expect(entry, id).not.toHaveProperty('of')
+            }
+        });
+
+        test('keeps the example of the class\'s own name as its first link', () => {
+            const named = [...catalog.values()].flatMap(cls => {
+                const example = cls.id.startsWith('Neo.') && exampleIndex.get(`examples/${cls.id.slice(4).replaceAll('.', '/').toLowerCase()}/index.html`);
+
+                return example ? [{example, id: cls.id}] : []
+            });
+
+            expect(named.length).toBeGreaterThan(50);
+
+            for (const {example, id} of named) {
+                expect(links.get(id)?.[0].path, id).toBe(example)
+            }
+        });
+
+        test('lists the example of the class\'s own name first, or else its basic one, and the others by path', () => {
+            const firsts = {
+                'Neo.grid.Container'     : 'examples/grid/container/index.html',
+                'Neo.scheduler.Container': 'examples/scheduler/basic/index.html'
+            };
+
+            for (const [id, path] of Object.entries(firsts)) {
+                const [first, ...others] = links.get(id).map(entry => entry.path);
+
+                expect(first).toBe(path);
+                expect(others.length).toBeGreaterThan(1);
+                expect(others).toEqual([...others].sort())
+            }
+        });
+
+        test('shows a part the example of the class which builds it and says whose it is', () => {
+            expect(links.get('Neo.grid.Row')).toMatchObject([{path: 'examples/grid/container/index.html', title: 'Container', of: 'Neo.grid.Container'}]);
+            expect(links.get('Neo.tab.header.Button')).toMatchObject([{path: 'examples/tab/container/index.html', title: 'Container', of: 'Neo.tab.Container'}])
+        });
+
+        test('shows a component without an example the one which uses it', () => {
+            expect(links.get('Neo.dashboard.Panel')).toMatchObject([{path: 'examples/dashboard/sortable/index.html', title: 'Sortable', of: 'Neo.dashboard.Container'}])
+        });
+
+        test('gives a component nothing builds no link', () => {
+            expect(catalog.has('Neo.button.Segmented')).toBe(true);
+            expect(links.has('Neo.button.Segmented')).toBe(false)
+        });
+
+        test('gives the two base classes which every example uses no link', () => {
+            expect(links.has('Neo.component.Base')).toBe(false);
+            expect(links.has('Neo.controller.Component')).toBe(false)
+        });
+
+        test('names the view, the mounted class and the controls of the button workbench in its order', () => {
+            const [{configs, ...example}, ...others] = links.get('Neo.button.Base'),
+                  control                            = name => configs.find(config => config.name === name);
+
+            expect(others).toEqual([]);
+            expect(example).toEqual({
+                path  : 'examples/button/base/index.html',
+                title : 'Base',
+                view  : 'Neo.examples.button.base.MainContainer',
+                module: 'Neo.button.Base'
+            });
+
+            expect(configs.map(config => config.name)).toEqual(['badgePosition', 'badgeText', 'disabled', 'height', 'iconCls',
+                'iconColor', 'iconPosition', 'rippleEffectDuration', 'text', 'tone', 'tooltip', 'ui', 'useRippleEffect', 'width']);
+
+            expect(control('iconPosition')).toEqual({name: 'iconPosition', control: 'Radio', options: ['start', 'end', 'top', 'bottom']});
+            expect(control('height')).toEqual({name: 'height', control: 'NumberField', min: 30, max: 300, step: 5});
+            expect(control('ui')).toEqual({name: 'ui', control: 'ComboBox', options: ['primary', 'secondary', 'tertiary']})
+        });
+
+        test('finds a class by the last folder and takes the title from its words', () => {
+            expect(links.get('Neo.list.plugin.PullToRefresh')).toMatchObject([{path: 'examples/list/pullToRefresh/index.html', title: 'Pull to refresh'}])
+        });
+
+        test('finds a class by the package and name which one folder spells', () => {
+            const paths = links.get('Neo.state.Provider').map(entry => entry.path);
+
+            expect(paths.length).toBeGreaterThan(1);
+            expect(paths.filter(path => !path.startsWith('examples/stateProvider/'))).toEqual([])
+        });
+
+        test('gives the same links whatever order the classes arrive in', () => {
+            const reversed = resolveExampleLinks(new Map([...catalog].reverse()), exampleIndex, repoRoot);
+
+            expect(Object.fromEntries(reversed)).toEqual(Object.fromEntries(links))
+        });
+
+        test('follows a workbench through its own subclass to the Engine class it mounts, and reads only literals', async () => {
+            const folderLinks = await linksOfFolder({
+                'src/list/Base.mjs'                    : "class Base { static config = { className: 'Neo.list.Base' } }\nexport default Base;\n",
+                'examples/list/tiles/index.html'       : '<!doctype html>\n',
+                'examples/list/tiles/app.mjs'          : "import MainContainer from './MainContainer.mjs';\nNeo.app({mainView: MainContainer});\n",
+                'examples/list/tiles/List.mjs'         : "import Base from '../../../src/list/Base.mjs';\nclass List extends Base {}\nexport default List;\n",
+                'examples/list/tiles/MainContainer.mjs': [
+                    "import ConfigurationViewport from '../../ConfigurationViewport.mjs';",
+                    "import List from './List.mjs';",
+                    'class MainContainer extends ConfigurationViewport {',
+                    "    static config = {className: 'Neo.examples.list.tiles.MainContainer'}",
+                    '    createConfigurationComponents() { return [',
+                    "        {module: NumberField, listeners: {change: this.onConfigChange.bind(this, 'left')}, maxValue: 0, minValue: -50, stepSize: step},",
+                    "        {module: Radio, listeners: {change: this.onRadioChange.bind(this, 'itemWidth', null)}},",
+                    "        {module: Radio, listeners: {change: this.onRadioChange.bind(this, 'itemWidth', 100)}},",
+                    "        ...tones.map(tone => ({module: Radio, listeners: {change: this.onRadioChange.bind(this, 'tone', tone)}}))",
+                    '    ] }',
+                    '    createExampleComponent() { return Neo.create(List, {}) }',
+                    '}',
+                    'export default MainContainer;'
+                ].join('\n')
+            });
+
+            expect(folderLinks.get('Neo.list.Base')).toEqual([{
+                path   : 'examples/list/tiles/index.html',
+                title  : 'Tiles',
+                view   : 'Neo.examples.list.tiles.MainContainer',
+                module : 'Neo.list.Base',
+                configs: [
+                    {name: 'left', control: 'NumberField', min: -50, max: 0},
+                    {name: 'itemWidth', control: 'Radio', options: [null, 100]},
+                    {name: 'tone', control: 'Radio'}
+                ]
+            }])
+        });
+
+        test('takes the component and the controls which a workbench inherits, without the ones it leaves out', async () => {
+            const field     = name => `class ${name} { static config = { className: 'Neo.form.field.${name}' } }\nexport default ${name};\n`,
+                  app       = "import MainContainer from './MainContainer.mjs';\nNeo.app({mainView: MainContainer});\n",
+                  workbench = (name, controls = '') => [
+                      "import Workbench from '../Workbench.mjs';",
+                      `import ${name} from '../../../../src/form/field/${name}.mjs';`,
+                      `class MainContainer extends Workbench { static config = {field: {module: ${name}}}`,
+                      controls,
+                      '}\nexport default MainContainer;'
+                  ].join('\n'),
+                  folderLinks = await linksOfFolder({
+                      'src/form/field/Range.mjs'                   : field('Range'),
+                      'src/form/field/Text.mjs'                    : field('Text'),
+                      'examples/form/field/range/index.html'       : '<!doctype html>\n',
+                      'examples/form/field/range/app.mjs'          : app,
+                      'examples/form/field/range/MainContainer.mjs': workbench('Range', [
+                          "createConfigurationComponents() { return [...super.createConfigurationComponents()",
+                          "    .filter(control => !['clearable'].includes(control.labelText)),",
+                          "    {module: NumberField, listeners: {change: this.onConfigChange.bind(this, 'minValue')}}] }"
+                      ].join('\n')),
+                      'examples/form/field/text/index.html'       : '<!doctype html>\n',
+                      'examples/form/field/text/app.mjs'          : app,
+                      'examples/form/field/text/MainContainer.mjs': workbench('Text'),
+                      'examples/form/field/Workbench.mjs'         : [
+                          "import ConfigurationViewport from '../../ConfigurationViewport.mjs';",
+                          'class Workbench extends ConfigurationViewport {',
+                          '    createConfigurationComponents() { return [',
+                          "        ...['left', 'top'].map((side, index) => ({module: Radio, listeners: {change: this.onRadioChange.bind(this, 'labelPosition', side)}})),",
+                          "        ...[['a', 1]].map(([name, minValue]) => ({module: NumberField, listeners: {change: this.onConfigChange.bind(this, name)}, minValue})),",
+                          "        {module: NumberField, listeners: {change: this.onConfigChange.bind(this, 'width')}, maxValue: 500, minValue: 150},",
+                          "        ...['clearable', 'required'].map(config => ({module: CheckBox, listeners: {change: this.onConfigChange.bind(this, config)}}))",
+                          '    ] }',
+                          '    createExampleComponent() { return Neo.clone(this.field) }',
+                          '}\nexport default Workbench;'
+                      ].join('\n')
+                  }),
+                  configs     = [
+                      {name: 'labelPosition', control: 'Radio', options: ['left', 'top']},
+                      {name: 'width', control: 'NumberField', min: 150, max: 500},
+                      {name: 'clearable', control: 'CheckBox'},
+                      {name: 'required', control: 'CheckBox'}
+                  ];
+
+            expect(folderLinks.get('Neo.form.field.Text')).toMatchObject([{module: 'Neo.form.field.Text', configs}]);
+            expect(folderLinks.get('Neo.form.field.Range')).toMatchObject([{
+                module : 'Neo.form.field.Range',
+                configs: [...configs.filter(({name}) => name !== 'clearable'), {name: 'minValue', control: 'NumberField'}]
+            }]);
+
+            // A workbench with controls of its own shows none of the inherited ones, so no config comes twice
+            for (const {configs = [], path} of [...links.values()].flat()) {
+                expect(new Set(configs.map(({name}) => name)).size, path).toBe(configs.length)
+            }
+        });
+
+        test('finds the class which builds a part through an _export module, but not through a parent or a comment', async () => {
+            const component = name => `import Abstract from '../component/Abstract.mjs';\n` +
+                      `class ${name} extends Abstract { static config = { className: 'Neo.panel.${name}' } }\nexport default ${name};\n`,
+                  folderLinks = await linksOfFolder({
+                      'src/component/Abstract.mjs': "class Abstract { static config = { className: 'Neo.component.Abstract' } }\nexport default Abstract;\n",
+                      'src/panel/Header.mjs'      : component('Header'),
+                      'src/panel/Title.mjs'       : component('Title'),
+                      'src/panel/Tool.mjs'        : component('Tool'),
+                      'src/panel/_export.mjs'     : "import Header from './Header.mjs';\nexport {Header};\n",
+                      'src/panel/Container.mjs'   : [
+                          "import Tool from './Tool.mjs';",
+                          "import {Header} from './_export.mjs';",
+                          '/**',
+                          " * import Title from './Title.mjs';",
+                          ' */',
+                          "class Container extends Tool { static config = { className: 'Neo.panel.Container' } }",
+                          'export default Container;'
+                      ].join('\n'),
+                      'examples/panel/container/index.html': '<!doctype html>\n'
+                  });
+
+            expect(folderLinks.get('Neo.panel.Header')).toEqual([{path: 'examples/panel/container/index.html', title: 'Container', of: 'Neo.panel.Container'}]);
+            expect(folderLinks.has('Neo.panel.Tool')).toBe(false);
+            expect(folderLinks.has('Neo.panel.Title')).toBe(false)
+        });
+
+        test('keeps linking when an example module does not parse', async () => {
+            const folderLinks = await linksOfFolder({
+                'src/list/Base.mjs'            : "class Base { static config = { className: 'Neo.list.Base' } }\nexport default Base;\n",
+                'examples/list/base/index.html': '<!doctype html>\n',
+                'examples/list/base/app.mjs'   : 'class {\n'
+            });
+
+            expect(folderLinks.get('Neo.list.Base')).toEqual([{path: 'examples/list/base/index.html', title: 'Base'}])
+        });
     });
 
     test('fails closed when reference output exceeds maxOutputBytes budget and leaves no partial directory behind', async () => {
