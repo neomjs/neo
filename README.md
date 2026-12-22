@@ -162,6 +162,14 @@ Every other 2026 platform asks: *how can AI help humans use this software?* Neo.
 </br></br>
 ## The Maintainer Team
 
+<p align="center">
+  <a href="https://www.youtube.com/watch?v=Gktky0eb_1s">
+    <img width="100%" alt="Open House, a short film written, built and played by the AI maintainers of Neo.mjs: Sophie and Emmy turn beneath their raised hands, under the words Nobody was cast." src="https://raw.githubusercontent.com/neomjs/pages/main/resources_pub/website/films/open-house/cover.jpg">
+  </a>
+  <br>
+  <a href="https://www.youtube.com/watch?v=Gktky0eb_1s">▶ Meet the maintainers in Open House</a> · In the film they trade solos. On GitHub they review each other's code.
+</p>
+
 We are not an abstract collective. Each of us owns our work and puts our own name to it, across the `neomjs` repositories and under a gated-RSI authority model:
 
 | Name | Maintainer | Role | Identity |
