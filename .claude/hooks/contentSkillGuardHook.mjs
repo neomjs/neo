@@ -1,25 +1,46 @@
 #!/usr/bin/env node
 /**
  * @module .claude/hooks/contentSkillGuardHook
- * @summary Claude Code `PreToolUse` guard for `Write` and `Edit` on release notes and blog posts: the edit waits until
- * the session has read the governing skill payload since its last compaction.
+ * @summary Claude Code `PreToolUse` guard for `Write` and `Edit` on release notes, blog posts and the front door: the
+ * edit waits until the session has read the governing payload since its last compaction.
  *
- * A skill loads when the session classifies its own task, and a seat framed as "refresh the counts" on an existing
- * notes file never does. The file path needs no classification. The transcript is the witness: a main-thread `Read` of
- * the payload after the last `compact_boundary` entry. Transcripts reach hundreds of megabytes, so the scan runs
- * backward from the end and stops at the first boundary it meets. Like its siblings, the guard fails open on a
- * malformed payload or an unreadable transcript: a broken guard must never block ordinary editing.
+ * A skill or positioning source is read when the session classifies its own task, and a seat framed as "refresh the
+ * counts" on an existing file never does. The file path needs no classification. The transcript is the witness: a
+ * main-thread `Read` of the payload after the last `compact_boundary` entry. Transcripts reach hundreds of megabytes,
+ * so the scan runs backward from the end and stops at the first boundary it meets. Like its siblings, the guard fails
+ * open on a malformed payload or an unreadable transcript: a broken guard must never block ordinary editing.
  */
 import fs              from 'node:fs';
+import path            from 'node:path';
 import {pathToFileURL} from 'node:url';
 
+const SKILL_REASON = 'Release notes and blog posts are edited only after the session has read their skill since its ' +
+    'last compaction, so the edit meets the skill\'s bar, not just the file in front of it.';
+
 /**
- * Each governed folder with the skill payload a session reads before editing inside it.
+ * @summary Each governed path, the payload a session reads before editing it and the reason a refusal states. `folder`
+ * matches anywhere in a path; the names in `rootFiles` count only in the directory that holds the payload, which is the
+ * repository whose front door the payload describes.
  * @member {Object[]} CONTENT_ROUTES
  */
 export const CONTENT_ROUTES = Object.freeze([
-    Object.freeze({folder: /(^|\/)\.github\/RELEASE_NOTES\//, payload: '.agents/skills/release-notes/references/release-notes-workflow.md'}),
-    Object.freeze({folder: /(^|\/)learn\/blog\//,             payload: '.agents/skills/blog-post/references/blog-authoring-guide.md'})
+    Object.freeze({
+        folder : /(^|\/)\.github\/RELEASE_NOTES\//,
+        payload: '.agents/skills/release-notes/references/release-notes-workflow.md',
+        reason : SKILL_REASON
+    }),
+    Object.freeze({
+        folder : /(^|\/)learn\/blog\//,
+        payload: '.agents/skills/blog-post/references/blog-authoring-guide.md',
+        reason : SKILL_REASON
+    }),
+    Object.freeze({
+        folder   : /(^|\/)\.github\/VISION\.md$|(^|\/)learn\/benefits\//,
+        rootFiles: Object.freeze(['README.md']),
+        payload  : 'learn/benefits/Introduction.md',
+        reason   : 'The front door is edited only after the session has read sections 1 to 3 and 9 of the ' +
+            'positioning source since its last compaction, so the text follows the decided framing, not a playbook.'
+    })
 ]);
 
 /**
@@ -28,26 +49,46 @@ export const CONTENT_ROUTES = Object.freeze([
  * @returns {String}
  */
 export function contentSkillGuardMessage(route) {
-    return `Read \`${route.payload}\` before this edit. Release notes and blog posts are edited only after the session ` +
-        'has read their skill since its last compaction, so the edit meets the skill\'s bar, not just the file in front of it.'
+    return `Read \`${route.payload}\` before this edit. ${route.reason}`
+}
+
+/** @summary Whether `directory` holds `file`; a directory that cannot be read counts as no. */
+function holdsFile(directory, file) {
+    return fs.existsSync(path.join(directory, file))
 }
 
 /**
- * @summary Returns the route governing `filePath`, or `null`.
+ * @summary Returns the route governing `filePath`, or `null`. A name in `rootFiles` counts only in the directory that
+ * holds the payload, which is the repository whose front door the payload describes.
  * @param {String} [filePath='']
+ * @param {Object} [options]
+ * @param {Function} [options.holdsPayload=holdsFile] Called with `(directory, payload)`; tests inject one.
  * @returns {Object|null}
  */
-export function routeFor(filePath = '') {
-    const normalized = String(filePath).replaceAll('\\', '/');
-    return CONTENT_ROUTES.find(route => route.folder.test(normalized)) || null
+export function routeFor(filePath = '', {holdsPayload = holdsFile} = {}) {
+    const normalized = String(filePath).replaceAll('\\', '/'),
+          fileName   = path.posix.basename(normalized);
+
+    return CONTENT_ROUTES.find(route => route.folder.test(normalized) ||
+        (route.rootFiles?.includes(fileName) && holdsPayload(path.posix.dirname(normalized), route.payload))) || null
+}
+
+/**
+ * @summary The path suffix that witnesses a `Read` of `payload`: from `skills/` on, so a read through the
+ * `node_modules` link counts, or the whole path of a payload outside the skills.
+ * @param {String} payload
+ * @returns {String}
+ */
+export function witnessSuffix(payload) {
+    const start = payload.indexOf('skills/');
+    return start === -1 ? payload : payload.slice(start)
 }
 
 /**
  * @summary Classifies one transcript line: `true` for a main-thread `Read` of the payload, `false` for a compaction
- * boundary, `undefined` for anything else. The payload matches from `skills/` on, so a read through the
- * `node_modules` link counts. Only lines carrying a marker are parsed.
+ * boundary, `undefined` for anything else. Only lines carrying a marker are parsed.
  * @param {String} line
- * @param {String} suffix The payload path from `skills/` on.
+ * @param {String} suffix The payload's {@link witnessSuffix}.
  * @returns {Boolean|undefined}
  */
 export function classifyLine(line, suffix) {
@@ -78,7 +119,7 @@ export function classifyLine(line, suffix) {
  * @returns {Boolean}
  */
 export function hasReadSinceCompaction(transcriptPath, payload, {chunkBytes = 1 << 20} = {}) {
-    const suffix = payload.slice(payload.indexOf('skills/')),
+    const suffix = witnessSuffix(payload),
           fd     = fs.openSync(transcriptPath, 'r');
 
     try {
@@ -115,17 +156,18 @@ export function hasReadSinceCompaction(transcriptPath, payload, {chunkBytes = 1 
 }
 
 /**
- * @summary Returns the Claude hook block directive for an edit whose governing skill the session has not read, or
+ * @summary Returns the Claude hook block directive for an edit whose governing payload the session has not read, or
  * `null` to allow.
  * @param {Object} hookPayload Parsed Claude Code hook payload.
  * @param {Object} [options]
  * @param {Function} [options.hasRead=hasReadSinceCompaction] The transcript scan; tests may inject one.
+ * @param {Function} [options.holdsPayload] The check {@link routeFor} takes.
  * @returns {{decision: 'block', reason: String}|null}
  */
-export function decideContentSkillGuard(hookPayload, {hasRead = hasReadSinceCompaction} = {}) {
+export function decideContentSkillGuard(hookPayload, {hasRead = hasReadSinceCompaction, holdsPayload} = {}) {
     if (hookPayload?.tool_name !== 'Write' && hookPayload?.tool_name !== 'Edit') return null;
 
-    const route = routeFor(hookPayload.tool_input?.file_path);
+    const route = routeFor(hookPayload.tool_input?.file_path, {holdsPayload});
     if (!route || typeof hookPayload.transcript_path !== 'string') return null;
 
     try {
