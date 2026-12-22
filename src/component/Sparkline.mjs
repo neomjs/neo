@@ -298,28 +298,23 @@ class Sparkline extends Canvas {
     }
 
     /**
-     * @summary Ensures the Canvas Worker through the main-thread realm that owns this Sparkline.
+     * @summary Loads the renderer, after starting the canvas worker through the main-thread realm of its window.
+     * @param {String} windowId
      * @returns {Promise<void>}
+     * @protected
      */
-    async initAsync() {
-        await super.initAsync();
+    async loadRenderer(windowId) {
+        let path = this.rendererImportPath;
 
-        if (this.rendererImportPath) {
-            let {windowId} = this;
-
-            // Starts this window's canvas worker, in this window's own main thread
-            await Neo.worker.Manager.startWorker({name: 'canvas', windowId});
-
+        if (path) {
             try {
-                await Neo.currentWorker.whenCanvasReady(windowId)
+                await Neo.worker.Manager.startWorker({name: 'canvas', windowId});
+                await Neo.currentWorker.whenCanvasReady(windowId);
+                await Neo.worker.Canvas.loadModule({path, windowId})
             } catch (error) {
                 // A window leaving mid-boot is expected; any other failure is this group's worker not starting
-                Neo.currentWorker.isDeparture(error, windowId) || console.error('Neo.component.Sparkline: canvas worker unavailable', error);
-                return
+                Neo.currentWorker.isDeparture(error, windowId) || console.error('Neo.component.Sparkline: canvas worker unavailable', error)
             }
-
-            // Load the specific renderer module for this component
-            await Neo.worker.Canvas.loadModule({path: this.rendererImportPath, windowId})
         }
     }
 
