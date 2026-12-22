@@ -167,12 +167,12 @@ test('each config with a control has its field, and these rows lead their group'
 
     expect(controls.fields.get('disabled').className).toBe('Neo.form.field.Switch');
     expect(controls.fields.get('height')).toMatchObject({
-        className: 'Neo.form.field.Number', maxValue: 300, minValue: 30, required: true, stepSize: 5, value: component.height
+        className: 'Neo.form.field.Number', clearable: false, maxValue: 300, minValue: 30, required: true, stepSize: 5, value: component.height
     });
     expect(controls.fields.get('size').className).toBe('Neo.form.field.Select');
     expect(controls.fields.get('text').value).toBe(component.text);
-    // The workbench states no options here, the class does
-    expect(controls.fields.get('tone').options).toEqual(component.constructor.tones)
+    // The workbench states no options here, the class does. The way back to its start has a name
+    expect(controls.fields.get('tone')).toMatchObject({options: component.constructor.tones, placeholderText: 'null', value: null})
 });
 
 test('a field changes the component, its row and the code', async () => {

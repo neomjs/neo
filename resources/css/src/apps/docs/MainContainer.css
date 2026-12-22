@@ -969,22 +969,26 @@
 
         .class-items { grid-area: items; min-width: 0; margin-top: 18px; }
 
+        /* One line, so the filter keeps its place while the counts change, and the first member stands on the first screen of a phone */
         .filter-line {
             display: flex;
             align-items: center;
-            flex-wrap: wrap;
-            gap: 6px 16px;
+            gap: 4px;
             border-bottom: 1px solid var(--line);
         }
 
+        /* What goes on beyond the edge fades out there, and scrolls sideways */
         .member-kinds {
             display: flex;
-            max-width: 100%;
+            flex: 1;
+            mask-image: linear-gradient(to left, transparent, black 20px);
             overflow-x: auto;
+            padding-inline-end: 20px;
             scrollbar-width: none;
         }
 
-        .member-filter-input { flex: 1 1 150px; height: 34px; margin-bottom: 4px; }
+        /* As wide as the fields in the rows below */
+        .member-filter-input { flex: none; width: 190px; height: 34px; margin-bottom: 4px; }
 
         /* On the line of the first heading */
         .visibility-options {
@@ -1253,6 +1257,22 @@
         .docs-class .class-rail { display: none; }
     }
 
+    @container (min-width: 596px) and (max-width: 1140px) {
+        /* The kinds of members stay in sight, so the filter has a line of its own */
+        .docs-class .filter-line { flex-wrap: wrap; }
+
+        .docs-class .member-kinds { flex-basis: 100%; }
+
+        .docs-class .member-filter-input { width: 100%; }
+
+        /* The text needs the width, so any field but a switch stands below it */
+        .docs-class .member-card:has(.member-card-control) { grid-template-columns: minmax(190px, 236px) minmax(0, 1fr) auto; }
+
+        .docs-class .member-card:has(.member-card-control) > :first-child { grid-row: span 2; }
+
+        .docs-class .member-card-control:not(.is-switch) { grid-column: 2; max-width: 240px; }
+    }
+
     @container (min-width: 596px) {
         .docs-class .class-stage:has(.stage-code) { grid-template-columns: minmax(0, 1fr) 42%; }
 
@@ -1276,21 +1296,26 @@
 
         .docs-class .stage-body { height: 180px; }
 
-        /* One line, so the first member stands on the first screen of a phone */
-        .docs-class .filter-line { flex-wrap: nowrap; }
+        .docs-class .class-items { margin-top: 14px; }
 
-        .docs-class .member-kinds { flex: 1; }
-
-        /* These lines scroll sideways: what goes on beyond the edge fades out there */
-        .docs-class :is(.member-kinds, .stage-bar .class-examples) {
+        /* The links scroll sideways here, as the kinds of members do */
+        .docs-class .stage-bar .class-examples {
             mask-image: linear-gradient(to left, transparent, black 20px);
             padding-inline-end: 20px;
         }
 
-        .docs-class .member-filter-input { flex: none; width: 110px; }
+        /* Out of use it leaves its room to the kinds */
+        .docs-class .member-filter-input:placeholder-shown:not(:focus) { width: 110px; }
 
-        /* In use it takes the room which the name of a config needs */
-        .docs-class .member-filter-input:is(:focus, :not(:placeholder-shown)) { width: 190px; }
+        /* Enough for a finger, and Safari zooms into a field whose text is smaller */
+        .docs-class .member-card-control {
+            --neo-selectfield-input-font-size: 16px;
+            --neo-selectfield-input-height   : 34px;
+            --neo-textfield-input-font-size  : 16px;
+            --neo-textfield-input-height     : 34px;
+        }
+
+        .docs-class .member-filter-input { font-size: 16px; }
 
         .docs-class .member-card { grid-template-columns: minmax(0, 1fr); }
 

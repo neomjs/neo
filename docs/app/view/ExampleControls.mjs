@@ -125,8 +125,9 @@ class ExampleControls extends Base {
             ...(min     !== undefined && {minValue: min}),
             ...(options !== undefined && {options}),
             ...(step    !== undefined && {stepSize: step}),
+            ...(value   === null      && {placeholderText: 'null'}),
             // An emptied field would write null to a config which needs a number
-            ...(Neo.isNumber(value)   && {required: true})
+            ...(Neo.isNumber(value)   && {clearable: false, required: true})
         } : null
     }
 

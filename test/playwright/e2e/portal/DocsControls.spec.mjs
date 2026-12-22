@@ -21,6 +21,7 @@ test.describe('API reference config fields', () => {
     for (const size of [{width: 1440, height: 900}, {width: 390, height: 844}]) {
         test(`the keyboard changes rowHeight of the running grid at ${size.width}×${size.height}`, async ({page}) => {
             const field   = article.getByRole('spinbutton', {name: 'rowHeight', exact: true}),
+                  filter  = article.locator('.member-filter-input'),
                   gridRow = stage.locator('.neo-grid-row').first(),
                   row     = article.locator('.member-card').first();
 
@@ -28,8 +29,14 @@ test.describe('API reference config fields', () => {
             await page.goto(PORTAL + 'Neo.grid.Container');
             await expect(gridRow).toHaveCSS('height', '32px');
 
-            await article.locator('.member-filter-input').fill('rowHeight');
+            await filter.focus();
+
+            const box = await filter.boundingBox();
+
+            await filter.fill('rowHeight');
             await expect(row.locator('.member-card-name')).toHaveText('rowHeight');
+            // The counts beside it are shorter now
+            expect(await filter.boundingBox()).toEqual(box);
             await expect(field).toHaveValue('32');
             await expect(field).toBeInViewport({ratio: 1});
 
