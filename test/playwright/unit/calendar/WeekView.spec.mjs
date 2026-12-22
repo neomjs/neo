@@ -1381,4 +1381,63 @@ test.describe('Neo.calendar.view.week.Component - Issue #19930 & #1069', () => {
         calendarStore.destroy();
         eventStore.destroy()
     });
+
+    test('EditEventContainer limits neither time field by the other for an event which ends on a later day (#24511)', async () => {
+        const provider = Neo.create(StateProvider, {
+                  appName,
+                  data: {
+                      endTime             : '24:00',
+                      minimumEventDuration: 30,
+                      startTime           : '00:00',
+                      timeFormatter       : new Intl.DateTimeFormat('en-US', {hour: '2-digit', hour12: false, minute: '2-digit'})
+                  },
+                  stores: {
+                      calendars: {
+                          module: CalendarsStore,
+                          data  : [{active: true, color: 'blue', id: 1, name: 'Work'}]
+                      },
+                      events: {
+                          module: EventsStore,
+                          data  : [
+                              {calendarId: 1, endDate: new Date(2026, 4, 14,  2), id: 1, startDate: new Date(2026, 4, 13, 22), title: 'Night shift'},
+                              {calendarId: 1, endDate: new Date(2026, 4, 13, 10), id: 2, startDate: new Date(2026, 4, 13,  9), title: 'Standup'}
+                          ]
+                      }
+                  }
+              }),
+              eventStore = provider.getStore('events'),
+              editor     = Neo.create(EditEventContainer, {appName, stateProvider: provider}),
+              overnight  = eventStore.get(1);
+
+        editor.record = overnight;
+
+        const startField = await editor.getField('startTime'),
+              endField   = await editor.getField('endTime'),
+              titleField = await editor.getField('title'),
+              getBounds  = () => [startField.minValue, startField.maxValue, endField.minValue, endField.maxValue];
+
+        expect([startField.value, endField.value]).toEqual(['22:00', '02:00']);
+        expect(getBounds()).toEqual(['00:00', '23:59:00', '00:00', '23:59:00']);
+
+        titleField.value = 'Night watch';
+        expect(overnight.title).toBe('Night watch');
+
+        // a record inside one day keeps the limits, also in the fields which held the other one
+        editor.record = eventStore.get(2);
+        expect(getBounds()).toEqual(['00:00', '09:30', '09:30', '23:59:00']);
+
+        editor.record = overnight;
+        expect(getBounds()).toEqual(['00:00', '23:59:00', '00:00', '23:59:00']);
+
+        // each time stays on its own day
+        startField.value = '21:00';
+        endField  .value = '03:00';
+        await editor.getField('endTime');
+
+        expect(overnight).toMatchObject({endDate: new Date(2026, 4, 14, 3), startDate: new Date(2026, 4, 13, 21)});
+        expect(getBounds()).toEqual(['00:00', '23:59:00', '00:00', '23:59:00']);
+
+        editor.destroy();
+        provider.destroy()
+    });
 });
