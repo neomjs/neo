@@ -6,13 +6,19 @@ import '../../../../src/manager/Instance.mjs';
 import Catalog     from '../../../../src/localization/Catalog.mjs';
 import deCatalog   from '../../../../src/localization/catalogs/de.mjs';
 import esCatalog   from '../../../../src/localization/catalogs/es.mjs';
+import frCatalog   from '../../../../src/localization/catalogs/fr.mjs';
 import EventEditor from '../../../../src/timeline/EventEditor.mjs';
 import Scheduler   from '../../../../src/scheduler/Container.mjs';
 import BarEditMenu from '../../../../src/timeline/BarEditMenu.mjs';
 import TimeAxis    from '../../../../src/timeline/TimeAxis.mjs';
+import '../../../../src/board/CardEditor.mjs';
+import '../../../../src/button/ThemeSwitcher.mjs';
 import '../../../../src/calendar/view/MainContainer.mjs';
+import '../../../../src/date/RangeSelector.mjs';
 import '../../../../src/gantt/HeaderMenu.mjs';
 import '../../../../src/grid/SearchToolbar.mjs';
+import '../../../../src/menu/ThemePicker.mjs';
+import '../../../../src/menu/ThemeSwitcher.mjs';
 import '../../../../src/toolbar/Paging.mjs';
 
 const appName = 'TimelineEditorLocalizationTest';
@@ -49,14 +55,23 @@ function labels(editor) {
     }
 }
 
-test('bundled German and Spanish catalogs cover every registered calendar, gantt, grid, scheduler, timeline and toolbar key', () => {
-    const registered = Catalog.getManifest()
-        .map(entry => entry.id)
-        .filter(id => ['calendar', 'gantt', 'grid', 'scheduler', 'timeline', 'toolbar'].includes(id.split('.')[1]))
-        .sort();
+test('bundled German, Spanish and French catalogs cover every registered Engine key with its placeholders', () => {
+    const
+        manifest     = Catalog.getManifest(),
+        placeholders = value => [...new Set(Object.values(typeof value === 'string' ? {value} : value)
+            .flatMap(text => [...text.matchAll(/\{(\w+)\}/g)].map(match => match[1])))].sort();
 
-    expect(Object.keys(deCatalog).sort()).toEqual(registered);
-    expect(Object.keys(esCatalog).sort()).toEqual(registered)
+    for (const catalog of [deCatalog, esCatalog, frCatalog]) {
+        expect(Object.keys(catalog).sort()).toEqual(manifest.map(entry => entry.id).sort());
+
+        for (const entry of manifest) {
+            expect([entry.id, placeholders(catalog[entry.id])]).toEqual([entry.id, placeholders(entry.default)])
+        }
+    }
+
+    for (const [locale, catalog] of [['de', deCatalog], ['es', esCatalog], ['fr', frCatalog]]) {
+        expect(Catalog.validateCatalog(locale, catalog).issues).toEqual([])
+    }
 });
 
 test('scheduler entry and its logically owned menu use the same local locale', () => {
