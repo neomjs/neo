@@ -754,7 +754,7 @@ test.describe('Neo.calendar.view.month.Component all-day bars', () => {
 
         expect(row.style).toEqual({'--neo-calendar-month-bar-lanes': 1});
         expect(row.cn[7].style).toEqual({'--neo-calendar-month-bar-columns': 7});
-        expect(bar.cls).toEqual(['neo-allday-event', 'neo-month-bar', 'neo-blue']);
+        expect(bar.cls).toEqual(['neo-allday-event', 'neo-month-bar', 'neo-draggable', 'neo-blue']);
         expect(bar.cn.map(node => node.text)).toEqual(['All-day 1']);
 
         component.destroy()
@@ -976,5 +976,279 @@ test.describe('Neo.calendar.view.month.Component all-day bars', () => {
         expect(appliedDeltas).toEqual([{id: bar.id, cls: {remove: ['neo-focus']}}, {id: bar.id, cls: {add: ['neo-focus']}}]);
 
         component.destroy()
+    });
+
+    test.describe('dragging a bar', () => {
+        let direction,
+            originalApplyDeltas,
+            originalDragDrop,
+            originalGetComputedStyle;
+
+        test.beforeEach(() => {
+            originalApplyDeltas      = Neo.applyDeltas;
+            originalDragDrop         = Neo.main.addon.DragDrop;
+            originalGetComputedStyle = Neo.main.DomAccess.getComputedStyle;
+            direction                = 'ltr';
+
+            Neo.applyDeltas         = async () => {};
+            Neo.main.addon.DragDrop = {
+                registerZone       : async () => {},
+                setConfigs         : async () => ({}),
+                setDragProxyElement: async () => {},
+                unregisterZone     : async () => {}
+            };
+
+            // Every node measures 700px from x = 100: a bar track has columns of 100px, or of 140px without weekends
+            Neo.main.DomAccess.getBoundingClientRect = async ({id}) => id.map(() => ({height: 45, width: 700, x: 100, y: 20}));
+            Neo.main.DomAccess.getComputedStyle      = async () => ({direction})
+        });
+
+        test.afterEach(() => {
+            Neo.applyDeltas                     = originalApplyDeltas;
+            Neo.main.addon.DragDrop             = originalDragDrop;
+            Neo.main.DomAccess.getComputedStyle = originalGetComputedStyle
+        });
+
+        const createDraggableMonth = (events, config) => createMonth(events, {
+            enableDrag: true,
+            plugins   : [{module: MonthDragDrop, appName}],
+            ...config
+        });
+
+        const getDays = record => `${DateUtil.convertToyyyymmdd(record.startDate)}..${DateUtil.convertToyyyymmdd(record.endDate)}`;
+
+        /**
+         * @summary The data of a pointer on a record's bar, in the week row which renders `day`: `clientX` is the middle
+         * of that day's column, which a right-to-left row counts from the right.
+         */
+        const getBarPointer = (component, recordId, day) => {
+            const row    = getWeekRows(component).find(node => node.cn.some(cell => cell.flag === day && !cell.removeDom)),
+                  days   = row.cn.slice(0, 7).filter(cell => !cell.removeDom).map(cell => cell.flag),
+                  track  = row.cn[7],
+                  bar    = track.cn.find(node => node.flag === recordId),
+                  column = direction === 'rtl' ? days.length - 1 - days.indexOf(day) : days.indexOf(day),
+                  path   = [
+                      {id: bar.id,       cls: bar.cls,   rect: {height: 22, left: 100, width: 100, x: 100, y: 20}},
+                      {id: track.id,     cls: track.cls, rect: {height: 45, left: 100, width: 700, x: 100, y: 20}},
+                      {id: row.id,       cls: row.cls},
+                      {id: component.id, cls: ['neo-calendar-monthcomponent']}
+                  ];
+
+            return {clientX: 100 + (column + .5) * 700 / days.length, clientY: 30, path, targetPath: path}
+        };
+
+        const overDay = (component, day) => ({targetPath: [{id: `${component.id}__day__${day}`, cls: ['neo-day']}]});
+
+        /**
+         * @summary Grabs a record's bar on `grabDay`, moves it over `dropDay` and releases it there.
+         */
+        const dragBar = async (component, {dropDay, grabDay, recordId}) => {
+            const plugin = component.getPlugin('calendar-month-dragdrop');
+
+            await plugin.onEventDragStart(getBarPointer(component, recordId, grabDay));
+            plugin.onEventDragMove(overDay(component, dropDay));
+            plugin.onEventDragEnd({})
+        };
+
+        test('a single-day bar moves to the day it is dropped on, through the DOM listeners', async () => {
+            const {component, eventStore} = await createDraggableMonth([allDay(1, '2026-05-13'), timed(2, '2026-05-13')]),
+                  DomEvent                = (await import('../../../../src/manager/DomEvent.mjs')).default,
+                  pointer                 = getBarPointer(component, 1, '2026-05-13'),
+                  dayId                   = `${component.id}__day__2026-05-13`,
+                  recordChanges           = [],
+                  fire                    = (eventName, data) => DomEvent.fire({data, eventName, windowId: component.windowId});
+
+            eventStore.on('recordChange', data => recordChanges.push(data));
+            expect(pointer.path[0].cls).toContain('neo-draggable');
+
+            fire('drag:start', pointer);
+
+            const {eventDragZone} = component;
+
+            await expect.poll(() => Boolean(eventDragZone.dragProxy), {interval: 5, timeout: 500}).toBe(true);
+
+            expect(eventDragZone.anchorDay).toBe('2026-05-13');
+            // the proxy goes into the day cell, not into the grid of the bar track
+            expect(eventDragZone.proxyParentId).toBe(dayId);
+            expect(eventDragZone.dragProxy.parentId).toBe(dayId);
+            expect(eventDragZone.dragProxy.cls).toContain('neo-month-bar');
+
+            // a move reports the dragged bar in `path`, and what is under the pointer in `targetPath`
+            fire('drag:move', {...pointer, ...overDay(component, '2026-05-20')});
+            expect(eventDragZone.proxyParentId).toBe(`${component.id}__day__2026-05-20`);
+
+            fire('drag:end', pointer);
+
+            const record = eventStore.get(1);
+
+            expect(recordChanges.map(change => change.record.id)).toEqual([1]);
+            expect(record.allDay).toBe(true);
+            expect(+record.startDate).toBe(+new Date('2026-05-20T00:00:00'));
+            expect(+record.endDate).toBe(+new Date('2026-05-20T23:59:00'));
+            expect(getBars(component)).toEqual(['1 2026-05-20..2026-05-20 @0']);
+            expect(getDayEvents(component, '2026-05-13')).toEqual([2]);
+            expect(component.getPlugin('calendar-month-dragdrop').isDragging).toBe(false);
+            expect(eventDragZone.anchorDay).toBeNull();
+            expect(eventDragZone.dragProxy).toBeNull();
+
+            component.destroy()
+        });
+
+        test('a three-day bar grabbed on its third day moves by the days from that day, into the next week', async () => {
+            const {component, eventStore} = await createDraggableMonth([allDay(1, '2026-05-14', '2026-05-16')]);
+
+            await dragBar(component, {dropDay: '2026-05-18', grabDay: '2026-05-16', recordId: 1});
+
+            expect(getDays(eventStore.get(1))).toBe('2026-05-16..2026-05-18');
+            expect(getBars(component)).toEqual(['1 2026-05-16..2026-05-16> @0', '1 <2026-05-17..2026-05-18 @0']);
+
+            component.destroy()
+        });
+
+        test('the second-week segment of a record moves the whole record', async () => {
+            const {component, eventStore} = await createDraggableMonth([allDay(1, '2026-05-15', '2026-05-19')]);
+
+            await dragBar(component, {dropDay: '2026-05-20', grabDay: '2026-05-18', recordId: 1});
+
+            expect(getDays(eventStore.get(1))).toBe('2026-05-17..2026-05-21');
+            expect(getBars(component)).toEqual(['1 2026-05-17..2026-05-21 @0']);
+
+            component.destroy()
+        });
+
+        test('a record keeps its number of days across a daylight-saving change', async () => {
+            const originalTimeZone = process.env.TZ;
+
+            process.env.TZ = 'America/New_York';
+
+            try {
+                // this zone skips an hour on March 8, 2026 and repeats one on November 1
+                expect(new Date(2026, 2, 7).getTimezoneOffset()).not.toBe(new Date(2026, 2, 9).getTimezoneOffset());
+
+                const move = async (firstDay, lastDay, dropDay) => {
+                    const {component, eventStore} = await createDraggableMonth([allDay(1, firstDay, lastDay)], {
+                        currentDate: new Date(`${firstDay}T12:00:00`)
+                    });
+
+                    await dragBar(component, {dropDay, grabDay: firstDay, recordId: 1});
+
+                    const record = eventStore.get(1),
+                          result = `${getDays(record)} ${record.endDate.getHours()}:${record.endDate.getMinutes()}`;
+
+                    component.destroy();
+
+                    return result
+                };
+
+                // Moving the minutes instead of the days ends both of these after midnight, one day too late
+                expect(await move('2026-02-23', '2026-02-25', '2026-03-06')).toBe('2026-03-06..2026-03-08 23:59');
+                expect(await move('2026-10-31', '2026-11-02', '2026-11-14')).toBe('2026-11-14..2026-11-16 23:59')
+            } finally {
+                if (originalTimeZone === undefined) {
+                    delete process.env.TZ
+                } else {
+                    process.env.TZ = originalTimeZone
+                }
+            }
+        });
+
+        test('a drop on the grabbed day and a cancelled drag change no field', async () => {
+            const {component, eventStore} = await createDraggableMonth([allDay(1, '2026-05-12', '2026-05-14')]),
+                  plugin                  = component.getPlugin('calendar-month-dragdrop'),
+                  record                  = eventStore.get(1),
+                  dates                   = () => [+record.startDate, +record.endDate],
+                  initialDates            = dates(),
+                  createContent           = component.createContent.bind(component),
+                  recordChanges           = [];
+            let redraws = 0;
+
+            component.createContent = (...args) => {redraws++; return createContent(...args)};
+            eventStore.on('recordChange', data => recordChanges.push(data));
+
+            // over another day and back again
+            await plugin.onEventDragStart(getBarPointer(component, 1, '2026-05-13'));
+            plugin.onEventDragMove(overDay(component, '2026-05-21'));
+            plugin.onEventDragMove(overDay(component, '2026-05-13'));
+            plugin.onEventDragEnd({});
+
+            expect(recordChanges).toEqual([]);
+            expect(dates()).toEqual(initialDates);
+            expect(redraws).toBe(1);
+
+            await plugin.onEventDragStart(getBarPointer(component, 1, '2026-05-13'));
+            plugin.onEventDragMove(overDay(component, '2026-05-21'));
+            plugin.onEventDragCancel({});
+
+            expect(recordChanges).toEqual([]);
+            expect(dates()).toEqual(initialDates);
+            expect(redraws).toBe(2);
+            expect(plugin.isDragging).toBe(false);
+            expect(component.eventDragZone.anchorDay).toBeNull();
+            expect(component.eventDragZone.dragProxy).toBeNull();
+            expect(getBars(component)).toEqual(['1 2026-05-12..2026-05-14 @0']);
+
+            component.destroy()
+        });
+
+        test('with weekends hidden the grabbed day is read over five columns', async () => {
+            const {component, eventStore} = await createDraggableMonth([allDay(1, '2026-05-11', '2026-05-13')], {showWeekends: false});
+
+            // Tuesday's column of five: with seven columns the pointer would be on Wednesday
+            await dragBar(component, {dropDay: '2026-05-14', grabDay: '2026-05-12', recordId: 1});
+
+            expect(getDays(eventStore.get(1))).toBe('2026-05-13..2026-05-15');
+            expect(getBars(component)).toEqual(['1 2026-05-13..2026-05-15 @0']);
+
+            component.destroy()
+        });
+
+        test('a right-to-left row counts its columns from the right', async () => {
+            direction = 'rtl';
+
+            const {component, eventStore} = await createDraggableMonth([allDay(1, '2026-05-11', '2026-05-13')]);
+
+            // read from the left, the pointer would be on Friday, hence on the bar's last day
+            await dragBar(component, {dropDay: '2026-05-14', grabDay: '2026-05-11', recordId: 1});
+
+            expect(getDays(eventStore.get(1))).toBe('2026-05-14..2026-05-16');
+
+            component.destroy()
+        });
+
+        test('a pointer beside the bar counts as its first or last day', async () => {
+            const {component} = await createDraggableMonth([allDay(1, '2026-05-12', '2026-05-13')]),
+                  plugin      = component.getPlugin('calendar-month-dragdrop'),
+                  pointer     = getBarPointer(component, 1, '2026-05-12');
+
+            for (const [offset, day] of [[-100, '2026-05-12'], [200, '2026-05-13']]) {
+                await plugin.onEventDragStart({...pointer, clientX: pointer.clientX + offset});
+                expect(component.eventDragZone.anchorDay).toBe(day);
+                plugin.onEventDragCancel({})
+            }
+
+            component.destroy()
+        });
+
+        test('a timed event dragged after a bar keeps its own start time', async () => {
+            const {component, eventStore} = await createDraggableMonth([allDay(1, '2026-05-13'), timed(2, '2026-05-13')]),
+                  plugin                  = component.getPlugin('calendar-month-dragdrop'),
+                  path                    = [
+                      {id: `${component.id}__2`,               cls: ['neo-event'], rect: {height: 22, left: 100, width: 100, x: 100, y: 20}},
+                      {id: `${component.id}__day__2026-05-13`, cls: ['neo-day'],   rect: {height: 90, left: 100, width: 100, x: 100, y: 0}}
+                  ];
+
+            await dragBar(component, {dropDay: '2026-05-14', grabDay: '2026-05-13', recordId: 1});
+
+            await plugin.onEventDragStart({clientX: 120, clientY: 30, path, targetPath: path});
+            expect(component.eventDragZone.anchorDay).toBeNull();
+            plugin.onEventDragMove(overDay(component, '2026-05-21'));
+            plugin.onEventDragEnd({});
+
+            expect(+eventStore.get(2).startDate).toBe(+new Date('2026-05-21T09:00:00'));
+            expect(+eventStore.get(2).endDate).toBe(+new Date('2026-05-21T10:00:00'));
+            expect(getDays(eventStore.get(1))).toBe('2026-05-14..2026-05-14');
+
+            component.destroy()
+        })
     });
 });

@@ -207,7 +207,7 @@ class Component extends BaseComponent {
     addBarTrack(row) {
         let me                          = this,
             {calendarStore, eventStore} = me,
-            days                        = row.cn.filter(day => !day.removeDom).map(day => day.flag),
+            days                        = me.getRenderedDays(row),
             laneCount                   = 0,
             spans                       = [],
             bars, records;
@@ -229,7 +229,7 @@ class Component extends BaseComponent {
             let {calendarRecord, record, startIndex} = item,
                 recordKey                            = record[eventStore.keyProperty],
                 barId                                = `${row.id}__bar__${recordKey}`,
-                cls                                  = ['neo-allday-event', 'neo-month-bar', `neo-${calendarRecord.color}`];
+                cls                                  = ['neo-allday-event', 'neo-month-bar', 'neo-draggable', `neo-${calendarRecord.color}`];
 
             item.continuesAfter  && cls.push('neo-continues-after');
             item.continuesBefore && cls.push('neo-continues-before');
@@ -644,6 +644,16 @@ class Component extends BaseComponent {
         me.addBarTrack(row);
 
         return {header, row}
+    }
+
+    /**
+     * @summary Returns the days which a week row renders, so hidden weekends are left out.
+     * @param {Object} row The week row vdom
+     * @returns {String[]} The yyyy-mm-dd flags of the rendered day cells, ascending
+     * @protected
+     */
+    getRenderedDays(row) {
+        return row.cn.filter(node => node.cls.includes('neo-day') && !node.removeDom).map(node => node.flag)
     }
 
     /**

@@ -124,18 +124,29 @@
             padding       : 0 3px;
             pointer-events: auto;
 
-            &.neo-continues-after {
+            /* The drag proxy is a whole chip in a day cell, so it keeps both of its ends */
+            &.neo-continues-after:not(.neo-dragproxy) {
                 border-end-end-radius  : 0;
                 border-inline-end-width: 0;
                 border-start-end-radius: 0;
                 margin-inline-end      : 0;
             }
 
-            &.neo-continues-before {
+            &.neo-continues-before:not(.neo-dragproxy) {
                 border-end-start-radius  : 0;
                 border-inline-start-width: 0;
                 border-start-start-radius: 0;
                 margin-inline-start      : 0;
+            }
+
+            &.neo-dragproxy {
+                padding-block: 3px;
+                position     : relative !important;
+
+                > * {
+                    height: unset;
+                    width : unset;
+                }
             }
 
             &.neo-focus {
