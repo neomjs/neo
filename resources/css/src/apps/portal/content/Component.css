@@ -265,19 +265,18 @@
                             border-spacing : 0;
                             color          : var(--neo-portal-gh-primary-color);
                             margin         : 12px 0;
-                            min-width      : 100%;
                             overflow       : hidden;
-                            width          : max-content;
+                            width          : 100%;
                         }
 
                         th,
                         td {
-                            border-bottom: 1px solid var(--neo-portal-gh-timeline-border-color);
-                            border-right : 1px solid var(--neo-portal-gh-timeline-border-color);
-                            max-width    : 48ch;
-                            overflow-wrap: anywhere;
-                            padding      : 8px 12px;
-                            text-align   : left;
+                            border-bottom : 1px solid var(--neo-portal-gh-timeline-border-color);
+                            border-right  : 1px solid var(--neo-portal-gh-timeline-border-color);
+                            max-width     : 48ch;
+                            overflow-wrap : break-word;
+                            padding       : 8px 12px;
+                            text-align    : left;
                             vertical-align: top;
                         }
 
