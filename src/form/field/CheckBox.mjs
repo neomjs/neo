@@ -61,6 +61,7 @@ class CheckBox extends Field {
          */
         groupRequired_: false,
         /**
+         * Hides the label node and exposes a custom string labelText as aria-label when no valueLabel is present.
          * @member {Boolean} hideLabel_=false
          * @reactive
          */
@@ -287,8 +288,11 @@ class CheckBox extends Field {
      * @protected
      */
     afterSetHideLabel(value, oldValue) {
-        this.getLabelEl().removeDom = value;
-        this.update()
+        let me = this;
+
+        me.getLabelEl().removeDom = value;
+        me.syncLabelAria();
+        me.update()
     }
 
     /**
@@ -374,6 +378,7 @@ class CheckBox extends Field {
             }
         }
 
+        me.syncLabelAria();
         me.update()
     }
 
@@ -446,6 +451,7 @@ class CheckBox extends Field {
         }
 
         valueLabel.removeDom = !showLabel;
+        me.syncLabelAria();
         me.update()
     }
 
@@ -655,6 +661,18 @@ class CheckBox extends Field {
         me.checked = checked;
 
         me.fireUserChangeEvent(me.getSubmitValue(), me.getOldSubmitValue())
+    }
+
+    /**
+     * @summary Keeps a custom string label available through aria-label while hidden and no valueLabel is visible.
+     * @protected
+     */
+    syncLabelAria() {
+        let me        = this,
+            labelText = me.labelText,
+            ariaLabel = me.hideLabel && !me.valueLabel && Neo.isString(labelText) && labelText !== 'LabelText' ? labelText : null;
+
+        me.changeInputElKey('aria-label', ariaLabel, true)
     }
 
     /**

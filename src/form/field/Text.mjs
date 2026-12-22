@@ -126,6 +126,7 @@ class Text extends Field {
          */
         errorTextRequired: 'Required',
         /**
+         * Hides the label node and exposes a custom string labelText as the input's aria-label.
          * @member {Boolean} hideLabel_=false
          * @reactive
          */
@@ -518,6 +519,7 @@ class Text extends Field {
             node = me.labelPosition === 'inline' ? me.getCenterBorderEl() : me.vdom.cn[0];
 
         node.removeDom = value;
+        me.syncLabelAria();
         me.updateInputWidth()
     }
 
@@ -694,7 +696,8 @@ class Text extends Field {
             }
         }
 
-        !me.hideLabel && me.update()
+        me.syncLabelAria();
+        me.update()
     }
 
     /**
@@ -1696,6 +1699,18 @@ class Text extends Field {
 
         if (descriptions.length) input['aria-describedby'] = descriptions.join(' ');
         else delete input['aria-describedby']
+    }
+
+    /**
+     * @summary Keeps a custom string label available through aria-label while the visible label is hidden.
+     * @protected
+     */
+    syncLabelAria() {
+        let me        = this,
+            labelText = me.labelText,
+            ariaLabel = me.hideLabel && Neo.isString(labelText) && labelText !== 'LabelText' ? labelText : null;
+
+        me.changeInputElKey('aria-label', ariaLabel, true)
     }
 
     /**
