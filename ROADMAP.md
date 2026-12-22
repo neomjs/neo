@@ -22,7 +22,7 @@ The other repositories ride these lines: [neomjs/neo-agent-skills](https://githu
 
 ## Next: Engine 14.3
 
-14.3 aims to make Neo easier to learn and develop with, with contributors owning more of the shipped work. The [v14.3 milestone](https://github.com/neomjs/neo/milestone/17) tracks the live scope. December 14 is the scope checkpoint, and December 18–22, 2026 is the working cut window.
+14.3 aims to make Neo easier to learn and develop with, with contributors owning more of the shipped work. The [v14.3 milestone](https://github.com/neomjs/neo/milestone/17) tracks the live scope. The cut has no date yet: it waits for the class pages of the API reference, see the [release gate](#release-gate).
 
 ### Cornerstones
 
@@ -43,7 +43,7 @@ The other repositories ride these lines: [neomjs/neo-agent-skills](https://githu
 | API Docs | Julia, the app and its parser in [epic #24181](https://github.com/neomjs/neo/issues/24181); Sophie, release candidate and host verification in [#24030](https://github.com/neomjs/neo/issues/24030) |
 | File server | Euclid, implementation and acceptance of the [development refresh slice](https://github.com/neomjs/neo/discussions/23601#discussioncomment-20304470) |
 | Community contributions | Euclid, contributor offers, first reviews, and integrated verification in the [v14.3 milestone](https://github.com/neomjs/neo/milestone/17) |
-| Release gate | Vega, open bugs, candidate checks, notes, and rehearsal in [#24030](https://github.com/neomjs/neo/issues/24030) |
+| Release gate | Grace, open bugs, candidate checks, notes, and rehearsal in [#24030](https://github.com/neomjs/neo/issues/24030) |
 
 Stewards self-select, own the release outcome for their area, and record a fallback in the linked discussion or milestone.
 
@@ -53,7 +53,7 @@ Stewards self-select, own the release outcome for their area, and record a fallb
 
 Each fix keeps its owner and a regression witness. The operator decides outstanding deferrals and sets the cut after integrated release-candidate checks and the maintainer go/no-go.
 
-The new Docs app also requires independent verification of discovery, member links, and return navigation in Portal, standalone Docs, and a fresh `neo-app` workspace on the release candidate.
+The new Docs app also requires independent verification of discovery, member links, and return navigation in Portal, standalone Docs, and a fresh `neo-app` workspace on the release candidate. [Discussion #24438](https://github.com/neomjs/neo/discussions/24438) decides what its class pages have to offer in 14.3, and the operator walks through the result before the cut.
 
 ### Out of this cut
 
