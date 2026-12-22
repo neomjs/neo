@@ -1,7 +1,7 @@
 /**
  * @file test/playwright/unit/dialog/Visibility.spec.mjs
  * @summary Pins `Neo.dialog.Base` to the `component.Base` visibility contract: `show()` and `hide()` keep `hidden`
- * in step, a dialog mounts in one flight at a time, and an explicit `autoMount: false` holds.
+ * in step and fire one event each, a dialog mounts in one flight at a time, and an explicit `autoMount: false` holds.
  *
  * A kept dialog (`closeAction: 'hide'`) is reopened with `show()` by every engine example, and its owners read
  * `hidden` to know whether it is open, so `show()` must write it back to `false` before Escape hides it again. Animated
@@ -26,8 +26,10 @@ setup({
 import {test, expect} from '@playwright/test';
 import Neo            from '../../../../src/Neo.mjs';
 import * as core      from '../../../../src/core/_export.mjs';
+import Component      from '../../../../src/component/Base.mjs';
 import Container      from '../../../../src/container/Base.mjs';
 import Dialog         from '../../../../src/dialog/Base.mjs';
+import Tooltip        from '../../../../src/tooltip/Base.mjs';
 import VdomHelper     from '../../../../src/vdom/Helper.mjs';
 
 // Imported for its side effect: `manager/Instance.mjs` assigns `Neo.get`, which teardown needs.
@@ -237,5 +239,65 @@ test.describe('dialog.Base: show() and hide() follow the component.Base visibili
         await tick(100);
 
         expect({hidden: dialog.hidden, mounted: dialog.mounted}).toEqual({hidden: true, mounted: false})
-    })
+    });
+
+    test('hidden, hide() and show() fire one event each, for a component, a tooltip and a dialog', () => {
+        for (const module of [Component, Tooltip, Dialog]) {
+            const events    = [],
+                  component = Neo.create(module, {
+                      appName,
+                      autoInitVnode: false,
+                      autoMount    : false,
+                      hidden       : true,
+                      parentId     : 'document.body',
+                      windowId     : 1
+                  });
+
+            instances.push(component);
+            landingMounts(component);
+
+            component.on({hide: data => events.push(`hide ${data?.id}`), show: data => events.push(`show ${data?.id}`)});
+
+            component.hidden = false;
+            component.hidden = true;
+            component.show();
+            component.hide();
+
+            expect(events, module.prototype.className).toEqual(['show', 'hide', 'show', 'hide'].map(name => `${name} ${component.id}`))
+        }
+    });
+
+    for (const closeAction of ['close', 'hide']) {
+        test(`an animated dialog hides on hide() and is destroyed by close(), with closeAction '${closeAction}'`, async () => {
+            const events = [],
+                  opened = action => {
+                      const dialog = create({animateTargetId: 'dialog-visibility-opener', autoShow: false, closeAction}),
+                            rect   = {height: 1, left: 0, top: 0, width: 1};
+
+                      dialog.getDomRect = async () => [rect, rect];
+                      dialog._hidden    = false;
+                      dialog._mounted   = true;
+
+                      dialog.on({close: () => events.push(`${action}: close`), hide: () => events.push(`${action}: hide`)});
+
+                      return dialog
+                  },
+                  closed = opened('close()'),
+                  hidden = opened('hide()'),
+                  config = opened('hidden');
+
+            closed.close();
+            hidden.hide();
+            config.hidden = true;
+
+            expect(events, 'nothing is reported before the animation has ended').toEqual([]);
+
+            await expect.poll(() => events.length).toBe(3);
+            await tick();
+
+            expect(events.sort()).toEqual(['close(): close', 'hidden: hide', 'hide(): hide']);
+            expect([closed, hidden, config].map(dialog => !!dialog.isDestroyed)).toEqual([true, false, false]);
+            expect([hidden, config].map(dialog => dialog.hidden)).toEqual([true, true])
+        })
+    }
 });

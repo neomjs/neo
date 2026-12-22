@@ -551,9 +551,10 @@ class Dialog extends Panel {
 
     /**
      * @summary Shrinks the dialog onto {@link #animateTargetId} while suppressing pointer hits, then closes or hides it.
+     * @param {'close'|'hide'} action The method that started the animation and finishes its work after it
      * @returns {Promise<void>}
      */
-    async animateHide() {
+    async animateHide(action) {
         let me                  = this,
             {animateTarget, id} = me,
             rects, windowId;
@@ -599,9 +600,9 @@ class Dialog extends Panel {
 
         await me.timeout(250);
 
-        me.closeOrHide(false);
+        me[action](false);
 
-        if (me.closeAction === 'hide') {
+        if (action === 'hide') {
             await Neo.applyDeltas(windowId, {id, action: 'removeNode'})
         }
     }
@@ -684,7 +685,7 @@ class Dialog extends Panel {
 
         // show() holds this as a mount flight, which lands on the latest hidden: a hide() during the animation wins
         if (!me._hidden) {
-            me.fire('show');
+            me.fire('show', {id: me.id});
             me.syncModalMask()
         }
     }
@@ -710,6 +711,7 @@ class Dialog extends Panel {
     }
 
     /**
+     * @summary Fires `close` and destroys the dialog, after its animation if it has one. To keep it, call {@link #hide}.
      * @param {Boolean} animate=!!this.animateTargetId
      */
     close(animate=!!this.animateTargetId) {
@@ -718,7 +720,7 @@ class Dialog extends Panel {
         me.revertFocus();
 
         if (animate && me.presentation !== 'sheet') {
-            me.#afterAnimation(me.animateHide())
+            me.#afterAnimation(me.animateHide('close'))
         } else {
             // destroy() takes the mask along and retires the instance and its timers
             me.fire('close');
@@ -961,10 +963,9 @@ class Dialog extends Panel {
         me.retireSheetGesture();
 
         if (animate && me.presentation !== 'sheet' && me.mounted && !me.mountFlight) {
-            me.#afterAnimation(me.animateHide())
+            me.#afterAnimation(me.animateHide('hide'))
         } else {
-            super.hide();
-            me.fire('hide')
+            super.hide()
         }
 
         await me.timeout(30);
@@ -1392,8 +1393,7 @@ class Dialog extends Panel {
             me._hidden = false;
             me.startMountFlight(me.#afterAnimation(me.animateShow()))
         } else {
-            super.show();
-            me.fire('show')
+            super.show()
         }
 
         me.syncModalMask()
@@ -1542,11 +1542,15 @@ class Dialog extends Panel {
 /**
  * Fires when the dialog gets hidden, after its animation if it has one.
  * @event hide
+ * @param {Object} data
+ * @param {String} data.id The id of the dialog
  */
 
 /**
  * Fires when the dialog gets shown, after its animation if it has one.
  * @event show
+ * @param {Object} data
+ * @param {String} data.id The id of the dialog
  */
 
 export default Neo.setupClass(Dialog);

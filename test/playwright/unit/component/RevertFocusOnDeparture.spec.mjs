@@ -61,6 +61,17 @@ test.describe('Neo.component.Base: focus handed back on departure', () => {
         departing.destroy()
     });
 
+    test('a component that gets shown keeps the focus it holds', () => {
+        departing.hideMode = 'visibility';
+        departing.hidden   = true;
+        departing.hidden   = false;
+
+        expect(calls).toEqual([]);
+
+        departing.containsFocus = false;
+        departing.destroy()
+    });
+
     test('focus() accepts options object and string id shorthand', () => {
         const target   = Neo.create(Component, {appName, windowId: 'focus-window'}),
               original = Neo.main.DomAccess.focus,
