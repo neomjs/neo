@@ -34,7 +34,7 @@ async function follow(page, href, separate) {
     }, {href, separate});
     const next = separate ? page.context().waitForEvent('page') : Promise.resolve(page);
     await page.locator('#destination-probe').click();
-    await page.evaluate(() => document.getElementById('destination-probe')?.remove());
+    if (!separate) await page.evaluate(() => document.getElementById('destination-probe')?.remove());
     return next
 }
 
@@ -80,7 +80,14 @@ for (const [host, base] of [['Portal', '/docs-preview/'], ['Standalone', '/docs/
                     if (lesson !== page) await lesson.setViewportSize({width, height});
                     const section = lesson.locator('.neo-app-content-component').getByRole('heading', {name: title, exact: true});
                     await expect(section).toBeVisible({timeout: 15000});
-                    await expect.soft(section).toBeInViewport({ratio: 1, timeout: 5000});
+                    const clip = () => section.evaluate(node => {
+                        const frame = node.closest('.neo-app-content-page-container').getBoundingClientRect(),
+                              box   = node.getBoundingClientRect();
+                        return Math.max(0, Math.max(frame.top, 0) - box.top, box.bottom - Math.min(innerHeight, frame.bottom),
+                            Math.max(frame.left, 0) - box.left, box.right - Math.min(innerWidth, frame.right))
+                    });
+                    await expect.soft.poll(clip).toBeLessThanOrEqual(1);
+                    report.clipPx = await clip();
                     report.section = await section.boundingBox();
                     report.guideMs = Date.now() - linkStart;
                     if (lesson !== page) {
@@ -95,7 +102,8 @@ for (const [host, base] of [['Portal', '/docs-preview/'], ['Standalone', '/docs/
                     report.sameDocument = origin === await page.evaluate(() => performance.timeOrigin);
                     report.sameUrl = memberUrl === page.url();
                     report.memberBack = await offset();
-                    report.focus = await page.evaluate(() => document.activeElement.tagName);
+                    report.focus = await page.evaluate(() => document.activeElement.id || document.activeElement.tagName);
+                    await page.evaluate(() => document.getElementById('destination-probe')?.remove());
                     expect.soft(report.sameDocument && report.sameUrl).toBe(true);
                     expect.soft(Math.abs(report.memberBack - report.memberBefore)).toBeLessThanOrEqual(50);
 
@@ -120,6 +128,8 @@ for (const [host, base] of [['Portal', '/docs-preview/'], ['Standalone', '/docs/
                     report.demoMs = Date.now() - demoStart;
                     expect(await example.evaluate(() => window.opener === null)).toBe(true);
                     await example.close();
+                    report.exampleFocus = await page.evaluate(() => document.activeElement.id || document.activeElement.tagName);
+                    await page.evaluate(() => document.getElementById('destination-probe')?.remove());
                     await expect(heading).toHaveText(member);
                     report.memberAfterDemo = await offset();
                     expect.soft(Math.abs(report.memberAfterDemo - report.memberBefore)).toBeLessThanOrEqual(50);
@@ -128,7 +138,28 @@ for (const [host, base] of [['Portal', '/docs-preview/'], ['Standalone', '/docs/
                     await settle();
                     report.classBack = await offset();
                     expect.soft(Math.abs(report.classBack - report.classBefore)).toBeLessThanOrEqual(50);
-                    await expect.soft(link).toBeInViewport()
+                    await expect.soft(link).toBeInViewport();
+
+                    if (host === 'Portal') {
+                        const learn = page.locator('.portal-header-toolbar').getByText('Learn', {exact: true});
+                        report.headerVisible = await learn.isVisible();
+                        if (width === 1440) expect(report.headerVisible).toBe(true);
+                        if (report.headerVisible) {
+                            await learn.click();
+                            await expect(article).toHaveCount(0);
+                            await expect(page).toHaveURL(/\/learn(?:[/?#]|$)/);
+                            await page.goBack();
+                            await expect(heading).toHaveText(cls);
+                            await settle();
+                            report.headerBack = await offset();
+                            report.headerFocus = await page.evaluate(() => {
+                                const active = document.activeElement;
+                                return [active.tagName, active.getAttribute('href')]
+                            });
+                            expect.soft(Math.abs(report.headerBack - report.classBefore)).toBeLessThanOrEqual(50);
+                            await expect.soft(link).toBeInViewport()
+                        }
+                    }
                 } finally {
                     console.log('RETURN_REPORT', JSON.stringify(report))
                 }
