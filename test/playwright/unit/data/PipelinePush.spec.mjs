@@ -84,20 +84,21 @@ test.describe('Neo.data.Pipeline - Push Event Forwarding', () => {
         pipeline.destroy();
     });
 
-    test('a record keeps the source a server pushes, and a listener gets the sender as its second value', async () => {
-        const pipeline = Neo.create(Pipeline, {connection: {module: DetachedSocket}}),
+    test('a record keeps the source a server pushes, and a listener gets the data, the sender and what it passed itself', async () => {
+        const own      = {binding: 5},
+              pipeline = Neo.create(Pipeline, {connection: {module: DetachedSocket}}),
               quote    = {id: 1, price: 11, source: 'NASDAQ'},
               store    = Neo.create(Store, {
                   data : [{id: 1, price: 10, source: 'NYSE'}],
                   model: {fields: [{name: 'id'}, {name: 'price'}, {name: 'source'}]},
                   pipeline
               }),
-              pushed   = new Promise(resolve => pipeline.on('push', (...args) => resolve(args)));
+              pushed   = new Promise(resolve => pipeline.on('push', (...args) => resolve(args), undefined, undefined, own));
 
         try {
             pipeline.connection.onMessage({data: JSON.stringify(quote)});
 
-            expect(await pushed).toEqual([quote, pipeline.id]);
+            expect(await pushed).toEqual([quote, pipeline.id, own]);
             expect(store.get(1).price).toBe(11);
             expect(store.get(1).source).toBe('NASDAQ')
         } finally {

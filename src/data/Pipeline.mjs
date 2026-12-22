@@ -1164,6 +1164,7 @@ class Pipeline extends Base {
  * pipeline fires it on the App worker side.
  * @event push
  * @param {*} data The pushed data as parser and normalizer return it
+ * @param {String} sourceId The id of the pipeline
  * @protected
  */
 
