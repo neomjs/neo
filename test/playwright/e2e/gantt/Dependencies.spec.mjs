@@ -540,6 +540,29 @@ test('a link to a row outside the viewport is listed by name, and remove is disa
     await expect(page.locator('.neo-list-item.neo-disabled:visible').filter({hasText: 'Remove link'})).toHaveCount(1)
 });
 
+test('the Dependencies row takes the documented overrides', async ({page}) => {
+    await openPlan(page);
+    await inApp(page, () => {
+        const gantt = [...globalThis.Neo.manager.Instance.items.values()].find(item => item.ntype === 'gantt');
+        gantt.taskContextMenu = {actions: {
+            addTask     : {disabled: true, text: 'New step'},
+            dependencies: {disabled: true, text: 'Links'}
+        }}
+    });
+    await openTaskMenu(page, 'landing');
+
+    const disabledRow = text => page.locator('.neo-list-item.neo-disabled:visible').filter({hasText: text});
+    await expect(disabledRow('New step')).toHaveCount(1);
+    await expect(disabledRow('Links')).toHaveCount(1)
+});
+
+test('a chart without link creation has its status region before a command can speak', async ({page}) => {
+    await page.goto('/examples/gantt/cascade/index.html');
+    await openTaskMenu(page, 'lease');
+    await expect(page.locator('.neo-gantt-link-status')).toHaveCount(1);
+    await expect(page.locator('.neo-gantt-link-status')).toHaveText('')
+});
+
 test('a link removed while its command is open is reported stale and removes nothing', async ({page}) => {
     await openPlan(page);
     await openTaskMenu(page, 'landing');

@@ -20,7 +20,7 @@ class TaskContextMenu extends MenuList {
         indent         : {weight: 30, labelKey: 'indentTask',         handler: 'onIndentTask'},
         outdent        : {weight: 40, labelKey: 'outdentTask',        handler: 'onOutdentTask'},
         toggleMilestone: {weight: 50, labelKey: 'convertToMilestone', handler: 'onToggleMilestone'},
-        dependencies   : {weight: 55, labelKey: 'dependencies'},
+        dependencies   : {weight: 55},
         deleteTask     : {weight: 60, labelKey: 'deleteTask',         handler: 'onDeleteTask', separatorBefore: true}
     }
 
@@ -110,6 +110,30 @@ class TaskContextMenu extends MenuList {
     }
 
     /**
+     * @summary Closes the menu for a command and returns focus to the invoking task once the command has run.
+     * @param {Object}   ctx       Live invocation the menu was opened for
+     * @param {Function} operation The command's own work, run after the menu is gone
+     * @protected
+     */
+    closeForCommand(ctx, operation) {
+        let me                       = this,
+            gantt                    = me.gantt,
+            focused                  = me.containsFocus || ctx.keyboard,
+            {focusReturnId, taskKey} = ctx,
+            modality                 = ctx.keyboard ? 'keyboard' : undefined;
+
+        // Clear invocation before unmount so revertFocusOnDeparture does not race the operation's DOM update
+        me.invocation = null;
+        me.unmount();
+
+        operation();
+
+        if (focused && focusReturnId) {
+            me.restoreTaskFocus({focusReturnId, gantt, modality, restoreFrom: me.id, taskKey})
+        }
+    }
+
+    /**
      * @summary Projects one action descriptor into menu record(s) for the active task invocation.
      * @param {Object} action Merged action descriptor including `key`
      * @param {Object} ctx    Live invocation accepted by {@link #isCurrent}
@@ -123,10 +147,15 @@ class TaskContextMenu extends MenuList {
             {disabled, handler, iconCls, key, labelKey, separatorBefore, text} = action,
             id                                                                 = `${me.opening}-action-${key}`,
             labels                                                             = gantt?.labels || {},
+            dependencyItems,
             isDisabled;
 
         if (key === 'dependencies' && !handler) {
-            return me.createDependencyItems(ctx)
+            dependencyItems = me.createDependencyItems(ctx);
+
+            if (!dependencyItems.length) {
+                return []
+            }
         }
 
         if (typeof disabled === 'function') {
@@ -148,6 +177,8 @@ class TaskContextMenu extends MenuList {
         if (resolvedText == null) {
             if (key === 'toggleMilestone') {
                 resolvedText = task.milestone ? labels.convertToTask : labels.convertToMilestone
+            } else if (key === 'dependencies' && dependencyItems) {
+                resolvedText = labelKey ? labels[labelKey] : String(labels.dependencyList ?? '').replace('{count}', dependencyItems.length)
             } else if (labelKey) {
                 resolvedText = labels[labelKey]
             }
@@ -155,30 +186,22 @@ class TaskContextMenu extends MenuList {
 
         let row = {
             disabled: isDisabled,
-            handler : record => {
-                if (!me.isCurrent(ctx) || me.store.get(id) !== record) {
-                    return
-                }
-
-                let focused       = me.containsFocus || ctx.keyboard,
-                    focusReturnId = ctx.focusReturnId,
-                    modality      = ctx.keyboard ? 'keyboard' : undefined,
-                    taskKey       = ctx.taskKey;
-
-                // Clear invocation before unmount so revertFocusOnDeparture does not race the operation's DOM update
-                me.invocation = null;
-                me.unmount();
-
-                me.callback(handler, me, [{gantt, menu: me, record, task}]);
-
-                if (focused && focusReturnId) {
-                    me.restoreTaskFocus({focusReturnId, gantt, modality, restoreFrom: me.id, taskKey})
-                }
-            },
             iconCls,
             id,
             text: resolvedText ?? key
         };
+
+        if (dependencyItems) {
+            row.items = dependencyItems
+        } else {
+            row.handler = record => {
+                if (!me.isCurrent(ctx) || me.store.get(id) !== record) {
+                    return
+                }
+
+                me.closeForCommand(ctx, () => me.callback(handler, me, [{gantt, menu: me, record, task}]))
+            }
+        }
 
         return separatorBefore
             ? [{id: `${me.opening}-sep-${key}`, separator: true}, row]
@@ -231,9 +254,9 @@ class TaskContextMenu extends MenuList {
     }
 
     /**
-     * @summary Builds the relationship list for the invoking task from both link directions.
+     * @summary Builds the link rows for the invoking task from both link directions.
      * @param {Object} ctx Live task invocation
-     * @returns {Object[]} One row whose `items` list the links, empty without links
+     * @returns {Object[]} One submenu row per link, empty without links
      * @protected
      */
     createDependencyItems(ctx) {
@@ -241,19 +264,16 @@ class TaskContextMenu extends MenuList {
             gantt   = me.gantt,
             taskKey = ctx.taskKey,
             store   = gantt?.dependencyStore,
-            edges   = store ? [...new Set([...store.getPredecessors(taskKey), ...store.getSuccessors(taskKey)])] : [],
-            labels  = gantt?.labels || {},
-            id      = `${me.opening}-action-dependencies`;
+            edges   = store ? [...new Set([...store.getPredecessors(taskKey), ...store.getSuccessors(taskKey)])] : [];
 
         if (!edges.length) {
             return []
         }
 
-        return [{
-            id,
-            items: edges.map((edge, index) => me.createDependencyItem({ctx, edge, index})),
-            text : String(labels.dependencyList ?? '').replace('{count}', edges.length)
-        }]
+        // Before a command can speak: a live region that arrives together with its first sentence is often skipped
+        gantt?.ensureKeyboardLinkStatus?.();
+
+        return edges.map((edge, index) => me.createDependencyItem({ctx, edge, index}))
     }
 
     /**
@@ -545,19 +565,7 @@ class TaskContextMenu extends MenuList {
                 : result?.message || (result?.reason === 'unknown-link' ? labels.dependencyStale : labels.dependencyRemoveRefused)
         }
 
-        gantt?.announceLinkStatus?.(text);
-
-        let focused                  = me.containsFocus || ctx.keyboard,
-            {focusReturnId, taskKey} = ctx,
-            modality                 = ctx.keyboard ? 'keyboard' : undefined;
-
-        // Clear invocation before unmount so revertFocusOnDeparture does not race the restored focus
-        me.invocation = null;
-        me.unmount();
-
-        if (focused && focusReturnId) {
-            me.restoreTaskFocus({focusReturnId, gantt, modality, restoreFrom: me.id, taskKey})
-        }
+        me.closeForCommand(ctx, () => gantt?.announceLinkStatus?.(text))
     }
 }
 
