@@ -69,6 +69,12 @@ class Mermaid extends Base {
     }
 
     /**
+     * Why the library could not be imported. `render()` shows it in the element of each diagram.
+     * @member {Error|null} loadError=null
+     * @protected
+     */
+    loadError = null
+    /**
      * The imported library, held here rather than on `window`.
      *
      * A UMD bundle publishes itself as a global; a module export does not, and inventing the global
@@ -94,6 +100,7 @@ class Mermaid extends Base {
     /**
      * Imports the Mermaid library if it is not already loaded.
      * Initializes it with `startOnLoad: false` to keep rendering under this addon's control.
+     * A failed import is kept in `loadError` instead of thrown, so the addon still gets ready.
      * @returns {Promise<void>}
      */
     async loadFiles() {
@@ -109,10 +116,21 @@ class Mermaid extends Base {
         //
         // `webpackIgnore`, so the bundler leaves the specifier alone and it resolves at runtime —
         // the same treatment `util.HighlightJs#load` gives its library.
-        const path   = new URL(me.mermaidPath, document.baseURI).href,
-              module = await import(/* webpackIgnore: true */ path);
+        const path = new URL(me.mermaidPath, document.baseURI).href;
+        let module;
 
-        me.mermaid = module.default;
+        try {
+            module = await import(/* webpackIgnore: true */ path)
+        } catch (cause) {
+            me.loadError = new Error(
+                `${path} could not be loaded. A workspace builds it with "npm run bundle-browser-deps".`,
+                {cause}
+            );
+            return
+        }
+
+        me.loadError = null;
+        me.mermaid   = module.default;
         me.mermaid.initialize({startOnLoad: false})
     }
 
@@ -134,10 +152,11 @@ class Mermaid extends Base {
 
         if (!element) return;
 
-        const requests = me.pendingRenders,
-              library  = me.mermaid,
-              request  = {element, code: data.code ?? element.textContent},
-              current  = () => !me.isDestroyed && requests.get(id) === request &&
+        const requests  = me.pendingRenders,
+              library   = me.mermaid,
+              loadError = me.loadError,
+              request   = {element, code: data.code ?? element.textContent},
+              current   = () => !me.isDestroyed && requests.get(id) === request &&
                   element.isConnected && document.getElementById(id) === element;
 
         requests.set(id, request);
@@ -145,6 +164,8 @@ class Mermaid extends Base {
         const run = async () => {
             try {
                 if (!current()) return;
+
+                if (loadError) throw loadError;
 
                 element.removeAttribute('data-processed');
                 element.textContent = request.code;

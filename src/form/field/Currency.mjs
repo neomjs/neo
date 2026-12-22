@@ -4,7 +4,8 @@ import Number from './Number.mjs';
  * @summary A number field for money amounts, which reads and shows them with two decimals.
  *
  * {@link #maxValue} is 1,000,000 by default and the inherited minimum stays 0, so negative amounts need a lower
- * `minValue`. It adds no currency symbol.
+ * `minValue`. It adds no currency symbol. With {@link #useLocalizedFormat}, it reads and shows the decimal separator of
+ * the field's locale.
  * @class Neo.form.field.Currency
  * @extends Neo.form.field.Number
  */
@@ -33,10 +34,22 @@ class Currency extends Number {
     }
 
     /**
+     * @member {Number} minFractionDigits=2
+     * @protected
+     */
+    minFractionDigits = 2
+
+    /**
      * @param {String|null} value
      * @returns {Number}
      */
     inputValueAdjustor(value) {
+        if (this.useLocalizedFormat) {
+            value = super.inputValueAdjustor(value);
+
+            return value === null ? null : +value.toFixed(2)
+        }
+
         if (value === '') {
             return null
         }
@@ -55,6 +68,10 @@ class Currency extends Number {
      * @returns {String}
      */
     inputValueRenderer(value) {
+        if (this.useLocalizedFormat) {
+            return super.inputValueRenderer(value)
+        }
+
         if (value === null) {
             return null
         }

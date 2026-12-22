@@ -185,6 +185,27 @@ test.describe('Mermaid rendering ownership', () => {
         expect(addon.pendingRenders.size).toBe(0)
     });
 
+    test('a library that cannot be loaded shows its path and the build command in the element', async () => {
+        const node = element('target'),
+              lazy = Neo.create(Mermaid, {mermaidPath: 'missing/mermaid.mjs'});
+
+        elements.set(node.id, node);
+        globalThis.document.baseURI = 'file:///neo/index.html';
+
+        try {
+            await lazy.cacheMethodCall({fn: 'render', data: {id: node.id, code: 'graph TD'}});
+
+            expect(node.children).toHaveLength(1);
+            expect(node.textContent).toContain('Mermaid Error: file:///neo/missing/mermaid.mjs could not be loaded.');
+            expect(node.textContent).toContain('npm run bundle-browser-deps');
+            expect(errors).toHaveLength(1);
+            expect(errors[0][1].cause).toBeInstanceOf(Error);
+            expect(lazy.pendingRenders.size).toBe(0)
+        } finally {
+            lazy.destroy()
+        }
+    });
+
     test('destroying the addon skips queued targets and a late failure without touching deleted fields', async () => {
         const entered = barrier(), release = barrier(), calls = [],
               first   = element('first'), queuedTarget = element('queued', 'untouched');

@@ -103,6 +103,28 @@ test.describe('functional/Button', () => {
         expect(textDelta.textContent).toBe('Submit'); // 'Text delta is correct'
     });
 
+    test('a url stays as it is, a route becomes the href of the router mode', async () => {
+        const previous = {routerBasePath: Neo.config.routerBasePath, routerMode: Neo.config.routerMode};
+
+        try {
+            button.url = 'https://neomjs.com/#/home';
+            expect(button.vdom).toMatchObject({href: 'https://neomjs.com/#/home', tag: 'a', target: '_blank'});
+
+            button.editRoute = false;
+            button.set({route: '/learn', url: null});
+            expect(button.vdom).toMatchObject({href: '#/learn', tag: 'a', target: null});
+
+            Object.assign(Neo.config, {routerBasePath: '/docs', routerMode: 'pathname'});
+            button.route = '#/home';
+            expect(button.vdom.href).toBe('/docs/home');
+
+            button.route = null;
+            expect(button.vdom).toMatchObject({href: null, tag: 'button'})
+        } finally {
+            Object.assign(Neo.config, previous)
+        }
+    });
+
     test('should handle pressed state change', async () => {
         expect(vnode.className.includes('pressed')).toBeFalsy(); // 'Initial vnode should not have "pressed" class'
 

@@ -10,8 +10,10 @@ import EventEditor from '../../../../src/timeline/EventEditor.mjs';
 import Scheduler   from '../../../../src/scheduler/Container.mjs';
 import BarEditMenu from '../../../../src/timeline/BarEditMenu.mjs';
 import TimeAxis    from '../../../../src/timeline/TimeAxis.mjs';
+import '../../../../src/calendar/view/MainContainer.mjs';
 import '../../../../src/gantt/HeaderMenu.mjs';
 import '../../../../src/grid/SearchToolbar.mjs';
+import '../../../../src/toolbar/Paging.mjs';
 
 const appName = 'TimelineEditorLocalizationTest';
 setup({
@@ -47,11 +49,10 @@ function labels(editor) {
     }
 }
 
-test('bundled German and Spanish catalogs cover every registered grid, gantt, scheduler and timeline key', () => {
+test('bundled German and Spanish catalogs cover every registered calendar, gantt, grid, scheduler, timeline and toolbar key', () => {
     const registered = Catalog.getManifest()
         .map(entry => entry.id)
-        .filter(id => id.startsWith('neo.grid.') || id.startsWith('neo.gantt.') ||
-            id.startsWith('neo.scheduler.') || id.startsWith('neo.timeline.'))
+        .filter(id => ['calendar', 'gantt', 'grid', 'scheduler', 'timeline', 'toolbar'].includes(id.split('.')[1]))
         .sort();
 
     expect(Object.keys(deCatalog).sort()).toEqual(registered);

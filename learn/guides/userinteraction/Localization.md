@@ -241,7 +241,7 @@ The provider's `dir` config has three meanings:
 
 `provider.getEffectiveDir()` returns the direction in force. The date range selector uses it for its "Right to left" toggle: picking a language resets `dir` to `'auto'`, and the toggle then sets an explicit `'rtl'` or `'ltr'` on top, so you can test either direction in any language.
 
-Direction is one input; locale-aware formatting is another. `Neo.form.field.Number` with `useLocalizedFormat` formats its value with `Intl.NumberFormat` in its owning provider's locale (or its own `locale` config), and accepts either decimal separator while you type.
+Direction is one input; locale-aware formatting is another. `Neo.form.field.Number` with `useLocalizedFormat` formats its value with `Intl.NumberFormat` in its owning provider's locale (or its own `locale` config), and accepts either decimal separator while you type. `Neo.form.field.Currency` takes the option too, and always shows two decimals.
 
 ## Overlays and Other Windows
 
