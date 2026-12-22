@@ -381,5 +381,24 @@ test.describe('Neo.gantt.HeaderMenu', () => {
         standaloneBtn.focus = () => {};
         expect(standaloneBtn.selectColumn({key: 'endDate'})).toBe(true);
         expect(fields(ganttOff)).toEqual(['title', 'owner', 'startDate', 'endDate', 'timeline'])
-    })
+    });
+
+    for (const headerMenu of [false, true]) {
+        test(`a chart with headerMenu: ${headerMenu} leaves no component behind`, async () => {
+            const
+                count = () => Neo.manager.Component.getCount(),
+                start = count(),
+                gantt = createGantt({headerMenu});
+
+            await gantt.headerMenuReady;
+
+            // The first rows bring the dependency layer into the body's vdom
+            gantt.view.availableHeight = 200;
+            gantt.body.createRowPool();
+            expect(gantt.body.getVdomRoot().cn.at(-1).componentId).toBe(gantt.dependencyLayer.id);
+
+            gantt.destroy();
+            expect(count()).toBe(start)
+        })
+    }
 });
