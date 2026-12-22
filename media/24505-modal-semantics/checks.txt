@@ -1,0 +1,32 @@
+Engine #24505 — exact integrated source evidence (22 Dec 2026)
+Remote base 333f0d97a3040f8d18d5828b358650dfdd2fc79b, tree 3dc6b70c79b9aac6cdda9eb0e73c56bfa869bc4a
+Local candidate commit da88a2bf5c4da842e123b813bd614a6f6160a911, tree dc695368dbc9eaaf63c96e4a13a9a9febef25494
+Source-mode Chromium, actual Neo App Worker, generated all dev themes; local executable-only config wrapper.
+
+-- integrated-unit-rebuilt --
+  2086 passed (1.0m)
+
+-- integrated-component --
+  17 passed (16.4s)
+
+-- integrated-editor --
+  34 passed (2.2m)
+
+-- final-size-guard --
+check-file-sizes: 17 path(s) evaluated, 13 reported, 0 violations.
+
+-- final-coding-guard --
+check-coding-guidelines: OK — no findings added since HEAD^.
+
+-- integrated-module-scope --
+check-class-module-scope: OK — 197 module-scope finding(s) across 78 file(s), all baselined; 2138 file(s) scanned.
+
+-- integrated-staged-final --
+check-coding-guidelines: OK — 46 existing finding(s) in the checked paths.
+Reactive JSDoc advisory: baseline 507, candidate 507, exact (class,config) sets identical.
+Native AX counts (CDP Accessibility.getFullAXTree, excluding ignored nodes per capture harness):
+Board desktop/mobile 539/501 -> 61/61, Scheduler 336/284 -> 135/135, Gantt 765/654 -> 152/152.
+Full-frame diff (number of RGB pixels differing; max absolute channel difference):
+Board 1280 and 390: 0; Gantt 1280: 570, max 2; 390: 0; Scheduler 1280: 594, max 32; 390: 0. Differences within editor field rectangles, no visual layout change observed.
+Actual native screen-reader speech and Safari/VoiceOver not tested.
+Initial integration test setup lacked generated marked/parse5 bundle; generated dependencies then full selected suite passed. No test assertion changed to accommodate environment.

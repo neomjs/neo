@@ -1,0 +1,2978 @@
+[
+  {
+    "name": "board",
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    },
+    "data": {
+      "id": "neo-board-1__editor",
+      "role": "dialog",
+      "label": "Edit candidate",
+      "modal": "true",
+      "background": [
+        {
+          "id": "neo-viewport-1",
+          "classes": "pipeline-example neo-viewport neo-theme-neo-dark neo-flex-container neo-flex-align-stretch neo-flex-direction-column neo-flex-wrap-nowrap",
+          "inert": true
+        },
+        {
+          "id": "",
+          "classes": "neo-dialog-modal-mask",
+          "inert": false
+        }
+      ]
+    },
+    "focus": "neo-board-1__editor__field__title__input",
+    "after": "neo-board-1__card__c-01",
+    "nativeAX": [
+      {
+        "role": "RootWebArea",
+        "name": "Hiring pipeline · Neo Board"
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "dialog",
+        "name": "Edit candidate"
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "LabelText",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "button",
+        "name": "close"
+      },
+      {
+        "role": "form",
+        "name": ""
+      },
+      {
+        "role": "button",
+        "name": "Cancel"
+      },
+      {
+        "role": "button",
+        "name": "Save"
+      },
+      {
+        "role": "StaticText",
+        "name": "Edit candidate"
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "Edit candidate"
+      },
+      {
+        "role": "LabelText",
+        "name": ""
+      },
+      {
+        "role": "textbox",
+        "name": "Name"
+      },
+      {
+        "role": "LabelText",
+        "name": ""
+      },
+      {
+        "role": "combobox",
+        "name": "Stage"
+      },
+      {
+        "role": "LabelText",
+        "name": ""
+      },
+      {
+        "role": "textbox",
+        "name": "Role"
+      },
+      {
+        "role": "LabelText",
+        "name": ""
+      },
+      {
+        "role": "textbox",
+        "name": "Recruiter"
+      },
+      {
+        "role": "StaticText",
+        "name": "Cancel"
+      },
+      {
+        "role": "StaticText",
+        "name": "Save"
+      },
+      {
+        "role": "StaticText",
+        "name": "Name"
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "StaticText",
+        "name": "Stage"
+      },
+      {
+        "role": "MenuListPopup",
+        "name": ""
+      },
+      {
+        "role": "StaticText",
+        "name": "Role"
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "StaticText",
+        "name": "Recruiter"
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "Cancel"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "Save"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "Name"
+      },
+      {
+        "role": "StaticText",
+        "name": "Aiko Brandt"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "Stage"
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "Role"
+      },
+      {
+        "role": "StaticText",
+        "name": "Frontend engineer"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "Recruiter"
+      },
+      {
+        "role": "StaticText",
+        "name": "Avery"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "Aiko Brandt"
+      },
+      {
+        "role": "option",
+        "name": "Select…"
+      },
+      {
+        "role": "option",
+        "name": "Applied"
+      },
+      {
+        "role": "option",
+        "name": "Phone screen"
+      },
+      {
+        "role": "option",
+        "name": "Interview"
+      },
+      {
+        "role": "option",
+        "name": "Offer"
+      },
+      {
+        "role": "option",
+        "name": "Hired"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "Frontend engineer"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "Avery"
+      }
+    ],
+    "full": "- text: Hiring pipeline Rename a candidate on the card, change the rest in its editor\n- 'button \"Theme: Neo Dark\"': Neo Dark\n- text: Double-click a name or F2 rename on the card Enter keeps the new name Esc restores the old one ⋯ opens the editor\n- group \"Hiring pipeline board\":\n  - text: Applied 7\n  - button \"Collapse column\" [expanded]: ‹\n  - list \"Applied, 7 cards\":\n    - listitem:\n      - text: Aiko Brandt Frontend engineer A\n      - button \"Edit card\": ⋯\n    - listitem:\n      - text: Bruno Okafor Data analyst J\n      - button \"Edit card\": ⋯\n    - listitem:\n      - text: Carla Mendes Product designer S\n      - button \"Edit card\": ⋯\n    - listitem:\n      - text: Dev Narang Backend engineer A\n      - button \"Edit card\": ⋯\n    - listitem:\n      - text: Elif Sorensen QA engineer J\n      - button \"Edit card\": ⋯\n    - listitem:\n      - text: Felix Amari Frontend engineer S\n      - button \"Edit card\": ⋯\n    - listitem:\n      - text: Greta Lindqvist Engineering manager A\n      - button \"Edit card\": ⋯\n  - text: Phone screen 6\n  - button \"Collapse column\" [expanded]: ‹\n  - list \"Phone screen, 6 cards\":\n    - listitem:\n      - text: Hamza Petrov Backend engineer J\n      - button \"Edit card\": ⋯\n    - listitem:\n      - text: Ines Varga Product designer S\n      - button \"Edit card\": ⋯\n    - listitem:\n      - text: Jonah Takeda Frontend engineer A\n      - button \"Edit card\": ⋯\n    - listitem:\n      - text: Kira Duval Data analyst J\n      - button \"Edit card\": ⋯\n    - listitem:\n      - text: Luca Ferraro QA engineer S\n      - button \"Edit card\": ⋯\n    - listitem:\n      - text: Maya Holm Backend engineer A\n      - button \"Edit card\": ⋯\n  - text: Interview 5\n  - button \"Collapse column\" [expanded]: ‹\n  - list \"Interview, 5 cards\":\n    - listitem:\n      - text: Nils Okoye Engineering manager J\n      - button \"Edit card\": ⋯\n    - listitem:\n      - text: Oriana Bell Frontend engineer S\n      - button \"Edit card\": ⋯\n    - listitem:\n      - text: Pavel Kim Data analyst A\n      - button \"Edit card\": ⋯\n    - listitem:\n      - text: Quinn Adler Product designer J\n      - button \"Edit card\": ⋯\n    - listitem:\n      - text: Rosa Nakamura Backend engineer S\n      - button \"Edit card\": ⋯\n  - text: Offer 3\n  - button \"Collapse column\" [expanded]: ‹\n  - list \"Offer, 3 cards\":\n    - listitem:\n      - text: Samir Haddad Frontend engineer A\n      - button \"Edit card\": ⋯\n    - listitem:\n      - text: Tess Moreau QA engineer J\n      - button \"Edit card\": ⋯\n    - listitem:\n      - text: Umar Lindgren Backend engineer S\n      - button \"Edit card\": ⋯\n  - text: Hired 3\n  - button \"Collapse column\" [expanded]: ‹\n  - list \"Hired, 3 cards\":\n    - listitem:\n      - text: Vera Castillo Product designer A\n      - button \"Edit card\": ⋯\n    - listitem:\n      - text: Wes Ibarra Data analyst J\n      - button \"Edit card\": ⋯\n    - listitem:\n      - text: Yara Svensson Frontend engineer S\n      - button \"Edit card\": ⋯\n  - status: 1 card selected\n- dialog \"Edit candidate\":\n  - text: Edit candidate\n  - button \"close\"\n  - text: Name\n  - textbox \"Name\": Aiko Brandt\n  - text: Stage\n  - combobox \"Stage\":\n    - option \"Select…\"\n    - option \"Applied\" [selected]\n    - option \"Phone screen\"\n    - option \"Interview\"\n    - option \"Offer\"\n    - option \"Hired\"\n  - text: Role\n  - textbox \"Role\": Frontend engineer\n  - text: Recruiter\n  - textbox \"Recruiter\": Avery\n  - button \"Cancel\"\n  - button \"Save\"",
+    "snap": "- dialog \"Edit candidate\":\n  - text: Edit candidate\n  - button \"close\"\n  - text: Name\n  - textbox \"Name\": Aiko Brandt\n  - text: Stage\n  - combobox \"Stage\":\n    - option \"Select…\"\n    - option \"Applied\" [selected]\n    - option \"Phone screen\"\n    - option \"Interview\"\n    - option \"Offer\"\n    - option \"Hired\"\n  - text: Role\n  - textbox \"Role\": Frontend engineer\n  - text: Recruiter\n  - textbox \"Recruiter\": Avery\n  - button \"Cancel\"\n  - button \"Save\"",
+    "errors": []
+  },
+  {
+    "name": "board",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "data": {
+      "id": "neo-board-1__editor",
+      "role": "dialog",
+      "label": "Edit candidate",
+      "modal": "true",
+      "background": [
+        {
+          "id": "neo-viewport-1",
+          "classes": "pipeline-example neo-viewport neo-theme-neo-dark neo-flex-container neo-flex-align-stretch neo-flex-direction-column neo-flex-wrap-nowrap",
+          "inert": true
+        },
+        {
+          "id": "",
+          "classes": "neo-dialog-modal-mask",
+          "inert": false
+        }
+      ]
+    },
+    "focus": "neo-board-1__editor__field__title__input",
+    "after": "neo-board-1__card__c-01",
+    "nativeAX": [
+      {
+        "role": "RootWebArea",
+        "name": "Hiring pipeline · Neo Board"
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "dialog",
+        "name": "Edit candidate"
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "LabelText",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "button",
+        "name": "close"
+      },
+      {
+        "role": "form",
+        "name": ""
+      },
+      {
+        "role": "button",
+        "name": "Cancel"
+      },
+      {
+        "role": "button",
+        "name": "Save"
+      },
+      {
+        "role": "StaticText",
+        "name": "Edit candidate"
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "Edit candidate"
+      },
+      {
+        "role": "LabelText",
+        "name": ""
+      },
+      {
+        "role": "textbox",
+        "name": "Name"
+      },
+      {
+        "role": "LabelText",
+        "name": ""
+      },
+      {
+        "role": "combobox",
+        "name": "Stage"
+      },
+      {
+        "role": "LabelText",
+        "name": ""
+      },
+      {
+        "role": "textbox",
+        "name": "Role"
+      },
+      {
+        "role": "LabelText",
+        "name": ""
+      },
+      {
+        "role": "textbox",
+        "name": "Recruiter"
+      },
+      {
+        "role": "StaticText",
+        "name": "Cancel"
+      },
+      {
+        "role": "StaticText",
+        "name": "Save"
+      },
+      {
+        "role": "StaticText",
+        "name": "Name"
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "StaticText",
+        "name": "Stage"
+      },
+      {
+        "role": "MenuListPopup",
+        "name": ""
+      },
+      {
+        "role": "StaticText",
+        "name": "Role"
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "StaticText",
+        "name": "Recruiter"
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "Cancel"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "Save"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "Name"
+      },
+      {
+        "role": "StaticText",
+        "name": "Aiko Brandt"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "Stage"
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "Role"
+      },
+      {
+        "role": "StaticText",
+        "name": "Frontend engineer"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "Recruiter"
+      },
+      {
+        "role": "StaticText",
+        "name": "Avery"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "Aiko Brandt"
+      },
+      {
+        "role": "option",
+        "name": "Select…"
+      },
+      {
+        "role": "option",
+        "name": "Applied"
+      },
+      {
+        "role": "option",
+        "name": "Phone screen"
+      },
+      {
+        "role": "option",
+        "name": "Interview"
+      },
+      {
+        "role": "option",
+        "name": "Offer"
+      },
+      {
+        "role": "option",
+        "name": "Hired"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "Frontend engineer"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "Avery"
+      }
+    ],
+    "full": "- text: Hiring pipeline Rename a candidate on the card, change the rest in its editor\n- 'button \"Theme: Neo Dark\"'\n- group \"Hiring pipeline board\":\n  - text: Applied 7\n  - button \"Collapse column\" [expanded]: ‹\n  - list \"Applied, 7 cards\":\n    - listitem:\n      - text: Aiko Brandt Frontend engineer A\n      - button \"Edit card\": ⋯\n    - listitem:\n      - text: Bruno Okafor Data analyst J\n      - button \"Edit card\": ⋯\n    - listitem:\n      - text: Carla Mendes Product designer S\n      - button \"Edit card\": ⋯\n    - listitem:\n      - text: Dev Narang Backend engineer A\n      - button \"Edit card\": ⋯\n    - listitem:\n      - text: Elif Sorensen QA engineer J\n      - button \"Edit card\": ⋯\n    - listitem:\n      - text: Felix Amari Frontend engineer S\n      - button \"Edit card\": ⋯\n    - listitem:\n      - text: Greta Lindqvist Engineering manager A\n      - button \"Edit card\": ⋯\n  - text: Phone screen 6\n  - button \"Collapse column\" [expanded]: ‹\n  - list \"Phone screen, 6 cards\":\n    - listitem:\n      - text: Hamza Petrov Backend engineer J\n      - button \"Edit card\": ⋯\n    - listitem:\n      - text: Ines Varga Product designer S\n      - button \"Edit card\": ⋯\n    - listitem:\n      - text: Jonah Takeda Frontend engineer A\n      - button \"Edit card\": ⋯\n    - listitem:\n      - text: Kira Duval Data analyst J\n      - button \"Edit card\": ⋯\n    - listitem:\n      - text: Luca Ferraro QA engineer S\n      - button \"Edit card\": ⋯\n    - listitem:\n      - text: Maya Holm Backend engineer A\n      - button \"Edit card\": ⋯\n  - text: Interview 5\n  - button \"Collapse column\" [expanded]: ‹\n  - list \"Interview, 5 cards\":\n    - listitem:\n      - text: Nils Okoye Engineering manager J\n      - button \"Edit card\": ⋯\n    - listitem:\n      - text: Oriana Bell Frontend engineer S\n      - button \"Edit card\": ⋯\n    - listitem:\n      - text: Pavel Kim Data analyst A\n      - button \"Edit card\": ⋯\n    - listitem:\n      - text: Quinn Adler Product designer J\n      - button \"Edit card\": ⋯\n    - listitem:\n      - text: Rosa Nakamura Backend engineer S\n      - button \"Edit card\": ⋯\n  - text: Offer 3\n  - button \"Collapse column\" [expanded]: ‹\n  - list \"Offer, 3 cards\":\n    - listitem:\n      - text: Samir Haddad Frontend engineer A\n      - button \"Edit card\": ⋯\n    - listitem:\n      - text: Tess Moreau QA engineer J\n      - button \"Edit card\": ⋯\n    - listitem:\n      - text: Umar Lindgren Backend engineer S\n      - button \"Edit card\": ⋯\n  - text: Hired 3\n  - button \"Collapse column\" [expanded]: ‹\n  - list \"Hired, 3 cards\":\n    - listitem:\n      - text: Vera Castillo Product designer A\n      - button \"Edit card\": ⋯\n    - listitem:\n      - text: Wes Ibarra Data analyst J\n      - button \"Edit card\": ⋯\n    - listitem:\n      - text: Yara Svensson Frontend engineer S\n      - button \"Edit card\": ⋯\n  - status: 1 card selected\n- dialog \"Edit candidate\":\n  - text: Edit candidate\n  - button \"close\"\n  - text: Name\n  - textbox \"Name\": Aiko Brandt\n  - text: Stage\n  - combobox \"Stage\":\n    - option \"Select…\"\n    - option \"Applied\" [selected]\n    - option \"Phone screen\"\n    - option \"Interview\"\n    - option \"Offer\"\n    - option \"Hired\"\n  - text: Role\n  - textbox \"Role\": Frontend engineer\n  - text: Recruiter\n  - textbox \"Recruiter\": Avery\n  - button \"Cancel\"\n  - button \"Save\"",
+    "snap": "- dialog \"Edit candidate\":\n  - text: Edit candidate\n  - button \"close\"\n  - text: Name\n  - textbox \"Name\": Aiko Brandt\n  - text: Stage\n  - combobox \"Stage\":\n    - option \"Select…\"\n    - option \"Applied\" [selected]\n    - option \"Phone screen\"\n    - option \"Interview\"\n    - option \"Offer\"\n    - option \"Hired\"\n  - text: Role\n  - textbox \"Role\": Frontend engineer\n  - text: Recruiter\n  - textbox \"Recruiter\": Avery\n  - button \"Cancel\"\n  - button \"Save\"",
+    "errors": []
+  },
+  {
+    "name": "scheduler",
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    },
+    "data": {
+      "id": "neo-scheduler-1__event-editor",
+      "role": "dialog",
+      "label": "Edit appointment",
+      "modal": "true",
+      "background": [
+        {
+          "id": "neo-viewport-1",
+          "classes": "dp-viewport neo-viewport neo-theme-neo-dark neo-flex-container neo-flex-align-stretch neo-flex-direction-column neo-flex-wrap-nowrap",
+          "inert": true
+        },
+        {
+          "id": "",
+          "classes": "neo-dialog-modal-mask",
+          "inert": false
+        }
+      ]
+    },
+    "focus": "neo-scheduler-1__event-editor__field__title__input",
+    "after": "",
+    "nativeAX": [
+      {
+        "role": "RootWebArea",
+        "name": "Edit a booking in a form · Neo Scheduler"
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "dialog",
+        "name": "Edit appointment"
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "LabelText",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "button",
+        "name": "close"
+      },
+      {
+        "role": "form",
+        "name": ""
+      },
+      {
+        "role": "button",
+        "name": "Cancel"
+      },
+      {
+        "role": "button",
+        "name": "Save"
+      },
+      {
+        "role": "StaticText",
+        "name": "Edit appointment"
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "Edit appointment"
+      },
+      {
+        "role": "LabelText",
+        "name": ""
+      },
+      {
+        "role": "textbox",
+        "name": "Title"
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "LabelText",
+        "name": ""
+      },
+      {
+        "role": "combobox",
+        "name": "Room"
+      },
+      {
+        "role": "StaticText",
+        "name": "Cancel"
+      },
+      {
+        "role": "StaticText",
+        "name": "Save"
+      },
+      {
+        "role": "StaticText",
+        "name": "Title"
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "LabelText",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "LabelText",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "StaticText",
+        "name": "Room"
+      },
+      {
+        "role": "MenuListPopup",
+        "name": ""
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "Cancel"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "Save"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "Title"
+      },
+      {
+        "role": "StaticText",
+        "name": "Root canal"
+      },
+      {
+        "role": "StaticText",
+        "name": "Start"
+      },
+      {
+        "role": "Date",
+        "name": "Start"
+      },
+      {
+        "role": "button",
+        "name": "Choose Date"
+      },
+      {
+        "role": "InputTime",
+        "name": "Start time"
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "StaticText",
+        "name": "End"
+      },
+      {
+        "role": "Date",
+        "name": "End"
+      },
+      {
+        "role": "button",
+        "name": "Choose Date"
+      },
+      {
+        "role": "InputTime",
+        "name": "End time"
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "Room"
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "Root canal"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "Start"
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "End"
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "option",
+        "name": "Select…"
+      },
+      {
+        "role": "option",
+        "name": "Hygiene 1"
+      },
+      {
+        "role": "option",
+        "name": "Hygiene 2"
+      },
+      {
+        "role": "option",
+        "name": "Restorative"
+      },
+      {
+        "role": "option",
+        "name": "Orthodontics"
+      },
+      {
+        "role": "option",
+        "name": "Surgery"
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "spinbutton",
+        "name": "Month Month"
+      },
+      {
+        "role": "StaticText",
+        "name": "/"
+      },
+      {
+        "role": "spinbutton",
+        "name": "Day Day"
+      },
+      {
+        "role": "StaticText",
+        "name": "/"
+      },
+      {
+        "role": "spinbutton",
+        "name": "Year Year"
+      },
+      {
+        "role": "spinbutton",
+        "name": "Hours Hours"
+      },
+      {
+        "role": "StaticText",
+        "name": ":"
+      },
+      {
+        "role": "spinbutton",
+        "name": "Minutes Minutes"
+      },
+      {
+        "role": "StaticText",
+        "name": " "
+      },
+      {
+        "role": "spinbutton",
+        "name": "AM/PM AM/PM"
+      },
+      {
+        "role": "spinbutton",
+        "name": "Month Month"
+      },
+      {
+        "role": "StaticText",
+        "name": "/"
+      },
+      {
+        "role": "spinbutton",
+        "name": "Day Day"
+      },
+      {
+        "role": "StaticText",
+        "name": "/"
+      },
+      {
+        "role": "spinbutton",
+        "name": "Year Year"
+      },
+      {
+        "role": "spinbutton",
+        "name": "Hours Hours"
+      },
+      {
+        "role": "StaticText",
+        "name": ":"
+      },
+      {
+        "role": "spinbutton",
+        "name": "Minutes Minutes"
+      },
+      {
+        "role": "StaticText",
+        "name": " "
+      },
+      {
+        "role": "spinbutton",
+        "name": "AM/PM AM/PM"
+      },
+      {
+        "role": "StaticText",
+        "name": "11"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "/"
+      },
+      {
+        "role": "StaticText",
+        "name": "24"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "/"
+      },
+      {
+        "role": "StaticText",
+        "name": "2026"
+      },
+      {
+        "role": "StaticText",
+        "name": "09"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": ":"
+      },
+      {
+        "role": "StaticText",
+        "name": "30"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": " "
+      },
+      {
+        "role": "StaticText",
+        "name": "AM"
+      },
+      {
+        "role": "StaticText",
+        "name": "11"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "/"
+      },
+      {
+        "role": "StaticText",
+        "name": "24"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "/"
+      },
+      {
+        "role": "StaticText",
+        "name": "2026"
+      },
+      {
+        "role": "StaticText",
+        "name": "11"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": ":"
+      },
+      {
+        "role": "StaticText",
+        "name": "30"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": " "
+      },
+      {
+        "role": "StaticText",
+        "name": "AM"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "11"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "24"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "2026"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "09"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "30"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "AM"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "11"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "24"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "2026"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "11"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "30"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "AM"
+      }
+    ],
+    "full": "- text: Dental practice · Tuesday, 24 November Double-click an appointment, or Tab to it and press Enter. Appointments last at least 30 minutes.\n- 'button \"Theme: Neo Dark\"': Neo Dark\n- grid:\n  - row \"Room Timeline\":\n    - columnheader \"Room\"\n    - columnheader \"Timeline\": Tue, Nov 24 08:00 09:00 10:00 11:00 12:00 13:00 14:00 15:00 16:00\n  - rowgroup:\n    - row \"Hygiene 1 Exam (Nov 24, 08:00 – 08:30) Cleaning (Nov 24, 08:45 – 09:30) Deep cleaning (Nov 24, 10:00 – 11:30) Exam (Nov 24, 13:00 – 13:30) Cleaning (Nov 24, 14:00 – 14:45)\":\n      - gridcell \"Hygiene 1\"\n      - gridcell \"Exam (Nov 24, 08:00 – 08:30) Cleaning (Nov 24, 08:45 – 09:30) Deep cleaning (Nov 24, 10:00 – 11:30) Exam (Nov 24, 13:00 – 13:30) Cleaning (Nov 24, 14:00 – 14:45)\":\n        - button \"Exam (Nov 24, 08:00 – 08:30)\": Exam\n        - button \"Cleaning (Nov 24, 08:45 – 09:30)\": Cleaning\n        - button \"Deep cleaning (Nov 24, 10:00 – 11:30)\": Deep cleaning\n        - button \"Exam (Nov 24, 13:00 – 13:30)\": Exam\n        - button \"Cleaning (Nov 24, 14:00 – 14:45)\": Cleaning\n    - row \"Hygiene 2 Cleaning (Nov 24, 08:15 – 09:00) Exam (Nov 24, 09:15 – 09:45) Fluoride (Nov 24, 10:00 – 10:30) Cleaning (Nov 24, 11:00 – 11:45) Deep cleaning (Nov 24, 14:30 – 16:00)\":\n      - gridcell \"Hygiene 2\"\n      - gridcell \"Cleaning (Nov 24, 08:15 – 09:00) Exam (Nov 24, 09:15 – 09:45) Fluoride (Nov 24, 10:00 – 10:30) Cleaning (Nov 24, 11:00 – 11:45) Deep cleaning (Nov 24, 14:30 – 16:00)\":\n        - button \"Cleaning (Nov 24, 08:15 – 09:00)\": Cleaning\n        - button \"Exam (Nov 24, 09:15 – 09:45)\": Exam\n        - button \"Fluoride (Nov 24, 10:00 – 10:30)\": Fluoride\n        - button \"Cleaning (Nov 24, 11:00 – 11:45)\": Cleaning\n        - button \"Deep cleaning (Nov 24, 14:30 – 16:00)\": Deep cleaning\n    - row \"Restorative Filling (Nov 24, 08:00 – 09:00) Filling (Nov 24, 09:15 – 10:00) Crown preparation (Nov 24, 10:30 – 12:00) Inlay fitting (Nov 24, 13:30 – 14:30) Filling (Nov 24, 15:00 – 15:45)\":\n      - gridcell \"Restorative\"\n      - gridcell \"Filling (Nov 24, 08:00 – 09:00) Filling (Nov 24, 09:15 – 10:00) Crown preparation (Nov 24, 10:30 – 12:00) Inlay fitting (Nov 24, 13:30 – 14:30) Filling (Nov 24, 15:00 – 15:45)\":\n        - button \"Filling (Nov 24, 08:00 – 09:00)\": Filling\n        - button \"Filling (Nov 24, 09:15 – 10:00)\": Filling\n        - button \"Crown preparation (Nov 24, 10:30 – 12:00)\": Crown preparation\n        - button \"Inlay fitting (Nov 24, 13:30 – 14:30)\": Inlay fitting\n        - button \"Filling (Nov 24, 15:00 – 15:45)\": Filling\n    - row \"Orthodontics Brace fitting (Nov 24, 08:30 – 10:00) Review (Nov 24, 10:15 – 10:45) Brace adjustment (Nov 24, 11:00 – 12:00) Retainer fitting (Nov 24, 14:00 – 15:00) Review (Nov 24, 15:00 – 15:30)\":\n      - gridcell \"Orthodontics\"\n      - gridcell \"Brace fitting (Nov 24, 08:30 – 10:00) Review (Nov 24, 10:15 – 10:45) Brace adjustment (Nov 24, 11:00 – 12:00) Retainer fitting (Nov 24, 14:00 – 15:00) Review (Nov 24, 15:00 – 15:30)\":\n        - button \"Brace fitting (Nov 24, 08:30 – 10:00)\": Brace fitting\n        - button \"Review (Nov 24, 10:15 – 10:45)\": Review\n        - button \"Brace adjustment (Nov 24, 11:00 – 12:00)\": Brace adjustment\n        - button \"Retainer fitting (Nov 24, 14:00 – 15:00)\": Retainer fitting\n        - button \"Review (Nov 24, 15:00 – 15:30)\": Review\n    - row \"Surgery Extraction (Nov 24, 08:00 – 09:00) Root canal (Nov 24, 09:30 – 11:30) Implant consult (Nov 24, 13:00 – 14:00) Wisdom tooth removal (Nov 24, 14:00 – 15:30) Extraction (Nov 24, 16:00 – 16:45)\":\n      - gridcell \"Surgery\"\n      - gridcell \"Extraction (Nov 24, 08:00 – 09:00) Root canal (Nov 24, 09:30 – 11:30) Implant consult (Nov 24, 13:00 – 14:00) Wisdom tooth removal (Nov 24, 14:00 – 15:30) Extraction (Nov 24, 16:00 – 16:45)\":\n        - button \"Extraction (Nov 24, 08:00 – 09:00)\": Extraction\n        - button \"Root canal (Nov 24, 09:30 – 11:30)\": Root canal\n        - button \"Implant consult (Nov 24, 13:00 – 14:00)\": Implant consult\n        - button \"Wisdom tooth removal (Nov 24, 14:00 – 15:30)\": Wisdom tooth removal\n        - button \"Extraction (Nov 24, 16:00 – 16:45)\": Extraction\n  - rowgroup\n- dialog \"Edit appointment\":\n  - text: Edit appointment\n  - button \"close\"\n  - text: Title\n  - textbox \"Title\" [required]: Root canal\n  - text: Start\n  - textbox \"Start\" [required]: 2026-11-24\n  - button \"Choose Date\"\n  - textbox \"Start time\" [required]: 09:30\n  - text: End\n  - textbox \"End\" [required]: 2026-11-24\n  - button \"Choose Date\"\n  - textbox \"End time\" [required]: 11:30\n  - text: Room\n  - combobox \"Room\":\n    - option \"Select…\"\n    - option \"Hygiene 1\"\n    - option \"Hygiene 2\"\n    - option \"Restorative\"\n    - option \"Orthodontics\"\n    - option \"Surgery\" [selected]\n  - button \"Cancel\"\n  - button \"Save\"",
+    "snap": "- dialog \"Edit appointment\":\n  - text: Edit appointment\n  - button \"close\"\n  - text: Title\n  - textbox \"Title\" [required]: Root canal\n  - text: Start\n  - textbox \"Start\" [required]: 2026-11-24\n  - button \"Choose Date\"\n  - textbox \"Start time\" [required]: 09:30\n  - text: End\n  - textbox \"End\" [required]: 2026-11-24\n  - button \"Choose Date\"\n  - textbox \"End time\" [required]: 11:30\n  - text: Room\n  - combobox \"Room\":\n    - option \"Select…\"\n    - option \"Hygiene 1\"\n    - option \"Hygiene 2\"\n    - option \"Restorative\"\n    - option \"Orthodontics\"\n    - option \"Surgery\" [selected]\n  - button \"Cancel\"\n  - button \"Save\"",
+    "errors": []
+  },
+  {
+    "name": "scheduler",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "data": {
+      "id": "neo-scheduler-1__event-editor",
+      "role": "dialog",
+      "label": "Edit appointment",
+      "modal": "true",
+      "background": [
+        {
+          "id": "neo-viewport-1",
+          "classes": "dp-viewport neo-viewport neo-theme-neo-dark neo-flex-container neo-flex-align-stretch neo-flex-direction-column neo-flex-wrap-nowrap",
+          "inert": true
+        },
+        {
+          "id": "",
+          "classes": "neo-dialog-modal-mask",
+          "inert": false
+        }
+      ]
+    },
+    "focus": "neo-scheduler-1__event-editor__field__title__input",
+    "after": "",
+    "nativeAX": [
+      {
+        "role": "RootWebArea",
+        "name": "Edit a booking in a form · Neo Scheduler"
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "dialog",
+        "name": "Edit appointment"
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "LabelText",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "button",
+        "name": "close"
+      },
+      {
+        "role": "form",
+        "name": ""
+      },
+      {
+        "role": "button",
+        "name": "Cancel"
+      },
+      {
+        "role": "button",
+        "name": "Save"
+      },
+      {
+        "role": "StaticText",
+        "name": "Edit appointment"
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "Edit appointment"
+      },
+      {
+        "role": "LabelText",
+        "name": ""
+      },
+      {
+        "role": "textbox",
+        "name": "Title"
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "LabelText",
+        "name": ""
+      },
+      {
+        "role": "combobox",
+        "name": "Room"
+      },
+      {
+        "role": "StaticText",
+        "name": "Cancel"
+      },
+      {
+        "role": "StaticText",
+        "name": "Save"
+      },
+      {
+        "role": "StaticText",
+        "name": "Title"
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "LabelText",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "LabelText",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "StaticText",
+        "name": "Room"
+      },
+      {
+        "role": "MenuListPopup",
+        "name": ""
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "Cancel"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "Save"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "Title"
+      },
+      {
+        "role": "StaticText",
+        "name": "Root canal"
+      },
+      {
+        "role": "StaticText",
+        "name": "Start"
+      },
+      {
+        "role": "Date",
+        "name": "Start"
+      },
+      {
+        "role": "button",
+        "name": "Choose Date"
+      },
+      {
+        "role": "InputTime",
+        "name": "Start time"
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "StaticText",
+        "name": "End"
+      },
+      {
+        "role": "Date",
+        "name": "End"
+      },
+      {
+        "role": "button",
+        "name": "Choose Date"
+      },
+      {
+        "role": "InputTime",
+        "name": "End time"
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "Room"
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "Root canal"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "Start"
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "End"
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "option",
+        "name": "Select…"
+      },
+      {
+        "role": "option",
+        "name": "Hygiene 1"
+      },
+      {
+        "role": "option",
+        "name": "Hygiene 2"
+      },
+      {
+        "role": "option",
+        "name": "Restorative"
+      },
+      {
+        "role": "option",
+        "name": "Orthodontics"
+      },
+      {
+        "role": "option",
+        "name": "Surgery"
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "spinbutton",
+        "name": "Month Month"
+      },
+      {
+        "role": "StaticText",
+        "name": "/"
+      },
+      {
+        "role": "spinbutton",
+        "name": "Day Day"
+      },
+      {
+        "role": "StaticText",
+        "name": "/"
+      },
+      {
+        "role": "spinbutton",
+        "name": "Year Year"
+      },
+      {
+        "role": "spinbutton",
+        "name": "Hours Hours"
+      },
+      {
+        "role": "StaticText",
+        "name": ":"
+      },
+      {
+        "role": "spinbutton",
+        "name": "Minutes Minutes"
+      },
+      {
+        "role": "StaticText",
+        "name": " "
+      },
+      {
+        "role": "spinbutton",
+        "name": "AM/PM AM/PM"
+      },
+      {
+        "role": "spinbutton",
+        "name": "Month Month"
+      },
+      {
+        "role": "StaticText",
+        "name": "/"
+      },
+      {
+        "role": "spinbutton",
+        "name": "Day Day"
+      },
+      {
+        "role": "StaticText",
+        "name": "/"
+      },
+      {
+        "role": "spinbutton",
+        "name": "Year Year"
+      },
+      {
+        "role": "spinbutton",
+        "name": "Hours Hours"
+      },
+      {
+        "role": "StaticText",
+        "name": ":"
+      },
+      {
+        "role": "spinbutton",
+        "name": "Minutes Minutes"
+      },
+      {
+        "role": "StaticText",
+        "name": " "
+      },
+      {
+        "role": "spinbutton",
+        "name": "AM/PM AM/PM"
+      },
+      {
+        "role": "StaticText",
+        "name": "11"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "/"
+      },
+      {
+        "role": "StaticText",
+        "name": "24"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "/"
+      },
+      {
+        "role": "StaticText",
+        "name": "2026"
+      },
+      {
+        "role": "StaticText",
+        "name": "09"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": ":"
+      },
+      {
+        "role": "StaticText",
+        "name": "30"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": " "
+      },
+      {
+        "role": "StaticText",
+        "name": "AM"
+      },
+      {
+        "role": "StaticText",
+        "name": "11"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "/"
+      },
+      {
+        "role": "StaticText",
+        "name": "24"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "/"
+      },
+      {
+        "role": "StaticText",
+        "name": "2026"
+      },
+      {
+        "role": "StaticText",
+        "name": "11"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": ":"
+      },
+      {
+        "role": "StaticText",
+        "name": "30"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": " "
+      },
+      {
+        "role": "StaticText",
+        "name": "AM"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "11"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "24"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "2026"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "09"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "30"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "AM"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "11"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "24"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "2026"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "11"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "30"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "AM"
+      }
+    ],
+    "full": "- text: Dental practice · Tuesday, 24 November Double-click an appointment to edit it. Scroll sideways for the rest of the day. Appointments last at least 30 minutes.\n- 'button \"Theme: Neo Dark\"'\n- grid:\n  - row \"Room Timeline\":\n    - columnheader \"Room\"\n    - columnheader \"Timeline\": Tue, Nov 24 08:00 09:00 10:00 11:00 12:00\n  - rowgroup:\n    - row \"Hygiene 1 Exam (Nov 24, 08:00 – 08:30) Cleaning (Nov 24, 08:45 – 09:30) Deep cleaning (Nov 24, 10:00 – 11:30)\":\n      - gridcell \"Hygiene 1\"\n      - gridcell \"Exam (Nov 24, 08:00 – 08:30) Cleaning (Nov 24, 08:45 – 09:30) Deep cleaning (Nov 24, 10:00 – 11:30)\":\n        - button \"Exam (Nov 24, 08:00 – 08:30)\": Exam\n        - button \"Cleaning (Nov 24, 08:45 – 09:30)\": Cleaning\n        - button \"Deep cleaning (Nov 24, 10:00 – 11:30)\": Deep cleaning\n    - row \"Hygiene 2 Cleaning (Nov 24, 08:15 – 09:00) Exam (Nov 24, 09:15 – 09:45) Fluoride (Nov 24, 10:00 – 10:30) Cleaning (Nov 24, 11:00 – 11:45)\":\n      - gridcell \"Hygiene 2\"\n      - gridcell \"Cleaning (Nov 24, 08:15 – 09:00) Exam (Nov 24, 09:15 – 09:45) Fluoride (Nov 24, 10:00 – 10:30) Cleaning (Nov 24, 11:00 – 11:45)\":\n        - button \"Cleaning (Nov 24, 08:15 – 09:00)\": Cleaning\n        - button \"Exam (Nov 24, 09:15 – 09:45)\": Exam\n        - button \"Fluoride (Nov 24, 10:00 – 10:30)\": Fluoride\n        - button \"Cleaning (Nov 24, 11:00 – 11:45)\": Cleaning\n    - row \"Restorative Filling (Nov 24, 08:00 – 09:00) Filling (Nov 24, 09:15 – 10:00) Crown preparation (Nov 24, 10:30 – 12:00)\":\n      - gridcell \"Restorative\"\n      - gridcell \"Filling (Nov 24, 08:00 – 09:00) Filling (Nov 24, 09:15 – 10:00) Crown preparation (Nov 24, 10:30 – 12:00)\":\n        - button \"Filling (Nov 24, 08:00 – 09:00)\": Filling\n        - button \"Filling (Nov 24, 09:15 – 10:00)\": Filling\n        - button \"Crown preparation (Nov 24, 10:30 – 12:00)\": Crown preparation\n    - row \"Orthodontics Brace fitting (Nov 24, 08:30 – 10:00) Review (Nov 24, 10:15 – 10:45) Brace adjustment (Nov 24, 11:00 – 12:00)\":\n      - gridcell \"Orthodontics\"\n      - gridcell \"Brace fitting (Nov 24, 08:30 – 10:00) Review (Nov 24, 10:15 – 10:45) Brace adjustment (Nov 24, 11:00 – 12:00)\":\n        - button \"Brace fitting (Nov 24, 08:30 – 10:00)\": Brace fitting\n        - button \"Review (Nov 24, 10:15 – 10:45)\": Review\n        - button \"Brace adjustment (Nov 24, 11:00 – 12:00)\": Brace adjustment\n    - row \"Surgery Extraction (Nov 24, 08:00 – 09:00) Root canal (Nov 24, 09:30 – 11:30)\":\n      - gridcell \"Surgery\"\n      - gridcell \"Extraction (Nov 24, 08:00 – 09:00) Root canal (Nov 24, 09:30 – 11:30)\":\n        - button \"Extraction (Nov 24, 08:00 – 09:00)\": Extraction\n        - button \"Root canal (Nov 24, 09:30 – 11:30)\": Root canal\n  - rowgroup\n- dialog \"Edit appointment\":\n  - text: Edit appointment\n  - button \"close\"\n  - text: Title\n  - textbox \"Title\" [required]: Root canal\n  - text: Start\n  - textbox \"Start\" [required]: 2026-11-24\n  - button \"Choose Date\"\n  - textbox \"Start time\" [required]: 09:30\n  - text: End\n  - textbox \"End\" [required]: 2026-11-24\n  - button \"Choose Date\"\n  - textbox \"End time\" [required]: 11:30\n  - text: Room\n  - combobox \"Room\":\n    - option \"Select…\"\n    - option \"Hygiene 1\"\n    - option \"Hygiene 2\"\n    - option \"Restorative\"\n    - option \"Orthodontics\"\n    - option \"Surgery\" [selected]\n  - button \"Cancel\"\n  - button \"Save\"",
+    "snap": "- dialog \"Edit appointment\":\n  - text: Edit appointment\n  - button \"close\"\n  - text: Title\n  - textbox \"Title\" [required]: Root canal\n  - text: Start\n  - textbox \"Start\" [required]: 2026-11-24\n  - button \"Choose Date\"\n  - textbox \"Start time\" [required]: 09:30\n  - text: End\n  - textbox \"End\" [required]: 2026-11-24\n  - button \"Choose Date\"\n  - textbox \"End time\" [required]: 11:30\n  - text: Room\n  - combobox \"Room\":\n    - option \"Select…\"\n    - option \"Hygiene 1\"\n    - option \"Hygiene 2\"\n    - option \"Restorative\"\n    - option \"Orthodontics\"\n    - option \"Surgery\" [selected]\n  - button \"Cancel\"\n  - button \"Save\"",
+    "errors": []
+  },
+  {
+    "name": "gantt",
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    },
+    "data": {
+      "id": "neo-gantt-1__event-editor",
+      "role": "dialog",
+      "label": "Edit task",
+      "modal": "true",
+      "background": [
+        {
+          "id": "neo-viewport-1",
+          "classes": "task-editor-viewport neo-viewport neo-theme-neo-dark neo-flex-container neo-flex-align-stretch neo-flex-direction-column neo-flex-wrap-nowrap",
+          "inert": true
+        },
+        {
+          "id": "",
+          "classes": "neo-dialog-modal-mask",
+          "inert": false
+        }
+      ]
+    },
+    "focus": "neo-gantt-1__event-editor__field__title__input",
+    "after": "",
+    "nativeAX": [
+      {
+        "role": "RootWebArea",
+        "name": "Website relaunch · Neo Gantt task editor"
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "dialog",
+        "name": "Edit task"
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "LabelText",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "button",
+        "name": "close"
+      },
+      {
+        "role": "form",
+        "name": ""
+      },
+      {
+        "role": "button",
+        "name": "Cancel"
+      },
+      {
+        "role": "button",
+        "name": "Save"
+      },
+      {
+        "role": "StaticText",
+        "name": "Edit task"
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "Edit task"
+      },
+      {
+        "role": "LabelText",
+        "name": ""
+      },
+      {
+        "role": "textbox",
+        "name": "Title"
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "LabelText",
+        "name": ""
+      },
+      {
+        "role": "spinbutton",
+        "name": "Progress (%)"
+      },
+      {
+        "role": "LabelText",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "StaticText",
+        "name": "Cancel"
+      },
+      {
+        "role": "StaticText",
+        "name": "Save"
+      },
+      {
+        "role": "StaticText",
+        "name": "Title"
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "LabelText",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "LabelText",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "StaticText",
+        "name": "Progress (%)"
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "StaticText",
+        "name": "Resources"
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "Cancel"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "Save"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "Title"
+      },
+      {
+        "role": "StaticText",
+        "name": "Design the inner pages"
+      },
+      {
+        "role": "StaticText",
+        "name": "Start"
+      },
+      {
+        "role": "Date",
+        "name": "Start"
+      },
+      {
+        "role": "button",
+        "name": "Choose Date"
+      },
+      {
+        "role": "InputTime",
+        "name": "Start time"
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "StaticText",
+        "name": "End"
+      },
+      {
+        "role": "Date",
+        "name": "End"
+      },
+      {
+        "role": "button",
+        "name": "Choose Date"
+      },
+      {
+        "role": "InputTime",
+        "name": "End time"
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "Progress (%)"
+      },
+      {
+        "role": "StaticText",
+        "name": "0"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "Resources"
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "combobox",
+        "name": "Resources"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "Design the inner pages"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "Start"
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "End"
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "0"
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "spinbutton",
+        "name": "Month Month"
+      },
+      {
+        "role": "StaticText",
+        "name": "/"
+      },
+      {
+        "role": "spinbutton",
+        "name": "Day Day"
+      },
+      {
+        "role": "StaticText",
+        "name": "/"
+      },
+      {
+        "role": "spinbutton",
+        "name": "Year Year"
+      },
+      {
+        "role": "spinbutton",
+        "name": "Hours Hours"
+      },
+      {
+        "role": "StaticText",
+        "name": ":"
+      },
+      {
+        "role": "spinbutton",
+        "name": "Minutes Minutes"
+      },
+      {
+        "role": "StaticText",
+        "name": " "
+      },
+      {
+        "role": "spinbutton",
+        "name": "AM/PM AM/PM"
+      },
+      {
+        "role": "spinbutton",
+        "name": "Month Month"
+      },
+      {
+        "role": "StaticText",
+        "name": "/"
+      },
+      {
+        "role": "spinbutton",
+        "name": "Day Day"
+      },
+      {
+        "role": "StaticText",
+        "name": "/"
+      },
+      {
+        "role": "spinbutton",
+        "name": "Year Year"
+      },
+      {
+        "role": "spinbutton",
+        "name": "Hours Hours"
+      },
+      {
+        "role": "StaticText",
+        "name": ":"
+      },
+      {
+        "role": "spinbutton",
+        "name": "Minutes Minutes"
+      },
+      {
+        "role": "StaticText",
+        "name": " "
+      },
+      {
+        "role": "spinbutton",
+        "name": "AM/PM AM/PM"
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "button",
+        "name": "Remove Ada"
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "button",
+        "name": "Remove Eli"
+      },
+      {
+        "role": "StaticText",
+        "name": "03"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "/"
+      },
+      {
+        "role": "StaticText",
+        "name": "15"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "/"
+      },
+      {
+        "role": "StaticText",
+        "name": "2027"
+      },
+      {
+        "role": "StaticText",
+        "name": "12"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": ":"
+      },
+      {
+        "role": "StaticText",
+        "name": "00"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": " "
+      },
+      {
+        "role": "StaticText",
+        "name": "AM"
+      },
+      {
+        "role": "StaticText",
+        "name": "03"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "/"
+      },
+      {
+        "role": "StaticText",
+        "name": "21"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "/"
+      },
+      {
+        "role": "StaticText",
+        "name": "2027"
+      },
+      {
+        "role": "StaticText",
+        "name": "12"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": ":"
+      },
+      {
+        "role": "StaticText",
+        "name": "00"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": " "
+      },
+      {
+        "role": "StaticText",
+        "name": "AM"
+      },
+      {
+        "role": "StaticText",
+        "name": "Ada"
+      },
+      {
+        "role": "StaticText",
+        "name": "Eli"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "03"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "15"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "2027"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "12"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "00"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "AM"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "03"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "21"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "2027"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "12"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "00"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "AM"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "Ada"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "Eli"
+      }
+    ],
+    "full": "- text: Website relaunch Seven weeks · four phases · progress on 12 March · UTC Double-click a task, or press Enter on it, to edit it\n- 'button \"Theme: Neo Dark\"': Neo Dark\n- treegrid:\n  - row \"Task Resources Timeline\":\n    - columnheader \"Task\"\n    - columnheader \"Resources\"\n    - columnheader \"Timeline\": Week of 1 Mar Week of 8 Mar Week of 15 Mar Week of 22 Mar Week of 29 Mar Week of 5 Apr Week of 12 Apr 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15\n  - rowgroup:\n    - row \" Discovery Discovery (Mar 1 – 9)\" [expanded] [level=1]:\n      - gridcell \" Discovery\"\n      - gridcell\n      - gridcell \"Discovery (Mar 1 – 9)\":\n        - button \"Discovery (Mar 1 – 9)\": Discovery\n    - row \"Interview the stakeholders Ada Interview the stakeholders (Mar 1 – 4)\" [level=2]:\n      - gridcell \"Interview the stakeholders\"\n      - gridcell \"Ada\"\n      - gridcell \"Interview the stakeholders (Mar 1 – 4)\":\n        - button \"Interview the stakeholders (Mar 1 – 4)\": Interview the stakeholders\n    - row \"Audit the current site Eli Audit the current site (Mar 1 – 3)\" [level=2]:\n      - gridcell \"Audit the current site\"\n      - gridcell \"Eli\"\n      - gridcell \"Audit the current site (Mar 1 – 3)\":\n        - button \"Audit the current site (Mar 1 – 3)\"\n    - row \"Write the brief Ada, Noor Write the brief (Mar 5 – 7)\" [level=2]:\n      - gridcell \"Write the brief\"\n      - gridcell \"Ada, Noor\"\n      - gridcell \"Write the brief (Mar 5 – 7)\":\n        - button \"Write the brief (Mar 5 – 7)\"\n    - row \"Agree the sitemap Maya Agree the sitemap (Mar 8 – 9)\" [level=2]:\n      - gridcell \"Agree the sitemap\"\n      - gridcell \"Maya\"\n      - gridcell \"Agree the sitemap (Mar 8 – 9)\":\n        - button \"Agree the sitemap (Mar 8 – 9)\"\n    - row \" Design Design (Mar 10 – 22)\" [expanded] [level=1]:\n      - gridcell \" Design\"\n      - gridcell\n      - gridcell \"Design (Mar 10 – 22)\":\n        - button \"Design (Mar 10 – 22)\": Design\n    - row \"Sketch the wireframes Eli Sketch the wireframes (Mar 10 – 14)\" [level=2]:\n      - gridcell \"Sketch the wireframes\"\n      - gridcell \"Eli\"\n      - gridcell \"Sketch the wireframes (Mar 10 – 14)\":\n        - button \"Sketch the wireframes (Mar 10 – 14)\": Sketch the wireframes\n    - row \"Design the home page Maya Design the home page (Mar 15 – 19)\" [level=2]:\n      - gridcell \"Design the home page\"\n      - gridcell \"Maya\"\n      - gridcell \"Design the home page (Mar 15 – 19)\":\n        - button \"Design the home page (Mar 15 – 19)\": Design the home page\n    - row \"Design the inner pages Ada, Eli Design the inner pages (Mar 15 – 20)\" [level=2]:\n      - gridcell \"Design the inner pages\"\n      - gridcell \"Ada, Eli\"\n      - gridcell \"Design the inner pages (Mar 15 – 20)\":\n        - button \"Design the inner pages (Mar 15 – 20)\": Design the inner pages\n    - row \"Review the designs Noor Review the designs (Mar 21 – 22)\" [level=2]:\n      - gridcell \"Review the designs\"\n      - gridcell \"Noor\"\n      - gridcell \"Review the designs (Mar 21 – 22)\":\n        - button \"Review the designs (Mar 21 – 22)\"\n    - row \" Build Build (Mar 10 – Apr 2)\" [expanded] [level=1]:\n      - gridcell \" Build\"\n      - gridcell\n      - gridcell \"Build (Mar 10 – Apr 2)\":\n        - button \"Build (Mar 10 – Apr 2)\": Build\n    - row \"Set up the CMS Eli Set up the CMS (Mar 10 – 13)\" [level=2]:\n      - gridcell \"Set up the CMS\"\n      - gridcell \"Eli\"\n      - gridcell \"Set up the CMS (Mar 10 – 13)\":\n        - button \"Set up the CMS (Mar 10 – 13)\": Set up the CMS\n    - row \"Build the templates Maya, Noor Build the templates (Mar 23 – 30)\" [level=2]:\n      - gridcell \"Build the templates\"\n      - gridcell \"Maya, Noor\"\n      - gridcell \"Build the templates (Mar 23 – 30)\":\n        - button \"Build the templates (Mar 23 – 30)\": Build the templates\n    - row \"Migrate the content Ada Migrate the content (Mar 14 – 19)\" [level=2]:\n      - gridcell \"Migrate the content\"\n      - gridcell \"Ada\"\n      - gridcell \"Migrate the content (Mar 14 – 19)\":\n        - button \"Migrate the content (Mar 14 – 19)\": Migrate the content\n    - row \"Test on phones Noor Test on phones (Mar 31 – Apr 2)\" [level=2]:\n      - gridcell \"Test on phones\"\n      - gridcell \"Noor\"\n      - gridcell \"Test on phones (Mar 31 – Apr 2)\":\n        - button \"Test on phones (Mar 31 – Apr 2)\"\n    - row \" Launch Launch (Mar 20 – Apr 8)\" [expanded] [level=1]:\n      - gridcell \" Launch\"\n      - gridcell\n      - gridcell \"Launch (Mar 20 – Apr 8)\":\n        - button \"Launch (Mar 20 – Apr 8)\": Launch\n    - row \"Fix the launch bugs Ada, Eli Fix the launch bugs (Apr 3 – 6)\" [level=2]:\n      - gridcell \"Fix the launch bugs\"\n      - gridcell \"Ada, Eli\"\n      - gridcell \"Fix the launch bugs (Apr 3 – 6)\":\n        - button \"Fix the launch bugs (Apr 3 – 6)\": Fix the launch bugs\n    - row \"Train the editors Noor Train the editors (Mar 20 – 21)\" [level=2]:\n      - gridcell \"Train the editors\"\n      - gridcell \"Noor\"\n      - gridcell \"Train the editors (Mar 20 – 21)\":\n        - button \"Train the editors (Mar 20 – 21)\"\n    - row \"Switch the domain Maya Switch the domain (Apr 7)\" [level=2]:\n      - gridcell \"Switch the domain\"\n      - gridcell \"Maya\"\n      - gridcell \"Switch the domain (Apr 7)\":\n        - button \"Switch the domain (Apr 7)\"\n    - row \"Announce the relaunch Ada Announce the relaunch (Apr 8)\" [level=2]:\n      - gridcell \"Announce the relaunch\"\n      - gridcell \"Ada\"\n      - gridcell \"Announce the relaunch (Apr 8)\":\n        - button \"Announce the relaunch (Apr 8)\"\n  - rowgroup:\n    - img:\n      - img \"Link from Interview the stakeholders to Write the brief\"\n      - img \"Link from Audit the current site to Write the brief\"\n      - img \"Link from Write the brief to Agree the sitemap\"\n      - img \"Link from Agree the sitemap to Sketch the wireframes\"\n      - img \"Link from Sketch the wireframes to Design the home page\"\n      - img \"Link from Sketch the wireframes to Design the inner pages\"\n      - img \"Link from Design the home page to Review the designs\"\n      - img \"Link from Design the inner pages to Review the designs\"\n      - img \"Link from Agree the sitemap to Set up the CMS\"\n      - img \"Link from Review the designs to Build the templates\"\n      - img \"Link from Set up the CMS to Build the templates\"\n      - img \"Link from Set up the CMS to Migrate the content\"\n      - img \"Link from Build the templates to Test on phones\"\n      - img \"Link from Migrate the content to Test on phones\"\n      - img \"Link from Test on phones to Fix the launch bugs\"\n      - img \"Link from Migrate the content to Train the editors\"\n      - img \"Link from Fix the launch bugs to Switch the domain\"\n      - img \"Link from Train the editors to Switch the domain\"\n      - img \"Link from Switch the domain to Announce the relaunch\"\n- dialog \"Edit task\":\n  - text: Edit task\n  - button \"close\"\n  - text: Title\n  - textbox \"Title\" [required]: Design the inner pages\n  - text: Start\n  - textbox \"Start\" [required]: 2027-03-15\n  - button \"Choose Date\"\n  - textbox \"Start time\" [required]: 00:00\n  - text: End\n  - textbox \"End\" [required]: 2027-03-21\n  - button \"Choose Date\"\n  - textbox \"End time\" [required]: 00:00\n  - text: Progress (%)\n  - spinbutton \"Progress (%)\": \"0\"\n  - text: Resources Ada\n  - button \"Remove Ada\"\n  - text: Eli\n  - button \"Remove Eli\"\n  - combobox \"Resources\"\n  - button \"Cancel\"\n  - button \"Save\"",
+    "snap": "- dialog \"Edit task\":\n  - text: Edit task\n  - button \"close\"\n  - text: Title\n  - textbox \"Title\" [required]: Design the inner pages\n  - text: Start\n  - textbox \"Start\" [required]: 2027-03-15\n  - button \"Choose Date\"\n  - textbox \"Start time\" [required]: 00:00\n  - text: End\n  - textbox \"End\" [required]: 2027-03-21\n  - button \"Choose Date\"\n  - textbox \"End time\" [required]: 00:00\n  - text: Progress (%)\n  - spinbutton \"Progress (%)\": \"0\"\n  - text: Resources Ada\n  - button \"Remove Ada\"\n  - text: Eli\n  - button \"Remove Eli\"\n  - combobox \"Resources\"\n  - button \"Cancel\"\n  - button \"Save\"",
+    "errors": []
+  },
+  {
+    "name": "gantt",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "data": {
+      "id": "neo-gantt-1__event-editor",
+      "role": "dialog",
+      "label": "Edit task",
+      "modal": "true",
+      "background": [
+        {
+          "id": "neo-viewport-1",
+          "classes": "task-editor-viewport neo-viewport neo-theme-neo-dark neo-flex-container neo-flex-align-stretch neo-flex-direction-column neo-flex-wrap-nowrap",
+          "inert": true
+        },
+        {
+          "id": "",
+          "classes": "neo-dialog-modal-mask",
+          "inert": false
+        }
+      ]
+    },
+    "focus": "neo-gantt-1__event-editor__field__title__input",
+    "after": "",
+    "nativeAX": [
+      {
+        "role": "RootWebArea",
+        "name": "Website relaunch · Neo Gantt task editor"
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "dialog",
+        "name": "Edit task"
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "LabelText",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "button",
+        "name": "close"
+      },
+      {
+        "role": "form",
+        "name": ""
+      },
+      {
+        "role": "button",
+        "name": "Cancel"
+      },
+      {
+        "role": "button",
+        "name": "Save"
+      },
+      {
+        "role": "StaticText",
+        "name": "Edit task"
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "Edit task"
+      },
+      {
+        "role": "LabelText",
+        "name": ""
+      },
+      {
+        "role": "textbox",
+        "name": "Title"
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "LabelText",
+        "name": ""
+      },
+      {
+        "role": "spinbutton",
+        "name": "Progress (%)"
+      },
+      {
+        "role": "LabelText",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "StaticText",
+        "name": "Cancel"
+      },
+      {
+        "role": "StaticText",
+        "name": "Save"
+      },
+      {
+        "role": "StaticText",
+        "name": "Title"
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "LabelText",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "LabelText",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "StaticText",
+        "name": "Progress (%)"
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "StaticText",
+        "name": "Resources"
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "Cancel"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "Save"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "Title"
+      },
+      {
+        "role": "StaticText",
+        "name": "Design the inner pages"
+      },
+      {
+        "role": "StaticText",
+        "name": "Start"
+      },
+      {
+        "role": "Date",
+        "name": "Start"
+      },
+      {
+        "role": "button",
+        "name": "Choose Date"
+      },
+      {
+        "role": "InputTime",
+        "name": "Start time"
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "StaticText",
+        "name": "End"
+      },
+      {
+        "role": "Date",
+        "name": "End"
+      },
+      {
+        "role": "button",
+        "name": "Choose Date"
+      },
+      {
+        "role": "InputTime",
+        "name": "End time"
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "Progress (%)"
+      },
+      {
+        "role": "StaticText",
+        "name": "0"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "Resources"
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "combobox",
+        "name": "Resources"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "Design the inner pages"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "Start"
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "End"
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "0"
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "spinbutton",
+        "name": "Month Month"
+      },
+      {
+        "role": "StaticText",
+        "name": "/"
+      },
+      {
+        "role": "spinbutton",
+        "name": "Day Day"
+      },
+      {
+        "role": "StaticText",
+        "name": "/"
+      },
+      {
+        "role": "spinbutton",
+        "name": "Year Year"
+      },
+      {
+        "role": "spinbutton",
+        "name": "Hours Hours"
+      },
+      {
+        "role": "StaticText",
+        "name": ":"
+      },
+      {
+        "role": "spinbutton",
+        "name": "Minutes Minutes"
+      },
+      {
+        "role": "StaticText",
+        "name": " "
+      },
+      {
+        "role": "spinbutton",
+        "name": "AM/PM AM/PM"
+      },
+      {
+        "role": "spinbutton",
+        "name": "Month Month"
+      },
+      {
+        "role": "StaticText",
+        "name": "/"
+      },
+      {
+        "role": "spinbutton",
+        "name": "Day Day"
+      },
+      {
+        "role": "StaticText",
+        "name": "/"
+      },
+      {
+        "role": "spinbutton",
+        "name": "Year Year"
+      },
+      {
+        "role": "spinbutton",
+        "name": "Hours Hours"
+      },
+      {
+        "role": "StaticText",
+        "name": ":"
+      },
+      {
+        "role": "spinbutton",
+        "name": "Minutes Minutes"
+      },
+      {
+        "role": "StaticText",
+        "name": " "
+      },
+      {
+        "role": "spinbutton",
+        "name": "AM/PM AM/PM"
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "button",
+        "name": "Remove Ada"
+      },
+      {
+        "role": "generic",
+        "name": ""
+      },
+      {
+        "role": "button",
+        "name": "Remove Eli"
+      },
+      {
+        "role": "StaticText",
+        "name": "03"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "/"
+      },
+      {
+        "role": "StaticText",
+        "name": "15"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "/"
+      },
+      {
+        "role": "StaticText",
+        "name": "2027"
+      },
+      {
+        "role": "StaticText",
+        "name": "12"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": ":"
+      },
+      {
+        "role": "StaticText",
+        "name": "00"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": " "
+      },
+      {
+        "role": "StaticText",
+        "name": "AM"
+      },
+      {
+        "role": "StaticText",
+        "name": "03"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "/"
+      },
+      {
+        "role": "StaticText",
+        "name": "21"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "/"
+      },
+      {
+        "role": "StaticText",
+        "name": "2027"
+      },
+      {
+        "role": "StaticText",
+        "name": "12"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": ":"
+      },
+      {
+        "role": "StaticText",
+        "name": "00"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": " "
+      },
+      {
+        "role": "StaticText",
+        "name": "AM"
+      },
+      {
+        "role": "StaticText",
+        "name": "Ada"
+      },
+      {
+        "role": "StaticText",
+        "name": "Eli"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "03"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "15"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "2027"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "12"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "00"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "AM"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "03"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "21"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "2027"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "12"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "00"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "AM"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "Ada"
+      },
+      {
+        "role": "InlineTextBox",
+        "name": "Eli"
+      }
+    ],
+    "full": "- text: Website relaunch Double-click a task, or press Enter on it, to edit it\n- 'button \"Theme: Neo Dark\"'\n- treegrid:\n  - row \"Task Resources Timeline\":\n    - columnheader \"Task\"\n    - columnheader \"Resources\"\n    - columnheader \"Timeline\": Week of 1 Mar Week of 8 Mar Week of 15 Mar 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18\n  - rowgroup:\n    - row \" Discovery Discovery (Mar 1 – 9)\" [expanded] [level=1]:\n      - gridcell \" Discovery\"\n      - gridcell\n      - gridcell \"Discovery (Mar 1 – 9)\":\n        - button \"Discovery (Mar 1 – 9)\": Discovery\n    - row \"Interview the stakeholders Ada Interview the stakeholders (Mar 1 – 4)\" [level=2]:\n      - gridcell \"Interview the stakeholders\"\n      - gridcell \"Ada\"\n      - gridcell \"Interview the stakeholders (Mar 1 – 4)\":\n        - button \"Interview the stakeholders (Mar 1 – 4)\": Interview the stakeholders\n    - row \"Audit the current site Eli Audit the current site (Mar 1 – 3)\" [level=2]:\n      - gridcell \"Audit the current site\"\n      - gridcell \"Eli\"\n      - gridcell \"Audit the current site (Mar 1 – 3)\":\n        - button \"Audit the current site (Mar 1 – 3)\"\n    - row \"Write the brief Ada, Noor Write the brief (Mar 5 – 7)\" [level=2]:\n      - gridcell \"Write the brief\"\n      - gridcell \"Ada, Noor\"\n      - gridcell \"Write the brief (Mar 5 – 7)\":\n        - button \"Write the brief (Mar 5 – 7)\"\n    - row \"Agree the sitemap Maya Agree the sitemap (Mar 8 – 9)\" [level=2]:\n      - gridcell \"Agree the sitemap\"\n      - gridcell \"Maya\"\n      - gridcell \"Agree the sitemap (Mar 8 – 9)\":\n        - button \"Agree the sitemap (Mar 8 – 9)\"\n    - row \" Design Design (Mar 10 – 22)\" [expanded] [level=1]:\n      - gridcell \" Design\"\n      - gridcell\n      - gridcell \"Design (Mar 10 – 22)\":\n        - button \"Design (Mar 10 – 22)\": Design\n    - row \"Sketch the wireframes Eli Sketch the wireframes (Mar 10 – 14)\" [level=2]:\n      - gridcell \"Sketch the wireframes\"\n      - gridcell \"Eli\"\n      - gridcell \"Sketch the wireframes (Mar 10 – 14)\":\n        - button \"Sketch the wireframes (Mar 10 – 14)\": Sketch the wireframes\n    - row \"Design the home page Maya Design the home page (Mar 15 – 19)\" [level=2]:\n      - gridcell \"Design the home page\"\n      - gridcell \"Maya\"\n      - gridcell \"Design the home page (Mar 15 – 19)\":\n        - button \"Design the home page (Mar 15 – 19)\": Design the home page\n    - row \"Design the inner pages Ada, Eli Design the inner pages (Mar 15 – 20)\" [level=2]:\n      - gridcell \"Design the inner pages\"\n      - gridcell \"Ada, Eli\"\n      - gridcell \"Design the inner pages (Mar 15 – 20)\":\n        - button \"Design the inner pages (Mar 15 – 20)\": Design the inner pages\n    - row \"Review the designs Noor\" [level=2]:\n      - gridcell \"Review the designs\"\n      - gridcell \"Noor\"\n      - gridcell\n    - row \" Build Build (Mar 10 – Apr 2)\" [expanded] [level=1]:\n      - gridcell \" Build\"\n      - gridcell\n      - gridcell \"Build (Mar 10 – Apr 2)\":\n        - button \"Build (Mar 10 – Apr 2)\": Build\n    - row \"Set up the CMS Eli Set up the CMS (Mar 10 – 13)\" [level=2]:\n      - gridcell \"Set up the CMS\"\n      - gridcell \"Eli\"\n      - gridcell \"Set up the CMS (Mar 10 – 13)\":\n        - button \"Set up the CMS (Mar 10 – 13)\": Set up the CMS\n    - row \"Build the templates Maya, Noor\" [level=2]:\n      - gridcell \"Build the templates\"\n      - gridcell \"Maya, Noor\"\n      - gridcell\n    - row \"Migrate the content Ada Migrate the content (Mar 14 – 19)\" [level=2]:\n      - gridcell \"Migrate the content\"\n      - gridcell \"Ada\"\n      - gridcell \"Migrate the content (Mar 14 – 19)\":\n        - button \"Migrate the content (Mar 14 – 19)\": Migrate the content\n    - row \"Test on phones Noor\" [level=2]:\n      - gridcell \"Test on phones\"\n      - gridcell \"Noor\"\n      - gridcell\n    - row \" Launch\" [expanded] [level=1]:\n      - gridcell \" Launch\"\n      - gridcell\n      - gridcell\n    - row \"Fix the launch bugs Ada, Eli\" [level=2]:\n      - gridcell \"Fix the launch bugs\"\n      - gridcell \"Ada, Eli\"\n      - gridcell\n    - row \"Train the editors Noor\" [level=2]:\n      - gridcell \"Train the editors\"\n      - gridcell \"Noor\"\n      - gridcell\n    - row \"Switch the domain Maya\" [level=2]:\n      - gridcell \"Switch the domain\"\n      - gridcell \"Maya\"\n      - gridcell\n    - row \"Announce the relaunch Ada\" [level=2]:\n      - gridcell \"Announce the relaunch\"\n      - gridcell \"Ada\"\n      - gridcell\n  - rowgroup:\n    - img:\n      - img \"Link from Interview the stakeholders to Write the brief\"\n      - img \"Link from Audit the current site to Write the brief\"\n      - img \"Link from Write the brief to Agree the sitemap\"\n      - img \"Link from Agree the sitemap to Sketch the wireframes\"\n      - img \"Link from Sketch the wireframes to Design the home page\"\n      - img \"Link from Sketch the wireframes to Design the inner pages\"\n      - img \"Link from Design the home page to Review the designs\"\n      - img \"Link from Design the inner pages to Review the designs\"\n      - img \"Link from Agree the sitemap to Set up the CMS\"\n      - img \"Link from Review the designs to Build the templates\"\n      - img \"Link from Set up the CMS to Build the templates\"\n      - img \"Link from Set up the CMS to Migrate the content\"\n      - img \"Link from Build the templates to Test on phones\"\n      - img \"Link from Migrate the content to Test on phones\"\n      - img \"Link from Test on phones to Fix the launch bugs\"\n      - img \"Link from Migrate the content to Train the editors\"\n      - img \"Link from Fix the launch bugs to Switch the domain\"\n      - img \"Link from Train the editors to Switch the domain\"\n      - img \"Link from Switch the domain to Announce the relaunch\"\n- dialog \"Edit task\":\n  - text: Edit task\n  - button \"close\"\n  - text: Title\n  - textbox \"Title\" [required]: Design the inner pages\n  - text: Start\n  - textbox \"Start\" [required]: 2027-03-15\n  - button \"Choose Date\"\n  - textbox \"Start time\" [required]: 00:00\n  - text: End\n  - textbox \"End\" [required]: 2027-03-21\n  - button \"Choose Date\"\n  - textbox \"End time\" [required]: 00:00\n  - text: Progress (%)\n  - spinbutton \"Progress (%)\": \"0\"\n  - text: Resources Ada\n  - button \"Remove Ada\"\n  - text: Eli\n  - button \"Remove Eli\"\n  - combobox \"Resources\"\n  - button \"Cancel\"\n  - button \"Save\"",
+    "snap": "- dialog \"Edit task\":\n  - text: Edit task\n  - button \"close\"\n  - text: Title\n  - textbox \"Title\" [required]: Design the inner pages\n  - text: Start\n  - textbox \"Start\" [required]: 2027-03-15\n  - button \"Choose Date\"\n  - textbox \"Start time\" [required]: 00:00\n  - text: End\n  - textbox \"End\" [required]: 2027-03-21\n  - button \"Choose Date\"\n  - textbox \"End time\" [required]: 00:00\n  - text: Progress (%)\n  - spinbutton \"Progress (%)\": \"0\"\n  - text: Resources Ada\n  - button \"Remove Ada\"\n  - text: Eli\n  - button \"Remove Eli\"\n  - combobox \"Resources\"\n  - button \"Cancel\"\n  - button \"Save\"",
+    "errors": []
+  }
+]
