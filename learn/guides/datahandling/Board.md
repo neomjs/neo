@@ -328,9 +328,13 @@ is still enabled, otherwise the first enabled choice becomes active. With no ena
 `{card, record}` and opens the board's one shared `Neo.board.CardEditor` dialog. The card's menu button opens the same
 dialog. The form follows
 the board's model: it builds the fields the model declares (title and status always). Saving writes all changed
-fields in one `record.set()`, and a changed status or lane goes through `moveCard()`, so the card lands at the end of
-its new column. Cancel or `Escape` writes nothing. Double-clicking the title alone, or pressing `F2`, edits the title
-inline. Code opens the editor with `board.openCardEditor(recordOrKey)`, and `cardEditorConfig` passes options, such
+fields in one `record.set()`, and a changed status or lane goes through `moveCard()`.
+The **Move to position** select under those fields lists the destination column's slots by card title
+(top, then after each card), so a pointer-only user can reproduce a drag's exact before/after placement, including a
+reorder within one column. A status or lane change rebuilds the list; a slot the card already fills is a no-op, and a
+target that left the column is refused with a status message instead of appending to a stale position. Untouched, the
+control keeps its old behavior and appends to the end of the new column. Cancel or `Escape` writes nothing.
+Double-clicking the title alone, or pressing `F2`, edits the title inline. Code opens the editor with `board.openCardEditor(recordOrKey)`, and `cardEditorConfig` passes options, such
 as the `fields` to show:
 
 ```javascript

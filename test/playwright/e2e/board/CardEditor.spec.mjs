@@ -45,6 +45,7 @@ const
             card  : key   => page.locator(`[id="${id}__card__${key}"]`),
             column: stage => page.locator(`[id="${id}__col__${stage}"]`),
             editor: page.locator('.neo-board-card-editor'),
+            live  : ()    => page.locator(`[id="${id}__live"]`),
             read  : key   => readBoard(page, key)
         }
     };
@@ -119,6 +120,57 @@ test.describe('Board, card editor example: a hiring pipeline edited on the card 
         expect(columns.applied).not.toContain('c-02');
         await expect(card('c-02').locator('.neo-board-card-title')).toHaveText('Bruno Okafor-Lind');
         await expect(card('c-02').locator('.neo-board-card-tag')).toHaveText('Staff data analyst');
+        expect(errors).toEqual([])
+    });
+
+    test('the editor places a candidate exactly between named cards, reorders in its column, and moves across stages', async ({page}) => {
+        const {card, editor, errors, live, read} = await open(page);
+
+        // A reorder inside Applied, between named neighbours: Carla (c-03) after Aiko (c-01)
+        await card('c-03').locator('.neo-board-card-menu-button').click();
+        await expect(editor).toBeVisible();
+        await editor.getByLabel('Move to position').selectOption({label: 'After Aiko Brandt'});
+        await editor.getByRole('button', {name: 'Save'}).click();
+        await expect(editor).toBeHidden();
+
+        await expect.poll(async () => (await read()).columns.applied.slice(0, 4))
+            .toEqual(['c-01', 'c-03', 'c-02', 'c-04']);
+        await expect(live()).toContainText('Carla Mendes moved to Applied, position 2 of 7');
+        await expect.poll(() => page.evaluate(() => document.activeElement?.closest('[id$="__card__c-03"]')?.id),
+            {message: 'focus returns to the moved card by record key'}).toBeTruthy();
+
+        // The other direction within the same column: to the very top
+        await card('c-03').locator('.neo-board-card-menu-button').click();
+        await editor.getByLabel('Move to position').selectOption({label: 'Top of column, before Aiko Brandt'});
+        await editor.getByRole('button', {name: 'Save'}).click();
+
+        await expect.poll(async () => (await read()).columns.applied[0]).toBe('c-03');
+
+        // Across stages, between two named interviewers: Nils (c-14) then Oriana (c-15)
+        await card('c-03').locator('.neo-board-card-menu-button').click();
+        await editor.getByLabel('Stage').selectOption({label: 'Interview'});
+        await editor.getByLabel('Move to position').selectOption({label: 'After Nils Okoye'});
+        await editor.getByRole('button', {name: 'Save'}).click();
+        await expect(editor).toBeHidden();
+
+        await expect.poll(async () => (await read()).columns.interview.slice(0, 3)).toEqual(['c-14', 'c-03', 'c-15']);
+        await expect.poll(async () => (await read('c-03')).record.status).toBe('interview');
+        expect(errors).toEqual([])
+    });
+
+    test('at 390 × 844 the editor places the card by record key and keeps focus on it', async ({page}) => {
+        await page.setViewportSize({height: 844, width: 390});
+
+        const {card, editor, errors, read} = await open(page);
+
+        await card('c-01').locator('.neo-board-card-menu-button').click();
+        await expect(editor).toBeVisible();
+        await editor.getByLabel('Move to position').selectOption({label: 'After Bruno Okafor'});
+        await editor.getByRole('button', {name: 'Save'}).click();
+        await expect(editor).toBeHidden();
+
+        await expect.poll(async () => (await read()).columns.applied.slice(0, 3)).toEqual(['c-02', 'c-01', 'c-03']);
+        await expect.poll(() => page.evaluate(() => document.activeElement?.closest('[id$="__card__c-01"]')?.id)).toBeTruthy();
         expect(errors).toEqual([])
     });
 
