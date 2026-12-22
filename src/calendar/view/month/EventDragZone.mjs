@@ -158,6 +158,9 @@ class EventDragZone extends DragZone {
         } else if (record && dayFlag) {
             if (owner.eventStore.isBarRecord(record)) {
                 ({endDate, startDate} = me.getMovedAllDayDates(record, dayFlag))
+            } else if (dayFlag === DateUtil.convertToyyyymmdd(owner.getEntryDay(record))) {
+                // The entry can sit after a hidden start day: a drop on the entry's own day moves nothing
+                ({endDate, startDate} = record)
             } else {
                 [year, month, day] = dayFlag.split('-').map(Number);
 

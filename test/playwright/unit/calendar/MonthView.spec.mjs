@@ -772,6 +772,32 @@ test.describe('Neo.calendar.view.month.Component all-day bars', () => {
         component.destroy()
     });
 
+    // With the week starting on Monday, a Sunday ends its row and the Monday after it starts the next one
+    [0, 1].forEach(weekStartDay => {
+        test(`with weekends hidden, an event from a Sunday night has its entry on the Monday, week start ${weekStartDay} (#24511)`, async () => {
+            const overnight    = (id, start, end) => ({calendarId: 1, endDate: new Date(end), id, startDate: new Date(start), title: `Night ${id}`}),
+                  {component} = await createMonth([
+                      overnight(1, '2026-05-17T22:00:00', '2026-05-18T02:00:00'), // Sunday to Monday
+                      overnight(2, '2026-05-16T23:00:00', '2026-05-17T01:00:00'), // inside the weekend
+                      overnight(3, '2026-05-15T22:00:00', '2026-05-16T02:00:00'), // Friday to Saturday
+                      overnight(4, '2026-05-10T22:00:00', '2026-05-11T00:00:00')  // Sunday until midnight
+                  ], {showWeekends: false, weekStartDay}),
+                  getEntries   = () => ['10', '11', '15', '16', '17', '18'].map(day => getDayEvents(component, `2026-05-${day}`)),
+                  hidden       = [[], [], [3], [], [], [1]];
+
+            // event 2 has no rendered day, and event 4 does not reach the Monday
+            expect(getEntries()).toEqual(hidden);
+
+            component.showWeekends = true;
+            expect(getEntries()).toEqual([[4], [], [3], [2], [1], []]);
+
+            component.showWeekends = false;
+            expect(getEntries()).toEqual(hidden);
+
+            component.destroy()
+        })
+    });
+
     test('a timed event of a day or more is a bar up to the day of its last minute (#24511)', async () => {
         const {component} = await createMonth([
             {calendarId: 1, endDate: new Date('2026-05-14T15:00:00'), id: 1, startDate: new Date('2026-05-12T10:00:00'), title: 'Conference'},
@@ -1352,6 +1378,38 @@ test.describe('Neo.calendar.view.month.Component all-day bars', () => {
             expect(+eventStore.get(1).startDate).toBe(+new Date('2026-05-20T22:00:00'));
             expect(+eventStore.get(1).endDate).toBe(+new Date('2026-05-21T02:00:00'));
             expect(['2026-05-20', '2026-05-21'].map(day => getDayEvents(component, day))).toEqual([[1], []]);
+
+            component.destroy()
+        });
+
+        test('an entry shown after its hidden start day takes the drop day, and a drop on its own day moves nothing (#24511)', async () => {
+            const {component, eventStore} = await createDraggableMonth([
+                      {calendarId: 1, endDate: new Date('2026-05-18T02:00:00'), id: 1, startDate: new Date('2026-05-17T22:00:00'), title: 'Night shift'}
+                  ], {showWeekends: false}),
+                  plugin        = component.getPlugin('calendar-month-dragdrop'),
+                  recordChanges = [],
+                  dates         = () => [+eventStore.get(1).startDate, +eventStore.get(1).endDate],
+                  path          = [
+                      {id: `${component.id}__1`,               cls: ['neo-event'], rect: {height: 22, left: 100, width: 100, x: 100, y: 20}},
+                      {id: `${component.id}__day__2026-05-18`, cls: ['neo-day'],   rect: {height: 90, left: 100, width: 100, x: 100, y: 0}}
+                  ],
+                  drag          = async dropDay => {
+                      await plugin.onEventDragStart({clientX: 120, clientY: 30, path, targetPath: path});
+                      plugin.onEventDragMove(overDay(component, dropDay));
+                      plugin.onEventDragEnd({})
+                  };
+
+            eventStore.on('recordChange', data => recordChanges.push(data));
+
+            await drag('2026-05-18');
+
+            expect(recordChanges).toEqual([]);
+            expect(dates()).toEqual([+new Date('2026-05-17T22:00:00'), +new Date('2026-05-18T02:00:00')]);
+
+            await drag('2026-05-20');
+
+            expect(dates()).toEqual([+new Date('2026-05-20T22:00:00'), +new Date('2026-05-21T02:00:00')]);
+            expect(['2026-05-18', '2026-05-20'].map(day => getDayEvents(component, day))).toEqual([[], [1]]);
 
             component.destroy()
         });
