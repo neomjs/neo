@@ -93,6 +93,13 @@
         }
     }
 
+    /* Nine buttons need more. Connect names Discord on its first screen, `services/Container.mjs` */
+    @media (max-width: 409px) {
+        .portal-header-actions .portal-header-discord {
+            display: none;
+        }
+    }
+
     @media (min-width: 390px) and (max-width: 640px) {
         --neo-button-min-width: 36px;
         --neo-button-padding  : 0 6px;

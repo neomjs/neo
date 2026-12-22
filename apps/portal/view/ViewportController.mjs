@@ -479,8 +479,10 @@ class ViewportController extends Controller {
 
         if (Neo.isNumber(activeIndex)) {
             let headerToolbar = me.getReference('header-toolbar'),
-                refs          = ['home-button', 'learn-button', 'news-header-button', 'services-button', 'examples-button'],
-                activeBtn     = me.getReference(refs[activeIndex]);
+                // By content index: /about-us at 5 has no button of its own
+                refs          = ['home-button', 'learn-button', 'news-header-button', 'services-button', 'examples-button', null, 'docs-button'],
+                activeRef     = refs[activeIndex],
+                activeBtn     = activeRef && me.getReference(activeRef);
 
             if (headerToolbar) {
                 headerToolbar.activeId = activeBtn?.id || null
