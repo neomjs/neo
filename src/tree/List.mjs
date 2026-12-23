@@ -96,7 +96,7 @@ class Tree extends Base {
     }
 
     /**
-     * Triggered after the draggable config got changed
+     * @summary Lazily creates the tree's DragZone once `draggable` is enabled, skipping creation if torn down or toggled off.
      * @param {Boolean} value
      * @param {Boolean} oldValue
      * @protected
@@ -109,6 +109,8 @@ class Tree extends Base {
                 console.error('tree.List can be either draggable or dragResortable, not both.', me.id)
             } else if (!me.dragZone) {
                 import('../draggable/tree/DragZone.mjs').then(module => {
+                    if (me.isDestroying || me.isDestroyed || !me.draggable || me.dragZone) return;
+
                     me.dragZone = Neo.create({
                         module  : module.default,
                         appName : me.appName,
@@ -122,7 +124,7 @@ class Tree extends Base {
     }
 
     /**
-     * Triggered after the dragResortable config got changed
+     * @summary Lazily creates the tree's SortZone once `dragResortable` is enabled, skipping creation if torn down or toggled off.
      * @param {Boolean} value
      * @param {Boolean} oldValue
      * @protected
@@ -135,6 +137,8 @@ class Tree extends Base {
                 console.error('tree.List can be either draggable or dragResortable, not both.', me.id)
             } else if (!me.sortZone) {
                 import('../draggable/tree/SortZone.mjs').then(module => {
+                    if (me.isDestroying || me.isDestroyed || !me.dragResortable || me.sortZone) return;
+
                     me.sortZone = Neo.create({
                         module             : module.default,
                         appName            : me.appName,
@@ -365,6 +369,15 @@ class Tree extends Base {
 
         me.createItemLevel(null, itemsRoot, 0);
         me.update()
+    }
+
+    /**
+     * @summary Destroys the tree's sort zone before delegating list and component teardown.
+     * @param {...*} args
+     */
+    destroy(...args) {
+        this.sortZone?.destroy();
+        super.destroy(...args)
     }
 
     /**

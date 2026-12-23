@@ -326,7 +326,7 @@ class List extends Component {
     }
 
     /**
-     * Triggered after the draggable config got changed
+     * @summary Lazily creates the list's DragZone once `draggable` is enabled, skipping creation if torn down or toggled off.
      * @param {Boolean} value
      * @param {Boolean} oldValue
      * @protected
@@ -336,6 +336,8 @@ class List extends Component {
 
         if (value && !me.dragZone) {
             import('../draggable/list/DragZone.mjs').then(module => {
+                if (me.isDestroying || me.isDestroyed || !me.draggable || me.dragZone) return;
+
                 me.dragZone = Neo.create({
                     module  : module.default,
                     appName : me.appName,
@@ -760,12 +762,14 @@ class List extends Component {
     }
 
     /**
-     * @param args
+     * @summary Destroys the list's selection model, drag zone, and owned store before component teardown.
+     * @param {...*} args
      */
     destroy(...args) {
         let me = this;
 
         me.selectionModel?.destroy();
+        me.dragZone?.destroy();
 
         me.store?.un({...me.#storeListeners});
         me.#ownedStore?.destroy();
