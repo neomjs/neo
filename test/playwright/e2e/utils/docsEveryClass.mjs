@@ -14,8 +14,8 @@ import {expect} from '../../fixtures.mjs';
  * @returns {Promise<{failure: String|undefined, names: String[]}>}
  */
 export async function walkSubclasses(article, id) {
-    const links    = () => [...article.querySelectorAll('.subclass-list a')],
-          linkOf   = name => links().find(link => link.textContent === name),
+    const links  = () => [...article.querySelectorAll('.subclass-list a')],
+          linkOf = name => links().find(link => link.textContent === name),
           // A frozen frame must not wedge the walk: the dam wakes the wait within 100ms, so the 5s ceiling
           // stays the loop's own clock even while a stalled page stops reporting frames
           paint    = () => new Promise(resolve => Promise.race([requestAnimationFrame(resolve), setTimeout(resolve, 100)])),
