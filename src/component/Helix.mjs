@@ -1,10 +1,11 @@
-import ClassSystemUtil from '../util/ClassSystem.mjs';
-import Component       from './Base.mjs';
-import HelixModel      from '../selection/HelixModel.mjs';
-import Matrix          from '../util/Matrix.mjs';
-import NeoArray        from '../util/Array.mjs';
-import Store           from '../data/Store.mjs';
-import StoreLoading    from '../mixin/StoreLoading.mjs';
+import ClassSystemUtil           from '../util/ClassSystem.mjs';
+import Component                 from './Base.mjs';
+import HelixModel                from '../selection/HelixModel.mjs';
+import Matrix                    from '../util/Matrix.mjs';
+import NeoArray                  from '../util/Array.mjs';
+import Store                     from '../data/Store.mjs';
+import StoreLoading              from '../mixin/StoreLoading.mjs';
+import {moveImage, resourcePath} from '../util/windowImage.mjs';
 
 const itemsMounted = Symbol.for('itemsMounted');
 const lockWheel    = Symbol.for('lockWheel'); // we can not use itemsMounted, since it is connected to onSort()
@@ -116,8 +117,8 @@ class Helix extends Component {
         imageField: 'image',
         /**
          * The path to the images folder
-         * Will get set inside afterSetWindowId() to avoid issues inside the webpack builds
-         * @member {String|null} imageSource_=Neo.config.resourcesPath + 'examples/'
+         * Defaults to the owning window's resources when no custom source is set.
+         * @member {String|null} imageSource_=null
          * @reactive
          */
         imageSource_: null,
@@ -372,7 +373,7 @@ class Helix extends Component {
     afterSetImageSource(value, oldValue) {
         let me = this;
 
-        if (oldValue) {
+        if (me.vnodeInitialized && me.store) {
             me.getItemsRoot().cn = [];
             me.createItems()
         }
@@ -477,12 +478,18 @@ class Helix extends Component {
      * @protected
      */
     afterSetWindowId(value, oldValue) {
-        super.afterSetWindowId(value, oldValue);
-        this.resetGestureMotion();
+        let me = this;
 
-        if (value) {
-            let appConfig = Neo.windowConfigs?.[value] || Neo.config;
-            this.imageSource = appConfig.resourcesPath + 'examples/'
+        super.afterSetWindowId(value, oldValue);
+        me.resetGestureMotion();
+
+        if (value && oldValue && me._imageSource == null) {
+            let from = resourcePath(oldValue) + 'examples/',
+                to   = resourcePath(value) + 'examples/';
+
+            if (from !== to) {
+                me.getItemsRoot().cn.forEach(item => moveImage(item.cn?.[0], from, to))
+            }
         }
     }
 
@@ -535,6 +542,16 @@ class Helix extends Component {
                 me.transitionTimeouts.push(timeoutId)
             })
         }
+    }
+
+    /**
+     * @summary Keeps an explicit image source fixed and resolves the default per window.
+     * @param {String|null} value Configured source, or null for the window default
+     * @returns {String}
+     * @protected
+     */
+    beforeGetImageSource(value) {
+        return value ?? resourcePath(this.windowId) + 'examples/'
     }
 
     /**

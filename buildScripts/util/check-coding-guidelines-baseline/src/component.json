@@ -27,7 +27,7 @@
     "max-positional-params": ["Circle.updateItemOpacity"],
     "method-jsdoc": ["Circle.flipCircle"],
     "method-order": ["Circle.afterSetDraggable","Circle.afterSetItemSize","Circle.applyInputRotation","Circle.cancelItemDrag"],
-    "prefer-me-alias": ["Circle.afterSetRotateZ","Circle.afterSetWindowId","Circle.onGesturePress","Circle.onMouseWheel"],
+    "prefer-me-alias": ["Circle.afterSetRotateZ","Circle.onGesturePress","Circle.onMouseWheel"],
     "static-config-order": ["Circle.innerRadius_"]
   },
   "src/component/Clock.mjs": {
