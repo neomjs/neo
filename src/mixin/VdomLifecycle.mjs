@@ -665,6 +665,16 @@ class VdomLifecycle extends Base {
                         const component = inFlightScopes.get(id);
 
                         if (component && !component.isDestroyed) {
+                            // A sibling root may have unmounted this component while its flight
+                            // was in the air: adopting a non-null late tree would leave an
+                            // unmounted component owning a vnode, so the next insert sends a
+                            // neoIgnore placeholder. A null removeDom landing must not skip, or
+                            // the parked old tree emits a placeholder on re-expand; both settle.
+                            if (vnode && !component.mounted) {
+                                completed.set(id, component);
+                                continue
+                            }
+
                             // Silent, since afterSetVnode() cannot pass the deltas the sync hands to every
                             // component this vnode carries (see afterVnodeSync())
                             const previousVnode = component._vnode;
