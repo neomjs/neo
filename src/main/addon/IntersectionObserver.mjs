@@ -2,7 +2,7 @@ import Base      from './Base.mjs';
 import DomEvents from '../DomEvents.mjs';
 
 /**
- * Creating IntersectionObservers to get infos about DOM node visibility.
+ * @summary Reports DOM visibility and article reading positions to the app worker.
  * See: https://developer.mozilla.org/en-US/docs/Web/API/Intersection_Observer_API
  * @class Neo.main.addon.IntersectionObserver
  * @extends Neo.main.addon.Base
@@ -46,58 +46,37 @@ class NeoIntersectionObserver extends Base {
      * @param {String} data.id
      */
     disconnect(data) {
-        this.map[data.id]?.disconnect()
+        let observer = this.map[data.id];
+
+        observer?.disconnect();
+
+        if (observer?.onScrollEnd) {
+            observer.root.removeEventListener('scrollend', observer.onScrollEnd);
+            delete this.map[data.id]
+        }
     }
 
     /**
-     * @param {IntersectionObserverEntry[]} entries
-     * @param {IntersectionObserver} observer
-     */
-    findTopmostItem(entries, observer) {
-        let me = this,
-            data, path, rect, target;
-
-        entries.forEach(entry => {
-            target = entry.target;
-            data   = target.dataset && {...target.dataset} || null;
-            path   = DomEvents.getPathFromElement(entry.target).map(e => DomEvents.getTargetData(e));
-            rect   = target.getBoundingClientRect();
-
-            // 200 is just a random number to ignore intersection changes at the bottom of the view
-            if (rect.y < 200) {
-                // scroll in from top => direct match
-                if (entry.isIntersecting) {
-                    me.sendMessage({data, id: observer.rootId, isIntersecting: true, path, targetId: target.id})
-                } else {
-                    // scroll out from top
-                    // not perfect since the node is already outside the view
-                    me.sendMessage({data, id: observer.rootId, isIntersecting: true, path, targetId: target.id})
-                }
-            }
-        })
-    }
-
-    /**
-     * @summary Reads the active heading at an article's scroll edge from its current layout.
+     * @summary Reads the active section at an article's scroll edge in document order.
      * @param {IntersectionObserverEntry[]} entries The changes that signal a new reading position.
      * @param {IntersectionObserver} observer
      */
     findActiveContentSection(entries, observer) {
-        const {root, rootId} = observer,
-              article        = document.getElementById(rootId);
+        let {root, rootId, selector} = observer,
+            article                  = document.getElementById(rootId);
 
-        if (!article || !root?.contains(article)) return;
+        if (!selector || !article || !root?.contains(article)) return;
 
-        const edge = root.getBoundingClientRect().top + 1;
-        let target;
+        let edge = root.getBoundingClientRect().top + 1,
+            target;
 
-        for (const heading of article.querySelectorAll('h1[data-record-id], h2[data-record-id], h3[data-record-id]')) {
-            const {height, top} = heading.getBoundingClientRect();
+        for (let section of article.querySelectorAll(selector)) {
+            let {height, top} = section.getBoundingClientRect();
 
             if (height > 0) {
                 if (target && top > edge) break;
 
-                target = heading
+                target = section
             }
         }
 
@@ -174,9 +153,8 @@ class NeoIntersectionObserver extends Base {
             observer       = me.map[data.id],
             targets        = [];
 
-        if (!Neo.isArray(observe)) {
-            observe = [observe]
-        }
+        // An empty selector makes querySelectorAll() throw.
+        observe = [observe].flat().filter(Boolean);
 
         observe.forEach(item => {
             targets.push(...document.querySelectorAll(item))
@@ -184,6 +162,16 @@ class NeoIntersectionObserver extends Base {
 
         if (observer) {
             data.disconnect && observer.disconnect();
+
+            if (observer.onScrollEnd) {
+                observer.selector = observe.join(',');
+
+                if (observer.selector) {
+                    observer.root.addEventListener('scrollend', observer.onScrollEnd)
+                } else {
+                    observer.root.removeEventListener('scrollend', observer.onScrollEnd)
+                }
+            }
 
             targets.forEach(target => {
                 observer.observe(target)
@@ -223,6 +211,7 @@ class NeoIntersectionObserver extends Base {
             returnValue    = true,
             observer;
 
+        me.disconnect(data);
         me.map[id] = observer = new IntersectionObserver(me[data.callback].bind(me), {
             root      : data.root ? document.querySelector(data.root) : null,
             rootMargin: data.rootMargin || '0px',
@@ -230,6 +219,11 @@ class NeoIntersectionObserver extends Base {
         });
 
         observer.rootId = data.id; // storing the component id
+
+        // A section can cross the reading edge while remaining partially visible.
+        if (data.callback === 'findActiveContentSection' && observer.root) {
+            observer.onScrollEnd = me.findActiveContentSection.bind(me, [], observer)
+        }
 
         if (observe) {
             returnValue = me.observe({id, observe})
