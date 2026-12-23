@@ -933,7 +933,7 @@
 
         .class-examples { margin-top: 20px; font-size: 14px; }
 
-        .example-link, .more-examples summary, .stage-reset {
+        .example-link, .more-examples summary, .stage-button {
             padding: 8px 14px;
             min-height: 38px;
             border: 1px solid var(--line);
@@ -942,7 +942,7 @@
             font-weight: 580;
         }
 
-        :is(.example-link, .more-examples summary, .stage-reset):hover {
+        :is(.example-link, .more-examples summary, .stage-button):hover {
             background: var(--hover);
             text-decoration: none;
         }
@@ -973,7 +973,7 @@
 
         .stage-bar .class-examples:not(:has([open])) { flex-wrap: nowrap; }
 
-        .stage-bar :is(.example-link, .more-examples summary, .stage-reset) {
+        .stage-bar :is(.example-link, .more-examples summary, .stage-button) {
             flex: none;
             min-height: 0;
             padding: 6px 10px;
@@ -1383,6 +1383,9 @@
         .docs-class { --stage-height: 154px; --events-height: 27px; }
 
         .docs-class .events-list { height: calc(100% - 6px); margin-block: 3px; }
+
+        /* No room for a second window */
+        .docs-class .stage-popout { display: none; }
 
         .docs-class .stage-events:not(:focus-within, :hover) li:first-child { -webkit-line-clamp: 1; }
 

@@ -98,6 +98,7 @@ test('the data starts with what a visitor can read', async () => {
         day   : new Date('2026-12-24T00:00:00.000Z'),
         empty : {},
         keys  : new Map(),
+        lost  : new Date('no day'),
         module: Component,
         note  : 'n'.repeat(70),
         path  : [{}, {}, {}, {}],
@@ -117,6 +118,7 @@ test('the data starts with what a visitor can read', async () => {
         'day: 2026-12-24T00:00:00.000Z',
         'empty: {}',
         'keys: Map',
+        'lost: Invalid Date',
         'path: Array(4)',
         "values: ['a', 2, null]"
     ].join(', ')}}`]);
@@ -141,6 +143,33 @@ test('the listeners get what they would get without the list', () => {
 
     expect(calls).toHaveLength(1);
     expect(list.entries.map(({name}) => name)).toEqual(['change'])
+});
+
+test('an event reaches its listeners even when the list cannot write its data', () => {
+    const calls = [];
+
+    component.on('change', data => calls.push(data));
+
+    expect(() => component.fire('change', {get value() {throw new Error('no value')}})).toThrow('no value');
+    expect(calls).toHaveLength(1)
+});
+
+test('another view takes the place of the first one', async () => {
+    const other = Neo.create(Component, {appName});
+
+    await other.ready();
+    list.view = other;
+
+    component.fire('change');
+    other.fire('rowClick');
+
+    const names = list.entries.map(({name}) => name);
+
+    expect(names).toContain('rowClick');
+    expect(names).not.toContain('change');
+    expect(Object.hasOwn(component, 'fire')).toBe(false);
+
+    other.destroy()
 });
 
 test('a burst leads to two updates, and the last event is in the second one', async () => {
