@@ -28,6 +28,14 @@ class Ledger extends Base {
     }
 
     /**
+     * @summary Returns every changed slot accepted by the same ledger validation used for filing.
+     * @returns {Number[]}
+     */
+    allowedStarts() {
+        return Array.from({length: 12}, (_, index) => 505 + index * 5).filter(start => start !== this.snapshot.start)
+    }
+
+    /**
      * @summary Puts a deliberate short label on bars which cannot fit the full visit name.
      * @param {Object} bar
      * @param {String} bar.title
@@ -75,7 +83,7 @@ class Ledger extends Base {
      * @returns {Boolean}
      */
     isAllowedStart(start) {
-        return Number.isInteger(start) && start % 5 === 0 && start !== this.snapshot.start && start >= 505 && start <= 560
+        return this.allowedStarts().includes(start)
     }
 
     /**
