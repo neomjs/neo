@@ -2,7 +2,7 @@ import {expect} from '../../fixtures.mjs';
 
 /**
  * @module e2e/utils/docsEveryClass
- * @summary The catalog reader and the two-reader walk shared by the split Docs class-catalog specs
+ * @summary The catalog reader and the single-reader walk shared by the split Docs class-catalog specs
  * (`DocsEveryClass`, `DocsEveryClassBack`), so their halves stay one walk with the same rules.
  */
 
@@ -97,60 +97,55 @@ export function catalogCover(pages, children) {
 }
 
 /**
- * @summary Walks the pages it is handed with two concurrent readers, each opening a page through the search, clicking
- * every subclass link it renders, and going back to its row.
+ * @summary Walks the pages it is handed with the spec's own `{page}` fixture, opening each through the search,
+ * clicking every subclass link it renders, and going back to its row. The fixture page keeps the walk inside
+ * Playwright's `workerErrors` auto-fixture, which `browser.newPage()` bypasses, and the single reader leaves
+ * no second window whose frozen frame can wedge the other.
  * @param {Object}  options
- * @param {Object}  options.browser Playwright's browser fixture.
+ * @param {Object}  options.page Playwright's `{page}` fixture.
  * @param {String[]} options.pages The class pages to walk, consumed in order.
  * @returns {Promise<{failed: String[], visited: Set<String>}>}
  */
-export async function walkCatalogPages({browser, pages}) {
-    // The readers consume their queue, so the caller's half stays intact for its coverage assertion
+export async function walkCatalogPages({page, pages}) {
+    // The walk consumes the caller's copy, so the caller's half stays intact for its coverage assertion
     const queue   = [...pages],
           visited = new Set(queue),
-          failed  = [];
+          failed  = [],
+          article = page.locator('.docs-shell .reference-content'),
+          // The running example of a class can have a heading too, below the one of the page
+          heading   = article.locator('h1').first(),
+          documents = [],
+          firstHit  = page.locator('.docs-shell .result-link').first();
 
-    // A class is a link on the page of its parent. Two readers share those pages, more of them slow each other down on
-    // a hosted runner. An animated header and inherited members would more than double the time
-    await Promise.all(Array.from({length: 2}, async () => {
-        const page    = await browser.newPage({reducedMotion: 'reduce'}),
-              article = page.locator('.docs-shell .reference-content'),
-              // The running example of a class can have a heading too, below the one of the page
-              heading   = article.locator('h1').first(),
-              documents = [],
-              firstHit  = page.locator('.docs-shell .result-link').first();
+    page.on('request', request => request.isNavigationRequest() && documents.push(new URL(request.url()).pathname));
 
-        page.on('request', request => request.isNavigationRequest() && documents.push(new URL(request.url()).pathname));
+    await page.goto('/docs?inherited=0');
 
-        await page.goto('/docs?inherited=0');
+    while (queue.length) {
+        const id = queue.shift();
 
-        while (queue.length) {
-            const id = queue.shift();
+        await expect(heading).toHaveText('Neo.mjs API Reference');
+        await page.getByRole('combobox', {name: 'Search API'}).fill(id);
+        // The class can also be a later hit of the search before, whose row opens something else a moment later
+        await expect(firstHit).toHaveAttribute('href', '/docs/' + id);
+        await firstHit.click();
+        await expect(heading).toHaveText(id);
 
-            await expect(heading).toHaveText('Neo.mjs API Reference');
-            await page.getByRole('combobox', {name: 'Search API'}).fill(id);
-            // The class can also be a later hit of the search before, whose row opens something else a moment later
-            await expect(firstHit).toHaveAttribute('href', '/docs/' + id);
-            await firstHit.click();
-            await expect(heading).toHaveText(id);
+        const {failure, names} = await article.evaluate(walkSubclasses, id).catch(error => {
+            throw new Error(`${documents.at(-1)} left the Portal: ${error.message}`)
+        });
 
-            const {failure, names} = await article.evaluate(walkSubclasses, id).catch(error => {
-                throw new Error(`${documents.at(-1)} left the Portal: ${error.message}`)
-            });
+        names.forEach(name => visited.add(name));
 
-            names.forEach(name => visited.add(name));
-
-            if (failure) {
-                failed.push(failure);
-                break
-            }
-
-            await page.goBack()
+        if (failure) {
+            failed.push(failure);
+            break
         }
 
-        expect(documents).toEqual(['/docs']);
-        await page.close()
-    }));
+        await page.goBack()
+    }
+
+    expect(documents).toEqual(['/docs']);
 
     return {failed, visited}
 }
