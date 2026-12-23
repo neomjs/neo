@@ -182,4 +182,28 @@ test.describe('API reference examples', () => {
             })
         }
     }
+
+    for (const size of [{width: 1280, height: 720}, {width: 390, height: 844}]) {
+        test(`a month and a clock are whole on the stage at ${size.width}×${size.height}`, async ({page}) => {
+            const stage = page.locator('.stage-body');
+
+            await page.setViewportSize(size);
+
+            for (const [id, last] of [
+                ['Neo.component.DateSelector', '.neo-cell'],
+                ['Neo.date.SelectorContainer', '.neo-cell'],
+                ['Neo.component.Clock',        '.neo-clock']
+            ]) {
+                await page.goto(PORTAL + id);
+
+                const part = stage.locator(last).last();
+
+                await expect(part, id).toBeVisible();
+
+                const [inner, outer] = await Promise.all([part.boundingBox(), stage.boundingBox()]);
+
+                expect(inner.y + inner.height, id).toBeLessThanOrEqual(outer.y + outer.height)
+            }
+        })
+    }
 });

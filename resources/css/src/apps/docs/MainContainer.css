@@ -755,6 +755,11 @@
         /* What the component fires stands below its code, inside this height. Whole lines of 20px, and 11px around them */
         --events-height: calc(round(down, var(--stage-height) * .3 - 11px, 20px) + 11px);
 
+        /* A month and a clock can't be lower */
+        &:has(.stage-body :is(.neo-dateselector, .neo-clock)) {
+            --stage-height: 340px;
+        }
+
         display: grid;
         grid-template-columns: minmax(0, 1fr) 184px;
         grid-template-areas: 'intro rail' 'items rail';
