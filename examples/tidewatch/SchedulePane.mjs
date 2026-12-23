@@ -21,13 +21,13 @@ class SchedulePane extends Container {
             {module: Component, reference: 'status', role: 'status', flex: 'none'},
             {module: Container, flex: 'none', layout: {ntype: 'hbox', align: 'end', wrap: 'wrap'}, items: [
                 {
-                    module       : Select,
-                    customizable : false,
-                    displayField : 'name',
-                    labelText    : 'Proposed South Weir slot UTC',
-                    listeners    : {userChange: 'up.onSelectStart'},
-                    reference    : 'slot',
-                    width        : 210
+                    module      : Select,
+                    customizable: false,
+                    displayField: 'name',
+                    labelText   : 'Proposed South Weir slot UTC',
+                    listeners   : {userChange: 'up.onSelectStart'},
+                    reference   : 'slot',
+                    width       : 210
                 },
                 {module: Container, flex: 'none', layout: {ntype: 'hbox', align: 'center'}, items: [
                     {module: Button, text: 'File this move', reference: 'file', disabled: true, handler: 'up.onFile'},
