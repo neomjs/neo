@@ -9,7 +9,7 @@ Because it is an auto fixture, a spec never requests it to be protected; it opts
 | Channel | What reaches the fixture | How it is named |
 | :--- | :--- | :--- |
 | Dedicated worker console error | The worker's own `console.error` | Prefixed with the worker script's name: `…/worker/App.mjs` → `App Worker: ` |
-| SharedWorker mirror | The mirrored line the App worker forwards to the page | The same `App Worker: ` prefix, so a waiver reads in either mode |
+| SharedWorker mirror | The error a SharedWorker prints into an inspector context no page can read, mirrored to the page by `Neo.worker.Base#forwardErrorToMainThread` in development — one path every SharedWorker shares (App, Data, VDom, Canvas, Task) | Prefixed with the worker's class name: `App Worker: `, `Data Worker: `, `VDom Worker: `, … — the same shape the fixture names dedicated workers by, so a waiver reads in either mode |
 | Uncaught page error | Playwright's `pageerror` event | `pageerror: <message>` followed by the stack frames |
 
 The prefixes are the point: a failure names its source. `Cannot destructure property 'silentSelect' of 'view' as it is null` alone could come from anywhere; `App Worker: TypeError: …` points into the worker that owns the state.
@@ -28,7 +28,7 @@ test('a wedged reply releases the disjoint updates queued behind it', async ({pa
 });
 ```
 
-A waiver is an expectation, not a mute. Only lines matching the named pattern pass; every other error still fails the test. A pattern that never fired costs nothing, so a spec that stops provoking its error keeps passing — and when it fires more often than intended, the extra lines still carry their full text for the failure report.
+A waiver is an expectation, not a mute. It waives **every** line matching the named pattern — zero, one, or a hundred occurrences; the count is not checked — and every other error still fails the test. A pattern that never fired costs nothing, so a spec that stops provoking its error keeps passing. A test that must pin an exact count asserts on `workerErrors.lines` instead, as `WedgedFlightRelease.spec.mjs` does. The waiver filter runs at teardown, so a waiver registered **before** the triggering step holds even if an earlier assertion throws — and keep the pattern non-global: a `/g` RegExp carries its `lastIndex` across lines, and stateful matching can silently skip a line the report needed to see.
 
 ## Waiting for your own error
 
@@ -74,12 +74,12 @@ This is not hypothetical. The Docs class-catalog walk ran on two manually opened
 
 ## Where it fits
 
-The fixture rides on the browser tiers. The unit suite simulates the worker architecture inside one Node thread, and its specs import `test` from `@playwright/test` directly — no worker console exists for the fixture to read. Component and Whitebox E2E tests import the repo's fixtures and are covered on every `{page}` test.
+The fixture rides on the browser tiers. The unit suite simulates the worker architecture inside one Node thread, and its specs import `test` from `@playwright/test` directly — no worker console exists for the fixture to read. On the browser tiers the guard applies to `{page}` tests in specs that import `test` from the repo's fixtures — not automatically to every spec in the directory. Most Component specs still import `@playwright/test` directly, and in Whitebox E2E a handful do (`BufferedSwipeActions`, `MobileSearch`, `PullToRefresh`, `PipelineInterceptorWorkspace`, `BigDataMultiBodyNL`): until such a spec switches its import, its worker errors stay invisible to the fixture.
 
 | Tier | Reads worker errors |
 | :--- | :--- |
 | [Unit Testing](UnitTesting.md) | No — workers are simulated in one Node thread |
-| [Component Testing](ComponentTesting.md) | Yes, on every `{page}` test |
-| [Whitebox E2E](WhiteboxE2E.md) | Yes, on every `{page}` test |
+| [Component Testing](ComponentTesting.md) | Yes, for `{page}` tests in specs importing the repo's fixtures |
+| [Whitebox E2E](WhiteboxE2E.md) | Yes, for `{page}` tests in specs importing the repo's fixtures |
 
 A spec that needs a page the fixture does not shape (a second window, a fresh context) should open it through a fixture of its own that wires the same listeners, or accept and document the gap — never rely on the silence a bypassed fixture leaves behind.
