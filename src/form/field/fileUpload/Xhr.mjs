@@ -127,8 +127,9 @@ class Xhr extends Transport {
                 };
 
             upload.addEventListener('progress', event => onProgress?.(event));
-            upload.addEventListener('error', () => settle(reject, new Error('File upload request failed.')));
-            upload.addEventListener('abort', () => {
+            // Not on `upload`, which is silent once the last byte is sent
+            xhr.addEventListener('error', () => settle(reject, new Error('File upload request failed.')));
+            xhr.addEventListener('abort', () => {
                 let error = new Error('File upload request was aborted.');
 
                 error.name = 'AbortError';

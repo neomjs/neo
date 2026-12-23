@@ -78,6 +78,7 @@ class FakeEventTarget {
 
 class FakeXMLHttpRequest extends FakeEventTarget {
     static autoComplete = true
+    static bytesSent = false
     static emitNetworkError = false
     static instances = []
     static response = {success: true, documentId: 42}
@@ -95,7 +96,16 @@ class FakeXMLHttpRequest extends FakeEventTarget {
 
     abort() {
         this.aborted = true;
-        this.upload.emit('abort', {});
+        this.fail('abort')
+    }
+
+    /**
+     * Reports in the browser's order: `upload` only hears of it while bytes are still on their way.
+     * @param {String} type
+     */
+    fail(type) {
+        !FakeXMLHttpRequest.bytesSent && this.upload.emit(type, {});
+        this.emit(type, {});
         this.emit('loadend', {loaded: 0, target: this})
     }
 
@@ -109,15 +119,14 @@ class FakeXMLHttpRequest extends FakeEventTarget {
         if (FakeXMLHttpRequest.autoComplete) {
             queueMicrotask(() => {
                 if (FakeXMLHttpRequest.emitNetworkError) {
-                    this.upload.emit('error', {});
-                    this.emit('loadend', {loaded: 0, target: this});
+                    this.fail('error');
                     return
                 }
 
                 this.upload.emit('progress', {loaded: 5, total: 10});
                 this.status = FakeXMLHttpRequest.status;
-                this.response = JSON.stringify(FakeXMLHttpRequest.response);
-                this.emit('loadend', {loaded: 10, target: this})
+                this.response = JSON.stringify(FakeXMLHttpRequest.response) ?? '';
+                this.emit('loadend', {loaded: this.response.length, target: this})
             })
         }
     }
@@ -338,12 +347,26 @@ test.describe('FileUpload transport seam', () => {
 test.describe('FileUpload default XHR transport', () => {
     let originalFetch, originalFormData, originalXMLHttpRequest;
 
+    const
+        createField = () => {
+            const field = Neo.create(FileUpload, {
+                appName  : 'TestApp',
+                uploadUrl: '/upload'
+            });
+
+            field.timeout = () => Promise.resolve();
+
+            return field
+        },
+        createFile = name => Object.defineProperty(new Blob(['x']), 'name', {value: name});
+
     test.beforeEach(() => {
         originalFetch = globalThis.fetch;
         originalFormData = globalThis.FormData;
         originalXMLHttpRequest = globalThis.XMLHttpRequest;
 
         FakeXMLHttpRequest.autoComplete = true;
+        FakeXMLHttpRequest.bytesSent = false;
         FakeXMLHttpRequest.emitNetworkError = false;
         FakeXMLHttpRequest.instances = [];
         FakeXMLHttpRequest.response = {success: true, documentId: 42};
@@ -481,6 +504,58 @@ test.describe('FileUpload default XHR transport', () => {
         field.destroy()
     });
 
+    for (const [answer, status, response] of [
+        ['with status 500', 500, {error: 'Out of memory'}],
+        ['without content', 413, undefined]
+    ]) {
+        test(`an answer ${answer} ends as a failed upload`, async () => {
+            FakeXMLHttpRequest.status = status;
+            FakeXMLHttpRequest.response = response;
+
+            const field = createField();
+
+            await field.upload(createFile('refused.txt'));
+
+            expect(field.state).toBe('upload-failed');
+            expect(field.error).toBe(field.uploadError);
+
+            field.destroy()
+        })
+    }
+
+    test('a connection lost while the server works ends as a failed upload', async () => {
+        FakeXMLHttpRequest.bytesSent = true;
+        FakeXMLHttpRequest.emitNetworkError = true;
+
+        const field = createField();
+
+        await field.upload(createFile('lost.txt'));
+
+        expect(field.state).toBe('upload-failed');
+        expect(field.error).toBe(field.uploadError);
+
+        field.destroy()
+    });
+
+    test('the X while the server works clears the field', async () => {
+        FakeXMLHttpRequest.autoComplete = false;
+        FakeXMLHttpRequest.bytesSent = true;
+
+        const
+            field         = createField(),
+            uploadPromise = field.upload(createFile('late.txt'));
+
+        await expect.poll(() => FakeXMLHttpRequest.instances.length).toBe(1);
+        field.onActionButtonClick();
+        await uploadPromise;
+
+        expect(field.state).toBe('ready');
+        expect(field.error).toBe('');
+        expect(field.cls).toContain('neo-field-empty');
+
+        field.destroy()
+    });
+
     test('preserves non-success delete and status mappings', async () => {
         globalThis.fetch = async () => ({
             status    : 503,
@@ -591,4 +666,32 @@ test.describe('FileUpload#afterSetState — the neo-field-empty sync', () => {
         delete field.cls;
         field.destroy()
     });
+});
+
+test.describe('FileUpload after the X', () => {
+    for (const state of ['upload-failed', 'deleted', 'downloadable']) {
+        test(`the X on a ${state} file offers the file input again and reports an empty field`, async () => {
+            const
+                changes = [],
+                field   = Neo.create(FileUpload, {
+                    appName        : 'TestApp',
+                    uploadTransport: TestTransport,
+                    uploadUrl      : '/unused'
+                });
+
+            field.timeout = () => Promise.resolve();
+
+            await field.upload({name: 'first.txt', size: 10});
+            field.state = state;
+            field.on('change', ({value}) => changes.push(value));
+
+            field.onActionButtonClick();
+            await expect.poll(() => field.state).toBe('ready');
+
+            expect(field.cls).toContain('neo-field-empty');
+            expect(changes).toEqual([null]);
+
+            field.destroy()
+        })
+    }
 });
