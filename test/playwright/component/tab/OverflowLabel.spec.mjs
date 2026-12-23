@@ -132,13 +132,16 @@ test.describe('Neo.tab.plugin.Overflow label changes', () => {
             {message: 'the re-partition withheld a tab for the grown label'}).toBeLessThan(baselineMounted);
 
         // The action's rail is reserved beside the tabs: its rendered box stays inside the bar's
-        // right edge — the growth must push tabs into the menu, never the action out of the bar
-        const actionBox  = await action.boundingBox(),
-              toolbarBox = await page.locator(`#${componentId} .neo-tab-header-toolbar`).boundingBox();
+        // right edge — the growth must push tabs into the menu, never the action out of the bar.
+        // Polled: a measure window parks the strip's pre-partition geometry for a few frames, so a
+        // single box read can catch the action at its un-repartitioned position mid-flight.
+        await expect.poll(async () => {
+            const actionBox  = await action.boundingBox(),
+                  toolbarBox = await page.locator(`#${componentId} .neo-tab-header-toolbar`).boundingBox();
 
-        expect(actionBox, 'the action kept a rendered box').not.toBeNull();
-        expect(toolbarBox, 'the toolbar kept a rendered box').not.toBeNull();
-        expect(actionBox.x + actionBox.width, 'the action stays inside the toolbar\'s right edge')
-            .toBeLessThanOrEqual(toolbarBox.x + toolbarBox.width + 1)
+            if (!actionBox || !toolbarBox) return Infinity;
+
+            return (actionBox.x + actionBox.width) - (toolbarBox.x + toolbarBox.width)
+        }, {message: 'the action stays inside the toolbar\'s right edge'}).toBeLessThanOrEqual(1)
     })
 });
