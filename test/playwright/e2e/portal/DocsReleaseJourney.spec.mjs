@@ -98,7 +98,7 @@ test.describe('Docs release-gate developer journey', () => {
 
                     const shell   = page.locator('.docs-shell'),
                           article = shell.locator('.reference-content'),
-                          search  = shell.locator('input.reference-search');
+                          search  = shell.getByRole('combobox', {name: 'Search API'});
 
                     await expect(article.locator('h1')).toHaveText('Neo.mjs API Reference');
                     await expect(page.locator('body')).toHaveClass(new RegExp(`\\b${theme.cls}\\b`));

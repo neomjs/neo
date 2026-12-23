@@ -760,38 +760,6 @@ export function renderSearch(reader, results) {
 }
 
 /**
- * @summary Keep the toolbar's combobox tied to the active option in the separate results pane.
- * @param {Object} reader Active Docs reader.
- * @param {Object[]} results Ranked matches for this query.
- * @returns {Object[]}
- */
-export function renderSearchField(reader, results) {
-    let index = activeResultIndex(reader, results);
-
-    return [{
-        tag: 'span',
-        cls: ['search-label'],
-        cn : [
-            {tag: 'span', 'aria-hidden': 'true', cls: ['fa-solid', 'fa-magnifying-glass']},
-            {tag: 'span', text: 'Search API'}
-        ]
-    }, {
-        tag                    : 'input',
-        id                     : reader.id + '__search',
-        cls                    : ['reference-search'],
-        role                   : 'combobox',
-        'aria-activedescendant': index >= 0 ? reader.id + '__result-' + index : null,
-        'aria-autocomplete'    : 'list',
-        'aria-controls'        : reader.query.trim() ? reader.id + '__results' : null,
-        'aria-expanded'        : String(index >= 0),
-        autocomplete           : 'off',
-        placeholder            : 'Search classes and members',
-        type                   : 'search',
-        value                  : reader.query
-    }]
-}
-
-/**
  * @summary Links known classes using producer-supplied spans without parsing type syntax in the reader.
  * @param {Object}   reader          Active `Docs.view.MainContainer` instance.
  * @param {String}   text            Authored type expression text.
@@ -815,6 +783,25 @@ export function renderType(reader, text, references=[]) {
     if (start < text.length) nodes.push({tag: 'span', text: text.slice(start)});
 
     return {tag: 'code', cn: nodes}
+}
+
+/**
+ * @summary Ties the toolbar's search field to the active option in the separate results pane.
+ * @param {Object} reader Active Docs reader.
+ * @param {Object[]} results Ranked matches for this query.
+ * @returns {Object} The attributes which make the field's input a combobox.
+ */
+export function searchFieldAttributes(reader, results) {
+    let index = activeResultIndex(reader, results);
+
+    return {
+        role                   : 'combobox',
+        'aria-activedescendant': index >= 0 ? reader.id + '__result-' + index : null,
+        'aria-autocomplete'    : 'list',
+        'aria-controls'        : reader.query.trim() ? reader.id + '__results' : null,
+        'aria-expanded'        : String(index >= 0),
+        enterkeyhint           : 'search'
+    }
 }
 
 /**

@@ -21,8 +21,8 @@ import {
     renderMember,
     renderProse,
     renderSearch,
-    renderSearchField,
     renderType,
+    searchFieldAttributes,
     sourceLinkNode
 } from './referenceRenderer.mjs';
 import {
@@ -110,9 +110,8 @@ class MainContainer extends Container {
             click   : 'onResetExample',
             delegate: '.stage-reset'
         }, {
-            delegate: '.reference-search',
+            delegate: '.search-band',
             focusin : 'onSearchFocus',
-            input   : 'onSearchInput',
             keydown : 'onSearchKey'
         }, {
             keydown: 'onContainerKey'
@@ -626,7 +625,7 @@ class MainContainer extends Container {
      */
     onContainerKey(data) {
         if (isSearchFocusKey(data)) {
-            this.focus({id: this.id + '__search', modality: 'keyboard'})
+            this.getReference('search').focus({modality: 'keyboard'})
         }
     }
 
@@ -715,20 +714,11 @@ class MainContainer extends Container {
     }
 
     /**
-     * @summary Primes lazy `search.json` when the user focuses the search input.
+     * @summary Filters the search index as the user types, and shows the class tree again once the field is empty.
+     * @param {Object}      data Change event of the search field.
+     * @param {String|null} data.value
      */
-    onSearchFocus() {
-        let me = this;
-
-        me.ensureSearchIndex();
-        if (me.query.trim()) me.setBrowserOpen(true)
-    }
-
-    /**
-     * @summary Filters the search index as the user types.
-     * @param {Object} data DOM input event payload.
-     */
-    onSearchInput({value}) {
+    onSearchChange({value}) {
         let me = this;
 
         me.set({
@@ -743,6 +733,16 @@ class MainContainer extends Container {
         } else {
             me.renderNavigation()
         }
+    }
+
+    /**
+     * @summary Primes lazy `search.json` when the user focuses the search input.
+     */
+    onSearchFocus() {
+        let me = this;
+
+        me.ensureSearchIndex();
+        if (me.query.trim()) me.setBrowserOpen(true)
     }
 
     /**
@@ -766,13 +766,7 @@ class MainContainer extends Container {
         }
 
         if (key === 'Escape') {
-            if (!me.query && me.activeSearchIndex === 0) return;
-            me.set({
-                activeSearchIndex  : 0,
-                query              : '',
-                searchRevealRequest: (me.searchRevealRequest || 0) + 1
-            });
-            me.renderNavigation();
+            me.getReference('search').clear();
             return
         }
 
@@ -1038,7 +1032,7 @@ class MainContainer extends Container {
             classId   = me.currentClass?.id,
             reveal    = changed || tree.hidden;
 
-        search.vdom.cn = renderSearchField(me, matches);
+        Object.assign(search.getInputEl(), searchFieldAttributes(me, matches));
         search.update();
         explorer.changeVdomRootKey('aria-label', searching ? 'Search results' : 'API classes');
         tree.hidden    = searching;

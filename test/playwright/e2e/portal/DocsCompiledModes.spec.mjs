@@ -125,7 +125,7 @@ test.describe('Docs compiled 4-mode startup and source-isolation gate', () => {
 
             const shell   = page.locator('.docs-shell'),
                   article = shell.locator('.reference-content'),
-                  search  = shell.locator('input.reference-search');
+                  search  = shell.getByRole('combobox', {name: 'Search API'});
 
             await expect(article.locator('h1')).toHaveText('Neo.button.Base');
             await expect(article.locator('.example-link')).toHaveAttribute('href', mode.expectedExample);

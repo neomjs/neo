@@ -99,7 +99,7 @@ test.describe('Docs classes under /docs', () => {
                 const id = pages.shift();
 
                 await expect(heading).toHaveText('Neo.mjs API Reference');
-                await page.locator('.docs-shell input.reference-search').fill(id);
+                await page.getByRole('combobox', {name: 'Search API'}).fill(id);
                 // The class can also be a later hit of the search before, whose row opens something else a moment later
                 await expect(firstHit).toHaveAttribute('href', '/docs/' + id);
                 await firstHit.click();

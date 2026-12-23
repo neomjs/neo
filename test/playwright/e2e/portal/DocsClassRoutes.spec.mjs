@@ -78,7 +78,7 @@ test.describe('Docs app canonical routes and Portal integration', () => {
         await page.goto(DOCS);
         await expect(page.locator('.reference-content h1')).toHaveText('Neo.mjs API Reference');
 
-        const searchInput = page.locator('input.reference-search');
+        const searchInput = page.getByRole('combobox', {name: 'Search API'});
         await searchInput.fill('Neo.form.field.TextArea');
         await expect(page.locator('.reference-nav .result-link', {hasText: 'Neo.form.field.TextArea'}).first()).toBeVisible();
         expect(requests.some(url => url.endsWith('/docs/output/search.json'))).toBe(true);
@@ -89,6 +89,28 @@ test.describe('Docs app canonical routes and Portal integration', () => {
 
         await page.reload();
         await expect(page.locator('.reference-content h1')).toHaveText('Neo.form.field.TextArea')
+    });
+
+    test('search keeps every letter of fast typing, and empties at a click', async ({page}) => {
+        await page.goto(DOCS);
+        await expect(page.locator('.reference-content h1')).toHaveText('Neo.mjs API Reference');
+
+        const band   = page.locator('.search-band'),
+              nav    = page.locator('.reference-nav'),
+              search = page.getByRole('combobox', {name: 'Search API'});
+
+        // On the magnifying glass
+        await band.click({position: {x: 17, y: 20}});
+        await expect(search).toBeFocused();
+
+        // Faster than a render returns: a box that writes its text back loses letters here
+        await page.keyboard.type('neo.grid.container', {delay: 10});
+        await expect(nav.locator('[role="option"]').first().locator('span')).toHaveText('Neo.grid.Container');
+        await expect(search).toHaveValue('neo.grid.container');
+
+        await band.locator('.neo-trigger-clear').click();
+        await expect(search).toHaveValue('');
+        await expect(nav).toHaveAttribute('aria-label', 'API classes')
     });
 
     test('filters the open class in place without starting a global search', async ({page}) => {
@@ -234,7 +256,7 @@ test.describe('Docs app canonical routes and Portal integration', () => {
         await article.evaluate(node => node.scrollTop = 1200);
         await expect(article).toHaveJSProperty('scrollTop', 1200);
         await expect(tree).toHaveJSProperty('scrollTop', 500);
-        await expect(shell.locator('.reference-search')).toBeInViewport()
+        await expect(shell.getByRole('combobox', {name: 'Search API'})).toBeInViewport()
     });
 
     for (const [host, path] of [['standalone', DOCS + '#/reference/'], ['Portal', '/docs/']]) {
@@ -253,7 +275,7 @@ test.describe('Docs app canonical routes and Portal integration', () => {
             await article.evaluate(node => node.scrollTop = node.scrollHeight);
             await expect(article.locator('.subclass-list')).toBeInViewport();
             await expect(browse).toBeInViewport();
-            await expect(shell.locator('.reference-search')).toBeInViewport();
+            await expect(shell.getByRole('combobox', {name: 'Search API'})).toBeInViewport();
 
             await browse.click();
             await expect(browse).toHaveAttribute('aria-expanded', 'true');
@@ -368,7 +390,7 @@ test.describe('Docs app canonical routes and Portal integration', () => {
         // Press '/' to jump into search input, search Neo.grid.Container, navigate with ArrowDown/ArrowUp/Enter
         await page.locator('.reference-content h1').click();
         await page.keyboard.press('/');
-        const searchInput = page.locator('input.reference-search');
+        const searchInput = page.getByRole('combobox', {name: 'Search API'});
         await expect(searchInput).toBeFocused();
 
         await searchInput.fill('Neo.grid.Container');
@@ -470,7 +492,7 @@ test.describe('Docs app canonical routes and Portal integration', () => {
             await page.goto(scenario.url);
 
             const shell       = page.locator('.docs-shell'),
-                  searchInput = shell.locator('input.reference-search'),
+                  searchInput = shell.getByRole('combobox', {name: 'Search API'}),
                   results     = shell.locator('.reference-nav [role="listbox"] [role="option"]');
 
             await expect(shell.locator('.reference-content h1')).toHaveText('Neo.mjs API Reference');

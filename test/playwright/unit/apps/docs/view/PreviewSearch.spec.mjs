@@ -16,7 +16,7 @@ import {renderInlineProse,
         renderMarkdown}        from '../../../../../../docs/app/view/referenceMarkdown.mjs';
 import {renderLanding,
         renderSearch,
-        renderSearchField}          from '../../../../../../docs/app/view/referenceRenderer.mjs';
+        searchFieldAttributes}      from '../../../../../../docs/app/view/referenceRenderer.mjs';
 import {findReferenceMatches,
         getDirectSubclasses,
         isSearchFocusKey,
@@ -1224,6 +1224,12 @@ test('supports keyboard search navigation, ARIA 1.2 combobox/listbox, slash focu
         Neo.Main.setRoute  = payload => routeCalls.push(payload);
         Neo.main.DomAccess = {scrollIntoView: payload => scrollCalls.push(payload)};
 
+        // The toolbar's search field: `clear()` fires `change` when it held a text
+        const field = {
+            clear: () => reader.query && reader.onSearchChange({value: null}),
+            focus: options => focusCalls.push(options)
+        };
+
         const reader = Object.assign(Object.create(MainContainer.prototype), {
             activeSearchIndex: 0,
             catalog          : null,
@@ -1234,8 +1240,9 @@ test('supports keyboard search navigation, ARIA 1.2 combobox/listbox, slash focu
             routePrefix      : '#/reference/',
             showInherited    : true,
             showProtected    : false,
-            focus            : payload => focusCalls.push(payload),
+            getReference     : name => name === 'search' ? field : null,
             set              : values => Object.assign(reader, values),
+            setBrowserOpen   : () => {},
             renderNavigation() {
                 renderCalls++
             }
@@ -1247,7 +1254,7 @@ test('supports keyboard search navigation, ARIA 1.2 combobox/listbox, slash focu
 
         // '/' focuses the search input with keyboard modality
         reader.onContainerKey({key: '/', target: {tagName: 'main'}});
-        expect(focusCalls).toEqual([{id: 'reader__search', modality: 'keyboard'}]);
+        expect(focusCalls).toEqual([{modality: 'keyboard'}]);
 
         // Empty Escape is a clean no-op
         reader.onSearchKey({key: 'Escape'});
@@ -1272,7 +1279,7 @@ test('supports keyboard search navigation, ARIA 1.2 combobox/listbox, slash focu
         reader.onSearchKey({key: 'ArrowUp'});
         expect(reader.activeSearchIndex).toBe(1);
         expect(scrollCalls.map(c => c.id)).toEqual(['reader__result-1', 'reader__result-0', 'reader__result-1']);
-        expect(focusCalls).toEqual([{id: 'reader__search', modality: 'keyboard'}]);
+        expect(focusCalls).toEqual([{modality: 'keyboard'}]);
 
         const searchNodes = renderSearch(reader, results);
         const listbox     = searchNodes.find(n => n.role === 'listbox');
@@ -1281,8 +1288,7 @@ test('supports keyboard search navigation, ARIA 1.2 combobox/listbox, slash focu
         expect(listbox.cn[1]).toMatchObject({id: 'reader__result-1', role: 'option', 'aria-selected': 'true'});
         expect(listbox.cn[1].cls).toContain('result-active');
 
-        const input = renderSearchField(reader, reader.matches).find(n => n.cls?.includes('reference-search'));
-        expect(input).toMatchObject({
+        expect(searchFieldAttributes(reader, reader.matches)).toMatchObject({
             role                   : 'combobox',
             'aria-activedescendant': 'reader__result-1',
             'aria-controls'        : 'reader__results',
@@ -1300,9 +1306,11 @@ test('supports keyboard search navigation, ARIA 1.2 combobox/listbox, slash focu
         expect(reader.activeSearchIndex).toBe(0);
         expect(renderCalls).toBe(4);
 
-        const clearedInput = renderSearchField(reader, reader.matches).find(n => n.cls?.includes('reference-search'));
-        expect(clearedInput['aria-activedescendant']).toBeNull();
-        expect(clearedInput['aria-expanded']).toBe('false')
+        expect(searchFieldAttributes(reader, reader.matches)).toMatchObject({
+            'aria-activedescendant': null,
+            'aria-controls'        : null,
+            'aria-expanded'        : 'false'
+        })
     } finally {
         if (prevSetRoute === undefined) {
             delete Neo.Main.setRoute

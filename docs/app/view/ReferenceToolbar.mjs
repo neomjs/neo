@@ -1,6 +1,7 @@
 import {isDescriptor} from '../../../src/core/ConfigSymbols.mjs';
 import Button         from '../../../src/button/Base.mjs';
 import Component      from '../../../src/component/Base.mjs';
+import SearchField    from '../../../src/form/field/Search.mjs';
 import Toolbar        from '../../../src/toolbar/Base.mjs';
 
 /**
@@ -44,11 +45,14 @@ class ReferenceToolbar extends Toolbar {
                     weight   : 10
                 },
                 search: {
-                    cls      : ['search-band'],
-                    flex     : 1,
-                    reference: 'search',
-                    tag      : 'label',
-                    weight   : 30
+                    module         : SearchField,
+                    cls            : ['search-band'],
+                    flex           : 1,
+                    labelText      : 'Search API',
+                    listeners      : {change: 'up.onSearchChange'},
+                    placeholderText: 'Search classes and members',
+                    reference      : 'search',
+                    weight         : 30
                 }
             }
         }
