@@ -335,7 +335,7 @@ test.describe('FileUpload transport seam', () => {
         field.destroy()
     });
 
-    test('a status check which reports a deleted document shows the message and returns to ready', async () => {
+    test('a status check which reports a deleted document says so and stops scanning', async () => {
         const field = Neo.create(FileUpload, {
             appName        : 'TestApp',
             uploadTransport: TestTransport,
@@ -349,7 +349,8 @@ test.describe('FileUpload transport seam', () => {
         await field.checkDocumentStatus();
 
         expect(field.error).toBe('Document 17 is no longer available');
-        expect(field.state).toBe('ready');
+        expect(field.state).toBe('deleted');
+        expect(field.vdom.cn[1].cn[1].text).toBe('File was deleted');
 
         field.destroy()
     });

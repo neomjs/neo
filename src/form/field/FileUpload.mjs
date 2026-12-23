@@ -672,7 +672,7 @@ class FileUpload extends Field {
                         break;
                     case 'deleted':
                         me.error = `${me.documentText} ${me.documentId} ${me.isNoLongerAvailable}`;
-                        me.state = 'ready';
+                        me.state = 'deleted';
                         break;
                     case 'error':
                         me.error = `${me.documentStatusError}: ${statusResponse.statusText || `Server error ${statusResponse.status}`}`;
