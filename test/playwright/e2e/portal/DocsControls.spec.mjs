@@ -131,6 +131,8 @@ test.describe('API reference config fields', () => {
 
         await page.goto(PORTAL + 'Neo.component.Circle');
         await slider.scrollIntoViewIfNeeded();
+        // What the component fires at its start is in the list by now. Later it would count as touched
+        await expect(stage.locator('.events-list .event-name').first()).toHaveText('mounted');
         await page.evaluate(() => {
             window.touched = new Set();
 

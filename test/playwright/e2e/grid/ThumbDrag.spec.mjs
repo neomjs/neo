@@ -60,7 +60,12 @@ test.describe('Dragging the thumb of a grid\'s scrollbar', () => {
         await page.mouse.move(middle, top + height, {steps: 60});
         await page.mouse.up();
 
-        await expect(page.locator(`.neo-grid-body [aria-rowindex="${lastRow}"]`), 'the thumb took the grid to its last row').toBeInViewport();
+        await expect.poll(() => page.evaluate(() => {
+            const {clientHeight, scrollHeight, scrollTop} = document.querySelector('.neo-grid-vertical-scrollbar');
+
+            return Math.round(scrollHeight - clientHeight - scrollTop)
+        }), 'px between the thumb and the end of its track').toBe(0);
+        await expect(page.locator(`.neo-grid-body [aria-rowindex="${lastRow}"]`), 'the last row came into view').toBeInViewport();
 
         const moving = await page.evaluate(() => window.frames.filter(({scrollTop}, index) => index && scrollTop !== window.frames[index - 1].scrollTop));
 
