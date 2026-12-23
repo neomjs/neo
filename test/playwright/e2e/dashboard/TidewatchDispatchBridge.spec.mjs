@@ -80,10 +80,16 @@ test('Tidewatch keeps the proposal controls usable in a phone-width Dock', async
     await page.goto(URL);
     const propose = page.getByLabel('Proposed South Weir slot UTC'),
           file    = page.getByRole('button', {name: 'File this move'}),
+          discard = page.getByRole('button', {name: 'Discard draft'}),
           status  = page.getByRole('status').filter({hasText: 'Filed'});
     const simulate = page.getByRole('button', {name: 'Simulate external update'});
     await expect(simulate).toBeInViewport({ratio: 1});
     expect((await simulate.boundingBox()).width).toBeLessThan(260);
+    for (const control of [propose, file, discard]) {
+        await expect(control).toBeInViewport({ratio: 1});
+        expect(await control.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+    }
+    expect(await page.locator('.tidewatch-scheduler-pane').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
 
     await propose.selectOption({label: '08:35'});
     await expect(status).toContainText('Draft 08:35 UTC');
@@ -181,6 +187,16 @@ test('Tidewatch stages any exact slot without dragging and files it only once', 
             await slot.selectOption({label: '08:25'})
         }
         await expect(status).toContainText('Draft 08:25 UTC');
+        const discard = page.getByRole('button', {name: 'Discard draft'}),
+              file    = page.getByRole('button', {name: 'File this move'});
+        await discard.click();
+        await expect(status).toContainText('Filed 08:30 UTC · R0.');
+        await expect(status).not.toContainText('Draft');
+        await expect(slot.locator('option:checked')).toHaveText('Select…');
+        await expect(file).toBeDisabled();
+        await expect(discard).toBeDisabled();
+        await slot.selectOption({label: '08:25'});
+        await expect(status).toContainText('Draft 08:25 UTC');
         if (width === 1440) {
             const popup = await popOut(page, 'Crew schedule', 'schedule'),
                   filed = popup.getByRole('status').filter({hasText: 'Filed'}),
@@ -200,5 +216,15 @@ test('Tidewatch stages any exact slot without dragging and files it only once', 
             await page.getByRole('button', {name: 'File this move'}).click();
             await expect(status).toContainText('R1')
         }
+        await expect(status).toContainText('Filed 08:25 UTC · R1.');
+        await slot.selectOption({label: '09:20'});
+        await expect(status).toContainText('Draft 09:20 UTC, not filed.');
+        await file.click();
+        await expect(status).toContainText('Filed 09:20 UTC · R2.');
+        await expect(slot.locator('option:checked')).toHaveText('Select…');
+        await expect(slot.locator('option').filter({hasText: /^09:20$/})).toHaveCount(0);
+        await expect(slot.locator('option').filter({hasText: /^08:25$/})).toHaveCount(1);
+        await expect(file).toBeDisabled();
+        await expect(discard).toBeDisabled()
     }
 });

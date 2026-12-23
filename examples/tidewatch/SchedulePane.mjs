@@ -23,7 +23,6 @@ class SchedulePane extends Container {
                 {
                     module      : Select,
                     customizable: false,
-                    displayField: 'name',
                     labelText   : 'Proposed South Weir slot UTC',
                     listeners   : {userChange: 'up.onSelectStart'},
                     reference   : 'slot',
@@ -73,14 +72,16 @@ class SchedulePane extends Container {
      * @summary Asks the ledger to commit a single valid, current proposal.
      */
     onFile() {
-        let me = this;
-        if (!Ledger.file(me.#proposal)) {
+        let me       = this,
+            proposal = me.#proposal;
+        me.#proposal = null;
+        if (!Ledger.file(proposal)) {
+            me.#proposal = proposal;
             me.refreshStatus();
             return
         }
 
-        me.#proposal = null;
-        me.#notice   = 'Move filed at R' + Ledger.snapshot.revision + '.';
+        me.#notice = 'Move filed at R' + Ledger.snapshot.revision + '.';
         me.refreshStatus()
     }
 
@@ -127,12 +128,14 @@ class SchedulePane extends Container {
             stale    = proposal && proposal.revision !== snapshot.revision,
             detail   = stale ? 'The watch changed. Discard this stale draft.'
                 : proposal ? 'Draft ' + Ledger.formatTime(proposal.start) + ' UTC, not filed.'
-                : me.#notice;
+                : me.#notice,
+            value    = proposal?.start ?? null;
         if (me.slotOptionsStart !== snapshot.start) {
             me.slotOptionsStart = snapshot.start;
-            slot.options        = Ledger.allowedStarts().map(id => ({id, name: Ledger.formatTime(id)}))
+            slot.set({options: Ledger.allowedStarts().map(id => ({id, name: Ledger.formatTime(id)})), value})
+        } else {
+            slot.value = value
         }
-        slot.value = proposal?.start ?? null;
         me.getReference('status').text      = 'Filed ' + Ledger.formatTime(snapshot.start) + ' UTC · R' + snapshot.revision + '. ' + detail;
         me.getReference('file').disabled    = !proposal || !!stale;
         me.getReference('discard').disabled = !proposal
