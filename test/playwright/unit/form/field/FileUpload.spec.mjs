@@ -4,6 +4,7 @@ setup({appConfig: {appName: 'TestApp'}});
 
 import Neo            from '../../../../../src/Neo.mjs';
 import * as core      from '../../../../../src/core/_export.mjs';
+import Effect         from '../../../../../src/core/Effect.mjs';
 import {test, expect} from '@playwright/test';
 import FileUpload     from '../../../../../src/form/field/FileUpload.mjs';
 import Transport      from '../../../../../src/form/field/fileUpload/Transport.mjs';
@@ -17,6 +18,7 @@ class TestTransport extends Transport {
     aborted = false
     deletedDocumentIds = []
     pendingReject = null
+    serverStatus = 'AVAILABLE'
     statusDocumentIds = []
     uploadCalls = []
 
@@ -57,7 +59,7 @@ class TestTransport extends Transport {
         return {
             status    : 200,
             statusText: 'OK',
-            json      : async () => ({status: 'AVAILABLE'})
+            json      : async () => ({status: this.serverStatus})
         }
     }
 }
@@ -331,6 +333,34 @@ test.describe('FileUpload transport seam', () => {
         expect(uploadTransport.aborted).toBe(true);
         expect(field.state).toBe('ready');
 
+        field.destroy()
+    });
+
+    test('a status check which reports a deleted document says so and stops scanning', async () => {
+        const field = Neo.create(FileUpload, {
+            appName        : 'TestApp',
+            uploadTransport: TestTransport,
+            uploadUrl      : '/unused'
+        });
+
+        field.uploadTransport.serverStatus = 'DELETED';
+        field.documentId = 17;
+        field.state = 'processing';
+
+        const
+            seen   = [],
+            effect = new Effect(() => {seen.push([field.state, field.error])});
+
+        await field.checkDocumentStatus();
+
+        // one change: nobody sees the message of a field which is still processing
+        expect(seen).toEqual([
+            ['processing', null],
+            ['deleted',    'Document 17 is no longer available']
+        ]);
+        expect(field.vdom.cn[1].cn[1].text).toBe('File was deleted');
+
+        effect.destroy();
         field.destroy()
     });
 });

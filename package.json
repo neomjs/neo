@@ -43,6 +43,7 @@
         "check-theme-property-prefix"          : "node ./buildScripts/util/check-theme-property-prefix.mjs",
         "check-theme-surfaces"                 : "node ./buildScripts/util/check-theme-surfaces.mjs",
         "check-class-module-scope"             : "node ./buildScripts/util/check-class-module-scope.mjs",
+        "check-undeclared-names"               : "node ./buildScripts/util/check-undeclared-names.mjs",
         "check-coding-guidelines"              : "node ./buildScripts/util/check-coding-guidelines.mjs",
         "check-css-hygiene"                    : "node ./buildScripts/util/check-css-hygiene.mjs",
         "check-css-vendor-prefixes"            : "node ./buildScripts/util/check-css-vendor-prefixes.mjs",
@@ -182,6 +183,7 @@
             "node ./buildScripts/util/check-jsdoc-types.mjs",
             "neo-agent-skills-ticket-archaeology",
             "node ./buildScripts/util/check-block-alignment.mjs --fix --staged",
+            "node ./buildScripts/util/check-undeclared-names.mjs",
             "node ./buildScripts/util/check-parse.mjs"
         ],
         "**/neo-config.json": [

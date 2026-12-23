@@ -1,3 +1,4 @@
+/* global Cesium */
 import Base      from './Base.mjs';
 import DomAccess from '../DomAccess.mjs';
 

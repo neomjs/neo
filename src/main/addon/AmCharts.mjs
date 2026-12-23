@@ -1,3 +1,4 @@
+/* global am4core, am4themes_dark */
 import Base      from './Base.mjs';
 import DomAccess from '../DomAccess.mjs';
 

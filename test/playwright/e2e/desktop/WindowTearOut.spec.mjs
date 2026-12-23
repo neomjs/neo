@@ -1,3 +1,4 @@
+/* global desktopTearOutWitness */
 import {expect, test}              from '../../fixtures.mjs';
 import {attachPageSharedAppWorker} from '../../sharedWorkerAppWorker.mjs';
 

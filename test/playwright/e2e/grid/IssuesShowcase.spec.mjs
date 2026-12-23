@@ -1,3 +1,4 @@
+/* global __storeStreamWitness */
 import {expect, test} from '../../fixtures.mjs';
 
 /**
