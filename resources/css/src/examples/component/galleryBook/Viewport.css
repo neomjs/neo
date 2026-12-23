@@ -56,9 +56,19 @@
         margin     : 0;
     }
 
-    .neo-gallery-book-example-header nav [aria-current="page"] .neo-button-text {
-        text-decoration      : underline;
-        text-underline-offset: .25em;
+    .neo-gallery-book-example-header nav {
+        flex-wrap      : wrap;
+        max-inline-size: 100%;
+
+        > .neo-button {
+            min-inline-size: 0;
+            padding-inline : clamp(6px, 1.4vw, 10px);
+        }
+
+        [aria-current="page"] .neo-button-text {
+            text-decoration      : underline;
+            text-underline-offset: .25em;
+        }
     }
 
     .neo-gallery-book-example-actions {

@@ -446,10 +446,10 @@ test.describe('GalleryBook standalone host controller and catalog registration',
         expect(entry.environments).toEqual(['Desktop', 'Mobile']);
         expect(entry.sourceUrl).toBe('examples/component/galleryBook');
         expect(entry.urls).toEqual({
-            devmode  : 'examples/component/galleryBook/index.html?edition=engine-14-2',
-            dist_dev : 'dist/development/examples/component/galleryBook/index.html?edition=engine-14-2',
-            dist_esm : 'dist/esm/examples/component/galleryBook/index.html?edition=engine-14-2',
-            dist_prod: 'dist/production/examples/component/galleryBook/index.html?edition=engine-14-2'
+            devmode  : 'examples/component/galleryBook/index.html?edition=engine-14-3',
+            dist_dev : 'dist/development/examples/component/galleryBook/index.html?edition=engine-14-3',
+            dist_esm : 'dist/esm/examples/component/galleryBook/index.html?edition=engine-14-3',
+            dist_prod: 'dist/production/examples/component/galleryBook/index.html?edition=engine-14-3'
         })
     })
 });

@@ -1,0 +1,297 @@
+{
+    "id": "engine-14-3",
+    "releaseVersion": "14.3.0",
+    "label": "Neo.mjs 14.3 · Live Docs & Worker Physics",
+    "cover": {
+        "title": "Neo.mjs 14.3",
+        "image": "images/cover.jpg",
+        "alt": "A daylight three-body figure-8 orbit faces a deep-space galactic tidal bridge across a brass seam, bridged below by a live Neo.button.Base stage from the API Reference.",
+        "style": "cloth"
+    },
+    "exampleIds": [
+        "gravity-desk",
+        "aether-tunnel",
+        "resonance-table",
+        "gantt-task-editor",
+        "gantt-task-columns",
+        "theme-variables-explorer",
+        "finance",
+        "glass-house"
+    ],
+    "chapters": [
+        {
+            "id": "live-reference",
+            "title": "Read a class while it runs",
+            "subtitle": "Live stages, controls and events",
+            "pageId": "docs-live-stage"
+        },
+        {
+            "id": "two-monitors",
+            "title": "One watch across two windows",
+            "subtitle": "Tidewatch Bridge and Watchroom",
+            "pageId": "tidewatch-draft"
+        },
+        {
+            "id": "worker-physics",
+            "title": "Physics off the main thread",
+            "subtitle": "Gravity, Aether and Resonance",
+            "pageId": "gravity-tidal-bridge"
+        },
+        {
+            "id": "resource-planning",
+            "title": "Assign the people behind the bars",
+            "subtitle": "Multi-resource Gantt and columns",
+            "pageId": "gantt-resources"
+        },
+        {
+            "id": "design-print",
+            "title": "Inspect tokens, press a sleeve",
+            "subtitle": "Theme Variables and Overprint",
+            "pageId": "theme-variables-dark"
+        },
+        {
+            "id": "controls",
+            "title": "Focused controls, live code",
+            "subtitle": "Segmented and ValuePicker",
+            "pageId": "segmented-button"
+        },
+        {
+            "id": "live-windows",
+            "title": "Sessions that hold their state",
+            "subtitle": "Market Desk and The Glass House",
+            "pageId": "finance-julia-dark"
+        }
+    ],
+    "pages": [
+        {
+            "id": "docs-live-stage",
+            "title": "Run the component live in docs",
+            "caption": "Neo.button.Base mounts live inside the API Reference alongside its formatted config and live event stream. Click the button or edit badgePosition and badgeText below the stage to watch every change update in place.",
+            "image": "images/docs-live-stage.jpg",
+            "alt": "Neo API Reference in Neo Dark showing Neo.button.Base with a live Hello World button carrying a Badge, its formatted JavaScript config, live focusChange and focusMove events, and interactive badgePosition and badgeText controls.",
+            "linkText": "Open Neo.button.Base docs",
+            "theme": "neo-theme-neo-dark",
+            "targetPath": "docs/index.html#/viewClass/Neo.button.Base",
+            "href": "https://neomjs.com/docs/index.html?theme=neo-theme-neo-dark#/viewClass/Neo.button.Base"
+        },
+        {
+            "id": "docs-live-controls",
+            "title": "Wire live configs to the stage",
+            "caption": "Every documented reactive config on Neo.form.field.Slider gets a live control in the member table. Toggle hideLabel or rewrite labelText and watch the mounted Volume slider and its code snippet stay synchronized.",
+            "image": "images/docs-live-controls.jpg",
+            "alt": "Neo API Reference in Neo Light showing Neo.form.field.Slider with an interactive Volume slider on the stage, its generated JavaScript config, mounted and ready lifecycle events, and live hideLabel and labelText controls.",
+            "linkText": "Open Slider field docs",
+            "theme": "neo-theme-neo-light",
+            "targetPath": "docs/index.html#/viewClass/Neo.form.field.Slider",
+            "href": "https://neomjs.com/docs/index.html?theme=neo-theme-neo-light#/viewClass/Neo.form.field.Slider"
+        },
+        {
+            "id": "tidewatch-draft",
+            "title": "Stage a dispatch before filing",
+            "caption": "Tidewatch Dispatch Bridge holds a live draft beside the filed schedule. Propose +5 min on South Weir to shift the bar to 08:35 UTC while the Filed column keeps 08:30 UTC intact until you file or discard.",
+            "image": "images/tidewatch-draft.jpg",
+            "alt": "Tidewatch Dispatch Bridge in Neo Dark showing a pending 08:35 UTC draft for South Weir across the Crew schedule and Route timeline beside the filed 08:30 UTC ledger.",
+            "linkText": "Open Tidewatch Dispatch Bridge",
+            "theme": "neo-theme-neo-dark",
+            "targetPath": "examples/tidewatch/index.html",
+            "href": "https://neomjs.com/examples/tidewatch/index.html?theme=neo-theme-neo-dark"
+        },
+        {
+            "id": "tidewatch-light",
+            "title": "Read draft and ledger in light",
+            "caption": "Switch Tidewatch to Neo Light and simulate an external update while a local draft is open. The Crew schedule, Route timeline and Filed board stay coherent from a single shared store.",
+            "image": "images/tidewatch-light.jpg",
+            "alt": "Tidewatch Dispatch Bridge in Neo Light showing the same unfiled 08:35 UTC draft across the Crew schedule, Route timeline and Filed sidebar.",
+            "linkText": "Open Tidewatch in Neo Light",
+            "theme": "neo-theme-neo-light",
+            "targetPath": "examples/tidewatch/index.html",
+            "href": "https://neomjs.com/examples/tidewatch/index.html?theme=neo-theme-neo-light"
+        },
+        {
+            "id": "watchroom-dark",
+            "title": "Three views on one live watch",
+            "caption": "Tidewatch Watchroom links the Crew schedule, Live estuary contour chart and Route timeline around one active visit. Select North Jetty to inspect its 08:25 UTC access cutoff and drag any slot without leaving the watch.",
+            "image": "images/watchroom-dark.jpg",
+            "alt": "Tidewatch Watchroom in Neo Dark pairing the Crew schedule, an estuary contour chart centered on North Jetty, and the synchronized Route timeline.",
+            "linkText": "Open Tidewatch Watchroom",
+            "theme": "neo-theme-neo-dark",
+            "targetPath": "examples/tidewatchWatchroom/index.html",
+            "href": "https://neomjs.com/examples/tidewatchWatchroom/index.html?theme=neo-theme-neo-dark"
+        },
+        {
+            "id": "watchroom-light",
+            "title": "Track cutoffs across the bay",
+            "caption": "On the daylight chart, North Jetty, Sedge Basin, Outer Estuary and Morrow Creek share live selection state across all three panels, ready to detach into a companion window on a second screen.",
+            "image": "images/watchroom-light.jpg",
+            "alt": "Tidewatch Watchroom in Neo Light displaying the same synchronized Crew schedule, estuary contour map with colored site markers, and Route timeline.",
+            "linkText": "Open Watchroom in Neo Light",
+            "theme": "neo-theme-neo-light",
+            "targetPath": "examples/tidewatchWatchroom/index.html",
+            "href": "https://neomjs.com/examples/tidewatchWatchroom/index.html?theme=neo-theme-neo-light"
+        },
+        {
+            "id": "gravity-tidal-bridge",
+            "title": "Collide two galaxies off-thread",
+            "caption": "Gravity Desk integrates Andromeda, Milky Way and 10,000 tracer stars inside an OffscreenCanvas WebGL2 worker while the App Worker streams live kinetic and potential energy into the Ephemeris grid.",
+            "image": "images/gravity-tidal-bridge.jpg",
+            "alt": "Gravity Desk in Neo Dark rendering the Galactic Tidal Bridge with two luminous colliding spiral galaxies over a warped spacetime grid, 10,000 tracers, and live Ephemeris telemetry.",
+            "linkText": "Open Gravity Desk",
+            "theme": "neo-theme-neo-dark",
+            "targetPath": "examples/worker/gravityDesk/index.html",
+            "href": "https://neomjs.com/examples/worker/gravityDesk/index.html?theme=neo-theme-neo-dark",
+            "exampleId": "gravity-desk"
+        },
+        {
+            "id": "gravity-figure-eight",
+            "title": "Trace a three-body figure eight",
+            "caption": "Load the Figure-8 Three-Body preset in daylight and press Freeze Main Thread (3s). The Canvas Worker keeps Alpha, Beta and Gamma tracing their zero-drift orbit while the browser main thread stalls.",
+            "image": "images/gravity-figure-eight.jpg",
+            "alt": "Gravity Desk in Neo Light showing the Figure-8 Three-Body preset with three amber stars tracing an infinity loop across a curved cream spacetime grid and Ephemeris rows for Alpha, Beta and Gamma.",
+            "linkText": "Open Figure-8 Three-Body",
+            "theme": "neo-theme-neo-light",
+            "targetPath": "examples/worker/gravityDesk/index.html#gravity=eight",
+            "href": "https://neomjs.com/examples/worker/gravityDesk/index.html?theme=neo-theme-neo-light#gravity=eight",
+            "exampleId": "gravity-desk"
+        },
+        {
+            "id": "aether-tunnel",
+            "title": "Shed a Von Kármán vortex street",
+            "caption": "Aether Tunnel runs a real-time WebGL2 fluid solver in the Canvas Worker. Switch to Von Kármán Cylinder and Vorticity Curl, then click Record Run to log Cl, Cd and Strouhal readings into the live comparison grid.",
+            "image": "images/aether-tunnel.jpg",
+            "alt": "Aether Tunnel in Neo Dark showing cyan and magenta Von Kármán vortices shedding behind a cylinder, with lift-drag polar plots and a recorded Vortex run in the grid below.",
+            "linkText": "Open Aether Tunnel",
+            "theme": "neo-theme-neo-dark",
+            "targetPath": "examples/worker/aetherTunnel/index.html",
+            "href": "https://neomjs.com/examples/worker/aetherTunnel/index.html?theme=neo-theme-neo-dark",
+            "exampleId": "aether-tunnel"
+        },
+        {
+            "id": "resonance-table",
+            "title": "Probe double-slit wave fringes",
+            "caption": "Resonance Table solves the 2D wave PDE on a 360×224 GPU grid inside the Canvas Worker. Drag Probe A and Probe B across the Double-Slit fringes to compare live amplitude, phase and fringe contrast on the oscilloscope.",
+            "image": "images/resonance-table.jpg",
+            "alt": "Resonance Table in Neo Dark displaying cyan Double-Slit wave interference fringes beside a dual-trace Hydrophone Oscilloscope and live frequency, slit spacing and damping controls.",
+            "linkText": "Open Resonance Table",
+            "theme": "neo-theme-neo-dark",
+            "targetPath": "examples/worker/resonanceTable/index.html",
+            "href": "https://neomjs.com/examples/worker/resonanceTable/index.html?theme=neo-theme-neo-dark",
+            "exampleId": "resonance-table"
+        },
+        {
+            "id": "gantt-resources",
+            "title": "Assign multiple people in Gantt",
+            "caption": "Gantt adds multi-resource assignments with initials chips and an inline task editor. Double-click Design the inner pages to adjust dates, progress and assigned contributors while the schedule grid updates live.",
+            "image": "images/gantt-resources.jpg",
+            "alt": "Gantt Task Editor in Neo Dark showing a Website relaunch schedule with a Resources column and the Edit task dialog open for Design the inner pages with Ada and Eli assigned.",
+            "linkText": "Open Gantt Task Editor",
+            "theme": "neo-theme-neo-dark",
+            "targetPath": "examples/gantt/taskEditor/index.html",
+            "href": "https://neomjs.com/examples/gantt/taskEditor/index.html?theme=neo-theme-neo-dark",
+            "exampleId": "gantt-task-editor"
+        },
+        {
+            "id": "gantt-columns",
+            "title": "Shape the schedule’s columns",
+            "caption": "Open the Festival production plan in Neo Light to add custom task columns from the toolbar, inspect summary rollups across five phases, and follow dependency arrows from headline bookings to site setup.",
+            "image": "images/gantt-columns.jpg",
+            "alt": "Gantt Task Columns in Neo Light showing the Festival production plan with Task, Owner, Finish, Days and Done columns beside linked Gantt bars and summary brackets.",
+            "linkText": "Open Gantt Task Columns",
+            "theme": "neo-theme-neo-light",
+            "targetPath": "examples/gantt/taskColumns/index.html",
+            "href": "https://neomjs.com/examples/gantt/taskColumns/index.html?theme=neo-theme-neo-light",
+            "exampleId": "gantt-task-columns"
+        },
+        {
+            "id": "theme-variables-dark",
+            "title": "Browse live tokens in Neo Dark",
+            "caption": "Theme Variables Explorer surfaces every semantic role and component hook in the active stylesheet. Filter by role category, toggle Compact or Comfortable density, and copy any CSS custom property directly.",
+            "image": "images/theme-variables-dark.jpg",
+            "alt": "Theme Variables Explorer in Neo Dark showing Semantic Roles and Component Hooks tabs, density toggles, and live accent, danger and brand color swatch cards with Copy variable buttons.",
+            "linkText": "Open Theme Variables Explorer",
+            "theme": "neo-theme-neo-dark",
+            "targetPath": "examples/theme/variables/index.html",
+            "href": "https://neomjs.com/examples/theme/variables/index.html?theme=neo-theme-neo-dark",
+            "exampleId": "theme-variables-explorer"
+        },
+        {
+            "id": "theme-variables-light",
+            "title": "Compare tokens in Neo Light",
+            "caption": "Flip the explorer to Neo Light to inspect how the same semantic roles remap their OKLCH luminance and border tokens across light surfaces while keeping every hook name identical.",
+            "image": "images/theme-variables-light.jpg",
+            "alt": "Theme Variables Explorer in Neo Light displaying the same border-width and semantic color cards remapped onto light paper surfaces with updated OKLCH values.",
+            "linkText": "Explore tokens in Neo Light",
+            "theme": "neo-theme-neo-light",
+            "targetPath": "examples/theme/variables/index.html",
+            "href": "https://neomjs.com/examples/theme/variables/index.html?theme=neo-theme-neo-light",
+            "exampleId": "theme-variables-explorer"
+        },
+        {
+            "id": "overprint-light",
+            "title": "Press a two-ink record sleeve",
+            "caption": "Overprint Sleeve Press pairs custom print-inspired themes with live SVG artwork. Adjust registration offset, toggle the halftone screen and export the Blue Hour record sleeve in Ultramarine + Flame.",
+            "image": "images/overprint-light.jpg",
+            "alt": "Overprint Sleeve Press in Overprint Light displaying the Blue Hour Waves record sleeve with black vinyl emerging beside Press settings for Ultramarine + Flame ink and 4 pt registration.",
+            "linkText": "Open Overprint Sleeve Press",
+            "theme": "neo-theme-overprint-light",
+            "targetPath": "examples/theme/overprint/index.html",
+            "href": "https://neomjs.com/examples/theme/overprint/index.html?theme=neo-theme-overprint-light"
+        },
+        {
+            "id": "overprint-dark",
+            "title": "Remix ink and plates after dark",
+            "caption": "Switch to Overprint Dark and press Remix or select Orbit. Pine + Marigold rings shift across a 16 pt registration offset on the dark proof mat while the center vinyl label updates in lockstep.",
+            "image": "images/overprint-dark.jpg",
+            "alt": "Overprint Sleeve Press in Overprint Dark showing the Orbit artwork in Pine + Marigold ink with 16 pt registration offset and a matching marigold vinyl center label.",
+            "linkText": "Open Overprint in Dark",
+            "theme": "neo-theme-overprint-dark",
+            "targetPath": "examples/theme/overprint/index.html",
+            "href": "https://neomjs.com/examples/theme/overprint/index.html?theme=neo-theme-overprint-dark"
+        },
+        {
+            "id": "segmented-button",
+            "title": "Choose with roving focus",
+            "caption": "Neo.button.Segmented groups mutually exclusive actions with keyboard arrow navigation and per-option disabled state. Inspect the live Week selection alongside its generated config in the workbench.",
+            "image": "images/segmented-button.jpg",
+            "alt": "Segmented button workbench in Classic Light showing Day, selected Week, disabled Month and Year segments beside the Inspector and live JavaScript code panel.",
+            "linkText": "Try Segmented Button",
+            "theme": "neo-theme-light",
+            "targetPath": "examples/button/segmented/index.html",
+            "href": "https://neomjs.com/examples/button/segmented/index.html?theme=neo-theme-light"
+        },
+        {
+            "id": "value-picker",
+            "title": "Keep picks pinned while typing",
+            "caption": "Neo.list.ValuePicker keeps selected items visible even while narrowing a long list. Tune searchValue and maxMatchingOptions in the Inspector to see how Guides stays anchored above matching formats.",
+            "image": "images/value-picker.jpg",
+            "alt": "ValuePicker workbench in Classic Light with Guides checked beneath Articles, Books and Essays, showing the 5 values match hint alongside Inspector controls and live code.",
+            "linkText": "Try ValuePicker",
+            "theme": "neo-theme-light",
+            "targetPath": "examples/list/valuePicker/index.html",
+            "href": "https://neomjs.com/examples/list/valuePicker/index.html?theme=neo-theme-light"
+        },
+        {
+            "id": "finance-julia-dark",
+            "title": "Reload without losing popouts",
+            "caption": "Market Desk pairs a live watchlist, price chart and time-and-sales tape in Julia Dark. Open a companion chart window, then reload the main tab—the SharedWorker reconnects its windows without dropping live stream state.",
+            "image": "images/finance-julia-dark.jpg",
+            "alt": "Market Desk in Julia Dark showing a live equities watchlist with Apple Inc. selected at $92.29, an intraday price chart, and a streaming Time & sales trade tape.",
+            "linkText": "Open Market Desk",
+            "theme": "neo-theme-julia-dark",
+            "targetPath": "apps/finance/index.html",
+            "href": "https://neomjs.com/apps/finance/index.html?theme=neo-theme-julia-dark",
+            "exampleId": "finance"
+        },
+        {
+            "id": "glass-house-light",
+            "title": "Follow agent locks in daylight",
+            "caption": "The Glass House connects 2,000 live telemetry rows to a Neural Link possession console. Step through the choreography in Neo Light, compare Claude, GPT and Gemini locks, and undo or release any mutation on demand.",
+            "image": "images/glass-house-light.jpg",
+            "alt": "The Glass House in Neo Light pairing a 2,000-row Live Telemetry Control Surface with the Possession & Locks console for Claude, GPT and Gemini.",
+            "linkText": "Open The Glass House",
+            "theme": "neo-theme-neo-light",
+            "targetPath": "examples/dashboard/glassHouse/index.html",
+            "href": "https://neomjs.com/examples/dashboard/glassHouse/index.html?theme=neo-theme-neo-light",
+            "exampleId": "glass-house"
+        }
+    ]
+}
