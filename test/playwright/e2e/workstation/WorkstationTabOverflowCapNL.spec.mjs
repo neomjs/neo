@@ -125,6 +125,41 @@ test.describe('Workstation — the active tab never runs beneath the overflow co
             }
         ).toBe(true);
 
+        // The capped class is applied by the FIRST projection pass, and on hosted CI load the
+        // toolbar narrowing and the right-aligned action reflow can still be settling when it
+        // lands. A one-shot read in that window measures the toolbar's NEW rect against the
+        // actions' STALE pre-shrink positions: the cluster span goes negative
+        // (`toolbar.right - minActionLeft < 0`), and because
+        // `Math.floor(width) - Math.ceil(cluster)` silently aliases a negative span into an
+        // arithmetic result, the transient surfaced only as a plausible 1 px miss — observed on
+        // CI as `extent 107.59375, 2 actions spanning -119.40625` → expected 227, received 226.
+        // Poll the invariant itself instead of sampling once: a snapshot counts as
+        // settled only when the applied cap equals the arithmetic of the SAME read and the
+        // cluster spans a positive extent inside the toolbar. The assertions below then compare
+        // against that settled snapshot, and a real regression still fails — the poll now names
+        // the degenerate geometry instead of the arithmetic masking it.
+        await expect.poll(
+            () => page.evaluate(({activeId, toolbarId}) => {
+                const rect    = el => el.getBoundingClientRect(),
+                      toolbar = document.getElementById(toolbarId),
+                      capped  = document.getElementById(activeId);
+
+                if (!toolbar || !capped) return false;
+
+                const actions = [...toolbar.querySelectorAll(':scope > .neo-toolbar-action')],
+                      cluster = actions.length
+                          ? rect(toolbar).right - Math.min(...actions.map(action => rect(action).left))
+                          : 0;
+
+                return cluster > 0 &&
+                    parseFloat(capped.style.maxWidth) === Math.floor(rect(toolbar).width) - Math.ceil(cluster)
+            }, stage),
+            {
+                message: `the cap on ${stage.activeId} must equal the toolbar extent minus a NON-DEGENERATE rendered action cluster in the same snapshot — a negative span or a mismatch means the projection is still settling`,
+                timeout: 10000
+            }
+        ).toBe(true);
+
         const facts = await page.evaluate(({activeId, toolbarId}) => {
             const rect = el => {
                       const {left, right, top, bottom, width} = el.getBoundingClientRect();
@@ -235,6 +270,12 @@ test.describe('Workstation — the active tab never runs beneath the overflow co
         // and not the overflow control alone. The control was the whole partition once; the engine
         // action set made it a cluster, and a cap that reserved only the control would let the active
         // tab run under close and maximize — the exact covered-tab symptom this spec guards against.
+        // Redundant with the poll above for a settled read, but kept: a snapshot that degenerates
+        // after the poll fails HERE, naming the negative span, instead of
+        // `Math.floor(width) - Math.ceil(negative)` aliasing it into a plausible-looking comparison.
+        expect(facts.clusterWidth,
+            `${stage.toolbarId}: the rendered action cluster must span a positive extent inside the toolbar`)
+            .toBeGreaterThan(0);
         expect(
             facts.capped.maxWidth,
             `cap must derive from the rendered action cluster (extent ${facts.toolbarRect.width}, ${facts.actionCount} actions spanning ${facts.clusterWidth})`
