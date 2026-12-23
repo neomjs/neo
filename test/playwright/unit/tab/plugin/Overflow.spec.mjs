@@ -103,6 +103,21 @@ class MountableMenuList extends Neo.core.Base {
 MountableMenuList = Neo.setupClass(MountableMenuList);
 
 /**
+ * @summary A tab-button stand-in that is a real config-system instance, so the plugin's label observers
+ * attach to its configs exactly as they do on a rendered `tab.header.Button`.
+ */
+class ReactiveTabButton extends Neo.core.Base {
+    static config = {
+        className : 'Test.Unit.Tab.Plugin.Overflow.ReactiveTabButton',
+        badgeText_: null,
+        closable_ : false,
+        iconCls_  : null,
+        text_     : null
+    }
+}
+ReactiveTabButton = Neo.setupClass(ReactiveTabButton);
+
+/**
  * @summary A toolbar-owner stub whose `mounted` is a reactive config, as on a real toolbar, so the plugin
  * observes it. Like `component.Base`, a later transition to mounted fires `mounted`. Tests replace `getLayoutRect`.
  */
@@ -1603,6 +1618,87 @@ test.describe('Neo.tab.plugin.Overflow (re-entrancy contract)', () => {
         await plugin.project(true);
 
         expect(plugin.naturalWidths.b2, 'its width is measured with the badge in its row').toBe(120);
+        plugin.destroy()
+    });
+
+    test('an extent-only pass returns a withheld tab whose label got shorter to the bar', async () => {
+        const makeButton = (id, hidden) => ({
+            cls     : [],
+            hidden,
+            id,
+            maxWidth: null,
+            vdom    : hidden ? {removeDom: true} : {},
+            addCls(value) { !this.cls.includes(value) && this.cls.push(value) },
+            removeCls(value) { this.cls = this.cls.filter(item => item !== value) },
+            setSilent(values) { Object.assign(this, values) },
+            show() {
+                this.hidden = false;
+                delete this.vdom.removeDom
+            }
+        });
+
+        // Everything fits while the plugin mounts, so the construct pass caches an all-fit split
+        const plugin = createPlugin(async ids => ids[0] === 'tab-overflow-test-owner'
+            ? [{height: 25, left: 0, top: 0, width: 1000, x: 0, y: 0}]
+            : [{height: 20, width: 50}, {height: 20, width: 50}]);
+
+        await new Promise(resolve => setTimeout(resolve, 0));
+
+        plugin.owner.items         = [makeButton('b1', false), makeButton('b2', true)];
+        plugin.owner.getLayoutRect = async ids => ids[0] === 'tab-overflow-test-owner'
+            ? [{height: 25, left: 0, top: 0, width: 110, x: 0, y: 0}]
+            : [{height: 20, width: 50}, {height: 20, width: 50}];
+        plugin.owner.promiseUpdate = async () => {};
+        plugin.owner.update        = () => {};
+        // The cache was measured under the tab's LONG label; its text since got shorter
+        plugin.naturalWidths      = {b1: 50, b2: 120};
+        plugin.naturalWidthLabels = {b1: Overflow.labelOf({text: 'Orders'}), b2: Overflow.labelOf({text: 'long name'})};
+        plugin.syncControl        = () => {};
+
+        plugin.owner.items[0].text = 'Orders';
+        plugin.owner.items[1].text = 'Invoices';
+
+        await plugin.project(false); // onResize() semantics: no recapture flag, no tab-set change
+
+        expect(plugin.naturalWidths.b2, 'the stale width is replaced by the measured one').toBe(50);
+        expect(plugin.owner.items[1].hidden, 'the tab that fits again returns to the bar').toBe(false);
+        plugin.destroy()
+    });
+
+    test('labelOf includes the close mark of a closable tab', () => {
+        expect(Overflow.labelOf({text: 'Account'}))
+            .not.toBe(Overflow.labelOf({closable: true, text: 'Account'}))
+    });
+
+    test('a tab label config change starts a pass, and a departed tab releases its observers', async () => {
+        const b1     = Neo.create(ReactiveTabButton, {id: 'label-b1', text: 'Orders'}),
+              b2     = Neo.create(ReactiveTabButton, {id: 'label-b2', text: 'Invoices'}),
+              plugin = createPlugin(async ids => ids[0] === 'tab-overflow-test-owner'
+                  ? [{height: 25, left: 0, top: 0, width: 1000, x: 0, y: 0}]
+                  : [{height: 20, width: 50}, {height: 20, width: 50}]);
+
+        await new Promise(resolve => setTimeout(resolve, 0));
+
+        plugin.owner.items = [b1, b2];
+        plugin.syncControl = () => {};
+        plugin.observeTabButtons();
+        await plugin.whenProjectionIdle();
+
+        b2.badgeText = '7';
+        await expect.poll(() => plugin.naturalWidthLabels?.[b2.id],
+            'the badge change re-measured the tab under its new label, without a resize or a tab-set change')
+            .toBe(Overflow.labelOf({badgeText: '7', text: 'Invoices'}));
+
+        plugin.owner.items = [b1];
+        plugin.observeTabButtons(); // the tab-set change that removes b2 releases its observers
+
+        const passes = [];
+        plugin.project = recapture => passes.push(recapture);
+
+        b2.badgeText = '9';
+        await new Promise(resolve => setTimeout(resolve, 0));
+
+        expect(passes, 'a departed tab no longer starts passes').toEqual([]);
         plugin.destroy()
     });
 
