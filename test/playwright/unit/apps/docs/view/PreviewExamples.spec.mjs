@@ -65,7 +65,7 @@ test('only the page of an example becomes a link', () => {
     const links = examples => findNode(renderPage(linksOnly, {...button, examples}), 'class-examples')?.cn;
 
     expect(links(button.examples)).toMatchObject([{
-        cn    : [{}, {text: 'Open example'}, {}],
+        cn    : [{text: 'Open example'}, {}],
         href  : 'https://neomjs.com/examples/button/base/index.html',
         target: '_blank'
     }]);
@@ -86,9 +86,9 @@ test('an example of another class says whose it is, on the class page, on its st
           }),
           stage  = findNode(renderPage(live, row), 'class-stage').cn;
 
-    expect(findNode(renderPage(linksOnly, row), 'class-examples').cn).toMatchObject([{tag: 'a', cn: [{}, {text}, {}]}]);
+    expect(findNode(renderPage(linksOnly, row), 'class-examples').cn).toMatchObject([{tag: 'a', cn: [{text}, {}]}]);
     expect(findNode(stage, 'stage-live').text).toBe('Live: grid.Container');
-    expect(findNode(stage, 'class-examples').cn).toMatchObject([{tag: 'a', cn: [{}, {text: 'Open example'}, {}]}]);
+    expect(findNode(stage, 'class-examples').cn).toMatchObject([{tag: 'a', cn: [{text: 'Open example'}, {}]}]);
     expect(reader.renderMember().at(-1).cn).toMatchObject([{href: 'https://neomjs.com/examples/grid/container/index.html', text}])
 });
 

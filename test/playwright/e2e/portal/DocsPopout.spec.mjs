@@ -42,7 +42,8 @@ test.describe('API reference example in its own window', () => {
               popup = await popOut(page);
 
         await expect(stage.locator(grid)).toHaveCount(0);
-        await expect(stage).toContainText('Running in its own window');
+        await expect(button).toHaveText('Bring back');
+        await expect(stage).toContainText('The same instance runs in its own window now');
         await expect(popup.locator(grid)).toHaveAttribute('id', id);
         await expect(popup.locator('.neo-viewport').first()).toHaveClass(new RegExp(theme));
 
@@ -61,7 +62,7 @@ test.describe('API reference example in its own window', () => {
         await expect.poll(() => popup.isClosed()).toBe(true);
         await expect(stage.locator(grid)).toHaveAttribute('id', id);
         await expect(stage.locator('.neo-grid-row').first()).toHaveCSS('height', '44px');
-        await expect(stage).not.toContainText('Running in its own window');
+        await expect(stage).not.toContainText('The same instance runs in its own window now');
 
         // The visitor can close the window too
         await (await popOut(page)).close();

@@ -232,7 +232,7 @@ class ExampleStage extends Container {
         Neo.currentWorker.insertThemeFiles(target.windowId, me.__proto__);
         target.addCls('docs-example-stage');
 
-        me.add({module: Component, cls: ['stage-away'], text: 'Running in its own window. Close it to bring the component back.'});
+        me.add({module: Component, cls: ['stage-away'], text: 'The same instance runs in its own window now. Close that window to bring it back.'});
         me.fire('exampleChange')
     }
 

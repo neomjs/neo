@@ -132,7 +132,6 @@ function renderExamples(reader, record) {
                 target: '_blank',
                 rel   : 'noopener',
                 cn    : [
-                    {tag: 'span', 'aria-hidden': 'true', cls: ['fa-solid', 'fa-code']},
                     {tag: 'span', text: linkText(example, index)},
                     {tag: 'span', 'aria-hidden': 'true', cls: ['fa-solid', 'fa-arrow-up-right-from-square']}
                 ]
@@ -167,11 +166,9 @@ function renderExamples(reader, record) {
  * @returns {Object}
  */
 function renderPopoutButton({target}) {
-    let label = target ? 'Bring the example back' : 'Open the example in its own window';
+    let [text, label] = target ? ['Bring back', 'Bring back the example'] : ['Pop out', 'Pop out the example into its own window'];
 
-    return {tag: 'button', 'aria-label': label, cls: ['stage-button', 'stage-popout'], title: label, type: 'button', cn: [
-        {tag: 'span', 'aria-hidden': 'true', cls: ['far', target ? 'fa-window-restore' : 'fa-window-maximize']}
-    ]}
+    return {tag: 'button', 'aria-label': label, cls: ['stage-button', 'stage-popout'], text, title: label, type: 'button'}
 }
 
 /**
