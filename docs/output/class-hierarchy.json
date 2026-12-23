@@ -574,6 +574,7 @@
  "Neo.mixin.ViewportFullscreen": "Neo.core.Base",
  "Neo.plugin.Base": "Neo.core.Base",
  "Neo.plugin.HeaderFilter": "Neo.plugin.Base",
+ "Neo.plugin.Popout": "Neo.plugin.Base",
  "Neo.plugin.Popover": "Neo.plugin.Base",
  "Neo.plugin.PrefixField": "Neo.plugin.Base",
  "Neo.plugin.Resizable": "Neo.plugin.Base",
