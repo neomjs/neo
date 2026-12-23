@@ -285,4 +285,12 @@ class Sorter extends Base {
     }
 }
 
+/**
+ * Fires after `direction` or `property` changes on an initialized sorter.
+ * @event change
+ * @param {Object} data
+ * @param {String} data.direction The current sort direction
+ * @param {String} data.property  The current property
+ */
+
 export default Neo.setupClass(Sorter);

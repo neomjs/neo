@@ -942,6 +942,20 @@ class Tooltip extends Container {
 }
 
 /**
+ * Fires after `hide()` recorded the hidden intent and started unmounting the tooltip, or while its mount is pending.
+ * @event hide
+ * @param {Object} data
+ * @param {String} data.id The id of the tooltip
+ */
+
+/**
+ * Fires when `show()` starts showing the tooltip, before a pending mount finishes.
+ * @event show
+ * @param {Object} data
+ * @param {String} data.id The id of the tooltip
+ */
+
+/**
  * Fires when the pointer or the focus leaves the active target, before the tooltip gets hidden.
  * @event targetOut
  * @param {Object}                  data

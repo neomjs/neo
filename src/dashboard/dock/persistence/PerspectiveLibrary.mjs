@@ -864,4 +864,11 @@ class PerspectiveLibrary extends Base {
     }
 }
 
+/**
+ * Fires after a `collection` assignment accepts a new value; the initial assignment does not fire it.
+ * @event collectionChange
+ * @param {Object}      data
+ * @param {Object|null} data.collection A deep clone of the new collection
+ */
+
 export default Neo.setupClass(PerspectiveLibrary);

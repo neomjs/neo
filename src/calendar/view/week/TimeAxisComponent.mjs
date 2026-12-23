@@ -350,4 +350,15 @@ class TimeAxisComponent extends Component {
     }
 }
 
+/**
+ * Fires after the axis recalculated its layout for a row height, interval, start time or end time change, including
+ * the initial layout.
+ * @event change
+ * @param {Object}                                  data
+ * @param {Neo.calendar.view.week.TimeAxisComponent} data.component   This time axis
+ * @param {Number}                                  data.rowHeight   The height of one interval row
+ * @param {Number}                                  data.rowsPerItem The interval rows in one hour
+ * @param {Number}                                  data.totalHeight The calculated total axis height
+ */
+
 export default Neo.setupClass(TimeAxisComponent);

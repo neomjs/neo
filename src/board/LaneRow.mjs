@@ -270,4 +270,13 @@ class LaneRow extends Container {
     }
 }
 
+/**
+ * Fires after the lane collapses or expands and its class, columns container and header reflect the new state. Also
+ * fires at construction for an initially collapsed lane.
+ * @event collapse
+ * @param {Object}            data
+ * @param {Boolean}           data.collapsed True when collapsed, false when expanded
+ * @param {Neo.board.LaneRow} data.lane      This lane
+ */
+
 export default Neo.setupClass(LaneRow);

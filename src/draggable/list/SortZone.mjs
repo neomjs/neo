@@ -329,4 +329,15 @@ class SortZone extends DragZone {
     }
 }
 
+/**
+ * Fires after a pointer or keyboard move changed the record order and the store applied all `sortField` updates.
+ * @event sort
+ * @param {Object}            data
+ * @param {Boolean}           data.before  True when `record` was placed before `target`, false when after it
+ * @param {Object[]}          data.changes The `{key, values}` changes passed to the store
+ * @param {Neo.data.Record}   data.record  The moved record
+ * @param {Neo.data.Record[]} data.records The record's siblings in their new order
+ * @param {Neo.data.Record}   data.target  The sibling used as the drop target
+ */
+
 export default Neo.setupClass(SortZone);

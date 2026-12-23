@@ -434,4 +434,13 @@ class Filter extends Base {
     }
 }
 
+/**
+ * Fires after a filtering config changes, or when a bulk update ends; no event fires while `isUpdating` is true.
+ * @event change
+ * @param {Object} data
+ * @param {String} data.operator The current filter operator
+ * @param {String} data.property The current property
+ * @param {*}      data.value    The current filter value
+ */
+
 export default Neo.setupClass(Filter);

@@ -110,4 +110,11 @@ class SectionsList extends List {
     }
 }
 
+/**
+ * Fires when a section list item with a record is selected, before its heading scrolls into view.
+ * @event pageListSelect
+ * @param {Object} data
+ * @param {Object} data.record The selected section record
+ */
+
 export default Neo.setupClass(SectionsList);

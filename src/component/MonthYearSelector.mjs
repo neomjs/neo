@@ -581,4 +581,20 @@ class MonthYearSelector extends Component {
     }
 }
 
+/**
+ * Fires when Cancel, Escape or `cancel()` dismisses the selector without confirming its pending month and year.
+ * @event cancel
+ * @param {Object}                         data
+ * @param {Neo.component.MonthYearSelector} data.component This selector
+ */
+
+/**
+ * Fires when OK, Enter or `select()` confirms the pending month and year.
+ * @event select
+ * @param {Object}                         data
+ * @param {Neo.component.MonthYearSelector} data.component This selector
+ * @param {Number}                         data.month     The selected month, from 0 (January) to 11 (December)
+ * @param {Number}                         data.year      The selected year
+ */
+
 export default Neo.setupClass(MonthYearSelector);

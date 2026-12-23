@@ -1172,6 +1172,16 @@ class ComboBox extends Picker {
 }
 
 /**
+ * Fires after the field value changed, by user interaction or by code. Surrounding form containers receive the same
+ * payload as `fieldChange`.
+ * @event change
+ * @param {Object}                 data
+ * @param {Neo.form.field.ComboBox} data.component This field
+ * @param {*}                      data.oldValue  The previous value
+ * @param {*}                      data.value     The new value
+ */
+
+/**
  * Fires after an item of the list got picked, once `value` holds it and the picker is closed.
  * @event select
  * @param {Object}          data

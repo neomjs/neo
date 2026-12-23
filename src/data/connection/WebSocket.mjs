@@ -318,6 +318,52 @@ class Socket extends Base {
 }
 
 /**
+ * Fires before a delayed reconnect attempt creates a new socket.
+ * @event reconnecting
+ * @param {Object} data
+ * @param {Number} data.attempt     The current attempt number
+ * @param {Number} data.maxAttempts The configured attempt limit
+ * @param {Number} data.delay       The wait before this attempt, in milliseconds
+ */
+
+/**
+ * Fires when the reconnect attempt limit is reached. A listener can set `handled` to true to suppress the default error log.
+ * @event reconnectFailed
+ * @param {Object}  data
+ * @param {Boolean} data.handled Initially false; set to true when the listener handles the failure
+ */
+
+/**
+ * Fires when the native WebSocket closes, before the connection applies its retry policy.
+ * @event close
+ * @param {Object}     data
+ * @param {CloseEvent} data.event   The native close event
+ * @param {String}     data.reason  The close reason
+ * @param {Boolean}    data.wasClean Whether the connection closed cleanly
+ */
+
+/**
+ * Fires when the native WebSocket reports an error.
+ * @event error
+ * @param {Object} data
+ * @param {Event}  data.error The native WebSocket error event
+ */
+
+/**
+ * Fires for every incoming WebSocket message after its JSON payload is parsed, before request or stream dispatch.
+ * @event message
+ * @param {Object} data
+ * @param {*}      data.data The parsed JSON message
+ */
+
+/**
+ * Fires when the native WebSocket opens and resets the reconnect attempt count.
+ * @event open
+ * @param {Object}                      data
+ * @param {Neo.data.connection.WebSocket} data.scope This connection
+ */
+
+/**
  * Fires when the server sends data which answers no request and belongs to no stream.
  * @event push
  * @param {*} data The `data` of the message, or else the whole message, as the server sent it

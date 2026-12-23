@@ -337,4 +337,10 @@ class GoogleMaps extends Base {
     }
 }
 
+/**
+ * Fires after the Google map instance and its zoom listener were created. The argument is the map id, not an object.
+ * @event mapCreated
+ * @param {String} id The map's DOM element id
+ */
+
 export default Neo.setupClass(GoogleMaps);

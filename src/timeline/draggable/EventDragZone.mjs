@@ -644,4 +644,24 @@ class EventDragZone extends DragZone {
     }
 }
 
+/**
+ * Fires for each accepted drag movement, with the original `drag:move` data and the pending snapped drop.
+ * @event dragMove
+ * @param {Object}      data
+ * @param {Date}        data.startDate The pending start date
+ * @param {Date}        data.endDate   The pending end date
+ * @param {*}           data.resourceId The pending resource id, unchanged from the original for an edge resize
+ * @param {String|null} data.targetId  The resolved drop row id, or null for an edge resize or no target
+ */
+
+/**
+ * Fires after a drop commit was accepted. Cancelled or refused drops do not fire it.
+ * @event dropCommit
+ * @param {Object} data
+ * @param {Object} data.record          The dragged event or task record
+ * @param {Date}   data.startDate       The committed start date
+ * @param {Date}   data.endDate         The committed end date
+ * @param {*}      [data.resourceId]    The changed resource id, omitted when the resource did not change
+ */
+
 export default Neo.setupClass(EventDragZone);
