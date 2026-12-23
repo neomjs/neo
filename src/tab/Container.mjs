@@ -145,6 +145,7 @@ class Container extends BaseContainer {
          */
         ui: null,
         /**
+         * True marks the active tab with a line, which slides over when another tab gets active
          * @member {Boolean} useActiveTabIndicator_=true
          * @reactive
          */

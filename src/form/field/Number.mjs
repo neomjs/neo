@@ -99,16 +99,20 @@ class Number extends Text {
          */
         locale_: null,
         /**
+         * The highest number the field accepts, so a higher one changes to it when the focus leaves the field
          * @member {Number} maxValue_=100
          * @reactive
          */
         maxValue_: 100,
         /**
+         * The lowest number the field accepts, so a lower one changes to it when the focus leaves the field
          * @member {Number} minValue_=0
          * @reactive
          */
         minValue_: 0,
         /**
+         * The amount a spin button adds or removes, and the distance between two valid numbers counted from `minValue`,
+         * so 0 makes every number invalid
          * @member {Number} stepSize_=1
          * @reactive
          */
@@ -129,6 +133,7 @@ class Number extends Text {
          */
         useLocalizedFormat_: false,
         /**
+         * True adds an up and a down button to the field, which change the number by `stepSize`
          * @member {Boolean} useSpinButtons_=true
          * @reactive
          */

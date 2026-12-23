@@ -43,6 +43,7 @@ class Tree extends Base {
          */
         baseCls: ['neo-tree-list'],
         /**
+         * True clears the selection and keeps items from getting selected, while a click still toggles a folder
          * @member {Boolean} disableSelection=false
          * @reactive
          */

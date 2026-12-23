@@ -57,11 +57,13 @@ class Time extends Picker {
          */
         listConfig: null,
         /**
+         * The time at which the list ends, as hh:mm, or `null` for the end of the day
          * @member {String} maxValue_='16:00'
          * @reactive
          */
         maxValue_: '16:00',
         /**
+         * The time at which the list starts, as hh:mm, or `null` for the start of the day
          * @member {String} minValue_='08:00'
          * @reactive
          */

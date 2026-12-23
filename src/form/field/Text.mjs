@@ -47,6 +47,7 @@ class Text extends Field {
          */
         autoCapitalize_: 'off',
         /**
+         * True lets the browser suggest earlier entries, false asks it not to
          * @member {Boolean} autoComplete_=false
          * @reactive
          */
@@ -96,6 +97,8 @@ class Text extends Field {
          */
         emptyValue: null,
         /**
+         * The error text below the input, which also marks the field as invalid until `value` changes,
+         * or `null` for none
          * @member {String|null} error_=null
          * @reactive
          */
@@ -122,6 +125,7 @@ class Text extends Field {
          */
         errorTextMinLength: data => `Min length violation: ${data.valueLength} / ${data.minLength}`,
         /**
+         * The error text of a required field which is empty
          * @member {String} errorTextRequired='Required'
          */
         errorTextRequired: 'Required',
@@ -222,6 +226,7 @@ class Text extends Field {
          */
         minLength_: null,
         /**
+         * The hint inside the empty input, or `null` for none
          * @member {String|null} placeholderText_=null
          * @reactive
          */
@@ -243,6 +248,7 @@ class Text extends Field {
          */
         showCharacterCount_: false,
         /**
+         * True adds `labelOptionalText` to a label given as a string, unless the field is required
          * @member {Boolean} showOptionalText_=false
          * @reactive
          */
@@ -263,6 +269,7 @@ class Text extends Field {
          */
         subLabelCls_: [],
         /**
+         * A second label between the label and the input, which only shows while `labelPosition` is `'top'`
          * @member {String} subLabelText_=null
          * @reactive
          */

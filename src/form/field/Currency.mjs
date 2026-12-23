@@ -22,6 +22,7 @@ class Currency extends Number {
          */
         ntype: 'currencyfield',
         /**
+         * The highest amount the field accepts, so a higher one changes to it when the focus leaves the field
          * @member {Number} maxValue=1000000
          * @reactive
          */

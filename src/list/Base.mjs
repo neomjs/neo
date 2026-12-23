@@ -59,6 +59,7 @@ class List extends Component {
          */
         disabledField: 'disabled',
         /**
+         * True clears the selection and keeps items from getting selected, while a click still fires `itemClick`
          * @member {Boolean} disableSelection_=false
          * @reactive
          */

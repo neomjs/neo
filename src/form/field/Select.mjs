@@ -72,6 +72,7 @@ class Select extends Field {
          */
         labelPosition_: 'top',
         /**
+         * The text of the label, which becomes the `aria-label` of the select while `hideLabel` is true
          * @member {String} labelText_=''
          * @reactive
          */
