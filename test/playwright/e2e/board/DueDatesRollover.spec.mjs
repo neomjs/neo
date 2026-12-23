@@ -21,7 +21,7 @@ async function setClock(page, iso, reset=false) {
     await page.clock.setFixedTime(new Date(iso));
     await expect.poll(() => page.workers().some(worker => worker.url().includes('worker/App'))).toBe(true);
 
-    const worker = page.workers().find(candidate => candidate.url().includes('worker/App'));
+    const worker     = page.workers().find(candidate => candidate.url().includes('worker/App'));
     const workerTime = await worker.evaluate(({iso, reset}) => {
         const original = globalThis.__boardNativeDate ||= globalThis.Date,
               ms       = original.parse(iso);

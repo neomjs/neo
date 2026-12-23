@@ -209,7 +209,7 @@ class DueDatesViewport extends Viewport {
             board.toggleCls('is-late-only', Boolean(value))
         }
 
-        me.#syncDateReference();
+        me.syncDateReference();
 
         if (store) {
             store.filters = value ? [{
@@ -281,6 +281,32 @@ class DueDatesViewport extends Viewport {
     }
 
     /**
+     * @summary Advances the calendar anchor on the next projection action and refreshes the existing card items.
+     * @description The board updates existing cards only when a summary or filter action observes a changed day.
+     * The filter and summary consume the same snapshot; this does not schedule an autonomous midnight refresh.
+     * @returns {Boolean} Whether the local calendar day changed
+     * @protected
+     */
+    syncDateReference() {
+        let
+            me       = this,
+            board    = me.getReference('board'),
+            todayIso = DateUtil.convertToyyyymmdd(new Date());
+
+        if (me.#dueDateItem.referenceDate === todayIso) {
+            return false
+        }
+
+        me.#dueDateItem = {...DUE_DATE_ITEM, referenceDate: todayIso};
+
+        if (board) {
+            board.cardItems = CARD_ITEMS.map(item => item === DUE_DATE_ITEM ? me.#dueDateItem : item)
+        }
+
+        return true
+    }
+
+    /**
      * @summary Recomputes live overdue and due-today counts across all canonical store records and updates the toolbar.
      */
     syncSummary() {
@@ -290,7 +316,7 @@ class DueDatesViewport extends Viewport {
 
         // A date transition is not a record edit. Recompute the already-active filter once
         // after moving its shared anchor, then let its normal projection reconcile the cards.
-        if (me.#syncDateReference() && me.lateOnly && store) {
+        if (me.syncDateReference() && me.lateOnly && store) {
             store.filter()
         }
 
@@ -333,32 +359,6 @@ class DueDatesViewport extends Viewport {
         if (resetBtn) {
             resetBtn.disabled = !me.lateOnly && !me.#isStoreDirty(population)
         }
-    }
-
-    /**
-     * @summary Advances the calendar anchor on the next projection action and refreshes the existing card items.
-     * @description The board updates existing cards only when a summary or filter action observes a changed day.
-     * The filter and summary consume the same snapshot; this does not schedule an autonomous midnight refresh.
-     * @returns {Boolean} Whether the local calendar day changed
-     * @private
-     */
-    #syncDateReference() {
-        let
-            me        = this,
-            board     = me.getReference('board'),
-            todayIso   = DateUtil.convertToyyyymmdd(new Date());
-
-        if (me.#dueDateItem.referenceDate === todayIso) {
-            return false
-        }
-
-        me.#dueDateItem = {...DUE_DATE_ITEM, referenceDate: todayIso};
-
-        if (board) {
-            board.cardItems = CARD_ITEMS.map(item => item === DUE_DATE_ITEM ? me.#dueDateItem : item)
-        }
-
-        return true
     }
 
     /**
