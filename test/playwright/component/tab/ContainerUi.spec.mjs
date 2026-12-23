@@ -472,10 +472,10 @@ test.describe('Neo.tab.Container — ui variants', () => {
             await page.waitForSelector('#tab-ui-null .neo-tab-header-button .neo-button-badge');
 
             const box = await page.evaluate(() => {
-                const rect   = selector => document.querySelector(`#tab-ui-null .neo-tab-header-button ${selector}`).getBoundingClientRect(),
-                      tab    = document.querySelector('#tab-ui-null .neo-tab-header-button').getBoundingClientRect(),
-                      badge  = rect('.neo-button-badge'),
-                      label  = rect('.neo-button-text');
+                const rect  = selector => document.querySelector(`#tab-ui-null .neo-tab-header-button ${selector}`).getBoundingClientRect(),
+                      tab   = document.querySelector('#tab-ui-null .neo-tab-header-button').getBoundingClientRect(),
+                      badge = rect('.neo-button-badge'),
+                      label = rect('.neo-button-text');
 
                 return {
                     badge: {bottom: badge.bottom, left: badge.left, right: badge.right, top: badge.top},
