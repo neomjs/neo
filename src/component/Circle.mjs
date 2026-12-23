@@ -1,9 +1,10 @@
-import ClassSystemUtil from '../util/ClassSystem.mjs';
-import CircleModel     from '../selection/CircleModel.mjs';
-import Collection      from '../collection/Base.mjs';
-import Component       from './Base.mjs';
-import NeoArray        from '../util/Array.mjs';
-import VDomUtil        from '../util/VDom.mjs';
+import ClassSystemUtil           from '../util/ClassSystem.mjs';
+import CircleModel               from '../selection/CircleModel.mjs';
+import Collection                from '../collection/Base.mjs';
+import Component                 from './Base.mjs';
+import NeoArray                  from '../util/Array.mjs';
+import VDomUtil                  from '../util/VDom.mjs';
+import {moveImage, resourcePath} from '../util/windowImage.mjs';
 
 let DragZone;
 
@@ -34,10 +35,11 @@ class Circle extends Component {
          */
         ntype: 'circle',
         /**
-         * Will get set inside the ctor to avoid issues inside the webpack builds
-         * @member {String|null} backsideIconPath=Neo.config.resourcesPath + 'images/circle/'
+         * Defaults to the current window's resources. An explicit path stays the same across windows.
+         * @member {String|null} backsideIconPath_=null
+         * @reactive
          */
-        backsideIconPath: null,
+        backsideIconPath_: null,
         /**
          * @member {String[]} baseCls=['neo-circle-component']
          */
@@ -72,10 +74,11 @@ class Circle extends Component {
          */
         isFlipped: false,
         /**
-         * Will get set inside the ctor to avoid issues inside the webpack builds
-         * @member {String} itemImagePath=Neo.config.resourcesPath + 'examples/images/'
+         * Defaults to the current window's resources. An explicit path stays the same across windows.
+         * @member {String|null} itemImagePath_=null
+         * @reactive
          */
-        itemImagePath: null,
+        itemImagePath_: null,
         /**
          * @member {Number} itemSize_=60
          * @reactive
@@ -170,22 +173,13 @@ class Circle extends Component {
     construct(config) {
         super.construct(config);
 
-        let me              = this,
-            {resourcesPath} = Neo.config;
+        let me = this;
 
         Neo.main.DomEvents.registerPreventDefaultTargets({
             name    : 'contextmenu',
             cls     : ['neo-circle', 'neo-circle-back'],
             windowId: me.windowId
         });
-
-        if (!me.backsideIconPath) {
-            me.backsideIconPath = resourcesPath + 'images/circle/'
-        }
-
-        if (!me.itemImagePath) {
-            me.itemImagePath = resourcesPath + 'examples/'
-        }
 
         me.addDomListeners([{
             pointerenter: me.onHoverEnter,
@@ -256,7 +250,7 @@ class Circle extends Component {
     }
 
     /**
-     * Triggered after the windowId config got changed
+     * @summary Moves only the window-relative sources already painted on the circle.
      * @param {Number|String|null} value
      * @param {Number|String|null} oldValue
      * @protected
@@ -264,14 +258,18 @@ class Circle extends Component {
     afterSetWindowId(value, oldValue) {
         super.afterSetWindowId(value, oldValue);
 
-        if (value) {
-            let appConfig = Neo.windowConfigs?.[value] || Neo.config;
+        if (value && oldValue) {
+            let me   = this,
+                from = resourcePath(oldValue),
+                to   = resourcePath(value);
 
-            if (this.backsideIconPath === Neo.config.resourcesPath + 'images/circle/') {
-                this.backsideIconPath = appConfig.resourcesPath + 'images/circle/';
+            if (from === to) return;
+
+            if (me._backsideIconPath == null) {
+                me.getBackEl().cn.forEach(image => moveImage(image, from + 'images/circle/', to + 'images/circle/'))
             }
-            if (this.itemImagePath === Neo.config.resourcesPath + 'examples/images/') {
-                this.itemImagePath = appConfig.resourcesPath + 'examples/images/';
+            if (me._itemImagePath == null) {
+                me.getFrontEl().cn.slice(2).forEach(item => moveImage(item.cn[0], from + 'examples/', to + 'examples/'))
             }
         }
     }
@@ -433,6 +431,26 @@ class Circle extends Component {
      */
     afterSetTitle(value, oldValue) {
         oldValue && this.updateTitle()
+    }
+
+    /**
+     * @summary Uses the owning window's icons unless the app supplied a path.
+     * @param {String|null} value Configured source, or null for the window default
+     * @returns {String}
+     * @protected
+     */
+    beforeGetBacksideIconPath(value) {
+        return value ?? resourcePath(this.windowId) + 'images/circle/'
+    }
+
+    /**
+     * @summary Resolves the portrait directory for both existing and newly loaded records.
+     * @param {String|null} value Configured source, or null for the window default
+     * @returns {String}
+     * @protected
+     */
+    beforeGetItemImagePath(value) {
+        return value ?? resourcePath(this.windowId) + 'examples/'
     }
 
     /**
