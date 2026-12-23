@@ -221,4 +221,22 @@ class Toolbar extends BaseToolbar {
     }
 }
 
+/**
+ * Fires when the toolbar has measured its tabs and the overflow menu holds those which do not fit.
+ * @event overflowProjectionIdle
+ * @param {Object}                  data
+ * @param {Neo.tab.header.Toolbar}  data.owner  The toolbar itself
+ * @param {Neo.tab.plugin.Overflow} data.plugin
+ * @protected
+ */
+
+/**
+ * Fires when the toolbar starts to measure which of its tabs fit. One `overflowProjectionIdle` follows.
+ * @event overflowProjectionStart
+ * @param {Object}                  data
+ * @param {Neo.tab.header.Toolbar}  data.owner  The toolbar itself
+ * @param {Neo.tab.plugin.Overflow} data.plugin
+ * @protected
+ */
+
 export default Neo.setupClass(Toolbar);

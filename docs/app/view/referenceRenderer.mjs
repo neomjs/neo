@@ -151,7 +151,10 @@ function renderExamples(reader, record) {
                     {tag: 'button', 'aria-label': 'Reset the example', cls: ['stage-reset'], text: 'Reset', type: 'button'},
                     navigation
                 ]
-            }, article.getVdomItemsRoot(), ...(stage.configs.length ? [renderExampleCode(reader, stage)] : [])]
+            },
+            article.getVdomItemsRoot(),
+            ...(stage.configs.length ? [renderExampleCode(reader, stage)] : []),
+            ...(stage.eventList      ? [{componentId: stage.eventList.id}] : [])]
         }]
     }] : [navigation]
 }

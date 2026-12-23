@@ -2460,43 +2460,6 @@ class Component extends Abstract {
  */
 
 /**
- * Fires after `focusEnter`, `focusLeave` or `focusMove`, with the same data.
- * @event focusChange
- * @param {Object}             data
- * @param {Neo.component.Base} data.component
- * @param {Object[]}           [data.oldPath] Not after `focusEnter`
- * @param {Object[]}           [data.path]    Not after `focusLeave`
- */
-
-/**
- * Fires when the focus enters the component, its children included.
- * @event focusEnter
- * @param {Object}             data
- * @param {Neo.component.Base} data.component
- * @param {Object[]}           data.path            The DOM nodes the focus is in, from the inside out
- * @param {Object}             [data.relatedTarget] The node which lost the focus
- */
-
-/**
- * Fires when the focus leaves the component, its children included. When it moves on to another component, `oldPath`
- * holds the nodes it is in now and `relatedTarget` the node which lost it.
- * @event focusLeave
- * @param {Object}             data
- * @param {Neo.component.Base} data.component
- * @param {Object[]}           data.oldPath         The DOM nodes the focus was in, from the inside out
- * @param {Object}             [data.relatedTarget] The node which got the focus, if any
- */
-
-/**
- * Fires when the focus moves between two children of the component, on the closest component around both.
- * @event focusMove
- * @param {Object}             data
- * @param {Neo.component.Base} data.component
- * @param {Object[]}           data.oldPath   The DOM nodes the focus was in, from the inside out
- * @param {Object[]}           data.path      The DOM nodes it is in now
- */
-
-/**
  * Fires when the `hidden` config changes, and once at creation. The methods `hide()` and `show()` do not fire it.
  * @event hiddenChange
  * @param {Object}            data

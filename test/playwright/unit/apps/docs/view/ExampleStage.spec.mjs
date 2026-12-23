@@ -53,10 +53,11 @@ test.afterEach(() => {
 /**
  * @summary Shows an example as the reader does, and waits for the stage to finish.
  * @param {Object} example
+ * @param {Object} [config]
  * @returns {Promise<Neo.component.Base>} What stands on the stage
  */
-async function show(example) {
-    article.showExample(example);
+async function show(example, config) {
+    article.showExample(example, config);
 
     const [stage] = article.items;
 
@@ -92,6 +93,28 @@ test('a wide component fills the stage, unless it has a width of its own', async
 
 test('any other view stands on the stage as a whole', async () => {
     expect((await show(dialog)).className).toBe(dialog.view)
+});
+
+test('the events of each instance of the class are listed, but not those of its parts', async () => {
+    const count = ComponentManager.getCount(),
+          list  = async (example, classId) => {
+              article.clearExample();
+              await show(example, {classId});
+              return [...article.items[0].eventList.components].map(({className}) => className)
+          };
+
+    expect(await list(button, 'Neo.button.Base')).toEqual(['Neo.button.Base']);
+    // Both are containers of containers, and the view around a workbench is one as well
+    expect(await list(tab,  'Neo.container.Base')).toEqual(['Neo.tab.Container']);
+    expect(await list(grid, 'Neo.container.Base')).toEqual(['Neo.grid.Container']);
+    expect(await list(tab,  'Neo.tab.header.Button')).toEqual(['Neo.tab.header.Button', 'Neo.tab.header.Button', 'Neo.tab.header.Button']);
+
+    expect(await list(button, 'Neo.grid.Container')).toEqual([]);
+    // The example can load it later
+    expect(await list(button, 'Neo.button.Missing')).toEqual([]);
+
+    article.clearExample();
+    expect(ComponentManager.getCount()).toBe(count)
 });
 
 test('a host without what the example needs, and a compiled workspace, keep the link', () => {
