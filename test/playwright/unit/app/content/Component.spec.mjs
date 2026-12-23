@@ -115,6 +115,23 @@ test.describe('article request settlement', () => {
         expect(observations).toHaveLength(1)
     });
 
+    test('destroying a mounted article disconnects its observer', () => {
+        const disconnects    = [],
+              {id, windowId} = component;
+
+        Object.assign(Neo.main.addon.IntersectionObserver, {
+            disconnect: config => disconnects.push(config),
+            register  : () => {}
+        });
+
+        // Embedded components mount asynchronously, which would outlive this synchronous teardown.
+        component.mountComponents = () => Promise.resolve();
+        component.mounted = true;
+        component.destroy();
+
+        expect(disconnects).toEqual([{id, windowId}])
+    });
+
     for (const action of ['clear', 'destroy']) {
         test(`a delayed response does not publish after ${action}`, async () => {
             component.record = store.get('A');

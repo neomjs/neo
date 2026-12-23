@@ -62,15 +62,15 @@ class NeoIntersectionObserver extends Base {
      * @param {IntersectionObserver} observer
      */
     findActiveContentSection(entries, observer) {
-        let {root, rootId} = observer,
-            article        = document.getElementById(rootId);
+        let {root, rootId, selector} = observer,
+            article                  = document.getElementById(rootId);
 
-        if (!article || !root?.contains(article)) return;
+        if (!selector || !article || !root?.contains(article)) return;
 
         let edge = root.getBoundingClientRect().top + 1,
             target;
 
-        for (let section of article.querySelectorAll(observer.selector)) {
+        for (let section of article.querySelectorAll(selector)) {
             let {height, top} = section.getBoundingClientRect();
 
             if (height > 0) {
@@ -153,9 +153,8 @@ class NeoIntersectionObserver extends Base {
             observer       = me.map[data.id],
             targets        = [];
 
-        if (!Neo.isArray(observe)) {
-            observe = [observe]
-        }
+        // An empty selector makes querySelectorAll() throw.
+        observe = [observe].flat().filter(Boolean);
 
         observe.forEach(item => {
             targets.push(...document.querySelectorAll(item))
@@ -166,7 +165,12 @@ class NeoIntersectionObserver extends Base {
 
             if (observer.onScrollEnd) {
                 observer.selector = observe.join(',');
-                observer.root.addEventListener('scrollend', observer.onScrollEnd)
+
+                if (observer.selector) {
+                    observer.root.addEventListener('scrollend', observer.onScrollEnd)
+                } else {
+                    observer.root.removeEventListener('scrollend', observer.onScrollEnd)
+                }
             }
 
             targets.forEach(target => {

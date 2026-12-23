@@ -242,7 +242,7 @@ class Component extends Markdown {
     }
 
     /**
-     * @summary Unregisters the worker fragment listener on destruction.
+     * @summary Unregisters the worker fragment listener and the main-thread section observer on destruction.
      * @param {...*} args
      */
     destroy(...args) {
@@ -251,6 +251,9 @@ class Component extends Markdown {
         if (me.routeSections && typeof Neo.currentWorker?.un === 'function') {
             Neo.currentWorker.un('fragmentChange', me.onFragmentChange, me)
         }
+
+        // Destruction leaves `mounted` untouched, so afterSetMounted() does not disconnect the observer.
+        me.mounted && Neo.main.addon.IntersectionObserver?.disconnect?.({id: me.id, windowId: me.windowId});
 
         super.destroy(...args)
     }

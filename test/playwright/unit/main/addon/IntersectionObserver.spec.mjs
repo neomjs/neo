@@ -35,7 +35,11 @@ test('content sections follow live heading positions when observer entries arriv
           hiddenHeading     = createHeading('7', 'H3', 59, 0),
           nextHeading       = createHeading('8', 'H2', 260),
           headings          = [earlierHeading, routeHeading, hiddenHeading, nextHeading],
-          article           = {querySelectorAll: () => headings},
+          selectors         = [],
+          article           = {querySelectorAll: selector => {
+              selectors.push(selector);
+              return headings
+          }},
           documentRef       = new EventTarget(),
           messages          = [],
           addon             = {sendMessage: message => messages.push(message)},
@@ -43,7 +47,7 @@ test('content sections follow live heading positions when observer entries arriv
               contains             : node => node === article,
               getBoundingClientRect: () => new DOMRect(0, 58, 800, 650)
           },
-          observer          = {root, rootId: 'learn-content'};
+          observer          = {root, rootId: 'learn-content', selector: '#learn-content h2, #learn-content h3'};
 
     documentRef.getElementById = id => id === observer.rootId ? article : null;
     globalThis.document = documentRef;
@@ -67,9 +71,89 @@ test('content sections follow live heading positions when observer entries arriv
 
         findActiveContentSection.call(addon, [{target: routeHeading, isIntersecting: false}], observer);
 
-        expect(messages.map(({data}) => data.recordId)).toEqual(['6', '8'])
+        expect(messages.map(({data}) => data.recordId)).toEqual(['6', '8']);
+        expect(selectors).toEqual([observer.selector, observer.selector])
     } finally {
         originalDocument  === undefined ? delete globalThis.document : globalThis.document = originalDocument;
+        originalWindow    === undefined ? delete globalThis.window : globalThis.window = originalWindow;
+        originalDomAccess === undefined ? delete Neo.main.DomAccess : Neo.main.DomAccess = originalDomAccess
+    }
+});
+
+test('scrollend reports sections only while a registered observer has a selector', async () => {
+    const originalDocument  = globalThis.document,
+          originalObserver  = globalThis.IntersectionObserver,
+          originalWindow    = globalThis.window,
+          originalDomAccess = Neo.main.DomAccess,
+          id                = 'article',
+          article           = {querySelectorAll: selector => {
+              // Mirrors the DOM, which rejects an empty selector.
+              if (!selector) throw new SyntaxError('The provided selector is empty');
+              return [createHeading('1', 'H2', 0)]
+          }},
+          createRoot        = () => Object.assign(new EventTarget(), {
+              contains             : node => node === article,
+              getBoundingClientRect: () => new DOMRect(0, 0, 800, 650)
+          }),
+          roots             = {'#first': createRoot(), '#second': createRoot()},
+          documentRef       = new EventTarget(),
+          messages          = [];
+
+    documentRef.getElementById   = () => article;
+    documentRef.querySelector    = selector => roots[selector];
+    documentRef.querySelectorAll = selector => article.querySelectorAll(selector);
+
+    globalThis.document             = documentRef;
+    globalThis.window               = new EventTarget();
+    globalThis.IntersectionObserver = class {
+        constructor(callback, {root}) {
+            this.root = root
+        }
+        disconnect() {}
+        observe() {}
+    };
+    delete Neo.main.DomAccess;
+
+    try {
+        const {default: {prototype}} = await import('../../../../../src/main/addon/IntersectionObserver.mjs'),
+              addon                  = Object.assign(Object.create(prototype), {
+                  map         : {},
+                  observeCache: {},
+                  sendMessage : message => messages.push(message)
+              }),
+              register               = root => addon.register({callback: 'findActiveContentSection', id, root}),
+              countReports           = root => {
+                  messages.length = 0;
+                  roots[root].dispatchEvent(new Event('scrollend'));
+                  return messages.length
+              };
+
+        register('#first');
+        expect(countReports('#first')).toBe(0);
+
+        addon.observe({id, observe: ['h2']});
+        expect(countReports('#first')).toBe(1);
+
+        for (const observe of [[], '', undefined]) {
+            addon.observe({id, observe: ['h2']});
+            expect(addon.observe({id, observe})).toEqual({cached: false, countTargets: 0});
+            expect(countReports('#first')).toBe(0);
+            // A queued observer callback can still arrive after the selector was cleared.
+            expect(() => addon.findActiveContentSection([], addon.map[id])).not.toThrow()
+        }
+
+        addon.observe({id, observe: ['h2']});
+        register('#second');
+        addon.observe({id, observe: ['h2']});
+        expect(countReports('#first')).toBe(0);
+        expect(countReports('#second')).toBe(1);
+
+        addon.disconnect({id});
+        expect(countReports('#second')).toBe(0);
+        expect(addon.map).toEqual({})
+    } finally {
+        originalDocument  === undefined ? delete globalThis.document : globalThis.document = originalDocument;
+        originalObserver  === undefined ? delete globalThis.IntersectionObserver : globalThis.IntersectionObserver = originalObserver;
         originalWindow    === undefined ? delete globalThis.window : globalThis.window = originalWindow;
         originalDomAccess === undefined ? delete Neo.main.DomAccess : Neo.main.DomAccess = originalDomAccess
     }
