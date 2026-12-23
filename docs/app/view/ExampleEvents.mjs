@@ -124,6 +124,8 @@ class ExampleEvents extends Component {
     afterSetView(value, oldValue) {
         let me = this;
 
+        oldValue && me.release();
+
         if (value) {
             me.follow([value, ...ComponentManager.getChildComponents(value)]);
             ComponentManager.on('mutate', me.onComponentsMutate, me)
@@ -153,13 +155,8 @@ class ExampleEvents extends Component {
      * @param {...*} args
      */
     destroy(...args) {
-        let me = this;
-
-        ComponentManager.un('mutate', me.onComponentsMutate, me);
-
-        // A destroyed instance has an empty method of its own
-        me.components.forEach(component => component.isDestroyed || delete component.fire);
-        me.showEntries.cancel();
+        this.release();
+        this.showEntries.cancel();
         super.destroy(...args)
     }
 
@@ -231,7 +228,7 @@ class ExampleEvents extends Component {
         }
 
         if (type === 'Object') return Object.keys(value).length ? '{…}' : '{}';
-        if (type === 'Date')   return value.toISOString();
+        if (type === 'Date')   return Number.isNaN(value.getTime()) ? String(value) : value.toISOString();
 
         return value.className || value.prototype?.className || type || 'Object'
     }
@@ -266,14 +263,31 @@ class ExampleEvents extends Component {
     }
 
     /**
-     * @summary Notes an event of an instance and hands it on.
+     * @summary Notes an event of an instance and hands it on, also when its data cannot be written down.
      * @param {Neo.component.Base} component
      * @param {...*}               event     Its name, then what the listeners receive.
      * @protected
      */
     onFire(component, ...event) {
-        component.suspendEvents || this.addEvent(event);
-        Object.getPrototypeOf(component).fire.apply(component, event)
+        try {
+            component.suspendEvents || this.addEvent(event)
+        } finally {
+            Object.getPrototypeOf(component).fire.apply(component, event)
+        }
+    }
+
+    /**
+     * @summary Leaves the instances to their listeners again.
+     * @protected
+     */
+    release() {
+        let me = this;
+
+        ComponentManager.un('mutate', me.onComponentsMutate, me);
+
+        // A destroyed instance has an empty method of its own
+        me.components.forEach(component => component.isDestroyed || delete component.fire);
+        me.components.clear()
     }
 
     /**
