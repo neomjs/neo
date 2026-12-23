@@ -131,6 +131,9 @@ test.describe('API reference config fields', () => {
 
         await page.goto(PORTAL + 'Neo.component.Circle');
         await slider.scrollIntoViewIfNeeded();
+        // The first valid change reveals the share action; measure subsequent slider updates.
+        await slider.press('ArrowRight');
+        await expect(page.getByRole('button', {name: 'Copy experiment link'})).toBeVisible();
         await page.evaluate(() => {
             window.touched = new Set();
 

@@ -53,17 +53,21 @@ test('dispatches landing, canonical reference, and legacy viewClass/viewSource r
         await controller.onHashChange({hashString: '/viewSource/Neo.button.Base', windowId}, null);
         await controller.onHashChange({hashString: '/viewSource/Neo.button.Base/line/42', windowId}, null);
 
+        await controller.onHashChange({hashString: '/reference/Neo.button.Base/experiment/%5B1%5D', windowId}, null);
+        await controller.onHashChange({hashString: '/reference/Neo.button.Base', windowId}, null);
         await controller.onHashChange({hashString: '/unknown/route', windowId}, null);
 
         expect(calls).toEqual([
-            {classId: null, kind: null, memberId: null, search: '?protected=1'},
-            {classId: null, kind: null, memberId: null, search: '?protected=1'},
-            {classId: null, kind: null, memberId: null, search: '?protected=1'},
-            {classId: 'Neo.button.Split', kind: null, memberId: null, search: 'inherited=0'},
-            {classId: 'Neo.button.Split', kind: 'config', memberId: 'iconPosition', search: '?protected=1'},
-            {classId: 'Neo.button.Base', kind: null, memberId: null, search: '?protected=1'},
-            {classId: 'Neo.button.Base', kind: null, memberId: null, search: '?protected=1'},
-            {classId: 'Neo.button.Base', kind: null, memberId: null, search: '?protected=1'},
+            {classId: null, kind: null, memberId: null, search: '?protected=1', recipe: null},
+            {classId: null, kind: null, memberId: null, search: '?protected=1', recipe: null},
+            {classId: null, kind: null, memberId: null, search: '?protected=1', recipe: null},
+            {classId: 'Neo.button.Split', kind: null, memberId: null, search: 'inherited=0', recipe: null},
+            {classId: 'Neo.button.Split', kind: 'config', memberId: 'iconPosition', search: '?protected=1', recipe: null},
+            {classId: 'Neo.button.Base', kind: null, memberId: null, search: '?protected=1', recipe: null},
+            {classId: 'Neo.button.Base', kind: null, memberId: null, search: '?protected=1', recipe: null},
+            {classId: 'Neo.button.Base', kind: null, memberId: null, search: '?protected=1', recipe: null},
+            {classId: 'Neo.button.Base', kind: null, memberId: null, search: '?protected=1', recipe: '[1]'},
+            {classId: 'Neo.button.Base', kind: null, memberId: null, search: '?protected=1', recipe: null},
             'missing'
         ]);
         expect([...titles]).toEqual(['Neo Docs', 'Neo.button.Split - Neo Docs', 'Neo.button.Base - Neo Docs'])
