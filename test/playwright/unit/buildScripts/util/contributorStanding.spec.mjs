@@ -41,7 +41,7 @@ const
     INSTITUTION_URL = 'https://github.com/neomjs/neo-agent-institution',
     NEXT     = `**Next, if you want one:** #20701 (also \`grid\`) and #20702 are open and unclaimed; a comment on either claims it. [The full list](${LIST_URL}) has more if both are taken by then.`;
 
-const STAR_INVITATION = 'If Neo has been valuable to your work, a GitHub star is an optional way to bookmark it for future tasks and help developers, agents and potential clients discover the project and your contributions.';
+const STAR_INVITATION = 'Your contribution is now part of Neo’s public record; a GitHub star is an optional way to help more developers, agents and potential clients discover the project and the people building it, including you.';
 
 const BADGE_URL = 'https://neomjs.com/badges/outside-dev-4242/';
 
