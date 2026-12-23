@@ -177,4 +177,41 @@ test.describe('Lazy DragZone, SortZone, and DropZone owner lifecycle', () => {
         expect(listDragZone.isDestroyed).toBe(true);
         expect(dropZone.isDestroyed).toBe(true)
     });
+
+    test('destroying an owner mid-drag destroys the active drag proxy and emits its removeNode delta', async () => {
+        const treeDrag = Neo.create(TreeList, {appName, draggable: true});
+
+        await flushLazyImports();
+
+        const {dragZone} = treeDrag,
+              proxy      = Neo.create(Component, {appName}),
+              removedIds = [],
+              origApply  = Neo.applyDeltas;
+
+        expect(dragZone).toBeTruthy();
+
+        dragZone.dragProxy = proxy;
+
+        Neo.applyDeltas = async (windowId, deltas) => {
+            const list = Array.isArray(deltas) ? deltas : [deltas];
+
+            for (const delta of list) {
+                if (delta?.action === 'removeNode') {
+                    removedIds.push(delta.id)
+                }
+            }
+        };
+
+        try {
+            treeDrag.destroy();
+
+            expect(dragZone.isDestroyed).toBe(true);
+            expect(dragZone.dragProxy).toBeNull();
+            expect(proxy.isDestroyed).toBe(true);
+            await expect.poll(() => removedIds).toContain(proxy.id)
+        } finally {
+            Neo.applyDeltas = origApply;
+            !proxy.isDestroyed && proxy.destroy()
+        }
+    });
 });
