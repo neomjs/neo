@@ -73,13 +73,20 @@ for (const [name, Example] of Object.entries(workbenches)) {
         const viewport = Neo.create(Example, {autoMount: false});
 
         try {
+            // check the targets against a fresh instance of the component class, without the
+            // initial values the example itself passes: an example's own values would make
+            // Object.hasOwn accept a control that names no config or field of the class
             const
-                component = viewport.exampleComponent,
+                component = Neo.create(viewport.createExampleComponent().module, {autoMount: false}),
                 labels    = viewport.createConfigurationComponents()
                     .map(control => control.labelText || control.name);
 
-            for (const label of new Set(labels)) {
-                expect(hasTarget(component, label), `control "${label}" of ${name}`).toBe(true)
+            try {
+                for (const label of new Set(labels)) {
+                    expect(hasTarget(component, label), `control "${label}" of ${name}`).toBe(true)
+                }
+            } finally {
+                component.destroy()
             }
         } finally {
             viewport.destroy()
