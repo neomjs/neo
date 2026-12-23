@@ -1,12 +1,12 @@
-import * as acorn                 from 'acorn';
-import fg                         from 'fast-glob';
-import {existsSync, readFileSync} from 'node:fs';
-import path                       from 'node:path';
-import process                    from 'node:process';
-import {fileURLToPath}            from 'node:url';
-import {parseArgs}                from 'node:util';
-import {parseScanRoots}           from './check-file-sizes.mjs';
-import isEntryModule              from './isEntryModule.mjs';
+import * as acorn       from 'acorn';
+import fg               from 'fast-glob';
+import {readFileSync}   from 'node:fs';
+import path             from 'node:path';
+import process          from 'node:process';
+import {fileURLToPath}  from 'node:url';
+import {parseArgs}      from 'node:util';
+import {parseScanRoots} from './check-file-sizes.mjs';
+import isEntryModule    from './isEntryModule.mjs';
 
 /**
  * @module buildScripts/util/check-undeclared-names
@@ -16,13 +16,14 @@ import isEntryModule              from './isEntryModule.mjs';
  * branch without a test ships green. This check resolves every variable reference against the scopes around it.
  *
  * A name which only exists at run time is declared by its file, in a block comment reading `global Cesium, MyApp` (the
- * ESLint notation, `Cesium:readonly` works too). What Node and the browser provide is known, and so is `Neo`. A name
- * which the file guards with `typeof name` is not reported.
+ * ESLint notation, `Cesium:readonly` works too). What Node and the browser provide is known, and so is `Neo`. A test
+ * with `typeof name` guards the branch in which the name exists, and nothing behind it.
  *
  * Usage:
  *   node buildScripts/util/check-undeclared-names.mjs [file.mjs ...] [--repo-root <dir>] [--roots a,b]
  *
- * Without files it walks the roots. It exits 1 on a hit. A file which does not parse is skipped with a note.
+ * Without files it walks every module of the repository, or those below the given roots, except for what builds and
+ * installs leave behind. It exits 1 on a hit. A file which does not parse is skipped with a note.
  */
 
 /**
@@ -46,14 +47,20 @@ const browserNames = [
 
 const knownNames = new Set([...Object.getOwnPropertyNames(globalThis), ...browserNames, 'Neo']);
 
-/** @type {String[]} */
-export const defaultRoots = ['ai', 'apps', 'buildScripts', 'docs/app', 'examples', 'src', 'test'];
+/**
+ * @param {String} root
+ * @returns {String} The glob for its modules
+ */
+const modulesBelow = root => `${root}/**/*.mjs`;
 
 /**
- * The tracked modules of this repository, which a CI mirror has to watch. `ai` is a root for other repositories.
+ * The tracked modules of this repository, which a CI mirror has to watch.
  * @type {String[]}
  */
-export const SCAN_SURFACE = Object.freeze(defaultRoots.filter(root => root !== 'ai').map(root => `${root}/**/*.mjs`));
+export const SCAN_SURFACE = Object.freeze([
+    '*.mjs',
+    ...['.claude', 'apps', 'buildScripts', 'docs', 'examples', 'src', 'test'].map(modulesBelow)
+]);
 
 /**
  * The nodes which open a scope, `true` where `var` declarations stop.
@@ -120,6 +127,53 @@ function declare(pattern, scope, target=scope) {
 }
 
 /**
+ * @summary Whether a node only asks for the type of a name, which never throws.
+ * @param {Object} node
+ * @returns {Boolean}
+ */
+const isProbe = ({argument, operator}) => operator === 'typeof' && argument.type === 'Identifier';
+
+/**
+ * @summary The names which exist for sure once a test had an outcome, because it compared their type.
+ * @param {Object}  test
+ * @param {Boolean} outcome
+ * @returns {String[]}
+ */
+function getProvenNames({argument, left, operator, right, type}, outcome) {
+    if (type === 'UnaryExpression' && operator === '!') {
+        return getProvenNames(argument, !outcome)
+    }
+
+    if (type === 'LogicalExpression' && operator === (outcome ? '&&' : '||')) {
+        return [left, right].flatMap(side => getProvenNames(side, outcome))
+    }
+
+    if (type === 'BinaryExpression' && /^[!=]==?$/.test(operator)) {
+        const [probe, kind] = isProbe(left) ? [left, right] : [right, left],
+              isThatType    = operator.startsWith('=') === outcome;
+
+        return isProbe(probe) && kind.type === 'Literal' && isThatType !== (kind.value === 'undefined') ? [probe.argument.name] : []
+    }
+
+    return []
+}
+
+/**
+ * @summary The scope of a branch, in which the names its test has proven count as declared.
+ * @param {Object}  test
+ * @param {Boolean} outcome The one which leads into the branch
+ * @param {Object}  scope
+ * @returns {Object}
+ */
+function createBranch(test, outcome, scope) {
+    const branch = createScope(scope, false);
+
+    getProvenNames(test, outcome).forEach(name => branch.names.add(name));
+
+    return branch
+}
+
+/**
  * @summary Records what a node declares and which names it uses, then does the same for its children.
  * @param {*}      node  Anything without a `type` is no node and ignored
  * @param {Object} scope
@@ -139,9 +193,14 @@ function walk(node, scope) {
             declare(id, scope, node.kind === 'var' ? scope.hoist : scope);
             walk(init, scope)
         })
-    } else if (type === 'UnaryExpression' && node.operator === 'typeof' && node.argument.type === 'Identifier') {
-        scope.references.push({isGuard: true, line: node.loc.start.line, name: node.argument.name, scope})
-    } else if (type) {
+    } else if (type === 'LogicalExpression' && node.operator !== '??') {
+        walk(node.left, scope);
+        walk(node.right, createBranch(node.left, node.operator === '&&', scope))
+    } else if (type === 'ConditionalExpression' || type === 'IfStatement') {
+        walk(node.test, scope);
+        walk(node.consequent, createBranch(node.test, true, scope));
+        walk(node.alternate, createBranch(node.test, false, scope))
+    } else if (type && !isProbe(node)) {
         const inner = type in scopeTypes ? createScope(scope, scopeTypes[type]) : scope;
 
         // a declaration names the scope around it, a function or class expression names only itself
@@ -151,7 +210,9 @@ function walk(node, scope) {
 
         Object.entries(node).forEach(([key, value]) => {
             // a function body hoists its `var` into a scope of its own, which parameter defaults cannot see
-            const below = key === 'body' && scopeTypes[type] ? createScope(inner, true) : inner;
+            const below = key === 'body' && scopeTypes[type] ? createScope(inner, true) :
+                // the value a switch compares is read outside of its cases
+                key === 'discriminant' ? scope : inner;
 
             isNoReference(node, key) || [value].flat().forEach(child => walk(child, below))
         })
@@ -186,17 +247,13 @@ export function findUndeclaredNames(source) {
 
     walk(ast, root);
 
-    const unresolved = root.references.filter(({name, scope}) => {
-              while (scope && !scope.names.has(name)) {
-                  scope = scope.parent
-              }
+    root.references.forEach(({line, name, scope}) => {
+        while (scope && !scope.names.has(name)) {
+            scope = scope.parent
+        }
 
-              return !scope && !knownNames.has(name)
-          }),
-          // `typeof name` never throws: a file which asks for a name it does not declare handles its absence
-          guarded = new Set(unresolved.filter(({isGuard}) => isGuard).map(({name}) => name));
-
-    unresolved.forEach(({line, name}) => guarded.has(name) || hits.set(`${line} ${name}`, {line, name}));
+        scope || knownNames.has(name) || hits.set(`${line} ${name}`, {line, name})
+    });
 
     return [...hits.values()].sort((a, b) => a.line - b.line)
 }
@@ -210,19 +267,19 @@ function main() {
               options         : {'repo-root': {type: 'string'}, roots: {type: 'string'}}
           }),
           repoRoot = path.resolve(values['repo-root'] ?? fileURLToPath(new URL('../..', import.meta.url))),
-          roots    = values.roots === undefined ? defaultRoots : parseScanRoots(values.roots);
-
-    // a root which is not there would scan nothing and pass
-    if (!existsSync(repoRoot)) {
-        throw new Error(`check-undeclared-names: the repo root does not exist: ${repoRoot}`)
-    }
+          // `ai` is a root of other repositories
+          modules  = values.roots === undefined
+              ? [...SCAN_SURFACE, modulesBelow('ai')]
+              : parseScanRoots(values.roots).map(root => modulesBelow(fg.escapePath(root)));
 
     const files = positionals.length > 0
         ? positionals.filter(file => file.endsWith('.mjs'))
-        : fg.sync(roots.map(root => `${fg.escapePath(root)}/**/*.mjs`), {
-            cwd   : repoRoot,
-            ignore: ['**/{dist,node_modules,resources,test-results}/**', 'docs/output/**']
-        });
+        : fg.sync(modules, {cwd: repoRoot, ignore: ['**/{dist,node_modules,test-results}/**', 'docs/output/**']});
+
+    // a root which is not there may stand beside one which is, but a walk without a single module checks nothing
+    if (positionals.length === 0 && files.length === 0) {
+        throw new Error(`check-undeclared-names: no module in ${repoRoot} matches ${modules.join(', ')}`)
+    }
 
     let count = 0;
 

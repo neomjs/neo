@@ -4,6 +4,7 @@ setup({appConfig: {appName: 'TestApp'}});
 
 import Neo            from '../../../../../src/Neo.mjs';
 import * as core      from '../../../../../src/core/_export.mjs';
+import Effect         from '../../../../../src/core/Effect.mjs';
 import {test, expect} from '@playwright/test';
 import FileUpload     from '../../../../../src/form/field/FileUpload.mjs';
 import Transport      from '../../../../../src/form/field/fileUpload/Transport.mjs';
@@ -346,12 +347,20 @@ test.describe('FileUpload transport seam', () => {
         field.documentId = 17;
         field.state = 'processing';
 
+        const
+            seen   = [],
+            effect = new Effect(() => {seen.push([field.state, field.error])});
+
         await field.checkDocumentStatus();
 
-        expect(field.error).toBe('Document 17 is no longer available');
-        expect(field.state).toBe('deleted');
+        // one change: nobody sees the message of a field which is still processing
+        expect(seen).toEqual([
+            ['processing', null],
+            ['deleted',    'Document 17 is no longer available']
+        ]);
         expect(field.vdom.cn[1].cn[1].text).toBe('File was deleted');
 
+        effect.destroy();
         field.destroy()
     });
 });

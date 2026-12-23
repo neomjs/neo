@@ -671,20 +671,26 @@ class FileUpload extends Field {
                         me.timeout(me.statusScanInterval).then(() => {me.checkDocumentStatus()});
                         break;
                     case 'deleted':
-                        me.error = `${me.documentText} ${me.documentId} ${me.isNoLongerAvailable}`;
-                        me.state = 'deleted';
+                        me.set({
+                            error: `${me.documentText} ${me.documentId} ${me.isNoLongerAvailable}`,
+                            state: 'deleted'
+                        });
                         break;
                     case 'error':
-                        me.error = `${me.documentStatusError}: ${statusResponse.statusText || `Server error ${statusResponse.status}`}`;
-                        me.state = 'deleted';
+                        me.set({
+                            error: `${me.documentStatusError}: ${statusResponse.statusText || `Server error ${statusResponse.status}`}`,
+                            state: 'deleted'
+                        });
                         break;
                     default:
                         me.state = status;
                 }
             }
             else {
-                me.error = `${me.documentStatusError}: ${statusResponse.statusText || `Server error ${statusResponse.status}`}`;
-                me.state = 'deleted';
+                me.set({
+                    error: `${me.documentStatusError}: ${statusResponse.statusText || `Server error ${statusResponse.status}`}`,
+                    state: 'deleted'
+                })
             }
         }
     }

@@ -89,6 +89,9 @@ test.describe('check-undeclared-names — every name a module uses is declared',
         ['switch cases share one scope',
             'switch (1) { case 1: let a; break; default: a }',
             'switch (1) { case 1: let a } a', ['a']],
+        ['what a switch compares is read outside of its cases',
+            'const a = 0; switch (a) { case 0: let a; break }',
+            'switch (a) { case 0: let a; break }', ['a']],
         ['labels are no variables',
             'a: for (;;) { if (1) continue a; break a }',
             'a: for (;;) { a }', ['a']],
@@ -113,9 +116,24 @@ test.describe('check-undeclared-names — every name a module uses is declared',
         ['var in a static block stays in it',
             'class A { static { var a = 1; a } }',
             'class A { static { var a } } a', ['a']],
-        ['typeof guard covers the whole file',
-            "typeof a !== 'undefined' && a.b(); a()",
-            "typeof a.b === 'string'; a()", ['a']],
+        ['a typeof test guards the branch in which the name exists',
+            "typeof a !== 'undefined' && a.b(); typeof b === 'undefined' || b(); typeof c === 'string' ? c : 0",
+            "typeof a === 'undefined' && a.b(); typeof b !== 'undefined' || b(); typeof c === 'string' ? 0 : c", ['a', 'b', 'c']],
+        ['a typeof test in an if statement does the same',
+            "if (typeof a === 'function') { () => a() } if ('undefined' == typeof b) {} else b()",
+            "if (typeof a === 'function') {} else { () => a() } if ('undefined' == typeof b) b()", ['a', 'b']],
+        ['typeof tests add up as their operators do',
+            "typeof a !== 'undefined' && typeof b !== 'undefined' && a(b); if (!(typeof c === 'undefined' || !typeof c)) c()",
+            "(typeof a !== 'undefined' || typeof b !== 'undefined') && a(b); if (!(typeof c === 'undefined' && c)) c()", ['a', 'b', 'c']],
+        ['a typeof test guards nothing behind it',
+            "typeof a; [typeof b, 1]",
+            "typeof a !== 'undefined' && a.b(); a()", ['a']],
+        ['a typeof test guards no other function',
+            "function f() { return typeof a === 'function' && a() }",
+            "function f() { return typeof a === 'function' } function g() { a() }", ['a']],
+        ['typeof on a member is a read',
+            "const a = {}; typeof a.b === 'string'",
+            "typeof a.b === 'string'", ['a']],
         ['typeof on a declared local guards nothing',
             'function f(a) { return typeof a }',
             'function f(a) { return typeof a } a()', ['a']],
@@ -186,7 +204,7 @@ test.describe('check-undeclared-names — command line', () => {
         write('src/ok.mjs', 'export default 1;\n');
         write('test/bad.mjs', '\nmissing();\n');
 
-        ['src/dist/a.mjs', 'src/node_modules/b/c.mjs', 'apps/a/resources/d.mjs', 'test/test-results/e.mjs', 'elsewhere/f.mjs']
+        ['src/dist/a.mjs', 'src/node_modules/b/c.mjs', 'docs/output/d.mjs', 'test/test-results/e.mjs', 'elsewhere/f.mjs']
             .forEach(file => write(file, 'skipped();\n'));
 
         const {status, output} = run();
@@ -194,6 +212,17 @@ test.describe('check-undeclared-names — command line', () => {
         expect(status).toBe(1);
         expect(output).toContain('test/bad.mjs:2  missing');
         expect(output).toContain('2 file(s), 1 undeclared name(s)')
+    });
+
+    test('walks the entry points at the top, the hooks, the docs and what lies below resources', () => {
+        const files = ['ServiceWorker.mjs', '.claude/hooks/a.mjs', 'docs/app.mjs', 'examples/a/resources/b.mjs'];
+
+        files.forEach(file => write(file, 'missing();\n'));
+
+        const {status, output} = run();
+
+        expect(status).toBe(1);
+        files.forEach(file => expect(output).toContain(`${file}:1  missing`))
     });
 
     test('--roots replaces the default roots and skips the missing ones', () => {
@@ -241,8 +270,15 @@ test.describe('check-undeclared-names — command line', () => {
         expect(output).toContain('src/broken.mjs  skipped')
     });
 
-    test('fails on a repo root or a scan root it cannot use', () => {
+    test('fails on a repo root or a scan root it cannot use, and on a walk without a module', () => {
+        write('src/ok.mjs', 'export default 1;\n');
+
         expect(run('--repo-root', path.join(tempDir, 'nowhere')).status).not.toBe(0);
-        expect(run('--roots', '../up').status).not.toBe(0)
+        expect(run('--roots', '../up').status).not.toBe(0);
+
+        const {status, output} = run('--roots', 'scr,tset');
+
+        expect(status).not.toBe(0);
+        expect(output).toContain('matches scr/**/*.mjs, tset/**/*.mjs')
     });
 });
