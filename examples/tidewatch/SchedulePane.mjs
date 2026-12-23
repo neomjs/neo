@@ -3,6 +3,7 @@ import Component from '../../src/component/Base.mjs';
 import Container from '../../src/container/Base.mjs';
 import Ledger    from './Ledger.mjs';
 import Schedule  from './Schedule.mjs';
+import Select    from '../../src/form/field/Select.mjs';
 
 /**
  * @summary Owns the unfiled proposal so Dock reparenting can move it without creating a second writer.
@@ -18,10 +19,20 @@ class SchedulePane extends Container {
         /** @member {Object[]} items Composes the action row and the native Scheduler. */
         items: [
             {module: Component, reference: 'status', role: 'status', flex: 'none'},
-            {module: Container, flex: 'none', layout: {ntype: 'hbox', align: 'center', wrap: 'wrap'}, items: [
-                {module: Button, text: 'Propose +5 min', handler: 'up.onProposeNext'},
-                {module: Button, text: 'File this move', reference: 'file', disabled: true, handler: 'up.onFile'},
-                {module: Button, text: 'Discard draft', reference: 'discard', disabled: true, handler: 'up.onDiscard'}
+            {module: Container, flex: 'none', layout: {ntype: 'hbox', align: 'end', wrap: 'wrap'}, items: [
+                {
+                    module       : Select,
+                    customizable : false,
+                    displayField : 'name',
+                    labelText    : 'Proposed South Weir slot UTC',
+                    listeners    : {userChange: 'up.onSelectStart'},
+                    reference    : 'slot',
+                    width        : 210
+                },
+                {module: Container, flex: 'none', layout: {ntype: 'hbox', align: 'center'}, items: [
+                    {module: Button, text: 'File this move', reference: 'file', disabled: true, handler: 'up.onFile'},
+                    {module: Button, text: 'Discard draft', reference: 'discard', disabled: true, handler: 'up.onDiscard'}
+                ]}
             ]},
             {module: Schedule, flex: 1, listeners: {proposeMove: 'up.onPropose'}}
         ],
@@ -34,6 +45,9 @@ class SchedulePane extends Container {
 
     /** @member {String} */
     #notice = ''
+
+    /** @member {Number|null} The filed slot that seeded the native options. */
+    slotOptionsStart = null
 
     /**
      * @summary Watches the filed revision so a proposal cannot silently become current again.
@@ -93,10 +107,13 @@ class SchedulePane extends Container {
     }
 
     /**
-     * @summary Offers a keyboard-friendly alternative to the five-minute pointer move.
+     * @summary Stages any legal exact slot without dragging or filing.
+     * @param {Object} data
+     * @param {Number|null} data.value
      */
-    onProposeNext() {
-        this.onPropose({id: 'weir', start: Ledger.snapshot.start + 5, resourceId: 'heron'})
+    onSelectStart({value}) {
+        if (value === null) this.onDiscard();
+        else this.onPropose({id: 'weir', start: value, resourceId: 'heron'})
     }
 
     /**
@@ -106,10 +123,16 @@ class SchedulePane extends Container {
         let me       = this,
             proposal = me.#proposal,
             snapshot = Ledger.snapshot,
+            slot     = me.getReference('slot'),
             stale    = proposal && proposal.revision !== snapshot.revision,
             detail   = stale ? 'The watch changed. Discard this stale draft.'
                 : proposal ? 'Draft ' + Ledger.formatTime(proposal.start) + ' UTC, not filed.'
                 : me.#notice;
+        if (me.slotOptionsStart !== snapshot.start) {
+            me.slotOptionsStart = snapshot.start;
+            slot.options        = Ledger.allowedStarts().map(id => ({id, name: Ledger.formatTime(id)}))
+        }
+        slot.value = proposal?.start ?? null;
         me.getReference('status').text      = 'Filed ' + Ledger.formatTime(snapshot.start) + ' UTC · R' + snapshot.revision + '. ' + detail;
         me.getReference('file').disabled    = !proposal || !!stale;
         me.getReference('discard').disabled = !proposal
