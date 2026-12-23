@@ -1,3 +1,4 @@
+/* global cleanCloseEvents */
 import {expect, test}    from '../../fixtures.mjs';
 import net               from 'node:net';
 import {WebSocketServer} from 'ws';

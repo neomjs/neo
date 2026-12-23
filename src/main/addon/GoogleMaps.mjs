@@ -1,3 +1,4 @@
+/* global google */
 import Base       from './Base.mjs';
 import DomAccess  from '../DomAccess.mjs';
 import DomEvents  from '../DomEvents.mjs';

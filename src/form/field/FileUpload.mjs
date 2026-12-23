@@ -671,7 +671,7 @@ class FileUpload extends Field {
                         me.timeout(me.statusScanInterval).then(() => {me.checkDocumentStatus()});
                         break;
                     case 'deleted':
-                        me.error = `${me.documentText} ${me.documentId} ${isNoLongerAvailable}`;
+                        me.error = `${me.documentText} ${me.documentId} ${me.isNoLongerAvailable}`;
                         me.state = 'ready';
                         break;
                     case 'error':

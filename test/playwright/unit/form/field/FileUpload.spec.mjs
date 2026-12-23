@@ -17,6 +17,7 @@ class TestTransport extends Transport {
     aborted = false
     deletedDocumentIds = []
     pendingReject = null
+    serverStatus = 'AVAILABLE'
     statusDocumentIds = []
     uploadCalls = []
 
@@ -57,7 +58,7 @@ class TestTransport extends Transport {
         return {
             status    : 200,
             statusText: 'OK',
-            json      : async () => ({status: 'AVAILABLE'})
+            json      : async () => ({status: this.serverStatus})
         }
     }
 }
@@ -329,6 +330,25 @@ test.describe('FileUpload transport seam', () => {
         await pendingUpload;
 
         expect(uploadTransport.aborted).toBe(true);
+        expect(field.state).toBe('ready');
+
+        field.destroy()
+    });
+
+    test('a status check which reports a deleted document shows the message and returns to ready', async () => {
+        const field = Neo.create(FileUpload, {
+            appName        : 'TestApp',
+            uploadTransport: TestTransport,
+            uploadUrl      : '/unused'
+        });
+
+        field.uploadTransport.serverStatus = 'DELETED';
+        field.documentId = 17;
+        field.state = 'processing';
+
+        await field.checkDocumentStatus();
+
+        expect(field.error).toBe('Document 17 is no longer available');
         expect(field.state).toBe('ready');
 
         field.destroy()

@@ -1,3 +1,4 @@
+/* global hljs */
 import Base                   from './Base.mjs';
 import DomAccess              from '../DomAccess.mjs';
 import HighlightJs            from '../../util/HighlightJs.mjs';
