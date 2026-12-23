@@ -118,6 +118,7 @@ function renderExamples(reader, record) {
     let {article} = reader,
         [{of}]    = examples,
         [stage]   = article.items,
+        popout    = stage?.getPlugin?.('popout'),
         linkText  = ({title}, index) => index === 0 && stage || examples.length === 1 && !of ? 'Open example' :
             of ? `Open ${borrowedExampleName(of)}` : title,
         navigation = {
@@ -131,7 +132,6 @@ function renderExamples(reader, record) {
                 target: '_blank',
                 rel   : 'noopener',
                 cn    : [
-                    {tag: 'span', 'aria-hidden': 'true', cls: ['fa-solid', 'fa-code']},
                     {tag: 'span', text: linkText(example, index)},
                     {tag: 'span', 'aria-hidden': 'true', cls: ['fa-solid', 'fa-arrow-up-right-from-square']}
                 ]
@@ -148,7 +148,8 @@ function renderExamples(reader, record) {
                 cls: ['stage-bar'],
                 cn : [
                     {tag: 'span', cls: ['stage-live'], text: of ? `Live: ${of.replace(/^Neo\./, '')}` : 'Live'},
-                    {tag: 'button', 'aria-label': 'Reset the example', cls: ['stage-reset'], text: 'Reset', type: 'button'},
+                    {tag: 'button', 'aria-label': 'Reset the example', cls: ['stage-button', 'stage-reset'], text: 'Reset', type: 'button'},
+                    ...(popout ? [renderPopoutButton(popout)] : []),
                     navigation
                 ]
             },
@@ -157,6 +158,17 @@ function renderExamples(reader, record) {
             ...(stage.eventList      ? [{componentId: stage.eventList.id}] : [])]
         }]
     }] : [navigation]
+}
+
+/**
+ * @summary Renders the button which moves the example into a window of its own, or back.
+ * @param {Neo.plugin.Popout} popout
+ * @returns {Object}
+ */
+function renderPopoutButton({target}) {
+    let [text, label] = target ? ['Bring back', 'Bring back the example'] : ['Pop out', 'Pop out the example into its own window'];
+
+    return {tag: 'button', 'aria-label': label, cls: ['stage-button', 'stage-popout'], text, title: label, type: 'button'}
 }
 
 /**

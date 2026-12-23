@@ -45,6 +45,14 @@
         margin: auto;
     }
 
+    .stage-away {
+        align-content: center;
+        opacity      : .7;
+        padding      : 20px;
+        text-align   : center;
+        text-wrap    : balance;
+    }
+
     /* A phone's stage is low, so its component gets the room */
     @container (max-width: 595px) {
         .neo-example-container {

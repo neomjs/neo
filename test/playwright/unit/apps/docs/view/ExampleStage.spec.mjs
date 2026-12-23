@@ -117,6 +117,30 @@ test('the events of each instance of the class are listed, but not those of its 
     expect(ComponentManager.getCount()).toBe(count)
 });
 
+test('the component leaves for another window only where the host has a page for it and a shared worker', async () => {
+    const {isSharedWorker} = Neo.currentWorker,
+          canLeave         = async (config, example=button) => {
+              article.clearExample();
+              await show(example, config);
+              return article.items[0].getPlugin('popout') !== null
+          };
+
+    Neo.windowConfigs[windowId].mainThreadAddons.push('MonacoEditor');
+
+    try {
+        Neo.currentWorker.isSharedWorker = false;
+        expect(await canLeave({windowUrl: './preview.html'})).toBe(false);
+
+        Neo.currentWorker.isSharedWorker = true;
+        expect(await canLeave()).toBe(false);
+        expect(await canLeave({windowUrl: './preview.html'})).toBe(true);
+        // That page loads no code editor
+        expect(await canLeave({windowUrl: './preview.html'}, {...button, needs: ['MonacoEditor']})).toBe(false)
+    } finally {
+        Neo.currentWorker.isSharedWorker = isSharedWorker
+    }
+});
+
 test('a host without what the example needs, and a compiled workspace, keep the link', () => {
     const {[windowId]: config} = Neo.windowConfigs,
           shows                = entry => {

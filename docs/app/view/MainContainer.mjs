@@ -110,12 +110,20 @@ class MainContainer extends Container {
             click   : 'onResetExample',
             delegate: '.stage-reset'
         }, {
+            click   : 'onToggleExampleWindow',
+            delegate: '.stage-popout'
+        }, {
             delegate: '.search-band',
             focusin : 'onSearchFocus',
             keydown : 'onSearchKey'
         }, {
             keydown: 'onContainerKey'
         }],
+        /**
+         * Page of a child app which can show a running example in a window of its own, relative to the host's page.
+         * @member {String|null} exampleWindowUrl=null
+         */
+        exampleWindowUrl: null,
         /**
          * @member {Object} items
          * @reactive
@@ -705,11 +713,11 @@ class MainContainer extends Container {
      * @summary Runs the example anew, which also undoes what a visitor did inside its component.
      */
     onResetExample() {
-        let {article}                                                      = this,
-            [{classId, configs, documentedEvents, example, showProtected}] = article.items;
+        let {article}                                                                 = this,
+            [{classId, configs, documentedEvents, example, showProtected, windowUrl}] = article.items;
 
         article.clearExample();
-        article.showExample(example, {classId, configs, documentedEvents, showProtected});
+        article.showExample(example, {classId, configs, documentedEvents, showProtected, windowUrl});
         this.renderReference()
     }
 
@@ -801,6 +809,13 @@ class MainContainer extends Container {
                 windowId: this.windowId
             })
         }
+    }
+
+    /**
+     * @summary Moves the running component into a window of its own, or back.
+     */
+    onToggleExampleWindow() {
+        this.article.items[0].toggleWindow()
     }
 
     /**
@@ -1110,7 +1125,8 @@ class MainContainer extends Container {
                     // The rows describe this class, so they have no place for the controls of another one
                     configs         : example?.module === currentClass.id && example.configs || [],
                     documentedEvents: me.documentedEvents(currentClass),
-                    showProtected   : me.showProtected
+                    showProtected   : me.showProtected,
+                    windowUrl       : me.exampleWindowUrl
                 })
             }
 
