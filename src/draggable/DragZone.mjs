@@ -235,10 +235,13 @@ class DragZone extends Base {
     }
 
     /**
-     * @param args
+     * @summary Tears down any active drag visuals, drops main-thread zone registration, and destroys the zone.
+     * @param {...*} args
      */
     destroy(...args) {
         let me = this;
+
+        me.dragProxy && me.clearDragVisuals();
 
         // Drop the eager registration so a stale root id can never resolve to a dead zone —
         // a stale id is worse than a zoneless one: it silently misattributes a later gesture
@@ -487,7 +490,8 @@ class DragZone extends Base {
     }
 
     /**
-     * Override for using custom animations
+     * @summary Destroys the active drag proxy and schedules removal of its DOM node.
+     * Override for using custom animations.
      */
     destroyDragProxy() {
         let me                    = this,
@@ -495,6 +499,8 @@ class DragZone extends Base {
             // A node that is still on its way to the DOM would outlive a removal sent now
             arriving              = dragProxy.isVnodeInitializing,
             {id}                  = dragProxy;
+
+        me.dragProxy = null;
 
         // The cleanup delta must outlive this zone: core.Base#destroy() clears and rejects
         // pending timeouts, and a zone torn down inside the deferral window (e.g. a closing
@@ -525,7 +531,7 @@ class DragZone extends Base {
     clearDragVisuals() {
         let me = this, {owner} = me;
 
-        if (owner) {
+        if (owner && !owner.isDestroyed) {
             owner.removeCls('neo-is-dragging')
         }
 
@@ -535,8 +541,7 @@ class DragZone extends Base {
                 me.dragPlaceholder = null
             }
 
-            me.destroyDragProxy();
-            me.dragProxy = null
+            me.destroyDragProxy()
         }
 
         Object.assign(me, {

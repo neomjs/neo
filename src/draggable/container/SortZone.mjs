@@ -268,6 +268,24 @@ class SortZone extends DragZone {
      * @protected
      */
     lastProxyDims = null
+    /**
+     * Active proxy whose removal is owned by an in-flight atomic terminal render in {@link #processDragEnd}.
+     * @member {Neo.component.Base|null} terminalProxy=null
+     * @protected
+     */
+    terminalProxy = null
+
+    /**
+     * @summary Defers base proxy teardown while an atomic terminal render owns the active proxy.
+     * @protected
+     */
+    clearDragVisuals() {
+        let me = this;
+
+        if (me.terminalProxy && me.dragProxy === me.terminalProxy) return;
+
+        super.clearDragVisuals()
+    }
 
     /**
      * Appends one event to the active drag trace. Events carry where the drag logic
@@ -772,7 +790,8 @@ class SortZone extends DragZone {
                         terminalProxy       = me.dragProxy;
                         terminalPlaceholder = me.dragPlaceholder;
                         terminalComponent   = component;
-                        terminalPrelude     = [...deltas, {action: 'removeNode', id: terminalProxy.id}]
+                        terminalPrelude     = [...deltas, {action: 'removeNode', id: terminalProxy.id}];
+                        me.terminalProxy    = terminalProxy
                     } else {
                         await Neo.applyDeltas(me.windowId, deltas)
                     }
@@ -860,27 +879,31 @@ class SortZone extends DragZone {
                 const terminal = {owner, windowId, component: terminalComponent, proxy: terminalProxy, prelude: terminalPrelude};
 
                 try {
-                    await me.applyLiveTerminal(terminal)
-                } catch (error) {
-                    terminalFailure = terminalFailure ? new AggregateError([terminalFailure, error], 'Drag commit and terminal render failed') : error;
                     try {
-                        await me.recoverLiveTerminal(terminal)
-                    } catch (cleanupError) {
-                        // Keep the worker handles while Main's physical ownership is unresolved.
-                        throw new AggregateError([terminalFailure, cleanupError], 'Drag terminal render and cleanup failed')
+                        await me.applyLiveTerminal(terminal)
+                    } catch (error) {
+                        terminalFailure = terminalFailure ? new AggregateError([terminalFailure, error], 'Drag commit and terminal render failed') : error;
+                        try {
+                            await me.recoverLiveTerminal(terminal)
+                        } catch (cleanupError) {
+                            // Keep the worker handles while Main's physical ownership is unresolved.
+                            throw new AggregateError([terminalFailure, cleanupError], 'Drag terminal render and cleanup failed')
+                        }
                     }
-                }
 
-                // Success removes both physical nodes in the owner operation; failure cleanup awaits its own writes.
-                terminalPlaceholder.destroy();
-                terminalProxy.destroy();
-                if (!me.isDestroyed) {
-                    if (me.dragPlaceholder === terminalPlaceholder) me.dragPlaceholder = null;
-                    if (me.dragProxy === terminalProxy) me.dragProxy = null
-                }
-                if (me.isDestroyed) {
-                    if (terminalFailure) throw terminalFailure;
-                    return
+                    // Success removes both physical nodes in the owner operation; failure cleanup awaits its own writes.
+                    terminalPlaceholder.destroy();
+                    terminalProxy.destroy();
+                    if (!me.isDestroyed) {
+                        if (me.dragPlaceholder === terminalPlaceholder) me.dragPlaceholder = null;
+                        if (me.dragProxy === terminalProxy) me.dragProxy = null
+                    }
+                    if (me.isDestroyed) {
+                        if (terminalFailure) throw terminalFailure;
+                        return
+                    }
+                } finally {
+                    if (me.terminalProxy === terminalProxy) me.terminalProxy = null
                 }
             }
 
