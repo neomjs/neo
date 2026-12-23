@@ -41,7 +41,7 @@ test.afterEach(() => {
  * A workbench control teaches the API of the class it configures: a control has to
  * stand for a config of the class, or for a field the class actually reads. A
  * control that writes a plain property which nobody reads changes nothing for the
- * visitor typing into it (#24619).
+ * visitor typing into it.
  */
 const workbenches = {
     'examples/functional/button/base': ButtonExample,
