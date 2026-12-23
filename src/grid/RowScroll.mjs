@@ -80,17 +80,17 @@ class RowScroll extends ScrollPages {
      */
     #refusedPages = false
     /**
-     * Page offset paired with {@link #renderedScrollTop} for the last staged row window projection.
+     * The {@link #physicalOffset} the currently staged row VDOM was rendered for.
+     * @member {Number} #renderedOffset=0
+     * @private
+     */
+    #renderedOffset = 0
+    /**
+     * Page offset paired with {@link #renderedOffset} for the last staged row window projection.
      * @member {Number} #renderedPageOffset=0
      * @private
      */
     #renderedPageOffset = 0
-    /**
-     * Logical scroll offset the currently staged row VDOM was rendered for.
-     * @member {Number} #renderedScrollTop=0
-     * @private
-     */
-    #renderedScrollTop = 0
     /**
      * Distance in px queued scroll corrections moved the scroll origin since the last VDOM update meta read.
      * @member {Number} #scrollCorrection=0
@@ -165,8 +165,8 @@ class RowScroll extends ScrollPages {
         me.#pendingCorrections    = previous.#pendingCorrections.map(item => ({...item}));
         me.#physicalOffset        = previous.#physicalOffset;
         me.#refusedPages          = previous.#refusedPages;
+        me.#renderedOffset        = previous.#renderedOffset;
         me.#renderedPageOffset    = previous.#renderedPageOffset;
-        me.#renderedScrollTop     = previous.#renderedScrollTop;
         me.#scrollCorrection      = previous.#scrollCorrection;
         me.#scrollEpoch           = Math.max(me.#scrollEpoch, previous.#scrollEpoch)
     }
@@ -211,14 +211,14 @@ class RowScroll extends ScrollPages {
     /**
      * @summary Builds the VDOM update meta payload for `Neo.main.addon.GridRowScrollPinning` and consumes any queued correction.
      *
-     * Reports the physical offset of the last staged projection (`renderedScrollTop - renderedPageOffset`) together
-     * with the monotonic {@link #scrollEpoch}. When a correction was queued since the previous update, ships
-     * `scrollCorrection` once and clears the accumulator so the main thread applies it in the same task as the row deltas.
+     * Reports the physical offset of the last staged projection together with the monotonic {@link #scrollEpoch}. When
+     * a correction was queued since the previous update, ships `scrollCorrection` once and clears the accumulator so
+     * the main thread applies it in the same task as the row deltas.
      * @returns {Object} Meta object containing `scrollEpoch`, `scrollTop`, and optionally `scrollCorrection`
      */
     consumeVdomUpdateMeta() {
         let me   = this,
-            meta = {scrollEpoch: me.#scrollEpoch, scrollTop: me.#renderedScrollTop - me.#renderedPageOffset};
+            meta = {scrollEpoch: me.#scrollEpoch, scrollTop: me.#renderedOffset};
 
         if (me.#scrollCorrection !== 0) {
             meta.scrollCorrection = me.#scrollCorrection;
@@ -321,13 +321,15 @@ class RowScroll extends ScrollPages {
     }
 
     /**
-     * @summary Records the logical scroll offset and paired page offset for the currently staged row VDOM.
-     * @param {Number} scrollTop Logical scroll offset staged into the bodies
+     * @summary Records the place the staged row VDOM belongs to: the last settled offset, which its window came from.
+     *
+     * The View's own `scrollTop` can be ahead of it. A scroll event writes that at once, and the window follows in
+     * the throttled {@link Neo.grid.View#syncBodies}. Rows rendered in between still belong to the settled offset.
      */
-    recordRendered(scrollTop) {
+    recordRendered() {
         let me = this;
 
-        me.#renderedScrollTop  = scrollTop;
+        me.#renderedOffset     = me.#physicalOffset;
         me.#renderedPageOffset = me.pageOffset
     }
 
