@@ -890,7 +890,7 @@ class View extends Base {
         let dirty = me.renderBodies({force, updatePages: true});
 
         if (!silent && (dirty || force || me.#dirtyWindow || me.rowScroll.hasPendingCorrection)) {
-            me.rowScroll.recordRendered(me.scrollTop);
+            me.rowScroll.recordRendered();
             me.flushWindow()
         }
     }
@@ -1419,7 +1419,7 @@ class View extends Base {
             let heightDirty;
 
             if (me.mounted && !postChunkLoad) {
-                me.rowScroll.recordRendered(me.scrollTop)
+                me.rowScroll.recordRendered()
             }
 
             heightDirty = me.updateScrollHeight(!me.mounted);
@@ -1670,7 +1670,7 @@ class View extends Base {
         }
 
         me.updateMountedAndVisibleRows();
-        me.rowScroll.recordRendered(me.scrollTop);
+        me.rowScroll.recordRendered();
 
         let [mountedStart, mountedEnd] = me.mountedRows,
             countRecords               = store?.count ?? 0,
@@ -2033,7 +2033,7 @@ class View extends Base {
 
             if (!force && !windowChanged && !columnsChanged && !me.#dirtyWindow && !pageChanged) {
                 if (!me.#deferredViewData) {
-                    me.rowScroll.recordRendered(scrollTop)
+                    me.rowScroll.recordRendered()
                 }
 
                 return
@@ -2049,7 +2049,7 @@ class View extends Base {
 
         let dirty = me.renderBodies({force, updatePages: false});
 
-        me.rowScroll.recordRendered(scrollTop);
+        me.rowScroll.recordRendered();
 
         if (!force && !dirty && !me.#dirtyWindow && !me.rowScroll.hasPendingCorrection) {
             return

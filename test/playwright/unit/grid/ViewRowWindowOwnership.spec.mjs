@@ -637,6 +637,47 @@ test.describe('grid.View row-window, store-subscription, and single-flush owners
         }
     });
 
+    test('rows rendered while a scroll event waits for its throttled sync report the place their window came from', async () => {
+        const {grid}                = track(await createLockedGrid({count: 80})),
+              {scrollManager, view} = grid,
+              originalUpdateBatch   = VdomHelper.updateBatch,
+              report                = scrollTop => scrollManager.onContainerScroll({target: {id: view.id, scrollTop}}),
+              sent                  = [];
+        let   releaseFlight;
+
+        scrollManager.rowHoverSync = false;
+
+        VdomHelper.updateBatch = async function(data) {
+            const update = data.updates[view.id];
+
+            if (update) {
+                sent.push(update.meta.scrollTop);
+                sent.length === 1 && await new Promise(resolve => {releaseFlight = resolve})
+            }
+
+            return originalUpdateBatch.call(this, data)
+        };
+
+        try {
+            report(200);
+            await expect.poll(() => Boolean(releaseFlight)).toBe(true);
+
+            // The throttle runs the first sync at once, which waits for the flight. The second report only moves scrollTop
+            report(800);
+            report(1400);
+            expect(view.scrollTop).toBe(1400);
+
+            releaseFlight();
+            await expect.poll(() => sent.length).toBe(3);
+            await settleGrid(grid);
+
+            expect(sent).toEqual([200, 800, 1400])
+        } finally {
+            releaseFlight?.();
+            VdomHelper.updateBatch = originalUpdateBatch
+        }
+    });
+
     test('syncBodies joins an uncollected View flight (feed or continuation) and defers once dispatched', async () => {
         const {grid, store} = track(await createLockedGrid({
                   count     : 80,
