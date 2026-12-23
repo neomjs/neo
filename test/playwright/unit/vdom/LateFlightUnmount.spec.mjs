@@ -170,5 +170,37 @@ test.describe('Neo.mixin.VdomLifecycle late flight after a covering unmount', ()
         // no longer exists (zero deltas); a correctly empty child is inlined and INSERTED.
         expect(inserted.length, JSON.stringify(deltas)).toBe(1);
         expect(slot.mounted).toBe(true)
+    });
+
+    test('a removeDom flight landing null still clears the vnode of a component unmounted before it lands', async () => {
+        const {host, slot} = await createTree();
+
+        // The folded-view order (src/calendar/view/MainContainer.mjs): the root renders itself
+        // away with removeDom and the app clears mounted synchronously, BEFORE the flight lands.
+        slot.vdom.removeDom = true;
+        slot.update();
+        slot.mounted = false;
+
+        await slot.promiseUpdate();
+        await settle();
+
+        // The null landing is a removal: it must run the unmount path (clear _vnode) rather than
+        // be skipped as a stale tree, or the parked tree keeps the children un-unmounted.
+        expect(slot.vnode, 'a null removeDom landing must clear the vnode').toBe(null);
+        expect(slot.mounted).toBe(false);
+
+        // The next insert from the parent renders the child in full again — with a stale vnode
+        // the tree builder prunes the reference into a placeholder and nothing is sent.
+        delete slot.vdom.removeDom;
+        host.vdom.cn = [slot.createVdomReference()];
+        const {deltas} = await host.promiseUpdate();
+
+        const inserted = deltas.filter(d =>
+            d.action === 'insertNode' &&
+            (d.vnode?.id === slot.id || d.outerHTML?.includes(slot.id))
+        );
+
+        expect(inserted.length, JSON.stringify(deltas)).toBe(1);
+        expect(slot.mounted).toBe(true)
     })
 });

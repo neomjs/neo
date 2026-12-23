@@ -669,9 +669,14 @@ class VdomLifecycle extends Base {
                             // while its flight was in the air: unmountRemovedChildren() dropped
                             // its vnode and cleared mounted. Storing the late tree would leave
                             // an unmounted component owning a vnode, so the next insert sends a
-                            // neoIgnore placeholder for a node the page no longer has. The
-                            // flight still settles below.
-                            if (!component.mounted) {
+                            // neoIgnore placeholder for a node the page no longer has.
+                            // A removeDom flight that lands null must still clear _vnode and run
+                            // syncVnodeTree(null, ...) below: a folded view clears mounted
+                            // synchronously before its removal flight lands, and skipping the
+                            // adoption would park the old tree (its children never un-unmounted)
+                            // on the component, so expanding it again emits a neoIgnore
+                            // placeholder instead of remounting. The flight still settles below.
+                            if (vnode && !component.mounted) {
                                 completed.set(id, component);
                                 continue
                             }
