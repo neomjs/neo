@@ -117,7 +117,8 @@ class MainContainer extends Container {
             focusin : 'onSearchFocus',
             keydown : 'onSearchKey'
         }, {
-            keydown: 'onContainerKey'
+            keydown: 'onContainerKey',
+            vnodeId: 'document.body'
         }],
         /**
          * Page of a child app which can show a running example in a window of its own, relative to the host's page.
@@ -200,12 +201,7 @@ class MainContainer extends Container {
             [isDescriptor]: true,
             merge         : 'deep',
             value         : null
-        },
-        /**
-         * @member {Object} _vdom={'data-neo-worker-keys': '/'}
-         * @protected
-         */
-        _vdom: {'data-neo-worker-keys': '/'}
+        }
     }
 
     activeMemberKinds = new Set()
@@ -628,11 +624,11 @@ class MainContainer extends Container {
     }
 
     /**
-     * @summary Jumps focus into the search box when slash is pressed outside text controls.
+     * @summary Jumps focus into the search box when slash is pressed outside text controls, while the reader is on the page.
      * @param {Object} data DOM keydown event payload.
      */
     onContainerKey(data) {
-        if (isSearchFocusKey(data)) {
+        if (this.mounted && isSearchFocusKey(data)) {
             this.getReference('search').focus({modality: 'keyboard'})
         }
     }

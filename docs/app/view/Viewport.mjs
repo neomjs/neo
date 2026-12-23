@@ -94,7 +94,10 @@ class Viewport extends BaseViewport {
         super.construct(config);
 
         me.updateWidth(windowCfg.viewportWidth);
-        me.on('resize', me.onResize, me)
+        me.on('resize', me.onResize, me);
+
+        // The reader takes `/` into its search box, wherever the focus was. Firefox would open its find bar as well
+        Neo.applyDeltas(me.windowId, {id: 'document.body', attributes: {'data-neo-worker-keys': '/'}})
     }
 
     /**
