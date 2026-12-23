@@ -118,4 +118,11 @@ class ColorsList extends List {
     }
 }
 
+/**
+ * Fires after a color swatch gets selected, by pointer, keyboard or the `value` config.
+ * @event change
+ * @param {Object}          data
+ * @param {Neo.data.Record} data.record The selected color record
+ */
+
 export default Neo.setupClass(ColorsList);

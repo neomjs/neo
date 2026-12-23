@@ -829,4 +829,17 @@ class BaseModel extends Model {
     }
 }
 
+/**
+ * Fires when a non-silent `deselectAllRows()` call finds no selected rows. Carries no data.
+ * @event noChange
+ */
+
+/**
+ * Fires after the grid's row selection changed.
+ * @event selectionChange
+ * @param {Object}            data
+ * @param {Neo.data.Record[]} data.records   The records of all selected rows
+ * @param {Number[]|String[]} data.selection The selected row ids
+ */
+
 export default Neo.setupClass(BaseModel);

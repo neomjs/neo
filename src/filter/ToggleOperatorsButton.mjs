@@ -101,4 +101,13 @@ class ToggleOperatorsButton extends Button {
     }
 }
 
+/**
+ * Fires after the operator value changed and the button text was updated.
+ * @event change
+ * @param {Object}                           data
+ * @param {Neo.filter.ToggleOperatorsButton} data.component This button
+ * @param {String|null}                      data.oldValue  The previous operator
+ * @param {String|null}                      data.value     The new operator
+ */
+
 export default Neo.setupClass(ToggleOperatorsButton);

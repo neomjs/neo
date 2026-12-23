@@ -1309,4 +1309,19 @@ class GridBody extends Component {
     }
 }
 
+/**
+ * Fires after the body's `isScrolling` config changes.
+ * @event isScrollingChange
+ * @param {Object}  data
+ * @param {Boolean} data.value The new scrolling state
+ */
+
+/**
+ * Fires after a live column resize updates cell widths and positions in this body.
+ * @event cellPositionsChange
+ * @param {Object} data
+ * @param {String} data.dataField The data field of the resized column
+ * @param {Number} data.width     The new column width in pixels
+ */
+
 export default Neo.setupClass(GridBody);

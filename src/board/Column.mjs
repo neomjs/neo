@@ -708,4 +708,13 @@ class Column extends Container {
     }
 }
 
+/**
+ * Fires after the column collapses or expands and its class, body and header reflect the new state. Also fires at
+ * construction for an initially collapsed column.
+ * @event collapse
+ * @param {Object}           data
+ * @param {Boolean}          data.collapsed True when collapsed, false when expanded
+ * @param {Neo.board.Column} data.column    This column
+ */
+
 export default Neo.setupClass(Column);

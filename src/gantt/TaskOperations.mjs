@@ -940,4 +940,12 @@ class TaskOperations extends Base {
     }
 }
 
+/**
+ * Fires when a structural task operation's dependency cascade encounters one or more cycles, before `taskChange` publishes.
+ * @event dependencyCycle
+ * @param {Object}         data
+ * @param {String[]}       data.cycles Identifiers of the dependency edges reported by the cascade
+ * @param {Neo.data.Model} data.record The task whose operation started the cascade
+ */
+
 export default Neo.setupClass(TaskOperations);

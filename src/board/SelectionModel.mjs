@@ -1151,4 +1151,13 @@ class SelectionModel extends BaseModel {
     }
 }
 
+/**
+ * Fires after the selected cards changed and their annotations were synchronized. The board fires the same event with
+ * the same payload.
+ * @event selectionChange
+ * @param {Object}            data
+ * @param {Neo.data.Record[]} data.records   The records of all selected cards
+ * @param {Number[]|String[]} data.selection Their record keys
+ */
+
 export default Neo.setupClass(SelectionModel);

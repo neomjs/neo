@@ -650,4 +650,21 @@ class ValuePicker extends Buffered {
     }
 }
 
+/**
+ * Fires after a non-silent refresh rendered the current options and restored item focus, unless a newer focus request
+ * superseded it. Carries no data.
+ * @event createItems
+ */
+
+/**
+ * Fires after Navigator moved the active option and this list accepted its record as the logical focus owner. Includes
+ * the `neonavigate` data and the resolved record.
+ * @event itemNavigate
+ * @param {Object}          data
+ * @param {Number}          data.activeIndex           The active option's index among the rendered items
+ * @param {String}          [data.activeItem]          The DOM id of the active physical option
+ * @param {String}          [data.activeRecordId]      The serialized record id supplied by Navigator
+ * @param {Neo.data.Record} data.record                The active option's record
+ */
+
 export default Neo.setupClass(ValuePicker);

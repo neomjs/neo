@@ -570,4 +570,13 @@ class Component extends Markdown {
     }
 }
 
+/**
+ * Fires after routed content selects a section, falls back to its first section, or handles missing content.
+ * @event routeSection
+ * @param {Object} data
+ * @param {Object|null} data.record The selected section record, or null when none is available
+ * @param {Boolean} [data.scrollToHeading] Present as `false` when no fragment-matched heading should scroll;
+ * omitted for a matched fragment
+ */
+
 export default Neo.setupClass(Component);

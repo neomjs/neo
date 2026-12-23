@@ -974,4 +974,20 @@ class Manager extends Base {
     }
 }
 
+/**
+ * Fires after runtime changes are merged into `Neo.config`, before an optional broadcast to other workers.
+ * @event neoConfigChange
+ * @param {Object} data The changed `Neo.config` keys and their new values
+ */
+
+/**
+ * Fires for a DOM update which needs Main to apply deltas or run metadata hooks.
+ * @event updateVdom
+ * @param {Object} data The update envelope
+ * @param {Object} data.data The DOM operation passed to Main's write queue
+ * @param {Object[]} data.data.deltas The DOM deltas to apply
+ * @param {Object} [data.data.meta] Component update metadata
+ * @param {String} data.replyId The request id to settle after the write
+ */
+
 export default Neo.setupClass(Manager);

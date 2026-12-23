@@ -435,4 +435,13 @@ class DropIndicators extends Container {
     }
 }
 
+/**
+ * Fires after the active drop candidate changes and the matching indicator's visual state is updated.
+ * @event dropIndicatorActiveChange
+ * @param {Object}                                         data
+ * @param {Object|null}                                    data.candidate The newly active candidate
+ * @param {Neo.dashboard.dock.interaction.DropIndicators} data.indicators This indicator layer
+ * @param {Object|null}                                    data.previous  The previously active candidate
+ */
+
 export default Neo.setupClass(DropIndicators);

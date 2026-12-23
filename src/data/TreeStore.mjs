@@ -1800,6 +1800,40 @@ class TreeStore extends Store {
 }
 
 /**
+ * Fires after filtering or a non-silent filter clear rebuilds the visible tree projection, outside a bulk update.
+ * @event filter
+ * @param {Object}           data
+ * @param {Boolean}          data.isFiltered True while at least one filter is active
+ * @param {Neo.data.TreeStore} data.scope     This store
+ */
+
+/**
+ * Fires after a non-silent `collapseAll()` or `expandAll()` rebuilds the visible tree projection, outside a bulk update.
+ * @event load
+ * @param {Object}    data
+ * @param {Boolean}   data.forceViewData Always true, requesting a full view refresh
+ * @param {Object[]}  data.items         The visible items
+ */
+
+/**
+ * Fires after a non-silent hierarchical sort rebuilds the visible tree projection, outside a bulk update.
+ * @event sort
+ * @param {Object}           data
+ * @param {Object[]}         data.items         The visible items in their new order
+ * @param {Object[]}         data.previousItems The visible items in their old order
+ * @param {Neo.data.TreeStore} data.scope        This store
+ */
+
+/**
+ * Fires after a non-silent splice with an addition or removal request, including changes confined to hidden nodes.
+ * @event mutate
+ * @param {Object}                 data
+ * @param {Object|Object[]|null|undefined} data.addedItems Added input or visible items; null or undefined on a hidden removal-only path
+ * @param {Boolean|undefined}      data.preventBubbleUp Internal bubbling control
+ * @param {Object[]}               data.removedItems    The removed nodes, including their descendants
+ */
+
+/**
  * Fires when the children of a node could not be loaded. The node has `hasError: true` then.
  * @event loadError
  * @param {Object}          data

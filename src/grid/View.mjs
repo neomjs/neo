@@ -2393,6 +2393,49 @@ class View extends Base {
 }
 
 /**
+ * Fires when a row-geometry-enabled View starts adopting selected records while handling a store load or attaching a
+ * populated store. Carries no data.
+ * @event storeLoad
+ */
+
+/**
+ * Fires after the View binds a new store and unbinds the previous one.
+ * @event storeChange
+ * @param {Object}               data
+ * @param {Neo.data.Store|null}  data.oldValue The previous store
+ * @param {Neo.data.Store|null}  data.value    The new store
+ */
+
+/**
+ * Fires when a row-geometry-enabled View receives its store's filter event, before animation or row rendering.
+ * Carries no data.
+ * @event storeFilter
+ */
+
+/**
+ * Fires when a row-geometry-enabled View receives non-empty record changes, before it updates selection and rows.
+ * @event storeRecordChange
+ * @param {Object}          data
+ * @param {Object[]}        data.fields One `{name, oldValue, value}` entry per changed field
+ * @param {Neo.data.Record} data.record The changed record
+ */
+
+/**
+ * Fires after at least one body adopts a new silent scrolling state.
+ * @event isScrollingChange
+ * @param {Object}  data
+ * @param {Boolean} data.value The scrolling state applied to the bodies
+ */
+
+/**
+ * Fires after `setRowGeometry()` installs or clears the active geometry and synchronizes the scrollbar addons,
+ * before the View re-renders.
+ * @event rowGeometryChange
+ * @param {Object}                    data
+ * @param {Neo.grid.RowGeometry|null} data.rowGeometry The new row geometry
+ */
+
+/**
  * Fires when the visible window reaches the store's last `bufferRowRange` rows — once per entry,
  * re-armed only by a change of the visible count (see {@link Neo.grid.View#updateMountedAndVisibleRows}).
  * Forwarded on the center body (`this.body`) for existing subscribers.

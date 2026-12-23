@@ -1457,4 +1457,29 @@ class SortZone extends DragZone {
     }
 }
 
+/**
+ * Fires when a proxy which was dragged beyond the boundary returns across the reattach threshold, after the in-window
+ * layout was restored when this zone owns one.
+ * @event dragBoundaryEntry
+ * @param {Object}                         data
+ * @param {Neo.component.Base}             data.draggedItem The dragged component
+ * @param {DOMRect}                        data.proxyRect   The current drag proxy rectangle
+ * @param {Neo.draggable.container.SortZone} data.sortZone   This sort zone
+ */
+
+/**
+ * Fires when the moving proxy crosses the detach threshold out of the boundary and the window-drag phase begins.
+ * @event dragBoundaryExit
+ * @param {Object}                         data
+ * @param {Neo.component.Base}             data.draggedItem The dragged component
+ * @param {DOMRect}                        data.proxyRect   The current drag proxy rectangle
+ * @param {Neo.draggable.container.SortZone} data.sortZone   This sort zone
+ */
+
+/**
+ * Fires when an active sort is cancelled, after its transient index was restored and before the normal end pipeline.
+ * @event dragCancel
+ * @param {Object} data The `drag:cancel` event data
+ */
+
 export default Neo.setupClass(SortZone);

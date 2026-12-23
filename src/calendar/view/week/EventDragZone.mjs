@@ -731,4 +731,15 @@ class EventDragZone extends DragZone {
     }
 }
 
+/**
+ * Fires after the drag proxy was created for a timed event or an all-day bar, before the initial drag movement is
+ * processed.
+ * @event dragStart
+ * @param {Object} data
+ * @param {Object} data.dragElementRect The bounding rectangle of the dragged event element
+ * @param {String} data.id              The id of this drag zone
+ * @param {Number} data.offsetX         The horizontal pointer offset inside the dragged element
+ * @param {Number} data.offsetY         The vertical pointer offset inside the dragged element
+ */
+
 export default Neo.setupClass(EventDragZone);

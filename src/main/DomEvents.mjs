@@ -1616,4 +1616,67 @@ class DomEvents extends Base {
     }
 }
 
+/**
+ * Fires when the document becomes ready, after the global DOM listeners are registered. Carries no data.
+ * @event domContentLoaded
+ */
+
+/**
+ * Fires when the pointer enters a registered target, after the event is forwarded to the App Worker.
+ * @event mouseEnter
+ * @param {Object} data
+ * @param {Boolean} data.altKey
+ * @param {Number} data.button
+ * @param {Number} data.buttons
+ * @param {Number} data.clientX
+ * @param {Number} data.clientY
+ * @param {Boolean} data.ctrlKey
+ * @param {Number} data.detail
+ * @param {String|null} data.fromElementId The previous element id, or null
+ * @param {Boolean} data.metaKey
+ * @param {Number} data.offsetX
+ * @param {Number} data.offsetY
+ * @param {Number} data.pageX
+ * @param {Number} data.pageY
+ * @param {Object[]} data.path The composed event path
+ * @param {String} [data.pointerType] The pointer type for a PointerEvent
+ * @param {Object} [data.relatedTarget] The related event target, when present
+ * @param {Number} data.screenX
+ * @param {Number} data.screenY
+ * @param {Boolean} data.shiftKey
+ * @param {Object} data.target The event target data
+ * @param {Number} data.timeStamp
+ * @param {String|null} data.toElementId The entered element id, or null
+ * @param {String} data.type The native event type
+ */
+
+/**
+ * Fires when the pointer leaves a registered target, after the event is forwarded to the App Worker.
+ * @event mouseLeave
+ * @param {Object} data
+ * @param {Boolean} data.altKey
+ * @param {Number} data.button
+ * @param {Number} data.buttons
+ * @param {Number} data.clientX
+ * @param {Number} data.clientY
+ * @param {Boolean} data.ctrlKey
+ * @param {Number} data.detail
+ * @param {String|null} data.fromElementId The exited element id, or null
+ * @param {Boolean} data.metaKey
+ * @param {Number} data.offsetX
+ * @param {Number} data.offsetY
+ * @param {Number} data.pageX
+ * @param {Number} data.pageY
+ * @param {Object[]} data.path The composed event path
+ * @param {String} [data.pointerType] The pointer type for a PointerEvent
+ * @param {Object} [data.relatedTarget] The related event target, when present
+ * @param {Number} data.screenX
+ * @param {Number} data.screenY
+ * @param {Boolean} data.shiftKey
+ * @param {Object} data.target The event target data
+ * @param {Number} data.timeStamp
+ * @param {String|null} data.toElementId The next element id, or null
+ * @param {String} data.type The native event type
+ */
+
 export default Neo.setupClass(DomEvents);

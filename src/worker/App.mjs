@@ -1768,4 +1768,67 @@ class App extends Base {
     }
 }
 
+/**
+ * Fires after an Application registers for its window and the app-name announcement is sent. Unlike `connect`, this
+ * also fires for a Dedicated Worker.
+ * @event appRegistered
+ * @param {Object} data
+ * @param {String} data.appName
+ * @param {String} data.windowId
+ */
+
+/**
+ * Fires in a SharedWorker after a window's app connects, its port is revalidated and its window data is requested.
+ * @event connect
+ * @param {Object} data
+ * @param {String} data.appName
+ * @param {Object} [data.windowData] The window's geometry, screen, native route and visibility data, when available
+ * @param {String} data.windowId
+ */
+
+/**
+ * Fires when a window's document reports a completed or failed font load.
+ * @event fontChange
+ * @param {Object} data
+ * @param {String} data.windowId The window whose fonts changed
+ */
+
+/**
+ * Fires when only the in-page fragment changes on the active pathname route, after the matching route state is updated.
+ * @event fragmentChange
+ * @param {Object} [data] The fragment route report, when supplied
+ * @param {String[]} [data.appNames] The app names associated with the route report
+ * @param {String} [data.fragment] The new fragment, absent when it was removed
+ * @param {String} data.hashString The unchanged pathname route
+ * @param {String} data.windowId
+ */
+
+/**
+ * Fires when the pending theme-file counter reaches zero after a loading cycle. Carries no data.
+ * @event themeFilesLoaded
+ */
+
+/**
+ * Fires after the theme map is stored and windows waiting for it have initialized their themes.
+ * @event themeMapLoaded
+ * @param {Object} data
+ * @param {Object} data.schemes The theme-map class-to-scheme entries, or an empty object
+ */
+
+/**
+ * Fires when a window's document visibility changes, after its hidden-state scheduler is synchronized.
+ * @event visibilityChange
+ * @param {Object} data
+ * @param {Boolean} data.hidden
+ * @param {String} data.visibilityState The document visibility state
+ * @param {String} data.windowId
+ */
+
+/**
+ * Fires when a window served by this worker regains focus.
+ * @event windowFocus
+ * @param {Object} data
+ * @param {String} data.windowId The focused window id
+ */
+
 export default Neo.setupClass(App);
