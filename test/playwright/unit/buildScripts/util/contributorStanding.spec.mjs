@@ -41,6 +41,8 @@ const
     INSTITUTION_URL = 'https://github.com/neomjs/neo-agent-institution',
     NEXT     = `**Next, if you want one:** #20701 (also \`grid\`) and #20702 are open and unclaimed; a comment on either claims it. [The full list](${LIST_URL}) has more if both are taken by then.`;
 
+const STAR_INVITATION = 'Your contribution is now part of Neo’s public record; a GitHub star is an optional way to help more developers, agents and potential clients discover the project and the people building it, including you.';
+
 const BADGE_URL = 'https://neomjs.com/badges/outside-dev-4242/';
 
 /**
@@ -270,7 +272,7 @@ test.describe('buildScripts/util/contributorStanding', () => {
                     PORTFOLIO_INVITATION,
                     NEXT,
                     INVITATIONS.engine,
-                    'A star helps others find the project.',
+                    STAR_INVITATION,
                     mergeMarker(20999)
                 ].join('\n\n'))
             }
@@ -284,7 +286,7 @@ test.describe('buildScripts/util/contributorStanding', () => {
                     '**Standing:** Returning Contributor (5 merged). 5 more reach Bronze Contributor. You can now hold two curated claims at once in this repository.'
                 ];
                 if (folderWritten) paragraphs.push(`**Your badge** at ${BADGE_URL} shows the new rung once a scheduled run has counted this merge.`);
-                paragraphs.push(PORTFOLIO_INVITATION, NEXT, INVITATIONS.skills, 'A star helps others find the project.', mergeMarker(20999));
+                paragraphs.push(PORTFOLIO_INVITATION, NEXT, INVITATIONS.skills, STAR_INVITATION, mergeMarker(20999));
                 expect(comment(4, {folderWritten, paths: DOCS})).toBe(paragraphs.join('\n\n'))
             }
             for (const earlier of [0, 3]) expect(comment(earlier)).not.toContain('You can now hold two curated claims');
@@ -300,6 +302,18 @@ test.describe('buildScripts/util/contributorStanding', () => {
             }
 
             for (const before of [1, 5, 300]) expect(comment(before)).not.toContain(PORTFOLIO_INVITATION)
+        });
+
+        test('the optional star invitation appears once at each rung and never between rungs in all three repositories', () => {
+            for (const repoUrl of [REPO_URL, 'https://github.com/neomjs/neo-agent-brain', INSTITUTION_URL]) {
+                for (const {merges} of RUNGS) {
+                    const full  = comment(merges - 1, {repoUrl}),
+                          short = comment(merges, {repoUrl});
+                    expect(full.split('\n\n').filter(paragraph => paragraph === STAR_INVITATION)).toHaveLength(1);
+                    expect(short).not.toContain(STAR_INVITATION);
+                    expect(short).not.toContain('GitHub star')
+                }
+            }
         });
 
         test('a merge between rungs links a written record on the standing line', () => {
