@@ -65,6 +65,7 @@ class Circle extends Component {
          */
         keys: {},
         /**
+         * The radius of the inner circle in px, which the outer circle and the items follow
          * @member {Number} innerRadius_=100
          * @reactive
          */
@@ -80,11 +81,13 @@ class Circle extends Component {
          */
         itemImagePath_: null,
         /**
+         * The width and height of an item in px, whose image is 20 px larger while the mouse is over it
          * @member {Number} itemSize_=60
          * @reactive
          */
         itemSize_: 60,
         /**
+         * The number of places on the ring, so the circle shows at most this many items of its store
          * @member {Number} maxItems_=12
          * @reactive
          */
@@ -96,16 +99,19 @@ class Circle extends Component {
          */
         outerRadiusDelta_: 10,
         /**
+         * The tilt of the circle around its horizontal axis in degrees, where 180 shows the back upside down
          * @member {Number} rotateX_=0
          * @reactive
          */
         rotateX_: 0,
         /**
+         * The turn of the circle around its vertical axis in degrees, where 180 shows the back
          * @member {Number} rotateY_=0
          * @reactive
          */
         rotateY_: 0,
         /**
+         * The clockwise turn of the circle in degrees, while the images of the items stay upright
          * @member {Number} rotateZ_=0
          * @reactive
          */
