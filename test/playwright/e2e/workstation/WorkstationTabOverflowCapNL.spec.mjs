@@ -99,16 +99,11 @@ test.describe('Workstation — the active tab never runs beneath the overflow co
         // rather than anything simulated in the DOM.
         await neo.setConfig(stage.activeId, {text: OVER_WIDE});
 
-        // The narrowing is what schedules the cap pass, and assuming otherwise cost an hour.
-        // Measured: after the label alone, the active box rendered 474px inside a 276px strip with
-        // `scrollWidth` 522 — a genuinely overflowing header — and NO cap appeared. A viewport nudge
-        // did not help either, and the numbers say why: the toolbar stayed 276px through it, so a
-        // geometry-keyed pass had nothing to react to. That control proved its branch ran and
-        // proved nothing about the payload.
-        //
-        // A real width change (276 → 108) caps immediately. The cap is driven by toolbar geometry,
-        // not by label content, so a spec that widens a label and waits is asserting against a pass
-        // that was never scheduled.
+        // The widening is NOT inert: the plugin observes label changes, so the setConfig above
+        // schedules a projection of its own that caps the active tab against the STILL-WIDE
+        // toolbar — a pre-shrink cap. The narrowing below then schedules a second, geometry-driven
+        // pass that recomputes the cap against the new extent, and the class poll further down
+        // releases on the FIRST of those (the pre-shrink class), not the resized one.
         await page.setViewportSize({height: 840, width: 760});
 
         // Read back BY ID. The defect this spec now guards against was a document-order query
@@ -125,40 +120,47 @@ test.describe('Workstation — the active tab never runs beneath the overflow co
             }
         ).toBe(true);
 
-        // The capped class is applied by the FIRST projection pass, and on hosted CI load the
-        // toolbar narrowing and the right-aligned action reflow can still be settling when it
-        // lands. A one-shot read in that window measures the toolbar's NEW rect against the
-        // actions' STALE pre-shrink positions: the cluster span goes negative
-        // (`toolbar.right - minActionLeft < 0`), and because
-        // `Math.floor(width) - Math.ceil(cluster)` silently aliases a negative span into an
-        // arithmetic result, the transient surfaced only as a plausible 1 px miss — observed on
-        // CI as `extent 107.59375, 2 actions spanning -119.40625` → expected 227, received 226.
-        // Poll the invariant itself instead of sampling once: a snapshot counts as
-        // settled only when the applied cap equals the arithmetic of the SAME read and the
-        // cluster spans a positive extent inside the toolbar. The assertions below then compare
-        // against that settled snapshot, and a real regression still fails — the poll now names
-        // the degenerate geometry instead of the arithmetic masking it.
+        // The class poll above releases on the pre-shrink cap the label pass applied, while the
+        // resize pass that recomputes the cap against the narrowed toolbar is still pending. In
+        // that between-passes window the stale maxWidth keeps the active button wider than the
+        // already-narrowed toolbar, physically pushing the right-aligned trailing actions past the
+        // toolbar's right edge. The layout stays internally consistent — one synchronous
+        // getBoundingClientRect pass cannot mix rects — but the rendered cluster span it yields is
+        // degenerate: the span goes negative by exactly the stale cap minus the new extent
+        // (extent + overshoot = stale maxWidth), and `floor(width) - ceil(negative)` aliases that
+        // span into a value one pixel off the applied cap — a plausible rounding miss instead of a
+        // settling window. Poll a structured snapshot of the invariant itself: settled only when
+        // the applied cap equals the arithmetic of the SAME read and the cluster spans a positive
+        // extent. A timeout then prints the measured geometry, and a real regression fails naming
+        // it instead of masking behind an opaque boolean.
         await expect.poll(
             () => page.evaluate(({activeId, toolbarId}) => {
                 const rect    = el => el.getBoundingClientRect(),
                       toolbar = document.getElementById(toolbarId),
                       capped  = document.getElementById(activeId);
 
-                if (!toolbar || !capped) return false;
+                if (!toolbar || !capped) return {settled: false};
 
                 const actions = [...toolbar.querySelectorAll(':scope > .neo-toolbar-action')],
                       cluster = actions.length
                           ? rect(toolbar).right - Math.min(...actions.map(action => rect(action).left))
-                          : 0;
+                          : 0,
+                      maxWidth = parseFloat(capped.style.maxWidth),
+                      expected = Math.floor(rect(toolbar).width) - Math.ceil(cluster);
 
-                return cluster > 0 &&
-                    parseFloat(capped.style.maxWidth) === Math.floor(rect(toolbar).width) - Math.ceil(cluster)
+                return {
+                    clusterWidth: cluster,
+                    expected,
+                    maxWidth,
+                    settled     : cluster > 0 && maxWidth === expected,
+                    toolbarWidth: rect(toolbar).width
+                }
             }, stage),
             {
                 message: `the cap on ${stage.activeId} must equal the toolbar extent minus a NON-DEGENERATE rendered action cluster in the same snapshot — a negative span or a mismatch means the projection is still settling`,
                 timeout: 10000
             }
-        ).toBe(true);
+        ).toMatchObject({settled: true});
 
         const facts = await page.evaluate(({activeId, toolbarId}) => {
             const rect = el => {
