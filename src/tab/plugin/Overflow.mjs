@@ -88,8 +88,9 @@ class Overflow extends Plugin {
     }
 
     /**
-     * The tab-button configs {@link Neo.tab.plugin.Overflow.labelOf} reads, plus `closable` — the close mark
-     * takes room too. {@link #observeTabButtons} follows each of them on every tab button.
+     * The tab-button configs {@link Neo.tab.plugin.Overflow.labelOf} reads — `text`, `badgeText`, `iconCls` and
+     * `closable`, whose close mark takes room too. {@link #observeTabButtons} follows each of them on every
+     * tab button.
      * @member {String[]} labelConfigs
      * @protected
      * @static
@@ -838,13 +839,28 @@ class Overflow extends Plugin {
                 me.observeConfig(button, key, () => {
                     if (me.isDestroyed) return;
 
-                    // The label's new extent only exists once the button re-rendered: a pass that measures
-                    // earlier caches the old geometry under the new label, and the strip would never
-                    // re-measure the tab again. promiseUpdate parks on a pending cycle, so a burst of
-                    // label sets renders once and every deferred pass measures the landed result.
-                    Promise.resolve(button.promiseUpdate?.())
-                        .then(() => !me.isDestroyed && me.project(true))
-                        .catch(() => {})
+                    // Config subscribers run before the publisher's afterSet* hook lands the new label on
+                    // the button's vdom: re-resolve in the next microtask so the pass below measures the
+                    // completed change (same timing as the owner theme subscriber in construct).
+                    queueMicrotask(() => {
+                        if (me.isDestroyed || button.isDestroyed) return;
+
+                        // The label's new extent only exists once the button re-rendered: a pass that measures
+                        // earlier caches the old geometry under the new label, and the strip would never
+                        // re-measure the tab again. On a mounted button promiseUpdate parks on a pending
+                        // cycle, so a burst of label sets renders once and every deferred pass measures the
+                        // landed result. A withheld button (mounted: false) parks promiseUpdate on its
+                        // mountedPromise until a pass restores it — waiting there would deadlock the very
+                        // pass that should surface it, so its projection starts directly.
+                        if (!button.mounted) {
+                            me.project(true);
+                            return
+                        }
+
+                        Promise.resolve(button.promiseUpdate?.())
+                            .then(() => !me.isDestroyed && me.project(true))
+                            .catch(() => {})
+                    })
                 }));
 
             me.buttonLabelCleanups.set(button.id, () => releases.forEach(release => release()))
