@@ -1,6 +1,7 @@
 import {test, expect} from '../../fixtures.mjs';
 
 const
+    ANCHOR      = '2026-12-22T12:00:00.000Z',
     EXAMPLE_URL = '/examples/board/dueDates/index.html',
     THEMES      = [
         'neo-theme-neo-dark',
@@ -52,7 +53,43 @@ async function readWorkerState(page) {
     })
 }
 
+/**
+ * @summary Opens the board and verifies the effective calendar clock in both the page and the App Worker.
+ * @param {import('@playwright/test').Page} page
+ * @param {String} theme
+ * @returns {Promise<void>}
+ */
+async function openBoard(page, theme) {
+    await page.goto(`${EXAMPLE_URL}?theme=${theme}`);
+    await expect.poll(() => page.workers().some(w => w.url().includes('worker/App'))).toBe(true);
+    const worker = page.workers().find(candidate => candidate.url().includes('worker/App'));
+    expect(await page.evaluate(() => new Date().toISOString()), 'page clock').toBe(ANCHOR);
+    await expect.poll(() => worker.evaluate(() => new Date().toISOString()), {message: 'App Worker clock'}).toBe(ANCHOR)
+}
+
 test.describe('Board dueDates example', () => {
+    test.use({timezoneId: 'UTC'});
+
+    test.beforeEach(async ({page}) => {
+        // Playwright's page clock does not reach dedicated workers. The fixture store, relative
+        // labels and summary are created in the App Worker, so pin that realm before app loading too.
+        // Leave the actual timers and date constructors with explicit arguments intact.
+        await page.clock.setFixedTime(new Date(ANCHOR));
+        await page.route(/\/src\/worker\/App\.mjs(?:\?|$)/, async route => {
+            const
+                response = await route.fetch(),
+                script   = `{
+                const NativeDate = globalThis.Date, ms = NativeDate.parse(${JSON.stringify(ANCHOR)});
+                globalThis.Date = new Proxy(NativeDate, {
+                    apply: () => new NativeDate(ms).toString(),
+                    construct: (target, args, newTarget) => Reflect.construct(target, args.length ? args : [ms], newTarget),
+                    get: (target, name, receiver) => name === 'now' ? () => ms : Reflect.get(target, name, receiver)
+                })
+            }\n`;
+            await route.fulfill({response, body: script + await response.text()})
+        })
+    });
+
     test('renders relative due dates, distinguishes overdue cards without color alone, updates dates in CardEditor, and narrows to Late only', async ({page}) => {
         const consoleErrors = [];
         page.on('console', msg => {
@@ -63,7 +100,7 @@ test.describe('Board dueDates example', () => {
         page.on('pageerror', err => consoleErrors.push(err.message));
 
         await page.setViewportSize({width: 1440, height: 900});
-        await page.goto(`${EXAMPLE_URL}?theme=neo-theme-neo-dark`);
+        await openBoard(page, 'neo-theme-neo-dark');
 
         await expect(page.locator('.due-board .neo-board-column')).toHaveCount(4);
         await expect(page.locator('.due-board .neo-board-card')).toHaveCount(20);
@@ -192,7 +229,7 @@ test.describe('Board dueDates example', () => {
             await page.setViewportSize(size);
 
             for (const theme of THEMES) {
-                await page.goto(`${EXAMPLE_URL}?theme=${theme}`);
+                await openBoard(page, theme);
                 await expect(page.locator(`.due-viewport.${theme}`)).toHaveCount(1);
                 await expect(page.locator('.due-board .neo-board-card')).toHaveCount(20);
                 await expect(page.locator('.due-board time.neo-board-card-due-date-overdue')).toHaveCount(5);
@@ -243,7 +280,7 @@ test.describe('Board dueDates example', () => {
     })
 
     test('exposes the summary pill as an accessible status region', async ({page}) => {
-        await page.goto(`${EXAMPLE_URL}?theme=neo-theme-neo-dark`);
+        await openBoard(page, 'neo-theme-neo-dark');
 
         const summary = page.locator('.due-summary-pill');
 
@@ -252,7 +289,7 @@ test.describe('Board dueDates example', () => {
     });
 
     test('Reset closes the CardEditor and announces the reset', async ({page}) => {
-        await page.goto(`${EXAMPLE_URL}?theme=neo-theme-neo-dark`);
+        await openBoard(page, 'neo-theme-neo-dark');
 
         const
             lateBtn  = page.locator('.due-late-toggle'),
@@ -286,7 +323,7 @@ test.describe('Board dueDates example', () => {
     });
 
     test('announces when no overdue items remain in the Late only filter', async ({page}) => {
-        await page.goto(`${EXAMPLE_URL}?theme=neo-theme-neo-dark`);
+        await openBoard(page, 'neo-theme-neo-dark');
 
         const
             lateBtn      = page.locator('.due-late-toggle'),
