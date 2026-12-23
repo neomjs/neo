@@ -1248,13 +1248,19 @@ test('supports keyboard search navigation, ARIA 1.2 combobox/listbox, slash focu
             }
         });
         Object.defineProperty(reader, 'id', {value: 'reader'});
-        Object.defineProperty(reader, 'mounted', {value: false});
+        Object.defineProperty(reader, 'mounted', {value: false, writable: true});
         Object.defineProperty(reader, 'windowId', {value: 'win-1'});
         Object.defineProperty(reader, 'matches', {get() { return this.query ? results : [] }});
 
-        // '/' focuses the search input with keyboard modality
+        // '/' comes from the whole page: a reader that is off the page leaves it alone
         reader.onContainerKey({key: '/', target: {tagName: 'main'}});
+        expect(focusCalls).toEqual([]);
+
+        // On the page it focuses the search input with keyboard modality
+        reader.mounted = true;
+        reader.onContainerKey({key: '/', target: {tagName: 'body'}});
         expect(focusCalls).toEqual([{modality: 'keyboard'}]);
+        reader.mounted = false;
 
         // Empty Escape is a clean no-op
         reader.onSearchKey({key: 'Escape'});

@@ -113,6 +113,44 @@ test.describe('Docs app canonical routes and Portal integration', () => {
         await expect(nav).toHaveAttribute('aria-label', 'API classes')
     });
 
+    // Nothing has the focus on a page that has just loaded, so the browser sends the key to the body
+    test('a slash reaches the search box before the first click, and only while the reference is open', async ({page}) => {
+        let heading = page.locator('.docs-shell .reference-content h1'),
+            search  = page.getByRole('combobox', {name: 'Search API'}),
+            // Tells whether the browser's own action for the key was cancelled: Firefox opens its find bar
+            slash   = async () => {
+                await page.evaluate(() => addEventListener('keydown', event => {globalThis.isCancelled = event.defaultPrevented}, {once: true}));
+                await page.keyboard.press('/');
+                return page.evaluate(() => globalThis.isCancelled)
+            },
+            open    = name => page.locator('.portal-header-toolbar').getByText(name, {exact: true}).click();
+
+        for (const [address, title] of [[DOCS, 'Neo.mjs API Reference'], ['/docs/Neo.button.Base', 'Neo.button.Base'], ['/docs', 'Neo.mjs API Reference']]) {
+            await page.goto(address);
+            await expect(heading).toHaveText(title);
+            expect(await slash(), `${address} cancels the browser's own action`).toBe(true);
+            await expect(search, address).toBeFocused();
+            await page.keyboard.type('and/or');
+            await expect(search, 'inside the field it stays a letter').toHaveValue('and/or')
+        }
+
+        // The Portal keeps the reference in memory, and the focus is on its header now. Examples takes the same key
+        await open('Examples');
+        await expect(heading).toHaveCount(0);
+        expect(await slash()).toBe(true);
+        await expect(page.locator('.portal-examples-find-field input:focus')).toHaveCount(1);
+
+        await open('API');
+        await expect(heading).toBeVisible();
+        expect(await slash(), 'back on the reference').toBe(true);
+        await expect(search).toBeFocused();
+
+        await open('News');
+        await expect(heading).toHaveCount(0);
+        expect(await slash(), 'the reference gives the key back').toBe(false);
+        await expect(page.locator('input:focus')).toHaveCount(0)
+    });
+
     test('filters the open class in place without starting a global search', async ({page}) => {
         let route   = `${DOCS}#/reference/Neo.button.Base`,
             input   = page.getByRole('searchbox', {name: 'Filter members in Neo.button.Base'}),
