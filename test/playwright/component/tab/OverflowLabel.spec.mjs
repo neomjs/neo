@@ -9,7 +9,7 @@ let componentId = null;
  * @param {Object} page
  * @param {Object} [options]
  * @param {Boolean} [options.withHeaderAction=false] Adds a persistent header action, so the strip must
- * reserve its rail beside the tabs (#24652 AC-5).
+ * reserve its rail beside the tabs.
  * @returns {Promise<String>}
  */
 async function createTabContainer(page, {withHeaderAction = false} = {}) {
@@ -26,10 +26,10 @@ async function createTabContainer(page, {withHeaderAction = false} = {}) {
                 plugins: [{ntype: 'plugin-tab-overflow'}],
                 ...(withHeaderAction && {actions: [{action: 'settings', iconCls: 'fa fa-cog', showOnFocus: false}]})
             },
-            height       : 240,
+            height    : 240,
             id,
-            importPath   : '../tab/Container.mjs',
-            items        : [
+            importPath: '../tab/Container.mjs',
+            items     : [
                 ...Array.from({length: 7}, (_, index) => ({header: {text: `Tab ${index + 1}`}, ntype: 'component'})),
                 {header: {text: 'Table'}, ntype: 'component'}
             ],
