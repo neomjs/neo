@@ -77,7 +77,7 @@
         {
             "id": "docs-live-controls",
             "title": "Wire live configs to the stage",
-            "caption": "Every documented reactive config on Neo.form.field.Slider gets a live control in the member table. Toggle hideLabel or rewrite labelText and watch the mounted Volume slider and its code snippet stay synchronized.",
+            "caption": "The workbench exposes five live controls on Neo.form.field.Slider—hideLabel, labelText, labelWidth, readOnly and disabled—right inside the member table. Toggle hideLabel or rewrite labelText and watch the mounted Volume slider and its code snippet stay synchronized.",
             "image": "images/docs-live-controls.jpg",
             "alt": "Neo API Reference in Neo Light showing Neo.form.field.Slider with an interactive Volume slider on the stage, its generated JavaScript config, mounted and ready lifecycle events, and live hideLabel and labelText controls.",
             "linkText": "Open Slider field docs",
@@ -110,9 +110,9 @@
         {
             "id": "watchroom-dark",
             "title": "Three views on one live watch",
-            "caption": "Tidewatch Watchroom links the Crew schedule, Live estuary contour chart and Route timeline around one active visit. Select North Jetty to inspect its 08:25 UTC access cutoff and drag any slot without leaving the watch.",
+            "caption": "Start the Stormglass exercise in Watchroom to link the Crew schedule, Live estuary chart and Route timeline around five active bookings. Select North Jetty to inspect Tern’s 08:05–08:17 UTC visit 27 minutes before its 08:44 UTC access cutoff.",
             "image": "images/watchroom-dark.jpg",
-            "alt": "Tidewatch Watchroom in Neo Dark pairing the Crew schedule, an estuary contour chart centered on North Jetty, and the synchronized Route timeline.",
+            "alt": "Tidewatch Watchroom in Neo Dark with the Stormglass exercise running: five colored bookings across Tern, Heron and Murre in the Crew schedule, estuary contour routes centered on North Jetty, and Sedge Basin crossing its access cutoff on the Route timeline.",
             "linkText": "Open Tidewatch Watchroom",
             "theme": "neo-theme-neo-dark",
             "targetPath": "examples/tidewatchWatchroom/index.html",
@@ -121,9 +121,9 @@
         {
             "id": "watchroom-light",
             "title": "Track cutoffs across the bay",
-            "caption": "On the daylight chart, North Jetty, Sedge Basin, Outer Estuary and Morrow Creek share live selection state across all three panels, ready to detach into a companion window on a second screen.",
+            "caption": "In Neo Light, selecting Sedge Basin highlights Heron’s 09:00–09:20 UTC booking past the 09:15 access cutoff in red across all three panels, enabling Propose move for selected visit right from the schedule.",
             "image": "images/watchroom-light.jpg",
-            "alt": "Tidewatch Watchroom in Neo Light displaying the same synchronized Crew schedule, estuary contour map with colored site markers, and Route timeline.",
+            "alt": "Tidewatch Watchroom in Neo Light with Sedge Basin selected during the Stormglass exercise, flagging Heron’s booking past the 09:15 UTC access cutoff in red across the Crew schedule, daylight estuary chart, and Route timeline with Propose move enabled.",
             "linkText": "Open Watchroom in Neo Light",
             "theme": "neo-theme-neo-light",
             "targetPath": "examples/tidewatchWatchroom/index.html",
@@ -144,7 +144,7 @@
         {
             "id": "gravity-figure-eight",
             "title": "Trace a three-body figure eight",
-            "caption": "Load the Figure-8 Three-Body preset in daylight and press Freeze Main Thread (3s). The Canvas Worker keeps Alpha, Beta and Gamma tracing their zero-drift orbit while the browser main thread stalls.",
+            "caption": "Load the Figure-8 Three-Body preset in daylight and press Freeze Main Thread (3s). The Canvas Worker keeps Alpha, Beta and Gamma tracing their periodic orbit (ΔE/E₀ −0.000209%) while the browser main thread stalls.",
             "image": "images/gravity-figure-eight.jpg",
             "alt": "Gravity Desk in Neo Light showing the Figure-8 Three-Body preset with three amber stars tracing an infinity loop across a curved cream spacetime grid and Ephemeris rows for Alpha, Beta and Gamma.",
             "linkText": "Open Figure-8 Three-Body",
@@ -156,7 +156,7 @@
         {
             "id": "aether-tunnel",
             "title": "Shed a Von Kármán vortex street",
-            "caption": "Aether Tunnel runs a real-time WebGL2 fluid solver in the Canvas Worker. Switch to Von Kármán Cylinder and Vorticity Curl, then click Record Run to log Cl, Cd and Strouhal readings into the live comparison grid.",
+            "caption": "Aether Tunnel runs a real-time WebGL2 fluid solver in the Canvas Worker. Switch to Von Kármán Cylinder and Vorticity Curl to track live Strouhal readings above the tunnel, then click Record Run to log Cl, Cd, L/D and Regime into the comparison grid.",
             "image": "images/aether-tunnel.jpg",
             "alt": "Aether Tunnel in Neo Dark showing cyan and magenta Von Kármán vortices shedding behind a cylinder, with lift-drag polar plots and a recorded Vortex run in the grid below.",
             "linkText": "Open Aether Tunnel",
@@ -180,7 +180,7 @@
         {
             "id": "gantt-resources",
             "title": "Assign multiple people in Gantt",
-            "caption": "Gantt adds multi-resource assignments with initials chips and an inline task editor. Double-click Design the inner pages to adjust dates, progress and assigned contributors while the schedule grid updates live.",
+            "caption": "Gantt adds multi-resource assignments and a task editor dialog. Double-click Design the inner pages to adjust dates, progress and assigned contributors, then save to update the schedule grid.",
             "image": "images/gantt-resources.jpg",
             "alt": "Gantt Task Editor in Neo Dark showing a Website relaunch schedule with a Resources column and the Edit task dialog open for Design the inner pages with Ada and Eli assigned.",
             "linkText": "Open Gantt Task Editor",
@@ -261,7 +261,7 @@
         {
             "id": "value-picker",
             "title": "Keep picks pinned while typing",
-            "caption": "Neo.list.ValuePicker keeps selected items visible even while narrowing a long list. Tune searchValue and maxMatchingOptions in the Inspector to see how Guides stays anchored above matching formats.",
+            "caption": "Neo.list.ValuePicker keeps selected items visible in place even while narrowing a long list. Tune searchValue and maxMatchingOptions in the Inspector to see how checked Guides stays visible alongside matching formats.",
             "image": "images/value-picker.jpg",
             "alt": "ValuePicker workbench in Classic Light with Guides checked beneath Articles, Books and Essays, showing the 5 values match hint alongside Inspector controls and live code.",
             "linkText": "Try ValuePicker",
