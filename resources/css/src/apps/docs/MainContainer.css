@@ -18,10 +18,11 @@
     overflow: hidden;
     width: 100%;
 
-    /* The rules for plain elements end at `docs-live`. A component in there looks as it does in an app */
+    /* The rules for plain elements end at `docs-live`. A component in there looks as it does in an app.
+       The search field has its own rules */
     *, :where(:not(.docs-live *))::before, :where(:not(.docs-live *))::after { box-sizing: border-box; }
 
-    :is(input, .reference-content button):where(:not(.docs-live *)) { font: inherit; color: inherit; }
+    :is(input, .reference-content button):where(:not(.docs-live *, .search-band *)) { font: inherit; color: inherit; }
 
     .reference-content button:where(:not(.docs-live *)) { background: none; border: 0; cursor: pointer; }
 
@@ -29,12 +30,12 @@
 
     a:hover:where(:not(.docs-live *)) { text-decoration: underline; }
 
-    :is(a, button, input, [tabindex]):focus-visible:where(:not(.docs-live *)) {
+    :is(a, button, input, [tabindex]):focus-visible:where(:not(.docs-live *, .search-band *)) {
         outline: 2px solid var(--accent);
         outline-offset: 3px;
     }
 
-    .route-status, .search-label span:not(.fa-solid) {
+    .route-status {
         clip-path: inset(50%);
         position: absolute;
         width: 1px;
@@ -71,22 +72,32 @@
     .brand:hover, .overview-link:hover, .landing-card a:hover { text-decoration: none; }
 
     .search-band {
-        min-width: 0;
-        display: flex;
-        align-items: center;
-        position: relative;
-        flex: 1;
+        --neo-searchfield-glyph-color: var(--muted);
+        --neo-textfield-border-color: var(--line);
+        --neo-textfield-border-color-active: var(--line);
+        --neo-textfield-border-radius: 9px;
+        --neo-textfield-input-background-color: var(--mist);
+        --neo-textfield-input-color: var(--ink);
+        --neo-textfield-input-font-family: var(--sans);
+        --neo-textfield-input-font-size: 15px;
+        --neo-textfield-input-height: 39px;
+        --neo-textfield-input-placeholder-color: var(--muted);
+        --neo-textfield-outline-active: 2px solid var(--accent);
+        --neo-trigger-clear-border-width: 0px;
+        --neo-trigger-width: 40px;
+        margin-block: 0;
         max-width: 640px;
+        min-width: 0;
+        position: relative;
+
+        &::before { inset-inline-start: 10px; pointer-events: none; }
+
+        .neo-input-wrapper { outline-offset: 3px; }
+
+        &.neo-searchfield .neo-textfield-input { padding-inline-start: 42px; }
     }
 
-    .search-label {
-        position: absolute;
-        left: 16px;
-        font-size: 14px;
-        color: var(--muted);
-    }
-
-    .reference-search, .member-filter-input {
+    .member-filter-input {
         height: 41px;
         border: 1px solid var(--line);
         background: var(--mist);
@@ -97,8 +108,6 @@
         width: 100%;
         font-size: 14px;
     }
-
-    .reference-search { padding-inline-start: 42px; }
 
     input:where(:not(.docs-live *))::placeholder { opacity: .9; color: var(--muted); }
 
