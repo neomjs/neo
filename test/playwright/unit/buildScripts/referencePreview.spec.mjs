@@ -787,9 +787,21 @@ test.describe('buildScripts/docs/referencePreview', () => {
             expect(links.get('Neo.container.Base').map(entry => entry.path)).toEqual(['examples/container/base/index.html'])
         });
 
-        test('gives a component nothing builds no link', () => {
-            expect(catalog.has('Neo.button.Segmented')).toBe(true);
-            expect(links.has('Neo.button.Segmented')).toBe(false)
+        test('links only the component which has an example', async () => {
+            const button      = name => `class ${name} { static config = { className: 'Neo.button.${name}' } }\nexport default ${name};\n`,
+                  folderLinks = await linksOfFolder({
+                      'src/button/WithExample.mjs'            : button('WithExample'),
+                      'src/button/WithoutExample.mjs'         : button('WithoutExample'),
+                      'examples/button/withExample/index.html': '<!doctype html>\n'
+                  });
+
+            expect(folderLinks.get('Neo.button.WithExample')).toMatchObject([{path: 'examples/button/withExample/index.html'}]);
+            expect(folderLinks.has('Neo.button.WithoutExample')).toBe(false)
+        });
+
+        test('links each selection control to its own runnable workbench', () => {
+            expect(links.get('Neo.button.Segmented')).toMatchObject([{path: 'examples/button/segmented/index.html', module: 'Neo.button.Segmented'}]);
+            expect(links.get('Neo.list.ValuePicker')).toMatchObject([{path: 'examples/list/valuePicker/index.html', module: 'Neo.list.ValuePicker'}])
         });
 
         test('gives the two base classes which every example uses no link', () => {
