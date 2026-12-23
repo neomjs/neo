@@ -14,7 +14,6 @@ import {test, expect}  from '@playwright/test';
 import Neo             from '../../../../src/Neo.mjs';
 import * as core       from '../../../../src/core/_export.mjs';
 import Component       from '../../../../src/component/Base.mjs';
-import DragZone        from '../../../../src/draggable/DragZone.mjs';
 import List            from '../../../../src/list/Base.mjs';
 import TreeList        from '../../../../src/tree/List.mjs';
 import InstanceManager from '../../../../src/manager/Instance.mjs';
@@ -213,37 +212,6 @@ test.describe('Lazy DragZone, SortZone, and DropZone owner lifecycle', () => {
         } finally {
             Neo.applyDeltas = origApply;
             !proxy.isDestroyed && proxy.destroy()
-        }
-    });
-
-    test('DragZone.destroy() tolerates plain-object proxy stubs without an id or destroy()', async () => {
-        const
-            origApply  = Neo.applyDeltas,
-            removedIds = [],
-            zone       = Neo.create(DragZone, {
-                appName : 'LazyZoneLifecycleTest',
-                windowId: 'test-window-1'
-            });
-
-        Neo.applyDeltas = async (windowId, deltas) => {
-            for (const delta of deltas) {
-                if (delta.action === 'removeNode') {
-                    removedIds.push(delta.id)
-                }
-            }
-        };
-
-        zone.dragProxy = {hidden: false};
-
-        try {
-            expect(() => zone.destroy()).not.toThrow();
-            expect(zone.dragProxy).toBeNull();
-
-            await new Promise(resolve => setTimeout(resolve, 60));
-            expect(removedIds).toEqual([])
-        } finally {
-            Neo.applyDeltas = origApply;
-            !zone.isDestroyed && zone.destroy()
         }
     });
 });

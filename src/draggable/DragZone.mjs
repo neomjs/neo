@@ -490,7 +490,7 @@ class DragZone extends Base {
     }
 
     /**
-     * @summary Destroys the active drag proxy and removes its DOM node when it carries an id.
+     * @summary Destroys the active drag proxy and schedules removal of its DOM node.
      * Override for using custom animations.
      */
     destroyDragProxy() {
@@ -502,28 +502,26 @@ class DragZone extends Base {
 
         me.dragProxy = null;
 
-        if (id) {
-            // The cleanup delta must outlive this zone: core.Base#destroy() clears and rejects
-            // pending timeouts, and a zone torn down inside the deferral window (e.g. a closing
-            // dock vessel's chrome un-projection racing a cross-window drop) would otherwise
-            // orphan the proxy's DOM node in the source window with no owner left to remove it.
-            (arriving ? dragProxy.mountedPromise : me.timeout(me.moveInMainThread ? 0 : 30))
-                .catch(() => null)
-                .then(() => {
-                    arriving && dragProxy.destroy?.();
-                    return Neo.applyDeltas(windowId, [{action: 'removeNode', id}])
-                })
-                .catch(reason => {
-                    // The dispatch owns its terminal outcome: if the destination window departed, the
-                    // node died with it and the cleanup is moot. Every other rejection is a delta failure,
-                    // and this detached chain has no caller to propagate to, so the console is the
-                    // honest terminal surface.
-                    Neo.currentWorker?.isDeparture?.(reason, windowId) ||
-                        console.error('DragZone: proxy removal delta failed', {id, reason, windowId})
-                })
-        }
+        // The cleanup delta must outlive this zone: core.Base#destroy() clears and rejects
+        // pending timeouts, and a zone torn down inside the deferral window (e.g. a closing
+        // dock vessel's chrome un-projection racing a cross-window drop) would otherwise
+        // orphan the proxy's DOM node in the source window with no owner left to remove it.
+        (arriving ? dragProxy.mountedPromise : me.timeout(me.moveInMainThread ? 0 : 30))
+            .catch(() => null)
+            .then(() => {
+                arriving && dragProxy.destroy();
+                return Neo.applyDeltas(windowId, [{action: 'removeNode', id}])
+            })
+            .catch(reason => {
+                // The dispatch owns its terminal outcome: if the destination window departed, the
+                // node died with it and the cleanup is moot. Every other rejection is a delta failure,
+                // and this detached chain has no caller to propagate to, so the console is the
+                // honest terminal surface.
+                Neo.currentWorker?.isDeparture?.(reason, windowId) ||
+                    console.error('DragZone: proxy removal delta failed', {id, reason, windowId})
+            });
 
-        arriving || dragProxy.destroy?.()
+        arriving || dragProxy.destroy()
     }
 
     /**
@@ -534,7 +532,7 @@ class DragZone extends Base {
         let me = this, {owner} = me;
 
         if (owner && !owner.isDestroyed) {
-            owner.removeCls?.('neo-is-dragging')
+            owner.removeCls('neo-is-dragging')
         }
 
         if (me.dragProxy) {

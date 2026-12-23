@@ -138,7 +138,8 @@ test.describe('Neo.draggable.dashboard.SortZone Directional Logic', () => {
             vdom           : {},
             addDomListeners: () => {},
             getDomRect     : () => Promise.resolve([{x:0, y:0, width:100, height:100}]),
-            on             : () => {}
+            on             : () => {},
+            removeCls      : () => {}
         };
 
         sortZone = Neo.create(DashboardSortZone, {
@@ -224,7 +225,8 @@ test.describe('Neo.draggable.dashboard.SortZone Directional Logic', () => {
             vdom           : {},
             addDomListeners: () => {},
             getDomRect     : () => Promise.resolve([{x:0, y:0, width:100, height:40}]),
-            on             : () => {}
+            on             : () => {},
+            removeCls      : () => {}
         };
 
         sortZone = Neo.create(DashboardSortZone, {
@@ -303,7 +305,8 @@ test.describe('Neo.draggable.dashboard.SortZone Directional Logic', () => {
             vdom           : {},
             addDomListeners: () => {},
             getDomRect     : () => Promise.resolve([{x:0, y:0, width:100, height:40}]),
-            on             : () => {}
+            on             : () => {},
+            removeCls      : () => {}
         };
 
         sortZone = Neo.create(DashboardSortZone, {
@@ -401,7 +404,8 @@ test.describe('Neo.draggable.dashboard.SortZone Directional Logic', () => {
             addDomListeners : () => {},
             getDomRect      : () => Promise.resolve([{x:0, y:0, width:200, height:100}]),
             getVdomItemsRoot: () => ({id: 'mockOwner-items'}),
-            on              : () => {}
+            on              : () => {},
+            removeCls       : () => {}
         };
 
         sortZone = Neo.create(DashboardSortZone, {
@@ -471,7 +475,8 @@ test.describe('Neo.draggable.dashboard.SortZone Directional Logic', () => {
                 getDomRect              : () => Promise.resolve([{x:0, y:0, width:200, height:100}]),
                 getVdomItemsRoot        : () => ({id: 'mockOwner-items'}),
                 on                      : () => {},
-                onWindowDragTerminalDrop: data => terminalDrops.push(data)
+                onWindowDragTerminalDrop: data => terminalDrops.push(data),
+                removeCls               : () => {}
             };
 
         Neo.applyDeltas = (windowId, deltas) => {
@@ -581,7 +586,8 @@ test.describe('Neo.draggable.dashboard.SortZone Directional Logic', () => {
                 addDomListeners : () => {},
                 getDomRect      : () => Promise.resolve([{x:0, y:0, width:100, height:100}]),
                 getVdomItemsRoot: () => ({id: 'mockOwner-items'}),
-                on              : () => {}
+                on              : () => {},
+                removeCls       : () => {}
             };
 
         DragCoordinator.onDragEnd = data => dragEndCalls.push(data);
@@ -860,7 +866,8 @@ test.describe('Neo.draggable.dashboard.SortZone expanded-layout flex distributio
                     vdom           : {},
                     addDomListeners: () => {},
                     getDomRect     : () => Promise.resolve([{x: 0, y: 0, width: span, height: cross}]),
-                    on             : () => {}
+                    on             : () => {},
+                    removeCls      : () => {}
                 }
             });
 
