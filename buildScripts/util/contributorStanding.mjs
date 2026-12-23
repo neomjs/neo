@@ -760,7 +760,7 @@ export function decideMergeComment({pullRequest, mergedBefore, comments = [], ca
         PORTFOLIO_INVITATION,
         nextLine,
         invitation(paths, repoUrl),
-        'A star helps others find the project.'
+        'If Neo has been valuable to your work, a GitHub star is an optional way to bookmark it for future tasks and help developers, agents and potential clients discover the project and your contributions.'
     ] : [
         `Merged. ${standingLine}` + (writtenUrl ? ` Your record and badge: ${writtenUrl}` : ''),
         mergePageLine,
