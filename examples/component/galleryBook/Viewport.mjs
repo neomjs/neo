@@ -96,7 +96,8 @@ class Viewport extends BaseViewport {
                         items : [
                             ['preview-01', 'Preview 01'],
                             ['working-light', 'Working Light'],
-                            ['engine-14-2', 'Neo.mjs 14.2']
+                            ['engine-14-2', 'Neo.mjs 14.2'],
+                            ['engine-14-3', 'Neo.mjs 14.3']
                         ].map(([slug, text]) => ({
                             module: Button,
                             bind  : {

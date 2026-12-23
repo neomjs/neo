@@ -6,6 +6,71 @@ import {readExampleCatalog} from '../../../../../buildScripts/util/exampleCatalo
 const root    = new URL('../../../../../', import.meta.url),
       edition = new URL('resources/gallery-books/preview-01/edition.json', root);
 
+test('the Engine 14.3 release edition opens complete spreads and launches the pictured examples', async () => {
+    const url                                                      = new URL('resources/gallery-books/engine-14-3/edition.json', root),
+          {id, releaseVersion, cover, chapters, pages, exampleIds} = JSON.parse(await readFile(url, 'utf8')),
+          {records}                                                = await readExampleCatalog(fileURLToPath(new URL('apps/portal/resources/data/examples/', root)));
+
+    expect(id).toBe('engine-14-3');
+    expect(releaseVersion).toBe('14.3.0');
+    expect(pages).toHaveLength(20);
+    expect(chapters).toHaveLength(7);
+    expect(new Set(pages.map(page => page.id)).size).toBe(pages.length);
+    expect(new Set(chapters.map(chapter => chapter.id)).size).toBe(chapters.length);
+
+    const starts = chapters.map(chapter => pages.findIndex(page => page.id === chapter.pageId));
+    expect(starts[0]).toBe(0);
+    expect(starts).toEqual([...new Set(starts)].sort((a, b) => a - b));
+    expect(starts.every(i => i >= 0 && i % 2 === 0)).toBe(true);
+
+    for (const plate of [cover, ...pages]) {
+        expect(plate.image, plate.id).toMatch(/^images\/[a-z0-9-]+\.jpg$/);
+        const bytes = await readFile(new URL(plate.image, url));
+        expect(bytes.readUInt16BE(0), plate.id).toBe(0xffd8);
+        expect(bytes.readUInt16BE(bytes.length - 2), plate.id).toBe(0xffd9);
+        expect(plate.alt.trim(), plate.id).toBeTruthy()
+    }
+
+    const coveredPaths = new Set();
+
+    for (const page of pages) {
+        const target  = new URL(page.targetPath, 'https://neomjs.com/'),
+              fileUrl = new URL(page.targetPath, root),
+              config  = JSON.parse(await readFile(new URL('neo-config.json', fileUrl), 'utf8'));
+
+        await access(fileUrl);
+        expect(config.themes, page.id).toContain(page.theme);
+        target.searchParams.set('theme', page.theme);
+        expect(page.href, page.id).toBe(target.href);
+        expect(page.caption.trim(), page.id).toBeTruthy();
+        coveredPaths.add(target.pathname.slice(1));
+
+        if (page.exampleId) {
+            const record = records.find(item => item.id === page.exampleId);
+            expect(record, page.id).toBeDefined();
+            expect(new URL(record.urls.devmode, target.origin).pathname, page.id).toBe(target.pathname)
+        }
+    }
+
+    expect(coveredPaths).toEqual(new Set([
+        'docs/index.html',
+        'examples/tidewatch/index.html',
+        'examples/tidewatchWatchroom/index.html',
+        'examples/worker/gravityDesk/index.html',
+        'examples/worker/aetherTunnel/index.html',
+        'examples/worker/resonanceTable/index.html',
+        'examples/gantt/taskEditor/index.html',
+        'examples/gantt/taskColumns/index.html',
+        'examples/theme/variables/index.html',
+        'examples/theme/overprint/index.html',
+        'examples/button/segmented/index.html',
+        'examples/list/valuePicker/index.html',
+        'apps/finance/index.html',
+        'examples/dashboard/glassHouse/index.html'
+    ]));
+    expect(exampleIds).toEqual([...new Set(pages.map(page => page.exampleId).filter(Boolean))])
+});
+
 test('the Engine 14.2 release edition opens complete spreads and launches the pictured examples', async () => {
     const url                                  = new URL('resources/gallery-books/engine-14-2/edition.json', root),
           {cover, chapters, pages, exampleIds} = JSON.parse(await readFile(url, 'utf8')),
