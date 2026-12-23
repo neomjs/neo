@@ -38,6 +38,12 @@ Whitebox E2E testing utilizes the **Neural Link** bridge to sidestep the brittle
 
 [Read the Whitebox E2E Guide](WhiteboxE2E.md)
 
+## The Shared Worker Errors Guard
+
+The browser tiers (Component Testing and Whitebox E2E) share one safety net: the auto `workerErrors` fixture fails a test whose page received a worker error or an uncaught page error it did not waive. It reads the dedicated worker's console, the SharedWorker mirror, and Playwright's `pageerror`, and it only covers pages Playwright's `{page}` fixture opened — a manually created `browser.newPage()` window is invisible to it.
+
+[Read the Worker Errors Guide](WorkerErrors.md)
+
 ## Summary
 
 | Type | Environment | Use Case |
