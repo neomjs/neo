@@ -1,5 +1,4 @@
 import Component from '../../../../../src/component/Base.mjs';
-import Container from '../../../../../src/container/Base.mjs';
 import Viewport  from '../../../../../src/container/Viewport.mjs';
 
 /**
@@ -37,10 +36,14 @@ Card = Neo.setupClass(Card);
 /**
  * @summary The host: renders the card by reference when there is something to show and leaves
  * it out otherwise — the issue's "show, empty and hide in one step, show again" page flow.
+ *
+ * Extends Component on purpose: a Container with `items` would set `updateDepth = -1` via
+ * `Container#createItems()`, making `carriesScope()` absorb the card into the host's single
+ * payload so the second-root race the spec exercises never fires.
  * @class Test.Playwright.Component.LateFlightReference.Host
- * @extends Neo.container.Base
+ * @extends Neo.component.Base
  */
-class Host extends Container {
+class Host extends Component {
     static config = {
         /**
          * @member {String} className='Test.Playwright.Component.LateFlightReference.Host'
@@ -72,11 +75,7 @@ class Host extends Container {
          * @member {Number} reshowCount_=0
          * @reactive
          */
-        reshowCount_: 0,
-        /**
-         * @member {Object[]} items
-         */
-        items: [{module: Card, reference: 'card', text: 'hello'}]
+        reshowCount_: 0
     }
 
     /**
@@ -124,12 +123,28 @@ class Host extends Container {
     }
 
     /**
-     * Seats the card by reference once it exists.
+     * Creates the card as an owned child and seats it by reference once it exists.
      */
     onConstructed() {
         super.onConstructed();
 
+        Neo.create(Card, {
+            parentId : this.id, appName: this.appName, windowId: this.windowId,
+            reference: 'card', text: 'hello'
+        });
+
         this.vdom.cn = [this.getReference('card').createVdomReference()]
+    }
+
+    /**
+     * Owned children are not destroyed with their parent: the card goes first.
+     * @param {Boolean} updateParentVdom
+     * @param {Boolean} silent
+     */
+    destroy(updateParentVdom, silent) {
+        this.getReference('card')?.destroy?.();
+
+        super.destroy(updateParentVdom, silent)
     }
 }
 
