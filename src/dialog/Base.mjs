@@ -348,7 +348,7 @@ class Dialog extends Panel {
             DragZone = module.default;
 
             if (!me.isDestroyed && me.draggable && !me.dragListenersAdded) {
-                const dragListeners = [
+                let dragListeners = [
                     {'drag:cancel': me.onDragCancel, scope: me, delegate: '.neo-header-toolbar'},
                     {'drag:end'   : me.onDragEnd,    scope: me, delegate: '.neo-header-toolbar'},
                     {'drag:start' : me.onDragStart,  scope: me, delegate: '.neo-header-toolbar'}
@@ -477,13 +477,13 @@ class Dialog extends Panel {
      * @protected
      */
     async afterSetResizable(value, oldValue) {
-        const me = this;
+        let me = this;
 
         if (value && !me.getPlugin('resizable')) {
-            const {default: Resizable} = await me.trap(import('../plugin/Resizable.mjs'));
+            let {default: Resizable} = await me.trap(import('../plugin/Resizable.mjs'));
 
             if (me.resizable && !me.getPlugin('resizable')) {
-                const plugins = me.plugins || [];
+                let plugins = me.plugins || [];
 
                 plugins.push({
                     module       : Resizable,
@@ -508,7 +508,7 @@ class Dialog extends Panel {
      * @protected
      */
     syncDesktopResize() {
-        const plugin = this.getPlugin('resizable');
+        let plugin = this.getPlugin('resizable');
 
         if (plugin) {
             plugin.suspended = !this.resizable || this.presentation === 'sheet'
@@ -925,7 +925,7 @@ class Dialog extends Panel {
      * @protected
      */
     focusOnArrival() {
-        const field = this.getFirstField();
+        let field = this.getFirstField();
 
         field ? field.focus({children: true}) : super.focusOnArrival()
     }
@@ -946,9 +946,9 @@ class Dialog extends Panel {
      * @protected
      */
     getFirstField(component=this) {
-        for (const item of component.items || []) {
+        for (let item of component.items || []) {
             if (!item.hidden && !item.disabled) {
-                const field = ComponentManager.hasPrototypePropertyValue(item, 'ntype', 'basefield') ?
+                let field = ComponentManager.hasPrototypePropertyValue(item, 'ntype', 'basefield') ?
                     item : this.getFirstField(item);
 
                 if (field) {
@@ -1418,7 +1418,7 @@ class Dialog extends Panel {
             generation = ++me.#sheetGesture;
 
         try {
-            const index = await resolveIndex();
+            let index = await resolveIndex();
 
             if (generation === me.#sheetGesture && index !== me.#sheetSnapIndex) {
                 me.#sheetSnapIndex = index;
@@ -1444,7 +1444,7 @@ class Dialog extends Panel {
         let me = this;
 
         if (me.presentation === 'sheet' && !me.mounted && !me.mountFlight) {
-            const target = me.animateTarget;
+            let target = me.animateTarget;
 
             target && me.set({appName: target.appName, windowId: target.windowId})
         }
@@ -1570,7 +1570,7 @@ class Dialog extends Panel {
             {id, windowId} = me;
 
         if (me.mounted) {
-            const trap = me.trapFocus || me.modal;
+            let trap = me.trapFocus || me.modal;
 
             Neo.main.DomAccess.trapFocus({id, trap, windowId})
         }

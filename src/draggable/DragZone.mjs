@@ -459,7 +459,7 @@ class DragZone extends Base {
                 me.dragStartIndex = me.owner.items.indexOf(component);
 
                 // Fetch the vnode from the vdom worker, without mounting it.
-                const {vnode} = await Neo.vdom.Helper.create({vdom: me.dragPlaceholder.vdom});
+                let {vnode} = await Neo.vdom.Helper.create({vdom: me.dragPlaceholder.vdom});
                 if (effectiveSignal?.aborted) return;
 
                 // Manual DOM manipulation to preserve Component state (e.g., Canvas or Charts)
@@ -763,7 +763,7 @@ class DragZone extends Base {
      * @summary Retires the ended gesture after its pending events without clearing a newer gesture.
      */
     resetData() {
-        const data = this.data;
+        let data = this.data;
 
         this.timeout(50).then(() => {
             if (this.data === data) {

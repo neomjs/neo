@@ -2,9 +2,6 @@
   "src/mixin/DomEvents.mjs": {
     "method-order": ["DomEvents.removeDomEvents"]
   },
-  "src/mixin/StoreLoading.mjs": {
-    "no-method-const": ["StoreLoading.afterSetStore","StoreLoading.syncStoreLoading"]
-  },
   "src/mixin/VdomLifecycle.mjs": {
     "max-positional-params": ["VdomLifecycle.carriesScope","VdomLifecycle.getVdomUpdatePayload","VdomLifecycle.isParentUpdating","VdomLifecycle.mergeIntoParentUpdate","VdomLifecycle.syncVdomState","VdomLifecycle.syncVnodeTree","VdomLifecycle.unmountRemovedChildren"],
     "method-order": ["VdomLifecycle.afterSetUpdateDepth","VdomLifecycle.createVdomReference","VdomLifecycle.getVdomChild"],

@@ -147,8 +147,8 @@ class MainContainerStateProvider extends StateProvider {
             return {full: '', short: ''}
         }
 
-        const toWallUtc = date => new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())),
-              wall      = toWallUtc(currentDate);
+        let toWallUtc = date => new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())),
+            wall      = toWallUtc(currentDate);
 
         if (activeView === 'day') {
             return {
