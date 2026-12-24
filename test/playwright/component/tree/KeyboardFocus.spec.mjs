@@ -7,7 +7,8 @@ import {expect, test} from '@playwright/test';
 test.describe('Neo.tree.List keyboard focus', () => {
     test.beforeEach(async ({page}) => {
         await page.goto('/examples/tree/index.html');
-        await expect(page.getByRole('treeitem', {name: /The Paper Lanterns/})).toBeVisible()
+        // Rendering can precede Navigator subscription, which establishes the actual roving Tab stop.
+        await expect(page.getByRole('treeitem', {name: /The Paper Lanterns/})).toHaveAttribute('tabindex', '0')
     });
 
     test('Tab entry and Home/End do not make arrows act on an unrelated selection', async ({page}) => {
