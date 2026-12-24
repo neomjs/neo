@@ -2,6 +2,8 @@ import SideNavStore  from '../store/SideNav.mjs'
 import StateProvider from '../../../src/state/Provider.mjs';
 
 /**
+ * @summary State provider of the form demo's viewport, tracking the open wizard step and the layout state across devices.
+ *
  * @class Form.view.ViewportStateProvider
  * @extends Neo.state.Provider
  */

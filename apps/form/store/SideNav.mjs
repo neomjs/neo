@@ -2,6 +2,8 @@ import SideNavModel from '../model/SideNav.mjs'
 import Store        from '../../../src/data/Store.mjs';
 
 /**
+ * @summary Store feeding the form demo's side navigation list with its step records.
+ *
  * @class Form.store.SideNav
  * @extends Neo.data.Store
  */
