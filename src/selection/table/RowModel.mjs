@@ -73,6 +73,23 @@ class RowModel extends BaseModel {
     }
 
     /**
+     * @summary Resolves a row id to its record so the select event carries the record itself.
+     * @param {Object|Number|String} item
+     * @returns {Object|Number|String}
+     */
+    getSelectionRecord(item) {
+        if (!Neo.isObject(item)) {
+            let record = this.view?.getRecord?.(item);
+
+            if (record) {
+                return record
+            }
+        }
+
+        return super.getSelectionRecord(item)
+    }
+
+    /**
      * @param {Object} data
      */
     onKeyDownDown(data) {
@@ -126,8 +143,7 @@ class RowModel extends BaseModel {
             rowId = view.getRowId(record);
 
             if (rowId) {
-                me.select(rowId);
-                view.fire('select', {record})
+                me.select(rowId)
             }
         }
     }
@@ -161,9 +177,10 @@ class RowModel extends BaseModel {
 
                 isSelected = me.isSelected(id);
 
-                !isSelected && view.onDeselect?.(record);
-
-                view.fire(isSelected ? 'select' : 'deselect', {record})
+                if (!isSelected) {
+                    view.onDeselect?.(record);
+                    view.fire('deselect', {record})
+                }
             }
         }
     }
