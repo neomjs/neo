@@ -1,7 +1,7 @@
 import ComponentController from '../../../src/controller/Component.mjs';
 
 /**
- * @summary Controller for the covid gallery container: handles the collapse, order, date-range and sort controls.
+ * @summary Controller for the covid gallery container: handles the collapse, order and sort controls plus the translation and row-count range sliders.
  *
  * @class Covid.view.GalleryContainerController
  * @extends Neo.controller.Component
