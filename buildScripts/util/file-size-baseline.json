@@ -10,6 +10,6 @@
     "src/gantt/Container.mjs": 1186,
     "src/grid/Container.mjs": 1074,
     "src/grid/View.mjs": 1213,
-    "src/main/DomAccess.mjs": 1109,
+    "src/main/DomAccess.mjs": 1107,
     "src/manager/DomEvent.mjs": 1056
 }

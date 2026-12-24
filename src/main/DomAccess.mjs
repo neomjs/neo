@@ -1651,16 +1651,7 @@ class DomAccess extends Base {
         if (animate) {
             transition.ready.then(() => {
                 if (reveal) {
-                    for (let layer of [reveal.oldLayer, reveal]) {
-                        effects.push(document.documentElement.animate(layer.keyframes, layer.options))
-                    }
-
-                    if (data.reveal.startAt) {
-                        // `startTime`, not `currentTime`: that one only counts from this window's next frame
-                        let startTime = performance.now() + data.reveal.startAt - Date.now();
-
-                        effects.forEach(effect => effect.startTime = startTime)
-                    }
+                    DomUtils.animateReveal({effects, reveal, startAt: data.reveal.startAt})
                 } else {
                     document.documentElement.animate(animate.keyframes, animate.options)
                 }

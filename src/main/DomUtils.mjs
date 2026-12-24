@@ -43,6 +43,26 @@ class DomUtils extends Base {
     }
 
     /**
+     * @summary Runs both snapshot layers of a `createRevealAnimation()` payload in this document's view transition.
+     * @param {Object}      data
+     * @param {Animation[]} data.effects   Takes each effect as it starts, so the caller can cancel them, also when one fails
+     * @param {Object}      data.reveal    The payload
+     * @param {Number}      [data.startAt] The `Date.now()` moment at which the reveal begins. By default it begins now
+     */
+    static animateReveal({effects, reveal, startAt}) {
+        for (let layer of [reveal.oldLayer, reveal]) {
+            effects.push(document.documentElement.animate(layer.keyframes, layer.options))
+        }
+
+        if (startAt) {
+            // `startTime`, not `currentTime`: that one only counts from this window's next frame
+            let startTime = performance.now() + startAt - Date.now();
+
+            effects.forEach(effect => effect.startTime = startTime)
+        }
+    }
+
+    /**
      * Analogous to the `HTMLElement` `closest` method. Searches starting at the passed element for
      * an element for which the passed `filterFn` returns `true`
      * @param {HTMLElement} el The element to start from.
