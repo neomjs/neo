@@ -452,7 +452,7 @@ class MainContainerController extends ComponentController {
                         appName         : dockedWindowAppName,
                         cls             : ['neo-dialog', 'neo-panel', 'neo-container'],
                         moveInMainThread: false,
-                        vdom            : vdom,
+                        vdom,
                         windowId        : dockedWindowId
                     });
 

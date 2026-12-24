@@ -29,9 +29,9 @@ class WorldMapContainerController extends ComponentController {
             chartId    = me.getReference('worldmap').id;
 
         Neo.main.addon.AmCharts.setProperty({
-            id   : me.getReference('worldmap').id,
-            path : 'series.values.0.heatRules.values.0.maxValue',
-            value: value,
+            id  : me.getReference('worldmap').id,
+            path: 'series.values.0.heatRules.values.0.maxValue',
+            value,
             windowId
         });
 
