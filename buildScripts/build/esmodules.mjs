@@ -150,7 +150,7 @@ emitFiles().then(() => {
 
     if (failures.length > 0) {
         console.error(`\ndist/esm: ${failures.length} file(s) failed to build:`);
-        failures.forEach(({outputPath}) => console.error(`  ${path.relative(root, outputPath)}`));
+        failures.forEach(({outputPath}) => console.error(`  ${path.relative(root, outputPath).split(path.sep).join('/')}`));
         process.exit(1)
     }
 
@@ -164,11 +164,11 @@ emitFiles().then(() => {
             (outputPath, specifier) => path.resolve(path.dirname(outputPath), specifier),
             root
         ),
-        describe     = ({outputPath, specifier}) => `  ${path.relative(root, outputPath)} → ${specifier}`,
+        describe     = ({outputPath, specifier}) => `  ${path.relative(root, outputPath).split(path.sep).join('/')} → ${specifier}`,
         report       = (reason, format = describe) => unresolvable.filter(entry => entry.reason === reason).map(format),
         missing      = report('missing'),
         computedRoot = report('computed-root',
-            entry => `${describe(entry)}  (directory ${path.relative(root, entry.resolved)}/ is absent)`),
+            entry => `${describe(entry)}  (directory ${path.relative(root, entry.resolved).split(path.sep).join('/')}/ is absent)`),
         wrongEngine  = report('engine-identity');
 
     if (missing.length > 0) {
