@@ -1,6 +1,8 @@
 import Base from './Base.mjs';
 
 /**
+ * @summary Adds Google Analytics, required for the online version of the examples & docs app.
+ *
  * Required for the online version of the examples & docs app
  * We can not name the file GoogleAnalytics, since it does break when using uBlock origin for dist versions.
  * See: https://github.com/neomjs/neo/issues/651

@@ -1,6 +1,5 @@
 {
   "src/vdom/Helper.mjs": {
-    "no-method-const": ["Helper.createDeltas","Helper.importUtil"],
-    "class-summary-first": ["Helper"]
+    "no-method-const": ["Helper.createDeltas","Helper.importUtil"]
   }
 }

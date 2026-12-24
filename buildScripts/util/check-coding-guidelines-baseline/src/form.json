@@ -7,8 +7,7 @@
     "method-order": ["Field.#clearPendingFieldReferences","Field.#flushPendingFieldReferences","Field.afterSetIsTouched","Field.afterSetReference","Field.destroy","Field.onConstructed","Field.reset","Field.toJSON"],
     "no-private-methods": ["Field.#clearPendingFieldReferences","Field.#flushPendingFieldReferences","Field.#isCreatingItems","Field.#notifyPendingReferences","Field.#releasePendingParent","Field.#syncPendingReferenceObservers"],
     "prefer-me-alias": ["Field.afterSetParentId"],
-    "static-config-order": ["Field.isTouched_"],
-    "class-summary-first": ["Field"]
+    "static-config-order": ["Field.isTouched_"]
   },
   "src/form/field/CheckBox.mjs": {
     "max-positional-params": ["CheckBox.updateError"],
@@ -31,8 +30,7 @@
     "method-order": ["FileUpload.abortUpload","FileUpload.afterSetDocument","FileUpload.afterSetError","FileUpload.beforeGetDocumentDeleteUrl","FileUpload.beforeGetDocumentStatusUrl","FileUpload.beforeGetHeaders","FileUpload.checkDocumentStatus","FileUpload.clear","FileUpload.destroy","FileUpload.getInputEl","FileUpload.isValid","FileUpload.onActionButtonClick","FileUpload.onUploadAbort","FileUpload.onUploadDone"],
     "missing-config-jsdoc": ["FileUpload.chooseFile","FileUpload.documentDeleteError","FileUpload.documentStatusError","FileUpload.documentText","FileUpload.fileIsInAnErrorState","FileUpload.fileSizeMoreThan","FileUpload.fileWasDeleted","FileUpload.invalidFileFormat","FileUpload.isNoLongerAvailable","FileUpload.malwareFoundInFile","FileUpload.pleaseCheck","FileUpload.pleaseUseTheseTypes","FileUpload.scanning","FileUpload.successfullyUploaded","FileUpload.uploadError","FileUpload.uploadFailed","FileUpload.uploading"],
     "prefer-me-alias": ["FileUpload.afterSetError","FileUpload.ensureStableIds","FileUpload.onUploadError","FileUpload.onUploadProgress","FileUpload.releaseUploadTransport","FileUpload.validate"],
-    "static-config-order": ["FileUpload.chooseFile","FileUpload.documentDeleteError","FileUpload.documentDeleteMethod","FileUpload.documentDeleteUrl_","FileUpload.documentIdParameter","FileUpload.documentStatusError","FileUpload.documentStatusMap","FileUpload.documentStatusUrl_","FileUpload.document_","FileUpload.error_","FileUpload.fileIsInAnErrorState","FileUpload.fileSizeMoreThan","FileUpload.fileWasDeleted","FileUpload.headers_","FileUpload.malwareFoundInFile","FileUpload.maxSize_","FileUpload.scanning","FileUpload.uploadTransport_"],
-    "class-summary-first": ["FileUpload"]
+    "static-config-order": ["FileUpload.chooseFile","FileUpload.documentDeleteError","FileUpload.documentDeleteMethod","FileUpload.documentDeleteUrl_","FileUpload.documentIdParameter","FileUpload.documentStatusError","FileUpload.documentStatusMap","FileUpload.documentStatusUrl_","FileUpload.document_","FileUpload.error_","FileUpload.fileIsInAnErrorState","FileUpload.fileSizeMoreThan","FileUpload.fileWasDeleted","FileUpload.headers_","FileUpload.malwareFoundInFile","FileUpload.maxSize_","FileUpload.scanning","FileUpload.uploadTransport_"]
   },
   "src/form/field/Number.mjs": {
     "method-order": ["Number.toJSON"]
@@ -40,8 +38,7 @@
   "src/form/field/Picker.mjs": {
     "max-positional-params": ["Picker.onKeyDownEnter"],
     "method-order": ["Picker.hidePicker","Picker.toJSON"],
-    "prefer-me-alias": ["Picker.afterSetMounted","Picker.afterSetTheme","Picker.applyParentTheme","Picker.onAppMouseDown","Picker.onKeyDownEnter"],
-    "class-summary-first": ["Picker"]
+    "prefer-me-alias": ["Picker.afterSetMounted","Picker.afterSetTheme","Picker.applyParentTheme","Picker.onAppMouseDown","Picker.onKeyDownEnter"]
   },
   "src/form/field/Text.mjs": {
     "max-positional-params": ["Text.removeTrigger"],
@@ -50,31 +47,6 @@
   },
   "src/form/field/ZipCode.mjs": {
     "method-order": ["ZipCode.beforeSetCountryCode"],
-    "no-private-methods": ["ZipCode.#detachCountryField"],
-    "class-summary-first": ["ZipCode"]
-  },
-  "src/form/field/Display.mjs": {
-    "class-summary-first": ["Display"]
-  },
-  "src/form/field/Phone.mjs": {
-    "class-summary-first": ["Phone"]
-  },
-  "src/form/field/Url.mjs": {
-    "class-summary-first": ["Url"]
-  },
-  "src/form/field/trigger/Date.mjs": {
-    "class-summary-first": ["DateTrigger"]
-  },
-  "src/form/field/trigger/Picker.mjs": {
-    "class-summary-first": ["Picker"]
-  },
-  "src/form/field/trigger/SpinDown.mjs": {
-    "class-summary-first": ["SpinDown"]
-  },
-  "src/form/field/trigger/SpinUp.mjs": {
-    "class-summary-first": ["SpinUp"]
-  },
-  "src/form/field/trigger/Time.mjs": {
-    "class-summary-first": ["Time"]
+    "no-private-methods": ["ZipCode.#detachCountryField"]
   }
 }

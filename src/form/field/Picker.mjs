@@ -4,6 +4,8 @@ import PickerTrigger from './trigger/Picker.mjs';
 import Text          from './Text.mjs';
 
 /**
+ * @summary The abstract picker field provides an arrow down trigger which opens a floating container to provide more data selection options.
+ *
  * The abstract picker field provides an arrow down trigger which opens a floating container to provide
  * more data selection options. The field and picker form one focus/pointer interaction island: while
  * visible, one listener on the owning app main view dismisses the picker on outside pointer input even

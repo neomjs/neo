@@ -4,7 +4,7 @@ import ComponentManager from '../../manager/Component.mjs';
 import NeoArray         from '../../util/Array.mjs';
 
 /**
- * Abstract base class for form fields
+ * @summary Abstract base class for form fields.
  * @class Neo.form.field.Base
  * @extends Neo.component.Base
  */

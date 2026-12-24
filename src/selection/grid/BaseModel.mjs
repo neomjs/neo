@@ -3,7 +3,7 @@ import Model          from '../Model.mjs';
 import NeoArray       from '../../util/Array.mjs';
 
 /**
- * Abstract base class for all grid related selection models
+ * @summary Abstract base class for all grid related selection models.
  * @class Neo.selection.grid.BaseModel
  * @extends Neo.selection.Model
  * @abstract

@@ -2,7 +2,7 @@ import Model    from './Model.mjs';
 import NeoArray from '../util/Array.mjs';
 
 /**
- * A selection model intended to use for Neo.component.Helix
+ * @summary A selection model intended to use for Neo.component.Helix.
  * @class Neo.selection.HelixModel
  * @extends Neo.selection.Model
  */

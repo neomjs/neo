@@ -3,7 +3,7 @@ import NeoArray  from '../util/Array.mjs';
 import Plugin    from './Base.mjs';
 
 /**
- * Popover usable as tooltip
+ * @summary Popover usable as tooltip.
  * @class Neo.plugin.Popover
  * @extends Neo.plugin.Base
  *

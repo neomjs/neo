@@ -1,6 +1,8 @@
 import BaseModel from './BaseModel.mjs';
 
 /**
+ * @summary Row selection model for Neo.table.Body.
+ *
  * Row selection model for `Neo.table.Body`. When {@link #modifierClickEvents} is `true`, modifier clicks fire
  * `altSelect` > `ctrlSelect` > `metaSelect` > `shiftSelect` on `view` with `{data, record}` instead of toggling.
  * @class Neo.selection.table.RowModel

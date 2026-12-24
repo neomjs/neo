@@ -1,7 +1,7 @@
 import Base from './Base.mjs';
 
 /**
- * Basic Read and write access for document.cookie
+ * @summary Basic read and write access for document.cookie.
  * @class Neo.main.addon.Cookie
  * @extends Neo.main.addon.Base
  */

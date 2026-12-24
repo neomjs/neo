@@ -3,6 +3,8 @@ import Base      from './Base.mjs';
 import DomAccess from '../DomAccess.mjs';
 
 /**
+ * @summary Helper class to include Mapbox GL maps into your neo.mjs app.
+ *
  * Helper class to include Mapbox GL maps into your neo.mjs app
  * See: https://docs.mapbox.com/mapbox-gl-js/api/
  * In case you need more API methods to get exposed to the App worker,

@@ -1,6 +1,8 @@
 import Collection from '../collection/Base.mjs';
 
 /**
+ * @summary Singleton orchestrating component VDOM updates by aggregating them into a single, optimized VDOM tree.
+ *
  * The VDomUpdate manager is a singleton responsible for orchestrating and optimizing
  * component VDOM updates within the Engine. It acts as a central coordinator
  * to optimize the VDOM update process. Its primary goal is to reduce the amount of

@@ -80,6 +80,12 @@ export function defineComponent(spec) {
         throw new Error('defineComponent requires a config object with a className.');
     }
 
+    /**
+     * @summary The component class defineComponent() assembles from a spec object.
+     *
+     * The spec's `config` object becomes the static config, and its remaining entries
+     * become prototype methods on the returned class.
+     */
     class FunctionalComponent extends FunctionalBase {
         static config = {
             ...configSpec

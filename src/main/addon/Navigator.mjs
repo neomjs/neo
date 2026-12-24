@@ -14,6 +14,8 @@ const enterActivatedTags = {
 const chordKeys = new Set(['ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'End', 'Home']);
 
 /**
+ * @summary Addon for Navigator, moving focus through a subject's navigable descendants with roving tabindex.
+ *
  * Addon for Navigator
  * @class Neo.main.addon.Navigator
  * @extends Neo.main.addon.Base

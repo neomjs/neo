@@ -2,7 +2,7 @@ import Manager  from './Base.mjs';
 import NeoArray from '../util/Array.mjs';
 
 /**
- * See Neo.dialog.Toast for examples
+ * @summary Manager creating and stacking toast notifications; see Neo.dialog.Toast for examples.
  * @class Neo.manager.Toast
  * @extends Neo.manager.Base
  * @singleton

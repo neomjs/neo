@@ -9,10 +9,6 @@
   },
   "src/functional/util/HtmlTemplateProcessor.mjs": {
     "max-positional-params": ["HtmlTemplateProcessor.convertAstToVdom","HtmlTemplateProcessor.convertNodeToVdom"],
-    "method-order": ["HtmlTemplateProcessor.convertAstToVdom"],
-    "class-summary-first": ["HtmlTemplateProcessor"]
-  },
-  "src/functional/defineComponent.mjs": {
-    "class-summary-first": ["FunctionalComponent"]
+    "method-order": ["HtmlTemplateProcessor.convertAstToVdom"]
   }
 }

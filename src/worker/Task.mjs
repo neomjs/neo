@@ -2,6 +2,8 @@ import Neo  from '../Neo.mjs';
 import Base from './Base.mjs';
 
 /**
+ * @summary The Task worker can get filled with custom remote methods as needed.
+ *
  * The Task worker can get filled with custom remote methods as needed.
  * To activate it, set useTaskWorker to true inside your neo-config.json and add a task.mjs file as the entry point.
  * @class Neo.worker.Task

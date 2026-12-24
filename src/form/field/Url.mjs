@@ -1,6 +1,8 @@
 import Text from './Text.mjs';
 
 /**
+ * @summary An extended form.field.Text which creates an HTML5 url input.
+ *
  * An extended form.field.Text which creates an HTML5 url input. Most browsers will show a specialized
  * virtual keyboard for web address input.
  * @class Neo.form.field.Url

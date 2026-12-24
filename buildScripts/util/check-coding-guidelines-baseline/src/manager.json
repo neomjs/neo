@@ -8,8 +8,7 @@
     "method-jsdoc": ["DomEvent.getEventName"],
     "method-order": ["DomEvent.cancelReleasedGestures","DomEvent.flushGestureRegistrations","DomEvent.generateListenerConfig","DomEvent.syncGestureRegistrations"],
     "no-method-const": ["DomEvent.cancelReleasedGestures","DomEvent.documentBodyDelegate","DomEvent.fire","DomEvent.fireGesture","DomEvent.flushGestureRegistrations","DomEvent.invokeGestureListeners","DomEvent.invokeListeners","DomEvent.normalizeGestureOptions","DomEvent.register","DomEvent.syncGestureRegistrations","DomEvent.unregister","DomEvent.updateDomListeners"],
-    "prefer-me-alias": ["DomEvent.flushGestureRegistrations","DomEvent.releaseWindowGestures","DomEvent.syncGestureRegistrations"],
-    "class-summary-first": ["DomEvent"]
+    "prefer-me-alias": ["DomEvent.flushGestureRegistrations","DomEvent.releaseWindowGestures","DomEvent.syncGestureRegistrations"]
   },
   "src/manager/DragCoordinator.mjs": {
     "max-positional-params": ["DragCoordinator.abandonNativeDrop","DragCoordinator.getWindowAtExcept","DragCoordinator.handleVoid","DragCoordinator.settleNativeWindowDisposition"],
@@ -23,8 +22,7 @@
     "prefer-me-alias": ["Focus.addToHistory"]
   },
   "src/manager/Toast.mjs": {
-    "method-order": ["Toast.createPositionMap"],
-    "class-summary-first": ["Toast"]
+    "method-order": ["Toast.createPositionMap"]
   },
   "src/manager/Transaction.mjs": {
     "max-positional-params": ["Transaction.describe"],
@@ -39,8 +37,7 @@
     "no-method-const": ["VDomUpdate.#detachClaimedCallbacks","VDomUpdate.construct","VDomUpdate.detachDisjointMerges","VDomUpdate.escalateInFlightUpdate","VDomUpdate.executeCallbacks","VDomUpdate.getMergedChildIds","VDomUpdate.hasDispatchedDescendants","VDomUpdate.isReleasable","VDomUpdate.markMergedCollected","VDomUpdate.reachesFlight","VDomUpdate.registerInFlightUpdate"],
     "no-private-methods": ["VDomUpdate.#armWatchdog","VDomUpdate.#detachClaimedCallbacks","VDomUpdate.#settlePromiseCallbacks"],
     "prefer-batch-set": ["VDomUpdate.construct"],
-    "prefer-me-alias": ["VDomUpdate.#detachClaimedCallbacks","VDomUpdate.refusesMerge","VDomUpdate.registerInFlightUpdate","VDomUpdate.unregisterInFlightUpdate"],
-    "class-summary-first": ["VDomUpdate"]
+    "prefer-me-alias": ["VDomUpdate.#detachClaimedCallbacks","VDomUpdate.refusesMerge","VDomUpdate.registerInFlightUpdate","VDomUpdate.unregisterInFlightUpdate"]
   },
   "src/manager/Window.mjs": {
     "max-positional-params": ["Window.usableViewportOffset"],
@@ -66,8 +63,5 @@
     "method-order": ["NativeLifecycle.acquire","NativeLifecycle.clearAdmission","NativeLifecycle.connectionEntries","NativeLifecycle.destroy","NativeLifecycle.getAdmission","NativeLifecycle.isCurrentRelease","NativeLifecycle.isLeaseExpired","NativeLifecycle.onBind","NativeLifecycle.onLeaseExpired","NativeLifecycle.releaseHeld","NativeLifecycle.retire"],
     "no-method-const": ["NativeLifecycle.acquire","NativeLifecycle.clearAdmission","NativeLifecycle.destroy","NativeLifecycle.isCurrentRelease","NativeLifecycle.keyOf","NativeLifecycle.mintKey","NativeLifecycle.onBind","NativeLifecycle.onLeaseExpired","NativeLifecycle.recordOwner","NativeLifecycle.releaseHeld","NativeLifecycle.releaseSource","NativeLifecycle.retire","NativeLifecycle.retryRetirements","NativeLifecycle.unregisterSource","NativeLifecycle.withReleasedBinding"],
     "prefer-me-alias": ["NativeLifecycle.acquire","NativeLifecycle.construct","NativeLifecycle.destroy","NativeLifecycle.isCurrentRelease","NativeLifecycle.onBind","NativeLifecycle.onLeaseExpired","NativeLifecycle.onRelease","NativeLifecycle.releaseHeld","NativeLifecycle.releaseSource","NativeLifecycle.retire"]
-  },
-  "src/manager/Base.mjs": {
-    "class-summary-first": ["Manager"]
   }
 }
