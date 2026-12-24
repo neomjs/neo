@@ -36,8 +36,8 @@ class ScrollSync extends Base {
          */
         className: 'Neo.main.addon.ScrollSync',
         /**
-         * Time in ms to hold the scroll lock after a programmatic mutation.
-         * Must be long enough to survive asynchronous native scroll event dispatches.
+         * Grace time in ms after the matching native mirror echo is observed. An unobserved echo does not expire
+         * by time alone: a busy renderer can defer its dispatch past this interval.
          * @member {Number} lockTimeout=50
          */
         lockTimeout: 50,
@@ -55,11 +55,11 @@ class ScrollSync extends Base {
     }
 
     /**
-     * Keeps track of which DOM node IDs are currently being mutated by ScrollSync.
-     * The Map stores the active `setTimeout` ID for each locked node.
-     * If an ID is in this Map, incoming native scroll events from that node are ignored
-     * because we know we caused them.
-     * @member {Map<String, Number>} coordinatingNodes=new Map()
+     * Holds the actual position written by ScrollSync and a weak reference to the specific DOM element.
+     * Only an event reporting that position on that element is a mirror echo. The grace timer starts
+     * when the echo actually arrives; a delayed event never rewinds newer input on the other node.
+     * An intervening real scroll or replacement element supersedes the pending echo.
+     * @member {Map<String, Object>} coordinatingNodes=new Map()
      * @protected
      */
     coordinatingNodes = new Map()
@@ -97,7 +97,8 @@ class ScrollSync extends Base {
         let me = this;
 
         document.removeEventListener('scroll', me.onDocumentScroll, {capture: true});
-        me.coordinatingNodes.forEach(timeoutId => clearTimeout(timeoutId));
+        me.coordinatingNodes.forEach(({timeoutId}) => clearTimeout(timeoutId));
+        me.coordinatingNodes.clear();
 
         super.destroy(...args)
     }
@@ -115,21 +116,23 @@ class ScrollSync extends Base {
     }
 
     /**
-     * Locks a node ID to prevent its native scroll events from triggering ping-pong loops.
-     * Uses a debounced timeout to ensure the lock survives continuous 16ms momentum loops.
+     * @summary Record the position actually written, including browser clamping or rounding.
      * @param {String} nodeId
+     * @param {Object} state The element and actual mirrored scroll coordinates.
      * @protected
      */
-    lockNode(nodeId) {
+    lockNode(nodeId, state) {
         let me = this;
 
-        if (me.coordinatingNodes.has(nodeId)) {
-            clearTimeout(me.coordinatingNodes.get(nodeId))
-        }
+        me.releaseNode(nodeId);
 
-        me.coordinatingNodes.set(nodeId, setTimeout(() => {
-            me.coordinatingNodes.delete(nodeId)
-        }, me.lockTimeout))
+        if (me.sources.has(nodeId)) {
+            me.coordinatingNodes.set(nodeId, {
+                nodeRef   : new WeakRef(state.node),
+                scrollLeft: state.scrollLeft,
+                scrollTop : state.scrollTop
+            })
+        }
     }
 
     /**
@@ -153,31 +156,31 @@ class ScrollSync extends Base {
      */
     onScroll(toId, direction, isSyncBack, event) {
         let me     = this,
-            fromId = DomAccess.getNodeId(event.target);
-
-        // GATEKEEPER: If the source node is currently locked by a programmatic mutation, ignore this event.
-        if (me.coordinatingNodes.has(fromId)) {
-            return
-        }
-
-        let node                    = DomAccess.getElement(toId),
+            fromId = DomAccess.getNodeId(event.target),
+            state  = me.coordinatingNodes.get(fromId),
             {scrollLeft, scrollTop} = event.target;
 
-        if (node) {
-            // Lock the target node we are about to mutate to prevent it from ping-ponging back
-            me.lockNode(toId);
-
-            if (direction === 'both') {
-                node.scrollTo({
-                    behavior: 'instant',
-                    left    : scrollLeft,
-                    top     : scrollTop
-                })
-            } else if (direction === 'horizontal') {
-                node.scrollLeft = scrollLeft
-            } else if (direction === 'vertical') {
-                node.scrollTop = scrollTop
+        if (state) {
+            // The same element can be scrolled by the user before its queued mirror echo fires.
+            // Suppress only the exact mirrored position, never a new position or a replacement node.
+            if (state.nodeRef.deref() === event.target && state.scrollLeft === scrollLeft && state.scrollTop === scrollTop) {
+                // Start the bounded grace only at the actual native echo, not at the earlier write.
+                state.timeoutId ??= setTimeout(() => me.releaseNode(fromId), me.lockTimeout);
+                return
             }
+
+            me.releaseNode(fromId)
+        }
+
+        let node = DomAccess.getElement(toId);
+
+        if (node) {
+            me.setPosition({
+                nodeId    : toId,
+                node,
+                scrollLeft: direction === 'horizontal' || direction === 'both' ? scrollLeft : undefined,
+                scrollTop : direction === 'vertical'   || direction === 'both' ? scrollTop  : undefined
+            })
         }
     }
 
@@ -219,6 +222,57 @@ class ScrollSync extends Base {
     }
 
     /**
+     * @summary Retire a mirror echo lock and cancel its timer.
+     * @param {String} nodeId
+     * @protected
+     */
+    releaseNode(nodeId) {
+        let {coordinatingNodes} = this,
+            state              = coordinatingNodes.get(nodeId);
+
+        if (state) {
+            clearTimeout(state.timeoutId);
+            coordinatingNodes.delete(nodeId)
+        }
+    }
+
+    /**
+     * @summary Mirror a scroll position without acquiring a lock for a no-op.
+     * The browser queues native scroll events after the synchronous position write.
+     * @param {Object} data
+     * @param {String} data.nodeId
+     * @param {HTMLElement} data.node
+     * @param {Number} [data.scrollLeft]
+     * @param {Number} [data.scrollTop]
+     * @protected
+     */
+    setPosition({nodeId, node, scrollLeft, scrollTop}) {
+        let me      = this,
+            oldLeft = node.scrollLeft,
+            oldTop  = node.scrollTop;
+
+        if ((scrollLeft === undefined || scrollLeft === oldLeft) &&
+            (scrollTop  === undefined || scrollTop  === oldTop)) {
+            return
+        }
+
+        if (scrollLeft !== undefined && scrollTop !== undefined) {
+            node.scrollTo({behavior: 'instant', left: scrollLeft, top: scrollTop})
+        } else if (scrollLeft !== undefined) {
+            node.scrollLeft = scrollLeft
+        } else {
+            node.scrollTop = scrollTop
+        }
+
+        let actualLeft = node.scrollLeft,
+            actualTop  = node.scrollTop;
+
+        if (actualLeft !== oldLeft || actualTop !== oldTop) {
+            me.lockNode(nodeId, {node, scrollLeft: actualLeft, scrollTop: actualTop})
+        }
+    }
+
+    /**
      * Programmatically drives the scroll state for a registered connection without triggering feedback loops.
      * Expected to be called by other Main Thread Addons (like GridDragScroll).
      * @param {String} id         The registration ID
@@ -237,19 +291,8 @@ class ScrollSync extends Base {
             fromNode         = DomAccess.getElement(fromId),
             toNode           = DomAccess.getElement(toId);
 
-        // Lock both nodes involved in this registration
-        me.lockNode(fromId);
-        me.lockNode(toId);
-
-        if (fromNode) {
-            if (scrollLeft !== undefined) fromNode.scrollLeft = scrollLeft;
-            if (scrollTop  !== undefined) fromNode.scrollTop  = scrollTop;
-        }
-
-        if (toNode) {
-            if (scrollLeft !== undefined) toNode.scrollLeft = scrollLeft;
-            if (scrollTop  !== undefined) toNode.scrollTop  = scrollTop;
-        }
+        if (fromNode) me.setPosition({nodeId: fromId, node: fromNode, scrollLeft, scrollTop});
+        if (toNode)   me.setPosition({nodeId: toId, node: toNode, scrollLeft, scrollTop})
     }
 
     /**
@@ -267,7 +310,10 @@ class ScrollSync extends Base {
                 let links = me.sources.get(nodeId);
 
                 links?.forEach(link => {link.registration === registration && links.delete(link)});
-                links?.size === 0 && me.sources.delete(nodeId)
+                if (links?.size === 0) {
+                    me.sources.delete(nodeId);
+                    me.releaseNode(nodeId)
+                }
             });
 
             me.registrations.delete(id)
