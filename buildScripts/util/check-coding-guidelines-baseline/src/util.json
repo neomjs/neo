@@ -5,15 +5,8 @@
   "src/util/ClassSystem.mjs": {
     "max-positional-params": ["ClassSystem.beforeSetInstance"]
   },
-  "src/util/CountryFlags.mjs": {
-    "no-method-const": ["CountryFlags.getCountryCode","CountryFlags.getFlagUrl"]
-  },
   "src/util/Date.mjs": {
-    "max-positional-params": ["DateUtil.formatWall"],
-    "no-method-const": ["DateUtil.convertToyyyymmdd","DateUtil.formatWall"]
-  },
-  "src/util/HashHistory.mjs": {
-    "no-method-const": ["HashHistory.updateFragment"]
+    "max-positional-params": ["DateUtil.formatWall"]
   },
   "src/util/HighlightJs.mjs": {
     "max-positional-params": ["HighlightJs.highlight","HighlightJs.highlightLine"],
@@ -23,9 +16,6 @@
   "src/util/HighlightJsLineNumbers.mjs": {
     "method-order": ["HighlightJsLineNumbers.addLineNumbers"]
   },
-  "src/util/Json.mjs": {
-    "no-method-const": ["Json.extract"]
-  },
   "src/util/KeyNavigation.mjs": {
     "method-jsdoc": ["KeyNavigation.add"],
     "method-order": ["KeyNavigation.toJSON"]
@@ -33,16 +23,11 @@
   "src/util/Matrix.mjs": {
     "method-jsdoc": ["Matrix.e","Matrix.x"]
   },
-  "src/util/String.mjs": {
-    "no-method-const": ["StringUtil.toRouteHref"]
-  },
   "src/util/VDom.mjs": {
-    "max-positional-params": ["VDom.find","VDom.getFlags","VDom.getParentNodes","VDom.insertAfterNode","VDom.insertBeforeNode","VDom.insertNode","VDom.replaceVdomChild","VDom.syncVdomState"],
-    "no-method-const": ["VDom.getVdom"]
+    "max-positional-params": ["VDom.find","VDom.getFlags","VDom.getParentNodes","VDom.insertAfterNode","VDom.insertBeforeNode","VDom.insertNode","VDom.replaceVdomChild","VDom.syncVdomState"]
   },
   "src/util/VNode.mjs": {
-    "max-positional-params": ["VNode.find","VNode.replaceChildVnode"],
-    "no-method-const": ["VNode.getVnode"]
+    "max-positional-params": ["VNode.find","VNode.replaceChildVnode"]
   },
   "src/util/vdom/TreeBuilder.mjs": {
     "max-positional-params": ["TreeBuilder.#buildTree","TreeBuilder.getVdomTree","TreeBuilder.getVnodeTree"],

@@ -314,7 +314,7 @@ class VDom extends Base {
      */
     static getVdom(vdom) {
         if (vdom.componentId) {
-            const component = ComponentManager.get(vdom.componentId);
+            let component = ComponentManager.get(vdom.componentId);
 
             if (!component) {
                 throw new Error(`util.VDom.getVdom: Component not found for id: ${vdom.componentId}`)

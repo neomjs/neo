@@ -41,7 +41,7 @@ class Json extends Base {
 
         // Matches ```json ... ``` or ```javascript ... ``` or ``` ... ```
         // capturing group 1 is the content
-        const match = jsonString.match(codeBlockRegex);
+        let match = jsonString.match(codeBlockRegex);
 
         if (match) {
             jsonString = match[1].trim();

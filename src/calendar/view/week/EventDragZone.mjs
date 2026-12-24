@@ -195,7 +195,7 @@ class EventDragZone extends DragZone {
             clone.cn[2].removeDom = false
         }
 
-        const config = {
+        let config = {
             module          : DragProxyComponent,
             appName         : me.appName,
             moveInMainThread: me.moveInMainThread,
