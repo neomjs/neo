@@ -121,6 +121,7 @@
  "Neo.app.header.Toolbar": "Neo.toolbar.Base",
  "Neo.app.header.ToolbarController": "Neo.controller.Component",
  "Neo.app.roundtable.Canvas": "Neo.app.MotionCanvas",
+ "Neo.app.roundtable.Record": "Neo.core.Base",
  "Neo.board.Card": "Neo.component.Base",
  "Neo.board.CardEditor": "Neo.dialog.Base",
  "Neo.board.CardItems": "Neo.core.Base",

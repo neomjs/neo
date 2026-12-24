@@ -18,7 +18,6 @@ import MotionCanvas from '../MotionCanvas.mjs';
  *
  * @class Neo.app.roundtable.Canvas
  * @extends Neo.app.MotionCanvas
- * @see Neo.app.roundtable.Record
  * @see Neo.canvas.RoundTable
  */
 class Canvas extends MotionCanvas {
