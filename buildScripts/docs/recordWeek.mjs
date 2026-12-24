@@ -2,31 +2,32 @@ import fs              from 'node:fs/promises';
 import path            from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {parseArgs}     from 'node:util';
-import isEntryModule   from '../util/isEntryModule.mjs';
+import '../../src/Neo.mjs';
+import '../../src/core/_export.mjs';
+import RoundTableRecord from '../../src/app/roundtable/Record.mjs';
+import isEntryModule    from '../util/isEntryModule.mjs';
 
 /**
  * @module buildScripts.docs.recordWeek
  * @summary Writes the record the Portal's hero replays: every pull request one public repository merged in a
  * window of whole UTC days, with who opened it, who reviewed it and when, and who merged it.
  *
- * The scene that draws it is `Neo.canvas.RoundTable`. A seat is an account the repository answers `OWNER`,
- * `MEMBER` or `COLLABORATOR` for and whose login reads `neo-<model>-<name>`: the name and the group come from the
- * login, so a new maintainer appears without an edit here. Every other author enters through the door. The account
- * that merged most is the merge seat. Pull requests a bot opened are left out and counted nowhere.
+ * The scene that draws it is `Neo.canvas.RoundTable` and the record composer is `Neo.app.roundtable.Record`.
+ * This script binds Neo's own `neo-<model>-<name>` seat convention (`seatOf`) and GitHub GraphQL fetching.
+ * Every other author enters through the door; the account that merged most is the merge seat; pull requests a
+ * bot opened are left out and counted nowhere.
  *
  * The file is a dated snapshot: its caption names the window, so it stays true at any age. Run it before a release.
  * @example GH_TOKEN=$(gh auth token) node buildScripts/docs/recordWeek.mjs
  * @example GH_TOKEN=… node buildScripts/docs/recordWeek.mjs --to 2026-11-20 --days 7 --repo neomjs/neo
+ * @see Neo.app.roundtable.Record
  * @see Neo.canvas.RoundTable
  */
 const ROOT    = fileURLToPath(new URL('../../', import.meta.url)),
       OUT     = path.join(ROOT, 'apps/portal/resources/data/record-week.json'),
       DAY     = 86400000,
-      MINUTE  = 60000,
       MEMBERS = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']),
       SEAT    = /^neo-([a-z0-9]+)-([a-z0-9]+)$/,
-      STATES  = {APPROVED: 'A', CHANGES_REQUESTED: 'C'},
-      TITLE   = 96,
       // A model line names its family; a line missing here is a group of its own.
       FAMILIES = {fable: 'Claude', gemini: 'Gemini', gpt: 'GPT', haiku: 'Claude', opus: 'Claude', sonnet: 'Claude'},
       QUERY    = `query($q: String!, $after: String) {
@@ -40,14 +41,6 @@ const ROOT    = fileURLToPath(new URL('../../', import.meta.url)),
         }}
     }
 }`;
-
-/**
- * @summary A count and its noun: `1 review`, `2 reviews`.
- * @param {Number} count
- * @param {String} noun The singular
- * @returns {String}
- */
-const counted = (count, noun) => `${count} ${noun}${count === 1 ? '' : 's'}`;
 
 /**
  * @summary The seat an account holds, or `null` for an account that enters through the door.
@@ -74,148 +67,20 @@ export function seatOf(login, association) {
  * @returns {String}
  */
 export function windowLabel(from, to) {
-    const first = new Date(from), last = new Date(to - DAY),
-          part  = (date, options) => new Intl.DateTimeFormat('en-GB', {timeZone: 'UTC', ...options}).format(date),
-          year  = part(last, {year: 'numeric'}),
-          end   = `${part(last, {day: 'numeric'})} ${part(last, {month: 'short'})} ${year}`;
-
-    if (from >= to - DAY) {
-        return end
-    }
-
-    return first.getUTCMonth() === last.getUTCMonth() && first.getUTCFullYear() === last.getUTCFullYear()
-        ? `${part(first, {day: 'numeric'})}–${end}`
-        : `${part(first, {day: 'numeric'})} ${part(first, {month: 'short'})} – ${end}`
+    return RoundTableRecord.windowLabel(from, to)
 }
 
 /**
- * @summary Turns merged pull requests into the record: seats, one row per pull request, totals and the caption.
- * Pure: the same input gives the same record, so a recorded API answer tests it.
+ * @summary Turns merged pull requests into the Portal record via {@link Neo.app.roundtable.Record#build}.
  * @param {Object}   input
  * @param {Number|String} input.from The window's first instant
  * @param {Number|String} input.to   The first instant after the window
- * @param {Object[]} input.pulls `{number, title, createdAt, mergedAt, authorAssociation, author: {login, bot},
- * mergedBy, reviews: [{login, association, bot, state, submittedAt}]}` each
+ * @param {Object[]} input.pulls Pull rows
  * @param {String}   input.repo `owner/name`
- * @returns {Object} `{version, repo, from, to, caption, unit, groups, seats, totals, items}`; an item is
- * `[number, title, seat, login, opened, merged, reviews]` with times in minutes from `from`, `login` only for an
- * author at the door, and a review `[seat, 'A' | 'C', minute]`
+ * @returns {Object} `version: 1` RoundTable record
  */
 export function buildRecord({from, pulls, repo, to}) {
-    from = +new Date(from);
-    to   = +new Date(to);
-
-    const minute = iso => Math.round((+new Date(iso) - from) / MINUTE),
-          kept   = pulls
-              .filter(pull => !pull.author?.bot && pull.author?.login && +new Date(pull.mergedAt) >= from && +new Date(pull.mergedAt) < to)
-              .sort((a, b) => +new Date(a.mergedAt) - +new Date(b.mergedAt) || a.number - b.number),
-          count  = new Map(),
-          found  = new Map();
-
-    kept.forEach(pull => pull.mergedBy && count.set(pull.mergedBy, (count.get(pull.mergedBy) || 0) + 1));
-
-    const merger = [...count].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] || null,
-          note   = (login, association, authored) => {
-              const seat = login !== merger && seatOf(login, association);
-
-              if (seat) {
-                  const entry = found.get(login) || {...seat, authored: 0, id: login};
-
-                  entry.authored += authored;
-                  found.set(login, entry)
-              }
-          };
-
-    kept.forEach(pull => {
-        note(pull.author.login, pull.authorAssociation, 1);
-        pull.reviews.forEach(review => review.bot || note(review.login, review.association, 0))
-    });
-
-    // Groups by what they authored, seats by name inside their group: the order the table seats them in.
-    const groupWork = new Map();
-
-    found.forEach(seat => groupWork.set(seat.group, (groupWork.get(seat.group) || 0) + seat.authored));
-
-    const groups = [...groupWork].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([id]) => id),
-          seated = [...found.values()].sort((a, b) => groups.indexOf(a.group) - groups.indexOf(b.group) || a.name.localeCompare(b.name)),
-          door   = kept.some(pull => pull.author.login !== merger && !found.has(pull.author.login)),
-          seats  = [
-              ...seated.map(({group, id, name}) => ({group, id, kind: 'seat', name})),
-              ...door   ? [{id: 'door', kind: 'door', name: 'Contributors'}] : [],
-              ...merger ? [{id: merger, kind: 'merge', name: `@${merger}`}]  : []
-          ],
-          index  = new Map(seats.map((seat, i) => [seat.id, i])),
-          guests = new Set(),
-          lives  = [];
-
-    let approvals = 0, changeRequests = 0, crossGroup = 0, seatAuthored = 0;
-
-    const items = kept.map(pull => {
-        const {login} = pull.author,
-              author  = index.has(login) ? index.get(login) : index.get('door'),
-              merged  = minute(pull.mergedAt),
-              group   = seats[author].group,
-              reviews = pull.reviews
-                  .filter(review => !review.bot && review.login !== login && index.has(review.login) && STATES[review.state]
-                      && +new Date(review.submittedAt) <= +new Date(pull.mergedAt))
-                  .sort((a, b) => +new Date(a.submittedAt) - +new Date(b.submittedAt))
-                  .map(review => [index.get(review.login), STATES[review.state], minute(review.submittedAt)]);
-
-        reviews.forEach(([, state]) => state === 'A' ? approvals++ : changeRequests++);
-        seats[author].kind === 'door' && guests.add(login);
-
-        if (group) {
-            seatAuthored++;
-            reviews.some(([seat, state]) => state === 'A' && seats[seat].group && seats[seat].group !== group) && crossGroup++
-        }
-
-        lives.push(merged - minute(pull.createdAt));
-
-        return [
-            pull.number,
-            pull.title.length > TITLE ? `${pull.title.slice(0, TITLE - 1)}…` : pull.title,
-            author,
-            seats[author].kind === 'door' ? login : null,
-            minute(pull.createdAt),
-            merged,
-            reviews
-        ]
-    });
-
-    lives.sort((a, b) => a - b);
-
-    const totals = {
-        approvals,
-        changeRequests,
-        contributors        : guests.size,
-        crossGroup,
-        maintainers         : seated.length,
-        medianMinutesToMerge: lives.length ? lives[lives.length >> 1] : 0,
-        merged              : items.length,
-        reviews             : approvals + changeRequests,
-        seatAuthored
-    };
-
-    return {
-        version: 1,
-        repo,
-        from   : new Date(from).toISOString(),
-        to     : new Date(to).toISOString(),
-        // the scene counts in this unit after the window, and a caption too long for its room keeps the window. The
-        // change requests are not named here: the scene counts them beside their colour, in its legend
-        caption: [
-            windowLabel(from, to),
-            counted(totals.reviews, 'review'),
-            counted(totals.contributors, 'outside contributor'),
-            repo
-        ].join(' · '),
-        // "merged" leads, so "181 of 301 merged pull requests" cannot read as a share that was merged
-        unit  : `merged pull request${totals.merged === 1 ? '' : 's'}, one square each`,
-        groups: groups.map(id => ({id, name: seated.find(seat => seat.group === id).groupName})),
-        seats,
-        totals,
-        items
-    }
+    return RoundTableRecord.build({from, pulls, repo, seatOf, to})
 }
 
 /**
@@ -224,9 +89,7 @@ export function buildRecord({from, pulls, repo, to}) {
  * @returns {String}
  */
 export function serialize(record) {
-    const {items, ...head} = record;
-
-    return JSON.stringify(head, null, 2).replace(/\n}$/, `,\n  "items": [\n${items.map(row => `    ${JSON.stringify(row)}`).join(',\n')}\n  ]\n}\n`)
+    return RoundTableRecord.serialize(record)
 }
 
 /**

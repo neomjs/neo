@@ -33,8 +33,8 @@ const
  * The record (`version: 1`): `{from, to, caption, unit, groups: [{id, name}], seats: [{id, name, group, kind}],
  * items: [[number, title, seat, login, opened, merged, [[seat, 'A' | 'C', minute], …]], …]}` with times in minutes
  * from `from`. The `caption`'s parts are joined by ` · ` and its first names the window: that part always shows.
- * The `unit` says what an item is and, after a comma, what a square is. `buildScripts/docs/recordWeek.mjs` writes
- * a record from a repository's merged pull requests.
+ * The `unit` says what an item is and, after a comma, what a square is. {@link Neo.app.roundtable.Record} folds
+ * pull-request rows into this schema, and `buildScripts/docs/recordWeek.mjs` writes the Portal snapshot from GitHub.
  *
  * The quiet rects, the still frame and the pixel-ratio buffer follow `AgentOS.canvas.Home` of
  * `neomjs/neo-agent-institution`.
@@ -43,6 +43,7 @@ const
  * @extends Neo.canvas.Base
  * @singleton
  * @see Neo.app.roundtable.Canvas
+ * @see Neo.app.roundtable.Record
  */
 class RoundTable extends Base {
     static config = {
@@ -1263,12 +1264,13 @@ class RoundTable extends Base {
 
         if (context && canvasSize && data && quiet && canvasSize.width > 0 && canvasSize.height > 0) {
             context.font  = `600 ${measures.label}px ${measures.font}`;
-            // a verb at the merge seat, not a title: the merge is what that seat does
-            me.labels     = record.seats.map(seat => seat.kind === 'merge' ? `${seat.name} merges` : seat.name);
+            // a verb at the merge seat, not a title: the merge is what that seat does (honoring an explicit label)
+            me.labels     = record.seats.map(seat => seat.kind === 'merge' ? (seat.label || `${seat.name} merges`) : seat.name);
             me.nameWidths = me.labels.map(label => context.measureText(label).width);
 
             // the strip's words, written once: the day names with their widths, the counts, the legend
-            let days = Array.from({length: data.days}, (_, day) => RoundTable.dayLabel(data.from, day));
+            let days     = Array.from({length: data.days}, (_, day) => RoundTable.dayLabel(data.from, day)),
+                doorSeat = record.seats.find(seat => seat.kind === 'door');
 
             let changes = 0;
 
@@ -1288,7 +1290,7 @@ class RoundTable extends Base {
                 // the groups, the door, and the one warm mark with its count
                 legend   : [
                     ...(record.groups || []).map(group => [group.name, group.id]),
-                    ...(record.seats.some(seat => seat.kind === 'door') ? [['Contributors', 'door']] : []),
+                    ...(doorSeat ? [[doorSeat.name || 'Contributors', 'door']] : []),
                     ...(changes ? [[`${changes} change request${changes === 1 ? '' : 's'}`, 'warn']] : [])
                 ],
                 numbers: Array.from({length: data.dayMax + 1}, (_, n) => String(n)),
