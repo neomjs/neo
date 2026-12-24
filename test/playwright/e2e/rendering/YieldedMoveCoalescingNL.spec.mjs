@@ -209,6 +209,7 @@ test.describe('Cross-container insert coalescing under yielded ancestor VDOM upd
             await page.goto('/examples/container/base/index.html');
 
             const app = await neuralLink.connectToApp('Neo.examples.container.base');
+            await expect(page.locator('.neo-button').first()).toBeVisible();
             await page.evaluate(() => Neo.main.DeltaUpdates.importDeltaInstruments());
 
             const [main] = await app.queryComponent({className: 'Neo.examples.container.base.MainContainer'}, ['id']);
