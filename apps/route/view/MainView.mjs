@@ -7,6 +7,8 @@ import Panel from '../../../src/container/Panel.mjs';
 import MetaContainer from './MetaContainer.mjs';
 
 /**
+ * @summary Main panel of the Route app, which docks the header, navigation bar, footer and user bar around the content area.
+ *
  * @class Route.view.MainContainer
  * @extends Neo.container.Viewport
  */

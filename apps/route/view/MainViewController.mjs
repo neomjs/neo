@@ -1,6 +1,8 @@
 import Component from '../../../src/controller/Component.mjs';
 
 /**
+ * @summary Controller of the Route app, which maps routes to pages and opens the administration page only for the active user.
+ *
  * @class Route.view.MainContainerController
  * @extends Neo.controller.Component
  */
