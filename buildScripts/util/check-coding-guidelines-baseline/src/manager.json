@@ -33,7 +33,7 @@
   },
   "src/manager/VDomUpdate.mjs": {
     "max-positional-params": ["VDomUpdate.addPromiseCallback","VDomUpdate.executeCallbacks","VDomUpdate.registerMerged","VDomUpdate.registerPostUpdate"],
-    "method-order": ["VDomUpdate.#armWatchdog","VDomUpdate.#detachClaimedCallbacks","VDomUpdate.escalateInFlightUpdate","VDomUpdate.getAdjustedUpdateDepth","VDomUpdate.getInFlightUpdateDepth","VDomUpdate.hasDispatchedDescendants","VDomUpdate.hasPromiseCallbacks","VDomUpdate.markMergedCollected","VDomUpdate.rejectCallbacks","VDomUpdate.rejectPromiseCallbacks"],
+    "method-order": ["VDomUpdate.#armWatchdog","VDomUpdate.#detachClaimedCallbacks","VDomUpdate.escalateInFlightUpdate","VDomUpdate.getInFlightUpdateDepth","VDomUpdate.hasPromiseCallbacks","VDomUpdate.markMergedCollected","VDomUpdate.rejectCallbacks","VDomUpdate.rejectPromiseCallbacks"],
     "no-method-const": ["VDomUpdate.#detachClaimedCallbacks","VDomUpdate.construct","VDomUpdate.detachDisjointMerges","VDomUpdate.escalateInFlightUpdate","VDomUpdate.executeCallbacks","VDomUpdate.getMergedChildIds","VDomUpdate.hasDispatchedDescendants","VDomUpdate.isReleasable","VDomUpdate.markMergedCollected","VDomUpdate.reachesFlight","VDomUpdate.registerInFlightUpdate"],
     "no-private-methods": ["VDomUpdate.#armWatchdog","VDomUpdate.#detachClaimedCallbacks","VDomUpdate.#settlePromiseCallbacks"],
     "prefer-batch-set": ["VDomUpdate.construct"],

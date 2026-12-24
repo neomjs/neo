@@ -116,6 +116,13 @@ class VDomUpdate extends Collection {
      */
     inFlightUpdateMap = null;
     /**
+     * The components which moved to another container, until a payload that draws it is collected. Key: the component's
+     * `id`, value: the `id`s of the components whose DOM holds its node, from the container it left up to the root.
+     * @member {Map<String, String[]>} pendingMoveMap=new Map()
+     * @protected
+     */
+    pendingMoveMap = new Map()
+    /**
      * A Map that stores callbacks to be executed immediately after a component's VDOM update
      * finishes, but BEFORE the `needsVdomUpdate` check for the next cycle.
      *
@@ -209,6 +216,41 @@ class VDomUpdate extends Collection {
         this.promiseCallbackMap.get(ownerId)?.forEach(entry => {
             entry.claimed = true
         })
+    }
+
+    /**
+     * @summary Forgets each move that a payload draws, as that payload gets collected. One that draws a single place of a
+     * move and stops above the other needs the lowest common ancestor of both beside it, to carry the node there.
+     * @param {Object}             data
+     * @param {Neo.component.Base} data.owner
+     * @param {Set<String>|null}   [data.ids=null]                     The allowlist of the payload, when it is sparse
+     * @param {Number}             [data.updateDepth=owner.updateDepth]
+     * @returns {String[]|undefined} The `id`s of the ancestors to collect too
+     */
+    collectMoves({owner, ids=null, updateDepth=owner.updateDepth}) {
+        // Whether the payload draws the container at the start of a path to the root
+        let draws = path => {
+                let distance = path.indexOf(owner.id);
+
+                return distance === 0 || distance > 0 && owner.carriesScope(updateDepth, ids, distance, path[0], 1, false)
+            },
+            carrierIds;
+
+        for (let [movedId, holders] of this.pendingMoveMap) {
+            let parentIds = Neo.manager.Component.getParentIds(Neo.getComponent(movedId)),
+                drawsOld  = draws(holders),
+                drawsNew  = draws(parentIds);
+
+            if (drawsOld || drawsNew) {
+                this.pendingMoveMap.delete(movedId);
+
+                if (drawsOld !== drawsNew && holders.includes(owner.id) && parentIds.includes(owner.id)) {
+                    (carrierIds ||= []).push(holders.find(id => parentIds.includes(id)))
+                }
+            }
+        }
+
+        return carrierIds
     }
 
     /**
@@ -400,80 +442,6 @@ class VDomUpdate extends Collection {
     }
 
     /**
-     * @summary Calculates the required `updateDepth` for a parent component based on its own
-     * needs and the needs of all child components whose updates have been merged into it.
-     * The final depth is the maximum required depth to ensure all changes are rendered.
-     *
-     * For example, if a parent needs to update its direct content (`updateDepth: 1`) but
-     * a merged child 3 levels down needs a full subtree update (`childUpdateDepth: -1`),
-     * this method will return -1, signaling a full recursive update from the parent.
-     *
-     * Pre-collection merge eligibility uses this query to preserve full-depth requirements carried by merged work.
-     * The query does not change the component's declared depth or its payload.
-     * @param {String} ownerId The `id` of the parent component.
-     * @returns {Number|null} The adjusted update depth, or `null` if no merged children exist.
-     */
-    getAdjustedUpdateDepth(ownerId) {
-        let me       = this,
-            owner    = Neo.getComponent(ownerId),
-            item     = me.mergedCallbackMap.get(ownerId),
-            maxDepth = owner?.updateDepth ?? 1,
-            newDepth;
-
-        if (item) {
-            for (const value of item.children.values()) {
-                if (value.childUpdateDepth === -1) {
-                    newDepth = -1
-                } else {
-                    // The new depth is the distance to the child plus the child's own required update depth.
-                    newDepth = value.distance + value.childUpdateDepth
-                }
-
-                if (newDepth === -1) {
-                    maxDepth = -1
-                } else if (maxDepth !== -1) {
-                    maxDepth = Math.max(maxDepth, newDepth)
-                }
-            }
-
-            return maxDepth
-        }
-
-        return null
-    }
-
-    /**
-     * Checks if a component has any descendants currently undergoing a VDOM update.
-     * This method is used by `VdomLifecycle` to detect potential race conditions
-     * before starting a parent update.
-     * @param {String} ownerId The component ID to check.
-     * @returns {Boolean} True if any descendant is in-flight.
-     */
-    hasInFlightDescendants(ownerId) {
-        return this.descendantInFlightMap.has(ownerId)
-    }
-
-    /**
-     * @summary Whether any in-flight descendant of `ownerId` (excluding `excludeId`) has already passed collection.
-     * @param {String} ownerId The ancestor component `id`.
-     * @param {String} [excludeId] Waking descendant `id` to ignore.
-     * @returns {Boolean}
-     */
-    hasDispatchedDescendants(ownerId, excludeId) {
-        const map = this.descendantInFlightMap.get(ownerId);
-
-        if (map) {
-            for (const descendantId of map.keys()) {
-                if (descendantId !== excludeId && !this.awaitingCollectionSet.has(descendantId)) {
-                    return true
-                }
-            }
-        }
-
-        return false
-    }
-
-    /**
      * @summary Whether an update initiator is still in its pre-collection yield and can accept merged descendants.
      * @param {String} ownerId The component `id`.
      * @returns {Boolean}
@@ -602,6 +570,47 @@ class VDomUpdate extends Collection {
         }
 
         return null
+    }
+
+    /**
+     * @summary The component whose update draws a change inside the given one: itself, or the lowest parent which splits
+     * no pending move ({@link #splitsMove}).
+     * @param {Neo.component.Base} component
+     * @returns {Neo.component.Base}
+     */
+    getMoveCarrier(component) {
+        return this.splitsMove(component.id) && component.getParents().find(parent => !this.splitsMove(parent.id)) || component
+    }
+
+    /**
+     * @summary Whether any in-flight descendant of `ownerId` (excluding `excludeId`) has already passed collection.
+     * @param {String} ownerId The ancestor component `id`.
+     * @param {String} [excludeId] Waking descendant `id` to ignore.
+     * @returns {Boolean}
+     */
+    hasDispatchedDescendants(ownerId, excludeId) {
+        const map = this.descendantInFlightMap.get(ownerId);
+
+        if (map) {
+            for (const descendantId of map.keys()) {
+                if (descendantId !== excludeId && !this.awaitingCollectionSet.has(descendantId)) {
+                    return true
+                }
+            }
+        }
+
+        return false
+    }
+
+    /**
+     * Checks if a component has any descendants currently undergoing a VDOM update.
+     * This method is used by `VdomLifecycle` to detect potential race conditions
+     * before starting a parent update.
+     * @param {String} ownerId The component ID to check.
+     * @returns {Boolean} True if any descendant is in-flight.
+     */
+    hasInFlightDescendants(ownerId) {
+        return this.descendantInFlightMap.has(ownerId)
     }
 
     /**
@@ -802,6 +811,16 @@ class VDomUpdate extends Collection {
     }
 
     /**
+     * @summary Records a move between two containers. A second move before the first is drawn changes nothing here, since
+     * the node still stands at its first place.
+     * @param {String}               movedId
+     * @param {Neo.component.Base[]} holders The container it leaves and all parents of that
+     */
+    registerMove(movedId, holders) {
+        this.pendingMoveMap.has(movedId) || this.pendingMoveMap.set(movedId, holders.map(holder => holder.id))
+    }
+
+    /**
      * Queues a component update to be executed after another component's update is complete.
      * @param {String} ownerId     The `id` of the component to wait for.
      * @param {String} childId     The `id` of the component to update afterward.
@@ -827,6 +846,26 @@ class VDomUpdate extends Collection {
      */
     registerPreUpdate(id, callback) {
         this.preUpdateMap.set(id, callback)
+    }
+
+    /**
+     * @summary Whether a component holds one end of a pending move and not the other. Its own payload would remove the
+     * node or insert a second one, so a parent which holds both ends has to carry it.
+     * @param {String} ownerId
+     * @returns {Boolean}
+     */
+    splitsMove(ownerId) {
+        for (let [movedId, holders] of this.pendingMoveMap) {
+            let moved = Neo.getComponent(movedId);
+
+            if (!moved) {
+                this.pendingMoveMap.delete(movedId)
+            } else if (holders.includes(ownerId) !== Neo.manager.Component.getParentIds(moved).includes(ownerId)) {
+                return true
+            }
+        }
+
+        return false
     }
 
     /**

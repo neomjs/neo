@@ -615,6 +615,194 @@ test.describe('Neo.mixin.VdomLifecycle cross-container move flight races', () =>
         }
     });
 
+    /** @summary A live container has updated since its creation left it at full depth, and so have its items. */
+    const updateOnce = async components => {
+        for (const component of components) {
+            component.style = {minWidth: '1px'};
+            await component.promiseUpdate()
+        }
+    };
+
+    /** @summary Records every delta, and holds the first reply that carries `holdId` until `release()`. */
+    const recordDeltas = holdId => {
+        const record = {deltas: []};
+        let   isHeld = false;
+
+        record.held     = new Promise(resolve => {record.release = resolve});
+        record.inTheAir = new Promise(resolve => {record.enter   = resolve});
+
+        VdomHelper.updateBatch = async function(data) {
+            const response = await origUpdateBatch.call(this, data);
+
+            record.deltas.push(...response.deltas);
+
+            if (!isHeld && Object.hasOwn(data.updates, holdId)) {
+                isHeld = true;
+                record.enter();
+                await record.held
+            }
+
+            return response
+        };
+
+        record.structural = () => record.deltas.filter(delta => delta.action).map(delta => `${delta.action} ${delta.id || delta.vnode?.id}`);
+
+        return record
+    };
+
+    test('a container that changes as an item moves out of it stays with the common ancestor', async () => {
+        const {host, bodies, target, source, moving} = await createHierarchy(),
+              originalNode                           = dom.getElementById(moving.id),
+              other                                  = bodies[3];
+
+        await updateOnce([moving, source, target, other, host]);
+
+        const record  = recordDeltas(other.id),
+              flights = [other.promiseUpdate()];
+
+        try {
+            await record.inTheAir;
+
+            source.cls = ['changes-too'];
+            flights.push(source.promiseUpdate());
+            target.insert(0, moving);
+            flights.push(host.promiseUpdate());
+
+            // The old container wakes from its yield while the other reply is still out
+            await expect.poll(() => VDomUpdate.isAwaitingCollection(source.id)).toBe(false);
+            await flushMicrotasks();
+            expect(record.structural(), 'nothing is drawn ahead of the common ancestor').toEqual([]);
+
+            record.release();
+            await Promise.all(flights);
+
+            expect(record.structural()).toEqual([`moveNode ${moving.id}`]);
+            expect(dom.childIds(target.id)[0]).toBe(moving.id);
+            expect(dom.getElementById(moving.id) === originalNode, 'the node itself moved').toBe(true);
+            expect(VDomUpdate.pendingMoveMap.size).toBe(0)
+        } finally {
+            record.release();
+            await Promise.allSettled(flights)
+        }
+    });
+
+    test('an array of items moves with one call, each with its own node', async () => {
+        const {host, target, source} = await createHierarchy(),
+              moved                  = [...source.items],
+              nodes                  = moved.map(item => dom.getElementById(item.id));
+
+        await updateOnce([...moved, source, target, host]);
+
+        const record = recordDeltas();
+
+        target.insert(0, moved);
+        await host.promiseUpdate();
+
+        source.cls = ['changes-later'];
+        await source.promiseUpdate();
+
+        expect(record.structural().sort()).toEqual(moved.map(item => `moveNode ${item.id}`).sort());
+        expect(dom.childIds(source.id)).toEqual([]);
+        expect(dom.childIds(target.id).slice(0, 2)).toEqual(moved.map(item => item.id));
+        expect(moved.map((item, index) => dom.getElementById(item.id) === nodes[index])).toEqual([true, true])
+    });
+
+    for (const updateDepth of [1, 2, 3]) {
+        test(`a silent move is drawn whole when the parent of both containers updates at depth ${updateDepth}`, async () => {
+            const {bodies, host, target, moving} = await createHierarchy();
+
+            await updateOnce([...bodies.flatMap(body => [...body.items, body]), ...host.items, host]);
+
+            const record = recordDeltas();
+
+            target.insert(0, moving, true);
+            host.updateDepth = updateDepth;
+            await host.promiseUpdate();
+
+            expect(record.structural()).toEqual([`moveNode ${moving.id}`]);
+            expect(VDomUpdate.pendingMoveMap.size).toBe(0)
+        })
+    }
+
+    /** @summary Containers without a layout: moving an item between them updates nothing but the containers. */
+    const createPlainHierarchy = async () => {
+        const {host} = await createHierarchy(),
+              plain  = (id, items=[]) => ({module: Container, id: uid(id), items, layout: 'base'}),
+              group  = host.add(plain('plain-group', [
+                  {module: Component, id: uid('plain-moving'), text: 'moves'},
+                  plain('plain-left', [{module: Component, id: uid('plain-inner'), text: 'moves too'}]),
+                  plain('plain-right')
+              ]));
+
+        await host.promiseUpdate();
+        await updateOnce([...group.items, group, ...host.items, host]);
+
+        return {group, host, left: group.items[1], moving: group.items[0], right: group.items[2]}
+    };
+
+    test('a payload that would draw one place of a move and stop above the other draws both', async () => {
+        const {host, moving, right} = await createPlainHierarchy(),
+              node                  = dom.getElementById(moving.id),
+              record                = recordDeltas();
+
+        right.insert(0, moving, true);
+
+        // Hiding an item gives its parent depth 2: that draws the items of the group, and not those of its containers
+        host.items[0].hidden = true;
+        await host.promiseUpdate();
+
+        expect(record.structural().filter(entry => entry.endsWith(moving.id))).toEqual([`moveNode ${moving.id}`]);
+        expect(dom.getElementById(moving.id) === node, 'the node itself moved').toBe(true);
+        expect(VDomUpdate.pendingMoveMap.size).toBe(0)
+    });
+
+    test('a move is pending until a payload draws it, whatever the depth of that', async () => {
+        const {group, host, left, right} = await createPlainHierarchy(),
+              inner                      = left.items[0],
+              other                      = host.items[0],
+              record                     = recordDeltas();
+
+        right.insert(0, inner, true);
+
+        // The merged item makes this payload sparse: it reaches as deep as the two containers, and shows neither
+        host.updateDepth = 3;
+        other.cls        = ['merges-in'];
+        await Promise.all([host.promiseUpdate(), other.promiseUpdate()]);
+        expect(record.structural()).toEqual([]);
+        expect(VDomUpdate.pendingMoveMap.has(inner.id)).toBe(true);
+
+        // Without one it is dense, and shows both
+        host.updateDepth = 3;
+        await host.promiseUpdate();
+        expect(record.structural()).toEqual([`moveNode ${inner.id}`]);
+        expect(VDomUpdate.pendingMoveMap.size).toBe(0)
+    });
+
+    for (const [end, act] of [
+        ['moves back before it is drawn', ({source, moving}) => source.insert(0, moving)],
+        ['is destroyed before it is drawn', ({moving}) => moving.destroy(true)]
+    ]) {
+        test(`an item that ${end} leaves no pending move behind`, async () => {
+            const hierarchy                      = await createHierarchy(),
+                  {host, target, source, moving} = hierarchy;
+
+            await updateOnce([moving, source, target, host]);
+
+            const record = recordDeltas();
+
+            target.insert(0, moving);
+            expect(VDomUpdate.pendingMoveMap.has(moving.id)).toBe(true);
+
+            act(hierarchy);
+            await Promise.all([host.promiseUpdate(), source.promiseUpdate(), target.promiseUpdate()]);
+
+            expect(VDomUpdate.splitsMove(source.id)).toBe(false);
+            expect(VDomUpdate.splitsMove(target.id)).toBe(false);
+            expect(VDomUpdate.pendingMoveMap.size).toBe(0);
+            expect(record.structural().filter(entry => entry.startsWith('insertNode'))).toEqual([])
+        })
+    }
+
     test('a rejected updateBatch without subsequent writes clears awaitingCollectionSet and does not retry in catch', async () => {
         const {target}      = await createHierarchy();
         let   batchAttempts = 0;

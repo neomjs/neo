@@ -513,6 +513,8 @@ class VdomLifecycle extends Base {
                         collectScopes(childId)
                     }
                 }
+
+                VDomUpdate.collectMoves({owner: component, ids})?.forEach(collectScopes)
             };
 
             // Start collection from the root of the update (me)
@@ -915,7 +917,6 @@ class VdomLifecycle extends Base {
      * @param {Number} rootDepth
      * @param {Boolean} rootSparse
      * @returns {Boolean}
-     * @protected
      */
     carriesScope(depth, ids, distance, rootId, rootDepth, rootSparse) {
         if (depth === -1) return true;
@@ -1038,6 +1039,7 @@ class VdomLifecycle extends Base {
 
                 // The first render collects here, exactly as a flight does in collectScopes()
                 VDomUpdate.claimPromiseCallbacks(me.id);
+                VDomUpdate.collectMoves({owner: me, updateDepth: -1});
 
                 const data = await me.createVnodeTree({
                     appName    : me.appName,
@@ -1179,8 +1181,8 @@ class VdomLifecycle extends Base {
      * This method recursively walks up the component tree (`distance + 1`). This enables
      * transitive merging (Grandchild -> Child -> Parent) and merging into ancestors even
      * if intermediate parents are not updating.
-     * A pending full-depth ancestor retains waking full-depth work, including merged child scopes, while earlier
-     * replies settle. This keeps a move's two parents in one diff without absorbing independent narrow payloads.
+     * A pending ancestor retains a waking scope that holds a single end of a move, while earlier replies settle. This
+     * keeps a move's two parents in one diff without absorbing independent payloads.
      * An ancestor that waits on a wedged flight refuses a scope that flight doesn't reach.
      *
      * @param {String} parentId=this.parentId
@@ -1199,7 +1201,7 @@ class VdomLifecycle extends Base {
                     (parent.needsVdomUpdate || VDomUpdate.isAwaitingCollection(parent.id))
                     && (
                         !wakingChildId || VDomUpdate.isAwaitingCollection(parent.id)
-                        || (parent.updateDepth === -1 && (me.updateDepth === -1 || VDomUpdate.getAdjustedUpdateDepth(me.id) === -1))
+                        || VDomUpdate.splitsMove(me.id)
                         || !VDomUpdate.hasDispatchedDescendants(parent.id, wakingChildId)
                     )
                     && parent.windowId === me.windowId
@@ -1691,13 +1693,6 @@ class VdomLifecycle extends Base {
                 me.needsVdomUpdate = true
             }
             else {
-                // Check for merged child updates and adjust the update depth accordingly
-                // let adjustedDepth = VDomUpdate.getAdjustedUpdateDepth(me.id);
-                //
-                // if (adjustedDepth !== null) {
-                //     me.updateDepth = adjustedDepth;
-                // }
-
                 // Verify that the critical rendering path => CSS files for the new tree is in place.
                 // Call-time `Neo.currentWorker` resolution, one read per invocation — the
                 // initVnode deferral gate documents the import-order mechanism.

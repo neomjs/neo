@@ -63,19 +63,16 @@ test.describe('Neo.vdom.VdomAsymmetricUpdates', () => {
         let child  = createMockComponent('child-1', 'parent-1', childVdomInitial);
         let parent = createMockComponent('parent-1', 'root', parentVdom);
 
-        VDomUpdate.registerMerged(parent.id, child.id, 1, 1);
-
         child.vdom.cn[0].text = 'Updated';
 
-        const adjustedDepth = VDomUpdate.getAdjustedUpdateDepth(parent.id);
-        expect(adjustedDepth).toBe(2);
+        const updateDepth = 2;
 
-        const newAsymmetricVdom = TreeBuilder.getVdomTree(parent.vdom, adjustedDepth);
+        const newAsymmetricVdom = TreeBuilder.getVdomTree(parent.vdom, updateDepth);
 
         expect(newAsymmetricVdom.cn[0].id).toBe('child-1');
         expect(newAsymmetricVdom.cn[0].cn[0].text).toBe('Updated');
 
-        const oldAsymmetricVnode = TreeBuilder.getVnodeTree(parent.vnode, adjustedDepth);
+        const oldAsymmetricVnode = TreeBuilder.getVnodeTree(parent.vnode, updateDepth);
         const { deltas }         = VdomHelper.update({
             vdom : newAsymmetricVdom,
             vnode: oldAsymmetricVnode
@@ -105,21 +102,18 @@ test.describe('Neo.vdom.VdomAsymmetricUpdates', () => {
         createMockComponent('child-1', 'parent-1', childVdom);
         let parent = createMockComponent('parent-1', 'root', parentVdom);
 
-        VDomUpdate.registerMerged(parent.id, grandchild.id, 1, 2);
-
         grandchild.vdom.cn[0].text = 'Updated';
 
-        const adjustedDepth = VDomUpdate.getAdjustedUpdateDepth(parent.id);
-        expect(adjustedDepth).toBe(3);
+        const updateDepth = 3;
 
-        const newAsymmetricVdom = TreeBuilder.getVdomTree(parent.vdom, adjustedDepth);
+        const newAsymmetricVdom = TreeBuilder.getVdomTree(parent.vdom, updateDepth);
 
         const expandedChild      = newAsymmetricVdom.cn[0];
         const expandedGrandchild = expandedChild.cn[0];
         expect(expandedGrandchild.id).toBe('grandchild-1');
         expect(expandedGrandchild.cn[0].text).toBe('Updated');
 
-        const oldAsymmetricVnode = TreeBuilder.getVnodeTree(parent.vnode, adjustedDepth);
+        const oldAsymmetricVnode = TreeBuilder.getVnodeTree(parent.vnode, updateDepth);
         const { deltas }         = VdomHelper.update({
             vdom : newAsymmetricVdom,
             vnode: oldAsymmetricVnode
@@ -149,15 +143,12 @@ test.describe('Neo.vdom.VdomAsymmetricUpdates', () => {
         createMockComponent('child-1', 'parent-1', childVdom);
         let parent = createMockComponent('parent-1', 'root', parentVdom);
 
-        VDomUpdate.registerMerged(parent.id, grandchild.id, 1, 2);
-
         grandchild.vdom.cn.push({ id: 'new-node', tag: 'div', text: 'New Node' });
 
-        const adjustedDepth = VDomUpdate.getAdjustedUpdateDepth(parent.id);
-        expect(adjustedDepth).toBe(3);
+        const updateDepth = 3;
 
-        const newAsymmetricVdom  = TreeBuilder.getVdomTree(parent.vdom, adjustedDepth);
-        const oldAsymmetricVnode = TreeBuilder.getVnodeTree(parent.vnode, adjustedDepth);
+        const newAsymmetricVdom  = TreeBuilder.getVdomTree(parent.vdom, updateDepth);
+        const oldAsymmetricVnode = TreeBuilder.getVnodeTree(parent.vnode, updateDepth);
 
         const expandedGrandchildVdom = newAsymmetricVdom.cn[0].cn[0];
         expect(expandedGrandchildVdom.cn.length).toBe(2);
@@ -238,17 +229,13 @@ test.describe('Neo.vdom.VdomAsymmetricUpdates', () => {
         let child3 = createMockComponent('child-3', 'parent-1', child3Vdom);
         let parent = createMockComponent('parent-1', 'root', parentVdom);
 
-        VDomUpdate.registerMerged(parent.id, grandchild1.id, 1, 2);
-        VDomUpdate.registerMerged(parent.id, child3.id, 1, 1);
-
         grandchild1.vdom.cn[0].text = 'Updated GC';
         child3.vdom.text = 'Updated C3';
 
-        const adjustedDepth = VDomUpdate.getAdjustedUpdateDepth(parent.id);
-        expect(adjustedDepth).toBe(3);
+        const updateDepth = 3;
 
-        const newAsymmetricVdom  = TreeBuilder.getVdomTree(parent.vdom, adjustedDepth);
-        const oldAsymmetricVnode = TreeBuilder.getVnodeTree(parent.vnode, adjustedDepth);
+        const newAsymmetricVdom  = TreeBuilder.getVdomTree(parent.vdom, updateDepth);
+        const oldAsymmetricVnode = TreeBuilder.getVnodeTree(parent.vnode, updateDepth);
 
         const [expChild1, expChild2, expChild3] = newAsymmetricVdom.cn;
         expect(expChild1.cn[0].id).toBe('grandchild-1');
