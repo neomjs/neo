@@ -301,6 +301,20 @@ test.describe('Neo.selection.TreeModel arrow keys', () => {
         tree = null
     });
 
+    test('native arrows navigate the event target when focus and selection differ', async () => {
+        await createTree();
+
+        model().onKeyDownDown({target: {id: tree.getItemId('a')}});
+        expect(selectedId()).toBe('a1');
+
+        model().onKeyDownRight({target: {id: tree.getItemId('c')}});
+        expect(tree.store.get('c').collapsed).toBe(false);
+        expect(tree.store.get('a').collapsed).toBe(false);
+
+        model().onKeyDownRight({target: {id: tree.getItemId('c')}});
+        expect(selectedId()).toBe('c1')
+    });
+
     test('ArrowDown and ArrowUp walk the visible items and skip collapsed branches', async () => {
         await createTree();
 
