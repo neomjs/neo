@@ -221,25 +221,25 @@ class VDomUpdate extends Collection {
     /**
      * @summary Forgets each move that a payload draws, as that payload gets collected. One that draws a single place of a
      * move and stops above the other needs the lowest common ancestor of both beside it, to carry the node there.
-     * @param {Neo.component.Base} owner
-     * @param {Set<String>|null}   ids                           The allowlist of the payload, when it is sparse
-     * @param {Number}             [updateDepth=owner.updateDepth]
+     * @param {Object}             data
+     * @param {Neo.component.Base} data.owner
+     * @param {Set<String>|null}   [data.ids=null]                     The allowlist of the payload, when it is sparse
+     * @param {Number}             [data.updateDepth=owner.updateDepth]
      * @returns {String[]|undefined} The `id`s of the ancestors to collect too
      */
-    collectMoves(owner, ids, updateDepth=owner.updateDepth) {
+    collectMoves({owner, ids=null, updateDepth=owner.updateDepth}) {
         // Whether the payload draws the container at the start of a path to the root
-        const draws = path => {
-            const distance = path.indexOf(owner.id);
+        let draws = path => {
+                let distance = path.indexOf(owner.id);
 
-            return distance === 0 || distance > 0 && owner.carriesScope(updateDepth, ids, distance, path[0], 1, false)
-        };
+                return distance === 0 || distance > 0 && owner.carriesScope(updateDepth, ids, distance, path[0], 1, false)
+            },
+            carrierIds;
 
-        let carrierIds;
-
-        for (const [movedId, holders] of this.pendingMoveMap) {
-            const parentIds = Neo.manager.Component.getParentIds(Neo.getComponent(movedId)),
-                  drawsOld  = draws(holders),
-                  drawsNew  = draws(parentIds);
+        for (let [movedId, holders] of this.pendingMoveMap) {
+            let parentIds = Neo.manager.Component.getParentIds(Neo.getComponent(movedId)),
+                drawsOld  = draws(holders),
+                drawsNew  = draws(parentIds);
 
             if (drawsOld || drawsNew) {
                 this.pendingMoveMap.delete(movedId);

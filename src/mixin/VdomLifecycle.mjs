@@ -514,7 +514,7 @@ class VdomLifecycle extends Base {
                     }
                 }
 
-                VDomUpdate.collectMoves(component, ids)?.forEach(collectScopes)
+                VDomUpdate.collectMoves({owner: component, ids})?.forEach(collectScopes)
             };
 
             // Start collection from the root of the update (me)
@@ -1039,7 +1039,7 @@ class VdomLifecycle extends Base {
 
                 // The first render collects here, exactly as a flight does in collectScopes()
                 VDomUpdate.claimPromiseCallbacks(me.id);
-                VDomUpdate.collectMoves(me, null, -1);
+                VDomUpdate.collectMoves({owner: me, updateDepth: -1});
 
                 const data = await me.createVnodeTree({
                     appName    : me.appName,
