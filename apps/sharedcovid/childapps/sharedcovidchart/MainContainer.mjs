@@ -1,6 +1,8 @@
 import Viewport from '../../../../src/container/Viewport.mjs';
 
 /**
+ * @summary Viewport of the SharedCovid chart popup window, filled by the SharedWorker-driven main app.
+ *
  * @class SharedCovidChart.MainContainer
  * @extends Neo.container.Viewport
  */

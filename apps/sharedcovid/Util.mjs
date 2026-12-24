@@ -1,6 +1,8 @@
 import Base from '../../src/core/Base.mjs';
 
 /**
+ * @summary Number, percentage and flag formatters for the SharedCovid app, used as grid renderers.
+ *
  * Static utility class
  * @class SharedCovid.Util
  * @extends Neo.core.Base

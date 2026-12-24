@@ -1,6 +1,8 @@
 import Model  from '../../../src/data/Model.mjs';
 
 /**
+ * @summary Data model of one date of a country's covid time series: per-day case figures as served by the disease.sh historical API.
+ *
  * @class SharedCovid.model.HistoricalData
  * @extends Neo.data.Model
  */

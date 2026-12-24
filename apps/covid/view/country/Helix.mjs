@@ -3,6 +3,8 @@ import Helix        from '../../../../src/component/Helix.mjs';
 import Util         from '../../Util.mjs';
 
 /**
+ * @summary Country-bound helix of the covid demo app: rotating flag clones per country record.
+ *
  * @class Covid.view.country.Helix
  * @extends Neo.component.Helix
  */

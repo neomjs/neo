@@ -1,6 +1,8 @@
 import StateProvider from '../../../src/state/Provider.mjs';
 
 /**
+ * @summary State provider of the covid demo app: shared selected-country state that keeps the URL hash in sync.
+ *
  * @class Covid.view.MainContainerStateProvider
  * @extends Neo.state.Provider
  */
