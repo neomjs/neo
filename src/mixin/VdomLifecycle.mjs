@@ -956,6 +956,7 @@ class VdomLifecycle extends Base {
      * attempt settles. A theme-file deferral chains through the re-entered attempt instead of
      * resolving early. Failure retires only this attempt, rejects its parked requests and retries
      * dirty mounted work; a newer initialization or flight retains its state and callbacks.
+     * A retired owner settles a theme-deferred attempt without starting a render.
      * @param {Boolean} [mount] Mount the DOM after the vnode got created
      * @returns {Promise<any>} If getting there, we return the data from vdom.Helper: create(), containing the vnode.
      */
@@ -980,11 +981,32 @@ class VdomLifecycle extends Base {
         // keeps the count consult and the listener registration on one coherent owner.
         const worker = Neo.currentWorker;
 
+        if (me.isDestroying || me.isDestroyed || (!app && worker?.isWindowDeparted?.(me.windowId))) return;
+
         if (!unitTestMode && autoMount && worker.countLoadingThemeFiles !== 0) {
             return new Promise((resolve, reject) => {
-                worker.on('themeFilesLoaded', () => {
-                    me.mounted ? resolve() : me.initVnode(mount).then(resolve, reject)
-                }, me, {once: true})
+                const waitId = Symbol(),
+                      cleanup = () => {
+                          me.unregisterAsync(waitId);
+                          worker.un('themeFilesLoaded', resume, me)
+                      },
+                      resume = () => {
+                          cleanup();
+                          // The owner can move to a live app, but an app that has departed is not a render target.
+                          if (me.mounted || me.isDestroying || me.isDestroyed || (app && !me.app)) {
+                              resolve()
+                          } else {
+                              me.initVnode(mount).then(resolve, reject)
+                          }
+                      };
+
+                // Base destroys registered async work synchronously. An Observable skips a destroyed scope,
+                // so without cancellation its one-shot listener could never settle this mount's promise.
+                me.registerAsync(waitId, () => {
+                    cleanup();
+                    resolve()
+                });
+                worker.on('themeFilesLoaded', resume, me, {once: true})
             })
         }
 
