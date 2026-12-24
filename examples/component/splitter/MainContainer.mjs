@@ -121,6 +121,7 @@ class MainContainer extends ConfigurationViewport {
                 vdom : {cn: [
                     {tag: 'h3', text: 'Inbox'},
                     {tag: 'p',  text: 'Drag the bar between the panels: one side grows as the other shrinks.'},
+                    {tag: 'p',  text: 'Keyboard: Tab to the bar and resize with the arrow keys — left/right here, up/down in horizontal mode.'},
                     {tag: 'p',  text: 'With live resize on, both panels follow the pointer; with it off, they resize on release.'}
                 ]}
             }]
