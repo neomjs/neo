@@ -175,6 +175,7 @@ scanned files to parse, so a syntax error cannot erase known findings.
 - `copyFile.mjs` / `copyFolder.mjs`: File system operations.
 - `measure-esm-vs-bundled.mjs`: Reproducible HTTP/2 and HTTP/3 `dist/esm`, `dist/production`, and `esbuild --splitting` measurement harness.
 - `minifyFile.mjs` / `minifyHtml.mjs`: Terser/HTMLMinifier wrappers.
+- `resolve-sha.mjs`: Resolves a commit id from before the history rewrite of August 2026 (`npm run resolve-sha`, see below).
 - `Sanitizer.mjs`: Input sanitization for CLI prompts.
 - `fileServer.mjs`: The development server `npm run server-start` runs (see below).
 
@@ -471,6 +472,27 @@ start the server.
 ```bash
 npm run create-component -- --no-preview
 ```
+
+## `npm run resolve-sha`
+**Script:** `buildScripts/util/resolve-sha.mjs`
+
+Resolves a commit id from before the history rewrite of 21 August 2026
+([#17376](https://github.com/neomjs/neo/issues/17376)). Tickets, pull requests, ADRs and release notes written before
+that day cite ids which git answers with `unknown revision`. The commit usually exists under a new id.
+
+```bash
+npm run resolve-sha -- fc40216031
+# fc40216031 -> 96be3ff1deb0275d9dd97aeb216639e22fd2853a (neo)
+
+npm run resolve-sha -- --scan learn/agentos/decisions
+# one line per citation of a pre-rewrite commit below that path, then the counts
+```
+
+- An id is 7 to 40 hex characters. The answer names the repository (`neo` or `pages`), and says when the commit was
+  dropped, when several commits share the prefix, and when the successor is not in the local clone.
+- Resolving exits 1 when an id has no successor. A scan is a report and exits 0.
+- The maps come from the comments of that ticket: fetched once, checked against pinned SHA-256 digests, and cached
+  in the temp folder. `NEO_SHA_BRIDGE_DIR` names a folder which already holds the extracted maps.
 
 ## `npm run server-start`
 **Script:** `node ./buildScripts/util/fileServer.mjs --open`
