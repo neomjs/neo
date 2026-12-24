@@ -1,6 +1,8 @@
 import Model from '../../../src/data/Model.mjs';
 
 /**
+ * @summary Data model of a step in the form demo's side navigation: its number, name and validation state.
+ *
  * @class Form.model.SideNav
  * @extends Neo.data.Model
  */
