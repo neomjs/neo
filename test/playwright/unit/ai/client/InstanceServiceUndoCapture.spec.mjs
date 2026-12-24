@@ -51,6 +51,7 @@ test.describe('Neo.ai.client.InstanceService — set_instance_properties undo ca
 
         // hideMode takes 'removeDom' or 'visibility'; beforeSetHideMode() keeps the old one for anything else
         expect(write({hideMode: 'nowhere', width: 300})).toEqual({success: true, actual: {hideMode: 'removeDom'}});
+        expect(write({hideMode: ['visibility']})).toEqual({success: true, actual: {hideMode: 'removeDom'}});
         expect(write({iconCLs: 'fa fa-home'})).toEqual({success: true, unknown: ['iconCLs']});
         // What was sent as an object merges, and what is no scalar any more is not echoed
         expect(write({cls: 'a b', style: {color: 'red'}, width: 320})).toEqual({success: true});

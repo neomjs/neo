@@ -433,20 +433,19 @@ class InstanceService extends Service {
      * @param {Neo.core.Base} params.instance
      * @param {Object} params.properties What was sent.
      * @param {String[]} params.unknown The sent names the instance did not have before the write.
-     * @returns {Object} Empty when everything stands as sent. Otherwise `actual`, the scalar that stands under each name whose
-     * sent scalar did not stay, and `unknown`. Objects, arrays and instances are not compared: they merge or get created from
-     * what was sent, and an echo would cost the agent more than it tells.
+     * @returns {Object} Empty when everything stands as sent. Otherwise `actual`, the scalar that stands under each name in place
+     * of what was sent, and `unknown`. Where an object, an array or an instance stands, nothing is said: it was merged or
+     * created from what was sent, and an echo would cost the agent more than it tells.
      * @protected
      */
     getSetDeviations({instance, properties, unknown}) {
-        let actual   = {},
-            isScalar = value => value === null || typeof value !== 'object';
+        let actual = {};
 
         if (!instance.isDestroyed) {
             Object.entries(properties).forEach(([key, value]) => {
                 let current = instance[key];
 
-                if (isScalar(value) && isScalar(current) && current !== value) {
+                if (current !== value && (current === null || typeof current !== 'object')) {
                     actual[key] = current ?? null
                 }
             })
