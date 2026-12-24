@@ -6,6 +6,8 @@ import NeoArray            from '../../../src/util/Array.mjs';
 import Rectangle           from '../../../src/util/Rectangle.mjs';
 
 /**
+ * @summary Controller of the shared-dialogs demo's main window: creates dialogs and moves them between connected windows on drag.
+ *
  * @class SharedDialog.view.MainContainerController
  * @extends Neo.controller.Component
  */
