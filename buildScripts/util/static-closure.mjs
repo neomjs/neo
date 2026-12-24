@@ -22,6 +22,7 @@ const STATIC_RE  = /(?:^|\n)\s*(?:import|export)\s+(?:[^'";]*?)\s*from\s*['"]([^
  * @param {String[]} entries Repo-relative entry paths
  * @param {String} root=process.cwd() The directory relative paths resolve against
  * @returns {{entries: String[], modules: Number, bytes: Number, kib: Number, bare: String[], dynamicTargets: String[], files: String[]}}
+ * The `files` and `dynamicTargets` lists are repo-relative POSIX paths, so a comparison written once reads the same on every OS.
  */
 export function measureClosure(entries, root=process.cwd()) {
     const seen    = new Map(),
@@ -39,7 +40,7 @@ export function measureClosure(entries, root=process.cwd()) {
         seen.set(abs, Buffer.byteLength(source));
 
         for (const match of source.matchAll(DYNAMIC_RE)) {
-            dynamic.add(path.relative(root, path.resolve(dir, match[1])))
+            dynamic.add(path.relative(root, path.resolve(dir, match[1])).split(path.sep).join('/'))
         }
 
         for (const re of [STATIC_RE, SIDE_RE]) {
@@ -66,7 +67,7 @@ export function measureClosure(entries, root=process.cwd()) {
         kib           : Math.round(bytes / 1024),
         bare          : [...bare].sort(),
         dynamicTargets: [...dynamic].sort(),
-        files         : [...seen.keys()].map(file => path.relative(root, file)).sort()
+        files         : [...seen.keys()].map(file => path.relative(root, file).split(path.sep).join('/')).sort()
     }
 }
 
