@@ -45,6 +45,25 @@ class TreeModel extends ListModel {
     #createdWorkerKeys = false
 
     /**
+     * @summary Returns the focused record from a native key event, falling back to selection for callers without
+     * a DOM target. Focus and selection differ after Tab, Home and End and when selection is disabled.
+     * @param {Object} data
+     * @returns {Object|null}
+     */
+    getNavigationRecord(data) {
+        let {view} = this,
+            id     = data?.target?.id;
+
+        if (typeof id === 'string' && id.startsWith(`${view.id}__`)) {
+            let record = view.store.get(view.getItemRecordId(id));
+
+            if (record) return record
+        }
+
+        return this.getSelectedRecord()
+    }
+
+    /**
      * @summary Returns the record of the first selected item, or null.
      * @returns {Object|null}
      */
@@ -145,7 +164,7 @@ class TreeModel extends ListModel {
     onKeyDownLeft(data) {
         let me     = this,
             {view} = me,
-            record = me.getSelectedRecord(),
+            record = me.getNavigationRecord(data),
             parent;
 
         if (!record) {
@@ -171,7 +190,7 @@ class TreeModel extends ListModel {
     onKeyDownRight(data) {
         let me     = this,
             {view} = me,
-            record = me.getSelectedRecord(),
+            record = me.getNavigationRecord(data),
             child;
 
         if (!record) {
@@ -219,7 +238,7 @@ class TreeModel extends ListModel {
             return
         }
 
-        record = me.getSelectedRecord();
+        record = me.getNavigationRecord(data);
 
         if (!record) {
             me.selectFirstVisible();
