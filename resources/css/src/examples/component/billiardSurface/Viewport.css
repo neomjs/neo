@@ -1,0 +1,115 @@
+.neo-billiard-surface-example {
+    --bs-background  : var(--neo-color-background-canvas);
+    --bs-plate-fill  : var(--neo-color-background-surface-raised);
+    --bs-plate-stroke: var(--neo-color-border-strong);
+    --bs-seam-stroke : color-mix(in srgb, var(--neo-color-border-default) 56%, transparent);
+    --bs-title-ink   : var(--neo-color-text-default);
+    --bs-subtitle-ink: var(--neo-color-text-muted);
+    --bs-ray-color   : var(--neo-color-text-accent);
+    --bs-ray-glow    : color-mix(in srgb, var(--neo-color-text-accent) 40%, transparent);
+    --bs-origin-color: var(--neo-color-text-warning);
+    --bs-cone-color  : var(--neo-color-border-danger);
+    --bs-badge-ink   : var(--neo-color-text-on-accent);
+    --bs-portal-0    : var(--neo-color-text-accent);
+    --bs-portal-1    : var(--neo-color-text-warning);
+    --bs-portal-2    : var(--neo-color-text-success);
+    --bs-portal-3    : var(--neo-color-text-danger);
+
+    background        : var(--neo-color-background-canvas);
+    box-sizing        : border-box;
+    color             : var(--neo-color-text-default);
+    display           : grid;
+    grid-template-rows: max-content max-content 1fr;
+    block-size        : 100dvh;
+    inline-size       : 100%;
+    overflow          : hidden;
+
+    .neo-billiard-surface-header {
+        align-items     : center;
+        background      : var(--neo-color-background-surface);
+        border-block-end: 1px solid var(--neo-color-border-subtle);
+        display         : flex;
+        flex-wrap       : wrap;
+        gap             : 10px 18px;
+        justify-content : space-between;
+        padding-block   : 10px;
+        padding-inline  : clamp(12px, 2vw, 24px);
+    }
+
+    .neo-billiard-surface-heading {
+        background-color: transparent;
+        display         : flex;
+        flex            : 1 1 240px;
+        flex-direction  : column;
+        gap             : 2px;
+        min-inline-size : 0;
+    }
+
+    .neo-billiard-surface-title {
+        color         : var(--neo-color-text-default);
+        font-size     : clamp(1rem, 1.5vw, 1.25rem);
+        font-weight   : 600;
+        letter-spacing: -0.02em;
+        line-height   : 1.2;
+        margin        : 0;
+    }
+
+    .neo-billiard-surface-subtitle {
+        color      : var(--neo-color-text-muted);
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size  : 0.78rem;
+        line-height: 1.3;
+        margin     : 0;
+    }
+
+    .neo-billiard-surface-controls {
+        align-items     : center;
+        background-color: transparent;
+        display         : flex;
+        flex            : 0 1 auto;
+        flex-wrap       : wrap;
+        gap             : 8px;
+        justify-content : flex-end;
+    }
+
+    .neo-billiard-surface-segmented {
+        flex-wrap: wrap;
+
+        > .neo-button {
+            min-inline-size: 0;
+            padding-inline : 9px;
+        }
+    }
+
+    .neo-billiard-surface-telemetry {
+        background      : var(--neo-color-background-canvas);
+        border-block-end: 1px solid var(--neo-color-border-subtle);
+        color           : var(--neo-color-text-muted);
+        font-family     : ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size       : 0.78rem;
+        line-height     : 1.4;
+        padding-block   : 6px;
+        padding-inline  : clamp(12px, 2vw, 24px);
+        white-space     : nowrap;
+        overflow        : hidden;
+        text-overflow   : ellipsis;
+    }
+
+    .neo-billiard-surface-canvas {
+        block-size    : 100%;
+        cursor        : crosshair;
+        display       : block;
+        inline-size   : 100%;
+        min-block-size: 0;
+    }
+
+    .neo-billiard-surface-canvas:active {
+        cursor: grabbing;
+    }
+
+    @media (max-width: 720px) {
+        .neo-billiard-surface-telemetry {
+            white-space: normal;
+        }
+    }
+}
