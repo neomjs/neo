@@ -2,6 +2,8 @@ import Dialog    from '../../../src/dialog/Base.mjs';
 import TextField from '../../../src/form/field/Text.mjs';
 
 /**
+ * @summary Dialog of the shared-dialogs demo: two text fields that can be dragged across browser windows.
+ *
  * @class SharedDialog.view.DemoDialog
  * @extends Neo.dialog.Base
  */
