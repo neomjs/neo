@@ -24,16 +24,16 @@
     "method-order": ["HighlightJsLineNumbers.addLineNumbers"]
   },
   "src/util/Json.mjs": {
-    "class-summary-first": ["Json"],
-    "no-method-const": ["Json.extract"]
+    "no-method-const": ["Json.extract"],
+    "class-summary-first": ["Json"]
   },
   "src/util/KeyNavigation.mjs": {
     "method-jsdoc": ["KeyNavigation.add"],
     "method-order": ["KeyNavigation.toJSON"]
   },
   "src/util/Matrix.mjs": {
-    "class-summary-first": ["Matrix"],
-    "method-jsdoc": ["Matrix.e","Matrix.x"]
+    "method-jsdoc": ["Matrix.e","Matrix.x"],
+    "class-summary-first": ["Matrix"]
   },
   "src/util/String.mjs": {
     "no-method-const": ["StringUtil.toRouteHref"]
@@ -47,9 +47,9 @@
     "no-method-const": ["VNode.getVnode"]
   },
   "src/util/vdom/TreeBuilder.mjs": {
-    "class-summary-first": ["TreeBuilder"],
     "max-positional-params": ["TreeBuilder.#buildTree","TreeBuilder.getVdomTree","TreeBuilder.getVnodeTree"],
     "no-method-const": ["TreeBuilder.#buildTree","TreeBuilder.getComponentDepth"],
-    "no-private-methods": ["TreeBuilder.#buildTree"]
+    "no-private-methods": ["TreeBuilder.#buildTree"],
+    "class-summary-first": ["TreeBuilder"]
   }
 }

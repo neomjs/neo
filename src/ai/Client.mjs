@@ -14,6 +14,8 @@ import TransactionService                                      from './Transacti
 import {parseAgentEnvelope}                                    from './parseAgentEnvelope.mjs';
 
 /**
+ * @summary Hosts the Neural Link API in the App Worker: a registry of six services behind one JSON-RPC dispatcher, plus an optional WebSocket transport to the Neural Link MCP Server.
+ *
  * The AI Client hosts the Neural Link API in the App Worker: a registry of six services behind one JSON-RPC
  * dispatcher, plus an optional WebSocket transport to the Neural Link MCP Server. External AI agents reach the
  * dispatcher through that transport; a registry-only test boot reaches it through {@link #handleTestRequest}.

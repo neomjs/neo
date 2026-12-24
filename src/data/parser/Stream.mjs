@@ -1,6 +1,8 @@
 import Base from './Base.mjs';
 
 /**
+ * @summary A parser that processes newline-delimited JSON incrementally from a readable stream.
+ *
  * @class Neo.data.parser.Stream
  * @extends Neo.data.parser.Base
  *

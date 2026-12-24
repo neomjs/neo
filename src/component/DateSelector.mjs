@@ -9,6 +9,8 @@ import VDomUtil          from '../util/VDom.mjs';
 const defaultToday = Symbol('DateSelector default day');
 
 /**
+ * @summary A calendar for picking a day: it shows one month, and the arrows, the mouse wheel and the keyboard lead to the others.
+ *
  * @class Neo.component.DateSelector
  * @extends Neo.component.Base
  * @summary A calendar for picking a day. It shows one month, and the arrows, the mouse wheel and the keyboard lead to the others.

@@ -2,6 +2,8 @@ import Base       from '../../core/Base.mjs';
 import Observable from '../../core/Observable.mjs';
 
 /**
+ * @summary Abstract base class for data parsers, decoupling a Store from its data transport.
+ *
  * @class Neo.data.parser.Base
  * @extends Neo.core.Base
  * @mixes Neo.core.Observable

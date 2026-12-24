@@ -1,10 +1,10 @@
 {
   "src/main/DeltaUpdates.mjs": {
-    "class-summary-first": ["DeltaUpdates"],
     "max-positional-params": ["DeltaUpdates.getFragmentSibling"],
     "method-order": ["DeltaUpdates.flushLayoutHeals","DeltaUpdates.getFragmentNodes","DeltaUpdates.getFragmentSibling","DeltaUpdates.getFragmentStart","DeltaUpdates.observeDeltaCoherence","DeltaUpdates.update"],
     "no-method-const": ["DeltaUpdates.checkRendererAvailability","DeltaUpdates.flushLayoutHeals","DeltaUpdates.getFragmentNodes","DeltaUpdates.getFragmentStart","DeltaUpdates.importDeltaInstruments","DeltaUpdates.importRenderer","DeltaUpdates.insertNode","DeltaUpdates.insertNodeBatch","DeltaUpdates.moveNode","DeltaUpdates.observeDeltaCoherence","DeltaUpdates.removeNode","DeltaUpdates.update","DeltaUpdates.updateVtext","DeltaUpdates.validateDeltaGrammarBatch"],
-    "prefer-me-alias": ["DeltaUpdates.insertNode","DeltaUpdates.moveNode","DeltaUpdates.removeNode"]
+    "prefer-me-alias": ["DeltaUpdates.insertNode","DeltaUpdates.moveNode","DeltaUpdates.removeNode"],
+    "class-summary-first": ["DeltaUpdates"]
   },
   "src/main/DomAccess.mjs": {
     "max-positional-params": ["DomAccess.loadStylesheet"]
@@ -20,17 +20,11 @@
     "max-positional-params": ["DomUtils.closest","DomUtils.createRevealAnimation"],
     "no-method-const": ["DomUtils.createRevealAnimation"]
   },
-  "src/main/addon/AmCharts.mjs": {
-    "class-summary-first": ["AmCharts"]
-  },
-  "src/main/addon/AnalyticsByGoogle.mjs": {
-    "class-summary-first": ["AnalyticsByGoogle"]
-  },
   "src/main/addon/Base.mjs": {
-    "class-summary-first": ["Base"],
     "method-order": ["Base.afterSetIsReady"],
     "no-method-const": ["Base.#executeLoadFiles","Base.construct"],
-    "no-private-methods": ["Base.#executeLoadFiles","Base.#processCachedMethodCalls"]
+    "no-private-methods": ["Base.#executeLoadFiles","Base.#processCachedMethodCalls"],
+    "class-summary-first": ["Base"]
   },
   "src/main/addon/CesiumJS.mjs": {
     "missing-config-jsdoc": ["CesiumJS.interceptRemotes"]
@@ -39,12 +33,6 @@
     "max-positional-params": ["Clipboard.cancelPendingForOwner"],
     "no-method-const": ["Clipboard.buildEventPath","Clipboard.cancelPendingForOwner","Clipboard.cancelWrite","Clipboard.detachTarget","Clipboard.fulfillWrite","Clipboard.getMatchingRegistrations","Clipboard.isEditableTarget","Clipboard.normalizeMimeTypes","Clipboard.onCopyOrCut","Clipboard.onPaste","Clipboard.register","Clipboard.unregister"],
     "prefer-me-alias": ["Clipboard.cancelWrite","Clipboard.claimsEvent","Clipboard.destroy","Clipboard.fulfillWrite","Clipboard.getMatchingRegistrations","Clipboard.onCopyOrCut","Clipboard.onPaste"]
-  },
-  "src/main/addon/CloneNode.mjs": {
-    "class-summary-first": ["CloneNode"]
-  },
-  "src/main/addon/Cookie.mjs": {
-    "class-summary-first": ["Cookie"]
   },
   "src/main/addon/DockFlip.mjs": {
     "max-positional-params": ["DockFlip.hasAncestorLineageChanged","DockFlip.hasLandedInPlace","DockFlip.hasPreservedMarkerSet"],
@@ -64,16 +52,13 @@
     "static-config-order": ["DragDrop.dragCancelled","DragDrop.dragProxyCls","DragDrop.dropZoneIdentifier"]
   },
   "src/main/addon/EventSimulator.mjs": {
-    "class-summary-first": ["EventSimulator"],
     "method-order": ["EventSimulator.cancelGesture","EventSimulator.createTouches","EventSimulator.driveDrag","EventSimulator.getDriveDocument","EventSimulator.getGestureTarget"],
     "no-method-const": ["EventSimulator.cancelGesture","EventSimulator.createTouches","EventSimulator.dispatchNative","EventSimulator.driveDrag","EventSimulator.driveGesture","EventSimulator.getGestureNode","EventSimulator.getGestureTargetPath"],
-    "prefer-me-alias": ["EventSimulator.driveDrag","EventSimulator.driveGesture","EventSimulator.getGestureTarget"]
+    "prefer-me-alias": ["EventSimulator.driveDrag","EventSimulator.driveGesture","EventSimulator.getGestureTarget"],
+    "class-summary-first": ["EventSimulator"]
   },
   "src/main/addon/FileDownload.mjs": {
     "no-method-const": ["FileDownload.saveText"]
-  },
-  "src/main/addon/FileSystemAccess.mjs": {
-    "class-summary-first": ["FileSystemAccess"]
   },
   "src/main/addon/Gesture.mjs": {
     "max-positional-params": ["Gesture.cancelClaim","Gesture.createSequence","Gesture.publish","Gesture.sample"],
@@ -94,16 +79,13 @@
     "method-order": ["GridHorizontalScrollSync.unregister"],
     "prefer-me-alias": ["GridHorizontalScrollSync.onDocumentScroll"]
   },
-  "src/main/addon/GridRowHoverSync.mjs": {
-    "class-summary-first": ["GridRowHoverSync"]
-  },
   "src/main/addon/GridRowScrollPinning.mjs": {
     "method-order": ["GridRowScrollPinning.holdCorrection","GridRowScrollPinning.notifyThumbDrag"],
     "prefer-me-alias": ["GridRowScrollPinning.construct"]
   },
   "src/main/addon/HighlightJS.mjs": {
-    "class-summary-first": ["HighlightJS"],
-    "prefer-me-alias": ["HighlightJS.syntaxHighlight"]
+    "prefer-me-alias": ["HighlightJS.syntaxHighlight"],
+    "class-summary-first": ["HighlightJS"]
   },
   "src/main/addon/InputModality.mjs": {
     "no-method-const": ["InputModality.construct","InputModality.destroy","InputModality.getModality","InputModality.setModality"],
@@ -115,49 +97,40 @@
     "no-method-const": ["ListMotion.onUpdate","ListMotion.onUpdated","ListMotion.readItems","ListMotion.release","ListMotion.unregister"],
     "prefer-me-alias": ["ListMotion.construct","ListMotion.destroy","ListMotion.onUpdate","ListMotion.onUpdated","ListMotion.unregister"]
   },
-  "src/main/addon/LocalStorage.mjs": {
-    "class-summary-first": ["LocalStorage"]
-  },
   "src/main/addon/MainThreadBlocker.mjs": {
     "no-method-const": ["MainThreadBlocker.block"]
   },
   "src/main/addon/MapboxGL.mjs": {
-    "class-summary-first": ["MapboxGL"],
     "max-positional-params": ["MapboxGL.applyStyleObject"],
-    "method-jsdoc": ["MapboxGL.insertMapboxGLScripts"]
-  },
-  "src/main/addon/Markdown.mjs": {
-    "class-summary-first": ["Markdown"]
+    "method-jsdoc": ["MapboxGL.insertMapboxGLScripts"],
+    "class-summary-first": ["MapboxGL"]
   },
   "src/main/addon/Mermaid.mjs": {
     "no-method-const": ["Mermaid.loadFiles","Mermaid.render"]
   },
   "src/main/addon/MonacoEditor.mjs": {
-    "class-summary-first": ["MonacoEditor"],
-    "no-method-const": ["MonacoEditor.registerMermaidLanguage","MonacoEditor.setLanguage"]
-  },
-  "src/main/addon/Mwc.mjs": {
-    "class-summary-first": ["Mwc"]
+    "no-method-const": ["MonacoEditor.registerMermaidLanguage","MonacoEditor.setLanguage"],
+    "class-summary-first": ["MonacoEditor"]
   },
   "src/main/addon/NativeDragSource.mjs": {
     "method-order": ["NativeDragSource.claimsEvent"],
     "no-method-const": ["NativeDragSource.onDragStart","NativeDragSource.onMouseDown","NativeDragSource.resolveRecord","NativeDragSource.sourceOf"]
   },
   "src/main/addon/Navigator.mjs": {
-    "class-summary-first": ["Navigator"],
     "method-order": ["Navigator.isActiveTarget","Navigator.isScrollbarPress"],
     "no-method-const": ["Navigator.clickItem","Navigator.isActiveTarget","Navigator.navigateKeyDownHandler","Navigator.navigateMouseDownHandler","Navigator.navigateTargetChildListChange","Navigator.navigateTo","Navigator.navigatorGetActiveItem","Navigator.setActiveItem","Navigator.subscribe","Navigator.unsubscribe"],
-    "prefer-me-alias": ["Navigator.navigateKeyDownHandler","Navigator.navigateTargetChildListChange","Navigator.unsubscribe"]
+    "prefer-me-alias": ["Navigator.navigateKeyDownHandler","Navigator.navigateTargetChildListChange","Navigator.unsubscribe"],
+    "class-summary-first": ["Navigator"]
   },
   "src/main/addon/OpenStreetMaps.mjs": {
     "missing-config-jsdoc": ["OpenStreetMaps.interceptRemotes"],
     "prefer-me-alias": ["OpenStreetMaps.renderMarker"]
   },
   "src/main/addon/Popover.mjs": {
-    "class-summary-first": ["Popover"],
     "method-jsdoc": ["Popover.getPopover"],
     "method-order": ["Popover.getPopover"],
-    "no-method-const": ["Popover.getPopover"]
+    "no-method-const": ["Popover.getPopover"],
+    "class-summary-first": ["Popover"]
   },
   "src/main/addon/PrefixField.mjs": {
     "max-positional-params": ["PrefixField.computeSelection"],
@@ -173,31 +146,25 @@
     "method-order": ["ScrollSync.addSource"],
     "no-method-const": ["ScrollSync.register"]
   },
-  "src/main/addon/ServerSideRendering.mjs": {
-    "class-summary-first": ["ServerSideRendering"]
-  },
   "src/main/addon/ServiceWorker.mjs": {
-    "class-summary-first": ["ServiceWorker"],
     "method-order": ["ServiceWorker.onBeforeUnload"],
-    "no-method-const": ["ServiceWorker.reloadWhenActive"]
+    "no-method-const": ["ServiceWorker.reloadWhenActive"],
+    "class-summary-first": ["ServiceWorker"]
   },
   "src/main/addon/Stylesheet.mjs": {
-    "class-summary-first": ["Stylesheet"],
     "max-positional-params": ["Stylesheet.findCssVariableRule"],
     "method-order": ["Stylesheet.findCssVariableRule"],
     "no-method-const": ["Stylesheet.findCssVariableRule","Stylesheet.resolveThemeFolders","Stylesheet.setCssVariable"],
-    "prefer-me-alias": ["Stylesheet.addThemeFiles","Stylesheet.resolveThemeFolders"]
-  },
-  "src/main/addon/WebComponent.mjs": {
-    "class-summary-first": ["WebComponent"]
+    "prefer-me-alias": ["Stylesheet.addThemeFiles","Stylesheet.resolveThemeFolders"],
+    "class-summary-first": ["Stylesheet"]
   },
   "src/main/addon/WindowPosition.mjs": {
     "method-order": ["WindowPosition.adjustPositions","WindowPosition.armViewportProbe","WindowPosition.dockDirectionChange","WindowPosition.setConfigs"],
     "prefer-me-alias": ["WindowPosition.afterSetObserveMovement"]
   },
   "src/main/draggable/sensor/Base.mjs": {
-    "class-summary-first": ["Base"],
-    "no-method-const": ["Base.trigger"]
+    "no-method-const": ["Base.trigger"],
+    "class-summary-first": ["Base"]
   },
   "src/main/draggable/sensor/Pointer.mjs": {
     "max-positional-params": ["Pointer.triggerStream"],
@@ -222,7 +189,40 @@
     "prefer-me-alias": ["Translation.trackPan","Translation.trackSwipe"]
   },
   "src/main/mixin/TouchDomEvents.mjs": {
-    "class-summary-first": ["TouchDomEvents"],
-    "no-method-const": ["TouchDomEvents.syncTrackedTouch"]
+    "no-method-const": ["TouchDomEvents.syncTrackedTouch"],
+    "class-summary-first": ["TouchDomEvents"]
+  },
+  "src/main/addon/AmCharts.mjs": {
+    "class-summary-first": ["AmCharts"]
+  },
+  "src/main/addon/AnalyticsByGoogle.mjs": {
+    "class-summary-first": ["AnalyticsByGoogle"]
+  },
+  "src/main/addon/CloneNode.mjs": {
+    "class-summary-first": ["CloneNode"]
+  },
+  "src/main/addon/Cookie.mjs": {
+    "class-summary-first": ["Cookie"]
+  },
+  "src/main/addon/FileSystemAccess.mjs": {
+    "class-summary-first": ["FileSystemAccess"]
+  },
+  "src/main/addon/GridRowHoverSync.mjs": {
+    "class-summary-first": ["GridRowHoverSync"]
+  },
+  "src/main/addon/LocalStorage.mjs": {
+    "class-summary-first": ["LocalStorage"]
+  },
+  "src/main/addon/Markdown.mjs": {
+    "class-summary-first": ["Markdown"]
+  },
+  "src/main/addon/Mwc.mjs": {
+    "class-summary-first": ["Mwc"]
+  },
+  "src/main/addon/ServerSideRendering.mjs": {
+    "class-summary-first": ["ServerSideRendering"]
+  },
+  "src/main/addon/WebComponent.mjs": {
+    "class-summary-first": ["WebComponent"]
   }
 }

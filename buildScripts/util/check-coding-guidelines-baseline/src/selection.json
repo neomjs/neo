@@ -4,18 +4,18 @@
     "prefer-me-alias": ["AccordionModel.annotateItem","AccordionModel.deselect","AccordionModel.deselectAll","AccordionModel.select"]
   },
   "src/selection/DateSelectorModel.mjs": {
-    "class-summary-first": ["DateSelectorModel"],
     "max-positional-params": ["DateSelectorModel.select"],
     "method-order": ["DateSelectorModel.clearNavigation","DateSelectorModel.navigate"],
-    "prefer-me-alias": ["DateSelectorModel.clearNavigation","DateSelectorModel.getCellDate","DateSelectorModel.navigate","DateSelectorModel.onKeyDownEnter","DateSelectorModel.toJSON"]
+    "prefer-me-alias": ["DateSelectorModel.clearNavigation","DateSelectorModel.getCellDate","DateSelectorModel.navigate","DateSelectorModel.onKeyDownEnter","DateSelectorModel.toJSON"],
+    "class-summary-first": ["DateSelectorModel"]
   },
   "src/selection/GalleryModel.mjs": {
-    "class-summary-first": ["GalleryModel"],
-    "method-order": ["GalleryModel.getItemVdomId"]
+    "method-order": ["GalleryModel.getItemVdomId"],
+    "class-summary-first": ["GalleryModel"]
   },
   "src/selection/HelixModel.mjs": {
-    "class-summary-first": ["HelixModel"],
-    "method-order": ["HelixModel.getItemVdomId"]
+    "method-order": ["HelixModel.getItemVdomId"],
+    "class-summary-first": ["HelixModel"]
   },
   "src/selection/ListModel.mjs": {
     "max-positional-params": ["ListModel.select"],
@@ -31,24 +31,24 @@
     "max-positional-params": ["TreeAccordionModel.toggleCollapsed"]
   },
   "src/selection/grid/BaseModel.mjs": {
-    "class-summary-first": ["BaseModel"],
     "max-positional-params": ["BaseModel.applyCellSelection","BaseModel.deselect","BaseModel.select","BaseModel.updateBodyCells","BaseModel.updateBodyRows"],
     "method-order": ["BaseModel.deselect","BaseModel.deselectAllRows","BaseModel.getCellCls","BaseModel.getRowComponent","BaseModel.selectRow","BaseModel.toJSON","BaseModel.updateBodyCells","BaseModel.updateBodyRows"],
     "no-private-methods": ["BaseModel.#getItemLookup"],
-    "prefer-me-alias": ["BaseModel.toJSON"]
+    "prefer-me-alias": ["BaseModel.toJSON"],
+    "class-summary-first": ["BaseModel"]
   },
   "src/selection/grid/RowModel.mjs": {
-    "class-summary-first": ["RowModel"],
-    "method-order": ["RowModel.onNavKeyRow"]
+    "method-order": ["RowModel.onNavKeyRow"],
+    "class-summary-first": ["RowModel"]
+  },
+  "src/selection/table/RowModel.mjs": {
+    "method-order": ["RowModel.addDomListener"],
+    "class-summary-first": ["RowModel"]
   },
   "src/selection/menu/ListModel.mjs": {
     "class-summary-first": ["ListModel"]
   },
   "src/selection/table/BaseModel.mjs": {
     "class-summary-first": ["BaseModel"]
-  },
-  "src/selection/table/RowModel.mjs": {
-    "class-summary-first": ["RowModel"],
-    "method-order": ["RowModel.addDomListener"]
   }
 }

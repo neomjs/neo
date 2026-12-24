@@ -12,7 +12,6 @@
     "method-order": ["Container.afterSetDragResortable","Container.afterSetIsVnodeInitializing"]
   },
   "src/container/Panel.mjs": {
-    "class-summary-first": ["Panel"],
     "static-config-order": ["Panel._layout"]
   },
   "src/container/Viewport.mjs": {

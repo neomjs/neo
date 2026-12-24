@@ -2,6 +2,8 @@ import TabHeaderSortZone from '../../../draggable/tab/header/toolbar/SortZone.mj
 import {isThemeClass}    from '../../../util/Theme.mjs';
 
 /**
+ * @summary Dock-aware tab-header SortZone: routes a cross-zone tab drop to a semantic moveItem.
+ *
  * @class Neo.dashboard.dock.interaction.TabSortZone
  * @extends Neo.draggable.tab.header.toolbar.SortZone
  *

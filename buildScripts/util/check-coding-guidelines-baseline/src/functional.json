@@ -7,12 +7,12 @@
     "method-order": ["FunctionalBase.generateIds"],
     "static-config-order": ["FunctionalBase.ntype"]
   },
+  "src/functional/util/HtmlTemplateProcessor.mjs": {
+    "max-positional-params": ["HtmlTemplateProcessor.convertAstToVdom","HtmlTemplateProcessor.convertNodeToVdom"],
+    "method-order": ["HtmlTemplateProcessor.convertAstToVdom"],
+    "class-summary-first": ["HtmlTemplateProcessor"]
+  },
   "src/functional/defineComponent.mjs": {
     "class-summary-first": ["FunctionalComponent"]
-  },
-  "src/functional/util/HtmlTemplateProcessor.mjs": {
-    "class-summary-first": ["HtmlTemplateProcessor"],
-    "max-positional-params": ["HtmlTemplateProcessor.convertAstToVdom","HtmlTemplateProcessor.convertNodeToVdom"],
-    "method-order": ["HtmlTemplateProcessor.convertAstToVdom"]
   }
 }

@@ -24,6 +24,8 @@ export function registerDockServiceMethods(serviceMap, service) {
 }
 
 /**
+ * @summary JSON-RPC service reading, diffing, capturing and restoring dock topologies and their saved perspectives.
+ *
  * Handles dock-layout Neural Link requests: topology readout, semantic operation execution and
  * the perspective tool trio (capture / list / restore) against a live dockZone.v1 document
  * holder (contract of record: learn/agentos/DockZoneModel.md and the docking

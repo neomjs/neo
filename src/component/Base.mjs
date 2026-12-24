@@ -45,6 +45,8 @@ const
  */
 
 /**
+ * @summary The base class for all engine components, owning the VDOM root, styling, themes, focus handling and native drag behaviour.
+ *
  * Base class for all Components which have a DOM representation
  * @class Neo.component.Base
  * @extends Neo.component.Abstract

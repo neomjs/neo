@@ -1,7 +1,7 @@
 {
   "src/mixin/DomEvents.mjs": {
-    "class-summary-first": ["DomEvents"],
-    "method-order": ["DomEvents.removeDomEvents"]
+    "method-order": ["DomEvents.removeDomEvents"],
+    "class-summary-first": ["DomEvents"]
   },
   "src/mixin/StoreLoading.mjs": {
     "no-method-const": ["StoreLoading.afterSetStore","StoreLoading.syncStoreLoading"]

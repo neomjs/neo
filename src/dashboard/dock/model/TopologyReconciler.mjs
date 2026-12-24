@@ -4,6 +4,8 @@ import WorkspaceDocument from './WorkspaceDocument.mjs';
 import RestorePlanner    from '../persistence/RestorePlanner.mjs';
 
 /**
+ * @summary Reconciles a persisted keyed topology toward currently registered workspace documents.
+ *
  * @class Neo.dashboard.dock.model.TopologyReconciler
  * @extends Neo.core.Base
  *

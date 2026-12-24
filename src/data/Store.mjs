@@ -20,6 +20,8 @@ const
     plainTextFieldTypes  = new Set(['auto', 'boolean', 'float', 'int', 'integer', 'number', 'string']);
 
 /**
+ * @summary The central data management class of the engine: loading, filtering, sorting and syncing records with a backend.
+ *
  * @class Neo.data.Store
  * @extends Neo.collection.Base
  * @mixes Neo.core.Observable

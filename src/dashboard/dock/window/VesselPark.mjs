@@ -1,6 +1,8 @@
 import Base from '../../../core/Base.mjs';
 
 /**
+ * @summary The native title-bar drop's vessel lifecycle authority: park, re-show and dispose the same OS window exactly once.
+ *
  * @class Neo.dashboard.dock.window.VesselPark
  * @extends Neo.core.Base
  * @summary The native title-bar drop's vessel lifecycle authority — the pure choreography deciding

@@ -1,7 +1,7 @@
 {
   "src/layout/Base.mjs": {
-    "class-summary-first": ["Layout"],
-    "static-config-order": ["Layout.containerCls_"]
+    "static-config-order": ["Layout.containerCls_"],
+    "class-summary-first": ["Layout"]
   },
   "src/layout/Card.mjs": {
     "max-positional-params": ["Card.applyChildAttributes"],
@@ -9,8 +9,8 @@
     "no-private-methods": ["Card.#loadModuleOnce"]
   },
   "src/layout/Cube.mjs": {
-    "class-summary-first": ["Cube"],
-    "max-positional-params": ["Cube.rotateTo"]
+    "max-positional-params": ["Cube.rotateTo"],
+    "class-summary-first": ["Cube"]
   },
   "src/layout/Flexbox.mjs": {
     "max-positional-params": ["Flexbox.testInputValue","Flexbox.updateInputValue"]
