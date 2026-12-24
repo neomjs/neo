@@ -2,7 +2,7 @@ import Country from '../model/Country.mjs';
 import Store   from '../../../src/data/Store.mjs';
 
 /**
- * @summary Store of SharedCovid.model.Country records loading the per-country case figures for the SharedCovid app.
+ * @summary Store of SharedCovid.model.Country records for the SharedCovid app, populated by MainContainerController.
  *
  * @class SharedCovid.store.Countries
  * @extends Neo.data.Store

@@ -3,7 +3,7 @@ import Container    from '../../../src/container/Base.mjs';
 import CountryStore from '../store/Countries.mjs';
 
 /**
- * @summary Header of the SharedCovid viewport: logo plus the total case, active and death number boxes.
+ * @summary Header of the SharedCovid viewport: logo plus the total case, active, recovered and death number boxes, the country selector, and the theme switch and reload controls.
  *
  * @class SharedCovid.view.HeaderContainer
  * @extends Neo.container.Base

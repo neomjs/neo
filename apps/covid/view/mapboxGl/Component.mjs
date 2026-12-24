@@ -1,7 +1,7 @@
 import BaseComponent from '../../../../src/component/wrapper/MapboxGL.mjs';
 
 /**
- * @summary MapboxGL wrapper rendering the covid choropleth map with light and dark styles.
+ * @summary MapboxGL wrapper rendering the covid map's heatmap and numbered circle/symbol layers with light and dark styles.
  *
  * @class Covid.view.mapboxGl.Component
  * @extends Neo.component.wrapper.MapboxGL

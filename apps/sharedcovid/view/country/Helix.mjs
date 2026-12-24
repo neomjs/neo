@@ -3,7 +3,7 @@ import Helix        from '../../../../src/component/Helix.mjs';
 import Util         from '../../Util.mjs';
 
 /**
- * @summary Country-bound helix of the SharedCovid app: rotating flag clones per country record.
+ * @summary Country-bound helix of the SharedCovid app: one country card per record, showing its flag and case figures.
  *
  * @class SharedCovid.view.country.Helix
  * @extends Neo.component.Helix
