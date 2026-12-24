@@ -25,8 +25,8 @@ class MockTableView extends Neo.core.Base {
         selectedRecordField: 'selected'
     }
 
-    recordsById = {};
-    deselected  = [];
+    deselected   = [];
+    recordsById  = {};
     silentSelect = true;
 
     getRecord(id) {
@@ -37,8 +37,12 @@ class MockTableView extends Neo.core.Base {
         return {}
     }
 
+    /**
+     * The shared model calls this hook without a record first, then the row model with one.
+     * @param {Object} [record]
+     */
     onDeselect(record) {
-        this.deselected.push(record)
+        record && this.deselected.push(record)
     }
 }
 MockTableView = Neo.setupClass(MockTableView);
@@ -147,28 +151,31 @@ test.describe('RowModel onRowClick modifier-key and unmodified click dispatch', 
         view.recordsById['row-rec-1'] = records[0];
         view.recordsById['row-rec-2'] = records[1];
         view.store = {
-            getCount: () => records.length,
+            get     : id => records.find(record => record.id === id),
             getAt   : index => records[index],
+            getCount: () => records.length,
             indexOf : record => records.indexOf(record)
         };
-        view.getRowId = record => 'row-' + record.id;
-        model.view    = view;
+        view.getRecordByRowId = id => view.getRecord(id);
+        view.getRowId         = record => 'row-' + record.id;
+        model.view            = view;
 
-        view.on('select', payload => fired.push(payload));
+        view.on('select', payload => fired.push({...payload, selection: [...payload.selection]}));
 
+        // Without a selection the model starts at the first row, so the first step lands on the second one
         model.onNavKeyRow(1);
 
         expect(fired).toHaveLength(1);
-        expect(fired[0].record).toBe(records[0]);
-        expect(fired[0].records).toEqual([records[0]]);
-        expect(fired[0].selection).toEqual(['row-rec-1']);
+        expect(fired[0].record).toBe(records[1]);
+        expect(fired[0].records).toEqual([records[1]]);
+        expect(fired[0].selection).toEqual(['row-rec-2']);
 
         model.onNavKeyRow(1);
 
         expect(fired).toHaveLength(2);
-        expect(fired[1].record).toBe(records[1]);
-        expect(fired[1].records).toEqual([records[1]]);
-        expect(fired[1].selection).toEqual(['row-rec-2']);
+        expect(fired[1].record).toBe(records[0]);
+        expect(fired[1].records).toEqual([records[0]]);
+        expect(fired[1].selection).toEqual(['row-rec-1']);
 
         ComponentManager.unregister(view);
         view.destroy()

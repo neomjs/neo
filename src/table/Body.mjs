@@ -11,12 +11,6 @@ import VDomUtil          from '../util/VDom.mjs';
  * Store row batches rebuild the affected rendered rows together, preserving the scroll position.
  * @class Neo.table.Body
  * @extends Neo.component.Base
- * @event select
- * Fired once when the selection changes to a row. The event data carries the row record in
- * `record` and `records` and the selected row ids in `selection`.
- * @event deselect
- * Fired once when a click takes the selection away from a row. The event data carries the
- * row record in `record`.
  */
 class TableBody extends Component {
     static config = {
@@ -909,12 +903,12 @@ class TableBody extends Component {
  */
 
 /**
- * Fires when a row gets selected. After a click or an arrow key it fires twice: with the ids first, then with the record.
+ * Fires once when the selection changes to a row, by a click, an arrow key or code.
  * @event select
  * @param {Object}            data
- * @param {Neo.data.Record}   [data.record]    The row, in the second one
- * @param {Neo.data.Record[]} [data.records]   In the first one
- * @param {String[]}          [data.selection] The ids of all selected rows, in the first one
+ * @param {Neo.data.Record}   [data.record]  The selected row, when it is a single one
+ * @param {Neo.data.Record[]} data.records   The newly selected rows
+ * @param {String[]}          data.selection The ids of all selected rows
  */
 
 export default Neo.setupClass(TableBody);

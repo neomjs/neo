@@ -38,23 +38,6 @@ class RowModel extends BaseModel {
     }
 
     /**
-     * @summary Resolves a row id to its record so the select event carries the record itself.
-     * @param {Object|Number|String} item
-     * @returns {Object|Number|String}
-     */
-    getSelectionRecord(item) {
-        if (!Neo.isObject(item)) {
-            let record = this.view?.getRecord?.(item);
-
-            if (record) {
-                return record
-            }
-        }
-
-        return super.getSelectionRecord(item)
-    }
-
-    /**
      *
      */
     addDomListener() {
@@ -85,6 +68,23 @@ class RowModel extends BaseModel {
             record = view.getRecordByRowId(rowId);
 
         return record && view.getRowId(record) === rowId ? record : null
+    }
+
+    /**
+     * @summary Resolves a row id to its record so the select event carries the record itself.
+     * @param {Object|Number|String} item
+     * @returns {Object|Number|String}
+     */
+    getSelectionRecord(item) {
+        if (!Neo.isObject(item)) {
+            let record = this.view?.getRecord?.(item);
+
+            if (record) {
+                return record
+            }
+        }
+
+        return super.getSelectionRecord(item)
     }
 
     /**
