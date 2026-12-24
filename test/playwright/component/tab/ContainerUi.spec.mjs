@@ -550,6 +550,56 @@ test.describe('Neo.tab.Container — ui variants', () => {
         }
     }
 
+    for (const iconPosition of ['top', 'bottom']) {
+        for (const position of ['top-end', 'top-start', 'bottom-end', 'bottom-start']) {
+            for (const dir of ['ltr', 'rtl']) {
+                test(`short-label tab badge at ${position} with iconPosition=${iconPosition} (${dir}) stays inside the tab`, async ({page}) => {
+                    await applyTheme(page, 'neo-theme-light');
+
+                    await page.evaluate(async ({dir, iconPosition, position}) => {
+                        document.documentElement.dir = dir;
+                        const id = document.querySelector('#tab-ui-null .neo-tab-header-button').id;
+
+                        await Neo.worker.App.setConfigs({
+                            id,
+                            badgePosition: position,
+                            badgeText    : 'New',
+                            iconCls      : 'fa fa-user',
+                            iconPosition,
+                            text         : 'Tab'
+                        })
+                    }, {dir, iconPosition, position});
+
+                    await page.waitForSelector('#tab-ui-null .neo-tab-header-button .neo-button-badge');
+
+                    const box = await page.evaluate(() => {
+                        const rect  = selector => document.querySelector(`#tab-ui-null .neo-tab-header-button ${selector}`).getBoundingClientRect(),
+                              tab   = document.querySelector('#tab-ui-null .neo-tab-header-button').getBoundingClientRect(),
+                              badge = rect('.neo-button-badge'),
+                              label = rect('.neo-button-text'),
+                              icon  = rect('.neo-button-glyph');
+
+                        return {
+                            badge: {bottom: badge.bottom, left: badge.left, right: badge.right, top: badge.top},
+                            icon : {bottom: icon.bottom, left: icon.left, right: icon.right, top: icon.top},
+                            label: {bottom: label.bottom, left: label.left, right: label.right, top: label.top},
+                            tab  : {bottom: tab.bottom, left: tab.left, right: tab.right, top: tab.top}
+                        }
+                    });
+
+                    const overlaps = (a, b) => !(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top);
+
+                    expect(box.badge.top,    'inside the tab, top').toBeGreaterThanOrEqual(box.tab.top);
+                    expect(box.badge.bottom, 'inside the tab, bottom').toBeLessThanOrEqual(box.tab.bottom);
+                    expect(box.badge.left,   'inside the tab, left').toBeGreaterThanOrEqual(box.tab.left);
+                    expect(box.badge.right,  'inside the tab, right').toBeLessThanOrEqual(box.tab.right);
+                    expect(overlaps(box.badge, box.label), 'no overlap with label').toBe(false);
+                    expect(overlaps(box.badge, box.icon),  'no overlap with icon').toBe(false)
+                })
+            }
+        }
+    }
+
     test('a runtime ui change replaces the previous modifier class', async ({page}) => {
         const root = page.locator('#tab-ui-inline');
 

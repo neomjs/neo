@@ -161,6 +161,10 @@
     }
 
     /* A column has no room beside its label: the badge stands beside the icon, like the navigation toolbar's. */
+    &:has(.neo-button-badge):is(.icon-bottom, .icon-top) {
+        min-inline-size: 80px;
+    }
+
     &:is(.icon-bottom, .icon-top) .neo-button-badge {
         inset-block  : 3px auto;
         margin-inline: 0;
