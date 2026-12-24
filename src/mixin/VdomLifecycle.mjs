@@ -168,6 +168,29 @@ class VdomLifecycle extends Base {
     afterVnodeSync(deltas) {}
 
     /**
+     * @summary Whether the next payload of this component shows one whose theme sheets are still on their way.
+     * @param {Number} [depth=this.updateDepth]
+     * @returns {Boolean}
+     */
+    awaitsThemeFiles(depth=this.updateDepth) {
+        let me                           = this,
+            {isMiddleware, unitTestMode} = Neo.config,
+            // Resolved at call time, see the module-load binding above
+            worker                       = Neo.currentWorker,
+            mergedChildIds;
+
+        if (isMiddleware || unitTestMode || !worker.countLoadingThemeFiles) {
+            return false
+        }
+
+        mergedChildIds = depth !== 1 && !me.denseUpdate ? VDomUpdate.getMergedChildIds(me.id) : null;
+
+        return worker.awaitsThemeFiles(me.windowId, TreeBuilder.getShownComponents({
+            boundaryIds: VDomUpdate.getWaitingScopes(me), component: me, depth, mergedChildIds
+        }))
+    }
+
+    /**
      * @summary Creates a VNode tree via `Neo.vdom.Helper.create` and, when `autoMount` runs without a VDom worker,
      * awaits a confirmed `insertNode` on Main before invoking `afterCreate` so vnode adoption never runs ahead of the DOM.
      * @param {Object} config
@@ -369,9 +392,28 @@ class VdomLifecycle extends Base {
             await me.timeout(1);
             VDomUpdate.awaitingCollectionSet.delete(me.id);
 
-            const merged = me.mergeIntoParentUpdate(me.parentId, 1, me.id);
+            // IMPORTANT: In a multi-window SharedWorker environment, we must NOT batch updates from components that
+            // have moved to a different window. Doing so would cause deltas meant for Window B to be sent to Window A.
+            // They leave the batch and run a flight of their own.
+            const isApart = child => !VDomUpdate.splitsMove(child.id),
+                  leaving = VDomUpdate.detachMerged(me.id, child => child.windowId !== me.windowId),
+                  release = () => leaving.forEach(child => {
+                      !child.isDestroyed && !child.isVdomUpdating && child.needsVdomUpdate && child.update()
+                  });
 
-            if (merged || me.isParentUpdating(me.parentId)) {
+            // A scope that waits for theme sheets leaves the batch as well, unless it holds one end of a move. What
+            // joined it doesn't wait with it.
+            for (const {id} of VDomUpdate.detachMerged(me.id, child => isApart(child) && child.awaitsThemeFiles())) {
+                VDomUpdate.awaitThemeFiles(id);
+                leaving.push(...VDomUpdate.detachMerged(id, isApart))
+            }
+
+            const merged = me.mergeIntoParentUpdate(me.parentId, 1, me.id),
+                  waits  = !merged && me.awaitsThemeFiles();
+
+            waits && leaving.push(...VDomUpdate.detachMerged(me.id, isApart));
+
+            if (merged || waits || me.isParentUpdating(me.parentId)) {
                 const id          = me.id,
                       postUpdates = VDomUpdate.postUpdateQueueMap.get(id) ?? null,
                       preUpdate   = VDomUpdate.preUpdateMap.get(id) ?? null;
@@ -383,6 +425,9 @@ class VdomLifecycle extends Base {
                 VDomUpdate.unregisterInFlightUpdate(id);
                 me.isVdomUpdating  = false;
                 me.needsVdomUpdate = true;
+
+                waits && VDomUpdate.awaitThemeFiles(id);
+                release();
 
                 if (Neo.getComponent(id) === me && !me.isDestroyed) {
                     try {
@@ -426,12 +471,13 @@ class VdomLifecycle extends Base {
             }
 
             const
-                updates   = {},
-                depths    = new Map(),
-                scopes    = new Map(), // collected id → the merged ids its payload expands, in collection order
-                processed = new Set(); // Prevent duplicates and cycles
+                updates    = {},
+                scopes     = new Map(), // collected id → the merged ids its payload expands, in collection order
+                waitingIds = VDomUpdate.getWaitingScopes(me),
+                depths     = new Map([...waitingIds].map(id => [id, 0])), // they have no payload here
+                processed  = new Set(waitingIds); // Prevent duplicates and cycles
 
-            let absorbedMeta, sparseScopes, absorbedScopes, foreignWindowChildren;
+            let absorbedMeta, sparseScopes, absorbedScopes;
 
             const collectScopes = (componentId) => {
                 if (processed.has(componentId)) return;
@@ -444,35 +490,15 @@ class VdomLifecycle extends Base {
                 // and handled via the Parent's resolveVdomUpdate -> syncVnodeTree.
                 if (!component.vnode) return;
 
-                // IMPORTANT: In a multi-window SharedWorker environment, we must NOT batch
-                // updates from components that have moved to a different window.
-                // Doing so would cause deltas meant for Window B to be sent to Window A.
-                if (component.windowId !== me.windowId) return;
-
-                // Evict merged children whose windowId diverged before collection so they are neither
-                // marked collected nor claimed by this window's flight, and can run their own flight.
-                const mergedItem = VDomUpdate.mergedCallbackMap.get(componentId);
-
-                if (mergedItem) {
-                    for (const childId of mergedItem.children.keys()) {
-                        const child = Neo.getComponent(childId);
-
-                        if (child && !child.isDestroyed && child.windowId !== me.windowId) {
-                            mergedItem.children.delete(childId);
-                            (foreignWindowChildren ||= new Set()).add(child)
-                        }
-                    }
-
-                    if (mergedItem.children.size === 0) {
-                        VDomUpdate.mergedCallbackMap.remove(componentId)
-                    }
-                }
-
                 // For every component, we check its own merged children
                 const mergedChildIds = VDomUpdate.getMergedChildIds(componentId);
 
+                // The path to a merged child can lead through a scope that waits
+                mergedChildIds && waitingIds.forEach(id => mergedChildIds.delete(id));
+
                 // Track depth for collision filtering
                 depths.set(componentId, component.updateDepth);
+                VDomUpdate.awaitingThemeSet.delete(componentId);
 
                 // Snapshot the merged children we are about to process.
                 // This prevents race conditions where a child merges *after* collection but *before* resolution,
@@ -514,7 +540,7 @@ class VdomLifecycle extends Base {
                     }
                 }
 
-                VDomUpdate.collectMoves({owner: component, ids})?.forEach(collectScopes)
+                VDomUpdate.collectMoves({owner: component, ids, waitingIds})?.forEach(collectScopes)
             };
 
             // Start collection from the root of the update (me)
@@ -522,7 +548,8 @@ class VdomLifecycle extends Base {
 
             // Boundary Planning: a root is absorbed only when its nearest emitted ancestor's payload carries its
             // whole scope, so ancestors decide first. Every emitted root then bounds the other payloads.
-            const emitted = new Set(),
+            // A scope that waits for sheets bounds them as well: it has no payload yet, and draws its subtree alone.
+            const emitted = new Set(waitingIds),
                   levelOf = id => {let level = 0, item = Neo.getComponent(id); while ((item = item.parent)) level++; return level},
                   levels  = new Map([...scopes.keys()].map(id => [id, levelOf(id)]));
 
@@ -560,6 +587,26 @@ class VdomLifecycle extends Base {
                 }
             }
 
+            // What these payloads would have drawn of a scope that waits goes over to its own
+            for (const id of waitingIds) {
+                const component = Neo.getComponent(id);
+                let   ancestor  = component,
+                      distance  = 0;
+
+                component._needsVdomUpdate = true;
+
+                while ((ancestor = ancestor.parent)) {
+                    const depth = depths.get(ancestor.id);
+
+                    distance++;
+
+                    if (scopes.has(ancestor.id) && ancestor.carriesScope(depth, sparseScopes?.get(ancestor.id), distance, id, 1, false)) {
+                        component.updateDepth = depth === -1 ? -1 : depth - distance;
+                        component.denseUpdate = true
+                    }
+                }
+            }
+
             // Absorbing a payload must not retire the scope that owns late writes and callbacks.
             const emittedRoots   = Object.keys(updates),
                   protectedRoots = [...emittedRoots];
@@ -587,13 +634,7 @@ class VdomLifecycle extends Base {
                 }
             }
 
-            if (foreignWindowChildren) {
-                for (const child of foreignWindowChildren) {
-                    if (!child.isDestroyed && !child.isVdomUpdating && child.needsVdomUpdate) {
-                        child.update()
-                    }
-                }
-            }
+            release();
 
             const {windowId} = me,
                   batchData  = {updates};
@@ -984,12 +1025,12 @@ class VdomLifecycle extends Base {
 
         if (me.isDestroying || me.isDestroyed || (!app && worker?.isWindowDeparted?.(me.windowId))) return;
 
-        if (!unitTestMode && autoMount && worker.countLoadingThemeFiles !== 0) {
+        if (autoMount && me.awaitsThemeFiles(-1)) {
             return new Promise((resolve, reject) => {
                 const waitId  = Symbol(),
                       cleanup = () => {
                           me.unregisterAsync(waitId);
-                          worker.un('themeFilesLoaded', resume, me)
+                          worker.un('themeFilesArrived', resume, me)
                       },
                       resume = () => {
                           cleanup();
@@ -1007,7 +1048,7 @@ class VdomLifecycle extends Base {
                     cleanup();
                     resolve()
                 });
-                worker.on('themeFilesLoaded', resume, me, {once: true})
+                worker.on('themeFilesArrived', resume, me, {once: true})
             })
         }
 
@@ -1692,23 +1733,14 @@ class VdomLifecycle extends Base {
             else if (me.isParentUpdating(parentId, resolve) || me.isChildUpdating(resolve)) {
                 me.needsVdomUpdate = true
             }
+            // Asked again, since this change can have taken away what the sheets are for
+            else if (VDomUpdate.awaitingThemeSet.has(me.id) && me.awaitsThemeFiles()) {
+                me.needsVdomUpdate = true
+            }
             else {
-                // Verify that the critical rendering path => CSS files for the new tree is in place.
-                // Call-time `Neo.currentWorker` resolution, one read per invocation — the
-                // initVnode deferral gate documents the import-order mechanism.
-                const worker = Neo.currentWorker;
-
-                if (!config.isMiddleware && !config.unitTestMode && worker.countLoadingThemeFiles !== 0) {
-                    me.needsVdomUpdate = true;
-
-                    worker.on('themeFilesLoaded', () => {
-                        me.updateVdom(resolve, reject)
-                    }, me, {once: true})
-                } else {
-                    // The {resolve, reject} pair is already parked under me.id above; the catch
-                    // settles it via VDomUpdate.rejectCallbacks, so no reject param is threaded here.
-                    me.executeVdomUpdate()
-                }
+                // The {resolve, reject} pair is already parked under me.id above; the catch
+                // settles it via VDomUpdate.rejectCallbacks, so no reject param is threaded here.
+                me.executeVdomUpdate()
             }
         }
     }

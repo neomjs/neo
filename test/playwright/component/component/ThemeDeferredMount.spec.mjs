@@ -1,8 +1,8 @@
 import {test, expect} from '@playwright/test';
 
 /**
- * A real App Worker's theme counter holds first render before its VNode attempt begins. Closing one component
- * must settle its caller while the counter is still held, without removing the sibling's pending mount.
+ * In a real App Worker, theme sheets on their way hold a first render before its VNode attempt begins. Closing one
+ * component must settle its caller while they are still held, without removing the sibling's pending mount.
  */
 test('destroying a theme-deferred component leaves no render and does not strand a live sibling', async ({page}) => {
     const errors = [];
@@ -21,9 +21,13 @@ test('destroying a theme-deferred component leaves no render and does not strand
               parent              = 'document.body', worker = Neo.currentWorker,
               Component           = Neo.component.Base,
               retired             = Neo.create(Component, {windowId, appName, id: 'theme-deferred-retired', parentId: parent, html: 'Never render'}),
-              live                = Neo.create(Component, {windowId, appName, id: 'theme-deferred-live', parentId: parent, html: 'Live render'});
+              live                = Neo.create(Component, {windowId, appName, id: 'theme-deferred-live', parentId: parent, html: 'Live render'}),
+              registry            = worker.getThemeRegistry(windowId),
+              sheets              = registry.get('Neo.Global');
         let retiredSettled = false, liveSettled = false;
 
+        // Nothing appears before these sheets
+        registry.set('Neo.Global', new Map([['src', {holdsMounts: true, state: 'pending'}]]));
         worker.countLoadingThemeFiles++;
         const abandoned = retired.initVnode(true).then(() => {retiredSettled = true}),
               kept      = live.initVnode(true).then(() => {liveSettled = true});
@@ -31,6 +35,7 @@ test('destroying a theme-deferred component leaves no render and does not strand
         retired.destroy();
         const settledWhileHeld = await Promise.race([abandoned.then(() => true), new Promise(resolve => setTimeout(() => resolve(false), 500))]);
         const during           = {retiredSettled, liveSettled, count: worker.countLoadingThemeFiles};
+        registry.set('Neo.Global', sheets);
         worker.countLoadingThemeFiles--;
         await kept;
         return {before, during, settledWhileHeld, liveMounted: live.mounted, retiredRegistered: !!Neo.getComponent('theme-deferred-retired')}

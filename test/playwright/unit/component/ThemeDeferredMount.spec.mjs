@@ -14,13 +14,14 @@ import Component      from '../../../../src/component/Base.mjs';
 import '../../../../src/manager/Instance.mjs';
 
 test.describe('theme-deferred first mount', () => {
-    let app, component, count, on, un, deltas, listeners, unitMode, worker;
+    let app, awaitsThemeFiles, component, count, on, un, deltas, listeners, unitMode, worker;
 
     test.beforeEach(() => {
         worker    = Neo.currentWorker;
         app       = Neo.apps[1];
         unitMode  = Neo.config.unitTestMode;
         count     = worker.countLoadingThemeFiles;
+        ({awaitsThemeFiles} = worker);
         on        = worker.on;
         un        = worker.un;
         deltas    = Neo.applyDeltas;
@@ -29,13 +30,15 @@ test.describe('theme-deferred first mount', () => {
 
         Neo.config.unitTestMode       = false;
         worker.countLoadingThemeFiles = 1;
-        worker.on = (name, fn) => {if (name === 'themeFilesLoaded') listeners.add(fn)};
-        worker.un = (name, fn) => {if (name === 'themeFilesLoaded') listeners.delete(fn)}
+        worker.awaitsThemeFiles       = () => true;
+        worker.on = (name, fn) => {if (name === 'themeFilesArrived') listeners.add(fn)};
+        worker.un = (name, fn) => {if (name === 'themeFilesArrived') listeners.delete(fn)}
     });
 
     test.afterEach(() => {
         Neo.config.unitTestMode       = unitMode;
         worker.countLoadingThemeFiles = count;
+        worker.awaitsThemeFiles       = awaitsThemeFiles;
         worker.on                     = on;
         worker.un                     = un;
         Neo.applyDeltas               = deltas;

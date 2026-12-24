@@ -143,6 +143,40 @@ test.describe('API reference examples', () => {
         await expect(stage.getByText('Toolbar ready')).toBeVisible()
     });
 
+    test('sheets on their way hold neither the text of a page nor the way back', async ({page}) => {
+        const article = page.locator('.reference-content'),
+              clock   = article.locator('.class-stage .neo-clock'),
+              held    = [],
+              sheets  = Promise.withResolvers();
+
+        await page.goto(PORTAL + 'Neo.component.Base');
+        await expect(article.locator('h1')).toHaveText('Neo.component.Base');
+
+        await page.route('**/css/**', async route => {
+            held.push(route.request().url());
+            await sheets.promise;
+            await route.continue()
+        });
+
+        try {
+            await article.locator('.subclass-list').getByRole('link', {name: 'Neo.component.Clock', exact: true}).click();
+            await expect(article.locator('h1')).toHaveText('Neo.component.Clock');
+            await expect.poll(() => held.some(url => url.includes('/component/Clock.css'))).toBe(true);
+            await expect(clock).toHaveCount(0);
+
+            await page.goBack();
+            await expect(article.locator('h1')).toHaveText('Neo.component.Base');
+
+            await page.goForward();
+            await expect(article.locator('h1')).toHaveText('Neo.component.Clock');
+
+            sheets.resolve();
+            await expect(clock).toBeVisible()
+        } finally {
+            sheets.resolve()
+        }
+    });
+
     test('an example finds its data and pictures in the reader of a workspace', async ({page}) => {
         workspace = createDocsWorkspace();
 

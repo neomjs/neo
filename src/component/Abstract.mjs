@@ -40,7 +40,8 @@ class Abstract extends Base {
          */
         ntype: 'abstract-component',
         /**
-         * Additional namespaces to load theme files for.
+         * Additional namespaces to load theme files for, on a class or on a single instance. The component appears once
+         * they are there.
          * @member {String[]|null} additionalThemeFiles=null
          * @example ['Workstation.view.Viewport']
          */
@@ -488,7 +489,10 @@ class Abstract extends Base {
             me.localeProvider && me.#ownsLocaleProvider && (me.localeProvider.windowId = value);
             me.stateProvider && (me.stateProvider.windowId = value);
 
-            Neo.currentWorker.insertThemeFiles(value, me.__proto__)
+            Neo.currentWorker.insertThemeFiles(value, me.__proto__);
+
+            // An instance can name more than its class
+            me.additionalThemeFiles?.forEach(name => Neo.currentWorker.insertThemeFiles(value, null, name))
         }
 
         // If a component gets moved into a different window, an update cycle might still be running.
@@ -759,6 +763,16 @@ class Abstract extends Base {
         }
 
         return provider
+    }
+
+    /**
+     * @summary What of this component brings theme sheets: the component, and the parts it holds which are none
+     * themselves. It appears once all these sheets are there.
+     * @returns {Neo.core.Base[]}
+     * @protected
+     */
+    getThemedParts() {
+        return [this]
     }
 
     /**

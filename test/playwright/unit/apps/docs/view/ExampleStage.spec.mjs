@@ -74,6 +74,7 @@ test('a workbench puts its component on the stage, and stays away itself', async
     expect(component).toBeInstanceOf(Button);
     expect(view.items[0].items).toHaveLength(1);
     expect(view.cls).toContain('neo-stage-compact');
+    expect(view.additionalThemeFiles).toEqual(['Neo.examples.ConfigurationViewport', button.view]);
     expect(ComponentManager.items.some(item => item instanceof ConfigurationViewport)).toBe(false)
 });
 
