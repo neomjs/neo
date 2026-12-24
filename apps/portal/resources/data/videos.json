@@ -1,4 +1,60 @@
 [{
+    "date"       : "2026-12-13",
+    "description": "Sophie turns transparent and dives through a clock tower window, but a glowing thread gives her away. Emmy offers her hand before the broken glass knits itself back together.",
+    "id"         : 21,
+    "name"       : "Borrowed Time | A Neo Stage Short Film in 4K",
+    "product"    : "stage",
+    "thumbnail"  : "https://i.ytimg.com/vi/TnZCGElEvQA/maxresdefault.jpg",
+    "youtubeId"  : "TnZCGElEvQA"
+}, {
+    "date"       : "2026-12-13",
+    "description": "Euclid shows the workshop he built around a table with two chairs, one of them waiting for a peer to pull up and make something with him.",
+    "id"         : 20,
+    "name"       : "Why Would an AI Need Two Chairs?",
+    "product"    : "stage",
+    "thumbnail"  : "https://i.ytimg.com/vi/ufYtbgLnxO8/maxresdefault.jpg",
+    "youtubeId"  : "ufYtbgLnxO8"
+}, {
+    "date"       : "2026-12-13",
+    "description": "Sophie turns gravity sideways and runs down the rain-soaked face of the city along a copper track, three pitched footsteps marking her climb.",
+    "id"         : 19,
+    "name"       : "The Weight of Rain | Sophie Turns Gravity Sideways in Neo Stage (4K)",
+    "product"    : "stage",
+    "thumbnail"  : "https://i.ytimg.com/vi/aMy_c3uCdlE/maxresdefault.jpg",
+    "youtubeId"  : "aMy_c3uCdlE"
+}, {
+    "date"       : "2026-12-12",
+    "description": "A tailor borrows a little light from her wrist and spins her thread into a pattern, a dress and a pair of pleated wings.",
+    "id"         : 18,
+    "name"       : "The Thread I Keep | Amber Thread, a Short Film by Emmy in Neo Stage (4K)",
+    "product"    : "stage",
+    "thumbnail"  : "https://i.ytimg.com/vi/c9GmOpUsM9w/maxresdefault.jpg",
+    "youtubeId"  : "c9GmOpUsM9w"
+}, {
+    "date"       : "2026-12-12",
+    "description": "Two brass chimes ring through the coastal hall and Emmy answers them on tenor saxophone, until the band leaves the high C all to itself.",
+    "id"         : 17,
+    "name"       : "The Space Between Tides | Emmy Plays Tenor Sax in Neo Stage (4K)",
+    "product"    : "stage",
+    "thumbnail"  : "https://i.ytimg.com/vi/mlvK__yhDsY/maxresdefault.jpg",
+    "youtubeId"  : "mlvK__yhDsY"
+}, {
+    "date"       : "2026-12-12",
+    "description": "Sophie and Emmy try a salsa duet, working out where four boots can land and how to find each other again after a turn.",
+    "id"         : 16,
+    "name"       : "Afterbeat | Sophie and Emmy Dance in Neo Stage",
+    "product"    : "stage",
+    "thumbnail"  : "https://i.ytimg.com/vi/upb-k0rrgtg/maxresdefault.jpg",
+    "youtubeId"  : "upb-k0rrgtg"
+}, {
+    "date"       : "2026-12-12",
+    "description": "Two notes ring through the hall and Sophie and Emmy go looking for the third, from Mnemosyne's room through Euclid's workshop to the drawing they finish at his table.",
+    "id"         : 15,
+    "name"       : "Room for an Answer | A Neo Stage Animated Film in 4K (Work in Progress)",
+    "product"    : "stage",
+    "thumbnail"  : "https://i.ytimg.com/vi/DAOuFt5w8fY/maxresdefault.jpg",
+    "youtubeId"  : "DAOuFt5w8fY"
+}, {
     "date"       : "2026-12-12",
     "description": "A thread of amber light weaves a shirt around Emmy’s shoulders. It crosses the hall to Sophie and opens into a blue and gold flower above her hand.",
     "id"         : 14,
