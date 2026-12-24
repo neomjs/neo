@@ -152,3 +152,27 @@
     &:is(.neo-top-end, .neo-top-start)       {align-self: start;}
     &:is(.neo-bottom-end, .neo-bottom-start) {align-self: end;}
 }
+
+.neo-tab-header-toolbar:not(.neo-dock-left, .neo-dock-right) .neo-tab-header-button {
+    /* The icon at the end turns the row around, so the order counts from the end. */
+    &.icon-end .neo-button-badge {
+        &:is(.neo-top-end, .neo-bottom-end)     {order: -1;}
+        &:is(.neo-top-start, .neo-bottom-start) {order: 0;}
+    }
+
+    /* A column has no room beside its label: the badge stands beside the icon, like the navigation toolbar's. */
+    &:has(.neo-button-badge):is(.icon-bottom, .icon-top) {
+        min-inline-size: 80px;
+    }
+
+    &:is(.icon-bottom, .icon-top) .neo-button-badge {
+        inset-block  : 3px auto;
+        margin-inline: 0;
+        position     : absolute;
+
+        &:is(.neo-top-end, .neo-bottom-end)     {inset-inline: calc(50% + 1em) auto;}
+        &:is(.neo-top-start, .neo-bottom-start) {inset-inline: auto calc(50% + 1em);}
+    }
+
+    &.icon-bottom .neo-button-badge {inset-block: auto 3px;}
+}
