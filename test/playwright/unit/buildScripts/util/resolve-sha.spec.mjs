@@ -335,7 +335,7 @@ test.describe('resolve-sha utility (#24725)', () => {
             `${pagesOld.slice(0, 8)} -> ${pagesNew} (pages)`,
             `${gone}: dropped by the rewrite (neo): ${dropped} changed only purged files and has no successor`,
             `abc1234: 2 pre-rewrite commits start with it: ${twinA} (neo), ${twinB} (neo)`,
-            'fffffff: no pre-rewrite commit starts with it',
+            'fffffff: not an id which the rewrite of August 2026 replaced',
             'nope: not a commit id of 7 to 40 hex characters',
             ''
         ]);

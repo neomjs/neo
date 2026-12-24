@@ -27,6 +27,9 @@ import isEntryModule                                                            
  *
  * `NEO_SHA_BRIDGE_DIR` names a folder which already holds the extracted maps, for a host without network or `xz`.
  * Resolving exits 1 when an id has no successor. A scan is a report and exits 0.
+ *
+ * The maps cover that one rewrite. An id they do not know is a current one, or one of the few commits which earlier
+ * force pushes discarded from the tip of `dev`: those stand in no map, and the tool has no answer for them.
  */
 
 /**
@@ -68,17 +71,22 @@ const usage = `Usage:
 `;
 
 /**
- * What to say about an id that has no successor, by the status `resolveSha()` gave it.
- * @type {Object}
+ * @summary Says why an id has no successor.
+ * @param {{commits: Object[], status: String}} result A result of `resolveSha()`
+ * @returns {String}
  */
-const reasons = {
-    ambiguous: ({commits}) => `${commits.length} pre-rewrite commits start with it: ` +
-        commits.map(commit => `${commit.oldSha} (${commit.repo})`).join(', '),
-    dropped  : ({commits: [commit]}) => `dropped by the rewrite (${commit.repo}): ${commit.oldSha} changed only ` +
-        'purged files and has no successor',
-    invalid: () => 'not a commit id of 7 to 40 hex characters',
-    unknown: () => 'no pre-rewrite commit starts with it'
-};
+function explain({commits, status}) {
+    const
+        [{oldSha, repo} = {}] = commits,
+        candidates            = commits.map(commit => `${commit.oldSha} (${commit.repo})`).join(', ');
+
+    return {
+        ambiguous: `${commits.length} pre-rewrite commits start with it: ${candidates}`,
+        dropped  : `dropped by the rewrite (${repo}): ${oldSha} changed only purged files and has no successor`,
+        invalid  : 'not a commit id of 7 to 40 hex characters',
+        unknown  : 'not an id which the rewrite of August 2026 replaced'
+    }[status]
+}
 
 /**
  * @summary The SHA-256 of a buffer, as lower-case hex.
@@ -383,7 +391,7 @@ export function reportIds({cwd, lookup, spawnSyncImpl, stdout, targets}) {
             stdout.write(`${target} -> ${newSha} (${repo}${missing ? ', not in this clone' : ''})\n`)
         } else {
             failed++;
-            stdout.write(`${target}: ${reasons[result.status](result)}\n`)
+            stdout.write(`${target}: ${explain(result)}\n`)
         }
     }
 
