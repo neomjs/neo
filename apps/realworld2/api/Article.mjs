@@ -1,6 +1,7 @@
 import Base from './Base.mjs';
 
 /**
+ * @summary Service for reading and writing articles and their comments for the Neo component version of RealWorld.
  * @class RealWorld2.api.Article
  * @extends RealWorld2.api.Base
  * @singleton

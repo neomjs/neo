@@ -3,6 +3,7 @@ import TextField from '../../../../src/form/field/Text.mjs';
 import Toolbar   from '../../../../src/toolbar/Base.mjs';
 
 /**
+ * @summary Settings form with fields for the profile picture URL and the user name.
  * @class RealWorld2.view.user.SettingsFormContainer
  * @extends Neo.form.Container
  */

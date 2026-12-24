@@ -4,6 +4,7 @@ import VNodeUtil  from '../../../../src/util/VNode.mjs';
 import ArticleApi from '../../api/Article.mjs';
 
 /**
+ * @summary Editor page for writing a new article or changing an existing one.
  * @class RealWorld.view.article.CreateComponent
  * @extends Neo.component.Base
  */

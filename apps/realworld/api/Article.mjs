@@ -1,6 +1,7 @@
 import Base from './Base.mjs';
 
 /**
+ * @summary Service for reading and writing articles and their comments through the RealWorld API.
  * @class RealWorld.api.Article
  * @extends RealWorld.api.Base
  * @singleton
