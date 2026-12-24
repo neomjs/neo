@@ -676,6 +676,17 @@ class Container extends Component {
     }
 
     /**
+     * @summary Adds the layout.
+     * @returns {Neo.core.Base[]}
+     * @protected
+     */
+    getThemedParts() {
+        let {layout} = this;
+
+        return [...super.getThemedParts(), ...layout ? [layout] : []]
+    }
+
+    /**
      * Specify a different vdom items root if needed (useful in case this container uses a wrapper node).
      * @returns {Object} The new vdom items root
      */

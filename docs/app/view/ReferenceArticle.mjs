@@ -15,6 +15,11 @@ class ReferenceArticle extends Container {
          */
         className: 'Docs.view.ReferenceArticle',
         /**
+         * A page appears together with its stage, so the sheets of the stage and its layout load ahead.
+         * @member {String[]} additionalThemeFiles=['Docs.view.ExampleStage','Neo.layout.Fit']
+         */
+        additionalThemeFiles: ['Docs.view.ExampleStage', 'Neo.layout.Fit'],
+        /**
          * @member {Object|null} layout=null
          */
         layout: null

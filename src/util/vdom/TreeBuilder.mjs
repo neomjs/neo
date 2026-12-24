@@ -250,6 +250,43 @@ class TreeBuilder extends Base {
     }
 
     /**
+     * @summary The components a payload shows: the given one, and each descendant `#buildTree` expands into it. What has
+     * no vnode yet is always expanded, what `removeDom` keeps away from the DOM is left out.
+     * @param {Object}             data
+     * @param {Set<String>|null}   [data.boundaryIds=null]    Components the payload leaves as references
+     * @param {Neo.component.Base} data.component
+     * @param {Number}             data.depth
+     * @param {Set<String>|null}   [data.mergedChildIds=null]
+     * @returns {Neo.component.Base[]}
+     */
+    getShownComponents({boundaryIds=null, component, depth, mergedChildIds=null}) {
+        let me     = this,
+            {vdom} = component,
+            shown  = [component],
+            scan   = node => {
+                if (!node || node.removeDom) {
+                    return
+                }
+
+                let child = node.componentId && ComponentManager.get(node.componentId);
+
+                if (!child) {
+                    node.cn?.forEach(scan)
+                } else if (!child.vdom.removeDom && !boundaryIds?.has(child.id) && (
+                    depth === -1 || !child.vnode || (mergedChildIds ? mergedChildIds.has(child.id) : depth > 1)
+                )) {
+                    shown.push(...me.getShownComponents({
+                        boundaryIds, component: child, depth: depth === -1 ? -1 : Math.max(0, depth - 1), mergedChildIds
+                    }))
+                }
+            };
+
+        vdom.removeDom || vdom.cn?.forEach(scan);
+
+        return shown
+    }
+
+    /**
      * Copies a given vdom tree, resolves and strips VDOM `i18n` pseudo-attributes on the App Worker
      * snapshot before any optional VDom Worker handoff, and replaces child component references with their vdom.
      * @param {Object}                  vdom

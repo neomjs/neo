@@ -74,14 +74,17 @@ test.describe('component.Base: one mount attempt for a document.body-rooted comp
     test.beforeEach(() => {
         applyDeltas = Neo.applyDeltas;
         instances   = [];
-        worker      = {countLoadingThemeFiles: Neo.currentWorker.countLoadingThemeFiles, on: Neo.currentWorker.on}
+        worker      = {
+            awaitsThemeFiles      : Neo.currentWorker.awaitsThemeFiles,
+            countLoadingThemeFiles: Neo.currentWorker.countLoadingThemeFiles,
+            on                    : Neo.currentWorker.on
+        }
     });
 
     test.afterEach(() => {
-        Neo.applyDeltas                          = applyDeltas;
-        Neo.config.unitTestMode                  = true;
-        Neo.currentWorker.countLoadingThemeFiles = worker.countLoadingThemeFiles;
-        Neo.currentWorker.on                     = worker.on;
+        Neo.applyDeltas         = applyDeltas;
+        Neo.config.unitTestMode = true;
+        Object.assign(Neo.currentWorker, worker);
         instances.forEach(instance => !instance.isDestroyed && instance.destroy())
     });
 
@@ -122,6 +125,7 @@ test.describe('component.Base: one mount attempt for a document.body-rooted comp
 
         Neo.config.unitTestMode                  = false;
         Neo.currentWorker.countLoadingThemeFiles = 1;
+        Neo.currentWorker.awaitsThemeFiles       = () => true;
         Neo.currentWorker.on                     = (name, fn) => {listeners.push(name)};
 
         component.hidden = false;
@@ -129,7 +133,7 @@ test.describe('component.Base: one mount attempt for a document.body-rooted comp
         component.hidden = false;
 
         expect(component.isVnodeInitializing, 'the deferral sits before the flag is raised').toBe(false);
-        expect(listeners, 'one attempt waits for the theme files').toEqual(['themeFilesLoaded']);
+        expect(listeners, 'one attempt waits for the theme files').toEqual(['themeFilesArrived']);
         expect(deltas.removes, 'no removeNode for a node that was never inserted').toEqual([])
     });
 

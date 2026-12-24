@@ -1,5 +1,4 @@
-import BaseContainer      from '../container/Base.mjs';
-import DragProxyComponent from './DragProxyComponent.mjs';
+import BaseContainer from '../container/Base.mjs';
 
 /**
  * @summary A drag proxy which the dragged component itself moves into, so it keeps its state during the drag.
@@ -21,6 +20,11 @@ class DragProxyContainer extends BaseContainer {
          * @protected
          */
         ntype: 'dragproxycontainer',
+        /**
+         * Both proxies share their baseCls, so this one wears the component's sheet instead of a copy.
+         * @member {String[]} additionalThemeFiles=['Neo.draggable.DragProxyComponent']
+         */
+        additionalThemeFiles: ['Neo.draggable.DragProxyComponent'],
         /**
          * @member {Boolean} autoInitVnode=true
          */
@@ -59,22 +63,6 @@ class DragProxyContainer extends BaseContainer {
             let {appName, boundaryGestureId, id, windowId} = this;
 
             Neo.main.addon.DragDrop.setDragProxyElement({appName, id, windowId, gestureId: boundaryGestureId})
-        }
-    }
-
-    /**
-     * Triggered after the windowId config got changed
-     * @param {String|null} value
-     * @param {String|null} oldValue
-     * @protected
-     */
-    afterSetWindowId(value, oldValue) {
-        super.afterSetWindowId(value, oldValue);
-
-        // We want to reuse the styling of the DragProxyComponent, since both use the same baseCls.
-        // Instead of duplicating the stylesheet, we are forcing the ThemeEngine to load the component file.
-        if (value) {
-            Neo.currentWorker.insertThemeFiles(value, DragProxyComponent.prototype)
         }
     }
 

@@ -1952,6 +1952,17 @@ class Component extends Abstract {
     }
 
     /**
+     * @summary Adds the plugins, and the selection model of a component which has one.
+     * @returns {Neo.core.Base[]}
+     * @protected
+     */
+    getThemedParts() {
+        let {plugins, selectionModel} = this;
+
+        return [...super.getThemedParts(), ...plugins || [], ...selectionModel ? [selectionModel] : []]
+    }
+
+    /**
      * Hide the component.
      * hideMode: 'removeDom'  uses vdom removeDom.
      * hideMode: 'visibility' uses css visibility.
