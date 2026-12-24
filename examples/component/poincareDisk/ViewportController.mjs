@@ -30,9 +30,12 @@ class ViewportController extends ComponentController {
                     ? `P1 = ${data.d1} hops · P2 = NONE (cut-bridge · stretch = ∞)`
                     : `P1 = ${data.d1} hops · P2 = ${data.d2} hops · stretch = ${data.stretch.toFixed(2)}×`,
             cutText   = data.blockedCount > 0 ? ` · ${data.blockedCount} cut` : '',
-            ricText   = `Ric_B mean ${data.meanRic.toFixed(3)} · min ${data.minRic.toFixed(3)}`;
+            ricText   = `Ric_B mean ${data.meanRic.toFixed(3)} · min ${data.minRic.toFixed(3)}`,
+            hoverText = data.hoverTile >= 0 && Number.isFinite(data.hoverDist)
+                ? ` · hover #${data.hoverTile} (d_H ${data.hoverDist.toFixed(2)}${Number.isFinite(data.hoverRic) ? `, Ric_B ${data.hoverRic.toFixed(3)}` : ''})`
+                : '';
 
-        return `${data.presetLabel} (${data.tileCount} tiles, ${data.edgeCount} dual edges${cutText}) · ${routeText} · ${ricText}`
+        return `${data.presetLabel} (${data.tileCount} tiles, ${data.edgeCount} dual edges${cutText}) · ${routeText} · ${ricText}${hoverText}`
     }
 
     /**
@@ -110,7 +113,7 @@ class ViewportController extends ComponentController {
     }
 
     /**
-     * @summary Toggles shortest (`P1`) and second-road (`P2`) geodesic overlays.
+     * @summary Toggles the vertex-disjoint geodesic pair (`P1`, `P2`) overlay.
      */
     onToggleGeodesics() {
         let sp = this.getStateProvider();

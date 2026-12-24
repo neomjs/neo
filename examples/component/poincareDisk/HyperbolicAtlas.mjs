@@ -41,7 +41,7 @@ class HyperbolicAtlas extends Base {
      * @param {Number} [data.maxTiles=96] Hard upper bound on generated tiles.
      * @param {Number} data.p             Number of sides per regular hyperbolic polygon (`>= 3`).
      * @param {Number} data.q             Number of polygons meeting at each vertex (`>= 3`, `(p - 2) * (q - 2) > 4`).
-     * @returns {Object} `{p, q, r0, tiles, edges, adj, defaultSource, defaultTarget}`.
+     * @returns {Object} `{p, q, r0, tiles, edges, adj, interiorTiles, defaultSource, defaultTarget}`.
      */
     static buildTiling({maxLayers = 3, maxTiles = 96, p, q}) {
         if (!Number.isInteger(p) || !Number.isInteger(q) || p < 3 || q < 3 || (p - 2) * (q - 2) <= 4) {
@@ -59,7 +59,13 @@ class HyperbolicAtlas extends Base {
             rootVert.push({x: r0 * Math.cos(angle), y: r0 * Math.sin(angle)})
         }
 
-        let tiles   = [{center: {x: 0, y: 0}, id: 0, layer: 0, vertices: rootVert}],
+        let tiles = [{
+                center       : {x: 0, y: 0},
+                id           : 0,
+                kleinVertices: rootVert.map(v => me.poincareToKlein(v)),
+                layer        : 0,
+                vertices     : rootVert
+            }],
             buckets = new Map(),
             edgeSet = new Set(),
             edges   = [],
@@ -143,12 +149,26 @@ class HyperbolicAtlas extends Base {
                     let nextVerts = tile.vertices.map(v => me.reflectAcrossGeodesic({z: v, z1, z2})).reverse(),
                         nextId    = tiles.length;
 
-                    tiles.push({center, id: nextId, layer: tile.layer + 1, vertices: nextVerts});
+                    tiles.push({
+                        center,
+                        id           : nextId,
+                        kleinVertices: nextVerts.map(v => me.poincareToKlein(v)),
+                        layer        : tile.layer + 1,
+                        vertices     : nextVerts
+                    });
                     adj.push([]);
                     putTile(center, nextId);
                     linkEdge(u, nextId);
                     queue.push(nextId)
                 }
+            }
+        }
+
+        let interiorTiles = new Set();
+
+        for (let id = 0; id < tiles.length; id++) {
+            if (adj[id].length === p) {
+                interiorTiles.add(id)
             }
         }
 
@@ -170,19 +190,26 @@ class HyperbolicAtlas extends Base {
             }
         }
 
-        return {adj, defaultSource, defaultTarget, edges, p, q, r0, tiles}
+        return {adj, defaultSource, defaultTarget, edges, interiorTiles, p, q, r0, tiles}
     }
 
     /**
      * @summary Computes exact Topping et al. (2022) Balanced Forman curvature `Ric_B(u, v)` on every active edge
      * of the dual graph and per-tile mean curvature while respecting optional blocked/cut tiles.
-     * @param {Object}      data
-     * @param {Set<Number>} [data.blocked=new Set()] Optional set of cut/removed tile ids.
-     * @param {Object[]}    data.edges               Undirected dual edges `{source, target}`.
-     * @param {Number}      data.nodeCount           Total tile count.
-     * @returns {Object} `{edgeCurvature: Map<String, Number>, nodeCurvature: Float64Array, min, max, mean}`.
+     *
+     * When `interiorNodes` is supplied (tiles having all `p` neighbours in the uncut atlas), `min`, `max`, `mean`,
+     * and `nodeCurvature` aggregate strictly over active edges whose endpoints both belong to `interiorNodes`,
+     * leaving boundary/rim tiles as `NaN` so finite-patch truncation never pollutes the hyperbolic plane's
+     * bulk curvature while every edge still sees the full active neighborhood (including cuts).
+     *
+     * @param {Object}           data
+     * @param {Set<Number>}      [data.blocked=new Set()] Optional set of cut/removed tile ids.
+     * @param {Object[]}         data.edges               Undirected dual edges `{source, target}`.
+     * @param {Set<Number>|null} [data.interiorNodes=null] Optional set of full-degree interior tile ids.
+     * @param {Number}           data.nodeCount           Total tile count.
+     * @returns {Object} `{edgeCurvature: Map<String, Number>, interiorEdgeCount, nodeCurvature: Float64Array, min, max, mean}`.
      */
-    static computeBalancedForman({blocked = new Set(), edges, nodeCount}) {
+    static computeBalancedForman({blocked = new Set(), edges, interiorNodes = null, nodeCount}) {
         let activeAdj     = Array.from({length: nodeCount}, () => new Set()),
             activeEdges   = [],
             edgeCurvature = new Map(),
@@ -276,32 +303,36 @@ class HyperbolicAtlas extends Base {
             }
 
             edgeCurvature.set(key, ric);
-            nodeSums[i] += ric;
-            nodeSums[j] += ric;
-            nodeCounts[i]++;
-            nodeCounts[j]++;
 
-            if (ric < min) {
-                min = ric
+            if (!interiorNodes || (interiorNodes.has(i) && interiorNodes.has(j))) {
+                nodeSums[i] += ric;
+                nodeSums[j] += ric;
+                nodeCounts[i]++;
+                nodeCounts[j]++;
+
+                if (ric < min) {
+                    min = ric
+                }
+
+                if (ric > max) {
+                    max = ric
+                }
+
+                sum += ric;
+                count++
             }
-
-            if (ric > max) {
-                max = ric
-            }
-
-            sum += ric;
-            count++
         }
 
         for (let i = 0; i < nodeCount; i++) {
-            nodeCurvature[i] = nodeCounts[i] > 0 ? nodeSums[i] / nodeCounts[i] : 0
+            nodeCurvature[i] = nodeCounts[i] > 0 ? nodeSums[i] / nodeCounts[i] : interiorNodes ? NaN : 0
         }
 
         return {
             edgeCurvature,
-            max : count > 0 ? max : 0,
-            mean: count > 0 ? sum / count : 0,
-            min : count > 0 ? min : 0,
+            interiorEdgeCount: count,
+            max              : count > 0 ? max : 0,
+            mean             : count > 0 ? sum / count : 0,
+            min              : count > 0 ? min : 0,
             nodeCurvature
         }
     }
@@ -310,8 +341,10 @@ class HyperbolicAtlas extends Base {
      * @summary Computes the globally minimum-total-length pair of internally vertex-disjoint paths `(p1, p2)`
      * between `source` and `target` via exact unit-capacity node-splitting min-cost 2-flow (Suurballe / Menger).
      *
-     * When only a single path exists (a topological cut-vertex separates `source` and `target`), returns `p1`
-     * with `p2: null` and `stretch: Infinity`.
+     * The returned pair is ordered so `d1 <= d2` with `stretch = d2 / d1`. Because the pair minimizes combined
+     * length `d1 + d2` over all internally vertex-disjoint pairs, `p1` is the shorter member of the optimal
+     * pair rather than necessarily a single-path shortest geodesic. When only a single path exists (a topological
+     * cut-vertex separates `source` and `target`), returns `p1` with `p2: null` and `stretch: Infinity`.
      *
      * @param {Object}      data
      * @param {Number[][]}  data.adj                 Undirected adjacency list per tile.
@@ -661,6 +694,41 @@ class HyperbolicAtlas extends Base {
     static poincareToKlein(z) {
         let denom = 1 + z.x * z.x + z.y * z.y;
         return {x: (2 * z.x) / denom, y: (2 * z.y) / denom}
+    }
+
+    /**
+     * @summary Tests whether a point `pt` lies inside or on the boundary of a convex Beltrami–Klein polygon
+     * `vertices` using signed edge cross products (exact because every hyperbolic geodesic is a straight chord in `K`).
+     * @param {{x: Number, y: Number}}   pt       Point in Beltrami–Klein coordinates `K`.
+     * @param {{x: Number, y: Number}[]} vertices Ordered convex polygon vertices in `K`.
+     * @returns {Boolean}
+     */
+    static pointInKleinPolygon(pt, vertices) {
+        let len    = vertices?.length ?? 0,
+            hasNeg = false,
+            hasPos = false;
+
+        if (len < 3) {
+            return false
+        }
+
+        for (let i = 0; i < len; i++) {
+            let a     = vertices[i],
+                b     = vertices[(i + 1) % len],
+                cross = (b.x - a.x) * (pt.y - a.y) - (b.y - a.y) * (pt.x - a.x);
+
+            if (cross < -1e-12) {
+                hasNeg = true
+            } else if (cross > 1e-12) {
+                hasPos = true
+            }
+
+            if (hasNeg && hasPos) {
+                return false
+            }
+        }
+
+        return true
     }
 
     /**

@@ -6,9 +6,9 @@ import HyperbolicAtlas from '../HyperbolicAtlas.mjs';
  * conformal Poincaré Disk (`D`) and projective Beltrami–Klein Disk (`K`) models side by side.
  *
  * Dragging inside either disk applies an exact `PSU(1,1)` Möbius translation in lockstep across both models.
- * Clicking tiles assigns `(source, target)` endpoints for live shortest (`P1`) and internally vertex-disjoint
- * second-road (`P2`) geodesics, or punches topological obstacle cuts that recompute Balanced Forman curvature
- * (`Ric_B`) and reroute `P2` in real time.
+ * Clicking tiles assigns `(source, target)` endpoints for live minimum-total-length internally vertex-disjoint
+ * geodesic pairs `(P1, P2)`, or punches topological obstacle cuts that recompute Balanced Forman curvature
+ * (`Ric_B`) and reroute the pair in real time.
  *
  * @class Neo.examples.component.poincareDisk.Renderer
  * @extends Neo.canvas.Base
@@ -22,44 +22,48 @@ class Renderer extends Base {
      */
     static colors = {
         dark: {
-            background   : '#09100c',
-            blockedFill  : 'rgba(12, 16, 15, 0.88)',
-            blockedStroke: 'rgba(255, 118, 118, 0.55)',
-            bridgeGlow   : 'rgba(130, 224, 255, 0.36)',
-            diskFill     : '#0f1b16',
-            diskRim      : '#3f685a',
-            dualEdge     : 'rgba(176, 212, 200, 0.24)',
-            hoverStroke  : '#e8f5ee',
-            p1Color      : '#3ee8ff',
-            p2Color      : '#ffbe4d',
-            rimGlow      : 'rgba(62, 232, 255, 0.16)',
-            sourceColor  : '#3ee8ff',
-            subtitleInk  : '#8fa99f',
-            targetColor  : '#ffbe4d',
-            tileFillEven : 'rgba(28, 52, 43, 0.72)',
-            tileFillOdd  : 'rgba(19, 36, 30, 0.78)',
-            tileStroke   : 'rgba(116, 168, 148, 0.34)',
-            titleInk     : '#f0f4f1'
+            background    : '#09100c',
+            blockedFill   : 'rgba(12, 16, 15, 0.88)',
+            blockedStroke : 'rgba(255, 118, 118, 0.55)',
+            bridgeGlow    : 'rgba(130, 224, 255, 0.36)',
+            diskFill      : '#0f1b16',
+            diskRim       : '#3f685a',
+            dualEdge      : 'rgba(176, 212, 200, 0.24)',
+            hoverStroke   : '#e8f5ee',
+            p1Color       : '#3ee8ff',
+            p2Color       : '#ffbe4d',
+            rimGlow       : 'rgba(62, 232, 255, 0.16)',
+            sourceColor   : '#3ee8ff',
+            sourceLabelInk: '#07100c',
+            subtitleInk   : '#8fa99f',
+            targetColor   : '#ffbe4d',
+            targetLabelInk: '#07100c',
+            tileFillEven  : 'rgba(28, 52, 43, 0.72)',
+            tileFillOdd   : 'rgba(19, 36, 30, 0.78)',
+            tileStroke    : 'rgba(116, 168, 148, 0.34)',
+            titleInk      : '#f0f4f1'
         },
         light: {
-            background   : '#f3f0e7',
-            blockedFill  : 'rgba(60, 56, 52, 0.24)',
-            blockedStroke: 'rgba(192, 46, 46, 0.62)',
-            bridgeGlow   : 'rgba(0, 111, 184, 0.28)',
-            diskFill     : '#fcfaf5',
-            diskRim      : '#425951',
-            dualEdge     : 'rgba(34, 62, 54, 0.24)',
-            hoverStroke  : '#09100c',
-            p1Color      : '#006fb8',
-            p2Color      : '#c96a00',
-            rimGlow      : 'rgba(0, 111, 184, 0.10)',
-            sourceColor  : '#006fb8',
-            subtitleInk  : '#4d5d56',
-            targetColor  : '#c96a00',
-            tileFillEven : 'rgba(222, 234, 228, 0.76)',
-            tileFillOdd  : 'rgba(238, 244, 240, 0.84)',
-            tileStroke   : 'rgba(54, 86, 76, 0.30)',
-            titleInk     : '#121c17'
+            background    : '#f3f0e7',
+            blockedFill   : 'rgba(60, 56, 52, 0.24)',
+            blockedStroke : 'rgba(192, 46, 46, 0.62)',
+            bridgeGlow    : 'rgba(0, 111, 184, 0.28)',
+            diskFill      : '#fcfaf5',
+            diskRim       : '#425951',
+            dualEdge      : 'rgba(34, 62, 54, 0.24)',
+            hoverStroke   : '#09100c',
+            p1Color       : '#006fb8',
+            p2Color       : '#c96a00',
+            rimGlow       : 'rgba(0, 111, 184, 0.10)',
+            sourceColor   : '#006fb8',
+            sourceLabelInk: '#ffffff',
+            subtitleInk   : '#4d5d56',
+            targetColor   : '#c96a00',
+            targetLabelInk: '#ffffff',
+            tileFillEven  : 'rgba(222, 234, 228, 0.76)',
+            tileFillOdd   : 'rgba(238, 244, 240, 0.84)',
+            tileStroke    : 'rgba(54, 86, 76, 0.30)',
+            titleInk      : '#121c17'
         }
     }
 
@@ -123,19 +127,13 @@ class Renderer extends Base {
      */
     dragState = null
     /**
-     * Rendered frames since graph initialization.
-     * @member {Number} frameCount=0
-     * @protected
-     */
-    frameCount = 0
-    /**
-     * Hovered tile id, or `-1` when pointer is outside both disks.
+     * Hovered tile id, or `-1` when pointer is outside all tiles.
      * @member {Number} hoverTile=-1
      * @protected
      */
     hoverTile = -1
     /**
-     * Active pointer interaction mode: `'explore'`, `'route'`, or `'cut'`.
+     * Active pointer interaction mode: `'explore'` or `'cut'`.
      * @member {String} interactionMode='explore'
      * @protected
      */
@@ -205,6 +203,44 @@ class Renderer extends Base {
     }
 
     /**
+     * @summary Applies the active primary-button Möbius drag from the latest pointer report relative to its anchor.
+     * @protected
+     */
+    applyDrag() {
+        let me = this;
+
+        if (!(me.mouse.pressedButtons & 1) || !me.dragState?.active) {
+            return
+        }
+
+        let plate = me.plates?.[me.dragState.disk],
+            dist  = Math.hypot(me.mouse.x - me.dragState.startX, me.mouse.y - me.dragState.startY);
+
+        if (dist > 4) {
+            me.dragState.moved = true
+        }
+
+        if (plate && me.dragState.moved) {
+            let nx = (me.mouse.x - plate.cx) / plate.r,
+                ny = (plate.cy - me.mouse.y) / plate.r,
+                r  = Math.hypot(nx, ny);
+
+            if (r > 0.94) {
+                nx = (nx / r) * 0.94;
+                ny = (ny / r) * 0.94
+            }
+
+            let currZ = me.dragState.disk === 'klein' ? HyperbolicAtlas.kleinToPoincare({x: nx, y: ny}) : {x: nx, y: ny},
+                delta = HyperbolicAtlas.mobiusCompose(
+                    {a: {x: -currZ.x, y: -currZ.y}, theta: 0},
+                    {a: me.dragState.startZ,        theta: 0}
+                );
+
+            me.view = HyperbolicAtlas.mobiusCompose(delta, me.dragState.startView)
+        }
+    }
+
+    /**
      * @summary Computes the side-by-side (or stacked on narrow viewports) disk centers and radii in CSS pixels.
      * @param {Number} width  Canvas width in CSS pixels.
      * @param {Number} height Canvas height in CSS pixels.
@@ -213,7 +249,7 @@ class Renderer extends Base {
      */
     computePlates(width, height) {
         let padTop  = 54,
-            padBot  = 34,
+            padBot  = width < 640 ? 44 : 34,
             padSide = 28,
             availW  = Math.max(120, width - padSide * 2),
             availH  = Math.max(120, height - padTop - padBot),
@@ -282,6 +318,7 @@ class Renderer extends Base {
             isDark      = me.theme === 'dark',
             isKlein     = model === 'klein',
             {cx, cy, r} = plate,
+            compact     = (me.canvasSize?.width ?? 1000) < 480,
             toScreen    = pt => ({x: cx + pt.x * r, y: cy - pt.y * r});
 
         // Plate header & subtitle
@@ -289,10 +326,14 @@ class Renderer extends Base {
         ctx.textAlign    = 'center';
         ctx.textBaseline = 'alphabetic';
         ctx.fillStyle    = palette.titleInk;
-        ctx.font         = '600 14px system-ui, -apple-system, sans-serif';
+        ctx.font         = compact
+            ? '600 13px system-ui, -apple-system, sans-serif'
+            : '600 14px system-ui, -apple-system, sans-serif';
         ctx.fillText(isKlein ? 'Beltrami–Klein Disk  𝕂  (Projective)' : 'Poincaré Disk  𝔻  (Conformal)', cx, cy - r - 24);
         ctx.fillStyle    = palette.subtitleInk;
-        ctx.font         = '11.5px ui-monospace, SFMono-Regular, Menlo, monospace';
+        ctx.font         = compact
+            ? '10px ui-monospace, SFMono-Regular, Menlo, monospace'
+            : '11.5px ui-monospace, SFMono-Regular, Menlo, monospace';
         ctx.fillText(isKlein ? 'geodesics → straight chords · k(z) = 2z / (1 + |z|²)' : 'geodesics → 90° orthogonal arcs · angles exact', cx, cy - r - 8);
         ctx.restore();
 
@@ -330,10 +371,12 @@ class Renderer extends Base {
 
             ctx.closePath();
 
+            let ric = me.curvature ? me.curvature.nodeCurvature[id] : NaN;
+
             if (isBlocked) {
                 ctx.fillStyle = palette.blockedFill
-            } else if (me.overlays.curvature && me.curvature) {
-                ctx.fillStyle = me.curvatureFill(me.curvature.nodeCurvature[id], isDark)
+            } else if (me.overlays.curvature && Number.isFinite(ric)) {
+                ctx.fillStyle = me.curvatureFill(ric, isDark)
             } else {
                 ctx.fillStyle = layer % 2 === 0 ? palette.tileFillEven : palette.tileFillOdd
             }
@@ -463,9 +506,9 @@ class Renderer extends Base {
             drawPath(me.route.p1, palette.p1Color, 3.2, null);
 
             // Highlight source (S) and target (T) endpoints
-            for (let [tileId, label, color] of [
-                [me.sourceTile, 'S', palette.sourceColor],
-                [me.targetTile, 'T', palette.targetColor]
+            for (let [tileId, label, color, labelInk] of [
+                [me.sourceTile, 'S', palette.sourceColor, palette.sourceLabelInk],
+                [me.targetTile, 'T', palette.targetColor, palette.targetLabelInk]
             ]) {
                 let item = projected[tileId];
                 if (!item) {
@@ -483,7 +526,7 @@ class Renderer extends Base {
                 ctx.lineWidth   = 2;
                 ctx.stroke();
 
-                ctx.fillStyle    = isDark ? '#07100c' : '#ffffff';
+                ctx.fillStyle    = labelInk || (isDark ? '#07100c' : '#ffffff');
                 ctx.font         = '700 10.5px ui-monospace, SFMono-Regular, Menlo, monospace';
                 ctx.textAlign    = 'center';
                 ctx.textBaseline = 'middle';
@@ -507,32 +550,60 @@ class Renderer extends Base {
     }
 
     /**
-     * @summary Returns current mathematical and runtime telemetry for the App Worker status readout.
+     * @summary Draws the bottom legend bar, wrapping cleanly onto two compact lines on narrow viewports.
+     * @param {Object}                            data
+     * @param {OffscreenCanvasRenderingContext2D} data.ctx
+     * @param {Number}                            data.height  Canvas CSS height.
+     * @param {Object}                            data.palette Active theme colors.
+     * @param {Number}                            data.width   Canvas CSS width.
+     * @protected
+     */
+    drawLegend({ctx, height, palette, width}) {
+        ctx.save();
+        ctx.textAlign    = 'center';
+        ctx.textBaseline = 'alphabetic';
+        ctx.fillStyle    = palette.subtitleInk;
+
+        if (width < 640) {
+            ctx.font = '10px ui-monospace, SFMono-Regular, Menlo, monospace';
+            ctx.fillText('P₁ · P₂ min-total disjoint pair (d₁ ≤ d₂)', width * 0.5, height - 24);
+            ctx.fillText('drag either disk · scroll to rotate', width * 0.5, height - 10)
+        } else {
+            ctx.font = '11px ui-monospace, SFMono-Regular, Menlo, monospace';
+            ctx.fillText(
+                'P₁ · P₂ min-total disjoint pair (d₁ ≤ d₂)  ·  drag either disk · scroll to rotate',
+                width * 0.5,
+                height - 12
+            )
+        }
+
+        ctx.restore()
+    }
+
+    /**
+     * @summary Returns current mathematical telemetry for the App Worker status readout.
      * @returns {Object}
      */
     getTelemetry() {
-        let me        = this,
-            preset    = HyperbolicAtlas.getPreset(me.presetId),
-            hoverTile = me.hoverTile >= 0 && me.atlas ? me.atlas.tiles[me.hoverTile] : null,
-            hoverRic  = hoverTile && me.curvature ? me.curvature.nodeCurvature[me.hoverTile] : null,
-            hoverDist = hoverTile ? HyperbolicAtlas.hyperbolicDistance({x: 0, y: 0}, HyperbolicAtlas.mobiusApply(hoverTile.center, me.view)) : null;
+        let me          = this,
+            preset      = HyperbolicAtlas.getPreset(me.presetId),
+            hoverTile   = me.hoverTile >= 0 && me.atlas ? me.atlas.tiles[me.hoverTile] : null,
+            rawHoverRic = hoverTile && me.curvature ? me.curvature.nodeCurvature[me.hoverTile] : null,
+            hoverRic    = Number.isFinite(rawHoverRic) ? rawHoverRic : null,
+            hoverDist   = hoverTile ? HyperbolicAtlas.hyperbolicDistance({x: 0, y: 0}, HyperbolicAtlas.mobiusApply(hoverTile.center, me.view)) : null;
 
         return {
             blockedCount: me.blockedTiles.size,
             d1          : me.route?.d1 ?? null,
             d2          : me.route?.d2 ?? null,
             edgeCount   : me.atlas?.edges.length ?? 0,
-            frames      : me.frameCount,
             hoverDist,
             hoverRic,
             hoverTile   : me.hoverTile,
             meanRic     : me.curvature?.mean ?? 0,
             minRic      : me.curvature?.min ?? 0,
-            mode        : me.interactionMode,
             presetLabel : preset.label,
-            sourceTile  : me.sourceTile,
             stretch     : me.route?.stretch ?? null,
-            targetTile  : me.targetTile,
             tileCount   : me.atlas?.tiles.length ?? 0
         }
     }
@@ -568,7 +639,8 @@ class Renderer extends Base {
     }
 
     /**
-     * @summary Finds the tile whose hyperbolic center is closest to point `z` in screen-space Poincaré disk `D`.
+     * @summary Finds the tile containing point `z` (screen-space Poincaré `D`) via exact convex polygon inclusion
+     * in the Beltrami–Klein model `K`, returning `-1` for uncovered space near the ideal rim.
      * @param {{x: Number, y: Number}} z Screen-space Poincaré coordinate.
      * @returns {Number} Tile id, or `-1`.
      * @protected
@@ -580,19 +652,16 @@ class Renderer extends Base {
             return -1
         }
 
-        let worldZ   = HyperbolicAtlas.mobiusApplyInverse(z, me.view),
-            bestId   = -1,
-            bestDist = Infinity;
+        let worldZ = HyperbolicAtlas.mobiusApplyInverse(z, me.view),
+            worldK = HyperbolicAtlas.poincareToKlein(worldZ);
 
         for (let tile of me.atlas.tiles) {
-            let dist = HyperbolicAtlas.hyperbolicDistance(worldZ, tile.center);
-            if (dist < bestDist) {
-                bestDist = dist;
-                bestId   = tile.id
+            if (HyperbolicAtlas.pointInKleinPolygon(worldK, tile.kleinVertices)) {
+                return tile.id
             }
         }
 
-        return bestId
+        return -1
     }
 
     /**
@@ -626,14 +695,17 @@ class Renderer extends Base {
     }
 
     /**
-     * @summary Handles tile clicks according to `interactionMode`: selects `(S, T)` route endpoints in `'route'`
-     * or `'explore'` mode (when pointer did not drag), or toggles topological obstacle cuts in `'cut'` mode.
+     * @summary Handles tile clicks according to `interactionMode`: selects `(S, T)` route endpoints in `'explore'`
+     * mode (when pointer did not drag), or toggles topological obstacle cuts in `'cut'` mode.
      * @param {Object} data Forwarded mouse event payload.
      */
     onMouseClick(data) {
-        let me = this;
+        let me    = this,
+            moved = Boolean(me.dragState?.moved);
 
-        if (me.dragState?.moved) {
+        me.dragState = null;
+
+        if (moved) {
             return
         }
 
@@ -683,19 +755,28 @@ class Renderer extends Base {
     }
 
     /**
-     * @summary Begins a Möbius translation drag anchored at the clicked point inside either disk.
+     * @summary Begins a Möbius translation drag anchored at the clicked point inside either disk, or clears any
+     * stale drag state when pressing outside both disks.
      * @param {Object} data Forwarded pointer payload.
      */
     onMouseDown(data) {
-        let me  = this,
-            hit = me.hitTestDisk(data.x, data.y);
+        let me = this;
+
+        if (!(me.mouse.pressedButtons & 1)) {
+            me.dragState = null;
+            return
+        }
+
+        let hit = me.hitTestDisk(data.x, data.y);
 
         if (!hit) {
+            me.dragState = null;
             return
         }
 
         me.targetView = null;
         me.dragState  = {
+            active   : true,
             disk     : hit.disk,
             moved    : false,
             startView: {a: {x: me.view.a.x, y: me.view.a.y}, theta: me.view.theta},
@@ -706,7 +787,7 @@ class Renderer extends Base {
     }
 
     /**
-     * @summary Releases an active Möbius drag gesture.
+     * @summary Releases an active Möbius drag gesture while retaining `moved` for the paired click event.
      * @param {Object} data Forwarded pointer payload.
      */
     onMouseUp(data) {
@@ -735,8 +816,8 @@ class Renderer extends Base {
     }
 
     /**
-     * @summary Recomputes Balanced Forman curvature and vertex-disjoint second-road geodesics after any tiling,
-     * endpoint, or obstacle change.
+     * @summary Recomputes Balanced Forman curvature (bulk interior edges) and vertex-disjoint geodesic pair
+     * after any tiling, endpoint, or obstacle change.
      * @protected
      */
     recomputeGraph() {
@@ -747,9 +828,10 @@ class Renderer extends Base {
         }
 
         me.curvature = HyperbolicAtlas.computeBalancedForman({
-            blocked  : me.blockedTiles,
-            edges    : me.atlas.edges,
-            nodeCount: me.atlas.tiles.length
+            blocked      : me.blockedTiles,
+            edges        : me.atlas.edges,
+            interiorNodes: me.atlas.interiorTiles,
+            nodeCount    : me.atlas.tiles.length
         });
 
         me.route = HyperbolicAtlas.findSecondRoad({
@@ -779,7 +861,6 @@ class Renderer extends Base {
             palette = me.getColors();
 
         me.time += 0.016;
-        me.frameCount++;
 
         // Smooth animated recenter easing
         if (me.targetView) {
@@ -795,41 +876,15 @@ class Renderer extends Base {
             }
         }
 
+        me.plates = me.computePlates(width, height);
+
         // Update active drag or hover state from latest forwarded pointer report
-        if (me.mouse.pressedButtons & 1) {
-            if (me.dragState) {
-                let plate = me.plates?.[me.dragState.disk],
-                    dist  = Math.hypot(me.mouse.x - me.dragState.startX, me.mouse.y - me.dragState.startY);
-
-                if (dist > 4) {
-                    me.dragState.moved = true
-                }
-
-                if (plate && me.dragState.moved) {
-                    let nx = (me.mouse.x - plate.cx) / plate.r,
-                        ny = (plate.cy - me.mouse.y) / plate.r,
-                        r  = Math.hypot(nx, ny);
-
-                    if (r > 0.94) {
-                        nx = (nx / r) * 0.94;
-                        ny = (ny / r) * 0.94
-                    }
-
-                    let currZ = me.dragState.disk === 'klein' ? HyperbolicAtlas.kleinToPoincare({x: nx, y: ny}) : {x: nx, y: ny},
-                        delta = HyperbolicAtlas.mobiusCompose(
-                            {a: {x: -currZ.x, y: -currZ.y}, theta: 0},
-                            {a: me.dragState.startZ,        theta: 0}
-                        );
-
-                    me.view = HyperbolicAtlas.mobiusCompose(delta, me.dragState.startView)
-                }
-            }
-        } else {
+        if ((me.mouse.pressedButtons & 1) && me.dragState?.active) {
+            me.applyDrag()
+        } else if (!(me.mouse.pressedButtons & 1)) {
             let hit = me.hitTestDisk(me.mouse.x, me.mouse.y);
             me.hoverTile = hit ? me.hitTestTile(hit.z) : -1
         }
-
-        me.plates = me.computePlates(width, height);
 
         ctx.save();
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -888,18 +943,7 @@ class Renderer extends Base {
             ctx.restore()
         }
 
-        // Bottom legend
-        ctx.save();
-        ctx.textAlign    = 'center';
-        ctx.textBaseline = 'alphabetic';
-        ctx.fillStyle    = palette.subtitleInk;
-        ctx.font         = '11px ui-monospace, SFMono-Regular, Menlo, monospace';
-        ctx.fillText(
-            'P₁ shortest geodesic (cyan)  ·  P₂ vertex-disjoint second road (amber)  ·  drag either disk to translate · scroll to rotate',
-            width * 0.5,
-            height - 12
-        );
-        ctx.restore();
+        me.drawLegend({ctx, height, palette, width});
 
         ctx.restore();
 
@@ -919,13 +963,13 @@ class Renderer extends Base {
     }
 
     /**
-     * @summary Sets pointer interaction mode (`'explore'`, `'route'`, or `'cut'`).
+     * @summary Sets pointer interaction mode (`'explore'` or `'cut'`).
      * @param {Object} data `{mode: String}`.
      */
     setInteractionMode(data) {
         let mode = Neo.isObject(data) ? data.mode : data;
 
-        if (mode === 'explore' || mode === 'route' || mode === 'cut') {
+        if (mode === 'explore' || mode === 'cut') {
             this.interactionMode = mode
         }
     }
@@ -1002,6 +1046,34 @@ class Renderer extends Base {
     }
 
     /**
+     * @summary Processes forwarded pointer reports immediately so leave resets drag/hover state, drags stay
+     * responsive between frames, and hover telemetry stays in sync with pointer position.
+     * @param {Object} data Pointer report payload.
+     */
+    updateMouseState(data) {
+        let me = this;
+
+        super.updateMouseState(data);
+
+        if (data.leave) {
+            me.dragState = null;
+            me.hoverTile = -1;
+            return
+        }
+
+        if ((me.mouse.pressedButtons & 1) && me.dragState?.active) {
+            me.applyDrag()
+        } else if (!(me.mouse.pressedButtons & 1)) {
+            if (me.dragState && !data.up && !data.click) {
+                me.dragState = null
+            }
+
+            let hit = me.hitTestDisk(me.mouse.x, me.mouse.y);
+            me.hoverTile = hit ? me.hitTestTile(hit.z) : -1
+        }
+    }
+
+    /**
      * @summary Sizes the backing OffscreenCanvas at full `devicePixelRatio` resolution for crisp vector geometry.
      * @param {Object} size `{width, height, devicePixelRatio}`.
      */
@@ -1010,11 +1082,11 @@ class Renderer extends Base {
             dpr = Math.max(1, Math.min(3, size.devicePixelRatio || 1));
 
         me.canvasSize = {...size, devicePixelRatio: dpr};
+        me.plates     = me.computePlates(size.width, size.height);
 
         if (me.context) {
             me.context.canvas.width  = Math.max(1, Math.round(size.width * dpr));
-            me.context.canvas.height = Math.max(1, Math.round(size.height * dpr));
-            me.plates                = me.computePlates(size.width, size.height)
+            me.context.canvas.height = Math.max(1, Math.round(size.height * dpr))
         }
     }
 }

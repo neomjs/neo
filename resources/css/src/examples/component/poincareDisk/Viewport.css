@@ -1,4 +1,23 @@
 .neo-poincare-atlas-example {
+    --pd-background      : var(--neo-color-background-canvas);
+    --pd-disk-fill       : var(--neo-color-background-surface-raised);
+    --pd-disk-rim        : var(--neo-color-border-strong);
+    --pd-tile-even       : color-mix(in srgb, var(--neo-color-background-surface-raised) 82%, var(--neo-color-border-default) 18%);
+    --pd-tile-odd        : color-mix(in srgb, var(--neo-color-background-surface-raised) 92%, var(--neo-color-border-default) 8%);
+    --pd-tile-stroke     : color-mix(in srgb, var(--neo-color-border-default) 56%, transparent);
+    --pd-dual-edge       : color-mix(in srgb, var(--neo-color-text-muted) 28%, transparent);
+    --pd-title-ink       : var(--neo-color-text-default);
+    --pd-subtitle-ink    : var(--neo-color-text-muted);
+    --pd-hover-stroke    : var(--neo-color-text-strong, var(--neo-color-text-default));
+    --pd-p1-color        : var(--neo-color-text-accent);
+    --pd-p2-color        : var(--neo-color-text-warning);
+    --pd-source-label-ink: var(--neo-color-text-on-accent);
+    --pd-target-label-ink: var(--neo-color-text-on-warning);
+    --pd-blocked-fill    : color-mix(in srgb, var(--neo-color-text-default) 22%, var(--neo-color-background-canvas));
+    --pd-blocked-stroke  : var(--neo-color-border-danger);
+    --pd-bridge-glow     : color-mix(in srgb, var(--neo-color-text-accent) 40%, transparent);
+    --pd-rim-glow        : color-mix(in srgb, var(--neo-color-text-accent) 16%, transparent);
+
     background        : var(--neo-color-background-canvas);
     box-sizing        : border-box;
     color             : var(--neo-color-text-default);
@@ -89,5 +108,11 @@
 
     .neo-poincare-atlas-canvas:active {
         cursor: grabbing;
+    }
+
+    @media (max-width: 720px) {
+        .neo-poincare-atlas-telemetry {
+            white-space: normal;
+        }
     }
 }
