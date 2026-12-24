@@ -127,6 +127,7 @@
         "test/playwright/e2e/workstation/WorkstationTabRestoreNL.spec.mjs",
         "test/playwright/e2e/workstation/WorkstationTearOutLateReleaseNL.spec.mjs",
         "test/playwright/e2e/workstation/WorkstationTearOutSourceContinuityNL.spec.mjs",
+        "test/playwright/e2e/workstation/WorkstationThemeWave.spec.mjs",
         "test/playwright/e2e/workstation/WorkstationTopologyGroupsNL.spec.mjs",
         "test/playwright/e2e/workstation/WorkstationTourActivationNL.spec.mjs",
         "test/playwright/e2e/workstation/WorkstationTransferIntoVesselHeaderNL.spec.mjs",

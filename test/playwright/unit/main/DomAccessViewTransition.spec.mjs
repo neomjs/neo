@@ -126,6 +126,45 @@ test('startViewTransition hands an edge reveal to both snapshot layers unchanged
     })
 });
 
+test('startViewTransition starts nothing in a hidden window', async () => {
+    await withTransitionDocument(async doc => {
+        let started = 0;
+
+        doc.hidden              = true;
+        doc.startViewTransition = () => {started++};
+
+        expect(await DomAccess.startViewTransition({reveal: {edge: 'bottom'}})).toBe(false);
+        expect(started).toBe(0)
+    })
+});
+
+test('startViewTransition gives both layers one start on the wall clock, also when that moment has passed', async () => {
+    await withTransitionDocument(async doc => {
+        for (const ahead of [150, -40]) {
+            const effects = [],
+                  startAt = Date.now() + ahead;
+
+            doc.documentElement = {
+                animate() {
+                    effects.push({cancel() {}, startTime: null});
+                    return effects.at(-1)
+                }
+            };
+            doc.startViewTransition = update => {
+                update();
+                return {ready: Promise.resolve(), finished: new Promise(() => {})}
+            };
+
+            await DomAccess.startViewTransition.call({timeout: () => Promise.resolve()}, {reveal: {edge: 'bottom', startAt}});
+            await new Promise(resolve => setTimeout(resolve));
+
+            expect(effects).toHaveLength(2);
+            // The document's timeline counts from the same zero as `performance.now()`
+            effects.forEach(({startTime}) => expect(Math.abs(startTime - performance.now() - (startAt - Date.now()))).toBeLessThan(20))
+        }
+    })
+});
+
 /**
  * The reference length a `circle()` percentage radius resolves against, per CSS Shapes:
  * `sqrt(width² + height²) / sqrt(2)`.
@@ -256,6 +295,14 @@ test.describe('Neo.main.DomUtils - view transition reveal', () => {
 
             expect(endRadius).toBeCloseTo(farthest, 6)
         })
+    });
+
+    test('a radius of its own ends the circle there, in windows of any size', () => {
+        for (const [width, height] of [[1062, 997], [400, 300]]) {
+            const {keyframes} = DomUtils.createRevealAnimation({radius: 1800, x: 10, y: 20}, width, height);
+
+            expect(parseCircle(keyframes[1].clipPath).r / 100 * radiusReference(width, height)).toBeCloseTo(1800, 6)
+        }
     });
 
     test('a zero coordinate is an origin, not a missing one', () => {

@@ -149,6 +149,8 @@ class DomUtils extends Base {
      * @param {Number} [reveal.duration=500]
      * @param {String} [reveal.easing='ease-in']
      * @param {String} [reveal.edge] An entering edge instead of an origin; it wins over `x` and `y`
+     * @param {Number} [reveal.radius] The circle's radius at its end, in px of the viewport. By default it reaches the
+     * viewport's farthest corner. Windows that draw parts of one circle need the same radius
      * @param {Number} [reveal.x] Viewport x coordinate to grow the new state from
      * @param {Number} [reveal.y] Viewport y coordinate to grow the new state from
      * @param {Number} [width=globalThis.innerWidth]
@@ -171,7 +173,7 @@ class DomUtils extends Base {
 
         // The circle has to reach whichever corner is farthest from the origin — no more, or the
         // tail of the animation plays outside the viewport where nothing can see it.
-        const distance = Math.max(
+        const distance = reveal.radius ?? Math.max(
                   Math.hypot(reveal.x,         reveal.y),
                   Math.hypot(width - reveal.x, reveal.y),
                   Math.hypot(reveal.x,         height - reveal.y),

@@ -1614,10 +1614,13 @@ class DomAccess extends Base {
      * @param {Number} [data.delay=50] Milliseconds the caller has to apply its DOM change
      * @param {Object} [data.reveal] Origin for a circular reveal, or an `edge` for a soft edge that crosses the
      * viewport — see DomUtils.createRevealAnimation()
-     * @returns {Promise<Boolean>} False when native capture is unavailable, fails to start or ends before its callback
+     * @param {Number} [data.reveal.startAt] The `Date.now()` moment at which the reveal begins, for several windows that
+     * run one together. A window that is ready later joins it where it is by then. By default it begins when it is ready
+     * @returns {Promise<Boolean>} False when native capture is unavailable, fails to start or ends before its callback,
+     * and in a window nobody sees, which the browser shows no transition in
      */
     async startViewTransition(data) {
-        if (!document.startViewTransition) {
+        if (!document.startViewTransition || document.hidden) {
             return false
         }
 
@@ -1650,6 +1653,13 @@ class DomAccess extends Base {
                 if (reveal) {
                     for (let layer of [reveal.oldLayer, reveal]) {
                         effects.push(document.documentElement.animate(layer.keyframes, layer.options))
+                    }
+
+                    if (data.reveal.startAt) {
+                        // `startTime`, not `currentTime`: that one only counts from this window's next frame
+                        let startTime = performance.now() + data.reveal.startAt - Date.now();
+
+                        effects.forEach(effect => effect.startTime = startTime)
                     }
                 } else {
                     document.documentElement.animate(animate.keyframes, animate.options)

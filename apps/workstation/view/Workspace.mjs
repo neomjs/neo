@@ -24,6 +24,7 @@ import TopologyToolbar                     from './TopologyToolbar.mjs';
 import TourToolbar                         from './TourToolbar.mjs';
 import TransactionManager                  from '../../../src/manager/Transaction.mjs';
 import VesselWorkspace                     from './VesselWorkspace.mjs';
+import WindowManager                       from '../../../src/manager/Window.mjs';
 import WorkItems                           from '../store/WorkItems.mjs';
 import WorkspaceController                 from './WorkspaceController.mjs';
 import WorkspaceDocument                   from '../../../src/dashboard/dock/model/WorkspaceDocument.mjs';
@@ -572,6 +573,14 @@ class Workspace extends VesselWorkspace {
     }
 
     /**
+     * @summary The main views of this app's other render targets, one for each open vessel.
+     * @returns {Neo.component.Base[]}
+     */
+    getThemeTargets() {
+        return (Neo.appsByName?.[this.appName] || []).map(app => app?.mainView).filter(view => view && view !== this)
+    }
+
+    /**
      * @summary The declared arrangements that have a label, in declaration order: what the arrangement
      * switch and the command palette offer.
      * @returns {Object[]} One `{iconCls, name, text}` per labelled arrangement
@@ -580,6 +589,28 @@ class Workspace extends VesselWorkspace {
         let labels = this.arrangementLabels ?? {};
 
         return this.declaredPerspectives().filter(name => labels[name]).map(name => ({name, ...labels[name]}))
+    }
+
+    /**
+     * @summary Loads a theme into the app's other windows, for a reveal that crosses all of them.
+     *
+     * This window has its sheets by now, so they come from the browser's cache. A window that still needs longer than
+     * 300 ms is left out: it takes the theme once its own sheets are in ({@link #setWorkspaceTheme}).
+     * @param {String} theme
+     * @returns {Promise<String[]>} The ids of the windows that can paint the theme
+     */
+    async loadThemeIntoTargets(theme) {
+        let me    = this,
+            ready = [],
+            loads = me.getThemeTargets().map(view => view.loadTheme(theme).then(loaded => {
+                loaded && ready.push(view.windowId)
+            }, () => {
+                // The failure leaves that window its theme, and `setWorkspaceTheme()` tries again
+            }));
+
+        await Promise.race([Promise.all(loads), me.timeout(300)]);
+
+        return ready
     }
 
     /**
@@ -901,10 +932,8 @@ class Workspace extends VesselWorkspace {
             }
         });
 
-        (Neo.appsByName?.[me.appName] || []).forEach(app => {
-            let view = app?.mainView;
-
-            view && view !== me && view.theme !== theme && (view.theme = theme)
+        me.getThemeTargets().forEach(view => {
+            view.theme !== theme && (view.theme = theme)
         });
 
         return theme
@@ -925,10 +954,11 @@ class Workspace extends VesselWorkspace {
     }
 
     /**
-     * @summary Flips the workspace theme, revealed from the pointer where the browser supports it.
+     * @summary Flips the workspace theme, revealed from the pointer where the browser supports it, in one wave through
+     * this window and every vessel.
      *
-     * The flip happens AFTER the awaited call, deliberately: `startViewTransition()` resolves once
-     * the browser has captured the old state, and `delay` is the window this method has to mutate the DOM
+     * The flip happens AFTER the awaited call, deliberately: `Neo.manager.Window#startReveal()` resolves once
+     * the browser has captured the old state, and `delay` is the time this method has to mutate the DOM
      * before the new state is captured. Flipping first would let the transition capture the
      * already-changed DOM as both states and the reveal would play over no visible difference.
      *
@@ -937,13 +967,13 @@ class Workspace extends VesselWorkspace {
      * is caught here. The flip runs in all three cases, so a browser or a transport that cannot
      * deliver the animation still behaves exactly as before.
      *
-     * Raw pointer coordinates go to the engine rather than a radius computed here: the App worker
-     * knows where the pointer was, not how a pseudo-element resolves a length, so the unit decision
-     * stays in `DomUtils.createRevealAnimation()` instead of gaining a copy per app.
+     * Raw pointer coordinates go to the engine rather than a radius computed here: where each window lies and how a
+     * pseudo-element resolves a length stay decisions of the engine instead of gaining a copy per app.
      *
      * The other scheme loads into this window before the transition starts (`loadTheme`), as
-     * `Neo.button.ThemeSwitcher`'s choice does: a load inside the delay would race the capture. A toggle that a
-     * later selection superseded while it loaded or revealed, or a failed load, flips nothing.
+     * `Neo.button.ThemeSwitcher`'s choice does: a load inside the delay would race the capture. The vessels follow
+     * ({@link #loadThemeIntoTargets}). A toggle that a later selection superseded while it loaded or revealed, or a failed
+     * load in this window, flips nothing.
      * @param {Object} [data] The click event. Absent coordinates yield NO circular reveal:
      * `createRevealAnimation()` returns null, the transition still runs as the browser's default
      * cross-fade, and the flip is unaffected. Nothing here throws on a missing event
@@ -965,16 +995,21 @@ class Workspace extends VesselWorkspace {
 
         if (!loaded || me.isDestroyed) return me.theme;
 
-        // The catch is the decorative promise kept. The engine resolves rather than rejects — no API
-        // returns false, a failed reveal is caught inside — but this is a REMOTE method, and the
-        // transport can reject for reasons the callee never sees. Without this, a rejected round trip
-        // would skip the flip entirely and leave the button doing nothing at all, which is a worse
-        // outcome than the missing animation it was supposed to guard.
-        await Neo.main.DomAccess.startViewTransition({
-            delay   : 100,
-            reveal  : {x: data?.clientX, y: data?.clientY},
-            windowId: me.windowId
-        }).catch(() => {});
+        try {
+            await WindowManager.startReveal({
+                delay    : 100,
+                windowId : me.windowId,
+                windowIds: await me.loadThemeIntoTargets(next),
+                x        : data?.clientX,
+                y        : data?.clientY
+            })
+        } catch {
+            // The decorative promise kept. The engine resolves rather than rejects — no API returns
+            // false, a failed reveal is caught inside — but it calls a REMOTE method, and the transport
+            // can reject for reasons the callee never sees. Without this, a rejected round trip would
+            // skip the flip entirely and leave the button doing nothing at all, which is a worse
+            // outcome than the missing animation it was supposed to guard.
+        }
 
         return me.isDestroyed || me.themeRequest !== request ? me.theme : me.setWorkspaceTheme(next)
     }
