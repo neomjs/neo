@@ -7,6 +7,7 @@ import LayoutHbox     from '../layout/HBox.mjs';
 import LayoutVBox     from '../layout/VBox.mjs';
 import Logger         from '../util/Logger.mjs';
 import NeoArray       from '../util/Array.mjs';
+import VDomUpdate     from '../manager/VDomUpdate.mjs';
 import {isDescriptor} from '../core/ConfigSymbols.mjs';
 
 const byWeight = ({ weight : lhs = 0 }, { weight : rhs = 0 }) => lhs - rhs;
@@ -714,7 +715,9 @@ class Container extends Component {
      * 1. The item is silently removed from its old parent (without triggering a DOM removal).
      * 2. The item is inserted into this container.
      * 3. The lowest common ancestor of both parents updates, with this container at full depth whatever its last
-     *    update left it at, so the payload carries the item and sends an `insertNode` delta.
+     *    update left it at, so the payload carries both places and sends a `moveNode` delta. For an array it is the
+     *    lowest common ancestor of all their parents. No update of one parent alone gets ahead of it
+     *    ({@link Neo.manager.VDomUpdate#splitsMove}).
      * 4. The `DeltaUpdates` system detects the existing DOM node and moves it physically, preserving
      *    DOM state such as focus, input values, and iframe content.
      *
@@ -733,8 +736,7 @@ class Container extends Component {
     insert(index, item, silent=false, removeFromPreviousParent=true) {
         let me      = this,
             {items} = me,
-            lca     = null,
-            i, itemParent, itemType, len, oldParent, parentsA, parentsB, parked, returnArray, vdom;
+            carrier, holders, i, itemParent, itemType, len, parked, returnArray, vdom;
 
         if (Array.isArray(item)) {
             i           = 0;
@@ -758,17 +760,11 @@ class Container extends Component {
                 }
 
                 if (itemParent && itemParent !== me && removeFromPreviousParent) {
-                    oldParent = itemParent;
+                    holders = [itemParent, ...itemParent.getParents()];
 
-                    if (oldParent.windowId === me.windowId) {
-                        parentsA = [me,        ...me.getParents()];
-                        parentsB = [oldParent, ...oldParent.getParents()];
-
-                        lca = parentsA.find(p => parentsB.includes(p))
-                    }
-
-                    if (lca) {
-                        oldParent.remove(item, false, true, true);
+                    if (itemParent.windowId === me.windowId && [me, ...me.getParents()].some(parent => holders.includes(parent))) {
+                        VDomUpdate.registerMove(item.id, holders);
+                        itemParent.remove(item, false, true, true);
                         removeFromPreviousParent = false;
 
                         // The move flushes at the lowest common ancestor, where this container can still be a root of
@@ -825,9 +821,10 @@ class Container extends Component {
         }
 
         if (!silent) {
-            (lca || me).updateDepth = -1; // pass the full vdom tree to honor new nested component trees
+            carrier             = VDomUpdate.getMoveCarrier(me);
+            carrier.updateDepth = -1; // pass the full vdom tree to honor new nested component trees
 
-            (lca || me).promiseUpdate().then(() => {
+            carrier.promiseUpdate().then(() => {
                 me.fire('insert', {index, item})
             })
         }

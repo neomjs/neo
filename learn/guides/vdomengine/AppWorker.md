@@ -96,7 +96,9 @@ the registered depth grows too, so later collision checks see the real scope ([e
 [registry][vdu-escalate]). The common writers:
 
 - Moving an item between containers flushes at the lowest common ancestor of both parents with depth `-1`, so the
-  move is one diff ([detach][ct-insert-move], [flush][ct-insert-flush]).
+  move is one diff ([detach][ct-insert-move], [flush][ct-insert-flush]). `VDomUpdate` remembers the move until a payload
+  draws it. When that ancestor has to wait, an update that holds only one of the two places joins it instead of flying
+  ahead (`splitsMove()`).
 - Removing or swapping items sets `2` ([remove][ct-remove], [swap][ct-switch]).
 - `hide()` sets `2` on the parent and makes its payload dense ([hide][cmp-hide]); `show()` sets `-1` on the parent
   ([show][cmp-show]).
@@ -147,6 +149,7 @@ vnode does not learn about them. Use it only for DOM the vdom does not describe,
 7. An ancestor never starts a batch while a descendant of it is in flight, so no merged root reaches an in-flight
    scope, and a wedged flight releases only the queued updates outside its scope
    ([ADR 0043](../../agentos/decisions/0043-vdom-diff-placement.md) I6).
+8. Both places of a move travel in one payload. Alone, the old one removes the node and the new one inserts a second.
 
 ## Hot-path cost
 

@@ -615,6 +615,123 @@ test.describe('Neo.mixin.VdomLifecycle cross-container move flight races', () =>
         }
     });
 
+    /** @summary A live container has updated since its creation left it at full depth, and so have its items. */
+    const updateOnce = async components => {
+        for (const component of components) {
+            component.style = {minWidth: '1px'};
+            await component.promiseUpdate()
+        }
+    };
+
+    /** @summary Records every delta, and holds the first reply that carries `holdId` until `release()`. */
+    const recordDeltas = holdId => {
+        const record = {deltas: []};
+        let   isHeld = false;
+
+        record.held     = new Promise(resolve => {record.release = resolve});
+        record.inTheAir = new Promise(resolve => {record.enter   = resolve});
+
+        VdomHelper.updateBatch = async function(data) {
+            const response = await origUpdateBatch.call(this, data);
+
+            record.deltas.push(...response.deltas);
+
+            if (!isHeld && Object.hasOwn(data.updates, holdId)) {
+                isHeld = true;
+                record.enter();
+                await record.held
+            }
+
+            return response
+        };
+
+        record.structural = () => record.deltas.filter(delta => delta.action).map(delta => `${delta.action} ${delta.id || delta.vnode?.id}`);
+
+        return record
+    };
+
+    test('a container that changes as an item moves out of it stays with the common ancestor', async () => {
+        const {host, bodies, target, source, moving} = await createHierarchy(),
+              originalNode                           = dom.getElementById(moving.id),
+              other                                  = bodies[3];
+
+        await updateOnce([moving, source, target, other, host]);
+
+        const record  = recordDeltas(other.id),
+              flights = [other.promiseUpdate()];
+
+        try {
+            await record.inTheAir;
+
+            source.cls = ['changes-too'];
+            flights.push(source.promiseUpdate());
+            target.insert(0, moving);
+            flights.push(host.promiseUpdate());
+
+            // The old container wakes from its yield while the other reply is still out
+            await expect.poll(() => VDomUpdate.isAwaitingCollection(source.id)).toBe(false);
+            await flushMicrotasks();
+            expect(record.structural(), 'nothing is drawn ahead of the common ancestor').toEqual([]);
+
+            record.release();
+            await Promise.all(flights);
+
+            expect(record.structural()).toEqual([`moveNode ${moving.id}`]);
+            expect(dom.childIds(target.id)[0]).toBe(moving.id);
+            expect(dom.getElementById(moving.id) === originalNode, 'the node itself moved').toBe(true);
+            expect(VDomUpdate.pendingMoveMap.size).toBe(0)
+        } finally {
+            record.release();
+            await Promise.allSettled(flights)
+        }
+    });
+
+    test('an array of items moves with one call, each with its own node', async () => {
+        const {host, target, source} = await createHierarchy(),
+              moved                  = [...source.items],
+              nodes                  = moved.map(item => dom.getElementById(item.id));
+
+        await updateOnce([...moved, source, target, host]);
+
+        const record = recordDeltas();
+
+        target.insert(0, moved);
+        await host.promiseUpdate();
+
+        source.cls = ['changes-later'];
+        await source.promiseUpdate();
+
+        expect(record.structural().sort()).toEqual(moved.map(item => `moveNode ${item.id}`).sort());
+        expect(dom.childIds(source.id)).toEqual([]);
+        expect(dom.childIds(target.id).slice(0, 2)).toEqual(moved.map(item => item.id));
+        expect(moved.map((item, index) => dom.getElementById(item.id) === nodes[index])).toEqual([true, true])
+    });
+
+    for (const [end, act] of [
+        ['moves back before it is drawn', ({source, moving}) => source.insert(0, moving)],
+        ['is destroyed before it is drawn', ({moving}) => moving.destroy(true)]
+    ]) {
+        test(`an item that ${end} leaves no pending move behind`, async () => {
+            const hierarchy                      = await createHierarchy(),
+                  {host, target, source, moving} = hierarchy;
+
+            await updateOnce([moving, source, target, host]);
+
+            const record = recordDeltas();
+
+            target.insert(0, moving);
+            expect(VDomUpdate.pendingMoveMap.has(moving.id)).toBe(true);
+
+            act(hierarchy);
+            await Promise.all([host.promiseUpdate(), source.promiseUpdate(), target.promiseUpdate()]);
+
+            expect(VDomUpdate.splitsMove(source.id)).toBe(false);
+            expect(VDomUpdate.splitsMove(target.id)).toBe(false);
+            expect(VDomUpdate.pendingMoveMap.size).toBe(0);
+            expect(record.structural().filter(entry => entry.startsWith('insertNode'))).toEqual([])
+        })
+    }
+
     test('a rejected updateBatch without subsequent writes clears awaitingCollectionSet and does not retry in catch', async () => {
         const {target}      = await createHierarchy();
         let   batchAttempts = 0;

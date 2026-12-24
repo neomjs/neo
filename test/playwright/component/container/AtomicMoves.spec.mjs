@@ -280,3 +280,79 @@ test.describe('Neo.container.Base Atomic Moves', () => {
         await expect(field).toHaveClass(/neo-invalid/);
     });
 });
+
+/** @summary Runs code in the App worker: `Neo` is there, and the page's main view is `component-test-viewport`. */
+const runInAppWorker = (neo, code) => neo.loadModule(`data:text/javascript;charset=utf-8,${encodeURIComponent(`${code}\n// ${Math.random()}`)}`);
+
+for (const useVdomWorker of [false, true]) {
+    test.describe(`Atomic moves beside other updates, ${useVdomWorker ? 'with' : 'without'} the VDom worker`, () => {
+        test.beforeEach(async ({neo, page}) => {
+            await page.route('**/empty-viewport/neo-config.json', async route => {
+                const response = await route.fetch();
+                await route.fulfill({response, json: {...await response.json(), useVdomWorker}})
+            });
+            await page.goto('/test/playwright/component/apps/empty-viewport/index.html');
+            await page.waitForSelector('#component-test-viewport', {state: 'attached'});
+            await neo.loadModule('../container/Base.mjs');
+            await neo.createComponent({
+                importPath: '../container/Base.mjs',
+                ntype     : 'container',
+                id        : 'moves',
+                parentId  : 'component-test-viewport',
+                items     : [
+                    {ntype: 'container', id: 'left', items: [
+                        {ntype: 'container', id: 'panel', items: [{ntype: 'component', id: 'field', tag: 'input'}]},
+                        {ntype: 'component', id: 'second', tag: 'input'}
+                    ]},
+                    {ntype: 'container', id: 'right', items: []},
+                    {ntype: 'component', id: 'ticker', text: '0'}
+                ]
+            });
+            await expect(page.locator('#left #field')).toBeVisible()
+        });
+
+        test('a focused field keeps its node, text and focus while the container it leaves changes and a ticker runs', async ({neo, page}) => {
+            const lost = [];
+
+            await runInAppWorker(neo, `let count = 0; setInterval(() => {Neo.getComponent('ticker').text = String(++count)}, 5)`);
+
+            for (let trial = 0; trial < 20; trial++) {
+                const [from, to] = trial % 2 ? ['right', 'left'] : ['left', 'right'];
+
+                await page.locator('#field').focus();
+                await page.evaluate(() => {
+                    window.field       = document.getElementById('field');
+                    window.field.value = 'typed'
+                });
+                await runInAppWorker(neo, `
+                    Neo.getComponent('${from}').toggleCls('left-by-the-panel');
+                    Neo.getComponent('${to}').insert(0, Neo.getComponent('panel'));
+                    await Neo.getComponent('moves').promiseUpdate()`);
+                await expect(page.locator(`#${to} #field`)).toHaveCount(1);
+
+                const kept = await page.evaluate(() => ({
+                    focus: document.activeElement === window.field,
+                    node : document.getElementById('field') === window.field,
+                    text : document.getElementById('field').value === 'typed'
+                }));
+
+                kept.node && kept.text && kept.focus || lost.push({trial, ...kept})
+            }
+
+            expect(lost, 'of 20 moves').toEqual([])
+        });
+
+        test('an array of components moves with one call, each with its own node', async ({neo, page}) => {
+            await page.evaluate(() => {window.nodes = ['panel', 'second'].map(id => document.getElementById(id))});
+            await runInAppWorker(neo, `
+                Neo.getComponent('right').insert(0, ['panel', 'second'].map(id => Neo.getComponent(id)));
+                await Neo.getComponent('right').promiseUpdate();
+                Neo.getComponent('left').toggleCls('changes-later');
+                await Neo.getComponent('left').promiseUpdate()`);
+
+            await expect(page.locator('#right > *')).toHaveCount(2);
+            await expect(page.locator('#left > *')).toHaveCount(0);
+            expect(await page.evaluate(() => [...document.querySelectorAll('#right > *')].map((node, index) => node === window.nodes[index]))).toEqual([true, true])
+        })
+    })
+}
