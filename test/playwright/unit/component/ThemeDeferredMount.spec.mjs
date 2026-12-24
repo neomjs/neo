@@ -67,8 +67,8 @@ test.describe('theme-deferred first mount', () => {
     });
 
     test('destroying before themes finish settles and releases the pending listener', async () => {
-        let settled = false;
-        const flight = component.initVnode(true).then(() => {settled = true});
+        let   settled = false;
+        const flight  = component.initVnode(true).then(() => {settled = true});
         expect(listeners.size).toBe(1);
         component.destroy();
         expect(listeners.size).toBe(0);
@@ -79,7 +79,7 @@ test.describe('theme-deferred first mount', () => {
     test('a reparented target still renders against its live replacement app', async () => {
         let creates = 0;
         component.createVnodeTree = async () => {creates++};
-        const flight = component.initVnode(true);
+        const flight      = component.initVnode(true);
         const replacement = {...app};
         Neo.apps[1] = replacement;
         Neo.appsByName[appName] = [replacement];

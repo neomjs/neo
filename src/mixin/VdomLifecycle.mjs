@@ -985,7 +985,7 @@ class VdomLifecycle extends Base {
 
         if (!unitTestMode && autoMount && worker.countLoadingThemeFiles !== 0) {
             return new Promise((resolve, reject) => {
-                const waitId = Symbol(),
+                const waitId  = Symbol(),
                       cleanup = () => {
                           me.unregisterAsync(waitId);
                           worker.un('themeFilesLoaded', resume, me)

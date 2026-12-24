@@ -18,10 +18,10 @@ test('destroying a theme-deferred component leaves no render and does not strand
 
     const result = await worker.evaluate(async () => {
         const {windowId, appName} = Neo.getComponent('component-test-viewport'),
-              parent = 'document.body', worker = Neo.currentWorker,
-              Component = Neo.component.Base,
-              retired   = Neo.create(Component, {windowId, appName, id: 'theme-deferred-retired', parentId: parent, html: 'Never render'}),
-              live      = Neo.create(Component, {windowId, appName, id: 'theme-deferred-live', parentId: parent, html: 'Live render'});
+              parent              = 'document.body', worker = Neo.currentWorker,
+              Component           = Neo.component.Base,
+              retired             = Neo.create(Component, {windowId, appName, id: 'theme-deferred-retired', parentId: parent, html: 'Never render'}),
+              live                = Neo.create(Component, {windowId, appName, id: 'theme-deferred-live', parentId: parent, html: 'Live render'});
         let retiredSettled = false, liveSettled = false;
 
         worker.countLoadingThemeFiles++;
@@ -30,7 +30,7 @@ test('destroying a theme-deferred component leaves no render and does not strand
         const before = {retired: retired.isVnodeInitializing, live: live.isVnodeInitializing};
         retired.destroy();
         const settledWhileHeld = await Promise.race([abandoned.then(() => true), new Promise(resolve => setTimeout(() => resolve(false), 500))]);
-        const during = {retiredSettled, liveSettled, count: worker.countLoadingThemeFiles};
+        const during           = {retiredSettled, liveSettled, count: worker.countLoadingThemeFiles};
         worker.countLoadingThemeFiles--;
         await kept;
         return {before, during, settledWhileHeld, liveMounted: live.mounted, retiredRegistered: !!Neo.getComponent('theme-deferred-retired')}
