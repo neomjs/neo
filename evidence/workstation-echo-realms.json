@@ -1,0 +1,35 @@
+[
+  {
+    "name": "main",
+    "gridId": "neo-grid-container-1",
+    "last": "100001",
+    "offsets": [
+      4999423,
+      4999423
+    ],
+    "moving": 63,
+    "blank": 0
+  },
+  {
+    "name": "detached",
+    "gridId": "neo-grid-container-1",
+    "last": "100001",
+    "offsets": [
+      4999423,
+      4999423
+    ],
+    "moving": 68,
+    "blank": 0
+  },
+  {
+    "name": "returned",
+    "gridId": "neo-grid-container-1",
+    "last": "100001",
+    "offsets": [
+      4999423,
+      4999423
+    ],
+    "moving": 64,
+    "blank": 0
+  }
+]
