@@ -435,7 +435,8 @@ class InstanceService extends Service {
      * @param {String[]} params.unknown The sent names the instance did not have before the write.
      * @returns {Object} Empty when everything stands as sent. Otherwise `actual`, the scalar that stands under each name in place
      * of what was sent, and `unknown`. Where an object, an array or an instance stands, nothing is said: it was merged or
-     * created from what was sent, and an echo would cost the agent more than it tells.
+     * created from what was sent, and an echo would cost the agent more than it tells. Nor where JSON has no word for what
+     * stands, as for a function.
      * @protected
      */
     getSetDeviations({instance, properties, unknown}) {
@@ -443,10 +444,10 @@ class InstanceService extends Service {
 
         if (!instance.isDestroyed) {
             Object.entries(properties).forEach(([key, value]) => {
-                let current = instance[key];
+                let current = instance[key] ?? null;
 
-                if (current !== value && (current === null || typeof current !== 'object')) {
-                    actual[key] = current ?? null
+                if (current !== (value ?? null) && (current === null || ['boolean', 'string'].includes(typeof current) || Number.isFinite(current))) {
+                    actual[key] = current
                 }
             })
         }
@@ -486,7 +487,8 @@ class InstanceService extends Service {
                 unknown = Object.keys(properties).filter(key => !(key in instance));
 
             mutationStarted = true;
-            instance.set(properties);
+            // A copy, for set() deletes every key it is given that is no config
+            instance.set({...properties});
 
             this.recordUndo(context, undoOp);
             this.finishWritable(acquisition);
