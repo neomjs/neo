@@ -46,6 +46,17 @@ test.describe('Neo.ai.client.InstanceService — set_instance_properties undo ca
         component.destroy()
     });
 
+    test('the answer names a value that did not stay and a name nobody has, and nothing else', () => {
+        const write = properties => service.setInstanceProperties({id: 'undo-capture-cmp', properties}, ID);
+
+        // hideMode takes 'removeDom' or 'visibility'; beforeSetHideMode() keeps the old one for anything else
+        expect(write({hideMode: 'nowhere', width: 300})).toEqual({success: true, actual: {hideMode: 'removeDom'}});
+        expect(write({iconCLs: 'fa fa-home'})).toEqual({success: true, unknown: ['iconCLs']});
+        // What was sent as an object merges, and what is no scalar any more is not echoed
+        expect(write({cls: 'a b', style: {color: 'red'}, width: 320})).toEqual({success: true});
+        expect(component.width).toBe(320)
+    });
+
     test('captures set⁻¹ (the old values) onto the writer stack for an enforcement-granted agent write', () => {
         const result = service.setInstanceProperties({id: 'undo-capture-cmp', properties: {width: 200}}, ID);
 
