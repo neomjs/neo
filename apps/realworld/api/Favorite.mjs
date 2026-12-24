@@ -1,6 +1,7 @@
 import Base from './Base.mjs';
 
 /**
+ * @summary Service for adding an article to, or removing it from, the favorites of the current user.
  * @class RealWorld.api.Favorite
  * @extends RealWorld.api.Base
  * @singleton

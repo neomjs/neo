@@ -3,6 +3,7 @@ import List             from '../../../../src/list/Base.mjs';
 import PreviewComponent from './PreviewComponent.mjs';
 
 /**
+ * @summary List rendering one preview component per article in the store.
  * @class RealWorld2.view.article.PreviewList
  * @extends Neo.list.Base
  */
