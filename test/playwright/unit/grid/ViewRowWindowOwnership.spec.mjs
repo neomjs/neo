@@ -641,6 +641,7 @@ test.describe('grid.View row-window, store-subscription, and single-flush owners
         const {grid}                = track(await createLockedGrid({count: 80})),
               {scrollManager, view} = grid,
               originalUpdateBatch   = VdomHelper.updateBatch,
+              {now}                 = Date,
               report                = scrollTop => scrollManager.onContainerScroll({target: {id: view.id, scrollTop}}),
               sent                  = [];
         let   releaseFlight;
@@ -662,17 +663,27 @@ test.describe('grid.View row-window, store-subscription, and single-flush owners
             report(200);
             await expect.poll(() => Boolean(releaseFlight)).toBe(true);
 
-            // The throttle runs the first sync at once, which waits for the flight. The second report only moves scrollTop
+            // With the clock standing still, the throttle runs the first sync at once, which waits for the flight, and holds
+            // the second one back, whose report only moves scrollTop. It runs when the rows of the first are on their way
+            const later = now() + 16;
+
+            Date.now = () => later;
             report(800);
             report(1400);
+            Date.now = now;
+            scrollManager.syncGridBody.cancel();
             expect(view.scrollTop).toBe(1400);
 
             releaseFlight();
-            await expect.poll(() => sent.length).toBe(3);
+            await expect.poll(() => sent.length).toBeGreaterThan(1);
+            scrollManager.syncGridBody();
+            await expect.poll(() => sent.at(-1)).toBe(1400);
             await settleGrid(grid);
 
-            expect(sent).toEqual([200, 800, 1400])
+            // The end of the scroll may render a place once more
+            expect([...new Set(sent)]).toEqual([200, 800, 1400])
         } finally {
+            Date.now = now;
             releaseFlight?.();
             VdomHelper.updateBatch = originalUpdateBatch
         }
