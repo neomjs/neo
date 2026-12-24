@@ -395,15 +395,15 @@ class VdomLifecycle extends Base {
             // IMPORTANT: In a multi-window SharedWorker environment, we must NOT batch updates from components that
             // have moved to a different window. Doing so would cause deltas meant for Window B to be sent to Window A.
             // They leave the batch and run a flight of their own.
-            const isApart = child => !VDomUpdate.splitsMove(child.id),
+            const isApart = child => VDomUpdate.canFlyAlone(child),
                   leaving = VDomUpdate.detachMerged(me.id, child => child.windowId !== me.windowId),
                   release = () => leaving.forEach(child => {
                       !child.isDestroyed && !child.isVdomUpdating && child.needsVdomUpdate && child.update()
                   });
 
-            // A scope that waits for theme sheets leaves the batch as well, unless it holds one end of a move. What
-            // joined it doesn't wait with it.
-            for (const {id} of VDomUpdate.detachMerged(me.id, child => isApart(child) && child.awaitsThemeFiles())) {
+            // A scope that waits for theme sheets leaves the batch as well, if it can draw itself. What joined it
+            // doesn't wait with it.
+            for (const {id} of VDomUpdate.detachMerged(me.id, child => child.awaitsThemeFiles() && isApart(child))) {
                 VDomUpdate.awaitThemeFiles(id);
                 leaving.push(...VDomUpdate.detachMerged(id, isApart))
             }

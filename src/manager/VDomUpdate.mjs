@@ -93,7 +93,8 @@ class VDomUpdate extends Collection {
     awaitingCollectionSet = new Set()
     /**
      * @summary Component IDs whose update waits for theme sheets of what it shows. They stay pending, no other update
-     * joins them but one that holds an end of a move, and no other payload draws them ({@link #getWaitingScopes}).
+     * joins them but one that can't draw itself ({@link #canFlyAlone}), and no other payload draws them
+     * ({@link #getWaitingScopes}).
      * @member {Set<String>} awaitingThemeSet=new Set()
      * @protected
      */
@@ -225,6 +226,16 @@ class VDomUpdate extends Collection {
         currentWorker.on('themeFilesArrived', me.onThemeFilesArrived, me, {once: true});
 
         me.awaitingThemeSet.add(ownerId)
+    }
+
+    /**
+     * @summary Whether a component can draw itself where it stands. It and all its parents are in the DOM there, and it
+     * holds no single end of a move ({@link #splitsMove}).
+     * @param {Neo.component.Base} component
+     * @returns {Boolean}
+     */
+    canFlyAlone(component) {
+        return !this.splitsMove(component.id) && [component, ...component.getParents()].every(item => this.isDrawn(item))
     }
 
     /**
@@ -475,6 +486,19 @@ class VDomUpdate extends Collection {
     }
 
     /**
+     * @summary Whether the DOM holds a component where it stands now. One its parent has yet to insert can be mounted
+     * and bring a vnode, but both are from the place it left.
+     * @param {Neo.component.Base} component
+     * @returns {Boolean}
+     */
+    isDrawn({id, mounted, parent, vdom, vnode}) {
+        let holds = node => node?.componentId === id || !!(node?.cn || node?.childNodes)?.some(holds);
+
+        // A floating component has a parent whose vdom doesn't hold it
+        return !!(mounted && vnode && !vdom.removeDom) && (!parent || holds(parent.vnode) || !holds(parent.vdom))
+    }
+
+    /**
      * @summary Whether a queued scope may leave the owner that waits on a wedged flight.
      * The scope is the component and every merge entry its flight would collect. It passes three gates when none of
      * them has an in-flight descendant (the strict upward gate), reaches the wedged flight (the emitted-scope
@@ -529,9 +553,9 @@ class VDomUpdate extends Collection {
     }
 
     /**
-     * @summary Whether a pending owner refuses a requester. One that waits for theme sheets takes along only what holds
-     * one end of a move. One that waits on a wedged flight refuses a scope that passes the gates against that flight
-     * ({@link #isReleasable}), until the reply lands.
+     * @summary Whether a pending owner refuses a requester. One that waits for theme sheets takes along only what can't
+     * draw itself ({@link #canFlyAlone}). One that waits on a wedged flight refuses a scope that passes the gates
+     * against that flight ({@link #isReleasable}), until the reply lands.
      * @param {String} ownerId     The `id` of the pending ancestor
      * @param {String} requesterId The `id` of the component asking to merge
      * @returns {Boolean}
@@ -539,7 +563,7 @@ class VDomUpdate extends Collection {
      */
     refusesMerge(ownerId, requesterId) {
         if (this.awaitingThemeSet.has(ownerId)) {
-            return !this.splitsMove(requesterId)
+            return this.canFlyAlone(Neo.getComponent(requesterId))
         }
 
         for (const flightId of this.wedgedFlightSet) {
@@ -613,30 +637,17 @@ class VDomUpdate extends Collection {
 
     /**
      * @summary The scopes below a component which wait for theme sheets and draw what is in them alone. Every other
-     * payload leaves them out as a reference. One that is no longer in the DOM is not among them, and neither is one that
-     * holds a single end of a move, or moves itself: the common ancestor draws those.
+     * payload leaves them out as a reference. One that can't draw itself ({@link #canFlyAlone}) is not among them.
      * @param {Neo.component.Base} owner
      * @returns {Set<String>}
      */
     getWaitingScopes(owner) {
-        let me  = this,
-            ids = new Set(),
-            component, parent;
+        return new Set([...this.awaitingThemeSet].filter(id => {
+            let component = Neo.getComponent(id);
 
-        for (let id of me.awaitingThemeSet) {
-            component = parent = Neo.getComponent(id);
-
-            if (component?.needsVdomUpdate && component !== owner && component.windowId === owner.windowId
-                && !me.pendingMoveMap.has(id) && !me.splitsMove(id)) {
-                while (parent && parent !== owner && parent.mounted && parent.vnode && !parent.vdom.removeDom) {
-                    parent = parent.parent
-                }
-
-                parent === owner && ids.add(id)
-            }
-        }
-
-        return ids
+            return component?.needsVdomUpdate && component.windowId === owner.windowId
+                && component.getParents().includes(owner) && this.canFlyAlone(component)
+        }))
     }
 
     /**

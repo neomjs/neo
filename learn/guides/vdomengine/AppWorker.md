@@ -123,7 +123,11 @@ leaves it as a placeholder and raises its depth to what that payload would have 
 isn't lost (`VDomUpdate.getWaitingScopes()`). So a parent can hide, add or remove other items meanwhile, and take the
 waiting component away.
 
-A scope that holds one place of a move is the exception. The move has to travel whole, so its common ancestor waits.
+Two scopes can't draw themselves, so their ancestor waits with them (`VDomUpdate.canFlyAlone()`):
+
+- one that holds a single place of a move, since the move has to travel whole
+- one its parent has yet to insert, for example a dialog that has just come from another window. Its vnode shows the
+  DOM of the place it left.
 
 ## Stage 5 · Sync back
 

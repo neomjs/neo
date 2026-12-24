@@ -352,6 +352,39 @@ test.describe('Neo.mixin.VdomLifecycle: an update waits for its own theme sheets
         }
     });
 
+    test('a dialog that changes windows while its new parent mounts is inserted there, with a change of its own pending', async () => {
+        const collect = Neo.applyDeltas, mounts = Promise.withResolvers();
+
+        box('side').floating = true;
+
+        // The parent's first insert has not landed yet. When it does, a floating item with a vnode counts as mounted.
+        Neo.applyDeltas = async (windowId, batch) => {await collect(windowId, batch); windowId === 2 && await mounts.promise};
+
+        const other = Neo.create(Container, {
+            appName, autoInitVnode: true, autoMount: true, id: `other-${run}`, parentId: 'document.body', windowId: 2
+        });
+
+        try {
+            await settle();
+            deltas.length = 0;
+
+            slow.add(`side-${run}`);
+            Neo.currentWorker.countLoadingThemeFiles = slow.size;
+
+            box('side').style = {minWidth: '2px'};
+            other.add(box('side'));
+            mounts.resolve();
+            await settle();
+            expect(structure()).toEqual(['removeNode side']);
+
+            arrive();
+            await settle();
+            expect(structure()).toEqual(['removeNode side', 'insertNode side'])
+        } finally {
+            other.destroy()
+        }
+    });
+
     test('a wait that ended without its sheets leaves no second listener behind', async () => {
         box('side').add(createSlow('late'));
         await settle();
