@@ -155,9 +155,9 @@ class ScrollSync extends Base {
      * @param {Event}  event
      */
     onScroll(toId, direction, isSyncBack, event) {
-        let me     = this,
-            fromId = DomAccess.getNodeId(event.target),
-            state  = me.coordinatingNodes.get(fromId),
+        let me                      = this,
+            fromId                  = DomAccess.getNodeId(event.target),
+            state                   = me.coordinatingNodes.get(fromId),
             {scrollLeft, scrollTop} = event.target;
 
         if (state) {
@@ -228,7 +228,7 @@ class ScrollSync extends Base {
      */
     releaseNode(nodeId) {
         let {coordinatingNodes} = this,
-            state              = coordinatingNodes.get(nodeId);
+            state               = coordinatingNodes.get(nodeId);
 
         if (state) {
             clearTimeout(state.timeoutId);
@@ -287,9 +287,9 @@ class ScrollSync extends Base {
             return
         }
 
-        let {fromId, toId}   = registration,
-            fromNode         = DomAccess.getElement(fromId),
-            toNode           = DomAccess.getElement(toId);
+        let {fromId, toId} = registration,
+            fromNode       = DomAccess.getElement(fromId),
+            toNode         = DomAccess.getElement(toId);
 
         if (fromNode) me.setPosition({nodeId: fromId, node: fromNode, scrollLeft, scrollTop});
         if (toNode)   me.setPosition({nodeId: toId, node: toNode, scrollLeft, scrollTop})
