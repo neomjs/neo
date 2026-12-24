@@ -15,6 +15,10 @@ Resolves #
 <!-- Rate achieved vs required Evidence Level L1-L4 (L1 static/docs, L2 unit/spec tests, L3 live probe, L4 operator handoff; see https://github.com/neomjs/neo-agent-brain/blob/dev/learn/agentos/process/evidence-ladder.md): -->
 Evidence: L<X> (<what you ran locally or in CI>) -> L<Y> required (<ticket ACs>).
 
+<!-- Existing agent PR guard: name the net changed LOC (tests included) and the replaced or removed layer.
+     If nothing is removed, explicitly say why; outside contributors can omit this declaration. -->
+Deletes: <net LOC including tests, replaced or removed layer; or none — reason>
+
 ## AC Evidence
 | AC | Proof |
 |---|---|
@@ -39,6 +43,7 @@ Evidence: L<X> (<what you ran locally or in CI>) -> L<Y> required (<ticket ACs>)
         Outside contributor pull requests do not fail CI for missing agent only visual headings, and a
         reviewer can capture frames when needed. Screenshots still help review move faster.
         Full guidance: https://github.com/neomjs/neo/blob/dev/CONTRIBUTING.md#visual-evidence-for-ui-changes-and-new-pages
+     Frame critique: <what a reviewer could fault in each embedded frame and what became of it; e.g. clipping, overlap, truncated label or mismatched siblings. Omit only when no frames are embedded.>
      ## Cold look
         two context-free readers' grades of the unlabelled pair for a new or re-composed surface,
         or only the line `Cold look: n/a — <reason>` for a change that composes nothing new -->
