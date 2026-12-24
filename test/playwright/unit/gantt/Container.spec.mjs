@@ -5,6 +5,7 @@ import '../../../../src/core/_export.mjs';
 import '../../../../src/manager/Instance.mjs';
 import DependencyStore from '../../../../src/gantt/DependencyStore.mjs';
 import GanttContainer  from '../../../../src/gantt/Container.mjs';
+import Container       from '../../../../src/container/Base.mjs';
 import TaskStore       from '../../../../src/gantt/TaskStore.mjs';
 import TimeAxis        from '../../../../src/timeline/TimeAxis.mjs';
 
@@ -57,6 +58,26 @@ test.describe('Neo.gantt.Container', () => {
         gantt.barTooltip = false;
         expect(tooltip.isDestroyed).toBe(true);
         expect(gantt.barTooltipInstance).toBeNull()
+    });
+
+    test('a preconstructed chart brings its delegated bar tooltip into the first adopted window', () => {
+        const parent = Neo.create(Container, {appName, windowId: 1});
+        try {
+            gantt = Neo.create(GanttContainer, {
+                timeAxis: {start: '2026-11-09', end: '2026-11-12', timeZone: 'UTC', tickUnit: 'day'}
+            });
+            const tooltip = gantt.barTooltipInstance;
+            expect(tooltip.appName).toBeNull();
+            expect(tooltip.windowId).toBeNull();
+            parent.add(gantt);
+            expect(gantt.barTooltipInstance).toBe(tooltip);
+            expect(tooltip.appName).toBe(appName);
+            expect(tooltip.windowId).toBe(1);
+            expect(tooltip.app).toBe(gantt.app)
+        } finally {
+            parent.destroy();
+            gantt = null
+        }
     });
 
     test('moveTask() is the single writer and executes cycle-safe topological dependency cascade across FS, SS, FF, SF, lag, and cyclic graphs', () => {
@@ -907,8 +928,8 @@ test.describe('Neo.gantt.Container', () => {
             appName,
             dependencyStore,
             isRtlDirection: true,
-            store   : taskStore,
-            timeAxis: {
+            store         : taskStore,
+            timeAxis      : {
                 start      : '2026-11-09T00:00:00Z',
                 end        : '2026-11-09T12:00:00Z',
                 tickUnit   : 'hour',
