@@ -18,6 +18,8 @@ const
     };
 
 /**
+ * @summary An accessible file uploading widget which automatically commences an upload once a file is selected using the UI.
+ *
  * An accessible file uploading widget which automatically commences an upload as soon as
  * a file is selected using the UI.
  *

@@ -1,7 +1,7 @@
 import CoreBase from '../../core/Base.mjs';
 
 /**
- * Base class for main thread addons
+ * @summary Base class for main thread addons.
  * @class Neo.main.addon.Base
  * @extends Neo.core.Base
  *

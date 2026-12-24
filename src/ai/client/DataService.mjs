@@ -18,6 +18,8 @@ export function registerDataServiceMethods(serviceMap, service) {
 }
 
 /**
+ * @summary JSON-RPC service exposing data stores, records and state providers for inspection and modification.
+ *
  * Handles data-related Neural Link requests.
  * @class Neo.ai.client.DataService
  * @extends Neo.ai.client.Service

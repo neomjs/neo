@@ -50,6 +50,8 @@ export function registerInteractionServiceMethods(serviceMap, service) {
 }
 
 /**
+ * @summary JSON-RPC service simulating real pointer, keyboard and drag interactions through an app's windows.
+ *
  * Service for handling interaction simulation commands.
  *
  * @class Neo.ai.client.InteractionService

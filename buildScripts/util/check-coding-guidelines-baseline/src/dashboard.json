@@ -8,16 +8,13 @@
     "static-config-order": ["Workspace.activePerspective_","Workspace.className","Workspace.dockActionTooltips_","Workspace.dockHeaderActionPolicy_","Workspace.dockLockIconCls","Workspace.dockParticipation","Workspace.dockPopOutIconCls","Workspace.enableDockHeaderActionsPlugin","Workspace.enableDockMaximizeAction","Workspace.enableDockPopOutAction","Workspace.nativeWindowClosePolicy"]
   },
   "src/dashboard/dock/interaction/DragAffordances.mjs": {
-    "class-summary-first": ["DragAffordances"],
     "max-positional-params": ["DragAffordances.reportUnlanded"],
     "method-order": ["DragAffordances.destroy","DragAffordances.guardEmptyWrap","DragAffordances.onDragCancel","DragAffordances.reportTearOut"]
   },
   "src/dashboard/dock/interaction/Preview.mjs": {
-    "class-summary-first": ["Preview"],
     "max-positional-params": ["Preview.affordanceGeometry"]
   },
   "src/dashboard/dock/interaction/PreviewProducer.mjs": {
-    "class-summary-first": ["PreviewProducer"],
     "max-positional-params": ["PreviewProducer.buildPreview","PreviewProducer.resolvePlacementKind"],
     "method-order": ["PreviewProducer.buildPreview","PreviewProducer.hitTestZone"],
     "prefer-me-alias": ["PreviewProducer.produce"],
@@ -42,36 +39,29 @@
     "prefer-me-alias": ["RevealStateMachine.hold","RevealStateMachine.isCurrentTransition","RevealStateMachine.itemCleared","RevealStateMachine.overlayFocusEnter","RevealStateMachine.overlayPointerEnter","RevealStateMachine.overlayPointerLeave","RevealStateMachine.release","RevealStateMachine.tabClick"]
   },
   "src/dashboard/dock/interaction/TabSortZone.mjs": {
-    "class-summary-first": ["TabSortZone"],
     "method-order": ["TabSortZone.checkWindowBoundary","TabSortZone.endWindowDrag","TabSortZone.getDragProxyConfig","TabSortZone.isReleasedInside","TabSortZone.isStackHandleDrag","TabSortZone.onDockBoundaryEntry","TabSortZone.onDragCancel","TabSortZone.onDragMove","TabSortZone.onRemoteDropOut","TabSortZone.resumeWindowDrag"],
     "static-config-order": ["TabSortZone.className","TabSortZone.dockGroupNodeId","TabSortZone.dockReleaseTolerance","TabSortZone.enableCrossZoneDrag"]
   },
   "src/dashboard/dock/model/Authoring.mjs": {
-    "class-summary-first": ["Authoring"],
     "compact-jsdoc-loss": ["Authoring.defaultPerspectiveName"],
     "max-positional-params": ["Authoring.readNode","Authoring.toItem","Authoring.validateItemPolicy","Authoring.validateJson","Authoring.validateSplit"],
     "prefer-me-alias": ["Authoring.fromZones","Authoring.readNode","Authoring.toItem","Authoring.validateDocument"]
   },
   "src/dashboard/dock/model/Operations.mjs": {
-    "class-summary-first": ["Operations"],
     "max-positional-params": ["Operations.appendingReturnDescriptor","Operations.centerWellReturnDescriptor","Operations.foldPlacements","Operations.transferItem","Operations.transferNode"]
   },
   "src/dashboard/dock/model/Persistence.mjs": {
-    "class-summary-first": ["Persistence"],
     "compact-jsdoc-loss": ["Persistence.fallbackTargetKeys","Persistence.placementHintKeys","Persistence.topologyCollectionKeys","Persistence.topologyKeys","Persistence.unsafeRecordKeys"]
   },
   "src/dashboard/dock/model/TopologyDiff.mjs": {
-    "class-summary-first": ["TopologyDiff"],
     "max-positional-params": ["TopologyDiff.diffDockDocuments","TopologyDiff.hasAutoHideFlip"],
     "prefer-me-alias": ["TopologyDiff.diffDockDocuments"]
   },
   "src/dashboard/dock/model/TopologyReconciler.mjs": {
-    "class-summary-first": ["TopologyReconciler"],
     "compact-jsdoc-loss": ["TopologyReconciler.REASON_APPLY_ERROR","TopologyReconciler.REASON_NO_LIVE_WORKSPACE","TopologyReconciler.REASON_VALIDATION_FAILED"],
     "max-positional-params": ["TopologyReconciler.validationFailure"]
   },
   "src/dashboard/dock/model/WorkspaceDocument.mjs": {
-    "class-summary-first": ["WorkspaceDocument"],
     "max-positional-params": ["WorkspaceDocument.attachNode","WorkspaceDocument.findNonJsonValue","WorkspaceDocument.findUnexpectedKey","WorkspaceDocument.normalizeSplitSizes","WorkspaceDocument.restoreNodeHome","WorkspaceDocument.setZoneNodeId"]
   },
   "src/dashboard/dock/persistence/PerspectiveLibrary.mjs": {
@@ -121,7 +111,6 @@
     "prefer-me-alias": ["Reconciler.prepareTabChromeProjection","Reconciler.reconcileProjection","Reconciler.reconcileStableTopology"]
   },
   "src/dashboard/dock/window/DragTarget.mjs": {
-    "class-summary-first": ["DragTarget"],
     "max-positional-params": ["DragTarget.resumeWindowDrag"],
     "method-order": ["DragTarget.answerWhenPreviewable","DragTarget.awaitRemoteDragEmbodiment","DragTarget.clearRemoteState","DragTarget.onRemoteDragMove","DragTarget.onRemoteDrop"],
     "prefer-me-alias": ["DragTarget.awaitRemoteDragEmbodiment"],
@@ -132,7 +121,6 @@
     "prefer-me-alias": ["NativeVesselTransaction.replayWorkspaceReturn"]
   },
   "src/dashboard/dock/window/Participation.mjs": {
-    "class-summary-first": ["Participation"],
     "method-order": ["Participation.commitDrop","Participation.defaultAwaitDragEmbodiment","Participation.defaultClearPreview","Participation.defaultGetDocument","Participation.defaultIsDragEmbodimentLive","Participation.defaultPromoteDragEmbodiment","Participation.defaultResolveOwnershipId","Participation.defaultRestoreDragEmbodiment","Participation.defaultStageDragEmbodiment","Participation.destroy"],
     "prefer-me-alias": ["Participation.defaultAwaitDragEmbodiment","Participation.defaultCommitTransfer","Participation.defaultStageDragEmbodiment","Participation.get ownershipId","Participation.resolveAffordances","Participation.resolveCommitTransfer"],
     "static-config-order": ["Participation.awaitDragEmbodiment","Participation.awaitPreviewable","Participation.clearPreview","Participation.getDocument","Participation.promoteDragEmbodiment","Participation.workspaceId"]
@@ -157,7 +145,6 @@
     "prefer-me-alias": ["VesselEmbodiment.construct","VesselEmbodiment.reattach"]
   },
   "src/dashboard/dock/window/VesselPark.mjs": {
-    "class-summary-first": ["VesselPark"],
     "compact-jsdoc-loss": ["VesselPark.className","VesselPark.generation","VesselPark.parked","VesselPark.parking","VesselPark.pendingRetirement","VesselPark.pendingTerminal","VesselPark.reshowing"],
     "max-positional-params": ["VesselPark.finishTerminal"],
     "method-order": ["VesselPark.callEffect","VesselPark.clearState","VesselPark.finishTerminal","VesselPark.restore"],

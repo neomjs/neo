@@ -3,6 +3,8 @@ import Base         from './Base.mjs';
 import CanvasGroups from './CanvasGroups.mjs';
 
 /**
+ * @summary The Canvas worker is responsible for dynamically manipulating offscreen canvas.
+ *
  * The Canvas worker is responsible for dynamically manipulating offscreen canvas.
  * See: https://developer.mozilla.org/en-US/docs/Web/API/OffscreenCanvas
  * @class Neo.worker.Canvas

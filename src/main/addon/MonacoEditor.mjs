@@ -4,6 +4,8 @@ import DomAccess from '../DomAccess.mjs';
 import DomEvents from '../DomEvents.mjs';
 
 /**
+ * @summary Adds support for using the Monaco Code Editor within neo.
+ *
  * Adds support for using the Monaco Code Editor within neo.
  * Repository: https://github.com/microsoft/monaco-editor
  * API: https://microsoft.github.io/monaco-editor/typedoc/index.html

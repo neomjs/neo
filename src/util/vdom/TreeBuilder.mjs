@@ -7,6 +7,8 @@ const
     reservedI18nMetaKeys   = new Set(['context', 'count', 'defaults', 'overrides', 'owner', 'params']);
 
 /**
+ * @summary A singleton utility that recursively builds VDOM and VNode trees, expanding component references selectively.
+ *
  * A singleton utility class responsible for recursively building VDOM and VNode trees.
  * It can expand component references within a tree structure into their full VDOM/VNode representations,
  * supporting selective (asymmetric) tree expansion for optimized updates and pre-handoff App-Worker

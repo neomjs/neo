@@ -4,6 +4,8 @@ import PreviewContract   from '../model/PreviewContract.mjs';
 import WorkspaceDocument from '../model/WorkspaceDocument.mjs';
 
 /**
+ * @summary The app-neutral drag-affordance gesture controller every docking workspace composes.
+ *
  * @class Neo.dashboard.dock.interaction.DragAffordances
  * @extends Neo.core.Base
  *

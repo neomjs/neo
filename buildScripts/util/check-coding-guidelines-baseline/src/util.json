@@ -24,7 +24,6 @@
     "method-order": ["HighlightJsLineNumbers.addLineNumbers"]
   },
   "src/util/Json.mjs": {
-    "class-summary-first": ["Json"],
     "no-method-const": ["Json.extract"]
   },
   "src/util/KeyNavigation.mjs": {
@@ -32,7 +31,6 @@
     "method-order": ["KeyNavigation.toJSON"]
   },
   "src/util/Matrix.mjs": {
-    "class-summary-first": ["Matrix"],
     "method-jsdoc": ["Matrix.e","Matrix.x"]
   },
   "src/util/String.mjs": {
@@ -47,7 +45,6 @@
     "no-method-const": ["VNode.getVnode"]
   },
   "src/util/vdom/TreeBuilder.mjs": {
-    "class-summary-first": ["TreeBuilder"],
     "max-positional-params": ["TreeBuilder.#buildTree","TreeBuilder.getVdomTree","TreeBuilder.getVnodeTree"],
     "no-method-const": ["TreeBuilder.#buildTree","TreeBuilder.getComponentDepth"],
     "no-private-methods": ["TreeBuilder.#buildTree"]

@@ -1,6 +1,5 @@
 {
   "src/mixin/DomEvents.mjs": {
-    "class-summary-first": ["DomEvents"],
     "method-order": ["DomEvents.removeDomEvents"]
   },
   "src/mixin/StoreLoading.mjs": {

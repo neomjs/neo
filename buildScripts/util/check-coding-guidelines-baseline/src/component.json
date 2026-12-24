@@ -4,16 +4,12 @@
     "prefer-me-alias": ["Abstract.destroy"]
   },
   "src/component/Base.mjs": {
-    "class-summary-first": ["Component"],
     "compact-jsdoc-loss": ["Component.tooltipSetupToken"],
     "max-positional-params": ["Component.getNaturalRect"],
     "method-jsdoc": ["Component.set vdom"],
     "method-order": ["Component.afterSetMounted","Component.afterSetText","Component.onFocusEnter","Component.toJSON"],
     "prefer-me-alias": ["Component.applyParentTheme","Component.beforeSetTheme","Component.get isVisible","Component.getDomRect","Component.getLayoutRect","Component.getNaturalRect","Component.mergeConfig","Component.syncInlineThemeScope","Component.waitForDomRect"],
     "static-config-order": ["Component.tag_"]
-  },
-  "src/component/BoxLabel.mjs": {
-    "class-summary-first": ["BoxLabel"]
   },
   "src/component/Canvas.mjs": {
     "no-private-methods": ["Canvas.#cancelPendingRegistration","Canvas.#transferOffscreenCanvas"]
@@ -30,11 +26,7 @@
     "prefer-me-alias": ["Circle.afterSetRotateZ","Circle.onGesturePress","Circle.onMouseWheel"],
     "static-config-order": ["Circle.innerRadius_"]
   },
-  "src/component/Clock.mjs": {
-    "class-summary-first": ["Clock"]
-  },
   "src/component/DateSelector.mjs": {
-    "class-summary-first": ["DateSelector"],
     "max-positional-params": ["DateSelector.getCellId","DateSelector.recreateContent","DateSelector.updateHeaderDays","DateSelector.updateHeaderMonth"],
     "method-order": ["DateSelector.afterSetSelectionModel","DateSelector.getCellId","DateSelector.onComponentWheel"]
   },
@@ -61,19 +53,12 @@
   "src/component/Iframe.mjs": {
     "missing-config-jsdoc": ["Iframe._vdom","Iframe.baseCls","Iframe.className"]
   },
-  "src/component/Label.mjs": {
-    "class-summary-first": ["Label"]
-  },
-  "src/component/Legend.mjs": {
-    "class-summary-first": ["Legend"]
-  },
   "src/component/MagicMoveText.mjs": {
     "method-order": ["MagicMoveText.afterSetRenderSeoList"],
     "prefer-me-alias": ["MagicMoveText.afterSetAutoCycle"],
     "static-config-order": ["MagicMoveText.colorFadeIn","MagicMoveText.renderSeoList_"]
   },
   "src/component/MonthYearSelector.mjs": {
-    "class-summary-first": ["MonthYearSelector"],
     "max-positional-params": ["MonthYearSelector.createOption"],
     "method-order": ["MonthYearSelector.activate","MonthYearSelector.createOption","MonthYearSelector.getListType"],
     "prefer-me-alias": ["MonthYearSelector.isMonthDisabled","MonthYearSelector.isYearDisabled","MonthYearSelector.select"]
@@ -90,7 +75,6 @@
     "static-config-order": ["Sparkline.ntype"]
   },
   "src/component/Splitter.mjs": {
-    "class-summary-first": ["Splitter"],
     "max-positional-params": ["Splitter.applyResize"],
     "method-order": ["Splitter.afterSetDirection","Splitter.cleanupResize","Splitter.initAsync","Splitter.onDragCancel"],
     "prefer-me-alias": ["Splitter.afterSetSize","Splitter.hasSiblingMinSize"]
@@ -117,18 +101,13 @@
     "missing-config-jsdoc": ["AmChart.style"],
     "prefer-me-alias": ["AmChart.resolveTheme"]
   },
-  "src/component/wrapper/CesiumJS.mjs": {
-    "class-summary-first": ["CesiumJS"]
-  },
   "src/component/wrapper/GoogleMaps.mjs": {
     "method-order": ["GoogleMaps.onMapZoomChange"]
   },
   "src/component/wrapper/MapboxGL.mjs": {
-    "class-summary-first": ["MapboxGL"],
     "static-config-order": ["MapboxGL.center_","MapboxGL.zoom_"]
   },
   "src/component/wrapper/MonacoEditor.mjs": {
-    "class-summary-first": ["MonacoEditor"],
     "method-order": ["MonacoEditor.afterSetContextmenu","MonacoEditor.afterSetEditorTheme","MonacoEditor.afterSetTheme","MonacoEditor.afterSetWindowId","MonacoEditor.toJSON"],
     "static-config-order": ["MonacoEditor.useThemeAwareness_"]
   }

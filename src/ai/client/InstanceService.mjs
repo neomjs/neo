@@ -27,6 +27,8 @@ export function registerInstanceServiceMethods(serviceMap, service) {
 }
 
 /**
+ * @summary JSON-RPC service creating JSON-addressable Neo instances and replaying undo/redo records across dock and non-dock sessions.
+ *
  * Handles generic instance-related Neural Link requests.
  * @class Neo.ai.client.InstanceService
  * @extends Neo.ai.client.Service

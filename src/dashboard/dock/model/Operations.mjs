@@ -2,6 +2,8 @@ import Base              from '../../../core/Base.mjs';
 import WorkspaceDocument from './WorkspaceDocument.mjs';
 
 /**
+ * @summary The semantic operation vocabulary and reducer dispatch over committed dock-zone documents.
+ *
  * @class Neo.dashboard.dock.model.Operations
  * @extends Neo.core.Base
  *

@@ -1,8 +1,7 @@
 import Text from './Text.mjs';
 
 /**
- * An extended form.field.Text which uses an input pattern to limit the amount of character which users can enter.
- * The first version will only support numbers. Feel free to open feature requests.
+ * @summary An extended form.field.Text which uses an input pattern to limit the amount of characters users can enter.
  * @class Neo.form.field.ZipCode
  * @extends Neo.form.field.Text
  */

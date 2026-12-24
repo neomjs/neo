@@ -2,7 +2,7 @@ import Model    from './Model.mjs';
 import NeoArray from '../util/Array.mjs';
 
 /**
- * A selection model intended to use for Neo.component.Gallery
+ * @summary A selection model intended to use for Neo.component.Gallery.
  * @class Neo.selection.GalleryModel
  * @extends Neo.selection.Model
  */

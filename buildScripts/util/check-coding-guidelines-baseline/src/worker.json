@@ -1,20 +1,17 @@
 {
   "src/worker/App.mjs": {
-    "class-summary-first": ["App"],
     "max-positional-params": ["App.applyDeltas","App.insertThemeFiles","App.onCanvasChannelMessage","App.promiseMessage","App.sendMessage"],
     "method-order": ["App.onCanvasChannelMessage","App.onFontChange","App.onPipelineEvent","App.onRegisterCanvasGroup","App.onRpcStreamData","App.promiseMessage"],
     "no-method-const": ["App.applyDeltas","App.onFragmentChange","App.onLoadApplication","App.onRegisterNeoConfig","App.onRegisterPort","App.onReply","App.onVdomTreeReply","App.promiseMessage"],
     "prefer-me-alias": ["App.onConnect","App.onDisconnect","App.promiseMessage","App.rejectVdomReplies"]
   },
   "src/worker/Base.mjs": {
-    "class-summary-first": ["Worker"],
     "max-positional-params": ["Worker.promiseMessage","Worker.sendMessage"],
     "method-order": ["Worker.afterConnect","Worker.forwardErrorToMainThread","Worker.getPort","Worker.onConstructed","Worker.onPing"],
     "no-method-const": ["Worker.forwardErrorToMainThread","Worker.interceptConsole","Worker.onReply","Worker.onUnhandledRejection","Worker.removePort","Worker.setGlobalConfig"],
     "prefer-me-alias": ["Worker.onConnect","Worker.onUnhandledRejection"]
   },
   "src/worker/Canvas.mjs": {
-    "class-summary-first": ["Canvas"],
     "method-order": ["Canvas.onRegisterNeoConfig"],
     "no-method-const": ["Canvas.onReleaseWindowCanvases"],
     "prefer-me-alias": ["Canvas.registerCanvasDirect"]
@@ -25,7 +22,6 @@
     "prefer-me-alias": ["CanvasGroups.addWindow","CanvasGroups.removeWindow","CanvasGroups.retire","CanvasGroups.setPort","CanvasGroups.whenReady"]
   },
   "src/worker/Data.mjs": {
-    "class-summary-first": ["Data"],
     "method-order": ["Data.createInstance","Data.onDestroyInstance"],
     "no-method-const": ["Data.importAppSpaceModule","Data.loadDataModule","Data.loadModule"],
     "prefer-me-alias": ["Data.createInstance","Data.onDestroyInstance"]
@@ -40,11 +36,7 @@
     "max-positional-params": ["ServiceBase.promiseMessage","ServiceBase.sendMessage"],
     "no-method-const": ["ServiceBase.onFetch","ServiceBase.onMessage"]
   },
-  "src/worker/Task.mjs": {
-    "class-summary-first": ["Task"]
-  },
   "src/worker/VDom.mjs": {
-    "class-summary-first": ["VDom"],
     "method-jsdoc": ["VDom.onVdomChannelReady","VDom.onVdomChannelRegistered"],
     "method-order": ["VDom.connectAppChannel"],
     "no-method-const": ["VDom.connectAppChannel","VDom.removePort","VDom.resolve"],

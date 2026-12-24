@@ -7,7 +7,7 @@ import VNode              from './VNode.mjs';
 const NeoConfig = Neo.config;
 
 /**
- * The central class for the VDom worker to create vnodes & delta updates.
+ * @summary The central class for the VDom worker to create vnodes & delta updates.
  * @class Neo.vdom.Helper
  * @extends Neo.core.Base
  * @singleton

@@ -26,6 +26,8 @@ export function registerComponentServiceMethods(serviceMap, service) {
 }
 
 /**
+ * @summary JSON-RPC service exposing component inspection: computed styles, DOM rects, component, VDOM and VNode trees, and motion or consistency checks.
+ *
  * Handles component-related Neural Link requests.
  * @class Neo.ai.client.ComponentService
  * @extends Neo.ai.client.Service

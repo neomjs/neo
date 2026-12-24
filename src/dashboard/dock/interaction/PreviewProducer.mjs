@@ -1,6 +1,8 @@
 import Base from '../../../core/Base.mjs';
 
 /**
+ * @summary Hit-test producer for the dock drag: maps a pointer plus the rendered dock zones to a runtime-only dock preview payload.
+ *
  * @class Neo.dashboard.dock.interaction.PreviewProducer
  * @extends Neo.core.Base
  *

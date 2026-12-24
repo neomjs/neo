@@ -1,6 +1,8 @@
 import Base from './Base.mjs';
 
 /**
+ * @summary Helper class to include Google's Material Web Components into your neo.mjs app.
+ *
  * Helper class to include Google's Material Web Components into your neo.mjs app
  * https://github.com/material-components/material-components-web
  *

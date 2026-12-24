@@ -3,7 +3,7 @@ import DragZone  from '../draggable/DragZone.mjs';
 import NeoArray  from '../util/Array.mjs';
 
 /**
- * Splitters can get put into containers to make siblings resizable via drag & drop
+ * @summary Splitters can get put into containers to make siblings resizable via drag & drop.
  * @class Neo.component.Splitter
  * @extends Neo.component.Base
  */

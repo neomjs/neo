@@ -2,7 +2,7 @@ import Clock  from '../../../component/Clock.mjs';
 import Picker from './Picker.mjs';
 
 /**
- * Used by form.field.Time
+ * @summary The trigger used by form.field.Time.
  * @class Neo.form.field.trigger.Time
  * @extends Neo.form.field.trigger.Picker
  */

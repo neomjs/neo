@@ -7,11 +7,7 @@
     "method-order": ["FunctionalBase.generateIds"],
     "static-config-order": ["FunctionalBase.ntype"]
   },
-  "src/functional/defineComponent.mjs": {
-    "class-summary-first": ["FunctionalComponent"]
-  },
   "src/functional/util/HtmlTemplateProcessor.mjs": {
-    "class-summary-first": ["HtmlTemplateProcessor"],
     "max-positional-params": ["HtmlTemplateProcessor.convertAstToVdom","HtmlTemplateProcessor.convertNodeToVdom"],
     "method-order": ["HtmlTemplateProcessor.convertAstToVdom"]
   }

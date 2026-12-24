@@ -1,6 +1,8 @@
 import Base from './Base.mjs';
 
 /**
+ * @summary A transport layer implementation that opens a network request via fetch and returns the raw byte stream.
+ *
  * @class Neo.data.connection.Stream
  * @extends Neo.data.connection.Base
  *

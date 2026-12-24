@@ -5,6 +5,8 @@ const todayDate    = new Date(),
       yearsPerPage = 10;
 
 /**
+ * @summary Picks a month and a year from two WAI-ARIA listboxes, and reports the pair once it is confirmed.
+ *
  * @class Neo.component.MonthYearSelector
  * @extends Neo.component.Base
  * @summary Picks a month and a year from two WAI-ARIA listboxes, and reports the pair once it is confirmed.

@@ -1,7 +1,7 @@
 import Model from '../Model.mjs';
 
 /**
- * Abstract base class for all table related selection models
+ * @summary Abstract base class for all table related selection models.
  * @class Neo.selection.table.BaseModel
  * @extends Neo.selection.Model
  * @abstract
