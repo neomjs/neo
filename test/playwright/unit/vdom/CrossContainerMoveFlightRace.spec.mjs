@@ -707,6 +707,77 @@ test.describe('Neo.mixin.VdomLifecycle cross-container move flight races', () =>
         expect(moved.map((item, index) => dom.getElementById(item.id) === nodes[index])).toEqual([true, true])
     });
 
+    for (const updateDepth of [1, 2, 3]) {
+        test(`a silent move is drawn whole when the parent of both containers updates at depth ${updateDepth}`, async () => {
+            const {bodies, host, target, moving} = await createHierarchy();
+
+            await updateOnce([...bodies.flatMap(body => [...body.items, body]), ...host.items, host]);
+
+            const record = recordDeltas();
+
+            target.insert(0, moving, true);
+            host.updateDepth = updateDepth;
+            await host.promiseUpdate();
+
+            expect(record.structural()).toEqual([`moveNode ${moving.id}`]);
+            expect(VDomUpdate.pendingMoveMap.size).toBe(0)
+        })
+    }
+
+    /** @summary Containers without a layout: moving an item between them updates nothing but the containers. */
+    const createPlainHierarchy = async () => {
+        const {host} = await createHierarchy(),
+              plain  = (id, items=[]) => ({module: Container, id: uid(id), items, layout: 'base'}),
+              group  = host.add(plain('plain-group', [
+                  {module: Component, id: uid('plain-moving'), text: 'moves'},
+                  plain('plain-left', [{module: Component, id: uid('plain-inner'), text: 'moves too'}]),
+                  plain('plain-right')
+              ]));
+
+        await host.promiseUpdate();
+        await updateOnce([...group.items, group, ...host.items, host]);
+
+        return {group, host, left: group.items[1], moving: group.items[0], right: group.items[2]}
+    };
+
+    test('a payload that would draw one place of a move and stop above the other draws both', async () => {
+        const {host, moving, right} = await createPlainHierarchy(),
+              node                  = dom.getElementById(moving.id),
+              record                = recordDeltas();
+
+        right.insert(0, moving, true);
+
+        // Hiding an item gives its parent depth 2: that draws the items of the group, and not those of its containers
+        host.items[0].hidden = true;
+        await host.promiseUpdate();
+
+        expect(record.structural().filter(entry => entry.endsWith(moving.id))).toEqual([`moveNode ${moving.id}`]);
+        expect(dom.getElementById(moving.id) === node, 'the node itself moved').toBe(true);
+        expect(VDomUpdate.pendingMoveMap.size).toBe(0)
+    });
+
+    test('a move is pending until a payload draws it, whatever the depth of that', async () => {
+        const {group, host, left, right} = await createPlainHierarchy(),
+              inner                      = left.items[0],
+              other                      = host.items[0],
+              record                     = recordDeltas();
+
+        right.insert(0, inner, true);
+
+        // The merged item makes this payload sparse: it reaches as deep as the two containers, and shows neither
+        host.updateDepth = 3;
+        other.cls        = ['merges-in'];
+        await Promise.all([host.promiseUpdate(), other.promiseUpdate()]);
+        expect(record.structural()).toEqual([]);
+        expect(VDomUpdate.pendingMoveMap.has(inner.id)).toBe(true);
+
+        // Without one it is dense, and shows both
+        host.updateDepth = 3;
+        await host.promiseUpdate();
+        expect(record.structural()).toEqual([`moveNode ${inner.id}`]);
+        expect(VDomUpdate.pendingMoveMap.size).toBe(0)
+    });
+
     for (const [end, act] of [
         ['moves back before it is drawn', ({source, moving}) => source.insert(0, moving)],
         ['is destroyed before it is drawn', ({moving}) => moving.destroy(true)]

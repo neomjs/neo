@@ -473,7 +473,6 @@ class VdomLifecycle extends Base {
 
                 // Track depth for collision filtering
                 depths.set(componentId, component.updateDepth);
-                VDomUpdate.collectMoves(componentId, component.updateDepth);
 
                 // Snapshot the merged children we are about to process.
                 // This prevents race conditions where a child merges *after* collection but *before* resolution,
@@ -514,6 +513,8 @@ class VdomLifecycle extends Base {
                         collectScopes(childId)
                     }
                 }
+
+                VDomUpdate.collectMoves(component, ids)?.forEach(collectScopes)
             };
 
             // Start collection from the root of the update (me)
@@ -916,7 +917,6 @@ class VdomLifecycle extends Base {
      * @param {Number} rootDepth
      * @param {Boolean} rootSparse
      * @returns {Boolean}
-     * @protected
      */
     carriesScope(depth, ids, distance, rootId, rootDepth, rootSparse) {
         if (depth === -1) return true;
@@ -1039,7 +1039,7 @@ class VdomLifecycle extends Base {
 
                 // The first render collects here, exactly as a flight does in collectScopes()
                 VDomUpdate.claimPromiseCallbacks(me.id);
-                VDomUpdate.collectMoves(me.id, -1);
+                VDomUpdate.collectMoves(me, null, -1);
 
                 const data = await me.createVnodeTree({
                     appName    : me.appName,

@@ -118,7 +118,7 @@ class VDomUpdate extends Collection {
     /**
      * The components which moved to another container, until a payload that draws it is collected. Key: the component's
      * `id`, value: the `id`s of the components whose DOM holds its node, from the container it left up to the root.
-     * @member {Map<String, Set<String>>} pendingMoveMap=new Map()
+     * @member {Map<String, String[]>} pendingMoveMap=new Map()
      * @protected
      */
     pendingMoveMap = new Map()
@@ -219,23 +219,38 @@ class VDomUpdate extends Collection {
     }
 
     /**
-     * @summary Forgets each move whose old or new place a payload draws, as that payload gets collected.
-     * @param {String} ownerId
-     * @param {Number} updateDepth
+     * @summary Forgets each move that a payload draws, as that payload gets collected. One that draws a single place of a
+     * move and stops above the other needs the lowest common ancestor of both beside it, to carry the node there.
+     * @param {Neo.component.Base} owner
+     * @param {Set<String>|null}   ids                           The allowlist of the payload, when it is sparse
+     * @param {Number}             [updateDepth=owner.updateDepth]
+     * @returns {String[]|undefined} The `id`s of the ancestors to collect too
      */
-    collectMoves(ownerId, updateDepth) {
-        for (let [movedId, holders] of this.pendingMoveMap) {
-            let [oldParentId] = holders,
-                parentIds     = Neo.manager.Component.getParentIds(Neo.getComponent(movedId)),
-                [newParentId] = parentIds;
+    collectMoves(owner, ids, updateDepth=owner.updateDepth) {
+        // Whether the payload draws the container at the start of a path to the root
+        const draws = path => {
+            const distance = path.indexOf(owner.id);
 
-            if (
-                ownerId === oldParentId || ownerId === newParentId
-                || (updateDepth === -1 && (holders.has(ownerId) || parentIds.includes(ownerId)))
-            ) {
-                this.pendingMoveMap.delete(movedId)
+            return distance === 0 || distance > 0 && owner.carriesScope(updateDepth, ids, distance, path[0], 1, false)
+        };
+
+        let carrierIds;
+
+        for (const [movedId, holders] of this.pendingMoveMap) {
+            const parentIds = Neo.manager.Component.getParentIds(Neo.getComponent(movedId)),
+                  drawsOld  = draws(holders),
+                  drawsNew  = draws(parentIds);
+
+            if (drawsOld || drawsNew) {
+                this.pendingMoveMap.delete(movedId);
+
+                if (drawsOld !== drawsNew && holders.includes(owner.id) && parentIds.includes(owner.id)) {
+                    (carrierIds ||= []).push(holders.find(id => parentIds.includes(id)))
+                }
             }
         }
+
+        return carrierIds
     }
 
     /**
@@ -802,7 +817,7 @@ class VDomUpdate extends Collection {
      * @param {Neo.component.Base[]} holders The container it leaves and all parents of that
      */
     registerMove(movedId, holders) {
-        this.pendingMoveMap.has(movedId) || this.pendingMoveMap.set(movedId, new Set(holders.map(holder => holder.id)))
+        this.pendingMoveMap.has(movedId) || this.pendingMoveMap.set(movedId, holders.map(holder => holder.id))
     }
 
     /**
@@ -845,7 +860,7 @@ class VDomUpdate extends Collection {
 
             if (!moved) {
                 this.pendingMoveMap.delete(movedId)
-            } else if (holders.has(ownerId) !== Neo.manager.Component.getParentIds(moved).includes(ownerId)) {
+            } else if (holders.includes(ownerId) !== Neo.manager.Component.getParentIds(moved).includes(ownerId)) {
                 return true
             }
         }

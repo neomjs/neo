@@ -98,7 +98,8 @@ the registered depth grows too, so later collision checks see the real scope ([e
 - Moving an item between containers flushes at the lowest common ancestor of both parents with depth `-1`, so the
   move is one diff ([detach][ct-insert-move], [flush][ct-insert-flush]). `VDomUpdate` remembers the move until a payload
   draws it. When that ancestor has to wait, an update that holds only one of the two places joins it instead of flying
-  ahead (`splitsMove()`).
+  ahead (`splitsMove()`). A payload from further up that reaches one place and stops above the other takes that ancestor
+  along (`collectMoves()`).
 - Removing or swapping items sets `2` ([remove][ct-remove], [swap][ct-switch]).
 - `hide()` sets `2` on the parent and makes its payload dense ([hide][cmp-hide]); `show()` sets `-1` on the parent
   ([show][cmp-show]).

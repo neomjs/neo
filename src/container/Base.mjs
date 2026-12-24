@@ -729,13 +729,14 @@ class Container extends Component {
      *
      * @param {Number} index
      * @param {Array|Object|Neo.component.Base} item
-     * @param {Boolean} [silent=false]
+     * @param {Boolean} [silent=false] True leaves the update to the caller. After a move, that is one of a common ancestor.
      * @param {Boolean} [removeFromPreviousParent=true]
      * @returns {Neo.component.Base|Neo.component.Base[]}
      */
     insert(index, item, silent=false, removeFromPreviousParent=true) {
         let me      = this,
             {items} = me,
+            isMove  = false,
             carrier, holders, i, itemParent, itemType, len, parked, returnArray, vdom;
 
         if (Array.isArray(item)) {
@@ -763,6 +764,7 @@ class Container extends Component {
                     holders = [itemParent, ...itemParent.getParents()];
 
                     if (itemParent.windowId === me.windowId && [me, ...me.getParents()].some(parent => holders.includes(parent))) {
+                        isMove = true;
                         VDomUpdate.registerMove(item.id, holders);
                         itemParent.remove(item, false, true, true);
                         removeFromPreviousParent = false;
@@ -820,11 +822,11 @@ class Container extends Component {
             }
         }
 
-        if (!silent) {
+        if (isMove || !silent) {
             carrier             = VDomUpdate.getMoveCarrier(me);
             carrier.updateDepth = -1; // pass the full vdom tree to honor new nested component trees
 
-            carrier.promiseUpdate().then(() => {
+            silent || carrier.promiseUpdate().then(() => {
                 me.fire('insert', {index, item})
             })
         }
