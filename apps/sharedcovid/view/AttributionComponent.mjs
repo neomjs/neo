@@ -1,6 +1,8 @@
 import Component from '../../../src/component/Base.mjs';
 
 /**
+ * @summary Component listing the data-source, asset and framework credits of the SharedCovid app.
+ *
  * @class SharedCovid.view.AttributionComponent
  * @extends Neo.component.Base
  */

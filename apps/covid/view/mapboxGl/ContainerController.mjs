@@ -1,6 +1,8 @@
 import ComponentController from '../../../../src/controller/Component.mjs';
 
 /**
+ * @summary Controller for the covid MapboxGL container: toggles map layer visibility.
+ *
  * @class Covid.view.mapboxGl.ContainerController
  * @extends Neo.controller.Component
  */

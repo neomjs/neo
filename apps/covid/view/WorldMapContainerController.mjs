@@ -1,6 +1,8 @@
 import ComponentController from '../../../src/controller/Component.mjs';
 
 /**
+ * @summary Controller for the covid world map container: changes the heat rule and series, debouncing map updates.
+ *
  * @class Covid.view.WorldMapContainerController
  * @extends Neo.controller.Component
  */
