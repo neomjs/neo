@@ -126,7 +126,7 @@ test.describe('Neo.plugin.Base appName propagation', () => {
 
     test('AC-5: explicit plugin.appName is preserved across owner construction', () => {
         const host = Neo.create(Component, {
-            appName : appName,
+            appName,
             windowId: 1,
             plugins : [{module: TrackedPlugin, appName: 'NeoPluginAppNamePropagationUnitTest-Explicit'}]
         });

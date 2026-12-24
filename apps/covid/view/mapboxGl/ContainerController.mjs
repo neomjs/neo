@@ -24,9 +24,9 @@ class ContainerController extends ComponentController {
      */
     changeLayerVisibility(layerId, visibility) {
         this.getReference('mapboxglmap').setLayoutProperty({
-            layerId: layerId,
-            key    : 'visibility',
-            value  : visibility
+            layerId,
+            key  : 'visibility',
+            value: visibility
         });
     }
 
