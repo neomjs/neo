@@ -901,4 +901,20 @@ class TableBody extends Component {
     }
 }
 
+/**
+ * Fires when a click deselects a row.
+ * @event deselect
+ * @param {Object}          data
+ * @param {Neo.data.Record} data.record
+ */
+
+/**
+ * Fires when a row gets selected. After a click or an arrow key it fires twice: with the ids first, then with the record.
+ * @event select
+ * @param {Object}            data
+ * @param {Neo.data.Record}   [data.record]    The row, in the second one
+ * @param {Neo.data.Record[]} [data.records]   In the first one
+ * @param {String[]}          [data.selection] The ids of all selected rows, in the first one
+ */
+
 export default Neo.setupClass(TableBody);

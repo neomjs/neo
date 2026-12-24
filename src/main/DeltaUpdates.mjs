@@ -1227,4 +1227,27 @@ class DeltaUpdates extends Base {
     }
 }
 
+/**
+ * Fires before a DOM delta batch is applied. Listeners receive the operation by reference and may edit its deltas.
+ * @event update
+ * @param {Object} data
+ * @param {Object|Object[]} data.deltas The delta or delta batch to apply
+ * @param {String} [data.id]            The request id, when supplied by the operation
+ * @param {Object} [data.meta]          Component update metadata
+ * @param {String} [data.origin]        The message origin
+ * @param {String} [data.replyId]       The request id to settle after the write
+ */
+
+/**
+ * Fires after a DOM delta batch was applied, in the same task and before the next paint.
+ * @event updated
+ * @param {Object} data
+ * @param {Object|Object[]} data.deltas The applied delta or delta batch
+ * @param {String} [data.id]            The request id, when supplied by the operation
+ * @param {Object} [data.meta]          Component update metadata
+ * @param {String} [data.origin]        The message origin
+ * @param {String} [data.replyId]       The request id settled after the write
+ * @param {Number} [data.skippedInserts] The skipped-insert counter, present after an insert was skipped
+ */
+
 export default Neo.setupClass(DeltaUpdates);

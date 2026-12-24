@@ -826,4 +826,24 @@ class HeaderActions extends Plugin {
     }
 }
 
+/**
+ * Fires on a living owning Workspace when an accepted dock reload activation settles, including a missing-active-item
+ * race. An activation absorbed by the single-flight guard does not fire it.
+ * @event dockReloadSettled
+ * @param {Object}      data
+ * @param {String}      data.dockNodeId The dock node whose header action ran
+ * @param {String[]}    data.errors     Reload or recreate errors; empty on success
+ * @param {String|null} data.itemId     The active item id, or null when none was available
+ */
+
+/**
+ * Fires on the owning Workspace after a dock recreate transaction settles, unless its caller owns settlement or the
+ * single-flight guard absorbed the invocation.
+ * @event dockRecreateSettled
+ * @param {Object}      data
+ * @param {String|null} data.dockNodeId The dock node id supplied by the caller
+ * @param {String[]}    data.errors     Preparation or commit errors; empty on success
+ * @param {String}      data.itemId     The target item id
+ */
+
 export default Neo.setupClass(HeaderActions);

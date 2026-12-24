@@ -1,3 +1,4 @@
+/* global google */
 import Base       from './Base.mjs';
 import DomAccess  from '../DomAccess.mjs';
 import DomEvents  from '../DomEvents.mjs';
@@ -335,5 +336,11 @@ class GoogleMaps extends Base {
         this.markers[data.mapId][data.id].setMap(this.maps[data.mapId])
     }
 }
+
+/**
+ * Fires after the Google map instance and its zoom listener were created. The argument is the map id, not an object.
+ * @event mapCreated
+ * @param {String} id The map's DOM element id
+ */
 
 export default Neo.setupClass(GoogleMaps);

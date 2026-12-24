@@ -184,16 +184,33 @@ test.describe('Neo.main.addon.GridRowScrollPinning — content-sized scroll corr
         expect(wrapper.scrollTop).toBe(1000)
     });
 
-    test('unregister detaches the drag listeners from the scrollbar it attached them to', () => {
-        let removed = [];
+    test('unregister detaches from the scrollbar what register attached to it', () => {
+        let added   = [],
+            removed = [];
 
-        scrollbar.removeEventListener = (type, listener) => removed.push([type, listener === addon.boundOnMouseDown]);
+        scrollbar.addEventListener    = (type, listener) => added.push([type, listener]);
+        scrollbar.removeEventListener = (type, listener) => removed.push([type, listener]);
+
+        addon.register({bodyIds: ['body'], id: 'grid', verticalScrollbarId: 'scrollbar', viewId});
         addon.unregister({id: 'grid'});
 
-        expect(removed).toEqual([['mousedown', true], ['touchstart', true]]);
+        expect(added.map(([type]) => type)).toEqual(['scroll', 'mousedown', 'touchstart']);
+        expect(removed).toEqual(added);
 
         // afterEach unregisters again
         addon.register({bodyIds: ['body'], id: 'grid', verticalScrollbarId: 'scrollbar', viewId})
+    });
+
+    test('a dragged thumb pins the rows inside the scrollbar\'s own scroll event, before the wrapper reports its move', () => {
+        addon.onMouseDown({currentTarget: scrollbar});
+
+        // ScrollSync moved the wrapper from the same event. The browser sends the wrapper's own event with the next frame
+        wrapper.scrollTop = 5000;
+        addon.onScroll({target: scrollbar});
+
+        expect(pinOffset()).toBe('4000px');
+
+        addon.onMouseUp({})
     });
 
     test('a thumb drag reaches the view at its start and its end', () => {

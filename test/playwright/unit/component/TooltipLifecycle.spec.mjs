@@ -8,6 +8,7 @@ import {test, expect}  from '@playwright/test';
 import Neo             from '../../../../src/Neo.mjs';
 import * as core       from '../../../../src/core/_export.mjs';
 import Component       from '../../../../src/component/Base.mjs';
+import Container       from '../../../../src/container/Base.mjs';
 import InstanceManager from '../../../../src/manager/Instance.mjs';
 import Tooltip         from '../../../../src/tooltip/Base.mjs';
 
@@ -139,6 +140,68 @@ test.describe('Neo.component.Base: tooltip lifecycle and destroy cleanup', () =>
         expect(ownTooltip.isDestroyed).toBe(true);
         expect(Neo.getComponent(ownTooltip.id)).toBeNull();
         expect(sharedSingleton.isDestroyed).toBeFalsy()
+    });
+
+    test('a dedicated tooltip created before its target is adopted acquires that app and window', () => {
+        const owner = track(Neo.create(Component, {
+                  id     : 'tooltip-preconstructed-owner',
+                  tooltip: {ownInstance: true, text: 'Adopted tooltip'}
+              })),
+              tooltip = owner.tooltip,
+              parent = track(Neo.create(Container, {appName, windowId: 1}));
+
+        expect(tooltip).toBeInstanceOf(Tooltip);
+        expect(tooltip.windowId).toBeNull();
+        expect(tooltip.appName).toBeNull();
+        parent.add(owner);
+        expect(owner.appName).toBe(appName);
+        expect(owner.windowId).toBe(1);
+        expect(owner.tooltip).toBe(tooltip);
+        expect(tooltip.appName).toBe(appName);
+        expect(tooltip.windowId).toBe(1);
+        expect(tooltip.app).toBe(owner.app)
+    });
+
+    test('an app label assigned before a window is not the eventual dedicated tooltip owner', () => {
+        const owner = track(Neo.create(Component, {
+                  appName: 'UnhostedTooltipApp',
+                  tooltip: {ownInstance: true, text: 'Adopted tooltip'}
+              })),
+              tooltip = owner.tooltip,
+              parent = track(Neo.create(Container, {appName, windowId: 1}));
+
+        expect(tooltip.appName).toBe('UnhostedTooltipApp');
+        expect(tooltip.windowId).toBeNull();
+        parent.add(owner);
+        expect(owner.tooltip).toBe(tooltip);
+        expect(tooltip.appName).toBe(appName);
+        expect(tooltip.windowId).toBe(1)
+    });
+
+    test('retargeting an unadmitted tooltip drops its first target-context subscription', () => {
+        const first   = track(Neo.create(Component, {id: 'tooltip-unadmitted-first'})),
+              second  = track(Neo.create(Component, {id: 'tooltip-unadmitted-second'})),
+              tooltip = track(Neo.create(Tooltip, {componentId: first.id})),
+              parent  = track(Neo.create(Container, {appName, windowId: 1}));
+
+        tooltip.componentId = second.id;
+        parent.add(first);
+        expect(tooltip.appName).toBeNull();
+        expect(tooltip.windowId).toBeNull();
+        parent.add(second);
+        expect(tooltip.appName).toBe(appName);
+        expect(tooltip.windowId).toBe(1)
+    });
+
+    test('destroying before adoption prevents any late context write', () => {
+        const owner   = track(Neo.create(Component, {id: 'tooltip-unadmitted-destroyed'})),
+              tooltip = track(Neo.create(Tooltip, {componentId: owner.id})),
+              parent  = track(Neo.create(Container, {appName, windowId: 1}));
+        tooltip.destroy();
+        parent.add(owner);
+        expect(tooltip.appName).toBeNull();
+        expect(tooltip.windowId).toBeNull();
+        expect(Neo.getComponent(tooltip.id)).toBeNull()
     });
 
     test('switching from a shared tooltip to ownInstance removes neo-uses-shared-tooltip', () => {

@@ -1,5 +1,6 @@
 import Container          from '../container/Base.mjs';
 import MonacoEditor       from '../component/wrapper/MonacoEditor.mjs';
+import Popout             from '../plugin/Popout.mjs';
 import TabContainer       from '../tab/Container.mjs';
 import ViewportFullscreen from '../mixin/ViewportFullscreen.mjs';
 
@@ -122,10 +123,6 @@ class LivePreview extends Container {
     }
 
     /**
-     * @member {Number|null} connectedWindowId=null
-     */
-    connectedWindowId = null
-    /**
      * @member {Neo.component.Markdown|null} markdownComponent=null
      */
     markdownComponent = null
@@ -148,16 +145,24 @@ class LivePreview extends Container {
      */
     neoExecutor = null
     /**
-     * Link the preview output to different targets
-     * @member {Neo.component.Base} previewContainer=null
+     * Moves the preview into a window of its own. Null without shared workers.
+     * @member {Neo.plugin.Popout|null} popout=null
      */
-    previewContainer = null
+    popout = null
     /**
      * Fences an awaited renderer import against later source, language and owner changes.
      * @member {Number} runSourceId=0
      * @protected
      */
     runSourceId = 0
+
+    /**
+     * The window which shows the preview, while it is popped out.
+     * @returns {String|null}
+     */
+    get connectedWindowId() {
+        return this.popout?.target?.windowId ?? null
+    }
 
     /**
      * @returns {Neo.component.Base|null}
@@ -255,28 +260,6 @@ class LivePreview extends Container {
     }
 
     /**
-     *
-     */
-    async createPopupWindow() {
-        let me         = this,
-            {windowId} = me,
-            winData    = await Neo.Main.getWindowData({windowId}),
-            rect       = await me.getDomRect(me.getReference('preview').id);
-
-        let {height, left, top, width} = rect;
-
-        left += winData.screenLeft;
-        top  += (winData.outerHeight - winData.innerHeight + winData.screenTop);
-
-        Neo.Main.windowOpen({
-            url           : `${me.windowUrl}?id=${me.id}`,
-            windowFeatures: `height=${height},left=${left},top=${top},width=${width}`,
-            windowId,
-            windowName    : me.id
-        })
-    }
-
-    /**
      * @summary Invalidates pending renderer imports and releases the owned executor before child teardown.
      * @param {...*} args
      */
@@ -285,10 +268,6 @@ class LivePreview extends Container {
 
         me.clearViewportFullscreenTransition();
         me.runSourceId++;
-
-        if (me.connectedWindowId) {
-            Neo.Main.windowClose({names: [me.id], windowId: me.windowId})
-        }
 
         me.neoExecutor?.destroy();
 
@@ -322,7 +301,7 @@ class LivePreview extends Container {
             current   = () => !me.isDestroyed && me.runSourceId === runId && me.language === language &&
                 !container.isDestroyed && me.getPreviewContainer() === container;
 
-        if (language === 'mermaid' && !me.previewContainer && me.tabContainer.activeIndex !== 1) {
+        if (language === 'mermaid' && !me.popout?.target && me.tabContainer.activeIndex !== 1) {
             return
         }
 
@@ -380,13 +359,7 @@ class LivePreview extends Container {
      * @returns {Neo.component.Base|null}
      */
     getPreviewContainer() {
-        let me = this;
-
-        if (me.previewContainer) {
-            return me.previewContainer
-        }
-
-        return me.getReference('preview')
+        return this.popout?.target || this.getReference('preview')
     }
 
     /**
@@ -405,7 +378,7 @@ class LivePreview extends Container {
             me.doRunSource()
         }
         // Navigating to the source view should destroy the app, in case the preview view is not popped out
-        else if (!isPreview && !me.previewContainer) {
+        else if (!isPreview && !me.popout?.target) {
             me.runSourceId++;
             me.getReference('preview').removeAll()
         }
@@ -451,11 +424,12 @@ class LivePreview extends Container {
                 vdom      : {'aria-label': 'Open preview in a separate window'}
             });
 
-            Neo.currentWorker.on({
-                connect   : me.onWindowConnect,
-                disconnect: me.onWindowDisconnect,
-                scope     : me
-            })
+            let preview = me.getReference('preview');
+
+            preview.plugins = [{module: Popout}];
+            preview.on({popin: me.onPopin, popout: me.onPopout, scope: me});
+
+            me.popout = preview.getPlugin('popout')
         }
 
         tabContainer.headerActions = items;
@@ -482,76 +456,35 @@ class LivePreview extends Container {
     }
 
     /**
-     * @param {Object} data
-     * @param {String} data.appName
-     * @param {Number} data.windowId
+     * @summary Shows the preview tab again, with the preview as the other window left it.
      */
-    async onWindowConnect({windowId}) {
-        let me     = this,
-            url    = await Neo.Main.getByPath({path: 'document.URL', windowId}),
-            params = new URL(url).searchParams,
-            id     = params.get('id');
+    onPopin() {
+        let {tabContainer} = this;
 
-        if (id === me.id) {
-            me.connectedWindowId = windowId;
+        this.disableRunSource = true; // will get reset after the next activeIndex change (async)
+        tabContainer.activeIndex = 1;
 
-            let app              = Neo.apps[windowId],
-                mainView         = app.mainView,
-                previewContainer = me.getReference('preview'),
-                {tabContainer}   = me,
-                previewView      = previewContainer.removeAt(0, false),
-                theme            = me.getTheme?.();
-
-            // We overrule the viewport theme on purpose
-            if (theme) {
-                mainView.theme = theme
-            }
-
-            me.previewContainer = mainView;
-            mainView.add(previewView);
-
-            tabContainer.activeIndex = 0; // switch to the source view
-
-            tabContainer.getTabAtIndex(1).disabled = true
-        }
+        tabContainer.getTabAtIndex(1).disabled = false
     }
 
     /**
-     * @param {Object} data
-     * @param {String} data.appName
-     * @param {Number} data.windowId
+     * @summary Shows the source beside the preview, which stands in the other window now.
      */
-    async onWindowDisconnect(data) {
-        let me = this;
+    onPopout() {
+        let {tabContainer} = this;
 
-        if (data.windowId === me.connectedWindowId) {
-            let app              = Neo.apps[data.windowId],
-                mainView         = app.mainView,
-                previewContainer = me.getReference('preview'),
-                {tabContainer}   = me,
-                previewView      = mainView.removeAt(0, false);
-
-            me.previewContainer = null;
-            previewContainer.add(previewView);
-
-            me.disableRunSource = true; // will get reset after the next activeIndex change (async)
-            tabContainer.activeIndex = 1;        // switch to the source view
-
-            tabContainer.getAction('popout').disabled = false;
-            tabContainer.getTabAtIndex(1).disabled = false;
-
-            me.connectedWindowId = null
-        }
+        tabContainer.activeIndex = 0;
+        tabContainer.getTabAtIndex(1).disabled = true
     }
 
     /**
-     * @param {Object} data
+     * @summary Opens the preview in its own window.
      */
-    async popoutPreview(data) {
-        let me = this;
+    popoutPreview() {
+        let {popout, windowUrl} = this;
 
-        data.component.disabled = true;
-        await me.createPopupWindow()
+        popout.url = windowUrl;
+        popout.open()
     }
 }
 

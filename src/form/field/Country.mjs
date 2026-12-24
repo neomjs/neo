@@ -30,6 +30,7 @@ class Country extends ComboBox {
          */
         baseCls: ['neo-countryfield', 'neo-combobox', 'neo-pickerfield', 'neo-textfield'],
         /**
+         * True shows the flag of each country in the list and of the chosen one in the input
          * @member {Boolean} showFlags_=false
          * @reactive
          */

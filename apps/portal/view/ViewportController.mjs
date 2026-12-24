@@ -96,13 +96,23 @@ class ViewportController extends Controller {
     #transitionId = 0
 
     /**
-     * Triggered after the size activeIndex got changed
+     * @summary Marks the section in the header, and cancels the browser's own action for `/` where a search field takes it.
+     *
+     * Examples and the API reference move the focus into their field on `/`, wherever on the page it was. Firefox would open
+     * its find bar as well. The body is the region of the key then, so the Portal sets it for all of its sections.
      * @param {Number|null} value
      * @param {Number|null} oldValue
      * @protected
      */
     afterSetActiveIndex(value, oldValue) {
-        value !== null && this.updateHeaderToolbar()
+        if (value !== null) {
+            this.updateHeaderToolbar();
+
+            Neo.applyDeltas(this.windowId, {
+                id        : 'document.body',
+                attributes: {'data-neo-worker-keys': [4, 6].includes(value) ? '/' : null}
+            })
+        }
     }
 
     /**

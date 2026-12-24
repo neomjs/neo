@@ -332,4 +332,14 @@ class Window extends Manager {
     }
 }
 
+/**
+ * Fires after a window position report updates the registry's geometry.
+ * @event positionchange
+ * @param {Object} data
+ * @param {Neo.util.Rectangle} data.after The new outer window rectangle
+ * @param {Neo.util.Rectangle|null} data.before The previous outer window rectangle, or null on first registration
+ * @param {Object|null} data.nativeEffect The latest native geometry effect identifiers, or null
+ * @param {String} data.windowId
+ */
+
 export default Neo.setupClass(Window);

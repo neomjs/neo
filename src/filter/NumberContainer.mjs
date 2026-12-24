@@ -152,4 +152,22 @@ class NumberContainer extends Container {
     }
 }
 
+/**
+ * Fires after the numeric filter value changed and the child input was projected, by user interaction or by code.
+ * @event change
+ * @param {Object}                     data
+ * @param {Neo.filter.NumberContainer} data.component This filter field
+ * @param {Number|null}                data.oldValue  The previous numeric value
+ * @param {Number|null}                data.value     The new numeric value
+ */
+
+/**
+ * Fires after the comparison operator changed and the operator button was projected, by user interaction or by code.
+ * @event operatorChange
+ * @param {Object}                     data
+ * @param {Neo.filter.NumberContainer} data.component This filter field
+ * @param {String|null}                data.oldValue  The previous operator
+ * @param {String|null}                data.value     The new operator
+ */
+
 export default Neo.setupClass(NumberContainer);

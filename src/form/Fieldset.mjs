@@ -29,6 +29,7 @@ class Fieldset extends FormContainer {
          */
         collapsed_: false,
         /**
+         * True shows an icon in the legend, and a click on the legend collapses or expands the fieldset
          * @member {Boolean} collapsible_=true,
          * @reactive
          */
@@ -71,6 +72,7 @@ class Fieldset extends FormContainer {
          */
         legendConfig: null,
         /**
+         * The text of the legend, which disappears when both this text and its icon class are empty
          * @member {String} title_=''
          * @reactive
          */

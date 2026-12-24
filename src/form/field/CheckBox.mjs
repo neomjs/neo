@@ -32,11 +32,13 @@ class CheckBox extends Field {
          */
         baseCls: ['neo-checkboxfield'],
         /**
+         * True checks the field, which then submits `value` instead of `uncheckedValue`
          * @member {Boolean} checked_=false
          * @reactive
          */
         checked_: false,
         /**
+         * The error text below the field, which also marks it as invalid, or `null` for none
          * @member {String|null} error_=null
          * @reactive
          */

@@ -116,7 +116,7 @@ test.describe('static ESM package graph boundaries', () => {
     test('two logical aliases of an Engine-bearing package are refused', () => {
         fs.symlinkSync(path.join(workspace, 'node_modules/widget'), path.join(workspace, 'node_modules/alias'), 'junction');
         write('apps/App.mjs', "import A from '../node_modules/widget/Widget.mjs'; import B from '../node_modules/alias/Widget.mjs'; export {A, B};");
-        expect(plan).toThrow(/ambiguous linked module aliases/)
+        expect(plan).toThrow(/node_modules\/(widget|alias)\/Widget\.mjs → node_modules\/(widget|alias)\/Widget\.mjs: ambiguous linked module aliases/)
     });
 
     test('a differently named second Engine installation cannot be classified as an ordinary library', () => {

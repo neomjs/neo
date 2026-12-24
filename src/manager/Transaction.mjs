@@ -1030,4 +1030,62 @@ class Transaction extends Manager {
     }
 }
 
+/**
+ * Fires when a carrier refuses a pending identity write, or its window departs before the write settles.
+ * @event admissionRefused
+ * @param {Object} data
+ * @param {Number} data.generation Always `0`
+ * @param {null} data.generationToken Always null for a refused admission
+ * @param {null} data.groupId Always null for a refused admission
+ * @param {String} data.outcome Always `'refused'`
+ * @param {Object} data.presented The topology identity the window presented
+ * @param {String} data.reason `'carrier-refused'` or `'window-gone'`
+ * @param {String} data.windowId
+ * @param {String} data.workspaceKey The workspace key which was not admitted
+ */
+
+/**
+ * Fires after a window's binding settles in the transaction registry.
+ * @event bind
+ * @param {Object} data
+ * @param {Number} data.generation The replaceable runtime generation
+ * @param {String} data.generationToken The lineage token
+ * @param {String} data.groupId
+ * @param {String} data.outcome `'minted'`, `'cold'`, `'bound'`, `'rebound'` or `'forked'`
+ * @param {String} data.windowId The bound window id
+ * @param {String} data.workspaceKey
+ */
+
+/**
+ * Fires after a Group is torn down and removed from the registry.
+ * @event groupRetired
+ * @param {Object} data
+ * @param {String} data.groupId The retired Group id
+ */
+
+/**
+ * Fires when the lease of a still-unbound binding expires and its workspace slot is removed.
+ * @event leaseExpired
+ * @param {Object} data
+ * @param {Number} data.generation The expired binding's runtime generation
+ * @param {String} data.generationToken The expired binding's lineage token
+ * @param {String} data.groupId
+ * @param {Object} data.releasedBinding The expired binding record
+ * @param {String|null} data.releasedWindowId The last live window id, or null for a reserved slot
+ * @param {String} data.workspaceKey
+ */
+
+/**
+ * Fires when a live window releases its binding, after the slot is unbound and its reconnect lease starts.
+ * @event release
+ * @param {Object} data
+ * @param {Number} data.generation The released binding's runtime generation
+ * @param {String} data.generationToken The released binding's lineage token
+ * @param {String} data.groupId
+ * @param {Object} data.releasedBinding The released binding record
+ * @param {String} data.releasedWindowId The window which released the binding
+ * @param {String} data.windowId The same departing window id
+ * @param {String} data.workspaceKey
+ */
+
 export default Neo.setupClass(Transaction);

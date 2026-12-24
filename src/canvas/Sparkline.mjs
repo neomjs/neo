@@ -32,24 +32,24 @@ const hasRaf = typeof requestAnimationFrame === 'function';
 class Sparkline extends Base {
     static colors = {
         dark: {
-            fillStart : 'rgba(62, 99, 221, 0.4)',
-            fillEnd   : 'rgba(62, 99, 221, 0.0)',
-            line      : '#3E63DD',
-            marker    : '#3E63DD',
-            pulseRGB  : '255, 255, 255',
-            scanner   : '#FFFFFF',
-            textYear  : '#AAAAAA',
-            textValue : '#FFFFFF'
+            fillStart: 'rgba(62, 99, 221, 0.4)',
+            fillEnd  : 'rgba(62, 99, 221, 0.0)',
+            line     : '#3E63DD',
+            marker   : '#3E63DD',
+            pulseRGB : '255, 255, 255',
+            scanner  : '#FFFFFF',
+            textLabel: '#AAAAAA',
+            textValue: '#FFFFFF'
         },
         light: {
-            fillStart : 'rgba(62, 99, 221, 0.4)',
-            fillEnd   : 'rgba(62, 99, 221, 0.0)',
-            line      : '#3E63DD',
-            marker    : '#3E63DD',
-            pulseRGB  : '62, 99, 221',
-            scanner   : '#000000',
-            textYear  : '#666666',
-            textValue : '#000000'
+            fillStart: 'rgba(62, 99, 221, 0.4)',
+            fillEnd  : 'rgba(62, 99, 221, 0.0)',
+            line     : '#3E63DD',
+            marker   : '#3E63DD',
+            pulseRGB : '62, 99, 221',
+            scanner  : '#000000',
+            textLabel: '#666666',
+            textValue: '#000000'
         }
     }
 
@@ -154,6 +154,7 @@ class Sparkline extends Base {
      * @param {Object} data
      * @param {String} data.canvasId
      * @param {Number} [data.devicePixelRatio=1]
+     * @param {String[]|null} [data.labels]
      * @param {String} [data.theme='light']
      * @param {Boolean} [data.usePulse=true]
      * @param {Boolean} [data.useTransition=true]
@@ -178,6 +179,7 @@ class Sparkline extends Base {
                 height          : canvas.height,
                 id              : canvasId,
                 isTransitioning : false,
+                labels          : data.labels ?? null,
                 mouseActive     : false,
                 mouseX          : 0,
                 pulseProgress   : 0,
@@ -351,6 +353,7 @@ class Sparkline extends Base {
      * Updates the configuration for a specific canvas.
      * @param {Object} data
      * @param {String} data.canvasId
+     * @param {String[]|null} [data.labels]
      * @param {String} [data.theme]
      * @param {Boolean} [data.usePulse]
      * @param {Boolean} [data.useTransition]
@@ -360,6 +363,10 @@ class Sparkline extends Base {
             item = me.items.get(data.canvasId);
 
         if (item) {
+            if (data.labels !== undefined) {
+                item.labels = data.labels;
+                item.mouseActive && me.draw(item)
+            }
             if (data.theme !== undefined) {
                 item.theme = data.theme;
                 me.draw(item)
@@ -513,7 +520,6 @@ class Sparkline extends Base {
                         x,
                         y,
                         val,
-                        year     : 2010 + index,
                         dist     : 0,
                         accumDist: 0
                     };
@@ -643,14 +649,19 @@ class Sparkline extends Base {
                     x += 6
                 }
 
-                // Draw Year
-                ctx.fillStyle = colors.textYear;
-                ctx.fillText(String(nearestPoint.year), x, textY);
+                // Draw the point's label, if the app gave one
+                let label = item.labels?.[points.indexOf(nearestPoint)];
+
+                if (label) {
+                    ctx.fillStyle = colors.textLabel;
+                    ctx.fillText(label, x, textY);
+                    textY += 12
+                }
 
                 // Draw Value
                 let valueText = new Intl.NumberFormat().format(nearestPoint.val);
                 ctx.fillStyle = colors.textValue;
-                ctx.fillText(valueText, x, textY + 12)
+                ctx.fillText(valueText, x, textY)
             }
         } else if (pulseProgress !== undefined) {
              // 3. Draw Pulse Effect ("Data Packet")

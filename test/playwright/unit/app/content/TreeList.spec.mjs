@@ -161,6 +161,49 @@ test.describe('Neo.app.content.TreeList lazy child loading', () => {
     })
 });
 
+test.describe('Neo.app.content.TreeList currentPageRecord selection (#24493)', () => {
+    test('clearing currentPageRecord removes the selection, and a valid record selects again', async () => {
+        const store = Neo.create(ContentStore, {
+            id  : 'app-content-tree-list-selection-store',
+            data: [
+                {id: 'Glossary', name: 'Glossary', parentId: null},
+                {id: 'Intro',    name: 'Intro',    parentId: null}
+            ]
+        });
+
+        const tree = Neo.create(TreeList, {
+            appName                   : 'AppContentTreeListLazyLoadTest',
+            id                        : 'app-content-tree-list-selection',
+            showCollapseExpandAllIcons: false,
+            store
+        });
+
+        const getCls = id => tree.getVdomChild(tree.getItemId(id)).cls;
+
+        try {
+            await tree.initVnode();
+
+            tree.currentPageRecord = store.get('Glossary');
+
+            expect(tree.selectionModel.getSelection()).toEqual([tree.getItemId('Glossary')]);
+            expect(getCls('Glossary')).toContain('neo-selected');
+
+            tree.currentPageRecord = null;
+
+            expect(tree.selectionModel.hasSelection()).toBe(false);
+            expect(getCls('Glossary')).not.toContain('neo-selected');
+
+            tree.currentPageRecord = store.get('Intro');
+
+            expect(tree.selectionModel.getSelection()).toEqual([tree.getItemId('Intro')]);
+            expect(getCls('Intro')).toContain('neo-selected')
+        } finally {
+            tree.destroy();
+            store.destroy()
+        }
+    })
+});
+
 test.describe('Portal tickets chunked tree adoption', () => {
     test('uses the chunked tickets index and renders chunk folders as ticket ranges', () => {
         const store = Neo.create(TicketsStore, {

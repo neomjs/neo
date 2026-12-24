@@ -118,6 +118,7 @@ function renderExamples(reader, record) {
     let {article} = reader,
         [{of}]    = examples,
         [stage]   = article.items,
+        popout    = stage?.getPlugin?.('popout'),
         linkText  = ({title}, index) => index === 0 && stage || examples.length === 1 && !of ? 'Open example' :
             of ? `Open ${borrowedExampleName(of)}` : title,
         navigation = {
@@ -131,7 +132,6 @@ function renderExamples(reader, record) {
                 target: '_blank',
                 rel   : 'noopener',
                 cn    : [
-                    {tag: 'span', 'aria-hidden': 'true', cls: ['fa-solid', 'fa-code']},
                     {tag: 'span', text: linkText(example, index)},
                     {tag: 'span', 'aria-hidden': 'true', cls: ['fa-solid', 'fa-arrow-up-right-from-square']}
                 ]
@@ -148,12 +148,27 @@ function renderExamples(reader, record) {
                 cls: ['stage-bar'],
                 cn : [
                     {tag: 'span', cls: ['stage-live'], text: of ? `Live: ${of.replace(/^Neo\./, '')}` : 'Live'},
-                    {tag: 'button', 'aria-label': 'Reset the example', cls: ['stage-reset'], text: 'Reset', type: 'button'},
+                    {tag: 'button', 'aria-label': 'Reset the example', cls: ['stage-button', 'stage-reset'], text: 'Reset', type: 'button'},
+                    ...(popout ? [renderPopoutButton(popout)] : []),
                     navigation
                 ]
-            }, article.getVdomItemsRoot(), ...(stage.configs.length ? [renderExampleCode(reader, stage)] : [])]
+            },
+            article.getVdomItemsRoot(),
+            ...(stage.configs.length ? [renderExampleCode(reader, stage)] : []),
+            ...(stage.eventList      ? [{componentId: stage.eventList.id}] : [])]
         }]
     }] : [navigation]
+}
+
+/**
+ * @summary Renders the button which moves the example into a window of its own, or back.
+ * @param {Neo.plugin.Popout} popout
+ * @returns {Object}
+ */
+function renderPopoutButton({target}) {
+    let [text, label] = target ? ['Bring back', 'Bring back the example'] : ['Pop out', 'Pop out the example into its own window'];
+
+    return {tag: 'button', 'aria-label': label, cls: ['stage-button', 'stage-popout'], text, title: label, type: 'button'}
 }
 
 /**
@@ -757,38 +772,6 @@ export function renderSearch(reader, results) {
 }
 
 /**
- * @summary Keep the toolbar's combobox tied to the active option in the separate results pane.
- * @param {Object} reader Active Docs reader.
- * @param {Object[]} results Ranked matches for this query.
- * @returns {Object[]}
- */
-export function renderSearchField(reader, results) {
-    let index = activeResultIndex(reader, results);
-
-    return [{
-        tag: 'span',
-        cls: ['search-label'],
-        cn : [
-            {tag: 'span', 'aria-hidden': 'true', cls: ['fa-solid', 'fa-magnifying-glass']},
-            {tag: 'span', text: 'Search API'}
-        ]
-    }, {
-        tag                    : 'input',
-        id                     : reader.id + '__search',
-        cls                    : ['reference-search'],
-        role                   : 'combobox',
-        'aria-activedescendant': index >= 0 ? reader.id + '__result-' + index : null,
-        'aria-autocomplete'    : 'list',
-        'aria-controls'        : reader.query.trim() ? reader.id + '__results' : null,
-        'aria-expanded'        : String(index >= 0),
-        autocomplete           : 'off',
-        placeholder            : 'Search classes and members',
-        type                   : 'search',
-        value                  : reader.query
-    }]
-}
-
-/**
  * @summary Links known classes using producer-supplied spans without parsing type syntax in the reader.
  * @param {Object}   reader          Active `Docs.view.MainContainer` instance.
  * @param {String}   text            Authored type expression text.
@@ -812,6 +795,25 @@ export function renderType(reader, text, references=[]) {
     if (start < text.length) nodes.push({tag: 'span', text: text.slice(start)});
 
     return {tag: 'code', cn: nodes}
+}
+
+/**
+ * @summary Ties the toolbar's search field to the active option in the separate results pane.
+ * @param {Object} reader Active Docs reader.
+ * @param {Object[]} results Ranked matches for this query.
+ * @returns {Object} The attributes which make the field's input a combobox.
+ */
+export function searchFieldAttributes(reader, results) {
+    let index = activeResultIndex(reader, results);
+
+    return {
+        role                   : 'combobox',
+        'aria-activedescendant': index >= 0 ? reader.id + '__result-' + index : null,
+        'aria-autocomplete'    : 'list',
+        'aria-controls'        : reader.query.trim() ? reader.id + '__results' : null,
+        'aria-expanded'        : String(index >= 0),
+        enterkeyhint           : 'search'
+    }
 }
 
 /**

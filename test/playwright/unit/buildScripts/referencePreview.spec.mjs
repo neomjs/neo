@@ -180,12 +180,11 @@ test.describe('buildScripts/docs/referencePreview', () => {
             // Neo.component.Base: paired get/set vdom mutable + authored events
             const cmp = readCls('Neo.component.Base');
             expect(cmp.members.find(m => (m.kind === 'getter' || m.kind === 'accessor') && m.name === 'vdom')?.readOnly).toBe(false);
-            expect(byKind(cmp, 'event').map(e => e.name)).toEqual(
-                expect.arrayContaining(['focusChange', 'focusEnter', 'focusLeave', 'focusMove'])
-            );
+            expect(byKind(cmp, 'event').map(e => e.name)).toEqual(expect.arrayContaining(['drop', 'hide', 'mounted', 'show']));
 
             // Neo.component.Abstract: preserves raw own mounted_ even when same-class mixin VdomLifecycle collides
             const abs = readCls('Neo.component.Abstract');
+            expect(byKind(abs, 'event').map(e => e.name)).toEqual(['focusChange', 'focusEnter', 'focusLeave', 'focusMove']);
             expect(abs.directMixins).toEqual(
                 expect.arrayContaining(['Neo.core.Observable', 'Neo.mixin.DomEvents', 'Neo.mixin.VdomLifecycle'])
             );
@@ -787,9 +786,21 @@ test.describe('buildScripts/docs/referencePreview', () => {
             expect(links.get('Neo.container.Base').map(entry => entry.path)).toEqual(['examples/container/base/index.html'])
         });
 
-        test('gives a component nothing builds no link', () => {
-            expect(catalog.has('Neo.button.Segmented')).toBe(true);
-            expect(links.has('Neo.button.Segmented')).toBe(false)
+        test('links only the component which has an example', async () => {
+            const button      = name => `class ${name} { static config = { className: 'Neo.button.${name}' } }\nexport default ${name};\n`,
+                  folderLinks = await linksOfFolder({
+                      'src/button/WithExample.mjs'            : button('WithExample'),
+                      'src/button/WithoutExample.mjs'         : button('WithoutExample'),
+                      'examples/button/withExample/index.html': '<!doctype html>\n'
+                  });
+
+            expect(folderLinks.get('Neo.button.WithExample')).toMatchObject([{path: 'examples/button/withExample/index.html'}]);
+            expect(folderLinks.has('Neo.button.WithoutExample')).toBe(false)
+        });
+
+        test('links each selection control to its own runnable workbench', () => {
+            expect(links.get('Neo.button.Segmented')).toMatchObject([{path: 'examples/button/segmented/index.html', module: 'Neo.button.Segmented'}]);
+            expect(links.get('Neo.list.ValuePicker')).toMatchObject([{path: 'examples/list/valuePicker/index.html', module: 'Neo.list.ValuePicker'}])
         });
 
         test('gives the two base classes which every example uses no link', () => {
@@ -1015,6 +1026,103 @@ test.describe('buildScripts/docs/referencePreview', () => {
             })).rejects.toThrow(/exceeds the .* MB budget/);
 
             expect(fs.existsSync(tmpOut)).toBe(false)
+        } finally {
+            fs.rmSync(tmpOut, {force: true, recursive: true})
+        }
+    });
+
+    test('keeps the budget rejection the only fault when a failing extra write is staged with it, and the last good output survives', async () => {
+        const tmpOut    = path.join(os.tmpdir(), `neo-ref-budget-race-${process.pid}-${Date.now()}`),
+              unhandled = [];
+
+        const onUnhandled = error => unhandled.push(error);
+        process.on('unhandledRejection', onUnhandled);
+
+        try {
+            await buildReferencePreview({
+                cwd       : repoRoot,
+                files     : ['src/core/Base.mjs'],
+                extraFiles: {'keep.json': '{}'},
+                insideNeo : true,
+                outputDir : tmpOut
+            });
+            expect(JSON.parse(fs.readFileSync(path.join(tmpOut, 'keep.json'), 'utf8'))).toEqual({});
+
+            const stagingBefore = fs.readdirSync(path.dirname(tmpOut)).filter(n => n.includes('.docs-output-tmp-'));
+
+            // Combined fault: oversized output AND a write whose target directory does not exist.
+            // The budget must reject before any write starts, so the failing write is never observed
+            // racing the staging cleanup as an unhandled rejection.
+            await expect(buildReferencePreview({
+                cwd           : repoRoot,
+                files         : ['src/core/Base.mjs'],
+                extraFiles    : {'missing/extra.json': '{}'},
+                insideNeo     : true,
+                maxOutputBytes: 100,
+                outputDir     : tmpOut
+            })).rejects.toThrow(/exceeds the .* MB budget/);
+
+            for (let i = 0; i < 5; i++) {
+                await new Promise(resolve => setImmediate(resolve))
+            }
+
+            expect(unhandled).toEqual([]);
+            expect(fs.existsSync(path.join(tmpOut, 'keep.json'))).toBe(true);
+            expect(fs.readdirSync(path.dirname(tmpOut)).filter(n => n.includes('.docs-output-tmp-')))
+                .toEqual(stagingBefore)
+        } finally {
+            process.off('unhandledRejection', onUnhandled);
+            fs.rmSync(tmpOut, {force: true, recursive: true})
+        }
+    });
+
+    test('surfaces an in-budget extra-file write failure after sibling writes settle and leaves no partial output', async () => {
+        const tmpOut    = path.join(os.tmpdir(), `neo-ref-write-fail-${process.pid}-${Date.now()}`),
+              unhandled = [];
+
+        const onUnhandled = error => unhandled.push(error);
+        process.on('unhandledRejection', onUnhandled);
+
+        try {
+            await expect(buildReferencePreview({
+                cwd       : repoRoot,
+                files     : ['src/core/Base.mjs'],
+                extraFiles: {'missing/extra.json': '{}'},
+                insideNeo : true,
+                outputDir : tmpOut
+            })).rejects.toMatchObject({code: 'ENOENT'});
+
+            for (let i = 0; i < 5; i++) {
+                await new Promise(resolve => setImmediate(resolve))
+            }
+
+            expect(unhandled).toEqual([]);
+            expect(fs.existsSync(tmpOut)).toBe(false);
+            expect(fs.readdirSync(path.dirname(tmpOut)).filter(n => n.includes('.docs-output-tmp-'))).toEqual([])
+        } finally {
+            process.off('unhandledRejection', onUnhandled);
+            fs.rmSync(tmpOut, {force: true, recursive: true})
+        }
+    });
+
+    test('stages an asynchronous extraFiles factory result alongside the manifest', async () => {
+        const tmpOut = path.join(os.tmpdir(), `neo-ref-extra-factory-${process.pid}-${Date.now()}`);
+
+        try {
+            const result = await buildReferencePreview({
+                cwd       : repoRoot,
+                files     : ['src/core/Base.mjs'],
+                extraFiles: async ({catalog, resolvedFiles}) => ({
+                    'files-count.json'    : {count: resolvedFiles.size},
+                    'hierarchy-roots.json': {roots: catalog.size}
+                }),
+                insideNeo: true,
+                outputDir: tmpOut
+            });
+
+            expect(JSON.parse(fs.readFileSync(path.join(tmpOut, 'hierarchy-roots.json'), 'utf8'))).toEqual({roots: 1});
+            expect(JSON.parse(fs.readFileSync(path.join(tmpOut, 'files-count.json'), 'utf8'))).toEqual({count: 1});
+            expect(result.totalBytes).toBeGreaterThan(0)
         } finally {
             fs.rmSync(tmpOut, {force: true, recursive: true})
         }

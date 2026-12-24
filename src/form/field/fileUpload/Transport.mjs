@@ -72,7 +72,8 @@ class Transport extends Base {
      * Starts one upload.
      *
      * The resolved object is the transport-normalized upload response. It must contain the field's
-     * configured document-id property when `success` is true.
+     * configured document-id property when `success` is true. Without `success`, or null: the upload failed.
+     * An aborted upload rejects with an error whose name is `AbortError`.
      * @param {Object} options
      * @param {File|Blob|Object} options.file
      * @param {Function} options.onProgress Called with `{loaded, total}` while bytes move.

@@ -295,6 +295,12 @@ class ValueList extends ChipList {
 }
 
 /**
+ * Fires after a non-silent refresh rendered the selected chips and unused chip components were retired. Carries no
+ * data.
+ * @event createItems
+ */
+
+/**
  * Fired when one projected chip requests removal.
  * @event removevalue
  * @param {Object} data

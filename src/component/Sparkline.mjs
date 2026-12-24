@@ -1,7 +1,8 @@
 import Canvas from './Canvas.mjs';
 
 /**
- * @summary A small line chart of `values`, drawn by the canvas worker, that shows the nearest value on hover.
+ * @summary A small line chart of `values`, drawn by the canvas worker, that shows the nearest value on hover, with its
+ * entry of `labels` when there is one.
  *
  * It needs at least two values and starts the canvas worker itself. {@link Neo.grid.column.Sparkline} uses it for its
  * cells.
@@ -26,6 +27,12 @@ class Sparkline extends Canvas {
             mousemove : {fn: 'onMouseMove', local: true},
             mouseleave: 'onMouseLeave'
         }],
+        /**
+         * One text for each entry of `values`, drawn above the value on hover. Without them the hover shows the value alone.
+         * @member {String[]|null} labels_=null
+         * @reactive
+         */
+        labels_: null,
         /**
          * @member {Object} listeners
          */
@@ -84,6 +91,24 @@ class Sparkline extends Canvas {
      * @member {Boolean} #sized=false
      */
     #sized = false
+
+    /**
+     * Updates the labels in the worker when `labels` changes.
+     * @param {String[]|null} value
+     * @param {String[]|null} oldValue
+     * @protected
+     */
+    afterSetLabels(value, oldValue) {
+        let me = this;
+
+        if (me.offscreenRegistered && value !== undefined) {
+            me.renderer?.updateConfig({
+                canvasId: me.id,
+                labels  : value,
+                windowId: me.windowId
+            })
+        }
+    }
 
     /**
      * Updates the pulse configuration in the worker when `usePulse` changes.
@@ -239,6 +264,7 @@ class Sparkline extends Canvas {
             await me.renderer?.register({
                 canvasId        : me.id,
                 devicePixelRatio: Neo.config.devicePixelRatio,
+                labels          : me.labels,
                 theme           : me.resolveColorScheme(),
                 usePulse        : me.usePulse,
                 useTransition   : me.useTransition,

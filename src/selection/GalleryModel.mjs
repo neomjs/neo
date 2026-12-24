@@ -346,4 +346,11 @@ class GalleryModel extends Model {
     }
 }
 
+/**
+ * Fires after a select call or after clearing the gallery selection, once the view's DOM update has settled.
+ * @event selectionChange
+ * @param {Number[]|String[]} items    The ids of the currently selected items
+ * @param {Number[]|String[]} oldItems The ids selected before this operation
+ */
+
 export default Neo.setupClass(GalleryModel);

@@ -85,11 +85,13 @@ class Container extends BaseContainer {
          */
         scrollbarsCssApplied: false,
         /**
+         * True shows an input in each column header, which filters the rows by that column
          * @member {Boolean} showHeaderFilters_=false
          * @reactive
          */
         showHeaderFilters_: false,
         /**
+         * True lets a click on a column header sort the rows by that column
          * @member {Boolean} sortable_=true
          * @reactive
          */

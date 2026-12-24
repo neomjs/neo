@@ -50,6 +50,7 @@ class Canvas extends Component {
          */
         monitorSize_: true,
         /**
+         * True hands the canvas to the Canvas Worker each time it mounts, false leaves it in the main thread
          * @member {Boolean} offscreen=true
          */
         offscreen: true,

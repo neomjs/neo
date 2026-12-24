@@ -21,8 +21,8 @@ import {
     renderMember,
     renderProse,
     renderSearch,
-    renderSearchField,
     renderType,
+    searchFieldAttributes,
     sourceLinkNode
 } from './referenceRenderer.mjs';
 import {
@@ -110,13 +110,21 @@ class MainContainer extends Container {
             click   : 'onResetExample',
             delegate: '.stage-reset'
         }, {
-            delegate: '.reference-search',
+            click   : 'onToggleExampleWindow',
+            delegate: '.stage-popout'
+        }, {
+            delegate: '.search-band',
             focusin : 'onSearchFocus',
-            input   : 'onSearchInput',
             keydown : 'onSearchKey'
         }, {
-            keydown: 'onContainerKey'
+            keydown: 'onContainerKey',
+            vnodeId: 'document.body'
         }],
+        /**
+         * Page of a child app which can show a running example in a window of its own, relative to the host's page.
+         * @member {String|null} exampleWindowUrl=null
+         */
+        exampleWindowUrl: null,
         /**
          * @member {Object} items
          * @reactive
@@ -193,12 +201,7 @@ class MainContainer extends Container {
             [isDescriptor]: true,
             merge         : 'deep',
             value         : null
-        },
-        /**
-         * @member {Object} _vdom={'data-neo-worker-keys': '/'}
-         * @protected
-         */
-        _vdom: {'data-neo-worker-keys': '/'}
+        }
     }
 
     activeMemberKinds = new Set()
@@ -291,6 +294,16 @@ class MainContainer extends Container {
      */
     get docsRoot() {
         return new URL('../../docs/', globalThis.location.href)
+    }
+
+    /**
+     * @summary Collects the events of a class, inherited ones included, by name.
+     * @param {Object} record Class record.
+     * @returns {Object} `{access, href}` for each event
+     */
+    documentedEvents(record) {
+        return Object.fromEntries(this.allClassMembers(record).filter(({kind}) => kind === 'event').map(member =>
+            [member.name, {access: member.access, href: this.memberHref(record.id, member)}]))
     }
 
     /**
@@ -611,12 +624,12 @@ class MainContainer extends Container {
     }
 
     /**
-     * @summary Jumps focus into the search box when slash is pressed outside text controls.
+     * @summary Jumps focus into the search box when slash is pressed outside text controls, while the reader is on the page.
      * @param {Object} data DOM keydown event payload.
      */
     onContainerKey(data) {
-        if (isSearchFocusKey(data)) {
-            this.focus({id: this.id + '__search', modality: 'keyboard'})
+        if (this.mounted && isSearchFocusKey(data)) {
+            this.getReference('search').focus({modality: 'keyboard'})
         }
     }
 
@@ -696,29 +709,20 @@ class MainContainer extends Container {
      * @summary Runs the example anew, which also undoes what a visitor did inside its component.
      */
     onResetExample() {
-        let {article}            = this,
-            [{configs, example}] = article.items;
+        let {article}                                                                 = this,
+            [{classId, configs, documentedEvents, example, showProtected, windowUrl}] = article.items;
 
         article.clearExample();
-        article.showExample(example, configs);
+        article.showExample(example, {classId, configs, documentedEvents, showProtected, windowUrl});
         this.renderReference()
     }
 
     /**
-     * @summary Primes lazy `search.json` when the user focuses the search input.
+     * @summary Filters the search index as the user types, and shows the class tree again once the field is empty.
+     * @param {Object}      data Change event of the search field.
+     * @param {String|null} data.value
      */
-    onSearchFocus() {
-        let me = this;
-
-        me.ensureSearchIndex();
-        if (me.query.trim()) me.setBrowserOpen(true)
-    }
-
-    /**
-     * @summary Filters the search index as the user types.
-     * @param {Object} data DOM input event payload.
-     */
-    onSearchInput({value}) {
+    onSearchChange({value}) {
         let me = this;
 
         me.set({
@@ -733,6 +737,16 @@ class MainContainer extends Container {
         } else {
             me.renderNavigation()
         }
+    }
+
+    /**
+     * @summary Primes lazy `search.json` when the user focuses the search input.
+     */
+    onSearchFocus() {
+        let me = this;
+
+        me.ensureSearchIndex();
+        if (me.query.trim()) me.setBrowserOpen(true)
     }
 
     /**
@@ -756,13 +770,7 @@ class MainContainer extends Container {
         }
 
         if (key === 'Escape') {
-            if (!me.query && me.activeSearchIndex === 0) return;
-            me.set({
-                activeSearchIndex  : 0,
-                query              : '',
-                searchRevealRequest: (me.searchRevealRequest || 0) + 1
-            });
-            me.renderNavigation();
+            me.getReference('search').clear();
             return
         }
 
@@ -800,6 +808,13 @@ class MainContainer extends Container {
     }
 
     /**
+     * @summary Moves the running component into a window of its own, or back.
+     */
+    onToggleExampleWindow() {
+        this.article.items[0].toggleWindow()
+    }
+
+    /**
      * @summary Toggles inherited members on the class overview page.
      */
     onToggleInherited() {
@@ -831,9 +846,15 @@ class MainContainer extends Container {
      * @summary Toggles protected members without invalidating direct links.
      */
     onToggleProtected() {
-        let me = this;
+        let me      = this,
+            [stage] = me.article.items;
 
         me.showProtected = !me.showProtected;
+
+        if (stage) {
+            stage.showProtected = me.showProtected
+        }
+
         me.renderReference()
     }
 
@@ -1022,7 +1043,7 @@ class MainContainer extends Container {
             classId   = me.currentClass?.id,
             reveal    = changed || tree.hidden;
 
-        search.vdom.cn = renderSearchField(me, matches);
+        Object.assign(search.getInputEl(), searchFieldAttributes(me, matches));
         search.update();
         explorer.changeVdomRootKey('aria-label', searching ? 'Search results' : 'API classes');
         tree.hidden    = searching;
@@ -1095,8 +1116,14 @@ class MainContainer extends Container {
             if (page === 'class') {
                 let [example] = classExamples(currentClass);
 
-                // The rows describe this class, so they have no place for the controls of another one
-                article.showExample(example, example?.module === currentClass.id ? example.configs : [])
+                article.showExample(example, {
+                    classId         : currentClass.ancestors?.includes('Neo.component.Abstract') ? currentClass.id : null,
+                    // The rows describe this class, so they have no place for the controls of another one
+                    configs         : example?.module === currentClass.id && example.configs || [],
+                    documentedEvents: me.documentedEvents(currentClass),
+                    showProtected   : me.showProtected,
+                    windowUrl       : me.exampleWindowUrl
+                })
             }
 
             me.setBrowserOpen(false)

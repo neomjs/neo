@@ -110,11 +110,6 @@
     "prefer-me-alias": ["InputModality.construct","InputModality.destroy"],
     "static-config-order": ["InputModality.className"]
   },
-  "src/main/addon/IntersectionObserver.mjs": {
-    "class-summary-first": ["NeoIntersectionObserver"],
-    "method-order": ["NeoIntersectionObserver.findActiveContentSection"],
-    "no-method-const": ["NeoIntersectionObserver.findActiveContentSection"]
-  },
   "src/main/addon/ListMotion.mjs": {
     "method-order": ["ListMotion.cancel","ListMotion.destroy","ListMotion.onUpdate","ListMotion.readItems"],
     "no-method-const": ["ListMotion.onUpdate","ListMotion.onUpdated","ListMotion.readItems","ListMotion.release","ListMotion.unregister"],

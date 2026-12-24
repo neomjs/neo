@@ -11,6 +11,7 @@ setup({
 import {test, expect} from '@playwright/test';
 import Neo            from '../../../../src/Neo.mjs';
 import * as core      from '../../../../src/core/_export.mjs';
+import Collection     from '../../../../src/collection/Base.mjs';
 import Filter         from '../../../../src/collection/Filter.mjs';
 
 /**
@@ -195,5 +196,63 @@ test.describe('Neo.collection.Filter operators', () => {
         // And both numbers, where no coercion is needed and equality holds again.
         const bothNumbers = Neo.create(Filter, {operator: '===', property: 'when', value: ms});
         expect(bothNumbers.isFiltered({when: ms})).toBe(false);
+    });
+
+    test('text operators treat null and undefined as empty strings, never as the words "null" or "undefined"', () => {
+        for (const missing of [null, undefined]) {
+            expect(Filter['like'](missing, 'nu')).toBe(false);
+            expect(Filter['like'](missing, 'un')).toBe(false);
+            expect(Filter['startsWith'](missing, 'u')).toBe(false);
+            expect(Filter['startsWith'](missing, 'n')).toBe(false);
+            expect(Filter['endsWith'](missing, 'll')).toBe(false);
+            expect(Filter['endsWith'](missing, 'ed')).toBe(false);
+            expect(Filter['doesNotStartWith'](missing, 'n')).toBe(true);
+            expect(Filter['doesNotStartWith'](missing, 'u')).toBe(true);
+
+            // An empty (or nullish) query still matches every empty record value, and its negation drops it.
+            for (const query of ['', null, undefined]) {
+                expect(Filter['like'](missing, query)).toBe(true);
+                expect(Filter['startsWith'](missing, query)).toBe(true);
+                expect(Filter['endsWith'](missing, query)).toBe(true);
+                expect(Filter['doesNotStartWith'](missing, query)).toBe(false);
+                expect(Filter['doesNotStartWith'](missing, query)).toBe(!Filter['startsWith'](missing, query));
+            }
+        }
+
+        // Literal strings "null" and "undefined" still match normally, and nullish queries match strings as empty text.
+        expect(Filter['like']('null', 'nu')).toBe(true);
+        expect(Filter['startsWith']('undefined', 'u')).toBe(true);
+        expect(Filter['endsWith']('null', 'll')).toBe(true);
+        expect(Filter['doesNotStartWith']('null', 'n')).toBe(false);
+        expect(Filter['like']('Nils', null)).toBe(true);
+        expect(Filter['like']('Nils', undefined)).toBe(true);
+        expect(Filter['doesNotStartWith']('Nils', null)).toBe(false);
+
+        // Falsy non-nullish primitives still stringify rather than collapsing to empty text.
+        expect(Filter['like'](0, '0')).toBe(true);
+        expect(Filter['startsWith'](false, 'fa')).toBe(true);
+        expect(Filter['endsWith'](12345, '45')).toBe(true);
+        expect(Filter['doesNotStartWith'](0, '0')).toBe(false);
+
+        // End-to-end collection filtering with both active queries and includeEmptyValues: false empty queries.
+        const collection = Neo.create(Collection, {
+            items: [{id: 1, name: 'Nils'}, {id: 2, name: 'Rich'}, {id: 3, name: null}, {id: 4}]
+        });
+
+        collection.filters = [{property: 'name', operator: 'like', value: 'nu'}];
+        expect(collection.items.map(item => item.id)).toEqual([]);
+
+        collection.filters = [{property: 'name', operator: 'like', value: 'n'}];
+        expect(collection.items.map(item => item.id)).toEqual([1]);
+
+        for (const operator of ['like', 'startsWith', 'endsWith']) {
+            collection.filters = [{includeEmptyValues: false, operator, property: 'name', value: ''}];
+            expect(collection.items.map(item => item.id), `${operator} with empty query`).toEqual([1, 2, 3, 4]);
+        }
+
+        collection.filters = [{includeEmptyValues: false, operator: 'doesNotStartWith', property: 'name', value: ''}];
+        expect(collection.items.map(item => item.id)).toEqual([]);
+
+        collection.destroy()
     });
 });

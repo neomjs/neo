@@ -6,18 +6,18 @@
         "since": "14.2.0",
         "component": "GalleryBook",
         "environments": ["Desktop", "Mobile"],
-        "feature": "An illustrated guide to Neo.mjs 14.2, the application engine for front-end runtime",
-        "lookFor": "Read the same six-night booking in English and Arabic, then jump to a chapter and try the example on the page.",
+        "feature": "An illustrated guide to Neo.mjs 14.3: live docs, multi-window and worker physics",
+        "lookFor": "Run components inside the API Reference, then jump to worker physics, Gantt or Overprint in the pictured theme.",
         "featured": true,
         "image": "devmode/gallery-book-14.jpg",
         "hasLightCover": true,
         "name": "Gallery Book",
         "sourceUrl": "examples/component/galleryBook",
         "urls": {
-            "devmode": "examples/component/galleryBook/index.html?edition=engine-14-2",
-            "dist_dev": "dist/development/examples/component/galleryBook/index.html?edition=engine-14-2",
-            "dist_esm": "dist/esm/examples/component/galleryBook/index.html?edition=engine-14-2",
-            "dist_prod": "dist/production/examples/component/galleryBook/index.html?edition=engine-14-2"
+            "devmode": "examples/component/galleryBook/index.html?edition=engine-14-3",
+            "dist_dev": "dist/development/examples/component/galleryBook/index.html?edition=engine-14-3",
+            "dist_esm": "dist/esm/examples/component/galleryBook/index.html?edition=engine-14-3",
+            "dist_prod": "dist/production/examples/component/galleryBook/index.html?edition=engine-14-3"
         },
         "hiddenIn": []
     },

@@ -984,4 +984,9 @@ class Buffered extends ComponentList {
     }
 }
 
+/**
+ * Fires after a non-silent refresh rendered the bounded row range and restored logical item focus. Carries no data.
+ * @event createItems
+ */
+
 export default Neo.setupClass(Buffered);

@@ -471,4 +471,37 @@ class Handle extends Component {
     }
 }
 
+/**
+ * Fires when the sensor or Escape cancels an active drag, after the handle left its dragging state. Main has already
+ * restored the target.
+ * @event cancel
+ * @param {Object}           data
+ * @param {Neo.sheet.Handle} data.component This handle
+ */
+
+/**
+ * Fires when an active pointer drag starts, before the asynchronous drag-zone setup completes.
+ * @event dragStart
+ * @param {Object}           data
+ * @param {Neo.sheet.Handle} data.component This handle
+ */
+
+/**
+ * Fires when an active drag ends, with the target height and release velocity measured by Main.
+ * @event release
+ * @param {Object}           data
+ * @param {Neo.sheet.Handle} data.component This handle
+ * @param {Number}           data.height    The resized target height
+ * @param {Number}           data.velocity  The measured release velocity
+ */
+
+/**
+ * Fires when Arrow Up or Arrow Down requests one step, or Home or End requests the first or last position.
+ * @event step
+ * @param {Object}           data
+ * @param {Neo.sheet.Handle} data.component This handle
+ * @param {Number}           [data.delta]   `1` for Arrow Up, `-1` for Arrow Down
+ * @param {String}           [data.to]      `'first'` for Home, `'last'` for End
+ */
+
 export default Neo.setupClass(Handle);

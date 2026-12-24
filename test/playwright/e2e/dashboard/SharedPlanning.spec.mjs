@@ -227,7 +227,7 @@ test.describe('One plan in three windows', () => {
             await expect(page.locator('.planning-hint')).toContainText('Switch tabs');
             await expect(page.getByRole('tab', {name: 'Task Board', exact: true})).toHaveAttribute('aria-selected', 'true');
             await expect(page.locator('.planning-board .neo-board-card').filter({hasText: 'Focus lighting'}))
-                .toHaveAttribute('aria-selected', 'true');
+                .toHaveAttribute('aria-description', 'Selected');
             for (const [title, selector] of [['Scheduler', '.planning-scheduler'], ['Gantt', '.planning-gantt'], ['Task Board', '.planning-board']]) {
                 await page.getByRole('tab', {name: title, exact: true}).click();
                 await expect(page.locator(selector)).toBeVisible();

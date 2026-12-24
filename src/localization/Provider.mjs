@@ -1049,4 +1049,26 @@ class Provider extends Base {
     }
 }
 
+/**
+ * Fires after a locale, catalog, direction or parent change synchronized registered components.
+ * @event change
+ * @param {Object} data
+ * @param {'ltr'|'rtl'|null} data.dir The effective direction, or null when unset
+ * @param {String} data.locale        The effective normalized locale tag
+ * @param {String|null} [data.oldLocale] The prior locale tag, when available
+ * @param {Neo.localization.Provider} data.provider This provider
+ * @param {String} data.reason        `'locale'`, `'catalogs'`, `'dir'` or `'parent'`
+ */
+
+/**
+ * Fires after `change` when the effective locale or provider parent changed.
+ * @event localeChange
+ * @param {Object} data
+ * @param {'ltr'|'rtl'|null} data.dir The effective direction, or null when unset
+ * @param {String} data.locale        The effective normalized locale tag
+ * @param {String|null} [data.oldLocale] The prior locale tag, when available
+ * @param {Neo.localization.Provider} data.provider This provider
+ * @param {String} data.reason        `'locale'` or `'parent'`
+ */
+
 export default Neo.setupClass(Provider);

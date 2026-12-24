@@ -427,6 +427,11 @@ modules included: only `src/util/`, `src/functional/`, `src/ai/` and the bootstr
 `apps/` or `examples/` entry module's exported `onStart` is its start hook, not a helper. A new helper fails `lint-staged` and CI. The
 baseline records debt being paid down — it is not a place to put new debt.
 
+A workspace that installs the engine runs the same guard on its own tree with
+`node ./node_modules/neo.mjs/buildScripts/util/check-class-module-scope.mjs --root . --baseline <file>`, and records
+its first baseline with `--write-baseline`. The guard parses with `acorn`, which installing the engine does not bring
+along, so the workspace needs it among its own dev dependencies.
+
 **What "migrate on next touch" does and does not mean.** A baselined entry is a prompt to move the
 helper onto the class the next time its file is opened — not an obligation to move it regardless of
 what it is. The guard answers one question (*is this a function binding at module scope beside a

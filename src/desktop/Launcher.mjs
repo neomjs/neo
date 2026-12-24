@@ -366,4 +366,11 @@ class Launcher extends List {
     }
 }
 
+/**
+ * Fires when a double-click, Enter key or tap resolves an app record from the launcher.
+ * @event openApp
+ * @param {Object} data
+ * @param {Neo.desktop.model.App} data.record The app to open
+ */
+
 export default Neo.setupClass(Launcher);

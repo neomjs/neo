@@ -823,4 +823,12 @@ class MainContainer extends Container {
 }
 
 Catalog.registerDefaults(MainContainer.i18n, 'Neo.calendar.view.MainContainer');
+
+/**
+ * Fires after a lazy calendar view card loaded and this container stored the new instance.
+ * @event cardLoaded
+ * @param {Object}             data
+ * @param {Neo.component.Base} data.item The loaded calendar view instance
+ */
+
 export default Neo.setupClass(MainContainer);

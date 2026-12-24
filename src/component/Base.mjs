@@ -569,7 +569,7 @@ class Component extends Abstract {
 
 
     /**
-     * Triggered after the droppable config got changed
+     * @summary Lazily creates the component's DropZone once `droppable` is enabled, skipping creation if torn down or toggled off.
      * @param {Boolean} value
      * @param {Boolean} oldValue
      * @protected
@@ -579,6 +579,8 @@ class Component extends Abstract {
 
         if (value && !me.dropZone) {
             import('../draggable/DropZone.mjs').then(module => {
+                if (me.isDestroying || me.isDestroyed || !me.droppable || me.dropZone) return;
+
                 me.dropZone = Neo.create({
                     module  : module.default,
                     appName : me.appName,
@@ -1687,14 +1689,13 @@ class Component extends Abstract {
 
         // the main thread holds the registration, so nothing else would retire it with the component
         me.nativeDragZone && me.retireNativeDragZone();
+        me.dropZone?.destroy();
 
         me.controller = null; // triggers destroy()
 
         me.reference && me.getController()?.removeReference(me); // remove own reference from parent controllers
 
-        me.plugins?.forEach(plugin => {
-            plugin.destroy()
-        });
+        me.plugins?.forEach(plugin => plugin.destroy());
 
         // Abstract#destroy takes the component out of its parent's vdom on request, then cancels its render flight
         super.destroy(updateParentVdom, silent);
@@ -2457,43 +2458,6 @@ class Component extends Abstract {
  * @param {Object} data             The `data` of the drag zone, a subclass can add to it
  * @param {Object} data.dragElement The vdom of the dragged element
  * @param {String} data.dragZoneId
- */
-
-/**
- * Fires after `focusEnter`, `focusLeave` or `focusMove`, with the same data.
- * @event focusChange
- * @param {Object}             data
- * @param {Neo.component.Base} data.component
- * @param {Object[]}           [data.oldPath] Not after `focusEnter`
- * @param {Object[]}           [data.path]    Not after `focusLeave`
- */
-
-/**
- * Fires when the focus enters the component, its children included.
- * @event focusEnter
- * @param {Object}             data
- * @param {Neo.component.Base} data.component
- * @param {Object[]}           data.path            The DOM nodes the focus is in, from the inside out
- * @param {Object}             [data.relatedTarget] The node which lost the focus
- */
-
-/**
- * Fires when the focus leaves the component, its children included. When it moves on to another component, `oldPath`
- * holds the nodes it is in now and `relatedTarget` the node which lost it.
- * @event focusLeave
- * @param {Object}             data
- * @param {Neo.component.Base} data.component
- * @param {Object[]}           data.oldPath         The DOM nodes the focus was in, from the inside out
- * @param {Object}             [data.relatedTarget] The node which got the focus, if any
- */
-
-/**
- * Fires when the focus moves between two children of the component, on the closest component around both.
- * @event focusMove
- * @param {Object}             data
- * @param {Neo.component.Base} data.component
- * @param {Object[]}           data.oldPath   The DOM nodes the focus was in, from the inside out
- * @param {Object[]}           data.path      The DOM nodes it is in now
  */
 
 /**

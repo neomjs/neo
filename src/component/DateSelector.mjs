@@ -11,7 +11,9 @@ const defaultToday = Symbol('DateSelector default day');
 /**
  * @class Neo.component.DateSelector
  * @extends Neo.component.Base
- * @summary Renders the displayed calendar date independently of the committed value when keyboard navigation defers selection.
+ * @summary A calendar for picking a day. It shows one month, and the arrows, the mouse wheel and the keyboard lead to the others.
+ *
+ * Its selection model can let the keyboard look around first and commit on Enter. The day on show then differs from {@link #value}.
  */
 class DateSelector extends Component {
     static config = {
@@ -92,11 +94,13 @@ class DateSelector extends Component {
          */
         locale_: Neo.config.locale,
         /**
+         * The last day a click or a key can select, as yyyy-mm-dd, or `null` for no limit
          * @member {String|null} maxValue_=null
          * @reactive
          */
         maxValue_: null,
         /**
+         * The first day a click or a key can select, as yyyy-mm-dd, or `null` for no limit
          * @member {String|null} minValue_=null
          * @reactive
          */

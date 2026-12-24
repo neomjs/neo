@@ -135,6 +135,12 @@ class Tooltip extends Container {
      */
     #delegations = new Map()
     /**
+     * Disposers for the target's first app/window context, until both are admitted.
+     * @member {Function[]} #initialContextCleanups=[]
+     * @private
+     */
+    #initialContextCleanups = []
+    /**
      * DOM id of the currently hovered delegated target (`Neo` component id or raw `[data-neo-tooltip]` VDOM id).
      * Tracked separately from `activeTarget` because `Neo.get()` resolves component instances only.
      * @member {String|null} activeTargetId=null
@@ -177,7 +183,9 @@ class Tooltip extends Container {
             {focusin     : me.onTargetFocusIn,     scope: me, vnodeId: 'document.body'},
             {focusout    : me.onTargetFocusOut,    scope: me, vnodeId: 'document.body'},
             {keydown     : me.onDocumentKeyDown,   scope: me, vnodeId: 'document.body'}
-        ])
+        ]);
+
+        me.followInitialTargetContext()
     }
 
     /**
@@ -237,12 +245,15 @@ class Tooltip extends Container {
      * @protected
      */
     afterSetComponentId(value, oldValue) {
+        let me = this;
+
         if (oldValue) {
             // todo: remove the component domListeners
         }
 
-        value && this.addDelegationRoot(Neo.getComponent(value));
-        oldValue !== undefined && this.syncLocaleRegistration()
+        value && me.addDelegationRoot(Neo.getComponent(value));
+        if (me.isConstructed) me.followInitialTargetContext();
+        oldValue !== undefined && me.syncLocaleRegistration()
     }
 
     /**
@@ -308,6 +319,17 @@ class Tooltip extends Container {
 
             me.retirement === retirement && !me._hidden && (me.painted = true)
         }
+    }
+
+    /**
+     * @summary Releases pending target-context subscriptions after adoption, retargeting or destruction.
+     * @protected
+     */
+    clearInitialTargetContext() {
+        let me = this;
+
+        me.#initialContextCleanups.forEach(cleanup => cleanup());
+        me.#initialContextCleanups = []
     }
 
     /**
@@ -389,6 +411,7 @@ class Tooltip extends Container {
     destroy(...args) {
         let me = this;
 
+        me.clearInitialTargetContext();
         me.clearTimeout(['dismiss', 'hide', 'show']);
         visible[me.windowId] === me && delete visible[me.windowId];
 
@@ -400,6 +423,38 @@ class Tooltip extends Container {
         }
 
         super.destroy(...args)
+    }
+
+    /**
+     * @summary Follows a preconstructed dedicated tooltip's target until its first real app/window pair is known.
+     * The tooltip is outside the target's tree: adopting the target does not itself propagate these configs.
+     * Already admitted tooltips and window-owned shared singletons retain their existing context.
+     * @protected
+     */
+    followInitialTargetContext() {
+        let me     = this,
+            target = Neo.getComponent(me.componentId);
+
+        me.clearInitialTargetContext();
+        if (!target || me.isShared || (me.appName && me.windowId != null)) return;
+
+        let sync = () => {
+            if (!target.isDestroyed && target.appName && target.windowId != null) {
+                if (me.windowId == null) {
+                    me.set({appName: target.appName, windowId: target.windowId})
+                } else if (!me.appName && me.windowId === target.windowId) {
+                    me.appName = target.appName
+                }
+
+                me.appName && me.windowId != null && me.clearInitialTargetContext()
+            }
+        };
+
+        me.#initialContextCleanups = [
+            me.observeConfig(target, 'appName', sync),
+            me.observeConfig(target, 'windowId', sync)
+        ];
+        sync()
     }
 
     /**
@@ -940,6 +995,20 @@ class Tooltip extends Container {
         }
     }
 }
+
+/**
+ * Fires after `hide()` recorded the hidden intent and started unmounting the tooltip, or while its mount is pending.
+ * @event hide
+ * @param {Object} data
+ * @param {String} data.id The id of the tooltip
+ */
+
+/**
+ * Fires when `show()` starts showing the tooltip, before a pending mount finishes.
+ * @event show
+ * @param {Object} data
+ * @param {String} data.id The id of the tooltip
+ */
 
 /**
  * Fires when the pointer or the focus leaves the active target, before the tooltip gets hidden.

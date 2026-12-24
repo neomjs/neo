@@ -669,8 +669,11 @@ class Column extends Container {
 
         NeoArray.toggle(badge.cls, 'neo-board-column-wip-exceeded', exceeded);
 
+        let colLabel  = title.text || me.status || 'column',
+            laneLabel = me.laneValue != null ? ` (${me.laneValue})` : '';
+
         toggle['aria-expanded'] = String(!collapsed);
-        toggle['aria-label']    = collapsed ? 'Expand column' : 'Collapse column';
+        toggle['aria-label']    = `${collapsed ? 'Expand' : 'Collapse'} ${colLabel}${laneLabel} column`;
         toggle.text             = collapsed ? '›' : '‹';
 
         header.vdom.cn.length = 3;
@@ -704,5 +707,14 @@ class Column extends Container {
         me.toggleCls('neo-board-column-wip-exceeded', exceeded)
     }
 }
+
+/**
+ * Fires after the column collapses or expands and its class, body and header reflect the new state. Also fires at
+ * construction for an initially collapsed column.
+ * @event collapse
+ * @param {Object}           data
+ * @param {Boolean}          data.collapsed True when collapsed, false when expanded
+ * @param {Neo.board.Column} data.column    This column
+ */
 
 export default Neo.setupClass(Column);

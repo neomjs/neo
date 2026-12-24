@@ -838,4 +838,14 @@ class TabSortZone extends TabHeaderSortZone {
     }
 }
 
+/**
+ * Fires when this zone ends its own window-drag embodiment for a remote-window handoff or a release back inside the
+ * source window.
+ * @event dragBoundaryEntry
+ * @param {Object}                                       data
+ * @param {Neo.component.Base}                           data.draggedItem The dragged tab component
+ * @param {null}                                         data.proxyRect   Always null for these transitions
+ * @param {Neo.dashboard.dock.interaction.TabSortZone}  data.sortZone    This sort zone
+ */
+
 export default Neo.setupClass(TabSortZone);

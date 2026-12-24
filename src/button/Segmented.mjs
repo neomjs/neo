@@ -208,4 +208,13 @@ class Segmented extends Toolbar {
     }
 }
 
+/**
+ * Fires when the selected value changes after construction, by keyboard, click, or a change to the configuration.
+ * @event change
+ * @param {Object}               data
+ * @param {Neo.button.Segmented} data.component This group
+ * @param {String|null}          data.oldValue  The previous selection
+ * @param {String|null}          data.value     The selected choice, or null when no choice is enabled
+ */
+
 export default Neo.setupClass(Segmented);

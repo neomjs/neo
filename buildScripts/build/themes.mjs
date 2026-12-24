@@ -125,7 +125,7 @@ if (programOpts.info) {
 
         // A folder no theme class maps to is never built: name it, so sheets left behind by a moved theme are not lost silently
         skippedCssFolders(activeRoots).forEach(({folder, root}) => console.warn(chalk.yellow(
-            `Skipped ${path.relative(cwd, path.join(root, folder))}: no theme class maps to this folder, so its sheets are not built. ` +
+            `Skipped ${path.relative(cwd, path.join(root, folder)).split(path.sep).join('/')}: no theme class maps to this folder, so its sheets are not built. ` +
             `Theme folders: ${themeFolders.filter(name => name !== 'theme-base').join(', ')}`
         )));
 

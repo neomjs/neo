@@ -353,18 +353,32 @@ class Filter extends Base {
     static ['>']  (a, b) {return a > b}
     static ['>='] (a, b) {return a >= b}
 
+    /**
+     * @summary Returns true when the record value does not start with the filter text (case-insensitive); nullish values are treated as `''`.
+     * @param {*} a Record value
+     * @param {*} b Filter text
+     * @returns {Boolean}
+     * @static
+     */
     static ['doesNotStartWith'](a, b) {
-        if (!Neo.isString(a)) {a = String(a)}
-        if (!Neo.isString(b)) {b = String(b)}
+        if (!Neo.isString(a)) {a = a == null ? '' : String(a)}
+        if (!Neo.isString(b)) {b = b == null ? '' : String(b)}
 
-        return !a?.toLowerCase().startsWith(b?.toLowerCase())
+        return !a.toLowerCase().startsWith(b.toLowerCase())
     }
 
+    /**
+     * @summary Returns true when the record value ends with the filter text (case-insensitive); nullish values are treated as `''`.
+     * @param {*} a Record value
+     * @param {*} b Filter text
+     * @returns {Boolean}
+     * @static
+     */
     static ['endsWith'](a, b) {
-        if (!Neo.isString(a)) {a = String(a)}
-        if (!Neo.isString(b)) {b = String(b)}
+        if (!Neo.isString(a)) {a = a == null ? '' : String(a)}
+        if (!Neo.isString(b)) {b = b == null ? '' : String(b)}
 
-        return a?.toLowerCase().endsWith(b?.toLowerCase()) || false
+        return a.toLowerCase().endsWith(b.toLowerCase())
     }
 
     static ['excluded'](a, b) {
@@ -419,19 +433,42 @@ class Filter extends Base {
         return a === undefined
     }
 
+    /**
+     * @summary Returns true when the record value contains the filter text (case-insensitive); nullish values are treated as `''`.
+     * @param {*} a Record value
+     * @param {*} b Filter text
+     * @returns {Boolean}
+     * @static
+     */
     static ['like'](a, b) {
-        if (!Neo.isString(a)) {a = String(a)}
-        if (!Neo.isString(b)) {b = String(b)}
+        if (!Neo.isString(a)) {a = a == null ? '' : String(a)}
+        if (!Neo.isString(b)) {b = b == null ? '' : String(b)}
 
-        return a?.toLowerCase().includes(b?.toLowerCase()) || false
+        return a.toLowerCase().includes(b.toLowerCase())
     }
 
+    /**
+     * @summary Returns true when the record value starts with the filter text (case-insensitive); nullish values are treated as `''`.
+     * @param {*} a Record value
+     * @param {*} b Filter text
+     * @returns {Boolean}
+     * @static
+     */
     static ['startsWith'](a, b) {
-        if (!Neo.isString(a)) {a = String(a)}
-        if (!Neo.isString(b)) {b = String(b)}
+        if (!Neo.isString(a)) {a = a == null ? '' : String(a)}
+        if (!Neo.isString(b)) {b = b == null ? '' : String(b)}
 
-        return a?.toLowerCase().startsWith(b?.toLowerCase()) || false
+        return a.toLowerCase().startsWith(b.toLowerCase())
     }
 }
+
+/**
+ * Fires after a filtering config changes, or when a bulk update ends; no event fires while `isUpdating` is true.
+ * @event change
+ * @param {Object} data
+ * @param {String} data.operator The current filter operator
+ * @param {String} data.property The current property
+ * @param {*}      data.value    The current filter value
+ */
 
 export default Neo.setupClass(Filter);

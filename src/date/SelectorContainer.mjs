@@ -143,11 +143,13 @@ class SelectorContainer extends Container {
          */
         locale_: Neo.config.locale,
         /**
+         * The last day a click or a key can select, as yyyy-mm-dd, or `null` for no limit
          * @member {String|null} maxValue_=null
          * @reactive
          */
         maxValue_: null,
         /**
+         * The first day a click or a key can select, as yyyy-mm-dd, or `null` for no limit
          * @member {String|null} minValue_=null
          * @reactive
          */

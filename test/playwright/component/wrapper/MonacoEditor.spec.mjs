@@ -1,3 +1,4 @@
+/* global monaco */
 import {createRequire} from 'node:module';
 import {test, expect}  from '@playwright/test';
 
