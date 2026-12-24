@@ -88,6 +88,11 @@ class Markdown extends Component {
          */
         ntype: 'markdown',
         /**
+         * Highlighted code wears the sheets of the two classes which write its markup.
+         * @member {String[]} additionalThemeFiles=['Neo.util.HighlightJs','Neo.util.HighlightJsLineNumbers']
+         */
+        additionalThemeFiles: ['Neo.util.HighlightJs', 'Neo.util.HighlightJsLineNumbers'],
+        /**
          * @member {String[]} baseCls=['neo-markdown-component']
          * @protected
          */

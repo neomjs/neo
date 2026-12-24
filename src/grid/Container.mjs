@@ -1465,6 +1465,15 @@ class GridContainer extends BaseContainer {
     }
 
     /**
+     * @summary Adds the columns, whose sheets style the cells.
+     * @returns {Neo.core.Base[]}
+     * @protected
+     */
+    getThemedParts() {
+        return [...super.getThemedParts(), ...this.columns?.items || []]
+    }
+
+    /**
      * @summary Loads the plugin `cellEditing` creates. A grid whose edits write elsewhere loads a subclass of
      * {@link Neo.grid.plugin.CellEditing} here, which keeps its ntype.
      * @returns {Promise<Object>} the plugin's module

@@ -108,8 +108,8 @@ class App extends Base {
     /**
      * The theme sheets each window holds: `windowId → mapClassName → folder → entry`. `mapClassName` is a registered
      * class's theme-map key, `appThemeFolder` included, and an entry is `{state: 'pending', holdsMounts, promise}` (one
-     * request, which concurrent loads join, and whether it holds the mount barrier) or `{state: 'loaded'}`. A rejected
-     * request leaves no entry, so the next load of its theme requests it again.
+     * request, which concurrent loads join, and whether what needs the class waits for it) or `{state: 'loaded'}`. A
+     * rejected request leaves no entry, so the next load of its theme requests it again.
      * @member {Map.<String, Map.<String, Map.<String, Object>>>} themeRegistry
      * @protected
      */
@@ -151,9 +151,8 @@ class App extends Base {
      * @protected
      */
     afterSetCountLoadingThemeFiles(value, oldValue) {
-        if (value === 0 && oldValue !== undefined) {
-            this.fire('themeFilesLoaded')
-        }
+        value < oldValue && this.fire('themeFilesArrived');
+        value === 0 && oldValue !== undefined && this.fire('themeFilesLoaded')
     }
 
     /**
@@ -192,14 +191,46 @@ class App extends Base {
     }
 
     /**
+     * @summary Whether theme sheets which one of these components needs are still on their way to a window: those of its
+     * class, its parents and `additionalThemeFiles`, and the same for each part it holds
+     * ({@link Neo.component.Abstract#getThemedParts}). Nothing appears before the sheets of `Neo.Global`.
+     * @param {String}                    windowId
+     * @param {Neo.component.Abstract[]} components
+     * @returns {Boolean}
+     */
+    awaitsThemeFiles(windowId, components) {
+        let me        = this,
+            checked   = new Set(),
+            pending   = new Set(),
+            isPending = className => pending.has(me.getThemeMapKey(className)),
+            needs     = proto => {
+                // What is above the Neo classes, or is none, has no name to look up
+                if (!proto?.className || checked.has(proto)) {
+                    return false
+                }
+
+                checked.add(proto);
+
+                return isPending(proto.className) || Boolean(proto.additionalThemeFiles?.some(isPending)) || needs(proto.__proto__)
+            };
+
+        me.themeRegistry.get(windowId)?.forEach((entries, mapClassName) => {
+            [...entries.values()].some(entry => entry.holdsMounts) && pending.add(mapClassName)
+        });
+
+        return pending.size > 0 && (pending.has('Neo.Global') ||
+            components.some(component => component.getThemedParts().some(needs)))
+    }
+
+    /**
      * @summary Whether a window can paint a theme now: it admits the theme, and every class it holds has the theme's
-     * sheets loaded or requested behind the mount barrier. A `theme` config naming a theme that fails this waits for its
-     * load (`Neo.component.Base#beforeSetTheme`).
+     * sheets loaded or requested for its mount. A `theme` config naming a theme that fails this waits for its load
+     * (`Neo.component.Base#beforeSetTheme`).
      *
-     * The barrier holds every mount and update until its requests settle, and a class requests behind it before its
-     * first instance mounts, so nothing paints before those sheets are in. A runtime load holds no paint
-     * ({@link #loadThemeFiles}): its theme fails this until its sheets are in. No window paints anything: a
-     * component without one holds its theme for the window it gets, whatever the app lists.
+     * A class requests its sheets before its first instance mounts, and no update shows that instance before they are
+     * in ({@link #awaitsThemeFiles}). A runtime load holds no paint ({@link #loadThemeFiles}): its theme fails this until
+     * its sheets are in. No window paints anything: a component without one holds its theme for the window it gets,
+     * whatever the app lists.
      * @param {String|null} windowId
      * @param {String}      theme
      * @returns {Boolean}
@@ -524,6 +555,16 @@ class App extends Base {
     }
 
     /**
+     * @summary The key of a class in the theme map. An app's classes stand below its `appThemeFolder`.
+     * @param {String} className
+     * @returns {String}
+     * @protected
+     */
+    getThemeMapKey(className) {
+        return getThemeNamespace(className, Neo.appsByName[className.split('.')[0]]?.[0]?.appThemeFolder)
+    }
+
+    /**
      * @summary Returns a window's theme sheets (`mapClassName → folder → entry`, see {@link #themeRegistry}), creating
      * the map on first use.
      * @param {String} windowId
@@ -670,14 +711,8 @@ class App extends Base {
             return
         }
 
-        // we need to modify app related class names
-        if (!className.startsWith('Neo.')) {
-            mapClassName = getThemeNamespace(className, Neo.appsByName[className.split('.')[0]]?.[0]?.appThemeFolder);
-            className    = getThemeNamespace(className)
-        }
-
-        mapClassName ??= className;
-        registry       = me.getThemeRegistry(windowId);
+        mapClassName = me.getThemeMapKey(className);
+        registry     = me.getThemeRegistry(windowId);
 
         // A registered class registered its parents first
         if (registry.has(mapClassName)) {
@@ -694,7 +729,7 @@ class App extends Base {
 
         if (Neo.ns(mapClassName, false, cssMap.fileInfo)) {
             // A class an SSR server rendered (`config.cssMap`) arrived with its listed themes' sheets
-            me.registerThemeClass({delivered: !!Neo.ns(`${windowId}.${className}`, false, cssMap), mapClassName, windowId});
+            me.registerThemeClass({delivered: !!Neo.ns(`${windowId}.${getThemeNamespace(className)}`, false, cssMap), mapClassName, windowId});
             me.requestThemeSheets({holdMounts: true, mapClassName, themes: me.getWindowThemes(windowId), windowId})
         }
     }
@@ -723,7 +758,7 @@ class App extends Base {
      * The window admits the theme as the load starts, so a class that mounts meanwhile requests it too. Before the theme
      * map arrives, the load waits for it: the window's classes register as it lands, with the admitted theme among
      * their requests. A load whose sheets are all loaded resolves without asking Main, and one in flight is joined.
-     * The load never holds the mount barrier (`countLoadingThemeFiles`), so a painted view keeps updating meanwhile.
+     * No mount or update waits for the load, so a painted view keeps updating meanwhile.
      * A failed load rejects: its sheets keep no entry, so loading the theme again requests them again, and a theme the
      * window did not admit before leaves the admitted ones.
      * @param {String} windowId
@@ -1520,8 +1555,8 @@ class App extends Base {
      * entries of its call.
      * @param {Object}   data
      * @param {Boolean}  [data.holdMounts=false] Count the call in `countLoadingThemeFiles` until its reply settles,
-     *                                           resolved or rejected, which holds every window's mounts and updates: a
-     *                                           mounting class's sheets do, a runtime switch's do not
+     *                                           resolved or rejected, and hold what needs the class in this window
+     *                                           meanwhile: a mounting class's sheets do, a runtime switch's do not
      * @param {String}   data.mapClassName       The class's theme-map key
      * @param {String[]} data.themes             The themes to load
      * @param {String}   data.windowId
@@ -1800,6 +1835,12 @@ class App extends Base {
  * @param {String} [data.fragment] The new fragment, absent when it was removed
  * @param {String} data.hashString The unchanged pathname route
  * @param {String} data.windowId
+ */
+
+/**
+ * Fires when theme sheets which hold mounts have arrived in a window. Others can still be on their way there, so a
+ * listener asks for its own ({@link Neo.worker.App#awaitsThemeFiles}). Carries no data.
+ * @event themeFilesArrived
  */
 
 /**
