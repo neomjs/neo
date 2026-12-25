@@ -47,18 +47,6 @@ class RowModel extends BaseModel {
     }
 
     /**
-     * @param args
-     */
-    destroy(...args) {
-        let me     = this,
-            target = me.view?.gridContainer || me.view?.parent;
-
-        target?.un('rowClick', me.onRowClick, me);
-
-        super.destroy(...args)
-    }
-
-    /**
      * @param {Object} data
      */
     onKeyDownDown(data) {
@@ -206,17 +194,22 @@ class RowModel extends BaseModel {
     }
 
     /**
-     *
+     * @summary Detaches the grid container's `rowClick` listener and key bindings before delegating to `BaseModel#unregister`.
      */
     unregister() {
-        let {id, view} = this;
+        let me         = this,
+            {id, view} = me;
 
-        view.keys?.removeKeys([
-            {fn: 'onKeyDownDown',  key: 'Down',  scope: id},
-            {fn: 'onKeyDownLeft',  key: 'Left',  scope: id},
-            {fn: 'onKeyDownRight', key: 'Right', scope: id},
-            {fn: 'onKeyDownUp',    key: 'Up',    scope: id}
-        ]);
+        if (view) {
+            (view.gridContainer || view.parent)?.un('rowClick', me.onRowClick, me);
+
+            view.keys?.removeKeys([
+                {fn: 'onKeyDownDown',  key: 'Down',  scope: id},
+                {fn: 'onKeyDownLeft',  key: 'Left',  scope: id},
+                {fn: 'onKeyDownRight', key: 'Right', scope: id},
+                {fn: 'onKeyDownUp',    key: 'Up',    scope: id}
+            ])
+        }
 
         super.unregister()
     }

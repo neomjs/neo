@@ -93,10 +93,10 @@ class ListModel extends BaseListModel {
     }
 
     /**
-     *
+     * @summary Removes the menu's Space key binding before delegating to `ListModel#unregister`.
      */
     unregister() {
-        this.view.keys?.removeKeys([{fn: 'onKeyDownSpace', key: 'Space', scope: this.id}]);
+        this.view?.keys?.removeKeys([{fn: 'onKeyDownSpace', key: 'Space', scope: this.id}]);
 
         super.unregister()
     }

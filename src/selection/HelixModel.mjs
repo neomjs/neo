@@ -347,21 +347,28 @@ class HelixModel extends Model {
     }
 
     /**
-     *
+     * @summary Detaches the Helix view's click and key listeners before delegating to `Model#unregister`.
      */
     unregister() {
-        let me   = this,
-            id   = me.id,
-            view = me.view;
+        let me         = this,
+            {id, view} = me;
 
-        view.keys?.removeKeys([
-            {fn: 'onKeyDownDown'  ,key: 'Down'  ,scope: id},
-            {fn: 'onKeyDownLeft'  ,key: 'Left'  ,scope: id},
-            {fn: 'onKeyDownRight' ,key: 'Right' ,scope: id},
-            {fn: 'onKeyDownUp'    ,key: 'Up'    ,scope: id}
-        ]);
+        if (view) {
+            view.un({
+                containerClick: me.onContainerClick,
+                itemClick     : me.onItemClick,
+                scope         : me
+            });
 
-        super.unregister();
+            view.keys?.removeKeys([
+                {fn: 'onKeyDownDown'  ,key: 'Down'  ,scope: id},
+                {fn: 'onKeyDownLeft'  ,key: 'Left'  ,scope: id},
+                {fn: 'onKeyDownRight' ,key: 'Right' ,scope: id},
+                {fn: 'onKeyDownUp'    ,key: 'Up'    ,scope: id}
+            ])
+        }
+
+        super.unregister()
     }
 }
 

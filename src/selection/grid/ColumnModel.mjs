@@ -43,20 +43,6 @@ class ColumnModel extends BaseModel {
     }
 
     /**
-     * @param args
-     */
-    destroy(...args) {
-        let me            = this,
-            {view}        = me,
-            {parent}      = view,
-            gridContainer = view.gridContainer || parent;
-
-        gridContainer.un('cellClick', me.onCellClick, me);
-
-        super.destroy(...args)
-    }
-
-    /**
      * @returns {Boolean}
      */
     hasSelection() {
@@ -112,15 +98,20 @@ class ColumnModel extends BaseModel {
     }
 
     /**
-     *
+     * @summary Detaches the grid container's `cellClick` listener and key bindings before delegating to `BaseModel#unregister`.
      */
     unregister() {
-        let {id, view} = this;
+        let me         = this,
+            {id, view} = me;
 
-        view.keys?.removeKeys([
-            {fn: 'onKeyDownLeft',  key: 'Left',  scope: id},
-            {fn: 'onKeyDownRight', key: 'Right', scope: id}
-        ]);
+        if (view) {
+            (view.gridContainer || view.parent)?.un('cellClick', me.onCellClick, me);
+
+            view.keys?.removeKeys([
+                {fn: 'onKeyDownLeft',  key: 'Left',  scope: id},
+                {fn: 'onKeyDownRight', key: 'Right', scope: id}
+            ])
+        }
 
         super.unregister()
     }
