@@ -19,6 +19,7 @@
         "hyperbolic-pants",
         "modular-torus",
         "billiard-surface",
+        "kleinian-pearls",
         "from-vega-to-vega",
         "mended-year",
         "gantt-task-editor",
@@ -276,6 +277,30 @@
             "targetPath": "examples/component/billiardSurface/index.html",
             "href": "https://neomjs.com/examples/component/billiardSurface/index.html?theme=neo-theme-neo-light",
             "exampleId": "billiard-surface"
+        },
+        {
+            "id": "pearls-spiral",
+            "title": "Bend a circle into a spiral",
+            "caption": "Press Fuchsian, and the blue edge is a plain circle. Then drag the red dot away from the green line: the edge crumples, and the pearls along it follow. Double Spiral bends it so far that it almost pinches itself.",
+            "image": "images/pearls-spiral.jpg",
+            "alt": "Indra’s Pearls in Neo Dark: a plane with an orange curve and a red dot at the left, and at the right a blue edge that curls into two spirals, covered with see-through pearls of all sizes.",
+            "linkText": "Open Indra’s Pearls",
+            "theme": "neo-theme-neo-dark",
+            "targetPath": "examples/component/kleinianPearls/index.html",
+            "href": "https://neomjs.com/examples/component/kleinianPearls/index.html?theme=neo-theme-neo-dark",
+            "exampleId": "kleinian-pearls"
+        },
+        {
+            "id": "pearls-gasket",
+            "title": "Fill every gap with a pearl",
+            "caption": "Press Apollonian: the pearls no longer overlap, they touch, and every gap holds the next one that fits. Point at a pearl and read κ in the line above: 2, 3, 6, 11, 15. However small a pearl is, its κ is a whole number.",
+            "image": "images/pearls-gasket.jpg",
+            "alt": "Indra’s Pearls in Neo Light: a jagged line like a mountain range at the left, with a red dot on its first peak, and at the right a large circle packed with brown, blue and green circles that touch each other.",
+            "linkText": "Open the pearls in Neo Light",
+            "theme": "neo-theme-neo-light",
+            "targetPath": "examples/component/kleinianPearls/index.html",
+            "href": "https://neomjs.com/examples/component/kleinianPearls/index.html?theme=neo-theme-neo-light",
+            "exampleId": "kleinian-pearls"
         },
         {
             "id": "vega-north",

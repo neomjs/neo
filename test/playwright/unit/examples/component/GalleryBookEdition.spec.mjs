@@ -13,7 +13,7 @@ test('the Engine 14.3 release edition opens complete spreads and launches the pi
 
     expect(id).toBe('engine-14-3');
     expect(releaseVersion).toBe('14.3.0');
-    expect(pages).toHaveLength(30);
+    expect(pages).toHaveLength(32);
     expect(chapters).toHaveLength(9);
     expect(new Set(pages.map(page => page.id)).size).toBe(pages.length);
     expect(new Set(chapters.map(chapter => chapter.id)).size).toBe(chapters.length);
@@ -62,6 +62,7 @@ test('the Engine 14.3 release edition opens complete spreads and launches the pi
         'examples/component/hyperbolicPants/index.html',
         'examples/component/modularTorus/index.html',
         'examples/component/billiardSurface/index.html',
+        'examples/component/kleinianPearls/index.html',
         'examples/worker/northStar/index.html',
         'examples/worker/mendedYear/index.html',
         'examples/gantt/taskEditor/index.html',
