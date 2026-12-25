@@ -9,12 +9,23 @@
         "style": "cloth"
     },
     "exampleIds": [
+        "tidewatch-bridge",
+        "tidewatch-watchroom",
         "gravity-desk",
         "aether-tunnel",
         "resonance-table",
+        "julia-atlas",
+        "poincare-disk",
+        "hyperbolic-pants",
+        "modular-torus",
+        "billiard-surface",
+        "from-vega-to-vega",
         "gantt-task-editor",
         "gantt-task-columns",
         "theme-variables-explorer",
+        "overprint",
+        "button-segmented",
+        "value-picker",
         "finance",
         "glass-house"
     ],
@@ -36,6 +47,18 @@
             "title": "Physics off the main thread",
             "subtitle": "Gravity, Aether and Resonance",
             "pageId": "gravity-tidal-bridge"
+        },
+        {
+            "id": "canvas-geometry",
+            "title": "Take geometry in your hand",
+            "subtitle": "Fractals, tilings and surfaces",
+            "pageId": "julia-siegel"
+        },
+        {
+            "id": "turning-sky",
+            "title": "Turn the sky by hand",
+            "subtitle": "From Vega to Vega",
+            "pageId": "vega-north"
         },
         {
             "id": "resource-planning",
@@ -94,7 +117,8 @@
             "linkText": "Open Tidewatch Dispatch Bridge",
             "theme": "neo-theme-neo-dark",
             "targetPath": "examples/tidewatch/index.html",
-            "href": "https://neomjs.com/examples/tidewatch/index.html?theme=neo-theme-neo-dark"
+            "href": "https://neomjs.com/examples/tidewatch/index.html?theme=neo-theme-neo-dark",
+            "exampleId": "tidewatch-bridge"
         },
         {
             "id": "tidewatch-light",
@@ -105,7 +129,8 @@
             "linkText": "Open Tidewatch in Neo Light",
             "theme": "neo-theme-neo-light",
             "targetPath": "examples/tidewatch/index.html",
-            "href": "https://neomjs.com/examples/tidewatch/index.html?theme=neo-theme-neo-light"
+            "href": "https://neomjs.com/examples/tidewatch/index.html?theme=neo-theme-neo-light",
+            "exampleId": "tidewatch-bridge"
         },
         {
             "id": "watchroom-dark",
@@ -116,7 +141,8 @@
             "linkText": "Open Tidewatch Watchroom",
             "theme": "neo-theme-neo-dark",
             "targetPath": "examples/tidewatchWatchroom/index.html",
-            "href": "https://neomjs.com/examples/tidewatchWatchroom/index.html?theme=neo-theme-neo-dark"
+            "href": "https://neomjs.com/examples/tidewatchWatchroom/index.html?theme=neo-theme-neo-dark",
+            "exampleId": "tidewatch-watchroom"
         },
         {
             "id": "watchroom-light",
@@ -127,7 +153,8 @@
             "linkText": "Open Watchroom in Neo Light",
             "theme": "neo-theme-neo-light",
             "targetPath": "examples/tidewatchWatchroom/index.html",
-            "href": "https://neomjs.com/examples/tidewatchWatchroom/index.html?theme=neo-theme-neo-light"
+            "href": "https://neomjs.com/examples/tidewatchWatchroom/index.html?theme=neo-theme-neo-light",
+            "exampleId": "tidewatch-watchroom"
         },
         {
             "id": "gravity-tidal-bridge",
@@ -176,6 +203,102 @@
             "targetPath": "examples/worker/resonanceTable/index.html",
             "href": "https://neomjs.com/examples/worker/resonanceTable/index.html?theme=neo-theme-neo-dark",
             "exampleId": "resonance-table"
+        },
+        {
+            "id": "julia-siegel",
+            "title": "Read the map of all Julia sets",
+            "caption": "The Mandelbrot set on the left is a map: every point on it has a picture of its own on the right. Drag across it, and the right half changes with your hand. Siegel Disk sits on the very edge, where an orbit circles one point and never gets away.",
+            "image": "images/julia-siegel.jpg",
+            "alt": "Julia Atlas in Julia Dark: the black Mandelbrot set glows orange on violet at the left, and at the right the Siegel disk, a jagged black island in which the golden lines of an orbit form a star around one point.",
+            "linkText": "Open Julia Atlas",
+            "theme": "neo-theme-julia-dark",
+            "targetPath": "examples/component/juliaAtlas/index.html",
+            "href": "https://neomjs.com/examples/component/juliaAtlas/index.html?theme=neo-theme-julia-dark",
+            "exampleId": "julia-atlas"
+        },
+        {
+            "id": "julia-dust",
+            "title": "Shatter it into spiral dust",
+            "caption": "Cantor Dust lies just outside the map’s black heart, and there the set falls apart into spirals. Scroll to zoom in on one. Detach Julia Plane gives the right half a window of its own, and it still follows your drag on the left.",
+            "image": "images/julia-dust.jpg",
+            "alt": "Julia Atlas in Julia Light: the Mandelbrot set on warm paper at the left, and at the right violet spirals of Cantor dust with the orange orbit that escapes from them.",
+            "linkText": "Open Julia Atlas in Julia Light",
+            "theme": "neo-theme-julia-light",
+            "targetPath": "examples/component/juliaAtlas/index.html",
+            "href": "https://neomjs.com/examples/component/juliaAtlas/index.html?theme=neo-theme-julia-light",
+            "exampleId": "julia-atlas"
+        },
+        {
+            "id": "poincare-cut",
+            "title": "Cut a tile, and the way bends",
+            "caption": "One hyperbolic plane on two maps: the left one keeps every angle, the right one keeps straight lines straight. Press Cut Tile and take two tiles out of the blue route. From S to T it now takes five steps instead of four.",
+            "image": "images/poincare-cut.jpg",
+            "alt": "Poincaré Disk in Neo Dark: a tiling of heptagons on two round maps side by side. Two tiles in the middle are cut out, and a blue and a dashed orange route lead from S to T on either side of the hole.",
+            "linkText": "Open Poincaré Disk",
+            "theme": "neo-theme-neo-dark",
+            "targetPath": "examples/component/poincareDisk/index.html",
+            "href": "https://neomjs.com/examples/component/poincareDisk/index.html?theme=neo-theme-neo-dark",
+            "exampleId": "poincare-disk"
+        },
+        {
+            "id": "pants-asymmetric",
+            "title": "Unroll a surface with three holes",
+            "caption": "Hyperbolic Pants are a curved surface with three openings, unrolled into a disk. Press Asymmetric and click along the colored bar. It says how a path ends: on another opening, back on its own, or, in red, only after it has crossed itself.",
+            "image": "images/pants-asymmetric.jpg",
+            "alt": "Hyperbolic Pants in Neo Light: a disk with pale colored tiles, a skewed hexagon with blue, green and brown edges beside it, and in both of them a red path that crosses itself. Below stands a bar in four colours.",
+            "linkText": "Open Hyperbolic Pants",
+            "theme": "neo-theme-neo-light",
+            "targetPath": "examples/component/hyperbolicPants/index.html",
+            "href": "https://neomjs.com/examples/component/hyperbolicPants/index.html?theme=neo-theme-neo-light",
+            "exampleId": "hyperbolic-pants"
+        },
+        {
+            "id": "torus-cusp",
+            "title": "Stretch a torus until it thins",
+            "caption": "Every flat torus is one point on the map at the right. Press π Cusp Arch: the point climbs high up the strip, and the torus at the left grows long and thin. Press Pause, drag the point yourself, and the torus follows.",
+            "image": "images/torus-cusp.jpg",
+            "alt": "Modular Torus in Neo Dark: a long thin rectangle beside its green cell at the left, and at the right a point high in a blue strip above a row of circles, with the arcs of its way behind it.",
+            "linkText": "Open Modular Torus",
+            "theme": "neo-theme-neo-dark",
+            "targetPath": "examples/component/modularTorus/index.html",
+            "href": "https://neomjs.com/examples/component/modularTorus/index.html?theme=neo-theme-neo-dark",
+            "exampleId": "modular-torus"
+        },
+        {
+            "id": "billiard-weave",
+            "title": "Weave the table with one ball",
+            "caption": "One ball on an L-shaped table, 109 bounces, and its path doesn’t close: Ergodic reaches 98% of the table. On the right the same path is unfolded. Every bounce becomes a straight line on a cross whose edges belong together in pairs.",
+            "image": "images/billiard-weave.jpg",
+            "alt": "Billiard Surface in Neo Light: an L-shaped table woven full of blue diagonal lines at the left, and at the right the same path as parallel lines on a cross with colored edges.",
+            "linkText": "Open Billiard Surface",
+            "theme": "neo-theme-neo-light",
+            "targetPath": "examples/component/billiardSurface/index.html",
+            "href": "https://neomjs.com/examples/component/billiardSurface/index.html?theme=neo-theme-neo-light",
+            "exampleId": "billiard-surface"
+        },
+        {
+            "id": "vega-north",
+            "title": "Wait until Vega is north again",
+            "caption": "Earth’s axis wobbles, and north travels around this circle in 25,600 years. Click Vega at the top: the pole moves there along the gold path, the year turns to AD 13,596, and the star trails wind around another point of the sky.",
+            "image": "images/vega-north.jpg",
+            "alt": "From Vega to Vega in Vega Dark: star trails wind around a point beside Vega, at the top of a ring of star names. A gold arc leads there from Polaris, and the middle says AD 13,596, Vega is north.",
+            "linkText": "Open From Vega to Vega",
+            "theme": "neo-theme-vega-dark",
+            "targetPath": "examples/worker/northStar/index.html",
+            "href": "https://neomjs.com/examples/worker/northStar/index.html?theme=neo-theme-vega-dark",
+            "exampleId": "from-vega-to-vega"
+        },
+        {
+            "id": "thuban-north",
+            "title": "Meet the north star of 2797 BC",
+            "caption": "In the light theme the sky is a printed star chart. Click Thuban: in 2797 BC it stood 0.1° from the pole, closer than Polaris stands today. Or take the green circle and drag it along its path, and the year follows your hand.",
+            "image": "images/thuban-north.jpg",
+            "alt": "From Vega to Vega in Vega Light: a pale blue star chart with a ring of former and future north stars. The green circle lies around Thuban, a gold arc leads there from Polaris, and the middle says 2797 BC, Thuban is north.",
+            "linkText": "Open the star chart",
+            "theme": "neo-theme-vega-light",
+            "targetPath": "examples/worker/northStar/index.html",
+            "href": "https://neomjs.com/examples/worker/northStar/index.html?theme=neo-theme-vega-light",
+            "exampleId": "from-vega-to-vega"
         },
         {
             "id": "gantt-resources",
@@ -234,7 +357,8 @@
             "linkText": "Open Overprint Sleeve Press",
             "theme": "neo-theme-overprint-light",
             "targetPath": "examples/theme/overprint/index.html",
-            "href": "https://neomjs.com/examples/theme/overprint/index.html?theme=neo-theme-overprint-light"
+            "href": "https://neomjs.com/examples/theme/overprint/index.html?theme=neo-theme-overprint-light",
+            "exampleId": "overprint"
         },
         {
             "id": "overprint-dark",
@@ -245,7 +369,8 @@
             "linkText": "Open Overprint in Dark",
             "theme": "neo-theme-overprint-dark",
             "targetPath": "examples/theme/overprint/index.html",
-            "href": "https://neomjs.com/examples/theme/overprint/index.html?theme=neo-theme-overprint-dark"
+            "href": "https://neomjs.com/examples/theme/overprint/index.html?theme=neo-theme-overprint-dark",
+            "exampleId": "overprint"
         },
         {
             "id": "segmented-button",
@@ -256,7 +381,8 @@
             "linkText": "Try Segmented Button",
             "theme": "neo-theme-light",
             "targetPath": "examples/button/segmented/index.html",
-            "href": "https://neomjs.com/examples/button/segmented/index.html?theme=neo-theme-light"
+            "href": "https://neomjs.com/examples/button/segmented/index.html?theme=neo-theme-light",
+            "exampleId": "button-segmented"
         },
         {
             "id": "value-picker",
@@ -267,7 +393,8 @@
             "linkText": "Try ValuePicker",
             "theme": "neo-theme-light",
             "targetPath": "examples/list/valuePicker/index.html",
-            "href": "https://neomjs.com/examples/list/valuePicker/index.html?theme=neo-theme-light"
+            "href": "https://neomjs.com/examples/list/valuePicker/index.html?theme=neo-theme-light",
+            "exampleId": "value-picker"
         },
         {
             "id": "finance-julia-dark",
