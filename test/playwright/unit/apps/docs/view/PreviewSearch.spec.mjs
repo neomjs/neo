@@ -12,8 +12,11 @@ import {test, expect}  from '@playwright/test';
 import Neo             from '../../../../../../src/Neo.mjs';
 import * as core       from '../../../../../../src/core/_export.mjs';
 import MainContainer   from '../../../../../../docs/app/view/MainContainer.mjs';
-import {renderInlineProse,
-        renderMarkdown}        from '../../../../../../docs/app/view/referenceMarkdown.mjs';
+import {
+    renderInlineProse,
+    renderMarkdown
+}                              from '../../../../../../docs/app/view/referenceMarkdown.mjs';
+import {referenceLandingTopics} from '../../../../../../docs/app/view/referenceLandingTopics.mjs';
 import {renderLanding,
         renderSearch,
         searchFieldAttributes}      from '../../../../../../docs/app/view/referenceRenderer.mjs';
@@ -1333,29 +1336,63 @@ test('supports keyboard search navigation, ARIA 1.2 combobox/listbox, slash focu
 
 test('ranks Engine entry classes first in reference search', () => {
     const classes = [
-        {id: 'Portal.view.home.parts.Grid', isEngineSource: true, members: [], root: 'apps'},
-        {id: 'Neo.layout.Grid', members: [], root: 'src'},
-        {id: 'Neo.grid.Row', members: [], root: 'src'},
-        {id: 'Neo.grid.Body', members: [], root: 'src'},
-        {id: 'Neo.grid.View', members: [], root: 'src'},
-        {id: 'Neo.grid.Columns', members: [], root: 'src'},
-        {id: 'Neo.grid.Container', members: [], root: 'src'},
-        {id: 'Neo.button.Split', members: [], root: 'src'},
-        {id: 'Neo.button.Base', members: [], root: 'src'},
-        {id: 'Neo.data.Store', members: [], root: 'src'}
+        {id: 'Portal.view.home.parts.Grid', isEngineSource: true,  root: 'apps'},
+        {id: 'Shop.view.Grid',              isEngineSource: false, root: 'apps'},
+        {id: 'Neo.layout.Grid',             root: 'src'},
+        {id: 'Neo.grid.Row',                root: 'src'},
+        {id: 'Neo.grid.Body',               root: 'src'},
+        {id: 'Neo.grid.View',               ntype: 'grid-view',      root: 'src'},
+        {id: 'Neo.grid.Columns',            root: 'src'},
+        {id: 'Neo.grid.Container',          ntype: 'grid-container', root: 'src'},
+        {id: 'Neo.component.mwc.Button',    root: 'src'},
+        {id: 'Neo.grid.header.Button',      root: 'src'},
+        {id: 'Neo.tab.header.Button',       root: 'src'},
+        {id: 'Neo.table.header.Button',     root: 'src'},
+        {id: 'Neo.button.Split',            ntype: 'split-button', root: 'src'},
+        {id: 'Neo.button.Base',             ntype: 'button',       root: 'src'},
+        {id: 'Neo.data.Store',              ntype: 'store',        root: 'src'},
+        {id: 'Neo.worker.Data',             root: 'src'}
     ];
-    const search = query => findReferenceMatches({
-        catalog        : {classes},
-        catalogClasses : new Map(classes.map(entry => [entry.id, entry])),
-        isVisibleMember: () => true,
-        query,
-        searchEntries  : null,
-        showProtected  : false
-    }).filter(match => match.kind === null).map(match => match.classId);
+    const searchEntries = [
+        [7,  'c', 'columns', null, 'p', 0],
+        [12, 'c', 'menu',    null, 'p', 0],
+        [13, 'c', 'text',    null, 'p', 0],
+        [14, 'm', 'load',    null, 'p', 0]
+    ];
 
-    expect(search('grid').slice(0, 3)).toEqual(['Neo.layout.Grid', 'Neo.grid.Container', 'Neo.grid.View']);
-    expect(search('grid')).not.toContain('Portal.view.home.parts.Grid');
-    expect(search('button').slice(0, 2)).toEqual(['Neo.button.Base', 'Neo.button.Split']);
-    expect(search('store')[0]).toBe('Neo.data.Store');
-    expect(search('Portal.view.home.parts.Grid')[0]).toBe('Portal.view.home.parts.Grid')
+    for (const entries of [null, searchEntries]) {
+        const search = query => findReferenceMatches({
+            catalog      : {classes},
+            query,
+            searchEntries: entries,
+            showProtected: false
+        }).filter(match => match.kind === null).map(match => match.classId);
+
+        const gridHits = search('grid');
+        expect(gridHits.slice(0, 3)).toEqual(['Neo.grid.Container', 'Neo.grid.View', 'Neo.layout.Grid']);
+        expect(gridHits).not.toContain('Portal.view.home.parts.Grid');
+        expect(gridHits.at(-1)).toBe('Shop.view.Grid');
+
+        expect(search('button').slice(0, 2)).toEqual(['Neo.button.Base', 'Neo.button.Split']);
+        expect(search('split')[0]).toBe('Neo.button.Split');
+        expect(search('store')[0]).toBe('Neo.data.Store');
+        expect(search('data')[0]).toBe('Neo.data.Store');
+
+        expect(search('Neo.grid.header.Button')[0]).toBe('Neo.grid.header.Button');
+        expect(search('Neo.layout.Grid')[0]).toBe('Neo.layout.Grid');
+        expect(search('Portal.view.home.parts.Grid')[0]).toBe('Portal.view.home.parts.Grid');
+        expect(search('Shop.view.Grid')[0]).toBe('Shop.view.Grid')
+    }
+
+    const landingCatalog = new Map(referenceLandingTopics.map(([id]) => [id, {id}])),
+          landingNodes   = renderLanding({
+              catalog       : {counts: {}},
+              catalogClasses: landingCatalog,
+              classHref     : id => '#/reference/' + id,
+              headingId     : 'heading'
+          }),
+          landingCardIds = landingNodes.find(node => node.cls?.includes('landing-grid')).cn
+              .map(card => card.cn[0].cn.find(child => child.tag === 'code').text);
+
+    expect(landingCardIds).toEqual(referenceLandingTopics.map(([id]) => id))
 });

@@ -1,3 +1,5 @@
+import {referenceLandingTopics} from './referenceLandingTopics.mjs';
+
 /**
  * @module Docs.view.referenceSearch
  * @summary Pure lookup, label, and search-index traversal helpers for the API reference reader.
@@ -170,17 +172,11 @@ function isEngineClassId(classId) {
     return classId === 'Neo' || classId.startsWith('Neo.')
 }
 
-const entryClassIds = new Set([
-    'Neo.button.Base',
-    'Neo.button.Split',
-    'Neo.component.Base',
-    'Neo.container.Base',
-    'Neo.core.Base',
-    'Neo.data.Store',
-    'Neo.grid.Container',
-    'Neo.grid.View',
-    'Neo.state.Provider'
-]);
+const entryClassIds     = new Set(referenceLandingTopics.map(([id]) => id)),
+      entryPackagesById = new Map(referenceLandingTopics.map(([id]) => [
+          id,
+          new Set(id.toLowerCase().split('.').slice(1, -1))
+      ]));
 
 /**
  * @summary Identifies the entry class of each topic on the reference landing page.
@@ -189,6 +185,17 @@ const entryClassIds = new Set([
  */
 function isEntryClassId(classId) {
     return entryClassIds.has(classId)
+}
+
+/**
+ * @summary Identifies landing-topic entry classes whose package path contains the search query
+ * (for example `Neo.button.Base` and `Neo.button.Split` for `button`).
+ * @param {String} classId    Canonical class identifier.
+ * @param {String} normalized Lowercased trimmed query.
+ * @returns {Boolean}
+ */
+function isMatchingPackageEntry(classId, normalized) {
+    return Boolean(entryPackagesById.get(classId)?.has(normalized))
 }
 
 /**
@@ -221,6 +228,7 @@ export function findReferenceMatches({catalog, query, searchEntries, showProtect
             .sort((a, b) =>
                 Number(a.rank !== 0) - Number(b.rank !== 0) ||
                 Number(isEngineClassId(b.entry.id)) - Number(isEngineClassId(a.entry.id)) ||
+                Number(isMatchingPackageEntry(b.entry.id, normalized)) - Number(isMatchingPackageEntry(a.entry.id, normalized)) ||
                 a.rank - b.rank ||
                 Number(isEntryClassId(b.entry.id)) - Number(isEntryClassId(a.entry.id)) ||
                 a.entry.id.localeCompare(b.entry.id)
