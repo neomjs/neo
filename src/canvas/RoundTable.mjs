@@ -672,17 +672,6 @@ class RoundTable extends Base {
         me.glows.clear()
     }
 
-    /**
-     * @summary Releases the one pending callback without resetting the replay clock between frames.
-     * @protected
-     */
-    cancelFrame() {
-        if (this.animationId != null) {
-            hasRaf ? cancelAnimationFrame(this.animationId) : clearTimeout(this.animationId);
-            this.animationId = null
-        }
-    }
-
     /** @summary Suspends the replay, including a callback queued before the pause. */
     pause() {
         this.cancelFrame();

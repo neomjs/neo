@@ -181,10 +181,7 @@ class Header extends Base {
      * @protected
      */
     cancelFrame() {
-        if (this.animationId != null) {
-            hasRaf ? cancelAnimationFrame(this.animationId) : clearTimeout(this.animationId);
-            this.animationId = null
-        }
+        super.cancelFrame();
         this.lastFrameTime = 0
     }
 

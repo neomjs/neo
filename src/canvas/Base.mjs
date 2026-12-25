@@ -1,5 +1,7 @@
 import NeoBase from '../core/Base.mjs';
 
+const hasRaf = typeof requestAnimationFrame === 'function';
+
 /**
  * @summary Abstract base class for Canvas Renderers.
  *
@@ -241,6 +243,19 @@ class Base extends NeoBase {
     }
 
     /**
+     * @summary Cancels the one pending frame.
+     * @protected
+     */
+    cancelFrame() {
+        let me = this;
+
+        if (me.animationId != null) {
+            hasRaf ? cancelAnimationFrame(me.animationId) : clearTimeout(me.animationId);
+            me.animationId = null
+        }
+    }
+
+    /**
      * @summary Clears the graph state and stops the render loop unless a newer canvas or window already owns it.
      * @param {Object} [data]          Optional canvas/window guard payload
      * @param {String} [data.canvasId] Target canvas id
@@ -253,6 +268,7 @@ class Base extends NeoBase {
             return
         }
 
+        me.cancelFrame();
         me.#waitGeneration++;
         me.set({
             animationId   : null,

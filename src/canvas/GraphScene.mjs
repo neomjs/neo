@@ -933,9 +933,6 @@ class GraphScene extends Base {
 
         if (!me.matchesGraph(data)) return;
 
-        me.animationId != null && (hasRaf ? cancelAnimationFrame(me.animationId) : clearTimeout(me.animationId));
-        me.animationId = null;
-
         canvas?.removeEventListener('webglcontextlost',     me.onContextLostHandler);
         canvas?.removeEventListener('webglcontextrestored', me.onContextRestoredHandler);
 
