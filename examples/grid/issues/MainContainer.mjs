@@ -160,23 +160,6 @@ class MainContainer extends Viewport {
     }
 
     /**
-     * Owns the initial snapshot load, wires the subtitle to store changes, and shows the theme button for
-     * the theme the example started in.
-     */
-    onConstructed() {
-        super.onConstructed();
-
-        let me    = this,
-            store = me.getReference('grid').store;
-
-        store.on({filter: me.onStoreChange, load: me.onStoreChange, scope: me});
-        store.getCount() > 0 && me.onStoreChange();
-
-        me.syncThemeButton();
-        me.loadSnapshot()
-    }
-
-    /**
      * @summary Reads the public issue snapshot, keeping a failed network read visible and retryable. The example
      * owns its initial load rather than leaving Store's fire-and-forget autoLoad to reject into the App Worker.
      * Unexpected errors still propagate; a departed Docs stage has no view left to update.
@@ -200,7 +183,7 @@ class MainContainer extends Viewport {
         } catch (error) {
             if (me.isDestroyed || error === Neo.isDestroyed) return;
 
-            const {status, type} = error ?? {};
+            let {status, type} = error ?? {};
 
             if (!((status === 0 && ['abort', 'error', 'timeout'].includes(type)) ||
                   (type === 'load' && status >= 400 && status < 600))) {
@@ -211,6 +194,23 @@ class MainContainer extends Viewport {
             heading.update();
             retry.hidden = false
         }
+    }
+
+    /**
+     * Owns the initial snapshot load, wires the subtitle to store changes, and shows the theme button for
+     * the theme the example started in.
+     */
+    onConstructed() {
+        super.onConstructed();
+
+        let me    = this,
+            store = me.getReference('grid').store;
+
+        store.on({filter: me.onStoreChange, load: me.onStoreChange, scope: me});
+        store.getCount() > 0 && me.onStoreChange();
+
+        me.syncThemeButton();
+        me.loadSnapshot()
     }
 
     /**
