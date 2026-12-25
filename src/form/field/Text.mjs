@@ -792,9 +792,9 @@ class Text extends Field {
     }
 
     /**
-     * Triggered after the readOnly config got changed
-     * @param {Boolean} value
-     * @param {Boolean} oldValue
+     * @summary Updates read-only styling, input attribute, and trigger visibility when `readOnly` changes.
+     * @param {Boolean} value    The new read-only state
+     * @param {Boolean} oldValue The previous read-only state
      * @protected
      */
     afterSetReadOnly(value, oldValue) {
@@ -807,7 +807,7 @@ class Text extends Field {
         me.updateReadOnlyState();
 
         me.triggers?.forEach(trigger => {
-            trigger.hidden = value ? true : trigger.getHiddenState?.() || false
+            trigger.hidden = value ? true : (trigger.showOnHover && !trigger.isHovered) || trigger.getHiddenState?.() || false
         })
     }
 
@@ -917,6 +917,12 @@ class Text extends Field {
             nodes        = isWrapped ? inputEl.cn.filter(node => !oldValue.some(item => item.id === node.componentId)) : [inputEl],
             postTriggers = value.filter(item => item.align !== 'start').sort((a, b) => b.weight - a.weight), // DESC
             preTriggers  = value.filter(item => item.align === 'start').sort((a, b) => a.weight - b.weight); // ASC
+
+        if (me.readOnly) {
+            value.forEach(trigger => {
+                trigger.hidden = true
+            })
+        }
 
         nodes = [
             ...preTriggers.map( trigger => trigger.createVdomReference()),
