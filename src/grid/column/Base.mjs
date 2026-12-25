@@ -194,7 +194,7 @@ class Column extends Base {
     }
 
     /**
-     * @summary Re-keys the owning body's `columnPositions`, grid `columns`, pooled cell components, header button, and repaints cells when `dataField` changes.
+     * @summary Re-keys the owning body's `columnPositions`, grid `columns`, pooled cell components, header button, and schedules a buffered repaint when `dataField` changes.
      * @param {String|null} value    The new dataField
      * @param {String|null} oldValue The previous dataField
      * @protected
@@ -211,11 +211,18 @@ class Column extends Base {
                 components, row;
 
             if (pos) {
+                // The columnPositions collection is keyed by 'dataField'.
+                // To update the key in the internal Map, we must remove the item (using the old key),
+                // update the property, and re-add it (indexing with the new key).
+                // Modifying it in-place would break the Map index.
                 colPositions.map.delete(oldValue);
                 pos.dataField = value;
                 colPositions.map.set(value, pos)
             }
 
+            // The grid's columns collection is keyed by 'dataField' too. Its item already carries the
+            // new value, so the Map index is re-keyed here directly; the items array keeps the
+            // column's position, and grid.columns.get(newDataField) resolves again.
             if (columns?.get(oldValue) === me) {
                 columns.map.delete(oldValue);
                 columns.map.set(value, me)
@@ -241,10 +248,10 @@ class Column extends Base {
                 button.dataField = value
             }
 
-            me.useValueBanding && gridContainer?.syncValueBandingFields();
+            // The stored search scope stays fixed; only its caption relative to these columns changes.
             gridContainer?.syncSearchToolbar();
             gridContainer?.headerMenuInstance?.refresh();
-            gridContainer?.repaintCells()
+            gridContainer?.onColumnDataFieldChange()
         }
     }
 

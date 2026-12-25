@@ -237,6 +237,7 @@
         "grid/CellEditingRecordShapesEditors.spec.mjs",
         "grid/ClearedPoolRowSelectionNL.spec.mjs",
         "grid/ColumnCrossBodyDnD.spec.mjs",
+        "grid/ColumnDataField.spec.mjs",
         "grid/ColumnOverdragScroll.spec.mjs",
         "grid/ContentSizedScrollPagesNL.spec.mjs",
         "grid/GridDragScrollTouchNL.spec.mjs",

@@ -7,7 +7,8 @@
  * 2. Re-keys `body.columnPositions` in place and updates `grid.columns` and the header button.
  * 3. Preserves `body.updateCellPositions(newField, newWidth)` on locked bodies without throwing.
  * 4. Migrates pooled `row.components[oldValue]` to `row.components[value]` without leaks or duplicate instantiation.
- * 5. Immediately repaints rendered text, renderer, and component cells with the new `dataField` and value.
+ * 5. Buffers value-banding sync and cell repaints via `grid.Container#onColumnDataFieldChange()`, so simultaneous
+ *    `dataField` + `renderer` updates settle without running the old renderer on the new field type.
  * 6. Lets `Neo.grid.column.AnimatedChange` inherit `getBody()` from `Neo.grid.column.Base`.
  *
  * @see Neo.grid.column.Base
@@ -106,18 +107,25 @@ test.describe('Neo.grid.column.Base#afterSetDataField', () => {
      * @returns {Promise<Neo.grid.Container>}
      */
     async function createMountedGrid(columns) {
-        const data = Array.from({length: 5}, (_, i) => ({
-            id      : i + 1,
-            startOld: `SO-${i}`,
-            startNew: `SN-${i}`,
-            midOld  : `MO-${i}`,
-            midNew  : `MN-${i}`,
-            midTail : `MT-${i}`,
-            endOld  : `EO-${i}`,
-            endNew  : `EN-${i}`,
-            metricA : `MA-${i}`,
-            metricB : `MB-${i}`
-        }));
+        const bandOldValues = ['A', 'A', 'B', 'B', 'B'],
+              bandNewValues = ['X', 'Y', 'Y', 'Z', 'Z'],
+              names         = ['Alice', 'Bob', 'Cara', 'Dan', 'Eve'],
+              data          = Array.from({length: 5}, (_, i) => ({
+                  id      : i + 1,
+                  bandOld : bandOldValues[i],
+                  bandNew : bandNewValues[i],
+                  name    : names[i],
+                  score   : (i + 1) * 10.5,
+                  startOld: `SO-${i}`,
+                  startNew: `SN-${i}`,
+                  midOld  : `MO-${i}`,
+                  midNew  : `MN-${i}`,
+                  midTail : `MT-${i}`,
+                  endOld  : `EO-${i}`,
+                  endNew  : `EN-${i}`,
+                  metricA : `MA-${i}`,
+                  metricB : `MB-${i}`
+              }));
 
         store = Neo.create(Store, {
             keyProperty: 'id',
@@ -125,6 +133,10 @@ test.describe('Neo.grid.column.Base#afterSetDataField', () => {
             model      : {
                 fields: [
                     {name: 'id',       type: 'Integer'},
+                    {name: 'bandOld',  type: 'String'},
+                    {name: 'bandNew',  type: 'String'},
+                    {name: 'name',     type: 'String'},
+                    {name: 'score',    type: 'Number'},
                     {name: 'startOld', type: 'String'},
                     {name: 'startNew', type: 'String'},
                     {name: 'midOld',   type: 'String'},
@@ -380,5 +392,100 @@ test.describe('Neo.grid.column.Base#afterSetDataField', () => {
         expect(orphan.getBody()).toBeNull();
 
         orphan.destroy()
+    });
+
+    test('simultaneous dataField and renderer swap waits for the 1ms buffer so the old numeric renderer never throws mid-turn', async () => {
+        let oldRendererCallsAfterSwap = 0,
+            swapped                   = false;
+
+        await createMountedGrid([
+            {dataField: 'id', text: 'ID', width: 80},
+            {
+                dataField: 'score',
+                text     : 'Score',
+                width    : 140,
+                renderer : ({value}) => {
+                    if (swapped) {
+                        oldRendererCallsAfterSwap++
+                    }
+
+                    return value.toFixed(1)
+                }
+            }
+        ]);
+
+        const {body, columns} = grid,
+              col             = columns.get('score'),
+              asText          = ({value}) => `Name: ${value}`;
+
+        expect(findVdomCell(body, 0, 'score')?.html).toBe('10.5');
+        expect(findVnodeCell(body, 0, 'score')?.innerHTML).toBe('10.5');
+
+        // Mutate dataField and renderer synchronously in one turn
+        swapped       = true;
+        col.dataField = 'name';
+        col.renderer  = asText;
+
+        expect(oldRendererCallsAfterSwap).toBe(0);
+
+        await grid.timeout(20);
+
+        expect(oldRendererCallsAfterSwap).toBe(0);
+
+        const expectedNames = ['Alice', 'Bob', 'Cara', 'Dan', 'Eve'];
+
+        for (let i = 0; i < 5; i++) {
+            expect(findVdomCell(body, i, 'score')).toBeNull();
+            expect(findVdomCell(body, i, 'name')?.html).toBe(`Name: ${expectedNames[i]}`);
+            expect(findVnodeCell(body, i, 'score')).toBeNull();
+            expect(findVnodeCell(body, i, 'name')?.innerHTML).toBe(`Name: ${expectedNames[i]}`)
+        }
+    });
+
+    test('changing dataField on a useValueBanding column syncs store.valueBandingFields and repaints band classes', async () => {
+        await createMountedGrid([
+            {dataField: 'id',      text: 'ID',    width: 80},
+            {dataField: 'bandOld', text: 'Group', useValueBanding: true, width: 120}
+        ]);
+
+        const {body, columns} = grid,
+              col             = columns.get('bandOld'),
+              bandCls         = (rowIndex, field) => {
+                  const cls = findVdomCell(body, rowIndex, field)?.cls || [];
+                  return cls.find(name => name.startsWith('neo-value-band-'))
+              };
+
+        expect(store.valueBandingFields).toEqual(['bandOld']);
+        expect([0, 1, 2, 3, 4].map(i => bandCls(i, 'bandOld'))).toEqual([
+            'neo-value-band-1',
+            'neo-value-band-1',
+            'neo-value-band-2',
+            'neo-value-band-2',
+            'neo-value-band-2'
+        ]);
+
+        col.dataField = 'bandNew';
+        await grid.timeout(20);
+
+        expect(store.valueBandingFields).toEqual(['bandNew']);
+        expect([0, 1, 2, 3, 4].map(i => store.valueBandsMap.get(i + 1)?.bandNew)).toEqual([
+            true, false, false, true, true
+        ]);
+
+        const expectedValues = ['X', 'Y', 'Y', 'Z', 'Z'],
+              expectedBands  = [
+                  'neo-value-band-1',
+                  'neo-value-band-2',
+                  'neo-value-band-2',
+                  'neo-value-band-1',
+                  'neo-value-band-1'
+              ];
+
+        for (let i = 0; i < 5; i++) {
+            expect(findVdomCell(body, i, 'bandOld')).toBeNull();
+            expect(findVdomCell(body, i, 'bandNew')?.html).toBe(expectedValues[i]);
+            expect(bandCls(i, 'bandNew')).toBe(expectedBands[i]);
+            expect(findVnodeCell(body, i, 'bandNew')?.className).toContain(expectedBands[i])
+        }
     })
 });
