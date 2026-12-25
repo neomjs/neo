@@ -269,6 +269,9 @@ test.describe('Neo.component.Splitter — keyboard resize', () => {
         await neo.destroyComponent(rootId);
         rootId = null;
 
+        // the second mount reuses every id, so the first one has to be off the page
+        await expect(page.locator('#splitter-kb-root')).toHaveCount(0);
+
         await mountFixture(page, neo);
 
         const pointerStart = await extentOf(page, 'splitter-kb-next', 'width');
