@@ -39,12 +39,12 @@ class BugCard extends Container {
                 text  : 'Click or tap a crack to see which bug it is, and drag to turn the bowl.'
             }, {
                 module : Button,
-                handler: 'onSlowestClick',
-                text   : 'Show the slowest fix'
+                handler: 'onWidestClick',
+                text   : 'Show the widest crack'
             }, {
                 module : Button,
                 handler: 'onOpenClick',
-                text   : 'Show an open bug'
+                text   : 'Show an open crack'
             }]
         }, {
             module: Container,

@@ -12,6 +12,7 @@ import {expect, test} from '@playwright/test';
 import fs             from 'node:fs';
 import Neo            from '../../../../../../src/Neo.mjs';
 import * as core      from '../../../../../../src/core/_export.mjs';
+import Bowl           from '../../../../../../examples/worker/mendedYear/Bowl.mjs';
 import Bugs           from '../../../../../../examples/worker/mendedYear/Bugs.mjs';
 import Cracks         from '../../../../../../examples/worker/mendedYear/Cracks.mjs';
 
@@ -51,6 +52,16 @@ test.describe('Neo.examples.worker.mendedYear.Cracks', () => {
 
         expect(part(.04, .24) / part(.76, .96)).toBeGreaterThan(.45);
         expect(part(.04, .24) / part(.76, .96)).toBeLessThan(.8)
+    });
+
+    test('lets the bugs that were open longest crack the wall up and down rather than along the year, close to their day', () => {
+        const {length} = Bowl.trace('outside'),
+              longest  = cracks.lines.slice(0, 200),
+              days     = longest.map(({a, b}) => Math.abs(b[0] - a[0]) / fullTurn * 365).sort((a, b) => a - b),
+              steep    = longest.filter(({a, b}) => Math.abs(b[1] - a[1]) * length > Math.abs(b[0] - a[0]) * Bowl.sample('outside', (a[1] + b[1]) / 2).radius);
+
+        expect(steep.length).toBeGreaterThan(140);
+        expect(days[100]).toBeLessThan(7)
     });
 
     test('lets every crack pass the day of its bug', () => {

@@ -7,7 +7,7 @@ const
     number   = value => value.toLocaleString('en-US'),
     renderer = 'Neo.examples.worker.mendedYear.canvas.BowlRenderer',
     route    = '/examples/worker/mendedYear/index.html?theme=neo-theme-vega-dark',
-    waitOf   = ({found, mended}) => Date.parse(mended) - Date.parse(found);
+    waitOf   = ({found, mended}) => Date.parse(mended ?? file.asOf) - Date.parse(found);
 
 /**
  * @param {Page} page
@@ -68,10 +68,10 @@ test.describe('examples/worker/mendedYear', () => {
             await expect(page.locator('.mended-year-number')).toHaveText([number(file.bugs.length - open_.length), number(open_.length)]);
             await expect(page.locator('.mended-year-story')).toContainText(`${number(file.bugs.length)} bugs`);
 
-            // The slowest fix of all stands in front once it's called
-            const longest = file.bugs.filter(({mended}) => mended).reduce((a, b) => waitOf(b) > waitOf(a) ? b : a);
+            // The widest crack, of the bug that was open longest, stands in front once it's called
+            const longest = file.bugs.reduce((a, b) => waitOf(b) > waitOf(a) ? b : a);
 
-            await page.getByRole('button', {name: 'Show the slowest fix'}).click();
+            await page.getByRole('button', {name: 'Show the widest crack'}).click();
             await expect(card).toContainText(longest.title);
             await expect(card.getByRole('link')).toHaveAttribute('href', `https://github.com/neomjs/neo/issues/${longest.id}`);
             await expect.poll(async () => (await shown(page)).chosen).toBe(longest.id);
@@ -195,7 +195,7 @@ test.describe('examples/worker/mendedYear', () => {
                 await page.setViewportSize({height, width});
                 await expect.poll(crowded, `${width} × ${height}`).toEqual([]);
 
-                await page.getByRole('button', {name: 'Show the slowest fix'}).click();
+                await page.getByRole('button', {name: 'Show the widest crack'}).click();
                 await expect(page.locator('.mended-year-title')).toBeVisible();
                 await expect.poll(crowded, `${width} × ${height}, with a bug`).toEqual([]);
                 await page.getByRole('button', {name: 'Close'}).click()

@@ -161,7 +161,8 @@ class Cracks extends Base {
 
     /**
      * @summary Cuts the shard at the bug's day. Of several ways through that day it takes one that leaves two shards of about the same
-     * size and is short itself, as clay does.
+     * size and is short itself, as clay does. The first ones, of the bugs that were open longest, run between rim and foot rather than
+     * across the months, so they stay close to their day.
      * @param {Object} bug
      * @param {Number} bug.id
      * @param {Number} bug.turn
@@ -198,8 +199,9 @@ class Cracks extends Base {
 
                 if (parts) {
                     let [first, second] = parts.shards.map(corners => Cracks.areaOf(corners) * radius * Bowl.trace('outside').length),
+                        steep           = Math.abs(Math.sin(angle)) / (1 + index / 150),
                         whole           = first + second,
-                        score           = 2 * Math.min(first, second) / whole - (.3 / Math.sqrt(whole) + .4) * parts.length + .25 * random();
+                        score           = 2 * Math.min(first, second) / whole - (.3 / Math.sqrt(whole) + .4) * parts.length + .9 * steep + .25 * random();
 
                     if (!best || score > best.score) {
                         best = {parts, place, score, shard, way}

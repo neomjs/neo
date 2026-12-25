@@ -51,13 +51,6 @@ class ViewportController extends ComponentController {
     }
 
     /**
-     * @summary Shows the bug that took longest to mend.
-     */
-    onSlowestClick() {
-        this.show(this.getState('cuts').find(cut => cut.mended !== null))
-    }
-
-    /**
      * @summary Once the bowl stands, the year runs. For somebody who wants no motion it has run already.
      * @param {Object}  data
      * @param {Boolean} data.still
@@ -75,6 +68,13 @@ class ViewportController extends ComponentController {
      */
     onUnsupported() {
         this.setState({date: this.getState('end'), hasBowl: false})
+    }
+
+    /**
+     * @summary Shows the bug that was open longest.
+     */
+    onWidestClick() {
+        this.show(this.getState('cuts')[0])
     }
 
     /**

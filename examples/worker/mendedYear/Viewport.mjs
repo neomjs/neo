@@ -122,7 +122,7 @@ class Viewport extends BaseViewport {
                         bind  : {hidden: ({hasBowl}) => !hasBowl},
                         cls   : ['mended-year-gold-note'],
                         tag   : 'p',
-                        text  : 'The gold is kintsugi, the Japanese art of mending what broke and letting it show.'
+                        text  : 'Red is open, and gold is mended, as in kintsugi, the Japanese art of letting a repair show.'
                     }, {
                         module: Component,
                         bind  : {hidden: 'hasBowl'},

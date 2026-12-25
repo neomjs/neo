@@ -240,9 +240,8 @@ test.describe('Neo.examples.worker.mendedYear', () => {
         expect(host.chosen).toBe(3)
     });
 
-    test('leads to the slowest fix, and to the open bug that waits longest, on the last day of the year', () => {
-        // The longest wait of all is one that goes on
-        const {cuts}     = Bugs.createCuts([...rows, {...rows[3], found: '2026-01-05T00:00Z', id: 6}], '2026-12-25T12:00Z'),
+    test('leads to the widest crack, and to the open bug that waits longest, on the last day of the year', () => {
+        const {cuts}     = Bugs.createCuts([...rows, {...rows[3], found: '2026-12-01T00:00Z', id: 6}], '2026-12-25T12:00Z'),
               shown      = [],
               state      = {cuts, date: 30, end: 358.5},
               controller = Neo.create(ViewportController, {component: {getController: () => null, on: () => {}, un: () => {}}});
@@ -253,7 +252,7 @@ test.describe('Neo.examples.worker.mendedYear', () => {
             setState    : (name, value) => state[name] = value
         });
 
-        controller.onSlowestClick();
+        controller.onWidestClick();
         state.date = 30;
         controller.onOpenClick();
         expect(shown).toEqual([[2, 358.5], [6, 358.5]]);
