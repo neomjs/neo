@@ -12,13 +12,6 @@ const EffectManager = {
      */
     effectStack: [],
     /**
-     * True while an outermost resume() call is draining queuedEffects.
-     * Prevents nested pause()/resume() batches triggered during flush from re-entering and double-running effects.
-     * @member {Boolean} isFlushing=false
-     * @protected
-     */
-    isFlushing: false,
-    /**
      * A counter to manage nested calls to pauseTracking() and resumeTracking(). The active effect collects no
      * dependencies while it is greater than 0. Each effect has its own: push() starts it at 0, pop() restores the
      * outer effect's.
@@ -147,19 +140,11 @@ const EffectManager = {
         if (me.pauseCounter > 0) {
             me.pauseCounter--;
 
-            if (me.pauseCounter === 0 && !me.isFlushing && me.queuedEffects.size > 0) {
-                me.isFlushing = true;
+            while (me.pauseCounter === 0 && me.queuedEffects.size > 0) {
+                let effect = me.queuedEffects.values().next().value;
 
-                try {
-                    while (me.pauseCounter === 0 && me.queuedEffects.size > 0) {
-                        let effect = me.queuedEffects.values().next().value;
-
-                        me.queuedEffects.delete(effect);
-                        effect.run()
-                    }
-                } finally {
-                    me.isFlushing = false
-                }
+                me.queuedEffects.delete(effect);
+                effect.run()
             }
         }
     },

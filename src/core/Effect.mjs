@@ -42,10 +42,10 @@ class Effect {
     isRunning = null
     /**
      * Cleanup functions for `isRunning` subscribers registered at construction.
-     * @member {Function[]} #subscriberCleanups=[]
-     * @private
+     * @member {Function[]} subscriberCleanups=[]
+     * @protected
      */
-    #subscriberCleanups = []
+    subscriberCleanups = []
 
     /**
      * @member fn
@@ -92,7 +92,7 @@ class Effect {
         me.isRunning = new Config(false);
 
         if (subscriber) {
-            [].concat(subscriber).forEach(sub => me.#subscriberCleanups.push(me.isRunning.subscribe(sub)))
+            [].concat(subscriber).forEach(sub => me.subscriberCleanups.push(me.isRunning.subscribe(sub)))
         }
 
         if (lazy) {
@@ -111,8 +111,8 @@ class Effect {
         EffectManager.dequeue(me);
         me.dependencies.forEach(cleanup => cleanup());
         me.dependencies.clear();
-        me.#subscriberCleanups.forEach(cleanup => cleanup());
-        me.#subscriberCleanups.length = 0;
+        me.subscriberCleanups.forEach(cleanup => cleanup());
+        me.subscriberCleanups.length = 0;
         me._fn         = null;
         me.isDestroyed = true
     }

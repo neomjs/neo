@@ -384,7 +384,7 @@ test.describe('Neo.state.Provider reactivity tracking leaks (#24747)', () => {
             expect(() => provider.setData('text', 'bad')).toThrow('invalid validated value');
             expect(component._skipTwoWayPush).toBeUndefined();
             expect(EffectManager.isTrackingPaused).toBe(false);
-            expect(EffectManager.isFlushing).toBe(false);
+            expect(EffectManager.isPaused()).toBe(false);
 
             // Two-way pushes from the component back to the provider must still work
             component.validated = 'from-component';
@@ -395,6 +395,83 @@ test.describe('Neo.state.Provider reactivity tracking leaks (#24747)', () => {
             expect(component.validated).toBe('from-provider')
         } finally {
             component.destroy()
+        }
+    });
+
+    test('A flushed effect calling setData() reads the updated formula synchronously right after setData()', () => {
+        const provider = Neo.create(StateProvider, {
+            data    : {a: 1, trigger: 0},
+            formulas: {
+                double: data => data.a * 2
+            }
+        });
+
+        const seen      = [],
+              untracked = fn => {
+                  EffectManager.pauseTracking();
+                  try {
+                      return fn()
+                  } finally {
+                      EffectManager.resumeTracking()
+                  }
+              };
+
+        const effect = new Effect(() => {
+            const t = provider.getHierarchyData().trigger;
+
+            if (t > 0) {
+                provider.setData('a', t * 5);
+                seen.push(untracked(() => provider.getData('double')))
+            }
+        });
+
+        try {
+            provider.setData('trigger', 1);
+            expect(seen).toEqual([10])
+        } finally {
+            effect.destroy();
+            provider.destroy()
+        }
+    });
+
+    test('Formula write pauses tracking so reactive reads inside onDataPropertyChange do not subscribe the formula', () => {
+        let formulaRuns = 0;
+
+        class ObservingProvider extends StateProvider {
+            static config = {
+                className: 'Test.Unit.State.ProviderReactivity.ObservingProvider'
+            }
+
+            onDataPropertyChange(key) {
+                if (key === 'total') {
+                    this.getData('unrelated')
+                }
+            }
+        }
+        ObservingProvider = Neo.setupClass(ObservingProvider);
+
+        const provider = Neo.create(ObservingProvider, {
+            data    : {price: 10, unrelated: 'a'},
+            formulas: {
+                total: data => {
+                    formulaRuns++;
+                    return data.price * 2
+                }
+            }
+        });
+
+        try {
+            expect(formulaRuns).toBe(1);
+            expect(provider.getData('total')).toBe(20);
+
+            provider.setData('unrelated', 'b');
+            expect(formulaRuns, 'formula must not subscribe to reads inside onDataPropertyChange').toBe(1);
+
+            provider.setData('price', 15);
+            expect(formulaRuns).toBe(2);
+            expect(provider.getData('total')).toBe(30)
+        } finally {
+            provider.destroy()
         }
     });
 });

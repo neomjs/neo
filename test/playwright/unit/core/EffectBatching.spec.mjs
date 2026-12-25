@@ -358,7 +358,7 @@ test.describe('Neo.core.EffectManager & Neo.core.Base', () => {
 
             expect(aRuns).toBe(1);
             expect(seen).toEqual([[2, 20]]);
-            expect(EffectManager.isFlushing).toBe(false);
+            expect(EffectManager.isPaused()).toBe(false);
             expect(EffectManager.queuedEffects.size).toBe(0)
         } finally {
             effectA.destroy();
@@ -409,7 +409,8 @@ test.describe('Neo.core.EffectManager & Neo.core.Base', () => {
             expect(cfgB.get()).toBe(20);
             expect(cfgC.get()).toBe(25);
             expect(seen).toEqual([25]);
-            expect(EffectManager.isFlushing).toBe(false)
+            expect(EffectManager.isPaused()).toBe(false);
+            expect(EffectManager.queuedEffects.size).toBe(0)
         } finally {
             effectA.destroy();
             effectB.destroy();
@@ -417,7 +418,7 @@ test.describe('Neo.core.EffectManager & Neo.core.Base', () => {
         }
     });
 
-    test('A throwing effect during resume() resets isFlushing so subsequent batches continue to flush', () => {
+    test('A throwing effect during resume() does not block subsequent batches from flushing', () => {
         const cfgBad  = new Config(1),
               cfgGood = new Config('a'),
               goodLog = [];
@@ -438,7 +439,7 @@ test.describe('Neo.core.EffectManager & Neo.core.Base', () => {
             EffectManager.pause();
             cfgBad.set(2);
             expect(() => EffectManager.resume()).toThrow('flush failure');
-            expect(EffectManager.isFlushing).toBe(false);
+            expect(EffectManager.isPaused()).toBe(false);
 
             EffectManager.pause();
             try {
@@ -451,6 +452,145 @@ test.describe('Neo.core.EffectManager & Neo.core.Base', () => {
         } finally {
             badEffect.destroy();
             goodEffect.destroy()
+        }
+    });
+
+    test('Nested Neo.batch() inside a flushed effect flushes synchronously before returning', () => {
+        const a         = new Config(0),
+              trigger   = new Config(0),
+              derived   = new Config(0),
+              seen      = [],
+              untracked = fn => {
+                  EffectManager.pauseTracking();
+                  try {
+                      return fn()
+                  } finally {
+                      EffectManager.resumeTracking()
+                  }
+              };
+
+        const deriveEffect = new Effect(() => {
+            derived.set(a.get() * 2)
+        });
+
+        const triggerEffect = new Effect(() => {
+            const t = trigger.get();
+
+            if (t > 0) {
+                Neo.batch(() => a.set(t * 5));
+                seen.push(untracked(() => derived.get()))
+            }
+        });
+
+        try {
+            trigger.set(1);
+            Neo.batch(() => trigger.set(2));
+
+            expect(seen).toEqual([10, 20])
+        } finally {
+            deriveEffect.destroy();
+            triggerEffect.destroy()
+        }
+    });
+
+    test('Two effects feeding each other through batched writes terminate via isRunning guard', () => {
+        const x = new Config(0),
+              y = new Config(0);
+
+        let runs = 0;
+
+        const effectX = new Effect(() => {
+            const v = y.get();
+
+            if (++runs > 60) {
+                throw new Error('runaway')
+            }
+
+            if (v > 0) {
+                Neo.batch(() => x.set(v + 1))
+            }
+        });
+
+        const effectY = new Effect(() => {
+            const v = x.get();
+
+            if (++runs > 60) {
+                throw new Error('runaway')
+            }
+
+            if (v > 0) {
+                Neo.batch(() => y.set(v + 1))
+            }
+        });
+
+        try {
+            Neo.batch(() => y.set(1));
+            expect(runs).toBeLessThan(20)
+        } finally {
+            effectX.destroy();
+            effectY.destroy()
+        }
+    });
+
+    test('An effect calling pause() without resuming halts the resume() drain loop until the matching resume()', () => {
+        const trigger = new Config(0);
+
+        let effect1Runs = 0,
+            effect2Runs = 0,
+            heldPause   = false;
+
+        const effect1 = new Effect(() => {
+            effect1Runs++;
+
+            if (trigger.get() > 0) {
+                EffectManager.pause();
+                heldPause = true
+            }
+        });
+
+        const effect2 = new Effect(() => {
+            effect2Runs++;
+            trigger.get()
+        });
+
+        let   effect2RunCalls = 0;
+        const origEffect2Run  = effect2.run;
+
+        effect2.run = function() {
+            if (++effect2RunCalls > 5) {
+                throw new Error('resume() drain loop did not halt while paused')
+            }
+
+            return origEffect2Run.call(this)
+        };
+
+        try {
+            effect1Runs     = 0;
+            effect2Runs     = 0;
+            effect2RunCalls = 0;
+
+            EffectManager.pause();
+            trigger.set(1);
+            EffectManager.resume();
+
+            expect(effect1Runs).toBe(1);
+            expect(effect2Runs, 'queued effect waits while effect1 holds pause open').toBe(0);
+            expect(EffectManager.isPaused()).toBe(true);
+            expect(EffectManager.queuedEffects.has(effect2)).toBe(true);
+
+            heldPause = false;
+            EffectManager.resume();
+
+            expect(effect2Runs).toBe(1);
+            expect(EffectManager.isPaused()).toBe(false);
+            expect(EffectManager.queuedEffects.size).toBe(0)
+        } finally {
+            if (heldPause) {
+                EffectManager.resume()
+            }
+
+            effect1.destroy();
+            effect2.destroy()
         }
     });
 });
