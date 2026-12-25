@@ -287,6 +287,8 @@ class RecordFactory extends Base {
                     }
 
                     /**
+                     * Compares a field value with its baseline. Nested fields use their full dotted path,
+                     * e.g. `'user.address.city'`. Absent nested scopes count as unchanged.
                      * @param {String} fieldName
                      * @returns {Boolean|null} null in case the model does not use trackModifiedFields, true in case a change was found
                      */
@@ -294,12 +296,14 @@ class RecordFactory extends Base {
                         let me = this;
 
                         if (model.trackModifiedFields) {
-                            let dataScope, originalDataScope;
+                            const fullFieldName = fieldName;
+
+                            let dataScope, originalDataScope, leafName = fieldName;
 
                             if (model.hasNestedFields && fieldName?.includes('.')) {
                                 let nsArray = fieldName.split('.');
 
-                                fieldName         = nsArray.pop();
+                                leafName          = nsArray.pop();
                                 dataScope         = Neo.ns(nsArray, false, me[dataSymbol]);
                                 originalDataScope = Neo.ns(nsArray, false, me[originalDataSymbol])
                             } else {
@@ -309,13 +313,13 @@ class RecordFactory extends Base {
 
                             // Check if the field exists
                             if (
-                                !model.getField(fieldName) &&        // Check for leaf fields (could be excluded inside the real data)
-                                !Object.hasOwn(dataScope, fieldName) // Check the data tree
+                                !model.getField(fullFieldName) &&                                    // Check for declared fields (leaf or full dotted path)
+                                !(dataScope != null && Object.hasOwn(dataScope, leafName))          // Check the data tree
                             ) {
-                                console.error('The record does not contain the field', fieldName, me)
+                                console.error('The record does not contain the field', fullFieldName, me)
                             }
 
-                            return !Neo.isEqual(dataScope[fieldName], originalDataScope[fieldName])
+                            return !Neo.isEqual(dataScope?.[leafName], originalDataScope?.[leafName])
                         }
 
                         return null

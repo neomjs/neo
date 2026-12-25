@@ -148,5 +148,40 @@ test.describe('Model nested fields three and more levels deep (#22968)', () => {
         expect(store.updateRecords([{id: 1, user: {address: {city: 'Kiel', geo: {lat: 54.3}}}}])).toEqual({errors: [], missing: []});
         expect(record.get('user.address.city')).toBe('Kiel');
         expect(record.get('user.address.geo.lat')).toBe(54.3)
+    });
+
+    test('isModifiedField handles absent nested scopes without crashing or logging false errors (#24758)', async () => {
+        const store  = await createStore({data: [{id: 1}, {id: 2, user: {}}]}),
+              bare   = store.get(1),
+              empty  = store.get(2),
+              errors = [],
+              originalError = console.error;
+
+        console.error = (...args) => errors.push(args);
+        try {
+            // declared 2-level and 3-level fields on a record without the nested object: unchanged, no crash, no error
+            expect(bare.isModifiedField('user.name')).toBe(false);
+            expect(bare.isModifiedField('user.address.city')).toBe(false);
+
+            // declared leaf unset inside an existing scope: unchanged and no false error
+            expect(empty.isModifiedField('user.name')).toBe(false);
+            expect(empty.isModifiedField('user.address.city')).toBe(false);
+            expect(errors).toEqual([]);
+
+            // writing a previously absent nested scope marks the field dirty, accepting the baseline clears it
+            bare.set({'user.name': 'Ada'});
+            expect(bare.isModifiedField('user.name')).toBe(true);
+            bare.reset({'user.name': 'Ada'});
+            expect(bare.isModifiedField('user.name')).toBe(false);
+            expect(bare.isModified).toBe(false);
+            expect(errors).toEqual([]);
+
+            // unknown fields still log, without throwing when the scope is absent
+            expect(bare.isModifiedField('user.unknown')).toBe(false);
+            expect(bare.isModifiedField('unknown')).toBe(false);
+            expect(errors.map(([, field]) => field)).toEqual(['user.unknown', 'unknown'])
+        } finally {
+            console.error = originalError
+        }
     })
 });
