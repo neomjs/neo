@@ -122,16 +122,16 @@ test.describe('Neo.examples.component.juliaAtlas.Renderer', () => {
         }
     });
 
-    test('caches Mandelbrot buffer across c-scrubs and refines Julia progressively to completion', () => {
-        const {putCalls, surface} = mountMockSurface({canvasId: 'c-cache', height: 120, width: 240, windowId: 'w-cache'});
-        surface.cancelScheduledFrame();
+    test('caches Mandelbrot buffer across c-scrubs, uses monospace badge font stack, and refines Julia progressively to completion', () => {
+        const {ctx, putCalls, surface} = mountMockSurface({canvasId: 'c-cache', height: 120, width: 240, windowId: 'w-cache'});
+        surface.clock.cancel();
 
-        // Initial render computes coarse Mandelbrot and coarse Julia, then refines both progressively
-        surface.renderFrame();
+        // Mount render computes coarse Mandelbrot and coarse Julia, then marks both for progressive refinement
         expect(surface.mandelbrotRenders).toBe(1);
         expect(surface.mandelbrotRefining).toBe(true);
         expect(surface.juliaRefining).toBe(true);
         expect(putCalls.length).toBe(2);
+        expect(ctx.font).toContain('SFMono-Regular, Menlo, Consolas, monospace');
 
         // Step progressive refinement until settled
         let guard = 0;
@@ -144,6 +144,7 @@ test.describe('Neo.examples.component.juliaAtlas.Renderer', () => {
 
         // Scrubbing c via setAtlasState MUST NOT recompute Mandelbrot buffer
         Renderer.setAtlasState({canvasId: 'c-cache', ci: 0.355, cr: 0.355});
+        surface.clock.cancel();
         surface.renderFrame();
         expect(surface.mandelbrotRenders).toBe(1);
 
@@ -154,11 +155,13 @@ test.describe('Neo.examples.component.juliaAtlas.Renderer', () => {
         expect(snap.drawn).toBe(true);
         expect(snap.mode).toBe('split');
         expect(snap.surfaceCount).toBe(1);
+        expect(snap.width).toBe(240);
+        expect(snap.height).toBe(120);
     });
 
     test('writes accurate Mandelbrot interior vs exterior pixels with expected axis polarity', () => {
         const {surface} = mountMockSurface({canvasId: 'c-px', height: 120, width: 240, windowId: 'w-px'});
-        surface.cancelScheduledFrame();
+        surface.clock.cancel();
 
         let guard = 0;
         while ((surface.mandelbrotDirty || surface.mandelbrotRefining || surface.juliaDirty || surface.juliaRefining) && guard++ < 20) {
@@ -226,106 +229,88 @@ test.describe('Neo.examples.component.juliaAtlas.Renderer', () => {
     });
 
     test('couples Mandelbrot surface and detached Julia surface in same session with 60fps drag & hoverScrub lockstep', () => {
-        const scheduled = [];
-        let   nextRaf   = 1;
-        const origRaf   = globalThis.requestAnimationFrame;
-        const origCanc  = globalThis.cancelAnimationFrame;
+        const {surface: mSurf} = mountMockSurface({
+            canvasId : 'c-win-a',
+            height   : 200,
+            mode     : 'mandelbrot',
+            sessionId: 'win-a',
+            width    : 300,
+            windowId : 'win-a'
+        });
+        const {surface: jSurf} = mountMockSurface({
+            canvasId : 'c-win-b',
+            height   : 200,
+            mode     : 'julia',
+            sessionId: 'win-a',
+            width    : 280,
+            windowId : 'win-b'
+        });
 
-        globalThis.requestAnimationFrame = fn => {
-            const id = nextRaf++;
-            scheduled.push({fn, id});
-            return id
-        };
-        globalThis.cancelAnimationFrame = () => {};
+        expect(mSurf.getPaneRect('mandelbrot')).toEqual({height: 200, width: 300, x: 0, y: 0});
+        expect(mSurf.getPaneRect('julia')).toBeNull();
+        expect(mSurf.juliaBuffer).toBeNull();
+        expect(jSurf.getPaneRect('julia')).toEqual({height: 200, width: 280, x: 0, y: 0});
+        expect(jSurf.getPaneRect('mandelbrot')).toBeNull();
+        expect(jSurf.mandelbrotBuffer).toBeNull();
 
-        try {
-            const {surface: mSurf} = mountMockSurface({
-                canvasId : 'c-win-a',
-                height   : 200,
-                mode     : 'mandelbrot',
-                sessionId: 'win-a',
-                width    : 300,
-                windowId : 'win-a'
-            });
-            const {surface: jSurf} = mountMockSurface({
-                canvasId : 'c-win-b',
-                height   : 200,
-                mode     : 'julia',
-                sessionId: 'win-a',
-                width    : 280,
-                windowId : 'win-b'
-            });
-
-            expect(mSurf.getPaneRect('mandelbrot')).toEqual({height: 200, width: 300, x: 0, y: 0});
-            expect(mSurf.getPaneRect('julia')).toBeNull();
-            expect(mSurf.juliaBuffer).toBeNull();
-            expect(jSurf.getPaneRect('julia')).toEqual({height: 200, width: 280, x: 0, y: 0});
-            expect(jSurf.getPaneRect('mandelbrot')).toBeNull();
-            expect(jSurf.mandelbrotBuffer).toBeNull();
-
-            // Settle both surfaces and clear scheduled rAF ids
-            let guard = 0;
-            while ((mSurf.mandelbrotDirty || mSurf.mandelbrotRefining || jSurf.juliaDirty || jSurf.juliaRefining) && guard++ < 20) {
-                mSurf.renderFrame();
-                jSurf.renderFrame();
-            }
-            mSurf.animationId = null;
-            jSurf.animationId = null;
-            scheduled.length  = 0;
-
-            const mRendersBefore = mSurf.mandelbrotRenders;
-
-            // Drag c on Window A -> Window B immediately marked dirty & frame scheduled in SAME updateMouseState call
-            const dragPt = mSurf.screenToComplex({pane: 'mandelbrot', x: 180, y: 70});
-            Renderer.updateMouseState({button: 0, buttons: 1, canvasId: 'c-win-a', down: true, x: 180, y: 70});
-            expect(jSurf.juliaDirty).toBe(true);
-            expect(jSurf.juliaInteractive).toBe(true);
-            expect(jSurf.animationId).not.toBeNull();
-            expect(mSurf.mandelbrotDirty).toBe(false);
-            expect(Renderer.getSnapshot({canvasId: 'c-win-b'}).cr).toBeCloseTo(dragPt.re, 10);
-            expect(Renderer.getSnapshot({canvasId: 'c-win-b'}).surfaceCount).toBe(2);
-
-            // Release drag -> triggers crisp 1x1 refinement on Window B without recomputing Mandelbrot
+        // Settle both surfaces and cancel queued FrameClock handles
+        let guard = 0;
+        while ((mSurf.mandelbrotDirty || mSurf.mandelbrotRefining || jSurf.juliaDirty || jSurf.juliaRefining) && guard++ < 20) {
+            mSurf.renderFrame();
             jSurf.renderFrame();
-            expect(jSurf.juliaRefining).toBe(false); // still held during drag
-            Renderer.updateMouseState({button: 0, buttons: 0, canvasId: 'c-win-a', up: true, x: 180, y: 70});
-            expect(jSurf.juliaRefining).toBe(true);
-            expect(mSurf.mandelbrotRenders).toBe(mRendersBefore);
-
-            // Hover move WITHOUT hoverScrub does NOT move c
-            const beforeHover = Renderer.getSnapshot({canvasId: 'c-win-a'});
-            Renderer.updateMouseState({buttons: 0, canvasId: 'c-win-a', x: 90, y: 40});
-            expect(Renderer.getSnapshot({canvasId: 'c-win-a'}).cr).toBeCloseTo(beforeHover.cr, 10);
-
-            // Enable hoverScrub -> unpressed pointer move on M immediately updates c and marks Window B dirty
-            Renderer.setAtlasState({canvasId: 'c-win-a', hoverScrub: true});
-            jSurf.juliaDirty  = false;
-            jSurf.animationId = null;
-
-            const hoverPt = mSurf.screenToComplex({pane: 'mandelbrot', x: 110, y: 55});
-            Renderer.updateMouseState({buttons: 0, canvasId: 'c-win-a', x: 110, y: 55});
-            expect(jSurf.juliaDirty).toBe(true);
-            expect(jSurf.animationId).not.toBeNull();
-            expect(Renderer.getSnapshot({canvasId: 'c-win-b'}).cr).toBeCloseTo(hoverPt.re, 10);
-            expect(Renderer.getSnapshot({canvasId: 'c-win-b'}).ci).toBeCloseTo(hoverPt.im, 10);
-            expect(Renderer.getSnapshot({canvasId: 'c-win-b'}).hoverScrub).toBe(true);
-
-            // Shift-held hover does NOT scrub c
-            Renderer.updateMouseState({buttons: 0, canvasId: 'c-win-a', shiftKey: true, x: 240, y: 120});
-            expect(Renderer.getSnapshot({canvasId: 'c-win-b'}).cr).toBeCloseTo(hoverPt.re, 10);
-
-            // Clicking Mandelbrot while hoverScrub is on pins c and turns hoverScrub off
-            const pinPt = mSurf.screenToComplex({pane: 'mandelbrot', x: 180, y: 110});
-            Renderer.updateMouseState({button: 0, buttons: 1, canvasId: 'c-win-a', down: true, x: 180, y: 110});
-            Renderer.updateMouseState({button: 0, buttons: 0, canvasId: 'c-win-a', up: true, x: 180, y: 110});
-            expect(Renderer.getSnapshot({canvasId: 'c-win-b'}).cr).toBeCloseTo(pinPt.re, 10);
-            expect(Renderer.getSnapshot({canvasId: 'c-win-b'}).hoverScrub).toBe(false);
-            Renderer.updateMouseState({buttons: 0, canvasId: 'c-win-a', x: 100, y: 80});
-            expect(Renderer.getSnapshot({canvasId: 'c-win-b'}).cr).toBeCloseTo(pinPt.re, 10);
-        } finally {
-            globalThis.requestAnimationFrame = origRaf;
-            globalThis.cancelAnimationFrame  = origCanc
         }
+        mSurf.clock.cancel();
+        jSurf.clock.cancel();
+
+        const mRendersBefore = mSurf.mandelbrotRenders;
+
+        // Drag c on Window A -> Window B immediately marked dirty & FrameClock scheduled in SAME updateMouseState call
+        const dragPt = mSurf.screenToComplex({pane: 'mandelbrot', x: 180, y: 70});
+        Renderer.updateMouseState({button: 0, buttons: 1, canvasId: 'c-win-a', down: true, x: 180, y: 70});
+        expect(jSurf.juliaDirty).toBe(true);
+        expect(jSurf.juliaInteractive).toBe(true);
+        expect(jSurf.clock.animationId).not.toBeNull();
+        expect(mSurf.mandelbrotDirty).toBe(false);
+        expect(Renderer.getSnapshot({canvasId: 'c-win-b'}).cr).toBeCloseTo(dragPt.re, 10);
+        expect(Renderer.getSnapshot({canvasId: 'c-win-b'}).surfaceCount).toBe(2);
+
+        // Release drag -> triggers crisp 1x1 refinement on Window B without recomputing Mandelbrot
+        jSurf.renderFrame();
+        expect(jSurf.juliaRefining).toBe(false); // still held during drag
+        Renderer.updateMouseState({button: 0, buttons: 0, canvasId: 'c-win-a', up: true, x: 180, y: 70});
+        expect(jSurf.juliaRefining).toBe(true);
+        expect(mSurf.mandelbrotRenders).toBe(mRendersBefore);
+
+        // Hover move WITHOUT hoverScrub does NOT move c
+        const beforeHover = Renderer.getSnapshot({canvasId: 'c-win-a'});
+        Renderer.updateMouseState({buttons: 0, canvasId: 'c-win-a', x: 90, y: 40});
+        expect(Renderer.getSnapshot({canvasId: 'c-win-a'}).cr).toBeCloseTo(beforeHover.cr, 10);
+
+        // Enable hoverScrub -> unpressed pointer move on M immediately updates c and marks Window B dirty
+        Renderer.setAtlasState({canvasId: 'c-win-a', hoverScrub: true});
+        jSurf.juliaDirty = false;
+        jSurf.clock.cancel();
+
+        const hoverPt = mSurf.screenToComplex({pane: 'mandelbrot', x: 110, y: 55});
+        Renderer.updateMouseState({buttons: 0, canvasId: 'c-win-a', x: 110, y: 55});
+        expect(jSurf.juliaDirty).toBe(true);
+        expect(jSurf.clock.animationId).not.toBeNull();
+        expect(Renderer.getSnapshot({canvasId: 'c-win-b'}).cr).toBeCloseTo(hoverPt.re, 10);
+        expect(Renderer.getSnapshot({canvasId: 'c-win-b'}).ci).toBeCloseTo(hoverPt.im, 10);
+        expect(Renderer.getSnapshot({canvasId: 'c-win-b'}).hoverScrub).toBe(true);
+
+        // Shift-held hover does NOT scrub c
+        Renderer.updateMouseState({buttons: 0, canvasId: 'c-win-a', shiftKey: true, x: 240, y: 120});
+        expect(Renderer.getSnapshot({canvasId: 'c-win-b'}).cr).toBeCloseTo(hoverPt.re, 10);
+
+        // Clicking Mandelbrot while hoverScrub is on pins c and turns hoverScrub off
+        const pinPt = mSurf.screenToComplex({pane: 'mandelbrot', x: 180, y: 110});
+        Renderer.updateMouseState({button: 0, buttons: 1, canvasId: 'c-win-a', down: true, x: 180, y: 110});
+        Renderer.updateMouseState({button: 0, buttons: 0, canvasId: 'c-win-a', up: true, x: 180, y: 110});
+        expect(Renderer.getSnapshot({canvasId: 'c-win-b'}).cr).toBeCloseTo(pinPt.re, 10);
+        expect(Renderer.getSnapshot({canvasId: 'c-win-b'}).hoverScrub).toBe(false);
+        Renderer.updateMouseState({buttons: 0, canvasId: 'c-win-a', x: 100, y: 80});
+        expect(Renderer.getSnapshot({canvasId: 'c-win-b'}).cr).toBeCloseTo(pinPt.re, 10)
     });
 
     test('mode switching preserves zoom/pan views and reallocates buffers cleanly', () => {
@@ -391,47 +376,42 @@ test.describe('Neo.examples.component.juliaAtlas.Renderer', () => {
         expect(tab2A.isDestroyed).toBeFalsy();
     });
 
-    test('pause cancels any queued animation frame (rAF or SharedWorker timer) and resume schedules at most one loop', () => {
-        const canceled   = [];
-        let   nextRafId  = 1;
-        const origRaf    = globalThis.requestAnimationFrame;
-        const origCancel = globalThis.cancelAnimationFrame;
+    test('delegates frame scheduling to FrameClock, cancels on pause/destroy, and coalesces repeated resume calls', () => {
+        const {surface} = mountMockSurface({canvasId: 'c-pause', height: 80, width: 160, windowId: 'w-pause'});
+        const clock     = surface.clock;
 
-        globalThis.requestAnimationFrame = () => nextRafId++;
-        globalThis.cancelAnimationFrame  = id => canceled.push(id);
+        expect(clock?.className).toBe('Neo.examples.worker.FrameClock');
 
-        try {
-            const {surface} = mountMockSurface({canvasId: 'c-pause', height: 80, width: 160, windowId: 'w-pause'});
+        clock.cancel();
+        surface.updateResources(160, 80);
 
-            surface.cancelScheduledFrame();
-            nextRafId       = 1;
-            canceled.length = 0;
+        const firstId = clock.animationId;
+        expect(firstId).not.toBeNull();
 
-            surface.updateResources(160, 80);
+        Renderer.pause({canvasId: 'c-pause'});
+        expect(clock.animationId).toBeNull();
+        expect(surface.isPaused).toBe(true);
 
-            const firstId = surface.animationId;
-            expect(firstId).toBe(1);
+        Renderer.resume({canvasId: 'c-pause'});
+        const resumedId = clock.animationId;
+        expect(surface.isPaused).toBe(false);
+        expect(resumedId).not.toBeNull();
 
-            Renderer.pause({canvasId: 'c-pause'});
-            expect(canceled).toEqual([firstId]);
-            expect(surface.animationId).toBeNull();
-            expect(surface.isPaused).toBe(true);
+        // Repeated resume calls must not replace the pending FrameClock handle
+        Renderer.resume({canvasId: 'c-pause'});
+        expect(clock.animationId).toBe(resumedId);
 
-            Renderer.resume({canvasId: 'c-pause'});
-            Renderer.resume({canvasId: 'c-pause'});
-            expect(surface.isPaused).toBe(false);
-            expect(surface.animationId).toBe(2);
-            expect(nextRafId).toBe(3);
-        } finally {
-            globalThis.requestAnimationFrame = origRaf;
-            globalThis.cancelAnimationFrame  = origCancel
-        }
+        // Destruction cancels any pending handle and destroys the owned FrameClock cleanly
+        let   cancelCount = 0;
+        const origCancel  = clock.cancel.bind(clock);
+        clock.cancel = () => {
+            cancelCount++;
+            origCancel()
+        };
 
-        // Verify SharedWorker 60 Hz setTimeout fallback when requestAnimationFrame is absent
-        const {surface: swSurface} = mountMockSurface({canvasId: 'c-sw', height: 80, width: 160, windowId: 'w-sw'});
-        expect(swSurface.animationUsesTimeout).toBe(true);
-        expect(swSurface.animationId).not.toBeNull();
-        Renderer.pause({canvasId: 'c-sw'});
-        expect(swSurface.animationId).toBeNull();
+        surface.destroy();
+        expect(cancelCount).toBeGreaterThanOrEqual(1);
+        expect(clock.isDestroyed).toBe(true);
+        expect(surface.isDestroyed).toBe(true)
     });
 });

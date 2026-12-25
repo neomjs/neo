@@ -115,7 +115,7 @@ class Viewport extends BaseViewport {
                             module: Component,
                             cls   : ['neo-julia-atlas-subtitle'],
                             tag   : 'p',
-                            text  : 'f_c(z) = z² + c · Parameter & Dynamical Planes'
+                            text  : 'f(z) = z² + c · Parameter & Dynamical Planes'
                         }]
                     }, {
                         module: Container,
@@ -193,6 +193,15 @@ class Viewport extends BaseViewport {
                             keyboardNavigation: true,
                             reference         : 'landmark-picker',
                             vdom              : {'aria-label': 'Curated landmarks'}
+                        }, {
+                            module: Button,
+                            bind  : {
+                                cls   : data => ['neo-julia-atlas-window-action', data.detached ? 'is-detached' : ''],
+                                hidden: data => !data.canDetach,
+                                text  : data => data.detached ? 'Re-dock Julia' : 'Detach Julia Plane'
+                            },
+                            handler  : 'onDetachToggle',
+                            reference: 'detach-btn'
                         }]
                     }, {
                         module: Container,
@@ -244,19 +253,19 @@ class Viewport extends BaseViewport {
 
                             items: [{
                                 module : Button,
-                                bind   : {ui: data => data.showOrbits ? 'primary' : 'ghost'},
+                                bind   : {ui: data => data.showOrbits ? 'primary' : null},
                                 handler: 'onOrbitToggle',
                                 text   : 'Orbits'
                             }, {
                                 module : Button,
-                                bind   : {ui: data => data.showDistance ? 'primary' : 'ghost'},
+                                bind   : {ui: data => data.showDistance ? 'primary' : null},
                                 handler: 'onDistanceToggle',
                                 text   : 'Filaments'
                             }, {
                                 module: Button,
                                 bind  : {
                                     pressed: data => data.hoverScrub,
-                                    ui     : data => data.hoverScrub ? 'primary' : 'ghost'
+                                    ui     : data => data.hoverScrub ? 'primary' : null
                                 },
                                 handler  : 'onHoverScrubToggle',
                                 reference: 'hover-scrub-btn',
@@ -265,23 +274,13 @@ class Viewport extends BaseViewport {
                                 module: Button,
                                 bind  : {
                                     text: data => data.walking ? 'Pause Walk' : 'Walk ∂M',
-                                    ui  : data => data.walking ? 'primary' : 'ghost'
+                                    ui  : data => data.walking ? 'primary' : null
                                 },
                                 handler: 'onWalkToggle'
                             }, {
-                                module: Button,
-                                bind  : {
-                                    hidden: data => !data.canDetach,
-                                    text  : data => data.detached ? 'Re-dock Julia' : 'Detach Julia Plane',
-                                    ui    : data => data.detached ? 'primary' : 'ghost'
-                                },
-                                handler  : 'onDetachToggle',
-                                reference: 'detach-btn'
-                            }, {
                                 module : Button,
                                 handler: 'onResetViews',
-                                text   : 'Reset Views',
-                                ui     : 'ghost'
+                                text   : 'Reset Views'
                             }]
                         }]
                     }, {
@@ -291,7 +290,7 @@ class Viewport extends BaseViewport {
 
                         items: [{
                             module   : Component,
-                            bind     : {text: data => data.landmarkNote ? `${data.landmarkNote}  ·  ${data.probeLabel}` : data.probeLabel},
+                            bind     : {text: data => data.landmarkNote ? `${data.landmarkNote.replace(/\.$/, '')}  ·  ${data.probeLabel}` : data.probeLabel},
                             cls      : ['neo-julia-atlas-note'],
                             reference: 'landmark-note',
                             tag      : 'span'

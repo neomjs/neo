@@ -222,4 +222,95 @@ test.describe('Neo.examples.component.juliaAtlas.ViewportController', () => {
             Neo.currentWorker = origWorker
         }
     });
+
+    test('flushes final resting c after rapid hover-scrub burst via trailing timer and clears timer on hover-off or destroy', async () => {
+        const origSetTimeout   = globalThis.setTimeout;
+        const origClearTimeout = globalThis.clearTimeout;
+        const origNow          = Date.now;
+        const timers           = new Map();
+        let   nextTimerId      = 1;
+        let   now              = 1000;
+
+        Date.now = () => now;
+        globalThis.setTimeout = (fn, delay) => {
+            const id = nextTimerId++;
+            timers.set(id, {delay, fn});
+            return id
+        };
+        globalThis.clearTimeout = id => {
+            timers.delete(id)
+        };
+
+        try {
+            const {controller, provider, setSnap} = createControllerHarness();
+
+            await controller.onHoverScrubToggle();
+            expect(provider.getData('hoverScrub')).toBe(true);
+
+            // Leading move flushes immediately
+            setSnap({ci: 0.1, classification: 'Connected · Main cardioid (period-1 attractor)', connected: true, cr: -0.2});
+            controller.onInteraction({type: 'hover'});
+            await Promise.resolve();
+            expect(provider.getData('cLabel')).toContain('0.2000');
+            expect(controller.trailingSyncTimer).toBeNull();
+
+            // Rapid hover burst within 90ms schedules exactly ONE trailing timer
+            now = 1020;
+            setSnap({ci: 0.4, classification: 'No escape within 180 iterations', connected: null, cr: -0.5});
+            controller.onInteraction({type: 'hover'});
+            const scheduledId = controller.trailingSyncTimer;
+            expect(scheduledId).not.toBeNull();
+            expect(timers.size).toBe(1);
+
+            now = 1045;
+            setSnap({
+                ci            : 0.355,
+                classification: 'Cantor dust · Critical orbit escapes at n = 12',
+                connected     : false,
+                cr            : 0.355
+            });
+            controller.onInteraction({type: 'hover'});
+            expect(controller.trailingSyncTimer).toBe(scheduledId);
+            expect(timers.size).toBe(1);
+
+            // Pointer stops -> trailing timer fires and flushes exact final resting c & status
+            now = 1095;
+            const entry = timers.get(scheduledId);
+            timers.delete(scheduledId);
+            entry.fn();
+            await Promise.resolve();
+
+            expect(controller.trailingSyncTimer).toBeNull();
+            expect(provider.getData('cLabel')).toContain('0.3550');
+            expect(provider.getData('classification')).toContain('Cantor dust');
+            expect(provider.getData('connected')).toBe(false);
+
+            // Hover-off clears any pending trailing timer and flushes resting c
+            now = 1110;
+            setSnap({ci: 0.65, classification: 'Connected · Period-3 attracting cycle', connected: true, cr: -0.15});
+            controller.onInteraction({type: 'hover'});
+            expect(controller.trailingSyncTimer).not.toBeNull();
+
+            await controller.onHoverScrubToggle();
+            expect(provider.getData('hoverScrub')).toBe(false);
+            expect(controller.trailingSyncTimer).toBeNull();
+            expect(timers.size).toBe(0);
+            expect(provider.getData('cLabel')).toContain('0.1500');
+
+            // Destroy cancels any pending trailing timer cleanly
+            now = 1125;
+            controller.onInteraction({type: 'hover'});
+            expect(controller.trailingSyncTimer).not.toBeNull();
+            expect(timers.size).toBe(1);
+
+            controller.destroy();
+            expect(controller.isDestroyed).toBe(true);
+            expect(timers.size).toBe(0);
+            provider.destroy()
+        } finally {
+            Date.now                = origNow;
+            globalThis.setTimeout   = origSetTimeout;
+            globalThis.clearTimeout = origClearTimeout
+        }
+    });
 });

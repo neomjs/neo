@@ -25,11 +25,23 @@ class ViewportController extends ComponentController {
     }
 
     /**
+     * Most recent Julia plane zoom multiplier observed on Window A or relayed from Window B.
+     * @member {Number} juliaZoom=1
+     * @protected
+     */
+    juliaZoom = 1
+    /**
      * Timestamp of the most recent throttled drag or hover snapshot refresh.
      * @member {Number} lastSyncAt=0
      * @protected
      */
     lastSyncAt = 0
+    /**
+     * Most recent Mandelbrot plane zoom multiplier observed on Window A.
+     * @member {Number} mandelbrotZoom=1
+     * @protected
+     */
+    mandelbrotZoom = 1
     /**
      * Target `c` parameter staged before `canvasReady` so early landmark picks survive initialization.
      * @member {{ci: Number, cr: Number}|null} pendingParameter=null
@@ -43,6 +55,12 @@ class ViewportController extends ComponentController {
      */
     themeObserverCleanup = null
     /**
+     * Pending trailing timer ensuring throttled hover or drag bursts flush their final resting snapshot.
+     * @member {Number|null} trailingSyncTimer=null
+     * @protected
+     */
+    trailingSyncTimer = null
+    /**
      * Active interval handle polling HUD coordinates only while Boundary Walk runs.
      * @member {Number|null} walkTimer=null
      * @protected
@@ -50,35 +68,83 @@ class ViewportController extends ComponentController {
     walkTimer = null
 
     /**
-     * @summary Applies one worker telemetry snapshot as the single source of truth for parameter-dependent HUD state.
-     * @param {Object}  snap                   Telemetry snapshot returned by `Renderer#getSnapshot`
+     * @summary Applies a full or companion-scoped worker telemetry snapshot to reactive HUD state without clobbering omitted owner fields.
+     * @param {Object}  snap                    Telemetry snapshot returned by `Renderer#getSnapshot` or companion feedback
      * @param {Boolean} [fromCoordinator=false] True when relayed from Window B to avoid re-broadcast loops
      * @protected
      */
     applySnapshot(snap, fromCoordinator=false) {
         let me       = this,
             provider = me.getStateProvider(),
-            walking  = Boolean(snap.walking),
-            landmark = walking ? null : ComplexDynamics.findLandmark({ci: snap.ci, cr: snap.cr}),
-            probeTag = snap.probeBounded
-                ? 'bounded'
-                : `escapes n = ${snap.probeEscapeStep}`;
+            data     = {},
+            hasC     = Number.isFinite(snap?.cr) && Number.isFinite(snap?.ci),
+            hasProbe = Number.isFinite(snap?.probeZr) && Number.isFinite(snap?.probeZi),
+            walking, landmark, probeTag, companionZoom;
 
-        if (!walking && me.walkTimer) {
-            me.stopWalkTimer()
+        if (!snap) {
+            return
         }
 
-        provider.setData({
-            activeLandmark: landmark ? landmark.id : null,
-            cLabel        : ComplexDynamics.formatComplex({im: snap.ci, prefix: 'c', re: snap.cr}),
-            classification: snap.classification,
-            connected     : snap.connected,
-            hoverScrub    : Boolean(snap.hoverScrub),
-            landmarkNote  : walking ? WALK_NOTE : (landmark ? landmark.note : ''),
-            probeLabel    : `${ComplexDynamics.formatComplex({decimals: 2, im: snap.probeZi, prefix: 'z₀', re: snap.probeZr})} · ${probeTag}`,
-            walking,
-            zoomLabel     : `M ${snap.mandelbrotZoom.toFixed(1)}× · J ${snap.juliaZoom.toFixed(1)}×`
-        });
+        if (typeof snap.walking === 'boolean') {
+            walking      = snap.walking;
+            data.walking = walking;
+
+            if (!walking && me.walkTimer) {
+                me.stopWalkTimer()
+            }
+        } else {
+            walking = Boolean(provider.getData('walking'))
+        }
+
+        if (hasC) {
+            landmark            = walking ? null : ComplexDynamics.findLandmark({ci: snap.ci, cr: snap.cr});
+            data.activeLandmark = landmark ? landmark.id : null;
+            data.cLabel         = ComplexDynamics.formatComplex({im: snap.ci, prefix: 'c', re: snap.cr});
+            data.landmarkNote   = walking ? WALK_NOTE : (landmark ? landmark.note : '')
+        }
+
+        if (snap.classification !== undefined) {
+            data.classification = snap.classification
+        }
+
+        if (snap.connected !== undefined) {
+            data.connected = snap.connected
+        }
+
+        if (typeof snap.hoverScrub === 'boolean') {
+            data.hoverScrub = snap.hoverScrub
+        }
+
+        if (hasProbe) {
+            probeTag        = snap.probeBounded
+                ? 'bounded'
+                : `escapes n = ${snap.probeEscapeStep}`;
+            data.probeLabel = `${ComplexDynamics.formatComplex({decimals: 2, im: snap.probeZi, prefix: 'z₀', re: snap.probeZr})} · ${probeTag}`
+        }
+
+        if (Number.isFinite(snap.mandelbrotZoom)) {
+            me.mandelbrotZoom = snap.mandelbrotZoom
+        }
+
+        if (Number.isFinite(snap.juliaZoom)) {
+            me.juliaZoom = snap.juliaZoom
+        }
+
+        if (!fromCoordinator && me.component?.windowId) {
+            companionZoom = AtlasCoordinator.getCrossGroupJuliaZoom(me.component.windowId);
+
+            if (Number.isFinite(companionZoom)) {
+                me.juliaZoom = companionZoom
+            }
+        }
+
+        if (Number.isFinite(snap.mandelbrotZoom) || Number.isFinite(snap.juliaZoom)) {
+            data.zoomLabel = `M ${me.mandelbrotZoom.toFixed(1)}× · J ${me.juliaZoom.toFixed(1)}×`
+        }
+
+        if (Object.keys(data).length > 0) {
+            provider.setData(data)
+        }
 
         if (!fromCoordinator && me.component?.windowId) {
             AtlasCoordinator.syncSnapshot(me.component.windowId, snap)
@@ -86,13 +152,27 @@ class ViewportController extends ComponentController {
     }
 
     /**
-     * @summary Clears Boundary Walk timers, theme subscriptions, and coordinator ownership on teardown.
+     * @summary Cancels any queued trailing interaction snapshot refresh.
+     * @protected
+     */
+    clearTrailingSync() {
+        let me = this;
+
+        if (me.trailingSyncTimer !== null) {
+            clearTimeout(me.trailingSyncTimer);
+            me.trailingSyncTimer = null
+        }
+    }
+
+    /**
+     * @summary Clears trailing interaction and Boundary Walk timers, theme subscriptions, and coordinator ownership on teardown.
      * @param {...*} args Forwarded destroy arguments
      */
     destroy(...args) {
         let me       = this,
             windowId = me.component?.windowId;
 
+        me.clearTrailingSync();
         me.stopWalkTimer();
         me.themeObserverCleanup?.();
         me.themeObserverCleanup = null;
@@ -102,6 +182,21 @@ class ViewportController extends ComponentController {
         }
 
         super.destroy(...args)
+    }
+
+    /**
+     * @summary Runs a scheduled trailing interaction refresh so resting hover scrubs match the rendered canvas.
+     * @protected
+     */
+    flushTrailingSync() {
+        let me = this;
+
+        me.trailingSyncTimer = null;
+
+        if (!me.isDestroyed) {
+            me.lastSyncAt = Date.now();
+            me.refreshSnapshot()
+        }
     }
 
     /**
@@ -185,6 +280,8 @@ class ViewportController extends ComponentController {
             view     = me.component,
             provider = me.getStateProvider();
 
+        me.clearTrailingSync();
+
         if (provider.getData('detached')) {
             await AtlasCoordinator.redockJulia(view.windowId)
         } else {
@@ -210,27 +307,38 @@ class ViewportController extends ComponentController {
      * @returns {Promise<void>}
      */
     async onHoverScrubToggle() {
-        let me       = this,
-            provider = me.getStateProvider(),
-            next     = !provider.getData('hoverScrub');
+        let me         = this,
+            provider   = me.getStateProvider(),
+            next       = !provider.getData('hoverScrub'),
+            hadPending = me.trailingSyncTimer !== null;
 
+        me.clearTrailingSync();
         provider.setData({hoverScrub: next});
-        await me.pushAtlasState({hoverScrub: next})
+        await me.pushAtlasState({hoverScrub: next});
+
+        if (!next && hadPending) {
+            await me.refreshSnapshot()
+        }
     }
 
     /**
-     * @summary Refreshes HUD telemetry after canvas gestures, throttling mid-drag and hover-scrub updates.
+     * @summary Refreshes HUD telemetry after canvas gestures, throttling bursts with a trailing flush so resting hover scrubs match the rendered canvas.
      * @param {Object} data Interaction payload from `AtlasCanvas`
      */
     onInteraction(data) {
-        let me   = this,
-            type = data?.type,
-            now  = Date.now();
+        let me      = this,
+            type    = data?.type,
+            now     = Date.now(),
+            elapsed = now - me.lastSyncAt;
 
-        if ((type === 'drag' || type === 'hover') && now - me.lastSyncAt < 90) {
+        if ((type === 'drag' || type === 'hover') && elapsed < 90) {
+            if (me.trailingSyncTimer === null) {
+                me.trailingSyncTimer = setTimeout(() => me.flushTrailingSync(), Math.max(0, 90 - elapsed))
+            }
             return
         }
 
+        me.clearTrailingSync();
         me.lastSyncAt = now;
         me.refreshSnapshot()
     }
@@ -377,7 +485,10 @@ class ViewportController extends ComponentController {
     async refreshSnapshot() {
         let me     = this,
             canvas = me.getReference('atlas-canvas'),
-            snap   = await canvas?.getSnapshot?.();
+            snap;
+
+        me.clearTrailingSync();
+        snap = await canvas?.getSnapshot?.();
 
         if (!snap || me.isDestroyed) {
             return

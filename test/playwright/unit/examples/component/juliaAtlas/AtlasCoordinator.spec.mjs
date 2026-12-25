@@ -10,11 +10,13 @@ import {setup} from '../../../../setup.mjs';
 
 setup({appConfig: {name: 'JuliaAtlasCoordinatorTest'}});
 
-import {expect, test}   from '@playwright/test';
-import Neo              from '../../../../../../src/Neo.mjs';
-import * as core        from '../../../../../../src/core/_export.mjs';
-import AtlasCoordinator from '../../../../../../examples/component/juliaAtlas/AtlasCoordinator.mjs';
-import StateProvider    from '../../../../../../src/state/Provider.mjs';
+import {expect, test}     from '@playwright/test';
+import Neo                from '../../../../../../src/Neo.mjs';
+import * as core          from '../../../../../../src/core/_export.mjs';
+import AtlasCoordinator   from '../../../../../../examples/component/juliaAtlas/AtlasCoordinator.mjs';
+import ComplexDynamics    from '../../../../../../examples/component/juliaAtlas/ComplexDynamics.mjs';
+import StateProvider      from '../../../../../../src/state/Provider.mjs';
+import ViewportController from '../../../../../../examples/component/juliaAtlas/ViewportController.mjs';
 
 /**
  * @summary Builds a lightweight mock owner viewport with reactive `StateProvider` and stub `AtlasCanvas`.
@@ -266,11 +268,12 @@ test.describe('Neo.examples.component.juliaAtlas.AtlasCoordinator', () => {
         companion.provider.destroy()
     });
 
-    test('mirrors math state and resets across separate CanvasGroups and isolates multi-tab sessions', async () => {
-        const closeCalls = [];
-        const ownerA     = createMockOwner({windowId: 'tab-a'});
-        const compA      = createMockCompanion({ownerWindowId: 'tab-a', windowId: 'tab-a-j'});
-        const ownerB     = createMockOwner({windowId: 'tab-b'});
+    test('mirrors math state and resets across separate CanvasGroups, closes Window B via closeTopologyWindow on owner exit, and isolates multi-tab sessions', async () => {
+        const closeCalls         = [];
+        const topologyCloseCalls = [];
+        const ownerA             = createMockOwner({windowId: 'tab-a'});
+        const compA              = createMockCompanion({ownerWindowId: 'tab-a', windowId: 'tab-a-j'});
+        const ownerB             = createMockOwner({windowId: 'tab-b'});
 
         Neo.currentWorker = {
             canvasGroups  : {windows: new Map([['tab-a', 'grp-1'], ['tab-a-j', 'grp-2'], ['tab-b', 'grp-3']])},
@@ -278,6 +281,10 @@ test.describe('Neo.examples.component.juliaAtlas.AtlasCoordinator', () => {
             isSharedWorker: true
         };
         Neo.Main = {
+            async closeTopologyWindow(data) {
+                topologyCloseCalls.push(data);
+                return true
+            },
             async windowClose(data) {
                 closeCalls.push(data);
                 if (data.windowId === 'tab-a') {
@@ -303,12 +310,13 @@ test.describe('Neo.examples.component.juliaAtlas.AtlasCoordinator', () => {
         await AtlasCoordinator.resetCompanionView('tab-a');
         expect(compA.resets).toEqual([{scope: 'surface'}]);
 
-        // Companion probe interaction relays back to owner HUD and mirrors probe coords in cross-group mode
+        // Companion probe interaction relays only companion-owned feedback to owner HUD and mirrors probe coords
         AtlasCoordinator.syncCompanionSnapshot('tab-a', {
             ci             : 1,
             classification : 'No escape within 320 iterations',
             connected      : null,
             cr             : 0,
+            hoverScrub     : false,
             juliaZoom      : 1.5,
             mandelbrotZoom : 1.0,
             probeBounded   : true,
@@ -319,16 +327,183 @@ test.describe('Neo.examples.component.juliaAtlas.AtlasCoordinator', () => {
         });
         expect(ownerA.view.controller.applied).toHaveLength(1);
         expect(ownerA.view.controller.applied[0].fromCoord).toBe(true);
+        expect(ownerA.view.controller.applied[0].snap).toEqual({
+            juliaZoom      : 1.5,
+            probeBounded   : true,
+            probeEscapeStep: null,
+            probeZi        : -0.4,
+            probeZr        : 0.5
+        });
         expect(ownerA.pushed.at(-1)).toEqual({probeZi: -0.4, probeZr: 0.5});
 
-        // Owner A departure safely ignores departure error and leaves Tab B intact
+        // Owner A departure closes Window B directly via closeTopologyWindow (never windowClose on departed owner)
         AtlasCoordinator.unregisterWindow('tab-a');
-        expect(closeCalls).toEqual([{names: ['julia-atlas-plane-tab-a'], windowId: 'tab-a'}]);
+        expect(topologyCloseCalls).toEqual([{windowId: 'tab-a-j'}]);
+        expect(closeCalls).toEqual([]);
         expect(AtlasCoordinator.sessions.has('tab-a')).toBe(false);
         expect(AtlasCoordinator.sessions.has('tab-b')).toBe(true);
 
+        // Orphan companion booting after owner left closes immediately without leaking into windows map
+        const orphan = createMockCompanion({ownerWindowId: 'tab-a', windowId: 'tab-a-orphan'});
+        AtlasCoordinator.registerCompanion(orphan.view);
+        expect(topologyCloseCalls).toEqual([{windowId: 'tab-a-j'}, {windowId: 'tab-a-orphan'}]);
+        expect(AtlasCoordinator.windows.has('tab-a-orphan')).toBe(false);
+
         ownerA.provider.destroy();
         compA.provider.destroy();
-        ownerB.provider.destroy()
+        ownerB.provider.destroy();
+        orphan.provider.destroy()
+    });
+
+    test('foreign CanvasWorker companion probe & zoom updates do not clobber Window A mandelbrot zoom, hoverScrub, or c', async () => {
+        const rabbit    = ComplexDynamics.getLandmark('rabbit');
+        const ownerPush = [];
+        const ownerProv = Neo.create(StateProvider, {
+            data: {
+                activeLandmark: 'rabbit',
+                cLabel        : '',
+                canDetach     : true,
+                classification: '',
+                connected     : true,
+                detached      : false,
+                hoverScrub    : true,
+                landmarkNote  : rabbit.note,
+                launchHint    : '',
+                maxIter       : 180,
+                palette       : 'campanile',
+                probeLabel    : '',
+                showDistance  : true,
+                showOrbits    : true,
+                walking       : false,
+                zoomLabel     : 'M 1.0× · J 1.0×'
+            }
+        });
+
+        const ownerCanvas = {
+            isCanvasReady: true,
+            mode         : 'split',
+            sessionId    : 'win-owner',
+            async setAtlasState(delta) {
+                ownerPush.push({...delta})
+            }
+        };
+
+        const ownerView = {
+            controller     : null,
+            isConstructed  : true,
+            isDestroyed    : false,
+            openingLandmark: 'rabbit',
+            openingWalk    : false,
+            theme          : 'neo-theme-julia-dark',
+            windowId       : 'win-owner',
+            down() {
+                return null
+            },
+            getStateProvider() {
+                return ownerProv
+            },
+            getTheme() {
+                return this.theme
+            }
+        };
+
+        Neo.currentWorker = {
+            canvasGroups  : {windows: new Map([['win-owner', 'group-a'], ['win-foreign', 'group-b']])},
+            isDeparture   : () => false,
+            isSharedWorker: true
+        };
+
+        const controller = Neo.create(ViewportController, {component: ownerView});
+        controller.references['atlas-canvas'] = ownerCanvas;
+        ownerView.controller                  = controller;
+
+        // Owner A is zoomed to M 1.3x with hoverScrub enabled at Douady Rabbit
+        controller.applySnapshot({
+            ci             : rabbit.ci,
+            classification : 'Connected · Period-3 attracting cycle',
+            connected      : true,
+            cr             : rabbit.cr,
+            hoverScrub     : true,
+            juliaZoom      : 1.0,
+            mandelbrotZoom : 1.3,
+            maxIter        : 180,
+            palette        : 'campanile',
+            probeBounded   : true,
+            probeEscapeStep: null,
+            probeZi        : 0.32,
+            probeZr        : 0.28,
+            showDistance   : true,
+            showOrbits     : true,
+            walking        : false
+        });
+        expect(ownerProv.getData('zoomLabel')).toBe('M 1.3× · J 1.0×');
+        expect(ownerProv.getData('hoverScrub')).toBe(true);
+
+        // Independent tab in group-b connects as companion
+        const foreign = createMockCompanion({ownerWindowId: 'win-owner', windowId: 'win-foreign'});
+        AtlasCoordinator.registerCompanion(foreign.view);
+
+        // Foreign companion drags probe z0 and zooms Julia to 2.4x while reporting stale default M 1.0x / hoverScrub: false / c = 0
+        AtlasCoordinator.syncCompanionSnapshot('win-owner', {
+            ci             : 0,
+            classification : 'Connected · Main cardioid (period-1 attractor)',
+            connected      : true,
+            cr             : 0,
+            hoverScrub     : false,
+            juliaZoom      : 2.4,
+            mandelbrotZoom : 1.0,
+            probeBounded   : false,
+            probeEscapeStep: 11,
+            probeZi        : -0.45,
+            probeZr        : 0.62,
+            walking        : false
+        });
+
+        // Owner A reflects companion probe & Julia zoom WITHOUT clobbering M 1.3x, hoverScrub, or c
+        expect(ownerProv.getData('zoomLabel')).toBe('M 1.3× · J 2.4×');
+        expect(ownerProv.getData('hoverScrub')).toBe(true);
+        expect(ownerProv.getData('activeLandmark')).toBe('rabbit');
+        expect(ownerProv.getData('cLabel')).toContain('0.1226');
+        expect(ownerProv.getData('probeLabel')).toContain('0.62');
+        expect(ownerProv.getData('probeLabel')).toContain('escapes n = 11');
+        expect(ownerPush).toEqual([{probeZi: -0.45, probeZr: 0.62}]);
+
+        // Owner -> foreign companion sync mirrors updated c, palette, maxIter, walking while preserving J 2.4x on both windows
+        await controller.onPaletteChange({value: 'blueprint'});
+        controller.applySnapshot({
+            ci             : 0.355,
+            classification : 'Cantor dust · Critical orbit escapes at n = 12',
+            connected      : false,
+            cr             : 0.355,
+            hoverScrub     : true,
+            juliaZoom      : 1.0,
+            mandelbrotZoom : 1.3,
+            maxIter        : 320,
+            palette        : 'blueprint',
+            probeBounded   : false,
+            probeEscapeStep: 7,
+            probeZi        : -0.45,
+            probeZr        : 0.62,
+            showDistance   : true,
+            showOrbits     : true,
+            walking        : true
+        });
+
+        expect(ownerProv.getData('zoomLabel')).toBe('M 1.3× · J 2.4×');
+        expect(foreign.provider.getData('juliaZoomLabel')).toBe('J 2.4×');
+        expect(foreign.provider.getData('cLabel')).toContain('0.3550');
+        expect(foreign.provider.getData('classification')).toContain('Cantor dust');
+        expect(foreign.provider.getData('walking')).toBe(true);
+        expect(foreign.pushed.at(-1)).toMatchObject({
+            ci     : 0.355,
+            cr     : 0.355,
+            maxIter: 320,
+            palette: 'blueprint',
+            walking: true
+        });
+
+        controller.destroy();
+        ownerProv.destroy();
+        foreign.provider.destroy()
     });
 });

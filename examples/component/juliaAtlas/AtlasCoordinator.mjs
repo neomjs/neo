@@ -79,6 +79,29 @@ class AtlasCoordinator extends Base {
     }
 
     /**
+     * @summary Extracts only Julia-plane and probe fields owned by Window B for syncing back to Window A.
+     * @param {Object|null} snap Telemetry snapshot from Window B
+     * @returns {Object}
+     * @protected
+     */
+    buildCompanionFeedback(snap) {
+        let feedback = {};
+
+        if (!snap) {
+            return feedback
+        }
+
+        if (typeof snap.juliaRefining === 'boolean') feedback.juliaRefining = snap.juliaRefining;
+        if (Number.isFinite(snap.juliaZoom)) feedback.juliaZoom = snap.juliaZoom;
+        if (typeof snap.probeBounded === 'boolean') feedback.probeBounded = snap.probeBounded;
+        if (snap.probeEscapeStep !== undefined) feedback.probeEscapeStep = snap.probeEscapeStep;
+        if (Number.isFinite(snap.probeZi)) feedback.probeZi = snap.probeZi;
+        if (Number.isFinite(snap.probeZr)) feedback.probeZr = snap.probeZr;
+
+        return feedback
+    }
+
+    /**
      * @summary Extracts only shared mathematical parameters from a state or snapshot object for cross-group sync.
      * @param {Object|null} state Source state delta or snapshot
      * @returns {Object}
@@ -105,22 +128,46 @@ class AtlasCoordinator extends Base {
     }
 
     /**
-     * @summary Closes a named popup through its opener window, ignoring expected departure errors.
-     * @param {Object} data           Close target
-     * @param {String} data.popupName Opener popup handle name
-     * @param {String} data.windowId  Opener window id
+     * @summary Closes a named popup through its opener window, falling back to `closeTopologyWindow` if needed.
+     * @param {Object} data                      Close target
+     * @param {String} [data.companionWindowId]  Companion window id for direct self-close fallback
+     * @param {String} data.popupName            Opener popup handle name
+     * @param {String} data.windowId             Opener window id
      * @returns {Promise<void>}
      * @protected
      */
     async closeCompanionWindow(data) {
-        let {popupName, windowId} = data;
+        let {companionWindowId, popupName, windowId} = data,
+            closed                                   = false;
 
-        if (!popupName || !windowId || !Neo.Main?.windowClose) {
+        if (popupName && windowId && Neo.Main?.windowClose) {
+            try {
+                closed = await Neo.Main.windowClose({names: [popupName], windowId}) === true
+            } catch (error) {
+                if (!Neo.currentWorker?.isDeparture?.(error, windowId)) {
+                    throw error
+                }
+            }
+        }
+
+        if (!closed && companionWindowId) {
+            await this.closeTopologyWindow(companionWindowId)
+        }
+    }
+
+    /**
+     * @summary Closes a live companion window directly through its own main thread via `Neo.Main.closeTopologyWindow`.
+     * @param {String} windowId Companion window id to close
+     * @returns {Promise<void>}
+     * @protected
+     */
+    async closeTopologyWindow(windowId) {
+        if (!windowId || !Neo.Main?.closeTopologyWindow) {
             return
         }
 
         try {
-            await Neo.Main.windowClose({names: [popupName], windowId})
+            await Neo.Main.closeTopologyWindow({windowId})
         } catch (error) {
             if (!Neo.currentWorker?.isDeparture?.(error, windowId)) {
                 throw error
@@ -229,6 +276,23 @@ class AtlasCoordinator extends Base {
     }
 
     /**
+     * @summary Returns the tracked Julia zoom multiplier when Window B runs in a foreign CanvasWorker group.
+     * @param {String} ownerWindowId Owner window id
+     * @returns {Number|null}
+     */
+    getCrossGroupJuliaZoom(ownerWindowId) {
+        let me        = this,
+            session   = ownerWindowId && me.sessions.get(ownerWindowId),
+            companion = session?.companion;
+
+        if (!companion || companion.isDestroyed || me.isSameCanvasGroup(ownerWindowId, companion.windowId)) {
+            return null
+        }
+
+        return Number.isFinite(session.companionJuliaZoom) ? session.companionJuliaZoom : null
+    }
+
+    /**
      * @summary Reports whether owner and companion windows currently share one CanvasWorker group.
      * @param {String} ownerWindowId     Window A id
      * @param {String} companionWindowId Window B id
@@ -296,20 +360,21 @@ class AtlasCoordinator extends Base {
     async redockJulia(ownerWindowId) {
         let me      = this,
             session = ownerWindowId && me.sessions.get(ownerWindowId),
-            popupName;
+            companionWindowId, popupName;
 
         if (!session) {
             return
         }
 
-        popupName = session.popupName;
+        companionWindowId = session.companion?.windowId || null;
+        popupName         = session.popupName;
 
-        if (session.companion?.windowId) {
-            me.windows.delete(session.companion.windowId)
+        if (companionWindowId) {
+            me.windows.delete(companionWindowId)
         }
 
         me.restoreOwnerSplit(session);
-        await me.closeCompanionWindow({popupName, windowId: ownerWindowId})
+        await me.closeCompanionWindow({companionWindowId, popupName, windowId: ownerWindowId})
     }
 
     /**
@@ -327,23 +392,26 @@ class AtlasCoordinator extends Base {
             return
         }
 
+        if (!session || session.owner?.isDestroyed) {
+            me.closeTopologyWindow(windowId);
+            return
+        }
+
         me.windows.set(windowId, {
             ownerWindowId,
             role: 'companion',
             view: juliaViewport
         });
 
-        if (!session || session.owner?.isDestroyed) {
-            return
-        }
-
-        session.companion = juliaViewport;
-        ownerCanvas       = me.getCanvas(session.owner);
+        session.companion          = juliaViewport;
+        session.companionJuliaZoom = null;
+        ownerCanvas                = me.getCanvas(session.owner);
 
         if (ownerCanvas) {
             ownerCanvas.mode = 'mandelbrot'
         }
 
+        session.owner.controller?.clearTrailingSync?.();
         session.owner.getStateProvider?.()?.setData?.({
             detached  : true,
             launchHint: ''
@@ -384,13 +452,14 @@ class AtlasCoordinator extends Base {
         }
 
         me.sessions.set(windowId, {
-            companion    : null,
-            lastSnapshot : null,
-            lastState    : null,
-            opening      : false,
-            owner        : viewport,
-            ownerWindowId: windowId,
-            popupName    : `julia-atlas-plane-${windowId}`
+            companion         : null,
+            companionJuliaZoom: null,
+            lastSnapshot      : null,
+            lastState         : null,
+            opening           : false,
+            owner             : viewport,
+            ownerWindowId     : windowId,
+            popupName         : `julia-atlas-plane-${windowId}`
         });
 
         me.windows.set(windowId, {
@@ -416,7 +485,8 @@ class AtlasCoordinator extends Base {
         }
 
         if (!me.isSameCanvasGroup(ownerWindowId, companion.windowId)) {
-            canvas = me.getCanvas(companion);
+            session.companionJuliaZoom = 1;
+            canvas                     = me.getCanvas(companion);
             await canvas?.resetViews?.({scope: 'surface'})
         }
     }
@@ -431,7 +501,8 @@ class AtlasCoordinator extends Base {
             owner       = session?.owner,
             ownerCanvas = me.getCanvas(owner);
 
-        session.companion = null;
+        session.companion          = null;
+        session.companionJuliaZoom = null;
 
         if (!owner || owner.isDestroyed) {
             return
@@ -450,7 +521,7 @@ class AtlasCoordinator extends Base {
     }
 
     /**
-     * @summary Propagates a probe or zoom snapshot initiated in Window B back to Window A's HUD (and canvas if cross-group).
+     * @summary Propagates only Window B-owned Julia zoom and probe updates back to Window A without clobbering Window A state.
      * @param {String} ownerWindowId Owner window id
      * @param {Object} snap          Telemetry snapshot from Window B
      */
@@ -459,26 +530,48 @@ class AtlasCoordinator extends Base {
             session   = ownerWindowId && me.sessions.get(ownerWindowId),
             companion = session?.companion,
             owner     = session?.owner,
-            ownerCanvas;
+            sameGroup, feedback, probeDelta, ownerCanvas;
 
         if (!session || !snap) {
             return
         }
 
-        session.lastSnapshot = snap;
+        sameGroup = Boolean(companion && me.isSameCanvasGroup(ownerWindowId, companion.windowId));
+        feedback  = me.buildCompanionFeedback(snap);
+
+        if (!sameGroup && Number.isFinite(feedback.juliaZoom)) {
+            session.companionJuliaZoom = feedback.juliaZoom
+        }
+
+        if (session.lastSnapshot) {
+            session.lastSnapshot = {...session.lastSnapshot, ...feedback}
+        } else if (sameGroup) {
+            session.lastSnapshot = snap
+        }
+
+        probeDelta = {};
+
+        if (Number.isFinite(feedback.probeZi)) probeDelta.probeZi = feedback.probeZi;
+        if (Number.isFinite(feedback.probeZr)) probeDelta.probeZr = feedback.probeZr;
+
+        if (Object.keys(probeDelta).length > 0) {
+            session.lastState = {...session.lastState, ...probeDelta}
+        }
 
         if (companion && !companion.isDestroyed) {
-            me.applySnapshotToCompanion(companion, snap)
+            me.applySnapshotToCompanion(companion, session.lastSnapshot || snap)
         }
 
         if (owner && !owner.isDestroyed) {
-            owner.controller?.applySnapshot?.(snap, true);
+            if (Object.keys(feedback).length > 0) {
+                owner.controller?.applySnapshot?.(feedback, true)
+            }
 
-            if (companion && !me.isSameCanvasGroup(ownerWindowId, companion.windowId)) {
+            if (companion && !sameGroup && Object.keys(probeDelta).length > 0) {
                 ownerCanvas = me.getCanvas(owner);
 
                 if (ownerCanvas?.isCanvasReady) {
-                    ownerCanvas.setAtlasState({probeZi: snap.probeZi, probeZr: snap.probeZr})
+                    ownerCanvas.setAtlasState(probeDelta)
                 }
             }
         }
@@ -493,23 +586,29 @@ class AtlasCoordinator extends Base {
         let me        = this,
             session   = ownerWindowId && me.sessions.get(ownerWindowId),
             companion = session?.companion,
-            canvas, delta;
+            sameGroup, mergedSnap, canvas, delta;
 
         if (!session || !snap) {
             return
         }
 
-        session.lastSnapshot = snap;
+        delta             = me.buildCompanionStateDelta(snap);
+        session.lastState = {...session.lastState, ...delta};
+        sameGroup         = Boolean(companion && me.isSameCanvasGroup(ownerWindowId, companion.windowId));
+        mergedSnap        = (!sameGroup && Number.isFinite(session.companionJuliaZoom))
+            ? {...snap, juliaZoom: session.companionJuliaZoom}
+            : snap;
+
+        session.lastSnapshot = mergedSnap;
 
         if (!companion || companion.isDestroyed) {
             return
         }
 
-        me.applySnapshotToCompanion(companion, snap);
+        me.applySnapshotToCompanion(companion, mergedSnap);
 
-        if (!me.isSameCanvasGroup(ownerWindowId, companion.windowId)) {
+        if (!sameGroup) {
             canvas = me.getCanvas(companion);
-            delta  = me.buildCompanionStateDelta(snap);
 
             if (canvas?.isCanvasReady && Object.keys(delta).length > 0) {
                 canvas.setAtlasState(delta)
@@ -563,13 +662,13 @@ class AtlasCoordinator extends Base {
     }
 
     /**
-     * @summary Unregisters an owner or companion window on destroy or disconnect, restoring split mode or closing Window B.
+     * @summary Unregisters a departing or destroyed window, restoring split mode on companion exit or closing Window B directly via `Neo.Main.closeTopologyWindow` on owner exit.
      * @param {String} windowId Departing or destroyed window id
      */
     unregisterWindow(windowId) {
         let me    = this,
             entry = windowId && me.windows.get(windowId),
-            session;
+            companionWindowId, session;
 
         if (!entry) {
             return
@@ -589,13 +688,15 @@ class AtlasCoordinator extends Base {
             return
         }
 
+        companionWindowId = session.companion?.windowId || null;
         me.sessions.delete(entry.ownerWindowId);
 
-        if (session.companion?.windowId) {
-            me.windows.delete(session.companion.windowId)
+        if (companionWindowId) {
+            me.windows.delete(companionWindowId);
+            me.closeTopologyWindow(companionWindowId)
+        } else {
+            me.closeCompanionWindow({popupName: session.popupName, windowId: entry.ownerWindowId})
         }
-
-        me.closeCompanionWindow({popupName: session.popupName, windowId: entry.ownerWindowId})
     }
 }
 

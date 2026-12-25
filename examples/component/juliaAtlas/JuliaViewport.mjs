@@ -72,21 +72,15 @@ class JuliaViewport extends BaseViewport {
 
                     items: [{
                         module: Container,
-                        cls   : ['neo-julia-atlas-brand'],
+                        cls   : ['neo-julia-atlas-companion-top'],
                         layout: 'base',
 
                         items: [{
                             module: Component,
                             cls   : ['neo-julia-atlas-title'],
                             tag   : 'h1',
-                            text  : 'Julia Plane · J_c'
-                        }]
-                    }, {
-                        module: Container,
-                        cls   : ['neo-julia-atlas-telemetry'],
-                        layout: 'base',
-
-                        items: [{
+                            text  : 'Julia Plane'
+                        }, {
                             module: Component,
                             bind  : {
                                 cls : data => [
@@ -102,29 +96,39 @@ class JuliaViewport extends BaseViewport {
                             reference: 'status-pill',
                             tag      : 'span'
                         }, {
-                            module   : Component,
-                            bind     : {text: data => `${data.cLabel}  ·  ${data.probeLabel}  ·  ${data.juliaZoomLabel}`},
-                            cls      : ['neo-julia-atlas-coords'],
-                            reference: 'coords-readout',
-                            tag      : 'span'
+                            module: Container,
+                            cls   : ['neo-julia-atlas-companion-actions'],
+                            layout: 'base',
+
+                            items: [{
+                                module   : Button,
+                                handler  : 'up.onResetView',
+                                reference: 'reset-view-btn',
+                                text     : 'Reset View'
+                            }, {
+                                module   : Button,
+                                cls      : ['neo-julia-atlas-window-action', 'is-detached'],
+                                handler  : 'up.onRedock',
+                                reference: 'redock-btn',
+                                text     : 'Re-dock'
+                            }]
                         }]
                     }, {
                         module: Container,
-                        cls   : ['neo-julia-atlas-companion-actions'],
+                        cls   : ['neo-julia-atlas-companion-bar'],
                         layout: 'base',
 
                         items: [{
-                            module   : Button,
-                            handler  : 'up.onResetView',
-                            reference: 'reset-view-btn',
-                            text     : 'Reset View',
-                            ui       : 'ghost'
+                            module   : Component,
+                            bind     : {text: data => `${data.cLabel} · ${data.probeLabel} · ${data.juliaZoomLabel}`},
+                            cls      : ['neo-julia-atlas-coords'],
+                            reference: 'coords-readout',
+                            tag      : 'span'
                         }, {
-                            module   : Button,
-                            handler  : 'up.onRedock',
-                            reference: 'redock-btn',
-                            text     : 'Re-dock',
-                            ui       : 'primary'
+                            module: Component,
+                            cls   : ['neo-julia-atlas-hint'],
+                            tag   : 'span',
+                            text  : 'Drag: trace z₀'
                         }]
                     }]
                 },

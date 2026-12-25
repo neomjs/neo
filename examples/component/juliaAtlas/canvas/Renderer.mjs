@@ -186,6 +186,7 @@ class Renderer extends Base {
             cr                : session.cr,
             drawn             : Boolean(surface?.hasDrawnCurrentSize && surface.frameCount > 0),
             frameCount        : surface?.frameCount || 0,
+            height            : surface?.canvasSize?.height || 0,
             hoverScrub        : Boolean(session.hoverScrub),
             juliaRefining     : Boolean(jSurface?.juliaRefining),
             juliaZoom         : jSurface ? jSurface.getZoom('julia') : 1,
@@ -204,7 +205,8 @@ class Renderer extends Base {
             showDistance      : session.showDistance,
             showOrbits        : session.showOrbits,
             surfaceCount      : sessionSurfaces.length,
-            walking           : session.walking
+            walking           : session.walking,
+            width             : surface?.canvasSize?.width || 0
         }
     }
 
@@ -314,7 +316,7 @@ class Renderer extends Base {
                 surface.overlayDirty = true
             }
 
-            surface.scheduleFrame()
+            surface.requestDraw()
         }
     }
 
@@ -325,7 +327,7 @@ class Renderer extends Base {
     markSessionOverlayDirty(sessionId) {
         for (let surface of this.getSessionSurfaces(sessionId)) {
             surface.overlayDirty = true;
-            surface.scheduleFrame()
+            surface.requestDraw()
         }
     }
 
@@ -349,7 +351,7 @@ class Renderer extends Base {
                     juliaRefining : true,
                     overlayDirty  : true
                 });
-                surface.scheduleFrame()
+                surface.requestDraw()
             }
         }
     }
@@ -514,7 +516,7 @@ class Renderer extends Base {
             }
 
             item.set(updates);
-            item.scheduleFrame()
+            item.requestDraw()
         }
     }
 

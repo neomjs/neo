@@ -59,7 +59,7 @@ test.describe('examples/component/juliaAtlas — Multi-Window SharedWorker Porta
 
             await expect(popupViewport, 'Window B companion viewport mounted').toBeVisible({timeout: 25000});
             await expect(popupCanvas, 'Window B Julia canvas painted').toBeVisible({timeout: 25000});
-            await expect(popup.locator('.neo-julia-atlas-title')).toHaveText('Julia Plane · J_c');
+            await expect(popup.locator('.neo-julia-atlas-title')).toHaveText('Julia Plane');
 
             // Verify both windows share the exact same SharedWorker App Worker instance
             popupWorker = await attachPageSharedAppWorker({browser, page: popup});
@@ -167,6 +167,104 @@ test.describe('examples/component/juliaAtlas — Multi-Window SharedWorker Porta
                 await popup.close().catch(() => {})
             }
             await worker?.close().catch(() => {})
+        }
+    });
+
+    test('closes Window B cleanly when Window A reloads or closes, and allows one fresh detach after reload', async ({browser, context}) => {
+        const errors      = [];
+        const watchErrors = target => {
+            target.on('console', msg => {
+                if (msg.type() === 'error' && !msg.location().url.endsWith('/favicon.ico')) {
+                    errors.push(msg.text())
+                }
+            });
+            target.on('pageerror', err => errors.push(String(err)))
+        };
+
+        const mainPage = await context.newPage();
+        watchErrors(mainPage);
+
+        let popup1 = null,
+            popup2 = null,
+            worker = null;
+
+        try {
+            await mainPage.setViewportSize({width: 1280, height: 840});
+            await mainPage.goto(URL);
+
+            const mainCanvas = mainPage.locator('.neo-julia-atlas-canvas[data-drawn="true"]');
+            await expect(mainCanvas, 'Window A painted before reload test').toBeVisible({timeout: 25000});
+
+            const detachBtn = mainPage.getByRole('button', {name: 'Detach Julia Plane'});
+            await expect(detachBtn).toBeVisible();
+
+            [popup1] = await Promise.all([
+                mainPage.waitForEvent('popup'),
+                detachBtn.click()
+            ]);
+
+            watchErrors(popup1);
+            await popup1.waitForURL(/view=julia/, {timeout: 15000});
+            await expect(popup1.locator('.neo-julia-atlas-canvas[data-drawn="true"]')).toBeVisible({timeout: 25000});
+            await expect(mainPage.getByRole('button', {name: 'Re-dock Julia'})).toBeVisible({timeout: 10000});
+
+            // Reloading Window A MUST close Window B cleanly with no orphan popup left behind
+            const popup1Closed = popup1.waitForEvent('close', {timeout: 15000});
+            await mainPage.reload();
+            await popup1Closed;
+            expect(popup1.isClosed(), 'Window B closed on Window A reload').toBe(true);
+            popup1 = null;
+
+            await expect(mainCanvas, 'Window A repainted in split mode after reload').toBeVisible({timeout: 25000});
+            await expect(detachBtn, 'Window A restored Detach button after reload').toBeVisible({timeout: 10000});
+
+            worker = await attachPageSharedAppWorker({browser, page: mainPage});
+            expect(worker).toBeTruthy();
+
+            await expect.poll(() => worker.evaluate(() => {
+                const coord = Neo.examples.component.juliaAtlas.AtlasCoordinator;
+                return {sessions: coord.sessions.size, windows: coord.windows.size}
+            }), {timeout: 10000}).toEqual({sessions: 1, windows: 1});
+
+            // Detaching again after reload opens ONE fresh Window B without duplicating
+            [popup2] = await Promise.all([
+                mainPage.waitForEvent('popup'),
+                detachBtn.click()
+            ]);
+
+            watchErrors(popup2);
+            await popup2.waitForURL(/view=julia/, {timeout: 15000});
+            await expect(popup2.locator('.neo-julia-atlas-canvas[data-drawn="true"]')).toBeVisible({timeout: 25000});
+
+            await expect.poll(() => worker.evaluate(() => {
+                const coord = Neo.examples.component.juliaAtlas.AtlasCoordinator;
+                return {sessions: coord.sessions.size, windows: coord.windows.size}
+            }), {timeout: 10000}).toEqual({sessions: 1, windows: 2});
+
+            // Closing Window A MUST also close the fresh Window B cleanly
+            await worker.close();
+            worker = null;
+
+            const popup2Closed = popup2.waitForEvent('close', {timeout: 15000});
+            await mainPage.close();
+            await popup2Closed;
+            expect(popup2.isClosed(), 'Window B closed on Window A close').toBe(true);
+            popup2 = null;
+
+            expect(errors, 'zero console or page errors across reload and close teardown').toEqual([])
+        } finally {
+            if (worker) {
+                await worker.close().catch(() => {})
+            }
+            if (popup1 && !popup1.isClosed()) {
+                await popup1.close().catch(() => {})
+            }
+            if (popup2 && !popup2.isClosed()) {
+                await popup2.close().catch(() => {})
+            }
+            if (!mainPage.isClosed()) {
+                await mainPage.close().catch(() => {})
+            }
         }
     })
 });

@@ -1,5 +1,6 @@
 import CanvasBase      from '../../../../src/canvas/Base.mjs';
 import ComplexDynamics from '../ComplexDynamics.mjs';
+import FrameClock      from '../../../worker/FrameClock.mjs';
 
 const
     DEFAULT_JULIA_VIEW      = Object.freeze({cx: 0, cy: 0, scale: 3.3}),
@@ -85,11 +86,11 @@ class AtlasSurface extends CanvasBase {
      */
     activePane = null
     /**
-     * True when `animationId` holds a SharedWorker `setTimeout` handle rather than a `requestAnimationFrame` id.
-     * @member {Boolean} animationUsesTimeout=false
+     * Coalesced animation frame clock (`requestAnimationFrame` when available, 60 Hz grid timer in SharedWorkers).
+     * @member {Neo.examples.worker.FrameClock|null} clock=null
      * @protected
      */
-    animationUsesTimeout = false
+    clock = null
     /**
      * Active drag interaction mode (`'pick'`, `'pan'`, or `null`).
      * @member {String|null} dragMode=null
@@ -177,17 +178,20 @@ class AtlasSurface extends CanvasBase {
      */
     mandelbrotView = {...DEFAULT_MANDELBROT_VIEW}
     /**
-     * Next 60 Hz timestamp anchor used by the SharedWorker `setTimeout` fallback clock.
-     * @member {Number} nextFrameAt=0
-     * @protected
-     */
-    nextFrameAt = 0
-    /**
      * True when vector overlays need a repaint.
      * @member {Boolean} overlayDirty=true
      * @protected
      */
     overlayDirty = true
+
+    /**
+     * @summary Instantiates the owned `FrameClock` bound to `renderLoop`.
+     * @param {Object} config
+     */
+    construct(config) {
+        super.construct(config);
+        this.clock = Neo.create(FrameClock, {onFrame: this.renderLoop})
+    }
 
     /**
      * @summary Reallocates pixel buffers for the new surface mode while preserving existing zoom and pan views.
@@ -222,28 +226,6 @@ class AtlasSurface extends CanvasBase {
     }
 
     /**
-     * @summary Cancels any pending animation frame or SharedWorker 60 Hz fallback timer.
-     * @protected
-     */
-    cancelScheduledFrame() {
-        let me = this;
-
-        if (me.animationId !== null) {
-            if (me.animationUsesTimeout) {
-                clearTimeout(me.animationId)
-            } else if (typeof cancelAnimationFrame === 'function') {
-                cancelAnimationFrame(me.animationId)
-            }
-
-            me.set({
-                animationId         : null,
-                animationUsesTimeout: false,
-                nextFrameAt         : 0
-            })
-        }
-    }
-
-    /**
      * @summary Unregisters this surface from its owner renderer and releases buffers once ownership release succeeds.
      * @param {Object} [data] Optional canvas/window guard payload
      */
@@ -259,7 +241,7 @@ class AtlasSurface extends CanvasBase {
             return
         }
 
-        me.cancelScheduledFrame();
+        me.clock?.cancel();
         me.ownerRenderer?.unregisterSurface(me);
         super.clearGraph(data);
 
@@ -313,16 +295,19 @@ class AtlasSurface extends CanvasBase {
     }
 
     /**
-     * @summary Cancels queued animation frames, unregisters from `ownerRenderer`, and drops pixel buffer references.
+     * @summary Destroys the owned `FrameClock`, unregisters from `ownerRenderer`, and drops pixel buffer references.
      * @param {...*} args Forwarded destroy arguments
      */
     destroy(...args) {
         let me = this;
 
-        me.cancelScheduledFrame();
+        me.clock?.destroy();
         me.ownerRenderer?.unregisterSurface(me);
-        me.juliaBuffer      = null;
-        me.mandelbrotBuffer = null;
+        me.set({
+            clock           : null,
+            juliaBuffer     : null,
+            mandelbrotBuffer: null
+        });
         super.destroy(...args)
     }
 
@@ -463,7 +448,7 @@ class AtlasSurface extends CanvasBase {
             if (session.showOrbits) {
                 critOrbit  = ComplexDynamics.traceOrbit({ci: session.ci, cr: session.cr, maxSteps: 48, zi: 0, zr: 0});
                 probeOrbit = ComplexDynamics.traceOrbit({ci: session.ci, cr: session.cr, maxSteps: 48, zi: session.probeZi, zr: session.probeZr});
-                me.drawOrbit({color: colors.brand, ctx, orbit: critOrbit, rect: jRect});
+                me.drawOrbit({color: me.theme === 'light' ? '#f0944d' : colors.brand, ctx, orbit: critOrbit, rect: jRect});
                 me.drawOrbit({color: colors.accent, ctx, orbit: probeOrbit, rect: jRect})
             }
 
@@ -486,20 +471,22 @@ class AtlasSurface extends CanvasBase {
             {ctx, label, rect} = data,
             colors             = me.getColors() || AtlasSurface.colors.dark,
             padX               = 10,
-            boxW               = Math.min(rect.width - 20, label.length * 6.8 + padX * 2);
+            textW, boxW;
 
         if (rect.width < 90 || rect.height < 48) {
             return
         }
 
         ctx.save();
-        ctx.fillStyle   = colors.surface;
-        ctx.strokeStyle = colors.seam;
-        ctx.lineWidth   = 1;
+        ctx.font         = '600 11px "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+        textW            = ctx.measureText?.(label)?.width || (label.length * 6.8);
+        boxW             = Math.min(rect.width - 20, Math.ceil(textW) + padX * 2);
+        ctx.fillStyle    = colors.surface;
+        ctx.strokeStyle  = colors.seam;
+        ctx.lineWidth    = 1;
         ctx.fillRect(rect.x + 12, rect.y + 12, boxW, 24);
         ctx.strokeRect(rect.x + 12.5, rect.y + 12.5, boxW - 1, 23);
         ctx.fillStyle    = colors.ink;
-        ctx.font         = '600 11px "JetBrains Mono", ui-monospace, monospace';
         ctx.textBaseline = 'middle';
         ctx.fillText(label, rect.x + 12 + padX, rect.y + 24.5);
         ctx.restore()
@@ -699,7 +686,7 @@ class AtlasSurface extends CanvasBase {
         if (wasJuliaPick) {
             me.ownerRenderer.refineSessionJulia(me.sessionId)
         } else if (wasJuliaPan || wasMandelbrotPan) {
-            me.scheduleFrame()
+            me.requestDraw()
         }
     }
 
@@ -747,29 +734,26 @@ class AtlasSurface extends CanvasBase {
             })
         }
 
-        me.scheduleFrame()
+        me.requestDraw()
     }
 
     /**
-     * @summary Pauses rendering and cancels any queued animation frame so a subsequent resume never spawns a second loop.
+     * @summary Pauses rendering and cancels any queued `FrameClock` tick so a subsequent resume never spawns a second loop.
      */
     pause() {
-        this.cancelScheduledFrame();
+        this.clock?.cancel();
         super.pause()
     }
 
     /**
-     * @summary Advances one animation frame and schedules another only while work or Boundary Walk remains active.
+     * @summary Advances one animation frame and requests another only while work or Boundary Walk remains active.
      */
     render() {
         let me = this,
             session, needsM, needsJ;
 
-        me.animationId          = null;
-        me.animationUsesTimeout = false;
-
         if (!me.canRender) {
-            me.nextFrameAt = 0;
+            me.clock?.cancel();
             return
         }
 
@@ -780,9 +764,9 @@ class AtlasSurface extends CanvasBase {
         needsJ  = Boolean(me.juliaBuffer && (me.juliaDirty || me.juliaRefining));
 
         if (session.walking || needsM || needsJ || me.overlayDirty) {
-            me.scheduleFrame()
+            me.requestDraw()
         } else {
-            me.nextFrameAt = 0
+            me.clock?.cancel()
         }
     }
 
@@ -889,6 +873,15 @@ class AtlasSurface extends CanvasBase {
     }
 
     /**
+     * @summary Coalesces pending work into the next granted frame on this surface's `FrameClock`.
+     */
+    requestDraw() {
+        if (this.canRender) {
+            this.clock?.request()
+        }
+    }
+
+    /**
      * @summary Resets complex plane framing on this surface to its default extent.
      */
     resetViews() {
@@ -906,41 +899,18 @@ class AtlasSurface extends CanvasBase {
             mandelbrotView     : {...DEFAULT_MANDELBROT_VIEW},
             overlayDirty       : true
         });
-        me.scheduleFrame()
+        me.requestDraw()
     }
 
     /**
-     * @summary Resumes rendering via `scheduleFrame` so at most one animation loop is active.
+     * @summary Resumes rendering via `requestDraw` so at most one animation loop is active.
      */
     resume() {
         let me = this;
 
         if (me.isPaused) {
             me.isPaused = false;
-            me.scheduleFrame()
-        }
-    }
-
-    /**
-     * @summary Schedules one `requestAnimationFrame` tick (or a 60 Hz timer in SharedWorkers lacking rAF) if none is queued.
-     * @protected
-     */
-    scheduleFrame() {
-        let me = this,
-            now;
-
-        if (me.animationId !== null || !me.canRender) {
-            return
-        }
-
-        if (typeof requestAnimationFrame === 'function') {
-            me.animationUsesTimeout = false;
-            me.animationId          = requestAnimationFrame(me.renderLoop)
-        } else {
-            now                     = typeof performance?.now === 'function' ? performance.now() : Date.now();
-            me.nextFrameAt          = Math.max(now, me.nextFrameAt + 1000 / 60);
-            me.animationUsesTimeout = true;
-            me.animationId          = setTimeout(me.renderLoop, Math.max(0, me.nextFrameAt - now))
+            me.requestDraw()
         }
     }
 
@@ -1028,7 +998,7 @@ class AtlasSurface extends CanvasBase {
                     })
                 }
 
-                me.scheduleFrame();
+                me.requestDraw();
                 return
             }
 
@@ -1112,7 +1082,7 @@ class AtlasSurface extends CanvasBase {
             mandelbrotRefining : false,
             overlayDirty       : true
         });
-        me.scheduleFrame()
+        me.requestDraw()
     }
 }
 

@@ -88,6 +88,25 @@ class AtlasCanvas extends SharedCanvas {
     }
 
     /**
+     * @summary Pushes surface `mode` and `sessionId` and waits for the first resized paint once the CanvasWorker graph is ready.
+     * @param {Boolean} value    New readiness state
+     * @param {Boolean} oldValue Previous readiness state
+     * @protected
+     */
+    afterSetIsCanvasReady(value, oldValue) {
+        let me = this;
+
+        if (value) {
+            me.setAtlasState({});
+            me.awaitFirstDraw(me.rendererGraph)
+        } else if (oldValue) {
+            me.drawn = false
+        }
+
+        super.afterSetIsCanvasReady(value, oldValue)
+    }
+
+    /**
      * @summary Forwards live mode transitions (`'split'` ↔ `'mandelbrot'` / `'julia'`) without unmounting the canvas.
      * @param {String} value    New surface mode
      * @param {String} oldValue Previous surface mode
@@ -98,58 +117,6 @@ class AtlasCanvas extends SharedCanvas {
 
         if (oldValue !== undefined && value !== oldValue && me.isCanvasReady) {
             me.setAtlasState({mode: value})
-        }
-    }
-
-    /**
-     * @summary Initializes the CanvasWorker surface with `mode` and `sessionId`, then waits for the first resized paint.
-     * @param {Boolean} value    New offscreen registration flag
-     * @param {Boolean} oldValue Previous offscreen registration flag
-     * @returns {Promise<void>}
-     * @protected
-     */
-    async afterSetOffscreenRegistered(value, oldValue) {
-        let me = this,
-            graph;
-
-        if (value) {
-            await me.ready();
-
-            if (me.isDestroyed) {
-                return
-            }
-
-            if (!me.rendererAdmitted) {
-                Neo.worker.Canvas.unregisterCanvas({nodeId: me.getCanvasId(), windowId: me.windowId});
-                me.offscreenRegistered = false;
-                return
-            }
-
-            if (!me.rendererClassName) {
-                throw new Error('Canvas component missing rendererClassName config')
-            }
-
-            graph            = {canvasId: me.getCanvasId(), renderer: me.renderer, windowId: me.windowId};
-            me.rendererGraph = graph;
-
-            await graph.renderer.initGraph({
-                canvasId : graph.canvasId,
-                mode     : me.mode,
-                sessionId: me.sessionId || graph.windowId || 'default',
-                windowId : graph.windowId
-            });
-
-            if (me.isDestroyed || me.rendererGraph !== graph || me.windowId !== graph.windowId) {
-                return
-            }
-
-            me.isCanvasReady = true;
-
-            await me.updateSize();
-            me.awaitFirstDraw(graph)
-        } else if (oldValue) {
-            me.drawn = false;
-            await me.clearRendererGraph()
         }
     }
 
@@ -169,13 +136,17 @@ class AtlasCanvas extends SharedCanvas {
                 return
             }
 
-            snap = await me.getSnapshot();
+            if (me.canvasRect) {
+                snap = await me.getSnapshot();
 
-            if (snap?.drawn) {
-                if (!me.isDestroyed && me.rendererGraph === graph) {
-                    me.drawn = true
+                if (snap?.drawn &&
+                    Math.abs((snap.width || 0) - me.canvasRect.width) <= 2 &&
+                    Math.abs((snap.height || 0) - me.canvasRect.height) <= 2) {
+                    if (!me.isDestroyed && me.rendererGraph === graph) {
+                        me.drawn = true
+                    }
+                    return
                 }
-                return
             }
 
             await me.timeout(25)
