@@ -42,16 +42,38 @@ class Resizable extends BaseResizable {
     }
 
     /**
-     * Completes the column resize gesture, stripping absolute proxy coordinates from the `<th>` wrapper
-     * and restoring toolbar sort-drag state.
-     * @param {Object} data
+     * @member {Boolean|null} previousDragResortable=null
+     * @protected
+     */
+    previousDragResortable = null
+
+    /**
+     * @summary Restores toolbar resizing state when a resize gesture is cancelled.
+     */
+    onDragCancel() {
+        if (!this.resizeAbortController) return;
+        let me      = this,
+            toolbar = me.owner.parent;
+
+        super.onDragCancel();
+        if (toolbar && !toolbar.isDestroyed && !toolbar.isDestroying) {
+            toolbar.removeCls('neo-is-resizing');
+            me.previousDragResortable !== null && (toolbar.dragResortable = me.previousDragResortable)
+        }
+        me.previousDragResortable = null
+    }
+
+    /**
+     * @summary Completes the column resize gesture, clears proxy coordinates, and restores toolbar state.
+     * @param {Object} data Drag end event payload
      */
     onDragEnd(data) {
-        let me          = this,
-            {owner}     = me,
-            {dragProxy} = me.dragZone,
-            toolbar     = owner.parent,
-            newWidth    = dragProxy ? parseInt(dragProxy.wrapperStyle.width, 10) : null;
+        if (!this.resizeAbortController) return;
+        let me        = this,
+            {owner}   = me,
+            dragProxy = me.dragZone?.dragProxy,
+            toolbar   = owner.parent,
+            newWidth  = dragProxy ? parseInt(dragProxy.wrapperStyle.width, 10) : null;
 
         super.onDragEnd(data);
 
@@ -75,14 +97,15 @@ class Resizable extends BaseResizable {
             toolbar?.passSizeToBody?.()
         }
 
-        if (toolbar) {
+        if (toolbar && !toolbar.isDestroyed && !toolbar.isDestroying) {
             toolbar.removeCls('neo-is-resizing');
-            me.timeout(10).then(() => {
-                if (!toolbar.isDestroyed && !toolbar.isDestroying) {
-                    toolbar.dragResortable = true
+            me.previousDragResortable !== null && me.timeout(10).then(() => {
+                if (!me.isDestroyed && !me.resizeAbortController && me.previousDragResortable !== null) {
+                    !toolbar.isDestroyed && !toolbar.isDestroying && (toolbar.dragResortable = me.previousDragResortable);
+                    me.previousDragResortable = null
                 }
-            })
-        }
+            }, err => {if (err !== Neo.isDestroyed) throw err})
+        } else {me.previousDragResortable = null}
     }
 
     /**
@@ -126,14 +149,17 @@ class Resizable extends BaseResizable {
     }
 
     /**
-     * Marks the parent `Neo.table.header.Toolbar` as resizing and suspends column-reorder drag sorting
-     * for the duration of the resize gesture.
-     * @param {Object} data
+     * @summary Saves and disables toolbar drag-reordering before starting a resize gesture.
+     * @param {Object} data Drag start event payload
      */
     onDragStart(data) {
-        let toolbar = this.owner.parent;
+        let me      = this,
+            toolbar = me.owner.parent;
+
+        if (me.suspended || me.resizeAbortController) return;
 
         if (toolbar) {
+            me.previousDragResortable ??= toolbar.dragResortable ?? null;
             toolbar.addCls('neo-is-resizing');
             toolbar.dragResortable = false
         }
