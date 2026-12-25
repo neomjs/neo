@@ -15,16 +15,17 @@ setup({
     }
 });
 
-import {test, expect} from '@playwright/test';
-import Neo            from '../../../../src/Neo.mjs';
-import * as core      from '../../../../src/core/_export.mjs';
-import BaseColumn     from '../../../../src/grid/column/Base.mjs';
-import GridContainer  from '../../../../src/grid/Container.mjs';
-import Store          from '../../../../src/data/Store.mjs';
-import EventStore     from '../../../../src/timeline/store/Events.mjs';
-import TimeAxis       from '../../../../src/timeline/TimeAxis.mjs';
-import TimeAxisHeader from '../../../../src/timeline/TimeAxisHeader.mjs';
-import TimelineColumn from '../../../../src/timeline/Column.mjs';
+import {test, expect}     from '@playwright/test';
+import Neo                from '../../../../src/Neo.mjs';
+import * as core          from '../../../../src/core/_export.mjs';
+import BaseColumn         from '../../../../src/grid/column/Base.mjs';
+import GridContainer      from '../../../../src/grid/Container.mjs';
+import Store              from '../../../../src/data/Store.mjs';
+import SchedulerContainer from '../../../../src/scheduler/Container.mjs';
+import EventStore         from '../../../../src/timeline/store/Events.mjs';
+import TimeAxis           from '../../../../src/timeline/TimeAxis.mjs';
+import TimeAxisHeader     from '../../../../src/timeline/TimeAxisHeader.mjs';
+import TimelineColumn     from '../../../../src/timeline/Column.mjs';
 
 test.describe('Neo.timeline.Column', () => {
     test('extends Neo.grid.column.Base and registers Neo.timeline.Column', () => {
@@ -699,6 +700,345 @@ test.describe('Neo.timeline.Column bar accessible name', () => {
         } finally {
             col.destroy();
             axis.destroy()
+        }
+    });
+});
+
+test.describe('Neo.timeline.Column#getBarNodeId', () => {
+    test('resolves the bar node id when an unlocked column precedes the timeline column in Grid and Scheduler', async () => {
+        const
+            axis          = Neo.create(TimeAxis, {
+                start      : new Date('2026-11-09T00:00:00Z'),
+                end        : new Date('2026-11-10T00:00:00Z'),
+                pxPerMinute: 1,
+                tickUnit   : 'hour'
+            }),
+            resourceStore = Neo.create(Store, {
+                keyProperty: 'id',
+                model      : {
+                    fields: [{name: 'id'}, {name: 'name'}, {name: 'notes'}]
+                },
+                data       : [
+                    {id: 'r-1', name: 'Resource 1', notes: 'Unlocked lead cell'}
+                ]
+            }),
+            eventStore    = Neo.create(EventStore, {
+                data: [{
+                    id        : 'ev-1',
+                    resourceId: 'r-1',
+                    title     : 'Window 1',
+                    startDate : new Date('2026-11-09T02:00:00Z'),
+                    endDate   : new Date('2026-11-09T04:00:00Z')
+                }]
+            }),
+            grid          = Neo.create(GridContainer, {
+                appName,
+                rowHeight: 40,
+                store    : resourceStore,
+                columns  : [
+                    {dataField: 'name',  text: 'Resource', locked: 'start', width: 160},
+                    {dataField: 'notes', text: 'Notes',    width: 140},
+                    {
+                        module       : TimelineColumn,
+                        ntype        : 'timeline-header',
+                        dataField    : 'timeline',
+                        text         : 'Schedule',
+                        timeAxis     : axis,
+                        eventStore,
+                        bufferPx     : 120,
+                        viewportWidth: 480
+                    }
+                ]
+            }),
+            scheduler     = Neo.create(SchedulerContainer, {
+                appName,
+                eventStore,
+                resourceColumns: [
+                    {dataField: 'name',  text: 'Resource', width: 160, locked: 'start'},
+                    {dataField: 'notes', text: 'Notes',    width: 140, locked: null}
+                ],
+                store        : resourceStore,
+                timeAxis     : axis,
+                viewportWidth: 480
+            });
+
+        try {
+            grid.body.containerWidth       = 800;
+            grid.view.availableHeight      = 160;
+            await grid.headerToolbar.passSizeToBody();
+
+            scheduler.body.containerWidth  = 800;
+            scheduler.view.availableHeight = 160;
+            await scheduler.headerToolbar.passSizeToBody();
+
+            const
+                gridRow      = grid.body.items.find(row => row.record?.id === 'r-1'),
+                gridCol      = grid.columns.get('timeline'),
+                schedulerRow = scheduler.body.items.find(row => row.record?.id === 'r-1');
+
+            expect(gridRow.vdom.cn.length).toBeGreaterThanOrEqual(2);
+            expect(gridRow.vdom.cn[0].data.field).toBe('notes');
+            expect(gridRow.vdom.cn[1].data.field).toBe('timeline');
+            expect(gridCol.getBarNodeId(gridRow.vdom, 'ev-1')).toBe(`${gridRow.id}__bar__ev-1`);
+
+            expect(schedulerRow.vdom.cn.length).toBeGreaterThanOrEqual(2);
+            expect(schedulerRow.vdom.cn[0].data.field).toBe('notes');
+            expect(schedulerRow.vdom.cn[1].data.field).toBe('timeline');
+            expect(scheduler.timelineColumn.getBarNodeId(schedulerRow.vdom, 'ev-1')).toBe(`${schedulerRow.id}__bar__ev-1`);
+            expect(scheduler.findBarId('ev-1')).toBe(`${schedulerRow.id}__bar__ev-1`)
+        } finally {
+            scheduler.destroy();
+            grid.destroy();
+            eventStore.destroy();
+            resourceStore.destroy();
+            axis.destroy()
+        }
+    });
+
+    test('ignores pooled-out removeDom cells, tracks, and rows and resolves the active non-zero pooled slot', () => {
+        const col = Neo.create(TimelineColumn, {appName});
+
+        try {
+            const pooledRow = {
+                id: 'row-pooled',
+                cn: [
+                    {
+                        id       : 'row-pooled__cell-0',
+                        removeDom: true,
+                        cls      : ['neo-grid-cell', 'neo-timeline-cell'],
+                        data     : {field: 'timeline', recordId: 'r-1'},
+                        cn       : [{
+                            id : 'row-pooled__stale-cell',
+                            cls: ['neo-timeline-cell'],
+                            cn : [{
+                                id : 'row-pooled__stale-track',
+                                cls: ['neo-timeline-track'],
+                                cn : [{id: 'stale-bar', cls: ['neo-timeline-bar'], data: {eventId: 'ev-1'}}]
+                            }]
+                        }]
+                    },
+                    {
+                        id  : 'row-pooled__cell-1',
+                        cls : ['neo-grid-cell'],
+                        data: {field: 'notes', recordId: 'r-1'},
+                        text: 'Notes'
+                    },
+                    {
+                        id  : 'row-pooled__cell-2',
+                        cls : ['neo-grid-cell', 'neo-timeline-cell'],
+                        data: {field: 'timeline', recordId: 'r-1'},
+                        cn  : [{
+                            id : 'row-pooled__timeline-cell',
+                            cls: ['neo-timeline-cell'],
+                            cn : [{
+                                id : 'row-pooled__track',
+                                cls: ['neo-timeline-track'],
+                                cn : [{id: 'active-bar', cls: ['neo-timeline-bar'], data: {eventId: 'ev-1'}}]
+                            }]
+                        }]
+                    }
+                ]
+            };
+
+            expect(col.getBarNodeId(pooledRow, 'ev-1')).toBe('active-bar');
+
+            const onlyRemovedCell = {
+                id: 'row-removed-cell',
+                cn: [pooledRow.cn[0], {id: 'row-removed-cell__cell-1', style: {display: 'none'}}]
+            };
+            expect(col.getBarNodeId(onlyRemovedCell, 'ev-1')).toBeNull();
+
+            const removedTrackRow = {
+                id: 'row-removed-track',
+                cn: [{
+                    id  : 'row-removed-track__cell-0',
+                    cls : ['neo-grid-cell', 'neo-timeline-cell'],
+                    data: {field: 'timeline', recordId: 'r-1'},
+                    cn  : [{
+                        id : 'row-removed-track__timeline-cell',
+                        cls: ['neo-timeline-cell'],
+                        cn : [{
+                            id       : 'row-removed-track__track',
+                            removeDom: true,
+                            cls      : ['neo-timeline-track'],
+                            cn       : [{id: 'hidden-track-bar', cls: ['neo-timeline-bar'], data: {eventId: 'ev-1'}}]
+                        }]
+                    }]
+                }]
+            };
+            expect(col.getBarNodeId(removedTrackRow, 'ev-1')).toBeNull();
+
+            const removedInnerCellRow = {
+                id: 'row-removed-inner',
+                cn: [{
+                    id  : 'row-removed-inner__cell-0',
+                    cls : ['neo-grid-cell', 'neo-timeline-cell'],
+                    data: {field: 'timeline', recordId: 'r-1'},
+                    cn  : [{
+                        id       : 'row-removed-inner__timeline-cell',
+                        removeDom: true,
+                        cls      : ['neo-timeline-cell'],
+                        cn       : [{
+                            id : 'row-removed-inner__track',
+                            cls: ['neo-timeline-track'],
+                            cn : [{id: 'hidden-inner-bar', cls: ['neo-timeline-bar'], data: {eventId: 'ev-1'}}]
+                        }]
+                    }]
+                }]
+            };
+            expect(col.getBarNodeId(removedInnerCellRow, 'ev-1')).toBeNull();
+
+            expect(col.getBarNodeId({...pooledRow, removeDom: true}, 'ev-1')).toBeNull()
+        } finally {
+            col.destroy()
+        }
+    });
+
+    test('disambiguates multiple timeline columns by dataField without leaking another column bar', () => {
+        const
+            plannedCol = Neo.create(TimelineColumn, {appName, dataField: 'planned'}),
+            actualCol  = Neo.create(TimelineColumn, {appName, dataField: 'actual'});
+
+        try {
+            const multiRow = {
+                id: 'row-multi',
+                cn: [
+                    {
+                        id  : 'row-multi__cell-0',
+                        cls : ['neo-grid-cell'],
+                        data: {field: 'name', recordId: 'r-1'},
+                        text: 'Resource 1'
+                    },
+                    {
+                        id  : 'row-multi__cell-1',
+                        cls : ['neo-grid-cell', 'neo-timeline-cell'],
+                        data: {field: 'planned', recordId: 'r-1'},
+                        cn  : [{
+                            cls: ['neo-timeline-cell'],
+                            cn : [{
+                                cls: ['neo-timeline-track'],
+                                cn : [{id: 'row-multi__planned__ev-1', cls: ['neo-timeline-bar'], data: {eventId: 'ev-1'}}]
+                            }]
+                        }]
+                    },
+                    {
+                        id  : 'row-multi__cell-2',
+                        cls : ['neo-grid-cell', 'neo-timeline-cell'],
+                        data: {field: 'actual', recordId: 'r-1'},
+                        cn  : [{
+                            cls: ['neo-timeline-cell'],
+                            cn : [{
+                                cls: ['neo-timeline-track'],
+                                cn : [{id: 'row-multi__actual__ev-1', cls: ['neo-timeline-bar'], data: {eventId: 'ev-1'}}]
+                            }]
+                        }]
+                    }
+                ]
+            };
+
+            expect(plannedCol.getBarNodeId(multiRow, 'ev-1')).toBe('row-multi__planned__ev-1');
+            expect(actualCol.getBarNodeId(multiRow, 'ev-1')).toBe('row-multi__actual__ev-1');
+
+            const plannedRemovedRow = {
+                id: 'row-multi-partial',
+                cn: [
+                    multiRow.cn[0],
+                    {...multiRow.cn[1], removeDom: true},
+                    multiRow.cn[2]
+                ]
+            };
+
+            expect(plannedCol.getBarNodeId(plannedRemovedRow, 'ev-1')).toBeNull();
+            expect(actualCol.getBarNodeId(plannedRemovedRow, 'ev-1')).toBe('row-multi__actual__ev-1')
+        } finally {
+            plannedCol.destroy();
+            actualCol.destroy()
+        }
+    });
+
+    test('supports minimal synthetic rowVdom fixtures without data.field', () => {
+        const col = Neo.create(TimelineColumn, {appName});
+
+        try {
+            const wrappedNoField = {
+                cn: [
+                    {cls: ['neo-grid-cell'], text: 'Unlocked'},
+                    {
+                        cls: ['neo-grid-cell', 'neo-timeline-cell'],
+                        cn : [{
+                            cls: ['neo-timeline-cell'],
+                            cn : [{
+                                cls: ['neo-timeline-track'],
+                                cn : [{id: 'wrapped-bar', data: {eventId: 'ev-w'}}]
+                            }]
+                        }]
+                    }
+                ]
+            };
+            expect(col.getBarNodeId(wrappedNoField, 'ev-w')).toBe('wrapped-bar');
+
+            const unwrappedNoField = {
+                cn: [
+                    {
+                        cls: ['neo-timeline-cell'],
+                        cn : [{
+                            cls: ['neo-timeline-track'],
+                            cn : [{id: 'unwrapped-bar', data: {eventId: 'ev-u'}}]
+                        }]
+                    }
+                ]
+            };
+            expect(col.getBarNodeId(unwrappedNoField, 'ev-u')).toBe('unwrapped-bar');
+
+            const bareSynthetic = {
+                cn: [{
+                    cn: [{
+                        cn: [{
+                            cn: [{id: 'bare-bar', data: {eventId: 'ev-b'}}]
+                        }]
+                    }]
+                }]
+            };
+            expect(col.getBarNodeId(bareSynthetic, 'ev-b')).toBe('bare-bar')
+        } finally {
+            col.destroy()
+        }
+    });
+
+    test('returns null for nullish inputs or missing events and matches numeric 0 without matching non-bar track children', () => {
+        const col = Neo.create(TimelineColumn, {appName});
+
+        try {
+            const rowVdom = {
+                id: 'row-edge',
+                cn: [{
+                    cls : ['neo-grid-cell', 'neo-timeline-cell'],
+                    data: {field: 'timeline', recordId: 'r-1'},
+                    cn  : [{
+                        cls: ['neo-timeline-cell'],
+                        cn : [{
+                            cls: ['neo-timeline-track'],
+                            cn : [
+                                {id: 'row-edge__now', cls: ['neo-timeline-now']},
+                                {id: 'row-edge__bar__0', cls: ['neo-timeline-bar'], data: {eventId: '0'}},
+                                {id: 'row-edge__bar__removed', removeDom: true, cls: ['neo-timeline-bar'], data: {eventId: 'gone'}}
+                            ]
+                        }]
+                    }]
+                }]
+            };
+
+            expect(col.getBarNodeId(null, '0')).toBeNull();
+            expect(col.getBarNodeId(undefined, '0')).toBeNull();
+            expect(col.getBarNodeId({}, '0')).toBeNull();
+            expect(col.getBarNodeId(rowVdom, null)).toBeNull();
+            expect(col.getBarNodeId(rowVdom, undefined)).toBeNull();
+            expect(col.getBarNodeId(rowVdom, 'missing')).toBeNull();
+            expect(col.getBarNodeId(rowVdom, '')).toBeNull();
+            expect(col.getBarNodeId(rowVdom, 'gone')).toBeNull();
+            expect(col.getBarNodeId(rowVdom, 0)).toBe('row-edge__bar__0')
+        } finally {
+            col.destroy()
         }
     });
 });
