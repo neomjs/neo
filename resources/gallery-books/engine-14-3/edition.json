@@ -246,7 +246,7 @@
             "title": "Unroll a surface with three holes",
             "caption": "Hyperbolic Pants are a curved surface with three openings, unrolled into a disk. Press Asymmetric and click along the colored bar. It says how a path ends: on another opening, back on its own, or, in red, only after it has crossed itself.",
             "image": "images/pants-asymmetric.jpg",
-            "alt": "Hyperbolic Pants in Neo Light: a disk with pale colored tiles, a skewed hexagon with blue, green and brown edges beside it, and in both of them a red path that crosses itself. Below stands a bar in four colours.",
+            "alt": "Hyperbolic Pants in Neo Light: a disk with pale colored tiles, a skewed hexagon with blue, green and brown edges beside it, and in both of them a red path that crosses itself. Below stands a bar in four colors.",
             "linkText": "Open Hyperbolic Pants",
             "theme": "neo-theme-neo-light",
             "targetPath": "examples/component/hyperbolicPants/index.html",
