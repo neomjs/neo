@@ -1,16 +1,16 @@
 .north-star {
-    /* The inks of the picture. The canvas component reads them and sends them to its worker. By day the stars are still there: white,
-       on a blue sky */
-    --north-star-cool  : light-dark(white, var(--neo-color-text-info));
-    --north-star-edge  : light-dark(var(--north-star-line), var(--north-star-ground));
+    /* The inks of the picture. The canvas component reads them and sends them to its worker. White is the ink of a star like Vega. By
+       day the page is a printed chart */
+    --north-star-cool  : var(--neo-color-text-info);
+    --north-star-edge  : light-dark(var(--north-star-ink), var(--north-star-ground));
     --north-star-gold  : light-dark(var(--neo-palette-brand-200), var(--neo-color-border-repaired));
-    --north-star-ground: light-dark(color-mix(in oklab, var(--neo-palette-info-200) 55%, var(--neo-palette-info-300)), var(--neo-color-background-canvas));
+    --north-star-ground: light-dark(var(--neo-palette-info-100), var(--neo-color-background-canvas));
     --north-star-ink   : var(--neo-color-text-default);
-    --north-star-leaf  : light-dark(var(--neo-palette-success-800), var(--neo-color-border-success));
+    --north-star-leaf  : light-dark(var(--neo-color-text-success), var(--neo-color-border-success));
     --north-star-line  : color-mix(in oklab, var(--north-star-ink) 78%, var(--north-star-ground));
     --north-star-muted : var(--neo-color-text-muted);
-    --north-star-warm  : light-dark(var(--neo-palette-warning-200), var(--neo-color-text-warning));
-    --north-star-white : light-dark(white, color-mix(in oklab, var(--north-star-ink) 60%, var(--neo-color-text-info)));
+    --north-star-warm  : var(--neo-color-text-warning);
+    --north-star-white : light-dark(var(--neo-palette-info-800), color-mix(in oklab, var(--north-star-ink) 60%, var(--neo-color-text-info)));
 
     background    : var(--north-star-ground);
     color         : var(--north-star-ink);
@@ -48,7 +48,7 @@
     background           : radial-gradient(530px 100% at 0 0, var(--north-star-ground) 55%, transparent);
     column-gap           : var(--neo-space-4);
     display              : grid;
-    grid-template-columns: minmax(0, 300px) auto;
+    grid-template-columns: minmax(0, 310px) auto;
     inset                : 0 0 auto;
     justify-content      : space-between;
     padding              : var(--neo-space-5) var(--neo-space-6) 130px;

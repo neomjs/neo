@@ -42,6 +42,7 @@ function createContext() {
         fillRect            : noop,
         lineTo              : noop,
         moveTo              : noop,
+        setLineDash         : noop,
         setTransform        : noop,
         stroke              : noop,
         translate           : noop

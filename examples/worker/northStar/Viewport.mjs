@@ -100,11 +100,11 @@ class Viewport extends BaseViewport {
                         vdom: {tag: 'p', cn: [
                             {vtype: 'text', text: 'Earth’s axis wobbles, so north moves along this path, from Vega back to Vega in 25,600 years. '},
                             {tag: 'span', cls: ['north-star-key'], text: 'The years say when it is closest to each star. '},
-                            {vtype: 'text', text: 'Drag the '},
+                            {vtype: 'text', text: 'The '},
                             {tag: 'strong', cls: ['north-star-green'], text: 'green circle'},
-                            {vtype: 'text', text: ' through time, or pick a star. '},
+                            {vtype: 'text', text: ' is north: drag it through time, or pick a star. '},
                             {tag: 'strong', cls: ['north-star-gold'], text: 'Gold'},
-                            {vtype: 'text', text: ' leads there from today.'}
+                            {vtype: 'text', text: ' is the way from today.'}
                         ]}
                     }, {
                         module     : ThemeSwitcher,

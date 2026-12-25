@@ -25,7 +25,7 @@ class SkyRenderer extends CanvasBase {
      */
     static colors = {
         dark : {cool: '#6dc4ff', edge: '#0f0f0f', gold: '#b1a033', ground: '#0f0f0f', ink: '#f2f2f2', leaf: '#6fb171', line: '#b9b9b9', muted: '#9e9e9e', warm: '#f8a55d', white: '#c2e0f9'},
-        light: {cool: '#ffffff', edge: '#24313a', gold: '#e9d86f', ground: '#92d2ff', ink: '#0f0f0f', leaf: '#1c4f20', line: '#24313a', muted: '#454545', warm: '#ffc797', white: '#ffffff'}
+        light: {cool: '#006191', edge: '#0f0f0f', gold: '#e9d86f', ground: '#e6f4ff', ink: '#0f0f0f', leaf: '#276831', line: '#3b3e41', muted: '#454545', warm: '#7f4600', white: '#004a70'}
     }
 
     static config = {
@@ -235,9 +235,10 @@ class SkyRenderer extends CanvasBase {
             alpha                     = 1 - shown.exposure * 1.5;
 
         if (alpha > 0) {
-            context.globalAlpha = alpha * .4;
+            context.globalAlpha = alpha * .55;
             context.lineWidth   = 1;
             context.strokeStyle = me.getColors().white;
+            context.setLineDash([2, 4]);
             context.beginPath();
 
             figures.forEach(line => line.forEach((index, step) => {
@@ -246,7 +247,8 @@ class SkyRenderer extends CanvasBase {
                 context[step ? 'lineTo' : 'moveTo'](x * scale, y * scale)
             }));
 
-            context.stroke()
+            context.stroke();
+            context.setLineDash([])
         }
     }
 
