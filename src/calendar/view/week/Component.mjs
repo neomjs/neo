@@ -1062,10 +1062,11 @@ class Component extends BaseComponent {
     }
 
     /**
+     * @summary Anchors the date to the first column of its week. The week-start offset is wrapped into 0..6, so a day before weekStartDay (e.g. Sunday with weekStartDay 1) anchors to the previous week instead of jumping 7 days ahead.
      * @param {Date} date
      */
     setFirstColumnDate(date) {
-        date.setDate(date.getDate() - date.getDay() + this.weekStartDay - this.columnsBuffer)
+        date.setDate(date.getDate() - ((date.getDay() - this.weekStartDay + 7) % 7) - this.columnsBuffer)
     }
 
     /**
