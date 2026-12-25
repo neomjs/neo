@@ -70,11 +70,11 @@ test.describe('Neural Link highlight_component', () => {
         await expect.poll(() => offset(page, id)).toBeLessThan(1);
 
         // A second light on the same target renews the first one
-        await app.highlightComponent(id, {duration: 300});
+        await app.highlightComponent(id, {duration: 1500});
         await expect(page.locator(LIGHT)).toHaveCount(1);
         await expect(page.locator(LIGHT)).toHaveCSS('outline-color', 'rgb(255, 0, 0)');
 
-        await expect(page.locator(LIGHT)).toHaveCount(0, {timeout: 3000});
+        await expect(page.locator(LIGHT)).toHaveCount(0, {timeout: 6000});
         expect((await app.getComponent(id)).style ?? null, 'the component never had a style of its own').toBeNull()
     });
 

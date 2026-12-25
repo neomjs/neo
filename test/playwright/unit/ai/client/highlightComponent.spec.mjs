@@ -9,6 +9,7 @@ setup({
 import {test, expect}   from '@playwright/test';
 import Neo              from '../../../../../src/Neo.mjs';
 import * as core        from '../../../../../src/core/_export.mjs';
+import AgentLight       from '../../../../../src/ai/AgentLight.mjs';
 import Component        from '../../../../../src/component/Base.mjs';
 import ComponentService from '../../../../../src/ai/client/ComponentService.mjs';
 
@@ -30,7 +31,7 @@ test.describe('Neo.ai.client.ComponentService#highlightComponent', () => {
         original  = {getAddon: Neo.currentWorker.getAddon, insertThemeFiles: Neo.currentWorker.insertThemeFiles};
         calls     = [];
         isVisible = true;
-        service   = Neo.create(ComponentService);
+        service   = Neo.create(ComponentService, {client: {agentLight: Neo.create(AgentLight)}});
 
         Object.assign(Neo.currentWorker, {
             getAddon: async (name, windowId) => {
@@ -44,6 +45,7 @@ test.describe('Neo.ai.client.ComponentService#highlightComponent', () => {
     test.afterEach(() => {
         component?.destroy();
         component = null;
+        service.client.agentLight.destroy();
         service.destroy();
         Object.assign(Neo.currentWorker, original)
     });

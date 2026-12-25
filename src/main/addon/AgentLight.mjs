@@ -2,13 +2,16 @@ import Base      from './Base.mjs';
 import DomAccess from '../DomAccess.mjs';
 
 /**
- * @summary Shows a light on the component an agent points at, drawn beside the app in this window.
+ * @summary Shows a light on the component an agent points at or changed, drawn beside the app in this window.
  *
  * The app owns its nodes, so a light never writes to them: it is an element of its own at the end of the body. It follows
  * the visible box of its target from frame to frame, so it stays on a target that scrolls, moves or is cut by an
  * ancestor, and it lets pointer events through. This addon owns a light's place and lifetime, the sheet owns its look.
  *
- * The Neural Link imports it into a window with the first light: {@link Neo.ai.client.ComponentService#highlightComponent}.
+ * A target has one light, in the color of the agent who came last. Each agent who touched it wears a tag on that light, with
+ * its name and what it touched. An agent has one tag per window, on its latest light, so the tag moves along like a hand.
+ *
+ * The Neural Link imports it into a window with the first light: {@link Neo.ai.AgentLight#light}.
  * @class Neo.main.addon.AgentLight
  * @extends Neo.main.addon.Base
  */
@@ -45,11 +48,37 @@ class AgentLight extends Base {
      */
     frameId = null
     /**
-     * The lights of this window by the id of their target: `{id, leaving, node, until}`.
+     * The lights of this window by the id of their target: `{bar, id, leaving, node, shift, tags, until}`. `bar` holds the
+     * tags, `shift` is how far it moved aside in px, and `tags` maps an agent's id to `{leaving, node, until}`.
      * @member {Map<String, Object>} lights=new Map()
      * @protected
      */
     lights = new Map()
+
+    /**
+     * @summary Adds a light without a color, a time or a tag.
+     * @param {String} id The target's DOM id
+     * @returns {Object}
+     * @protected
+     */
+    createLight(id) {
+        let bar   = document.createElement('div'),
+            node  = document.createElement('div'),
+            light = {bar, id, leaving: false, node, shift: 0, tags: new Map(), until: 0};
+
+        bar.className   = 'neo-agent-light-tags';
+        node.ariaHidden = 'true';
+        node.className  = 'neo-agent-light';
+
+        // Not the sheet's: a light takes no room in the app and no click from it, also before its sheet arrived
+        Object.assign(node.style, {left: 0, pointerEvents: 'none', position: 'fixed', top: 0});
+
+        node.append(bar);
+        document.body.append(node);
+        this.lights.set(id, light);
+
+        return light
+    }
 
     /**
      * Takes every light with it.
@@ -66,48 +95,63 @@ class AgentLight extends Base {
     }
 
     /**
-     * @summary Keeps each light on its target and lets go of those whose time is over, once per frame while one shines.
+     * @summary Keeps each light on its target and lets go of what had its time, once per frame while one shines.
      * @protected
      */
     follow() {
         let me  = this,
             now = performance.now();
 
-        me.lights.forEach(light => {
-            me.place(light);
-            !light.leaving && light.until <= now && me.leave(light)
+        me.lights.forEach(me.place, me);
+        me.spreadTags();
+
+        me.lights.forEach((light, id) => {
+            if (light.until <= now) {
+                me.leave({item: light, items: me.lights, key: id})
+            } else {
+                light.tags.forEach((tag, agentId) => tag.until <= now && me.leave({item: tag, items: light.tags, key: agentId}))
+            }
         });
 
         me.frameId = me.lights.size > 0 ? requestAnimationFrame(me.follow.bind(me)) : null
     }
 
     /**
-     * @summary Fades a light out as its sheet says, then removes it. A light renewed meanwhile stays.
-     * @param {Object} light
+     * @summary Fades a light or a tag out as the sheet says, then removes it. One that is renewed meanwhile stays.
+     * @param {Object}              data
+     * @param {Object}              data.item
+     * @param {Map<String, Object>} data.items Where the item is kept
+     * @param {String}              data.key
      * @protected
      */
-    async leave(light) {
-        let {id, node} = light;
+    async leave({item, items, key}) {
+        let {node} = item;
 
-        light.leaving = true;
+        if (item.leaving) {
+            return
+        }
+
+        item.leaving = true;
         node.classList.add('neo-agent-light-leaving');
 
         await Promise.allSettled(node.getAnimations().map(({finished}) => finished));
 
-        if (light.leaving) {
+        if (item.leaving) {
             node.remove();
-            this.lights.delete(id)
+            items.delete(key)
         }
     }
 
     /**
-     * @summary Puts a light onto the visible box of its target, or hides it while there is none in this window.
+     * @summary Puts a light onto the visible box of its target, or hides it while there is none in this window. The tags
+     * sit above the frame, below it when there is no room, and inside a target that leaves room on neither side.
      * @param {Object} light
      * @returns {Boolean} Whether there is something to see
      * @protected
      */
-    place({id, node}) {
+    place({bar, id, node}) {
         let {edgeGap}                 = this,
+            {classList}               = node,
             {innerHeight, innerWidth} = window,
             origin                    = DomAccess.getFixedOrigin(),
             target                    = DomAccess.getElement(id),
@@ -116,16 +160,27 @@ class AgentLight extends Base {
             top                       = Math.max(rect.top    - origin.y, edgeGap),
             right                     = Math.min(rect.right  - origin.x, innerWidth  - edgeGap),
             bottom                    = Math.min(rect.bottom - origin.y, innerHeight - edgeGap),
-            isVisible                 = right > left && bottom > top;
+            isVisible                 = right > left && bottom > top,
+            fitsAbove, fitsBelow, room;
 
         node.hidden = !isVisible;
 
-        isVisible && Object.assign(node.style, {
-            borderRadius: getComputedStyle(target).borderRadius,
-            height      : `${bottom - top}px`,
-            transform   : `translate(${left}px, ${top}px)`,
-            width       : `${right - left}px`
-        });
+        if (isVisible) {
+            Object.assign(node.style, {
+                borderRadius: getComputedStyle(target).borderRadius,
+                height      : `${bottom - top}px`,
+                transform   : `translate(${left}px, ${top}px)`,
+                width       : `${right - left}px`
+            });
+
+            room      = bar.offsetHeight + 2 * edgeGap;
+            fitsAbove = top >= room;
+            fitsBelow = innerHeight - bottom >= room;
+
+            classList.toggle('neo-agent-light-below',  !fitsAbove && fitsBelow);
+            classList.toggle('neo-agent-light-inside', !fitsAbove && !fitsBelow);
+            classList.toggle('neo-agent-light-end',    left + bar.offsetWidth > innerWidth - edgeGap)
+        }
 
         return isVisible
     }
@@ -133,38 +188,110 @@ class AgentLight extends Base {
     /**
      * @summary Lights up a target, or renews the light it has.
      * @param {Object}  data
+     * @param {String}  [data.agentId]    Whose tag this is, needed with a name
      * @param {String}  data.color
      * @param {Number}  data.duration     In ms, before the light fades out
      * @param {Boolean} [data.glow=false] True lets the frame shine
      * @param {String}  data.id           The target's DOM id
+     * @param {String}  [data.name]       Adds the agent's tag
+     * @param {String}  [data.text]       What the agent touched, for its tag
      * @param {String}  [data.windowId]   Routes the call into the target's window
      * @returns {Boolean} Whether there is something to see: false for a target that is not in the DOM, or out of sight
      */
-    show({color, duration, glow=false, id}) {
-        let me    = this,
-            light = me.lights.get(id),
-            node  = light?.node || document.createElement('div');
+    show({agentId, color, duration, glow=false, id, name, text}) {
+        let me     = this,
+            light  = me.lights.get(id) || me.createLight(id),
+            {node} = light,
+            until  = performance.now() + duration;
 
-        node.ariaHidden = 'true';
-        node.className  = 'neo-agent-light';
+        node.classList.remove('neo-agent-light-leaving');
         node.classList.toggle('neo-agent-light-glow', glow);
-
-        // Not the sheet's: a light takes no room in the app and no click from it, also before its sheet arrived
-        Object.assign(node.style, {left: 0, pointerEvents: 'none', position: 'fixed', top: 0});
         node.style.setProperty('--neo-agent-light-color', color);
 
-        if (!light) {
-            light = {id, node};
-            me.lights.set(id, light);
-            document.body.append(node)
-        }
+        Object.assign(light, {leaving: false, until});
 
-        light.leaving = false;
-        light.until   = performance.now() + duration;
+        name && me.showTag({agentId, color, light, name, text, until});
 
         me.frameId ??= requestAnimationFrame(me.follow.bind(me));
 
         return me.place(light)
+    }
+
+    /**
+     * @summary Puts an agent's tag onto a light, and takes it off every other light of this window.
+     * @param {Object} data
+     * @param {String} data.agentId
+     * @param {String} data.color
+     * @param {Object} data.light
+     * @param {String} data.name
+     * @param {String} [data.text]
+     * @param {Number} data.until
+     * @protected
+     */
+    showTag({agentId, color, light, name, text='', until}) {
+        let {bar, tags} = light,
+            tag         = tags.get(agentId),
+            label;
+
+        this.lights.forEach(other => {
+            if (other !== light && other.tags.has(agentId)) {
+                other.tags.get(agentId).node.remove();
+                other.tags.delete(agentId)
+            }
+        });
+
+        if (!tag) {
+            tag = {node: document.createElement('span')};
+            tag.node.className = 'neo-agent-light-tag';
+            tags.set(agentId, tag);
+            // The newest first: the older ones leave before it, so it never moves
+            bar.prepend(tag.node)
+        }
+
+        label = document.createElement('strong');
+        label.textContent = name;
+
+        tag.node.classList.remove('neo-agent-light-leaving');
+        tag.node.style.setProperty('--neo-agent-light-color', color);
+        tag.node.replaceChildren(label, text);
+
+        Object.assign(tag, {leaving: false, until})
+    }
+
+    /**
+     * @summary Moves the tags of a light aside when they would cover those of an older one, which happens when a component
+     * and its container are lit at once.
+     * @protected
+     */
+    spreadTags() {
+        let {edgeGap}    = this,
+            {innerWidth} = window,
+            boxes        = [];
+
+        this.lights.forEach(light => {
+            let {bar, node, shift, tags} = light,
+                {bottom, top, width, x}  = bar.getBoundingClientRect(),
+                left                     = x - shift;
+
+            if (node.hidden || tags.size < 1) {
+                return
+            }
+
+            boxes.forEach(box => {
+                if (top < box.bottom && bottom > box.top && left < box.right + edgeGap && left + width > box.left - edgeGap) {
+                    left = box.right + edgeGap;
+
+                    if (left + width > innerWidth - edgeGap) {
+                        left = box.left - edgeGap - width
+                    }
+                }
+            });
+
+            light.shift         = left - (x - shift);
+            bar.style.translate = `${light.shift}px`;
+
+            boxes.push({bottom, left, right: left + width, top})
+        })
     }
 }
 

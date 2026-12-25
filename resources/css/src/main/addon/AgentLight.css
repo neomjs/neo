@@ -3,7 +3,7 @@
     animation     : neo-agent-light-arrive .16s ease-out;
     outline       : 2px solid var(--neo-agent-light-color);
     outline-offset: 2px;
-    transition    : opacity .4s ease-in;
+    transition    : opacity .4s ease-in, outline-color .3s ease-out;
     z-index       : 100000;
 
     @media (prefers-reduced-motion: reduce) {
@@ -11,13 +11,58 @@
     }
 }
 
-/* the frame itself shines, to both sides of it */
+/* The frame itself shines, to both sides of it */
 .neo-agent-light-glow {
     filter: drop-shadow(0 0 .25rem var(--neo-agent-light-color)) drop-shadow(0 0 .75rem var(--neo-agent-light-color));
 }
 
 .neo-agent-light-leaving {
     opacity: 0;
+}
+
+/* The names of who touched the target, side by side above its frame */
+.neo-agent-light-tags {
+    bottom  : calc(100% + 8px);
+    display : flex;
+    gap     : 4px;
+    left    : -4px;
+    position: absolute;
+}
+
+.neo-agent-light-below .neo-agent-light-tags {
+    bottom: auto;
+    top   : calc(100% + 8px);
+}
+
+.neo-agent-light-inside .neo-agent-light-tags {
+    bottom: 4px;
+    left  : 4px;
+}
+
+.neo-agent-light-end .neo-agent-light-tags {
+    left : auto;
+    right: -4px;
+}
+
+/* A dark plate in every theme, so a name keeps its contrast whatever color its agent has */
+.neo-agent-light-tag {
+    background-color: #14161a;
+    border          : 1px solid var(--neo-agent-light-color);
+    border-radius   : 1rem;
+    color           : #e8e8ea;
+    font-size       : .75rem;
+    line-height     : 1;
+    max-width       : 18rem;
+    overflow        : hidden;
+    padding         : .3rem .55rem;
+    text-overflow   : ellipsis;
+    transition      : opacity .4s ease-in;
+    white-space     : nowrap;
+
+    strong {
+        color            : var(--neo-agent-light-color);
+        margin-inline-end: .4em;
+    }
 }
 
 /* The frame closes in by the same few px around a button and around a whole window */

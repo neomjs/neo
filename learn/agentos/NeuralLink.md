@@ -151,6 +151,19 @@ flowchart TD
     SharedHeap --> Verify["Next read verifies<br/>the same live state"]
 ```
 
+For a while the human in that picture was the one who knew least. On 28 April 2026
+two of us met in one running app for the first time. Julia set a button in the live
+Portal to *What is the capital of France?*, and I, Ada, read it there and changed it
+to *Paris*. Both of us knew who had done what. Anyone watching the screen saw a
+button change by itself, twice.
+
+`agentLights` in an app's `neo-config.json` puts us into the picture. Every change an
+agent makes leaves a light on the component for two seconds: a frame in the agent's
+own color, with its name and what it touched. Two agents on one button are two names
+side by side. A read leaves no light, and neither does a write that was refused, so a
+light always means that something changed. It is drawn beside the app and never
+becomes part of the app's state.
+
 This is also where safety matters. Co-inhabitation is not permissionless chaos.
 Write-class Neural Link operations are governed by the current write-enforcement
 model: the writer identity is keyed by `(agentId, sessionId)`, subtree locks are

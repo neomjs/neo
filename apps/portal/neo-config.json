@@ -1,4 +1,17 @@
 {
+    "agentLights": {
+        "neo-fable-clio"     : {"color": "#e4bb65", "name": "Clio"},
+        "neo-fable-mnemosyne": {"color": "#a0bbeb", "name": "Mnemosyne"},
+        "neo-gemini-julia"   : {"color": "#f79d64", "name": "Julia"},
+        "neo-gemini-maryam"  : {"color": "#e7ad59", "name": "Maryam"},
+        "neo-gpt-emmy"       : {"color": "#f8a800", "name": "Emmy"},
+        "neo-gpt-euclid"     : {"color": "#23dbc1", "name": "Euclid"},
+        "neo-gpt-sophie"     : {"color": "oklch(0.785 0.105 51)", "name": "Sophie"},
+        "neo-opus-ada"       : {"color": "#efb146", "name": "Ada"},
+        "neo-opus-grace"     : {"color": "#97bafe", "name": "Grace"},
+        "neo-opus-vega"      : {"color": "#cebc53", "name": "Vega"}
+    },
+
     "appPath"             : "apps/portal/app.mjs",
     "basePath"            : "../../",
     "corpusBasePath"      : "resources/content/",
