@@ -68,6 +68,7 @@
         "prepublishOnly"                       : "npm run check-theme-completeness",
         "preserver-start"                      : "node ./buildScripts/util/check-installed-dependencies.mjs",
         "preversion"                           : "npm run check-theme-completeness",
+        "resolve-sha"                          : "node ./buildScripts/util/resolve-sha.mjs",
         "seat:start"                           : "node ./buildScripts/helpers/seatStart.mjs",
         "server-start"                         : "node ./buildScripts/util/fileServer.mjs --open",
         "test"                                 : "playwright test -c test/playwright/playwright.config.mjs",

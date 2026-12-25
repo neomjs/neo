@@ -15,7 +15,7 @@ import Manager from './Base.mjs';
  *     task = {
  *         args: [clockDom],           // arguments passed into the run fn
  *         addCountToArgs: true,       // adds the count to the arguments
- *         fireOnStart: false          // run before the first interval
+ *         fireOnStart: false,         // run before the first interval
  *         id: 'clockcounter',         // id for the task or autocreated
  *         interval: 1000,             // in ms
  *         onError: () => {},      // runs in case an error occurred

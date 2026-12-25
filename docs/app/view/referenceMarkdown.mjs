@@ -325,3 +325,99 @@ export function hasBlockMarkdown(text) {
 
     return /\r?\n\s*\r?\n/.test(source) || /^\s*(?:```|#{1,4}\s+|[-*]\s+|\d+\.\s+)/m.test(source)
 }
+
+/**
+ * @summary Renders a deprecation banner when `@deprecated` carries a reason string.
+ * @param {Object}         reader     Active API reference reader instance.
+ * @param {Boolean|String} deprecated Deprecation flag or reason prose.
+ * @returns {Object[]}
+ */
+export function renderDeprecationNotice(reader, deprecated) {
+    if (typeof deprecated !== 'string' || !deprecated.trim()) return [];
+
+    return [{
+        tag : 'aside',
+        role: 'note',
+        cls : ['deprecation-notice', 'md-prose'],
+        cn  : [{
+            tag: 'p',
+            cls: ['md-paragraph'],
+            cn : [{tag: 'strong', text: 'Deprecated: '}, ...renderInlineProse(reader, deprecated)]
+        }]
+    }]
+}
+
+/**
+ * @summary Renders JSDoc `@example` code snippets with copy buttons and optional captions.
+ * @param {Object}   reader            Active API reference reader instance.
+ * @param {Object[]} [examples]        Parsed `codeExamples` entries.
+ * @param {String}   [headingTag='h2'] Heading tag (`h3` inside class intro, `h2` on member pages).
+ * @returns {Object[]}
+ */
+export function renderCodeExamples(reader, examples, headingTag='h2') {
+    if (!examples?.length) return [];
+
+    return [{
+        tag: 'section',
+        cls: ['jsdoc-examples'],
+        cn : [
+            {tag: headingTag, cls: ['jsdoc-examples-heading'], text: examples.length === 1 ? 'Example' : 'Examples'},
+            ...examples.flatMap(({caption, code, lang}) => [
+                ...(caption ? [{tag: 'p', cls: ['jsdoc-example-caption'], cn: renderInlineProse(reader, caption)}] : []),
+                renderCodeBlock(reader, {code, lang: lang || 'javascript'})
+            ])
+        ]
+    }]
+}
+
+/**
+ * @summary Formats one `@see` reference as a safe external link, catalog link, or inline/block prose.
+ * @param {Object} reader Active API reference reader instance.
+ * @param {String} entry  Raw `@see` text.
+ * @returns {Object[]}
+ */
+function renderSeeItem(reader, entry) {
+    let text = String(entry ?? '').trim();
+
+    if (/^https?:\/\/\S+$/i.test(text)) {
+        return [{tag: 'a', href: text, rel: 'noopener', target: '_blank', text}]
+    }
+
+    let urlWithLabel = /^(https?:\/\/\S+)\s+([^\n]+)$/i.exec(text);
+
+    if (urlWithLabel) {
+        return [{tag: 'a', href: urlWithLabel[1], rel: 'noopener', target: '_blank', text: urlWithLabel[2].trim()}]
+    }
+
+    if (/^(?:Neo|Docs|Portal)(?:\.[A-Za-z_]\w*)+(?:[#.]\w+)?$|^#[A-Za-z_]\w*$/.test(text)) {
+        return renderInlineProse(reader, `{@link ${text}}`)
+    }
+
+    let hashLead = /^(#[A-Za-z_]\w*)(\s+[\s\S]+)$/.exec(text);
+
+    if (hashLead) {
+        return [...renderInlineProse(reader, `{@link ${hashLead[1]}}`), ...renderInlineProse(reader, hashLead[2])]
+    }
+
+    return hasBlockMarkdown(text) ? renderMarkdown(reader, text) : renderInlineProse(reader, text)
+}
+
+/**
+ * @summary Renders a `See also` list for class or member `@see` references.
+ * @param {Object}   reader            Active API reference reader instance.
+ * @param {String[]} [seeList]         Parsed `@see` entries.
+ * @param {String}   [headingTag='h2'] Heading tag (`h3` inside class intro, `h2` on member pages).
+ * @returns {Object[]}
+ */
+export function renderSeeAlso(reader, seeList, headingTag='h2') {
+    if (!seeList?.length) return [];
+
+    return [{
+        tag: 'section',
+        cls: ['see-also'],
+        cn : [
+            {tag: headingTag, cls: ['see-also-heading'], text: 'See also'},
+            {tag: 'ul', cls: ['see-also-list'], cn: seeList.map(entry => ({tag: 'li', cn: renderSeeItem(reader, entry)}))}
+        ]
+    }]
+}

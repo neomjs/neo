@@ -2,6 +2,8 @@ import Base from '../../../src/container/Base.mjs';
 import Button from '../../../src/button/Base.mjs';
 
 /**
+ * @summary Navigation bar of the Route app, with buttons for the home, section 1, section 2 and administration pages.
+ *
  * @class Route.view.ButtonBar
  * @extends Neo.container.Base
  */

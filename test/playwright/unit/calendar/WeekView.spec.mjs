@@ -1741,17 +1741,17 @@ test.describe('Neo.calendar.view.week.Component - Issue #19930 & #1069', () => {
               getBounds  = () => [startField.minValue, startField.maxValue, endField.minValue, endField.maxValue];
 
         expect([startField.value, endField.value]).toEqual(['22:00', '02:00']);
-        expect(getBounds()).toEqual(['00:00', '23:59:00', '00:00', '23:59:00']);
+        expect(getBounds()).toEqual(['00:00', '23:59', '00:00', '23:59']);
 
         titleField.value = 'Night watch';
         expect(overnight.title).toBe('Night watch');
 
         // a record inside one day keeps the limits, also in the fields which held the other one
         editor.record = eventStore.get(2);
-        expect(getBounds()).toEqual(['00:00', '09:30', '09:30', '23:59:00']);
+        expect(getBounds()).toEqual(['00:00', '09:30', '09:30', '23:59']);
 
         editor.record = overnight;
-        expect(getBounds()).toEqual(['00:00', '23:59:00', '00:00', '23:59:00']);
+        expect(getBounds()).toEqual(['00:00', '23:59', '00:00', '23:59']);
 
         // each time stays on its own day
         startField.value = '21:00';
@@ -1759,7 +1759,7 @@ test.describe('Neo.calendar.view.week.Component - Issue #19930 & #1069', () => {
         await editor.getField('endTime');
 
         expect(overnight).toMatchObject({endDate: new Date(2026, 4, 14, 3), startDate: new Date(2026, 4, 13, 21)});
-        expect(getBounds()).toEqual(['00:00', '23:59:00', '00:00', '23:59:00']);
+        expect(getBounds()).toEqual(['00:00', '23:59', '00:00', '23:59']);
 
         editor.destroy();
         provider.destroy()
@@ -1800,18 +1800,18 @@ test.describe('Neo.calendar.view.week.Component - Issue #19930 & #1069', () => {
             getBounds  = () => [startField.minValue, startField.maxValue, endField.minValue, endField.maxValue];
 
         expect([startField.value, endField.value]).toEqual(['06:00', '07:00']);
-        expect(getBounds()).toEqual(['00:00', '06:30', '06:30', '23:59:00']);
+        expect(getBounds()).toEqual(['00:00', '06:30', '06:30', '23:59']);
 
         // AC-2: an overnight event gets the whole day in both lists
         editor.record = eventStore.get(2);
-        expect(getBounds()).toEqual(['00:00', '23:59:00', '00:00', '23:59:00']);
+        expect(getBounds()).toEqual(['00:00', '23:59', '00:00', '23:59']);
         expect([startField.value, endField.value]).toEqual(['22:00', '02:00']);
 
         // the change listeners keep all four limits on the same rule; the end write lands on the
         // event's own end day, so the event becomes a multi-day one with both times inside
         startField.value = '09:00';
         await editor.getField('endTime');
-        expect(getBounds()).toEqual(['00:00', '23:59:00', '00:00', '23:59:00']);
+        expect(getBounds()).toEqual(['00:00', '23:59', '00:00', '23:59']);
 
         endField.value = '10:00';
         await editor.getField('startTime');
@@ -1867,7 +1867,7 @@ test.describe('Neo.calendar.view.week.Component - Issue #19930 & #1069', () => {
 
         // a late event gets the whole day in both lists, still honouring the minimum duration between its own times
         editor.record = eventStore.get(2);
-        expect(getBounds()).toEqual(['00:00', '22:30', '22:30', '23:59:00']);
+        expect(getBounds()).toEqual(['00:00', '22:30', '22:30', '23:59']);
         expect(startField.collection.items[0].value).toBe('12:00 AM');
         expect(startField.collection.items.at(-1).value).toBe('10:30 PM');
 

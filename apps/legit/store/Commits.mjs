@@ -2,6 +2,8 @@ import CommitModel from '../model/Commit.mjs';
 import Store       from '../../../src/data/Store.mjs';
 
 /**
+ * @summary Store with the commit history of the Legit app, sorted from newest to oldest.
+ *
  * @class Legit.store.Commits
  * @extends Neo.data.Store
  */

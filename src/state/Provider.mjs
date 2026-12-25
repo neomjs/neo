@@ -79,7 +79,7 @@ class Provider extends Base {
          *         a    : 1,
          *         b    : 2,
          *         total: 50
-         *     }
+         *     },
          *     formulas: {
          *         aPlusB : (data) => data.a + data.b,
          *         aTimesB: (data) => data.a * data.b,
