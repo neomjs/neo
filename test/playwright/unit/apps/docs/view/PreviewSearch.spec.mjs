@@ -1371,7 +1371,7 @@ test('ranks Engine entry classes first in reference search', () => {
         const gridHits = search('grid');
         expect(gridHits.slice(0, 3)).toEqual(['Neo.grid.Container', 'Neo.grid.View', 'Neo.layout.Grid']);
         expect(gridHits).not.toContain('Portal.view.home.parts.Grid');
-        expect(gridHits.at(-1)).toBe('Shop.view.Grid');
+        expect(gridHits[3]).toBe('Shop.view.Grid');
 
         expect(search('button').slice(0, 2)).toEqual(['Neo.button.Base', 'Neo.button.Split']);
         expect(search('split')[0]).toBe('Neo.button.Split');
