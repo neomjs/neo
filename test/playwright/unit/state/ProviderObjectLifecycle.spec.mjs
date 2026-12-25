@@ -660,5 +660,131 @@ test.describe('Neo.state.Provider object lifecycle, null bubbling & empty object
             provider.destroy();
             model.destroy()
         }
+    });
+
+    test('what a view below resets and fills again stays with the provider that owns it', () => {
+        const parent = Neo.create(StateProvider, {
+            data: {
+                filters: {city: 'Berlin'},
+                user   : {name: 'Alice'}
+            }
+        });
+
+        const child = Neo.create(StateProvider, {parent});
+
+        try {
+            child.setData('filters', {});
+            expect(parent.getData('filters')).toEqual({});
+            expect(parent.getData('filters.city')).toBeUndefined();
+            expect(child.getDataConfig('filters')).toBeNull();
+
+            child.setData('filters', {city: 'Paris'});
+            expect(parent.getData('filters')).toEqual({city: 'Paris'});
+            expect(parent.getData('filters.city')).toBe('Paris');
+            expect(child.getData('filters.city')).toBe('Paris');
+            expect(child.getDataConfig('filters')).toBeNull();
+            expect(child.getDataConfig('filters.city')).toBeNull();
+
+            child.setData('user', null);
+            expect(parent.getData('user')).toBeNull();
+            expect(parent.getData('user.name')).toBeUndefined();
+            expect(child.getDataConfig('user')).toBeNull();
+
+            child.setData('user', {name: 'Bob'});
+            expect(parent.getData('user')).toEqual({name: 'Bob'});
+            expect(parent.getData('user.name')).toBe('Bob');
+            expect(child.getData('user.name')).toBe('Bob');
+            expect(child.getDataConfig('user')).toBeNull();
+            expect(child.getDataConfig('user.name')).toBeNull()
+        } finally {
+            child.destroy();
+            parent.destroy()
+        }
+    });
+
+    test('writing a new nested leaf below a parent-owned object updates the owning provider without shadowing', () => {
+        const parent = Neo.create(StateProvider, {
+            data: {
+                nullableUser: null,
+                user        : {name: 'Alice'}
+            }
+        });
+
+        const child = Neo.create(StateProvider, {parent});
+
+        try {
+            child.setData('user.age', 3);
+            expect(parent.getData('user.age')).toBe(3);
+            expect(parent.getData('user')).toEqual({name: 'Alice', age: 3});
+            expect(child.getData('user.age')).toBe(3);
+            expect(child.getDataConfig('user')).toBeNull();
+            expect(child.getDataConfig('user.age')).toBeNull();
+
+            child.setData('nullableUser.name', 'Ada');
+            expect(parent.getData('nullableUser')).toEqual({name: 'Ada'});
+            expect(parent.getData('nullableUser.name')).toBe('Ada');
+            expect(child.getDataConfig('nullableUser')).toBeNull();
+            expect(child.getDataConfig('nullableUser.name')).toBeNull();
+
+            // A completely unowned root path still creates locally on the child provider
+            child.setData('localOnly.flag', true);
+            expect(child.getData('localOnly.flag')).toBe(true);
+            expect(child.getDataConfig('localOnly')).not.toBeNull();
+            expect(parent.getDataConfig('localOnly')).toBeNull()
+        } finally {
+            child.destroy();
+            parent.destroy()
+        }
+    });
+
+    test('a list, date, and instance stay what they are when something is written below them', () => {
+        const instance   = Neo.create(StateProvider),
+              list       = ['a', 'b'],
+              nestedList = ['c', 'd'],
+              createdAt  = new Date(0),
+              map        = new Map([['k', 'v']]),
+              set        = new Set(['s']);
+
+        const provider = Neo.create(StateProvider, {
+            data: {
+                createdAt,
+                instance,
+                list,
+                map,
+                nested: {list: nestedList},
+                set
+            }
+        });
+
+        try {
+            const storedDate       = provider.getData('createdAt'),
+                  storedList       = provider.getData('list'),
+                  storedMap        = provider.getData('map'),
+                  storedNestedList = provider.getData('nested.list'),
+                  storedSet        = provider.getData('set');
+
+            provider.setData('list.0', 'x');
+            provider.setData('createdAt.foo', 1);
+            provider.setData('instance.flag', true);
+            provider.setData('map.extra', 2);
+            provider.setData('set.extra', 3);
+            provider.setData('nested.list.0', 'y');
+
+            expect(provider.getData('list')).toBe(storedList);
+            expect(provider.getData('list')).toEqual(['a', 'b']);
+            expect(provider.getData('createdAt')).toBe(storedDate);
+            expect(provider.getData('createdAt')).toBeInstanceOf(Date);
+            expect(provider.getData('createdAt').getTime()).toBe(0);
+            expect(provider.getData('instance')).toBe(instance);
+            expect(provider.getData('map')).toBe(storedMap);
+            expect(provider.getData('map')).toBeInstanceOf(Map);
+            expect(provider.getData('set')).toBe(storedSet);
+            expect(provider.getData('set')).toBeInstanceOf(Set);
+            expect(provider.getData('nested.list')).toBe(storedNestedList);
+            expect(provider.getData('nested').list).toBe(storedNestedList)
+        } finally {
+            provider.destroy();
+            instance.destroy()
+        }
     })
 });

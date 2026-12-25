@@ -616,6 +616,25 @@ class Provider extends Base {
     }
 
     /**
+     * Finds the provider that owns a write to `path`, walking up ancestor prefixes when the exact path is absent.
+     * @summary Resolves the closest provider owning `path` or an ancestor prefix, falling back to this provider.
+     * @param {String} path The full data path being written (e.g., 'filters.city').
+     * @returns {Neo.state.Provider}
+     * @protected
+     */
+    findWriteOwner(path) {
+        let me           = this,
+            ownerDetails = me.#findDataOwner(path, false);
+
+        while (!ownerDetails && path.includes('.')) {
+            path         = path.substring(0, path.lastIndexOf('.'));
+            ownerDetails = me.#findDataOwner(path, false)
+        }
+
+        return ownerDetails?.owner ?? me
+    }
+
+    /**
      * Convenience shortcut
      * @param {String} [ntype]
      * @returns {Neo.controller.Component|null}
@@ -881,9 +900,7 @@ class Provider extends Base {
             }
         }
 
-        let
-            ownerDetails   = originStateProvider && me.#findDataOwner(key, false),
-            targetProvider = ownerDetails ? ownerDetails.owner : (originStateProvider || me);
+        let targetProvider = originStateProvider ? originStateProvider.findWriteOwner(key) : me;
 
         me.#setConfigValue(targetProvider, key, value, null);
 
@@ -912,8 +929,8 @@ class Provider extends Base {
                     EffectManager.resumeTracking()
                 }
 
-                if (oldParentValue?.isRecord) {
-                    break // Keep Record parents atomic
+                if (oldParentValue instanceof Object && Neo.typeOf(oldParentValue) !== 'Object') {
+                    break // A Record, Array, Date, or class instance is an atomic value, not a plain-object namespace
                 }
 
                 let newParentValue = Neo.typeOf(oldParentValue) === 'Object'
