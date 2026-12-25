@@ -490,9 +490,11 @@ npm run resolve-sha -- --scan learn/agentos/decisions
 
 - An id is 7 to 40 hex characters. The answer names the repository (`neo` or `pages`), and says when the commit was
   dropped, when several commits share the prefix, and when the successor is not in the local clone.
-- Resolving exits 1 when an id has no successor. A scan is a report and exits 0.
-- The maps cover that one rewrite. An id they do not know is a current one, or one of the few commits which earlier
-  force pushes discarded from the tip of `dev`: for those there is no map.
+- Resolving exits 1 when an id has no successor. A scan is a report and exits 0. It takes several paths and counts a
+  file once, however many of them reach it.
+- The maps cover that one rewrite. An id they do not know may be a current one, one of the few commits which earlier
+  force pushes discarded from the tip of `dev` (for those there is no map), or no commit at all. The tool cannot tell
+  these apart: its answer says that this rewrite did not replace the id, never that the commit did not exist.
 - The maps come from the comments of that ticket: fetched once, checked against pinned SHA-256 digests, and cached
   in the temp folder. `NEO_SHA_BRIDGE_DIR` names a folder which already holds the extracted maps.
 

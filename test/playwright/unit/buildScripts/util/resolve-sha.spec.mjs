@@ -376,6 +376,46 @@ test.describe('resolve-sha utility (#24725)', () => {
         ])
     });
 
+    test('counts a file once when scan paths overlap, repeat or name one folder twice', async () => {
+        const
+            bridgeDir = path.join(tmp, 'bridge'),
+            record    = path.join(tmp, 'record'),
+            nested    = path.join('record', 'nested'),
+            env       = {INIT_CWD: tmp, NEO_SHA_BRIDGE_DIR: bridgeDir},
+            scan      = async (...paths) => {
+                const stdout = sink();
+
+                expect(await run({argv: ['--scan', ...paths], env, source, stdout})).toBe(0);
+                return stdout.text.split('\n')
+            },
+            // The lines of a scan of the fixture, with its two files printed below the given paths
+            lines     = (a, b) => [
+                `${path.join(a, 'a.md')}:1 ${oldMerge.slice(0, 10)} -> ${newMerge} (neo)`,
+                `${path.join(b, 'b.md')}:1 ${oldMerge} -> ${newMerge} (neo)`,
+                `${path.join(b, 'b.md')}:2 ${dropped.slice(0, 7)} -> dropped (neo)`
+            ],
+            counts     = ['neo: 3 citations of 2 pre-rewrite commits', 'files with a citation: 2', ''],
+            single     = [...lines('record', nested), ...counts],
+            childFirst = [...single.slice(1, 3), single[0], ...counts];
+
+        mkdirSync(bridgeDir);
+        mkdirSync(path.join(tmp, nested), {recursive: true});
+        writeMaps(bridgeDir);
+        writeFileSync(path.join(record, 'a.md'), `at ${oldMerge.slice(0, 10)}\n`);
+        writeFileSync(path.join(tmp, nested, 'b.md'), `${oldMerge}\n${dropped.slice(0, 7)}\n`);
+        symlinkSync(record, path.join(tmp, 'alias'));
+
+        expect(await scan('record')).toEqual(single);
+        expect(await scan('record', nested)).toEqual(single);
+        expect(await scan('record', path.join(nested, 'b.md'))).toEqual(single);
+        expect(await scan('record', 'record')).toEqual(single);
+        expect(await scan('record', 'alias', record)).toEqual(single);
+
+        // A file is printed below the path which reached it first.
+        expect(await scan('alias', 'record')).toEqual([...lines('alias', path.join('alias', 'nested')), ...counts]);
+        expect(await scan(nested, 'record')).toEqual(childFirst)
+    });
+
     test('prints the usage without arguments, and the steps by hand when the bridge cannot be loaded', async () => {
         const
             usage  = sink(),

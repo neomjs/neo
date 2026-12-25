@@ -28,8 +28,9 @@ import isEntryModule                                                            
  * `NEO_SHA_BRIDGE_DIR` names a folder which already holds the extracted maps, for a host without network or `xz`.
  * Resolving exits 1 when an id has no successor. A scan is a report and exits 0.
  *
- * The maps cover that one rewrite. An id they do not know is a current one, or one of the few commits which earlier
- * force pushes discarded from the tip of `dev`: those stand in no map, and the tool has no answer for them.
+ * The maps cover that one rewrite. An id they do not know may be a current one, one of the few commits which earlier
+ * force pushes discarded from the tip of `dev` (those stand in no map), or no commit at all. The tool cannot tell these
+ * apart: its answer for such an id says that this rewrite did not replace it, never that the commit did not exist.
  */
 
 /**
@@ -402,7 +403,9 @@ export function reportIds({cwd, lookup, spawnSyncImpl, stdout, targets}) {
  * @summary Prints every citation of a pre-rewrite commit below the given paths, then the counts per repository.
  *
  * A file with a NUL byte in its first 8,000 bytes is binary and is not read as text. A file is printed below the path
- * as it was given.
+ * as it was given. A file which several paths reach (a folder and a file in it, one path given twice, a symlink to a
+ * folder beside the folder) is read once and printed below the first of them, so the counts describe the files and
+ * not the way their paths were spelled.
  * @param {Object}   options
  * @param {String}   options.base    The folder relative paths are resolved against
  * @param {Object[]} options.lookup  A result of `createLookup()`
@@ -411,13 +414,22 @@ export function reportIds({cwd, lookup, spawnSyncImpl, stdout, targets}) {
  * @returns {Number} 0
  */
 export function reportScan({base, lookup, stdout, targets}) {
-    const counts = {};
-    let   files  = 0;
+    const
+        counts = {},
+        seen   = new Set();
+    let files = 0;
 
     for (const target of targets) {
-        const root = realpathSync(path.resolve(base, target));
+        // The native form also gives a folder its stored case, so two spellings of one folder are one root.
+        const root = realpathSync.native(path.resolve(base, target));
 
         for (const file of listFiles(root)) {
+            if (seen.has(file)) {
+                continue
+            }
+
+            seen.add(file);
+
             const content = readFileSync(file);
 
             if (content.subarray(0, 8000).includes(0)) {
