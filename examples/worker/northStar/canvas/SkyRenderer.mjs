@@ -91,6 +91,12 @@ class SkyRenderer extends CanvasBase {
      */
     mended = null
     /**
+     * Two inks that are clear beside Vega, and full a twelfth of a turn away from her.
+     * @member {{ground: CanvasGradient, line: CanvasGradient}|null} ring=null
+     * @protected
+     */
+    ring = null
+    /**
      * How each value of the picture moves: the greatest speed per second, the time in seconds in which it settles, and how far off
      * its goal it may be and count as there.
      * @member {Object} pace
@@ -375,8 +381,8 @@ class SkyRenderer extends CanvasBase {
     }
 
     /**
-     * @summary Draws the way of the pole, gold as far as the pole has gone. It doesn't close, so it ends in an arrow. Each star is
-     * tied to where the pole is closest to it, and Vega to both ends.
+     * @summary Draws the way of the pole, gold as far as the pole has gone. It doesn't close, so it fades away on both sides of Vega.
+     * The stars between her two times are tied to where the pole is closest to them.
      * @param {Number} scale
      * @protected
      */
@@ -389,21 +395,14 @@ class SkyRenderer extends CanvasBase {
             [first, last]              = years.map(year => (year - from) / step),
             [begin, end]               = years.map(year => Sky.project(Sky.poleAt(year))),
             gone                       = [begin, ...points.slice(Math.floor(first) + 1, Math.ceil(last)), end],
-            ties                       = ages.map(({index, pole}) => [me.placeOf(index), pole]),
-            tip                        = points.at(-1),
-            back                       = Math.atan2(points.at(-5).y - tip.y, points.at(-5).x - tip.x),
-            [left, right]              = [-.5, .5].map(turn => ({
-                x: tip.x + Math.cos(back + turn) * 11 / scale,
-                y: tip.y + Math.sin(back + turn) * 11 / scale
-            })),
-            whole                      = [...points, left, tip, right];
+            ties                       = ages.slice(1, -1).map(({index, pole}) => [me.placeOf(index), pole]);
 
         // Ground on both sides keeps the trails off
         [
             ...ties.map(tie => [tie, ground, 5]),
-            [whole, ground, 7],
+            [points, me.ring.ground, 7],
             ...ties.map(tie => [tie, line, 1]),
-            [whole, line, 2],
+            [points, me.ring.line, 2],
             [gone, edge, 5],
             [gone, gold, 3]
         ].forEach(([points, color, wide]) => me.traceLine({color, points, scale, wide}));
@@ -571,15 +570,25 @@ class SkyRenderer extends CanvasBase {
      * @summary Mixes what the drawing needs from the inks of the theme, and draws again.
      */
     updateResources() {
-        let me                          = this,
-            {cool, ground, warm, white} = me.getColors(),
-            {scale}                     = Sky.frameOf(me.canvasSize);
+        let me                                = this,
+            {context}                         = me,
+            {cool, ground, line, warm, white} = me.getColors(),
+            {scale}                           = Sky.frameOf(me.canvasSize);
 
         me.tints = [[cool, 45], [white, 0], [warm, 12], [warm, 26], [warm, 40], [warm, 55], [warm, 68], [warm, 80]].map(([color, share]) =>
             `color-mix(in oklab, ${color} ${share}%, ${white})`);
 
-        if (me.context && scale) {
-            me.veil = me.context.createRadialGradient(0, 0, 0, 0, 0, scale * .36);
+        if (context && scale) {
+            me.ring = Object.fromEntries(Object.entries({ground, line}).map(([name, color]) => {
+                let ink = context.createConicGradient(-Math.PI / 2, 0, 0);
+
+                [[0, 1], [.02, 1], [.085, 100], [.915, 100], [.98, 1], [1, 1]].forEach(([at, share]) =>
+                    ink.addColorStop(at, `color-mix(in oklab, ${color} ${share}%, transparent)`));
+
+                return [name, ink]
+            }));
+
+            me.veil = context.createRadialGradient(0, 0, 0, 0, 0, scale * .36);
 
             [[0, 90], [.45, 78], [.75, 40], [1, 1]].forEach(([at, share]) =>
                 me.veil.addColorStop(at, `color-mix(in oklab, ${ground} ${share}%, transparent)`))

@@ -37,6 +37,7 @@ function createContext() {
         beginPath           : noop,
         canvas,
         closePath           : noop,
+        createConicGradient : () => ({addColorStop: noop}),
         createRadialGradient: () => ({addColorStop: noop}),
         fill                : noop,
         fillRect            : noop,
@@ -77,7 +78,7 @@ test.describe('Neo.examples.worker.northStar.canvas.SkyRenderer', () => {
 
         SkyRenderer.set({canvas: context.canvas, canvasId: 'sky', context, windowId: 'one'});
         SkyRenderer.updateSize({height: 900, width: 1440});
-        SkyRenderer.setStars({ages: [{id: 424, value: 2102}, {id: 7001, value: to}], figures: [[5563, 424]], from, stars, to})
+        SkyRenderer.setStars({ages: [{id: 7001, value: from}, {id: 424, value: 2102}, {id: 7001, value: to}], figures: [[5563, 424]], from, stars, to})
     });
 
     test.afterEach(() => {
@@ -167,7 +168,7 @@ test.describe('Neo.examples.worker.northStar.canvas.SkyRenderer', () => {
         expect(SkyRenderer.mended).toEqual({from: -500, to: 5000})
     });
 
-    test('ties each star to where the pole is closest to it', () => {
+    test('ties each star between the times of Vega to where the pole is closest to it', () => {
         const {traceLine} = SkyRenderer,
             ties          = [];
 
@@ -176,11 +177,12 @@ test.describe('Neo.examples.worker.northStar.canvas.SkyRenderer', () => {
         run();
         SkyRenderer.traceLine = traceLine;
 
-        expect(ties.map(([, pole]) => pole)).toEqual([2102, to].map(year => Sky.project(Sky.poleAt(year))));
+        // Polaris alone
+        expect(ties).toHaveLength(1);
 
         const [star, pole] = ties[0];
 
-        // Polaris, 0.46° away
+        expect(pole).toEqual(Sky.project(Sky.poleAt(2102)));
         expect(Math.hypot(star.x - pole.x, star.y - pole.y) * 180 / Math.PI).toBeCloseTo(.48, 1)
     });
 
