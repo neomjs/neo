@@ -12,41 +12,59 @@ import {test, expect}  from '@playwright/test';
 import Neo             from '../../../../../../src/Neo.mjs';
 import * as core       from '../../../../../../src/core/_export.mjs';
 import InstanceManager from '../../../../../../src/manager/Instance.mjs';
+import TableSortZone   from '../../../../../../src/draggable/table/header/toolbar/SortZone.mjs';
 import HeaderButton    from '../../../../../../src/table/header/Button.mjs';
 import HeaderToolbar   from '../../../../../../src/table/header/Toolbar.mjs';
 import ResizablePlugin from '../../../../../../src/table/header/plugin/Resizable.mjs';
 
 /**
- * @summary Guards `toolbar.dragResortable` and `'neo-is-resizing'` lifecycle invariants in
- * `Neo.table.header.plugin.Resizable` across start, cancel, suspend, normal end, early end,
- * spurious end, and teardown before the restore timer settles.
+ * @summary Guards `neo-is-resizing`, `SortZone#isResortable()`, and Escape geometry rollback
+ * in `Neo.table.header.plugin.Resizable` without mutating `toolbar.dragResortable`.
  */
 
 /**
- * Creates a real table header toolbar + button with `Neo.table.header.plugin.Resizable` and stubbed dragZone.
- * @param {Boolean} [dragResortable=true]
- * @returns {Promise<{button: Neo.table.header.Button, dragStartData: Object, plugin: Neo.table.header.plugin.Resizable, toolbar: Neo.table.header.Toolbar}>}
+ * Creates a real table header toolbar + SortZone + header buttons with `Neo.table.header.plugin.Resizable`.
+ * @param {Object}  [options]
+ * @param {Boolean} [options.dragResortable=true]
+ * @param {Object}  [options.firstColumn]
+ * @returns {Promise<Object>}
  */
-async function createHarness(dragResortable=true) {
+async function createHarness({dragResortable=true, firstColumn={dataField: 'col1', dock: 'left', text: 'Col 1', width: 160}} = {}) {
+    let bodyRefreshes = 0;
+
+    const parentContainer = {
+        id  : 'mock-table-container',
+        body: {
+            store: {getCount: () => 2},
+            createViewData() {
+                bodyRefreshes++
+            }
+        }
+    };
+
     const toolbar = Neo.create({
-        module  : HeaderToolbar,
+        module: HeaderToolbar,
         appName,
         dragResortable,
-        sortZone: {id: 'mock-table-sort-zone', destroy() {}},
-        items   : [{
-            dataField: 'col1',
-            text     : 'Col 1',
-            width    : 160
-        }]
+        items : [
+            firstColumn,
+            {dataField: 'col2', dock: 'left', text: 'Col 2', width: 200}
+        ]
     });
+
+    toolbar.parentComponent = parentContainer;
+
+    const sortZone = Neo.create(TableSortZone, {appName, owner: toolbar});
+
+    toolbar.sortZone = sortZone;
 
     await toolbar.timeout(20);
 
-    const [button] = toolbar.items,
-          plugin   = button.getPlugin('plugin-table-header-resizable'),
-          vdom     = button.getVdomRoot(),
-          rect     = {bottom: 32, height: 32, left: 0, right: 160, top: 0, width: 160},
-          bodyRect = {bottom: 600, height: 600, left: 0, right: 1000, top: 0, width: 1000};
+    const [button, secondButton] = toolbar.items,
+          plugin                 = button.getPlugin('plugin-table-header-resizable'),
+          vdom                   = button.getVdomRoot(),
+          rect                   = {bottom: 32, height: 32, left: 0, right: 160, top: 0, width: 160},
+          bodyRect               = {bottom: 600, height: 600, left: 0, right: 1000, top: 0, width: 1000};
 
     plugin.addBodyCursorCls    = Neo.emptyFn;
     plugin.removeBodyCursorCls = Neo.emptyFn;
@@ -56,7 +74,7 @@ async function createHarness(dragResortable=true) {
         id       : 'mock-table-resize-drag-zone',
         dragProxy: {
             style       : {width: '160px'},
-            wrapperStyle: {height: '32px', left: '0px', position: 'absolute', top: '0px', transform: 'none', width: '200px'}
+            wrapperStyle: {height: '32px', left: '0px', position: 'absolute', top: '0px', transform: 'none', width: '160px'}
         },
         destroy() {},
         dragEnd() {},
@@ -81,10 +99,18 @@ async function createHarness(dragResortable=true) {
         }]
     };
 
-    return {button, dragStartData, plugin, toolbar}
+    return {
+        button,
+        dragStartData,
+        getBodyRefreshes: () => bodyRefreshes,
+        plugin,
+        secondButton,
+        sortZone,
+        toolbar
+    }
 }
 
-test.describe('Neo.table.header.plugin.Resizable dragResortable lifecycle', () => {
+test.describe('Neo.table.header.plugin.Resizable lifecycle and Escape rollback', () => {
     let toolbar;
 
     test.afterEach(() => {
@@ -92,8 +118,8 @@ test.describe('Neo.table.header.plugin.Resizable dragResortable lifecycle', () =
         toolbar = null
     });
 
-    test('suspended onDragStart does not add neo-is-resizing or mutate dragResortable', async () => {
-        const harness = await createHarness(true);
+    test('refused start (suspended) adds no neo-is-resizing, keeps SortZone resortable, and never mutates dragResortable', async () => {
+        const harness = await createHarness({dragResortable: true});
         toolbar       = harness.toolbar;
 
         harness.plugin.suspended = true;
@@ -101,109 +127,179 @@ test.describe('Neo.table.header.plugin.Resizable dragResortable lifecycle', () =
 
         expect(toolbar.cls).not.toContain('neo-is-resizing');
         expect(toolbar.dragResortable).toBe(true);
-        expect(harness.plugin.resizeAbortController).toBeNull()
+        expect(harness.sortZone.isResortable()).toBe(true);
+        expect(harness.plugin.resizeAbortController).toBeNull();
+        expect(harness.plugin.initialGeometry).toBeNull()
     });
 
-    test('re-entrant onDragStart keeps original saved dragResortable intact', async () => {
-        const harness = await createHarness(true);
+    for (const initialResortable of [true, false]) {
+        test(`onDragCancel clears neo-is-resizing, restores SortZone#isResortable(), and never mutates dragResortable (${initialResortable})`, async () => {
+            const harness = await createHarness({dragResortable: initialResortable});
+            toolbar       = harness.toolbar;
+
+            harness.plugin.onDragStart(harness.dragStartData);
+
+            expect(toolbar.cls).toContain('neo-is-resizing');
+            expect(toolbar.dragResortable).toBe(initialResortable);
+            expect(harness.sortZone.isResortable()).toBe(false);
+
+            harness.plugin.onDragCancel();
+
+            expect(harness.plugin.resizeAbortController).toBeNull();
+            expect(toolbar.dragResortable).toBe(initialResortable);
+
+            await toolbar.timeout(25);
+
+            expect(toolbar.cls).not.toContain('neo-is-resizing');
+            expect(toolbar.dragResortable).toBe(initialResortable);
+            expect(harness.sortZone.isResortable()).toBe(initialResortable)
+        });
+
+        test(`suspending during an active resize cancels, clears neo-is-resizing, and never mutates dragResortable (${initialResortable})`, async () => {
+            const harness = await createHarness({dragResortable: initialResortable});
+            toolbar       = harness.toolbar;
+
+            harness.plugin.onDragStart(harness.dragStartData);
+            expect(harness.sortZone.isResortable()).toBe(false);
+
+            harness.plugin.suspended = true;
+
+            expect(harness.plugin.resizeAbortController).toBeNull();
+            expect(toolbar.dragResortable).toBe(initialResortable);
+
+            await toolbar.timeout(25);
+
+            expect(toolbar.cls).not.toContain('neo-is-resizing');
+            expect(toolbar.dragResortable).toBe(initialResortable);
+            expect(harness.sortZone.isResortable()).toBe(initialResortable)
+        });
+
+        test(`onDragEnd holds neo-is-resizing through drag:end settle, then releases it without touching dragResortable (${initialResortable})`, async () => {
+            const harness = await createHarness({dragResortable: initialResortable});
+            toolbar       = harness.toolbar;
+
+            harness.plugin.onDragStart(harness.dragStartData);
+            harness.plugin.onDragMove({clientX: 220, clientY: 16});
+            harness.plugin.onDragEnd({});
+
+            // Still marked immediately so SortZone hearing the same drag:end sees isResortable() === false
+            expect(toolbar.cls).toContain('neo-is-resizing');
+            expect(harness.sortZone.isResortable()).toBe(false);
+            expect(toolbar.dragResortable).toBe(initialResortable);
+
+            await toolbar.timeout(25);
+
+            expect(toolbar.cls).not.toContain('neo-is-resizing');
+            expect(toolbar.dragResortable).toBe(initialResortable);
+            expect(harness.sortZone.isResortable()).toBe(initialResortable);
+            expect(harness.button.width).toBe(220)
+        })
+    }
+
+    test('Escape (onDragCancel) restores an explicitly sized docked column width, wrapperStyle, and sibling dock offset', async () => {
+        const harness = await createHarness();
+        toolbar       = harness.toolbar;
+
+        expect(harness.secondButton.wrapperStyle.left).toBe('161px');
+
+        harness.plugin.onDragStart(harness.dragStartData);
+        harness.plugin.onDragMove({clientX: 240, clientY: 16});
+
+        expect(harness.button.width).toBe(240);
+        expect(harness.button.wrapperStyle.width).toBe('240px');
+        expect(harness.button.wrapperStyle.minWidth).toBe('240px');
+        expect(harness.button.wrapperStyle.maxWidth).toBe('240px');
+        expect(harness.secondButton.wrapperStyle.left).toBe('241px');
+        expect(harness.getBodyRefreshes()).toBe(1);
+
+        harness.plugin.onDragCancel();
+
+        expect(harness.button.width).toBe(160);
+        expect(harness.button.wrapperStyle.width).toBe('160px');
+        expect(harness.button.wrapperStyle.minWidth).toBeNull();
+        expect(harness.button.wrapperStyle.maxWidth).toBeNull();
+        expect(harness.button.wrapperStyle.left).toBe('0px');
+        expect(harness.secondButton.wrapperStyle.left).toBe('161px');
+        expect(harness.getBodyRefreshes()).toBe(2)
+    });
+
+    test('Escape (onDragCancel) restores a content-sized column back to unset width and wrapperStyle constraints', async () => {
+        const harness = await createHarness({
+            firstColumn: {dataField: 'col1', text: 'Col 1'}
+        });
+        toolbar = harness.toolbar;
+
+        expect(harness.button.width).toBeNull();
+
+        harness.plugin.onDragStart(harness.dragStartData);
+        harness.plugin.onDragMove({clientX: 240, clientY: 16});
+
+        expect(harness.button.width).toBe(240);
+        expect(harness.button.wrapperStyle.width).toBe('240px');
+        expect(harness.button.wrapperStyle.minWidth).toBe('240px');
+        expect(harness.button.wrapperStyle.maxWidth).toBe('240px');
+
+        harness.plugin.onDragCancel();
+
+        expect(harness.button.width).toBeNull();
+        expect(harness.button.wrapperStyle.width).toBeNull();
+        expect(harness.button.wrapperStyle.minWidth).toBeNull();
+        expect(harness.button.wrapperStyle.maxWidth).toBeNull()
+    });
+
+    test('re-entrant onDragStart mid-drag preserves the original geometry snapshot for Escape rollback', async () => {
+        const harness = await createHarness();
         toolbar       = harness.toolbar;
 
         harness.plugin.onDragStart(harness.dragStartData);
         const firstController = harness.plugin.resizeAbortController;
 
-        expect(firstController).not.toBeNull();
-        expect(toolbar.cls).toContain('neo-is-resizing');
-        expect(toolbar.dragResortable).toBe(false);
+        harness.plugin.onDragMove({clientX: 240, clientY: 16});
+        expect(harness.button.width).toBe(240);
 
-        // Second start while active must be ignored and must not overwrite saved true with false
         harness.plugin.onDragStart(harness.dragStartData);
-
         expect(harness.plugin.resizeAbortController).toBe(firstController);
 
         harness.plugin.onDragCancel();
 
-        expect(toolbar.cls).not.toContain('neo-is-resizing');
-        expect(toolbar.dragResortable).toBe(true)
+        expect(harness.button.width).toBe(160);
+        expect(harness.button.wrapperStyle.width).toBe('160px');
+        expect(harness.secondButton.wrapperStyle.left).toBe('161px')
     });
 
-    for (const initialResortable of [true, false]) {
-        test(`onDragCancel cleans neo-is-resizing and restores dragResortable (${initialResortable})`, async () => {
-            const harness = await createHarness(initialResortable);
-            toolbar       = harness.toolbar;
-
-            harness.plugin.onDragStart(harness.dragStartData);
-            expect(toolbar.cls).toContain('neo-is-resizing');
-            expect(toolbar.dragResortable).toBe(false);
-
-            harness.plugin.onDragCancel();
-
-            expect(toolbar.cls).not.toContain('neo-is-resizing');
-            expect(toolbar.dragResortable).toBe(initialResortable);
-            expect(harness.plugin.resizeAbortController).toBeNull()
-        });
-
-        test(`suspending during an active resize cancels and restores dragResortable (${initialResortable})`, async () => {
-            const harness = await createHarness(initialResortable);
-            toolbar       = harness.toolbar;
-
-            harness.plugin.onDragStart(harness.dragStartData);
-            expect(toolbar.cls).toContain('neo-is-resizing');
-            expect(toolbar.dragResortable).toBe(false);
-
-            harness.plugin.suspended = true;
-
-            expect(toolbar.cls).not.toContain('neo-is-resizing');
-            expect(toolbar.dragResortable).toBe(initialResortable);
-            expect(harness.plugin.resizeAbortController).toBeNull()
-        });
-
-        test(`onDragEnd restores dragResortable to its prior value (${initialResortable})`, async () => {
-            const harness = await createHarness(initialResortable);
-            toolbar       = harness.toolbar;
-
-            harness.plugin.onDragStart(harness.dragStartData);
-            harness.plugin.onDragEnd({});
-
-            expect(toolbar.cls).not.toContain('neo-is-resizing');
-
-            await toolbar.timeout(25);
-
-            expect(toolbar.dragResortable).toBe(initialResortable)
-        })
-    }
-
-    test('early onDragEnd before proxy creation cancels without double-restoring dragResortable', async () => {
-        const harness = await createHarness(true);
+    test('early onDragEnd before proxy creation cancels, restores geometry, and clears neo-is-resizing', async () => {
+        const harness = await createHarness();
         toolbar       = harness.toolbar;
 
         harness.plugin.onDragStart(harness.dragStartData);
+        harness.plugin.onDragMove({clientX: 220, clientY: 16});
         harness.plugin.dragZone.dragProxy = null;
         harness.plugin.onDragEnd({});
 
-        expect(toolbar.cls).not.toContain('neo-is-resizing');
-        expect(toolbar.dragResortable).toBe(true);
+        expect(harness.button.width).toBe(160);
+        expect(harness.secondButton.wrapperStyle.left).toBe('161px');
+        expect(harness.plugin.resizeAbortController).toBeNull();
 
-        // If onDragEnd still scheduled a 10ms timer after onDragCancel restored it, this would flip back to true
-        toolbar.dragResortable = false;
         await toolbar.timeout(25);
 
-        expect(toolbar.dragResortable).toBe(false)
+        expect(toolbar.cls).not.toContain('neo-is-resizing');
+        expect(harness.sortZone.isResortable()).toBe(true)
     });
 
-    test('spurious onDragEnd without an active gesture does not flip dragResortable to true', async () => {
-        const harness = await createHarness(false);
+    test('spurious onDragEnd without an active gesture leaves toolbar and column state untouched', async () => {
+        const harness = await createHarness({dragResortable: false});
         toolbar       = harness.toolbar;
-
-        expect(harness.plugin.resizeAbortController).toBeNull();
 
         harness.plugin.onDragEnd({});
         await toolbar.timeout(25);
 
-        expect(toolbar.dragResortable).toBe(false)
+        expect(toolbar.dragResortable).toBe(false);
+        expect(toolbar.cls).not.toContain('neo-is-resizing');
+        expect(harness.button.width).toBe(160)
     });
 
-    test('destroying toolbar before the 10ms restore timeout resolves does not throw or reject', async () => {
-        const harness    = await createHarness(true),
+    test('destroying toolbar before the 10ms settle resolves does not throw or reject', async () => {
+        const harness    = await createHarness(),
               rejections = [],
               onReject   = err => rejections.push(err);
 
@@ -225,8 +321,8 @@ test.describe('Neo.table.header.plugin.Resizable dragResortable lifecycle', () =
         }
     });
 
-    test('destroying toolbar while plugin remains alive before 10ms restore does not write to destroyed toolbar', async () => {
-        const harness         = await createHarness(true),
+    test('destroying detached toolbar before 10ms settle does not call removeCls on destroyed toolbar', async () => {
+        const harness         = await createHarness(),
               detachedToolbar = Neo.create({
                   module        : HeaderToolbar,
                   appName,
@@ -234,16 +330,11 @@ test.describe('Neo.table.header.plugin.Resizable dragResortable lifecycle', () =
                   sortZone      : {id: 'mock-table-detached-sort-zone', destroy() {}}
               });
 
-        let restoreWrites = 0;
+        let removeClsCalls = 0;
 
-        Object.defineProperty(detachedToolbar, 'dragResortable', {
-            configurable: true,
-            get() {return this._dragResortable},
-            set(value) {
-                restoreWrites++;
-                this._dragResortable = value
-            }
-        });
+        detachedToolbar.removeCls = () => {
+            removeClsCalls++
+        };
 
         toolbar                        = harness.toolbar;
         harness.button.parentComponent = detachedToolbar;
@@ -251,34 +342,32 @@ test.describe('Neo.table.header.plugin.Resizable dragResortable lifecycle', () =
         harness.plugin.onDragStart(harness.dragStartData);
         harness.plugin.onDragEnd({});
 
-        const writesAtEnd = restoreWrites;
-        expect(writesAtEnd).toBeGreaterThan(0);
-
         detachedToolbar.destroy();
 
         await new Promise(resolve => setTimeout(resolve, 30));
 
-        expect(restoreWrites).toBe(writesAtEnd)
+        expect(removeClsCalls).toBe(0)
     });
 
-    test('back-to-back resize within 10ms keeps saved true and prevents stale timer re-enabling mid-drag', async () => {
-        const harness = await createHarness(true);
+    test('back-to-back resize within 10ms keeps neo-is-resizing active throughout the second gesture', async () => {
+        const harness = await createHarness();
         toolbar       = harness.toolbar;
 
         harness.plugin.onDragStart(harness.dragStartData);
         harness.plugin.onDragEnd({});
 
-        // Start a second gesture before the 10ms restore timer from gesture 1 fires
+        // Start a second gesture before the 10ms settle timer from gesture 1 fires
         harness.plugin.onDragStart(harness.dragStartData);
         await toolbar.timeout(25);
 
-        expect(toolbar.dragResortable).toBe(false);
         expect(toolbar.cls).toContain('neo-is-resizing');
+        expect(harness.sortZone.isResortable()).toBe(false);
+        expect(toolbar.dragResortable).toBe(true);
 
         harness.plugin.onDragEnd({});
         await toolbar.timeout(25);
 
-        expect(toolbar.dragResortable).toBe(true);
-        expect(toolbar.cls).not.toContain('neo-is-resizing')
+        expect(toolbar.cls).not.toContain('neo-is-resizing');
+        expect(harness.sortZone.isResortable()).toBe(true)
     })
 });
