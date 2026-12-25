@@ -434,27 +434,24 @@ class Collection extends Base {
         value = Array.isArray(value) ? value.slice() : (value ? [value] : []);
 
         let
-            previous      = oldValue?.slice() || [],
-            defaults      = {
-                direction             : Sorter.config.direction,
-                property              : Sorter.config.property,
-                reapplyOnRecordChange : Sorter.config.reapplyOnRecordChange,
-                sortBy                : Sorter.config.sortBy,
-                useTransformValue     : Sorter.config.useTransformValue
+            previous = oldValue?.slice() || [],
+            defaults = {
+                direction            : Sorter.config.direction,
+                property             : Sorter.config.property,
+                reapplyOnRecordChange: Sorter.config.reapplyOnRecordChange,
+                sortBy               : Sorter.config.sortBy,
+                useTransformValue    : Sorter.config.useTransformValue
             },
             sortOptions   = Object.keys(defaults),
-            matchesConfig = (sorter, config) => sortOptions.every(name => {
-                let expected = config[name] !== undefined ? config[name] : defaults[name];
-                return sorter[name] === expected
-            });
+            matchesConfig = (sorter, config) => sortOptions.every(name => (
+                sorter[name] === (config[name] !== undefined ? config[name] : defaults[name])
+            ));
 
         value = value.map(key => {
             if (key instanceof Sorter) {
                 let index = previous.indexOf(key);
 
-                if (index !== -1) {
-                    previous.splice(index, 1)
-                }
+                if (index !== -1) previous.splice(index, 1);
 
                 return key
             }

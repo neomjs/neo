@@ -122,7 +122,7 @@ test.describe('Neo.collection.Base: sorter reconciliation', () => {
     });
 
     test('a live Sorter instance is adopted and mutations reactively re-sort', () => {
-        const sorter = Neo.create(Sorter, {direction: 'ASC', property: 'name'}),
+        const sorter     = Neo.create(Sorter, {direction: 'ASC', property: 'name'}),
               collection = create(Collection, {
                   items  : [{id: 1, name: 'Beta'}, {id: 2, name: 'alpha'}, {id: 3, name: 'Gamma'}],
                   sorters: [sorter]
@@ -142,7 +142,7 @@ test.describe('Neo.collection.Base: sorter reconciliation', () => {
             items  : [{id: 1, name: 'Beta'}, {id: 2, name: 'alpha'}, {id: 3, name: 'Gamma'}],
             sorters: [{direction: 'ASC', property: 'id'}]
         });
-        const sorter = Neo.create(Sorter, {direction: 'ASC', property: 'name'}),
+        const sorter   = Neo.create(Sorter, {direction: 'ASC', property: 'name'}),
               previous = collection.sorters[0];
 
         collection.sorters = [sorter];
