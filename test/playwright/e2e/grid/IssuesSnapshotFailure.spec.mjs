@@ -15,7 +15,7 @@ for (const {failure, width} of [{failure: 'network', width: 1440}, {failure: 'HT
             }
 
             return route.fulfill({json: [{
-                id: 1, title: 'The recovered snapshot', summary: 'A real retry', type: 'Bug', area: 'Grid',
+                id   : 1, title: 'The recovered snapshot', summary: 'A real retry', type: 'Bug', area: 'Grid',
                 state: 'Open', author: 'example', created: '2026-10-11', comments: 1
             }]})
         });
