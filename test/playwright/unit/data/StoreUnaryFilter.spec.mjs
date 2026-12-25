@@ -47,5 +47,41 @@ test.describe('Store unary filter contract', () => {
         store.get(3).set({note: 'c'});
 
         expect(store.items.map(item => item.id)).toEqual([])
+    });
+
+    test('clearFilters() brings back every record a unary filter removed', async () => {
+        const store = await makeStore({filters: [{property: 'note', operator: 'isUndefined', reapplyOnRecordChange: true}]});
+
+        expect(store.items.map(item => item.id)).toEqual([3]);
+
+        store.clearFilters();
+
+        expect(store.items.map(item => item.id).sort()).toEqual([1, 2, 3])
+    });
+
+    test('disabling a unary filter brings back every record it removed', async () => {
+        const store = await makeStore({filters: [{property: 'note', operator: 'isUndefined', reapplyOnRecordChange: true}]});
+
+        expect(store.items.map(item => item.id)).toEqual([3]);
+
+        store.filters[0].disabled = true;
+
+        expect(store.items.map(item => item.id).sort()).toEqual([1, 2, 3])
+    });
+
+    test('a disabled unary filter leaves allItems unset at construction and does not reapply', async () => {
+        const store = await makeStore({filters: [{property: 'note', operator: 'isUndefined', disabled: true, reapplyOnRecordChange: true}]});
+
+        expect(store.allItems).toBe(null);
+        expect(store.items.map(item => item.id).sort()).toEqual([1, 2, 3]);
+        expect(store.shouldReapplyFilters()).toBe(false)
+    });
+
+    test('an empty binary filter leaves allItems unset at construction and does not reapply', async () => {
+        const store = await makeStore({filters: [{property: 'note', operator: '==', value: null, reapplyOnRecordChange: true}]});
+
+        expect(store.allItems).toBe(null);
+        expect(store.items.map(item => item.id).sort()).toEqual([1, 2, 3]);
+        expect(store.shouldReapplyFilters()).toBe(false)
     })
 });
