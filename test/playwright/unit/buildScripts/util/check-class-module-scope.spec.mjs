@@ -105,6 +105,79 @@ const html = (strings, ...values) => new HtmlTemplate(strings, values);
         expect(findings[0].name).toBe('html')
     });
 
+    test('FIRES: destructuring a class into module-scope method bindings', () => {
+        // Static methods re-bound at module scope through an ObjectPattern are detached function
+        // references, one rename away from plain module-scope functions.
+        const findings = findModuleScopeFunctions(
+            `class Views extends Base {
+    static e(config) { return config }
+    static d(config) { return config }
+    static btn(options) { return options }
+}
+
+export const {e, d, btn} = Views;
+`,
+            'src/view/Views.mjs'
+        );
+
+        expect(findings).toEqual([
+            {file: 'src/view/Views.mjs', name: 'e', line: 7},
+            {file: 'src/view/Views.mjs', name: 'd', line: 7},
+            {file: 'src/view/Views.mjs', name: 'btn', line: 7}
+        ])
+    });
+
+    test('FIRES: aliased and defaulted destructuring off a class', () => {
+        const findings = findModuleScopeFunctions(
+            `class Views {}
+
+const {btn: makeBtn} = Views;
+export const {e = fallback} = Views;
+`,
+            'src/view/Views.mjs'
+        );
+
+        expect(findings).toEqual([
+            {file: 'src/view/Views.mjs', name: 'makeBtn', line: 3},
+            {file: 'src/view/Views.mjs', name: 'e', line: 4}
+        ])
+    });
+
+    test('FIRES: a single-member class alias, dotted and string-literal computed', () => {
+        const findings = findModuleScopeFunctions(
+            `import Base from '../core/Base.mjs';
+
+class Views extends Base {}
+
+const btn = Views.btn;
+export const makeBtn = Views['btn'];
+`,
+            'src/view/Views.mjs'
+        );
+
+        expect(findings).toEqual([
+            {file: 'src/view/Views.mjs', name: 'btn', line: 5},
+            {file: 'src/view/Views.mjs', name: 'makeBtn', line: 6}
+        ])
+    });
+
+    test('PASSES: destructuring or member reads that do not name a same-file class', () => {
+        // A plain config object and an imported helper are not class logic — neither can be
+        // overridden through a subclass seam in the first place, so aliasing them stays legal.
+        expect(findModuleScopeFunctions(
+            `import ImportedHelper from './ImportedHelper.mjs';
+
+const config = {foo: () => {}, bar: 1};
+
+const {foo} = config;
+const bar = ImportedHelper.bar;
+
+class Manager {}
+`,
+            'src/manager/Base.mjs'
+        )).toEqual([])
+    });
+
     test('PASSES: constants and lookup tables at module scope', () => {
         // Nobody overrides data. This is the exemption the rule depends on staying narrow: if data at
         // module scope were convicted, every class file in the tree would be a violation.

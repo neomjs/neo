@@ -156,7 +156,8 @@ const exportedStartHooks = body => {
 const isFunctionValue = node => node?.type === 'FunctionExpression' || node?.type === 'ArrowFunctionExpression';
 
 /**
- * @summary Pure predicate: which module-scope function bindings sit beside a class declaration?
+ * @summary Pure predicate: which module-scope bindings sit beside a class declaration and cannot be
+ * reached by an override?
  *
  * Only `Program.body` is examined, deliberately. A function nested inside another function is a local
  * concern of that function and reachable through whatever calls it; the defect this guard names is a
@@ -167,6 +168,12 @@ const isFunctionValue = node => node?.type === 'FunctionExpression' || node?.typ
  * the rule's reason does not care about visibility — an exported helper beside a class is exactly as
  * unreachable from a subclass as a private one — and because excluding them would leave a rename away
  * from the rule.
+ *
+ * Covers the two class-alias shapes the same way: destructuring a class's own methods into
+ * module-scope bindings (`export const {e, d, btn} = Views;`, including aliased, defaulted and rested
+ * members) and single-member reads (`const btn = Views.btn;`, dotted or string-literal computed).
+ * Each bound name is reported individually. Aliases off an imported binding or a plain config object
+ * stay legal — the object has to name a class declared in the same file.
  *
  * Returns nothing for classless modules under `src/util/`, `src/functional/`, `src/ai/` and the bootstrap
  * files. Every other classless module is checked identically, except that an `apps/` or `examples/` entry
@@ -192,7 +199,8 @@ export function findModuleScopeFunctions(source, file) {
 
     const body = ast.body ?? [];
 
-    const classes = body.map(node => node.declaration ?? node).filter(node => node.type === 'ClassDeclaration');
+    const classes    = body.map(node => node.declaration ?? node).filter(node => node.type === 'ClassDeclaration'),
+          classNames = new Set(classes.map(node => node.id?.name).filter(Boolean));
 
     if (!classes.length && isAllowedClasslessFile(file)) {
         return []
@@ -255,6 +263,42 @@ export function findModuleScopeFunctions(source, file) {
             for (const declarator of statement.declarations) {
                 if (isFunctionValue(declarator.init) && declarator.id?.type === 'Identifier' &&
                     !startHooks.has(declarator.id.name)) {
+                    findings.push({file, name: declarator.id.name, line: declarator.loc.start.line});
+                    continue
+                }
+
+                // A class alias detaches the method exactly like a module-scope helper: `export const
+                // {e, d, btn} = Views;` or `const btn = Views.btn;` hands callers a bare reference no
+                // subclass override, `Neo.overwrites` entry or Neural Link `get_method_source` call
+                // can reach. The alias is only a defect when the object names a class declared in the
+                // same file — destructuring a plain config object or an imported helper stays legal.
+                if (declarator.init?.type === 'Identifier' && classNames.has(declarator.init.name)) {
+                    if (declarator.id?.type === 'ObjectPattern') {
+                        for (const property of declarator.id.properties) {
+                            if (property.type === 'RestElement') {
+                                if (!startHooks.has(property.argument?.name)) {
+                                    findings.push({file, name: property.argument?.name, line: property.loc.start.line})
+                                }
+
+                                continue
+                            }
+
+                            const bound = property.value?.type === 'AssignmentPattern' ? property.value.left : property.value;
+
+                            if (bound?.type === 'Identifier' && !startHooks.has(bound.name)) {
+                                findings.push({file, name: bound.name, line: property.loc.start.line})
+                            }
+                        }
+                    } else if (declarator.id?.type === 'Identifier') {
+                        findings.push({file, name: declarator.id.name, line: declarator.loc.start.line})
+                    }
+
+                    continue
+                }
+
+                if (declarator.id?.type === 'Identifier' && declarator.init?.type === 'MemberExpression' &&
+                    classNames.has(declarator.init.object?.name) &&
+                    (!declarator.init.computed || declarator.init.property?.type === 'Literal')) {
                     findings.push({file, name: declarator.id.name, line: declarator.loc.start.line})
                 }
             }
