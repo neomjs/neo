@@ -390,7 +390,8 @@ class SkyRenderer extends CanvasBase {
             let radius = arcs[o + 4] * scale,
                 left   = arcs[o] * scale,
                 top    = arcs[o + 1] * scale,
-                wide   = (.5 + 2.4 * 10 ** (-.17 * mag)) * size;
+                wide   = (.5 + 2.4 * 10 ** (-.17 * mag)) * size,
+                point  = Math.max(wide * 1.3 * (1 - shown.exposure * 2.5), named.has(id) ? wide * .85 + .6 : 0);
 
             // A circle that comes nowhere near the canvas
             if (Math.abs(left) > canvasSize.width / 2 + 2 * radius || Math.abs(top) > y + 2 * radius) {
@@ -407,9 +408,10 @@ class SkyRenderer extends CanvasBase {
                 context.stroke()
             }
 
-            if (shown.exposure <= .01 || named.has(id)) {
+            // The point melts into the arc as the shutter opens. A star that has its time as the north star keeps it
+            if (point > 0) {
                 context.beginPath();
-                context.arc(left, top, wide * .85 + (named.has(id) ? .6 : 0), 0, fullTurn);
+                context.arc(left, top, point, 0, fullTurn);
                 context.fill()
             }
         })

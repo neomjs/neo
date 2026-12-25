@@ -36,6 +36,22 @@ const quarterTurn = page => page.locator('.north-star-ring').evaluate(node => {
     }))
 });
 
+/**
+ * @summary The names that touch each other or leave the page.
+ * @param {Page} page
+ * @returns {Promise<String[]>}
+ */
+const misplaced = page => page.locator('.north-star-name').evaluateAll(nodes => {
+    let boxes = nodes.map(node => ({...node.getBoundingClientRect().toJSON(), name: node.innerText.split('\n')[0]}));
+
+    return boxes.flatMap((a, index) => [
+        ...(a.left < 0 || a.top < 0 || a.right > innerWidth || a.bottom > innerHeight ? [`${a.name} leaves the page`] : []),
+        ...boxes.slice(index + 1)
+            .filter(b => a.right > b.left && b.right > a.left && a.bottom > b.top && b.bottom > a.top)
+            .map(b => `${a.name} touches ${b.name}`)
+    ])
+});
+
 test.describe('examples/worker/northStar', () => {
     test('a name, a key and a hand move one year, and the sky, the slider and the words show it', async ({page}) => {
         const errors = [],
@@ -118,24 +134,17 @@ test.describe('examples/worker/northStar', () => {
     test.describe('on a phone', () => {
         test.use({hasTouch: true, viewport: {height: 844, width: 390}});
 
-        test('every name has its place, and a finger turns the pole', async ({page}) => {
+        test('every name has its place, upright and on its side', async ({page}) => {
             await open(page);
+            await expect(page.locator('.north-star-name')).toHaveCount(12);
+            await expect.poll(() => misplaced(page)).toEqual([]);
 
-            const boxes = await page.locator('.north-star-name').evaluateAll(nodes => nodes.map(node => {
-                let {bottom, left, right, top} = node.getBoundingClientRect();
+            await page.setViewportSize({height: 390, width: 844});
+            await expect.poll(() => misplaced(page)).toEqual([])
+        });
 
-                return {bottom, left, name: node.innerText.split('\n')[0], right, top}
-            }));
-
-            expect(boxes.length).toBeGreaterThan(8);
-
-            boxes.forEach((a, index) => {
-                expect(a.left, a.name).toBeGreaterThanOrEqual(0);
-                expect(a.right, a.name).toBeLessThanOrEqual(390);
-                boxes.slice(index + 1).forEach(b => expect(
-                    a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top, `${a.name} and ${b.name} are apart`
-                ).toBe(true))
-            });
+        test('a finger turns the pole', async ({page}) => {
+            await open(page);
 
             const cdp           = await page.context().newCDPSession(page),
                 touch           = (type, ...touchPoints) => cdp.send('Input.dispatchTouchEvent', {touchPoints, type}),

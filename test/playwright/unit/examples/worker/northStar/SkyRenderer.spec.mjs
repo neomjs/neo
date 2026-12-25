@@ -178,13 +178,19 @@ test.describe('Neo.examples.worker.northStar.canvas.SkyRenderer', () => {
         expect(polaris[4] - polaris[3]).toBeCloseTo(Math.PI / 2, 1)
     });
 
-    test('draws points while the shutter is closed', () => {
-        SkyRenderer.setSky({exposure: 0, still: true, year: 2026});
-        run();
+    test('draws points while the shutter is closed, and later only those of the north stars', () => {
+        // The full circles, one of which goes around the pole
+        const points = exposure => {
+            arcs.length = 0;
+            SkyRenderer.setSky({exposure, still: true, year: 2026});
+            run();
 
-        // The stars, and the circle around the pole
+            return arcs.filter(([, , , begin, end]) => begin === 0 && end === 2 * Math.PI).length - 1
+        };
+
+        expect(points(0)).toBe(stars.length);
         expect(arcs).toHaveLength(stars.length + 1);
-        expect(arcs.every(([, , , begin, end]) => begin === 0 && end === 2 * Math.PI)).toBe(true)
+        expect(points(4)).toBe(2)
     });
 
     test('lays the same cracks every time', () => {

@@ -62,7 +62,7 @@
         font     : 400 14px/1.4 var(--neo-font-family-sans);
         text-wrap: balance;
 
-        @container (height < 520px) {
+        @container (height < 600px) {
             display: none;
         }
     }
@@ -135,11 +135,12 @@
         color: var(--neo-color-text-success);
     }
 
-    @container (width < 600px) {
-        padding: 2px;
+    /* A small ring has room for the names alone. The year of the one that is north stands in the middle */
+    @container (width < 600px) or (height < 520px) {
+        padding: 5px 2px;
 
         .neo-button-text {
-            font-size: 11px;
+            font-size: 0;
 
             &::first-line {
                 font-size: 12px;

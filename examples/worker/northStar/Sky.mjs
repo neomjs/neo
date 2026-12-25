@@ -28,7 +28,7 @@ const
         [1200.00,    -9.814756,     9.344131,   -44.919798,   -22.899655]
     ],
     // She stands on top of the picture, and her two passages bound its years.
-    vega      = Object.freeze({dec: 38.7837, id: 7001, mag: .03, name: 'Vega', pmDec: .287, pmRa: .202, ra: 279.2346});
+    vega      = Object.freeze({dec: 38.7836, id: 7001, mag: .03, name: 'Vega', pmDec: .286, pmRa: .202, ra: 279.2346});
 
 /**
  * @summary What stands where in the northern sky of a year: the pole, the stars, and the arc each star draws around the pole.

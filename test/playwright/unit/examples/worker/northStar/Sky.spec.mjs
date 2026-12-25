@@ -78,6 +78,18 @@ test.describe('Neo.examples.worker.northStar.Sky', () => {
             expect(stars.some(row => row.id === id), `${name}, HR ${id}`).toBe(true)))
     });
 
+    test('knows the name of every star it can speak of', () => {
+        const told = new Map();
+
+        for (let year = -12100; year < 13700; year += 5) {
+            sky.year = year;
+            told.set(sky.north.star.id, sky.north.star.name)
+        }
+
+        expect([...told].filter(([, name]) => !name)).toEqual([]);
+        expect(told.size).toBeGreaterThan(15)
+    });
+
     test('stands Vega on top, east clockwise, and the pole of today below', () => {
         const top = Sky.project(Sky.placeOf(Sky.vega, 2000)),
             east  = Sky.project(Sky.placeOf({...Sky.vega, ra: Sky.vega.ra + 15}, 2000)),
@@ -115,7 +127,7 @@ test.describe('Neo.examples.worker.northStar.Sky', () => {
     });
 
     test('a passage does not depend on the year the search begins with', () => {
-        const years = [-14000, -13977, -13013].map(from => sky.passages({from, to: from + 29000}).map(entry => entry.year));
+        const years = [-14000, -13977, -13013].map(from => sky.passages({from, to: 15000}).map(entry => entry.year));
 
         expect(years[1]).toEqual(years[0]);
         expect(years[2]).toEqual(years[0])
