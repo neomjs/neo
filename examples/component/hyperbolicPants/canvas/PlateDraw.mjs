@@ -192,7 +192,9 @@ class PlateDraw extends Base {
             toX     = u => bar.x + (u / l1) * bar.w,
             kindCol = {B2: palette.cuff2, B3: palette.cuff3, lasso: palette.selfColor, simple: palette.cuff1};
 
-        me.drawPlateFrame({ctx, palette, plate, subtitle: 'Click / drag x ∈ [0, ℓ₁)', title: 'Mirzakhani–McShane Partition'});
+        let sub = plate.w < 410 ? 'Drag x ∈ [0, ℓ₁)' : 'Click / drag x ∈ [0, ℓ₁)';
+
+        me.drawPlateFrame({ctx, palette, plate, subtitle: sub, title: 'Mirzakhani–McShane Partition'});
         ctx.save();
 
         for (let i = 0; i < partition.segments.length; i++) {
@@ -212,6 +214,8 @@ class PlateDraw extends Base {
 
         let midX = toX(partition.h1);
 
+        ctx.save();
+        ctx.globalAlpha = 0.55;
         ctx.strokeStyle = palette.titleInk;
         ctx.lineWidth   = 1.1;
         ctx.setLineDash([3, 2]);
@@ -221,21 +225,29 @@ class PlateDraw extends Base {
         ctx.stroke();
         ctx.setLineDash([]);
 
-        ctx.lineWidth = 1.4;
-
         for (let i = 0; i < partition.criticalPoints.length; i++) {
             let tx = toX(partition.criticalPoints[i]);
 
             ctx.beginPath();
-            ctx.moveTo(tx, bar.y - 5);
-            ctx.lineTo(tx, bar.y + bar.h + 5);
+            ctx.moveTo(tx, bar.y - 4);
+            ctx.lineTo(tx, bar.y + bar.h + 4);
             ctx.stroke()
         }
+
+        ctx.restore();
 
         let cx       = toX(ray.x),
             rayColor = me.fateColor(ray.fate, palette);
 
-        ctx.lineWidth = 2.2;
+        ctx.strokeStyle = palette.plateFill;
+        ctx.lineWidth   = 4.0;
+        ctx.beginPath();
+        ctx.moveTo(cx, bar.y - 6);
+        ctx.lineTo(cx, bar.y + bar.h + 6);
+        ctx.stroke();
+
+        ctx.strokeStyle = palette.titleInk;
+        ctx.lineWidth   = 2.0;
         ctx.beginPath();
         ctx.moveTo(cx, bar.y - 6);
         ctx.lineTo(cx, bar.y + bar.h + 6);
@@ -243,9 +255,9 @@ class PlateDraw extends Base {
 
         ctx.fillStyle   = rayColor;
         ctx.strokeStyle = palette.plateFill;
-        ctx.lineWidth   = 1.6;
+        ctx.lineWidth   = 1.8;
         ctx.beginPath();
-        ctx.arc(cx, bar.y + bar.h * 0.5, 4.8, 0, Math.PI * 2);
+        ctx.arc(cx, bar.y + bar.h * 0.5, 5.0, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
 
@@ -256,6 +268,18 @@ class PlateDraw extends Base {
         ctx.textAlign = 'right';
         ctx.fillText('H⁻ (h₁ → ℓ₁)', bar.x + bar.w, bar.y - 7);
 
+        let keyItems = [
+                {color: palette.cuff1,     label: 'simple'},
+                {color: palette.selfColor, label: 'self ×'},
+                {color: palette.cuff2,     label: 'B₂'},
+                {color: palette.cuff3,     label: 'B₃'}
+            ],
+            showTopKey = plate.w >= 430;
+
+        if (showTopKey) {
+            me.drawPartitionKey({ctx, items: keyItems, palette, x: plate.x + plate.w * 0.5, y: bar.y - 10})
+        }
+
         let compact = plate.w < 340,
             eq1     = compact
                 ? `D ${partition.D.toFixed(2)}+B₂ ${partition.B2.toFixed(2)}+B₃ ${partition.B3.toFixed(2)}=${l1.toFixed(2)}`
@@ -263,17 +287,58 @@ class PlateDraw extends Base {
             eq2     = compact
                 ? `R₁₂₃ ${partition.r123.toFixed(2)}+R₁₃₂ ${partition.r132.toFixed(2)}−D=${l1.toFixed(2)}`
                 : `R₁₂₃ (${partition.r123.toFixed(3)}) + R₁₃₂ (${partition.r132.toFixed(3)}) − D (${partition.D.toFixed(3)}) = ℓ₁`,
-            eqY     = bar.y + bar.h + 19;
+            eqY     = bar.y + bar.h + 18;
 
         ctx.fillStyle = palette.titleInk;
         ctx.font      = compact ? '600 9.5px ui-monospace, SFMono-Regular, Menlo, monospace' : '600 10.5px ui-monospace, SFMono-Regular, Menlo, monospace';
         ctx.textAlign = 'center';
         ctx.fillText(eq1, plate.x + plate.w * 0.5, eqY);
 
-        if (eqY + 15 <= plate.y + plate.h - 4) {
+        if (!showTopKey && eqY + 15 <= plate.y + plate.h - 4) {
+            me.drawPartitionKey({ctx, items: keyItems, palette, x: plate.x + plate.w * 0.5, y: eqY + 14})
+        } else if (eqY + 15 <= plate.y + plate.h - 4) {
             ctx.fillStyle = palette.subtitleInk;
             ctx.font      = compact ? '500 9px ui-monospace, SFMono-Regular, Menlo, monospace' : '500 10px ui-monospace, SFMono-Regular, Menlo, monospace';
             ctx.fillText(eq2, plate.x + plate.w * 0.5, eqY + 15)
+        }
+
+        ctx.restore()
+    }
+
+    /**
+     * @summary Draws a centered inline 4-swatch color key (`simple`, `self ×`, `B₂`, `B₃`) for the partition bar.
+     * @param {Object}   data
+     * @param {Object}   data.ctx
+     * @param {Object[]} data.items
+     * @param {Object}   data.palette
+     * @param {Number}   data.x
+     * @param {Number}   data.y
+     */
+    static drawPartitionKey({ctx, items, palette, x, y}) {
+        let gap    = 10,
+            swatch = 7,
+            widths = [],
+            total  = 0;
+
+        ctx.save();
+        ctx.font         = '500 9px ui-monospace, SFMono-Regular, Menlo, monospace';
+        ctx.textAlign    = 'left';
+        ctx.textBaseline = 'middle';
+
+        for (let i = 0; i < items.length; i++) {
+            let w = swatch + 4 + (items[i].label.length * 5.6);
+            widths.push(w);
+            total += w + (i > 0 ? gap : 0)
+        }
+
+        let curX = x - total * 0.5;
+
+        for (let i = 0; i < items.length; i++) {
+            ctx.fillStyle = items[i].color;
+            ctx.fillRect(curX, y - swatch * 0.5, swatch, swatch);
+            ctx.fillStyle = palette.subtitleInk;
+            ctx.fillText(items[i].label, curX + swatch + 4, y + 0.5);
+            curX += widths[i] + gap
         }
 
         ctx.restore()
@@ -333,7 +398,7 @@ class PlateDraw extends Base {
             return ['Drag β₁ dot or aim knob · Click/drag Mirzakhani bar · Wheel θ · Space sweep · 1–4 presets · R reset']
         }
 
-        return ['Drag β₁ dot, aim knob, or Mirzakhani bar', 'Space sweep · 1–4 presets · R reset']
+        return ['Drag β₁ dot, aim knob, or bar', 'Tap presets or cuff sliders above']
     }
 
     /**

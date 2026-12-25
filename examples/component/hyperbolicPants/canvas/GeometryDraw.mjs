@@ -129,9 +129,16 @@ class GeometryDraw extends Base {
         ctx.fill();
         ctx.stroke();
 
-        ctx.fillStyle = palette.subtitleInk;
-        ctx.font      = '600 10px ui-monospace, SFMono-Regular, Menlo, monospace';
-        ctx.fillText('O', ctr.x + 6, ctr.y - 5);
+        ctx.fillStyle = palette.plateFill;
+        ctx.beginPath();
+        ctx.arc(ctr.x + 11, ctr.y - 9, 6.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle    = palette.subtitleInk;
+        ctx.font         = '600 10px ui-monospace, SFMono-Regular, Menlo, monospace';
+        ctx.textAlign    = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('O', ctr.x + 11, ctr.y - 9);
         ctx.restore()
     }
 
@@ -181,7 +188,9 @@ class GeometryDraw extends Base {
             cuffColors = [palette.cuff1, palette.cuff2, palette.cuff3],
             cuffFills  = [palette.cuff1Fill, palette.cuff2Fill, palette.cuff3Fill];
 
-        PlateDraw.drawPlateFrame({ctx, palette, plate, subtitle: `${state.tiling.length} tiles · O=(0,0)`, title: 'Universal Cover P̃  ⊂ 𝔻'});
+        let title = plate.w < 360 ? 'Universal Cover (𝔻)' : 'Universal Cover · Poincaré Disk 𝔻';
+
+        PlateDraw.drawPlateFrame({ctx, palette, plate, subtitle: `${state.tiling.length} tiles · O=(0,0)`, title});
 
         ctx.save();
         ctx.beginPath();

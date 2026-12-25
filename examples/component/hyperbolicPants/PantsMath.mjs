@@ -55,7 +55,7 @@ class PantsMath extends Minkowski {
         l2     : 0.8,
         l3     : 3.4,
         label  : 'Asymmetric',
-        summary: 'Skewed cuffs ℓ=(2.6, 0.8, 3.4) · lopsided Mirzakhani wings B₃ ≫ B₂ · live x-sweep across β₁',
+        summary: 'Skewed cuffs ℓ=(2.6, 0.8, 3.4) · lopsided Mirzakhani wings B₃ ≫ B₂ · sweep-ready preset',
         sweep  : true,
         theta  : 0,
         xFrac  : 0.27

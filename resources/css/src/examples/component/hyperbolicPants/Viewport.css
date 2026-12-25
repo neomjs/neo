@@ -72,8 +72,8 @@
         display         : flex;
         flex            : 1 1 auto;
         flex-wrap       : wrap;
-        gap             : 8px 14px;
-        justify-content : flex-end;
+        gap             : 8px 16px;
+        justify-content : space-between;
     }
 
     .neo-hyperbolic-pants-sliders {
@@ -185,17 +185,46 @@
     }
 
     @media (max-width: 759px) {
+        block-size: 100dvh;
+        overflow-y: auto;
+
+        .neo-hyperbolic-pants-header {
+            gap          : 6px 10px;
+            padding-block: 6px;
+        }
+
         .neo-hyperbolic-pants-telemetry {
+            font-size  : 0.72rem;
             white-space: normal;
         }
 
         .neo-hyperbolic-pants-controls,
         .neo-hyperbolic-pants-actions {
+            gap            : 6px;
             justify-content: flex-start;
         }
 
+        .neo-hyperbolic-pants-sliders {
+            gap: 4px 8px;
+        }
+
+        .neo-hyperbolic-pants-slider-group {
+            gap            : 4px;
+            min-inline-size: 108px;
+        }
+
+        .neo-hyperbolic-pants-slider-label {
+            font-size      : 0.72rem;
+            min-inline-size: 46px;
+        }
+
         .neo-hyperbolic-pants-slider {
-            inline-size: 72px;
+            inline-size: 54px;
+        }
+
+        .neo-hyperbolic-pants-canvas {
+            block-size    : 580px;
+            min-block-size: 580px;
         }
     }
 }

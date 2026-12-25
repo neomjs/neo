@@ -62,7 +62,7 @@ class ViewportController extends ComponentController {
             w3         = data.collarWidths[2].toFixed(2),
             seamUnit   = data.crossings === 1 ? 'seam' : 'seams';
 
-        return `ℓ=(${data.l1.toFixed(2)}, ${data.l2.toFixed(2)}, ${data.l3.toFixed(2)}) · x=${data.x.toFixed(3)} (${sheetLabel}) · θ=${deg}° · ${fateText} (${data.crossings} ${seamUnit}, L=${data.totalLength.toFixed(2)}) · D=${data.D.toFixed(2)} B₂=${data.B2.toFixed(2)} B₃=${data.B3.toFixed(2)} · w=(${w1},${w2},${w3})`
+        return `ℓ=(${data.l1.toFixed(2)}, ${data.l2.toFixed(2)}, ${data.l3.toFixed(2)}) · x=${data.x.toFixed(3)} (${sheetLabel}) · θ=${deg}° · ${fateText} (${data.crossings} ${seamUnit}, L=${data.totalLength.toFixed(2)}) · D=${data.D.toFixed(2)} · B₂=${data.B2.toFixed(2)} · B₃=${data.B3.toFixed(2)} · w=(${w1}, ${w2}, ${w3})`
     }
 
     /**

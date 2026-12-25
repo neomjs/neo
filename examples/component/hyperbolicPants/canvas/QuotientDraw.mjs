@@ -64,18 +64,26 @@ class QuotientDraw extends Base {
 
             if (edge.kind === 'cuff') {
                 let c   = k / 2,
+                    p1  = GeometryDraw.diskToScreen(edge.arc.z1, view),
+                    p2  = GeometryDraw.diskToScreen(edge.arc.z2, view),
                     mid = GeometryDraw.diskToScreen(edge.arc.zm, view),
-                    dx  = mid.x - view.cx,
-                    dy  = mid.y - view.cy,
-                    len = Math.hypot(dx, dy) || 1;
+                    nx  = -(p2.y - p1.y),
+                    ny  = p2.x - p1.x,
+                    nl  = Math.hypot(nx, ny) || 1;
+
+                if (nx * (mid.x - view.cx) + ny * (mid.y - view.cy) < 0) {
+                    nx = -nx;
+                    ny = -ny
+                }
 
                 ctx.strokeStyle = cuffColors[c];
                 ctx.lineWidth   = 3;
                 ctx.stroke();
-                ctx.fillStyle   = cuffColors[c];
-                ctx.font        = '700 11px ui-monospace, SFMono-Regular, Menlo, monospace';
-                ctx.textAlign   = 'center';
-                ctx.fillText(cuffLabels[c], mid.x + (dx / len) * 14, mid.y + (dy / len) * 14 + 4)
+                ctx.fillStyle    = cuffColors[c];
+                ctx.font         = '700 11px ui-monospace, SFMono-Regular, Menlo, monospace';
+                ctx.textAlign    = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(cuffLabels[c], mid.x + (nx / nl) * 16, mid.y + (ny / nl) * 16)
             } else {
                 ctx.strokeStyle = palette.seamStroke;
                 ctx.lineWidth   = 1.4;
