@@ -1177,6 +1177,252 @@ test.describe('Neo.data.TreeStore (updateKey override)', () => {
 
         expect(hydratedChild.parentId).toBe('new-root-x');
     });
+
+    test('updateKey() on a collapsed child keeps newKey out of visible map so expand() projects it', async () => {
+        store = Neo.create(TreeStore, {
+            model: TestModel,
+            data : [
+                {id: '1',   name: 'Root A',   isLeaf: false, collapsed: true},
+                {id: '1-1', name: 'Child A1', isLeaf: true,  parentId : '1'},
+                {id: '2',   name: 'Root B',   isLeaf: true}
+            ]
+        });
+
+        expect(store.count).toBe(2);
+        expect(store.map.has('1-1')).toBe(false);
+
+        const events         = [],
+              collapsedChild = store.get('1-1');
+
+        store.on('updateKey', data => events.push(data));
+        store.updateKey(collapsedChild, '1-1-renamed');
+
+        expect(collapsedChild.id).toBe('1-1-renamed');
+        expect(store.map.has('1-1')).toBe(false);
+        expect(store.map.has('1-1-renamed')).toBe(false);
+        expect(store.count).toBe(2);
+        expect(store.get('1-1')).toBeNull();
+        expect(store.get('1-1-renamed')).toBe(collapsedChild);
+        expect(events).toHaveLength(1);
+        expect(events[0]).toMatchObject({item: collapsedChild, newKey: '1-1-renamed', oldKey: '1-1', scope: store});
+
+        await store.expand('1');
+
+        expect(store.count).toBe(3);
+        expect(store.items.map(item => item.id)).toEqual(['1', '1-1-renamed', '2']);
+        expect(store.map.get('1-1-renamed')).toBe(collapsedChild)
+    });
+
+    test('updateKey() on a filtered TreeStore migrates _keptNodes so collapse() and expand() stay clean', async () => {
+        store = Neo.create(TreeStore, {
+            model: TestModel,
+            data : [
+                {id: '1',   name: 'Root A', isLeaf: false, collapsed: false},
+                {id: '1-1', name: 'Target', isLeaf: true,  parentId : '1'},
+                {id: '1-2', name: 'Other',  isLeaf: true,  parentId : '1'}
+            ]
+        });
+
+        store.filters = [{property: 'name', value: 'Target'}];
+
+        expect(store.items.map(item => item.id)).toEqual(['1', '1-1']);
+        expect(store.isKept('1-1')).toBe(true);
+        expect(store.isKept('1-2')).toBe(false);
+
+        const events    = [],
+              keptChild = store.get('1-1');
+
+        store.on('updateKey', data => events.push(data));
+        store.updateKey(keptChild, '1-1-renamed');
+
+        expect(store.isKept('1-1')).toBe(false);
+        expect(store.isKept('1-1-renamed')).toBe(true);
+        expect(store.map.get('1-1-renamed')).toBe(keptChild);
+        expect(events).toHaveLength(1);
+        expect(events[0]).toMatchObject({item: keptChild, newKey: '1-1-renamed', oldKey: '1-1', scope: store});
+
+        store.collapse('1');
+
+        expect(store.count).toBe(1);
+        expect(store.items.map(item => item.id)).toEqual(['1']);
+
+        await store.expand('1');
+
+        expect(store.count).toBe(2);
+        expect(store.items.map(item => item.id)).toEqual(['1', '1-1-renamed']);
+
+        // Re-keying a filtered-out child must not mark it kept or bleed it into map
+        const hiddenChild = store.get('1-2');
+        store.updateKey(hiddenChild, '1-2-renamed');
+
+        expect(store.isKept('1-2-renamed')).toBe(false);
+        expect(store.map.has('1-2-renamed')).toBe(false);
+        expect(store.items.map(item => item.id)).toEqual(['1', '1-1-renamed']);
+
+        store.clearFilters();
+
+        expect(store.items.map(item => item.id)).toEqual(['1', '1-1-renamed', '1-2-renamed'])
+    });
+
+    test('updateKey() commits _keptNodes and structural maps before firing updateKey on ordinary filtered TreeStore', () => {
+        store = Neo.create(TreeStore, {
+            model: TestModel,
+            data : [
+                {id: 'p', name: 'Parent', isLeaf: false, collapsed: false},
+                {id: 'a', name: 'Target', isLeaf: true,  parentId : 'p'},
+                {id: 'b', name: 'Other',  isLeaf: true,  parentId : 'p'}
+            ]
+        });
+
+        store.filters = [{property: 'name', value: 'Target'}];
+        expect(store.items.map(item => item.id)).toEqual(['p', 'a']);
+
+        const events = [],
+              child  = store.get('a');
+
+        store.on('recordChange', ({record}) => {
+            if (record === child) {
+                events.push({
+                    type     : 'recordChange',
+                    oldKept  : store.isKept('a'),
+                    newKept  : store.isKept('renamed'),
+                    oldLookup: store.get('a'),
+                    newLookup: store.get('renamed')
+                })
+            }
+        });
+
+        store.on('updateKey', data => {
+            events.push({
+                type     : 'updateKey',
+                oldKept  : store.isKept('a'),
+                newKept  : store.isKept('renamed'),
+                oldLookup: store.get('a'),
+                newLookup: store.get('renamed'),
+                newKey   : data.newKey,
+                oldKey   : data.oldKey
+            });
+            store.collapse('p')
+        });
+
+        expect(store.updateKey(child, 'renamed')).toBe(true);
+
+        expect(events).toEqual([
+            {
+                type     : 'recordChange',
+                oldKept  : false,
+                newKept  : true,
+                oldLookup: null,
+                newLookup: child
+            },
+            {
+                type     : 'updateKey',
+                oldKept  : false,
+                newKept  : true,
+                oldLookup: null,
+                newLookup: child,
+                newKey   : 'renamed',
+                oldKey   : 'a'
+            }
+        ]);
+        expect(store.items.map(item => item.id)).toEqual(['p']);
+        expect(store.count).toBe(1)
+    });
+
+    test('updateKey() commits #allRecordsMap and #childrenMap before firing updateKey for collapsed child and parent on ordinary TreeStore', async () => {
+        store = Neo.create(TreeStore, {
+            model: TestModel,
+            data : [
+                {id: 'p', name: 'Parent', isLeaf: false, collapsed: true},
+                {id: 'a', name: 'Child',  isLeaf: true,  parentId : 'p'},
+                {id: 'r', name: 'Root B', isLeaf: true}
+            ]
+        });
+
+        const observed = [],
+              child    = store.get('a');
+
+        store.on('updateKey', data => {
+            observed.push({
+                oldLookup   : store.get('a'),
+                newLookup   : store.get('renamed'),
+                inVisibleMap: store.map.has('renamed'),
+                newKey      : data.newKey,
+                oldKey      : data.oldKey
+            })
+        });
+
+        expect(store.updateKey(child, 'renamed')).toBe(true);
+
+        expect(observed).toEqual([{
+            oldLookup   : null,
+            newLookup   : child,
+            inVisibleMap: false,
+            newKey      : 'renamed',
+            oldKey      : 'a'
+        }]);
+        expect(store.items.map(item => item.id)).toEqual(['p', 'r']);
+
+        await store.expand('p');
+
+        expect(store.items.map(item => item.id)).toEqual(['p', 'renamed', 'r']);
+        expect(store.map.get('renamed')).toBe(child);
+
+        // Parent key rename also commits #childrenMap and child.parentId before updateKey fires
+        const parentEvents = [],
+              parent       = store.get('p');
+
+        store.on('updateKey', data => {
+            parentEvents.push({
+                childParentId: child.parentId,
+                childrenIds  : store.getChildren('p-renamed').map(item => item.id),
+                oldKey       : data.oldKey,
+                newKey       : data.newKey
+            })
+        });
+
+        expect(store.updateKey(parent, 'p-renamed')).toBe(true);
+        expect(parentEvents).toEqual([{
+            childParentId: 'p-renamed',
+            childrenIds  : ['renamed'],
+            oldKey       : 'p',
+            newKey       : 'p-renamed'
+        }])
+    });
+
+    test('updateKey() publishes exactly one updateKey event after opted-in sort with _keptNodes settled', () => {
+        store = Neo.create(TreeStore, {
+            model  : TestModel,
+            sorters: [{property: 'id', reapplyOnRecordChange: true}],
+            data   : [
+                {id: 'p', name: 'Parent', isLeaf: false, collapsed: false},
+                {id: 'a', name: 'Target', isLeaf: true,  parentId : 'p'},
+                {id: 'c', name: 'Target', isLeaf: true,  parentId : 'p'}
+            ]
+        });
+
+        store.filters = [{property: 'name', value: 'Target'}];
+
+        const child  = store.get('a'),
+              events = [];
+
+        store.on('updateKey', data => {
+            events.push({
+                order  : store.items.map(item => item.id),
+                oldKept: store.isKept('a'),
+                newKept: store.isKept('z'),
+                newKey : data.newKey
+            })
+        });
+
+        expect(store.updateKey(child, 'z')).toBe(true);
+        expect(events).toEqual([{
+            order  : ['p', 'c', 'z'],
+            oldKept: false,
+            newKept: true,
+            newKey : 'z'
+        }])
+    });
 });
 
 test.describe('Neo.data.TreeStore (getChildren)', () => {
