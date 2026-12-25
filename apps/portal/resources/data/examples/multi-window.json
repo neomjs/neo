@@ -280,7 +280,7 @@
         "name": "Tidewatch Dispatch Bridge",
         "environments": ["Desktop", "Mobile"],
         "feature": "Draft a move in one window, and file it once for every view",
-        "lookFor": "Choose another slot for South Weir: the filed plan stays as it is. Pop out Crew schedule, press File this move there, and the board and the timeline follow.",
+        "lookFor": "Choose 08:35 for South Weir: the filed plan stays at 08:30. Pop out Crew schedule, press File this move there, and the board and the timeline follow.",
         "scope": "The watch is fictional. Separate windows need a desktop browser with popups allowed.",
         "keywords": ["dispatch", "schedule", "timeline", "board", "dock", "draft", "conflict", "multi-window"],
         "image": "devmode/tidewatch-bridge-14.jpg",
