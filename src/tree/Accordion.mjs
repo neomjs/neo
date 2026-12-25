@@ -89,7 +89,7 @@ class AccordionTree extends TreeList {
          */
         _vdom:
         {cn: [
-            {tag: 'ul', cls: ['neo-list-container', 'neo-list', 'neo-accordion-style'], cn: []}
+            {tag: 'ul', cls: ['neo-list-container', 'neo-list', 'neo-accordion-style'], role: 'tree', cn: []}
         ]}
     }
 
@@ -213,7 +213,7 @@ class AccordionTree extends TreeList {
     }
 
     /**
-     * @summary Recursively builds the accordion's nested VDOM tree, stamping hierarchy `level` and `aria-expanded` on folders.
+     * @summary Recursively builds the accordion's nested VDOM tree, stamping hierarchy `level`, ARIA tree roles, `aria-level`, and `aria-expanded` on folders.
      * @param {Number|String|null} [parentId] The parent node key (`null` for root level)
      * @param {Object}             [vdomRoot] The vdom template root for the current sub tree
      * @param {Number}             level      The hierarchy level of the tree
@@ -238,7 +238,8 @@ class AccordionTree extends TreeList {
                     cn : [],
                     id : `${me.id}__${parentId}__ul`,
                     // A collapsed folder keeps its children out of the DOM, as tree.List#createItemLevel does
-                    removeDom: !!me.store.get(parentId)?.collapsed
+                    removeDom: !!me.store.get(parentId)?.collapsed,
+                    role     : 'group'
                 });
 
                 tmpRoot = vdomRoot.cn[vdomRoot.cn.length - 1]
@@ -278,12 +279,14 @@ class AccordionTree extends TreeList {
                 id  = me.getItemId(key);
 
                 itemVdom = {
-                    tag     : 'li',
-                    tabIndex: -1,
+                    tag         : 'li',
+                    'aria-level': level + 1,
+                    tabIndex    : -1,
                     cls,
                     id,
                     level,
-                    cn      : [{
+                    role        : 'treeitem',
+                    cn          : [{
                         flag     : 'iconCls',
                         tag      : 'span',
                         cls      : itemIconCls,

@@ -427,11 +427,12 @@ test.describe('Neo.tree.Accordion collapsed sections', () => {
                   node      = id => tree.getVdomChild(tree.getItemId(id)),
                   childList = id => tree.getVdomChild(`${tree.id}__${id}__ul`);
 
-            expect(node('root').level).toBe(0);
-            expect(node('nested').level).toBe(1);
-            expect(node('leaf').level).toBe(2);
-            expect(node('root')['aria-expanded']).toBe(false);
-            expect(node('nested')['aria-expanded']).toBe(false);
+            expect(tree.getListItemsRoot().role).toBe('tree');
+            expect(childList('root').role).toBe('group');
+            expect(childList('nested').role).toBe('group');
+            expect(node('root')).toMatchObject({'aria-expanded': false, 'aria-level': 1, level: 0, role: 'treeitem'});
+            expect(node('nested')).toMatchObject({'aria-expanded': false, 'aria-level': 2, level: 1, role: 'treeitem'});
+            expect(node('leaf')).toMatchObject({'aria-level': 3, level: 2, role: 'treeitem'});
             expect(node('leaf')).not.toHaveProperty('aria-expanded');
 
             await tree.onItemClick(node('root'), {path: [{id: rootId}]});
