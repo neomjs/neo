@@ -153,11 +153,11 @@ test.describe('Neo.component.Gallery InternalId Support', () => {
 
             list = Neo.create(List, {
                 appName,
-                displayField    : 'text',
-                id              : 'test-list-collection-' + testRun,
-                selectionModel  : {},
-                store           : collection,
-                useInternalId   : false
+                displayField  : 'text',
+                id            : 'test-list-collection-' + testRun,
+                selectionModel: {},
+                store         : collection,
+                useInternalId : false
             });
 
             await list.initVnode();
@@ -200,13 +200,13 @@ test.describe('Neo.component.Gallery InternalId Support', () => {
 
             const localGallery = Neo.create(Gallery, {
                 appName,
-                id           : `test-gallery-${testRun}-${useInternalId}`,
-                store        : localStore,
+                id        : `test-gallery-${testRun}-${useInternalId}`,
+                store     : localStore,
                 useInternalId,
-                amountRows   : 1,
-                itemHeight   : 100,
-                itemWidth    : 100,
-                maxItems     : 10
+                amountRows: 1,
+                itemHeight: 100,
+                itemWidth : 100,
+                maxItems  : 10
             });
 
             try {
