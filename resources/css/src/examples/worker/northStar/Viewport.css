@@ -3,13 +3,12 @@
        on a blue sky */
     --north-star-cool  : light-dark(white, var(--neo-color-text-info));
     --north-star-edge  : light-dark(var(--north-star-line), var(--north-star-ground));
-    --north-star-gold  : light-dark(color-mix(in oklch, var(--neo-palette-brand-600), var(--neo-palette-warning-600)), var(--neo-color-border-repaired));
-    --north-star-ground: light-dark(var(--neo-palette-info-200), var(--neo-color-background-canvas));
+    --north-star-gold  : light-dark(var(--neo-palette-brand-200), var(--neo-color-border-repaired));
+    --north-star-ground: light-dark(color-mix(in oklab, var(--neo-palette-info-200) 55%, var(--neo-palette-info-300)), var(--neo-color-background-canvas));
     --north-star-ink   : var(--neo-color-text-default);
     --north-star-leaf  : light-dark(var(--neo-palette-success-800), var(--neo-color-border-success));
-    --north-star-line  : color-mix(in oklab, var(--north-star-ink) 62%, var(--north-star-ground));
+    --north-star-line  : color-mix(in oklab, var(--north-star-ink) 78%, var(--north-star-ground));
     --north-star-muted : var(--neo-color-text-muted);
-    --north-star-veil  : color-mix(in oklab, var(--north-star-ground) 78%, transparent);
     --north-star-warm  : light-dark(var(--neo-palette-warning-200), var(--neo-color-text-warning));
     --north-star-white : light-dark(white, color-mix(in oklab, var(--north-star-ink) 60%, var(--neo-color-text-info)));
 
@@ -93,6 +92,10 @@
         p {
             font-size: 14px;
         }
+
+        .north-star-key {
+            display: none;
+        }
     }
 
     @container (height < 700px) {
@@ -104,19 +107,36 @@
     }
 }
 
-.north-star-green {
-    color: var(--north-star-leaf);
+/* The words that name a mark of the picture carry it */
+.north-star-green, .north-star-gold {
+    white-space: nowrap;
+
+    &::before {
+        content      : '';
+        display      : inline-block;
+        margin-inline: 2px 5px;
+    }
 }
 
-.north-star-gold {
-    color: var(--north-star-gold);
+.north-star-green::before {
+    border        : 2px solid var(--north-star-leaf);
+    border-radius : 50%;
+    height        : 11px;
+    vertical-align: -1px;
+    width         : 11px;
 }
 
-/* What stands in the middle of the ring and beside a star has ground of its own */
-.north-star-caption p, .north-star-name .neo-button-text {
-    background   : var(--north-star-veil);
-    border-radius: 8px;
-    box-shadow   : 0 0 6px 3px var(--north-star-veil);
+.north-star-gold::before {
+    background    : var(--north-star-gold);
+    box-shadow    : 0 0 0 1px var(--north-star-edge);
+    height        : 3px;
+    vertical-align: middle;
+    width         : 18px;
+}
+
+/* What stands in the middle of the ring and beside a star glows in ground, so the sky fades around the words */
+.north-star-caption, .north-star-name {
+    text-shadow: 0 0 3px var(--north-star-ground), 0 0 5px var(--north-star-ground), 0 0 8px var(--north-star-ground), 0 0 12px var(--north-star-ground), 0 0 12px var(--north-star-ground);
 }
 
 .north-star .north-star-caption {
@@ -128,11 +148,6 @@
     top           : var(--middle-y);
     transform     : translate(-50%, -50%);
     width         : calc(var(--unit) * .6);
-
-    p {
-        margin-inline: auto;
-        width        : fit-content;
-    }
 }
 
 .north-star-year {
@@ -175,8 +190,8 @@
 
 /* A name stands beside its star. If the star is inside of the ring, so is the name */
 .north-star-name.neo-button {
-    --north-star-gap   : 14px;
-    --north-star-room-x: 12px;
+    --north-star-gap   : 16px;
+    --north-star-room-x: 8px;
     --north-star-room-y: 6px;
     --north-star-side  : var(--side);
 
@@ -213,21 +228,16 @@
         color: var(--north-star-leaf);
     }
 
-    /* A small ring has room for the names alone, and all of them outside. The star that is north has its name and its year in the
-       middle, where nothing covers the pole. Those who hear the page still get them all */
+    /* A small ring has room for the names alone, and all of them outside, beyond the pole that comes by. The year of the star that is
+       north stands in the middle. Those who hear the page still get them all */
     @container (width < 600px) or (height < 520px) {
-        --north-star-gap   : 10px;
+        --north-star-gap   : 14px;
         --north-star-room-x: 2px;
         --north-star-room-y: 4.5px;
         --north-star-side  : 1;
 
-        .neo-button-text {
-            box-shadow: 0 0 4px 1px var(--north-star-veil);
-        }
-
-        &.pressed .neo-button-text {
-            opacity: 0;
-        }
+        left: calc(var(--middle-x) + var(--x) * var(--out) * var(--unit));
+        top : calc(var(--middle-y) + var(--y) * var(--out) * var(--unit));
 
         .north-star-name-star {
             font-size: 12px;

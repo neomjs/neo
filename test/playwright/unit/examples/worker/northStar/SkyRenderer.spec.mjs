@@ -182,7 +182,7 @@ test.describe('Neo.examples.worker.northStar.canvas.SkyRenderer', () => {
     });
 
     test('draws points while the shutter is closed, and later only those of the north stars', () => {
-        // The full circles around each star. Polaris and Vega have their time, and so a point with an edge of its own
+        // Which stars have a full circle around their place. Polaris and Vega have their time, and so a point that stays
         const {scale} = Sky.frameOf({height: 900, width: 1440}),
             points    = exposure => {
                 arcs.length = 0;
@@ -192,13 +192,13 @@ test.describe('Neo.examples.worker.northStar.canvas.SkyRenderer', () => {
                 return stars.map((star, index) => {
                     const place = Sky.project(SkyRenderer.sky.places.subarray(index * 3, index * 3 + 3));
 
-                    return arcs.filter(([x, y, , begin, end]) =>
-                        end - begin === 2 * Math.PI && Math.hypot(x - place.x * scale, y - place.y * scale) < .01).length
+                    return arcs.some(([x, y, , begin, end]) =>
+                        end - begin === 2 * Math.PI && Math.hypot(x - place.x * scale, y - place.y * scale) < .01)
                 })
             };
 
-        expect(points(0)).toEqual([1, 3, 3]);
-        expect(points(4)).toEqual([0, 2, 2])
+        expect(points(0)).toEqual([true, true, true]);
+        expect(points(4)).toEqual([false, true, true])
     });
 
     test('shows the star that is north in green, and no other', () => {
@@ -213,6 +213,10 @@ test.describe('Neo.examples.worker.northStar.canvas.SkyRenderer', () => {
             return found.length
         };
 
+        expect(green(2026)).toBe(1);
+
+        // It doesn't have to be one of those that have their time
+        SkyRenderer.setStars({figures: [], from, named: [], stars, to});
         expect(green(2026)).toBe(1);
 
         // Polaris is the closest, and not close enough
