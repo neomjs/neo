@@ -417,8 +417,11 @@ class SurfaceCanvas extends SharedCanvas {
         let me = this;
 
         if (me.isCanvasReady) {
-            await me.renderer.resetFlow({windowId: me.windowId});
-            await me.publishTelemetry()
+            let completed = await me.renderer.resetFlow({windowId: me.windowId});
+
+            if (completed !== false && !me.isDestroyed) {
+                await me.publishTelemetry()
+            }
         }
     }
 
