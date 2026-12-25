@@ -6,15 +6,11 @@
     "max-positional-params": ["Field.changeInputElKey","Field.doFireChangeEvent"],
     "method-order": ["Field.#clearPendingFieldReferences","Field.#flushPendingFieldReferences","Field.afterSetIsTouched","Field.afterSetReference","Field.destroy","Field.onConstructed","Field.reset","Field.toJSON"],
     "no-private-methods": ["Field.#clearPendingFieldReferences","Field.#flushPendingFieldReferences","Field.#isCreatingItems","Field.#notifyPendingReferences","Field.#releasePendingParent","Field.#syncPendingReferenceObservers"],
-    "prefer-me-alias": ["Field.afterSetParentId"],
     "static-config-order": ["Field.isTouched_"]
   },
   "src/form/field/CheckBox.mjs": {
     "max-positional-params": ["CheckBox.updateError"],
     "method-order": ["CheckBox.afterSetInputType","CheckBox.toJSON"]
-  },
-  "src/form/field/Color.mjs": {
-    "max-positional-params": ["Color.afterSetValue"]
   },
   "src/form/field/ComboBox.mjs": {
     "method-order": ["ComboBox.afterSetInputValue","ComboBox.onListItemNavigate"],

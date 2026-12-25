@@ -54,7 +54,8 @@ class GridContainer extends BaseContainer {
      * @static
      */
     static delayable = {
-        onResize: {type: 'buffer', timer: 300}
+        onColumnDataFieldChange: {type: 'buffer', timer: 1},
+        onResize               : {type: 'buffer', timer: 300}
     }
 
     static config = {
@@ -363,6 +364,15 @@ class GridContainer extends BaseContainer {
      */
     get dataFields() {
         return this._columns?.dataFields || []
+    }
+
+    /**
+     * @summary The active cell-editing session owned by {@link Neo.grid.plugin.CellEditing}, or `null` when idle or absent.
+     * @member {Object|null} editSession
+     * @readonly
+     */
+    get editSession() {
+        return this.getPlugin('grid-cell-editing')?.session ?? null
     }
 
     /**
@@ -1554,6 +1564,14 @@ class GridContainer extends BaseContainer {
         }
 
         return oldValue
+    }
+
+    /**
+     * @summary Buffered handler for `grid.column.Base#afterSetDataField`: re-syncs value-banding fields and repaints all bodies once after synchronous property updates settle.
+     */
+    onColumnDataFieldChange() {
+        this.syncValueBandingFields();
+        this.repaintCells()
     }
 
     /**

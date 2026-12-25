@@ -143,6 +143,7 @@ test.describe('Neo.draggable.grid.header.toolbar.SortZone', () => {
               zone  = {
                   boundaryContainerRect: null,
                   groupOverflow        : () => 1,
+                  isResortable         : SortZone.prototype.isResortable,
                   isScrolling          : false,
                   itemRects            : null,
                   moveToGroupEdge      : side => walks.push(side),

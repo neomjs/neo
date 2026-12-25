@@ -100,6 +100,13 @@ class Carousel extends Component {
     }
 
     /**
+     * Store constructed by this carousel from a config or class; destroyed on replacement or teardown.
+     * @member {Neo.data.Store|null} #ownedStore=null
+     * @private
+     */
+    #ownedStore = null
+
+    /**
      * @param {Object} config
      */
     construct(config) {
@@ -144,20 +151,17 @@ class Carousel extends Component {
     }
 
     /**
-     * @summary Subscribes to `store` load events and initializes the carousel track for the assigned store.
-     *
+     * @summary Unsubscribes the previous store, subscribes to `load` on the new store, and refreshes the track.
      * Triggered after the store config got changed.
-     * @param {Neo.data.Store|Object|null} value
-     * @param {Neo.data.Store|null} oldValue
+     * @param {Neo.data.Store|null} value    The assigned store instance or `null`
+     * @param {Neo.data.Store|null} oldValue The previous store instance or `null`
      * @protected
      */
     afterSetStore(value, oldValue) {
         let me = this;
 
-        value?.on({
-            load : me.onStoreLoad,
-            scope: me
-        });
+        oldValue && !oldValue.isDestroyed && oldValue.un({load: me.onStoreLoad, scope: me});
+        value?.on({load: me.onStoreLoad, scope: me});
 
         if (value || oldValue) {
             me.onStoreLoad()
@@ -165,15 +169,26 @@ class Carousel extends Component {
     }
 
     /**
+     * @summary Normalizes a store config or class into an owned `Store` instance while preserving borrowed instances.
      * Triggered before the store config gets changed.
-     * @param {Neo.data.Store|Object|null} value
-     * @param {Neo.data.Store|null} oldValue
-     * @returns {Neo.data.Store}
+     * @param {Neo.data.Store|Object|null} value    Incoming store instance, config, class, or `null`
+     * @param {Neo.data.Store|null}        oldValue Previously assigned store instance or `null`
+     * @returns {Neo.data.Store|null}
      * @protected
      */
     beforeSetStore(value, oldValue) {
-        oldValue?.destroy();
-        return ClassSystemUtil.beforeSetInstance(value, Store)
+        let me    = this,
+            store = value ? ClassSystemUtil.beforeSetInstance(value, Store) : null;
+
+        if (oldValue && oldValue !== store && oldValue === me.#ownedStore && !oldValue.isDestroyed) {
+            oldValue.destroy()
+        }
+
+        if (store !== oldValue) {
+            me.#ownedStore = store && store !== value ? store : null
+        }
+
+        return store
     }
 
     /**
@@ -234,11 +249,19 @@ class Carousel extends Component {
     }
 
     /**
-     * Stop the autoRun task before teardown, so no tick fires against a destroyed carousel
-     * @param {Array} args
+     * @summary Stops autoRun, unsubscribes from the store, and destroys any carousel-owned store before teardown.
+     * @param {...*} args Arguments forwarded to `super.destroy()`
      */
     destroy(...args) {
-        this.stopAutoRun();
+        let me    = this,
+            owned = me.#ownedStore,
+            store = me.store;
+
+        me.stopAutoRun();
+        store && !store.isDestroyed && store.un({load: me.onStoreLoad, scope: me});
+        owned && !owned.isDestroyed && owned.destroy();
+        me.#ownedStore = null;
+
         super.destroy(...args)
     }
 
@@ -306,8 +329,8 @@ class Carousel extends Component {
     }
 
     /**
-     * Check if the user clicked an item or the container
-     * @param data
+     * @summary Routes clicks on the carousel root or an item slide to `onContainerClick` or `onItemClick`.
+     * @param {Object} data Click event payload containing the DOM event `path`
      */
     onClick(data) {
         let me = this,
@@ -317,7 +340,7 @@ class Carousel extends Component {
             me.onContainerClick(data)
         } else {
             for (item of data.path) {
-                if (item.cls.includes(me.itemCls)) {
+                if (item.cls?.includes('neo-carousel-item')) {
                     me.onItemClick(item, data);
                     break
                 }

@@ -929,8 +929,8 @@ class Column extends BaseColumn {
 
     /**
      * @summary Returns the `.neo-timeline-bar` VDOM node `id` for `recordId` within `rowVdom`, if rendered.
-     * @param {Object|null} rowVdom
-     * @param {String|Number} recordId
+     * @param {Object|null}   rowVdom  Row VDOM node to inspect
+     * @param {String|Number} recordId Event or task record identifier
      * @returns {String|null}
      */
     getBarNodeId(rowVdom, recordId) {
@@ -938,18 +938,12 @@ class Column extends BaseColumn {
             return null
         }
 
-        let
-            targetId = String(recordId),
-            bars     = rowVdom.cn?.[0]?.cn?.[0]?.cn?.[0]?.cn;
+        let cell = rowVdom.cn?.find(node => node.data?.field === this.dataField),
+            bars = cell?.cn?.[0]?.cn?.[0]?.cn;
 
-        if (Array.isArray(bars)) {
-            let match = bars.find(bar => String(bar?.data?.eventId ?? '') === targetId);
-            if (match?.id) {
-                return match.id
-            }
-        }
-
-        return null
+        return bars?.find(bar =>
+            !bar.removeDom && bar.data?.eventId != null && String(bar.data.eventId) === String(recordId)
+        )?.id || null
     }
 
     /**
