@@ -143,39 +143,43 @@ function fireViewportResize(viewport, width, height) {
     })
 }
 
-test.describe('Neo.plugin.Responsive — apps[windowId] teardown, handoff, and cross-window isolation', () => {
+test.describe('Neo.plugin.Responsive — Viewport-owned body orientation classes', () => {
     let bodyDeltas,
-        originalApplyDeltas;
+        errors,
+        originalApplyDeltas,
+        originalError;
 
     test.beforeEach(() => {
         bodyDeltas          = [];
+        errors              = [];
         originalApplyDeltas = Neo.applyDeltas;
+        originalError       = console.error;
 
         Neo.applyDeltas = async (windowId, delta) => {
             bodyDeltas.push({delta, windowId})
-        }
+        };
+
+        console.error = (...args) => errors.push(args.map(String).join(' '))
     });
 
     test.afterEach(() => {
-        Neo.applyDeltas = originalApplyDeltas
+        Neo.applyDeltas = originalApplyDeltas;
+        console.error   = originalError
     });
 
-    test('single plugin mount -> destroy -> re-mount clears apps[windowId] and re-registers cleanly', () => {
-        const viewport = createWindowViewport(21, 'responsive-lifecycle-vp-21');
+    test('destroying the first of two plugins still updates the window orientation class on Viewport resize', () => {
+        const viewport = createWindowViewport(21, 'responsive-orientation-vp-21');
 
         let owner1, owner2, p1, p2;
 
         try {
             owner1 = createOwner({mounted: true, windowId: 21});
             p1     = Neo.create(Responsive, {owner: owner1});
-
-            expect(Responsive.apps[21]).toEqual({
-                activeBodyUpdate: true,
-                appId           : viewport.id
-            });
+            owner2 = createOwner({mounted: true, windowId: 21});
+            p2     = Neo.create(Responsive, {owner: owner2});
 
             fireViewportResize(viewport, 1000, 600);
-            expect(bodyDeltas).toEqual([{
+            expect(bodyDeltas, 'two plugins attach only one body orientation listener').toEqual([{
                 delta   : {cls: {add: ['neo-landscape'], remove: ['neo-portrait']}, id: 'document.body'},
                 windowId: 21
             }]);
@@ -183,245 +187,83 @@ test.describe('Neo.plugin.Responsive — apps[windowId] teardown, handoff, and c
             bodyDeltas.length = 0;
             p1.destroy();
 
-            expect(Object.hasOwn(Responsive.apps, 21), 'apps[21] removed after last plugin destroys').toBe(false);
-            expect(Responsive.apps[21]).toBeUndefined();
-
             fireViewportResize(viewport, 500, 900);
-            expect(bodyDeltas, 'destroyed owner emits no body deltas on viewport resize').toEqual([]);
-
-            p1.onResizeBody({contentRect: {height: 600, width: 1000}});
-            expect(bodyDeltas, 'direct onResizeBody call on destroyed plugin is ignored').toEqual([]);
-
-            owner2 = createOwner({mounted: true, windowId: 21});
-            p2     = Neo.create(Responsive, {owner: owner2});
-
-            expect(Responsive.apps[21]).toEqual({
-                activeBodyUpdate: true,
-                appId           : viewport.id
-            });
-
-            fireViewportResize(viewport, 500, 900);
-            expect(bodyDeltas).toEqual([{
+            expect(bodyDeltas, 'resizing the Viewport still updates window 21 after p1 is destroyed').toEqual([{
                 delta   : {cls: {add: ['neo-portrait'], remove: ['neo-landscape']}, id: 'document.body'},
                 windowId: 21
-            }])
+            }]);
+            expect(errors, 'no duplicate-handler errors').toEqual([])
         } finally {
             p2 && !p2.isDestroyed && p2.destroy();
             p1 && !p1.isDestroyed && p1.destroy();
             owner2?.destroy();
             owner1?.destroy();
             viewport.destroy();
-            delete Neo.apps[21];
-            delete Responsive.apps[21]
+            delete Neo.apps[21]
         }
     });
 
-    test('destroying the active owner hands off onResizeBody to another live plugin in the same window', () => {
-        const viewport = createWindowViewport(22, 'responsive-handoff-vp-22');
+    test('destroying the only plugin keeps the Viewport updating orientation, and a later plugin does not double-subscribe', () => {
+        const viewport = createWindowViewport(22, 'responsive-orientation-vp-22');
 
         let owner1, owner2, p1, p2;
 
         try {
             owner1 = createOwner({mounted: true, windowId: 22});
             p1     = Neo.create(Responsive, {owner: owner1});
-            owner2 = createOwner({mounted: true, windowId: 22});
-            p2     = Neo.create(Responsive, {owner: owner2});
-
-            expect(Responsive.apps[22]).toEqual({
-                activeBodyUpdate: true,
-                appId           : viewport.id
-            });
 
             fireViewportResize(viewport, 1000, 600);
-            expect(bodyDeltas, 'only one body delta fires per viewport resize').toHaveLength(1);
-            expect(bodyDeltas[0].windowId).toBe(22);
+            expect(bodyDeltas).toEqual([{
+                delta   : {cls: {add: ['neo-landscape'], remove: ['neo-portrait']}, id: 'document.body'},
+                windowId: 22
+            }]);
 
             bodyDeltas.length = 0;
             p1.destroy();
 
-            expect(Responsive.apps[22], 'apps[22] remains active after handoff to p2').toEqual({
-                activeBodyUpdate: true,
-                appId           : viewport.id
-            });
-
             fireViewportResize(viewport, 500, 900);
-            expect(bodyDeltas, 'promoted p2 updates document.body on viewport resize').toEqual([{
+            expect(bodyDeltas, 'Viewport keeps updating orientation even with no live plugin').toEqual([{
                 delta   : {cls: {add: ['neo-portrait'], remove: ['neo-landscape']}, id: 'document.body'},
                 windowId: 22
             }]);
 
             bodyDeltas.length = 0;
-            p2.destroy();
-
-            expect(Object.hasOwn(Responsive.apps, 22), 'apps[22] removed once last plugin destroys').toBe(false);
-
-            fireViewportResize(viewport, 1000, 600);
-            expect(bodyDeltas).toEqual([])
-        } finally {
-            p2 && !p2.isDestroyed && p2.destroy();
-            p1 && !p1.isDestroyed && p1.destroy();
-            owner2?.destroy();
-            owner1?.destroy();
-            viewport.destroy();
-            delete Neo.apps[22];
-            delete Responsive.apps[22]
-        }
-    });
-
-    test('destroying a standby plugin leaves the active owner intact and avoids stale promotion', () => {
-        const viewport = createWindowViewport(23, 'responsive-standby-vp-23');
-
-        let owner1, owner2, p1, p2;
-
-        try {
-            owner1 = createOwner({mounted: true, windowId: 23});
-            p1     = Neo.create(Responsive, {owner: owner1});
-            owner2 = createOwner({mounted: true, windowId: 23});
+            owner2 = createOwner({mounted: true, windowId: 22});
             p2     = Neo.create(Responsive, {owner: owner2});
 
-            p2.destroy();
-
-            expect(Responsive.apps[23]).toEqual({
-                activeBodyUpdate: true,
-                appId           : viewport.id
-            });
-
             fireViewportResize(viewport, 1000, 600);
-            expect(bodyDeltas).toHaveLength(1);
-            expect(bodyDeltas[0].windowId).toBe(23);
-
-            bodyDeltas.length = 0;
-            p1.destroy();
-
-            expect(Object.hasOwn(Responsive.apps, 23)).toBe(false);
-
-            fireViewportResize(viewport, 500, 900);
-            expect(bodyDeltas).toEqual([])
-        } finally {
-            p2 && !p2.isDestroyed && p2.destroy();
-            p1 && !p1.isDestroyed && p1.destroy();
-            owner2?.destroy();
-            owner1?.destroy();
-            viewport.destroy();
-            delete Neo.apps[23];
-            delete Responsive.apps[23]
-        }
-    });
-
-    test('moving the sole owner across windows detaches viewport1, clears apps[win1], and isolates window 2', () => {
-        const viewport1 = createWindowViewport(24, 'responsive-move-vp-24'),
-              viewport2 = createWindowViewport(25, 'responsive-move-vp-25');
-
-        let owner, plugin;
-
-        try {
-            owner  = createOwner({mounted: true, windowId: 24});
-            plugin = Neo.create(Responsive, {owner});
-
-            expect(Responsive.apps[24]).toEqual({
-                activeBodyUpdate: true,
-                appId           : viewport1.id
-            });
-            expect(Responsive.apps[25]).toBeUndefined();
-
-            owner.mounted  = false;
-            owner.windowId = 25;
-            owner.mounted  = true;
-
-            expect(Object.hasOwn(Responsive.apps, 24), 'previous window entry cleared when sole owner leaves').toBe(false);
-            expect(Responsive.apps[25]).toEqual({
-                activeBodyUpdate: true,
-                appId           : viewport2.id
-            });
-
-            fireViewportResize(viewport1, 500, 900);
-            expect(bodyDeltas, 'resizing viewport1 emits zero deltas to window 2 or window 1').toEqual([]);
-
-            fireViewportResize(viewport2, 500, 900);
-            expect(bodyDeltas).toEqual([{
-                delta   : {cls: {add: ['neo-portrait'], remove: ['neo-landscape']}, id: 'document.body'},
-                windowId: 25
-            }])
-        } finally {
-            plugin && !plugin.isDestroyed && plugin.destroy();
-            owner?.destroy();
-            viewport1.destroy();
-            viewport2.destroy();
-            delete Neo.apps[24];
-            delete Neo.apps[25];
-            delete Responsive.apps[24];
-            delete Responsive.apps[25]
-        }
-    });
-
-    test('moving the active owner across windows hands off viewport1 to a remaining plugin and isolates window 2', () => {
-        const viewport1 = createWindowViewport(26, 'responsive-move-handoff-vp-26'),
-              viewport2 = createWindowViewport(27, 'responsive-move-handoff-vp-27');
-
-        let owner1, owner2, p1, p2;
-
-        try {
-            owner1 = createOwner({mounted: true, windowId: 26});
-            p1     = Neo.create(Responsive, {owner: owner1});
-            owner2 = createOwner({mounted: true, windowId: 26});
-            p2     = Neo.create(Responsive, {owner: owner2});
-
-            owner1.mounted  = false;
-            owner1.windowId = 27;
-            owner1.mounted  = true;
-
-            expect(Responsive.apps[26]).toEqual({
-                activeBodyUpdate: true,
-                appId           : viewport1.id
-            });
-            expect(Responsive.apps[27]).toEqual({
-                activeBodyUpdate: true,
-                appId           : viewport2.id
-            });
-
-            fireViewportResize(viewport1, 500, 900);
-            expect(bodyDeltas, 'viewport1 resize updates only window 26 via promoted p2').toEqual([{
-                delta   : {cls: {add: ['neo-portrait'], remove: ['neo-landscape']}, id: 'document.body'},
-                windowId: 26
-            }]);
-
-            bodyDeltas.length = 0;
-            fireViewportResize(viewport2, 1000, 600);
-            expect(bodyDeltas, 'viewport2 resize updates only window 27 via moved p1').toEqual([{
+            expect(bodyDeltas, 'new plugin on the same Viewport emits a single orientation delta').toEqual([{
                 delta   : {cls: {add: ['neo-landscape'], remove: ['neo-portrait']}, id: 'document.body'},
-                windowId: 27
-            }])
+                windowId: 22
+            }]);
+            expect(errors, 'no duplicate-handler errors').toEqual([])
         } finally {
             p2 && !p2.isDestroyed && p2.destroy();
             p1 && !p1.isDestroyed && p1.destroy();
             owner2?.destroy();
             owner1?.destroy();
-            viewport1.destroy();
-            viewport2.destroy();
-            delete Neo.apps[26];
-            delete Neo.apps[27];
-            delete Responsive.apps[26];
-            delete Responsive.apps[27]
+            viewport.destroy();
+            delete Neo.apps[22]
         }
     });
 
-    test('onResizeBody targets the bound viewport window even if owner.windowId mutates before rebind', () => {
-        const viewport1 = createWindowViewport(28, 'responsive-pre-rebind-vp-28'),
-              viewport2 = createWindowViewport(29, 'responsive-pre-rebind-vp-29');
+    test('moving an owner to another window keeps the old window updating on its Viewport and registers the new window', () => {
+        const viewport1 = createWindowViewport(23, 'responsive-orientation-vp-23'),
+              viewport2 = createWindowViewport(24, 'responsive-orientation-vp-24');
 
         let owner, plugin;
 
         try {
-            owner  = createOwner({mounted: true, windowId: 28});
+            owner  = createOwner({mounted: true, windowId: 23});
             plugin = Neo.create(Responsive, {owner});
 
-            // Mutate owner.windowId before onOwnerMounted(true) rebinds onto viewport2
-            owner.windowId = 29;
+            // Even if owner.windowId mutates before remount, viewport1 still addresses window 23
+            owner.windowId = 24;
 
             fireViewportResize(viewport1, 500, 900);
-            expect(bodyDeltas, 'bound viewport1 still targets window 28, never moved owner.windowId 29').toEqual([{
+            expect(bodyDeltas, 'old Viewport targets window 23 before remount, never misrouting to window 24').toEqual([{
                 delta   : {cls: {add: ['neo-portrait'], remove: ['neo-landscape']}, id: 'document.body'},
-                windowId: 28
+                windowId: 23
             }]);
 
             bodyDeltas.length = 0;
@@ -429,68 +271,76 @@ test.describe('Neo.plugin.Responsive — apps[windowId] teardown, handoff, and c
             owner.mounted     = true;
 
             fireViewportResize(viewport1, 1000, 600);
-            expect(bodyDeltas).toEqual([]);
-
-            fireViewportResize(viewport2, 1000, 600);
-            expect(bodyDeltas).toEqual([{
+            expect(bodyDeltas, 'old Viewport still updates window 23 after the owner moves away').toEqual([{
                 delta   : {cls: {add: ['neo-landscape'], remove: ['neo-portrait']}, id: 'document.body'},
-                windowId: 29
-            }])
+                windowId: 23
+            }]);
+
+            bodyDeltas.length = 0;
+            fireViewportResize(viewport2, 500, 900);
+            expect(bodyDeltas, 'new Viewport updates window 24 after the owner mounts there').toEqual([{
+                delta   : {cls: {add: ['neo-portrait'], remove: ['neo-landscape']}, id: 'document.body'},
+                windowId: 24
+            }]);
+            expect(errors, 'no duplicate-handler errors').toEqual([])
         } finally {
             plugin && !plugin.isDestroyed && plugin.destroy();
             owner?.destroy();
             viewport1.destroy();
             viewport2.destroy();
-            delete Neo.apps[28];
-            delete Neo.apps[29];
-            delete Responsive.apps[28];
-            delete Responsive.apps[29]
+            delete Neo.apps[23];
+            delete Neo.apps[24]
         }
     });
 
-    test('moving a standby plugin across windows removes it from window 1 so p1.destroy() clears apps[win1]', () => {
-        const viewport1 = createWindowViewport(30, 'responsive-standby-move-vp-30'),
-              viewport2 = createWindowViewport(31, 'responsive-standby-move-vp-31');
+    test('replacing a window Viewport registers the replacement Viewport without double-subscribing it', () => {
+        const viewport1 = createWindowViewport(25, 'responsive-orientation-vp-25-a');
 
-        let owner1, owner2, p1, p2;
+        let owner1, owner2, owner3, p1, p2, p3, viewport2;
 
         try {
-            owner1 = createOwner({mounted: true, windowId: 30});
+            owner1 = createOwner({mounted: true, windowId: 25});
             p1     = Neo.create(Responsive, {owner: owner1});
-            owner2 = createOwner({mounted: true, windowId: 30});
-            p2     = Neo.create(Responsive, {owner: owner2});
 
-            owner2.mounted  = false;
-            owner2.windowId = 31;
-            owner2.mounted  = true;
-
-            p1.destroy();
-
-            expect(Object.hasOwn(Responsive.apps, 30), 'apps[30] cleared instead of promoting moved p2').toBe(false);
-            expect(Responsive.apps[31]).toEqual({
-                activeBodyUpdate: true,
-                appId           : viewport2.id
-            });
-
-            fireViewportResize(viewport1, 500, 900);
-            expect(bodyDeltas).toEqual([]);
-
-            fireViewportResize(viewport2, 1000, 600);
+            fireViewportResize(viewport1, 1000, 600);
             expect(bodyDeltas).toEqual([{
                 delta   : {cls: {add: ['neo-landscape'], remove: ['neo-portrait']}, id: 'document.body'},
-                windowId: 31
-            }])
+                windowId: 25
+            }]);
+
+            bodyDeltas.length = 0;
+            viewport1.destroy();
+
+            viewport2 = createWindowViewport(25, 'responsive-orientation-vp-25-b');
+            owner2    = createOwner({mounted: true, windowId: 25});
+            p2        = Neo.create(Responsive, {owner: owner2});
+
+            fireViewportResize(viewport2, 500, 900);
+            expect(bodyDeltas, 'replacement Viewport updates window 25 orientation').toEqual([{
+                delta   : {cls: {add: ['neo-portrait'], remove: ['neo-landscape']}, id: 'document.body'},
+                windowId: 25
+            }]);
+
+            bodyDeltas.length = 0;
+            owner3 = createOwner({mounted: true, windowId: 25});
+            p3     = Neo.create(Responsive, {owner: owner3});
+
+            fireViewportResize(viewport2, 1000, 600);
+            expect(bodyDeltas, 'second plugin on the replacement Viewport does not double-subscribe').toEqual([{
+                delta   : {cls: {add: ['neo-landscape'], remove: ['neo-portrait']}, id: 'document.body'},
+                windowId: 25
+            }]);
+            expect(errors, 'no duplicate-handler errors').toEqual([])
         } finally {
+            p3 && !p3.isDestroyed && p3.destroy();
             p2 && !p2.isDestroyed && p2.destroy();
             p1 && !p1.isDestroyed && p1.destroy();
+            owner3?.destroy();
             owner2?.destroy();
             owner1?.destroy();
-            viewport1.destroy();
-            viewport2.destroy();
-            delete Neo.apps[30];
-            delete Neo.apps[31];
-            delete Responsive.apps[30];
-            delete Responsive.apps[31]
+            viewport2?.destroy();
+            !viewport1.isDestroyed && viewport1.destroy();
+            delete Neo.apps[25]
         }
     })
 });

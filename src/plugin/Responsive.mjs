@@ -7,20 +7,12 @@ import Plugin from './Base.mjs';
  */
 class Responsive extends Plugin {
     /**
-     * Per-window registry tracking whether a viewport resize listener for `document.body` orientation classes is active.
-     * Each active entry exposes `{appId, activeBodyUpdate}` and is removed once the last live plugin in that window leaves.
-     * @member {Object} apps={}
+     * The Viewports which keep the orientation class on the `document.body` of their window up to date.
+     * @member {WeakSet<Neo.container.Viewport>} bodyClsViewports=new WeakSet()
+     * @protected
      * @static
      */
-    static apps = {}
-    /**
-     * Internal per-entry live plugin set and active body-class owner, keyed by the public `apps[windowId]` entry
-     * so `apps[windowId]` keeps its `{appId, activeBodyUpdate}` shape and drops automatically if cleared.
-     * @member {WeakMap<Object, Object>} #windowState=new WeakMap()
-     * @private
-     * @static
-     */
-    static #windowState = new WeakMap()
+    static bodyClsViewports = new WeakSet()
 
     static config = {
         /**
@@ -56,19 +48,6 @@ class Responsive extends Plugin {
     }
 
     /**
-     * The Viewport instance currently bound to this plugin's `onResizeBody` listener, or `null` when standby or unbound.
-     * @member {Neo.container.Viewport|null} #bodyViewport=null
-     * @private
-     */
-    #bodyViewport = null
-    /**
-     * The windowId whose `Responsive.apps[windowId]` live set currently tracks this plugin.
-     * @member {Number|String|null} #bodyWindowId=null
-     * @private
-     */
-    #bodyWindowId = null
-
-    /**
      * @param {Object} config
      */
     construct(config) {
@@ -101,56 +80,15 @@ class Responsive extends Plugin {
     }
 
     /**
-     * @summary Attaches `onResizeBody` to `viewport` and records this plugin as the active body-class owner for `windowId`.
-     * @param {Neo.container.Viewport} viewport The viewport emitting resize events for `windowId`
-     * @param {Number|String}          windowId The window id whose `document.body` receives orientation classes
-     * @protected
-     */
-    bindBodyCls(viewport, windowId) {
-        let me     = this,
-            {apps} = me.constructor,
-            entry  = apps[windowId],
-            state  = entry && Responsive.#windowState.get(entry);
-
-        if (!entry || !state) {
-            entry = {
-                activeBodyUpdate: true,
-                appId           : viewport.id
-            };
-            state = {
-                owner  : me,
-                plugins: new Set([me]),
-                viewport
-            };
-
-            apps[windowId] = entry;
-            Responsive.#windowState.set(entry, state)
-        } else {
-            entry.activeBodyUpdate = true;
-            entry.appId            = viewport.id;
-            state.owner            = me;
-            state.viewport         = viewport;
-            state.plugins.add(me)
-        }
-
-        me.#bodyViewport     = viewport;
-        me.#bodyWindowId     = windowId;
-        viewport.monitorSize = true;
-        viewport.on('resize', me.onResizeBody, me)
-    }
-
-    /**
-     * @summary Detaches mount and resize listeners and releases this plugin's window body-class registration on teardown.
-     * @param {...*} args Arguments forwarded to `super.destroy()`
+     * @param {...*} args
      */
     destroy(...args) {
         let me = this;
 
-        me.owner && !me.owner.isDestroyed && me.owner.un('mounted', me.onOwnerMounted, me);
-        me.releaseBodyCls();
+        me.owner?.un('mounted', me.onOwnerMounted, me);
 
         if (me.viewport) {
-            !me.viewport.isDestroyed && me.viewport.un('resize', me.onResize, me);
+            me.viewport.un('resize', me.onResize, me);
             me.viewport = null
         }
 
@@ -171,35 +109,19 @@ class Responsive extends Plugin {
     }
 
     /**
-     * @summary Tracks this plugin in its window's live set and ensures one Viewport resize listener updates `document.body` classes.
-     * @param {Neo.container.Viewport|null} [viewport=this.getViewport()] The viewport to bind against
+     * @summary Ensures one Viewport resize listener per window updates `document.body` orientation classes.
+     * The class describes the window, so the listener belongs to the Viewport and stays when this plugin goes or moves.
+     * @param {Neo.container.Viewport|null} [viewport=this.getViewport()]
      */
     handleBodyCls(viewport=this.getViewport()) {
-        let me       = this,
-            windowId = viewport?.windowId ?? me.owner?.windowId;
+        let me                 = this,
+            {bodyClsViewports} = me.constructor;
 
-        if (!viewport || windowId == null) {
-            return
+        if (viewport && !bodyClsViewports.has(viewport)) {
+            bodyClsViewports.add(viewport);
+            viewport.monitorSize = true;
+            viewport.on('resize', me.onResizeBody, viewport)
         }
-
-        if (me.#bodyWindowId !== null && (me.#bodyWindowId !== windowId || (me.#bodyViewport && me.#bodyViewport !== viewport))) {
-            me.releaseBodyCls()
-        }
-
-        let {apps} = me.constructor,
-            entry  = apps[windowId],
-            state  = entry && Responsive.#windowState.get(entry);
-
-        if (entry?.activeBodyUpdate) {
-            if (state) {
-                state.plugins.add(me);
-                me.#bodyWindowId = windowId
-            }
-
-            return
-        }
-
-        me.bindBodyCls(viewport, windowId)
     }
 
     /**
@@ -233,7 +155,7 @@ class Responsive extends Plugin {
 
     /**
      * @summary Subscribes to the owning window's Viewport resize event on mount and rebinds across window moves.
-     * @param {Boolean} [mounted=true] Whether the owner is mounted
+     * @param {Boolean} [mounted=true]
      */
     onOwnerMounted(mounted=true) {
         if (!mounted) {
@@ -244,17 +166,11 @@ class Responsive extends Plugin {
             viewport = me.getViewport();
 
         if (!viewport) {
-            if (me.viewport) {
-                !me.viewport.isDestroyed && me.viewport.un('resize', me.onResize, me);
-                me.viewport = null
-            }
-
-            me.releaseBodyCls();
             return
         }
 
         if (me.viewport && me.viewport !== viewport) {
-            !me.viewport.isDestroyed && me.viewport.un('resize', me.onResize, me)
+            me.viewport.un('resize', me.onResize, me)
         }
 
         if (me.viewport !== viewport) {
@@ -302,104 +218,22 @@ class Responsive extends Plugin {
     }
 
     /**
-     * @summary Adds `neo-landscape` or `neo-portrait` to the bound window's `document.body`.
-     * @param {Object} data             The viewport resize event payload
-     * @param {Object} data.contentRect The resized viewport's content dimensions
+     * @summary Adds `neo-landscape` or `neo-portrait` to the Viewport's window `document.body` (called with the Viewport as `this`).
+     * @param {Object} data
      */
     onResizeBody(data) {
-        let me = this;
-
-        if (me.isDestroyed || me.isDestroying) {
-            return
-        }
-
-        let windowId = me.#bodyWindowId ?? me.viewport?.windowId ?? me.owner?.windowId;
-
-        if (windowId == null) {
-            return
-        }
-
         let newRect     = data.contentRect,
             isLandscape = newRect.width >= newRect.height,
             addCls      = isLandscape ? 'neo-landscape' : 'neo-portrait',
             removeCls   = isLandscape ? 'neo-portrait' : 'neo-landscape';
 
-        Neo.applyDeltas(windowId, {
+        Neo.applyDeltas(this.windowId, {
             id : 'document.body',
             cls: {
                 add   : [addCls],
                 remove: [removeCls]
             }
         })
-    }
-
-    /**
-     * @summary Removes this plugin from its window's live set, detaching `onResizeBody` and promoting another live plugin or clearing `apps[windowId]`.
-     * @protected
-     */
-    releaseBodyCls() {
-        let me       = this,
-            viewport = me.#bodyViewport,
-            windowId = me.#bodyWindowId;
-
-        if (viewport) {
-            !viewport.isDestroyed && viewport.un('resize', me.onResizeBody, me);
-            me.#bodyViewport = null
-        }
-
-        if (windowId === null) {
-            return
-        }
-
-        me.#bodyWindowId = null;
-
-        let {apps} = me.constructor,
-            entry  = apps[windowId],
-            state  = entry && Responsive.#windowState.get(entry);
-
-        if (!state) {
-            return
-        }
-
-        state.plugins.delete(me);
-
-        if (state.owner !== me) {
-            return
-        }
-
-        state.owner    = null;
-        state.viewport = null;
-
-        let candidateViewport;
-
-        for (const candidate of state.plugins) {
-            if (
-                candidate.isDestroyed ||
-                candidate.isDestroying ||
-                candidate.owner?.isDestroyed ||
-                candidate.owner?.isDestroying ||
-                (candidate.owner?.windowId != null && candidate.owner.windowId !== windowId)
-            ) {
-                candidate.#bodyWindowId = null;
-                state.plugins.delete(candidate);
-                continue
-            }
-
-            candidateViewport = candidate.viewport || candidate.getViewport();
-
-            if (candidateViewport && !candidateViewport.isDestroyed && !candidateViewport.isDestroying) {
-                candidate.bindBodyCls(candidateViewport, windowId);
-                return
-            }
-        }
-
-        for (const plugin of state.plugins) {
-            plugin.#bodyWindowId = null
-        }
-
-        state.plugins.clear();
-        Responsive.#windowState.delete(entry);
-        delete apps[windowId]
     }
 }
 
