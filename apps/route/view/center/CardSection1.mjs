@@ -2,6 +2,8 @@ import Container from '../../../../src/container/Base.mjs';
 import Label     from '../../../../src/component/Label.mjs';
 
 /**
+ * @summary Section 1 page of the Route app, shown for the /section1 route.
+ *
  * @class Route.view.center.CardSection1
  * @extends Neo.container.Base
  */
