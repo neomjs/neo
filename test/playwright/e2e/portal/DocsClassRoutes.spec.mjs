@@ -50,6 +50,7 @@ test.describe('Docs app canonical routes and Portal integration', () => {
         // Direct member route renders member metadata, declaring class, and toggles
         await page.goto(`${DOCS}#/reference/Neo.button.Base/config/text`);
         await expect(heading).toHaveText('text');
+        await expect(page).toHaveTitle('text - Neo.button.Base - Neo Docs');
         await expect(page.locator('.member-kind')).toHaveText('Reactive config');
         await expect(page.locator('.class-path a')).toHaveText('Neo.button.Base')
     });
@@ -62,7 +63,7 @@ test.describe('Docs app canonical routes and Portal integration', () => {
 
         await jump.click();
         await expect(content.getByRole('heading', {name: /^Direct Subclasses /})).toBeInViewport();
-        await content.getByRole('link', {name: 'Neo.layout.HBox', exact: true}).click();
+        await content.locator('.subclass-list').getByRole('link', {name: 'Neo.layout.HBox', exact: true}).click();
         await expect(content.locator('h1')).toHaveText('Neo.layout.HBox');
         await expect(jump).toHaveCount(0);
 
@@ -77,7 +78,7 @@ test.describe('Docs app canonical routes and Portal integration', () => {
         await page.goto(DOCS);
         await expect(page.locator('.reference-content h1')).toHaveText('Neo.mjs API Reference');
 
-        const searchInput = page.locator('input.reference-search');
+        const searchInput = page.getByRole('combobox', {name: 'Search API'});
         await searchInput.fill('Neo.form.field.TextArea');
         await expect(page.locator('.reference-nav .result-link', {hasText: 'Neo.form.field.TextArea'}).first()).toBeVisible();
         expect(requests.some(url => url.endsWith('/docs/output/search.json'))).toBe(true);
@@ -88,6 +89,66 @@ test.describe('Docs app canonical routes and Portal integration', () => {
 
         await page.reload();
         await expect(page.locator('.reference-content h1')).toHaveText('Neo.form.field.TextArea')
+    });
+
+    test('search keeps every letter of fast typing, and empties at a click', async ({page}) => {
+        await page.goto(DOCS);
+        await expect(page.locator('.reference-content h1')).toHaveText('Neo.mjs API Reference');
+
+        const band   = page.locator('.search-band'),
+              nav    = page.locator('.reference-nav'),
+              search = page.getByRole('combobox', {name: 'Search API'});
+
+        // On the magnifying glass
+        await band.click({position: {x: 17, y: 20}});
+        await expect(search).toBeFocused();
+
+        // Faster than a render returns: a box that writes its text back loses letters here
+        await page.keyboard.type('neo.grid.container', {delay: 10});
+        await expect(nav.locator('[role="option"]').first().locator('span')).toHaveText('Neo.grid.Container');
+        await expect(search).toHaveValue('neo.grid.container');
+
+        await band.locator('.neo-trigger-clear').click();
+        await expect(search).toHaveValue('');
+        await expect(nav).toHaveAttribute('aria-label', 'API classes')
+    });
+
+    // Nothing has the focus on a page that has just loaded, so the browser sends the key to the body
+    test('a slash reaches the search box before the first click, and only while the reference is open', async ({page}) => {
+        let heading = page.locator('.docs-shell .reference-content h1'),
+            search  = page.getByRole('combobox', {name: 'Search API'}),
+            // Tells whether the browser's own action for the key was cancelled: Firefox opens its find bar
+            slash   = async () => {
+                await page.evaluate(() => addEventListener('keydown', event => {globalThis.isCancelled = event.defaultPrevented}, {once: true}));
+                await page.keyboard.press('/');
+                return page.evaluate(() => globalThis.isCancelled)
+            },
+            open    = name => page.locator('.portal-header-toolbar').getByText(name, {exact: true}).click();
+
+        for (const [address, title] of [[DOCS, 'Neo.mjs API Reference'], ['/docs/Neo.button.Base', 'Neo.button.Base'], ['/docs', 'Neo.mjs API Reference']]) {
+            await page.goto(address);
+            await expect(heading).toHaveText(title);
+            expect(await slash(), `${address} cancels the browser's own action`).toBe(true);
+            await expect(search, address).toBeFocused();
+            await page.keyboard.type('and/or');
+            await expect(search, 'inside the field it stays a letter').toHaveValue('and/or')
+        }
+
+        // The Portal keeps the reference in memory, and the focus is on its header now. Examples takes the same key
+        await open('Examples');
+        await expect(heading).toHaveCount(0);
+        expect(await slash()).toBe(true);
+        await expect(page.locator('.portal-examples-find-field input:focus')).toHaveCount(1);
+
+        await open('API');
+        await expect(heading).toBeVisible();
+        expect(await slash(), 'back on the reference').toBe(true);
+        await expect(search).toBeFocused();
+
+        await open('News');
+        await expect(heading).toHaveCount(0);
+        expect(await slash(), 'the reference gives the key back').toBe(false);
+        await expect(page.locator('input:focus')).toHaveCount(0)
     });
 
     test('filters the open class in place without starting a global search', async ({page}) => {
@@ -103,11 +164,12 @@ test.describe('Docs app canonical routes and Portal integration', () => {
         await page.goto(route);
         await expect(jumps.filter({hasText: 'Theme Hooks'})).toBeVisible();
         await input.pressSequentially('iConPosition');
-        await expect(page.locator('.member-card-head a', {hasText: 'iconPosition'})).toBeVisible();
+        await expect(page.locator('.member-card-name', {hasText: 'iconPosition'})).toBeVisible();
         await expect(input).toBeFocused();
         await expect(configs).toHaveAttribute('aria-pressed', 'false');
         await configs.press('Space');
         await expect(configs).toHaveAttribute('aria-pressed', 'true');
+        await expect(configs).toBeFocused();
         await expect(jumps).toHaveText([/^Configs /, /^Subclasses /]);
         await expect(input).toHaveValue('iConPosition');
         await expect(configs).toHaveText(`Configs (${await page.locator('.member-card').count()})`);
@@ -127,22 +189,38 @@ test.describe('Docs app canonical routes and Portal integration', () => {
         expect(queries).toEqual([])
     });
 
+    for (const viewport of [{height: 900, width: 1440}, {height: 844, width: 390}]) {
+        test(`a row states the default of a config at ${viewport.width}px, on the first screen`, async ({page}) => {
+            const article = page.locator('.reference-content'),
+                  row     = page.locator('[id="Neo.grid.Container/config/rowHeight"]');
+
+            await page.setViewportSize(viewport);
+            await page.goto(`${DOCS}#/reference/Neo.grid.Container`);
+            await expect(row).toContainText('Default 32');
+            expect(await article.evaluate(node => node.scrollWidth - node.clientWidth)).toBe(0);
+
+            await page.getByRole('searchbox', {name: 'Filter members in Neo.grid.Container'}).pressSequentially('rowHeight');
+            await expect(page.locator('.member-card-name').first()).toHaveText('rowHeight');
+            await expect(row.getByText('Default 32')).toBeInViewport({ratio: 1})
+        })
+    }
+
     test('inherited and mixin members fold on demand and respond to the Show inherited toggle', async ({page}) => {
         await page.goto(`${DOCS}#/reference/Neo.data.Store`);
         await expect(page.locator('.reference-content h1')).toHaveText('Neo.data.Store');
 
-        const inheritedBadges = page.locator('.member-card .badge-muted');
-        await expect(inheritedBadges.first()).toBeVisible();
+        const origins = page.locator('.member-card-origin');
+        await expect(origins.first()).toBeVisible();
 
         const toggle = page.locator('button.inherited-toggle');
         await expect(toggle).toHaveAttribute('aria-pressed', 'true');
         await toggle.click();
         await expect(toggle).toHaveAttribute('aria-pressed', 'false');
-        await expect(inheritedBadges).toHaveCount(0);
+        await expect(origins).toHaveCount(0);
 
         await toggle.click();
         await expect(toggle).toHaveAttribute('aria-pressed', 'true');
-        await expect(inheritedBadges.first()).toBeVisible()
+        await expect(origins.first()).toBeVisible()
     });
 
     test('standalone paints the saved theme and treats a URL override as temporary', async ({page}) => {
@@ -216,10 +294,10 @@ test.describe('Docs app canonical routes and Portal integration', () => {
         await article.evaluate(node => node.scrollTop = 1200);
         await expect(article).toHaveJSProperty('scrollTop', 1200);
         await expect(tree).toHaveJSProperty('scrollTop', 500);
-        await expect(shell.locator('.reference-search')).toBeInViewport()
+        await expect(shell.getByRole('combobox', {name: 'Search API'})).toBeInViewport()
     });
 
-    for (const [host, path] of [['standalone', DOCS + '#/reference/'], ['Portal', '/docs-preview/']]) {
+    for (const [host, path] of [['standalone', DOCS + '#/reference/'], ['Portal', '/docs/']]) {
         test(host + ' keeps the class drawer one tap away at the end of a long article', async ({page}) => {
             await page.setViewportSize({width: 390, height: 844});
             await page.goto(path + 'Neo.button.Base');
@@ -235,7 +313,7 @@ test.describe('Docs app canonical routes and Portal integration', () => {
             await article.evaluate(node => node.scrollTop = node.scrollHeight);
             await expect(article.locator('.subclass-list')).toBeInViewport();
             await expect(browse).toBeInViewport();
-            await expect(shell.locator('.reference-search')).toBeInViewport();
+            await expect(shell.getByRole('combobox', {name: 'Search API'})).toBeInViewport();
 
             await browse.click();
             await expect(browse).toHaveAttribute('aria-expanded', 'true');
@@ -273,11 +351,70 @@ test.describe('Docs app canonical routes and Portal integration', () => {
 
         await shell.locator('.landing-card a', {hasText: 'Neo.button.Base'}).click();
         await expect(shell.locator('.reference-content h1')).toHaveText('Neo.button.Base');
-        await expect(page).toHaveURL(/\/docs-preview\/Neo\.button\.Base$/);
+        await expect(page).toHaveURL('/docs/Neo.button.Base');
+        await expect(page).toHaveTitle('Neo.button.Base - Neo.mjs');
 
         await page.reload();
         await expect(page.locator('.docs-shell .reference-content h1')).toHaveText('Neo.button.Base')
     });
+
+    for (const [name, size] of [['desktop', {width: 1440, height: 900}], ['phone', {width: 390, height: 844}]]) {
+        test(`Portal · ${name} opens a class and a member by address, also by one saved under /docs-preview`, async ({page}) => {
+            await page.setViewportSize(size);
+
+            const heading = page.locator('.docs-shell .reference-content h1');
+
+            for (const [route, text, title] of [
+                ['Neo.util.Css',                        'Neo.util.Css',  'Neo.util.Css'],
+                ['Neo.util.Json',                       'Neo.util.Json', 'Neo.util.Json'],
+                ['Neo.grid.Container/config/columns',   'columns',       'columns - Neo.grid.Container'],
+                ['Neo.collection.Filter/static/%3C%3D', '<=',            '<= - Neo.collection.Filter']
+            ]) {
+                for (const root of ['/docs/', '/docs-preview/']) {
+                    await page.goto('/docs');
+                    await expect(heading).toHaveText('Neo.mjs API Reference');
+
+                    await page.goto(`${root}${route}?inherited=0#own`);
+                    await expect(heading).toHaveText(text);
+                    await expect(page).toHaveURL(`/docs/${route}?inherited=0#own`);
+                    await expect(page).toHaveTitle(`${title} - Neo.mjs`);
+
+                    // An old address leaves no entry of its own which Back would open again
+                    await page.goBack();
+                    await expect(page).toHaveURL('/docs');
+                    await expect(page).toHaveTitle(/^API Documentation/)
+                }
+            }
+        })
+    }
+
+    for (const [host, root] of [['standalone', DOCS + '#/reference/'], ['Portal', '/docs/']]) {
+        test(`${host} finds a static method beside the instance method of its name, and each result opens its own`, async ({page}) => {
+            await page.goto(root + 'Neo.util.Rectangle');
+
+            const shell   = page.locator('.docs-shell'),
+                  article = shell.locator('.reference-content'),
+                  results = shell.locator('.reference-nav [role="option"]'),
+                  search  = shell.getByRole('combobox', {name: 'Search API'});
+
+            await expect(article.locator('h1')).toHaveText('Neo.util.Rectangle');
+
+            for (const [kind, origin, label] of [['method', 'Neo.util.Rectangle', 'Method'], ['static', 'Neo.util.Rectangle · static', 'Static method']]) {
+                const address = root + `Neo.util.Rectangle/${kind}/clone`;
+
+                await search.fill('Rectangle clone');
+                await expect(results).toHaveCount(2);
+                await results.filter({has: page.getByText(origin, {exact: true})}).click();
+
+                await expect(article.locator('h1')).toHaveText('clone');
+                await expect(article.locator('.member-kind')).toHaveText(label);
+                await expect(page).toHaveURL(address);
+
+                await page.goBack();
+                await expect(article.locator('h1')).toHaveText('Neo.util.Rectangle')
+            }
+        })
+    }
 
     test('ranks Neo.grid.Container #1, renders Markdown prose + fenced code copy, puts own configs first, and supports keyboard nav', async ({page}) => {
         const searchRequests = [];
@@ -291,7 +428,7 @@ test.describe('Docs app canonical routes and Portal integration', () => {
         // Press '/' to jump into search input, search Neo.grid.Container, navigate with ArrowDown/ArrowUp/Enter
         await page.locator('.reference-content h1').click();
         await page.keyboard.press('/');
-        const searchInput = page.locator('input.reference-search');
+        const searchInput = page.getByRole('combobox', {name: 'Search API'});
         await expect(searchInput).toBeFocused();
 
         await searchInput.fill('Neo.grid.Container');
@@ -348,16 +485,18 @@ test.describe('Docs app canonical routes and Portal integration', () => {
         await expect(page.locator('.reference-content h1')).toHaveText('Neo.grid.Container');
         await expect(page.locator('.reference-content h1')).toBeFocused();
 
-        // Markdown prose renders lists, bold, and {@link}, with zero raw '**'
-        const summary = page.locator('.reference-content .summary');
+        // Markdown prose renders lists, bold, and {@link}, with zero raw '**'. Below a running example it starts folded
+        const summary = page.locator('.reference-content .class-more');
+        await summary.getByText('More about this class').click();
         await expect(summary.locator('ol li')).toHaveCount(2);
-        await expect(summary.locator('ul li')).toHaveCount(4);
+        await expect(summary.locator('ul.md-list li')).toHaveCount(4);
+        await expect(summary.locator('.see-also-list li')).toHaveCount(3);
         await expect(summary.locator('strong', {hasText: 'Virtual Scrolling:'})).toBeVisible();
-        await expect(summary.locator('a', {hasText: 'Neo.data.Store'})).toBeVisible();
+        await expect(summary.locator('ul.md-list a', {hasText: 'Neo.data.Store'})).toBeVisible();
         expect(await summary.textContent()).not.toContain('**');
 
         // Own configs (columns, store, body, headerToolbar) render ahead of inherited cls
-        const configNames = await page.locator('.section-heading:has-text("Configs") + ul .member-card-head a').allTextContents();
+        const configNames = await page.locator('.member-card[id*="/config/"] .member-card-name').allTextContents();
         const clsIdx      = configNames.indexOf('cls');
         expect(clsIdx).toBeGreaterThan(0);
         expect(configNames, 'internals stay behind the protected filter').not.toContain('_vdom');
@@ -373,7 +512,7 @@ test.describe('Docs app canonical routes and Portal integration', () => {
         await expect(page.locator('.reference-nav')).toHaveAttribute('aria-label', 'API classes');
 
         // Navigate to Neo.data.Store and verify subheadings + fenced code block with Copy button
-        await summary.locator('a', {hasText: 'Neo.data.Store'}).click();
+        await summary.locator('ul.md-list a', {hasText: 'Neo.data.Store'}).click();
         await expect(page.locator('.reference-content h1')).toHaveText('Neo.data.Store');
         await expect(page.locator('.reference-content .summary h3').first()).toBeVisible();
         await expect(page.locator('.reference-content .md-code-block pre code')).toContainText('autoInitRecords: false');
@@ -392,7 +531,7 @@ test.describe('Docs app canonical routes and Portal integration', () => {
             await page.goto(scenario.url);
 
             const shell       = page.locator('.docs-shell'),
-                  searchInput = shell.locator('input.reference-search'),
+                  searchInput = shell.getByRole('combobox', {name: 'Search API'}),
                   results     = shell.locator('.reference-nav [role="listbox"] [role="option"]');
 
             await expect(shell.locator('.reference-content h1')).toHaveText('Neo.mjs API Reference');
@@ -458,6 +597,7 @@ test.describe('Docs app canonical routes and Portal integration', () => {
 
         await page.goto(`${DOCS}#/reference/Neo.form.field.FileUpload`);
         await expect(page.locator('.reference-content h1')).toHaveText('Neo.form.field.FileUpload');
+        await page.getByText('More about this class').click();
         await expect(copyButton).toHaveText('Copy');
 
         // Resolve the stale Store clipboard promise after navigation: FileUpload must stay 'Copy'

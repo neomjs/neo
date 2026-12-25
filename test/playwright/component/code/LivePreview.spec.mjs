@@ -1,3 +1,4 @@
+/* global monaco */
 import {test, expect} from '../../fixtures.mjs';
 
 const FIXTURE   = '/test/playwright/component/apps/monaco-editor/index.html',

@@ -59,21 +59,22 @@ class ViewportController extends Controller {
          * @member {Object} routes
          */
         routes: {
-            '/'                                        : 'onHomeRoute',
-            '/about-us'                                : 'onAboutUsRoute',
-            '/docs'                                    : 'onDocsRoute',
-            '/docs-preview'                            : 'onDocsRoute',
-            '/docs-preview/{classId}'                  : 'onDocsRoute',
-            '/docs-preview/{classId}/{kind}/{memberId}': 'onDocsRoute',
-            '/examples'                                : 'onExamplesRoute',
-            '/examples/{itemId}'                       : 'onExamplesRoute',
-            '/home'                                    : 'onHomeRoute',
-            '/learn'                                   : 'onLearnRoute',
-            '/learn/{*itemId}'                         : 'onLearnRoute',
-            '/news'                                    : 'onNewsRoute',
-            '/news/{*itemId}'                          : 'onNewsRoute',
-            '/services'                                : 'onServicesRoute',
-            '/services/{section}'                      : 'onServicesRoute'
+            '/'                                 : 'onHomeRoute',
+            '/about-us'                         : 'onAboutUsRoute',
+            '/docs'                             : 'onDocsRoute',
+            '/docs/{classId}'                   : 'onDocsRoute',
+            '/docs/{classId}/{kind}/{*memberId}': 'onDocsRoute',
+            '/docs-preview'                     : 'onDocsPreviewRoute',
+            '/docs-preview/{*path}'             : 'onDocsPreviewRoute',
+            '/examples'                         : 'onExamplesRoute',
+            '/examples/{itemId}'                : 'onExamplesRoute',
+            '/home'                             : 'onHomeRoute',
+            '/learn'                            : 'onLearnRoute',
+            '/learn/{*itemId}'                  : 'onLearnRoute',
+            '/news'                             : 'onNewsRoute',
+            '/news/{*itemId}'                   : 'onNewsRoute',
+            '/services'                         : 'onServicesRoute',
+            '/services/{section}'               : 'onServicesRoute'
         },
         /**
          * Values are: large, medium, small, xSmall
@@ -95,13 +96,23 @@ class ViewportController extends Controller {
     #transitionId = 0
 
     /**
-     * Triggered after the size activeIndex got changed
+     * @summary Marks the section in the header, and cancels the browser's own action for `/` where a search field takes it.
+     *
+     * Examples and the API reference move the focus into their field on `/`, wherever on the page it was. Firefox would open
+     * its find bar as well. The body is the region of the key then, so the Portal sets it for all of its sections.
      * @param {Number|null} value
      * @param {Number|null} oldValue
      * @protected
      */
     afterSetActiveIndex(value, oldValue) {
-        value !== null && this.updateHeaderToolbar()
+        if (value !== null) {
+            this.updateHeaderToolbar();
+
+            Neo.applyDeltas(this.windowId, {
+                id        : 'document.body',
+                attributes: {'data-neo-worker-keys': [4, 6].includes(value) ? '/' : null}
+            })
+        }
     }
 
     /**
@@ -207,7 +218,21 @@ class ViewportController extends Controller {
     }
 
     /**
-     * @summary Opens the API Reference reader card for `/docs` and `/docs-preview/...` routes.
+     * @summary Replaces an address which was saved while the reference lived under `/docs-preview` with its present one.
+     * The history keeps one entry for both.
+     * @param {Object} params
+     * @param {Object} route
+     */
+    onDocsPreviewRoute(params, {fragment, hashString, search}) {
+        Neo.Main.setRoute({
+            replace : true,
+            value   : hashString.replace('/docs-preview', '/docs') + (search ? '?' + search : '') + (fragment ? '#' + fragment : ''),
+            windowId: this.windowId
+        })
+    }
+
+    /**
+     * @summary Opens the API Reference reader card for `/docs`, a class and a member, and names the window after it.
      * @param {Object} params The optional class and member path segments.
      * @param {Object} route  The active route, including query state.
      * @returns {Promise<void>|undefined}
@@ -229,12 +254,18 @@ class ViewportController extends Controller {
 
         if (!reader || me.activeIndex !== index || me.docsRoute !== route) return;
 
-        return reader.openMember({
+        await reader.openMember({
             classId   : classId || null,
             historyKey: route?.historyKey,
             kind      : classId ? kind : null,
             memberId  : classId ? memberId : null,
             search    : route?.search ?? windowConfig?.url?.search ?? ''
+        });
+
+        SeoService.setRouteTitle({
+            route   : route?.hashString,
+            title   : reader.pageTitle && `${reader.pageTitle} - Neo.mjs`,
+            windowId: me.windowId
         })
     }
 

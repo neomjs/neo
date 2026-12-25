@@ -6,8 +6,7 @@ import Pipeline from '../data/Pipeline.mjs';
 import Xhr      from '../Xhr.mjs';
 
 /**
- * The Data worker is responsible to handle all the communication to the backend (e.g. Ajax-calls).
- * See the tutorials for further infos.
+ * @summary The Data worker handles all the communication to the backend (e.g. Ajax-calls).
  * @class Neo.worker.Data
  * @extends Neo.worker.Base
  * @singleton

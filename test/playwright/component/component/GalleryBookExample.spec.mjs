@@ -4,6 +4,36 @@ const route = '/examples/component/galleryBook/index.html';
 
 test.describe('Standalone GalleryBook example', () => {
     for (const width of [1440, 390]) {
+        test(`Engine 14.3 opens a chapter, shows its caption and launches the pictured example at ${width}px`, async ({page}) => {
+            await page.setViewportSize({width, height: 900});
+            await page.emulateMedia({reducedMotion: 'reduce'});
+            await page.goto(route + '?edition=engine-14-3');
+
+            const book     = page.locator('.neo-gallery-book'),
+                  editions = page.getByRole('navigation', {name: 'Editions'});
+
+            await expect(editions.getByRole('link', {name: 'Neo.mjs 14.3'})).toHaveAttribute('aria-current', 'page');
+            await expect(book.getByRole('heading', {name: 'Neo.mjs 14.3'})).toBeVisible();
+            await expect.poll(() => book.locator('.neo-book-cover-image').evaluate(img => img.complete && img.naturalWidth > 0)).toBe(true);
+            expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+
+            await book.getByRole('button', {name: 'Open book'}).click();
+            const contentsList = book.locator('.neo-book-contents-page .neo-book-chapter-list');
+            await expect(contentsList.getByRole('link')).toHaveCount(7);
+            await expect.poll(() => contentsList.evaluate(node => node.scrollHeight - node.clientHeight)).toBeLessThanOrEqual(1);
+
+            await book.locator('.neo-book-contents-page').getByRole('link', {name: /Physics off the main thread/}).click();
+            await expect(page).toHaveURL(/page=gravity-tidal-bridge/);
+            const plate = book.locator('article').filter({has: page.getByRole('heading', {name: /Collide two galaxies/})});
+            await expect(plate.locator('.neo-book-caption')).toContainText('10,000 tracer stars');
+            await expect.poll(() => plate.locator('img').evaluate(img => img.naturalWidth)).toBeGreaterThan(0);
+            await plate.getByRole('link', {name: 'Open Gravity Desk'}).click();
+            await expect(page).toHaveURL(/gravityDesk\/index\.html\?theme=neo-theme-neo-dark$/);
+            await expect(page.locator('body')).toHaveClass(/neo-theme-neo-dark/)
+        })
+    }
+
+    for (const width of [1440, 390]) {
         test(`Engine 14.2 opens a chapter, shows its caption and launches the pictured example at ${width}px`, async ({page}) => {
             await page.setViewportSize({width, height: 900});
             await page.emulateMedia({reducedMotion: 'reduce'});

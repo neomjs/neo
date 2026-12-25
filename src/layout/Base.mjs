@@ -2,8 +2,7 @@ import Base     from '../core/Base.mjs';
 import NeoArray from '../util/Array.mjs';
 
 /**
- * The base class for all other layouts.
- * Use it directly in case you want to create a container without a layout.
+ * @summary The base class for all other layouts, usable directly to create a container without a layout.
  * @class Neo.layout.Base
  * @extends Neo.core.Base
  */

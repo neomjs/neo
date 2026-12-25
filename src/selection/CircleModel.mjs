@@ -1,6 +1,9 @@
 import Model from './Model.mjs';
 
 /**
+ * @summary Selection model of {@link Neo.component.Circle}: the arrow keys move the selection around the circle.
+ *
+ * {@link Neo.component.Circle} creates it by default.
  * @class Neo.selection.CircleModel
  * @extends Neo.selection.Model
  */

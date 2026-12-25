@@ -10,7 +10,9 @@ import DomAccess from '../DomAccess.mjs';
  * **The Synchronous Architecture:**
  * 1.  **Stateful Updates:** VDOM updates from the App Worker do NOT trigger DOM mutations.
  *     They merely update an internal `workerScrollTop` state variable.
- * 2.  **Scroll Driven:** A native `scroll` listener on the Grid Wrapper triggers the logic.
+ * 2.  **Scroll Driven:** Native `scroll` listeners on the Grid Wrapper and on the grid's scrollbar trigger the logic.
+ *     A dragged thumb scrolls only the scrollbar, and `ScrollSync` moves the wrapper from inside that event. The
+ *     wrapper's own event comes with the next frame, too late for the one that paints the move.
  * 3.  **Synchronous Injection:** The scroll event synchronously calculates `deltaY` and
  *     immediately applies a CSS `translateY` to the *entire Grid Body Content Node*.
  *     This ensures the optical pinning is injected perfectly in phase with the native
@@ -332,18 +334,20 @@ class GridRowScrollPinning extends Base {
     }
 
     /**
-     * Triggered by native browser scroll. Synchronous execution.
+     * Triggered by native browser scroll of the wrapper or of the grid's scrollbar. Synchronous execution.
+     * `ScrollSync` listens on the document while the event is captured, so for the scrollbar's event the wrapper
+     * already stands where the thumb is.
      * @param {Event} event
      * @protected
      */
     onScroll(event) {
-        let me      = this,
-            wrapper = event.target,
+        let me   = this,
+            node = event.target,
             state;
 
-        // Find which registration this scroll event belongs to based on the wrapper node
+        // Find which registration this scroll event belongs to
         for (const reg of me.registrations.values()) {
-            if (reg.wrapperNode === wrapper) {
+            if (reg.wrapperNode === node || reg.scrollbarNode === node) {
                 state = reg;
                 break
             }
@@ -361,7 +365,7 @@ class GridRowScrollPinning extends Base {
     }
 
     /**
-     * Registers a grid for row scroll pinning and attaches native scroll listener.
+     * Registers a grid for row scroll pinning and attaches the native scroll listeners.
      * @param {Object} data
      * @param {String[]} data.bodyIds       The IDs of the grid body nodes
      * @param {String} data.verticalScrollbarId The ID of the vertical scrollbar dummy
@@ -394,6 +398,7 @@ class GridRowScrollPinning extends Base {
             });
 
             wrapperNode.addEventListener('scroll', me.boundOnScroll, {passive: true});
+            verticalScrollbarNode.addEventListener('scroll', me.boundOnScroll, {passive: true});
             verticalScrollbarNode.addEventListener('mousedown', me.boundOnMouseDown);
             verticalScrollbarNode.addEventListener('touchstart', me.boundOnMouseDown, {passive: true})
         }
@@ -410,6 +415,7 @@ class GridRowScrollPinning extends Base {
 
         if (state) {
             state.wrapperNode?.removeEventListener('scroll', me.boundOnScroll);
+            state.scrollbarNode?.removeEventListener('scroll', me.boundOnScroll);
 
             // register() attached the drag listeners to the scrollbar, not to the wrapper
             state.scrollbarNode?.removeEventListener('mousedown', me.boundOnMouseDown);

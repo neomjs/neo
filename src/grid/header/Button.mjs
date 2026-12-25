@@ -330,12 +330,17 @@ class Button extends BaseButton {
     /**
      * Triggered after the resizable config got changed.
      * Guards the lazy `Resizable` plugin import against post-destroy or mid-flight `resizable` changes.
+     * @summary Loads the resize plugin on demand and suspends it while the button is not resizable.
      * @param {Boolean} value
      * @param {Boolean} oldValue
      * @protected
      */
     afterSetResizable(value, oldValue) {
-        if (value && !this.getPlugin('plugin-grid-header-resizable')) {
+        let plugin = this.getPlugin('plugin-grid-header-resizable');
+
+        if (plugin) {
+            plugin.suspended = !value
+        } else if (value) {
             import('./plugin/Resizable.mjs').then(module => {
                 let me = this;
 
@@ -833,5 +838,13 @@ class Button extends BaseButton {
         return reference
     }
 }
+
+/**
+ * Fires when the sorting by this column changes, by a click as well as by code.
+ * @event sort
+ * @param {Object}      data
+ * @param {String|null} data.direction 'ASC', 'DESC', or null when the column is no longer sorted
+ * @param {String}      data.property  The data field of the column
+ */
 
 export default Neo.setupClass(Button);

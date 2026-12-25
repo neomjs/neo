@@ -268,6 +268,24 @@ class SortZone extends DragZone {
      * @protected
      */
     lastProxyDims = null
+    /**
+     * Active proxy whose removal is owned by an in-flight atomic terminal render in {@link #processDragEnd}.
+     * @member {Neo.component.Base|null} terminalProxy=null
+     * @protected
+     */
+    terminalProxy = null
+
+    /**
+     * @summary Defers base proxy teardown while an atomic terminal render owns the active proxy.
+     * @protected
+     */
+    clearDragVisuals() {
+        let me = this;
+
+        if (me.terminalProxy && me.dragProxy === me.terminalProxy) return;
+
+        super.clearDragVisuals()
+    }
 
     /**
      * Appends one event to the active drag trace. Events carry where the drag logic
@@ -281,16 +299,16 @@ class SortZone extends DragZone {
      * @param {Object} data
      */
     traceEvent(data) {
-        const trace = SortZone.activeTrace;
+        let trace = SortZone.activeTrace;
 
         if (!trace) {
             return
         }
 
-        const {events} = trace;
+        let {events} = trace;
 
         if (data.t === 'dup') {
-            const last = events[events.length - 1];
+            let last = events[events.length - 1];
 
             if (last) {
                 last.dup = (last.dup || 0) + 1
@@ -337,12 +355,12 @@ class SortZone extends DragZone {
     isItemRootDragTarget(item) {
         if (!this.isDraggableItem(item)) return false;
 
-        const selector = this.dragHandleSelector;
+        let selector = this.dragHandleSelector;
 
         if (!selector || selector === '.neo-draggable') return true;
 
-        const handleCls = selector.startsWith('.') ? selector.substring(1) : selector,
-              cls       = item.vdom.cls;
+        let handleCls = selector.startsWith('.') ? selector.substring(1) : selector,
+            cls       = item.vdom.cls;
 
         return Array.isArray(cls) ? cls.includes(handleCls) : cls === handleCls
     }
@@ -432,7 +450,7 @@ class SortZone extends DragZone {
             {proxyRect} = data;
 
         if (proxyRect && me.boundaryContainerRect) {
-            const
+            let
                 boundaryRect     = me.boundaryContainerRect,
                 intersection     = Rectangle.getIntersection(proxyRect, boundaryRect),
                 proxyArea        = proxyRect.width * proxyRect.height,
@@ -667,17 +685,17 @@ class SortZone extends DragZone {
             return
         }
 
-        const originalMeta = owner.getVdomUpdateMeta,
-              hadOwnMeta   = Object.hasOwn(owner, 'getVdomUpdateMeta');
+        let originalMeta = owner.getVdomUpdateMeta,
+            hadOwnMeta   = Object.hasOwn(owner, 'getVdomUpdateMeta');
         let pending = true;
 
-        const terminalMeta = () => {
-            const meta = originalMeta?.call(owner);
+        let terminalMeta = () => {
+            let meta = originalMeta?.call(owner);
             if (!pending) return meta;
 
             pending = false;
-            const previous = meta?.sortZoneTerminal,
-                  restore  = owner.items.includes(component) ? prelude : prelude.filter(delta => delta.action !== 'moveNode');
+            let previous = meta?.sortZoneTerminal,
+                restore  = owner.items.includes(component) ? prelude : prelude.filter(delta => delta.action !== 'moveNode');
 
             return {...meta, sortZoneTerminal: [...(Array.isArray(previous) ? previous : []), ...restore]}
         };
@@ -703,14 +721,14 @@ class SortZone extends DragZone {
     async recoverLiveTerminal({owner, windowId, component, proxy, prelude}) {
         let canRestore = !owner.isDestroyed && !component.isDestroyed && owner.items.includes(component);
         if (canRestore) {
-            const childIds = await Neo.main.DomAccess.getChildNodeIds({id: proxy.id, windowId});
+            let childIds = await Neo.main.DomAccess.getChildNodeIds({id: proxy.id, windowId});
             // An already-applied batch may have failed during vnode adoption. Keep its reorder.
             canRestore = childIds?.includes(component.id) && !owner.isDestroyed &&
                 !component.isDestroyed && owner.items.includes(component)
         }
         if (canRestore) {
             await Neo.applyDeltas(windowId, prelude.filter(delta => delta.action === 'moveNode'));
-            const childIds = await Neo.main.DomAccess.getChildNodeIds({id: proxy.id, windowId});
+            let childIds = await Neo.main.DomAccess.getChildNodeIds({id: proxy.id, windowId});
             if (childIds?.includes(component.id)) {
                 throw new Error('Live drag component remains in its proxy after terminal recovery')
             }
@@ -743,7 +761,7 @@ class SortZone extends DragZone {
 
         if (me.isResortable()) {
             if (me.dragPlaceholder) {
-                const
+                let
                     component = me.dragComponent,
                     deltas    = [],
                     index     = owner.items.indexOf(component);
@@ -772,14 +790,15 @@ class SortZone extends DragZone {
                         terminalProxy       = me.dragProxy;
                         terminalPlaceholder = me.dragPlaceholder;
                         terminalComponent   = component;
-                        terminalPrelude     = [...deltas, {action: 'removeNode', id: terminalProxy.id}]
+                        terminalPrelude     = [...deltas, {action: 'removeNode', id: terminalProxy.id}];
+                        me.terminalProxy    = terminalProxy
                     } else {
                         await Neo.applyDeltas(me.windowId, deltas)
                     }
                 }
             }
 
-            const participants = terminalPrelude ? [...new Set([owner, ...(me.pinnedItems || me.sortableItems || []), me.dragComponent])]
+            let participants = terminalPrelude ? [...new Set([owner, ...(me.pinnedItems || me.sortableItems || []), me.dragComponent])]
                 .filter(item => item && !item.isDestroyed && item !== terminalPlaceholder)
                 .map(item => ({item, previous: item.silentVdomUpdate})) : [];
             participants.forEach(({item}) => {item.silentVdomUpdate = true});
@@ -829,7 +848,7 @@ class SortZone extends DragZone {
                     let fromIndex, toIndex;
 
                     if (me.dragPlaceholder) {
-                        const component = me.dragComponent;
+                        let component = me.dragComponent;
                         fromIndex = me.owner.items.indexOf(component);
                         toIndex   = me.owner.items.indexOf(me.sortableItems[me.currentIndex]);
                     } else {
@@ -857,30 +876,34 @@ class SortZone extends DragZone {
             }
 
             if (terminalPrelude) {
-                const terminal = {owner, windowId, component: terminalComponent, proxy: terminalProxy, prelude: terminalPrelude};
+                let terminal = {owner, windowId, component: terminalComponent, proxy: terminalProxy, prelude: terminalPrelude};
 
                 try {
-                    await me.applyLiveTerminal(terminal)
-                } catch (error) {
-                    terminalFailure = terminalFailure ? new AggregateError([terminalFailure, error], 'Drag commit and terminal render failed') : error;
                     try {
-                        await me.recoverLiveTerminal(terminal)
-                    } catch (cleanupError) {
-                        // Keep the worker handles while Main's physical ownership is unresolved.
-                        throw new AggregateError([terminalFailure, cleanupError], 'Drag terminal render and cleanup failed')
+                        await me.applyLiveTerminal(terminal)
+                    } catch (error) {
+                        terminalFailure = terminalFailure ? new AggregateError([terminalFailure, error], 'Drag commit and terminal render failed') : error;
+                        try {
+                            await me.recoverLiveTerminal(terminal)
+                        } catch (cleanupError) {
+                            // Keep the worker handles while Main's physical ownership is unresolved.
+                            throw new AggregateError([terminalFailure, cleanupError], 'Drag terminal render and cleanup failed')
+                        }
                     }
-                }
 
-                // Success removes both physical nodes in the owner operation; failure cleanup awaits its own writes.
-                terminalPlaceholder.destroy();
-                terminalProxy.destroy();
-                if (!me.isDestroyed) {
-                    if (me.dragPlaceholder === terminalPlaceholder) me.dragPlaceholder = null;
-                    if (me.dragProxy === terminalProxy) me.dragProxy = null
-                }
-                if (me.isDestroyed) {
-                    if (terminalFailure) throw terminalFailure;
-                    return
+                    // Success removes both physical nodes in the owner operation; failure cleanup awaits its own writes.
+                    terminalPlaceholder.destroy();
+                    terminalProxy.destroy();
+                    if (!me.isDestroyed) {
+                        if (me.dragPlaceholder === terminalPlaceholder) me.dragPlaceholder = null;
+                        if (me.dragProxy === terminalProxy) me.dragProxy = null
+                    }
+                    if (me.isDestroyed) {
+                        if (terminalFailure) throw terminalFailure;
+                        return
+                    }
+                } finally {
+                    if (me.terminalProxy === terminalProxy) me.terminalProxy = null
                 }
             }
 
@@ -906,12 +929,12 @@ class SortZone extends DragZone {
                 sortableItems   : null
             });
 
-            const focusOwner = me.dragFocusOwner;
+            let focusOwner = me.dragFocusOwner;
             me.dragFocusOwner = null;
             if (terminalFailure) throw terminalFailure;
 
             // A hidden element cannot take focus: the restore waits until the re-show above has rendered
-            const reshown = focusOwner && !focusOwner.isDestroyed && await focusOwner.promiseUpdate().then(() => true, () => false);
+            let reshown = focusOwner && !focusOwner.isDestroyed && await focusOwner.promiseUpdate().then(() => true, () => false);
 
             await me.timeout(30);
 
@@ -1101,12 +1124,12 @@ class SortZone extends DragZone {
 
         if (me.isResortable()) {
             if (ignoreDragSelector) {
-                const
+                let
                     ignoreClassName = ignoreDragSelector.startsWith('.') ? ignoreDragSelector.substring(1) : ignoreDragSelector,
                     handleClassName = dragHandleSelector?.startsWith('.') ? dragHandleSelector.substring(1) : dragHandleSelector,
                     matchesIgnore   = path => {
                         if (!Array.isArray(path)) return false;
-                        const stop = handleClassName ? path.findIndex(node => node?.cls?.includes(handleClassName)) : 0;
+                        let stop = handleClassName ? path.findIndex(node => node?.cls?.includes(handleClassName)) : 0;
                         return path.slice(0, stop > -1 ? stop + 1 : 1).some(node => node?.cls?.includes(ignoreClassName))
                     };
 
@@ -1116,18 +1139,18 @@ class SortZone extends DragZone {
             }
 
             if (dragHandleSelector) {
-                const handleClassName = dragHandleSelector.substring(1);
+                let handleClassName = dragHandleSelector.substring(1);
                 handleNode            = data.path.find(node => node.cls.includes(handleClassName));
 
                 if (!handleNode) {
                     return
                 }
 
-                const handleIndex = data.path.indexOf(handleNode);
+                let handleIndex = data.path.indexOf(handleNode);
 
                 for (let i = handleIndex; i < data.path.length; i++) {
-                    const potentialItemNode = data.path[i];
-                    const component         = Neo.getComponent(potentialItemNode.id);
+                    let potentialItemNode = data.path[i];
+                    let component         = Neo.getComponent(potentialItemNode.id);
 
                     if (component && owner.items.includes(component)) {
                         draggedItem = component;
@@ -1157,7 +1180,7 @@ class SortZone extends DragZone {
                 pinnedItems = [...pinnedItems]
             }
 
-            const handleVdomNode = handleNode ? VDomUtil.find(owner.vdom, handleNode.id)?.vdom || null : null;
+            let handleVdomNode = handleNode ? VDomUtil.find(owner.vdom, handleNode.id)?.vdom || null : null;
 
             indexMap = {};
 
@@ -1191,11 +1214,11 @@ class SortZone extends DragZone {
                 })
             });
 
-            const pinnedRects = await owner.getDomRect([owner.id].concat(pinnedItems.map(e => e.id)));
+            let pinnedRects = await owner.getDomRect([owner.id].concat(pinnedItems.map(e => e.id)));
 
             me.ownerRect = pinnedRects.shift();
 
-            const itemRects = pinnedItems === sortableItems
+            let itemRects = pinnedItems === sortableItems
                 ? pinnedRects
                 : sortableItems.map(item => pinnedRects[pinnedItems.indexOf(item)]);
 
@@ -1203,8 +1226,8 @@ class SortZone extends DragZone {
 
             // Calculate real owner dimensions based on first and last item rects (accounting for padding)
             if (!me.useItemSortBoundary && pinnedRects.length > 0) {
-                const firstItemRect = pinnedRects[0];
-                const lastItemRect  = pinnedRects[pinnedRects.length - 1];
+                let firstItemRect = pinnedRects[0];
+                let lastItemRect  = pinnedRects[pinnedRects.length - 1];
 
                 if (firstItemRect.x > me.ownerRect.x) {
                     me.ownerRect.x = firstItemRect.x
@@ -1252,12 +1275,12 @@ class SortZone extends DragZone {
             await me.dragStart(data);
 
             if (me.dragPlaceholder) {
-                const placeholderIndex = sortableItems.indexOf(draggedItem);
+                let placeholderIndex = sortableItems.indexOf(draggedItem);
                 if (placeholderIndex > -1) {
                     sortableItems[placeholderIndex] = me.dragPlaceholder
                 }
                 if (pinnedItems !== sortableItems) {
-                    const pinnedPlaceholderIndex = pinnedItems.indexOf(draggedItem);
+                    let pinnedPlaceholderIndex = pinnedItems.indexOf(draggedItem);
                     if (pinnedPlaceholderIndex > -1) {
                         pinnedItems[pinnedPlaceholderIndex] = me.dragPlaceholder
                     }
@@ -1404,13 +1427,13 @@ class SortZone extends DragZone {
             rect2Copy = rect2.clone();
 
         if (me.sortDirection === 'horizontal') {
-            const gap = rect2Copy.x - (rect1Copy.x + rect1Copy.width);
+            let gap = rect2Copy.x - (rect1Copy.x + rect1Copy.width);
 
             rect1.width = rect2Copy.width;
             rect2.x     = rect1Copy.x + rect2Copy.width + gap;
             rect2.width = rect1Copy.width
         } else {
-            const gap = rect2Copy.y - (rect1Copy.y + rect1Copy.height);
+            let gap = rect2Copy.y - (rect1Copy.y + rect1Copy.height);
 
             rect1.height = rect2Copy.height;
             rect2.height = rect1Copy.height;
@@ -1456,5 +1479,30 @@ class SortZone extends DragZone {
         item.wrapperStyle = wrapperStyle
     }
 }
+
+/**
+ * Fires when a proxy which was dragged beyond the boundary returns across the reattach threshold, after the in-window
+ * layout was restored when this zone owns one.
+ * @event dragBoundaryEntry
+ * @param {Object}                         data
+ * @param {Neo.component.Base}             data.draggedItem The dragged component
+ * @param {DOMRect}                        data.proxyRect   The current drag proxy rectangle
+ * @param {Neo.draggable.container.SortZone} data.sortZone   This sort zone
+ */
+
+/**
+ * Fires when the moving proxy crosses the detach threshold out of the boundary and the window-drag phase begins.
+ * @event dragBoundaryExit
+ * @param {Object}                         data
+ * @param {Neo.component.Base}             data.draggedItem The dragged component
+ * @param {DOMRect}                        data.proxyRect   The current drag proxy rectangle
+ * @param {Neo.draggable.container.SortZone} data.sortZone   This sort zone
+ */
+
+/**
+ * Fires when an active sort is cancelled, after its transient index was restored and before the normal end pipeline.
+ * @event dragCancel
+ * @param {Object} data The `drag:cancel` event data
+ */
 
 export default Neo.setupClass(SortZone);

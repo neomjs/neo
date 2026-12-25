@@ -341,13 +341,19 @@ export async function buildReferencePreview({
     };
 
     try {
-        const writeJobs  = [];
-        let   totalBytes = 0;
+        const stagedFiles = [];
+        let   totalBytes  = 0;
 
-        const queueJsonWrite = (relPath, payload) => {
+        /**
+         * @summary Stages a serialized payload and adds its byte length to `totalBytes` without
+         * starting the write, so the budget check rejects oversized output before any file exists.
+         * @param {String} relPath
+         * @param {Object} payload
+         */
+        const stageJsonWrite = (relPath, payload) => {
             const json = JSON.stringify(payload);
             totalBytes += Buffer.byteLength(json, 'utf8');
-            writeJobs.push(fs.writeFile(path.join(stagingDir, relPath), json, 'utf8'))
+            stagedFiles.push({json, relPath})
         };
 
         for (const id of sortedIds) {
@@ -395,7 +401,7 @@ export async function buildReferencePreview({
             // mixins and keeping standalone inheritance out of mixin shards, with no inherited copies,
             // no duplicate categorized arrays, no unread descriptionHtml, and no per-class themeHooks copy)
             // so docs/output stays well under the 25 MB GitHub Pages budget; the reader runs foldClassMembers() on demand.
-            const compactOwnMembers                                                                                     = shardMembers.map(({descriptionHtml, ...member}) => member),
+            const compactOwnMembers                                                                                     = shardMembers.map(({deprecated, descriptionHtml, ...member}) => deprecated ? {...member, deprecated} : member),
                   {accessors, configs, descriptionHtml, events, fields, members, methods, ownMembers: _own, ...clsMeta} = cls,
                   classFileRel                                                                                          = `classes/${id}.json`,
                   classPayload                                                                                          = {
@@ -449,7 +455,7 @@ export async function buildReferencePreview({
                 ])
             }
 
-            queueJsonWrite(classFileRel, classPayload)
+            stageJsonWrite(classFileRel, classPayload)
         }
 
         const indexPayload = {
@@ -466,8 +472,8 @@ export async function buildReferencePreview({
             schemaVersion: SCHEMA_VERSION
         };
 
-        queueJsonWrite('index.json', indexPayload);
-        queueJsonWrite('search.json', searchPayload);
+        stageJsonWrite('index.json', indexPayload);
+        stageJsonWrite('search.json', searchPayload);
 
         const resolvedFiles = new Set(resolvedList);
 
@@ -479,7 +485,7 @@ export async function buildReferencePreview({
             for (const [relPath, content] of Object.entries(extraMap || {})) {
                 const text = typeof content === 'string' ? content : JSON.stringify(content);
                 totalBytes += Buffer.byteLength(text, 'utf8');
-                writeJobs.push(fs.writeFile(path.join(stagingDir, relPath), text, 'utf8'))
+                stagedFiles.push({json: text, relPath})
             }
         }
 
@@ -489,7 +495,18 @@ export async function buildReferencePreview({
             )
         }
 
-        await Promise.all(writeJobs);
+        // Every write starts only after the budget check and is observed to settlement, so a rejected
+        // write can no longer race the staging cleanup below as an unhandled rejection (nor leave a
+        // sibling still writing into the directory it removes), and the first failure keeps its
+        // original error.
+        const settled = await Promise.allSettled(stagedFiles.map(({json, relPath}) =>
+            fs.writeFile(path.join(stagingDir, relPath), json, 'utf8'))),
+              failure = settled.find(({status}) => status === 'rejected');
+
+        if (failure) {
+            throw failure.reason
+        }
+
         await atomicSwapDirectory(stagingDir, targetDir);
 
         return {

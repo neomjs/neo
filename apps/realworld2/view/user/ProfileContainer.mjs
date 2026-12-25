@@ -1,6 +1,7 @@
 import Container from '../../../../src/container/Base.mjs';
 
 /**
+ * @summary Placeholder view for a user profile.
  * @class RealWorld2.view.user.ProfileContainer
  * @extends Neo.container.Base
  */

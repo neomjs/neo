@@ -50,6 +50,8 @@ test('the landing editor names its visible task and can be reopened by keyboard'
     const editor = page.locator('.neo-timeline-event-editor'), title = editor.locator('input[name="title"]'),
           bar    = page.locator('.neo-timeline-bar[data-event-id="pages"]');
     await expect(title).toHaveValue('Design the inner pages');
+    await expect(page.getByRole('dialog', {name: 'Edit task'})).toHaveAttribute('aria-modal', 'true');
+    await expect(page.locator('.neo-viewport')).toHaveAttribute('inert', '');
     await expect(title).toBeFocused();
     await expect(editor).toBeInViewport({ratio: 1});
     await expect(bar).toBeInViewport();
@@ -58,11 +60,35 @@ test('the landing editor names its visible task and can be reopened by keyboard'
     expect(barBox.x).toBeLessThan(960);
     await page.keyboard.press('Escape');
     await expect(editor).toBeHidden();
+    await expect(page.locator('.neo-viewport')).not.toHaveAttribute('inert', '');
     await bar.focus();
     await page.keyboard.press('Enter');
+    await expect(page.getByRole('dialog', {name: 'Edit task'})).toBeVisible();
     await expect(title).toHaveValue('Design the inner pages');
     await editor.getByRole('button', {name: 'close'}).click();
     await expect(editor).toBeHidden()
+});
+
+test('the detached resources picker remains part of the task dialog accessibility scope', async ({page}) => {
+    await page.goto(`${EXAMPLE_URL}?theme=neo-theme-neo-dark`);
+    const dialog = page.getByRole('dialog', {name: 'Edit task'}),
+          field  = dialog.locator('.neo-chipfield input'),
+          id     = await dialog.getAttribute('id');
+
+    await expect(dialog).toHaveAttribute('aria-modal', 'true');
+    await field.focus();
+    await page.keyboard.press('ArrowDown');
+    const portal = page.locator(`[data-neo-dialog-owner="${id}"]`).filter({visible: true});
+    await expect(portal).toBeVisible();
+    await expect(dialog).toHaveAttribute('aria-owns', await portal.getAttribute('id'));
+    await expect(portal).not.toHaveAttribute('inert', '');
+    await expect(page.locator('.neo-viewport')).toHaveAttribute('inert', '');
+    await page.keyboard.press('Escape');
+    await expect(portal).toHaveCount(0);
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(page.locator('.neo-viewport')).not.toHaveAttribute('inert', '')
 });
 
 test.describe('at 1440 × 900', () => {

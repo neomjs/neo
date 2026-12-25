@@ -1,6 +1,10 @@
 import BaseModel from './BaseModel.mjs';
 
 /**
+ * @summary Grid selection model for cells: a click toggles a cell, the arrow keys move the selection.
+ *
+ * Set it with `view: {selectionModel: CellModel}` on a {@link Neo.grid.Container}. The grid's default is
+ * {@link Neo.selection.grid.RowModel}.
  * @class Neo.selection.grid.CellModel
  * @extends Neo.selection.grid.BaseModel
  */
@@ -39,20 +43,6 @@ class CellModel extends BaseModel {
             listener      = {cellClick: me.onCellClick, scope: me};
 
         gridContainer.on(listener)
-    }
-
-    /**
-     * @param args
-     */
-    destroy(...args) {
-        let me            = this,
-            {view}        = me,
-            parent        = view?.parent,
-            gridContainer = view?.gridContainer || parent;
-
-        gridContainer?.un('cellClick', me.onCellClick, me);
-
-        super.destroy(...args)
     }
 
     /**
@@ -200,18 +190,19 @@ class CellModel extends BaseModel {
     }
 
     /**
-     *
+     * @summary Detaches the grid container's `cellClick` listener and key bindings before delegating to `BaseModel#unregister`.
      */
     unregister() {
         let me         = this,
-            {id, view} = me,
-            scope      = id;
+            {id, view} = me;
+
+        (view.gridContainer || view.parent)?.un('cellClick', me.onCellClick, me);
 
         view.keys?.removeKeys([
-            {fn: 'onKeyDownDown'  ,key: 'Down'  ,scope},
-            {fn: 'onKeyDownLeft'  ,key: 'Left'  ,scope},
-            {fn: 'onKeyDownRight' ,key: 'Right' ,scope},
-            {fn: 'onKeyDownUp'    ,key: 'Up'    ,scope}
+            {fn: 'onKeyDownDown'  ,key: 'Down'  ,scope: id},
+            {fn: 'onKeyDownLeft'  ,key: 'Left'  ,scope: id},
+            {fn: 'onKeyDownRight' ,key: 'Right' ,scope: id},
+            {fn: 'onKeyDownUp'    ,key: 'Up'    ,scope: id}
         ]);
 
         super.unregister()

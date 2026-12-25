@@ -45,6 +45,8 @@ const
  */
 
 /**
+ * @summary The base class for all engine components, owning the VDOM root, styling, themes, focus handling and native drag behaviour.
+ *
  * Base class for all Components which have a DOM representation
  * @class Neo.component.Base
  * @extends Neo.component.Abstract
@@ -569,7 +571,7 @@ class Component extends Abstract {
 
 
     /**
-     * Triggered after the droppable config got changed
+     * @summary Lazily creates the component's DropZone once `droppable` is enabled, skipping creation if torn down or toggled off.
      * @param {Boolean} value
      * @param {Boolean} oldValue
      * @protected
@@ -579,6 +581,8 @@ class Component extends Abstract {
 
         if (value && !me.dropZone) {
             import('../draggable/DropZone.mjs').then(module => {
+                if (me.isDestroying || me.isDestroyed || !me.droppable || me.dropZone) return;
+
                 me.dropZone = Neo.create({
                     module  : module.default,
                     appName : me.appName,
@@ -648,20 +652,17 @@ class Component extends Abstract {
      * @protected
      */
     afterSetHidden(value, oldValue) {
-        let me    = this,
-            state = value ? 'hide' : 'show';
+        let me        = this,
+            isInitial = oldValue === undefined,
+            state     = value ? 'hide' : 'show';
 
-        if (value && oldValue === undefined && me.hideMode === 'removeDom') {
-            me.vdom.removeDom = true
-        } else if (value || oldValue !== undefined) {
-            me[state]()
+        if (!isInitial || (value && me.hideMode !== 'removeDom')) {
+            me[state]() // fires the event
+        } else {
+            value && (me.vdom.removeDom = true);
+            me.fire(state, {id: me.id})
         }
 
-        if (!value) {
-            me.revertFocus();
-        }
-
-        me.fire(state, {id: me.id});
         me.fire('hiddenChange', {id: me.id, oldValue, value})
     }
 
@@ -724,6 +725,16 @@ class Component extends Abstract {
             NeoArray.toggle(wrapperCls, 'neo-masked', value);
             me.set({vdom, wrapperCls})
         }
+    }
+
+    /**
+     * @summary Registers a navigation that replaces `keys` after construction; `onConstructed()` registers the first.
+     * @param {Neo.util.KeyNavigation|null} value
+     * @param {Neo.util.KeyNavigation|null} oldValue
+     * @protected
+     */
+    afterSetKeys(value, oldValue) {
+        this.isConstructed && value?.register(this)
     }
 
     /**
@@ -1690,14 +1701,13 @@ class Component extends Abstract {
 
         // the main thread holds the registration, so nothing else would retire it with the component
         me.nativeDragZone && me.retireNativeDragZone();
+        me.dropZone?.destroy();
 
         me.controller = null; // triggers destroy()
 
         me.reference && me.getController()?.removeReference(me); // remove own reference from parent controllers
 
-        me.plugins?.forEach(plugin => {
-            plugin.destroy()
-        });
+        me.plugins?.forEach(plugin => plugin.destroy());
 
         // Abstract#destroy takes the component out of its parent's vdom on request, then cancels its render flight
         super.destroy(updateParentVdom, silent);
@@ -1952,10 +1962,22 @@ class Component extends Abstract {
     }
 
     /**
+     * @summary Adds the plugins, and the selection model of a component which has one.
+     * @returns {Neo.core.Base[]}
+     * @protected
+     */
+    getThemedParts() {
+        let {plugins, selectionModel} = this;
+
+        return [...super.getThemedParts(), ...plugins || [], ...selectionModel ? [selectionModel] : []]
+    }
+
+    /**
      * Hide the component.
      * hideMode: 'removeDom'  uses vdom removeDom.
      * hideMode: 'visibility' uses css visibility.
      * If hideMode === 'removeDom' you can pass a timeout for custom css class hiding.
+     * An override that does not call this method has to fire `hide` itself.
      * @param {Number} timeout
      */
     hide(timeout) {
@@ -1986,7 +2008,9 @@ class Component extends Abstract {
             me.style = style
         }
 
-        me._hidden = true
+        me._hidden = true;
+
+        me.fire('hide', {id: me.id})
     }
 
     /**
@@ -2252,6 +2276,7 @@ class Component extends Abstract {
      * While {@link #domWithheld} is set, the `removeDom` marker stays: the owner holding the DOM back
      * decides presence, and this call only records the consumer's `hidden: false`.
      * A component rooted at `document.body` mounts in one flight at a time, which lands on the latest `hidden`.
+     * An override that does not call this method has to fire `show` itself.
      */
     show() {
         let me = this;
@@ -2278,7 +2303,9 @@ class Component extends Abstract {
             me.style = style
         }
 
-        me._hidden = false
+        me._hidden = false;
+
+        me.fire('show', {id: me.id})
     }
 
     /**
@@ -2413,7 +2440,7 @@ class Component extends Abstract {
     /**
      * In case you are sure a DOMRect exists, use getDomRect()
      * Otherwise you can wait for it using this method.
-     * @example:
+     * @example
      *     await this.initVnode(true);
      *     await this.waitForDomRect();
      * @param {Object}          opts
@@ -2457,44 +2484,7 @@ class Component extends Abstract {
  */
 
 /**
- * Fires after `focusEnter`, `focusLeave` or `focusMove`, with the same data.
- * @event focusChange
- * @param {Object}             data
- * @param {Neo.component.Base} data.component
- * @param {Object[]}           [data.oldPath] Not after `focusEnter`
- * @param {Object[]}           [data.path]    Not after `focusLeave`
- */
-
-/**
- * Fires when the focus enters the component, its children included.
- * @event focusEnter
- * @param {Object}             data
- * @param {Neo.component.Base} data.component
- * @param {Object[]}           data.path            The DOM nodes the focus is in, from the inside out
- * @param {Object}             [data.relatedTarget] The node which lost the focus
- */
-
-/**
- * Fires when the focus leaves the component, its children included. When it moves on to another component, `oldPath`
- * holds the nodes it is in now and `relatedTarget` the node which lost it.
- * @event focusLeave
- * @param {Object}             data
- * @param {Neo.component.Base} data.component
- * @param {Object[]}           data.oldPath         The DOM nodes the focus was in, from the inside out
- * @param {Object}             [data.relatedTarget] The node which got the focus, if any
- */
-
-/**
- * Fires when the focus moves between two children of the component, on the closest component around both.
- * @event focusMove
- * @param {Object}             data
- * @param {Neo.component.Base} data.component
- * @param {Object[]}           data.oldPath   The DOM nodes the focus was in, from the inside out
- * @param {Object[]}           data.path      The DOM nodes it is in now
- */
-
-/**
- * Fires when the `hidden` config changes, after `hide` or `show`, and once at creation.
+ * Fires when the `hidden` config changes, and once at creation. The methods `hide()` and `show()` do not fire it.
  * @event hiddenChange
  * @param {Object}            data
  * @param {String}            data.id       The id of the component
@@ -2503,7 +2493,7 @@ class Component extends Abstract {
  */
 
 /**
- * Fires when the `hidden` config changes to true. The method `hide()` does not fire it.
+ * Fires when the component gets hidden, through the `hidden` config or `hide()`, and at creation if it starts hidden.
  * @event hide
  * @param {Object} data
  * @param {String} data.id The id of the component
@@ -2516,7 +2506,7 @@ class Component extends Abstract {
  */
 
 /**
- * Fires when the `hidden` config changes to false, and once at creation. The method `show()` does not fire it.
+ * Fires when the component gets shown, through the `hidden` config or `show()`, and at creation unless it starts hidden.
  * @event show
  * @param {Object} data
  * @param {String} data.id The id of the component

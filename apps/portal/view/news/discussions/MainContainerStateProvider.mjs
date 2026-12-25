@@ -94,7 +94,8 @@ class MainContainerStateProvider extends StateProvider {
 
                 me.setData({previousPageRecord});
 
-                for (i=index+1; i < countPages; i++) {
+                // Without a current page (index -1), there is no next page.
+                for (i=index+1; index >= 0 && i < countPages; i++) {
                     record = store.getAt(i);
 
                     if (record.isLeaf && !me.recordIsHidden(record, store)) {

@@ -18,6 +18,8 @@ import {generateUUID}   from '../util/UUID.mjs';
  *   nothing — it cannot unbind its successor.
  * - An identity presented while its binder is live, or against a released slot with a foreign token,
  *   forks: the newcomer receives a fresh Group and the caller rewrites the boot carrier.
+ * - A binding keeps the opener's route to its window (`nativeRoute`). The window registry forgets a window
+ *   before its release is published, and only the opener can tell a closed window from a reloading one.
  * - A released or reserved slot is held for its lineage for {@link #reconnectLeaseMs}; afterwards the
  *   lineage is dead — a window presenting it finds no slot in its Group and forks, a revocation naming
  *   it is refused. Only a Group this worker never saw admits a carried identity into an absent slot: a
@@ -103,6 +105,7 @@ class Transaction extends Manager {
         let me = this;
 
         Neo.currentWorker?.on?.({
+            connect   : me.onWindowConnect,
             disconnect: me.onWindowDisconnect,
             scope     : me
         });
@@ -261,6 +264,7 @@ class Transaction extends Manager {
         let me                                = this,
             {outcome, windowId, workspaceKey} = plan,
             group                             = plan.group ?? me.createGroup(plan.groupId),
+            route                             = Neo.manager.Window?.get(windowId)?.nativeRoute,
             binding                           = plan.binding;
 
         if (binding) {
@@ -284,6 +288,8 @@ class Transaction extends Manager {
 
             group.bindings.set(workspaceKey, binding)
         }
+
+        route && (binding.nativeRoute = route);
 
         return me.describe(group, binding, outcome)
     }
@@ -459,20 +465,30 @@ class Transaction extends Manager {
     }
 
     /**
+     * Finds the binding a live window holds, and its Group.
+     * @param {String} windowId
+     * @returns {{binding: Object, group: Object}|null}
+     * @protected
+     */
+    findBinding(windowId) {
+        for (const group of this.items) {
+            for (const binding of group.bindings.values()) {
+                if (binding.windowId === windowId) return {binding, group}
+            }
+        }
+
+        return null
+    }
+
+    /**
      * Finds the Group and binding a live window belongs to.
      * @param {String} windowId
      * @returns {{groupId: String, workspaceKey: String, generation: Number}|null}
      */
     findByWindow(windowId) {
-        for (const group of this.items) {
-            for (const binding of group.bindings.values()) {
-                if (binding.windowId === windowId) {
-                    return {generation: binding.generation, groupId: group.id, workspaceKey: binding.workspaceKey}
-                }
-            }
-        }
+        let {binding, group} = this.findBinding(windowId) ?? {};
 
-        return null
+        return binding ? {generation: binding.generation, groupId: group.id, workspaceKey: binding.workspaceKey} : null
     }
 
     /**
@@ -613,6 +629,21 @@ class Transaction extends Manager {
             group.historyReady = null;
             throw error
         })
+    }
+
+    /**
+     * Worker `connect`: a window can bind before this handshake brings the opener's route to it. A reloaded
+     * document brings none, so its binding keeps the first.
+     * @param {Object} data
+     * @param {Object} [data.windowData]
+     * @param {String} data.windowId
+     * @protected
+     */
+    onWindowConnect({windowData, windowId}) {
+        let route   = windowData?.nativeRoute,
+            binding = route && this.findBinding(windowId)?.binding;
+
+        binding && (binding.nativeRoute = route)
     }
 
     /**
@@ -814,27 +845,23 @@ class Transaction extends Manager {
      * @returns {Boolean} Whether a binding was released.
      */
     release(windowId) {
-        let me      = this,
-            pending = me.pendingAdmissions.get(windowId);
+        let me               = this,
+            pending          = me.pendingAdmissions.get(windowId),
+            {binding, group} = me.findBinding(windowId) ?? {};
 
         pending && (pending.cancelled = true);
 
-        for (const group of me.items) {
-            for (const binding of group.bindings.values()) {
-                if (binding.windowId === windowId) {
-                    binding.awaitingClosure = false;
-                    binding.releasedWindowId = windowId;
-                    binding.windowId = null;
-                    me.startLease(group, binding);
-                    me.fire('release', {generation: binding.generation, generationToken: binding.generationToken,
-                        groupId: group.id, releasedBinding: binding, releasedWindowId: windowId,
-                        windowId, workspaceKey: binding.workspaceKey});
-                    return true
-                }
-            }
-        }
+        if (!binding) return false;
 
-        return false
+        binding.awaitingClosure = false;
+        binding.releasedWindowId = windowId;
+        binding.windowId = null;
+        me.startLease(group, binding);
+        me.fire('release', {generation: binding.generation, generationToken: binding.generationToken,
+            groupId: group.id, releasedBinding: binding, releasedWindowId: windowId,
+            windowId, workspaceKey: binding.workspaceKey});
+
+        return true
     }
 
     /**
@@ -1002,5 +1029,63 @@ class Transaction extends Manager {
         }, me.reconnectLeaseMs))
     }
 }
+
+/**
+ * Fires when a carrier refuses a pending identity write, or its window departs before the write settles.
+ * @event admissionRefused
+ * @param {Object} data
+ * @param {Number} data.generation Always `0`
+ * @param {null} data.generationToken Always null for a refused admission
+ * @param {null} data.groupId Always null for a refused admission
+ * @param {String} data.outcome Always `'refused'`
+ * @param {Object} data.presented The topology identity the window presented
+ * @param {String} data.reason `'carrier-refused'` or `'window-gone'`
+ * @param {String} data.windowId
+ * @param {String} data.workspaceKey The workspace key which was not admitted
+ */
+
+/**
+ * Fires after a window's binding settles in the transaction registry.
+ * @event bind
+ * @param {Object} data
+ * @param {Number} data.generation The replaceable runtime generation
+ * @param {String} data.generationToken The lineage token
+ * @param {String} data.groupId
+ * @param {String} data.outcome `'minted'`, `'cold'`, `'bound'`, `'rebound'` or `'forked'`
+ * @param {String} data.windowId The bound window id
+ * @param {String} data.workspaceKey
+ */
+
+/**
+ * Fires after a Group is torn down and removed from the registry.
+ * @event groupRetired
+ * @param {Object} data
+ * @param {String} data.groupId The retired Group id
+ */
+
+/**
+ * Fires when the lease of a still-unbound binding expires and its workspace slot is removed.
+ * @event leaseExpired
+ * @param {Object} data
+ * @param {Number} data.generation The expired binding's runtime generation
+ * @param {String} data.generationToken The expired binding's lineage token
+ * @param {String} data.groupId
+ * @param {Object} data.releasedBinding The expired binding record
+ * @param {String|null} data.releasedWindowId The last live window id, or null for a reserved slot
+ * @param {String} data.workspaceKey
+ */
+
+/**
+ * Fires when a live window releases its binding, after the slot is unbound and its reconnect lease starts.
+ * @event release
+ * @param {Object} data
+ * @param {Number} data.generation The released binding's runtime generation
+ * @param {String} data.generationToken The released binding's lineage token
+ * @param {String} data.groupId
+ * @param {Object} data.releasedBinding The released binding record
+ * @param {String} data.releasedWindowId The window which released the binding
+ * @param {String} data.windowId The same departing window id
+ * @param {String} data.workspaceKey
+ */
 
 export default Neo.setupClass(Transaction);

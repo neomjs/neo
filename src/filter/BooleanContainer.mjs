@@ -125,4 +125,13 @@ class BooleanContainer extends Container {
     }
 }
 
+/**
+ * Fires after the filter value changed and the matching radio was projected, by user interaction or by code.
+ * @event change
+ * @param {Object}                      data
+ * @param {Neo.filter.BooleanContainer} data.component This filter field
+ * @param {Boolean|null}                data.oldValue  The previous filter value
+ * @param {Boolean|null}                data.value     The new filter value
+ */
+
 export default Neo.setupClass(BooleanContainer);

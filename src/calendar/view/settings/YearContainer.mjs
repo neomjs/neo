@@ -4,6 +4,10 @@ import NumberField   from '../../../form/field/Number.mjs';
 import RadioField    from '../../../form/field/Radio.mjs';
 
 /**
+ * @summary The Year settings tab: event shading levels, month names, cell borders, week numbers and weeks per month.
+ *
+ * {@link Neo.calendar.view.SettingsContainer} creates it. Its fields set configs of
+ * {@link Neo.calendar.view.YearComponent}.
  * @class Neo.calendar.view.settings.YearContainer
  * @extends Neo.container.Base
  */

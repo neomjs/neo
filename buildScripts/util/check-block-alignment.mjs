@@ -38,6 +38,7 @@ export const SCAN_SURFACE = Object.freeze(['**/*.mjs', '**/neo-config.json']);
  *   node buildScripts/util/check-block-alignment.mjs --fix <file.mjs> [...]             # rewrite whole-file (deliberate pass)
  *   node buildScripts/util/check-block-alignment.mjs --fix --staged <file.mjs> [...]    # pre-commit repair: rewrite runs the author touched
  *   node buildScripts/util/check-block-alignment.mjs --fix --base <ref> [<file.mjs>...] # repair runs changed since <ref>...HEAD (requires clean HEAD)
+ *   (no files and no --base, including with --fix/--staged, exits 1 without checking)
  */
 
 // ───────────────────────────── import-`from` (v1) ─────────────────────────────
@@ -836,6 +837,11 @@ if (isEntryModule(import.meta.url)) {
         } else {
             files.push(arg);
         }
+    }
+
+    if (files.length === 0 && !baseRef) {
+        console.error('Nothing checked: pass file paths by name, or run `npm run pr-baseline` after committing.');
+        process.exit(1);
     }
 
     // --staged / --base mode: resolve the repo root once so processFile can scope drift to the runs

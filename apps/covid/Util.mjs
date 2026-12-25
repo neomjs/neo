@@ -1,6 +1,8 @@
 import Base from '../../src/core/Base.mjs';
 
 /**
+ * @summary Number, percentage and flag formatters for the covid demo app, used by its table, gallery, helix and header views.
+ *
  * Static utility class
  * @class Covid.Util
  * @extends Neo.core.Base

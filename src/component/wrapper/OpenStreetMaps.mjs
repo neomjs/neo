@@ -3,6 +3,10 @@ import ClassSystemUtil from '../../util/ClassSystem.mjs';
 import Store           from '../../data/Store.mjs';
 
 /**
+ * @summary Shows an OpenStreetMap map with markers from a `markerStore`, without an API key.
+ *
+ * It needs the `OpenStreetMaps` main thread addon, which draws with OpenLayers. `center`, `zoom`, `markerClick` and
+ * `zoomChange` work as in {@link Neo.component.wrapper.GoogleMaps}.
  * @class Neo.component.wrapper.OpenStreetMaps
  * @extends Neo.component.Base
  */

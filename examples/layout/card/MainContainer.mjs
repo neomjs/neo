@@ -4,6 +4,7 @@ import NumberField           from '../../../src/form/field/Number.mjs';
 import Radio                 from '../../../src/form/field/Radio.mjs';
 import TextField             from '../../../src/form/field/Text.mjs';
 import Toolbar               from '../../../src/toolbar/Base.mjs';
+import WizardController      from './WizardController.mjs';
 
 /**
  * @summary A three-step setup wizard on the card layout: one card per step, Back and Next move between them, and
@@ -113,11 +114,12 @@ class MainContainer extends ConfigurationViewport {
         });
 
         return {
-            module: Container,
-            cls   : ['card-wizard'],
-            height: 240,
-            layout: {ntype: 'vbox', align: 'stretch'},
-            width : 320,
+            module    : Container,
+            cls       : ['card-wizard'],
+            controller: WizardController,
+            height    : 240,
+            layout    : {ntype: 'vbox', align: 'stretch'},
+            width     : 320,
 
             items: [{
                 module   : Container,
@@ -155,49 +157,16 @@ class MainContainer extends ConfigurationViewport {
 
                 items: [{
                     disabled : true,
-                    handler  : 'up.onPrevButtonClick',
+                    handler  : 'onPrevButtonClick',
                     reference: 'prev-button',
                     text     : 'Back'
                 }, '->', {
-                    handler  : 'up.onNextButtonClick',
+                    handler  : 'onNextButtonClick',
                     reference: 'next-button',
                     text     : 'Next'
                 }]
             }]
         }
-    }
-
-    /**
-     * @summary Shows a step: the buttons follow it, and the last step reads what the first two took.
-     * @param {Number} index
-     */
-    goTo(index) {
-        let me            = this,
-            cardContainer = me.getItem('card-container'),
-            last          = cardContainer.items.length - 1;
-
-        if (index === last) {
-            me.getItem('summary').text =
-                `${me.getItem('workspace-name').value} is ready, and an invite goes to ${me.getItem('invite-email').value}.`
-        }
-
-        cardContainer.layout.activeIndex = index;
-        me.getItem('prev-button').disabled = index === 0;
-        me.getItem('next-button').disabled = index === last
-    }
-
-    /**
-     * @param {Object} data
-     */
-    onNextButtonClick(data) {
-        this.goTo(this.getItem('card-container').layout.activeIndex + 1)
-    }
-
-    /**
-     * @param {Object} data
-     */
-    onPrevButtonClick(data) {
-        this.goTo(this.getItem('card-container').layout.activeIndex - 1)
     }
 
     /**

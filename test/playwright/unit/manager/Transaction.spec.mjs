@@ -20,7 +20,7 @@ import * as core      from '../../../../src/core/_export.mjs';
  * late disconnect for the superseded generation cannot unbind its successor.
  */
 test.describe('Neo.manager.Transaction — Groups and token-matched window bindings', () => {
-    let Transaction;
+    let Transaction, WindowManager;
 
     // The worker admits a window when its config registers, carrying the identity the main thread read.
     // Admission is a promise: an identity the carrier already holds settles synchronously inside it, a
@@ -35,7 +35,8 @@ test.describe('Neo.manager.Transaction — Groups and token-matched window bindi
     };
 
     test.beforeAll(async () => {
-        Transaction = (await import('../../../../src/manager/Transaction.mjs')).default
+        Transaction   = (await import('../../../../src/manager/Transaction.mjs')).default;
+        WindowManager = (await import('../../../../src/manager/Window.mjs')).default
     });
 
     test.beforeEach(reset);
@@ -193,6 +194,32 @@ test.describe('Neo.manager.Transaction — Groups and token-matched window bindi
             expect(group.bindings.get('popup')).toBe(binding);
             expect(binding).toMatchObject({awaitingClosure: false, releasedWindowId: null, releaseWork: null,
                 generation: popup.generation + 1, windowId: 'popup-new'})
+        } finally { Transaction.un(listener) }
+    });
+
+    test('a release knows the opener\'s route, whether it came before or after the binding, and a new window starts without one', () => {
+        const root     = Transaction.bind({windowId: 'root'}), slot = {groupId: root.groupId, workspaceKey: 'popup'},
+              route    = nativeHandleKey => ({nativeHandleKey, ownerWindowId: 'root'}), released = [],
+              listener = {release: data => released.push(data.releasedBinding.nativeRoute?.nativeHandleKey), scope: {id: 'transaction-route-record'}},
+              open     = (reservation, windowId, nativeRoute) => {
+                  Transaction.bind({...reservation, windowId});
+                  Transaction.onWindowConnect({windowData: {nativeRoute}, windowId});
+                  Transaction.onWindowDisconnect({windowId})
+              };
+        Transaction.on(listener);
+        try {
+            const first = Transaction.reserve(slot);
+            open(first, 'popup-first', route('first'));
+            open(first, 'popup-reloaded', null);
+            open(Transaction.reserve(slot), 'popup-routeless', null);
+
+            // An app can also register after its window's handshake; the registry holds the route then
+            WindowManager.register({id: 'popup-late', nativeRoute: route('late')});
+            Transaction.bind({...Transaction.reserve(slot), windowId: 'popup-late'});
+            WindowManager.unregister('popup-late');
+            Transaction.onWindowDisconnect({windowId: 'popup-late'});
+
+            expect(released).toEqual(['first', 'first', undefined, 'late'])
         } finally { Transaction.un(listener) }
     });
 

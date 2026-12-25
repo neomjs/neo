@@ -186,9 +186,12 @@ class WindowTearOut extends Base {
         entry.attachingTo = target;
 
         try {
-            let root = Neo.apps[entry.sourceId]?.mainView;
-            if (root) Neo.currentWorker.insertThemeFiles(windowId, Object.getPrototypeOf(root));
-            Neo.currentWorker.insertThemeFiles(windowId, Object.getPrototypeOf(owner));
+            let root    = Neo.apps[entry.sourceId]?.mainView,
+                sources = root ? [root, owner] : [owner];
+
+            // Around the body, the other window has to look like the desktop and the app's window here
+            target.additionalThemeFiles = sources.map(({className}) => className);
+            sources.forEach(source => Neo.currentWorker.insertThemeFiles(windowId, Object.getPrototypeOf(source)));
 
             // Floating dialogs have a logical desktop parent but are outside its items, so a desktop
             // theme change can reach that parent without publishing a change on the dialog itself.
@@ -429,7 +432,7 @@ class WindowTearOut extends Base {
 
     /** @summary Reads closure from the opener's retained handle, independently of document identity. @param {Object} entry */
     async #isClosed({route}) {
-        return route ? await NativeVesselTransaction.observeVesselClosure(route).catch(() => null) === true : false
+        return route ? await NativeVesselTransaction.observeVesselClosure(route) === true : false
     }
 
     /** @summary Releases borrowed contents and removes the worker listeners. @param {...*} args */

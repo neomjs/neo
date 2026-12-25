@@ -27,14 +27,11 @@
     "no-private-methods": ["BoardPane.#peopleListeners","BoardPane.#renderPeopleCards"],
     "prefer-me-alias": ["BoardPane.#peopleListeners"]
   },
-  "apps/workstation/view/CrossWindowGestureSnapshot.mjs": {
-    "class-summary-first": ["CrossWindowGestureSnapshot"]
-  },
   "apps/workstation/view/PopupWorkspace.mjs": {
     "compact-jsdoc-loss": ["PopupWorkspace.getNativeWindowOpenConfig","PopupWorkspace.getNativeWindowOwnerWindowId","PopupWorkspace.getNativeWindowReturnPlacements","PopupWorkspace.onDockWorkspaceReturn"],
     "max-positional-params": ["PopupWorkspace.projectDockZoneDocument"],
     "method-jsdoc": ["PopupWorkspace.getNativeWindowOpenConfig","PopupWorkspace.getNativeWindowOwnerWindowId","PopupWorkspace.getNativeWindowReturnPlacements","PopupWorkspace.onDockWorkspaceReturn"],
-    "method-order": ["PopupWorkspace.destroy","PopupWorkspace.getNativeWindowOpenConfig","PopupWorkspace.getNativeWindowOwnerWindowId","PopupWorkspace.getNativeWindowRoute","PopupWorkspace.getRefreshOptions","PopupWorkspace.onDockWorkspaceReturn"],
+    "method-order": ["PopupWorkspace.destroy","PopupWorkspace.getNativeWindowOpenConfig","PopupWorkspace.getNativeWindowOwnerWindowId","PopupWorkspace.getRefreshOptions","PopupWorkspace.onDockWorkspaceReturn"],
     "prefer-me-alias": ["PopupWorkspace.destroy","PopupWorkspace.onNativeWindowDetached"]
   },
   "apps/workstation/view/StatusComponent.mjs": {

@@ -6,10 +6,20 @@ import '../../../../src/manager/Instance.mjs';
 import Catalog     from '../../../../src/localization/Catalog.mjs';
 import deCatalog   from '../../../../src/localization/catalogs/de.mjs';
 import esCatalog   from '../../../../src/localization/catalogs/es.mjs';
+import frCatalog   from '../../../../src/localization/catalogs/fr.mjs';
 import EventEditor from '../../../../src/timeline/EventEditor.mjs';
+import Scheduler   from '../../../../src/scheduler/Container.mjs';
+import BarEditMenu from '../../../../src/timeline/BarEditMenu.mjs';
 import TimeAxis    from '../../../../src/timeline/TimeAxis.mjs';
+import '../../../../src/board/CardEditor.mjs';
+import '../../../../src/button/ThemeSwitcher.mjs';
+import '../../../../src/calendar/view/MainContainer.mjs';
+import '../../../../src/date/RangeSelector.mjs';
 import '../../../../src/gantt/HeaderMenu.mjs';
 import '../../../../src/grid/SearchToolbar.mjs';
+import '../../../../src/menu/ThemePicker.mjs';
+import '../../../../src/menu/ThemeSwitcher.mjs';
+import '../../../../src/toolbar/Paging.mjs';
 
 const appName = 'TimelineEditorLocalizationTest';
 setup({
@@ -45,14 +55,39 @@ function labels(editor) {
     }
 }
 
-test('bundled German and Spanish catalogs cover every registered grid, gantt and timeline key', () => {
-    const registered = Catalog.getManifest()
-        .map(entry => entry.id)
-        .filter(id => id.startsWith('neo.grid.') || id.startsWith('neo.gantt.') || id.startsWith('neo.timeline.'))
-        .sort();
+test('bundled German, Spanish and French catalogs cover every registered Engine key with its placeholders', () => {
+    const
+        manifest     = Catalog.getManifest(),
+        placeholders = value => [...new Set(Object.values(typeof value === 'string' ? {value} : value)
+            .flatMap(text => [...text.matchAll(/\{(\w+)\}/g)].map(match => match[1])))].sort();
 
-    expect(Object.keys(deCatalog).sort()).toEqual(registered);
-    expect(Object.keys(esCatalog).sort()).toEqual(registered)
+    for (const catalog of [deCatalog, esCatalog, frCatalog]) {
+        expect(Object.keys(catalog).sort()).toEqual(manifest.map(entry => entry.id).sort());
+
+        for (const entry of manifest) {
+            expect([entry.id, placeholders(catalog[entry.id])]).toEqual([entry.id, placeholders(entry.default)])
+        }
+    }
+
+    for (const [locale, catalog] of [['de', deCatalog], ['es', esCatalog], ['fr', frCatalog]]) {
+        expect(Catalog.validateCatalog(locale, catalog).issues).toEqual([])
+    }
+});
+
+test('scheduler entry and its logically owned menu use the same local locale', () => {
+    const scheduler = Neo.create(Scheduler, {appName, localeProvider: {locale: 'de'}}),
+          menu      = Neo.create(BarEditMenu, {appName, owner: scheduler, parentComponent: scheduler});
+
+    try {
+        expect(scheduler.view.getVdomRoot()['aria-description']).toBe(deCatalog['neo.scheduler.keyboard.entry']);
+        expect(menu.t('neo.scheduler.keyboard.earlier')).toBe('Vorverlegen');
+        scheduler.localeProvider.locale = 'es';
+        expect(scheduler.view.getVdomRoot()['aria-description']).toBe(esCatalog['neo.scheduler.keyboard.entry']);
+        expect(menu.t('neo.scheduler.keyboard.earlier')).toBe('Mover a una hora anterior')
+    } finally {
+        menu.destroy();
+        scheduler.destroy()
+    }
 });
 
 test('the editor switches between English, German and Spanish while open and keeps the draft', () => {

@@ -3,7 +3,7 @@
     "max-positional-params": ["Container.commitTimelineEdit","Container.configureEventDragPreview","Container.getResourceEvents","Container.moveEvent","Container.normalizeMoveEventArgs","Container.relayTimelineConfig"],
     "method-jsdoc": ["Container.afterSetEventStore","Container.afterSetTimeAxis"],
     "method-order": ["Container.afterSetResourceColumns","Container.beforeSetEventStore","Container.buildSchedulerColumns","Container.commitTimelineEdit","Container.configureEventDragPreview","Container.ensureEventDragZone","Container.getBarDragContext","Container.getEventDragZoneClass","Container.getTimelineColumnClass","Container.moveEvent"],
-    "prefer-me-alias": ["Container.afterSetAppName","Container.afterSetBarDraggable","Container.afterSetEditable","Container.afterSetResourceColumns","Container.afterSetTheme","Container.afterSetWindowId","Container.destroy","Container.getResourceEvents","Container.onSchedulerKeyDown","Container.relayTimelineConfig"],
+    "prefer-me-alias": ["Container.afterSetAppName","Container.afterSetEditable","Container.afterSetResourceColumns","Container.afterSetTheme","Container.afterSetWindowId","Container.destroy","Container.getResourceEvents","Container.onSchedulerKeyDown","Container.relayTimelineConfig"],
     "static-config-order": ["Container.barCls_"]
   },
   "src/scheduler/EventDragZone.mjs": {

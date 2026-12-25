@@ -27,6 +27,8 @@ export function registerInstanceServiceMethods(serviceMap, service) {
 }
 
 /**
+ * @summary JSON-RPC service creating JSON-addressable Neo instances and replaying undo/redo records across dock and non-dock sessions.
+ *
  * Handles generic instance-related Neural Link requests.
  * @class Neo.ai.client.InstanceService
  * @extends Neo.ai.client.Service
@@ -423,12 +425,46 @@ class InstanceService extends Service {
     }
 
     /**
+     * @summary Names what a write left different from what was sent, so an agent learns it from the answer and not from a second call.
+     *
+     * A `beforeSet…` hook may keep the old value or change the new one, and `set()` puts a name that is no config onto the
+     * instance as a plain field. From outside both look like success.
+     * @param {Object} params
+     * @param {Neo.core.Base} params.instance
+     * @param {Object} params.properties What was sent.
+     * @param {String[]} params.unknown The sent names the instance did not have before the write.
+     * @returns {Object} Empty when everything stands as sent. Otherwise `actual`, the scalar that stands under each name in place
+     * of what was sent, and `unknown`. Where an object, an array or an instance stands, nothing is said: it was merged or
+     * created from what was sent, and an echo would cost the agent more than it tells. Nor where JSON has no word for what
+     * stands, as for a function.
+     * @protected
+     */
+    getSetDeviations({instance, properties, unknown}) {
+        let actual = {};
+
+        if (!instance.isDestroyed) {
+            Object.entries(properties).forEach(([key, value]) => {
+                let current = instance[key] ?? null;
+
+                if (current !== (value ?? null) && (current === null || ['boolean', 'string'].includes(typeof current) || Number.isFinite(current))) {
+                    actual[key] = current
+                }
+            })
+        }
+
+        return {
+            ...(Object.keys(actual).length > 0 && {actual}),
+            ...(unknown.length > 0 && {unknown})
+        }
+    }
+
+    /**
      * Sets properties on a specific instance by its ID.
      * @param {Object} params
      * @param {String} params.id
      * @param {Object} params.properties
      * @param {Object|null} [context] The Bridge-stamped agent writer pair (2nd dispatch arg); null/undefined = legacy.
-     * @returns {Object}
+     * @returns {Object} `{success: true}`, plus what {@link #getSetDeviations} found.
      */
     setInstanceProperties({id, properties}, context) {
         let instance = Neo.get(id);
@@ -447,15 +483,17 @@ class InstanceService extends Service {
             // malformed / unserializable reverse is dropped, never thrown into the write path. A replay
             // (`context.undoReplay`, set by {@link #undo} / {@link #redo}) is NOT captured — re-applying a captured op
             // must never enqueue a new transaction.
-            let undoOp = context?.undoReplay ? null : this.buildSetReverse({context, id, instance, properties});
+            let undoOp  = context?.undoReplay ? null : this.buildSetReverse({context, id, instance, properties}),
+                unknown = Object.keys(properties).filter(key => !(key in instance));
 
             mutationStarted = true;
-            instance.set(properties);
+            // A copy, for set() deletes every key it is given that is no config
+            instance.set({...properties});
 
             this.recordUndo(context, undoOp);
             this.finishWritable(acquisition);
 
-            return {success: true}
+            return {success: true, ...this.getSetDeviations({instance, properties, unknown})}
         } catch (error) {
             this.failWritable(acquisition, error, mutationStarted ? 'unknown' : 'pre-mutation');
             throw error

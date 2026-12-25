@@ -582,8 +582,11 @@ class GpuFluidSolver extends Base {
     /**
      * @summary Downsamples solver pressure and velocity within `roi` into the `probe` float render target.
      * @param {Number[]} roi Normalized `[x0, y0, x1, y1]` (y-up)
+     * @param {Object} [size] Corner of the target to fill, defaults to all of it
+     * @param {Number} [size.height]
+     * @param {Number} [size.width]
      */
-    runProbe(roi) {
+    runProbe(roi, {height, width}={}) {
         let me    = this,
             state = me.state;
 
@@ -598,20 +601,23 @@ class GpuFluidSolver extends Base {
                 me.bindTex({set, target: state.velocity.read, uniform: 'uVelocity', unit: 1});
                 set('uRoi', roi)
             },
-            target: state.probe
+            target: {...state.probe, height: height ?? state.probe.height, width: width ?? state.probe.width}
         })
     }
 
     /**
      * @summary Probes float-FBO support and allocates shared WebGL2 targets and shader programs.
+     *
+     * `AeroTelemetry` reads surface pressure 0.024 above and below a thin airfoil, over a 0.6 high ROI. The probe rows
+     * must sit closer together than that, or the interpolation mixes both sides and the lift cancels out.
      * @param {Object} opts
-     * @param {Number} [opts.probeH=8]
-     * @param {Number} [opts.probeW=16]
+     * @param {Number} [opts.probeH=32]
+     * @param {Number} [opts.probeW=64]
      * @param {Number} opts.simH
      * @param {Number} opts.simW
      * @returns {Boolean} `true` when GPU float-FBO simulation is active, `false` when CPU fallback is required
      */
-    setup({probeH=8, probeW=16, simH, simW}={}) {
+    setup({probeH=32, probeW=64, simH, simW}={}) {
         let me = this,
             gl = me.gl;
 

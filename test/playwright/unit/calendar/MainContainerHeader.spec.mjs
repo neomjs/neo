@@ -19,6 +19,7 @@ import {test, expect} from '@playwright/test';
 import Neo            from '../../../../src/Neo.mjs';
 import * as core      from '../../../../src/core/_export.mjs';
 import DateUtil       from '../../../../src/util/Date.mjs';
+import deCatalog      from '../../../../src/localization/catalogs/de.mjs';
 import MainContainer  from '../../../../src/calendar/view/MainContainer.mjs';
 
 /**
@@ -146,5 +147,75 @@ test.describe('Neo.calendar.view.MainContainer header period', () => {
         calendar.onNextIntervalButtonClick();
         calendar.onTodayButtonClick();
         expect(DateUtil.matchDate(calendar.data.currentDate, todayAfterClick)).toBe(true)
+    });
+
+    test('the arrows reach the next month and year from a day which that one does not have', () => {
+        calendar = Neo.create({
+            module              : MainContainer,
+            activeView          : 'month',
+            appName,
+            calendarStoreConfig : {data: []},
+            eventStoreConfig    : {data: []},
+            useSettingsContainer: false
+        });
+
+        const step = (currentDate, method) => {
+            calendar.stateProvider.setData({currentDate});
+            calendar[method]();
+
+            return DateUtil.convertToyyyymmdd(calendar.data.currentDate)
+        };
+
+        expect(step(new Date(2027, 0, 31), 'onNextIntervalButtonClick')).toBe('2027-02-28');
+        expect(step(new Date(2027, 2, 31), 'onPreviousIntervalButtonClick')).toBe('2027-02-28');
+
+        calendar.activeView = 'year';
+        expect(step(new Date(2028, 1, 29), 'onNextIntervalButtonClick')).toBe('2029-02-28')
+    });
+
+    test('the icon buttons have names, in the language of the view', async () => {
+        calendar = Neo.create({
+            module             : MainContainer,
+            appName,
+            calendarStoreConfig: {data: []},
+            eventStoreConfig   : {data: []},
+            localeProvider     : {catalogs: {de: deCatalog}, locale: 'en'}
+        });
+
+        const names = () => ['sidebar', 'previous', 'next', 'settings']
+            .map(key => calendar.getReference(`${key}-button`)?.vdom['aria-label']);
+
+        // The settings button arrives a moment after the others
+        await expect.poll(names).toEqual([
+            'Show or hide the sidebar', 'Previous period', 'Next period', 'Show or hide the settings'
+        ]);
+
+        calendar.localeProvider.locale = 'de';
+        await expect.poll(names).toEqual([
+            'Seitenleiste ein- oder ausblenden', 'Vorheriger Zeitraum', 'Nächster Zeitraum', 'Einstellungen ein- oder ausblenden'
+        ])
     })
+});
+
+test.describe('header period week-start wrap', () => {
+    test('Sunday with weekStartDay 1 shows the week ending that Sunday', async () => {
+        const calendar = Neo.create({
+            module              : MainContainer,
+            activeView          : 'week',
+            appName,
+            weekStartDay        : 1,
+            calendarStoreConfig : {data: []},
+            eventStoreConfig    : {data: []},
+            useSettingsContainer: false
+        });
+        calendar.stateProvider.setData({currentDate: new Date(2026, 11, 27), weekStartDay: 1}); // Sunday
+        const {full} = readPeriod(calendar);
+        expect(full).toContain('21');
+        expect(full).not.toContain('28');
+        calendar.stateProvider.setData({showWeekends: false});
+        expect(readPeriod(calendar).full).toContain('25');
+        calendar.stateProvider.setData({showWeekends: true});
+        expect(readPeriod(calendar).full).toContain('27');
+        calendar.destroy();
+    });
 });

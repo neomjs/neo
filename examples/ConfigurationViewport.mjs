@@ -174,10 +174,10 @@ class ConfigurationViewport extends Viewport {
 
     /**
      * Checks if the example component requires wide/full-width stage layout
+     * @param {Neo.component.Base|null} [cmp=this.exampleComponent] The component, or the prototype of its class
      * @returns {Boolean}
      */
-    isWideComponent() {
-        let cmp = this.exampleComponent;
+    isWideComponent(cmp=this.exampleComponent) {
         if (!cmp) return false;
         let cls   = (cmp.className || '').toLowerCase();
         let ntype = (cmp.ntype || '').toLowerCase();
@@ -204,6 +204,31 @@ class ConfigurationViewport extends Viewport {
      */
     createExampleComponent() {
         return null;
+    }
+
+    /**
+     * Describes the part of the stage which holds the example component. A class page of the API reference calls this
+     * on the prototype, so it must not need a workbench.
+     * @param {Object[]|Neo.component.Base[]} items
+     * @returns {Object}
+     */
+    createExampleContainer(items) {
+        let {exampleContainerConfig} = this;
+
+        return {
+            module: Container,
+            cls   : ['neo-example-container'],
+            flex  : 1,
+            items,
+            layout: 'base',
+            ...exampleContainerConfig,
+            style : {
+                overflow: 'auto',
+                padding : '20px',
+                position: 'relative',
+                ...exampleContainerConfig?.style
+            }
+        }
     }
 
     /**
@@ -273,6 +298,18 @@ class ConfigurationViewport extends Viewport {
     }
 
     /**
+     * @summary Writes the evaluable Neo config snippet which creates a component. A class page of the API reference
+     * calls this on the prototype, so it must not need a workbench.
+     * @param {Neo.component.Base} component
+     * @param {Object}             configs
+     * @returns {String}
+     */
+    formatCode(component, {className, module, ntype, ...configs}) {
+        // ConfigFormatter.formatExampleCode() writes the root's identity as `module`, from the live class
+        return ConfigFormatter.formatExampleCode(component.className || 'Neo.component.Base', configs)
+    }
+
+    /**
      * @summary Returns only tracked configs whose current value differs from initial state.
      * @returns {Object} Map of changed config keys to their current values
      */
@@ -305,20 +342,11 @@ class ConfigurationViewport extends Viewport {
      * @returns {String}
      */
     getCodeText() {
-        let
-            me       = this,
-            authored = {...me.authoredConfig};
+        let me = this;
 
-        if (!me.exampleComponent) {
-            return '{\n}'
-        }
-
-        // ConfigFormatter.formatExampleCode() writes the root's identity as `module`, from the live class
-        delete authored.className;
-        delete authored.module;
-        delete authored.ntype;
-
-        return ConfigFormatter.formatExampleCode(me.exampleComponent.className || 'Neo.component.Base', {...authored, ...me.getChangedConfigs()})
+        return me.exampleComponent
+            ? me.formatCode(me.exampleComponent, {...me.authoredConfig, ...me.getChangedConfigs()})
+            : '{\n}'
     }
 
     /**
@@ -867,20 +895,7 @@ class ConfigurationViewport extends Viewport {
         me.items = [{
             module: Container,
             cls   : stageCls,
-            items : [stageHeader, {
-                module: Container,
-                cls   : ['neo-example-container'],
-                flex  : 1,
-                items : [me.exampleComponent, ...me.createStageItems()],
-                layout: 'base',
-                ...me.exampleContainerConfig,
-                style : {
-                    overflow: 'auto',
-                    padding : '20px',
-                    position: 'relative',
-                    ...me.exampleContainerConfig?.style
-                }
-            }],
+            items : [stageHeader, me.createExampleContainer([me.exampleComponent, ...me.createStageItems()])],
             flex  : me.exampleComponentFlex,
             layout: 'base'
         }, {

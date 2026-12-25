@@ -2,6 +2,7 @@ import BaseModel from './BaseModel.mjs';
 import VDomUtil  from '../../util/VDom.mjs';
 
 /**
+ * @summary Table selection model for one column at a time: a click selects it, Left and Right move it.
  * @class Neo.selection.table.ColumnModel
  * @extends Neo.selection.table.BaseModel
  */
@@ -31,17 +32,6 @@ class ColumnModel extends BaseModel {
         let me = this;
 
         me.view.parent.on('cellClick', me.onCellClick, me)
-    }
-
-    /**
-     * @param args
-     */
-    destroy(...args) {
-        let me = this;
-
-        me.view.parent.un('cellClick', me.onCellClick, me);
-
-        super.destroy(...args)
     }
 
     /**
@@ -121,10 +111,13 @@ class ColumnModel extends BaseModel {
     }
 
     /**
-     *
+     * @summary Detaches the table container's `cellClick` listener and key bindings before delegating to `Model#unregister`.
      */
     unregister() {
-        let {id, view} = this;
+        let me         = this,
+            {id, view} = me;
+
+        view.parent?.un('cellClick', me.onCellClick, me);
 
         view.keys?.removeKeys([
             {fn: 'onKeyDownLeft',  key: 'Left',  scope: id},

@@ -1,7 +1,7 @@
 import Base from './Base.mjs';
 
 /**
- * Decreases the value of a NumberField
+ * @summary Trigger which decreases the value of a NumberField.
  * @class Neo.form.field.trigger.SpinDown
  * @extends Neo.form.field.trigger.Base
  */

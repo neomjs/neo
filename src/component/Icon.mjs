@@ -1,6 +1,10 @@
 import Component from './Base.mjs';
 
 /**
+ * @summary An `<i>` element that shows the icon classes given in `cellIconCls`.
+ *
+ * `cellIconCls` takes a string such as `'fa fa-house'` or an array of classes. {@link Neo.grid.column.Icon} uses it for
+ * its cells.
  * @class Neo.component.Icon
  * @extends Neo.component.Base
  */

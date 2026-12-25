@@ -277,7 +277,6 @@ class Menu extends Plugin {
 
         // open() owns the initial focus, so it can yield to a value picked before it lands
         me.surface = Neo.create(Container, {
-            align          : {axisLock: true, edgeAlign: 't0-b0', target: owner.id},
             appName        : owner.appName,
             cls            : ['neo-grid-column-menu'],
             floating       : true,
@@ -649,6 +648,7 @@ class Menu extends Plugin {
     /**
      * @summary Opens the floating surface in value-picker mode (default) or disabled-column hint mode (`hintButton`).
      *
+     * Setting a new alignment replaces the initial defaults, so each target needs the document constraint.
      * The search field takes focus one round trip after the surface shows, so a value picked in between keeps focus:
      * the main thread skips the search focus while focus already sits inside the surface.
      * @param {Neo.grid.header.Button|null} [hintButton=null]
@@ -688,7 +688,7 @@ class Menu extends Plugin {
         me.hintTarget = isHint ? button : null;
 
         me.surface.set({
-            align: {axisLock: true, edgeAlign: 't0-b0', target: button.id},
+            align: {axisLock: true, constrainTo: 'document.body', edgeAlign: 't0-b0', target: button.id},
             cls  : [isHint ? 'neo-grid-column-menu-hint' : 'neo-grid-column-menu'],
             width: isHint ? null : 320
         });

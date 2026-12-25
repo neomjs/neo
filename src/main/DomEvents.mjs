@@ -70,6 +70,10 @@ const
     preventDefaultKeys        = {};
 
 /**
+ * @summary Listens for DOM events in the main thread and sends them to the App worker.
+ *
+ * It reports route changes too. App worker code can call `Neo.main.DomEvents.registerPreventDefaultKeys()` and
+ * `registerPreventDefaultTargets()` to cancel browser defaults.
  * @class Neo.main.DomEvents
  * @extends Neo.core.Base
  * @mixes Neo.core.Observable
@@ -943,10 +947,14 @@ class DomEvents extends Base {
             // When the target is `document.body`, callers register against `'document.body'` because body often has no id.
             const preventId = target === document.body ? (target.id || 'document.body') : target.id;
 
-            const regionKeys = !isInput && !target.isContentEditable && !event.altKey && !event.ctrlKey &&
-                !event.metaKey && !event.shiftKey && target.closest?.('[data-neo-worker-keys]')?.dataset?.neoWorkerKeys;
+            const keyRegion          = target.closest?.('[data-neo-worker-keys]'),
+                  ownsGridNavigation = keyRegion?.dataset?.neoOwnsGridNavigation === 'true',
+                  nestedNativeAction = ownsGridNavigation && target !== keyRegion && target.closest?.('button,a[href]') &&
+                    (event.key === ' ' || event.key === 'Enter'),
+                  regionKeys = !nestedNativeAction && !isInput && !target.isContentEditable && !event.altKey && !event.ctrlKey &&
+                !event.metaKey && !event.shiftKey && keyRegion?.dataset?.neoWorkerKeys;
 
-            if (preventDefaultKeys[preventId]?.includes(event.key) || regionKeys && regionKeys.split(' ').includes(event.key)) {
+            if (preventDefaultKeys[preventId]?.includes(event.key) || regionKeys && regionKeys.split(' ').includes(ownsGridNavigation && event.key === ' ' ? 'Space' : event.key)) {
                 event.preventDefault()
             }
 
@@ -1607,5 +1615,68 @@ class DomEvents extends Base {
         return true
     }
 }
+
+/**
+ * Fires when the document becomes ready, after the global DOM listeners are registered. Carries no data.
+ * @event domContentLoaded
+ */
+
+/**
+ * Fires when the pointer enters a registered target, after the event is forwarded to the App Worker.
+ * @event mouseEnter
+ * @param {Object} data
+ * @param {Boolean} data.altKey
+ * @param {Number} data.button
+ * @param {Number} data.buttons
+ * @param {Number} data.clientX
+ * @param {Number} data.clientY
+ * @param {Boolean} data.ctrlKey
+ * @param {Number} data.detail
+ * @param {String|null} data.fromElementId The previous element id, or null
+ * @param {Boolean} data.metaKey
+ * @param {Number} data.offsetX
+ * @param {Number} data.offsetY
+ * @param {Number} data.pageX
+ * @param {Number} data.pageY
+ * @param {Object[]} data.path The composed event path
+ * @param {String} [data.pointerType] The pointer type for a PointerEvent
+ * @param {Object} [data.relatedTarget] The related event target, when present
+ * @param {Number} data.screenX
+ * @param {Number} data.screenY
+ * @param {Boolean} data.shiftKey
+ * @param {Object} data.target The event target data
+ * @param {Number} data.timeStamp
+ * @param {String|null} data.toElementId The entered element id, or null
+ * @param {String} data.type The native event type
+ */
+
+/**
+ * Fires when the pointer leaves a registered target, after the event is forwarded to the App Worker.
+ * @event mouseLeave
+ * @param {Object} data
+ * @param {Boolean} data.altKey
+ * @param {Number} data.button
+ * @param {Number} data.buttons
+ * @param {Number} data.clientX
+ * @param {Number} data.clientY
+ * @param {Boolean} data.ctrlKey
+ * @param {Number} data.detail
+ * @param {String|null} data.fromElementId The exited element id, or null
+ * @param {Boolean} data.metaKey
+ * @param {Number} data.offsetX
+ * @param {Number} data.offsetY
+ * @param {Number} data.pageX
+ * @param {Number} data.pageY
+ * @param {Object[]} data.path The composed event path
+ * @param {String} [data.pointerType] The pointer type for a PointerEvent
+ * @param {Object} [data.relatedTarget] The related event target, when present
+ * @param {Number} data.screenX
+ * @param {Number} data.screenY
+ * @param {Boolean} data.shiftKey
+ * @param {Object} data.target The event target data
+ * @param {Number} data.timeStamp
+ * @param {String|null} data.toElementId The next element id, or null
+ * @param {String} data.type The native event type
+ */
 
 export default Neo.setupClass(DomEvents);

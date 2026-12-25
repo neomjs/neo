@@ -227,7 +227,7 @@ test.describe('Workstation planning desk (Neural Link)', () => {
         await expect(page.locator(`[id="${cardId}"] .workstation-card-days`)).toHaveText(cardDays(before));
 
         await bar.focus();
-        await page.keyboard.press('ArrowRight');
+        await page.keyboard.press('Control+ArrowRight');
 
         await expect.poll(async () => time((await readRecord(app, storeId, 'wi-9')).startDate),
             {message: 'the record holds the new start', timeout: 15000}).toBe(time(before.startDate) + DAY);
@@ -265,7 +265,7 @@ test.describe('Workstation planning desk (Neural Link)', () => {
             await expect(days).toHaveText(cardDays(before));
 
             await popup.locator('.neo-timeline-bar[data-event-id="wi-6"]').focus();
-            await popup.keyboard.press('ArrowRight');
+            await popup.keyboard.press('Control+ArrowRight');
 
             await expect.poll(async () => time((await readRecord(app, storeId, 'wi-6')).startDate),
                 {message: 'the shared record holds the new start', timeout: 15000}).toBe(time(before.startDate) + DAY);
@@ -335,7 +335,7 @@ test.describe('Workstation planning desk (Neural Link)', () => {
 
         await showPlan(page);
         await page.locator('.workstation-pane-gantt .neo-timeline-bar[data-event-id="flow-design"]').focus();
-        await page.keyboard.press('ArrowRight');
+        await page.keyboard.press('Control+ArrowRight');
 
         await expect.poll(async () => time((await readRecord(app, storeId, 'flow-design')).startDate),
             {message: 'the moved task starts a day later', timeout: 15000}).toBe(time(before.flow.startDate) + DAY);

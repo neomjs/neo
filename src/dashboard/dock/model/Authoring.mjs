@@ -2,6 +2,8 @@ import Base              from '../../../core/Base.mjs';
 import WorkspaceDocument from './WorkspaceDocument.mjs';
 
 /**
+ * @summary Pure conversion between nested pane arrangements and the committed dock document.
+ *
  * @class Neo.dashboard.dock.model.Authoring
  * @extends Neo.core.Base
  * @summary Pure conversion between nested pane arrangements and the committed dock document.

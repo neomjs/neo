@@ -13,24 +13,26 @@ import ReferenceToolbar        from './ReferenceToolbar.mjs';
 import {foldClassMembers}      from '../../../src/util/MemberFold.mjs';
 import {
     SCHEMA_VERSION,
+    assignIds,
+    classExamples,
     renderClass,
     renderDescriptor,
     renderLanding,
     renderMember,
     renderProse,
     renderSearch,
-    renderSearchField,
     renderType,
+    searchFieldAttributes,
     sourceLinkNode
 } from './referenceRenderer.mjs';
 import {
     findReferenceMatches,
     getAncestorChain,
-    indexMembers,
     isListedClass,
     isSearchFocusKey,
     kindLabel,
-    moveSearchIndex
+    moveSearchIndex,
+    routeKind
 } from './referenceSearch.mjs';
 
 const LOAD_ERROR_MISSING  = 'API reference data is missing. Run npm run generate-docs-json to build it.';
@@ -46,6 +48,16 @@ const KNOWN_LOAD_ERRORS = new Set([LOAD_ERROR_MISSING, LOAD_ERROR_OUTDATED, LOAD
  * @extends Neo.container.Base
  */
 class MainContainer extends Container {
+    /**
+     * A slider reports each pixel, and each report renders the page.
+     * @member {Object} delayable
+     * @protected
+     * @static
+     */
+    static delayable = {
+        onExampleChange: {type: 'throttle', timer: 100}
+    }
+
     static config = {
         /**
          * @member {String} className='Docs.view.MainContainer'
@@ -95,13 +107,24 @@ class MainContainer extends Container {
             click   : 'onSectionJump',
             delegate: '.section-jump'
         }, {
-            delegate: '.reference-search',
+            click   : 'onResetExample',
+            delegate: '.stage-reset'
+        }, {
+            click   : 'onToggleExampleWindow',
+            delegate: '.stage-popout'
+        }, {
+            delegate: '.search-band',
             focusin : 'onSearchFocus',
-            input   : 'onSearchInput',
             keydown : 'onSearchKey'
         }, {
-            keydown: 'onContainerKey'
+            keydown: 'onContainerKey',
+            vnodeId: 'document.body'
         }],
+        /**
+         * Page of a child app which can show a running example in a window of its own, relative to the host's page.
+         * @member {String|null} exampleWindowUrl=null
+         */
+        exampleWindowUrl: null,
         /**
          * @member {Object} items
          * @reactive
@@ -165,7 +188,7 @@ class MainContainer extends Container {
          */
         layout: 'vbox',
         /**
-         * Route prefix supplied by the standalone Docs (`#/reference/`) or Portal (`/docs-preview/`) host.
+         * Route prefix supplied by the standalone Docs (`#/reference/`) or Portal (`/docs/`) host.
          * @member {String} routePrefix='#/reference/'
          */
         routePrefix: '#/reference/',
@@ -178,12 +201,7 @@ class MainContainer extends Container {
             [isDescriptor]: true,
             merge         : 'deep',
             value         : null
-        },
-        /**
-         * @member {Object} _vdom={'data-neo-worker-keys': '/'}
-         * @protected
-         */
-        _vdom: {'data-neo-worker-keys': '/'}
+        }
     }
 
     activeMemberKinds = new Set()
@@ -276,6 +294,16 @@ class MainContainer extends Container {
      */
     get docsRoot() {
         return new URL('../../docs/', globalThis.location.href)
+    }
+
+    /**
+     * @summary Collects the events of a class, inherited ones included, by name.
+     * @param {Object} record Class record.
+     * @returns {Object} `{access, href}` for each event
+     */
+    documentedEvents(record) {
+        return Object.fromEntries(this.allClassMembers(record).filter(({kind}) => kind === 'event').map(member =>
+            [member.name, {access: member.access, href: this.memberHref(record.id, member)}]))
     }
 
     /**
@@ -378,15 +406,6 @@ class MainContainer extends Container {
      */
     get headingId() {
         return this.id + '__main-heading'
-    }
-
-    /**
-     * @summary Rehydrates visible slots from an inline declaration index without duplicating them in cold JSON.
-     * @param {Object} entry Class index entry.
-     * @returns {Object[]}
-     */
-    indexMembers(entry) {
-        return indexMembers(this.catalogClasses, entry)
     }
 
     /**
@@ -521,12 +540,10 @@ class MainContainer extends Container {
         let me = this;
 
         return findReferenceMatches({
-            catalog        : me.catalog,
-            catalogClasses : me.catalogClasses,
-            isVisibleMember: member => me.isVisibleMember(member),
-            query          : me.query,
-            searchEntries  : me.searchEntries,
-            showProtected  : me.showProtected
+            catalog      : me.catalog,
+            query        : me.query,
+            searchEntries: me.searchEntries,
+            showProtected: me.showProtected
         })
     }
 
@@ -541,11 +558,11 @@ class MainContainer extends Container {
     /**
      * @summary Provides a copyable link to a class member route.
      * @param {String} classId Canonical class identifier.
-     * @param {Object} member  Member record containing `kind` and `name`.
+     * @param {Object} member  Member record containing `kind`, `name` and `static`.
      * @returns {String}
      */
-    memberHref(classId, {kind, name}) {
-        return this.classHref(classId) + '/' + [kind, name].map(encodeURIComponent).join('/')
+    memberHref(classId, member) {
+        return this.classHref(classId) + '/' + [routeKind(member), member.name].map(encodeURIComponent).join('/')
     }
 
     /**
@@ -607,12 +624,12 @@ class MainContainer extends Container {
     }
 
     /**
-     * @summary Jumps focus into the search box when slash is pressed outside text controls.
+     * @summary Jumps focus into the search box when slash is pressed outside text controls, while the reader is on the page.
      * @param {Object} data DOM keydown event payload.
      */
     onContainerKey(data) {
-        if (isSearchFocusKey(data)) {
-            this.focus({id: this.id + '__search', modality: 'keyboard'})
+        if (this.mounted && isSearchFocusKey(data)) {
+            this.getReference('search').focus({modality: 'keyboard'})
         }
     }
 
@@ -661,6 +678,21 @@ class MainContainer extends Container {
     }
 
     /**
+     * @summary Shows the fields, the code and the marks for the component as it is now.
+     */
+    onExampleChange() {
+        this.renderReference()
+    }
+
+    /**
+     * @summary Leaves the links alone on a page whose example does not run.
+     */
+    onExampleError() {
+        this.article.clearExample();
+        this.renderReference()
+    }
+
+    /**
      * @summary Filters the current class without loading the global search index.
      * @param {Object} data DOM input event payload.
      */
@@ -674,20 +706,23 @@ class MainContainer extends Container {
     }
 
     /**
-     * @summary Primes lazy `search.json` when the user focuses the search input.
+     * @summary Runs the example anew, which also undoes what a visitor did inside its component.
      */
-    onSearchFocus() {
-        let me = this;
+    onResetExample() {
+        let {article}                                                                 = this,
+            [{classId, configs, documentedEvents, example, showProtected, windowUrl}] = article.items;
 
-        me.ensureSearchIndex();
-        if (me.query.trim()) me.setBrowserOpen(true)
+        article.clearExample();
+        article.showExample(example, {classId, configs, documentedEvents, showProtected, windowUrl});
+        this.renderReference()
     }
 
     /**
-     * @summary Filters the search index as the user types.
-     * @param {Object} data DOM input event payload.
+     * @summary Filters the search index as the user types, and shows the class tree again once the field is empty.
+     * @param {Object}      data Change event of the search field.
+     * @param {String|null} data.value
      */
-    onSearchInput({value}) {
+    onSearchChange({value}) {
         let me = this;
 
         me.set({
@@ -702,6 +737,16 @@ class MainContainer extends Container {
         } else {
             me.renderNavigation()
         }
+    }
+
+    /**
+     * @summary Primes lazy `search.json` when the user focuses the search input.
+     */
+    onSearchFocus() {
+        let me = this;
+
+        me.ensureSearchIndex();
+        if (me.query.trim()) me.setBrowserOpen(true)
     }
 
     /**
@@ -725,35 +770,24 @@ class MainContainer extends Container {
         }
 
         if (key === 'Escape') {
-            if (!me.query && me.activeSearchIndex === 0) return;
-            me.set({
-                activeSearchIndex  : 0,
-                query              : '',
-                searchRevealRequest: (me.searchRevealRequest || 0) + 1
-            });
-            me.renderNavigation();
+            me.getReference('search').clear();
             return
         }
 
         let match = matches[Math.min(me.activeSearchIndex, Math.max(matches.length - 1, 0))] || matches[0];
 
         if (key === 'Enter' && match) {
-            let selection = {
-                classId : match.classId,
-                kind    : match.kind || null,
-                memberId: match.kind ? match.name : null
-            };
+            let {currentClass, currentMember} = me,
+                href                          = me.resultHref(match);
 
-            if (me.currentClass?.id === selection.classId &&
-                (me.currentMember?.kind || null) === selection.kind &&
-                (me.currentMember?.name || null) === selection.memberId) {
+            if (currentClass && href === me.resultHref({...currentMember, classId: currentClass.id})) {
                 if (me.browsing) me.setBrowserOpen(false);
                 me.focus({id: me.headingId, modality: 'keyboard'});
                 return
             }
 
-            me.focusSelection = selection;
-            Neo.Main.setRoute({value: me.resultHref(match).replace(/^#/, ''), windowId: me.windowId})
+            me.focusSelection = href;
+            Neo.Main.setRoute({value: href.replace(/^#/, ''), windowId: me.windowId})
         }
     }
 
@@ -771,6 +805,13 @@ class MainContainer extends Container {
                 windowId: this.windowId
             })
         }
+    }
+
+    /**
+     * @summary Moves the running component into a window of its own, or back.
+     */
+    onToggleExampleWindow() {
+        this.article.items[0].toggleWindow()
     }
 
     /**
@@ -805,9 +846,15 @@ class MainContainer extends Container {
      * @summary Toggles protected members without invalidating direct links.
      */
     onToggleProtected() {
-        let me = this;
+        let me      = this,
+            [stage] = me.article.items;
 
         me.showProtected = !me.showProtected;
+
+        if (stage) {
+            stage.showProtected = me.showProtected
+        }
+
         me.renderReference()
     }
 
@@ -815,20 +862,17 @@ class MainContainer extends Container {
      * @summary Loads the selected reference from `docs/output/`, preserving filters within one class
      * and the URL on missing or unsupported manifests. A JSDoc link does not name the kind of its member:
      * `member` stands for any kind, and `static` for the static member of a name that an instance may share.
-     * @param {Object} [route={}] Route selection (`{classId, kind, memberId, search, historyKey}`).
+     * @param {Object} [route={}] Route selection (`{classId, kind, memberId, search, historyKey}`), with the member as
+     * `memberHref()` writes it into the address.
      * @returns {Promise<void>}
      */
     async openMember({classId = null, kind = null, memberId = null, search = '', historyKey = null}={}) {
-        if (kind === 'member') kind = null;
-
         let me             = this,
-            focusSelection = me.focusSelection,
-            focusAfterOpen = Boolean(focusSelection &&
-                focusSelection.classId === classId &&
-                focusSelection.kind === (kind || null) &&
-                focusSelection.memberId === (memberId || null)),
+            focusAfterOpen = me.focusSelection === me.classHref(classId) + (memberId ? `/${kind}/${memberId}` : ''),
             request        = ++me.pendingRoute,
             base           = me.referenceOutputBase;
+
+        if (kind === 'member') kind = null;
 
         me.resetCopyFeedback();
         me.set({error: '', focusSelection: null});
@@ -870,7 +914,7 @@ class MainContainer extends Container {
 
             let members       = me.allClassMembers(currentClass),
                 currentMember = memberId
-                    ? members.find(member => member.name === memberId &&
+                    ? members.find(member => encodeURIComponent(member.name) === memberId &&
                         (!kind || (kind === 'static' ? member.static : member.kind === kind))) || null
                     : null;
 
@@ -902,6 +946,16 @@ class MainContainer extends Container {
                 await me.focusRenderedHeading(request)
             }
         }
+    }
+
+    /**
+     * @summary Names the page in sight for the title of the window: `columns - Neo.grid.Container`.
+     * @returns {String} Empty on the landing page, and when nothing was found.
+     */
+    get pageTitle() {
+        let {currentClass, currentMember, error} = this;
+
+        return error ? '' : [currentMember?.name, currentClass?.id].filter(Boolean).join(' - ')
     }
 
     /**
@@ -989,7 +1043,7 @@ class MainContainer extends Container {
             classId   = me.currentClass?.id,
             reveal    = changed || tree.hidden;
 
-        search.vdom.cn = renderSearchField(me, matches);
+        Object.assign(search.getInputEl(), searchFieldAttributes(me, matches));
         search.update();
         explorer.changeVdomRootKey('aria-label', searching ? 'Search results' : 'API classes');
         tree.hidden    = searching;
@@ -1049,8 +1103,8 @@ class MainContainer extends Container {
     renderReference(historyKey) {
         let me                                     = this,
             {article, currentClass, currentMember} = me,
-            key                                    = [currentClass?.id, currentMember?.kind, currentMember?.name, me.error].join('/'),
-            changed                                = article.enterPage(key, historyKey),
+            route                                  = [currentClass?.id, currentMember && routeKind(currentMember), currentMember?.name],
+            changed                                = article.enterPage([...route, me.error].join('/'), historyKey),
             page                                   = me.error || !me.catalog ? 'message' : currentMember ? 'member' : currentClass ? 'class' : 'landing',
             status                                 = !me.error && currentClass ? currentClass.id + ', ' + (currentMember
                 ? kindLabel(currentMember) + ' ' + currentMember.name
@@ -1058,6 +1112,20 @@ class MainContainer extends Container {
 
         if (changed) {
             article.clearExample();
+
+            if (page === 'class') {
+                let [example] = classExamples(currentClass);
+
+                article.showExample(example, {
+                    classId         : currentClass.ancestors?.includes('Neo.component.Abstract') ? currentClass.id : null,
+                    // The rows describe this class, so they have no place for the controls of another one
+                    configs         : example?.module === currentClass.id && example.configs || [],
+                    documentedEvents: me.documentedEvents(currentClass),
+                    showProtected   : me.showProtected,
+                    windowUrl       : me.exampleWindowUrl
+                })
+            }
+
             me.setBrowserOpen(false)
         }
 
@@ -1068,8 +1136,13 @@ class MainContainer extends Container {
         me.codeBlocks = [];
         article.vdom.cn = [
             {tag: 'p', role: 'status', cls: ['route-status'], 'aria-live': 'polite', 'aria-atomic': 'true', text: status},
-            {cls: ['docs-' + page], cn: me.renderMember()}
+            {
+                id : [me.id, page, ...route].filter(Boolean).join('/'),
+                cls: ['docs-' + page],
+                cn : me.renderMember()
+            }
         ];
+        assignIds(article.vdom);
 
         if (changed && me.mounted) {
             article.updatePage().catch(error => {

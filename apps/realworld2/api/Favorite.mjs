@@ -1,6 +1,7 @@
 import Base from './Base.mjs';
 
 /**
+ * @summary RealWorld2 service for favoriting and unfavoriting an article.
  * @class RealWorld2.api.Favorite
  * @extends RealWorld2.api.Base
  * @singleton

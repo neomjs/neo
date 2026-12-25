@@ -1270,4 +1270,25 @@ class Rail extends Container {
     }
 }
 
+/**
+ * Fires when a reveal-pin request is blocked by policy or its operation returns errors.
+ * @event dockRailOperationRejected
+ * @param {Object}                              data
+ * @param {Object|null}                         data.descriptor The rejected operation descriptor, or null for a policy block
+ * @param {String}                              data.itemId     The revealed item id
+ * @param {Neo.dashboard.dock.interaction.Rail} data.rail       This rail
+ * @param {Object}                              data.result     The rejected operation result
+ */
+
+/**
+ * Fires when the reveal state machine reveals another item or none, or changes the reveal state.
+ * @event dockRailRevealChange
+ * @param {Object}                              data
+ * @param {String|null}                         data.cause    Why the previous item stopped being revealed, if one did
+ * @param {Object}                              data.next     The next `{revealedItemId, state}` snapshot
+ * @param {Object}                              data.previous The previous `{revealedItemId, state}` snapshot
+ * @param {Neo.dashboard.dock.interaction.Rail} data.rail     This rail
+ * @param {Object|null}                         data.railItem The revealed item's tab metadata
+ */
+
 export default Neo.setupClass(Rail);

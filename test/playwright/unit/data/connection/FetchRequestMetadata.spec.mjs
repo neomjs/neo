@@ -31,11 +31,11 @@ test.describe('Fetch request metadata carries the original URL in both URL forms
             calls.push({options, url});
 
             return {
-                json      : async () => ({ok: true}),
                 ok        : true,
                 redirected: false,
                 status    : 200,
                 statusText: 'OK',
+                text      : async () => '{"ok":true}',
                 type      : 'basic',
                 url
             }

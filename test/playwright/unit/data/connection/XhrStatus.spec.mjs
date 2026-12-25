@@ -99,7 +99,7 @@ test.describe('An Xhr read accepts a 2xx answer and rejects an HTTP error status
 
                 queueMicrotask(() => {
                     Object.assign(this, {readyState: 4, statusText: '', ...fields});
-                    this.listeners[event]({currentTarget: this, target: this})
+                    this.listeners[event]({currentTarget: this, target: this, type: event})
                 })
             }
         };
@@ -170,6 +170,14 @@ test.describe('An Xhr read accepts a 2xx answer and rejects an HTTP error status
         }
     });
 
+    test('an empty 2xx answer resolves with null as its json', async () => {
+        for (const status of [200, 201, 204]) {
+            respond(status);
+
+            expect(await settle(xhr.promiseJson({url: '/api/rows'}))).toMatchObject({resolved: {json: null, status}})
+        }
+    });
+
     test('a url store loads the rows of a 200', async () => {
         const store = create({url: '/api/rows'});
 
@@ -201,6 +209,26 @@ test.describe('An Xhr read accepts a 2xx answer and rejects an HTTP error status
         respond(0, '', 'error');
 
         expect(await settle(xhr.promiseJson({url: '/api/rows'}))).toMatchObject({rejected: {status: 0}})
+    });
+
+    test('a request that runs out of time rejects with the reason, and is no longer open', async () => {
+        respond(0, '', 'timeout');
+
+        for (const helper of ['promiseJson', 'promiseRequest']) {
+            expect(await settle(xhr[helper]({url: '/api/rows'}))).toMatchObject({rejected: {status: 0, type: 'timeout'}})
+        }
+
+        expect(xhr.requests).toEqual({})
+    });
+
+    test('a store whose read runs out of time rejects, and stops loading', async () => {
+        respond(0, '', 'timeout');
+
+        const store = create({url: '/api/rows'});
+
+        expect(await settle(store.load())).toMatchObject({rejected: {status: 0, type: 'timeout'}});
+        expect(store.isLoading).toBe(false);
+        expect(store.isLoaded).toBe(false)
     });
 
     test('promiseRequest() rejects an HTTP error status with its status and body, and resolves a 2xx', async () => {

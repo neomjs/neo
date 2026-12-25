@@ -18,14 +18,30 @@ class TaskOperations extends Base {
      * @static
      */
     static defaultLabels = {
-        addSubtask        : 'Add subtask',
-        addTask           : 'Add task',
-        convertToMilestone: 'Convert to milestone',
-        convertToTask     : 'Convert to task',
-        deleteTask        : 'Delete task',
-        indentTask        : 'Indent',
-        newTask           : 'New task',
-        outdentTask       : 'Outdent'
+        addSubtask             : 'Add subtask',
+        addTask                : 'Add task',
+        convertToMilestone     : 'Convert to milestone',
+        convertToTask          : 'Convert to task',
+        deleteTask             : 'Delete task',
+        dependencies           : 'Dependencies',
+        dependencyIncoming     : 'Incoming',
+        dependencyList         : 'Dependencies ({count})',
+        dependencyOutgoing     : 'Outgoing',
+        dependencyRemoved      : 'Removed link from {from} to {to}.',
+        dependencyRemoveRefused: 'The link could not be removed.',
+        dependencySelected     : 'Selected link from {from} to {to}.',
+        dependencyStale        : 'That link is no longer in the chart.',
+        dependencySummary      : '{direction}: {from} → {to} ({type}, lag {lag})',
+        dependencySummaryNoLag : '{direction}: {from} → {to} ({type})',
+        dependencyTypeFF       : 'Finish-to-finish',
+        dependencyTypeFS       : 'Finish-to-start',
+        dependencyTypeSF       : 'Start-to-finish',
+        dependencyTypeSS       : 'Start-to-start',
+        indentTask             : 'Indent',
+        newTask                : 'New task',
+        outdentTask            : 'Outdent',
+        removeDependency       : 'Remove link',
+        selectDependency       : 'Select link'
     }
 
     static config = {
@@ -923,5 +939,13 @@ class TaskOperations extends Base {
         me._taskContextMenuBound = true
     }
 }
+
+/**
+ * Fires when a structural task operation's dependency cascade encounters one or more cycles, before `taskChange` publishes.
+ * @event dependencyCycle
+ * @param {Object}         data
+ * @param {String[]}       data.cycles Identifiers of the dependency edges reported by the cascade
+ * @param {Neo.data.Model} data.record The task whose operation started the cascade
+ */
 
 export default Neo.setupClass(TaskOperations);

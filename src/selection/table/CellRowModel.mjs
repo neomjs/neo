@@ -3,6 +3,7 @@ import CellModel      from './CellModel.mjs';
 import NeoArray       from '../../util/Array.mjs';
 
 /**
+ * @summary Table selection model that selects the clicked cell together with its row.
  * @class Neo.selection.table.CellRowModel
  * @extends Neo.selection.table.CellModel
  */
@@ -137,10 +138,17 @@ class CellRowModel extends CellModel {
     }
 
     /**
-     *
+     * @summary Clears selected rows, skipping view updates while the view is destroying, before delegating to `CellModel#unregister`.
      */
     unregister() {
-        this.deselectAllRows();
+        let me = this;
+
+        if (me.view.isDestroying) {
+            me.selectedRowIds.length = 0
+        } else {
+            me.deselectAllRows()
+        }
+
         super.unregister()
     }
 }

@@ -11,6 +11,8 @@ const configSymbol       = Symbol.for('configSymbol'),
       isInstance         = Symbol('isInstance');
 
 /**
+ * @summary The base class for (almost) all classes inside the Neo namespace.
+ *
  * The base class for (almost) all classes inside the Neo namespace
  * Exceptions are e.g. core.IdGenerator, vdom.VNode
  *
@@ -483,19 +485,21 @@ class Base {
     /**
      * From within an overwrite, a method can call a parent method, by using callOverwritten.
      *
-     * @example
-     *    afterSetHeight(value, oldValue) {
-     *        // do the standard
-     *        this.callOverwritten(...arguments);
-     *        // do you own stuff
-     *    }
-     *
      * We create an error to get the caller.name and then run that method on the constructor.
-     * This is based on the following error structure, e.g. afterSetHeight.
+     * This is based on the following error structure, e.g. afterSetHeight:
      *
-     *     Error
-     *         at Base.callOverwritten (Base.mjs:176:21)
-     *         at Base.afterSetHeight (Overrides.mjs:19:26)
+     * ```text
+     * Error
+     *     at Base.callOverwritten (Base.mjs:176:21)
+     *     at Base.afterSetHeight (Overrides.mjs:19:26)
+     * ```
+     *
+     * @example
+     * afterSetHeight(value, oldValue) {
+     *     // do the standard
+     *     this.callOverwritten(...arguments);
+     *     // do your own stuff
+     * }
      *
      * @param args
      */

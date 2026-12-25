@@ -1,5 +1,6 @@
 import fsSync                     from 'node:fs';
 import path                       from 'node:path';
+import DefaultConfig              from '../../../src/DefaultConfig.mjs';
 import {parseModule, visit}       from '../parser/index.mjs';
 import {collectEngineSourceFiles} from './sourceRevision.mjs';
 
@@ -12,6 +13,12 @@ import {collectEngineSourceFiles} from './sourceRevision.mjs';
 const SKIPPABLE_FS_CODES = new Set(['EACCES', 'ELOOP', 'ENOENT', 'ENOTDIR', 'EPERM']);
 
 const WORKBENCH_FILE = 'examples/ConfigurationViewport.mjs';
+
+// An example which uses one of these reads or writes the address of its page
+const ADDRESS_NAMES = new Set(['editRoute', 'route', 'routes', 'setRoute']);
+
+// The configs of a window which start another worker
+const WORKER_SWITCHES = ['useCanvasWorker', 'useTaskWorker'];
 
 // These write `exampleComponent[name]`; the other handlers write to a child, a plugin or a layout
 const CONFIG_HANDLERS = new Set(['onConfigChange', 'onConfigRecordChange', 'onNullableConfigChange', 'onRadioChange']);
@@ -264,13 +271,14 @@ function findMainViewName(ast) {
 
 /**
  * @summary Reads one example module: its relative imports, the name of its class, the file of its superclass and of
- * the view it starts, and what a workbench needs: the file of the class it mounts, the configs it offers itself, and
- * the ones of its superclass which it leaves out.
+ * the view it starts, whether it needs a page of its own, and what a workbench needs: the file of the class it mounts,
+ * the configs it offers itself, and the ones of its superclass which it leaves out.
  * @param {String} engineRoot
  * @param {String} file Engine-relative POSIX path.
  * @returns {{className: (String|undefined), configs: Object[], imports: String[], mainView: (String|undefined),
- * mounted: (String|undefined), omitted: (String[]|null), superFile: (String|undefined)}|null} `omitted` is `null` for a
- * module which offers none of the inherited configs, the whole result is `null` for a missing or unparseable module.
+ * mounted: (String|undefined), needsOwnPage: Boolean, omitted: (String[]|null), superFile: (String|undefined)}|null}
+ * `omitted` is `null` for a module which offers none of the inherited configs, the whole result is `null` for a missing
+ * or unparseable module.
  */
 function parseExampleModule(engineRoot, file) {
     let source, ast;
@@ -292,6 +300,7 @@ function parseExampleModule(engineRoot, file) {
 
     const bindings = new Map(),
           imports  = [];
+    let needsOwnPage = false;
 
     visit(ast, node => {
         if ((node.type === 'ImportDeclaration' || node.type === 'ImportExpression') && node.source.value?.startsWith?.('.')) {
@@ -300,6 +309,12 @@ function parseExampleModule(engineRoot, file) {
             imports.push(target);
             node.specifiers?.forEach(specifier => bindings.set(specifier.local.name, target))
         }
+
+        needsOwnPage ||=
+            // The key of an object or the called method of `Neo.Main`
+            ADDRESS_NAMES.has((node.type === 'Property' ? node.key : node.property)?.name) ||
+            // The data worker looks for this module in the project of the page, which can be a workspace
+            node.key?.name === 'modulePath' && readLiteral(node.value)?.startsWith?.('examples/')
     });
 
     const classNode = ast.body.map(node => node.declaration || node).find(node => node.type === 'ClassDeclaration'),
@@ -322,6 +337,7 @@ function parseExampleModule(engineRoot, file) {
         imports,
         mainView : bindings.get(findMainViewName(ast)),
         mounted  : bindings.get(findMountedName(classNode)),
+        needsOwnPage,
         omitted,
         superFile: bindings.get(classNode?.superClass?.name)
     }
@@ -337,6 +353,36 @@ function parseExampleModule(engineRoot, file) {
 function readModule(engineRoot, file, modules) {
     modules.has(file) || modules.set(file, parseExampleModule(engineRoot, file));
     return modules.get(file)
+}
+
+/**
+ * @summary What it takes to show an example inside another page: the class of its view, and the main thread addons and
+ * workers which its window needs beyond the Engine's defaults, by their names in a `neo-config.json`.
+ * @param {String} engineRoot
+ * @param {String} dir  Engine-relative example folder.
+ * @param {String} view Class name of the example's main view.
+ * @returns {{needs: (String[]|undefined), view: (String|undefined)}} Empty for an example with a remote API, because a
+ * window reads one API file.
+ */
+function readStage(engineRoot, dir, view) {
+    let config;
+    try {
+        config = JSON.parse(fsSync.readFileSync(path.join(engineRoot, dir, 'neo-config.json'), 'utf8'))
+    } catch {
+        // A missing or broken file asks for nothing
+        return {view}
+    }
+
+    if (config.remotesApiUrl) {
+        return {}
+    }
+
+    const needs = [
+        ...(config.mainThreadAddons ?? []).filter(name => !DefaultConfig.mainThreadAddons.includes(name)),
+        ...WORKER_SWITCHES.filter(name => config[name])
+    ];
+
+    return {view, needs: needs.length ? needs : undefined}
 }
 
 /**
@@ -365,13 +411,15 @@ function readWorkbench(engineRoot, file, modules) {
  * @param {String}              engineRoot
  * @param {String}              dir     Engine-relative example folder.
  * @param {Map<String, Object>} modules Cache of parsed modules.
- * @returns {{engineFiles: String[], view: (String|undefined), workbench: (Object|undefined)}} The Engine files it
- * imports, the class name of its own main view, and its workbench.
+ * @returns {{engineFiles: String[], stage: {needs: (String[]|undefined), view: (String|undefined)},
+ * workbench: (Object|undefined)}} The Engine files it imports, what it takes to show it inside another page (nothing
+ * when it needs a page of its own), and its workbench.
  */
 function readExample(engineRoot, dir, modules) {
     const engineFiles = new Set(),
           files       = new Set([`${dir}/app.mjs`]);
-    let workbench;
+    let needsOwnPage = false,
+        workbench;
 
     for (const file of files) {
         const module = readModule(engineRoot, file, modules);
@@ -379,6 +427,8 @@ function readExample(engineRoot, dir, modules) {
         if (!module) continue;
 
         workbench = readWorkbench(engineRoot, file, modules) ?? workbench;
+
+        needsOwnPage ||= module.needsOwnPage;
 
         for (const target of module.imports) {
             if (target.startsWith('src/')) {
@@ -391,9 +441,9 @@ function readExample(engineRoot, dir, modules) {
 
     const mainView = readModule(engineRoot, `${dir}/app.mjs`, modules)?.mainView,
           // An Engine class as the main view gets its content from the app, so its name alone shows nothing
-          view     = mainView?.startsWith('examples/') ? readModule(engineRoot, mainView, modules)?.className : undefined;
+          view     = !needsOwnPage && mainView?.startsWith('examples/') ? readModule(engineRoot, mainView, modules)?.className : undefined;
 
-    return {engineFiles: [...engineFiles], view, workbench}
+    return {engineFiles: [...engineFiles], stage: view ? readStage(engineRoot, dir, view) : {}, workbench}
 }
 
 /**
@@ -508,7 +558,7 @@ function readImporters(engineRoot, parentFiles) {
  * @param {Map<String, Set<String>>} importers
  * @param {Map<String, Object>}      classByFile
  * @param {Map<String, Object[]>}    own         Class id to the examples about it.
- * @returns {{file: String, of: String}|undefined}
+ * @returns {{file: String, of: String, stage: Object}|undefined}
  */
 function findHostExample(file, importers, classByFile, own) {
     const folder = `${file.split('/').slice(0, 2).join('/')}/`,
@@ -530,9 +580,9 @@ function findHostExample(file, importers, classByFile, own) {
         const [host] = next.map(importer => classByFile.get(importer)?.id).filter(id => own.has(id)).sort();
 
         if (host) {
-            const [{file, view}] = own.get(host);
+            const [{file, stage}] = own.get(host);
 
-            return {file, of: host, view}
+            return {file, of: host, stage}
         }
 
         level = next
@@ -547,7 +597,7 @@ function findHostExample(file, importers, classByFile, own) {
  * @param {Map<String, Object>} catalog      Resolved class catalog.
  * @param {Map<String, String>} exampleIndex From `collectCanonicalExampleIndex()`.
  * @param {String}              engineRoot
- * @returns {Map<String, Object[]>} Class id to `{path, title, of?, module?, configs?}` entries.
+ * @returns {Map<String, Object[]>} Class id to `{path, title, of?, view?, needs?, module?, configs?}` entries.
  */
 export function resolveExampleLinks(catalog, exampleIndex, engineRoot) {
     if (!exampleIndex.size) {
@@ -564,11 +614,11 @@ export function resolveExampleLinks(catalog, exampleIndex, engineRoot) {
           links              = new Map();
 
     for (const file of [...exampleIndex.values()].sort()) {
-        const dir                            = path.posix.dirname(file),
-              folder                         = dir.slice('examples/'.length).toLowerCase(),
-              root                           = folder.split('/')[0],
-              {engineFiles, view, workbench} = readExample(engineRoot, dir, modules),
-              near                           = engineFiles.map(engineFile => classByFile.get(engineFile))
+        const dir                             = path.posix.dirname(file),
+              folder                          = dir.slice('examples/'.length).toLowerCase(),
+              root                            = folder.split('/')[0],
+              {engineFiles, stage, workbench} = readExample(engineRoot, dir, modules),
+              near                            = engineFiles.map(engineFile => classByFile.get(engineFile))
                   .filter(cls => cls && (cls.name.toLowerCase() === folder || folderOf(cls).split('/')[0] === root)),
               exact                    = classByFolder.get(folder),
               wrapped                  = workbench && findEngineClass(engineRoot, workbench.mounted, modules, classByFile),
@@ -586,7 +636,7 @@ export function resolveExampleLinks(catalog, exampleIndex, engineRoot) {
             file,
             folder,
             rank   : exact ? 0 : folder.endsWith('/basic') ? 1 : 2,
-            view
+            stage
         };
 
         own.set(subject.id, [...(own.get(subject.id) ?? []), example].sort((a, b) => a.rank - b.rank));
@@ -594,7 +644,7 @@ export function resolveExampleLinks(catalog, exampleIndex, engineRoot) {
         // Only an example placed by its imports shows the other classes of its package
         if (!exact && !workbench) {
             for (const cls of near) {
-                if (cls !== subject && !borrowed.has(cls.id)) borrowed.set(cls.id, {file, of: subject.id, view})
+                if (cls !== subject && !borrowed.has(cls.id)) borrowed.set(cls.id, {file, of: subject.id, stage})
             }
         }
     }
@@ -606,16 +656,16 @@ export function resolveExampleLinks(catalog, exampleIndex, engineRoot) {
         const examples = own.get(cls.id);
 
         if (examples) {
-            links.set(cls.id, examples.map(({control, file, folder, view}) => ({
+            links.set(cls.id, examples.map(({control, file, folder, stage}) => ({
                 path : file,
                 title: folder === folderOf(cls) ? cls.name : folderTitle(file),
-                view,
+                ...stage,
                 ...control
             })))
         } else if (isComponent(cls)) {
             const lent = borrowed.get(cls.id) ?? findHostExample(cls.repoPath, importers, classByFile, own);
 
-            lent && links.set(cls.id, [{path: lent.file, title: folderTitle(lent.file), of: lent.of, view: lent.view}])
+            lent && links.set(cls.id, [{path: lent.file, title: folderTitle(lent.file), of: lent.of, ...lent.stage}])
         }
     }
 

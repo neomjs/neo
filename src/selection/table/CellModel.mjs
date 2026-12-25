@@ -1,6 +1,10 @@
 import BaseModel from './BaseModel.mjs';
 
 /**
+ * @summary Table selection model for cells: a click toggles a cell, the arrow keys move the selection.
+ *
+ * Set it with `bodyConfig: {selectionModel: CellModel}` on a {@link Neo.table.Container}. The table's default is
+ * {@link Neo.selection.table.RowModel}.
  * @class Neo.selection.table.CellModel
  * @extends Neo.selection.table.BaseModel
  */
@@ -30,17 +34,6 @@ class CellModel extends BaseModel {
         let me = this;
 
         me.view.parent.on('cellClick', me.onCellClick, me)
-    }
-
-    /**
-     * @param args
-     */
-    destroy(...args) {
-        let me = this;
-
-        me.view.parent.un('cellClick', me.onCellClick, me);
-
-        super.destroy(...args)
     }
 
     /**
@@ -187,18 +180,19 @@ class CellModel extends BaseModel {
     }
 
     /**
-     *
+     * @summary Detaches the table container's `cellClick` listener and key bindings before delegating to `Model#unregister`.
      */
     unregister() {
         let me         = this,
-            {id, view} = me,
-            scope      = id;
+            {id, view} = me;
+
+        view.parent?.un('cellClick', me.onCellClick, me);
 
         view.keys?.removeKeys([
-            {fn: 'onKeyDownDown'  ,key: 'Down'  ,scope},
-            {fn: 'onKeyDownLeft'  ,key: 'Left'  ,scope},
-            {fn: 'onKeyDownRight' ,key: 'Right' ,scope},
-            {fn: 'onKeyDownUp'    ,key: 'Up'    ,scope}
+            {fn: 'onKeyDownDown'  ,key: 'Down'  ,scope: id},
+            {fn: 'onKeyDownLeft'  ,key: 'Left'  ,scope: id},
+            {fn: 'onKeyDownRight' ,key: 'Right' ,scope: id},
+            {fn: 'onKeyDownUp'    ,key: 'Up'    ,scope: id}
         ]);
 
         super.unregister()

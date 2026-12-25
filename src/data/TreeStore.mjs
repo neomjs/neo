@@ -71,7 +71,7 @@ class TreeStore extends Store {
          */
         pathNormalizer_: null,
         /**
-         * If true, expanding a node will automatically collapse its siblings.
+         * If true, expanding a node will automatically collapse its siblings. This includes root nodes.
          * @member {Boolean} singleExpand=false
          */
         singleExpand: false
@@ -485,8 +485,9 @@ class TreeStore extends Store {
     }
 
     /**
-     * Expands a node by projecting its visible children from the Structural Layer
+     * @summary Expands a node by projecting its visible children from the Structural Layer
      * into the flat Projection Layer (`_items`).
+     *
      * Supports asynchronous loading if children are missing and an API/URL is configured.
      * @param {String|Number|Object|Neo.data.Record} nodeId
      */
@@ -500,8 +501,8 @@ class TreeStore extends Store {
 
         let key = me.getKey(node);
 
-        if (me.singleExpand && node.parentId != null && node.parentId !== '') {
-            let siblings = me.#childrenMap.get(node.parentId) || [];
+        if (me.singleExpand) {
+            let siblings = me.getRawChildren(me.normalizeParentKey(node.parentId));
             for (let i = 0, len = siblings.length; i < len; i++) {
                 let sibling = siblings[i];
                 if (sibling !== node && sibling.collapsed === false) {
@@ -632,7 +633,7 @@ class TreeStore extends Store {
      * 4. **Descendant Preservation:** If an ancestor explicitly matches the filter, its `ancestorMatched` flag
      *    cascades down, keeping all of its descendants visible and structurally intact.
      * 5. **Mask Application:** A `_keptNodes` Set is generated. The flat `_items` projection (`collectVisibleDescendants`)
-     *    is then re-calculated using this Set as a visibility mask.
+     *    is then re-calculated using this Set as a visibility mask, followed by the value bands.
      *
      * @protected
      * @fires filter
@@ -733,6 +734,8 @@ class TreeStore extends Store {
         for (let parentId of me.#childrenMap.keys()) {
             me.updateSiblingStats(parentId)
         }
+
+        me.calcValueBands();
 
         if (me[updatingIndex] === 0) {
             me.fire('filter', {
@@ -1798,6 +1801,40 @@ class TreeStore extends Store {
         }
     }
 }
+
+/**
+ * Fires after filtering or a non-silent filter clear rebuilds the visible tree projection, outside a bulk update.
+ * @event filter
+ * @param {Object}           data
+ * @param {Boolean}          data.isFiltered True while at least one filter is active
+ * @param {Neo.data.TreeStore} data.scope     This store
+ */
+
+/**
+ * Fires after a non-silent `collapseAll()` or `expandAll()` rebuilds the visible tree projection, outside a bulk update.
+ * @event load
+ * @param {Object}    data
+ * @param {Boolean}   data.forceViewData Always true, requesting a full view refresh
+ * @param {Object[]}  data.items         The visible items
+ */
+
+/**
+ * Fires after a non-silent hierarchical sort rebuilds the visible tree projection, outside a bulk update.
+ * @event sort
+ * @param {Object}           data
+ * @param {Object[]}         data.items         The visible items in their new order
+ * @param {Object[]}         data.previousItems The visible items in their old order
+ * @param {Neo.data.TreeStore} data.scope        This store
+ */
+
+/**
+ * Fires after a non-silent splice with an addition or removal request, including changes confined to hidden nodes.
+ * @event mutate
+ * @param {Object}                 data
+ * @param {Object|Object[]|null|undefined} data.addedItems Added input or visible items; null or undefined on a hidden removal-only path
+ * @param {Boolean|undefined}      data.preventBubbleUp Internal bubbling control
+ * @param {Object[]}               data.removedItems    The removed nodes, including their descendants
+ */
 
 /**
  * Fires when the children of a node could not be loaded. The node has `hasError: true` then.

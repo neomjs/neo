@@ -1,7 +1,11 @@
 import FunctionalBase from '../../functional/component/Base.mjs';
 import NeoArray       from '../../util/Array.mjs';
+import StringUtil     from '../../util/String.mjs';
 
 /**
+ * @summary A button written as a functional component: it runs a handler, opens a menu or changes the route.
+ *
+ * It takes `text`, `iconCls` and `badgeText`. Unlike {@link Neo.button.Base} it has no `size`, `tone` or `ui` configs.
  * @class Neo.functional.button.Base
  * @extends Neo.functional.component.Base
  */
@@ -47,11 +51,13 @@ class Button extends FunctionalBase {
          */
         ariaCurrent_: null,
         /**
+         * The corner of the button where the badge stands
          * @member {'bottom-end'|'bottom-start'|'top-end'|'top-start'} badgePosition_='top-end'
          * @reactive
          */
         badgePosition_: 'top-end',
         /**
+         * The text of the badge. Without one, the button has no badge.
          * @member {String|null} badgeText_=null
          * @reactive
          */
@@ -75,16 +81,19 @@ class Button extends FunctionalBase {
          */
         handlerScope: null,
         /**
+         * The CSS class to use for an icon, e.g. 'fa fa-home'. Without one, the button has no icon.
          * @member {String[]|null} [iconCls_=null]
          * @reactive
          */
         iconCls_: null,
         /**
+         * The color to use for the icon, e.g. '#ff0000', or `null` for the color of the theme
          * @member {String|null} iconColor_=null
          * @reactive
          */
         iconColor_: null,
         /**
+         * The side of the text on which the icon stands, in case `iconCls` has a value
          * @member {'bottom'|'end'|'start'|'top'} iconPosition_='start'
          * @reactive
          */
@@ -108,6 +117,8 @@ class Button extends FunctionalBase {
          */
         ripples_: [],
         /**
+         * Use route for internal navigation and url for external links. Do not use both on the same instance.
+         * With `editRoute: false`, the button is a link to this route.
          * @member {String|null} route_=null
          * @reactive
          */
@@ -118,11 +129,13 @@ class Button extends FunctionalBase {
          */
         tag: 'button',
         /**
+         * The text displayed on the button, or `null` for a button without text
          * @member {String|null} text_=null
          * @reactive
          */
         text_: null,
         /**
+         * The button is a link to this address [optional]
          * @member {String|null} url_=null
          * @reactive
          */
@@ -133,6 +146,7 @@ class Button extends FunctionalBase {
          */
         urlTarget_: '_blank',
         /**
+         * True adds an expanding circle on click
          * @member {Boolean} useRippleEffect_=true
          * @reactive
          */
@@ -140,6 +154,8 @@ class Button extends FunctionalBase {
     }
 
     /**
+     * Time in ms for the ripple effect when clicking on the button.
+     * Only active if useRippleEffect is set to true.
      * @member {Number} rippleEffectDuration=400
      */
     rippleEffectDuration = 400
@@ -182,13 +198,13 @@ class Button extends FunctionalBase {
         NeoArray.toggle(vdomCls, 'pressed', pressed);
         vdomCls.push('icon-' + iconPosition);
 
-        let link     = !editRoute && route || url,
+        let link     = !editRoute && route ? StringUtil.toRouteHref(route, me.windowId) : url,
             finalTag = link ? 'a' : tag,
             vdom     = {
             tag   : finalTag,
             cls   : vdomCls,
             style,
-            href  : link ? (link.startsWith('#') ? link : '#' + link) : null,
+            href  : link || null,
             target: url ? urlTarget : null,
             type  : finalTag === 'button' ? 'button' : null,
             cn    : [

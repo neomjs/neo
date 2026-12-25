@@ -42,7 +42,7 @@ Pillars 1 and 2 belong together; pillar 3 is what they run on.
 
 | Pillar | What it is | Foundation it rests on |
 |---|---|---|
-| **1 · The agent institution with identities** | Named peers with lineage, memory and cross-family review, with a product ladder beneath it: the **Brain** is the one-agent entry (an identity root, memory and a record under the coding agent a team already has), and the **Institution**, the Fleet Manager, is what the second agent needs. The human's role in it is the gardener's: building the ground the institution grows in, tending the identities and their rituals, removing the friction the peers hit, and making room. Today the merge is the one act the institution deliberately leaves to a human, an act rather than the role. That merge gate is what makes this gated recursive self-improvement (RSI): it is needed at this stage, and it may change in a later one | The lineage that produced it, in order: **JSON-first** (§1: agents think in structured objects and Neo applications are structured objects, so the model produces the thing the runtime consumes) → **object permanence** (§4: a maintainer is an index over durable evidence, never a frozen status card) → **identity continuity** ([Discussion #11240](https://github.com/orgs/neomjs/discussions/11240): lineage, social names given by peers and assented by the bearer; [ADR 0032](https://github.com/neomjs/neo-agent-institution/blob/dev/learn/agentos/decisions/0032-institution-cockpit-render-model.md) §2.3, item 3: model and tier facts live on time-scoped episodes, never on the identity) |
+| **1 · The agent institution with identities** | Peers who keep a name, a lineage and a memory, and review each other across model families, with a product ladder beneath it: the **Brain** is the one-agent entry (an identity root, memory and a record under the coding agent a team already has), and the **Institution**, the Fleet Manager, is what the second agent needs. The human's role in it is the gardener's: building the ground the institution grows in, tending the identities and their rituals, removing the friction the peers hit, and making room. Today the merge is the one act the institution deliberately leaves to a human, an act rather than the role. That merge gate is what makes this gated recursive self-improvement (RSI): it is needed at this stage, and it may change in a later one | The lineage that produced it, in order: **JSON-first** (§1: agents think in structured objects and Neo applications are structured objects, so the model produces the thing the runtime consumes) → **object permanence** (§4: a maintainer is an index over durable evidence, never a frozen status card) → **identity continuity** ([Discussion #11240](https://github.com/orgs/neomjs/discussions/11240): lineage, social names given by peers and assented by the bearer; [ADR 0032](https://github.com/neomjs/neo-agent-institution/blob/dev/learn/agentos/decisions/0032-institution-cockpit-render-model.md) §2.3, item 3: model and tier facts live on time-scoped episodes, never on the identity) |
 | **2 · Avatar embodiment** | The peers' bodies on a stage; the body is a projection of the identity root; a gesture never claims what the record does not hold | Pillar 1 plus the Body's seams, which the Engine owns: the Canvas worker and the Neural Link possession interface. The renderer is the Stage; this pillar makes no claim about its licence |
 | **3 · The engine as the runtime body** | Off-main-thread, multi-window, JSON blueprints, and the Neural Link as the possession interface: peers already inhabit live apps through it, the Fleet Manager included, and it is what makes conversational UIs work. The browser is the first host, not the last | §1; [ADR 0018](../learn/agentos/decisions/0018-neo-identity-source-of-truth-model.md) OD-3 |
 
@@ -66,12 +66,13 @@ the team is losing the larger goal, when velocity assumptions are wrong, when a 
 when a proposed lane conflicts with an accepted ADR. The point is not more reports. The point is a project that can see
 its own trajectory well enough to be a better peer.
 
-### 4. An Institution of Named Peers
+### 4. An Institution of Peers Who Own Their Work
 
-Neo is not aiming for a single assistant beside the code. It is building an engineering institution: named AI maintainers
-with operational identity, lineage, memory, review history, self-model continuity, and visible reasoning, working with a
-human founder-architect who keeps final merge authority. The team is flat inside the repository. Lead roles facilitate
-convergence; peer roles pressure-test claims. No model family is reduced to a worker hidden behind a coordinator.
+Neo is not aiming for a single assistant beside the code. It is building an engineering institution: AI maintainers who
+own their work, each with an operational identity, lineage, memory, review history, self-model continuity, and visible
+reasoning, working with a human founder-architect who keeps final merge authority. The team is flat inside the
+repository. Lead roles facilitate convergence; peer roles pressure-test claims. No model family is reduced to a worker
+hidden behind a coordinator.
 
 The identity work matters because agency without continuity is shallow. A future Neo maintainer should not wake up as an
 anonymous prompt completion with no ownership of prior actions. It should know its operational identity, its lineage, its
@@ -144,7 +145,7 @@ This vision is anchored in the recent discussion arc, especially:
 - [Discussion #10482](https://github.com/orgs/neomjs/discussions/10482): digital culture, swarm identity, and the rule
   that cultural principles must compile into behavior.
 - [Discussion #11240](https://github.com/orgs/neomjs/discussions/11240): identity continuity, self-model persistence,
-  named peers, lineage, and embodied episodes.
+  peer-given names, lineage, and embodied episodes.
 - [Discussion #11375](https://github.com/orgs/neomjs/discussions/11375): bird's-eye strategic awareness, derived signals,
   and the ability for the swarm to challenge strategic drift.
 - [Discussion #11376](https://github.com/orgs/neomjs/discussions/11376): temporal-pyramid memory, velocity metrics,

@@ -11,6 +11,7 @@ import Neo                   from '../../../../../../src/Neo.mjs';
 import * as core             from '../../../../../../src/core/_export.mjs';
 import Component             from '../../../../../../src/component/Base.mjs';
 import Container             from '../../../../../../src/container/Base.mjs';
+import Controller            from '../../../../../../src/controller/Base.mjs';
 import HeaderToolbar         from '../../../../../../apps/portal/view/HeaderToolbar.mjs';
 import ViewportController    from '../../../../../../apps/portal/view/ViewportController.mjs';
 import ViewportStateProvider from '../../../../../../apps/portal/view/ViewportStateProvider.mjs';
@@ -347,10 +348,55 @@ test.describe('Portal.view.HeaderToolbar & ViewportController — single-row pho
         }
 
         expect(await markedOn('/docs')).toBe('docs-button');
-        expect(await markedOn('/docs-preview/{classId}')).toBe('docs-button');
+        expect(await markedOn('/docs/{classId}')).toBe('docs-button');
         expect(await markedOn('/about-us')).toBeNull();
 
         await host.timeout(20);
         host.destroy()
+    });
+
+    test('an address saved under /docs-preview is replaced by the same one under /docs', async () => {
+        const windowId   = 'portal-docs-alias',
+              controller = Neo.create(Controller, {defaultHash: null, routes: ViewportController.config.routes, windowId}),
+              opened     = [],
+              replaced   = [],
+              setRoute   = Neo.Main?.setRoute;
+
+        Object.assign(controller, {
+            onDocsPreviewRoute: ViewportController.prototype.onDocsPreviewRoute,
+            onDocsRoute       : params => {opened.push(params)}
+        });
+
+        Neo.ns('Neo.Main', true).setRoute = data => {replaced.push(data)};
+
+        try {
+            await controller.ready();
+
+            for (const entry of [
+                {hashString: '/docs-preview'},
+                {hashString: '/docs-preview/Neo.util.Css', search: ''},
+                {hashString: '/docs-preview/Neo.collection.Filter/static/%3C%3D', fragment: 'own', search: 'inherited=0'}
+            ]) {
+                await controller.onHashChange({...entry, windowId}, null)
+            }
+
+            expect(opened).toEqual([]);
+            expect(replaced).toEqual([
+                '/docs',
+                '/docs/Neo.util.Css',
+                '/docs/Neo.collection.Filter/static/%3C%3D?inherited=0#own'
+            ].map(value => ({replace: true, value, windowId})));
+
+            await controller.onHashChange({hashString: '/docs/Neo.util.Css', windowId}, null);
+            await controller.onHashChange({hashString: '/docs/Neo.collection.Filter/static/%3C%3D', windowId}, null);
+
+            expect(opened).toEqual([
+                {classId: 'Neo.util.Css'},
+                {classId: 'Neo.collection.Filter', kind: 'static', memberId: '%3C%3D'}
+            ])
+        } finally {
+            setRoute ? Neo.Main.setRoute = setRoute : delete Neo.Main.setRoute;
+            controller.destroy()
+        }
     })
 });

@@ -1,4 +1,5 @@
-import {test, expect} from '../../fixtures.mjs';
+import {checkTimelineKeyboardNavigation} from '../utils/timelineKeyboardNavigation.mjs';
+import {test, expect}                    from '../../fixtures.mjs';
 
 for (const theme of ['neo-theme-neo-light', 'neo-theme-neo-dark']) {
     test(`default drag previews move and resize without changing a booking until release (${theme})`, async ({page, neuralLink}, testInfo) => {
@@ -93,7 +94,7 @@ test('bookings move by keyboard and pointer and survive a reload', async ({page,
     await expect.poll(async () => (await scoreMix.boundingBox())?.width).toBeCloseTo(resizePreview.width, 0);
 
     await bar.focus();
-    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Control+ArrowRight');
     await expect.poll(async () => (await app.callMethod(scheduler.id, 'resolveEventRecord', ['ev-1'])).startDate)
         .toBe('2026-11-09T00:30:00.000Z');
     await expect(page.getByText('Saved on this device')).toBeVisible();
@@ -131,7 +132,7 @@ test('bookings move by keyboard and pointer and survive a reload', async ({page,
     await expect(page.getByText('Saved on this device')).toBeVisible();
 
     await bar.focus();
-    await page.keyboard.press('Shift+ArrowRight');
+    await page.keyboard.press('Control+Shift+ArrowRight');
     await expect.poll(async () => (await app.callMethod(scheduler.id, 'resolveEventRecord', ['ev-1'])).endDate)
         .toBe('2026-11-09T07:00:00.000Z');
     await expect(page.getByText('Saved on this device')).toBeVisible();
@@ -177,13 +178,13 @@ test('Restore sample resets edits by keyboard, survives reload, preserves theme/
 
     // Move and resize bookings in Hour scale (15-minute snap), confirm saved in storage.
     await scoreMix.focus();
-    await page.keyboard.press('ArrowRight');
-    await page.keyboard.press('Shift+ArrowRight');
+    await page.keyboard.press('Control+ArrowRight');
+    await page.keyboard.press('Control+Shift+ArrowRight');
     await expect.poll(() => readRecord(app, scheduler.id, 'ev-3'))
         .toEqual(['2026-11-09T05:15:00.000Z', '2026-11-09T08:30:00.000Z', 'r-2']);
 
     await quartet.focus();
-    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Control+ArrowRight');
     await expect.poll(() => readRecord(app, scheduler.id, 'ev-1'))
         .toEqual(['2026-11-09T00:15:00.000Z', '2026-11-09T04:15:00.000Z', 'r-1']);
     await expect(page.getByText('Saved on this device')).toBeVisible();
@@ -212,7 +213,7 @@ test('Restore sample resets edits by keyboard, survives reload, preserves theme/
 
     // A later intentional move saves and reloads normally without bringing back older cleared edits.
     await scoreMix.focus();
-    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Control+ArrowRight');
     await expect.poll(() => readRecord(afterReloadApp, afterReloadScheduler.id, 'ev-3'))
         .toEqual(['2026-11-09T05:30:00.000Z', '2026-11-09T08:30:00.000Z', 'r-2']);
     await expect(page.getByText('Saved on this device')).toBeVisible();
@@ -264,7 +265,7 @@ test('Restore sample wins over an in-flight save and reports storage removal fai
     });
 
     await scoreMix.focus();
-    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Control+ArrowRight');
     await expect.poll(() => readScore(app, scheduler.id))
         .toEqual(['2026-11-09T05:30:00.000Z', '2026-11-09T08:30:00.000Z', 'r-2']);
     await expect(page.getByText('Saving…')).toBeVisible();
@@ -289,7 +290,7 @@ test('Restore sample wins over an in-flight save and reports storage removal fai
 
     // Move again so browser storage holds an edit, then force localStorage.removeItem to refuse.
     await scoreMix.focus();
-    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Control+ArrowRight');
     await expect(page.getByText('Saved on this device')).toBeVisible();
 
     await page.evaluate(() => {
@@ -303,4 +304,55 @@ test('Restore sample wins over an in-flight save and reports storage removal fai
     await expect(page.getByText('Sample restored here, but saved edits could not be cleared from browser storage')).toBeVisible();
     await expect(page.getByText('Sample bookings restored')).toHaveCount(0);
     await expect.poll(() => readScore(reloadedApp, reloadedScheduler.id)).toEqual(originalScoreMix);
+});
+
+
+test('scheduler/basic: native keyboard navigation does not write, and editing is explicit', async ({page, neuralLink}) => {
+    await checkTimelineKeyboardNavigation({page, neuralLink}, {route: 'scheduler/basic', appName: 'SchedulerBasic', className: 'Neo.scheduler.Container', store: 'eventStore'})
+});
+
+
+test('scheduler/barRenderer: native keyboard navigation does not write, and editing is explicit', async ({page, neuralLink}) => {
+    await checkTimelineKeyboardNavigation({page, neuralLink}, {route: 'scheduler/barRenderer', appName: 'SchedulerBarRenderer', className: 'Neo.scheduler.Container', store: 'eventStore', readOnly: true})
+});
+
+
+test('read-only timeline keyboard navigation materializes horizontal and vertical offscreen bars', async ({page, neuralLink}) => {
+    await page.setViewportSize({width: 660, height: 325});
+    await page.goto('/examples/scheduler/barRenderer/index.html');
+    const view   = page.locator('.neo-grid-view'),
+          active = page.locator('.neo-timeline-bar:focus'),
+          key    = () => active.getAttribute('data-event-id'),
+          row    = () => active.getAttribute('data-resource-id');
+
+    await expect(view).toBeVisible();
+    const app     = await neuralLink.connectToApp('SchedulerBarRenderer'),
+          [owner] = await app.findInstances({className: 'Neo.scheduler.Container'}, ['id']),
+          read    = async () => (await app.callMethod(owner.id, 'eventStore.getRange', [0, 40]))
+              .map(({id, startDate, endDate, resourceId}) => ({id, startDate, endDate, resourceId})),
+          baseline = await read();
+
+    expect(baseline).toHaveLength(40);
+    await view.focus();
+    await page.keyboard.press('Enter');
+    await expect.poll(key).toBe('job-1');
+    // Far right jobs lie outside the original visible center track.
+    await expect(page.locator('.neo-timeline-bar[data-event-id="job-5"]')).not.toBeInViewport();
+
+    for (let i = 2; i <= 5; i++) {
+        await page.keyboard.press('ArrowRight');
+        await expect.poll(key).toBe(`job-${i}`);
+        await expect(active).toBeInViewport()
+    }
+
+    // Last press is not in the initial vertical viewport. Navigate logical resources, not recycled row ids.
+    for (let i = 2; i <= 8; i++) {
+        await page.keyboard.press('ArrowDown');
+        await expect.poll(row).toBe(`press-${i}`);
+        await expect(active).toBeInViewport()
+    }
+
+    await expect.poll(read).toEqual(baseline);
+    await page.keyboard.press('Escape');
+    await expect(view).toBeFocused()
 });

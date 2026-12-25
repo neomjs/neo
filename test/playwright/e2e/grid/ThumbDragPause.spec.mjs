@@ -120,11 +120,10 @@ test.describe('Desktop (1920x1080): BigData Grid Paused Thumb Drag Pinning', () 
             read()
         });
 
-        // Engage the drag the way the engine sees it. Chrome paints the scrollbar thumb in the
-        // compositor, so a synthetic CDP mouse press over it never hit-tests to a scroll — measured
-        // as `scrollTop` stuck at 0 through a full press-and-drag. `GridRowScrollPinning` binds
-        // `mousedown` to the scrollbar NODE, so dispatching there sets `isThumbDragging` exactly as a
-        // real press does, and it makes the pause provably event-free rather than merely still.
+        // Engage the drag the way the engine sees it. This browser hides its scrollbars, so there is
+        // no thumb to press. `GridRowScrollPinning` binds `mousedown` to the scrollbar NODE, so
+        // dispatching there sets `isThumbDragging` exactly as a real press does, and it makes the
+        // pause provably event-free rather than merely still.
         const jump = () => page.evaluate(() => {
             const wrapper = document.querySelector('.neo-grid-view');
             wrapper.scrollTop = wrapper.scrollTop + 120000

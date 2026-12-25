@@ -54,7 +54,7 @@ permissions:
 # theirs. It lives in the Brain and is read at the Brain's `dev`, never from the pull request under review.
 jobs:
   baseline:
-    uses: neomjs/neo-agent-skills/.github/workflows/reusable-pr-baseline.yml@v2.32.1
+    uses: neomjs/neo-agent-skills/.github/workflows/reusable-pr-baseline.yml@v2.33.2
     with:
       required_base: dev
       guides: true
@@ -67,6 +67,7 @@ jobs:
           {"name": "guard CI parity",           "run": "node ./buildScripts/util/check-guard-ci-parity.mjs"},
           {"name": "block alignment",           "run": "node ./buildScripts/util/check-block-alignment.mjs --base \"$BASE_SHA\""},
           {"name": "class module scope",        "run": "node ./buildScripts/util/check-class-module-scope.mjs"},
+          {"name": "undeclared names",          "run": "node ./buildScripts/util/check-undeclared-names.mjs"},
           {"name": "coding guidelines",         "run": "node ./buildScripts/util/check-coding-guidelines.mjs"},
           {"name": "content root derivations",  "run": "node ./buildScripts/util/check-content-root-derivations.mjs"},
           {"name": "engine brain boundary",     "run": "node ./buildScripts/util/check-engine-brain-boundary.mjs"},
@@ -84,6 +85,7 @@ jobs:
           {"name": "theme var references",      "run": "node ./buildScripts/util/check-theme-var-references.mjs"},
           {"name": "theme radius literals",     "run": "node ./buildScripts/util/check-theme-radius-literals.mjs"},
           {"name": "examples body only",        "run": "npm run check-examples-body-only"},
+          {"name": "example catalog",           "run": "npm run check-example-catalog"},
           {"name": "theme surfaces",            "run": "npm run check-theme-surfaces"},
           {"name": "front door fingerprint",    "run": "node ./buildScripts/util/check-front-door-fingerprint.mjs"},
           {"name": "package contents",          "run": "npm run check-package-contents"},

@@ -3,6 +3,7 @@ import CellModel      from './CellModel.mjs';
 import VDomUtil       from '../../util/VDom.mjs';
 
 /**
+ * @summary Table selection model that selects the clicked cell together with its column.
  * @class Neo.selection.table.CellColumnModel
  * @extends Neo.selection.table.CellModel
  */
@@ -109,10 +110,17 @@ class CellColumnModel extends CellModel {
     }
 
     /**
-     *
+     * @summary Clears selected column cells, skipping view updates while the view is destroying, before delegating to `CellModel#unregister`.
      */
     unregister() {
-        this.deselectAllCells();
+        let me = this;
+
+        if (me.view.isDestroying) {
+            me.selectedColumnCellIds.length = 0
+        } else {
+            me.deselectAllCells()
+        }
+
         super.unregister()
     }
 }

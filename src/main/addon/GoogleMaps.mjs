@@ -1,3 +1,4 @@
+/* global google */
 import Base       from './Base.mjs';
 import DomAccess  from '../DomAccess.mjs';
 import DomEvents  from '../DomEvents.mjs';
@@ -11,6 +12,10 @@ import Observable from '../../core/Observable.mjs';
 const readyCallbackName = 'neoGoogleMapsApiLoaded';
 
 /**
+ * @summary Loads the Google Maps JavaScript API in the main thread and draws maps and markers for the App worker.
+ *
+ * Add `GoogleMaps` to `mainThreadAddons` and set `googleMapsApiKey`. {@link Neo.component.wrapper.GoogleMaps} is the
+ * component which calls it, and it fires `markerClick` for a click on a marker.
  * @class Neo.main.addon.GoogleMaps
  * @extends Neo.main.addon.Base
  * @mixes Neo.core.Observable
@@ -331,5 +336,11 @@ class GoogleMaps extends Base {
         this.markers[data.mapId][data.id].setMap(this.maps[data.mapId])
     }
 }
+
+/**
+ * Fires after the Google map instance and its zoom listener were created. The argument is the map id, not an object.
+ * @event mapCreated
+ * @param {String} id The map's DOM element id
+ */
 
 export default Neo.setupClass(GoogleMaps);

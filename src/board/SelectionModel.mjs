@@ -65,41 +65,62 @@ class SelectionModel extends BaseModel {
     viewDomListeners = null
 
     /**
-     * @summary Applies `neo-selected`, `aria-selected`, and roving `tabIndex` (`0` on the focused card, `-1` on all
-     * others) to a single card instance.
+     * @summary Applies `neo-selected`, supported `aria-description` selection state, roving `tabIndex` (`0` on the
+     * focused card and its menu action, `-1` on all others), and refreshed default card action accessible name.
      * @param {Neo.board.Card} card
      * @param {String|Number|null} [rovingKey=this.getRovingTabKey()]
      * @param {Boolean} [silent=false]
+     * @param {Map<String, Number>|null} [titleCounts=null]
      */
-    annotateCard(card, rovingKey=this.getRovingTabKey(), silent=false) {
+    annotateCard(card, rovingKey=this.getRovingTabKey(), silent=false, titleCounts=null) {
         let me     = this,
             {view} = me,
-            changed, cls, hadSelectedCls, isSelected, key, selectedStr, tabIndex;
+            changed, cls, hadSelectedCls, isSelected, key, menuBtn, nextDescription, nextMenuLabel, tabIndex, updateMenuLabel;
 
         if (!card || card.isDestroyed || !view?.store || !card.record) {
             return
         }
 
-        key            = view.getKey(card.record);
-        isSelected     = Boolean(me.isSelected(key));
-        selectedStr    = String(isSelected);
-        tabIndex       = key === rovingKey ? 0 : -1;
-        cls            = [...(card.cls || [])];
-        hadSelectedCls = cls.includes(me.selectedCls);
+        key             = view.getKey(card.record);
+        isSelected      = Boolean(me.isSelected(key));
+        nextDescription = isSelected ? 'Selected' : undefined;
+        tabIndex        = key === rovingKey ? 0 : -1;
+        cls             = [...(card.cls || [])];
+        hadSelectedCls  = cls.includes(me.selectedCls);
+        menuBtn         = card.getMenuButtonNode?.() || null;
+        updateMenuLabel = Boolean(menuBtn && menuBtn['aria-label'] === card.lastMenuButtonLabel);
+        nextMenuLabel   = updateMenuLabel ? card.getMenuButtonLabel?.(titleCounts) : null;
 
         NeoArray.toggle(cls, me.selectedCls, isSelected);
 
         changed =
             hadSelectedCls !== isSelected ||
-            card.vdom['aria-selected'] !== selectedStr ||
-            card.vdom.tabIndex !== tabIndex;
+            card.vdom['aria-description'] !== nextDescription ||
+            'aria-selected' in card.vdom ||
+            card.vdom.tabIndex !== tabIndex ||
+            Boolean(menuBtn && (menuBtn.tabIndex !== tabIndex || (nextMenuLabel && menuBtn['aria-label'] !== nextMenuLabel)));
 
         if (hadSelectedCls !== isSelected) {
             card.setSilent({cls})
         }
 
-        card.vdom['aria-selected'] = selectedStr;
-        card.vdom.tabIndex         = tabIndex;
+        delete card.vdom['aria-selected'];
+
+        if (isSelected) {
+            card.vdom['aria-description'] = nextDescription
+        } else {
+            delete card.vdom['aria-description']
+        }
+
+        card.vdom.tabIndex = tabIndex;
+
+        if (menuBtn) {
+            menuBtn.tabIndex = tabIndex;
+            if (nextMenuLabel) {
+                menuBtn['aria-label']    = nextMenuLabel;
+                card.lastMenuButtonLabel = nextMenuLabel
+            }
+        }
 
         if (changed && !silent && card.parent) {
             card.update()
@@ -337,6 +358,43 @@ class SelectionModel extends BaseModel {
     }
 
     /**
+     * @summary Returns true when a keyboard event originated from an editable input, a nested interactive control
+     * (such as a card's edit button), or a column/lane header, so card navigation and movement shortcuts do not
+     * hijack those controls.
+     * @param {Object} data
+     * @returns {Boolean}
+     * @protected
+     */
+    isNonCardNavigationTarget(data) {
+        if (this.isEditableTarget(data)) {
+            return true
+        }
+
+        let path = data?.path;
+
+        if (!Array.isArray(path) || !path.length) {
+            return false
+        }
+
+        return path.some(node => {
+            let tag = node?.tagName || node?.tag;
+
+            return (
+                tag === 'button' ||
+                tag === 'a' ||
+                tag === 'select' ||
+                tag === 'input' ||
+                tag === 'textarea' ||
+                node?.cls?.includes?.('neo-board-card-menu-button') ||
+                node?.cls?.includes?.('neo-board-column-header') ||
+                node?.cls?.includes?.('neo-board-column-collapse') ||
+                node?.cls?.includes?.('neo-board-lane-header') ||
+                node?.cls?.includes?.('neo-board-lane-collapse')
+            )
+        })
+    }
+
+    /**
      * @summary Moves the focused card to the adjacent non-collapsed column in `step` direction (`-1` left, `+1` right)
      * through `board.moveCard`.
      * @param {Number} step `-1` or `1`
@@ -518,7 +576,7 @@ class SelectionModel extends BaseModel {
      * @param {Object} data
      */
     onKeyDownA(data) {
-        if ((data?.ctrlKey || data?.metaKey) && !this.isEditableTarget(data)) {
+        if ((data?.ctrlKey || data?.metaKey) && !this.isNonCardNavigationTarget(data)) {
             this.onKeyDownSelectAll(data)
         }
     }
@@ -529,7 +587,7 @@ class SelectionModel extends BaseModel {
      * @returns {Promise<Object|null>}
      */
     onKeyDownCtrlDown(data) {
-        if (this.isEditableTarget(data)) {
+        if (this.isNonCardNavigationTarget(data)) {
             return Promise.resolve(null)
         }
         return this.moveFocusedVertical(1)
@@ -541,7 +599,7 @@ class SelectionModel extends BaseModel {
      * @returns {Promise<Object|null>}
      */
     onKeyDownCtrlLeft(data) {
-        if (this.isEditableTarget(data)) {
+        if (this.isNonCardNavigationTarget(data)) {
             return Promise.resolve(null)
         }
         return this.moveFocusedHorizontal(-1)
@@ -553,7 +611,7 @@ class SelectionModel extends BaseModel {
      * @returns {Promise<Object|null>}
      */
     onKeyDownCtrlRight(data) {
-        if (this.isEditableTarget(data)) {
+        if (this.isNonCardNavigationTarget(data)) {
             return Promise.resolve(null)
         }
         return this.moveFocusedHorizontal(1)
@@ -565,7 +623,7 @@ class SelectionModel extends BaseModel {
      * @returns {Promise<Object|null>}
      */
     onKeyDownCtrlUp(data) {
-        if (this.isEditableTarget(data)) {
+        if (this.isNonCardNavigationTarget(data)) {
             return Promise.resolve(null)
         }
         return this.moveFocusedVertical(-1)
@@ -577,7 +635,7 @@ class SelectionModel extends BaseModel {
      * @returns {Promise<Neo.board.Card|Object|null>}
      */
     onKeyDownDown(data) {
-        if (this.isEditableTarget(data)) {
+        if (this.isNonCardNavigationTarget(data)) {
             return Promise.resolve(null)
         }
         if (data?.ctrlKey) {
@@ -599,7 +657,7 @@ class SelectionModel extends BaseModel {
             {view} = me,
             record, pos, records;
 
-        if (me.isEditableTarget(data) || !view) {
+        if (me.isNonCardNavigationTarget(data) || !view) {
             return null
         }
 
@@ -616,7 +674,8 @@ class SelectionModel extends BaseModel {
 
     /**
      * @summary Activates the focused card (`Enter`), firing `cardActivate` on the board and opening `CardEditor`.
-     * Enter on a button inside the board belongs to that button: a lane's or a column's collapse toggle, a card's menu.
+     * Enter on a button or header inside the board belongs to that control: a lane's or a column's collapse toggle,
+     * a card's menu.
      * @param {Object} [data]
      * @returns {Neo.board.CardEditor|null}
      */
@@ -625,12 +684,7 @@ class SelectionModel extends BaseModel {
             {view} = me,
             card, record;
 
-        if (me.isEditableTarget(data) || !view) {
-            return null
-        }
-
-        // A DOM event path names each node's tag as `tagName`, lower case
-        if (data?.path?.some?.(node => node?.tagName === 'button')) {
+        if (me.isNonCardNavigationTarget(data) || !view) {
             return null
         }
 
@@ -648,7 +702,7 @@ class SelectionModel extends BaseModel {
      * @param {Object} [data]
      */
     onKeyDownEscape(data) {
-        if (!this.isEditableTarget(data) && !this.view?.sortZone?.dragComponent && !this.view?.columnSortZone?.dragComponent) {
+        if (!this.isNonCardNavigationTarget(data) && !this.view?.sortZone?.dragComponent && !this.view?.columnSortZone?.dragComponent) {
             this.deselectAll()
         }
     }
@@ -663,7 +717,7 @@ class SelectionModel extends BaseModel {
             {view} = me,
             record, pos, records;
 
-        if (me.isEditableTarget(data) || !view) {
+        if (me.isNonCardNavigationTarget(data) || !view) {
             return null
         }
 
@@ -684,7 +738,7 @@ class SelectionModel extends BaseModel {
      * @returns {Promise<Neo.board.Card|Object|null>}
      */
     onKeyDownLeft(data) {
-        if (this.isEditableTarget(data)) {
+        if (this.isNonCardNavigationTarget(data)) {
             return Promise.resolve(null)
         }
         if (data?.ctrlKey) {
@@ -699,7 +753,7 @@ class SelectionModel extends BaseModel {
      * @returns {Promise<Neo.board.Card|Object|null>}
      */
     onKeyDownRight(data) {
-        if (this.isEditableTarget(data)) {
+        if (this.isNonCardNavigationTarget(data)) {
             return Promise.resolve(null)
         }
         if (data?.ctrlKey) {
@@ -717,7 +771,7 @@ class SelectionModel extends BaseModel {
             {view} = me,
             keys, pos, record;
 
-        if (me.isEditableTarget(data) || !view?.store) {
+        if (me.isNonCardNavigationTarget(data) || !view?.store) {
             return
         }
 
@@ -738,7 +792,7 @@ class SelectionModel extends BaseModel {
      * @returns {Promise<Neo.board.Card|null>}
      */
     onKeyDownShiftDown(data) {
-        if (this.isEditableTarget(data)) {
+        if (this.isNonCardNavigationTarget(data)) {
             return Promise.resolve(null)
         }
         return this.stepVertical(1, {extendSelection: true})
@@ -750,7 +804,7 @@ class SelectionModel extends BaseModel {
      * @returns {Promise<Neo.board.Card|null>}
      */
     onKeyDownShiftUp(data) {
-        if (this.isEditableTarget(data)) {
+        if (this.isNonCardNavigationTarget(data)) {
             return Promise.resolve(null)
         }
         return this.stepVertical(-1, {extendSelection: true})
@@ -764,7 +818,7 @@ class SelectionModel extends BaseModel {
         let me  = this,
             key = me.ensureFocusedCard();
 
-        if (!me.isEditableTarget(data) && key != null) {
+        if (!me.isNonCardNavigationTarget(data) && key != null) {
             me.anchorKey = key;
             me.toggleSelection(key)
         }
@@ -776,7 +830,7 @@ class SelectionModel extends BaseModel {
      * @returns {Promise<Neo.board.Card|Object|null>}
      */
     onKeyDownUp(data) {
-        if (this.isEditableTarget(data)) {
+        if (this.isNonCardNavigationTarget(data)) {
             return Promise.resolve(null)
         }
         if (data?.ctrlKey) {
@@ -1017,15 +1071,27 @@ class SelectionModel extends BaseModel {
      * @param {Function} [recordsFor] Reuses ordered records read during the current projection.
      */
     syncAnnotations(silent=false, recordsFor) {
-        let me        = this,
-            {view}    = me,
-            rovingKey = me.getRovingTabKey(recordsFor);
+        let me          = this,
+            {view}      = me,
+            rovingKey   = me.getRovingTabKey(recordsFor),
+            titleCounts = new Map();
 
         if (!view) {
             return
         }
 
-        view.cardMap.forEach(card => me.annotateCard(card, rovingKey, silent))
+        view.cardMap.forEach(card => {
+            if (card && !card.isDestroyed && card.record) {
+                let titleField = card.getTitleField?.() || 'title',
+                    title      = String(card.record[titleField] ?? '').trim();
+
+                if (title) {
+                    titleCounts.set(title, (titleCounts.get(title) || 0) + 1)
+                }
+            }
+        });
+
+        view.cardMap.forEach(card => me.annotateCard(card, rovingKey, silent, titleCounts))
     }
 
     /**
@@ -1084,5 +1150,14 @@ class SelectionModel extends BaseModel {
         super.unregister()
     }
 }
+
+/**
+ * Fires after the selected cards changed and their annotations were synchronized. The board fires the same event with
+ * the same payload.
+ * @event selectionChange
+ * @param {Object}            data
+ * @param {Neo.data.Record[]} data.records   The records of all selected cards
+ * @param {Number[]|String[]} data.selection Their record keys
+ */
 
 export default Neo.setupClass(SelectionModel);

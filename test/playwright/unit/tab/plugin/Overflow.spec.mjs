@@ -103,6 +103,75 @@ class MountableMenuList extends Neo.core.Base {
 MountableMenuList = Neo.setupClass(MountableMenuList);
 
 /**
+ * @summary A tab-button stand-in that is a real config-system instance, so the plugin's label observers
+ * attach to its configs exactly as they do on a rendered `tab.header.Button`.
+ */
+class ReactiveTabButton extends Neo.core.Base {
+    static config = {
+        className : 'Test.Unit.Tab.Plugin.Overflow.ReactiveTabButton',
+        badgeText_: null,
+        closable_ : false,
+        iconCls_  : null,
+        text_     : null
+    }
+}
+ReactiveTabButton = Neo.setupClass(ReactiveTabButton);
+
+/**
+ * @summary A tab-button stand-in for the withheld-tab lifecycle: a real config-system instance whose
+ * `promiseUpdate()` parks while it is unmounted, like `VdomLifecycle#updateVdom` parks an unmounted
+ * update on `mountedPromise` — the deadlock shape a label observer must not wait on. Carries the DOM
+ * seams `applySplit` and the measure window write through (`show`, `setSilent`, `vdom`, cap classes).
+ */
+class WithheldTabButton extends Neo.core.Base {
+    static config = {
+        className : 'Test.Unit.Tab.Plugin.Overflow.WithheldTabButton',
+        badgeText_: null,
+        closable_ : false,
+        hidden_   : false,
+        iconCls_  : null,
+        mounted_  : false,
+        text_     : null
+    }
+
+    cls  = []
+    vdom = {}
+
+    addCls(value) {
+        !this.cls.includes(value) && this.cls.push(value)
+    }
+
+    removeCls(value) {
+        this.cls = this.cls.filter(item => item !== value)
+    }
+
+    /**
+     * Reactive reveal through the exact surface `applySplit` restores with.
+     */
+    show() {
+        this.hidden = false;
+        delete this.vdom.removeDom
+    }
+
+    /**
+     * A silent batch write, like `component.Abstract#setSilent` on the real button.
+     * @param {Object} values
+     */
+    setSilent(values) {
+        Object.assign(this, values)
+    }
+
+    /**
+     * Parks until the button mounts, like the real component's unmounted update.
+     * @returns {Promise}
+     */
+    promiseUpdate() {
+        return this.mounted ? Promise.resolve() : new Promise(() => {})
+    }
+}
+WithheldTabButton = Neo.setupClass(WithheldTabButton);
+
+/**
  * @summary A toolbar-owner stub whose `mounted` is a reactive config, as on a real toolbar, so the plugin
  * observes it. Like `component.Base`, a later transition to mounted fires `mounted`. Tests replace `getLayoutRect`.
  */
@@ -1583,6 +1652,199 @@ test.describe('Neo.tab.plugin.Overflow (re-entrancy contract)', () => {
         plugin.destroy()
     });
 
+    test('a recapture measures a withheld tab again once it got a badge', async () => {
+        const plugin = createPlugin(async ids => ids[0] === 'tab-overflow-test-owner'
+                  ? [{height: 25, left: 0, top: 0, width: 70, x: 0, y: 0}]
+                  : [{height: 20, width: 50}, {height: 20, width: 120}]),
+              b2      = {badgeText: '3', cls: [], hidden: true, id: 'b2', maxWidth: null, text: 'same', vdom: {removeDom: true},
+                  addCls() {}, removeCls() {}, setSilent(values) { Object.assign(this, values) }};
+
+        await new Promise(resolve => setTimeout(resolve, 0));
+
+        plugin.owner.items         = [{cls: [], hidden: false, id: 'b1', maxWidth: null, vdom: {},
+            addCls() {}, removeCls() {}, setSilent(values) { Object.assign(this, values) }}, b2];
+        plugin.owner.promiseUpdate = async () => {};
+        plugin.owner.update        = () => {};
+        plugin.naturalWidths       = {b1: 50, b2: 80};
+        plugin.naturalWidthLabels  = {b1: Overflow.labelOf(plugin.owner.items[0]), b2: Overflow.labelOf({text: 'same'})};
+        plugin.syncControl         = () => {};
+
+        await plugin.project(true);
+
+        expect(plugin.naturalWidths.b2, 'its width is measured with the badge in its row').toBe(120);
+        plugin.destroy()
+    });
+
+    test('an extent-only pass returns a withheld tab whose label got shorter to the bar', async () => {
+        const makeButton = (id, hidden) => ({
+            cls     : [],
+            hidden,
+            id,
+            maxWidth: null,
+            vdom    : hidden ? {removeDom: true} : {},
+            addCls(value) { !this.cls.includes(value) && this.cls.push(value) },
+            removeCls(value) { this.cls = this.cls.filter(item => item !== value) },
+            setSilent(values) { Object.assign(this, values) },
+            show() {
+                this.hidden = false;
+                delete this.vdom.removeDom
+            }
+        });
+
+        // Everything fits while the plugin mounts, so the construct pass caches an all-fit split
+        const plugin = createPlugin(async ids => ids[0] === 'tab-overflow-test-owner'
+            ? [{height: 25, left: 0, top: 0, width: 1000, x: 0, y: 0}]
+            : [{height: 20, width: 50}, {height: 20, width: 50}]);
+
+        await new Promise(resolve => setTimeout(resolve, 0));
+
+        plugin.owner.items         = [makeButton('b1', false), makeButton('b2', true)];
+        plugin.owner.getLayoutRect = async ids => ids[0] === 'tab-overflow-test-owner'
+            ? [{height: 25, left: 0, top: 0, width: 110, x: 0, y: 0}]
+            : [{height: 20, width: 50}, {height: 20, width: 50}];
+        plugin.owner.promiseUpdate = async () => {};
+        plugin.owner.update        = () => {};
+        // The cache was measured under the tab's LONG label; its text since got shorter
+        plugin.naturalWidths      = {b1: 50, b2: 120};
+        plugin.naturalWidthLabels = {b1: Overflow.labelOf({text: 'Orders'}), b2: Overflow.labelOf({text: 'long name'})};
+        plugin.syncControl        = () => {};
+
+        plugin.owner.items[0].text = 'Orders';
+        plugin.owner.items[1].text = 'Invoices';
+
+        await plugin.project(false); // onResize() semantics: no recapture flag, no tab-set change
+
+        expect(plugin.naturalWidths.b2, 'the stale width is replaced by the measured one').toBe(50);
+        expect(plugin.owner.items[1].hidden, 'the tab that fits again returns to the bar').toBe(false);
+        plugin.destroy()
+    });
+
+    test('labelOf includes the close mark of a closable tab', () => {
+        expect(Overflow.labelOf({text: 'Account'}))
+            .not.toBe(Overflow.labelOf({closable: true, text: 'Account'}))
+    });
+
+    test('a tab label config change starts a pass, and a departed tab releases its observers', async () => {
+        const b1     = Neo.create(ReactiveTabButton, {id: 'label-b1', text: 'Orders'}),
+              b2     = Neo.create(ReactiveTabButton, {id: 'label-b2', text: 'Invoices'}),
+              plugin = createPlugin(async ids => ids[0] === 'tab-overflow-test-owner'
+                  ? [{height: 25, left: 0, top: 0, width: 1000, x: 0, y: 0}]
+                  : [{height: 20, width: 50}, {height: 20, width: 50}]);
+
+        await new Promise(resolve => setTimeout(resolve, 0));
+
+        plugin.owner.items = [b1, b2];
+        plugin.syncControl = () => {};
+        plugin.observeTabButtons();
+        await plugin.whenProjectionIdle();
+
+        b2.badgeText = '7';
+        await expect.poll(() => plugin.naturalWidthLabels?.[b2.id],
+            'the badge change re-measured the tab under its new label, without a resize or a tab-set change')
+            .toBe(Overflow.labelOf({badgeText: '7', text: 'Invoices'}));
+
+        plugin.owner.items = [b1];
+        plugin.observeTabButtons(); // the tab-set change that removes b2 releases its observers
+
+        const passes = [];
+        plugin.project = recapture => passes.push(recapture);
+
+        b2.badgeText = '9';
+        await new Promise(resolve => setTimeout(resolve, 0));
+
+        expect(passes, 'a departed tab no longer starts passes').toEqual([]);
+        plugin.destroy()
+    });
+
+    test('a withheld tab whose label shortens still returns to the bar although its promiseUpdate parks while unmounted', async () => {
+        const b1     = Neo.create(ReactiveTabButton, {id: 'b1', text: 'Orders'}),
+              b2     = Neo.create(WithheldTabButton, {hidden: true, id: 'b2', text: 'long name', vdom: {removeDom: true}}),
+              plugin = createPlugin(async ids => ids[0] === 'tab-overflow-test-owner'
+                  ? [{height: 25, left: 0, top: 0, width: 200, x: 0, y: 0}]
+                  : [{height: 20, width: 50}, {height: 20, width: 50}]);
+
+        await new Promise(resolve => setTimeout(resolve, 0));
+
+        plugin.owner.items         = [b1, b2];
+        plugin.owner.promiseUpdate = async () => {};
+        plugin.owner.update        = () => {};
+        plugin.syncControl         = () => {};
+        // The cached split withheld b2 under its LONG label; the label since got shorter
+        plugin.naturalWidths       = {b1: 50, b2: 120};
+        plugin.naturalWidthLabels  = {b1: Overflow.labelOf(b1), b2: Overflow.labelOf({text: 'long name'})};
+
+        plugin.observeTabButtons();
+
+        b2.text = 'Invoices'; // withheld + unmounted: a real component's promiseUpdate parks on mountedPromise
+
+        await expect.poll(() => plugin.naturalWidths?.b2,
+            'the shortened tab is measured under its new label').toBe(50);
+        await expect.poll(() => b2.hidden,
+            'and it returns to the bar without an unrelated resize').toBe(false);
+        plugin.destroy()
+    });
+
+    test('a visible tab growing its label pushes an overflowing sibling into hidden without a resize or a tab-set change', async () => {
+        const b1     = Neo.create(WithheldTabButton, {id: 'b1', text: 'Orders'}),
+              b2     = Neo.create(WithheldTabButton, {id: 'b2', text: 'Invoices'}),
+              plugin = createPlugin(async ids => ids[0] === 'tab-overflow-test-owner'
+                  ? [{height: 25, left: 0, top: 0, width: 110, x: 0, y: 0}]
+                  : ids.map(id => id === 'b1' && b1.text === 'Quarterly invoices overview'
+                      ? {height: 20, width: 150}
+                      : {height: 20, width: 30}));
+
+        await new Promise(resolve => setTimeout(resolve, 0));
+
+        plugin.owner.items         = [b1, b2];
+        plugin.owner.promiseUpdate = async () => {};
+        plugin.owner.update        = () => {};
+        plugin.syncControl         = () => {};
+        plugin.observeTabButtons();
+
+        await plugin.whenProjectionIdle();
+
+        expect(b2.hidden, 'control: both tabs fit before the label grows').toBe(false);
+
+        b1.text = 'Quarterly invoices overview'; // grows without a resize or a tab-set change
+
+        await expect.poll(() => b2.hidden, 'the grown tab pushes its sibling behind the control').toBe(true);
+        plugin.destroy()
+    });
+
+    test('an activation pass re-measures a withheld tab under the badge it received while hidden', async () => {
+        const b1     = Neo.create(ReactiveTabButton, {id: 'b1', text: 'Orders'}),
+              b2     = Neo.create(WithheldTabButton, {hidden: true, id: 'b2', text: 'Invoices', vdom: {removeDom: true}}),
+              plugin = createPlugin(async ids => ids[0] === 'tab-overflow-test-owner'
+                  ? [{height: 25, left: 0, top: 0, width: 110, x: 0, y: 0}]
+                  : [{height: 20, width: 50}, {height: 20, width: 120}]);
+
+        await new Promise(resolve => setTimeout(resolve, 0));
+
+        plugin.owner.items         = [b1, b2];
+        plugin.owner.promiseUpdate = async () => {};
+        plugin.owner.update        = () => {};
+        plugin.syncControl         = () => {};
+        plugin.naturalWidths       = {b1: 50, b2: 80};
+        plugin.naturalWidthLabels  = {b1: Overflow.labelOf(b1), b2: Overflow.labelOf({text: 'Invoices'})};
+
+        // While withheld, the tab receives a badge — no resize, no tab-set change
+        b2.badgeText = '12';
+
+        // The user activates the withheld tab from the overflow menu: an extent-only pass
+        plugin.owner.parent.activeIndex = 1;
+        plugin.onActiveIndexChange();
+
+        await expect.poll(() => plugin.naturalWidthLabels?.b2,
+            'the activation pass measured the tab under its new badged label').toBe(
+            Overflow.labelOf({badgeText: '12', text: 'Invoices'}));
+        expect(plugin.naturalWidths.b2, 'and the measurement carries the badge\'s width').toBe(120);
+        await expect.poll(() => b2.hidden,
+            'active-never-hidden surfaces the newly active tab').toBe(false);
+        expect(b2.cls, 'the over-wide active tab takes the cap ownership class')
+            .toContain('neo-tab-overflow-capped');
+        plugin.destroy()
+    });
+
     test('destroy releases projection-idle waiters without a dead-owner snapshot callback', async () => {
         const plugin = createPlugin(async ids => ids[0] === 'tab-overflow-test-owner'
             ? [{height: 300, left: 0, top: 0, width: 1000, x: 0, y: 0}]
@@ -1689,8 +1951,9 @@ test.describe('Neo.tab.plugin.Overflow (re-entrancy contract)', () => {
             originalOn = worker.on, originalCount = worker.countLoadingThemeFiles, originalMode = Neo.config.unitTestMode,
             hidden     = [{text: 'Agents', index: 0}], tab = {activeIndex: 0};
         worker.countLoadingThemeFiles = 1;
+        worker.awaitsThemeFiles = () => true;
         worker.on = (event, callback) => {
-            if (event === 'themeFilesLoaded') callbacks.push(callback)
+            if (event === 'themeFilesArrived') callbacks.push(callback)
         };
         Neo.create = (config, ...args) => {
             if (!config?.cls?.includes('neo-tab-overflow-control')) return originalCreate(config, ...args);
@@ -1724,6 +1987,7 @@ test.describe('Neo.tab.plugin.Overflow (re-entrancy contract)', () => {
             Neo.create = originalCreate;
             worker.on = originalOn;
             worker.countLoadingThemeFiles = originalCount;
+            delete worker.awaitsThemeFiles;
             plugin.destroy();
             controls.forEach(control => !control.isDestroyed && control.destroy())
         }
@@ -1892,7 +2156,7 @@ test.describe('Neo.tab.plugin.Overflow (re-entrancy contract)', () => {
     test('re-arm vs the REAL producer: a theme-file deferral holds the latch across syncs — no listener stacking (#16434)', async () => {
         // The deferred initVnode branch settles only when the re-entered attempt settles
         // (VdomLifecycle chains through the once-listener). The latch therefore spans the
-        // WHOLE deferral: repeated syncs must not register overlapping themeFilesLoaded
+        // WHOLE deferral: repeated syncs must not register overlapping themeFilesArrived
         // callbacks. Pre-repair the wrapper resolved early, the latch released, and every
         // sync stacked another listener (reviewer falsifier: registrations 1 → 2).
         const plugin = createPlugin(async ids => ids[0] === 'tab-overflow-test-owner' ? [{width: 1000}] : [{width: 10}, {width: 10}]);
@@ -1914,11 +2178,12 @@ test.describe('Neo.tab.plugin.Overflow (re-entrancy contract)', () => {
             });
 
         worker.on = (event, callback) => {
-            (event === 'themeFilesLoaded' || event?.themeFilesLoaded) && themeCallbacks.push(
-                typeof event === 'string' ? callback : event.themeFilesLoaded
+            (event === 'themeFilesArrived' || event?.themeFilesArrived) && themeCallbacks.push(
+                typeof event === 'string' ? callback : event.themeFilesArrived
             )
         };
         worker.countLoadingThemeFiles = 1;
+        worker.awaitsThemeFiles       = () => true;
 
         plugin.control = control;
 
@@ -1949,6 +2214,7 @@ test.describe('Neo.tab.plugin.Overflow (re-entrancy contract)', () => {
             originalCount === undefined
                 ? delete worker.countLoadingThemeFiles
                 : worker.countLoadingThemeFiles = originalCount;
+            delete worker.awaitsThemeFiles;
             control.destroy()
         }
     });

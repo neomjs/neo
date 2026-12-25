@@ -23,6 +23,7 @@ class Split extends Button {
          */
         ntype: 'split-button',
         /**
+         * True hides the trigger button, which opens the menu, and leaves only the main button
          * @member {Boolean} hideTriggerButton_=false
          * @reactive
          */

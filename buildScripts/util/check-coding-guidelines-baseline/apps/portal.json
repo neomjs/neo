@@ -182,8 +182,7 @@
     "static-config-order": ["NewsTabContainer.className"]
   },
   "apps/portal/view/news/TabContainerController.mjs": {
-    "class-summary-first": ["TabContainerController"],
-    "method-order": ["TabContainerController.onBlogPostStoreLoad"]
+    "class-summary-first": ["TabContainerController"]
   },
   "apps/portal/view/news/blog/MainContainer.mjs": {
     "class-summary-first": ["MainContainer"]

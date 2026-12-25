@@ -231,9 +231,25 @@ Each window loads what it paints. Its theme registry, its admitted themes and it
 window, so a theme one window loads costs another window nothing.
 
 A `ThemeSwitcher` switches the window it sits in. An app that wants every window to follow writes `theme` in each
-window, and each write waits for its own window's load. The Workstation's toggle writes the new theme on every
-window of the app, and its own window runs the transition. A window torn out of a desktop layout starts in its
+window, and each write waits for its own window's load. A window torn out of a desktop layout starts in its
 owner's theme and observes it from then on. A follower never paints a theme its own window has not loaded.
+
+A reveal can cross all of them. `Neo.manager.Window` knows where each window lies on the screen, so its `startReveal()`
+gives every window its part of one circle. It takes the place of the `startViewTransition()` call above:
+
+```javascript readonly
+await Neo.manager.Window.startReveal({
+    windowId : me.windowId, // the window that was clicked
+    windowIds,              // the others, once `loadTheme()` resolved in each of them
+    x        : data?.clientX,
+    y        : data?.clientY
+})
+```
+
+The circle crosses the clicked window in the usual time and runs on through the others. Write `theme` in all of them
+once the promise resolves. A window that is slow, or whose place is not known, simply shows the new theme. With one
+window, `startReveal()` is the transition of that window. The Workstation's toggle works this way: tear a few panes out,
+then switch.
 
 ## When a load fails
 

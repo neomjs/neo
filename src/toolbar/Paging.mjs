@@ -1,12 +1,26 @@
+import Catalog         from '../localization/Catalog.mjs';
 import ClassSystemUtil from '../util/ClassSystem.mjs';
 import ComboBox        from '../form/field/ComboBox.mjs';
 import Toolbar         from './Base.mjs';
 
 /**
+ * @summary A toolbar which pages a store: first, previous, next and last page, rows per page and the row total.
+ *
+ * Give it a {@link #store} with a data source, and set the same `pageSize` on both (30 by default for the toolbar). A
+ * local store counts as one page. Change a built-in button or label through `items` by its key, and
+ * `items.rowsPerPage.value` along with {@link #pageSize}.
  * @class Neo.toolbar.Paging
  * @extends Neo.toolbar.Base
  */
 class Paging extends Toolbar {
+    /** @member {Object} i18n English defaults and translator context for the names of the four page buttons. */
+    static i18n = {
+        'neo.toolbar.paging.first': {default: 'First page',    context: 'Accessible name of the icon button that goes to page 1'},
+        'neo.toolbar.paging.last' : {default: 'Last page',     context: 'Accessible name of the icon button that goes to the last page'},
+        'neo.toolbar.paging.next' : {default: 'Next page',     context: 'Accessible name of the icon button that goes one page forward'},
+        'neo.toolbar.paging.prev' : {default: 'Previous page', context: 'Accessible name of the icon button that goes one page back'}
+    }
+
     static config = {
         /**
          * @member {String} className='Neo.toolbar.Paging'
@@ -116,6 +130,13 @@ class Paging extends Toolbar {
             }
         }
     }
+
+    /**
+     * The names which the toolbar itself gave to its page buttons, by the button's key.
+     * @member {Object} buttonNames={}
+     * @protected
+     */
+    buttonNames = {}
 
     /**
      * @summary Forwards page changes to the bound store.
@@ -267,6 +288,8 @@ class Paging extends Toolbar {
         let me      = this,
             {store} = me;
 
+        me.updateButtonNames();
+
         if (store && (store.isLoaded || !store.hasDataSource())) {
             me.onStoreLoad()
         }
@@ -284,6 +307,21 @@ class Paging extends Toolbar {
      */
     onLastPageButtonClick() {
         this.currentPage = this.getMaxPages()
+    }
+
+    /**
+     * @summary Names the page buttons again in the new locale.
+     * @param {Object} payload
+     * @protected
+     */
+    onLocaleChange(payload) {
+        super.onLocaleChange(payload);
+
+        let me = this;
+
+        if (me.isConstructed && !me.isDestroying && !me.isDestroyed) {
+            me.updateButtonNames()
+        }
     }
 
     /**
@@ -334,6 +372,23 @@ class Paging extends Toolbar {
     }
 
     /**
+     * @summary Names the page buttons for screen readers. A button with a text or a name from the app keeps it.
+     * @protected
+     */
+    updateButtonNames() {
+        let me = this;
+
+        ['first', 'last', 'next', 'prev'].forEach(key => {
+            let button = me.down({reference: 'nav-button-' + key}),
+                name   = button?.vdom['aria-label'];
+
+            if (button && !button.text && (!name || name === me.buttonNames[key])) {
+                button.ariaLabel = me.buttonNames[key] = me.t('neo.toolbar.paging.' + key)
+            }
+        })
+    }
+
+    /**
      *
      */
     updateNavigationButtons() {
@@ -366,4 +421,5 @@ class Paging extends Toolbar {
     }
 }
 
+Catalog.registerDefaults(Paging.i18n, 'Neo.toolbar.Paging');
 export default Neo.setupClass(Paging);

@@ -48,6 +48,42 @@ test.describe('Container Items Merging', () => {
         expect(btn2.text).toBe('Button 2');
     });
 
+    test('Every container of a class gets its keyed items, also after an override on another one', () => {
+        class KeyedItems extends Container {
+            static config = {
+                className   : 'Neo.test.KeyedItems',
+                itemDefaults: {ntype: 'button'},
+
+                items: {
+                    label: {
+                        ntype: 'component',
+                        style: {color: 'black', margin: '1px'},
+                        tags : ['class'],
+                        text : 'class text'
+                    }
+                }
+            }
+        }
+        KeyedItems = Neo.setupClass(KeyedItems);
+
+        const
+            own  = {color: 'black', margin: '1px', ntype: 'component', tags: 'class,item', text: 'class text'},
+            read = config => {
+                const container                  = Neo.create(KeyedItems, config),
+                      {ntype, style, tags, text} = container.items[0],
+                      {color, margin}            = style;
+
+                tags.push('item');
+                container.destroy();
+                return {color, margin, ntype, tags: tags.join(), text}
+            };
+
+        expect(read({})).toEqual(own);
+        expect(read({}), 'the second one').toEqual(own);
+        expect(read({items: {label: {style: {color: 'red'}, text: 'changed'}}})).toEqual({...own, color: 'red', text: 'changed'});
+        expect(read({}), 'the one after an override').toEqual(own)
+    });
+
     test('Subclass should deeply merge object-based items when using a proxy config', () => {
         // Base class using a proxy config 'contentItems' to avoid collision with 'items' setter in Base
         class BaseContainer extends Container {

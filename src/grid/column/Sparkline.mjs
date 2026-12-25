@@ -54,12 +54,14 @@ class Sparkline extends ComponentColumn {
     }
 
     /**
+     * Always names `labels`, so a reused cell cannot keep those of the record it showed before.
      * @param {Object} config
      * @param {Record} record
      * @returns {Object}
      */
     applyRecordConfigs(config, record) {
         return {
+            labels: this.defaults?.labels ?? null,
             values: this.getRecordValue(record),
             ...config
         }

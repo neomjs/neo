@@ -289,9 +289,9 @@ test.describe('Portal examples overview and group pages', () => {
         expect(list.store.items.map(record => record.id)).toEqual(startHereIds);
 
         // the action opens its record in the selected build
-        expect(overview.down({reference: 'overview-action-gallery-book'}).url).toBe('https://neomjs.com/dist/production/examples/component/galleryBook/index.html?edition=engine-14-2');
+        expect(overview.down({reference: 'overview-action-gallery-book'}).url).toBe('https://neomjs.com/dist/production/examples/component/galleryBook/index.html?edition=engine-14-3');
         view.getController().onSelectBuild({id: 'dist_esm'});
-        expect(overview.down({reference: 'overview-action-gallery-book'}).url).toBe('https://neomjs.com/dist/esm/examples/component/galleryBook/index.html?edition=engine-14-2')
+        expect(overview.down({reference: 'overview-action-gallery-book'}).url).toBe('https://neomjs.com/dist/esm/examples/component/galleryBook/index.html?edition=engine-14-3')
     });
 
     test('the hoisted group index links unbanded Apps plus every band with its count, and marks the open destination', async () => {
@@ -875,45 +875,6 @@ test.describe('Portal examples overview and group pages', () => {
         expect(Example.matchesQuery(record, Example.tokenizeSearchText('swim'), groupTitles)).toBe(true);
         expect(Example.matchesQuery(record, Example.tokenizeSearchText('board container'), groupTitles)).toBe(true);
         expect(Example.matchesQuery(record, Example.tokenizeSearchText('calendar'), groupTitles)).toBe(false)
-    });
-
-    test('MainContainer registers and releases body-level "/" preventDefault as the view activates and deactivates', () => {
-        const events       = [],
-              originalMain = Neo.main;
-
-        Neo.main = {
-            ...originalMain,
-            DomEvents: {
-                ...originalMain?.DomEvents,
-                registerPreventDefaultKeys  : data => events.push({op: 'register',   id: data.id, keys: data.keys}),
-                unregisterPreventDefaultKeys: data => events.push({op: 'unregister', id: data.id, keys: data.keys})
-            }
-        };
-
-        try {
-            const view = createView();
-
-            view.mounted = true;
-            expect(events).toEqual([{op: 'register', id: 'document.body', keys: ['/']}]);
-            expect(view.isActiveView()).toBe(true);
-
-            view.wrapperCls = [...(view.wrapperCls || []), 'neo-inactive-item'];
-            expect(view.isActiveView()).toBe(false);
-            expect(events).toHaveLength(2);
-            expect(events[1]).toEqual({op: 'unregister', id: 'document.body', keys: ['/']});
-
-            view.wrapperCls = [];
-            expect(view.isActiveView()).toBe(true);
-            expect(events).toHaveLength(3);
-            expect(events[2]).toEqual({op: 'register', id: 'document.body', keys: ['/']});
-
-            view.destroy();
-            exampleView = null;
-            expect(events).toHaveLength(4);
-            expect(events[3]).toEqual({op: 'unregister', id: 'document.body', keys: ['/']})
-        } finally {
-            Neo.main = originalMain
-        }
     });
 
     test('a row step past a list\'s edge enters the page\'s next list, and one selection holds across a page\'s lists', async () => {

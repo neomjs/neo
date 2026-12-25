@@ -5,6 +5,11 @@ import NeoArray       from '../../../util/Array.mjs';
 import VDomUtil       from '../../../util/VDom.mjs';
 
 /**
+ * @summary The calendar's month view: a grid of weeks with each day's events, which the mouse wheel scrolls without
+ * end.
+ *
+ * All-day events and events of 24 hours or more show as bars. A double click opens an event's edit form, and dragging
+ * moves it to another day. {@link Neo.calendar.view.MainContainer} loads it for the `month` view.
  * @class Neo.calendar.view.month.Component
  * @extends Neo.component.Base
  */
@@ -160,7 +165,7 @@ class Component extends BaseComponent {
         {cn: [
             {cls: ['neo-days-header'], cn: [
                 {cls: ['neo-static-header'], style: {}, cn: [
-                    {tag: 'span', cls: ['neo-month-name'], flag: 'month-name'},
+                    {tag: 'span', cls: ['neo-month-name']},
                     {vtype: 'text'}
                 ]}
             ]},
@@ -199,7 +204,7 @@ class Component extends BaseComponent {
     }
 
     /**
-     * @summary Adds a week row's bar track: one bar per all-day record of an active calendar, from its first to its last
+     * @summary Adds a week row's bar track: one bar per bar record of an active calendar, from its first to its last
      * rendered day in the row, stacked in lanes. A row without such a record stays as it is.
      * @param {Object} row The week row vdom, holding its seven day cells
      * @protected
@@ -216,7 +221,7 @@ class Component extends BaseComponent {
 
         records.forEach(record => {
             let calendarRecord = calendarStore.get(record.calendarId),
-                span           = calendarRecord?.active && DateUtil.clipDaySpan(days, record);
+                span           = calendarRecord?.active && DateUtil.clipDaySpan(days, eventStore.getBarSpan(record));
 
             span && spans.push({...span, calendarRecord, end: span.endIndex + 1, record})
         });
@@ -379,8 +384,7 @@ class Component extends BaseComponent {
                 intlFormat_time : new Intl.DateTimeFormat(value, me.timeFormat)
             });
 
-            me.updateMonthNames(true);
-            me.updateHeader()
+            me.updateMonthNames()
         }
     }
 
@@ -401,6 +405,7 @@ class Component extends BaseComponent {
     }
 
     /**
+     * @summary Runs mount setup for the active month view and cancels a pending edit-form mount when the view unmounts.
      * Triggered after the mounted config got changed
      * @param {Boolean} value
      * @param {Boolean} oldValue
@@ -416,6 +421,10 @@ class Component extends BaseComponent {
             }
 
             me.updateHeaderHeight(true)
+        } else {
+            // Cancel a pending edit-form mount when this view is no longer the active card.
+            // Read the stored instance to avoid creating the container via the getter.
+            me.owner?._editEventContainer?.cancelInitVnode()
         }
     }
 
@@ -427,16 +436,11 @@ class Component extends BaseComponent {
      * @protected
      */
     afterSetShowWeekends(value, oldValue) {
-        // Provider bindings run during `super.construct` before `createContent` populates the week rows
-        if (oldValue !== undefined && this.isConstructed) {
-            let me   = this,
-                rows = me.vdom.cn[1].cn;
+        let me = this;
 
-            rows.forEach((row, index) => {
-                if (row.flag) {
-                    rows[index] = me.createWeek(DateUtil.convertFromyyyymmdd(row.cn[0].flag)).row
-                }
-            });
+        // Provider bindings run during `super.construct` before `createContent` populates the week rows
+        if (oldValue !== undefined && me.isConstructed) {
+            me.updateEvents(true);
 
             // triggers the vdom update
             me.updateHeader()
@@ -536,7 +540,7 @@ class Component extends BaseComponent {
     }
 
     /**
-     * @summary Builds one week row: the day cells with their timed events, and the bar track of the all-day records.
+     * @summary Builds one week row: the day cells with their timed events, and the row's bar track.
      * @param {Date} date The first day of the row, advanced past it while building
      * @returns {Object} The row vdom as `row`, plus `header`: a month header vdom when a month starts in the row, else null
      */
@@ -570,7 +574,6 @@ class Component extends BaseComponent {
                         cn : [{
                             tag : 'span',
                             cls : ['neo-month-name'],
-                            flag: 'month-name',
                             text: me.intlFormat_month.format(date)
                         }, {
                             vtype: 'text',
@@ -614,8 +617,8 @@ class Component extends BaseComponent {
 
                     // An event whose calendar is not in the store has nothing to give it a color, and
                     // `get()` answers `null` for it. The day is still drawn; the event is not.
-                    // All-day records are drawn as bars instead.
-                    if (calendarRecord?.active && !record.allDay) {
+                    // Bars are drawn in the track instead, and a timed event has its one entry on getEntryDay().
+                    if (calendarRecord?.active && !eventStore.isBarRecord(record) && DateUtil.matchDate(date, me.getEntryDay(record))) {
                         dayConfig.cn.push({
                             cls     : ['neo-event', 'neo-draggable', `neo-${calendarRecord.color}`],
                             flag    : recordKey,
@@ -647,6 +650,24 @@ class Component extends BaseComponent {
     }
 
     /**
+     * @summary Returns the day which holds a timed event's one entry: its start day, or the day after it when the start
+     * day is a hidden weekend day. The entry shows if that day is rendered and the event reaches it.
+     * @param {Neo.calendar.model.Event} record
+     * @returns {Date}
+     * @protected
+     */
+    getEntryDay(record) {
+        let day     = DateUtil.clone(record.startDate),
+            weekDay = day.getDay();
+
+        if (!this.showWeekends && (weekDay === 0 || weekDay === 6)) {
+            day.setDate(day.getDate() + 1)
+        }
+
+        return day
+    }
+
+    /**
      * @summary Returns the days which a week row renders, so hidden weekends are left out.
      * @param {Object} row The week row vdom
      * @returns {String[]} The yyyy-mm-dd flags of the rendered day cells, ascending
@@ -665,17 +686,19 @@ class Component extends BaseComponent {
     }
 
     /**
+     * @summary Rebuilds rendered rows after calendar loads without resetting the buffered week window.
      * @param {Object[]} data
      */
     onCalendarStoreLoad(data) {
-        this.eventStore.getCount() > 0 && this.createContent()
+        this.eventStore.getCount() > 0 && this.updateEvents()
     }
 
     /**
+     * @summary Rebuilds rendered rows after calendar changes without resetting the buffered week window.
      * @param {Object} data
      */
     onCalendarStoreRecordChange(data) {
-        this.createContent()
+        this.updateEvents()
     }
 
     /**
@@ -714,17 +737,19 @@ class Component extends BaseComponent {
     }
 
     /**
+     * @summary Rebuilds rendered rows after event loads and sort notifications without resetting the buffered week window.
      * @param {Object[]} data
      */
     onEventStoreLoad(data) {
-        this.calendarStore.getCount() > 0 && this.createContent()
+        this.calendarStore.getCount() > 0 && this.updateEvents()
     }
 
     /**
+     * @summary Rebuilds rendered rows after event changes without resetting the buffered week window.
      * @param {Object[]} data
      */
     onEventStoreRecordChange(data) {
-        this.createContent()
+        this.updateEvents()
     }
 
     /**
@@ -928,6 +953,28 @@ class Component extends BaseComponent {
     }
 
     /**
+     * @summary Rebuilds the current week rows in place after event or calendar changes, preserving the rendered window.
+     * @param {Boolean} [silent=false]
+     */
+    updateEvents(silent=false) {
+        let me = this;
+
+        if (!me.mounted) {
+            me.needsEventUpdate = true
+        } else {
+            let rows = me.vdom.cn[1].cn;
+
+            rows.forEach((row, index) => {
+                if (row.flag) {
+                    rows[index] = me.createWeek(DateUtil.convertFromyyyymmdd(row.cn[0].flag)).row
+                }
+            });
+
+            !silent && me.update()
+        }
+    }
+
+    /**
      * @param {Boolean} [create=false]
      */
     updateHeader(create=false) {
@@ -1018,19 +1065,20 @@ class Component extends BaseComponent {
     }
 
     /**
-     * @param {Boolean} [silent=false]
+     * @summary Writes the names of the rendered months again, after the locale or the format changed.
      */
-    updateMonthNames(silent=false) {
-        let me     = this,
-            date   = me.currentDate, // cloned
-            months = VDomUtil.getFlags(me.vdom, 'month-name');
+    updateMonthNames() {
+        let me = this;
 
-        months.forEach(month => {
-            month.text = me.intlFormat_month.format(date);
-            date.setMonth(date.getMonth() + 1);
+        // Provider bindings run during `super.construct` before `createContent` populates the week rows
+        me.vdom.cn[1].cn?.forEach((node, index, rows) => {
+            if (node.cls.includes('neo-month-header')) {
+                // The week below a month header carries the first day of that month as its flag
+                node.cn[0].cn[0].text = me.intlFormat_month.format(DateUtil.convertFromyyyymmdd(rows[index + 1].flag))
+            }
         });
 
-        me.update()
+        me.updateHeader()
     }
 }
 

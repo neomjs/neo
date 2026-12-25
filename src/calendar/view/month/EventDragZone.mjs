@@ -4,9 +4,11 @@ import DragZone           from '../../../draggable/DragZone.mjs';
 import NeoArray           from '../../../util/Array.mjs';
 import VDomUtil           from '../../../util/VDom.mjs';
 
-const dayInMs = 86400000;
-
 /**
+ * @summary Moves a dragged event or bar of the month view to another day.
+ *
+ * An event keeps its start time and duration, a bar moves by whole days, and a cancelled drag changes nothing.
+ * {@link Neo.calendar.view.month.plugin.DragDrop} creates it.
  * @class Neo.calendar.view.month.EventDragZone
  * @extends Neo.draggable.DragZone
  */
@@ -22,7 +24,7 @@ class EventDragZone extends DragZone {
          */
         addDragProxyCls: false,
         /**
-         * The yyyy-mm-dd day on which the dragged all-day bar got grabbed. Null for a timed event and between drags.
+         * The yyyy-mm-dd day on which the dragged bar got grabbed. Null for an event of a day cell and between drags.
          * @member {String|null} anchorDay=null
          * @protected
          */
@@ -66,7 +68,7 @@ class EventDragZone extends DragZone {
     }
 
     /**
-     * @summary Moves the mounted drag proxy into the newly hovered `.neo-day` cell right below `.neo-day-number`.
+     * @summary Appends the mounted drag proxy after existing content in the newly hovered `.neo-day` cell.
      * @param {String|null} value
      * @param {String|null} oldValue
      * @protected
@@ -79,7 +81,6 @@ class EventDragZone extends DragZone {
                 Neo.applyDeltas(me.windowId, {
                     action  : 'moveNode',
                     id      : me.dragProxy.id,
-                    index   : 1,
                     parentId: value
                 })
             }
@@ -98,7 +99,7 @@ class EventDragZone extends DragZone {
             vdom      = me.dragProxyConfig?.vdom,
             clone     = VDomUtil.clone(vdom ? vdom : me.dragElement);
 
-        const config = {
+        let config = {
             module          : DragProxyComponent,
             appName         : me.appName,
             moveInMainThread: me.moveInMainThread,
@@ -136,8 +137,8 @@ class EventDragZone extends DragZone {
     }
 
     /**
-     * @summary Commits the drop on the target `.neo-day` cell: a timed event takes that day and keeps its start time and
-     * duration, an all-day record moves by the days between the grabbed day and that one. A `data.cancelled` drag
+     * @summary Commits the drop on the target `.neo-day` cell: an event of a day cell takes that day and keeps its start
+     * time and duration, a bar record moves by the days between the grabbed day and that one. A `data.cancelled` drag
      * commits nothing and re-renders the month view from the unchanged record.
      * @param {Object} [data] The `drag:end` data, or `{cancelled: true}` for a cancelled drag
      */
@@ -154,10 +155,13 @@ class EventDragZone extends DragZone {
 
         if (data?.cancelled) {
             me.removeBodyCursorCls();
-            owner?.createContent()
+            owner?.updateEvents()
         } else if (record && dayFlag) {
-            if (record.allDay) {
-                ({endDate, startDate} = me.getMovedAllDayDates(record, dayFlag))
+            if (owner.eventStore.isBarRecord(record)) {
+                ({endDate, startDate} = owner.eventStore.getMovedBarDates(record, {fromDay: me.anchorDay, toDay: dayFlag}))
+            } else if (dayFlag === DateUtil.convertToyyyymmdd(owner.getEntryDay(record))) {
+                // The entry can sit after a hidden start day: a drop on the entry's own day moves nothing
+                ({endDate, startDate} = record)
             } else {
                 [year, month, day] = dayFlag.split('-').map(Number);
 
@@ -170,7 +174,7 @@ class EventDragZone extends DragZone {
 
             // A drop back onto the starting day changes no field and fires no recordChange: the proxy teardown
             // still needs one restore pass. A moved drop re-renders through the store's recordChange listeners.
-            if (+record.startDate === +startDate && +record.endDate === +endDate) owner?.createContent();
+            if (+record.startDate === +startDate && +record.endDate === +endDate) owner?.updateEvents();
 
             record.set({endDate, startDate})
         }
@@ -204,12 +208,13 @@ class EventDragZone extends DragZone {
 
     /**
      * @summary Syncs main-thread DragDrop configs, measures the dragged node, creates the proxy, and runs initial target
-     * resolution. For an all-day bar it also reads the day which got grabbed, and puts the proxy into that day cell.
+     * resolution. For a bar it also reads the day which got grabbed, and puts the proxy into that day cell.
      * @param {Object} data The `drag:start` data: `path[0]` is the dragged node, `path[1]` its day cell or bar track
      */
     async dragStart(data) {
         let me                = this,
             {eventRecord}     = me,
+            isBar             = me.owner.eventStore.isBarRecord(eventRecord),
             parentId          = data.path[1].id,
             [, rects, styles] = await Promise.all([
                 Neo.main.addon.DragDrop?.setConfigs({
@@ -218,13 +223,13 @@ class EventDragZone extends DragZone {
                     ...me.getMainThreadConfigs()
                 }),
                 me.owner.getDomRect([me.getDragElementRoot().id, parentId]),
-                eventRecord.allDay ? Neo.main.DomAccess.getComputedStyle?.({id: parentId, style: 'direction', windowId: me.windowId}) : null
+                isBar ? Neo.main.DomAccess.getComputedStyle?.({id: parentId, style: 'direction', windowId: me.windowId}) : null
             ]),
             eventDuration = (eventRecord.endDate - eventRecord.startDate) / 60 / 1000,
             rect          = rects?.[0] || me.getDragElementRect(data) || {height: 0, left: 0, top: 0, width: 0, x: 0, y: 0},
             offsetX       = data.clientX - rect.left,
             offsetY       = data.clientY - rect.top,
-            anchorDay     = !eventRecord.allDay ? null : me.getAnchorDay({
+            anchorDay     = !isBar ? null : me.getAnchorDay({
                 clientX  : data.clientX,
                 isRtl    : styles?.direction === 'rtl',
                 trackId  : parentId,
@@ -257,8 +262,8 @@ class EventDragZone extends DragZone {
     }
 
     /**
-     * @summary Returns the day on which an all-day bar got grabbed: the rendered day of its week row below the pointer,
-     * kept inside the days which the bar covers in that row.
+     * @summary Returns the day on which a bar got grabbed: the rendered day of its week row below the pointer, kept
+     * inside the days which the bar covers in that row.
      * @param {Object}  data
      * @param {Number}  data.clientX   The horizontal pointer position at the drag start
      * @param {Boolean} data.isRtl     True when the row flows from right to left, which mirrors the day index
@@ -272,7 +277,7 @@ class EventDragZone extends DragZone {
         let me                     = this,
             {owner}                = me,
             days                   = owner.getRenderedDays(VDomUtil.find(owner.vdom, trackId).parentNode),
-            {endIndex, startIndex} = DateUtil.clipDaySpan(days, me.eventRecord),
+            {endIndex, startIndex} = DateUtil.clipDaySpan(days, owner.eventStore.getBarSpan(me.eventRecord)),
             index                  = startIndex;
 
         if (trackRect?.width > 0) {
@@ -287,33 +292,21 @@ class EventDragZone extends DragZone {
     }
 
     /**
-     * @summary Returns an all-day record's dates moved by the days from the anchor day to the drop day. The move counts
-     * calendar days rather than minutes, so the record keeps its number of days across a daylight-saving change.
-     * @param {Neo.calendar.model.Event} record  The dragged all-day record
-     * @param {String}                   dayFlag The yyyy-mm-dd value of the day which received the drop
-     * @returns {{endDate: Date, startDate: Date}} Clones of the record's dates, unchanged for a drop on the anchor day
-     * @protected
-     */
-    getMovedAllDayDates(record, dayFlag) {
-        // rounded, since a day with a daylight-saving change has 23 or 25 hours
-        let deltaDays = Math.round((DateUtil.convertFromyyyymmdd(dayFlag) - DateUtil.convertFromyyyymmdd(this.anchorDay)) / dayInMs),
-            endDate   = DateUtil.clone(record.endDate),
-            startDate = DateUtil.clone(record.startDate);
-
-        if (deltaDays) {
-            endDate  .setDate(endDate  .getDate() + deltaDays);
-            startDate.setDate(startDate.getDate() + deltaDays)
-        }
-
-        return {endDate, startDate}
-    }
-
-    /**
      * @summary Removes the `neo-cursor-move` class from `document.body` when a month event drag ends.
      */
     removeBodyCursorCls() {
         Neo.applyDeltas(this.windowId, {id: 'document.body', cls: {remove: ['neo-cursor-move']}})
     }
 }
+
+/**
+ * Fires after the month event drag proxy was created, before the initial drag movement is processed.
+ * @event dragStart
+ * @param {Object} data
+ * @param {Object} data.dragElementRect The bounding rectangle of the dragged event element
+ * @param {String} data.id              The id of this drag zone
+ * @param {Number} data.offsetX         The horizontal pointer offset inside the dragged element
+ * @param {Number} data.offsetY         The vertical pointer offset inside the dragged element
+ */
 
 export default Neo.setupClass(EventDragZone);

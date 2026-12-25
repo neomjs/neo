@@ -47,8 +47,8 @@ test.describe('Portal examples section', () => {
             }})
         });
         const [reader] = await Promise.all([page.waitForEvent('popup'), releaseBook.press('Enter')]);
-        await expect(reader.locator('.neo-gallery-book').getByRole('heading', {name: 'Neo.mjs 14.2', exact: true})).toBeVisible();
-        await expect(reader.locator('.neo-gallery-book-example-subtitle')).toContainText('Application engine for front-end runtime');
+        await expect(reader.locator('.neo-gallery-book').getByRole('heading', {name: 'Neo.mjs 14.3', exact: true})).toBeVisible();
+        await expect(reader.locator('.neo-gallery-book-example-subtitle')).toContainText('Live Docs & Worker Physics');
         await reader.getByRole('navigation', {name: 'Editions'}).getByRole('link', {name: 'Working Light'}).click();
         await expect(reader.locator('.neo-gallery-book').getByRole('heading', {name: 'Working Light', exact: true})).toBeVisible();
         await reader.close();

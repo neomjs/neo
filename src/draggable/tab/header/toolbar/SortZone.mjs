@@ -2,6 +2,10 @@ import BaseSortZone from '../../../container/SortZone.mjs';
 import NeoArray     from '../../../../util/Array.mjs';
 
 /**
+ * @summary Reorders the tabs of a tab container when a tab header button is dragged.
+ *
+ * {@link Neo.tab.header.Toolbar} creates it when `dragResortable` is `true`, which {@link Neo.tab.Container} passes
+ * down. Other items of the toolbar cannot be dragged.
  * @class Neo.draggable.tab.header.toolbar.SortZone
  * @extends Neo.draggable.container.SortZone
  */
@@ -76,7 +80,7 @@ class SortZone extends BaseSortZone {
      * @returns {Object}
      */
     getDragProxyConfig() {
-        const
+        let
             config    = super.getDragProxyConfig(),
             container = this.owner?.up?.('tab-container'),
             variant   = container?.ui && `neo-${container.ntype}-${container.ui}`;
@@ -108,7 +112,7 @@ class SortZone extends BaseSortZone {
      * @param {Object} data
      */
     async processDragEnd(data) {
-        const promise = super.processDragEnd(data);
+        let promise = super.processDragEnd(data);
 
         this.timeout(300).then(() => {
             let {owner} = this;

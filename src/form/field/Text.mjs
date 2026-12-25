@@ -47,6 +47,7 @@ class Text extends Field {
          */
         autoCapitalize_: 'off',
         /**
+         * True lets the browser suggest earlier entries, false asks it not to
          * @member {Boolean} autoComplete_=false
          * @reactive
          */
@@ -96,6 +97,8 @@ class Text extends Field {
          */
         emptyValue: null,
         /**
+         * The error text below the input, which also marks the field as invalid until `value` changes,
+         * or `null` for none
          * @member {String|null} error_=null
          * @reactive
          */
@@ -122,10 +125,12 @@ class Text extends Field {
          */
         errorTextMinLength: data => `Min length violation: ${data.valueLength} / ${data.minLength}`,
         /**
+         * The error text of a required field which is empty
          * @member {String} errorTextRequired='Required'
          */
         errorTextRequired: 'Required',
         /**
+         * Hides the label node and exposes a custom string labelText as the input's aria-label.
          * @member {Boolean} hideLabel_=false
          * @reactive
          */
@@ -221,6 +226,7 @@ class Text extends Field {
          */
         minLength_: null,
         /**
+         * The hint inside the empty input, or `null` for none
          * @member {String|null} placeholderText_=null
          * @reactive
          */
@@ -242,6 +248,7 @@ class Text extends Field {
          */
         showCharacterCount_: false,
         /**
+         * True adds `labelOptionalText` to a label given as a string, unless the field is required
          * @member {Boolean} showOptionalText_=false
          * @reactive
          */
@@ -262,6 +269,7 @@ class Text extends Field {
          */
         subLabelCls_: [],
         /**
+         * A second label between the label and the input, which only shows while `labelPosition` is `'top'`
          * @member {String} subLabelText_=null
          * @reactive
          */
@@ -518,6 +526,7 @@ class Text extends Field {
             node = me.labelPosition === 'inline' ? me.getCenterBorderEl() : me.vdom.cn[0];
 
         node.removeDom = value;
+        me.syncLabelAria();
         me.updateInputWidth()
     }
 
@@ -694,7 +703,8 @@ class Text extends Field {
             }
         }
 
-        !me.hideLabel && me.update()
+        me.syncLabelAria();
+        me.update()
     }
 
     /**
@@ -782,9 +792,9 @@ class Text extends Field {
     }
 
     /**
-     * Triggered after the readOnly config got changed
-     * @param {Boolean} value
-     * @param {Boolean} oldValue
+     * @summary Updates read-only styling, input attribute, and trigger visibility when `readOnly` changes.
+     * @param {Boolean} value    The new read-only state
+     * @param {Boolean} oldValue The previous read-only state
      * @protected
      */
     afterSetReadOnly(value, oldValue) {
@@ -797,7 +807,7 @@ class Text extends Field {
         me.updateReadOnlyState();
 
         me.triggers?.forEach(trigger => {
-            trigger.hidden = value ? true : trigger.getHiddenState?.() || false
+            trigger.hidden = value ? true : (trigger.showOnHover && !trigger.isHovered) || trigger.getHiddenState?.() || false
         })
     }
 
@@ -907,6 +917,12 @@ class Text extends Field {
             nodes        = isWrapped ? inputEl.cn.filter(node => !oldValue.some(item => item.id === node.componentId)) : [inputEl],
             postTriggers = value.filter(item => item.align !== 'start').sort((a, b) => b.weight - a.weight), // DESC
             preTriggers  = value.filter(item => item.align === 'start').sort((a, b) => a.weight - b.weight); // ASC
+
+        if (me.readOnly) {
+            value.forEach(trigger => {
+                trigger.hidden = true
+            })
+        }
 
         nodes = [
             ...preTriggers.map( trigger => trigger.createVdomReference()),
@@ -1696,6 +1712,18 @@ class Text extends Field {
 
         if (descriptions.length) input['aria-describedby'] = descriptions.join(' ');
         else delete input['aria-describedby']
+    }
+
+    /**
+     * @summary Keeps a custom string label available through aria-label while the visible label is hidden.
+     * @protected
+     */
+    syncLabelAria() {
+        let me        = this,
+            labelText = me.labelText,
+            ariaLabel = me.hideLabel && Neo.isString(labelText) && labelText !== 'LabelText' ? labelText : null;
+
+        me.changeInputElKey('aria-label', ariaLabel, true)
     }
 
     /**

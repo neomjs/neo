@@ -55,7 +55,7 @@ test('a cascade moves its bars and their links together, from the previous dates
 
     await page.locator('.neo-timeline-bar[data-event-id="survey"]').focus();
     const sampling = sample(page, 2400);
-    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Control+ArrowRight');
     const frames = await sampling, after = await lefts(page);
 
     for (const id of moved) {
@@ -79,7 +79,7 @@ test('under reduced motion the cascade lands in one update', async ({page, neura
 
     await page.locator('.neo-timeline-bar[data-event-id="survey"]').focus();
     const sampling = sample(page, 800);
-    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Control+ArrowRight');
     const frames = await sampling, after = await lefts(page);
 
     for (const id of moved) {
@@ -97,7 +97,7 @@ test('reduced motion switched on after an animated cascade leaves the next one i
     await bar.focus();
     const first0    = await lefts(page),
           sampling0 = sample(page, 1200);
-    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Control+ArrowRight');
     const frames0 = await sampling0, first1 = await lefts(page);
 
     expect(frames0.some(frame => moved.some(id => frame.lefts[id] > first0[id] && frame.lefts[id] < first1[id])), 'the first move animates')
@@ -109,7 +109,7 @@ test('reduced motion switched on after an animated cascade leaves the next one i
 
     const before   = await lefts(page),
           sampling = sample(page, 800);
-    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Control+ArrowRight');
     const frames = await sampling, after = await lefts(page);
 
     for (const id of moved) {
@@ -124,7 +124,7 @@ test('a zoom during the steps ends them at the final geometry', async ({page, ne
     const before       = await lefts(page);
 
     await page.locator('.neo-timeline-bar[data-event-id="survey"]').focus();
-    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Control+ArrowRight');
     // Mid-move: the cascade's last successor has left its place.
     await expect.poll(async () => (await lefts(page)).materials).toBeGreaterThan(before.materials);
 

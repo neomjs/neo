@@ -104,17 +104,17 @@ test.describe('Neo.board.SelectionModel & keyboard / ARIA contract', () => {
         expect(allCards.filter(card => card.vdom.tabIndex === 0).map(card => card.record.id)).toEqual(['b1']);
         expect(allCards.filter(card => card.vdom.tabIndex === -1)).toHaveLength(allCards.length - 1);
 
-        // Card ARIA attributes
+        // Card ARIA attributes (no unsupported aria-selected on listitem)
+        expect('aria-selected' in board.getCard('b1').vdom).toBe(false);
         expect(board.getCard('b1').vdom).toMatchObject({
             role                  : 'listitem',
             'aria-roledescription': 'card',
-            'aria-selected'       : 'false',
             'aria-posinset'       : 1,
             'aria-setsize'        : 3,
             tabIndex              : 0
         });
+        expect('aria-selected' in board.getCard('b3').vdom).toBe(false);
         expect(board.getCard('b3').vdom).toMatchObject({
-            'aria-selected': 'false',
             'aria-posinset': 3,
             'aria-setsize' : 3,
             tabIndex       : -1
@@ -180,7 +180,8 @@ test.describe('Neo.board.SelectionModel & keyboard / ARIA contract', () => {
         sm.onKeyDownSpace({});
         expect(sm.items).toEqual(['b1']);
         expect(board.getCard('b1').cls).toContain('neo-selected');
-        expect(board.getCard('b1').vdom['aria-selected']).toBe('true');
+        expect(board.getCard('b1').vdom['aria-description']).toBe('Selected');
+        expect('aria-selected' in board.getCard('b1').vdom).toBe(false);
         expect(board.liveRegionNode.text).toBe('1 card selected');
 
         // Shift+Down extends contiguous selection in backlog: 'b1'..'b2', then 'b1'..'b3'
@@ -203,7 +204,8 @@ test.describe('Neo.board.SelectionModel & keyboard / ARIA contract', () => {
         sm.onKeyDownEscape({});
         expect(sm.items).toEqual([]);
         expect(board.getCard('b1').cls).not.toContain('neo-selected');
-        expect(board.getCard('b1').vdom['aria-selected']).toBe('false');
+        expect(board.getCard('b1').vdom['aria-description']).toBeUndefined();
+        expect('aria-selected' in board.getCard('b1').vdom).toBe(false);
         expect(board.liveRegionNode.text).toBe('Selection cleared');
 
         const countAfterClear = events.length;
@@ -422,7 +424,8 @@ test.describe('Neo.board.SelectionModel & keyboard / ARIA contract', () => {
         expect(store.get('b1')).toBe(hidden);
         expect(board.getCard(hidden)).toBe(card);
         expect(card.record).toBe(hidden);
-        expect(card.vdom['aria-selected']).toBe('true')
+        expect(card.vdom['aria-description']).toBe('Selected');
+        expect('aria-selected' in card.vdom).toBe(false)
     });
 
     test('removing a filtered selected record prunes its key and does not restore it on clearFilters', () => {
@@ -496,7 +499,8 @@ test.describe('Neo.board.SelectionModel & keyboard / ARIA contract', () => {
             sm.select(record);
             expect(card.cls).toContain('neo-selected');
             expect(card.getVdomRoot().cls).toContain('neo-selected');
-            expect(card.vdom['aria-selected']).toBe('true');
+            expect(card.vdom['aria-description']).toBe('Selected');
+            expect('aria-selected' in card.vdom).toBe(false);
             expect(card.vdom.tabIndex).toBe(-1);
             expect(unsilencedUpdates, 'a detached card must not request an unsilenced update').toBe(0)
         } finally {
@@ -508,7 +512,7 @@ test.describe('Neo.board.SelectionModel & keyboard / ARIA contract', () => {
         expect(card.parent).toBe(board.getColumn('backlog').body);
         expect(card.cls).toContain('neo-selected');
         expect(card.getVdomRoot().cls).toContain('neo-selected');
-        expect(card.vdom['aria-selected']).toBe('true')
+        expect(card.vdom['aria-description']).toBe('Selected')
     });
 
     test('selection by record key and focus navigation past the window work on a 2,000-record sliced column', async () => {
@@ -537,7 +541,7 @@ test.describe('Neo.board.SelectionModel & keyboard / ARIA contract', () => {
         // Select 's-1' while rendered
         sm.select('s-1');
         expect(board.getCard('s-1').cls).toContain('neo-selected');
-        expect(board.getCard('s-1').vdom['aria-selected']).toBe('true');
+        expect(board.getCard('s-1').vdom['aria-description']).toBe('Selected');
 
         // Navigate Down past the 3-card window ('s-1' -> 's-2' -> 's-3' -> 's-4'): step to 's-4' scrolls and renders 's-4' first
         await sm.onKeyDownDown({});
@@ -565,13 +569,15 @@ test.describe('Neo.board.SelectionModel & keyboard / ARIA contract', () => {
         expect(board.getCard('s-2000').vdom['aria-posinset']).toBe(2000);
         expect(board.getCard('s-2000').vdom['aria-setsize']).toBe(2000);
 
-        // Home key jumps back to 's-1' -> re-projected 's-1' card still carries neo-selected and aria-selected="true"
+        // Home key jumps back to 's-1' -> re-projected 's-1' card still carries neo-selected and aria-description="Selected"
         await sm.onKeyDownHome({});
         const restored = board.getCard('s-1');
         expect(restored).toBeTruthy();
         expect(restored.cls).toContain('neo-selected');
-        expect(restored.vdom['aria-selected']).toBe('true');
-        expect(restored.vdom.tabIndex).toBe(0)
+        expect(restored.vdom['aria-description']).toBe('Selected');
+        expect('aria-selected' in restored.vdom).toBe(false);
+        expect(restored.vdom.tabIndex).toBe(0);
+        expect(restored.getMenuButtonNode().tabIndex).toBe(0)
     });
 
     test('scroll and a status edit read each affected column once on the 10,000-ticket board', () => {
@@ -666,5 +672,125 @@ test.describe('Neo.board.SelectionModel & keyboard / ARIA contract', () => {
         expect(board.getCardPosition(card.record)).toEqual({status: 'backlog', lane: 'Beacon', index: 2});
         expect(board.getCard('moving')).toBe(card);
         expect(card.vdom.tabIndex).toBe(0)
+    });
+
+    test('scopes roving tabIndex to active card and its menu action across 40 cards, and distinguishes duplicate titles and column collapse labels', async () => {
+        const rows = Array.from({length: 40}, (_, i) => ({
+            id    : `c-${i + 1}`,
+            title : i < 2 ? 'Duplicate task' : i === 39 ? 'Duplicate task' : `Task ${i + 1}`,
+            status: i < 25 ? 'backlog' : 'done',
+            order : (i + 1) * 100
+        }));
+
+        store = createStore(rows);
+        board = createBoard({
+            store,
+            columns: [
+                {status: 'backlog', title: 'Backlog'},
+                {status: 'done',    title: 'Done'}
+            ]
+        });
+
+        const sm       = board.selectionModel,
+              allCards = [...board.cardMap.values()];
+
+        expect(allCards).toHaveLength(40);
+
+        // Exactly one card and one card menu button carry tabIndex: 0
+        expect(allCards.filter(c => c.vdom.tabIndex === 0).map(c => c.record.id)).toEqual(['c-1']);
+        expect(allCards.filter(c => c.getMenuButtonNode().tabIndex === 0).map(c => c.record.id)).toEqual(['c-1']);
+        expect(allCards.filter(c => c.getMenuButtonNode().tabIndex === -1)).toHaveLength(39);
+
+        // Accessible names identify unique cards and disambiguate equal titles with column + position
+        expect(board.getCard('c-3').getMenuButtonNode()['aria-label']).toBe('Edit card: Task 3');
+        expect(board.getCard('c-1').getMenuButtonNode()['aria-label']).toBe('Edit card: Duplicate task (Backlog, #1)');
+        expect(board.getCard('c-2').getMenuButtonNode()['aria-label']).toBe('Edit card: Duplicate task (Backlog, #2)');
+        expect(board.getCard('c-40').getMenuButtonNode()['aria-label']).toBe('Edit card: Duplicate task (Done, #15)');
+
+        // Column collapse actions identify their column and reflect collapsed state
+        const backlogToggle = board.getColumn('backlog').header.vdom.cn[2],
+              doneToggle    = board.getColumn('done').header.vdom.cn[2];
+
+        expect(backlogToggle['aria-label']).toBe('Collapse Backlog column');
+        expect(doneToggle['aria-label']).toBe('Collapse Done column');
+
+        // Moving focus moves tabIndex: 0 for both the card and its menu button
+        await sm.onKeyDownDown({});
+        expect(sm.focusedKey).toBe('c-2');
+        expect(board.getCard('c-1').vdom.tabIndex).toBe(-1);
+        expect(board.getCard('c-1').getMenuButtonNode().tabIndex).toBe(-1);
+        expect(board.getCard('c-2').vdom.tabIndex).toBe(0);
+        expect(board.getCard('c-2').getMenuButtonNode().tabIndex).toBe(0);
+
+        // Collapsing the active column shifts roving tabIndex to the next open column's first card + menu button
+        board.getColumn('backlog').collapsed = true;
+        expect(board.getColumn('backlog').header.vdom.cn[2]['aria-label']).toBe('Expand Backlog column');
+        expect(sm.focusedKey).toBe('c-26');
+        expect(board.getCard('c-26').vdom.tabIndex).toBe(0);
+        expect(board.getCard('c-26').getMenuButtonNode().tabIndex).toBe(0);
+        expect(board.getCard('c-2').vdom.tabIndex).toBe(-1);
+        expect(board.getCard('c-2').getMenuButtonNode().tabIndex).toBe(-1)
+    });
+
+    test('isolates Arrow, Home, End, Ctrl+Arrow, Shift+Arrow, Space, and Enter from nested card actions and column/lane headers', async () => {
+        store = createStore([
+            {id: 'a1', title: 'Alpha', status: 'backlog',     lane: 'Core', order: 1000},
+            {id: 'a2', title: 'Beta',  status: 'backlog',     lane: 'Core', order: 2000},
+            {id: 'a3', title: 'Gamma', status: 'in-progress', lane: 'Core', order: 1000}
+        ]);
+        board = createBoard({
+            store,
+            laneField: 'lane',
+            columns  : [
+                {status: 'backlog',     title: 'Backlog'},
+                {status: 'in-progress', title: 'In progress'}
+            ]
+        });
+
+        const sm         = board.selectionModel,
+              card       = board.getCard('a1'),
+              menuPath   = [{id: `${card.id}__menu`, tagName: 'button', cls: ['neo-board-card-menu-button']}, {id: card.id, cls: ['neo-board-card']}],
+              headerPath = [{id: 'col__collapse', tagName: 'button', cls: ['neo-board-column-collapse']}, {id: 'col__header', cls: ['neo-board-column-header']}],
+              lanePath   = [{id: 'lane__collapse', tagName: 'button', cls: ['neo-board-lane-collapse']}, {id: 'lane__header', cls: ['neo-board-lane-header']}];
+
+        // Lane and swimlane-column collapse buttons carry distinctive accessible names
+        expect(board.getColumn('backlog', 'Core').header.vdom.cn[2]['aria-label']).toBe('Collapse Backlog (Core) column');
+        expect(board.getLane('Core').header.vdom.cn[0].cn[0]['aria-label']).toBe('Collapse Core lane');
+
+        let activations = 0;
+        board.on('cardActivate', () => activations++);
+
+        for (const path of [menuPath, headerPath, lanePath]) {
+            expect(await sm.onKeyDownDown({path})).toBeNull();
+            expect(await sm.onKeyDownUp({path})).toBeNull();
+            expect(await sm.onKeyDownLeft({path})).toBeNull();
+            expect(await sm.onKeyDownRight({path})).toBeNull();
+            expect(await sm.onKeyDownHome({path})).toBeNull();
+            expect(await sm.onKeyDownEnd({path})).toBeNull();
+            expect(await sm.onKeyDownCtrlDown({ctrlKey: true, path})).toBeNull();
+            expect(await sm.onKeyDownCtrlRight({ctrlKey: true, path})).toBeNull();
+            expect(await sm.onKeyDownShiftDown({shiftKey: true, path})).toBeNull();
+            sm.onKeyDownSpace({path});
+            expect(sm.onKeyDownEnter({path})).toBeNull();
+        }
+
+        // Card keydown also ignores Enter/F2 originating on the nested menu button
+        card.onCardKeyDown({key: 'Enter', path: menuPath});
+        card.onCardKeyDown({key: 'F2',    path: menuPath});
+        expect(card.isEditingTitle).toBe(false);
+
+        // Neither focus, card order, status, selection, nor activation changed
+        expect(sm.focusedKey).toBe('a1');
+        expect(sm.items).toEqual([]);
+        expect(activations).toBe(0);
+        expect(board.getColumnRecords('backlog', 'Core').map(r => r.id)).toEqual(['a1', 'a2']);
+
+        // From the card wrapper itself, navigation, selection, and Ctrl+Right move still work
+        const cardPath = [{id: card.id, cls: ['neo-board-card']}];
+        sm.onKeyDownSpace({path: cardPath});
+        expect(sm.items).toEqual(['a1']);
+        await sm.onKeyDownCtrlRight({ctrlKey: true, path: cardPath});
+        expect(store.get('a1').status).toBe('in-progress');
+        expect(sm.focusedKey).toBe('a1')
     })
 });

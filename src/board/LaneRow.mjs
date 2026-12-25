@@ -262,12 +262,23 @@ class LaneRow extends Container {
         title.text = me.title ?? (me.value != null ? String(me.value) : (me.board?.emptyLaneTitle ?? 'Unassigned'));
         badge.text = String(count);
 
+        let laneLabel = title.text || 'lane';
+
         toggle['aria-expanded'] = String(!collapsed);
-        toggle['aria-label']    = collapsed ? 'Expand lane' : 'Collapse lane';
+        toggle['aria-label']    = `${collapsed ? 'Expand' : 'Collapse'} ${laneLabel} lane`;
         toggle.text             = collapsed ? '▸' : '▾';
 
         header.update()
     }
 }
+
+/**
+ * Fires after the lane collapses or expands and its class, columns container and header reflect the new state. Also
+ * fires at construction for an initially collapsed lane.
+ * @event collapse
+ * @param {Object}            data
+ * @param {Boolean}           data.collapsed True when collapsed, false when expanded
+ * @param {Neo.board.LaneRow} data.lane      This lane
+ */
 
 export default Neo.setupClass(LaneRow);

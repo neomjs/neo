@@ -43,6 +43,7 @@ class Tree extends Base {
          */
         baseCls: ['neo-tree-list'],
         /**
+         * True clears the selection and keeps items from getting selected, while a click still toggles a folder
          * @member {Boolean} disableSelection=false
          * @reactive
          */
@@ -95,7 +96,7 @@ class Tree extends Base {
     }
 
     /**
-     * Triggered after the draggable config got changed
+     * @summary Lazily creates the tree's DragZone once `draggable` is enabled, skipping creation if torn down or toggled off.
      * @param {Boolean} value
      * @param {Boolean} oldValue
      * @protected
@@ -108,6 +109,8 @@ class Tree extends Base {
                 console.error('tree.List can be either draggable or dragResortable, not both.', me.id)
             } else if (!me.dragZone) {
                 import('../draggable/tree/DragZone.mjs').then(module => {
+                    if (me.isDestroying || me.isDestroyed || !me.draggable || me.dragZone) return;
+
                     me.dragZone = Neo.create({
                         module  : module.default,
                         appName : me.appName,
@@ -121,7 +124,7 @@ class Tree extends Base {
     }
 
     /**
-     * Triggered after the dragResortable config got changed
+     * @summary Lazily creates the tree's SortZone once `dragResortable` is enabled, skipping creation if torn down or toggled off.
      * @param {Boolean} value
      * @param {Boolean} oldValue
      * @protected
@@ -134,6 +137,8 @@ class Tree extends Base {
                 console.error('tree.List can be either draggable or dragResortable, not both.', me.id)
             } else if (!me.sortZone) {
                 import('../draggable/tree/SortZone.mjs').then(module => {
+                    if (me.isDestroying || me.isDestroyed || !me.dragResortable || me.sortZone) return;
+
                     me.sortZone = Neo.create({
                         module             : module.default,
                         appName            : me.appName,
@@ -177,7 +182,7 @@ class Tree extends Base {
 
 
     /**
-     * Collapses all folders
+     * @summary Collapses all folders, skipping records without a rendered item.
      * @param {Boolean} [silent]=false Set silent to true to prevent a vnode update
      */
     collapseAll(silent=false) {
@@ -187,9 +192,9 @@ class Tree extends Base {
 
         me.store.forEach(item => {
             if (!item.isLeaf) {
-                node = me.getVdomChild(me.getItemId(item.id), me.vdom);
+                node = me.getVdomChild(me.getItemId(me.getRecordId(item)), me.vdom);
 
-                if (me.#setFolderOpen(node, false, item)) {
+                if (node && me.#setFolderOpen(node, false, item)) {
                     hasMatch = true
                 }
             }
@@ -289,7 +294,7 @@ class Tree extends Base {
     }
 
     /**
-     * Recursively generates the VDOM tree structure starting from a given parent.
+     * @summary Recursively generates the VDOM tree structure starting from a given parent.
      *
      * This method implements the recursive logic required to turn a flat store into a
      * hierarchical DOM structure.
@@ -340,7 +345,7 @@ class Tree extends Base {
 
                 tmpRoot.cn.push(me.createItem(record));
 
-                me.createItemLevel(record.id, tmpRoot, level + 1, record.hidden || hidden || record.collapsed)
+                me.createItemLevel(me.getRecordId(record), tmpRoot, level + 1, record.hidden || hidden || record.collapsed)
             })
         }
 
@@ -367,7 +372,16 @@ class Tree extends Base {
     }
 
     /**
-     * Expands all folders
+     * @summary Destroys the tree's sort zone before delegating list and component teardown.
+     * @param {...*} args
+     */
+    destroy(...args) {
+        this.sortZone?.destroy();
+        super.destroy(...args)
+    }
+
+    /**
+     * @summary Expands all folders, skipping records without a rendered item.
      * @param {Boolean} silent=false Set silent to true to prevent a vnode update
      */
     expandAll(silent=false) {
@@ -377,9 +391,9 @@ class Tree extends Base {
 
         me.store.forEach(item => {
             if (!item.isLeaf) {
-                node = me.getVdomChild(me.getItemId(item.id), me.vdom);
+                node = me.getVdomChild(me.getItemId(me.getRecordId(item)), me.vdom);
 
-                if (me.#setFolderOpen(node, true, item)) {
+                if (node && me.#setFolderOpen(node, true, item)) {
                     hasMatch = true
                 }
             }
@@ -453,27 +467,32 @@ class Tree extends Base {
             isFiltered = true,
             hasValue   = Boolean(value),
             valueRegEx = hasValue ? new RegExp(StringUtil.escapeRegExp(String(value)), 'gi') : null,
-            childReturnValue, directMatch, itemFiltered, node;
+            childReturnValue, directMatch, html, itemFiltered, node, recordId;
 
         me.store.forEach(item => {
             if (item.parentId === parentId) {
                 directMatch = false;
-                node        = me.getVdomChild(me.getItemId(item.id), me.vdom);
+                recordId    = me.getRecordId(item);
+                node        = me.getVdomChild(me.getItemId(recordId), me.vdom);
+                html        = item[property];
 
                 if (hasValue) {
-                    node.cn[0].html = item[property].replace(valueRegEx, match => {
+                    html = html.replace(valueRegEx, match => {
                         directMatch = true;
                         return `<span class="neo-highlight-search">${match}</span>`
                     })
-                } else {
-                    node.cn[0].html = item[property]
+                }
+
+                if (node) {
+                    node.cn[0].html = html
                 }
 
                 if (item.isLeaf) {
                     childReturnValue = true
                 } else {
-                    childReturnValue = me.filter(property, value, item.id, directMatch || parentMatch);
-                    me.#setFolderOpen(node, !hasValue || directMatch || !childReturnValue, item)
+                    childReturnValue = me.filter(property, value, recordId, directMatch || parentMatch);
+
+                    node && me.#setFolderOpen(node, !hasValue || directMatch || !childReturnValue, item)
                 }
 
                 itemFiltered = hasValue && !(directMatch || parentMatch || !childReturnValue);
@@ -482,7 +501,9 @@ class Tree extends Base {
                     isFiltered = false
                 }
 
-                node.style.display = itemFiltered ? 'none' : 'flex'
+                if (node) {
+                    node.style.display = itemFiltered ? 'none' : 'flex'
+                }
             }
         });
 
@@ -786,6 +807,7 @@ class Tree extends Base {
     }
 
     /**
+     * @summary Re-renders the item of a mutated record. A record without a rendered item is ignored.
      * @param {Object} data
      * @param {Object[]} data.fields Each field object contains the keys: name, oldValue, value
      * @param {Number} data.index
@@ -793,13 +815,14 @@ class Tree extends Base {
      * @param {Object} data.record
      */
     onStoreRecordChange(data) {
-        let me                  = this,
-            {record}            = data,
-            {index, parentNode} = VDomUtil.find(me.vdom, me.getItemId(record.id));
+        let me       = this,
+            {record} = data,
+            found    = VDomUtil.find(me.vdom, me.getItemId(me.getRecordId(record)));
 
-        parentNode.cn[index] = me.createItem(record);
-
-        me.update()
+        if (found?.parentNode) {
+            found.parentNode.cn[found.index] = me.createItem(record);
+            me.update()
+        }
     }
 
     /**

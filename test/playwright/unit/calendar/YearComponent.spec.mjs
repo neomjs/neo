@@ -74,6 +74,40 @@ test.describe('Neo.calendar.view.YearComponent week numbers', () => {
 });
 
 /**
+ * @summary Unit tests for the day markers of Neo.calendar.view.YearComponent
+ */
+test.describe('Neo.calendar.view.YearComponent day markers', () => {
+    test('counts an event over midnight and a timed bar once on each day they touch', () => {
+        const at        = (day, hour) => new Date(2026, 4, day, hour),
+              component = Neo.create(YearComponent, {
+                  appName,
+                  calendarStore: Neo.create(CalendarsStore, {data: [{active: true, color: 'blue', id: 1, name: 'Work'}]}),
+                  currentDate  : new Date(2026, 4, 15),
+                  eventStore   : Neo.create(EventsStore, {data: [
+                      {calendarId: 1, endDate: at( 5,  2), id: 1, startDate: at( 4, 22), title: 'Night shift'},
+                      {calendarId: 1, endDate: at( 9, 15), id: 2, startDate: at( 7, 10), title: 'Conference'},
+                      {calendarId: 1, endDate: at(13,  0), id: 3, startDate: at(12, 22), title: 'Until midnight'},
+                      {calendarId: 1, endDate: at(18,  0), id: 4, startDate: at(16, 10), title: 'Until midnight, days later'}
+                  ]})
+              }),
+              marked    = component.createMonthContent({cn: []}, new Date(2026, 4, 1)).cn
+                  .filter(row => row.cls.includes('neo-calendar-week'))
+                  .flatMap(row => row.cn.slice(1))
+                  .filter(cell => cell.cls.some(cls => cls.startsWith('neo-events-')))
+                  .map(cell => `${cell.id.split('__')[1]} ${cell.cls.at(-1)}`);
+
+        expect(marked).toEqual([
+            '2026-05-04 neo-events-low', '2026-05-05 neo-events-low',
+            '2026-05-07 neo-events-low', '2026-05-08 neo-events-low', '2026-05-09 neo-events-low',
+            '2026-05-12 neo-events-low',
+            '2026-05-16 neo-events-low', '2026-05-17 neo-events-low'
+        ]);
+
+        component.destroy()
+    })
+});
+
+/**
  * @summary Unit tests for the keyboard model of Neo.calendar.view.YearComponent: the arrow keys move the grid's one
  * tab stop across the displayed year, and a hidden weekend hands the stop to a weekday.
  */
@@ -200,11 +234,10 @@ test.describe('Neo.calendar.view.YearComponent showDisabledDays', () => {
     });
 
     /**
-     * The stores are empty, so construct() leaves the months to a mounted createMonths() call
+     * Mounting draws the months, although the stores are empty
      */
     const render = () => {
-        component.mounted = true;
-        component.createMonths(true)
+        component.mounted = true
     };
 
     /**
@@ -278,5 +311,109 @@ test.describe('Neo.calendar.view.YearComponent showDisabledDays', () => {
             component.showDisabledDays = false;
             component.showDisabledDays = true
         }).not.toThrow()
+    })
+});
+
+/**
+ * @summary Unit tests for the year arrows and the wheel of Neo.calendar.view.YearComponent
+ */
+test('Neo.calendar.view.YearComponent turns the year from February 29 to February 28', () => {
+    const
+        dates     = [],
+        component = Neo.create(YearComponent, {
+            appName,
+            calendarStore: Neo.create(CalendarsStore),
+            currentDate  : new Date(2028, 1, 29),
+            eventStore   : Neo.create(EventsStore)
+        });
+
+    component.getStateProvider = () => ({setData: ({currentDate}) => dates.push(DateUtil.convertToyyyymmdd(currentDate))});
+
+    component.onNavButtonClick({path: [{cls: ['neo-next-button']}]});
+    component.onNavButtonClick({path: [{cls: ['neo-prev-button']}]});
+    component.onWheel({deltaX: 0, deltaY:  5});
+    component.onWheel({deltaX: 0, deltaY: -5});
+
+    expect(dates).toEqual(['2029-02-28', '2027-02-28', '2029-02-28', '2027-02-28']);
+
+    delete component.getStateProvider;
+    component.destroy()
+});
+
+/**
+ * @summary Unit tests for the selected day marker and the non-animated year change of
+ * Neo.calendar.view.YearComponent
+ */
+test.describe('Neo.calendar.view.YearComponent selected day and year change', () => {
+    let component;
+
+    test.afterEach(() => {
+        component.destroy()
+    });
+
+    const create = config => Neo.create(YearComponent, {
+        appName,
+        calendarStore: Neo.create(CalendarsStore),
+        currentDate  : new Date(2026, 10, 15),
+        eventStore   : Neo.create(EventsStore),
+        ...config
+    });
+
+    /**
+     * Mounting draws the months, although the stores are empty
+     */
+    const render = () => {
+        component.mounted = true
+    };
+
+    /**
+     * @param {Object} monthVdom one month's vdom
+     * @returns {Object[]} the day cells of that month, in grid order
+     */
+    const getMonthCells = monthVdom => monthVdom.cn.slice(2).flatMap(row => row.cn.slice(1));
+
+    /**
+     * @returns {Object[]} the day cells of the 12 rendered months, in grid order
+     */
+    const getDayCells = () => component.vdom.cn[0].cn[1].cn.flatMap(getMonthCells);
+
+    test('marks the currentDate day, not the first of the month, as neo-selected', () => {
+        component = create();
+
+        // The month container hands the grid a copy normalized to day 1, the way createMonths() does
+        let cells    = getMonthCells(component.createMonthContent({cn: []}, new Date(2026, 10, 1))),
+            selected = cells.filter(cell => cell.cls.includes('neo-selected'));
+
+        expect(selected.map(cell => cell.id)).toEqual([component.getCellId(2026, 11, 15)])
+    });
+
+    test('marks the currentDate day of the rendered months', () => {
+        component = create();
+        render();
+
+        let selected = getDayCells().filter(cell => cell.cls.includes('neo-selected'));
+
+        expect(selected.map(cell => cell.id)).toEqual([component.getCellId(2026, 11, 15)])
+    });
+
+    test('with useAnimations off, changing the year re-renders the header and the 12 month grids in place', () => {
+        component = create({useAnimations: false});
+        render();
+
+        component.currentDate = new Date(2027, 10, 15);
+
+        expect(component.vdom.cn[0].cn[0].cn[0].text).toBe(2027);
+        expect(component.vdom.cn[0].cn[1].cn.length).toBe(12);
+        expect(component.getCellId(2027, 11, 15)).toBeTruthy();
+
+        let selected = getDayCells().filter(cell => cell.cls.includes('neo-selected'));
+
+        expect(selected.map(cell => cell.id)).toEqual([component.getCellId(2027, 11, 15)]);
+        expect(component.tabStopId).toBe(component.getCellId(2027, 11, 15));
+
+        component.currentDate = new Date(2025, 10, 15);
+
+        expect(component.vdom.cn[0].cn[0].cn[0].text).toBe(2025);
+        expect(component.tabStopId).toBe(component.getCellId(2025, 11, 15))
     })
 });

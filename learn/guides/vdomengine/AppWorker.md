@@ -56,7 +56,8 @@ once if any of them changed the vdom ([set][abstract-set]).
    its depth reaches this component, `depth === -1 || distance < depth` ([collision rule][vl-collision],
    [ancestors][vl-parent-updating]). Upwards the rule is stricter: an ancestor waits for any descendant in flight,
    whatever their depths ([descendants][vl-child-updating]).
-6. **Otherwise:** start a flight, once pending theme CSS has loaded ([start][vl-uv-start]).
+6. **Otherwise:** start a flight ([start][vl-uv-start]). A component that already waits for theme sheets asks first
+   whether its next payload still needs them.
 
 A queued update restarts when its blocker settles ([queue][vdu-post-update], [restart][vdu-trigger-post]). A flight
 registers with every ancestor, and leaving the registry clears it from every ancestor that holds it, so a component
@@ -79,7 +80,8 @@ One flight is one call of `executeVdomUpdate()` ([flight][vl-exec]):
    made in the same tick, such as a `remove()` right after a config change, lands in the snapshot. Descendants that
    update during the yield join it.
 2. After the yield it checks again. If it can now join a pending ancestor, or an ancestor's overlapping flight has
-   started, it steps back and stays pending ([step back][vl-exec-stepback]).
+   started, it steps back and stays pending ([step back][vl-exec-stepback]). It also steps back when its payload would
+   show a component whose [theme sheets are still on their way](#waiting-for-theme-sheets).
 3. It collects its own scope and every joined update, recursively ([collect][vl-collect]). It skips components without
    a vnode, which the payload that mounts them expands, and components of another window ([skip][vl-collect-skip]).
 4. It plans boundaries from the top of the tree down ([plan][vl-plan]). A joined root is absorbed when the payload of
@@ -96,7 +98,10 @@ the registered depth grows too, so later collision checks see the real scope ([e
 [registry][vdu-escalate]). The common writers:
 
 - Moving an item between containers flushes at the lowest common ancestor of both parents with depth `-1`, so the
-  move is one diff ([detach][ct-insert-move], [flush][ct-insert-flush]).
+  move is one diff ([detach][ct-insert-move], [flush][ct-insert-flush]). `VDomUpdate` remembers the move until a payload
+  draws it. When that ancestor has to wait, an update that holds only one of the two places joins it instead of flying
+  ahead (`splitsMove()`). A payload from further up that reaches one place and stops above the other takes that ancestor
+  along (`collectMoves()`).
 - Removing or swapping items sets `2` ([remove][ct-remove], [swap][ct-switch]).
 - `hide()` sets `2` on the parent and makes its payload dense ([hide][cmp-hide]); `show()` sets `-1` on the parent
   ([show][cmp-show]).
@@ -105,6 +110,24 @@ the registered depth grows too, so later collision checks see the real scope ([e
 
 Above depth 1, a payload expands only its joined children and the components on the path to them, unless
 `denseUpdate` is set ([sparse][vl-sparse], [path][vdu-merged-ids]).
+
+### Waiting for theme sheets
+
+A component appears once its theme sheets are in the window: those of its class, of its parents, of its
+`additionalThemeFiles`, and of the parts it holds, such as a layout, a plugin or a grid's columns (`getThemedParts()`).
+Only an update whose payload shows the component waits for them (`awaitsThemeFiles()`). It asks again whenever sheets
+arrive, and whenever the component is told to update.
+
+A scope that waits draws its subtree alone. What joined it flies without it, and it takes no joins. Every other payload
+leaves it as a placeholder and raises its depth to what that payload would have drawn there, so a silent change below it
+isn't lost (`VDomUpdate.getWaitingScopes()`). So a parent can hide, add or remove other items meanwhile, and take the
+waiting component away.
+
+Two scopes can't draw themselves, so their ancestor waits with them (`VDomUpdate.canFlyAlone()`):
+
+- one that holds a single place of a move, since the move has to travel whole
+- one its parent has yet to insert, for example a dialog that has just come from another window. Its vnode shows the
+  DOM of the place it left.
 
 ## Stage 5 · Sync back
 
@@ -122,7 +145,9 @@ When the reply lands ([landing][vl-land]):
    [`resolveVdomUpdate()`][vl-resolve]).
 
 A failure, a rejected reply or a destroyed root, settles every root of the batch. Each leaves the registry, its
-promises reject, its waiters restart, and none adopts a vnode ([failure][vl-catch]).
+promises reject, its waiters restart, and none adopts a vnode ([failure][vl-catch]). An initial render whose owner
+leaves the document before its insert lands can also be cancelled through `cancelInitVnode()`, exiting through the same
+release path (`releaseInitVnode()`) without destroying the component or adopting a vnode.
 
 `promiseUpdate()` settles with the flight that carried the caller's change ([contract][vl-promise]). A flight claims
 the promises parked on a component when it collects that component ([claim][vl-claim], [record][vdu-claim],
@@ -141,12 +166,16 @@ vnode does not learn about them. Use it only for DOM the vdom does not describe,
 2. A change made after collection is never acknowledged by the flight already in the air.
 3. A vnode is adopted only from a successful reply.
 4. A batch carries the components of one window only.
-5. Every flight leaves the registry on every path: success, failure and destruction. A flight that stays blocks its
-   subtree.
+5. Every flight leaves the registry on every path: success, failure, cancellation and destruction. A flight that stays
+   blocks its subtree.
 6. A component is mounted only once its vnode is on the DOM ([ADR 0043](../../agentos/decisions/0043-vdom-diff-placement.md) I5).
 7. An ancestor never starts a batch while a descendant of it is in flight, so no merged root reaches an in-flight
    scope, and a wedged flight releases only the queued updates outside its scope
    ([ADR 0043](../../agentos/decisions/0043-vdom-diff-placement.md) I6).
+8. Both places of a move travel in one payload. Alone, the old one removes the node and the new one inserts a second
+   ([ADR 0043](../../agentos/decisions/0043-vdom-diff-placement.md) I7).
+9. An update waits for the theme sheets of what it shows, and for no others
+   ([ADR 0043](../../agentos/decisions/0043-vdom-diff-placement.md) I8).
 
 ## Hot-path cost
 

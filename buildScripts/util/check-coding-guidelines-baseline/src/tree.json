@@ -1,6 +1,5 @@
 {
   "src/tree/Accordion.mjs": {
-    "class-summary-first": ["AccordionTree"],
     "max-positional-params": ["AccordionTree.createItems"],
     "method-order": ["AccordionTree.afterSetFirstParentIsVisible","AccordionTree.getListItemsRoot"],
     "static-config-order": ["AccordionTree.showCollapseExpandAllIcons"]

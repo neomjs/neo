@@ -72,6 +72,8 @@ const globalDomEvents = [
 ];
 
 /**
+ * @summary Distributes DOM events to the matching components, supporting event delegation and logical component bubbling.
+ *
  * The DomEvent Manager is responsible for distributing DOM events to the matching components.
  * It supports event delegation and "Logical Component Bubbling", allowing events to bubble up
  * the logical component hierarchy (e.g. `component.parent`) even if the DOM hierarchy is

@@ -3,6 +3,10 @@ import Toolbar  from '../toolbar/Base.mjs';
 import NeoArray from '../util/Array.mjs';
 
 /**
+ * @summary A section with a header of icon, title and arrow, whose `items` show while it is expanded.
+ *
+ * {@link Neo.container.Accordion} creates its items as this class by default. On its own, a click on the arrow toggles
+ * {@link #expanded}.
  * @class Neo.container.AccordionItem
  * @extends Neo.container.Base
  */

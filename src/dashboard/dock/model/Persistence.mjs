@@ -2,6 +2,8 @@ import Base              from '../../../core/Base.mjs';
 import WorkspaceDocument from './WorkspaceDocument.mjs';
 
 /**
+ * @summary Saved-layout and keyed-topology wire authority: capture, validation, and fail-closed restore.
+ *
  * @class Neo.dashboard.dock.model.Persistence
  * @extends Neo.core.Base
  *

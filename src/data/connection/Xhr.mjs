@@ -1,6 +1,9 @@
 import Base from './Base.mjs';
 
 /**
+ * @summary A data connection which loads with `XMLHttpRequest`; a {@link Neo.data.Store} with only a `url` uses it.
+ *
+ * `read()` puts the read params into the query and resolves with the response and its parsed `json`.
  * @class Neo.data.connection.Xhr
  * @extends Neo.data.connection.Base
  */
@@ -33,6 +36,7 @@ class Xhr extends Base {
          */
         scope: null,
         /**
+         * The milliseconds after which a request without its full answer fails. 0 waits forever.
          * @member {Number} timeout=5000
          */
         timeout: 5000
@@ -52,11 +56,12 @@ class Xhr extends Base {
     }
 
     /**
-     * We cannot clone event objects across messaging
+     * @summary The record of a request's outcome, since an event object cannot be cloned across messaging.
      * @param {Object} event
+     * @returns {Object} `type` is the native event which ended the request: 'abort', 'error', 'load' or 'timeout'
      */
     getResponse(event) {
-        let {target}                                   = event,
+        let {target, type}                             = event,
             {readyState, response, status, statusText} = target;
 
         return {
@@ -64,6 +69,7 @@ class Xhr extends Base {
             response,
             status,
             statusText,
+            type,
             headers: target.getAllResponseHeaders()
         }
     }
@@ -119,7 +125,8 @@ class Xhr extends Base {
     /**
      * @summary Resolves an accepted answer with its parsed body as `json`, and rejects a refused one with its response.
      * The rejection carries the response's `status` and `statusText`, and `json` when the refused body parses, so a
-     * caller reads a server's error body from it. An accepted body that does not parse rejects with the parse error.
+     * caller reads a server's error body from it. An accepted body that does not parse rejects with the parse error, an
+     * empty one resolves with `null`.
      * @param {Object} opts The request options of {@link #request}
      * @returns {Promise<Object>} The response, with its parsed body as `json`
      */
@@ -129,11 +136,8 @@ class Xhr extends Base {
         return new Promise((resolve, reject) => {
             me.request(opts, (data, success) => {
                 if (success) {
-                    let json;
                     try {
-                        json = JSON.parse(data.response);
-
-                        resolve(Object.assign(data, { json }))
+                        resolve(Object.assign(data, {json: me.parseJson(data.response)}))
                     } catch(err) {
                         reject({
                             reject: true,
@@ -221,6 +225,7 @@ class Xhr extends Base {
             xhr.addEventListener('error',    me.onError.bind(me));
             xhr.addEventListener('load',     me.onLoad.bind(me));
             xhr.addEventListener('progress', me.onProgress.bind(me));
+            xhr.addEventListener('timeout',  me.onError.bind(me));
 
             xhr.open(method, url, true);
 

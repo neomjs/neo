@@ -15,10 +15,11 @@ Both are what the framework itself uses for direct calls — the [RealWorld](htt
 // GET — resolves with the parsed body as `data`
 const user = await Neo.Fetch.get('https://api.example.com/users/1');
 
-// POST — the body is passed through as-is, so stringify JSON yourself
-await Neo.Fetch.post('https://api.example.com/users', {
+// POST — a call from the app worker carries one argument, so url, config and body go in one array.
+// The body is passed through as-is, so stringify JSON yourself
+await Neo.Fetch.post(['https://api.example.com/users', {
     headers: {'Content-Type': 'application/json'}
-}, JSON.stringify({name: 'Neo'}));
+}, JSON.stringify({name: 'Neo'})]);
 
 // The Xhr singleton's promise helper resolves with the parsed body as `json`
 const users = await Neo.Xhr.promiseJson({
@@ -32,10 +33,12 @@ const users = await Neo.Xhr.promiseJson({
 
 `Neo.Fetch` is a singleton exposing one method per HTTP verb ([`src/data/connection/Fetch.mjs`](../../../src/data/connection/Fetch.mjs)) — these seven are exactly what app code gets:
 
-| Method | Signature |
-|--------|-----------|
-| `get`, `head`, `options`, `delete` | `(url, config)` |
-| `post`, `put`, `patch` | `(url, config, data)` |
+| Method | Signature | From the app worker |
+|--------|-----------|---------------------|
+| `get`, `head`, `options`, `delete` | `(url, config)` | `(url)`, `({url, ...config})` or `([url, config])` |
+| `post`, `put`, `patch` | `(url, config, data)` | `([url, config, data])` |
+
+A call from the app worker carries one argument, and anything passed after it is ignored. To send a body, pass all the arguments of the signature as one array.
 
 The connection class behind the singleton also has `read({headers, url, ...query})` — the read-param form the data layer uses, where every param except `headers` and `url` is appended to the URL's query string. It is a connection-side detail: a `Store` read or pipeline connection calls it inside the Data Worker, and it is not registered into the app worker.
 
@@ -57,18 +60,18 @@ let response = await Neo.Fetch.get(url);
 // }
 ```
 
-- `data` is parsed with the native response's `responseType` reader, defaulting to `json` — pass `responseType: 'text'` (or `blob`, `formData`) in the config to read the body differently. The body is read *before* the status is checked, so an empty body — a successful `HEAD`, a `204` — or an unexpected plain-text body rejects with a raw `SyntaxError` instead of resolving or rejecting with a record. For endpoints that can answer empty or non-JSON bodies, request them with `responseType: 'text'`.
-- A non-2xx response whose body **parses** rejects with the same record, so a rejected record still carries `status` and `statusText`, plus `data` when the error body is JSON. A body that does not parse rejects with the parse error instead — without a status. In one `catch`, a network failure surfaces as the browser's `TypeError`, a parse failure as a `SyntaxError`, and an HTTP-level failure as the response record.
+- `data` is parsed with the native response's `responseType` reader, defaulting to `json` — pass `responseType: 'text'` (or `blob`, `formData`) in the config to read the body differently. An empty JSON body — a successful `HEAD`, a `204` — is `null`.
+- A status outside 200–299 rejects with the same record. Its `data` is the parsed error body, or the text when that body is no JSON, such as a proxy's HTML page. In one `catch`, a network failure surfaces as the browser's `TypeError`, an accepted body that is no JSON as a `SyntaxError`, and an HTTP-level failure as the response record.
 - `data` is handed to `fetch()` as the body untouched. Objects must be serialized by the caller — exactly what [`src/manager/rpc/Message.mjs`](../../../src/manager/rpc/Message.mjs) does with `JSON.stringify({tid, requests})`.
 
 ## Neo.Xhr: timeout and JSON helpers
 
 `Neo.Xhr` is the `XMLHttpRequest` counterpart ([`src/data/connection/Xhr.mjs`](../../../src/data/connection/Xhr.mjs)). Its core `request(opts, callback)` is callback-based and lives on the connection inside the Data Worker; the two promise helpers wrap it and are the app-facing surface:
 
-- **`Neo.Xhr.promiseJson(opts)`** — resolves with the response record plus the parsed body as `json`; rejects when the request fails (HTTP status outside 200–299) or an accepted body does not parse.
+- **`Neo.Xhr.promiseJson(opts)`** — resolves with the response record plus the parsed body as `json` (`null` for an empty body); rejects when the request fails (HTTP status outside 200–299) or an accepted body does not parse.
 - **`Neo.Xhr.promiseRequest(opts)`** — same, without the JSON parsing: the response **record** comes back for you to interpret, its `response` field carrying the body (text by default, following the requested `responseType`).
 
-The response record carries `readyState`, `response`, `status`, `statusText`, and `headers`, plus `json` from `promiseJson()`. A status outside 200–299 is a failure, like the Fetch connection; a `file://` read reports status `0` on its `load` event, so a status-`0` load with a body counts as a success, while a failed network request fires `error` instead:
+The response record carries `readyState`, `response`, `status`, `statusText`, `type`, and `headers`, plus `json` from `promiseJson()`. `type` is the native event which ended the request: `load`, `error`, `timeout`, or `abort`. A status outside 200–299 is a failure, like the Fetch connection; a `file://` read reports status `0` on its `load` event, so a status-`0` load with a body counts as a success, while a failed network request fires `error` instead:
 
 ```javascript readonly
 try {
@@ -105,7 +108,7 @@ The options object accepts:
 | `responseType` | The XHR `responseType`, default `'text'` |
 | `scope` | Scope for a callback-based `request()` (connection-side) |
 
-The connection also has a `timeout` config (default `5000` ms) and a `sendForm(form, opts)` helper that posts an HTML form's fields as `FormData` — both connection-side details inside the Data Worker, not per-request options and not registered into the app worker. `Neo.Xhr.setDefaultHeaders(headers)` *is* registered, so remote (RPC) callers can change the defaults.
+The connection also has a `timeout` config (default `5000` ms; a request without its full answer by then rejects with the `type` `timeout`) and a `sendForm(form, opts)` helper that posts an HTML form's fields as `FormData` — both connection-side details inside the Data Worker, not per-request options and not registered into the app worker. `Neo.Xhr.setDefaultHeaders(headers)` *is* registered, so remote (RPC) callers can change the defaults.
 
 ## Query params: appendParams()
 

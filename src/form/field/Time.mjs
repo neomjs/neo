@@ -57,11 +57,13 @@ class Time extends Picker {
          */
         listConfig: null,
         /**
+         * The time at which the list ends, as hh:mm, or `null` for the end of the day
          * @member {String} maxValue_='16:00'
          * @reactive
          */
         maxValue_: '16:00',
         /**
+         * The time at which the list starts, as hh:mm, or `null` for the start of the day
          * @member {String} minValue_='08:00'
          * @reactive
          */
@@ -187,15 +189,31 @@ class Time extends Picker {
     }
 
     /**
-     * Triggered after the stepSize config got changed
+     * @summary Keeps the input step, picker slots and default time precision in sync.
      * @param {Number} value
      * @param {Number} oldValue
      * @protected
      */
     afterSetStepSize(value, oldValue) {
-        this.changeInputElKey('step', value)
+        let me = this;
 
-        // todo: adjust min & max value => see: form.field.Number
+        me.changeInputElKey('step', value);
+
+        if (oldValue !== undefined) {
+            if ((value < 60) !== (oldValue < 60)) {
+                me.defaultValueFormat = null
+
+                // Reapply the bound at the new precision. afterSetMaxValue rebuilds the slots.
+                if (me.endsAtMidnight && me.collection && me.list) {
+                    me.maxValue = '24:00';
+                    return
+                }
+            }
+
+            if (me.collection && me.list) {
+                me.recreateListItems()
+            }
+        }
     }
 
     /**
@@ -220,40 +238,47 @@ class Time extends Picker {
     }
 
     /**
-     * Gets triggered before getting the value of the valueFormat config
-     * @param {String} value
-     * @param {String} oldValue
+     * @summary Cache only the generated formatter so step changes never discard a custom one.
+     * @param {Intl.DateTimeFormat|null} value
+     * @param {Intl.DateTimeFormat|null} oldValue
      * @protected
-     * @returns {String}
+     * @returns {Intl.DateTimeFormat}
      */
     beforeGetValueFormat(value, oldValue) {
+        let me = this;
+
         if (!value) {
-            this._valueFormat = value = new Intl.DateTimeFormat(Neo.config.locale, {
+            me.defaultValueFormat ??= new Intl.DateTimeFormat(Neo.config.locale, {
                 hour  : '2-digit',
                 minute: '2-digit',
-                second: this.stepSize < 60 ? '2-digit' : undefined,
+                second: me.stepSize < 60 ? '2-digit' : undefined,
                 hour12: false
-            })
+            });
+
+            return me.defaultValueFormat
         }
 
         return value
     }
 
     /**
-     * Triggered before the maxValue config gets changed
+     * @summary Only explicit end-of-day bounds map to the last minute or second of the day.
      * @param {String} value
      * @param {String} oldValue
      * @protected
      * @returns {String}
      */
     beforeSetMaxValue(value, oldValue) {
-        if (value) {
-            if (value.includes('24') || (value.startsWith('12') && value.includes('AM'))) {
-                return '23:59:00'
-            }
+        let me = this;
+
+        // At minute precision an explicit 23:59 looks identical to a normalized 24:00.
+        me.endsAtMidnight = typeof value === 'string' && /^(?:24:00(?::00)?|12:00(?::00)?\s*AM)$/i.test(value.trim());
+
+        if (me.endsAtMidnight) {
+            return me.stepSize < 60 ? '23:59:59' : '23:59'
         }
 
-        return this.formatTime(value)
+        return me.formatTime(value)
     }
 
     /**
@@ -475,18 +500,25 @@ class Time extends Picker {
     }
 
     /**
-     * Resets the field to its original value or null depending on the clearToOriginalValue config
-     * You can optionally pass a new value, which will adjust the originalConfig.value if needed.
-     * @param {String|null} [value]
+     * @summary Resets the field, normalizing parseable time strings before delegating to `Text#reset()`.
+     *
+     * Parseable non-empty strings (e.g. `'09:00 AM'`) are converted via `formatTime()`, so the new baseline
+     * matches the value normalized by `beforeSetValue()`. Unparseable strings pass through unchanged, so
+     * `beforeSetValue()` resolves them to `null` instead of restoring the old baseline.
+     * @param {String|null} [value=null]
      */
-    reset(value) {
-        let me = this;
+    reset(value=null) {
+        let formatted;
 
-        if (value && me.clearToOriginalValue) {
-            me.originalConfig.value = me.formatTime(value)
+        if (Neo.isString(value) && value !== '') {
+            formatted = this.formatTime(value);
+
+            if (formatted !== null) {
+                value = formatted
+            }
         }
 
-        me.value = me.clearToOriginalValue ? me.originalConfig.value : null
+        super.reset(value)
     }
 
     /**

@@ -169,3 +169,74 @@ test.describe('Neo.canvas.Sparkline — the update contract', () => {
         })
     })
 });
+
+test.describe('Neo.canvas.Sparkline — the hover readout', () => {
+    const canvasId = 'canvas-sparkline-readout';
+    let originalCanvasWorker, texts;
+
+    /**
+     * Registers the stand-in canvas, stops the loop and sends three values.
+     * @param {Object} [config] Additional register() data
+     */
+    const createChart = config => {
+        renderer.register({canvasId, windowId: 'w1', ...config});
+        clearTimeout(renderer.animationId);
+        renderer.animationId = null;
+        renderer.updateData({canvasId, values: [10, 20, 30]})
+    };
+
+    /**
+     * Hovers the last of the three points and returns what that draw wrote.
+     * @returns {String[]}
+     */
+    const hoverLastPoint = () => {
+        texts.length = 0;
+        renderer.onMouseMove({canvasId, x: 139, y: 10});
+        return [...texts]
+    };
+
+    test.beforeEach(() => {
+        originalCanvasWorker = Neo.worker.Canvas;
+        texts                = [];
+
+        const context = new Proxy({fillText: text => texts.push(text)}, {
+            get(target, key) {
+                return key in target ? target[key] : () => ({addColorStop() {}})
+            }
+        });
+
+        Neo.worker.Canvas = {map: {[canvasId]: {getContext: () => context, height: 45, width: 139}}}
+    });
+
+    test.afterEach(() => {
+        renderer.unregister({canvasId});
+
+        if (originalCanvasWorker === undefined) {
+            delete Neo.worker.Canvas
+        } else {
+            Neo.worker.Canvas = originalCanvasWorker
+        }
+    });
+
+    test('writes the value alone when no labels are given', () => {
+        createChart();
+
+        expect(hoverLastPoint()).toEqual(['30'])
+    });
+
+    test('writes the label of the hovered point above its value', () => {
+        createChart({labels: ['Mon', 'Tue', 'Wed']});
+
+        expect(hoverLastPoint()).toEqual(['Wed', '30'])
+    });
+
+    test('updateConfig() replaces the labels and null removes them', () => {
+        createChart({labels: ['Mon', 'Tue', 'Wed']});
+
+        renderer.updateConfig({canvasId, labels: ['Jan', 'Feb', 'Mar']});
+        expect(hoverLastPoint()).toEqual(['Mar', '30']);
+
+        renderer.updateConfig({canvasId, labels: null});
+        expect(hoverLastPoint()).toEqual(['30'])
+    })
+});

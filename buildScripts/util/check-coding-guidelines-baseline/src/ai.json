@@ -1,6 +1,5 @@
 {
   "src/ai/Client.mjs": {
-    "class-summary-first": ["Client"],
     "max-positional-params": ["Client.handleRequest","Client.handleTestRequest","Client.sendError"],
     "method-order": ["Client.handleAgentDisconnected","Client.onSocketClose"],
     "prefer-me-alias": ["Client.handleAgentDisconnected","Client.onSocketMessage","Client.onSocketOpen"]
@@ -16,39 +15,30 @@
     "prefer-me-alias": ["WriteGuard.beginWrite","WriteGuard.endWrite","WriteGuard.heldLocks","WriteGuard.leaseReceipts","WriteGuard.recordReceipt","WriteGuard.releaseAgent","WriteGuard.releaseWrite","WriteGuard.requestWrite","WriteGuard.sweepExpired","WriteGuard.touchWrite"]
   },
   "src/ai/client/ComponentService.mjs": {
-    "class-summary-first": ["ComponentService"],
     "method-order": ["ComponentService.discoverThemeHookNames","ComponentService.getComponentRoot","ComponentService.getComponentTree","ComponentService.getVdomVnode","ComponentService.highlightComponent"]
   },
-  "src/ai/client/DataService.mjs": {
-    "class-summary-first": ["DataService"]
-  },
   "src/ai/client/DockService.mjs": {
-    "class-summary-first": ["DockService"],
     "max-positional-params": ["DockService.storeTopology"],
     "method-order": ["DockService.capturePerspective","DockService.diffDockTopology","DockService.executeDockOperation","DockService.getDockTopology","DockService.readDocument","DockService.restoreDeclaredPerspective"],
     "prefer-me-alias": ["DockService.executeDockOperation","DockService.restoreDeclaredPerspective","DockService.restorePerspective","DockService.restoreTopologyPerspective"]
   },
   "src/ai/client/InstanceService.mjs": {
-    "class-summary-first": ["InstanceService"],
     "max-positional-params": ["InstanceService.groupBatchCommand","InstanceService.moveGroupCursor","InstanceService.rejectNonDataReplayValue","InstanceService.withGroupWrite"],
     "method-order": ["InstanceService.abortTransaction","InstanceService.beginTransaction","InstanceService.buildCreateInstanceConfig","InstanceService.buildCreateInstanceReverse","InstanceService.buildCreateReverse","InstanceService.buildSetReverse","InstanceService.callMethod","InstanceService.createInstance","InstanceService.findInstances","InstanceService.listTransactions","InstanceService.moveGroupCursor","InstanceService.moveLegacyCursor","InstanceService.redo","InstanceService.replayTransaction"],
     "prefer-me-alias": ["InstanceService.callMethod","InstanceService.createInstance","InstanceService.destroyInstance","InstanceService.groupBatchCommand","InstanceService.moveLegacyCursor","InstanceService.replayTransaction","InstanceService.setInstanceProperties","InstanceService.withGroupWrite"]
   },
   "src/ai/client/InteractionService.mjs": {
-    "class-summary-first": ["InteractionService"],
     "max-positional-params": ["InteractionService.resolveDescriptor"],
     "method-order": ["InteractionService.dispatch","InteractionService.driveDrag","InteractionService.normalizeAnchor","InteractionService.resolveDescriptor","InteractionService.resolveDomRect","InteractionService.resolveNodePoint","InteractionService.resolveWindow"],
     "prefer-me-alias": ["InteractionService.driveDrag","InteractionService.driveGesture","InteractionService.resolveDescriptor","InteractionService.resolveNodePoint"]
   },
   "src/ai/client/RuntimeService.mjs": {
-    "class-summary-first": ["RuntimeService"],
     "max-positional-params": ["RuntimeService.#traverseNamespace"],
     "method-order": ["RuntimeService.#getKnownWindow","RuntimeService.#normalizePopupRect","RuntimeService.closeWindow","RuntimeService.focusWindow"],
     "no-private-methods": ["RuntimeService.#getKnownWindow","RuntimeService.#normalizePopupRect","RuntimeService.#resolveDashboardHost","RuntimeService.#traverseNamespace"],
     "prefer-me-alias": ["RuntimeService.closeWindow"]
   },
   "src/ai/client/Service.mjs": {
-    "class-summary-first": ["Service"],
     "max-positional-params": ["Service.assertTransactionDomain","Service.failWritable"],
     "method-order": ["Service.assertTransactionDomain","Service.failWritable"]
   },

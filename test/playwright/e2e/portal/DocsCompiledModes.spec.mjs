@@ -125,12 +125,15 @@ test.describe('Docs compiled 4-mode startup and source-isolation gate', () => {
 
             const shell   = page.locator('.docs-shell'),
                   article = shell.locator('.reference-content'),
-                  search  = shell.locator('input.reference-search');
+                  search  = shell.getByRole('combobox', {name: 'Search API'});
 
             await expect(article.locator('h1')).toHaveText('Neo.button.Base');
             await expect(article.locator('.example-link')).toHaveAttribute('href', mode.expectedExample);
 
-            await article.locator('.member-card-head a', {hasText: /^text$/}).click();
+            await article.getByRole('textbox', {name: 'text', exact: true}).fill('Compiled');
+            await expect(article.locator('.stage-body .neo-button-text')).toHaveText('Compiled');
+
+            await article.locator('.member-card-name', {hasText: /^text$/}).click();
             await expect(article.locator('h1')).toHaveText('text');
             await expect(article.locator('.facts dt', {hasText: 'Default'}).locator('+ dd code')).toHaveText('null');
 

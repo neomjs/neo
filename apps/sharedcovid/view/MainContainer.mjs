@@ -7,6 +7,8 @@ import TabContainer               from '../../../src/tab/Container.mjs';
 import Viewport                   from '../../../src/container/Viewport.mjs';
 
 /**
+ * @summary Viewport of the SharedCovid app: header, footer and the tabbed main views (table, maps, gallery, helix).
+ *
  * @class SharedCovid.view.MainContainer
  * @extends Neo.container.Viewport
  */

@@ -7,8 +7,8 @@ import BaseResizable from '../../../plugin/Resizable.mjs';
  * `minWidth: 100`. During a resize gesture (`onDragMove`), updates the owning `Neo.table.header.Button`'s
  * `width` and `<th>` `wrapperStyle` (`maxWidth`, `minWidth`, `width`) so the native `<table>` layout resizes
  * both widening and narrowing columns in real time. On drop (`onDragEnd`), removes temporary proxy coordinates
- * from `wrapperStyle`, recalculates sticky dock offsets on the parent `Neo.table.header.Toolbar`, and restores
- * header drag-reordering (`dragResortable`).
+ * from `wrapperStyle` and recalculates sticky dock offsets on the parent `Neo.table.header.Toolbar`; on cancel
+ * (`onDragCancel`), restores the pre-drag column geometry.
  *
  * @class Neo.table.header.plugin.Resizable
  * @extends Neo.plugin.Resizable
@@ -42,16 +42,72 @@ class Resizable extends BaseResizable {
     }
 
     /**
-     * Completes the column resize gesture, stripping absolute proxy coordinates from the `<th>` wrapper
-     * and restoring toolbar sort-drag state.
-     * @param {Object} data
+     * Owner geometry snapshotted on drag start so cancelling the resize restores the column.
+     * @member {Object|null} initialGeometry=null
+     * @protected
+     */
+    initialGeometry = null
+
+    /**
+     * @summary Releases the active resize marker on the header toolbar after the matching drag:end settles.
+     * @param {Object} style Owner style config
+     * @protected
+     */
+    closeGesture(style) {
+        let me = this;
+
+        me.initialGeometry = null;
+
+        super.closeGesture(style);
+
+        // The sort zone hears the same drag:end, so the mark goes a moment later
+        me.timeout(10).then(() => {
+            let toolbar = me.owner?.parent;
+
+            if (!me.resizeAbortController && toolbar && !toolbar.isDestroyed && !toolbar.isDestroying) {
+                toolbar.removeCls('neo-is-resizing')
+            }
+        }, err => {
+            if (err !== Neo.isDestroyed) throw err
+        })
+    }
+
+    /**
+     * @summary Restores the pre-drag column geometry and docked offsets when a resize gesture is cancelled.
+     */
+    onDragCancel() {
+        let me       = this,
+            geometry = me.initialGeometry;
+
+        if (!me.resizeAbortController) return;
+
+        super.onDragCancel();
+
+        if (geometry) {
+            let {owner} = me,
+                toolbar = owner.parent;
+
+            owner.set(geometry);
+
+            if (owner.dock && toolbar && !toolbar.isDestroyed && !toolbar.isDestroying) {
+                toolbar.passSizeToBody?.()
+            }
+        }
+    }
+
+    /**
+     * @summary Completes the column resize gesture, stripping absolute proxy coordinates from the `<th>` wrapper.
+     * @param {Object} data Drag end event payload
      */
     onDragEnd(data) {
-        let me          = this,
-            {owner}     = me,
-            {dragProxy} = me.dragZone,
-            toolbar     = owner.parent,
-            newWidth    = dragProxy ? parseInt(dragProxy.wrapperStyle.width, 10) : null;
+        let me = this;
+
+        if (!me.resizeAbortController) return;
+
+        let {owner}   = me,
+            dragProxy = me.dragZone?.dragProxy,
+            toolbar   = owner.parent,
+            newWidth  = dragProxy ? parseInt(dragProxy.wrapperStyle.width, 10) : null;
 
         super.onDragEnd(data);
 
@@ -73,15 +129,6 @@ class Resizable extends BaseResizable {
             owner.width        = newWidth;
 
             toolbar?.passSizeToBody?.()
-        }
-
-        if (toolbar) {
-            toolbar.removeCls('neo-is-resizing');
-            me.timeout(10).then(() => {
-                if (!toolbar.isDestroyed && !toolbar.isDestroying) {
-                    toolbar.dragResortable = true
-                }
-            })
         }
     }
 
@@ -126,19 +173,30 @@ class Resizable extends BaseResizable {
     }
 
     /**
-     * Marks the parent `Neo.table.header.Toolbar` as resizing and suspends column-reorder drag sorting
-     * for the duration of the resize gesture.
-     * @param {Object} data
+     * @summary Snapshots pre-drag column geometry and marks the header toolbar as resizing when a gesture starts.
+     * @param {Object} data Drag start event payload
      */
     onDragStart(data) {
-        let toolbar = this.owner.parent;
+        let me     = this,
+            active = me.resizeAbortController;
 
-        if (toolbar) {
-            toolbar.addCls('neo-is-resizing');
-            toolbar.dragResortable = false
+        super.onDragStart(data);
+
+        if (!active && me.resizeAbortController) {
+            let {owner} = me,
+                style   = owner.wrapperStyle;
+
+            me.initialGeometry = {
+                width       : owner.width,
+                wrapperStyle: {
+                    maxWidth: style.maxWidth ?? null,
+                    minWidth: style.minWidth ?? null,
+                    width   : style.width    ?? null
+                }
+            };
+
+            owner.parent?.addCls('neo-is-resizing')
         }
-
-        super.onDragStart(data)
     }
 
     /**

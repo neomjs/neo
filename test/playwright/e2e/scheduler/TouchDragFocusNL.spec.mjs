@@ -108,7 +108,7 @@ test.describe('Scheduler touch & mouse drag bar focus', () => {
         const ev1BeforeKey = (await app.callMethod(scheduler.id, 'resolveEventRecord', ['ev-1'])).startDate,
               ev2AfterDrop = (await app.callMethod(scheduler.id, 'resolveEventRecord', ['ev-2'])).startDate;
 
-        await page.keyboard.press('ArrowRight');
+        await page.keyboard.press('Control+ArrowRight');
         await expect.poll(async () => (await app.callMethod(scheduler.id, 'resolveEventRecord', ['ev-2'])).startDate)
             .not.toBe(ev2AfterDrop);
         expect((await app.callMethod(scheduler.id, 'resolveEventRecord', ['ev-1'])).startDate).toBe(ev1BeforeKey);

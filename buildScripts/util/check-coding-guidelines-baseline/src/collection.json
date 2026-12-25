@@ -1,6 +1,5 @@
 {
   "src/collection/Base.mjs": {
-    "class-summary-first": ["Collection"],
     "max-positional-params": ["Collection.find","Collection.findBy","Collection.splice"],
     "method-order": ["Collection.afterSetSourceId","Collection.evaluateFilters","Collection.forEach","Collection.getKeyType","Collection.mirrorMutation"],
     "prefer-me-alias": ["Collection.evaluateFilters","Collection.findBy","Collection.get"],
@@ -8,7 +7,7 @@
   },
   "src/collection/Filter.mjs": {
     "max-positional-params": ["Filter.#decide","Filter.isFiltered"],
-    "method-jsdoc": ["Filter.!=","Filter.!==","Filter.<","Filter.<=","Filter.==","Filter.===","Filter.>","Filter.>=","Filter.afterSetDisabled","Filter.afterSetFields","Filter.afterSetFilterBy","Filter.afterSetIsUpdating","Filter.afterSetOperator","Filter.afterSetProperty","Filter.afterSetValue","Filter.beforeSetFilterBy","Filter.doesNotStartWith","Filter.endsWith","Filter.excluded","Filter.included","Filter.isDefined","Filter.isUndefined","Filter.like","Filter.startsWith"],
+    "method-jsdoc": ["Filter.!=","Filter.!==","Filter.<","Filter.<=","Filter.==","Filter.===","Filter.>","Filter.>=","Filter.afterSetDisabled","Filter.afterSetFields","Filter.afterSetFilterBy","Filter.afterSetIsUpdating","Filter.afterSetOperator","Filter.afterSetProperty","Filter.afterSetValue","Filter.beforeSetFilterBy","Filter.excluded","Filter.included","Filter.isDefined","Filter.isUndefined"],
     "no-private-methods": ["Filter.#decide","Filter.#readState"],
     "prefer-me-alias": ["Filter.beforeSetOperator"]
   },

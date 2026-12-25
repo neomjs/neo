@@ -1,7 +1,7 @@
 import CoreBase from '../../core/Base.mjs';
 
 /**
- * Base class for main thread addons
+ * @summary Base class for main thread addons.
  * @class Neo.main.addon.Base
  * @extends Neo.core.Base
  *
@@ -114,9 +114,8 @@ class Base extends CoreBase {
     }
 
     /**
-     * Executes the actual `loadFiles()` method and resolves `#loadFilesPromise`.
-     * This method is called internally to manage the single execution of `loadFiles()`.
-     * It ensures `loadFiles()` is only truly called once.
+     * Executes `loadFiles()` and resolves `#loadFilesPromise` when it succeeds.
+     * A failure rejects the queued calls, clears the cache, and keeps the resolver available for a retry.
      * @private
      */
     async #executeLoadFiles() {
@@ -125,10 +124,21 @@ class Base extends CoreBase {
         // Only execute if the promise is still pending (resolver is available).
         if (me.#loadFilesPromiseResolver) {
             const resolver = me.#loadFilesPromiseResolver;
-            me.#loadFilesPromiseResolver = null; // Mark as no longer pending/resolved
+            me.#loadFilesPromiseResolver = null; // Mark as in progress
 
-            await me.loadFiles();
-            resolver() // Resolve the main #loadFilesPromise
+            try {
+                await me.loadFiles();
+                resolver() // Resolve the main #loadFilesPromise
+            } catch (e) {
+                const cache = me.cache;
+
+                me.cache = [];
+                me.#loadFilesPromiseResolver = resolver; // Keep the promise pending, allow a retry
+
+                for (const item of cache) {
+                    item.reject(e)
+                }
+            }
         }
     }
 
@@ -178,15 +188,17 @@ class Base extends CoreBase {
     cacheMethodCall(item) {
         let me = this;
 
-        // If loadFiles is defined, and it hasn't started yet (i.e., #loadFilesPromiseResolver is still available),
-        // execute it now, bypassing any pending preloadFilesDelay timer.
+        let promise = new Promise((resolve, reject) => {
+            me.cache.push({...item, reject, resolve})
+        });
+
+        // If loading has not completed (resolver is available), start or retry it now,
+        // bypassing any pending preloadFilesDelay timer.
         if (me.#loadFilesPromiseResolver) {
-            me.#executeLoadFiles() // This will resolve #loadFilesPromise immediately
+            me.#executeLoadFiles()
         }
 
-        return new Promise((resolve, reject) => {
-            me.cache.push({...item, reject, resolve})
-        })
+        return promise
     }
 
     /**
@@ -233,13 +245,8 @@ class Base extends CoreBase {
                 item.resolve(returnValue)
             } catch (e) {
                 // If an error occurs (either synchronous or a promise rejection),
-                // reject the promise associated with the current cached item.
+                // reject this item and let the remaining cached calls run.
                 item.reject(e)
-
-                // *** FAIL-FAST STRATEGY ***
-                // If any cached method call fails, we assume subsequent cached calls
-                // (especially for the same addon instance) are likely to also fail.
-                break
             }
         }
 

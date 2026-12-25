@@ -32,6 +32,8 @@ export function registerRuntimeServiceMethods(serviceMap, service) {
 }
 
 /**
+ * @summary JSON-RPC service inspecting the running engine: namespaces, DOM events, drag state, routes and windows.
+ *
  * Handles runtime environment related Neural Link requests.
  * @class Neo.ai.client.RuntimeService
  * @extends Neo.ai.client.Service

@@ -1,6 +1,10 @@
 import List from '../../../list/Base.mjs';
 
 /**
+ * @summary Color swatches to pick a calendar's color from.
+ *
+ * Setting {@link #value} to a color name such as `blue` selects its swatch, and a selection fires `change` with the
+ * color record. {@link Neo.calendar.view.calendars.EditContainer} creates it.
  * @class Neo.calendar.view.calendars.ColorsList
  * @extends Neo.list.Base
  */
@@ -46,7 +50,7 @@ class ColorsList extends List {
     }
 
     /**
-     * Triggered after the value config got changed
+     * @summary Syncs the swatch selection with `value`, deselecting when cleared or unmatched.
      * @param {String|null} value
      * @param {String|null} oldValue
      * @protected
@@ -55,9 +59,18 @@ class ColorsList extends List {
         let me = this,
             record;
 
-        if (value && oldValue !== undefined && !me.disableSelection) {
-            record = me.store.find('name', value)[0];
-            me.selectionModel?.select(me.getItemId(me.store.getKey(record)))
+        if (oldValue !== undefined && !me.disableSelection && me.store) {
+            if (value) {
+                record = me.store.find('name', value)[0];
+
+                if (record) {
+                    me.selectionModel?.select(me.getItemId(me.getRecordId(record)))
+                } else {
+                    me.selectionModel?.deselectAll()
+                }
+            } else {
+                me.selectionModel?.deselectAll()
+            }
         }
     }
 
@@ -89,7 +102,7 @@ class ColorsList extends List {
     }
 
     /**
-     *
+     * @summary Applies the initial `value` selection once construction and store binding complete.
      */
     onConstructed() {
         super.onConstructed();
@@ -101,17 +114,34 @@ class ColorsList extends List {
     }
 
     /**
-     * Gets triggered from selection.Model: select()
+     * @summary Fires `change` with the selected color record when a valid list item is selected.
      * @param {String[]} items
      */
     onSelect(items) {
-        let me       = this,
-            recordId = me.getItemRecordId(items[0]);
+        let me     = this,
+            itemId = items?.[0],
+            record;
 
-        me.fire('change', {
-            record: me.store.get(recordId)
-        })
+        if (!itemId || !me.store) {
+            return
+        }
+
+        record = me.store.get(me.getItemRecordId(itemId));
+
+        if (record) {
+            me._value = record.name;
+            me.fire('change', {
+                record
+            })
+        }
     }
 }
+
+/**
+ * Fires after a color swatch gets selected, by pointer, keyboard or the `value` config.
+ * @event change
+ * @param {Object}          data
+ * @param {Neo.data.Record} data.record The selected color record
+ */
 
 export default Neo.setupClass(ColorsList);

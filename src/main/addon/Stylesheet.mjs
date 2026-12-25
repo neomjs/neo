@@ -3,7 +3,7 @@ import DomAccess                         from '../DomAccess.mjs';
 import {getThemeSheetPath, isThemeClass} from '../../util/Theme.mjs';
 
 /**
- * Logic to work with stylesheets, e.g. apply & switch Neo based themes
+ * @summary Logic to work with stylesheets, e.g. apply & switch Neo based themes.
  * @class Neo.main.addon.Stylesheet
  * @extends Neo.main.addon.Base
  */

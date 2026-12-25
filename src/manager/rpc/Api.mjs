@@ -1,6 +1,10 @@
 import Base from '../Base.mjs';
 
 /**
+ * @summary The register of the backend services of the Remotes API, kept in the Data worker.
+ *
+ * It stores each method and stream as `Service.method` with its `type` and `url`, which {@link Neo.manager.rpc.Message}
+ * looks up for a call. {@link Neo.remotes.Api} sends it the loaded file.
  * @class Neo.manager.rpc.Api
  * @extends Neo.manager.Base
  * @singleton

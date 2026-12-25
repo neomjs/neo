@@ -99,16 +99,20 @@ class Number extends Text {
          */
         locale_: null,
         /**
+         * The highest number the field accepts, so a higher one changes to it when the focus leaves the field
          * @member {Number} maxValue_=100
          * @reactive
          */
         maxValue_: 100,
         /**
+         * The lowest number the field accepts, so a lower one changes to it when the focus leaves the field
          * @member {Number} minValue_=0
          * @reactive
          */
         minValue_: 0,
         /**
+         * The amount a spin button adds or removes, and the distance between two valid numbers counted from `minValue`,
+         * so 0 makes every number invalid
          * @member {Number} stepSize_=1
          * @reactive
          */
@@ -129,6 +133,7 @@ class Number extends Text {
          */
         useLocalizedFormat_: false,
         /**
+         * True adds an up and a down button to the field, which change the number by `stepSize`
          * @member {Boolean} useSpinButtons_=true
          * @reactive
          */
@@ -179,6 +184,12 @@ class Number extends Text {
      * @protected
      */
     localizedInputState = 'empty'
+    /**
+     * The fraction digits which a value always shows with `useLocalizedFormat`, such as the two of an amount of money.
+     * @member {Number} minFractionDigits=0
+     * @protected
+     */
+    minFractionDigits = 0
     /**
      * Raw text most recently typed by the user while `useLocalizedFormat` is active; preserved while focused
      * (or while invalid) so partial and unparseable spellings are never overwritten mid-keystroke.
@@ -257,31 +268,16 @@ class Number extends Text {
      */
     afterSetStepSize(value, oldValue) {
         let me  = this,
-            val = me.value,
-            modulo;
+            val = me.value;
 
         !me.useLocalizedFormat && me.changeInputElKey('step', value);
 
         me.stepSizeDigits = Math.max(0, -me.parseDecimal(value).exponent);
 
-        if (val !== null) {
-            modulo = (val - me.minValue) % value;
+        if (val !== null && Neo.isNumber(val) && Neo.isNumber(value) && value > 0) { // snap to the closest valid value
+            let snapped = me.snapToStepGrid(val, value);
 
-            if (modulo !== 0) { // find the closest valid value
-                if (modulo / value > 0.5) {
-                    if (val + value - modulo < me.maxValue) {
-                        me.value = val + value - modulo
-                    } else if (val - modulo > me.minValue) {
-                        me.value = val - modulo
-                    }
-                } else {
-                    if (val - modulo > me.minValue) {
-                        me.value = val - modulo
-                    } else if (val + value - modulo < me.maxValue) {
-                        me.value = val + value - modulo
-                    }
-                }
-            }
+            snapped !== null && (me.value = snapped)
         }
 
         if (oldValue !== undefined && me.useLocalizedFormat) {
@@ -587,13 +583,15 @@ class Number extends Text {
             return me.#scientificFormatter
         }
 
-        let maxDigits = me.stepSizeDigits > 0 ? Math.min(20, me.stepSizeDigits) : 20,
+        let minDigits = me.minFractionDigits,
+            maxDigits = me.stepSizeDigits > 0 ? Math.max(minDigits, Math.min(20, me.stepSizeDigits)) : 20,
             key       = `${locale ?? ''}|${maxDigits}`;
 
         if (!me.#numberFormatter || me.#numberFormatterKey !== key) {
             me.#numberFormatterKey = key;
             me.#numberFormatter    = new Intl.NumberFormat(locale, {
                 maximumFractionDigits: maxDigits,
+                minimumFractionDigits: minDigits,
                 numberingSystem      : 'latn',
                 useGrouping          : false
             })
@@ -870,11 +868,15 @@ class Number extends Text {
     }
 
     /**
-     * Decrements the value using the field's wrap or clamp behavior.
+     * @summary Decrements the value using the field's wrap or clamp behavior when interactive.
      * @protected
      */
     onSpinButtonDownClick() {
         let me = this;
+
+        if (me.disabled || me.readOnly) {
+            return
+        }
 
         if (me.wrapValue === false) {
             me.spinClamped(false);
@@ -906,11 +908,15 @@ class Number extends Text {
     }
 
     /**
-     * Increments the value using the field's wrap or clamp behavior.
+     * @summary Increments the value using the field's wrap or clamp behavior when interactive.
      * @protected
      */
     onSpinButtonUpClick() {
         let me = this;
+
+        if (me.disabled || me.readOnly) {
+            return
+        }
 
         if (me.wrapValue === false) {
             me.spinClamped(true);
@@ -1028,6 +1034,74 @@ class Number extends Text {
             locale = me.locale ?? me.getLocaleProvider()?.getLocale() ?? Neo.config.locale;
 
         return Catalog.normalizeLocale(locale) || undefined
+    }
+
+    /**
+     * @summary Snaps a value to the nearest step-grid multiple anchored at `minValue` (or 0), keeping values
+     * that already fit the grid untouched.
+     *
+     * Uses exact BigInt decimal scaling like {@link #fitsStepSize}, so neither decimal drift nor negative
+     * offsets corrupt the candidates, and compares the candidates against finite bounds inclusively
+     * (`null` bounds are unbounded). Equidistant candidates snap up.
+     * @param {Number} value A finite number
+     * @param {Number} stepSize A positive finite number
+     * @returns {Number|null} The nearest grid candidate inside the bounds, or null when the value already
+     * fits the grid or no candidate does
+     * @protected
+     */
+    snapToStepGrid(value, stepSize) {
+        let me                   = this,
+            {maxValue, minValue} = me,
+            base                 = Neo.isNumber(minValue) ? minValue : 0,
+            baseDec              = me.parseDecimal(base),
+            hasMax               = Neo.isNumber(maxValue),
+            maxDec               = hasMax ? me.parseDecimal(maxValue) : null,
+            stepDec              = me.parseDecimal(stepSize),
+            valueDec             = me.parseDecimal(value),
+            exponents            = [valueDec.exponent, baseDec.exponent, stepDec.exponent],
+            minExponent, offset, remainder, scaledBase, scaledMax, scaledStep, scaledValue, steps;
+
+        hasMax && exponents.push(maxDec.exponent);
+
+        minExponent = Math.min(...exponents);
+        scaledValue = valueDec.coefficient === 0n ? 0n : valueDec.coefficient * (10n ** BigInt(valueDec.exponent - minExponent));
+        scaledBase  = baseDec.coefficient  === 0n ? 0n : baseDec.coefficient  * (10n ** BigInt(baseDec.exponent  - minExponent));
+        scaledStep  = stepDec.coefficient  === 0n ? 0n : stepDec.coefficient  * (10n ** BigInt(stepDec.exponent  - minExponent));
+
+        if (scaledStep === 0n) {
+            return null
+        }
+
+        offset    = scaledValue - scaledBase;
+        steps     = offset / scaledStep; // BigInt division truncates toward zero
+        remainder = offset % scaledStep;
+
+        if (remainder === 0n) {
+            return null
+        }
+
+        // normalize the remainder into (0, step) and put the lower candidate below the value
+        if (remainder < 0n) {
+            remainder += scaledStep;
+            steps     -= 1n
+        }
+
+        let lower = scaledBase + steps * scaledStep,
+            upper = lower + scaledStep,
+            // a tie goes up, as in a native range input
+            candidates = remainder * 2n >= scaledStep ? [upper, lower] : [lower, upper];
+
+        scaledMax = hasMax && (maxDec.coefficient === 0n ? 0n : maxDec.coefficient * (10n ** BigInt(maxDec.exponent - minExponent)));
+
+        for (let candidate of candidates) {
+            // the grid is anchored at minValue, so the min bound rejects candidates below its base
+            if (Neo.isNumber(minValue) && candidate < scaledBase) continue;
+            if (hasMax && candidate > scaledMax) continue;
+
+            return globalThis.Number(`${candidate}e${minExponent}`)
+        }
+
+        return null
     }
 
     /**

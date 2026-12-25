@@ -1,6 +1,10 @@
 import Manager from './Base.mjs';
 
 /**
+ * @summary Runs functions at an interval and keeps them in a register, so each can be stopped by its id.
+ *
+ * `start()` takes an object with `run`, `interval` and an optional `id`, and `stop()` takes the `id`.
+ * {@link Neo.component.Carousel} uses it for autoplay.
  * @class Neo.manager.Task
  * @extends Neo.manager.Base
  * @singleton
@@ -11,7 +15,7 @@ import Manager from './Base.mjs';
  *     task = {
  *         args: [clockDom],           // arguments passed into the run fn
  *         addCountToArgs: true,       // adds the count to the arguments
- *         fireOnStart: false          // run before the first interval
+ *         fireOnStart: false,         // run before the first interval
  *         id: 'clockcounter',         // id for the task or autocreated
  *         interval: 1000,             // in ms
  *         onError: () => {},      // runs in case an error occurred
@@ -47,6 +51,18 @@ class Task extends Manager {
     }
 
     /**
+     * Counts a call of a task and returns the arguments for it.
+     * @param {Object} task
+     * @returns {Array} The task's `args`, followed by the number of the call if `addCountToArgs` is set
+     * @protected
+     */
+    countCall(task) {
+        task.runCount++;
+
+        return task.addCountToArgs ? [...task.args, task.runCount] : task.args
+    }
+
+    /**
      * Adds a task to collection.
      * Typically used via `start(task)`
      * @param {Object} task
@@ -59,9 +75,6 @@ class Task extends Manager {
             task.id = Neo.core.IdGenerator.getId('task')
         }
 
-        task.scope          && task.run.bind(task.scope);
-        task.addCountToArgs && task.args.push(0);
-
         task = {
             args      : [],
             isRunning : false,
@@ -71,6 +84,8 @@ class Task extends Manager {
             runOnStart: false,
             ...task
         };
+
+        task.scope && (task.run = task.run.bind(task.scope));
 
         me.register(task);
 
@@ -100,17 +115,13 @@ class Task extends Manager {
 
         try {
             let fn = (task) => {
-                task.runCount++;
-
-                if (task.addCountToArgs) {
-                    task.args[task.args.length - 1] = task.runCount
-                }
+                let args = me.countCall(task);
 
                 if (task.repeat && task.runCount === task.repeat) {
                     me.stop(task.id)
                 }
 
-                task.run(...task.args)
+                task.run(...args)
             };
 
             task.isRunning = true;
@@ -143,8 +154,7 @@ class Task extends Manager {
         }
 
         if (task.runOnStart) {
-            task.runCount++;
-            task.run(...task.args)
+            task.run(...me.countCall(task))
         }
 
         me.run(task.id);
@@ -163,17 +173,11 @@ class Task extends Manager {
 
         task.isRunning && clearInterval(task.runner);
 
-        if (remove) {
-            this.removeTask(task)
-        } else {
-            task.isRunning = false;
-            task.runCount  = 0;
-            task.runner    = null;
+        task.isRunning = false;
+        task.runCount  = 0;
+        task.runner    = null;
 
-            if (task.addCountToArgs) {
-                task.args[task.args.length - 1] = 0
-            }
-        }
+        remove && this.removeTask(task)
     }
 
     /**
@@ -182,8 +186,9 @@ class Task extends Manager {
      * @param {Boolean} remove
      */
     stopAll(remove) {
-        Object.keys(this.map).forEach(key => {
-            this.stop(key, remove)
+        // `items` is a copy, so removing a task does not skip the next one
+        this.items.forEach(task => {
+            this.stop(task.id, remove)
         })
     }
 }

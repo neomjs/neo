@@ -1,6 +1,7 @@
-import Component from '../component/Base.mjs';
-import Effect    from '../core/Effect.mjs';
-import NeoArray  from '../util/Array.mjs';
+import Component  from '../component/Base.mjs';
+import Effect     from '../core/Effect.mjs';
+import NeoArray   from '../util/Array.mjs';
+import StringUtil from '../util/String.mjs';
 
 /**
  * @summary Reactive Effect-driven button component rendering its VDOM from reactive configs.
@@ -49,11 +50,13 @@ class EffectButton extends Component {
          */
         ariaCurrent_: null,
         /**
+         * The corner of the button where the badge stands
          * @member {'bottom-end'|'bottom-start'|'top-end'|'top-start'} badgePosition_='top-end'
          * @reactive
          */
         badgePosition_: 'top-end',
         /**
+         * The text of the badge. Without one, the button has no badge.
          * @member {String|null} badgeText_=null
          * @reactive
          */
@@ -405,12 +408,12 @@ class EffectButton extends Component {
      */
     getVdomConfig() {
         let me         = this,
-            link       = !me.editRoute && me.route || me.url,
+            link       = !me.editRoute && me.route ? StringUtil.toRouteHref(me.route, me.windowId) : me.url,
             tag        = link ? 'a' : 'button',
             vdomConfig = {
                 tag,
                 cls   : me.getVdomCls(),
-                href  : link ? (link.startsWith('#') ? link : '#' + link) : null,
+                href  : link || null,
                 id    : me.id,
                 style : me.style,
                 target: me.url ? me.urlTarget : null,

@@ -45,6 +45,51 @@ class Window extends Manager {
     }
 
     /**
+     * @summary Works out which part of one circle on the screen each window has to draw, for {@link #startReveal}.
+     *
+     * The circle ends at the farthest corner of all windows. It accelerates evenly: it crosses the window it starts in at
+     * the pace of a reveal of its own, and runs on past that window's edge with the speed it has. Without a second window
+     * of known place, or without coordinates, the reveal is the one window's own.
+     * @param {Object}   data
+     * @param {String}   data.windowId       The window the circle starts in
+     * @param {String[]} [data.windowIds=[]] The windows it crosses
+     * @param {Number}   data.x              Viewport x coordinate of the start
+     * @param {Number}   data.y              Viewport y coordinate of the start
+     * @returns {Map<String, Object>} The `reveal` for {@link Neo.main.DomAccess#startViewTransition} by window id,
+     * beginning with the window the circle starts in
+     */
+    getRevealParts({windowId, windowIds=[], x, y}) {
+        let me    = this,
+            rects = new Map(),
+            origin, radius, reveal, screenX, screenY;
+
+        [windowId, ...windowIds].forEach(id => {
+            let rect = me.get(id)?.innerRect;
+
+            rect && rects.set(id, rect)
+        });
+
+        origin = rects.get(windowId);
+
+        if (!origin || rects.size < 2 || x == null || y == null) {
+            return new Map([[windowId, {x, y}]])
+        }
+
+        screenX = origin.x + x;
+        screenY = origin.y + y;
+        radius  = Math.max(...Array.from(rects.values(), rect => rect.getReach(screenX, screenY)));
+
+        reveal = {
+            // 500 ms for the window it starts in. The root keeps that pace, because the way grows with the square of the time
+            duration: 500 * Math.sqrt(radius / origin.getReach(screenX, screenY)),
+            easing  : 'cubic-bezier(0.333333, 0, 0.666667, 0.333333)', // exactly that square
+            radius
+        };
+
+        return new Map(Array.from(rects, ([id, rect]) => [id, {...reveal, x: screenX - rect.x, y: screenY - rect.y}]))
+    }
+
+    /**
      * Returns the windowId which intersects with the given global screen coordinates.
      * This is the core intersection test for cross-window drag and drop operations.
      * @param {Number} x Screen X coordinate
@@ -315,6 +360,42 @@ class Window extends Manager {
     }
 
     /**
+     * @summary Starts one circular reveal across several windows: a wave from a point in one of them.
+     *
+     * Each window draws its part of the same circle on the screen ({@link #getRevealParts}), so the wave crosses their
+     * borders without a seam. All windows follow one start time, so one that is ready late joins the wave where it is.
+     *
+     * Await this method, then change the DOM of all windows, as for {@link Neo.main.DomAccess#startViewTransition}. A
+     * window whose place is unknown takes no part, and a slow one holds up no other: both show the change at once.
+     * @param {Object}   data
+     * @param {Number}   [data.delay=100]    Milliseconds the caller has to apply its DOM changes
+     * @param {String}   data.windowId       The window the wave starts in
+     * @param {String[]} [data.windowIds=[]] The windows it crosses
+     * @param {Number}   data.x              Viewport x coordinate of the start
+     * @param {Number}   data.y              Viewport y coordinate of the start
+     * @returns {Promise<Boolean>} False when the window it starts in shows no reveal
+     */
+    async startReveal({delay=100, ...data}) {
+        if (Neo.config.prefersReducedMotion) {
+            return false
+        }
+
+        let me    = this,
+            parts = me.getRevealParts(data),
+            // Several windows need a common start, after the moment the browser takes to capture the new state
+            start   = parts.size > 1 ? {startAt: Date.now() + delay + 60} : {},
+            answers = Array.from(parts, ([windowId, reveal]) => Neo.main.DomAccess.startViewTransition({
+                delay,
+                reveal: {...reveal, ...start},
+                windowId
+            }).catch(() => false));
+
+        await Promise.race([Promise.all(answers), Promise.all([answers[0], me.timeout(delay / 2)])]);
+
+        return answers[0]
+    }
+
+    /**
      * @returns {Object}
      */
     toJSON() {
@@ -331,5 +412,15 @@ class Window extends Manager {
         }
     }
 }
+
+/**
+ * Fires after a window position report updates the registry's geometry.
+ * @event positionchange
+ * @param {Object} data
+ * @param {Neo.util.Rectangle} data.after The new outer window rectangle
+ * @param {Neo.util.Rectangle|null} data.before The previous outer window rectangle, or null on first registration
+ * @param {Object|null} data.nativeEffect The latest native geometry effect identifiers, or null
+ * @param {String} data.windowId
+ */
 
 export default Neo.setupClass(Window);

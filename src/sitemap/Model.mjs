@@ -1,6 +1,10 @@
 import BaseModel from '../data/Model.mjs';
 
 /**
+ * @summary One link of a sitemap: its name, action, column and indentation level.
+ *
+ * `actionType` is `route` by default and can be `url` or `handler`. `hidden` takes a link out of view, and `disabled`
+ * dims it and blocks clicks.
  * @class Neo.sitemap.Model
  * @extends Neo.data.Model
  */

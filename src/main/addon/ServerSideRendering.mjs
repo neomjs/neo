@@ -1,6 +1,8 @@
 import Base from './Base.mjs';
 
 /**
+ * @summary Auto-imported in SSR mode; removes the SSR data script tag from the DOM after the initial hydration.
+ *
  * This addon gets auto-imported when the application is running in SSR mode.
  * Its primary responsibility is to perform client-side cleanup tasks related to Server-Side Rendering,
  * such as removing the SSR data script tag from the DOM after the initial hydration.

@@ -2,6 +2,12 @@ import CoreBase   from '../../core/Base.mjs';
 import Observable from '../../core/Observable.mjs';
 
 /**
+ * @summary The parent of the data connections, which deliver the raw data that a {@link Neo.data.Pipeline} processes.
+ *
+ * {@link Neo.data.connection.Fetch}, {@link Neo.data.connection.Xhr}, {@link Neo.data.connection.Rpc},
+ * {@link Neo.data.connection.Stream} and {@link Neo.data.connection.WebSocket} extend it. `read()` throws unless a
+ * subclass implements it. In a pipeline it runs in the App worker, or in the Data worker with
+ * `workerExecution: 'data'`.
  * @class Neo.data.connection.Base
  * @extends Neo.core.Base
  * @mixes Neo.core.Observable
@@ -84,6 +90,16 @@ class Base extends CoreBase {
         separator = existing === null ? '?' : existing === '' || existing.endsWith('&') ? '' : '&';
 
         return base + separator + query + hash
+    }
+
+    /**
+     * @summary Parses the text of a JSON body. An empty body, as of a 204, is `null`.
+     * @param {String} text
+     * @returns {*}
+     * @throws {SyntaxError} The text is no JSON
+     */
+    parseJson(text) {
+        return text === '' ? null : JSON.parse(text)
     }
 
     /**

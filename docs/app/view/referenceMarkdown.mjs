@@ -44,7 +44,8 @@ function resolveLinkNode(reader, target, label) {
         // A text may name a config the way its class declares it: `Neo.component.Canvas#drawn_`
         memberName            = rawMember ? rawMember.replace(/^(?:member|property|config|method|event)-|_$/g, '') : null,
         entry                 = classes?.get(owner),
-        text                  = label || target;
+        // A member of the open class goes by its name: `#drawn_` would read like source
+        text                  = label || (rawOwner || !memberName ? target.replace(/_$/, '') : memberName);
 
     if (entry && memberName) {
         let isOpen = owner === reader.currentClass?.id,
@@ -52,9 +53,11 @@ function resolveLinkNode(reader, target, label) {
                 item => item.name === memberName && (!staticPath || item.static));
 
         if (member || !isOpen) {
-            let kind = staticPath ? 'static' : member?.kind || 'member';
-
-            return {tag: 'a', href: reader.memberHref(entry.id, {kind, name: memberName}), text}
+            return {
+                tag : 'a',
+                href: reader.memberHref(entry.id, member || {kind: 'member', name: memberName, static: Boolean(staticPath)}),
+                text
+            }
         }
     }
 
@@ -131,6 +134,52 @@ function buildListNode(reader, frame) {
 }
 
 /**
+ * @summary Renders source code below a line with its language and a button which copies it.
+ * @param {Object}   reader             Active API reference reader instance.
+ * @param {Object}   data
+ * @param {String}   data.code
+ * @param {String}   [data.lang]
+ * @param {Number[]} [data.markedLines] The first line to highlight, and the one after the last.
+ * @returns {Object}
+ */
+export function renderCodeBlock(reader, {code, lang, markedLines}) {
+    let index    = reader.registerCodeBlock(code),
+        isCopied = reader.copiedCodeIndex === index,
+        lines    = code.split('\n'),
+        text     = (...range) => lines.slice(...range).map(line => line + '\n').join('');
+
+    return {
+        cls: ['md-code-block'],
+        cn : [{
+            cls: ['md-code-head'],
+            cn : [{
+                tag : 'span',
+                cls : ['md-code-lang'],
+                text: lang || 'code'
+            }, {
+                tag         : 'button',
+                'aria-label': isCopied ? 'Copied code block' : 'Copy code block',
+                cls         : isCopied ? ['md-code-copy', 'is-copied'] : ['md-code-copy'],
+                data        : {codeIndex: String(index)},
+                text        : isCopied ? 'Copied' : 'Copy',
+                type        : 'button'
+            }]
+        }, {
+            tag: 'pre',
+            cn : [{
+                tag: 'code',
+                ...(lang ? {cls: [`language-${lang}`]} : {}),
+                ...(markedLines ? {cn: [
+                    {tag: 'span', text: text(0, markedLines[0])},
+                    {tag: 'mark', text: text(...markedLines)},
+                    {tag: 'span', text: text(markedLines[1])}
+                ]} : {text: code})
+            }]
+        }]
+    }
+}
+
+/**
  * @summary Renders structured zero-dependency Markdown blocks (headings, paragraphs, nested bullet
  * and ordered lists, dedented fenced code blocks with copy buttons, and inline formatting/`{@link}`).
  * @param {Object} reader Active API reference reader instance.
@@ -146,7 +195,6 @@ export function renderMarkdown(reader, text) {
         blocks         = [],
         paragraph      = [],
         listStack      = [],
-        codeBlockIndex = 0,
         flushParagraph = () => {
             if (!paragraph.length) return;
             blocks.push({
@@ -193,36 +241,7 @@ export function renderMarkdown(reader, text) {
                 rawLines.push(lines[i])
             }
 
-            let code      = dedentLines(rawLines),
-                blockIdx  = typeof reader?.registerCodeBlock === 'function' ? reader.registerCodeBlock(code) : codeBlockIndex++,
-                isCopied  = reader?.copiedCodeIndex === blockIdx,
-                codeAttrs = lang ? {cls: [`language-${lang}`]} : {};
-
-            blocks.push({
-                cls: ['md-code-block'],
-                cn : [{
-                    cls: ['md-code-head'],
-                    cn : [{
-                        tag : 'span',
-                        cls : ['md-code-lang'],
-                        text: lang || 'code'
-                    }, {
-                        tag         : 'button',
-                        'aria-label': isCopied ? 'Copied code block' : 'Copy code block',
-                        cls         : isCopied ? ['md-code-copy', 'is-copied'] : ['md-code-copy'],
-                        data        : {codeIndex: String(blockIdx)},
-                        text        : isCopied ? 'Copied' : 'Copy',
-                        type        : 'button'
-                    }]
-                }, {
-                    tag: 'pre',
-                    cn : [{
-                        tag : 'code',
-                        ...codeAttrs,
-                        text: code
-                    }]
-                }]
-            });
+            blocks.push(renderCodeBlock(reader, {code: dedentLines(rawLines), lang}));
             continue
         }
 
@@ -305,4 +324,100 @@ export function hasBlockMarkdown(text) {
     let source = String(text ?? '');
 
     return /\r?\n\s*\r?\n/.test(source) || /^\s*(?:```|#{1,4}\s+|[-*]\s+|\d+\.\s+)/m.test(source)
+}
+
+/**
+ * @summary Renders a deprecation banner when `@deprecated` carries a reason string.
+ * @param {Object}         reader     Active API reference reader instance.
+ * @param {Boolean|String} deprecated Deprecation flag or reason prose.
+ * @returns {Object[]}
+ */
+export function renderDeprecationNotice(reader, deprecated) {
+    if (typeof deprecated !== 'string' || !deprecated.trim()) return [];
+
+    return [{
+        tag : 'aside',
+        role: 'note',
+        cls : ['deprecation-notice', 'md-prose'],
+        cn  : [{
+            tag: 'p',
+            cls: ['md-paragraph'],
+            cn : [{tag: 'strong', text: 'Deprecated: '}, ...renderInlineProse(reader, deprecated)]
+        }]
+    }]
+}
+
+/**
+ * @summary Renders JSDoc `@example` code snippets with copy buttons and optional captions.
+ * @param {Object}   reader            Active API reference reader instance.
+ * @param {Object[]} [examples]        Parsed `codeExamples` entries.
+ * @param {String}   [headingTag='h2'] Heading tag (`h3` inside class intro, `h2` on member pages).
+ * @returns {Object[]}
+ */
+export function renderCodeExamples(reader, examples, headingTag='h2') {
+    if (!examples?.length) return [];
+
+    return [{
+        tag: 'section',
+        cls: ['jsdoc-examples'],
+        cn : [
+            {tag: headingTag, cls: ['jsdoc-examples-heading'], text: examples.length === 1 ? 'Example' : 'Examples'},
+            ...examples.flatMap(({caption, code, lang}) => [
+                ...(caption ? [{tag: 'p', cls: ['jsdoc-example-caption'], cn: renderInlineProse(reader, caption)}] : []),
+                renderCodeBlock(reader, {code, lang: lang || 'javascript'})
+            ])
+        ]
+    }]
+}
+
+/**
+ * @summary Formats one `@see` reference as a safe external link, catalog link, or inline/block prose.
+ * @param {Object} reader Active API reference reader instance.
+ * @param {String} entry  Raw `@see` text.
+ * @returns {Object[]}
+ */
+function renderSeeItem(reader, entry) {
+    let text = String(entry ?? '').trim();
+
+    if (/^https?:\/\/\S+$/i.test(text)) {
+        return [{tag: 'a', href: text, rel: 'noopener', target: '_blank', text}]
+    }
+
+    let urlWithLabel = /^(https?:\/\/\S+)\s+([^\n]+)$/i.exec(text);
+
+    if (urlWithLabel) {
+        return [{tag: 'a', href: urlWithLabel[1], rel: 'noopener', target: '_blank', text: urlWithLabel[2].trim()}]
+    }
+
+    if (/^(?:Neo|Docs|Portal)(?:\.[A-Za-z_]\w*)+(?:[#.]\w+)?$|^#[A-Za-z_]\w*$/.test(text)) {
+        return renderInlineProse(reader, `{@link ${text}}`)
+    }
+
+    let hashLead = /^(#[A-Za-z_]\w*)(\s+[\s\S]+)$/.exec(text);
+
+    if (hashLead) {
+        return [...renderInlineProse(reader, `{@link ${hashLead[1]}}`), ...renderInlineProse(reader, hashLead[2])]
+    }
+
+    return hasBlockMarkdown(text) ? renderMarkdown(reader, text) : renderInlineProse(reader, text)
+}
+
+/**
+ * @summary Renders a `See also` list for class or member `@see` references.
+ * @param {Object}   reader            Active API reference reader instance.
+ * @param {String[]} [seeList]         Parsed `@see` entries.
+ * @param {String}   [headingTag='h2'] Heading tag (`h3` inside class intro, `h2` on member pages).
+ * @returns {Object[]}
+ */
+export function renderSeeAlso(reader, seeList, headingTag='h2') {
+    if (!seeList?.length) return [];
+
+    return [{
+        tag: 'section',
+        cls: ['see-also'],
+        cn : [
+            {tag: headingTag, cls: ['see-also-heading'], text: 'See also'},
+            {tag: 'ul', cls: ['see-also-list'], cn: seeList.map(entry => ({tag: 'li', cn: renderSeeItem(reader, entry)}))}
+        ]
+    }]
 }

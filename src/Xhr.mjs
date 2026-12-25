@@ -1,6 +1,11 @@
 import XhrConnection from './data/connection/Xhr.mjs';
 
 /**
+ * @summary Sends `XMLHttpRequest` calls from the Data worker, callable from the App worker.
+ *
+ * A singleton of {@link Neo.data.connection.Xhr}, with `promiseJson()`, `promiseRequest()` and `setDefaultHeaders()` as
+ * remote methods. A store with only a `url` uses a connection of its own, without these headers. {@link Neo.Fetch} is
+ * its counterpart on `fetch()`.
  * @class Neo.Xhr
  * @extends Neo.data.connection.Xhr
  * @singleton

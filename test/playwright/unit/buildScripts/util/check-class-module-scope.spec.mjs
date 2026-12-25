@@ -1,4 +1,9 @@
-import {test, expect} from '@playwright/test';
+import {test, expect}            from '@playwright/test';
+import {execFileSync, spawnSync} from 'node:child_process';
+import fs                        from 'node:fs';
+import os                        from 'node:os';
+import path                      from 'node:path';
+import {fileURLToPath}           from 'node:url';
 
 /**
  * What is asserted is the RULE — a function binding at module scope in a file that declares a class —
@@ -98,6 +103,95 @@ const html = (strings, ...values) => new HtmlTemplate(strings, values);
 
         expect(findings).toHaveLength(1);
         expect(findings[0].name).toBe('html')
+    });
+
+    test('FIRES: destructuring a class into module-scope method bindings', () => {
+        // Static methods re-bound at module scope through an ObjectPattern are detached function
+        // references, one rename away from plain module-scope functions.
+        const findings = findModuleScopeFunctions(
+            `class Views extends Base {
+    static e(config) { return config }
+    static d(config) { return config }
+    static btn(options) { return options }
+}
+
+export const {e, d, btn} = Views;
+`,
+            'src/view/Views.mjs'
+        );
+
+        expect(findings).toEqual([
+            {file: 'src/view/Views.mjs', name: 'e', line: 7},
+            {file: 'src/view/Views.mjs', name: 'd', line: 7},
+            {file: 'src/view/Views.mjs', name: 'btn', line: 7}
+        ])
+    });
+
+    test('FIRES: aliased and defaulted destructuring off a class', () => {
+        const findings = findModuleScopeFunctions(
+            `class Views {}
+
+const {btn: makeBtn} = Views;
+export const {e = fallback} = Views;
+`,
+            'src/view/Views.mjs'
+        );
+
+        expect(findings).toEqual([
+            {file: 'src/view/Views.mjs', name: 'makeBtn', line: 3},
+            {file: 'src/view/Views.mjs', name: 'e', line: 4}
+        ])
+    });
+
+    test('FIRES: a single-member class alias, dotted and string-literal computed', () => {
+        const findings = findModuleScopeFunctions(
+            `import Base from '../core/Base.mjs';
+
+class Views extends Base {}
+
+const btn = Views.btn;
+export const makeBtn = Views['btn'];
+`,
+            'src/view/Views.mjs'
+        );
+
+        expect(findings).toEqual([
+            {file: 'src/view/Views.mjs', name: 'btn', line: 5},
+            {file: 'src/view/Views.mjs', name: 'makeBtn', line: 6}
+        ])
+    });
+
+    test('PASSES: aliasing the whole class keeps the method reachable through the class', () => {
+        // `Alias.btn()` looks the method up on the class at call time, so the alias detaches nothing
+        // — a subclass override, `Neo.overwrites` entry or old-name re-export keeps working through
+        // it. Only bindings of the member itself are cut off from the class.
+        expect(findModuleScopeFunctions(
+            `import Base from '../core/Base.mjs';
+
+class Views extends Base {}
+
+const Alias = Views;
+export const OldName = Views;
+`,
+            'src/view/Views.mjs'
+        )).toEqual([])
+    });
+
+    test('PASSES: destructuring or member reads that do not name a same-file class', () => {
+        // A plain config object and an imported helper are not class logic — neither can be
+        // overridden through a subclass seam in the first place, so aliasing them stays legal.
+        expect(findModuleScopeFunctions(
+            `import ImportedHelper from './ImportedHelper.mjs';
+
+const config = {foo: () => {}, bar: 1};
+
+const {foo} = config;
+const bar = ImportedHelper.bar;
+
+class Manager {}
+`,
+            'src/manager/Base.mjs'
+        )).toEqual([])
     });
 
     test('PASSES: constants and lookup tables at module scope', () => {
@@ -508,5 +602,182 @@ class Base {}
         expect(lines).toHaveLength(1);
         expect(lines[0]).toContain('src/component/Base.mjs:1');
         expect(lines[0]).toContain('helper')
+    })
+});
+
+/**
+ * The guard as a workspace runs it: the real script, pointed at a throwaway git repository. The exit code is the
+ * contract, 1 for a rule violation and 2 for a wrong invocation.
+ */
+test.describe('check-class-module-scope — the CLI on a tree outside the engine', () => {
+    const script = fileURLToPath(new URL('../../../../../buildScripts/util/check-class-module-scope.mjs', import.meta.url)),
+          flags  = ['--root', '.', '--baseline', 'guard-baseline.json'];
+
+    let tempDirs = [],
+        workspace;
+
+    /**
+     * @summary A temp directory which the teardown removes.
+     * @returns {String}
+     */
+    const tempDir = () => {
+        const dir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'neo-scope-'));
+
+        tempDirs.push(dir);
+
+        return dir
+    };
+
+    /**
+     * @summary Writes files into a root and stages them, making the root a git repository first.
+     * @param {String} root
+     * @param {Object} files Relative path to content.
+     * @returns {void}
+     */
+    const track = (root, files) => {
+        Object.entries(files).forEach(([file, content]) => {
+            fs.mkdirSync(path.dirname(path.join(root, file)), {recursive: true});
+            fs.writeFileSync(path.join(root, file), content)
+        });
+
+        execFileSync('git', ['init', '-q'], {cwd: root, stdio: 'pipe'});
+        execFileSync('git', ['add', '-A'],  {cwd: root, stdio: 'pipe'})
+    };
+
+    /**
+     * @summary Runs the real guard from the workspace.
+     * @param {...String} args
+     * @returns {{status: Number, stdout: String, stderr: String}}
+     */
+    const run = (...args) => {
+        const {status, stdout, stderr} = spawnSync(process.execPath, [script, ...args], {cwd: workspace, encoding: 'utf8'});
+
+        return {status, stdout, stderr}
+    };
+
+    /**
+     * @summary Asserts the misuse contract: exit 2 and a single stderr line which names the culprit.
+     * @param {{status: Number, stderr: String}} result
+     * @param {String} culprit The path or flag.
+     * @returns {void}
+     */
+    const expectMisuse = ({status, stderr}, culprit) => {
+        expect(status, stderr).toBe(2);
+        expect(stderr.trimEnd().split('\n'), stderr).toHaveLength(1);
+        expect(stderr).toContain(culprit)
+    };
+
+    test.beforeEach(() => {
+        workspace = tempDir();
+
+        track(workspace, {
+            '.gitignore'                       : 'node_modules\n',
+            'apps/demo/app.mjs'                : `export const onStart = () => Neo.app({name: 'Demo'});\n`,
+            'apps/demo/Helper.mjs'             : 'export function helper() {}\n',
+            'apps/demo/view/Main.mjs'          : 'function format() {}\n\nclass Main {}\n\nexport default Main;\n',
+            'node_modules/neo.mjs/src/Fake.mjs': 'function escaped() {}\n\nclass Fake {}\n\nexport default Fake;\n',
+            'src/util/format.mjs'              : 'export function format() {}\n'
+        })
+    });
+
+    test.afterEach(() => {
+        tempDirs.forEach(dir => fs.rmSync(dir, {recursive: true, force: true}));
+        tempDirs = []
+    });
+
+    test('writing a baseline records the two findings of the tree and nothing from node_modules', () => {
+        const {status, stdout, stderr} = run(...flags, '--write-baseline');
+
+        expect(status, stderr).toBe(0);
+        expect(stdout).toContain('2 entr(ies)');
+        expect(stdout).toContain('4 file(s) scanned');
+        expect(fs.readFileSync(path.join(workspace, 'guard-baseline.json'), 'utf8')).toBe(JSON.stringify([
+            {file: 'apps/demo/Helper.mjs',    name: 'helper', count: 1},
+            {file: 'apps/demo/view/Main.mjs', name: 'format', count: 1}
+        ], null, 4) + '\n')
+    });
+
+    test('a second run against the written baseline passes', () => {
+        run(...flags, '--write-baseline');
+
+        const {status, stdout, stderr} = run(...flags);
+
+        expect(status, stderr).toBe(0);
+        expect(stdout).toContain('OK')
+    });
+
+    test('a new tracked helper fails the run and is named with its file and line', () => {
+        run(...flags, '--write-baseline');
+        track(workspace, {'apps/demo/view/Other.mjs': 'class Other {}\n\nfunction planted() {}\n\nexport default Other;\n'});
+
+        const {status, stderr} = run(...flags);
+
+        expect(status, stderr).toBe(1);
+        expect(stderr).toContain('apps/demo/view/Other.mjs:3 declares planted()')
+    });
+
+    test('a baselined helper that is gone fails the run and names the given baseline', () => {
+        run(...flags, '--write-baseline');
+        track(workspace, {'apps/demo/Helper.mjs': 'export const size = 1;\n'});
+
+        const {status, stderr} = run(...flags);
+
+        expect(status, stderr).toBe(1);
+        expect(stderr).toContain('apps/demo/Helper.mjs no longer declares helper()');
+        expect(stderr).toContain('remove them from guard-baseline.json')
+    });
+
+    test('file paths appended as lint-staged does change neither the output nor the exit code', () => {
+        const staged = ['apps/demo/app.mjs', 'src/util/format.mjs'].map(file => path.join(workspace, file));
+
+        run(...flags, '--write-baseline');
+
+        const passing = run(...flags, ...staged);
+
+        expect(passing.status, passing.stderr).toBe(0);
+        expect(passing).toEqual(run(...flags));
+
+        // A violation in a file which was not passed still fails: the whole tree is scanned.
+        track(workspace, {'apps/demo/Extra.mjs': 'export function extra() {}\n'});
+
+        const failing = run(...flags, ...staged);
+
+        expect(failing.status, failing.stderr).toBe(1);
+        expect(failing).toEqual(run(...flags))
+    });
+
+    test('a root outside a git work tree is a misuse', () => {
+        const outside = tempDir();
+
+        expectMisuse(run('--root', outside, '--baseline', 'guard-baseline.json'), outside);
+        expectMisuse(run('--root', path.join(outside, 'absent'), '--baseline', 'guard-baseline.json'), 'absent')
+    });
+
+    test('a missing baseline file is a misuse unless it is being written', () => {
+        expectMisuse(run('--root', '.', '--baseline', 'missing.json'), 'missing.json')
+    });
+
+    test('writing a baseline without naming its file is a misuse', () => {
+        expectMisuse(run('--root', '.', '--write-baseline'), '--write-baseline')
+    });
+
+    test('a repository without a tracked module under the scan roots is a misuse', () => {
+        const empty = tempDir();
+
+        track(empty, {'src/readme.md': 'nothing to scan\n', 'tool.mjs': 'export const size = 1;\n'});
+
+        expectMisuse(run('--root', empty, '--baseline', 'guard-baseline.json'), empty)
+    });
+
+    test('an unknown flag, or a flag without its value, is a misuse', () => {
+        for (const [args, flag] of [
+            [['--fix'],                      '--fix'],
+            [['--root'],                     '--root'],
+            [['--root', '.'],                '--baseline'],
+            [['--baseline='],                '--baseline'],
+            [['--root', '--write-baseline'], '--root']
+        ]) {
+            expectMisuse(run(...args), flag)
+        }
     })
 });

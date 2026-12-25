@@ -732,10 +732,11 @@ test.describe('build-themes theme-map regeneration (#17222)', () => {
         expect(inspectThemeWatcherAssets({repoRoot: root}).ready).toBe(true);
     });
 
-    test('a consumer workspace whose docs entry opens the engine app keeps engine apps/docs/** CSS and no examples', () => {
+    test('a consumer workspace whose docs entry opens the engine app keeps engine apps/docs/** and examples/** CSS', () => {
         seedConsumerWorkspace('neo-themes-consumer-docs-entry-');
 
-        // The entry imports its view from `node_modules/neo.mjs/docs/app/`, so no `docs/app/` stands beside it
+        // The entry imports its view from `node_modules/neo.mjs/docs/app/`, so no `docs/app/` stands beside it. Its
+        // class pages run `node_modules/neo.mjs/examples/`
         fs.mkdirSync(path.join(root, 'docs'));
         fs.writeFileSync(path.join(root, 'docs/app.mjs'), 'export default {};\n');
         fs.writeFileSync(path.join(root, 'docs/neo-config.json'), '{}');
@@ -747,10 +748,14 @@ test.describe('build-themes theme-map regeneration (#17222)', () => {
 
             expect(fs.existsSync(path.join(cssDir, 'src/apps/docs/MainContainer.css')), mode).toBe(true);
             expect(fs.existsSync(path.join(cssDir, 'theme-base/apps/docs/MainContainer.css')), mode).toBe(true);
-            expect(fs.existsSync(path.join(cssDir, 'src/examples/grid/Demo.css')), mode).toBe(false);
+            expect(fs.existsSync(path.join(cssDir, 'src/examples/grid/Demo.css')), mode).toBe(true);
+            expect(fs.existsSync(path.join(cssDir, 'theme-neo/examples/grid/Demo.css')), mode).toBe(true);
         }
 
-        expect(readMap(root).apps).toEqual({demo: {Widget: ['src']}, docs: {MainContainer: ['src', 'theme-base']}});
+        const map = readMap(root);
+
+        expect(map.apps).toEqual({demo: {Widget: ['src']}, docs: {MainContainer: ['src', 'theme-base']}});
+        expect(map.Neo.examples.grid.Demo).toEqual(expect.arrayContaining(['src', 'theme-neo']));
         expect(inspectThemeWatcherAssets({repoRoot: root}).ready).toBe(true);
     });
 });

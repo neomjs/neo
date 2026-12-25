@@ -26,6 +26,8 @@ export function registerComponentServiceMethods(serviceMap, service) {
 }
 
 /**
+ * @summary JSON-RPC service exposing component inspection: computed styles, DOM rects, component, VDOM and VNode trees, and motion or consistency checks.
+ *
  * Handles component-related Neural Link requests.
  * @class Neo.ai.client.ComponentService
  * @extends Neo.ai.client.Service
@@ -317,40 +319,35 @@ class ComponentService extends Service {
     }
 
     /**
-     * Paints the highlight for `duration`, then restores exactly the keys it wrote — by value,
-     * `null` where the component had none. A style key leaves the vdom root only through `null`
-     * (`Neo.component.Base#style_`); assigning the pre-highlight object keeps it painted.
+     * @summary Points a person at a component with a light that is drawn beside the app, so the component's own `style`
+     * stays the app's. While the app shows who acts ({@link Neo.ai.AgentLight}), the light has the agent's color and name.
      * @param {Object} params
      * @param {String} params.componentId
      * @param {Object} [params.options]
-     * @returns {Object}
+     * @param {String} [params.options.color]           The agent's own, or `red` for an agent without one
+     * @param {Number} [params.options.duration=2000]   In ms
+     * @param {String} [params.options.style='outline'] `outline` draws a frame, `box-shadow` a frame that glows
+     * @param {Object|null} [context] The Bridge-stamped agent writer pair (2nd dispatch arg); null/undefined = legacy.
+     * @returns {Promise<Object>} `{success}`: false when there is nothing to see, for the component is not in the DOM or out of sight
      */
-    highlightComponent({componentId, options}) {
-        let component = Neo.getComponent(componentId);
+    async highlightComponent({componentId, options}, context) {
+        let component    = Neo.getComponent(componentId),
+            {agentLight} = this.client,
+            agent        = agentLight.getAgent(context?.agentId),
+            {color=agent?.color || 'red', duration=2000, style='outline'} = options || {};
 
         if (!component) {
             throw new Error(`Component not found: ${componentId}`)
         }
 
-        options = options || {};
-
-        let
-            color     = options.color    || 'red',
-            duration  = options.duration || 2000,
-            mode      = options.style    || 'outline', // 'outline' or 'box-shadow'
-            original  = component.style || {},
-            highlight = mode === 'outline' ?
-                {outline: `2px solid ${color}`, outlineOffset: '-2px'} :
-                {boxShadow: `0 0 10px ${color}, inset 0 0 10px ${color}`},
-            restore   = Object.fromEntries(Object.keys(highlight).map(key => [key, original[key] ?? null]));
-
-        component.style = {...original, ...highlight};
-
-        this.timeout(duration).then(() => {
-            !component.isDestroyed && (component.style = {...original, ...restore})
-        });
-
-        return {success: true}
+        return {success: await agentLight.light({
+            ...agent,
+            color,
+            duration,
+            glow    : style === 'box-shadow',
+            id      : componentId,
+            windowId: component.windowId
+        })}
     }
 
     /**

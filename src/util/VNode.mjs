@@ -2,6 +2,10 @@ import Base             from '../core/Base.mjs';
 import ComponentManager from '../manager/Component.mjs';
 
 /**
+ * @summary Static helpers to search and change a vnode tree, which mirrors what a component has in the DOM.
+ *
+ * Lookups by id and changes follow `componentId` references through {@link Neo.manager.Component}. {@link #createMap}
+ * indexes a tree by id, and {@link #unlinkRetiredReferences} removes references to components which are gone.
  * @class Neo.util.VNode
  * @extends Neo.core.Base
  */
@@ -235,7 +239,7 @@ class VNode extends Base {
      */
     static getVnode(vnode) {
         if (vnode?.componentId) {
-            const component = ComponentManager.get(vnode.componentId);
+            let component = ComponentManager.get(vnode.componentId);
 
             if (!component) {
                 throw new Error(`util.VNode.getVnode: Component not found for id: ${vnode.componentId}`)

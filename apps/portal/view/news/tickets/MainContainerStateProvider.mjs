@@ -100,8 +100,8 @@ class MainContainerStateProvider extends StateProvider {
 
                 me.setData({previousPageRecord});
 
-                // the logic assumes that the tree store is sorted
-                for (i=index+1; i < countPages; i++) {
+                // the logic assumes that the tree store is sorted. Without a current page (index -1), there is no next page.
+                for (i=index+1; index >= 0 && i < countPages; i++) {
                     record = store.getAt(i);
 
                     if (record.isLeaf && !me.recordIsHidden(record, store)) {

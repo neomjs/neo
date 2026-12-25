@@ -1,6 +1,9 @@
 import Base from '../component/Base.mjs';
 
 /**
+ * @summary A bar with an optional label which shows `value` of `max` in a `<progress>` element.
+ *
+ * `labelText` adds the label, and {@link Neo.grid.column.Progress} uses it for its cells.
  * @class Neo.component.Progress
  * @extends Neo.component.Base
  */
@@ -22,6 +25,7 @@ class Progress extends Base {
          */
         baseCls: ['neo-progress'],
         /**
+         * The text in front of the bar, or `null` for no label
          * @member {String|null} labelText_=null
          * @reactive
          */
@@ -32,6 +36,7 @@ class Progress extends Base {
          */
         max_: 100,
         /**
+         * How far the bar is filled, from 0 to `max`, while a bar created with `null` shows activity without an amount
          * @member {Number|null} value_=null
          * @reactive
          */

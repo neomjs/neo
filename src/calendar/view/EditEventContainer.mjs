@@ -122,19 +122,21 @@ class EditEventContainer extends FormContainer {
     }
 
     /**
-     * Triggered after the record config got changed
-     * @param {Neo.calendar.model.Event} value
-     * @param {Neo.calendar.model.Event} oldValue
+     * @summary Creates event form items on first record assignment or reuses and syncs them on subsequent records.
+     * @param {Neo.calendar.model.Event|null} value
+     * @param {Neo.calendar.model.Event|null} oldValue
      * @protected
      */
     afterSetRecord(value, oldValue) {
-        if (value) {
-            this.#focusLeaveGeneration++;
+        let me = this;
 
-            if (oldValue) {
-                this.syncRecordFields(value)
+        if (value && oldValue !== undefined) {
+            me.#focusLeaveGeneration++;
+
+            if (me.items?.length > 0) {
+                me.syncRecordFields(value)
             } else {
-                this.createItems()
+                me.createItems()
             }
         }
     }
@@ -151,6 +153,7 @@ class EditEventContainer extends FormContainer {
             allDayField   = me.down({name: 'allDay'}),
             calendarField = me.down({name: 'calendarId'}),
             endField      = me.down({name: 'endTime'}),
+            limits        = me.getTimeFieldLimits(record),
             startField    = me.down({name: 'startTime'}),
             titleField    = me.down({name: 'title'});
 
@@ -170,14 +173,12 @@ class EditEventContainer extends FormContainer {
             }
 
             if (startField) {
-                startField.hidden   = allDay;
-                startField.maxValue = me.getStartTimeMaxValue(record);
+                startField.set({hidden: allDay, maxValue: limits.startMax, minValue: limits.startMin});
                 startField.reset(timeFormat.format(record.startDate))
             }
 
             if (endField) {
-                endField.hidden   = allDay;
-                endField.minValue = me.getEndTimeMinValue(record);
+                endField.set({hidden: allDay, maxValue: limits.endMax, minValue: limits.endMin});
                 endField.reset(timeFormat.format(record.endDate))
             }
         } finally {
@@ -192,6 +193,7 @@ class EditEventContainer extends FormContainer {
         let me                = this,
             {record}          = me,
             timeFormat        = me.intlFormat_time,
+            limits            = record ? me.getTimeFieldLimits(record) : null,
             timeFieldDefaults = {
                 module              : TimeField,
                 clearToOriginalValue: true,
@@ -258,8 +260,8 @@ class EditEventContainer extends FormContainer {
             }, {
                 hidden   : Boolean(record.allDay),
                 labelText: 'Start Time',
-                maxValue : me.getStartTimeMaxValue(record),
-                minValue : me.startTime,
+                maxValue : limits.startMax,
+                minValue : limits.startMin,
                 name     : 'startTime',
                 value    : timeFormat.format(record.startDate),
                 ...timeFieldDefaults,
@@ -267,8 +269,8 @@ class EditEventContainer extends FormContainer {
             }, {
                 hidden   : Boolean(record.allDay),
                 labelText: 'End Time',
-                maxValue : me.endTime,
-                minValue : me.getEndTimeMinValue(record),
+                maxValue : limits.endMax,
+                minValue : limits.endMin,
                 name     : 'endTime',
                 value    : timeFormat.format(record.endDate),
                 ...timeFieldDefaults,
@@ -287,27 +289,74 @@ class EditEventContainer extends FormContainer {
     }
 
     /**
+     * @summary The lowest value of the end time field: the minimum duration after the start, or the start of the day
+     * for an event which ends on a later one.
      * @param {Neo.calendar.model.Event} record
      * @returns {String}
      */
     getEndTimeMinValue(record) {
-        let date = new Date(record.startDate.valueOf());
-
-        date.setMinutes(date.getMinutes() + this.minimumEventDuration);
-
-        return this.intlFormat_time.format(date);
+        return this.getTimeFieldLimits(record).endMin
     }
 
     /**
+     * @summary The highest value of the start time field: the minimum duration before the end, or the end of the day for
+     * an event which ends on a later one.
      * @param {Neo.calendar.model.Event} record
      * @returns {String}
      */
     getStartTimeMaxValue(record) {
-        let date = new Date(record.endDate.valueOf());
+        return this.getTimeFieldLimits(record).startMax
+    }
 
-        date.setMinutes(date.getMinutes() - this.minimumEventDuration);
+    /**
+     * @summary The four time field limits for a record, in 'hh:mm': derived from the calendar's visible hours when the
+     * event lies inside them, and from the whole day (00:00 to 24:00) when its start or end lies outside. The minimum
+     * duration between the event's start and end always applies.
+     * @param {Neo.calendar.model.Event} record
+     * @returns {Object} `{endMax, endMin, startMax, startMin}`
+     * @protected
+     */
+    getTimeFieldLimits(record) {
+        let me       = this,
+            outside  = me.isEventOutsideVisibleHours(record),
+            startMin = outside ? '00:00' : me.startTime,
+            endMax   = outside ? '24:00' : me.endTime,
+            startMax, endMin;
 
-        return this.intlFormat_time.format(date)
+        if (!DateUtil.matchDate(record.startDate, record.endDate)) {
+            startMax = endMax;
+            endMin   = startMin
+        } else {
+            let endDate   = new Date(record.endDate.valueOf()),
+                startDate = new Date(record.startDate.valueOf());
+
+            endDate.setMinutes(endDate.getMinutes() - me.minimumEventDuration);
+            startDate.setMinutes(startDate.getMinutes() + me.minimumEventDuration);
+
+            startMax = me.intlFormat_time.format(endDate);
+            endMin   = me.intlFormat_time.format(startDate)
+        }
+
+        return {endMax, endMin, startMax, startMin}
+    }
+
+    /**
+     * @summary True when the event's start or end time of day lies outside the calendar's visible hours.
+     * @param {Neo.calendar.model.Event} record
+     * @returns {Boolean}
+     * @protected
+     */
+    isEventOutsideVisibleHours(record) {
+        let me = this,
+            // The times of day are compared as minutes, so the locale's time format plays no part.
+            minutes = date => date.getHours() * 60 + date.getMinutes(),
+            toMinutes = time => time.split(':').reduce((sum, part) => sum * 60 + Number(part), 0),
+            end          = minutes(record.endDate),
+            start        = minutes(record.startDate),
+            visibleEnd   = toMinutes(me.endTime),
+            visibleStart = toMinutes(me.startTime);
+
+        return start < visibleStart || start > visibleEnd || end < visibleStart || end > visibleEnd
     }
 
     /**
@@ -380,31 +429,44 @@ class EditEventContainer extends FormContainer {
     }
 
     /**
+     * @summary Parses `hh:mm` time field edits, updates the bound event's start or end date, and refreshes time limits.
      * @param {Object} data
      */
     onTimeFieldChange(data) {
         let me = this;
 
-        if (me.#isSyncingRecord) {
+        if (me.#isSyncingRecord || !me.record || typeof data?.value !== 'string') {
             return
         }
 
-        let name   = data.component.name,
+        let name   = data.component?.name,
             field  = name === 'endTime' ? 'endDate' : 'startDate',
             record = me.record,
-            date   = DateUtil.clone(me.record[field]),
-            value  = data.value.split(':').map(e => Number(e));
+            source = record[field],
+            parts  = data.value.split(':');
 
-        date.setHours(value[0]);
-        date.setMinutes(value[1]);
+        if (!source || parts.length < 2 || parts[0].trim() === '' || parts[1].trim() === '') {
+            return
+        }
+
+        let hours   = Number(parts[0]),
+            minutes = Number(parts[1]);
+
+        if (!Number.isFinite(hours) || !Number.isFinite(minutes)) {
+            return
+        }
+
+        let date = DateUtil.clone(source);
+
+        date.setHours(hours);
+        date.setMinutes(minutes);
 
         record[field] = date;
 
-        if (name === 'endTime') {
-            me.getField('startTime').then(field => field.maxValue = me.getStartTimeMaxValue(record))
-        } else {
-            me.getField('endTime')  .then(field => field.minValue = me.getEndTimeMinValue(record))
-        }
+        let limits = me.getTimeFieldLimits(record);
+
+        me.getField('startTime').then(startField => {!me.isDestroyed && startField?.set({maxValue: limits.startMax, minValue: limits.startMin})});
+        me.getField('endTime')  .then(endField   => {!me.isDestroyed && endField?.set({maxValue: limits.endMax, minValue: limits.endMin})})
     }
 
     /**

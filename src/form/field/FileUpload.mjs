@@ -18,6 +18,8 @@ const
     };
 
 /**
+ * @summary An accessible file uploading widget which automatically commences an upload once a file is selected using the UI.
+ *
  * An accessible file uploading widget which automatically commences an upload as soon as
  * a file is selected using the UI.
  *
@@ -420,9 +422,10 @@ class FileUpload extends Field {
             type : 'file',
             value: ''
         };
+        // Before the state: its handler reads both, for the empty look and for the change event
+        me.file = me.document = null;
         me.state = 'ready';
         me.error = '';
-        me.file = me.document = null;
 
         // We have to wait for the DOM to have changed, and the input field to be visible
         await me.timeout(100);
@@ -558,7 +561,7 @@ class FileUpload extends Field {
 
     /**
      * Maps a transport-normalized upload response onto the field state.
-     * @param {Object|null} response
+     * @param {Object|null} response Without `success`, or null: the upload failed.
      */
     onUploadDone(response) {
         if (this.isDestroyed) {
@@ -567,26 +570,24 @@ class FileUpload extends Field {
 
         let me = this;
 
-        if (response) {
-            if (response.success) {
-                me.documentId = response[me.documentIdParameter];
+        if (response?.success) {
+            me.documentId = response[me.documentIdParameter];
 
-                // The status check phase is optional.
-                // If no URL specified, the file is taken to be downloadable.
-                if (me.documentStatusUrl) {
-                    me.state = 'processing';
+            // The status check phase is optional.
+            // If no URL specified, the file is taken to be downloadable.
+            if (me.documentStatusUrl) {
+                me.state = 'processing';
 
-                    // Start polling the server to see when the scan has a result;
-                    me.checkDocumentStatus();
-                }
-                else {
-                    me.state = 'downloadable';
-                }
+                // Start polling the server to see when the scan has a result;
+                me.checkDocumentStatus();
             }
             else {
-                me.error = response.message;
-                me.state = 'upload-failed';
+                me.state = 'downloadable';
             }
+        }
+        else {
+            me.error = response?.message || me.uploadError;
+            me.state = 'upload-failed';
         }
     }
 
@@ -671,20 +672,26 @@ class FileUpload extends Field {
                         me.timeout(me.statusScanInterval).then(() => {me.checkDocumentStatus()});
                         break;
                     case 'deleted':
-                        me.error = `${me.documentText} ${me.documentId} ${isNoLongerAvailable}`;
-                        me.state = 'ready';
+                        me.set({
+                            error: `${me.documentText} ${me.documentId} ${me.isNoLongerAvailable}`,
+                            state: 'deleted'
+                        });
                         break;
                     case 'error':
-                        me.error = `${me.documentStatusError}: ${statusResponse.statusText || `Server error ${statusResponse.status}`}`;
-                        me.state = 'deleted';
+                        me.set({
+                            error: `${me.documentStatusError}: ${statusResponse.statusText || `Server error ${statusResponse.status}`}`,
+                            state: 'deleted'
+                        });
                         break;
                     default:
                         me.state = status;
                 }
             }
             else {
-                me.error = `${me.documentStatusError}: ${statusResponse.statusText || `Server error ${statusResponse.status}`}`;
-                me.state = 'deleted';
+                me.set({
+                    error: `${me.documentStatusError}: ${statusResponse.statusText || `Server error ${statusResponse.status}`}`,
+                    state: 'deleted'
+                })
             }
         }
     }

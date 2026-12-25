@@ -88,4 +88,43 @@ test.describe('Neo.data.Store valueBanding', () => {
 
         store.destroy();
     });
+
+    test('filter recalculates bands without sorters (#24818)', () => {
+        class FilterModel extends Model {
+            static config = {
+                className: 'Test.Unit.Data.ValueBanding.FilterModel',
+                fields   : [{name: 'id', type: 'Number'}, {name: 'dept', type: 'String'}]
+            }
+        }
+
+        let store = Neo.create(Store, {
+            className         : 'Test.Unit.Data.ValueBanding.FilterStore',
+            model             : Neo.setupClass(FilterModel),
+            valueBandingFields: ['dept'],
+            data              : [
+                {id: 1, dept: 'Sales'},
+                {id: 2, dept: 'HR'},
+                {id: 3, dept: 'Eng'},
+                {id: 4, dept: 'Sales'}
+            ]
+        });
+
+        expect(store.valueBandsMap.get(4).dept).toBe(false);
+
+        store.filters = [{property: 'dept', value: 'Sales'}];
+
+        expect(store.count).toBe(2);
+        expect(store.valueBandsMap.size).toBe(2);
+        expect(store.valueBandsMap.get(1).dept).toBe(true);
+        expect(store.valueBandsMap.get(4).dept).toBe(true);
+
+        store.clearFilters();
+
+        expect(store.count).toBe(4);
+        expect(store.valueBandsMap.size).toBe(4);
+        expect(store.valueBandsMap.get(2).dept).toBe(false);
+        expect(store.valueBandsMap.get(4).dept).toBe(false);
+
+        store.destroy();
+    });
 });

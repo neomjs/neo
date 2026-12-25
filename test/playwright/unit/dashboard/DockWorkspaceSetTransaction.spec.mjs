@@ -554,6 +554,17 @@ test.describe('Dock WorkspaceSet transaction participants', () => {
         })
     }
 
+    test('shared return brings a locked pane home with the others, and it stays locked', async () => {
+        const source = returnHolder('foreign-catalog', ['open', 'kept']), target = holder('root-catalog');
+        await set.commit('foreign-catalog', [{operation: 'setItemLocked', itemId: 'kept', locked: true}]);
+
+        const result = await set.returnWorkspace('foreign-catalog', 'root-catalog');
+
+        expect(result.itemIds).toEqual(['open', 'kept']);
+        expect(source.document.items).toEqual({});
+        expect(target.document.items.kept.locked).toBe(true)
+    });
+
     test('shared return compensates both documents when the second adopter mutates then throws', async () => {
         const source       = returnHolder('foreign-catalog'),
               target       = holder('root-catalog', {fail: value => Boolean(value.items['foreign-catalog'])}),

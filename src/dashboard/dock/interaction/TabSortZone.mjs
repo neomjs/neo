@@ -2,6 +2,8 @@ import TabHeaderSortZone from '../../../draggable/tab/header/toolbar/SortZone.mj
 import {isThemeClass}    from '../../../util/Theme.mjs';
 
 /**
+ * @summary Dock-aware tab-header SortZone: routes a cross-zone tab drop to a semantic moveItem.
+ *
  * @class Neo.dashboard.dock.interaction.TabSortZone
  * @extends Neo.draggable.tab.header.toolbar.SortZone
  *
@@ -837,5 +839,15 @@ class TabSortZone extends TabHeaderSortZone {
         return this.dragCoordinator?.resolveSourceOwnership?.(this) ?? null
     }
 }
+
+/**
+ * Fires when this zone ends its own window-drag embodiment for a remote-window handoff or a release back inside the
+ * source window.
+ * @event dragBoundaryEntry
+ * @param {Object}                                       data
+ * @param {Neo.component.Base}                           data.draggedItem The dragged tab component
+ * @param {null}                                         data.proxyRect   Always null for these transitions
+ * @param {Neo.dashboard.dock.interaction.TabSortZone}  data.sortZone    This sort zone
+ */
 
 export default Neo.setupClass(TabSortZone);

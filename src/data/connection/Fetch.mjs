@@ -1,6 +1,10 @@
 import Base from './Base.mjs';
 
 /**
+ * @summary A data connection which loads its data with the browser's `fetch()`.
+ *
+ * `read()` sends a GET to `url` with the read params as query. `request()` resolves with a record of the status and the
+ * body, parsed as `responseType` (`json` by default), and rejects with the same record for a status outside 200-299.
  * @class Neo.data.connection.Fetch
  * @extends Neo.data.connection.Base
  */
@@ -75,13 +79,14 @@ class Fetch extends Base {
     }
 
     /**
+     * @summary Sends a PATCH. `fetch()` upper-cases the other verbs, but passes this one on as it is written.
      * @param {Object|String} url
      * @param {Object} config
      * @param {Object} data
      * @returns {Promise<any>}
      */
     patch(url, config, data) {
-        return this.request(url, config, 'patch', data);
+        return this.request(url, config, 'PATCH', data);
     }
 
     /**
@@ -105,6 +110,33 @@ class Fetch extends Base {
     }
 
     /**
+     * @summary Reads the body of an answer. A refused answer never fails here, so its status always reaches the caller.
+     * @param {Response} response
+     * @param {String} responseType The native reader: 'arrayBuffer', 'blob', 'formData', 'json' or 'text'
+     * @returns {Promise<any>} An empty JSON body is `null`. A refused body which is no JSON is its text.
+     * @protected
+     */
+    async readBody(response, responseType) {
+        let text = null;
+
+        try {
+            if (responseType !== 'json') {
+                return await response[responseType]()
+            }
+
+            text = await response.text();
+
+            return this.parseJson(text)
+        } catch (error) {
+            if (response.ok) {
+                throw error
+            }
+
+            return text
+        }
+    }
+
+    /**
      * @summary Dispatches a request through the connection's scoped URL resolver.
      * The response hands the request config back as `response.request`. In both URL forms its `url`
      * is the caller's original string; the resolved or redirected address is `response.url`.
@@ -124,30 +156,34 @@ class Fetch extends Base {
             config.url = url
         }
 
-        let headers = new Headers(this.defaultHeaders ?? undefined);
+        let me      = this,
+            headers = new Headers(me.defaultHeaders ?? undefined),
+            answer, response;
+
         new Headers(config.headers ?? undefined).forEach((value, name) => headers.set(name, value));
 
-        return fetch(this.resolveUrl(url), {
+        answer = await fetch(me.resolveUrl(url), {
             body  : data,
             headers,
             method: method || config.method
-        }).then(resp => {
-            let response = {
-                ok        : resp.ok,
-                redirected: resp.redirected,
-                request   : config,
-                status    : resp.status,
-                statusText: resp.statusText,
-                type      : resp.type,
-                url       : resp.url
-            };
+        });
 
-            return resp[config.responseType || 'json']()
-                .then(data => {
-                    response.data = data;
-                })
-                .then(() => (resp.ok ? response : Promise.reject(response)))
-        })
+        response = {
+            data      : await me.readBody(answer, config.responseType || 'json'),
+            ok        : answer.ok,
+            redirected: answer.redirected,
+            request   : config,
+            status    : answer.status,
+            statusText: answer.statusText,
+            type      : answer.type,
+            url       : answer.url
+        };
+
+        if (!answer.ok) {
+            throw response
+        }
+
+        return response
     }
 }
 

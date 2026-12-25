@@ -2,7 +2,7 @@ import Container from './Base.mjs';
 import Toolbar   from '../toolbar/Base.mjs';
 
 /**
- * An extended Container supporting multiple docked header toolbars
+ * @summary An extended Container supporting multiple docked header toolbars.
  * @class Neo.container.Panel
  * @extends Neo.container.Base
  */

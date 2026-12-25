@@ -747,4 +747,62 @@ class RevealOverlay extends Container {
     }
 }
 
+/**
+ * Fires after an in-flight reveal leave completes its exit motion and hides the overlay.
+ * @event revealLeaveComplete
+ * @param {Object}                                      data
+ * @param {Neo.dashboard.dock.interaction.RevealOverlay} data.overlay This overlay
+ */
+
+/**
+ * Fires when focus enters the overlay subtree.
+ * @event revealFocusEnter
+ * @param {Object}                                      data
+ * @param {Neo.dashboard.dock.interaction.RevealOverlay} data.overlay This overlay
+ */
+
+/**
+ * Fires when focus genuinely leaves the overlay subtree; focus moves inside it do not fire this event.
+ * @event revealFocusLeave
+ * @param {Object}                                      data
+ * @param {Neo.dashboard.dock.interaction.RevealOverlay} data.overlay This overlay
+ */
+
+/**
+ * Fires when the overlay receives an Escape keydown.
+ * @event revealEscape
+ * @param {Object}                                      data
+ * @param {Neo.dashboard.dock.interaction.RevealOverlay} data.overlay This overlay
+ */
+
+/**
+ * Fires when the pin action is clicked for a revealed item.
+ * @event revealPinRequested
+ * @param {Object}                                      data
+ * @param {String}                                      data.itemId  The revealed item id
+ * @param {Neo.dashboard.dock.interaction.RevealOverlay} data.overlay This overlay
+ */
+
+/**
+ * Fires when the pop-out action is clicked for a revealed item.
+ * @event revealPopOutRequested
+ * @param {Object}                                      data
+ * @param {String}                                      data.itemId  The revealed item id
+ * @param {Neo.dashboard.dock.interaction.RevealOverlay} data.overlay This overlay
+ */
+
+/**
+ * Fires when the pointer enters the overlay.
+ * @event revealPointerEnter
+ * @param {Object}                                      data
+ * @param {Neo.dashboard.dock.interaction.RevealOverlay} data.overlay This overlay
+ */
+
+/**
+ * Fires when the pointer leaves the overlay.
+ * @event revealPointerLeave
+ * @param {Object}                                      data
+ * @param {Neo.dashboard.dock.interaction.RevealOverlay} data.overlay This overlay
+ */
+
 export default Neo.setupClass(RevealOverlay);

@@ -2,6 +2,7 @@ import Component from '../../../../src/component/Base.mjs';
 import VDomUtil  from '../../../../src/util/VDom.mjs';
 
 /**
+ * @summary Settings page for editing the current user account and logging out.
  * @class RealWorld.view.user.SettingsComponent
  * @extends Neo.component.Base
  */

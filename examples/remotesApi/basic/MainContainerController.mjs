@@ -1,3 +1,4 @@
+/* global MyApi */
 import ComponentController from '../../../src/controller/Component.mjs';
 
 /**

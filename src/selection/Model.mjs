@@ -4,6 +4,11 @@ import Observable     from '../core/Observable.mjs';
 import {isDescriptor} from '../core/ConfigSymbols.mjs';
 
 /**
+ * @summary Keeps track of what a view has selected and marks those nodes with `neo-selected` and `aria-selected`.
+ *
+ * A view takes one through its `selectionModel` config, usually a subclass such as {@link Neo.selection.ListModel}. For
+ * a grid that config belongs into `view`, for a table into `bodyConfig`. `singleSelect` defaults to `true`, and
+ * {@link #select} and {@link #deselect} fire `selectionChange`.
  * @class Neo.selection.Model
  * @extends Neo.core.Base
  * @mixes Neo.core.Observable
@@ -191,6 +196,7 @@ class Model extends Base {
     }
 
     /**
+     * @summary Deselects every item of the given collection, defaulting to `this.items`.
      * @param {Boolean} [silent] true to prevent a vdom update
      * @param {Object[]|String[]} itemCollection=this.items
      */
@@ -201,7 +207,7 @@ class Model extends Base {
 
         if (items.length) {
             items.forEach(item => {
-                me.deselect(item, true)
+                me.deselect(item, true, itemCollection)
             });
 
             // Emptiness is already decided by the branch above: nothing selected fires `noChange` instead. What is
@@ -211,7 +217,7 @@ class Model extends Base {
             }
 
             me.fire('selectionChange', {
-                selection: this.items
+                selection: itemCollection
             })
         } else if (!silent) {
             me.fire('noChange')
@@ -219,10 +225,11 @@ class Model extends Base {
     }
 
     /**
-     *
+     * @summary Unregisters from any attached view before tearing down the model.
+     * @param {...*} args
      */
     destroy(...args) {
-        this.unregister();
+        this.view && this.unregister();
         super.destroy(...args)
     }
 
@@ -432,10 +439,16 @@ class Model extends Base {
             view.parent?.onSelect?.(items); // grid.Container & table.Container
             view.onSelect?.(items);
 
-            view.fire('select', {
+            let eventData = {
                 records,
                 selection: itemCollection
-            });
+            };
+
+            if (records.length === 1) {
+                eventData.record = records[0]
+            }
+
+            view.fire('select', eventData);
 
             me.fire('selectionChange', {
                 records,
@@ -448,12 +461,14 @@ class Model extends Base {
     }
 
     /**
+     * @summary Toggles the selection state of an item, normalizing records and objects to their selection id.
      * @param {Object} item
      */
     toggleSelection(item) {
-        let me = this;
+        let me = this,
+            id = me.getSelectionItemId(item);
 
-        if (me.isSelected(item)) {
+        if (me.isSelected(id)) {
             me.deselect(item)
         } else {
             me.select(item)

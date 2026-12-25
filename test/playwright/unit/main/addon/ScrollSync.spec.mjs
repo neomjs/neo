@@ -121,6 +121,94 @@ test.describe('Neo.main.addon.ScrollSync', () => {
         expect(nodes.view.scrollTop, 'the echo leaves the source alone').toBe(50)
     });
 
+    test('an echo delayed beyond the grace period cannot undo a newer thumb position', async () => {
+        Object.assign(present, nodes);
+        addon.register({fromId: 'view', id: 'grid-1', toId: 'bar'});
+
+        nodes.bar.scrollTop = 40;
+        nodes.bar.trigger('scroll');
+        expect(nodes.view.scrollTop).toBe(40);
+
+        // A busy renderer delivers the view echo only after the configured lock timeout.
+        await new Promise(resolve => setTimeout(resolve, 5));
+        nodes.bar.scrollTop = 50;
+        nodes.view.trigger('scroll');
+
+        expect(nodes.bar.scrollTop, 'delayed mirror echo does not rewind the thumb').toBe(50);
+        nodes.bar.trigger('scroll');
+        expect(nodes.view.scrollTop, 'the real final movement then reaches the view').toBe(50)
+    });
+
+    test('a real thumb movement inside a previous mirror lock is forwarded', () => {
+        Object.assign(present, nodes);
+        addon.register({fromId: 'view', id: 'grid-1', toId: 'bar'});
+
+        nodes.view.scrollTop = 40;
+        nodes.view.trigger('scroll');
+        nodes.bar.scrollTop = 80;
+        nodes.bar.trigger('scroll');
+
+        expect(nodes.view.scrollTop, 'new input differs from mirrored offset').toBe(80)
+    });
+
+    test('a no-op reverse sync does not suppress the next real scroll', () => {
+        Object.assign(present, nodes);
+        addon.register({fromId: 'view', id: 'grid-1', toId: 'bar'});
+
+        nodes.bar.scrollTop = nodes.view.scrollTop = 40;
+        nodes.view.trigger('scroll');
+        nodes.bar.scrollTop = 80;
+        nodes.bar.trigger('scroll');
+
+        expect(nodes.view.scrollTop).toBe(80)
+    });
+
+    test('an echo at a clamped mirror offset does not drag the source backwards', () => {
+        Object.assign(present, nodes);
+        addon.register({fromId: 'view', id: 'grid-1', toId: 'bar'});
+
+        let top = 0;
+        Object.defineProperty(nodes.bar, 'scrollTop', {
+            get: () => top,
+            set: value => {top = Math.min(value, 75)}
+        });
+        nodes.view.scrollTop = 100;
+        nodes.view.trigger('scroll');
+        expect(nodes.bar.scrollTop).toBe(75);
+
+        nodes.bar.trigger('scroll');
+        expect(nodes.view.scrollTop).toBe(100)
+    });
+
+    test('a replaced node never inherits an echo lock for the old element', () => {
+        Object.assign(present, nodes);
+        addon.register({fromId: 'view', id: 'grid-1', toId: 'bar'});
+
+        nodes.view.scrollTop = 40;
+        nodes.view.trigger('scroll');
+        present.bar = createNode('bar');
+        present.bar.scrollTop = 80;
+        present.bar.trigger('scroll');
+
+        expect(nodes.view.scrollTop).toBe(80)
+    });
+
+    test('syncTo suppresses its exact echoes but permits a subsequent real move', () => {
+        Object.assign(present, nodes);
+        addon.register({direction:'both', fromId: 'view', id: 'grid-1', toId: 'bar'});
+
+        addon.syncTo('grid-1', 20, 40);
+        nodes.bar.trigger('scroll');
+        nodes.view.trigger('scroll');
+        expect(nodes.view.scrollTop).toBe(40);
+        expect(nodes.bar.scrollLeft).toBe(20);
+
+        nodes.bar.scrollLeft = 60;
+        nodes.bar.trigger('scroll');
+        expect(nodes.view.scrollLeft).toBe(60);
+        expect(nodes.view.scrollTop).toBe(40)
+    });
+
     test('a node replaced under the same id keeps its sync', () => {
         Object.assign(present, nodes);
         addon.register({fromId: 'view', id: 'grid-1', toId: 'bar'});

@@ -215,6 +215,7 @@
 .storm-lane-track .bad{background:var(--tw-warn)}
 .storm-lane-track .filed{top:4px;height:14px;border:1px solid var(--tw-muted)}
 .storm-adjust{display:grid;gap:7px;grid-template-columns:minmax(0,1fr) max-content;align-items:center;margin-top:6px;padding:8px;background:var(--tw-raise)}
+.storm-adjust .storm-alert{grid-column:1/-1;margin:0}
 .storm-slot-range{width:100%;min-height:42px;accent-color:var(--tw-accent)}
 .storm-publish{grid-area:publish;display:grid;gap:7px;margin-top:12px;align-content:start}
 .storm-reason{font:inherit;background:var(--tw-bg);color:var(--tw-ink);border:1px solid var(--sg-frame);border-radius:4px;resize:vertical;padding:7px}

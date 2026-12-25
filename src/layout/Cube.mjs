@@ -4,6 +4,8 @@ import NeoArray from '../util/Array.mjs';
 const configSymbol = Symbol.for('configSymbol');
 
 /**
+ * @summary A CSS 3D cube layout, demoed by examples/layout.Cube.
+ *
  * See: examples/layout.Cube for a demo.
  * Strongly inspired by https://www.mobzystems.com/code/3d-css-and-custom-properties/
  * @class Neo.layout.Cube

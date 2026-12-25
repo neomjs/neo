@@ -2,7 +2,7 @@ import Base         from '../../core/Base.mjs';
 import {admitWrite} from '../admitWrite.mjs';
 
 /**
- * Base class for Neural Link Client Services.
+ * @summary Base class for Neural Link Client Services.
  * @class Neo.ai.client.Service
  * @extends Neo.core.Base
  */

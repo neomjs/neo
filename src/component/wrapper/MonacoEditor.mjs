@@ -2,6 +2,8 @@ import Base                                from '../../component/Base.mjs';
 import {declaredScheme, reapplyOnThemeMap} from '../../util/Theme.mjs';
 
 /**
+ * @summary Wrapper component for the Monaco Code Editor, requires importing the Neo.main.addon.MonacoEditor addon.
+ *
  * Using this wrapper component requires to import the related main thread addon: Neo.main.addon.MonacoEditor
  * @class Neo.component.wrapper.MonacoEditor
  * @extends Neo.component.Base
@@ -54,6 +56,7 @@ class MonacoEditor extends Base {
          */
         baseCls: ['neo-monaco-editor'],
         /**
+         * True opens the menu of the editor on a right-click, false the menu of the browser
          * @member {Boolean} contextmenu_=false
          * @reactive
          */
@@ -78,6 +81,7 @@ class MonacoEditor extends Base {
          */
         editorTheme_: 'vs',
         /**
+         * The size of the text in px, from 6 to 100, or 0 for the default size of Monaco
          * @member {Number} fontSize_=14
          * @reactive
          */
@@ -104,6 +108,7 @@ class MonacoEditor extends Base {
          */
         options_: {},
         /**
+         * True keeps users from editing the text, while code can still change `value`
          * @member {Boolean} readOnly_=false
          * @reactive
          */
@@ -115,11 +120,13 @@ class MonacoEditor extends Base {
          */
         schemeMap: {dark: 'vs-dark', light: 'vs'},
         /**
+         * True lets the text scroll on until its last line is at the top of the editor
          * @member {Boolean} scrollBeyondLastLine_=false
          * @reactive
          */
         scrollBeyondLastLine_: false,
         /**
+         * True shows the number of each line to the left of the text
          * @member {Boolean} showLineNumbers_=true
          * @reactive
          */

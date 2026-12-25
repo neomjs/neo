@@ -122,12 +122,6 @@ test.describe('Portal phone header: single 58px row with Theme, GitHub and Disco
 
                 await expect(page.locator('.portal-header-toolbar .logo')).toBeVisible({timeout: 20000});
 
-                const providers  = await app.findInstances({className: 'Portal.view.ViewportStateProvider'}, ['id']),
-                      providerId = (Array.isArray(providers) ? providers[0] : providers).id;
-
-                await app.modifyStateProvider(providerId, {blogPostCount: 59});
-                await expect(page.locator('.portal-header-toolbar .neo-button-badge')).toHaveText('59');
-
                 await expect.poll(async () => {
                     const matches = await app.queryComponent({reference: 'home-button'}, ['text']),
                           home    = Array.isArray(matches) ? matches[0] : matches;
@@ -142,6 +136,7 @@ test.describe('Portal phone header: single 58px row with Theme, GitHub and Disco
                 expect(height).toBe(58);
                 expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
                 expect(separateBarNode).toBe(0);
+                await expect(page.locator('.portal-header-toolbar .neo-button-badge'), 'nothing sits over the header canvas').toHaveCount(0);
 
                 buttons.forEach((button, index) => {
                     expect(button.height, button.name).toBeGreaterThanOrEqual(44);
@@ -152,6 +147,17 @@ test.describe('Portal phone header: single 58px row with Theme, GitHub and Disco
                 })
             })
         }
+    }
+
+    for (const width of [360, 370, 390, 430]) {
+        test(`at ${width}px wide the theme which writes its buttons in capitals keeps every label inside its target`, async ({page}) => {
+            await page.addInitScript(() => localStorage.setItem('portalTheme', 'neo-theme-light'));
+            await page.setViewportSize({width, height: 844});
+            await page.goto('/apps/portal/index.html#/examples');
+            await expect(page.locator('.neo-theme-light .portal-header-toolbar .logo')).toBeVisible({timeout: 20000});
+
+            await expect.poll(async () => (await readHeaderGeometry(page)).buttons.filter(button => !button.textFits).map(button => button.name)).toEqual([])
+        })
     }
 
     test('one tap on API opens the reference and marks that entry alone', async ({neuralLink, page}) => {

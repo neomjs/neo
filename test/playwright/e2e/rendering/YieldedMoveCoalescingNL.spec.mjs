@@ -209,6 +209,7 @@ test.describe('Cross-container insert coalescing under yielded ancestor VDOM upd
             await page.goto('/examples/container/base/index.html');
 
             const app = await neuralLink.connectToApp('Neo.examples.container.base');
+            await expect(page.locator('.neo-button').first()).toBeVisible();
             await page.evaluate(() => Neo.main.DeltaUpdates.importDeltaInstruments());
 
             const [main] = await app.queryComponent({className: 'Neo.examples.container.base.MainContainer'}, ['id']);
@@ -351,16 +352,15 @@ test.describe('Cross-container insert coalescing under yielded ancestor VDOM upd
                         awaitingCollection: manager.awaitingCollectionSet.has(collectorId),
                         targetDepth       : target.updateDepth,
                         ...(carrier ? {
-                            carrierDepth         : carrier.updateDepth,
-                            mergedTargetDepth    : manager.mergedCallbackMap.get(carrierId)?.children.get(targetId)?.childUpdateDepth,
-                            effectiveCarrierDepth: manager.getAdjustedUpdateDepth(carrierId)
+                            carrierDepth     : carrier.updateDepth,
+                            mergedTargetDepth: manager.mergedCallbackMap.get(carrierId)?.children.get(targetId)?.childUpdateDepth
                         } : {})
                     }
                 }, {rootId, targetId, entryId, carrierId, collectorId});
 
                 expect(kickoff, 'public updates establish the required real collection scope').toEqual({
                     awaitingCollection: true, targetDepth: -1,
-                    ...(withCarrier ? {carrierDepth: 1, mergedTargetDepth: -1, effectiveCarrierDepth: -1} : {})
+                    ...(withCarrier ? {carrierDepth: 1, mergedTargetDepth: -1} : {})
                 });
                 await expect.poll(() => worker.evaluate(() => globalThis.dispatchedMoveWitness.read().awaitingCollection), {
                     message: 'the normal collection timer runs while the leaf response remains held'

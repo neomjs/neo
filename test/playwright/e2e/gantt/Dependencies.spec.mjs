@@ -76,7 +76,7 @@ test('a drag from a finish dot to another task adds a finish-to-start link, and 
     // A day later for translating: drafting the emails now starts where translating ends
     const label = await emails.getAttribute('aria-label');
     await translate.focus();
-    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Control+ArrowRight');
     await expect(emails).not.toHaveAttribute('aria-label', label);
     await expect.poll(async () => {
         const from = await translate.boundingBox(), to = await emails.boundingBox();
@@ -435,4 +435,148 @@ test('a keyboard user links two tasks with L on each, and Reset restores the sta
     await page.getByRole('button', {name: 'Reset', exact: true}).click();
     await expect.poll(() => links(page)).toEqual(SEED);
     await expect(page.locator('.launch-status')).toContainText('Drag the dot at a task')
+});
+
+const MENU = '.neo-gantt-task-context-menu:visible';
+
+/** @summary Reads the text of the row that holds focus. */
+const focusedText = page => page.evaluate(() => document.activeElement?.textContent?.trim() || '');
+
+/** @summary Opens the task context menu on a bar from the keyboard. */
+async function openTaskMenu(page, taskId) {
+    await bar(page, taskId).focus();
+    await page.keyboard.press('Shift+F10');
+    await expect(page.locator(MENU)).toBeVisible()
+}
+
+/** @summary Arrows down until the focused row starts with `prefix`. */
+async function arrowTo(page, prefix) {
+    for (let i = 0; i < 10; i++) {
+        if ((await focusedText(page)).startsWith(prefix)) return;
+        await page.keyboard.press('ArrowDown')
+    }
+    throw new Error(`menu row "${prefix}" not reached`)
+}
+
+/** @summary Opens the focused row's submenu and focuses its first row, waiting for the async mount. */
+async function enterSubMenu(page, firstRow) {
+    if ((await focusedText(page)) === firstRow) return;
+    await page.keyboard.press('ArrowRight');
+    await expect(page.locator('.neo-list-item:visible').filter({hasText: firstRow}).first()).toBeVisible();
+    if ((await focusedText(page)) !== firstRow) await page.keyboard.press('ArrowRight');
+    await expect.poll(() => focusedText(page)).toBe(firstRow)
+}
+
+/** @summary Runs `fn` inside the App Worker. */
+async function inApp(page, fn) {
+    await expect.poll(() => page.workers().some(worker => worker.url().includes('worker/App'))).toBe(true);
+    return page.workers().find(worker => worker.url().includes('worker/App')).evaluate(fn)
+}
+
+test('the task menu lists same-endpoint links by type, cancels, selects one, and Delete removes exactly it', async ({page}) => {
+    await openPlan(page);
+    await openTaskMenu(page, 'landing');
+    await arrowTo(page, 'Dependencies (3)');
+    await enterSubMenu(page, 'Incoming: Shoot the video → Build landing page (Start-to-start)');
+
+    // Same endpoints, read apart by type; the next row carries its lag
+    await page.keyboard.press('ArrowDown');
+    await expect.poll(() => focusedText(page)).toBe('Incoming: Shoot the video → Build landing page (Finish-to-finish)');
+    await page.keyboard.press('ArrowDown');
+    await expect.poll(() => focusedText(page)).toBe('Outgoing: Build landing page → Launch day (Finish-to-start, lag +2d)');
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('ArrowUp');
+
+    // Escape leaves the link list for its parent row; re-entering keeps the first link first
+    await page.keyboard.press('Escape');
+    await expect.poll(() => focusedText(page)).toBe('Dependencies (3)');
+    await enterSubMenu(page, 'Incoming: Shoot the video → Build landing page (Start-to-start)');
+    await enterSubMenu(page, 'Select link');
+    await page.keyboard.press('Enter');
+
+    await expect(page.locator(MENU)).toHaveCount(0);
+    await expect(page.locator('[data-dependency-id="video-landing-ss"]')).toHaveAttribute('data-selected', 'true');
+    await expect(page.locator('.neo-gantt-link-status')).toHaveText('Selected link from Shoot the video to Build landing page.');
+    await expect.poll(() => page.evaluate(() => document.activeElement?.dataset?.eventId || null)).toBe('landing');
+
+    // Delete removes the selected link, and only it
+    await page.keyboard.press('Delete');
+    await expect(page.locator('[data-dependency-id="video-landing-ss"]')).toHaveCount(0);
+    await expect(page.locator('[data-dependency-id="video-landing-ff"]')).toHaveCount(1)
+});
+
+test('the relationship list removes one link through the chart path and keeps the other', async ({page}) => {
+    await openPlan(page);
+    await openTaskMenu(page, 'landing');
+    await arrowTo(page, 'Dependencies (3)');
+    await enterSubMenu(page, 'Incoming: Shoot the video → Build landing page (Start-to-start)');
+    await page.keyboard.press('ArrowDown');
+    await enterSubMenu(page, 'Select link');
+    await page.keyboard.press('ArrowDown');
+    await expect.poll(() => focusedText(page)).toBe('Remove link');
+    await page.keyboard.press('Enter');
+
+    await expect(page.locator(MENU)).toHaveCount(0);
+    await expect(page.locator('[data-dependency-id="video-landing-ff"]')).toHaveCount(0);
+    await expect(page.locator('[data-dependency-id="video-landing-ss"]')).toHaveCount(1);
+    await expect(page.locator('.neo-gantt-link-status')).toHaveText('Removed link from Shoot the video to Build landing page.');
+    await expect.poll(() => page.evaluate(() => document.activeElement?.dataset?.eventId || null)).toBe('landing')
+});
+
+test('a link to a row outside the viewport is listed by name, and remove is disabled while the chart refuses link edits', async ({page}) => {
+    await page.setViewportSize({width: 1440, height: 500});
+    await openPlan(page);
+    await inApp(page, () => {
+        const gantt = [...globalThis.Neo.manager.Instance.items.values()].find(item => item.ntype === 'gantt');
+        gantt.dependencyStore.add({id: 'translate-retro', fromId: 'translate', toId: 'retro', type: 'FS'});
+        gantt.dependencyCreation = false
+    });
+
+    // Retrospective's row is below the fold: the menu reads it from the store, not the DOM
+    await openTaskMenu(page, 'translate');
+    await arrowTo(page, 'Dependencies (1)');
+    await enterSubMenu(page, 'Outgoing: Translate the app → Retrospective (Finish-to-start)');
+    await enterSubMenu(page, 'Select link');
+    await expect(page.locator('.neo-list-item.neo-disabled:visible').filter({hasText: 'Remove link'})).toHaveCount(1)
+});
+
+test('the Dependencies row takes the documented overrides', async ({page}) => {
+    await openPlan(page);
+    await inApp(page, () => {
+        const gantt = [...globalThis.Neo.manager.Instance.items.values()].find(item => item.ntype === 'gantt');
+        gantt.taskContextMenu = {actions: {
+            addTask     : {disabled: true, text: 'New step'},
+            dependencies: {disabled: true, text: 'Links'}
+        }}
+    });
+    await openTaskMenu(page, 'landing');
+
+    const disabledRow = text => page.locator('.neo-list-item.neo-disabled:visible').filter({hasText: text});
+    await expect(disabledRow('New step')).toHaveCount(1);
+    await expect(disabledRow('Links')).toHaveCount(1)
+});
+
+test('a chart without link creation has its status region before a command can speak', async ({page}) => {
+    await page.goto('/examples/gantt/cascade/index.html');
+    await openTaskMenu(page, 'lease');
+    await expect(page.locator('.neo-gantt-link-status')).toHaveCount(1);
+    await expect(page.locator('.neo-gantt-link-status')).toHaveText('')
+});
+
+test('a link removed while its command is open is reported stale and removes nothing', async ({page}) => {
+    await openPlan(page);
+    await openTaskMenu(page, 'landing');
+    await arrowTo(page, 'Dependencies (3)');
+    await enterSubMenu(page, 'Incoming: Shoot the video → Build landing page (Start-to-start)');
+    await enterSubMenu(page, 'Select link');
+    await inApp(page, () => {
+        const gantt = [...globalThis.Neo.manager.Instance.items.values()].find(item => item.ntype === 'gantt');
+        gantt.dependencyStore.remove('video-landing-ss')
+    });
+    await page.keyboard.press('ArrowDown');
+    await expect.poll(() => focusedText(page)).toBe('Remove link');
+    await page.keyboard.press('Enter');
+
+    await expect(page.locator('.neo-gantt-link-status')).toHaveText('That link is no longer in the chart.');
+    await expect(page.locator('[data-dependency-id="video-landing-ff"]')).toHaveCount(1)
 });

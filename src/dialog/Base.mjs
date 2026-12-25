@@ -13,6 +13,8 @@ let DragZone;
  *
  * The floating presentation owns window placement. The compact presentation keeps the same items and uses
  * a sheet grip to resize from the bottom edge.
+ *
+ * A toolbar in {@link #headers} with `dock: 'bottom'` is the dialog's footer: it shows the dialog's own surface.
  * @class Neo.dialog.Base
  * @extends Neo.container.Panel
  */
@@ -176,13 +178,19 @@ class Dialog extends Panel {
          */
         restoreCls: 'far fa-clone',
         /**
+         * Both modal and non-modal dialog presentations expose the dialog boundary.
+         * @member {String} role='dialog'
+         * @reactive
+         */
+        role: 'dialog',
+        /**
          * @member {String|null} title_=null
          * @reactive
          */
         title_: null,
         /**
-         * Set to `true` to have tabbing wrap within this Dialog.
-         * Should be used with `modal`.
+         * Set to `true` to have tabbing wrap within a non-modal Dialog.
+         * Modal dialogs always trap focus as part of their modal contract.
          * @member {Boolean} trapFocus_=false
          * @reactive
          */
@@ -194,6 +202,11 @@ class Dialog extends Panel {
      * @member {Number} #animations=0
      */
     #animations = 0
+    /**
+     * The last accessible title supplied by the dialog rather than by a caller.
+     * @member {String|null} #automaticAccessibleTitle=null
+     */
+    #automaticAccessibleTitle = null
     /**
      * Counts the boundary checks: one that a newer check overtook writes nothing
      * @member {Number} #boundaryChecks=0
@@ -215,6 +228,11 @@ class Dialog extends Panel {
      * @member {Object|null} #boundarySize=null
      */
     #boundarySize = null
+    /**
+     * What the running show or hide animation ends with: 'show', 'hide' or 'close'. Null while none runs.
+     * @member {String|null} #landing=null
+     */
+    #landing = null
 
     /**
      * A newer gesture or a hidden dialog invalidates a pending snap measurement.
@@ -330,7 +348,7 @@ class Dialog extends Panel {
             DragZone = module.default;
 
             if (!me.isDestroyed && me.draggable && !me.dragListenersAdded) {
-                const dragListeners = [
+                let dragListeners = [
                     {'drag:cancel': me.onDragCancel, scope: me, delegate: '.neo-header-toolbar'},
                     {'drag:end'   : me.onDragEnd,    scope: me, delegate: '.neo-header-toolbar'},
                     {'drag:start' : me.onDragStart,  scope: me, delegate: '.neo-header-toolbar'}
@@ -398,7 +416,7 @@ class Dialog extends Panel {
 
         if (me.vnodeInitialized) {
             me.syncModalMask();
-            me.presentation === 'sheet' && me.syncTrapFocus()
+            me.syncTrapFocus()
         }
     }
 
@@ -459,13 +477,13 @@ class Dialog extends Panel {
      * @protected
      */
     async afterSetResizable(value, oldValue) {
-        const me = this;
+        let me = this;
 
         if (value && !me.getPlugin('resizable')) {
-            const {default: Resizable} = await me.trap(import('../plugin/Resizable.mjs'));
+            let {default: Resizable} = await me.trap(import('../plugin/Resizable.mjs'));
 
             if (me.resizable && !me.getPlugin('resizable')) {
-                const plugins = me.plugins || [];
+                let plugins = me.plugins || [];
 
                 plugins.push({
                     module       : Resizable,
@@ -490,7 +508,7 @@ class Dialog extends Panel {
      * @protected
      */
     syncDesktopResize() {
-        const plugin = this.getPlugin('resizable');
+        let plugin = this.getPlugin('resizable');
 
         if (plugin) {
             plugin.suspended = !this.resizable || this.presentation === 'sheet'
@@ -504,11 +522,14 @@ class Dialog extends Panel {
      * @protected
      */
     afterSetTitle(value, oldValue) {
-        let {headerToolbar} = this;
+        let me              = this,
+            {headerToolbar} = me;
 
         if (headerToolbar) {
             headerToolbar.title = value
         }
+
+        me.syncAccessibleTitle(value)
     }
 
     /**
@@ -550,7 +571,7 @@ class Dialog extends Panel {
     }
 
     /**
-     * @summary Shrinks the dialog onto {@link #animateTargetId} while suppressing pointer hits, then closes or hides it.
+     * @summary Shrinks the dialog onto {@link #animateTargetId} while suppressing pointer hits.
      * @returns {Promise<void>}
      */
     async animateHide() {
@@ -597,13 +618,7 @@ class Dialog extends Panel {
             }
         });
 
-        await me.timeout(250);
-
-        me.closeOrHide(false);
-
-        if (me.closeAction === 'hide') {
-            await Neo.applyDeltas(windowId, {id, action: 'removeNode'})
-        }
+        await me.timeout(250)
     }
 
     /**
@@ -680,12 +695,56 @@ class Dialog extends Panel {
             id,
             cls: {remove: ['animated-hiding-showing', 'neo-animating']},
             ...!(me.height || style?.height || me.wrapperStyle?.height) && {style: {height: null}}
+        })
+    }
+
+    /**
+     * @summary Runs the show or hide animation, then reports what the dialog ended on, once. Called again meanwhile, it
+     * only changes where the running animation ends: the latest call counts, and nothing takes back a close.
+     * @param {'close'|'hide'|'show'} action
+     * @returns {Promise<void>}
+     * @protected
+     */
+    async animateTo(action) {
+        let me     = this,
+            isShow = action === 'show',
+            animation, landing;
+
+        if (me.#landing) {
+            me.#landing === 'close' || (me.#landing = action);
+            return
+        }
+
+        me.#landing = action;
+
+        animation = me.#afterAnimation(isShow ? me.animateShow() : me.animateHide()).finally(() => {
+            landing     = me.#landing;
+            me.#landing = null
         });
 
-        // show() holds this as a mount flight, which lands on the latest hidden: a hide() during the animation wins
-        if (!me._hidden) {
-            me.fire('show');
+        if (isShow) {
+            // Lands on the latest hidden: a dialog hidden meanwhile is off the page before it reports that
+            me.startMountFlight(animation);
+            await me.mountFlight
+        } else {
+            await animation
+        }
+
+        if (me.isDestroyed) {
+            return
+        }
+
+        if (landing === 'close') {
+            me.close(false)
+        } else if (isShow) {
+            me.fire(landing, {id: me.id});
             me.syncModalMask()
+        } else if (landing === 'hide') {
+            me.hide(false)
+        } else {
+            // Shown again while it shrank: the dialog comes back from its target
+            me.unmount();
+            me.show()
         }
     }
 
@@ -710,6 +769,7 @@ class Dialog extends Panel {
     }
 
     /**
+     * @summary Fires `close` and destroys the dialog, after its animation if it has one. To keep it, call {@link #hide}.
      * @param {Boolean} animate=!!this.animateTargetId
      */
     close(animate=!!this.animateTargetId) {
@@ -718,7 +778,7 @@ class Dialog extends Panel {
         me.revertFocus();
 
         if (animate && me.presentation !== 'sheet') {
-            me.#afterAnimation(me.animateHide())
+            me.animateTo('close')
         } else {
             // destroy() takes the mask along and retires the instance and its timers
             me.fire('close');
@@ -865,7 +925,7 @@ class Dialog extends Panel {
      * @protected
      */
     focusOnArrival() {
-        const field = this.getFirstField();
+        let field = this.getFirstField();
 
         field ? field.focus({children: true}) : super.focusOnArrival()
     }
@@ -886,9 +946,9 @@ class Dialog extends Panel {
      * @protected
      */
     getFirstField(component=this) {
-        for (const item of component.items || []) {
+        for (let item of component.items || []) {
             if (!item.hidden && !item.disabled) {
-                const field = ComponentManager.hasPrototypePropertyValue(item, 'ntype', 'basefield') ?
+                let field = ComponentManager.hasPrototypePropertyValue(item, 'ntype', 'basefield') ?
                     item : this.getFirstField(item);
 
                 if (field) {
@@ -951,8 +1011,8 @@ class Dialog extends Panel {
     }
 
     /**
-     * Hides the dialog and writes `hidden`. A landed dialog can animate out. Otherwise component.Base#hide
-     * removes it, and leaves a dialog still in its mount flight to the flight.
+     * Hides the dialog and writes `hidden`. A landed dialog can animate out, and one that is animating ends hidden.
+     * Otherwise component.Base#hide removes it, and leaves a dialog still in its mount flight to the flight.
      * @param {Boolean} animate=!!this.animateTargetId
      */
     async hide(animate=!!this.animateTargetId) {
@@ -960,11 +1020,11 @@ class Dialog extends Panel {
 
         me.retireSheetGesture();
 
-        if (animate && me.presentation !== 'sheet' && me.mounted && !me.mountFlight) {
-            me.#afterAnimation(me.animateHide())
+        if (me.#landing || (animate && me.presentation !== 'sheet' && me.mounted && !me.mountFlight)) {
+            me._hidden = true;
+            me.animateTo('hide')
         } else {
-            super.hide();
-            me.fire('hide')
+            super.hide()
         }
 
         await me.timeout(30);
@@ -1003,6 +1063,7 @@ class Dialog extends Panel {
             id: me.getHeaderToolbarId()
         });
 
+        me.syncAccessibleTitle(me.headerToolbar?.title ?? me.title);
         me.syncSheetHandle();
         me.#syncBoundaryListener()
     }
@@ -1357,7 +1418,7 @@ class Dialog extends Panel {
             generation = ++me.#sheetGesture;
 
         try {
-            const index = await resolveIndex();
+            let index = await resolveIndex();
 
             if (generation === me.#sheetGesture && index !== me.#sheetSnapIndex) {
                 me.#sheetSnapIndex = index;
@@ -1375,28 +1436,41 @@ class Dialog extends Panel {
     }
 
     /**
-     * Shows the dialog and writes `hidden`. An animated show is a mount flight of its own, one at a time.
-     * A dialog that is mounted or in flight goes through component.Base#show, which does not mount it again.
+     * Shows the dialog and writes `hidden`. An animated show is a mount flight of its own, and a dialog that is
+     * animating ends shown. Otherwise component.Base#show mounts it, unless it is mounted or in flight.
      * @param {Boolean} animate=!!this.animateTargetId
      */
     show(animate=!!this.animateTargetId) {
         let me = this;
 
         if (me.presentation === 'sheet' && !me.mounted && !me.mountFlight) {
-            const target = me.animateTarget;
+            let target = me.animateTarget;
 
             target && me.set({appName: target.appName, windowId: target.windowId})
         }
 
-        if (animate && me.presentation !== 'sheet' && !me.mounted && !me.mountFlight) {
+        if (me.#landing || (animate && me.presentation !== 'sheet' && !me.mounted && !me.mountFlight)) {
             me._hidden = false;
-            me.startMountFlight(me.#afterAnimation(me.animateShow()))
+            me.animateTo('show')
         } else {
-            super.show();
-            me.fire('show')
+            super.show()
         }
 
         me.syncModalMask()
+    }
+
+    /**
+     * @summary Uses the visible dialog title as its accessible name unless the caller supplied a name.
+     * @param {String|null} value
+     */
+    syncAccessibleTitle(value) {
+        let me   = this,
+            root = me.getVdomRoot();
+
+        if (!root['aria-labelledby'] && (!root['aria-label'] || root['aria-label'] === me.#automaticAccessibleTitle)) {
+            me.#automaticAccessibleTitle = value || null;
+            me.changeVdomRootKey('aria-label', me.#automaticAccessibleTitle)
+        }
     }
 
     /**
@@ -1496,7 +1570,7 @@ class Dialog extends Panel {
             {id, windowId} = me;
 
         if (me.mounted) {
-            const trap = me.trapFocus || (me.modal && me.presentation === 'sheet');
+            let trap = me.trapFocus || me.modal;
 
             Neo.main.DomAccess.trapFocus({id, trap, windowId})
         }
@@ -1540,13 +1614,17 @@ class Dialog extends Panel {
  */
 
 /**
- * Fires when the dialog gets hidden, after its animation if it has one.
+ * Fires when the dialog gets hidden, after its animation if it has one. Shown again before that ends, it does not fire.
  * @event hide
+ * @param {Object} data
+ * @param {String} data.id The id of the dialog
  */
 
 /**
- * Fires when the dialog gets shown, after its animation if it has one.
+ * Fires when the dialog gets shown, after its animation if it has one. Hidden again before that ends, it does not fire.
  * @event show
+ * @param {Object} data
+ * @param {String} data.id The id of the dialog
  */
 
 export default Neo.setupClass(Dialog);

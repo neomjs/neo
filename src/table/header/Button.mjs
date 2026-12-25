@@ -508,4 +508,12 @@ class Button extends BaseButton {
     }
 }
 
+/**
+ * Fires when the sorting by this column changes, by a click as well as by code.
+ * @event sort
+ * @param {Object}      data
+ * @param {String|null} data.direction 'ASC', 'DESC', or null when the column is no longer sorted
+ * @param {String}      data.property  The data field of the column
+ */
+
 export default Neo.setupClass(Button);

@@ -612,15 +612,6 @@ class Workspace extends Container {
     tearOutHandlers = null
 
     /**
-     * The opener's handle of each bound tear-out vessel, by Group key: `{nativeHandleKey, ownerWindowId}`.
-     * It outlives the vessel's route-less reloads, so a release can still ask whether the window closed
-     * ({@link Neo.dashboard.dock.window.NativeVesselTransaction#holdReleasedVessel}).
-     * @member {Object} vesselHandles={}
-     * @protected
-     */
-    vesselHandles = {}
-
-    /**
      * Set while this workspace runs without a page, because one of its panes is in another window: the Group slot the
      * reloaded page comes back to, and whether the page held only this one of its class (see {@link #takeRetained}).
      * @member {{onlyOne: Boolean, workspaceKey: String}|null} retention=null
@@ -1008,14 +999,12 @@ class Workspace extends Container {
                     me.tearOutHandlers.compensateFailedAdoption(itemId, me.nativeWindows.getOwner(me.id, connection.workspaceKey));
                     throw new Error(`Workspace ${me.id}: tear-out pane "${itemId}" could not enter its admitted vessel`)
                 }
-                NativeVesselTransaction.watchVesselHandle(me.vesselHandles, connection);
                 await me.afterTearOutWindowConnect(context)
             },
             ownerChanged  : ({itemId, entry, connection, merge}) => me.afterNativeOwnerChange(itemId, entry, connection, merge),
             unbind        : data => me.onNativeWindowRelease(data),
             bindingExpired: data => me.onNativeWindowRelease({...data, expired: true}),
             released      : async context => {
-                delete me.vesselHandles[context.workspaceKey];
                 let pane = await me.tearOutHandlers.onBindingReleased(context);
                 me.afterTearOutWindowDisconnect({...context, pane})
             },
@@ -1033,7 +1022,6 @@ class Workspace extends Container {
                     return
                 }
 
-                delete me.vesselHandles[context.workspaceKey];
                 let pane = await me.tearOutHandlers.onBindingReleased({...context, committed});
                 me.afterTearOutWindowDisconnect({...context, committed, expired: true, pane})
             },
@@ -1089,7 +1077,6 @@ class Workspace extends Container {
                 returnTarget : () => me.nativeWindowReturnTargetKey,
                 windowId     : () => me.windowId,
                 ownerWindowId: () => me.getNativeWindowOwnerWindowId(),
-                route        : () => me.getNativeWindowRoute(),
                 placements   : () => me.getNativeWindowReturnPlacements(),
                 openConfig   : reservation => me.getNativeWindowOpenConfig(reservation),
                 detach       : data => me.onNativeWindowDetached(data),
@@ -1097,9 +1084,6 @@ class Workspace extends Container {
             }
         }
     }
-
-    /** @summary Resolves this render target's opener-minted native route. @returns {Object|null} */
-    getNativeWindowRoute() { return Neo.manager.Window.get(this.windowId)?.nativeRoute ?? null }
 
     /** @summary Resolves the live opener that may embody a retained workspace. @returns {String|null} */
     getNativeWindowOwnerWindowId() { return this.windowId }

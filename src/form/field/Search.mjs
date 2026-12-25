@@ -1,6 +1,9 @@
 import Text from './Text.mjs';
 
 /**
+ * @summary A text field for a search term, with a magnifying glass, the placeholder `Search` and no visible label.
+ *
+ * It does not search by itself: listen to its `change` event.
  * @class Neo.form.field.Search
  * @extends Neo.form.field.Text
  */

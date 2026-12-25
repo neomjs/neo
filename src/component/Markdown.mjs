@@ -88,6 +88,11 @@ class Markdown extends Component {
          */
         ntype: 'markdown',
         /**
+         * Highlighted code wears the sheets of the two classes which write its markup.
+         * @member {String[]} additionalThemeFiles=['Neo.util.HighlightJs','Neo.util.HighlightJsLineNumbers']
+         */
+        additionalThemeFiles: ['Neo.util.HighlightJs', 'Neo.util.HighlightJsLineNumbers'],
+        /**
          * @member {String[]} baseCls=['neo-markdown-component']
          * @protected
          */
@@ -277,7 +282,7 @@ class Markdown extends Component {
             me.activeComponents.push(component);
 
             if (fallbackId) {
-                me.#componentFallbacks.set(component, {fallbackId, renderId})
+                me.#componentFallbacks.set(component, {fallbackId, removed: false, renderId})
             }
 
             me.mounted && me.mountComponents()
@@ -761,7 +766,8 @@ class Markdown extends Component {
 
                 if (fallback && promise?.then) {
                     promise.then(() => {
-                        if (me.isCurrentRender(fallback.renderId) && me.mounted && component.mounted && me.windowId != null) {
+                        if (!fallback.removed && me.#componentFallbacks.get(component) === fallback && me.isCurrentRender(fallback.renderId) && me.mounted && component.mounted && me.windowId != null) {
+                            fallback.removed = true;
                             Neo.applyDeltas(me.windowId, {action: 'removeNode', id: fallback.fallbackId})
                         }
                     }).catch(error => {
@@ -1205,14 +1211,22 @@ class Markdown extends Component {
     }
 
     /**
-     * @summary Mounts the tracked components with this component, or marks them unmounted when it leaves the document.
+     * @summary Mounts the tracked components with this component, or cancels in-flight mounts and marks them
+     * unmounted when it leaves the document.
      * @param {Boolean} mounted
      */
     updateComponentState(mounted) {
+        let me = this;
+
         if (mounted) {
-            this.mountComponents()
+            me.mountComponents()
         } else {
-            this.activeComponents.forEach(component => {
+            me.#componentFallbacks.forEach(fallback => {
+                fallback.removed = false
+            });
+
+            me.activeComponents.forEach(component => {
+                component.cancelInitVnode();
                 component.mounted = false
             })
         }

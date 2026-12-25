@@ -550,7 +550,6 @@ class VesselWorkspace extends DockWorkspace {
         }
         state.app = app;
         state.windowId = windowId;
-        state.nativeRoute = WindowManager.get(windowId)?.nativeRoute ?? state.nativeRoute ?? null;
         state.renderTarget = app.mainView;
         let mount = state.mountPromise = this.mountVesselWorkspace(state.workspaceId);
         state.mountInFlight = true;

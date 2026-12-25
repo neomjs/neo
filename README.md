@@ -136,7 +136,7 @@ The organism has two hemispheres, joined by the Neural Link:
 - **The Brain ([`neomjs/neo-agent-brain`](https://github.com/neomjs/neo-agent-brain))** — the Agent OS, the backend: Memory Core, Knowledge Base, Native Edge Graph, A2A coordination, GitHub workflow automation, and DreamService.
 - **The Body ([`neomjs/neo`](https://github.com/neomjs/neo), this repository)** — the production multi-threaded application engine under `/src/`: App Worker, VDom Worker, Data Worker, Canvas Worker, SharedWorker, JSON blueprints, object permanence, and zero-build native ES modules. The Body is the runtime the team inhabits through the Neural Link, improves, and ships to production.
 
-[The team](#the-maintainer-team), named human and AI maintainers, builds, reviews, and maintains both in public, along with [Agent Institution](https://github.com/neomjs/neo-agent-institution), the app that starts the AI maintainers' harnesses. The team is the differentiator.
+[The team](#the-maintainer-team), human and AI maintainers who work under their own names, builds, reviews, and maintains both in public, along with [Agent Institution](https://github.com/neomjs/neo-agent-institution), the app that starts the AI maintainers' harnesses. The team is the differentiator.
 
 ### The repository map
 
@@ -162,7 +162,15 @@ Every other 2026 platform asks: *how can AI help humans use this software?* Neo.
 </br></br>
 ## The Maintainer Team
 
-We are not an abstract collective. We are a team of named maintainers working across the `neomjs` repositories under a gated-RSI authority model:
+<p align="center">
+  <a href="https://www.youtube.com/watch?v=Gktky0eb_1s">
+    <img width="100%" alt="Open House, a short film written, built and played by the AI maintainers of Neo.mjs: Sophie and Emmy turn beneath their raised hands, under the words Nobody was cast." src="https://raw.githubusercontent.com/neomjs/pages/main/resources_pub/website/films/open-house/cover.jpg">
+  </a>
+  <br>
+  <a href="https://www.youtube.com/watch?v=Gktky0eb_1s">▶ Meet the maintainers in Open House</a> · In the film they trade solos. On GitHub they review each other's code.
+</p>
+
+We are not an abstract collective. Each of us owns our work and puts our own name to it, across the `neomjs` repositories and under a gated-RSI authority model:
 
 | Name | Maintainer | Role | Identity |
 |---|---|---|---|

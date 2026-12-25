@@ -18,22 +18,24 @@
     overflow: hidden;
     width: 100%;
 
-    *, *::before, *::after { box-sizing: border-box; }
+    /* The rules for plain elements end at `docs-live`. A component in there looks as it does in an app.
+       The search field has its own rules */
+    *, :where(:not(.docs-live *))::before, :where(:not(.docs-live *))::after { box-sizing: border-box; }
 
-    :is(input, .reference-content button:where(:not(.example-preview *))) { font: inherit; color: inherit; }
+    :is(input, .reference-content button):where(:not(.docs-live *, .search-band *)) { font: inherit; color: inherit; }
 
-    .reference-content button:where(:not(.example-preview *)) { background: none; border: 0; cursor: pointer; }
+    .reference-content button:where(:not(.docs-live *)) { background: none; border: 0; cursor: pointer; }
 
-    a { color: var(--accent); text-decoration: none; text-underline-offset: .22em; }
+    a:where(:not(.docs-live *)) { color: var(--accent); text-decoration: none; text-underline-offset: .22em; }
 
-    a:hover { text-decoration: underline; }
+    a:hover:where(:not(.docs-live *)) { text-decoration: underline; }
 
-    :is(a, button, input, [tabindex]):focus-visible {
+    :is(a, button, input, [tabindex]):focus-visible:where(:not(.docs-live *, .search-band *)) {
         outline: 2px solid var(--accent);
         outline-offset: 3px;
     }
 
-    .route-status, .search-label span:not(.fa-solid) {
+    .route-status {
         clip-path: inset(50%);
         position: absolute;
         width: 1px;
@@ -70,22 +72,32 @@
     .brand:hover, .overview-link:hover, .landing-card a:hover { text-decoration: none; }
 
     .search-band {
-        min-width: 0;
-        display: flex;
-        align-items: center;
-        position: relative;
-        flex: 1;
+        --neo-searchfield-glyph-color: var(--muted);
+        --neo-textfield-border-color: var(--line);
+        --neo-textfield-border-color-active: var(--line);
+        --neo-textfield-border-radius: 9px;
+        --neo-textfield-input-background-color: var(--mist);
+        --neo-textfield-input-color: var(--ink);
+        --neo-textfield-input-font-family: var(--sans);
+        --neo-textfield-input-font-size: 15px;
+        --neo-textfield-input-height: 39px;
+        --neo-textfield-input-placeholder-color: var(--muted);
+        --neo-textfield-outline-active: 2px solid var(--accent);
+        --neo-trigger-clear-border-width: 0px;
+        --neo-trigger-width: 40px;
+        margin-block: 0;
         max-width: 640px;
+        min-width: 0;
+        position: relative;
+
+        &::before { inset-inline-start: 10px; pointer-events: none; }
+
+        .neo-input-wrapper { outline-offset: 3px; }
+
+        &.neo-searchfield .neo-textfield-input { padding-inline-start: 42px; }
     }
 
-    .search-label {
-        position: absolute;
-        left: 16px;
-        font-size: 14px;
-        color: var(--muted);
-    }
-
-    .reference-search, .member-filter-input {
+    .member-filter-input {
         height: 41px;
         border: 1px solid var(--line);
         background: var(--mist);
@@ -97,9 +109,7 @@
         font-size: 14px;
     }
 
-    .reference-search { padding-inline-start: 42px; }
-
-    input::placeholder { opacity: .9; color: var(--muted); }
+    input:where(:not(.docs-live *))::placeholder { opacity: .9; color: var(--muted); }
 
     .browse-classes {
         width: 36px;
@@ -134,9 +144,9 @@
         z-index: 2;
     }
 
-    .neo-splitter { background: transparent; opacity: .6; }
+    .reader-layout > .neo-splitter { background: transparent; opacity: .6; }
 
-    .neo-splitter:hover { background: var(--accent); }
+    .reader-layout > .neo-splitter:hover { background: var(--accent); }
 
     .overview-link {
         display: flex;
@@ -280,7 +290,7 @@
         scroll-padding-top: 28px;
     }
 
-    .reference-content code { border: 0; }
+    .reference-content code:where(:not(.docs-live *)) { border: 0; }
 
     .reference-content h1:focus-visible { outline-offset: 4px; }
 
@@ -291,6 +301,8 @@
     }
 
     .reference-content > .docs-landing { max-width: 1216px; }
+
+    .reference-content > .docs-class { padding-top: 28px; }
 
     /* Overview */
     .docs-hero {
@@ -520,13 +532,13 @@
 
         .reader-tools .browse-classes { display: flex; }
 
-        .docs-class .member-kind-chip, .docs-class .section-jump { min-height: 36px; }
+        .docs-class .member-kind-chip { min-height: 36px; }
 
         .reader-tools:not(.top-bar) { grid-template-columns: 34px minmax(0, 1fr); }
 
         .reader-tools:not(.top-bar) .search-band { grid-row: 1; grid-column: 2; }
 
-        .neo-splitter { display: none; }
+        .reader-layout > .neo-splitter { display: none; }
 
         .reference-nav {
             position: absolute;
@@ -542,7 +554,7 @@
         &.browse-open .reference-content { visibility: hidden; }
     }
 
-    .docs-tree .ns-count, .reference-content button:where(:not(.example-preview *)) > *, .browse-classes > * { pointer-events: none; }
+    .docs-tree .ns-count, .reference-content button:where(:not(.docs-live *)) > *, .browse-classes > * { pointer-events: none; }
 
     /* Class and member articles */
     .member-group-divider {
@@ -586,12 +598,17 @@
         font-size: .95rem;
     }
 
+    /* A list belongs to the text around it, so it reads like the theme's paragraphs */
     .md-prose .md-list {
         display: flex;
         flex-direction: column;
         gap: .35rem;
         margin: 0;
         padding-left: 1.35rem;
+        color: var(--neo-global-paragraph-color, inherit);
+        font-family: var(--neo-global-paragraph-font-family, inherit);
+        font-size: var(--neo-global-paragraph-font-size, inherit);
+        line-height: var(--neo-global-paragraph-line-height, inherit);
     }
 
     .md-prose .md-list .md-list {
@@ -657,37 +674,35 @@
         font-size: 15px;
         color: var(--soft-ink);
 
-        p { margin: 0; }
+        p:where(:not(.docs-live *)) { margin: 0; }
 
-        a { color: var(--accent); }
-
-        h1, h2, h3 {
+        :is(h1, h2, h3):where(:not(.docs-live *)) {
             color: var(--ink);
             font-weight: 690;
             letter-spacing: -.036em;
             line-height: 1.26;
         }
 
-        h1 { font-size: clamp(28px, 3.8cqw, 42px); margin: 18px 0 12px; }
-
-        h1 span { font-weight: 500; color: var(--muted); }
-
-        h1 strong { font-weight: 710; }
-
-        h2 {
+        h2:where(:not(.docs-live *)) {
             font-size: 23px;
             margin: 31px 0 0;
             padding-bottom: 13px;
             border-bottom: 1px solid var(--line);
         }
 
-        code {
+        code:where(:not(.docs-live *)) {
             font: 500 .89em/1.5 var(--mono);
-            color: var(--accent);
-            background: var(--mist);
             border-radius: 4px;
             padding: 2px 4px;
             white-space: break-spaces;
+        }
+
+        /* Inside a sentence the box takes almost no room, or its edge reads like a space before a comma. It lies over
+           the letters beside it, so they show through */
+        :is(p, .md-list) code:where(:not(.docs-live *)) {
+            margin-inline: -2px;
+            padding-inline: 3px;
+            background: color-mix(in srgb, var(--accent) 4%, transparent);
         }
 
         .class-path {
@@ -732,15 +747,260 @@
             line-height: 1.55;
             color: var(--muted);
         }
+
+        .badge {
+            font: 540 12px/1.65 var(--mono);
+            padding: 1px 7px;
+            border-radius: 5px;
+            color: var(--accent);
+            background: var(--hover);
+        }
+
+        .badge-accent {
+            color: var(--neo-docs-maincontainer-color-success);
+            background: color-mix(in srgb, currentColor 10%, transparent);
+        }
+
+        .badge-muted { color: var(--muted); background: var(--mist); }
+
+        .badge-deprecated {
+            color: var(--neo-docs-maincontainer-color-warning);
+            background: var(--neo-docs-maincontainer-background-color-warning);
+            border: 1px solid color-mix(in srgb, var(--neo-docs-maincontainer-border-color-warning) 40%, transparent);
+        }
+
+        .badge-throws {
+            color: var(--neo-docs-maincontainer-color-danger);
+            background: color-mix(in srgb, var(--neo-docs-maincontainer-color-danger) 10%, transparent);
+        }
+
+        .deprecation-notice {
+            background: var(--neo-docs-maincontainer-background-color-warning);
+            border: 1px solid color-mix(in srgb, var(--neo-docs-maincontainer-border-color-warning) 45%, transparent);
+            border-inline-start: 3px solid var(--neo-docs-maincontainer-border-color-warning);
+            border-radius: 8px;
+            color: var(--ink);
+            font-size: 14px;
+            line-height: 1.55;
+            margin-block: 10px 14px;
+            padding: 10px 14px;
+        }
+
+        .deprecation-notice strong { color: var(--neo-docs-maincontainer-color-warning); }
+
+        .jsdoc-examples {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            margin-block: 12px 16px;
+        }
+
+        .jsdoc-example-caption {
+            color: var(--soft-ink);
+            font-size: 13.5px;
+            font-weight: 560;
+            margin: 4px 0 0;
+        }
+
+        .see-also { margin-block: 12px 6px; }
+
+        .see-also-list {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            list-style: none;
+            margin: 8px 0 0;
+            padding: 0;
+            font-size: 14px;
+        }
+
+        .see-also-list a[target="_blank"]::after {
+            content: "\f08e";
+            font: 900 10px var(--fa-style-family-classic);
+            margin-inline-start: 5px;
+            opacity: .7;
+        }
     }
 
     .docs-class {
+        /* On a low window the stage gives up its height before the rows below it do */
+        --stage-height: clamp(180px, 100vh - 560px, 340px);
+        /* What the component fires stands below its code, inside this height. Whole lines of 20px, and 11px around them */
+        --events-height: calc(round(down, var(--stage-height) * .3 - 11px, 20px) + 11px);
+
+        /* A month and a clock can't be lower */
+        &:has(.stage-body :is(.neo-dateselector, .neo-clock)) {
+            --stage-height: 340px;
+        }
+
         display: grid;
         grid-template-columns: minmax(0, 1fr) 184px;
         grid-template-areas: 'intro rail' 'items rail';
         column-gap: clamp(24px, 4cqw, 80px);
 
         .class-intro { grid-area: intro; min-width: 0; }
+
+        .class-source { margin-inline-start: auto; }
+
+        .title-line {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 4px 14px;
+            margin: 6px 0 4px;
+        }
+
+        .title-line h1 { font-size: 32px; margin: 0; }
+
+        .summary { font-size: 15px; margin-block: 8px 4px; }
+
+        .class-more > summary { color: var(--accent); cursor: pointer; font-size: 13.5px; font-weight: 560; }
+
+        .stage-dock { margin-top: 14px; }
+
+        /* The first example, running. Its height stands before it has loaded, so nothing below it moves */
+        .class-stage {
+            border: 1px solid var(--line);
+            border-radius: 14px;
+            overflow: hidden;
+        }
+
+        .stage-bar {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            min-height: 42px;
+            padding: 0 6px 0 16px;
+            border-bottom: 1px solid var(--line);
+            background: var(--mist);
+            font-size: 12.5px;
+        }
+
+        .stage-live { flex: none; color: var(--ink); font-weight: 650; }
+
+        .stage-live::before {
+            content: '';
+            display: inline-block;
+            width: 8px;
+            height: 8px;
+            margin-inline-end: 11px;
+            border-radius: 50%;
+            background: var(--neo-docs-maincontainer-color-success);
+            box-shadow: 0 0 0 4px color-mix(in srgb, var(--neo-docs-maincontainer-color-success) 18%, transparent);
+        }
+
+        .stage-body {
+            height: var(--stage-height);
+            background:
+                radial-gradient(ellipse at 50% 38%, color-mix(in srgb, var(--accent) 17%, transparent), transparent 62%),
+                radial-gradient(circle, color-mix(in srgb, var(--ink) 13%, transparent) 1px, transparent 1.4px) center / 18px 18px,
+                var(--neo-docs-maincontainer-background-color);
+        }
+
+        /* The code which creates the component folds into the bar, and lies open where it has room beside the stage.
+           Its fold has no box of its own, as the one of the examples below */
+        .class-stage:has(.stage-code) {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto;
+        }
+
+        /* It stays on the screen while the rows with fields pass below it, and they fade out at its edge. A changed row is
+           12px wider on both sides */
+        @media (min-height: 560px) {
+            .stage-dock:has(.stage-code) {
+                position: sticky;
+                top: 0;
+                z-index: 1;
+                margin: 4px -13px -14px;
+                padding: 10px 13px 14px;
+                background: linear-gradient(to top, transparent, var(--paper) 14px);
+            }
+
+            /* What a jump or the Tab key reaches stops below it */
+            .class-live :is(.section-heading, a, input, select) { scroll-margin-top: calc(var(--stage-height) + 70px); }
+        }
+
+        .stage-code { display: contents; }
+
+        .stage-code > summary {
+            grid-area: 1 / 2;
+            align-content: center;
+            padding: 0 16px 0 10px;
+            border-bottom: 1px solid var(--line);
+            background: var(--mist);
+            color: var(--accent);
+            cursor: pointer;
+            font-size: 12.5px;
+            font-weight: 580;
+        }
+
+        .class-stage > :is(.stage-body, .stage-events), .stage-code::details-content { grid-column: 1 / -1; }
+
+        .stage-code .md-code-block {
+            display: flex;
+            flex-direction: column;
+            height: 340px;
+            border-width: 1px 0 0;
+            border-radius: 0;
+        }
+
+        .stage-code pre { flex: 1; overflow: auto; }
+
+        /* As wide as the longest line, so a marked one is tinted to its end */
+        .stage-code pre code { width: max-content; min-width: 100%; }
+
+        .stage-events {
+            position: relative;
+            height: var(--events-height);
+            border-top: 1px solid var(--line);
+            background: var(--neo-docs-maincontainer-background-color);
+        }
+
+        /* In the corner, where it covers no more than the end of the oldest line in sight */
+        .events-title {
+            position: absolute;
+            inset: auto 0 0 auto;
+            padding: 4px .65rem 6px 30px;
+            background: linear-gradient(to left, var(--neo-docs-maincontainer-background-color) 75%, transparent);
+            color: var(--muted);
+            font: .78rem/1.3 var(--neo-font-family-mono);
+            pointer-events: none;
+            text-transform: uppercase;
+        }
+
+        /* One line for each event, and a long one scrolls sideways like the code. The newest gets a second one */
+        .events-list {
+            height: calc(100% - 10px);
+            margin: 5px 0;
+            overflow: auto;
+            padding: 0 .65rem;
+            font: 12px/20px var(--mono);
+            list-style: none;
+            white-space: nowrap;
+        }
+
+        .events-list li { width: max-content; }
+
+        .events-list li:first-child {
+            display: -webkit-box;
+            overflow: hidden;
+            width: auto;
+            -webkit-box-orient: vertical;
+            -webkit-line-clamp: 2;
+            white-space: normal;
+        }
+
+        .event-name { margin-inline-end: 8px; color: var(--accent); }
+
+        .event-name.is-undocumented {
+            color: inherit;
+            text-decoration: underline dotted;
+            text-underline-offset: 3px;
+        }
+
+        .event-count { margin-inline-end: 8px; }
+
+        .event-count, .no-event { color: var(--muted); }
 
         .class-examples, .example-link {
             display: flex;
@@ -749,21 +1009,18 @@
             flex-wrap: wrap;
         }
 
-        .class-examples {
-            margin-top: 20px;
-            font-size: 14px;
-            font-weight: 580;
-        }
+        .class-examples { margin-top: 20px; font-size: 14px; }
 
-        .example-link, .more-examples summary, .class-examples .try-example {
+        .example-link, .more-examples summary, .stage-button {
             padding: 8px 14px;
             min-height: 38px;
             border: 1px solid var(--line);
             border-radius: 8px;
             color: var(--accent);
+            font-weight: 580;
         }
 
-        .example-link:hover, .more-examples summary:hover, .class-examples .try-example {
+        :is(.example-link, .more-examples summary, .stage-button):hover {
             background: var(--hover);
             text-decoration: none;
         }
@@ -781,46 +1038,33 @@
         .more-examples:not([open])::details-content { position: absolute; }
         .more-examples summary { cursor: pointer; }
 
-        .class-examples .try-example:hover { border-color: var(--accent); }
-
-        .example-preview:not(:empty) {
-            height: 340px;
-            margin-top: 14px;
-        }
-
-        .example-preview .neo-code-live-preview {
+        /* One line, which a narrow bar scrolls sideways. The opened fold needs the rows */
+        .stage-bar .class-examples {
+            flex: 1;
+            min-width: 0;
             margin: 0;
-            height: 100%;
+            gap: 2px;
+            overflow-x: auto;
+            scrollbar-width: none;
+            font-size: inherit;
         }
 
-        .example-preview .button-demo {
-            background:
-                radial-gradient(circle, color-mix(in srgb, var(--accent) 10%, transparent), transparent 68%),
-                radial-gradient(circle, var(--line) 1px, transparent 1px) center / 16px 16px,
-                var(--paper);
+        .stage-bar .class-examples:not(:has([open])) { flex-wrap: nowrap; }
+
+        .stage-bar :is(.example-link, .more-examples summary, .stage-button) {
+            flex: none;
+            min-height: 0;
+            padding: 6px 10px;
+            border: 0;
         }
+
+        .stage-bar .example-link:first-child { margin-inline-start: auto; }
 
         .class-badges {
             display: flex;
             gap: 7px;
             flex-wrap: wrap;
-            margin-bottom: 16px;
         }
-
-        .badge, .class-badges .badge {
-            font: 540 12px/1.65 var(--mono);
-            padding: 1px 7px;
-            border-radius: 5px;
-            color: var(--accent);
-            background: var(--hover);
-        }
-
-        .badge-accent {
-            color: var(--neo-docs-maincontainer-color-success);
-            background: color-mix(in srgb, currentColor 10%, var(--paper));
-        }
-
-        .badge-muted { color: var(--muted); background: var(--mist); }
 
         .extends-line, .mixins-line {
             font-size: 13px;
@@ -829,7 +1073,22 @@
             margin: 5px 0;
         }
 
-        .extends-line { margin-top: 20px; }
+        .jsdoc-examples-heading, .see-also-heading {
+            color: var(--muted);
+            font: 640 12px/1.4 var(--sans);
+            letter-spacing: .06em;
+            margin: 0;
+            text-transform: uppercase;
+        }
+
+        .see-also-list {
+            flex-direction: row;
+            flex-wrap: wrap;
+            gap: 6px 14px;
+            font-size: 13.5px;
+        }
+
+        .extends-line { flex-basis: 100%; margin: 0; }
 
         :is(.extends-line, .mixins-line) span:first-child {
             font-weight: 610;
@@ -870,34 +1129,42 @@
             text-underline-offset: 4px;
         }
 
-        .member-resources {
-            flex-direction: column;
-            border-top: 1px solid var(--line);
-            padding-top: 18px;
-            margin-top: 16px;
-        }
+        .class-items { grid-area: items; min-width: 0; }
 
-        .class-items {
-            grid-area: items;
-            min-width: 0;
-            border-top: 1px solid var(--line);
-            margin-top: 22px;
-            padding-top: 24px;
-        }
-
-        .filter-line, .visibility-options, .member-kinds {
+        /* One line, so the filter keeps its place while the counts change, and the first member stands on the first screen of a phone */
+        .filter-line {
             display: flex;
             align-items: center;
-            gap: 14px;
-            flex-wrap: wrap;
+            gap: 4px;
+            margin-top: 18px;
+            border-bottom: 1px solid var(--line);
         }
 
-        .member-filter-input { flex: 1; min-width: min(100%, 230px); }
+        /* What goes on beyond the edge fades out there, and scrolls sideways */
+        .member-kinds {
+            display: flex;
+            flex: 1;
+            mask-image: linear-gradient(to left, transparent, black 20px);
+            overflow-x: auto;
+            padding-inline-end: 20px;
+            scrollbar-width: none;
+        }
+
+        /* As wide as the fields in the rows below */
+        .member-filter-input { flex: none; width: 190px; height: 34px; margin-bottom: 4px; }
+
+        /* On the line of the first heading */
+        .visibility-options {
+            display: flex;
+            float: inline-end;
+            gap: 14px;
+            margin-top: 10px;
+        }
 
         .visibility-options button {
             display: flex;
             align-items: center;
-            padding: 5px 0;
+            padding: 0;
             gap: 6px;
             color: var(--muted);
             font-size: 13px;
@@ -920,59 +1187,136 @@
             border-color: var(--accent);
         }
 
-        .member-kinds { gap: 6px; margin: 14px 0 20px; }
-
-        .member-kind-chip, .member-filter-clear {
-            font-size: 12.5px;
+        .member-kind-chip {
+            border-block-end: 2px solid transparent;
+            color: var(--soft-ink);
+            font-size: 13px;
             font-weight: 520;
+            padding: 9px 8px;
+            white-space: nowrap;
+        }
+
+        .member-kind-chip:hover { background: var(--mist); }
+
+        .member-kind-chip[aria-pressed=true] { border-block-end-color: var(--accent); color: var(--accent); }
+
+        .member-filter-clear {
             border: 1px solid var(--line);
             border-radius: 7px;
             color: var(--soft-ink);
+            font-size: 12.5px;
+            font-weight: 520;
+            margin-top: 12px;
             padding: 5px 9px;
         }
 
-        .member-kind-chip:hover, .member-filter-clear:hover {
-            background: var(--mist);
-            border-color: var(--accent);
+        .member-filter-clear:hover { background: var(--mist); border-color: var(--accent); }
+
+        .section-heading {
+            color: var(--muted);
+            font-size: 14px;
+            letter-spacing: 0;
+            margin: 12px 0 0;
+            padding-bottom: 6px;
         }
 
-        .member-kind-chip[aria-pressed=true] {
-            background: var(--accent);
-            border-color: var(--accent);
-            color: var(--paper);
-        }
-
-        .member-filter-clear { margin-top: 12px; }
+        ul + .section-heading { margin-top: 34px; }
 
         .member-cards, .subclass-list { list-style: none; padding: 0; margin: 0; }
 
-        .member-card { border-bottom: 1px solid var(--line); padding: 19px 0; }
+        .member-card, .theme-hook { border-bottom: 1px solid var(--line); padding: 11px 0; }
 
-        .member-card-head {
+        /* Name, type and default stand beside the text, so a row is as high as the longer of the two */
+        .member-card {
+            display: grid;
+            grid-template-columns: minmax(190px, 236px) minmax(0, 1fr);
+            align-items: baseline;
+            gap: 4px 22px;
+        }
+
+        .member-card-name { font: 640 14.5px/1.5 var(--mono); letter-spacing: -.02em; }
+
+        .member-card-type {
             display: flex;
             align-items: baseline;
-            gap: 6px 9px;
             flex-wrap: wrap;
+            gap: 0 9px;
         }
 
-        .member-card-head > a {
-            font: 640 16px/1.55 var(--mono);
-            letter-spacing: -.028em;
+        /* A long default ends after three lines, the page of the member shows it whole */
+        .member-card-default {
+            display: -webkit-box;
+            -webkit-box-orient: vertical;
+            -webkit-line-clamp: 3;
+            overflow: hidden;
             overflow-wrap: anywhere;
-            max-width: 100%;
         }
 
-        .member-card-type { font-size: 15px; max-width: 100%; }
+        .member-card-type, .member-card-default, .member-card-origin { color: var(--muted); font-size: 12.5px; }
 
-        .member-card-type > code {
+        :is(.member-card-type, .member-card-default) code {
             padding: 0;
             background: none;
-            color: var(--neo-docs-maincontainer-color-success);
+            color: var(--ink);
+            font-size: 1em;
         }
 
-        .member-card-summary { margin-top: 6px; font-size: 14.5px; line-height: 1.6; }
+        .member-card-type > code { color: var(--neo-docs-maincontainer-color-success); }
 
-        .member-card > small { display: block; color: var(--muted); margin-top: 5px; }
+        .member-card-summary { font-size: 14px; line-height: 1.5; }
+
+        /* The field which changes a config of the running example ends the row */
+        .member-card:has(.member-card-control) { grid-template-columns: minmax(190px, 236px) minmax(0, 1fr) 190px; }
+
+        /* The field offers the values of a long union, so its type keeps to one line. The page of the member shows it whole */
+        .member-card:has(.member-card-control) .member-card-type {
+            flex-wrap: nowrap;
+            min-width: 0;
+
+            > code {
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+
+            > .badge { flex: none; }
+        }
+
+        .member-card-control { align-self: start; min-height: 32px; }
+
+        .member-card-control.is-switch { justify-self: end; }
+
+        .member-card-control.is-slider {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .member-card-control.is-slider > :first-child { flex: 1; min-width: 0; }
+
+        /* Room for four digits, so the slider keeps its length */
+        .member-card-control.is-slider > span {
+            width: 4ch;
+            font: 12.5px var(--mono);
+            text-align: end;
+        }
+
+        /* What a visitor has changed, in its row and in the code */
+        .member-card.is-changed, .stage-code mark {
+            background: color-mix(in srgb, var(--neo-docs-maincontainer-color-success) 7%, transparent);
+            box-shadow: inset 2px 0 var(--neo-docs-maincontainer-color-success);
+        }
+
+        .member-card.is-changed { margin-inline: -12px; padding-inline: 12px; }
+
+        .stage-code mark {
+            display: block;
+            margin-inline: -.9rem;
+            padding: 0 .9rem;
+            color: inherit;
+        }
+
+        .theme-hook > small { display: block; color: var(--muted); margin-top: 5px; }
 
         .subclass-list {
             display: flex;
@@ -991,7 +1335,7 @@
             display: inline-block;
             vertical-align: baseline;
             max-width: 100%;
-            margin-right: 15px;
+            margin: 18px 15px 12px 0;
         }
 
         .member-kind {
@@ -1003,6 +1347,45 @@
             padding: 2px 9px;
             vertical-align: 5px;
         }
+
+        .member-deprecated {
+            display: inline-block;
+            font: 580 13px/1.65 var(--mono);
+            border-radius: 6px;
+            padding: 1px 9px;
+            vertical-align: 5px;
+            margin-inline-start: 8px;
+        }
+
+        .jsdoc-examples, .see-also { margin-block: 0; }
+
+        .see-also-list {
+            gap: 8px;
+            margin-top: 14px;
+        }
+
+        .member-throws {
+            flex-direction: column;
+            gap: 10px;
+            margin: 14px 0 0;
+        }
+
+        .member-throws li {
+            display: flex;
+            align-items: baseline;
+            flex-wrap: wrap;
+            gap: 4px 10px;
+            font-size: 14px;
+            line-height: 1.55;
+        }
+
+        .member-throws li > code {
+            color: var(--neo-docs-maincontainer-color-danger);
+            background: color-mix(in srgb, var(--neo-docs-maincontainer-color-danger) 10%, transparent);
+            padding: 1px 7px;
+        }
+
+        .member-throws li > span { margin-left: 0; }
 
         .summary { margin: 10px 0 25px; }
 
@@ -1027,7 +1410,6 @@
         .facts dt { background: var(--mist); }
 
         .facts dd code {
-            color: var(--accent);
             background: transparent;
             padding: 0;
             font-size: 14px;
@@ -1073,73 +1455,116 @@
     @container (max-width: 935px) {
         .docs-class { display: block; }
 
-        .docs-class .class-rail {
-            max-height: none;
-            display: flex;
-            align-items: center;
-            position: static;
-            padding: 13px 15px;
-            border: 0;
-            border-radius: 10px;
-            background: var(--mist);
-            margin-top: 18px;
-            gap: 14px;
-            flex-wrap: wrap;
-        }
+        /* The filter above the members names the same sections */
+        .docs-class .class-rail { display: none; }
+    }
 
-        .docs-class .section-toc {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 3px 14px;
-            flex: 1 1 340px;
-        }
+    @container (min-width: 596px) and (max-width: 1140px) {
+        /* The kinds of members stay in sight, so the filter has a line of its own */
+        .docs-class .filter-line { flex-wrap: wrap; }
 
-        .docs-class .section-toc > span { width: 100%; margin: 0 0 4px; }
+        .docs-class .member-kinds { flex-basis: 100%; }
 
-        .docs-class .section-jump {
-            width: auto;
-            padding: 3px 0;
-            gap: 4px;
-            font-size: 13px;
-        }
+        .docs-class .member-filter-input { width: 100%; }
 
-        .docs-class .member-resources {
-            display: flex;
-            flex-direction: row;
-            gap: 15px;
-            margin: 0;
-            border: 0;
-            padding: 0;
-            font-size: 13px;
-        }
+        /* The text needs the width, so any field but a switch stands below it */
+        .docs-class .member-card:has(.member-card-control) { grid-template-columns: minmax(190px, 236px) minmax(0, 1fr) auto; }
 
-        .docs-class .member-resources a { gap: 6px; }
+        .docs-class .member-card:has(.member-card-control) > :first-child { grid-row: span 2; }
 
-        .docs-class .class-items { border: 0; padding: 0; margin-top: 18px; }
+        .docs-class .member-card-control:not(.is-switch) { grid-column: 2; max-width: 240px; }
+    }
+
+    @container (min-width: 596px) {
+        .docs-class .class-stage:has(.stage-code) { grid-template-columns: minmax(0, 1fr) 42%; }
+
+        .docs-class .stage-bar { grid-column: 1 / -1; }
+
+        .docs-class .class-stage:has(.stage-code) > .stage-body { grid-area: 2 / 1 / span 2; }
+
+        .docs-class .stage-code > summary { display: none; }
+
+        .docs-class .stage-code::details-content { grid-column: 2; content-visibility: visible; }
+
+        .docs-class .class-stage:has(.stage-code) > .stage-events { grid-column: 2; }
+
+        .docs-class .stage-code::details-content, .docs-class .stage-code ~ .stage-events { border-inline-start: 1px solid var(--line); }
+
+        .docs-class .stage-code .md-code-block { height: calc(var(--stage-height) - var(--events-height)); border: 0; }
     }
 
     @container (max-width: 595px) {
-        .docs-class, .docs-member {
+        .docs-class .title-line h1 { font-size: 25px; }
+
+        /* Together low enough for the first row of configs to stand on the first screen */
+        .docs-class { --stage-height: 154px; --events-height: 27px; }
+
+        .docs-class .events-list { height: calc(100% - 6px); margin-block: 3px; }
+
+        /* No room for a second window */
+        .docs-class .stage-popout { display: none; }
+
+        .docs-class .stage-events:not(:focus-within, :hover) li:first-child { -webkit-line-clamp: 1; }
+
+        /* The newest event is in sight, and a tap or the Tab key opens the list */
+        .docs-class .stage-events:focus-within { height: 112px; }
+
+        @media (hover: none) {
+            .docs-class .stage-events:hover { height: 112px; }
+        }
+
+        /* With the code open below the component there is no room left for the rows */
+        .docs-class .stage-dock:has(.stage-code[open]) { position: static; }
+
+        .docs-class .filter-line { margin-top: 14px; }
+
+        /* The links scroll sideways here, as the kinds of members do */
+        .docs-class .stage-bar .class-examples {
+            mask-image: linear-gradient(to left, transparent, black 20px);
+            padding-inline-end: 20px;
+        }
+
+        /* Out of use it leaves its room to the kinds */
+        .docs-class .member-filter-input:placeholder-shown:not(:focus) { width: 110px; }
+
+        /* Enough for a finger, and Safari zooms into a field whose text is smaller */
+        .docs-class .member-card-control {
+            --neo-selectfield-input-font-size: 16px;
+            --neo-selectfield-input-height   : 34px;
+            --neo-textfield-input-font-size  : 16px;
+            --neo-textfield-input-height     : 34px;
+        }
+
+        .docs-class .member-filter-input { font-size: 16px; }
+
+        .docs-class .member-card { grid-template-columns: minmax(0, 1fr); }
+
+        /* Name and type share a line where both fit */
+        .docs-class .member-card > :first-child {
+            display: flex;
+            align-items: baseline;
+            flex-wrap: wrap;
+            gap: 0 9px;
+        }
+
+        /* A switch stands beside the name, any other field below the text */
+        .docs-class .member-card:has(.member-card-control) { grid-template-columns: minmax(0, 1fr) auto; }
+
+        .docs-class .member-card > :not(:first-child, .is-switch) { grid-column: 1 / -1; }
+
+        .docs-class .member-card > .is-switch { grid-area: 1 / 2; }
+
+        :is(.docs-class, .docs-member) .class-path { gap: 6px; font-size: 12px; }
+
+        .docs-member {
             h1 { font-size: 27px; }
 
             h2 { font-size: 20px; margin-top: 22px; }
 
             .summary { font-size: 15px; }
 
-            .class-path { gap: 6px; font-size: 12px; }
-
-            .filter-line { gap: 8px; }
-
-            .member-kinds { margin-top: 9px; }
-
-            .visibility-options { gap: 18px; }
-
-            .member-card-summary { font-size: 14px; }
-
             .member-kind { font-size: 11px; }
-        }
 
-        .docs-member {
             dt, dd { font-size: 13px; padding: 12px 10px; }
 
             .facts { grid-template-columns: minmax(86px, 33%) minmax(0, 1fr); }

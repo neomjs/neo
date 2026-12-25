@@ -1,3 +1,4 @@
+/* global Test */
 import {setup} from '../../../setup.mjs';
 
 const appName = 'RemoteMethodAccessTest';

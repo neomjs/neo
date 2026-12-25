@@ -223,6 +223,7 @@ class DepotViewport extends Viewport {
             module                          : Scheduler,
             barDraggable                    : true,
             editable                        : false,
+            keyboardEditable                : true,
             enableResizingAcrossOppositeEdge: false,
             flex                            : 1,
             majorFormatter                  : tick => `${dayFormatter.format(tick.date)} · 07:00–19:00 UTC`,

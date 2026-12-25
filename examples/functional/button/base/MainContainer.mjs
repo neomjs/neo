@@ -1,5 +1,4 @@
 import CheckBox              from '../../../../src/form/field/CheckBox.mjs';
-import ComboBox              from '../../../../src/form/field/ComboBox.mjs';
 import ConfigurationViewport from '../../../ConfigurationViewport.mjs';
 import FunctionalButton      from '../../../../src/functional/button/Base.mjs';
 import NumberField           from '../../../../src/form/field/Number.mjs';
@@ -20,7 +19,7 @@ class MainContainer extends ConfigurationViewport {
     }
 
     /**
-     * @summary Builds inspector controls for badge, icon, ripple, sizing, text, tooltip, and UI configs.
+     * @summary Builds inspector controls for badge, icon, ripple, state, and text configs.
      * @returns {Object[]}
      */
     createConfigurationComponents() {
@@ -70,16 +69,6 @@ class MainContainer extends ConfigurationViewport {
             labelText: 'disabled',
             listeners: {change: me.onConfigChange.bind(me, 'disabled')},
             style    : {marginTop: '10px'}
-        }, {
-            module   : NumberField,
-            clearable: true,
-            labelText: 'height',
-            listeners: {change: me.onConfigChange.bind(me, 'height')},
-            maxValue : 300,
-            minValue : 30,
-            stepSize : 5,
-            style    : {marginTop: '10px'},
-            value    : me.exampleComponent.height
         }, {
             module   : TextField, // todo: selectField with options
             labelText: 'iconCls',
@@ -142,43 +131,11 @@ class MainContainer extends ConfigurationViewport {
             style    : {marginTop: '10px'},
             value    : me.exampleComponent.text
         }, {
-            module   : TextField,
-            clearable: true,
-            labelText: 'tooltip',
-            listeners: {change: me.onConfigChange.bind(me, 'tooltip')},
-            style    : {marginTop: '10px'},
-            value    : me.exampleComponent.tooltip
-        }, {
-            module        : ComboBox,
-            forceSelection: true,
-            labelText     : 'ui',
-            listeners     : {change: me.onConfigRecordChange.bind(me, 'ui')},
-            style         : {marginTop: '10px'},
-            value         : me.exampleComponent.ui,
-
-            store: {
-                data: [
-                    {id: 'primary', name: 'primary'},
-                    {id: 'secondary', name: 'secondary'},
-                    {id: 'tertiary', name: 'tertiary'}
-                ]
-            }
-        }, {
             module   : CheckBox,
             checked  : me.exampleComponent.useRippleEffect,
             labelText: 'useRippleEffect',
             listeners: {change: me.onConfigChange.bind(me, 'useRippleEffect')},
             style    : {marginTop: '10px'}
-        }, {
-            module   : NumberField,
-            clearable: true,
-            labelText: 'width',
-            listeners: {change: me.onConfigChange.bind(me, 'width')},
-            maxValue : 300,
-            minValue : 100,
-            stepSize : 5,
-            style    : {marginTop: '10px'},
-            value    : me.exampleComponent.width
         }]
     }
 
@@ -187,28 +144,26 @@ class MainContainer extends ConfigurationViewport {
      * @returns {Object}
      */
     createExampleComponent() {
-        let me = this;
-
         return {
             module   : FunctionalButton,
             badgeText: '0',
             flex     : 'none',
-            handler  : data => {
-                let next    = String((Number.parseInt(data.component.badgeText, 10) || 0) + 1),
-                      field = me.down({labelText: 'badgeText'});
-
-                data.component.badgeText = next;
-
-                if (field) {
-                    field.value = next
-                }
-            },
-            height : 50,
-            iconCls: 'fa fa-home',
-            text   : 'Hello World',
-            ui     : 'primary',
-            width  : 150
+            handler  : ({component}) => {component.badgeText = String((Number.parseInt(component.badgeText, 10) || 0) + 1)},
+            iconCls  : 'fa fa-home',
+            text     : 'Hello World'
         }
+    }
+
+    /**
+     * @summary Keeps the inspector's `badgeText` control in step with the clicks the button counts.
+     */
+    onConstructed() {
+        super.onConstructed();
+
+        let me    = this,
+            field = me.down({labelText: 'badgeText'});
+
+        me.observeConfig(me.exampleComponent, 'badgeText', value => {field.value = value})
     }
 }
 

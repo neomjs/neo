@@ -129,6 +129,12 @@ class Column extends BaseColumn {
          */
         majorTickUnit_: null,
         /**
+         * A Scheduler/Gantt owner supplies a single grid entry for managed timeline keyboard focus.
+         * Standalone timeline columns retain their existing focus behavior.
+         * @member {Boolean} managedKeyboard=false
+         */
+        managedKeyboard: false,
+        /**
          * Minimum rendered bar width in pixels so zero-duration or very short events remain visible and grabbable.
          * @member {Number} minBarWidthPx_=4
          * @reactive
@@ -717,12 +723,13 @@ class Column extends BaseColumn {
             id          : barId,
             cls,
             role        : 'button',
-            tabIndex    : 0,
+            tabIndex    : me.managedKeyboard ? -1 : 0,
             'aria-label': title
                 ? `${title} (${me.formatBarDates(startDate, endDate)})`
                 : `${barKey}`,
             data        : {
                 eventId   : String(barKey),
+                ...(me.managedKeyboard ? {neoOwnsGridNavigation: 'true', neoWorkerKeys: 'ArrowLeft ArrowRight ArrowUp ArrowDown Enter Space Escape'} : {}),
                 lane      : String(lane),
                 laneCount : String(laneCount),
                 resourceId: String(resourceId),
@@ -739,6 +746,38 @@ class Column extends BaseColumn {
             },
             cn
         };
+
+        if (me.managedKeyboard) {
+            let grid             = context.gridContainer,
+                editable         = grid?.editable,
+                keyboardEditable = draggable && grid?.canKeyboardStep?.(bar),
+                resizable        = keyboardEditable && grid.resizableBars && !bar?.milestone,
+                descriptions     = [grid?.t('neo.scheduler.keyboard.bar')],
+                shortcuts        = [];
+
+            if (editable) {
+                descriptions.push(grid.t('neo.scheduler.keyboard.edit'));
+                shortcuts.push('Enter', 'Space')
+            } else if (keyboardEditable) {
+                descriptions.push(grid.t('neo.scheduler.keyboard.menu'));
+                shortcuts.push('Enter', 'Space');
+                node['aria-haspopup'] = 'menu';
+                node.data.keyboardEditMenu = 'true'
+            }
+
+            if (keyboardEditable) {
+                node.data.keyboardStep = 'true';
+                descriptions.push(grid.t('neo.scheduler.keyboard.move'));
+                shortcuts.push('Control+ArrowLeft', 'Control+ArrowRight');
+                if (resizable) {
+                    descriptions.push(grid.t('neo.scheduler.keyboard.resize'));
+                    shortcuts.push('Control+Shift+ArrowLeft', 'Control+Shift+ArrowRight')
+                }
+            }
+
+            node['aria-description'] = descriptions.filter(Boolean).join(' ');
+            if (shortcuts.length) node['aria-keyshortcuts'] = shortcuts.join(' ')
+        }
 
         if (typeof me.barRenderer === 'function') {
             let custom = me.barRenderer(barDescriptor, {...context, column: me, vdom: node});
@@ -890,8 +929,8 @@ class Column extends BaseColumn {
 
     /**
      * @summary Returns the `.neo-timeline-bar` VDOM node `id` for `recordId` within `rowVdom`, if rendered.
-     * @param {Object|null} rowVdom
-     * @param {String|Number} recordId
+     * @param {Object|null}   rowVdom  Row VDOM node to inspect
+     * @param {String|Number} recordId Event or task record identifier
      * @returns {String|null}
      */
     getBarNodeId(rowVdom, recordId) {
@@ -899,18 +938,12 @@ class Column extends BaseColumn {
             return null
         }
 
-        let
-            targetId = String(recordId),
-            bars     = rowVdom.cn?.[0]?.cn?.[0]?.cn?.[0]?.cn;
+        let cell = rowVdom.cn?.find(node => node.data?.field === this.dataField),
+            bars = cell?.cn?.[0]?.cn?.[0]?.cn;
 
-        if (Array.isArray(bars)) {
-            let match = bars.find(bar => String(bar?.data?.eventId ?? '') === targetId);
-            if (match?.id) {
-                return match.id
-            }
-        }
-
-        return null
+        return bars?.find(bar =>
+            !bar.removeDom && bar.data?.eventId != null && String(bar.data.eventId) === String(recordId)
+        )?.id || null
     }
 
     /**

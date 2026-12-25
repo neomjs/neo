@@ -2,6 +2,11 @@ import Base     from './Base.mjs';
 import NeoArray from '../util/Array.mjs';
 
 /**
+ * @summary Shows one item of a container at a time, picked by `activeIndex`.
+ *
+ * Set `layout: {ntype: 'card', activeIndex: 1}` on the container. `removeInactiveCards: false` keeps the inactive items
+ * in the DOM, hidden, and an item with a function `module` loads when first shown. {@link Neo.tab.Container} uses it
+ * for its body.
  * @class Neo.layout.Card
  * @extends Neo.layout.Base
  */
@@ -116,6 +121,13 @@ class Card extends Base {
     #loadParticipants = new WeakMap()
 
     /**
+     * Aborts the in-flight slide transition when a newer transition supersedes it. Null while idle.
+     * @member {AbortController|null} #slideController=null
+     * @private
+     */
+    #slideController = null
+
+    /**
      * Modifies the CSS classes of the container items this layout is bound to.
      * Automatically gets triggered after changing the value of activeIndex.
      * Lazy loads items which use a module config containing a function.
@@ -124,11 +136,11 @@ class Card extends Base {
      * @protected
      */
     async afterSetActiveIndex(value, oldValue) {
-        let me              = this,
+        let me                               = this,
             {container, removeInactiveCards} = me,
-            sCfg            = me.constructor,
-            needsTransition = me.slideDirection && oldValue !== undefined,
-            needsUpdate     = false,
+            sCfg                             = me.constructor,
+            needsTransition                  = me.slideDirection && oldValue !== undefined,
+            needsUpdate                      = false,
             i, isActiveIndex, item, items, len, wrapperCls;
 
         if (Neo.isNumber(value) && container) {
@@ -158,6 +170,13 @@ class Card extends Base {
                     && items[oldValue] === previousCard
             }
 
+            needsTransition = Boolean(
+                needsTransition
+                && items[value]    instanceof Neo.core.Base
+                && items[oldValue] instanceof Neo.core.Base
+                && items[value] !== items[oldValue]
+            );
+
             for (i=0; i < len; i++) {
                 isActiveIndex = i === value;
                 item          = items[i];
@@ -184,9 +203,18 @@ class Card extends Base {
 
             if (needsTransition) {
                 await me.slideCards(value, oldValue)
-            } else if (removeInactiveCards || needsUpdate) {
-                container.updateDepth = -1; // include the full tree to honor new or changed inactive cards
-                container.update()
+            } else {
+                if (me.#slideController) {
+                    me.#slideController.abort();
+                    me.#slideController = null;
+                    me.restoreItemsRoot();
+                    needsUpdate = true
+                }
+
+                if (removeInactiveCards || needsUpdate) {
+                    container.updateDepth = -1; // include the full tree to honor new or changed inactive cards
+                    container.update()
+                }
             }
         }
     }
@@ -386,74 +414,184 @@ class Card extends Base {
     }
 
     /**
-     * @param {Number} index
-     * @param {Number} oldIndex
+     * @summary Removes card-layout classes from an item and restores DOM presence for inactive cards when leaving this layout.
+     * Unloaded lazy configs and components hidden via `hideMode: 'removeDom'` keep their `removeDom` flag intact.
+     * @param {Neo.component.Base|Object} item    Container item or parked lazy config
+     * @param {Number}                    [index] Item index inside the container
+     * @protected
      */
-    async slideCards(index, oldIndex) {
-        let me            = this,
-            {container}   = me,
-            slideVertical = me.slideDirection === 'vertical',
-            {items, vdom} = container,
-            card          = items[index],
-            oldCard       = items[oldIndex],
-            slideIn       = index > oldIndex,
-            rect          = await container.getDomRect(container.id),
-            animationWrapper, style, x, y;
-
-        delete oldCard.vdom.removeDom;
-
-        if (slideVertical) {
-            y = slideIn ? 0 : -rect.height;
-
-            style = {
-                flexDirection: 'column',
-                height       : `${2 * rect.height}px`,
-                transform    : `translateY(${y}px)`,
-                width        : `${rect.width}px`
-            }
-        } else {
-            x = slideIn ? 0 : -rect.width;
-
-            style = {
-                height   : `${rect.height}px`,
-                transform: `translateX(${x}px)`,
-                width    : `${2 * rect.width}px`
-            }
+    removeChildAttributes(item, index) {
+        if (!(item instanceof Neo.component.Base)) {
+            return
         }
 
-        vdom.cn = [
-            {cls: ['neo-relative'], cn: [
-                {cls: ['neo-animation-wrapper'], style, cn: [card.createVdomReference()]}
-            ]}
-        ];
+        let me           = this,
+            {container}  = me,
+            sCfg         = me.constructor,
+            {wrapperCls} = item;
 
-        animationWrapper = vdom.cn[0].cn[0];
+        NeoArray.remove(wrapperCls, [sCfg.itemCls, sCfg.activeItemCls, sCfg.inactiveItemCls]);
 
-        animationWrapper.cn[slideIn ? 'unshift' : 'push'](oldCard.createVdomReference());
+        item.wrapperCls = wrapperCls;
 
-        container.updateDepth = -1;
+        if (me.removeInactiveCards && !item.domWithheld && (!item.hidden || item.hideMode === 'visibility') && item.vdom?.removeDom) {
+            delete item.vdom.removeDom;
 
-        await container.promiseUpdate();
+            if (container) {
+                container.updateDepth = -1
+            }
+        }
+    }
 
-        animationWrapper.style.transform = slideVertical ?
-            `translateY(${slideIn ? -rect.height : 0}px)` :
-            `translateX(${slideIn ? -rect.width  : 0}px)`;
+    /**
+     * @summary Rebuilds `getVdomItemsRoot().cn` from `container.items`, preserving parked lazy VDOM placeholders.
+     * @protected
+     */
+    restoreItemsRoot() {
+        let {container} = this,
+            itemsRoot   = container?.getVdomItemsRoot();
 
-        await container.promiseUpdate();
+        if (itemsRoot) {
+            itemsRoot.cn = container.items.map(item => item instanceof Neo.core.Base ? item.createVdomReference() : item.vdom)
+        }
+    }
 
-        await me.timeout(300); // transition duration defined via CSS for now
+    /**
+     * @summary Slides between the outgoing and incoming cards inside `getVdomItemsRoot()`, preserving lazy siblings and `removeInactiveCards`.
+     * @param {Number} index    Target active card index
+     * @param {Number} oldIndex Previously active card index
+     * @returns {Promise<void>}
+     */
+    async slideCards(index, oldIndex) {
+        let me          = this,
+            {container} = me;
 
-        vdom.cn = [];
+        if (me.isDestroyed || !container || container.isDestroyed) {
+            return
+        }
 
-        container.items.forEach(item => {
-            vdom.cn.push(item.createVdomReference())
-        });
+        let {items}          = container,
+            card             = items[index],
+            oldCard          = items[oldIndex],
+            slideVertical    = me.slideDirection === 'vertical',
+            slideIn          = index > oldIndex,
+            hadInFlightSlide = Boolean(me.#slideController),
+            animationWrapper, controller, itemsRoot, rect, signal, style, x, y;
 
-        oldCard.vdom.removeDom = true;
+        if (!(card instanceof Neo.core.Base) || !(oldCard instanceof Neo.core.Base) || card === oldCard) {
+            return
+        }
 
-        container.updateDepth = -1;
+        // Supersede any in-flight slide so it cannot clobber this transition or its active card
+        controller = new AbortController();
+        signal     = controller.signal;
+        me.#slideController?.abort();
+        me.#slideController = controller;
 
-        await container.promiseUpdate()
+        try {
+            rect = await container.getDomRect(container.id);
+
+            if (signal.aborted || me.isDestroyed || container.isDestroyed) {
+                return
+            }
+
+            if (card.isDestroyed || oldCard.isDestroyed) {
+                if (hadInFlightSlide) {
+                    me.restoreItemsRoot();
+                    container.updateDepth = -1;
+                    await container.promiseUpdate()
+                }
+
+                return
+            }
+
+            itemsRoot = container.getVdomItemsRoot();
+
+            if (me.removeInactiveCards && oldCard.vdom) {
+                delete oldCard.vdom.removeDom
+            }
+
+            if (slideVertical) {
+                y = slideIn ? 0 : -rect.height;
+
+                style = {
+                    flexDirection: 'column',
+                    height       : `${2 * rect.height}px`,
+                    transform    : `translateY(${y}px)`,
+                    width        : `${rect.width}px`
+                }
+            } else {
+                x = slideIn ? 0 : -rect.width;
+
+                style = {
+                    height   : `${rect.height}px`,
+                    transform: `translateX(${x}px)`,
+                    width    : `${2 * rect.width}px`
+                }
+            }
+
+            itemsRoot.cn = [
+                {cls: ['neo-relative'], cn: [
+                    {cls: ['neo-animation-wrapper'], style, cn: [card.createVdomReference()]}
+                ]}
+            ];
+
+            animationWrapper = itemsRoot.cn[0].cn[0];
+
+            animationWrapper.cn[slideIn ? 'unshift' : 'push'](oldCard.createVdomReference());
+
+            container.updateDepth = -1;
+
+            await container.promiseUpdate();
+
+            if (signal.aborted || me.isDestroyed || container.isDestroyed) {
+                return
+            }
+
+            animationWrapper.style.transform = slideVertical ?
+                `translateY(${slideIn ? -rect.height : 0}px)` :
+                `translateX(${slideIn ? -rect.width  : 0}px)`;
+
+            await container.promiseUpdate();
+
+            if (signal.aborted || me.isDestroyed || container.isDestroyed) {
+                return
+            }
+
+            await me.timeout(300, {signal}); // transition duration defined via CSS for now
+
+            if (signal.aborted || me.isDestroyed || container.isDestroyed) {
+                return
+            }
+
+            me.restoreItemsRoot();
+
+            // A newer slide or activeIndex change may have brought oldCard back
+            if (me.removeInactiveCards && !oldCard.isDestroyed && container.items.includes(oldCard) && container.items[me.activeIndex] !== oldCard && oldCard.vdom) {
+                oldCard.mounted        = false;
+                oldCard.vdom.removeDom = true
+            }
+
+            container.updateDepth = -1;
+
+            await container.promiseUpdate();
+
+            if (signal.aborted || me.isDestroyed || container.isDestroyed) {
+                return
+            }
+
+            !card.isDestroyed && container.items[me.activeIndex] === card && card.activate?.()
+        } catch (error) {
+            if (signal.aborted || error === Neo.isDestroyed) {
+                return
+            }
+
+            throw error
+        } finally {
+            if (me.#slideController === controller) {
+                me.#slideController = null
+            }
+        }
     }
 
     /**

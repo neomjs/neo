@@ -6,6 +6,8 @@ import Panel                      from '../../../src/container/Panel.mjs';
 import RangeField                 from '../../../src/form/field/Range.mjs';
 
 /**
+ * @summary Container hosting the country gallery view of the covid demo app together with its controller.
+ *
  * @class Covid.view.GalleryContainer
  * @extends Neo.container.Base
  */

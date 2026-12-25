@@ -1,3 +1,4 @@
+/* global Colors */
 import ColorService from '../service/ColorService.mjs';
 import Controller   from '../../../src/controller/Component.mjs';
 

@@ -51,6 +51,7 @@ class MainContainer extends ConfigurationViewport {
     createExampleComponent() {
         return {
             module: Clock,
+            size  : 300,
             time  : '10:20'
         }
     }

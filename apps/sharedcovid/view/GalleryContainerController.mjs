@@ -1,6 +1,8 @@
 import ComponentController from '../../../src/controller/Component.mjs';
 
 /**
+ * @summary Controller for the SharedCovid gallery container: handles the collapse, order and sort controls plus the translation and row-count range sliders.
+ *
  * @class SharedCovid.view.GalleryContainerController
  * @extends Neo.controller.Component
  */

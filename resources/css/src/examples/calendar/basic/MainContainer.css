@@ -1,7 +1,13 @@
 .neo-examples-calendar-maincontainer {
+    .neo-examples-calendar-header {
+        background-color: var(--neo-examples-calendar-basic-header-background-color);
+        border-bottom   : 1px solid var(--neo-examples-calendar-basic-header-border-color);
+        padding         : 10px 5px 10px 10px;
+    }
+
     .neo-header {
         align-items     : center;
-        background-color: var(--neo-examples-calendar-basic-header-background-color);
+        background-color: transparent;
         color           : var(--neo-examples-calendar-basic-header-color);
         display         : flex;
         padding         : 0 10px;

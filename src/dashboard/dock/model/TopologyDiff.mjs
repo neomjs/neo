@@ -2,6 +2,8 @@ import Base              from '../../../core/Base.mjs';
 import WorkspaceDocument from './WorkspaceDocument.mjs';
 
 /**
+ * @summary Semantic before/after compare for neo.dock.zone.v1 documents.
+ *
  * @class Neo.dashboard.dock.model.TopologyDiff
  * @extends Neo.core.Base
  *

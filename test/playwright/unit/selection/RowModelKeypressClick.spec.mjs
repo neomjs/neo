@@ -25,15 +25,24 @@ class MockTableView extends Neo.core.Base {
         selectedRecordField: 'selected'
     }
 
-    recordsById = {};
-    deselected  = [];
+    deselected   = [];
+    recordsById  = {};
+    silentSelect = true;
 
     getRecord(id) {
         return this.recordsById[id] || null
     }
 
+    getVdomChild() {
+        return {}
+    }
+
+    /**
+     * The shared model calls this hook without a record first, then the row model with one.
+     * @param {Object} [record]
+     */
     onDeselect(record) {
-        this.deselected.push(record)
+        record && this.deselected.push(record)
     }
 }
 MockTableView = Neo.setupClass(MockTableView);
@@ -61,15 +70,7 @@ test.describe('RowModel onRowClick modifier-key and unmodified click dispatch', 
 
         ComponentManager.register(view);
         view.recordsById['row-1'] = record;
-        model.view                = view;
-        model.toggleSelection     = id => {
-            const idx = model.items.indexOf(id);
-            if (idx > -1) {
-                model.items.splice(idx, 1)
-            } else {
-                model.items.push(id)
-            }
-        };
+        model.view = view;
 
         ['altSelect', 'ctrlSelect', 'metaSelect', 'shiftSelect', 'select', 'deselect'].forEach(eventName => {
             view.on(eventName, payload => fired.push({eventName, payload}))
@@ -117,12 +118,14 @@ test.describe('RowModel onRowClick modifier-key and unmodified click dispatch', 
         expect(model.isSelected('row-1')).toBe(false);
         fired.length = 0;
 
-        // Unmodified click selects and fires 'select' with {record}
+        // Unmodified click selects and fires one select with the record and the selection
         model.onRowClick({data: {currentTarget: 'row-1'}});
         expect(model.isSelected('row-1')).toBe(true);
         expect(fired).toHaveLength(1);
         expect(fired[0].eventName).toBe('select');
         expect(fired[0].payload.record).toBe(record);
+        expect(fired[0].payload.records).toEqual([record]);
+        expect(fired[0].payload.selection).toEqual(['row-1']);
 
         fired.length = 0;
 
@@ -133,6 +136,46 @@ test.describe('RowModel onRowClick modifier-key and unmodified click dispatch', 
         expect(fired).toHaveLength(1);
         expect(fired[0].eventName).toBe('deselect');
         expect(fired[0].payload.record).toBe(record);
+
+        ComponentManager.unregister(view);
+        view.destroy()
+    });
+
+    test('Neo.selection.table.RowModel arrow key fires one select with the record', () => {
+        const records = [{id: 'rec-1'}, {id: 'rec-2'}],
+              view    = Neo.create(MockTableView),
+              model   = Neo.create(TableRowModel),
+              fired   = [];
+
+        ComponentManager.register(view);
+        view.recordsById['row-rec-1'] = records[0];
+        view.recordsById['row-rec-2'] = records[1];
+        view.store = {
+            get     : id => records.find(record => record.id === id),
+            getAt   : index => records[index],
+            getCount: () => records.length,
+            indexOf : record => records.indexOf(record)
+        };
+        view.getRecordByRowId = id => view.getRecord(id);
+        view.getRowId         = record => 'row-' + record.id;
+        model.view            = view;
+
+        view.on('select', payload => fired.push({...payload, selection: [...payload.selection]}));
+
+        // Without a selection the model starts at the first row, so the first step lands on the second one
+        model.onNavKeyRow(1);
+
+        expect(fired).toHaveLength(1);
+        expect(fired[0].record).toBe(records[1]);
+        expect(fired[0].records).toEqual([records[1]]);
+        expect(fired[0].selection).toEqual(['row-rec-2']);
+
+        model.onNavKeyRow(1);
+
+        expect(fired).toHaveLength(2);
+        expect(fired[1].record).toBe(records[0]);
+        expect(fired[1].records).toEqual([records[0]]);
+        expect(fired[1].selection).toEqual(['row-rec-1']);
 
         ComponentManager.unregister(view);
         view.destroy()

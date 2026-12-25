@@ -1,6 +1,7 @@
 import BaseModel from './BaseModel.mjs';
 
 /**
+ * @summary Grid selection model for one column at a time: a click toggles it, Left and Right move it.
  * @class Neo.selection.grid.ColumnModel
  * @extends Neo.selection.grid.BaseModel
  */
@@ -39,20 +40,6 @@ class ColumnModel extends BaseModel {
             listener      = {cellClick: me.onCellClick, scope: me};
 
         gridContainer.on(listener)
-    }
-
-    /**
-     * @param args
-     */
-    destroy(...args) {
-        let me            = this,
-            {view}        = me,
-            {parent}      = view,
-            gridContainer = view.gridContainer || parent;
-
-        gridContainer.un('cellClick', me.onCellClick, me);
-
-        super.destroy(...args)
     }
 
     /**
@@ -111,10 +98,13 @@ class ColumnModel extends BaseModel {
     }
 
     /**
-     *
+     * @summary Detaches the grid container's `cellClick` listener and key bindings before delegating to `BaseModel#unregister`.
      */
     unregister() {
-        let {id, view} = this;
+        let me         = this,
+            {id, view} = me;
+
+        (view.gridContainer || view.parent)?.un('cellClick', me.onCellClick, me);
 
         view.keys?.removeKeys([
             {fn: 'onKeyDownLeft',  key: 'Left',  scope: id},

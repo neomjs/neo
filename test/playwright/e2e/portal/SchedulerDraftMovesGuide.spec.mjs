@@ -16,6 +16,10 @@ async function drag(page, handle, dx, targetRow=null) {
 
     if (targetRow) await expect(targetRow).toBeVisible();
 
+    // hover() waits until the booking stands still and receives the pointer; measuring before
+    // that can press beside it while the page is still moving, so no drag starts
+    await handle.hover();
+
     const
         box    = await handle.boundingBox(),
         rowBox = targetRow ? await targetRow.boundingBox() : null,
@@ -133,7 +137,7 @@ test('the Scheduler guide holds a pointer drop as a draft until Confirm writes i
 
     // A keyboard edit is not drafted: ArrowRight writes one 30-minute snap step (15px) at once
     await scoreMix.focus();
-    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Control+ArrowRight');
     await expectFiledAt('Rehearsal Room', 105, 90);
     await expect(status).toHaveText(HINT);
     await expect(confirm).toBeDisabled();

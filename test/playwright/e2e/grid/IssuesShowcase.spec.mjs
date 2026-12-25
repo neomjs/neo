@@ -1,3 +1,4 @@
+/* global __storeStreamWitness */
 import {expect, test} from '../../fixtures.mjs';
 
 /**
@@ -28,10 +29,15 @@ const APP      = 'examples/grid/issues/index.html',
       ];
 
 /**
- * Opens the showcase on the issues above, with every avatar answered by a 404.
+ * @summary Opens the showcase on the issues above, with every avatar answered by a 404.
  * @param {import('@playwright/test').Page} page
+ * @param {Object} [neuralLink] Enable the App Worker client only for tests that read the Store.
  */
-async function openShowcase(page) {
+async function openShowcase(page, neuralLink) {
+    if (neuralLink) {
+        await neuralLink.routeConfig(page, config => ({...config, useAiClient: true}))
+    }
+
     await page.route('https://github.com/**', route => route.fulfill({status: 404}));
     // The store appends its paging parameters (`?page=1&pageSize=0`), so the pattern ends in a wildcard
     await page.route(`${SNAPSHOT}*`, route => route.fulfill({json: issues}));
@@ -134,7 +140,7 @@ async function scrollToEnd(page) {
 
 test('streamed batches preserve the scrolled view through completion', async ({page, neuralLink}) => {
     await page.setViewportSize({width: 1600, height: 900});
-    await openShowcase(page);
+    await openShowcase(page, neuralLink);
     await expect(page.locator(`${GRID} .neo-grid-row`).first()).toBeVisible({timeout: 30000});
     const app    = await neuralLink.connectToApp('Neo.examples.grid.issues'),
           worker = await appWorker(page), gridId = await page.locator(GRID).getAttribute('id'),
@@ -216,6 +222,55 @@ test('streamed batches preserve the scrolled view through completion', async ({p
         })
     }
 });
+
+for (const dir of ['ltr', 'rtl']) {
+    test(`the locked State picker keeps its options and counts on screen in ${dir} (#24684)`, async ({page, neuralLink}) => {
+        await page.setViewportSize({width: 1440, height: 900});
+        await openShowcase(page, neuralLink);
+        await expect(page.locator(`${GRID} .neo-grid-row`).first()).toBeVisible();
+        await page.evaluate(dir => document.documentElement.dir = dir, dir);
+
+        const app     = await neuralLink.connectToApp('Neo.examples.grid.issues'),
+              gridId  = await page.locator(GRID).getAttribute('id'),
+              count   = async () => (await app.getComponent(gridId, ['store.count']))['store.count'],
+              header  = text => page.locator(`${GRID} .neo-grid-menu-wrapper`).filter({hasText: text}),
+              state   = header('State'),
+              menu    = page.locator('.neo-grid-column-menu:visible'),
+              matches = issues.filter(issue => issue.state === 'Open').length,
+              option  = menu.getByRole('option', {name: `Open, ${matches} matches`, exact: true}),
+              open    = async wrapper => {
+                  await wrapper.hover();
+                  await wrapper.locator('.neo-grid-menu-trigger').click();
+                  await expect(menu).toBeInViewport({ratio: 1});
+
+                  const anchor = await wrapper.boundingBox(),
+                        picker = await menu.boundingBox();
+
+                  expect(picker.x).toBeLessThan(anchor.x + anchor.width);
+                  expect(picker.x + picker.width).toBeGreaterThan(anchor.x)
+              };
+
+        // The check mark is the option's ::before. A clipped option still exposes its full accessible name.
+        await open(state);
+        const anchor = await state.boundingBox();
+        expect(anchor.x < page.viewportSize().width / 2).toBe(dir === 'rtl');
+        await expect(option).toBeInViewport({ratio: 1});
+        await expect(option.locator('.neo-value-picker-count')).toBeInViewport({ratio: 1});
+        await expect(option.locator('.neo-value-picker-count')).toHaveText(String(matches));
+        await option.click();
+        await expect.poll(count).toBe(matches);
+        await menu.getByRole('button', {name: 'Clear'}).click();
+        await expect.poll(count).toBe(issues.length);
+        await page.keyboard.press('Escape');
+        await expect(state.locator('.neo-grid-header-button')).toBeFocused();
+
+        await open(state);
+        await expect(option).toHaveAttribute('aria-selected', 'false');
+        await page.keyboard.press('Escape');
+        await open(header('Area'));
+        await expect(menu).toHaveAccessibleName('Filter Area')
+    })
+}
 
 test.describe('Grid issues showcase', () => {
     test.beforeEach(async ({page}) => {

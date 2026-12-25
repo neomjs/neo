@@ -143,11 +143,13 @@ class SelectorContainer extends Container {
          */
         locale_: Neo.config.locale,
         /**
+         * The last day a click or a key can select, as yyyy-mm-dd, or `null` for no limit
          * @member {String|null} maxValue_=null
          * @reactive
          */
         maxValue_: null,
         /**
+         * The first day a click or a key can select, as yyyy-mm-dd, or `null` for no limit
          * @member {String|null} minValue_=null
          * @reactive
          */
@@ -464,12 +466,9 @@ class SelectorContainer extends Container {
      * @param {Number} increment
      */
     changeMonth(increment) {
-        let me    = this,
-            date  = new Date(2000, 0, 1, 12),
-            month = me.currentDate.getMonth() + increment,
-            year  = me.currentDate.getFullYear();
+        let me   = this,
+            date = DateUtil.shiftMonth({date: me.currentDate, step: increment});
 
-        date.setFullYear(year, month, Math.min(me.currentDate.getDate(), DateUtil.getDaysInMonth(new Date(year, month, 1))));
         me.value = DateUtil.convertToyyyymmdd(me.clampDateToBounds(date))
     }
 
@@ -494,6 +493,15 @@ class SelectorContainer extends Container {
         }
 
         return date
+    }
+
+    /**
+     * @summary Destroys the owned selection model before tearing down the date selector container.
+     * @param {...*} args
+     */
+    destroy(...args) {
+        this.selectionModel?.destroy?.();
+        super.destroy(...args)
     }
 
     /**

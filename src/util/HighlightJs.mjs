@@ -2,6 +2,10 @@ import Base                   from '../core/Base.mjs';
 import HighlightJsLineNumbers from './HighlightJsLineNumbers.mjs';
 
 /**
+ * @summary Loads the workspace's highlight.js bundle on first use and returns code as highlighted HTML.
+ *
+ * {@link Neo.component.Markdown} uses it in the App worker, and the `HighlightJS` addon loads it in the main thread.
+ * `highlightLine()` adds line numbers.
  * @class Neo.util.HighlightJs
  * @extends Neo.core.Base
  * @singleton

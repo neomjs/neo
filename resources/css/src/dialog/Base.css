@@ -111,11 +111,12 @@
 
     &.neo-panel {
         /* Docked bars share the dialog's surface unless raised; unbound, a bar keeps its toolbar paint */
-        :is(.neo-footer-toolbar, .neo-header-toolbar):where(:not(.neo-raised)) {
+        .neo-header-toolbar:where(:not(.neo-raised)),
+        > .neo-dock-bottom:where(:not(.neo-raised)) {
             background-color: var(--neo-dialog-toolbar-background-color, var(--neo-toolbar-background-color));
         }
 
-        .neo-footer-toolbar {
+        > .neo-dock-bottom {
             --neo-toolbar-gap: 0;
             border           : none;
             border-top       : 1px solid var(--neo-dialog-border-color);

@@ -186,7 +186,7 @@ class SortZone extends DragZone {
         slot = me.getSlot(data);
 
         if (me.requireDropTarget && me.dragProxy) {
-            const proxy = me.dragProxy, cls = 'neo-sort-drop-rejected', rejected = slot === null;
+            let proxy = me.dragProxy, cls = 'neo-sort-drop-rejected', rejected = slot === null;
 
             if (rejected !== proxy.cls.includes(cls)) {
                 rejected ? proxy.addCls(cls) : proxy.removeCls(cls)
@@ -248,7 +248,7 @@ class SortZone extends DragZone {
             NeoArray.add(placeholder.cls = placeholder.cls || [], 'neo-sort-source');
 
             if (me.requireDropTarget) {
-                const moved = ordered.indexOf(source) !== siblings.indexOf(source);
+                let moved = ordered.indexOf(source) !== siblings.indexOf(source);
 
                 NeoArray[moved ? 'add' : 'remove'](placeholder.cls, 'neo-sort-placement')
             }
@@ -328,5 +328,16 @@ class SortZone extends DragZone {
         }
     }
 }
+
+/**
+ * Fires after a pointer or keyboard move changed the record order and the store applied all `sortField` updates.
+ * @event sort
+ * @param {Object}            data
+ * @param {Boolean}           data.before  True when `record` was placed before `target`, false when after it
+ * @param {Object[]}          data.changes The `{key, values}` changes passed to the store
+ * @param {Neo.data.Record}   data.record  The moved record
+ * @param {Neo.data.Record[]} data.records The record's siblings in their new order
+ * @param {Neo.data.Record}   data.target  The sibling used as the drop target
+ */
 
 export default Neo.setupClass(SortZone);

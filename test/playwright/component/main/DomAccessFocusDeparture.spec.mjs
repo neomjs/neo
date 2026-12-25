@@ -46,6 +46,24 @@ test.describe('Neo.main.DomAccess: focus handed back from a departure', () => {
         return document.activeElement === document.body ? 'body' : document.activeElement.id
     }, {holder, moveTo, removals});
 
+    test('an exact focus transition succeeds only while its stable entry holds focus', async ({page}) => {
+        await expect(page.locator('#fd-target')).not.toBeFocused();
+
+        const result = await page.evaluate(() => {
+            const source = document.getElementById('fd-inner'),
+                  other  = document.getElementById('fd-other');
+
+            source.focus();
+            const accepted = Neo.main.DomAccess.focus({id: 'fd-target', expectedFocusId: 'fd-inner', modality: 'keyboard'});
+            other.focus();
+            const refused = Neo.main.DomAccess.focus({id: 'fd-target', expectedFocusId: 'fd-inner', modality: 'keyboard'});
+
+            return {accepted, refused, current: document.activeElement.id}
+        });
+
+        expect(result).toEqual({accepted: {id: 'fd-target', focused: true}, refused: {id: 'fd-target', focused: false}, current: 'fd-other'})
+    });
+
     test('a focus inside the departing element is handed back', async ({page}) => {
         expect(await depart(page, 'fd-inner', ['fd-departing'])).toBe('fd-target')
     });

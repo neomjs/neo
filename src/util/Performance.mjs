@@ -1,6 +1,11 @@
 import Base from '../core/Base.mjs';
 
 /**
+ * @summary Times work between two marks and keeps the last samples for a moving average.
+ *
+ * `markStart(key)` and `markEnd(key)` record a sample and `getAverage(key)` reads the mean of the last `sampleSize`
+ * (10). {@link Neo.grid.Body} times scrolling this way. `getAverage()`, `getMetrics()` and `getSma()` are also callable
+ * from the main thread.
  * @class Neo.util.Performance
  * @extends Neo.core.Base
  * @singleton
@@ -42,7 +47,7 @@ class Performance extends Base {
 
     /**
      * Calculates the Simple Moving Average (SMA).
-     * @param {String} key 
+     * @param {String} key
      * @returns {Number} average duration in ms, or 0 if no samples exist
      */
     getAverage(key) {
@@ -51,7 +56,7 @@ class Performance extends Base {
         if (!entry || entry.samples.length === 0) {
             return 0;
         }
-        
+
         let sum = 0,
             len = entry.samples.length,
             i   = 0;
@@ -83,7 +88,7 @@ class Performance extends Base {
     /**
      * Calculates the Simple Moving Average (SMA).
      * Alias for getAverage.
-     * @param {String} key 
+     * @param {String} key
      * @returns {Number}
      */
     getSma(key) {
@@ -92,7 +97,7 @@ class Performance extends Base {
 
     /**
      * Completes a performance measurement and stores the duration.
-     * @param {String} key 
+     * @param {String} key
      */
     markEnd(key) {
         let me    = this,
@@ -102,7 +107,7 @@ class Performance extends Base {
         if (entry && entry.start > 0) {
             duration = performance.now() - entry.start;
             entry.samples.push(duration);
-            
+
             if (entry.samples.length > me.sampleSize) {
                 entry.samples.shift();
             }
@@ -128,7 +133,7 @@ class Performance extends Base {
 
     /**
      * Removes the tracking data for a specific key.
-     * @param {String} key 
+     * @param {String} key
      */
     remove(key) {
         this.#data.delete(key);

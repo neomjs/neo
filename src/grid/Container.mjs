@@ -54,7 +54,8 @@ class GridContainer extends BaseContainer {
      * @static
      */
     static delayable = {
-        onResize: {type: 'buffer', timer: 300}
+        onColumnDataFieldChange: {type: 'buffer', timer: 1},
+        onResize               : {type: 'buffer', timer: 300}
     }
 
     static config = {
@@ -97,13 +98,13 @@ class GridContainer extends BaseContainer {
             value         : null
         },
         /**
-         * true uses grid.plugin.CellEditing
+         * `true` lets users edit cells in place, in the columns which are `editable`. See {@link Neo.grid.plugin.CellEditing}.
          * @member {Boolean} cellEditing_=false
          * @reactive
          */
         cellEditing_: false,
         /**
-         * Default configs for each column
+         * Configs which every column gets, unless it sets them itself
          * @member {Object} columnDefaults=null
          */
         columnDefaults: null,
@@ -136,7 +137,7 @@ class GridContainer extends BaseContainer {
          */
         contentSizedRows_: false,
         /**
-         * Configs for Neo.toolbar.Base
+         * Configs of the toolbar below the rows, a {@link Neo.grid.footer.Toolbar}. It gets the grid's store.
          * @member {Object|null} [footerToolbar_={[isDescriptor]:true,merge:'deep',value:null}]
          * @reactive
          */
@@ -201,7 +202,7 @@ class GridContainer extends BaseContainer {
          */
         role: null,
         /**
-         * Number in px
+         * The height of each row in px. With `contentSizedRows` it is the estimate for rows whose height is not known yet.
          * @member {Number} rowHeight_=32
          * @reactive
          */
@@ -363,6 +364,15 @@ class GridContainer extends BaseContainer {
      */
     get dataFields() {
         return this._columns?.dataFields || []
+    }
+
+    /**
+     * @summary The active cell-editing session owned by {@link Neo.grid.plugin.CellEditing}, or `null` when idle or absent.
+     * @member {Object|null} editSession
+     * @readonly
+     */
+    get editSession() {
+        return this.getPlugin('grid-cell-editing')?.session ?? null
     }
 
     /**
@@ -1465,6 +1475,15 @@ class GridContainer extends BaseContainer {
     }
 
     /**
+     * @summary Adds the columns, whose sheets style the cells.
+     * @returns {Neo.core.Base[]}
+     * @protected
+     */
+    getThemedParts() {
+        return [...super.getThemedParts(), ...this.columns?.items || []]
+    }
+
+    /**
      * @summary Loads the plugin `cellEditing` creates. A grid whose edits write elsewhere loads a subclass of
      * {@link Neo.grid.plugin.CellEditing} here, which keeps its ntype.
      * @returns {Promise<Object>} the plugin's module
@@ -1545,6 +1564,14 @@ class GridContainer extends BaseContainer {
         }
 
         return oldValue
+    }
+
+    /**
+     * @summary Buffered handler for `grid.column.Base#afterSetDataField`: re-syncs value-banding fields and repaints all bodies once after synchronous property updates settle.
+     */
+    onColumnDataFieldChange() {
+        this.syncValueBandingFields();
+        this.repaintCells()
     }
 
     /**

@@ -221,6 +221,99 @@ test.describe('Neo.form.field.Number', () => {
         expect(field.error).toBe('step-size violation: 0.3 / 0.2');
     });
 
+    test('afterSetStepSize keeps a valid decimal value at maxValue untouched (#24755)', () => {
+        const field = createField({minValue: 0, maxValue: 0.6, stepSize: 0.2, value: 0.6});
+
+        field.stepSize = 0.1;
+
+        expect(field.value).toBe(0.6);
+
+        field.destroy()
+    });
+
+    test('afterSetStepSize snaps onto inclusive minValue and maxValue bounds (#24755)', () => {
+        const toMax  = createField({minValue: 0, maxValue: 10, stepSize: 1, value: 8}),
+              toMin  = createField({minValue: 0, maxValue: 10, stepSize: 1, value: 2}),
+              inside = createField({minValue: 0, maxValue: 5, stepSize: 1, value: 2});
+
+        toMax.stepSize = 5;
+        expect(toMax.value).toBe(10);
+
+        toMin.stepSize = 5;
+        expect(toMin.value).toBe(0);
+
+        inside.stepSize = 5;
+        expect(inside.value).toBe(0);
+
+        toMax.destroy();
+        toMin.destroy();
+        inside.destroy()
+    });
+
+    test('afterSetStepSize snaps with null bounds and negative values (#24755)', () => {
+        const unbounded  = createField({minValue: null, maxValue: null, stepSize: 1, value: 5}),
+              negative   = createField({minValue: null, maxValue: null, stepSize: 1, value: -3}),
+              negativeUp = createField({minValue: null, maxValue: null, stepSize: 1, value: -4});
+
+        unbounded.stepSize = 3;
+        expect(unbounded.value).toBe(6);
+
+        negative.stepSize = 2;
+        expect(negative.value).toBe(-2); // equidistant candidates snap up
+
+        negativeUp.stepSize = 3;
+        expect(negativeUp.value).toBe(-3);
+
+        unbounded.destroy();
+        negative.destroy();
+        negativeUp.destroy()
+    });
+
+    test('afterSetStepSize ignores a non-positive or non-finite stepSize (#24755)', () => {
+        const field = createField({minValue: 0, maxValue: 10, stepSize: 1, value: 4});
+
+        field.stepSize = 0;
+        expect(field.value).toBe(4);
+
+        field.stepSize = -0.5;
+        expect(field.value).toBe(4);
+
+        field.stepSize = Number.NaN;
+        expect(field.value).toBe(4);
+
+        field.destroy()
+    });
+
+    test('afterSetStepSize snaps decimals to the nearest exact grid value (#24755)', () => {
+        const field = createField({minValue: 0, stepSize: 0.2, value: 0.4});
+
+        expect(field.value).toBe(0.4); // the construct-time snap keeps an on-grid value
+
+        field.value    = 0.5;
+        field.stepSize = 0.3;
+        expect(field.value).toBe(0.6);
+        expect(field.fitsStepSize(field.value)).toBe(true);
+
+        field.destroy()
+    });
+
+    test('afterSetStepSize respects both bounds, the grid base and the sign (#24755)', () => {
+        for (const [config, stepSize, expected] of [
+            [{minValue: 0,    maxValue: 9,    value: 9},  2,  8],  // 10 is as close, but above maxValue
+            [{minValue: 0,    maxValue: 10,   value: -4}, 5,  0],  // -5 is closer, but below minValue
+            [{minValue: 1,    maxValue: 20,   value: 4},  5,  6],  // the grid starts at minValue: 1, 6, 11
+            [{minValue: null, maxValue: null, value: -4}, 5, -5],
+            [{minValue: null, maxValue: null, value: 4}, -3,  4]   // no grid, so nothing to snap to
+        ]) {
+            const field = createField({stepSize: 1, ...config});
+
+            field.stepSize = stepSize;
+            expect(field.value, JSON.stringify({...config, stepSize})).toBe(expected);
+
+            field.destroy()
+        }
+    });
+
     // Throws once the spin keeps asking, so a spin that never settles fails the test instead of hanging the worker.
     const guardedValues = values => {
         let calls = 0;

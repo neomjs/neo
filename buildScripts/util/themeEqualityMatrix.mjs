@@ -951,6 +951,11 @@ export const ENGINE_PACKAGE_MATRIX = Object.freeze([
     {package: 'grid',      rendered: true},
     {package: 'layout',    rendered: true},
     {package: 'list',      rendered: true},
+    {
+        package         : 'main',
+        rendered        : false,
+        unrenderedReason: 'Styles the agent light (.neo-agent-light), which exists only while the Neural Link points at a component and brings its own color.'
+    },
     {package: 'menu',      rendered: true},
     {package: 'plugin',    rendered: true},
     {package: 'scheduler', rendered: true},

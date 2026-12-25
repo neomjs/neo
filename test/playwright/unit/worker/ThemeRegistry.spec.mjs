@@ -185,7 +185,7 @@ test.describe('Neo.worker.App theme registry', () => {
         })
     });
 
-    test('a load whose sheets are loaded asks Main nothing, concurrent loads share requests, and none holds the mount barrier a mounting class holds', async () => {
+    test('a load whose sheets are loaded asks Main nothing, concurrent loads share requests, and none holds mounts as those of a mounting class do', async () => {
         const report = await runCase(`
             app.initWindowThemes('main');
             app.insertThemeFiles('main', null, 'Neo.component.Base');
@@ -326,7 +326,75 @@ test.describe('Neo.worker.App theme registry', () => {
         })
     });
 
-    test('a window can paint a theme it admits once every class it holds has the theme\'s sheets loaded or requested behind the mount barrier', async () => {
+    test('a single component can name more sheets than its class, and its window requests them', async () => {
+        const report = await runCase(`
+            const {default: Component} = await import('./src/component/Base.mjs');
+
+            app.initWindowThemes('main');
+            Neo.create(Component, {additionalThemeFiles: ['Neo.button.Base'], windowId: 'main'});
+            Neo.create(Component, {windowId: 'main'});
+            report.calls = brief(calls)
+        `);
+
+        expect(report.calls).toEqual([
+            'setThemeMap',
+            'Neo.Global: src theme-base theme-classic',
+            'Neo.component.Base: src theme-classic',
+            'Neo.button.Base: src theme-base theme-classic'
+        ])
+    });
+
+    test('a window waits for the sheets of what a component and its parts wear, and for no others', async () => {
+        const report = await runCase(`
+            // What the worker reads of a component: its parts, and their classes up to the last one with a name
+            const
+                classOf = (className, parent=Object.prototype, additionalThemeFiles) => Object.assign(Object.create(parent), {className, additionalThemeFiles}),
+                wearing = (...prototypes) => ({getThemedParts: () => prototypes.map(prototype => Object.create(prototype))}),
+                single  = Object.assign(Object.create(classOf('Neo.component.Base')), {additionalThemeFiles: ['Neo.button.Base']}),
+                plain   = classOf('Neo.component.Base'),
+                button  = classOf('Neo.button.Base', plain),
+                cases   = {
+                    plain     : [plain],
+                    button    : [button],
+                    child     : [classOf('Demo.view.Button', button)],
+                    additional: [classOf('Demo.view.Label', plain, ['Neo.button.Base'])],
+                    part      : [plain, classOf('Neo.plugin.Base', plain, ['Neo.button.Base'])],
+                    app       : [classOf('Demo.Card', plain)],
+                    nameless  : [plain, class Helper {}.prototype, null]
+                },
+                ask     = windowId => [
+                    ...Object.keys(cases).filter(key => app.awaitsThemeFiles(windowId, [wearing(...cases[key])])),
+                    ...app.awaitsThemeFiles(windowId, [{getThemedParts: () => [single]}]) ? ['single'] : []
+                ].join(' ');
+
+            app.initWindowThemes('main');
+            report.boot = ask('main');
+            await settle();
+            app.insertThemeFiles('main', null, 'Neo.component.Base');
+            await settle();
+            report.idle = ask('main');
+
+            app.insertThemeFiles('main', null, 'Neo.button.Base');
+            report.button = ask('main');
+            report.other  = ask('blank');
+            await settle();
+            report.loaded = ask('main');
+
+            app.insertThemeFiles('main', null, 'Demo.Card');
+            report.app = ask('main')
+        `);
+
+        expect(report).toEqual({
+            boot  : 'plain button child additional part app nameless single',
+            idle  : '',
+            button: 'button child additional part single',
+            other : '',
+            loaded: '',
+            app   : 'app'
+        })
+    });
+
+    test('a window can paint a theme it admits once every class it holds has the theme\'s sheets loaded or requested for its mount', async () => {
         const report = await runCase(`
             process.on('unhandledRejection', reason => {(report.unhandled ??= []).push(reason.message)});
 

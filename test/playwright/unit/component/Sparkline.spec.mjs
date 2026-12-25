@@ -187,6 +187,24 @@ test.describe('Neo.component.Sparkline drawn', () => {
         expect(sparkline.vdom['data-drawn']).toBe(null)
     });
 
+    test('labels reach the renderer with the registration and with each change', async () => {
+        Neo.canvas.Sparkline.updateConfig = held('updateConfig');
+        await createSparkline({labels: ['Mon', 'Tue', 'Wed'], values: [3, 1, 4]});
+
+        sparkline.offscreenRegistered = true;
+
+        await expect.poll(() => calls[0]?.name).toBe('register');
+        expect(calls[0].data.labels).toEqual(['Mon', 'Tue', 'Wed']);
+        await answer('register');
+        await answer('updateData');
+        await answer('updateSize');
+
+        sparkline.labels = ['Jan', 'Feb', 'Mar'];
+
+        await expect.poll(() => calls[0]?.name).toBe('updateConfig');
+        expect(calls[0].data.labels).toEqual(['Jan', 'Feb', 'Mar'])
+    });
+
     test('a sparkline destroyed while the renderer answers sends nothing more', async () => {
         await createSparkline({values: [3, 1, 4, 1, 5]});
 

@@ -25,8 +25,8 @@ class MainContainerController extends Controller {
               status  = me.getReference('status');
 
         try {
-            let url     = new URL('resources/data/toolbar-items.json', Neo.config.url.base).href,
-                  items = await toolbar.loadItems({url});
+            let url   = new URL('../resources/data/toolbar-items.json', import.meta.url).href,
+                items = await toolbar.loadItems({url});
 
             toolbar.add(items);
             status.text = 'Toolbar ready'

@@ -111,6 +111,15 @@ test.describe('Rectangle', () => {
         });
     });
 
+    test('getReach is the distance to the farthest corner, from inside and from outside', () => {
+        const rect = new Rectangle(10, 20, 100, 50);
+
+        expect(rect.getReach(10, 20)).toBeCloseTo(Math.hypot(100, 50), 9);
+        expect(rect.getReach(60, 45)).toBeCloseTo(Math.hypot(50, 25), 9);
+        expect(rect.getReach(-290, 45)).toBeCloseTo(Math.hypot(400, 25), 9);
+        expect(rect.getReach(110, 470)).toBeCloseTo(Math.hypot(100, 450), 9)
+    });
+
     test.describe('constrain', () => {
         test('Should constrain fitting subject rectangle', () => {
             const constrainTo = new Rectangle(0, 0, 200, 200);

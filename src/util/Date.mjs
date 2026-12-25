@@ -90,7 +90,7 @@ class DateUtil extends Base {
      * @returns {String} the yyyy-mm-dd formatted date
      */
     static convertToyyyymmdd(date) {
-        const day = new Date(0);
+        let day = new Date(0);
 
         day.setUTCFullYear(date.getFullYear(), date.getMonth(), date.getDate());
 
@@ -106,8 +106,8 @@ class DateUtil extends Base {
      * @returns {String}
      */
     static formatWall(locale, options, wall, wallEnd) {
-        const key    = `${locale}|${JSON.stringify(options)}`;
-        let   format = formats.get(key);
+        let key    = `${locale}|${JSON.stringify(options)}`;
+        let format = formats.get(key);
 
         if (!format) {
             format = new Intl.DateTimeFormat(locale, {...options, timeZone: 'UTC'});
@@ -204,6 +204,27 @@ class DateUtil extends Base {
         return date1.getFullYear() === date2.getFullYear() &&
                date1.getMonth()    === date2.getMonth()    &&
                date1.getDate()     === date2.getDate()
+    }
+
+    /**
+     * @summary Moves a date by whole months. A day which the target month does not have becomes its last day, so one
+     * month after January 31 is the end of February. The time of day stays, unless the clocks skip it on the new day.
+     * @param {Object} data
+     * @param {Date}   data.date                 The date to start from, which stays as it is
+     * @param {Number} [data.day=date.getDate()] The day to land on, in place of the date's own
+     * @param {Number} data.step                 Signed amount of months, 12 for a year
+     * @returns {Date}
+     */
+    static shiftMonth({date, day=date.getDate(), step}) {
+        let lastDay = new Date(0),
+            month   = date.getMonth() + step,
+            target  = DateUtil.clone(date);
+
+        // Moving in one step: a day in between can lack the time of day, when the clocks go forward
+        lastDay.setUTCFullYear(date.getFullYear(), month + 1, 0);
+        target.setMonth(month, Math.min(day, lastDay.getUTCDate()));
+
+        return target
     }
 
     /**

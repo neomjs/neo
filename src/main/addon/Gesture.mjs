@@ -1146,4 +1146,18 @@ class Gesture extends Base {
     }
 }
 
+/**
+ * Fires for each live claim's contact start, move or end sample, and when a claim is canceled.
+ * @event contact
+ * @param {Object} data
+ * @param {Number[]} data.changed The stable ids of contacts changed in this frame
+ * @param {Object} data.claim     The owning gesture claim
+ * @param {Object[]} data.contacts Active contacts as `{id, x, y}`, relative to the claimed node
+ * @param {Number} data.elapsed   Elapsed milliseconds in the physical contact sequence
+ * @param {String} data.kind      `'start'`, `'move'`, `'end'` or `'cancel'`
+ * @param {Object[]} [data.lifted] Released contacts as `{id, x, y}` for an end sample
+ * @param {String} data.pointerType The originating pointer type
+ * @param {Boolean} data.trusted  Whether the originating native event was trusted
+ */
+
 export default Neo.setupClass(Gesture);

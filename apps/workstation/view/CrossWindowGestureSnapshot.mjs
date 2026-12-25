@@ -2,11 +2,11 @@ import Base              from '../../../src/core/Base.mjs';
 import WorkspaceDocument from '../../../src/dashboard/dock/model/WorkspaceDocument.mjs';
 
 /**
- * @class Workstation.view.CrossWindowGestureSnapshot
- * @extends Neo.core.Base
- *
  * @summary The Workstation's cross-window observation surface — the receipts-and-diagnostics
  * boundary, carried as a mixin because its readers address it by name on the instance.
+ *
+ * @class Workstation.view.CrossWindowGestureSnapshot
+ * @extends Neo.core.Base
  *
  * **Why a mixin and not a module function.** Every consumer of this surface is a reader, never the
  * engine: `apps/workstation/tour/NativeGestureDriver.mjs` calls it on the instance, and the

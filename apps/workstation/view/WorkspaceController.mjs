@@ -215,7 +215,6 @@ class WorkspaceController extends Controller {
         state.windowId = target.windowId;
         state.app = Neo.apps[target.windowId];
         await this.component.observeWindowGeometry(target.windowId);
-        state.nativeRoute = Neo.manager.Window.get(target.windowId)?.nativeRoute ?? state.nativeRoute ?? null;
         if (TransactionManager.getBinding(this.component.topologyGroupId, workspaceKey)?.windowId === target.windowId) {
             await this.component.dockPlacement.restoreBinding(workspaceKey)
         }

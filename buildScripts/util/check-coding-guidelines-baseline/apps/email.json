@@ -1,15 +1,9 @@
 {
-  "apps/email/model/Email.mjs": {
-    "class-summary-first": ["Email"]
-  },
   "apps/email/store/Emails.mjs": {
     "static-config-order": ["Emails.data"]
   },
   "apps/email/view/Viewport.mjs": {
     "prefer-me-alias": ["Viewport.onConstructed"]
-  },
-  "apps/email/view/ViewportStateProvider.mjs": {
-    "class-summary-first": ["ViewportStateProvider"]
   },
   "apps/email/view/WorkspaceContainer.mjs": {
     "prefer-me-alias": ["WorkspaceContainer.destroy"],

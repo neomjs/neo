@@ -178,6 +178,13 @@ class DueDatesViewport extends Viewport {
     #zeroOverdueAnnounced = false
 
     /**
+     * The deadline item's calendar-day snapshot, shared by badges, filters and summary.
+     * @member {Object} #dueDateItem
+     * @private
+     */
+    #dueDateItem = DUE_DATE_ITEM
+
+    /**
      * @summary Applies or clears the store's overdue filter and synchronizes toolbar controls when `lateOnly` changes.
      * @param {Boolean} value
      * @param {Boolean} oldValue
@@ -202,10 +209,12 @@ class DueDatesViewport extends Viewport {
             board.toggleCls('is-late-only', Boolean(value))
         }
 
+        me.syncDateReference();
+
         if (store) {
             store.filters = value ? [{
                 fields               : ['dueDate', 'status'],
-                filterBy             : ({item}) => !CardItems.isCardOverdue({item: DUE_DATE_ITEM, record: item}),
+                filterBy             : ({item}) => !CardItems.isCardOverdue({item: me.#dueDateItem, record: item}),
                 reapplyOnRecordChange: true
             }] : []
         }
@@ -272,14 +281,48 @@ class DueDatesViewport extends Viewport {
     }
 
     /**
+     * @summary Advances the calendar anchor on the next projection action and refreshes the existing card items.
+     * @description The board updates existing cards only when a summary or filter action observes a changed day.
+     * The filter and summary consume the same snapshot; this does not schedule an autonomous midnight refresh.
+     * @returns {Boolean} Whether the local calendar day changed
+     * @protected
+     */
+    syncDateReference() {
+        let
+            me       = this,
+            board    = me.getReference('board'),
+            todayIso = DateUtil.convertToyyyymmdd(new Date());
+
+        if (me.#dueDateItem.referenceDate === todayIso) {
+            return false
+        }
+
+        me.#dueDateItem = {...DUE_DATE_ITEM, referenceDate: todayIso};
+
+        if (board) {
+            board.cardItems = CARD_ITEMS.map(item => item === DUE_DATE_ITEM ? me.#dueDateItem : item)
+        }
+
+        return true
+    }
+
+    /**
      * @summary Recomputes live overdue and due-today counts across all canonical store records and updates the toolbar.
      */
     syncSummary() {
         let
-            me         = this,
-            store      = me.#getDeliverablesStore(),
+            me    = this,
+            store = me.#getDeliverablesStore();
+
+        // A date transition is not a record edit. Recompute the already-active filter once
+        // after moving its shared anchor, then let its normal projection reconcile the cards.
+        if (me.syncDateReference() && me.lateOnly && store) {
+            store.filter()
+        }
+
+        let
             population = store ? (store.allItems || store).items : [],
-            todayIso   = DateUtil.convertToyyyymmdd(new Date()),
+            todayIso   = me.#dueDateItem.referenceDate,
             pill       = me.getReference('summary-pill'),
             toggle     = me.getReference('late-filter-button'),
             resetBtn   = me.getReference('reset-button'),
@@ -289,7 +332,7 @@ class DueDatesViewport extends Viewport {
             todayCount   = 0;
 
         for (const record of population) {
-            if (CardItems.isCardOverdue({item: DUE_DATE_ITEM, record})) {
+            if (CardItems.isCardOverdue({item: me.#dueDateItem, record})) {
                 overdueCount++
             } else if (record.status !== 'shipped' && String(record.dueDate || '').slice(0, 10) === todayIso) {
                 todayCount++

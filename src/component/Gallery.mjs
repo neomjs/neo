@@ -1,9 +1,10 @@
-import ClassSystemUtil from '../util/ClassSystem.mjs';
-import Component       from './Base.mjs';
-import GalleryModel    from '../selection/GalleryModel.mjs';
-import NeoArray        from '../util/Array.mjs';
-import Store           from '../data/Store.mjs';
-import StoreLoading    from '../mixin/StoreLoading.mjs';
+import ClassSystemUtil           from '../util/ClassSystem.mjs';
+import Component                 from './Base.mjs';
+import GalleryModel              from '../selection/GalleryModel.mjs';
+import NeoArray                  from '../util/Array.mjs';
+import Store                     from '../data/Store.mjs';
+import StoreLoading              from '../mixin/StoreLoading.mjs';
+import {moveImage, resourcePath} from '../util/windowImage.mjs';
 
 const catchClickMs = 1000, // A catching touch's own click follows its lift within this
       itemsMounted = Symbol.for('itemsMounted');
@@ -496,8 +497,7 @@ class Gallery extends Component {
      * @protected
      */
     afterSetSelectionModel(value, oldValue) {
-        oldValue?.destroy();
-        this.vnodeInitialized && value.register(this)
+        this.isConstructed && value?.register(this)
     }
 
     afterSetTranslateX() {this.moveOrigin()}
@@ -511,9 +511,20 @@ class Gallery extends Component {
      * @protected
      */
     afterSetWindowId(value, oldValue) {
-        this.#mountGeneration++;
-        this.#pendingInitialSelection = false;
-        super.afterSetWindowId(value, oldValue)
+        let me = this;
+
+        me.#mountGeneration++;
+        me.#pendingInitialSelection = false;
+        super.afterSetWindowId(value, oldValue);
+
+        if (value && oldValue) {
+            let from = resourcePath(oldValue) + 'examples/',
+                to   = resourcePath(value) + 'examples/';
+
+            if (from !== to) {
+                me.getItemsRoot().cn.forEach(item => moveImage(item.cn?.[0]?.cn?.[0], from, to))
+            }
+        }
     }
 
     /**
@@ -575,8 +586,7 @@ class Gallery extends Component {
 
         vdomItem.id = me.getItemVnodeId(me.getRecordId(record));
 
-        let appConfig = Neo.windowConfigs?.[me.windowId] || Neo.config;
-        imageVdom.src = appConfig.resourcesPath + 'examples/' + record.image;
+        imageVdom.src = resourcePath(me.windowId) + 'examples/' + record.image;
 
         imageVdom.style.height = me.itemHeight + 'px';
         imageVdom.style.width  = me.itemWidth  + 'px';
@@ -630,6 +640,15 @@ class Gallery extends Component {
         me.promiseUpdate().then(() => {
             me[itemsMounted] = true
         })
+    }
+
+    /**
+     * @summary Destroys the owned selection model before tearing down the Gallery component.
+     * @param {...*} args
+     */
+    destroy(...args) {
+        this.selectionModel?.destroy?.();
+        super.destroy(...args)
     }
 
     /**

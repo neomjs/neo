@@ -1,6 +1,11 @@
 import WeekComponent from './week/Component.mjs';
 
 /**
+ * @summary The calendar's day view: a week view with one visible column, which shows the current date of the calendar.
+ *
+ * {@link Neo.calendar.view.MainContainer} loads it for the `day` entry of its
+ * {@link Neo.calendar.view.MainContainer#views}. It takes its events, time axis and dragging from
+ * {@link Neo.calendar.view.week.Component}.
  * @class Neo.calendar.view.DayComponent
  * @extends Neo.calendar.view.week.Component
  */

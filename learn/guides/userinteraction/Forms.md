@@ -157,8 +157,11 @@ update, which can be useful for large data sets.
 
 The `reset(values)` method allows you to clear or reset form fields.
 If no `values` object is provided, fields will be reset to `null` or their
-`emptyValue` (if configured). If `values` are provided, fields will be
-reset to those specific values.
+`emptyValue` (if configured). Checkboxes, radios, and switches keep their
+configured `value` and instead reset `checked` — unchecked when omitted or
+`null`, or checked when the reset value matches `value` (or is an array
+containing it). If `values` are provided, fields will be reset to those
+specific values.
 
 ```javascript readonly
 // Reset all fields to their default empty state
@@ -612,7 +615,7 @@ with a store shared between windows, including what happens when a second window
     configurations to all child items, reducing boilerplate.
 *   **`formGroup`**: Leverage `formGroup` for logical grouping of data,
     especially in complex forms, to create clean nested data structures.
-*   **`readOnly` vs. `editable`**: 
+*   **`readOnly` vs. `editable`**:
     *   `readOnly: true`: Prevents user interaction from changing the value.
         The field is still part of the form data.
     *   `editable: false`: Similar to `readOnly`, but specifically for

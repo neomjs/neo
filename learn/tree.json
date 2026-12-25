@@ -144,6 +144,7 @@
             {"name": "Overview",                                       "parentId": "guides/testing",                                      "id": "guides/testing/Overview"},
             {"name": "Unit Testing",                                   "parentId": "guides/testing",                                      "id": "guides/testing/UnitTesting"},
             {"name": "Component Testing",                              "parentId": "guides/testing",                                      "id": "guides/testing/ComponentTesting"},
+            {"name": "The Worker Errors Fixture",                      "parentId": "guides/testing",                                      "id": "guides/testing/WorkerErrors"},
             {"name": "Benchmarking",                                   "parentId": "guides/testing",                                      "id": "guides/testing/Benchmarking"},
             {"name": "Whitebox E2E",                                   "parentId": "guides/testing",                                      "id": "guides/testing/WhiteboxE2E"},
             {"name": "Dock Layouts: Testing and Debugging",            "parentId": "guides/testing",                                      "id": "guides/testing/DockLayoutsTesting"},

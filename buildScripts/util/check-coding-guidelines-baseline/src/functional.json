@@ -1,19 +1,13 @@
 {
   "src/functional/button/Base.mjs": {
-    "class-summary-first": ["Button"],
     "method-order": ["Button.afterSetMenu"]
   },
   "src/functional/component/Base.mjs": {
-    "class-summary-first": ["FunctionalBase"],
     "max-positional-params": ["FunctionalBase.diffAndSet","FunctionalBase.generateIds","FunctionalBase.processVdomForComponents"],
     "method-order": ["FunctionalBase.generateIds"],
     "static-config-order": ["FunctionalBase.ntype"]
   },
-  "src/functional/defineComponent.mjs": {
-    "class-summary-first": ["FunctionalComponent"]
-  },
   "src/functional/util/HtmlTemplateProcessor.mjs": {
-    "class-summary-first": ["HtmlTemplateProcessor"],
     "max-positional-params": ["HtmlTemplateProcessor.convertAstToVdom","HtmlTemplateProcessor.convertNodeToVdom"],
     "method-order": ["HtmlTemplateProcessor.convertAstToVdom"]
   }

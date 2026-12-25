@@ -7,6 +7,10 @@ import Rectangle from '../../util/Rectangle.mjs';
 let nextGestureId = 0;
 
 /**
+ * @summary Turns pointer gestures into drag events in the main thread and sends them to the App worker.
+ *
+ * It is in `mainThreadAddons` by default, and {@link Neo.draggable.DragZone} needs it. With `moveInMainThread` it moves
+ * the drag proxy itself, and during a window drag it moves the popup window.
  * @class Neo.main.addon.DragDrop
  * @extends Neo.main.addon.Base
  */

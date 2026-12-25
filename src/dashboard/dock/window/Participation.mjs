@@ -8,6 +8,8 @@ import Preview           from '../interaction/Preview.mjs';
 import PreviewContract   from '../model/PreviewContract.mjs';
 
 /**
+ * @summary The adapter-tier composition that makes one dock workspace a cross-window drag participant.
+ *
  * @class Neo.dashboard.dock.window.Participation
  * @extends Neo.core.Base
  *

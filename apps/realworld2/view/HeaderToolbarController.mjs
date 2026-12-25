@@ -1,6 +1,7 @@
 import ComponentController from '../../../src/controller/Component.mjs';
 
 /**
+ * @summary Changes the hash route when a header toolbar button is clicked.
  * @class RealWorld2.view.HeaderToolbarController
  * @extends Neo.controller.Component
  */

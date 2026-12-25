@@ -770,6 +770,7 @@ class DemoBNativeWindowHost extends Base {
         try {
             await me.workspaceSet.transfer({
                 operation        : 'transferItem', itemId,
+                isReturn         : windowAlreadyClosed,
                 sourceWorkspaceId: popupWorkspaceId,
                 targetWorkspaceId: mainWorkspaceId,
                 target           : {operation: 'addTab', tabsNodeId: home}

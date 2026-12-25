@@ -11,12 +11,32 @@ import EventDragZone          from '../../../../src/timeline/draggable/EventDrag
 import TimeAxis               from '../../../../src/timeline/TimeAxis.mjs';
 import TimeAxisHeader         from '../../../../src/timeline/TimeAxisHeader.mjs';
 import TimelineColumn         from '../../../../src/timeline/Column.mjs';
+import KeyboardNavigation     from '../../../../src/timeline/KeyboardNavigation.mjs';
 
 const appName = 'SchedulerContainerUnitTest';
 setup({neoConfig: {unitTestMode: true, allowVdomUpdatesInTests: false, useDomApiRenderer: false},
     appConfig: {name: appName, isMounted: () => true, vnodeInitialising: false}});
 
 test.describe('Neo.scheduler.Container', () => {
+    test('a scheduler can supply a registered navigation subclass and its configuration', () => {
+        class CustomNavigation extends KeyboardNavigation {
+            static config = {
+                className: 'Neo.test.timeline.CustomNavigation',
+                witness  : null
+            }
+        }
+        const Custom    = Neo.setupClass(CustomNavigation),
+              scheduler = Neo.create(SchedulerContainer, {appName, keyboardNavigationConfig: {module: Custom, witness: 'custom'}});
+
+        try {
+            expect(scheduler.keyboardNavigation).toBeInstanceOf(Custom);
+            expect(scheduler.keyboardNavigation.owner).toBe(scheduler);
+            expect(scheduler.keyboardNavigation.witness).toBe('custom')
+        } finally {
+            scheduler.destroy()
+        }
+    });
+
     test('a theme change keeps editor creation lazy and preserves an explicitly themed editor', () => {
         const scheduler = Neo.create(SchedulerContainer, {appName, editorConfig: {theme: 'neo-theme-cyberpunk'}});
 
@@ -617,6 +637,7 @@ test.describe('Neo.scheduler.Container', () => {
         // ArrowRight shifts +15m -> 02:15..03:15
         scheduler.onBarKeyDown({
             key     : 'ArrowRight',
+            ctrlKey : true,
             path    : [barNode],
             shiftKey: false
         });
@@ -626,6 +647,7 @@ test.describe('Neo.scheduler.Container', () => {
         // ArrowLeft shifts -15m -> 02:00..03:00
         scheduler.onBarKeyDown({
             key     : 'ArrowLeft',
+            ctrlKey : true,
             path    : [barNode],
             shiftKey: false
         });
@@ -635,6 +657,7 @@ test.describe('Neo.scheduler.Container', () => {
         // Shift+ArrowRight resizes endDate +15m -> 02:00..03:15
         scheduler.onBarKeyDown({
             key     : 'ArrowRight',
+            ctrlKey : true,
             path    : [barNode],
             shiftKey: true
         });
@@ -644,6 +667,7 @@ test.describe('Neo.scheduler.Container', () => {
         // Shift+ArrowLeft resizes endDate -15m -> 02:00..03:00
         scheduler.onBarKeyDown({
             key     : 'ArrowLeft',
+            ctrlKey : true,
             path    : [barNode],
             shiftKey: true
         });
@@ -656,6 +680,23 @@ test.describe('Neo.scheduler.Container', () => {
             {action: 'resize', changeSource: 'keyboard', source: scheduler.id},
             {action: 'resize', changeSource: 'keyboard', source: scheduler.id}
         ]);
+
+        scheduler.barDraggable = false;
+        const disabledBar = getRowTrackBars(scheduler, 0)[0];
+        expect(disabledBar.data.keyboardStep).toBeUndefined();
+        expect(disabledBar['aria-keyshortcuts']).not.toContain('Control+');
+        expect(scheduler.onBarKeyDown({key: 'ArrowRight', ctrlKey: true, path: [barNode]})).toBeNull();
+        expect(scheduler.applyBarKeyStep({eventId: 'ev-1', isRtl: false, key: 'ArrowRight', shiftKey: false})).toBeNull();
+        expect(record.startDate.toISOString()).toBe('2026-11-09T02:00:00.000Z');
+        expect(record.endDate.toISOString()).toBe('2026-11-09T03:00:00.000Z');
+        expect(changes).toHaveLength(4);
+        scheduler.barDraggable = true;
+        expect(getRowTrackBars(scheduler, 0)[0].data.keyboardStep).toBe('true');
+
+        const nonDraggableBar = {...barNode, data: {...barNode.data}};
+        delete nonDraggableBar.data.keyboardStep;
+        expect(scheduler.onBarKeyDown({key: 'ArrowRight', ctrlKey: true, path: [nonDraggableBar]})).toBeNull();
+        expect(changes).toHaveLength(4);
 
         eventStore.destroy();
         resourceStore.destroy()
@@ -896,14 +937,14 @@ test.describe('Neo.scheduler.Container', () => {
                 barNode = getRowTrackBars(scheduler, 0)[0];
 
             // LTR: ArrowRight moves +15m (07:30..08:00)
-            await scheduler.onBarKeyDown({key: 'ArrowRight', path: [barNode], shiftKey: false});
+            await scheduler.onBarKeyDown({key: 'ArrowRight', ctrlKey : true, path: [barNode], shiftKey: false});
             expect(record.startDate.toISOString()).toBe('2026-11-20T07:30:00.000Z');
             expect(record.endDate.toISOString()).toBe('2026-11-20T08:00:00.000Z');
 
             // Flip document direction to RTL without firing focusin; rapid ArrowLeft + Shift+ArrowLeft serialize in order
             liveDirection = 'rtl';
-            const p1 = scheduler.onBarKeyDown({key: 'ArrowLeft', path: [barNode], shiftKey: false});
-            const p2 = scheduler.onBarKeyDown({key: 'ArrowLeft', path: [barNode], shiftKey: true});
+            const p1 = scheduler.onBarKeyDown({key: 'ArrowLeft', ctrlKey : true, path: [barNode], shiftKey: false});
+            const p2 = scheduler.onBarKeyDown({key: 'ArrowLeft', ctrlKey : true, path: [barNode], shiftKey: true});
             await Promise.all([p1, p2]);
 
             expect(scheduler.isRtlDirection).toBe(true);
@@ -912,7 +953,7 @@ test.describe('Neo.scheduler.Container', () => {
 
             // Flip back to LTR without focusin: ArrowLeft moves -15m (07:30..08:15)
             liveDirection = 'ltr';
-            await scheduler.onBarKeyDown({key: 'ArrowLeft', path: [barNode], shiftKey: false});
+            await scheduler.onBarKeyDown({key: 'ArrowLeft', ctrlKey : true, path: [barNode], shiftKey: false});
             expect(scheduler.isRtlDirection).toBe(false);
             expect(record.startDate.toISOString()).toBe('2026-11-20T07:30:00.000Z');
             expect(record.endDate.toISOString()).toBe('2026-11-20T08:15:00.000Z')

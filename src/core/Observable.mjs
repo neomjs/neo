@@ -12,6 +12,9 @@ import {resolveCallback} from '../util/Function.mjs';
 const eventMapSymbol = Symbol('eventMap');
 
 /**
+ * @summary Mixin that gives a class events: `on()`, `un()`, `fire()` and the `listeners` config.
+ *
+ * A class gets it with `static observable = true` or through `mixins`. Components, collections and stores have it.
  * @class Neo.core.Observable
  * @extends Neo.core.Base
  */
@@ -311,6 +314,8 @@ class Observable extends Base {
      * @summary Remove listeners by id, handler, or object-valued listener specs.
      *
      * Function selectors match by identity; explicit String selectors can match handler names.
+     * A String `eventId` is matched against the listener ids first, then against handler names within `scope`.
+     * Removing a listener which does not exist is a no-op.
      *
      * There are different syntax's how you can use this method.
      * Using the eventId:
@@ -321,6 +326,10 @@ class Observable extends Base {
      * ```
      * this.removeListener('change', this.onChange, this);
      * ```
+     * Passing the name of the handler method:
+     * ```
+     * this.removeListener('change', 'onChange', this);
+     * ```
      * Passing an object:
      * ```
      * me.field.un({
@@ -329,9 +338,9 @@ class Observable extends Base {
      *     scope                     : me
      * });
      * ```
-     * @param {Object|String} name
-     * @param {Function|String} [eventId]
-     * @param {Neo.core.Base} [scope]
+     * @param {Object|String}   name      The event name, or an object with event names as keys
+     * @param {Function|String} [eventId] The listener id, the handler method or its name
+     * @param {Object}          [scope]   The scope the handler was registered with
      */
     removeListener(name, eventId, scope) {
         let me = this,
@@ -381,25 +390,27 @@ class Observable extends Base {
                 }
             })
         } else if (Neo.isString(eventId)) {
-            listeners = me[eventMapSymbol][name];
-            match     = false;
+            listeners = me[eventMapSymbol][name] || [];
+            match     = listeners.findIndex(eventConfig => eventConfig.id === eventId);
 
-            listeners.forEach((eventConfig, idx) => {
-                if (eventConfig.id === eventId) {
-                    return match = idx
-                }
-            });
+            if (match < 0) {
+                // not a listener id => a handler name, which only counts along with its scope
+                match = listeners.findIndex(eventConfig =>
+                    (eventConfig.fn === eventId || eventConfig.fn?.name === eventId) && eventConfig.scope === scope
+                )
+            }
 
-            if (match !== false) {
+            if (match > -1) {
                 listeners.splice(match, 1)
             }
         }
     }
 
     /**
-     * Alias for removeListener
-     * @param {Object|String} name
-     * @param {String} [eventId]
+     * @summary Alias for removeListener.
+     * @param {Object|String}   name      The event name, or an object with event names as keys
+     * @param {Function|String} [eventId] The listener id, the handler method or its name
+     * @param {Object}          [scope]   The scope the handler was registered with
      */
     un(...args) {
         this.removeListener(...args);

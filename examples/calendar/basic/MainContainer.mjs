@@ -23,15 +23,9 @@ class MainContainer extends Viewport {
         monitorSize: true,
 
         items: [{
-            module : Toolbar,
-            flex   : 'none',
-            padding: 20,
-            reference: 'headerToolbar',
-
-            style: {
-                backgroundColor: '#f2f2f2',
-                padding        : '10px 5px 10px 10px'
-            },
+            module: Toolbar,
+            cls   : ['neo-examples-calendar-header'],
+            flex  : 'none',
 
             items: [{
                 ntype: 'component',

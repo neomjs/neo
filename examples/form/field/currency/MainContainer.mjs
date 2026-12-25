@@ -40,6 +40,7 @@ class MainContainer extends StatesViewport {
             module   : NumberField,
             labelText: 'maxValue',
             listeners: {change: me.onConfigChange.bind(me, 'maxValue')},
+            maxValue : 1000000,
             minValue : 100,
             stepSize : 100,
             value    : me.exampleComponent.maxValue

@@ -1,6 +1,7 @@
 import CellRowModel from './CellRowModel.mjs';
 
 /**
+ * @summary Grid selection model that selects the clicked cell together with its row and column.
  * @class Neo.selection.grid.CellColumnRowModel
  * @extends Neo.selection.grid.CellRowModel
  */
@@ -31,19 +32,6 @@ class CellColumnRowModel extends CellRowModel {
          * @protected
          */
         selectsColumns: true
-    }
-
-    /**
-     * `CellRowModel` writes the row selection silently and only the clicked cell's body updates, so the row is
-     * flushed in every body.
-     * @param {Object} data
-     */
-    onCellClick(data) {
-        let {record} = data;
-
-        super.onCellClick(data);
-
-        record && this.view.flushRowUpdates({rows: this.view.bodies.map(body => body.getRow(record)).filter(Boolean)})
     }
 }
 

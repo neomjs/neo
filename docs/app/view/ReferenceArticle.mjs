@@ -1,38 +1,9 @@
-import Container   from '../../../src/container/Base.mjs';
-import HashHistory from '../../../src/util/HashHistory.mjs';
+import Container    from '../../../src/container/Base.mjs';
+import ExampleStage from './ExampleStage.mjs';
+import HashHistory  from '../../../src/util/HashHistory.mjs';
 
 /**
- * @summary Editable source owned by the reader. A catalog path is only a link.
- * @type {String}
- */
-const BUTTON_SOURCE = `import Button from '../button/Base.mjs';
-import Container from '../container/Base.mjs';
-
-const label = 'Add item';
-let count = 0;
-
-class ButtonDemo extends Container {
-    static config = {
-        className: 'Docs.demo.Button',
-        cls      : ['button-demo'],
-        flex     : 1,
-        layout   : {ntype: 'vbox', align: 'center', pack: 'center'},
-        items    : [{
-            module : Button,
-            ui     : 'primary',
-            iconCls: 'fa-solid fa-plus',
-            text   : label + ' (0)',
-            handler({component}) {
-                component.text = label + ' (' + ++count + ')'
-            }
-        }]
-    }
-}
-
-export default Neo.setupClass(ButtonDemo);`;
-
-/**
- * @summary Owns the reading position and optional editor of the active reference article.
+ * @summary Owns the reading position and the running example of the active reference article.
  * @class Docs.view.ReferenceArticle
  * @extends Neo.container.Base
  */
@@ -44,12 +15,10 @@ class ReferenceArticle extends Container {
          */
         className: 'Docs.view.ReferenceArticle',
         /**
-         * @member {Object[]} domListeners
+         * A page appears together with its stage, so the sheets of the stage and its layout load ahead.
+         * @member {String[]} additionalThemeFiles=['Docs.view.ExampleStage','Neo.layout.Fit']
          */
-        domListeners: [{
-            click   : 'onToggleExample',
-            delegate: '.try-example'
-        }],
+        additionalThemeFiles: ['Docs.view.ExampleStage', 'Neo.layout.Fit'],
         /**
          * @member {Object|null} layout=null
          */
@@ -57,9 +26,8 @@ class ReferenceArticle extends Container {
     }
 
     #positions = new Map()
-    #visit = null
-    previewAction = null
-    previewRoot   = {cls: ['example-preview'], cn: []}
+    #visit     = null
+    stageBody  = {cls: ['stage-body', 'docs-live'], cn: []}
 
     /**
      * @summary Notifies the owning reader whenever a vnode update settles on the article subtree.
@@ -72,13 +40,20 @@ class ReferenceArticle extends Container {
     }
 
     /**
-     * @summary Invalidates an outstanding import and releases the editor before replacing its article.
+     * @summary Destroys the running example, or the one which is still loading.
      */
     clearExample() {
-        let me = this;
+        this.items.length && this.removeAt(0, true, true)
+    }
 
-        me.previewAction = null;
-        me.items.length && me.removeAt(0, true, true)
+    /**
+     * @summary Names the one node which all pages share. An id from its place on the first page could later belong to
+     * another node there.
+     * @protected
+     */
+    ensureStableIds() {
+        super.ensureStableIds();
+        this.stageBody.id = this.id + '__stage'
     }
 
     /**
@@ -98,7 +73,11 @@ class ReferenceArticle extends Container {
 
         positions.delete(historyKey);
         if (previous?.historyKey && previous.historyKey !== historyKey) {
-            positions.set(previous.historyKey, {route: previous.route, top: me.getVdomRoot().scrollTop ?? 0});
+            positions.set(previous.historyKey, {
+                route: previous.route,
+                top  : previous.isRestoring ? previous.top : me.getVdomRoot().scrollTop ?? 0
+            });
+
             if (positions.size > HashHistory.maxItems) positions.delete(positions.keys().next().value)
         }
 
@@ -110,83 +89,60 @@ class ReferenceArticle extends Container {
     }
 
     /**
-     * @summary Binds the bundled Button sample only in a host that provides the editor.
-     * @param {Object} record Current class manifest.
-     * @returns {Object|null}
-     */
-    exampleAction(record) {
-        let config = Neo.windowConfigs?.[this.windowId] || Neo.config;
-
-        if (record.id !== 'Neo.button.Base' || !record.isEngineSource ||
-            !record.examples?.some(entry => entry?.path === 'examples/button/base/index.html') ||
-            !config.mainThreadAddons?.includes('MonacoEditor')) return null;
-
-        return this.previewAction ||= {
-            tag            : 'button',
-            type           : 'button',
-            cls            : ['try-example'],
-            'aria-expanded': 'false',
-            text           : 'Try it here'
-        }
-    }
-
-    /**
      * @summary Separates the container's child list from its surrounding article markup.
      * @returns {Object}
      */
     getVdomItemsRoot() {
-        return this.previewRoot
+        return this.stageBody
     }
 
     /**
-     * @summary Loads LivePreview on the first click and drops late imports after navigation or teardown.
-     * @returns {Promise<void>}
+     * @summary Mounts an example when this window has the addons and workers it needs. A compiled workspace has no
+     * examples at all.
+     * @param {Object} [example] An entry of the class record.
+     * @param {Object} [config]  What the stage knows about the class of the page.
      */
-    async onToggleExample() {
-        let me              = this,
-            {previewAction} = me;
+    showExample(example, config) {
+        let me           = this,
+            windowConfig = Neo.windowConfigs?.[me.windowId] || Neo.config;
 
-        if (!previewAction || previewAction.disabled) return;
+        if (example?.view && !windowConfig.docsUseLiveExamples &&
+            (example.needs || []).every(name => windowConfig[name] || windowConfig.mainThreadAddons.includes(name))) {
+            me.add({
+                ...config,
+                module   : ExampleStage,
+                example,
+                listeners: {exampleChange: 'up.onExampleChange', exampleError: 'up.onExampleError'}
+            }, true);
 
-        if (me.items.length) {
-            previewAction.text             = 'Try it here';
-            previewAction['aria-expanded'] = 'false';
-            me.removeAt(0);
-            return
+            me.updateDepth = -1
         }
-
-        previewAction.disabled = true;
-        previewAction.text     = 'Loading…';
-        me.update();
-
-        let module = await import('../../../src/code/LivePreview.mjs').catch(() => null);
-
-        if (me.isDestroyed || me.previewAction !== previewAction) return;
-
-        previewAction.disabled = false;
-        if (!module) {
-            previewAction.text = 'Retry example';
-            me.update();
-            return
-        }
-
-        previewAction.text             = 'Close example';
-        previewAction['aria-expanded'] = 'true';
-        me.add({module: module.default, activeView: 'preview', value: BUTTON_SOURCE})
     }
 
     /**
-     * @summary Restore only after the new article has its full height, ignoring superseded visits.
+     * @summary Restore only after the new article has its full height, ignoring superseded visits. While the article
+     * grows, the browser reports positions of its own, which are not the reader's.
      * @returns {Promise<void>}
      */
     async updatePage() {
-        let me    = this,
-            visit = me.#visit;
+        let me        = this,
+            visit     = me.#visit,
+            isCurrent = () => !me.isDestroyed && me.#visit === visit;
 
-        await me.promiseUpdate();
+        visit.isRestoring = true;
 
-        if (!me.isDestroyed && me.#visit === visit) {
-            await Neo.main.DomAccess.scrollTo({id: me.id, value: visit.top, windowId: me.windowId})
+        try {
+            await me.promiseUpdate();
+
+            if (isCurrent()) {
+                await Neo.main.DomAccess.scrollTo({id: me.id, value: visit.top, windowId: me.windowId});
+
+                if (isCurrent()) {
+                    me.getVdomRoot().scrollTop = visit.top
+                }
+            }
+        } finally {
+            visit.isRestoring = false
         }
     }
 }

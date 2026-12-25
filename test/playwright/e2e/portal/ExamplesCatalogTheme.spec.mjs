@@ -240,7 +240,7 @@ test.describe('Examples catalog: an example opens on the catalog\'s theme', () =
               card     = page.locator(`${FEATURED} [data-record-id="gallery-book"] a.neo-title`),
               [toggle] = await app.queryComponent({reference: 'theme-switch-button'}, ['id']);
 
-        await expect(card).toHaveAttribute('href', /[?&]edition=engine-14-2(?:&|$)/);
+        await expect(card).toHaveAttribute('href', /[?&]edition=engine-14-3(?:&|$)/);
         await expect(action).toHaveAttribute('href', new RegExp(`[?&]theme=${DARK}$`));
         await expect(card).toHaveAttribute('href', new RegExp(`[?&]theme=${DARK}$`));
 
@@ -436,12 +436,10 @@ const CUSTOM_TOGGLE_EXAMPLES = [{
     url          : '/examples/calendar/basic/index.html',
     assertControl: async (page, app, expectedTheme) => {
         const isDark = expectedTheme === 'neo-theme-dark',
-              btn    = await queryProps(app, {reference: 'theme-button'}, ['iconCls', 'text']),
-              bar    = await queryProps(app, {reference: 'headerToolbar'}, ['style']);
+              btn    = await queryProps(app, {reference: 'theme-button'}, ['iconCls', 'text']);
 
         expect(btn.text).toBe(isDark ? 'Theme Light' : 'Theme Dark');
-        expect(btn.iconCls).toBe(isDark ? 'fa fa-sun' : 'fa fa-moon');
-        expect(bar.style.backgroundColor).toBe(isDark ? '#33343d' : '#f2f2f2')
+        expect(btn.iconCls).toBe(isDark ? 'fa fa-sun' : 'fa fa-moon')
     },
     triggerSwitch: async page => {
         await page.locator('.neo-button', {hasText: /Theme (Light|Dark)/}).click()

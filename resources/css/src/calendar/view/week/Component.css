@@ -67,6 +67,22 @@
         &.neo-weekend {
             background-color: var(--neo-calendar-week-weekend-background-color);
         }
+
+        /* A part of an event over midnight goes on in another day, so that edge is square and has no border. The child
+           selector outranks the border of the all-sides style. */
+        > .neo-event {
+            &.neo-continues-after {
+                border-block-end-width : 0;
+                border-end-end-radius  : 0;
+                border-end-start-radius: 0;
+            }
+
+            &.neo-continues-before {
+                border-block-start-width : 0;
+                border-start-end-radius  : 0;
+                border-start-start-radius: 0;
+            }
+        }
     }
 
     .neo-c-w-column-timeaxis-container {

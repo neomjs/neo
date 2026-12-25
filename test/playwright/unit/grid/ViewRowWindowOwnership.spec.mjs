@@ -637,6 +637,58 @@ test.describe('grid.View row-window, store-subscription, and single-flush owners
         }
     });
 
+    test('rows rendered while a scroll event waits for its throttled sync report the place their window came from', async () => {
+        const {grid}                = track(await createLockedGrid({count: 80})),
+              {scrollManager, view} = grid,
+              originalUpdateBatch   = VdomHelper.updateBatch,
+              {now}                 = Date,
+              report                = scrollTop => scrollManager.onContainerScroll({target: {id: view.id, scrollTop}}),
+              sent                  = [];
+        let   releaseFlight;
+
+        scrollManager.rowHoverSync = false;
+
+        VdomHelper.updateBatch = async function(data) {
+            const update = data.updates[view.id];
+
+            if (update) {
+                sent.push(update.meta.scrollTop);
+                sent.length === 1 && await new Promise(resolve => {releaseFlight = resolve})
+            }
+
+            return originalUpdateBatch.call(this, data)
+        };
+
+        try {
+            report(200);
+            await expect.poll(() => Boolean(releaseFlight)).toBe(true);
+
+            // With the clock standing still, the throttle runs the first sync at once, which waits for the flight, and holds
+            // the second one back, whose report only moves scrollTop. It runs when the rows of the first are on their way
+            const later = now() + 16;
+
+            Date.now = () => later;
+            report(800);
+            report(1400);
+            Date.now = now;
+            scrollManager.syncGridBody.cancel();
+            expect(view.scrollTop).toBe(1400);
+
+            releaseFlight();
+            await expect.poll(() => sent.length).toBeGreaterThan(1);
+            scrollManager.syncGridBody();
+            await expect.poll(() => sent.at(-1)).toBe(1400);
+            await settleGrid(grid);
+
+            // The end of the scroll may render a place once more
+            expect([...new Set(sent)]).toEqual([200, 800, 1400])
+        } finally {
+            Date.now = now;
+            releaseFlight?.();
+            VdomHelper.updateBatch = originalUpdateBatch
+        }
+    });
+
     test('syncBodies joins an uncollected View flight (feed or continuation) and defers once dispatched', async () => {
         const {grid, store} = track(await createLockedGrid({
                   count     : 80,

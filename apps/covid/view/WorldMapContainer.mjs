@@ -5,6 +5,8 @@ import WorldMapComponent           from './WorldMapComponent.mjs';
 import WorldMapContainerController from './WorldMapContainerController.mjs';
 
 /**
+ * @summary Container hosting the AmChart world map of the covid demo app together with its controller.
+ *
  * @class Covid.view.WorldMapContainer
  * @extends Neo.container.Base
  */

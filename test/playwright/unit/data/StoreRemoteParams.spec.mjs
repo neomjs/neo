@@ -64,11 +64,11 @@ test.describe('A remote Store sends its load params in a form the server can dec
             requested.push({transport: 'fetch', url});
 
             return {
-                json      : async () => ({data: [], totalCount: 0}),
                 ok        : true,
                 redirected: false,
                 status    : 200,
                 statusText: 'OK',
+                text      : async () => '{"data":[],"totalCount":0}',
                 type      : 'basic',
                 url
             }

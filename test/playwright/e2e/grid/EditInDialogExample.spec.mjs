@@ -774,12 +774,17 @@ test('two contact editors on one App Worker follow their own windows', async ({b
         await page.locator('.neo-grid-row').first().getByRole('button', {name: 'Edit', exact: true}).click();
         await expect(wideDialog.locator('input.neo-textfield-input').first()).toBeFocused();
         await expect(wideDialog).not.toHaveClass(/\bneo-dialog-sheet\b/);
+        await expect(wideDialog).toHaveAttribute('aria-modal', 'true');
+        await expect(page.locator('.neo-viewport')).toHaveAttribute('inert', '');
+        await expect(compact.locator('.neo-viewport')).not.toHaveAttribute('inert', '');
 
         await observeFirstDialogFrame(compact);
         await compact.locator('.neo-grid-row').first().locator('.neo-grid-cell[data-field="user.firstname"]').click();
         await compact.getByRole('button', {name: 'Edit contact', exact: true}).click();
         await expect(compactDialog.locator('input.neo-textfield-input').first()).toBeFocused();
         await expect(compactDialog).toHaveClass(/\bneo-dialog-sheet\b/);
+        await expect(compactDialog).toHaveAttribute('aria-modal', 'true');
+        await expect(compact.locator('.neo-viewport')).toHaveAttribute('inert', '');
         await expect.poll(() => compact.evaluate(() => window.firstContactDialogFrame))
             .toEqual({bottom: 844, left: 0, width: 390});
 
@@ -802,7 +807,13 @@ test('two contact editors on one App Worker follow their own windows', async ({b
         await expect(compactDialog).not.toHaveClass(/\bneo-dialog-sheet\b/);
         await expect(compactDialog.locator('input.neo-textfield-input').first()).toBeFocused();
         expect(await read(compactWorker, compactId)).toEqual({...compactState, presentation: 'dialog'});
-        expect(await read(wideWorker, wideId)).toEqual(wideState)
+        expect(await read(wideWorker, wideId)).toEqual(wideState);
+
+        await page.keyboard.press('Escape');
+        await expect(wideDialog).toBeHidden();
+        await expect(page.locator('.neo-viewport')).not.toHaveAttribute('inert', '');
+        await expect(compactDialog).toHaveAttribute('aria-modal', 'true');
+        await expect(compact.locator('.neo-viewport')).toHaveAttribute('inert', '')
     } finally {
         await compactWorker?.close();
         await wideWorker?.close();

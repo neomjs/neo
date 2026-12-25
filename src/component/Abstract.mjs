@@ -17,6 +17,10 @@ const
     twoWayBindingSymbol = Symbol.for('twoWayBinding');
 
 /**
+ * @summary The shared part of class-based and functional components: events, DOM listeners, bindings and rendering.
+ *
+ * It also holds the localization configs and `t()`. Extend {@link Neo.component.Base} for a component with its own
+ * `vdom`, or {@link Neo.functional.component.Base} for one written as `createVdom()`.
  * @class Neo.component.Abstract
  * @extends Neo.core.Base
  * @mixes Neo.component.mixin.DomEvents
@@ -36,7 +40,8 @@ class Abstract extends Base {
          */
         ntype: 'abstract-component',
         /**
-         * Additional namespaces to load theme files for.
+         * Additional namespaces to load theme files for, on a class or on a single instance. The component appears once
+         * they are there.
          * @member {String[]|null} additionalThemeFiles=null
          * @example ['Workstation.view.Viewport']
          */
@@ -434,8 +439,13 @@ class Abstract extends Base {
      * @protected
      */
     afterSetParentComponent(value, oldValue) {
-        ComponentManager.onParentComponentChange(this, oldValue);
-        oldValue !== undefined && this.syncLocaleRegistration(true)
+        let me = this;
+
+        ComponentManager.onParentComponentChange(me, oldValue);
+        if (oldValue !== undefined) {
+            me.syncLocaleRegistration(true);
+            me.syncModalPortalOwner(true)
+        }
     }
 
     /**
@@ -445,8 +455,13 @@ class Abstract extends Base {
      * @protected
      */
     afterSetParentId(value, oldValue) {
-        ComponentManager.onParentIdChange(this, oldValue);
-        oldValue !== undefined && this.syncLocaleRegistration(true)
+        let me = this;
+
+        ComponentManager.onParentIdChange(me, oldValue);
+        if (oldValue !== undefined) {
+            me.syncLocaleRegistration(true);
+            me.syncModalPortalOwner(true)
+        }
     }
 
     /**
@@ -474,7 +489,10 @@ class Abstract extends Base {
             me.localeProvider && me.#ownsLocaleProvider && (me.localeProvider.windowId = value);
             me.stateProvider && (me.stateProvider.windowId = value);
 
-            Neo.currentWorker.insertThemeFiles(value, me.__proto__)
+            Neo.currentWorker.insertThemeFiles(value, me.__proto__);
+
+            // An instance can name more than its class
+            me.additionalThemeFiles?.forEach(name => Neo.currentWorker.insertThemeFiles(value, null, name))
         }
 
         // If a component gets moved into a different window, an update cycle might still be running.
@@ -745,6 +763,16 @@ class Abstract extends Base {
         }
 
         return provider
+    }
+
+    /**
+     * @summary What of this component brings theme sheets: the component, and the parts it holds which are none
+     * themselves. It appears once all these sheets are there.
+     * @returns {Neo.core.Base[]}
+     * @protected
+     */
+    getThemedParts() {
+        return [this]
     }
 
     /**
@@ -1092,5 +1120,42 @@ class Abstract extends Base {
         }
     }
 }
+
+/**
+ * Fires after `focusEnter`, `focusLeave` or `focusMove`, with the same data.
+ * @event focusChange
+ * @param {Object}             data
+ * @param {Neo.component.Base} data.component
+ * @param {Object[]}           [data.oldPath] Not after `focusEnter`
+ * @param {Object[]}           [data.path]    Not after `focusLeave`
+ */
+
+/**
+ * Fires when the focus enters the component, its children included.
+ * @event focusEnter
+ * @param {Object}             data
+ * @param {Neo.component.Base} data.component
+ * @param {Object[]}           data.path            The DOM nodes the focus is in, from the inside out
+ * @param {Object}             [data.relatedTarget] The node which lost the focus
+ */
+
+/**
+ * Fires when the focus leaves the component, its children included. When it moves on to another component, `oldPath`
+ * holds the nodes it is in now and `relatedTarget` the node which lost it.
+ * @event focusLeave
+ * @param {Object}             data
+ * @param {Neo.component.Base} data.component
+ * @param {Object[]}           data.oldPath         The DOM nodes the focus was in, from the inside out
+ * @param {Object}             [data.relatedTarget] The node which got the focus, if any
+ */
+
+/**
+ * Fires when the focus moves between two children of the component, on the closest component around both.
+ * @event focusMove
+ * @param {Object}             data
+ * @param {Neo.component.Base} data.component
+ * @param {Object[]}           data.oldPath   The DOM nodes the focus was in, from the inside out
+ * @param {Object[]}           data.path      The DOM nodes it is in now
+ */
 
 export default Neo.setupClass(Abstract);

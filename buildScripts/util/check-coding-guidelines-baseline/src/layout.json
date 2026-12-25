@@ -1,32 +1,16 @@
 {
   "src/layout/Base.mjs": {
-    "class-summary-first": ["Layout"],
     "static-config-order": ["Layout.containerCls_"]
   },
   "src/layout/Card.mjs": {
-    "class-summary-first": ["Card"],
     "max-positional-params": ["Card.applyChildAttributes"],
     "missing-config-jsdoc": ["Card.removeInactiveCards"],
     "no-private-methods": ["Card.#loadModuleOnce"]
   },
   "src/layout/Cube.mjs": {
-    "class-summary-first": ["Cube"],
     "max-positional-params": ["Cube.rotateTo"]
   },
-  "src/layout/Fit.mjs": {
-    "class-summary-first": ["Fit"]
-  },
   "src/layout/Flexbox.mjs": {
-    "class-summary-first": ["Flexbox"],
     "max-positional-params": ["Flexbox.testInputValue","Flexbox.updateInputValue"]
-  },
-  "src/layout/Grid.mjs": {
-    "class-summary-first": ["Grid"]
-  },
-  "src/layout/HBox.mjs": {
-    "class-summary-first": ["HBox"]
-  },
-  "src/layout/VBox.mjs": {
-    "class-summary-first": ["VBox"]
   }
 }

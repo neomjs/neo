@@ -71,6 +71,11 @@ const resolveNativeWindowRoute = win => {
 };
 
 /**
+ * @summary Applies the workers' DOM updates in the main thread and does the window work they ask for.
+ *
+ * It loads the `mainThreadAddons`, and the App worker calls it for things such as `Neo.Main.windowOpen()`,
+ * `setRoute()`, `redirectTo()`, `reloadWindow()` and `alert()`. DOM updates are queued and applied on an animation
+ * frame, or on a timer when no frame comes.
  * @class Neo.Main
  * @extends Neo.core.Base
  * @mixes Neo.core.Observable
@@ -357,9 +362,9 @@ class Main extends core.Base {
      * Request specific accessible window attributes by path into the app worker.
      * Keep in mind that this excludes anything DOM related or instances.
      * In case your path matches a method, you can also pass params for it.
-     * @example:
+     * @example
      *     Neo.Main.getByPath({path: 'navigator.language', windowId}).then(data => {})
-     * @example:
+     * @example
      *     Neo.Main.getByPath({path: 'CSS.supports', params: ['display: flex'], windowId}).then(data => {})
      * @param {Object} data
      * @param {Array}  data.params=[]

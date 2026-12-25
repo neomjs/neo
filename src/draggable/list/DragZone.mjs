@@ -3,6 +3,10 @@ import NeoArray     from '../../util/Array.mjs';
 import VDomUtil     from '../../util/VDom.mjs';
 
 /**
+ * @summary Lets the items of a list be dragged, with the item's `record` in the drag data.
+ *
+ * {@link Neo.list.Base} creates it when `draggable` is `true`. {@link Neo.draggable.list.SortZone} and
+ * {@link Neo.draggable.tree.DragZone} extend it.
  * @class Neo.draggable.list.DragZone
  * @extends Neo.draggable.DragZone
  */
@@ -123,11 +127,19 @@ class DragZone extends BaseDragZone {
     }
 
     /**
+     * Opens the page again before the drop is worked out: a running drag locks it (`DragProxyComponent.css`), and the
+     * next press need not wait until the proxy has landed.
      * @param {Object} data
      * @returns {Promise<void>}
      */
     onDragEnd(data) {
-        return this.queueDragStep(() => this.processDragEnd(data))
+        let me = this;
+
+        return me.queueDragStep(() => {
+            me.isDestroyed || me.owner.removeCls('neo-is-dragging');
+
+            return me.processDragEnd(data)
+        })
     }
 
     /**

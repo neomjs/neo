@@ -1,6 +1,8 @@
 import BaseModel from './BaseModel.mjs';
 
 /**
+ * @summary Row selection model for Neo.grid.View.
+ *
  * Row selection model for `Neo.grid.View`. When {@link #modifierClickEvents} is `true`, modifier clicks fire
  * `altSelect` > `ctrlSelect` > `metaSelect` > `shiftSelect` on `view` with `{data, record}` instead of toggling.
  * @class Neo.selection.grid.RowModel
@@ -42,18 +44,6 @@ class RowModel extends BaseModel {
             target = me.view.gridContainer || me.view.parent;
 
         target.on('rowClick', me.onRowClick, me)
-    }
-
-    /**
-     * @param args
-     */
-    destroy(...args) {
-        let me     = this,
-            target = me.view?.gridContainer || me.view?.parent;
-
-        target?.un('rowClick', me.onRowClick, me);
-
-        super.destroy(...args)
     }
 
     /**
@@ -204,10 +194,13 @@ class RowModel extends BaseModel {
     }
 
     /**
-     *
+     * @summary Detaches the grid container's `rowClick` listener and key bindings before delegating to `BaseModel#unregister`.
      */
     unregister() {
-        let {id, view} = this;
+        let me         = this,
+            {id, view} = me;
+
+        (view.gridContainer || view.parent)?.un('rowClick', me.onRowClick, me);
 
         view.keys?.removeKeys([
             {fn: 'onKeyDownDown',  key: 'Down',  scope: id},

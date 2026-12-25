@@ -1,5 +1,6 @@
 import {expect, test}              from '../../fixtures.mjs';
 import {attachPageSharedAppWorker} from '../../sharedWorkerAppWorker.mjs';
+import {readGlState}               from '../utils/glState.mjs';
 
 const URL = '/examples/worker/aetherTunnel/index.html';
 
@@ -186,6 +187,68 @@ test.describe('examples/worker/aetherTunnel — WebGL2 wind tunnel, telemetry, s
         await expect(viewport).toHaveClass(/\bneo-theme-neo-dark\b/);
 
         expect(errors).toEqual([])
+    });
+
+    test('reads lift that grows with the angle and a steady stall state once the flow settled', async ({page, browser}) => {
+        test.setTimeout(180000);
+
+        await page.setViewportSize({width: 1440, height: 900});
+        await page.goto(`${URL}?theme=neo-theme-neo-dark`);
+        await expect(page.locator('.aether-tunnel-canvas[data-drawn="true"]')).toBeVisible({timeout: 30000});
+
+        const
+            worker  = await attachPageSharedAppWorker({browser, page}),
+            {state} = await readGlState(page),
+            // Solver steps of 0.016 s. A GPU covers 6 s to 26 s of flow. Software GL draws about 10 steps a second in CI,
+            // so it reads a short window right after the flow has separated, where both readings already tell right from wrong.
+            [first, last] = state === 'accelerated' ? [375, 1625] : [125, 175],
+            settledRun    = async (preset, angle) => {
+                await page.getByRole('button', {name: preset, exact: true}).click();
+
+                const samples = await worker.evaluate(async ({angle, first, last}) => {
+                    const
+                        vp   = Neo.manager.Instance.find({className: 'Neo.examples.worker.aetherTunnel.Viewport'})[0],
+                        wait = () => new Promise(resolve => setTimeout(resolve, 100)),
+                        list = [];
+
+                    // The step count restarts with the preset, so a reading at its angle rules out the previous run's count
+                    while (vp.latestTelemetry?.angle !== angle) {
+                        await wait()
+                    }
+
+                    for (let steps = 0; steps < last; await wait()) {
+                        ({steps} = await vp.getReference('tunnel').getStats());
+
+                        if (steps >= first) {
+                            const {cl, stall} = vp.latestTelemetry;
+                            list.push({cl, stall})
+                        }
+                    }
+
+                    return list
+                }, {angle, first, last});
+
+                return {
+                    medianCl: samples.map(sample => sample.cl).sort((a, b) => a - b)[samples.length >> 1],
+                    stalled : samples.filter(sample => sample.stall).length / samples.length
+                }
+            };
+
+        const {fallback} = await worker.evaluate(() =>
+            Neo.manager.Instance.find({className: 'Neo.examples.worker.aetherTunnel.Viewport'})[0].getReference('tunnel').getStats());
+
+        expect(fallback, 'runs on the WebGL2 solver').toBe(false);
+
+        const
+            highLift = await settledRun('High-Lift 12°', 12),
+            cruise   = await settledRun('Cruise 4°', 4),
+            stall    = await settledRun('Deep Stall 22°', 22);
+
+        expect(cruise.stalled,   'Cruise never reads STALL').toBe(0);
+        expect(highLift.stalled, 'High-Lift never reads STALL').toBe(0);
+        expect(stall.stalled,    'Deep Stall always reads STALL').toBe(1);
+        expect(cruise.medianCl,   'cambered airfoil lifts at 4°').toBeGreaterThan(0);
+        expect(highLift.medianCl, 'and lifts more at 12°').toBeGreaterThan(cruise.medianCl)
     });
 
     test('renders cleanly on a phone viewport (390 × 844) without horizontal overflow or console errors', async ({page}) => {
