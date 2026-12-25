@@ -120,6 +120,15 @@ test.describe('Neo.component.Splitter — keyboard resize', () => {
             await page.locator('#splitter-kb-handle').getAttribute('aria-valuenow')
         , {message: 'separator reports a measured position', timeout: 10000}).toBeTruthy();
 
+        // the panes ride the same async layout pass: a boundingBox read on them straight after
+        // the separator's measurement can still miss and hand null to geometry arithmetic
+        await expect.poll(async () =>
+            await page.locator('#splitter-kb-previous').boundingBox()
+        , {message: 'previous pane has a hit-test box', timeout: 10000}).not.toBeNull();
+        await expect.poll(async () =>
+            await page.locator('#splitter-kb-next').boundingBox()
+        , {message: 'next pane has a hit-test box', timeout: 10000}).not.toBeNull();
+
         return result
     };
 
@@ -151,15 +160,43 @@ test.describe('Neo.component.Splitter — keyboard resize', () => {
     };
 
     const dragDivider = async (page, delta) => {
-        const box = await page.locator('#splitter-kb-handle').boundingBox(),
-              x   = box.x + box.width / 2,
-              y   = box.y + box.height / 2;
+        const handle = page.locator('#splitter-kb-handle');
 
-        await page.mouse.move(x, y);
-        await page.mouse.down();
-        await page.waitForTimeout(120); // production Mouse sensor threshold; pointer stays held
-        await page.mouse.move(x + delta, y, {steps: 10});
-        await page.mouse.up()
+        // a freshly mounted splitter can still be mid-layout when aria-valuenow lands: a bare
+        // boundingBox() read then returns null and the drag crashes before it started
+        await expect.poll(async () => await handle.boundingBox(), {
+            message: 'separator has a hit-test box', timeout: 5000
+        }).not.toBeNull();
+
+        // the pointer sensor arms a drag only once the press clears its 100ms delay and 5px
+        // distance thresholds, and a box captured before a late layout pass points the press at
+        // nothing — the gesture then lands as a plain click and the pane never moves. Verify the
+        // session opened mid-drag; if it did not, release and re-drag from a fresh box.
+        for (let attempt = 0; attempt < 3; attempt++) {
+            const box = await handle.boundingBox(),
+                  x   = box.x + box.width / 2,
+                  y   = box.y + box.height / 2;
+
+            await page.mouse.move(x, y);
+            await page.mouse.down();
+            await page.waitForTimeout(120); // production Mouse sensor delay; pointer stays held
+            await page.mouse.move(x + Math.sign(delta) * 8, y, {steps: 2}); // clears minDistance=5
+
+            const armed = await page.waitForFunction(
+                () => Neo.main.addon.DragDrop.dragResize.state !== null, null, {timeout: 1000}
+            ).then(() => true).catch(() => false);
+
+            if (armed) {
+                await page.mouse.move(x + delta, y, {steps: 10});
+                await page.mouse.up();
+
+                return
+            }
+
+            await page.mouse.up()
+        }
+
+        throw new Error('the divider never opened a pointer resize session')
     };
 
     test('the divider is a named, oriented, bounded variable separator reachable with Tab', async ({neo, page}) => {
@@ -475,10 +512,12 @@ test.describe('Neo.component.Splitter — keyboard resize', () => {
         await handle.focus();
         await pressAndSettle(page, 'ArrowDown', 2);
 
-        // ArrowDown is the perpendicular pair here: the browser default (scrolling) survives
-        const scrolled = await host.evaluate(node => node.scrollTop);
-
-        expect(scrolled, 'perpendicular arrows keep scrolling the container').toBeGreaterThan(0);
+        // a native container scroll is not a DOM mutation: the drag-session poll behind
+        // pressAndSettle is already satisfied for it, so a bare scrollTop read races the
+        // browser's scroll application. Poll the scroll position instead.
+        await expect.poll(async () => await host.evaluate(node => node.scrollTop), {
+            message: 'perpendicular arrows keep scrolling the container', timeout: 5000
+        }).toBeGreaterThan(0);
 
         // baseline: measured from the top, one more perpendicular press costs a full keyboard
         // scroll step (a mid-range step shrinks near the end of the scroll range, which makes
@@ -487,9 +526,11 @@ test.describe('Neo.component.Splitter — keyboard resize', () => {
 
         await pressAndSettle(page, 'ArrowDown', 1);
 
-        const keyboardStep = await host.evaluate(node => node.scrollTop);
+        await expect.poll(async () => await host.evaluate(node => node.scrollTop), {
+            message: 'the native keyboard scroll applies', timeout: 5000
+        }).toBeGreaterThanOrEqual(20);
 
-        expect(keyboardStep, 'a perpendicular press scrolls a full step').toBeGreaterThanOrEqual(20);
+        const keyboardStep = await host.evaluate(node => node.scrollTop);
 
         // a warm-up axis press absorbs the browser's one-time re-snap after the scrolls
         await pressAndSettle(page, 'ArrowLeft', 1);
