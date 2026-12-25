@@ -2068,6 +2068,433 @@ test.describe('Neo.dashboard.dock.model.WorkspaceDocument', () => {
                 itemId      : 'terminal',
                 targetNodeId: 'main-tabs'
             }).errors).toEqual([])
+        });
+
+        test('direct addTab rejects relocating an in-tree locked item across tabs or within its own tabs node', () => {
+            const locked = Operations.setItemLocked(doc(), {itemId: 'strategy', locked: true});
+
+            expect(locked.errors).toEqual([]);
+
+            const snapshot = JSON.stringify(locked.document),
+                  attempts = [
+                      Operations.addTab(locked.document, {itemId: 'strategy', tabsNodeId: 'side-tabs', index: 0}),
+                      Operations.addTab(locked.document, {itemId: 'strategy', tabsNodeId: 'main-tabs', index: 1})
+                  ];
+
+            for (const result of attempts) {
+                expect(result.document).toBe(locked.document);
+                expect(result.errors).toEqual(['item "strategy" is locked']);
+                expect(JSON.stringify(locked.document)).toBe(snapshot)
+            }
+        });
+
+        test('splitNode rejects relocating an in-tree locked item directly and through applyOperation', () => {
+            const locked = Operations.setItemLocked(doc(), {itemId: 'strategy', locked: true});
+
+            expect(locked.errors).toEqual([]);
+
+            const snapshot = JSON.stringify(locked.document),
+                  attempts = [
+                      Operations.splitNode(locked.document, {
+                          itemId      : 'strategy',
+                          targetNodeId: 'side-tabs',
+                          orientation : 'vertical',
+                          position    : 'after'
+                      }),
+                      Operations.applyOperation(locked.document, {
+                          operation   : 'splitNode',
+                          itemId      : 'strategy',
+                          targetNodeId: 'side-tabs',
+                          orientation : 'horizontal',
+                          edge        : 'left'
+                      })
+                  ];
+
+            for (const result of attempts) {
+                expect(result.document).toBe(locked.document);
+                expect(result.errors).toEqual(['item "strategy" is locked']);
+                expect(JSON.stringify(locked.document)).toBe(snapshot)
+            }
+        });
+
+        test('moveNode rejects a tabs node or nested split subtree containing any locked item', () => {
+            const locked = Operations.setItemLocked(doc(), {itemId: 'strategy', locked: true});
+
+            expect(locked.errors).toEqual([]);
+
+            const snapshot = JSON.stringify(locked.document),
+                  attempts = [
+                      Operations.moveNode(locked.document, {
+                          nodeId      : 'main-tabs',
+                          targetNodeId: 'side-tabs',
+                          placement   : {kind: 'tab-into'}
+                      }),
+                      Operations.moveNode(locked.document, {
+                          nodeId      : 'main-tabs',
+                          targetNodeId: 'side-tabs',
+                          placement   : {orientation: 'vertical', position: 'after'}
+                      }),
+                      Operations.applyOperation(locked.document, {
+                          operation   : 'moveNode',
+                          nodeId      : 'main-tabs',
+                          targetNodeId: 'side-tabs',
+                          placement   : {orientation: 'horizontal', edge: 'right'}
+                      })
+                  ];
+
+            for (const result of attempts) {
+                expect(result.document).toBe(locked.document);
+                expect(result.errors).toEqual(['item "strategy" is locked']);
+                expect(JSON.stringify(locked.document)).toBe(snapshot)
+            }
+
+            // Nested 2-level split subtree where a deep descendant tabs node holds a locked item.
+            const nested = doc();
+
+            nested.items.log             = {reference: 'log',   title: 'Log'};
+            nested.items.watch           = {reference: 'watch', title: 'Watch', locked: true};
+            nested.nodes['leaf-tabs']    = {type: 'tabs',  items: ['log'],                           activeItemId: 'log'};
+            nested.nodes['locked-tabs']  = {type: 'tabs',  items: ['watch'],                         activeItemId: 'watch'};
+            nested.nodes['inner-split']  = {type: 'split', orientation: 'vertical',   children: ['leaf-tabs', 'locked-tabs'], sizes: [0.5, 0.5]};
+            nested.nodes['outer-split']  = {type: 'split', orientation: 'horizontal', children: ['side-tabs', 'inner-split'], sizes: [0.5, 0.5]};
+            nested.nodes.root.zones.right = {nodeId: 'outer-split'};
+
+            expect(WorkspaceDocument.validate(nested)).toEqual([]);
+
+            const nestedSnapshot = JSON.stringify(nested),
+                  nestedAttempt  = Operations.moveNode(nested, {
+                      nodeId      : 'outer-split',
+                      targetNodeId: 'main-tabs',
+                      placement   : {orientation: 'vertical', position: 'after'}
+                  });
+
+            expect(nestedAttempt.document).toBe(nested);
+            expect(nestedAttempt.errors).toEqual(['item "watch" is locked']);
+            expect(JSON.stringify(nested)).toBe(nestedSnapshot)
+        });
+
+        test('transferItem rejects a locked item (in-tree or catalog-only) and leaves both documents untouched', () => {
+            const source = doc(),
+                  target = {
+                      schema: 'neo.dock.zone.v1',
+                      root  : 'root',
+                      items : {alpha: {reference: 'alpha', title: 'Alpha'}},
+                      nodes : {
+                          root       : {type: 'edge-zone', zones: {center: {nodeId: 'main-tabs'}}},
+                          'main-tabs': {type: 'tabs', items: ['alpha'], activeItemId: 'alpha'}
+                      }
+                  };
+
+            source.items.terminal.locked  = true;
+            source.items.inspector.locked = true;
+
+            const sourceSnap = JSON.stringify(source),
+                  targetSnap = JSON.stringify(target),
+                  attempts   = [
+                      {
+                          itemId: 'terminal',
+                          result: Operations.transferItem(source, target, {
+                              itemId           : 'terminal',
+                              sourceWorkspaceId: 'A',
+                              targetWorkspaceId: 'B',
+                              target           : {operation: 'addTab', tabsNodeId: 'main-tabs'}
+                          })
+                      },
+                      {
+                          itemId: 'inspector',
+                          result: Operations.transferItem(source, target, {
+                              itemId           : 'inspector',
+                              sourceWorkspaceId: 'A',
+                              targetWorkspaceId: 'B',
+                              target           : {operation: 'splitNode', targetNodeId: 'main-tabs', orientation: 'vertical', position: 'after'}
+                          })
+                      }
+                  ];
+
+            for (const {itemId, result} of attempts) {
+                expect(result.sourceDocument).toBe(source);
+                expect(result.targetDocument).toBe(target);
+                expect(result.errors).toEqual([`item "${itemId}" is locked`]);
+                expect(JSON.stringify(source)).toBe(sourceSnap);
+                expect(JSON.stringify(target)).toBe(targetSnap)
+            }
+        });
+
+        test('transferNode rejects a tabs node or nested split subtree containing any locked item and leaves both documents untouched', () => {
+            const target = () => ({
+                schema: 'neo.dock.zone.v1',
+                root  : 'root',
+                items : {alpha: {reference: 'alpha', title: 'Alpha'}},
+                nodes : {
+                    root         : {type: 'edge-zone', zones: {center: {nodeId: 'target-tabs'}}},
+                    'target-tabs': {type: 'tabs', items: ['alpha'], activeItemId: 'alpha'}
+                }
+            });
+
+            // Tabs node with one unlocked and one locked member.
+            const tabsSource = doc(),
+                  tabsTarget = target();
+
+            tabsSource.items.swarm.locked = true;
+
+            const tabsSourceSnap = JSON.stringify(tabsSource),
+                  tabsTargetSnap = JSON.stringify(tabsTarget),
+                  tabsResult     = Operations.transferNode(tabsSource, tabsTarget, {
+                      nodeId           : 'main-tabs',
+                      sourceWorkspaceId: 'A',
+                      targetWorkspaceId: 'B',
+                      target           : {targetNodeId: 'target-tabs', placement: {orientation: 'vertical', position: 'after'}}
+                  });
+
+            expect(tabsResult.sourceDocument).toBe(tabsSource);
+            expect(tabsResult.targetDocument).toBe(tabsTarget);
+            expect(tabsResult.errors).toEqual(['item "swarm" is locked']);
+            expect(JSON.stringify(tabsSource)).toBe(tabsSourceSnap);
+            expect(JSON.stringify(tabsTarget)).toBe(tabsTargetSnap);
+
+            // Nested 2-level split subtree with a locked item inside a descendant tabs node.
+            const nestedSource = doc(),
+                  nestedTarget = target();
+
+            nestedSource.items.log              = {reference: 'log',   title: 'Log'};
+            nestedSource.items.watch            = {reference: 'watch', title: 'Watch', locked: true};
+            nestedSource.nodes['leaf-tabs']     = {type: 'tabs',  items: ['log'],                           activeItemId: 'log'};
+            nestedSource.nodes['locked-tabs']   = {type: 'tabs',  items: ['watch'],                         activeItemId: 'watch'};
+            nestedSource.nodes['inner-split']   = {type: 'split', orientation: 'vertical',   children: ['leaf-tabs', 'locked-tabs'], sizes: [0.5, 0.5]};
+            nestedSource.nodes['outer-split']   = {type: 'split', orientation: 'horizontal', children: ['side-tabs', 'inner-split'], sizes: [0.5, 0.5]};
+            nestedSource.nodes.root.zones.right = {nodeId: 'outer-split'};
+
+            expect(WorkspaceDocument.validate(nestedSource)).toEqual([]);
+
+            const nestedSourceSnap = JSON.stringify(nestedSource),
+                  nestedTargetSnap = JSON.stringify(nestedTarget),
+                  nestedResult     = Operations.transferNode(nestedSource, nestedTarget, {
+                      nodeId           : 'outer-split',
+                      sourceWorkspaceId: 'A',
+                      targetWorkspaceId: 'B',
+                      target           : {targetNodeId: 'target-tabs', placement: {orientation: 'vertical', position: 'after'}}
+                  });
+
+            expect(nestedResult.sourceDocument).toBe(nestedSource);
+            expect(nestedResult.targetDocument).toBe(nestedTarget);
+            expect(nestedResult.errors).toEqual(['item "watch" is locked']);
+            expect(JSON.stringify(nestedSource)).toBe(nestedSourceSnap);
+            expect(JSON.stringify(nestedTarget)).toBe(nestedTargetSnap)
+        });
+
+        test('allows initial placement of newly staged or catalog-only locked items via addItem, addTab, and splitNode', () => {
+            const addedTab = Operations.applyOperation(doc(), {
+                operation: 'addItem',
+                itemId   : 'locked-tab',
+                item     : {reference: 'locked-tab', title: 'Locked Tab', locked: true},
+                target   : {operation: 'addTab', tabsNodeId: 'main-tabs', index: 1}
+            });
+
+            expect(addedTab.errors).toEqual([]);
+            expect(addedTab.document.items['locked-tab'].locked).toBe(true);
+            expect(addedTab.document.nodes['main-tabs'].items).toEqual(['strategy', 'locked-tab', 'swarm']);
+            expect(WorkspaceDocument.validate(addedTab.document)).toEqual([]);
+
+            const addedSplit = Operations.applyOperation(doc(), {
+                operation: 'addItem',
+                itemId   : 'locked-split',
+                item     : {reference: 'locked-split', title: 'Locked Split', locked: true},
+                target   : {operation: 'splitNode', targetNodeId: 'main-tabs', orientation: 'vertical', position: 'after', sizes: [0.5, 0.5]}
+            });
+
+            expect(addedSplit.errors).toEqual([]);
+            expect(addedSplit.document.items['locked-split'].locked).toBe(true);
+            expect(WorkspaceDocument.findContainingTabsId(addedSplit.document, 'locked-split')).toBeTruthy();
+            expect(WorkspaceDocument.validate(addedSplit.document)).toEqual([]);
+
+            const catalogLocked = doc();
+
+            catalogLocked.items.inspector.locked = true;
+
+            const directTab = Operations.addTab(catalogLocked, {
+                itemId    : 'inspector',
+                tabsNodeId: 'main-tabs',
+                index     : 0
+            });
+
+            expect(directTab.errors).toEqual([]);
+            expect(directTab.document.nodes['main-tabs'].items).toEqual(['inspector', 'strategy', 'swarm']);
+            expect(WorkspaceDocument.validate(directTab.document)).toEqual([]);
+
+            const directSplit = Operations.splitNode(catalogLocked, {
+                itemId      : 'inspector',
+                targetNodeId: 'main-tabs',
+                orientation : 'horizontal',
+                position    : 'after'
+            });
+
+            expect(directSplit.errors).toEqual([]);
+            expect(WorkspaceDocument.findContainingTabsId(directSplit.document, 'inspector')).toBeTruthy();
+            expect(WorkspaceDocument.validate(directSplit.document)).toEqual([])
+        });
+
+        test('keeps locked tabs and split nodes as valid drop targets for unlocked splitNode, moveNode, transferItem, and transferNode', () => {
+            const lockedTabsDoc = Operations.setItemLocked(doc(), {itemId: 'terminal', locked: true}).document;
+
+            // splitNode targeting a locked tabs node with an unlocked item.
+            const splitIntoLockedTabs = Operations.splitNode(lockedTabsDoc, {
+                itemId      : 'strategy',
+                targetNodeId: 'side-tabs',
+                orientation : 'vertical',
+                position    : 'after'
+            });
+
+            expect(splitIntoLockedTabs.errors).toEqual([]);
+            expect(splitIntoLockedTabs.document.nodes['side-tabs'].items).toEqual(['terminal']);
+            expect(splitIntoLockedTabs.document.items.terminal.locked).toBe(true);
+            expect(WorkspaceDocument.validate(splitIntoLockedTabs.document)).toEqual([]);
+
+            // splitNode targeting a split node containing a locked descendant with an unlocked item.
+            const lockedSplitDoc = splitDoc();
+
+            lockedSplitDoc.items.terminal.locked = true;
+
+            const splitIntoLockedSplit = Operations.splitNode(lockedSplitDoc, {
+                itemId      : 'inspector',
+                targetNodeId: 'main-split',
+                orientation : 'vertical',
+                position    : 'before'
+            });
+
+            expect(splitIntoLockedSplit.errors).toEqual([]);
+            expect(splitIntoLockedSplit.document.items.terminal.locked).toBe(true);
+            expect(WorkspaceDocument.validate(splitIntoLockedSplit.document)).toEqual([]);
+
+            // moveNode moving an unlocked tabs node into a locked tabs node (both tab-into and split).
+            const moveTabIntoLocked = Operations.moveNode(lockedTabsDoc, {
+                nodeId      : 'main-tabs',
+                targetNodeId: 'side-tabs',
+                placement   : {kind: 'tab-into'}
+            });
+
+            expect(moveTabIntoLocked.errors).toEqual([]);
+            expect(moveTabIntoLocked.document.nodes['side-tabs'].items).toEqual(['terminal', 'strategy', 'swarm']);
+            expect(moveTabIntoLocked.document.items.terminal.locked).toBe(true);
+            expect(WorkspaceDocument.validate(moveTabIntoLocked.document)).toEqual([]);
+
+            const moveSplitOntoLocked = Operations.moveNode(lockedTabsDoc, {
+                nodeId      : 'main-tabs',
+                targetNodeId: 'side-tabs',
+                placement   : {orientation: 'horizontal', position: 'before'}
+            });
+
+            expect(moveSplitOntoLocked.errors).toEqual([]);
+            expect(moveSplitOntoLocked.document.nodes['side-tabs'].items).toEqual(['terminal']);
+            expect(WorkspaceDocument.validate(moveSplitOntoLocked.document)).toEqual([]);
+
+            // moveNode moving an unlocked node onto a split node containing a locked descendant.
+            const splitTargetDoc = splitDoc();
+
+            splitTargetDoc.items.terminal.locked     = true;
+            splitTargetDoc.nodes['extra-tabs']       = {type: 'tabs', items: ['inspector'], activeItemId: 'inspector'};
+            splitTargetDoc.nodes.root.zones.right    = {nodeId: 'extra-tabs'};
+
+            const moveOntoLockedSplit = Operations.moveNode(splitTargetDoc, {
+                nodeId      : 'extra-tabs',
+                targetNodeId: 'main-split',
+                placement   : {orientation: 'vertical', position: 'after'}
+            });
+
+            expect(moveOntoLockedSplit.errors).toEqual([]);
+            expect(moveOntoLockedSplit.document.items.terminal.locked).toBe(true);
+            expect(WorkspaceDocument.validate(moveOntoLockedSplit.document)).toEqual([]);
+
+            // transferItem and transferNode targeting a document whose target node holds a locked item.
+            const lockedTargetDoc = () => ({
+                schema: 'neo.dock.zone.v1',
+                root  : 'root',
+                items : {alpha: {reference: 'alpha', title: 'Alpha', locked: true}},
+                nodes : {
+                    root         : {type: 'edge-zone', zones: {center: {nodeId: 'target-tabs'}}},
+                    'target-tabs': {type: 'tabs', items: ['alpha'], activeItemId: 'alpha'}
+                }
+            });
+
+            const xferItemAddTab = Operations.transferItem(doc(), lockedTargetDoc(), {
+                itemId           : 'terminal',
+                sourceWorkspaceId: 'A',
+                targetWorkspaceId: 'B',
+                target           : {operation: 'addTab', tabsNodeId: 'target-tabs', index: 0}
+            });
+
+            expect(xferItemAddTab.errors).toEqual([]);
+            expect(xferItemAddTab.targetDocument.nodes['target-tabs'].items).toEqual(['terminal', 'alpha']);
+            expect(xferItemAddTab.targetDocument.items.alpha.locked).toBe(true);
+            expect(WorkspaceDocument.validate(xferItemAddTab.sourceDocument)).toEqual([]);
+            expect(WorkspaceDocument.validate(xferItemAddTab.targetDocument)).toEqual([]);
+
+            const xferItemSplit = Operations.transferItem(doc(), lockedTargetDoc(), {
+                itemId           : 'terminal',
+                sourceWorkspaceId: 'A',
+                targetWorkspaceId: 'B',
+                target           : {operation: 'splitNode', targetNodeId: 'target-tabs', orientation: 'vertical', position: 'after'}
+            });
+
+            expect(xferItemSplit.errors).toEqual([]);
+            expect(xferItemSplit.targetDocument.items.alpha.locked).toBe(true);
+            expect(WorkspaceDocument.validate(xferItemSplit.sourceDocument)).toEqual([]);
+            expect(WorkspaceDocument.validate(xferItemSplit.targetDocument)).toEqual([]);
+
+            const xferNodeTabInto = Operations.transferNode(doc(), lockedTargetDoc(), {
+                nodeId           : 'side-tabs',
+                sourceWorkspaceId: 'A',
+                targetWorkspaceId: 'B',
+                target           : {targetNodeId: 'target-tabs', placement: {kind: 'tab-into'}}
+            });
+
+            expect(xferNodeTabInto.errors).toEqual([]);
+            expect(xferNodeTabInto.targetDocument.nodes['target-tabs'].items).toEqual(['alpha', 'terminal']);
+            expect(xferNodeTabInto.targetDocument.items.alpha.locked).toBe(true);
+            expect(WorkspaceDocument.validate(xferNodeTabInto.sourceDocument)).toEqual([]);
+            expect(WorkspaceDocument.validate(xferNodeTabInto.targetDocument)).toEqual([]);
+
+            const xferNodeSplit = Operations.transferNode(doc(), lockedTargetDoc(), {
+                nodeId           : 'side-tabs',
+                sourceWorkspaceId: 'A',
+                targetWorkspaceId: 'B',
+                target           : {targetNodeId: 'target-tabs', placement: {orientation: 'horizontal', position: 'after'}}
+            });
+
+            expect(xferNodeSplit.errors).toEqual([]);
+            expect(xferNodeSplit.targetDocument.nodes['target-tabs'].items).toEqual(['alpha']);
+            expect(xferNodeSplit.targetDocument.items.alpha.locked).toBe(true);
+            expect(WorkspaceDocument.validate(xferNodeSplit.sourceDocument)).toEqual([]);
+            expect(WorkspaceDocument.validate(xferNodeSplit.targetDocument)).toEqual([])
+        });
+
+        test('restores direct addTab, splitNode, moveNode, transferItem, and transferNode after unlocking', () => {
+            const locked   = Operations.setItemLocked(doc(), {itemId: 'terminal', locked: true}).document,
+                  unlocked = Operations.setItemLocked(locked, {itemId: 'terminal', locked: false}).document,
+                  target   = () => ({
+                      schema: 'neo.dock.zone.v1',
+                      root  : 'root',
+                      items : {alpha: {reference: 'alpha', title: 'Alpha'}},
+                      nodes : {
+                          root         : {type: 'edge-zone', zones: {center: {nodeId: 'target-tabs'}}},
+                          'target-tabs': {type: 'tabs', items: ['alpha'], activeItemId: 'alpha'}
+                      }
+                  });
+
+            expect(Operations.addTab(unlocked, {itemId: 'terminal', tabsNodeId: 'main-tabs', index: 0}).errors).toEqual([]);
+            expect(Operations.splitNode(unlocked, {itemId: 'terminal', targetNodeId: 'main-tabs', orientation: 'vertical', position: 'after'}).errors).toEqual([]);
+            expect(Operations.moveNode(unlocked, {nodeId: 'side-tabs', targetNodeId: 'main-tabs', placement: {kind: 'tab-into'}}).errors).toEqual([]);
+            expect(Operations.transferItem(unlocked, target(), {
+                itemId           : 'terminal',
+                sourceWorkspaceId: 'A',
+                targetWorkspaceId: 'B',
+                target           : {operation: 'addTab', tabsNodeId: 'target-tabs'}
+            }).errors).toEqual([]);
+            expect(Operations.transferNode(unlocked, target(), {
+                nodeId           : 'side-tabs',
+                sourceWorkspaceId: 'A',
+                targetWorkspaceId: 'B',
+                target           : {targetNodeId: 'target-tabs', placement: {orientation: 'vertical', position: 'after'}}
+            }).errors).toEqual([])
         })
     });
 
