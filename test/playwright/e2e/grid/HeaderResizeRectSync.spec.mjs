@@ -342,5 +342,68 @@ test.describe('Grid header↔cell rect sync across a column resize', () => {
         assertAligned(lockedAfter, 'locked-start after the centre resize');
         expect(JSON.stringify(lockedAfter.cells), 'the locked-start cells are byte-identical across a centre resize')
             .toBe(JSON.stringify(lockedBefore.cells))
-    })
+    });
+
+    test('resizing a locked column keeps a flex centre column aligned (#24930)', async ({page}) => {
+        await page.goto('/examples/grid/issues/');
+
+        await expect(page.locator('[role="grid"]').first()).toBeVisible({timeout: 30000});
+        await expect(page.locator('.neo-grid-body [role="row"]').first()).toBeVisible({timeout: 30000});
+
+        const titleHeader = page.locator('.neo-grid-header-button', {hasText: 'Title'}).first();
+        await expect(titleHeader).toBeVisible({timeout: 15000});
+
+        const assertCentreAligned = async (label) => {
+            await expect.poll(async () => {
+                const {headers, cells} = await readPairs(page, 1);
+                const result = {};
+
+                for (const text of ['Summary', 'Author']) {
+                    const header = headers.find(h => h.text === text);
+                    const cell   = header && cells.find(c => Math.abs(c.x - header.x) <= 2);
+
+                    result[text] = !cell
+                        ? 'missing'
+                        : Math.abs(header.x - cell.x) <= 1 && Math.abs(header.w - cell.w) <= 1
+                            ? 'aligned'
+                            : `x:${header.x}/${cell.x} w:${header.w}/${cell.w}`;
+                }
+
+                return result;
+            }, {message: label, timeout: 10000}).toEqual({Summary: 'aligned', Author: 'aligned'});
+        };
+
+        const dragTitleBy = async (delta) => {
+            const box = await titleHeader.boundingBox();
+            const y   = box.y + box.height / 2;
+            const x   = box.x + box.width - 3;
+
+            await page.mouse.move(x, y);
+            await expect(titleHeader.locator('.neo-resizable-right')).toBeAttached({timeout: 5000});
+
+            await page.mouse.down();
+            await page.mouse.move(x + delta, y, {steps: 40});
+            await page.mouse.up();
+
+            return box;
+        };
+
+        await assertCentreAligned('baseline');
+
+        const beforeWiden = await dragTitleBy(120);
+        const afterWiden  = await titleHeader.boundingBox();
+
+        expect(afterWiden.width, `widen gesture engaged (before=${beforeWiden.width} after=${afterWiden.width})`)
+            .toBeGreaterThan(beforeWiden.width + 20);
+
+        await assertCentreAligned('after widening locked Title');
+
+        const beforeNarrow = await dragTitleBy(-80);
+        const afterNarrow  = await titleHeader.boundingBox();
+
+        expect(afterNarrow.width, `narrow gesture engaged (before=${beforeNarrow.width} after=${afterNarrow.width})`)
+            .toBeLessThan(beforeNarrow.width - 20);
+
+        await assertCentreAligned('after narrowing locked Title');
+    });
 });
