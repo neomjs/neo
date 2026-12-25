@@ -82,14 +82,16 @@ class CellEditing extends Plugin {
 
         let me               = this,
             {owner}          = me,
-            {selectionModel} = owner;
+            {selectionModel} = owner.body || {};
 
         owner.on({
-            cellDoubleClick     : me.onCellDoubleClick,
-            focusLeave          : me.onFocusLeave,
-            selectionModelChange: me.onSelectionModelChange,
-            scope               : me
+            cellDoubleClick: me.onCellDoubleClick,
+            focusLeave     : me.onFocusLeave,
+            scope          : me
         });
+
+        // selection.Model#register() fires selectionModelChange on the view it registered, the table body
+        owner.body?.on('selectionModelChange', me.onSelectionModelChange, me);
 
         // Connect an already registered selectionModel instance
         if (Neo.typeOf(selectionModel) === 'NeoInstance') {
@@ -142,21 +144,23 @@ class CellEditing extends Plugin {
      */
     destroy(...args) {
         let me      = this,
-            {owner} = me;
+            {owner} = me,
+            {body}  = owner || {};
 
         // A table being destroyed takes its body and selection model with it, so there is nothing to restore
         if (owner && !owner.isDestroying && !owner.isDestroyed) {
             me.unmountEditor();
 
             owner.un({
-                cellDoubleClick     : me.onCellDoubleClick,
-                focusLeave          : me.onFocusLeave,
-                selectionModelChange: me.onSelectionModelChange,
-                scope               : me
+                cellDoubleClick: me.onCellDoubleClick,
+                focusLeave     : me.onFocusLeave,
+                scope          : me
             });
 
+            body && !body.isDestroyed && body.un('selectionModelChange', me.onSelectionModelChange, me);
+
             me.observeSelectionModel(null);
-            owner.body?.keys?.removeKeys(me.getBodyKeys())
+            body?.keys?.removeKeys(me.getBodyKeys())
         }
 
         Object.values(me.editors).forEach(editor => {
@@ -380,7 +384,7 @@ class CellEditing extends Plugin {
     onSelectionModelChange(data) {
         let selectionModel = data.value;
 
-        this.observeSelectionModel(selectionModel.ntype.includes('cell') ? selectionModel : null)
+        this.observeSelectionModel(selectionModel?.ntype?.includes('cell') ? selectionModel : null)
     }
 
     /**
@@ -407,7 +411,7 @@ class CellEditing extends Plugin {
      */
     selectCell({path}) {
         let me               = this,
-            {selectionModel} = me.owner,
+            {selectionModel} = me.owner.body || {},
             i                = 0,
             len              = path.length,
             cellId;

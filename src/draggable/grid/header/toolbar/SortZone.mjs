@@ -394,6 +394,14 @@ class SortZone extends BaseSortZone {
     }
 
     /**
+     * @summary Prevents header column resorting while a sibling header resize gesture is active.
+     * @returns {Boolean}
+     */
+    isResortable() {
+        return super.isResortable() && !this.owner.cls?.includes('neo-is-resizing')
+    }
+
+    /**
      * @summary Commits a drop: the dragged header moves to `toIndex`, or a group unit's run moves so its first header
      * lands there.
      * @param {Number} fromIndex
@@ -431,7 +439,7 @@ class SortZone extends BaseSortZone {
         let me = this;
 
         // Avoid conflicts with grid.header.plugin.Resizable
-        if (!me.owner.dragResortable) return;
+        if (!me.isResortable()) return;
 
         // Remove the drag-start scroll-extent sentinel before the layout restore: the items
         // re-enter the flow and own the scrollable overflow again from here on.
@@ -566,7 +574,7 @@ class SortZone extends BaseSortZone {
         let me = this;
 
         // Avoid conflicts with grid.header.plugin.Resizable
-        if (!me.owner.dragResortable) return;
+        if (!me.isResortable()) return;
 
         // Track the release x-coordinate so onDragEnd can resolve the cross-toolbar drop region.
         me.lastDragClientX = data.clientX;
@@ -594,7 +602,7 @@ class SortZone extends BaseSortZone {
         let me = this;
 
         // Avoid conflicts with grid.header.plugin.Resizable
-        if (!me.owner.dragResortable) return;
+        if (!me.isResortable()) return;
 
         // Freeze the drag-start scroll BEFORE the base class snapshots and adjusts the item and
         // proxy rects: adjustProxyRectToParent re-bases them all into owner-content space with it.

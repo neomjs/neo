@@ -89,7 +89,7 @@ class AccordionTree extends TreeList {
          */
         _vdom:
         {cn: [
-            {tag: 'ul', cls: ['neo-list-container', 'neo-list', 'neo-accordion-style'], cn: []}
+            {tag: 'ul', cls: ['neo-list-container', 'neo-list', 'neo-accordion-style'], role: 'tree', cn: []}
         ]}
     }
 
@@ -125,25 +125,34 @@ class AccordionTree extends TreeList {
     }
 
     /**
-     * Called when changing rootParentsAreCollapsible
-     * Ensures that root items are expanded if not collapsible
-     *
-     * @param {Boolean} value
-     * @param {Boolean} oldValue
+     * @summary Syncs root-folder collapsibility classes and expands collapsed root folders when `false`.
+     * @param {Boolean} value    New collapsibility flag
+     * @param {Boolean} oldValue Previous collapsibility flag
      */
     afterSetRootParentsAreCollapsible(value, oldValue) {
         let me = this;
 
         me[!value ? 'addCls' : 'removeCls']('root-not-collapsible');
 
-        if (me.vnodeInitialized && value === false) {
-            let {store} = me;
+        if (oldValue !== undefined && me.store) {
+            let needsUpdate = false;
 
-            store.forEach(record => {
+            me.store.forEach(record => {
                 if (record.parentId === null && !record.isLeaf) {
-                    me.expandItem(record)
+                    let node = me.getVdomChild(me.getItemId(me.store.getKey(record)));
+
+                    if (node) {
+                        NeoArray[value ? 'remove' : 'add'](node.cls, 'neo-not-collapsible');
+                        needsUpdate = true
+                    }
+
+                    if (value === false) {
+                        me.expandItem(record)
+                    }
                 }
-            })
+            });
+
+            needsUpdate && me.update()
         }
     }
 
@@ -204,9 +213,10 @@ class AccordionTree extends TreeList {
     }
 
     /**
-     * @param {String} [parentId] The parent node
-     * @param {Object} [vdomRoot] The vdom template root for the current sub tree
-     * @param {Number} level The hierarchy level of the tree
+     * @summary Recursively builds the accordion's nested VDOM tree, stamping hierarchy `level`, ARIA tree roles, `aria-level`, and `aria-expanded` on folders.
+     * @param {Number|String|null} [parentId] The parent node key (`null` for root level)
+     * @param {Object}             [vdomRoot] The vdom template root for the current sub tree
+     * @param {Number}             level      The hierarchy level of the tree
      * @returns {Object} vdomRoot
      * @protected
      */
@@ -214,7 +224,7 @@ class AccordionTree extends TreeList {
         let me                   = this,
             {folderCls, itemCls} = me,
             items                = me.store.find('parentId', parentId),
-            cls, id, itemIconCls, tmpRoot;
+            cls, id, itemIconCls, itemVdom, key, tmpRoot;
 
         if (items.length > 0) {
             if (!vdomRoot.cn) {
@@ -228,7 +238,8 @@ class AccordionTree extends TreeList {
                     cn : [],
                     id : `${me.id}__${parentId}__ul`,
                     // A collapsed folder keeps its children out of the DOM, as tree.List#createItemLevel does
-                    removeDom: !!me.store.get(parentId)?.collapsed
+                    removeDom: !!me.store.get(parentId)?.collapsed,
+                    role     : 'group'
                 });
 
                 tmpRoot = vdomRoot.cn[vdomRoot.cn.length - 1]
@@ -251,7 +262,7 @@ class AccordionTree extends TreeList {
                 } else {
                     cls.push(folderCls);
 
-                    if (!item.parentId && !me.rootParentsAreCollapsible) {
+                    if (item.parentId === null && !me.rootParentsAreCollapsible) {
                         cls.push('neo-not-collapsible');
 
                         if (item.collapsed) {
@@ -264,14 +275,18 @@ class AccordionTree extends TreeList {
                     }
                 }
 
-                id = me.getItemId(item.id);
+                key = me.store.getKey(item);
+                id  = me.getItemId(key);
 
-                tmpRoot.cn.push({
-                    tag     : 'li',
-                    tabIndex: -1,
+                itemVdom = {
+                    tag         : 'li',
+                    'aria-level': level + 1,
+                    tabIndex    : -1,
                     cls,
                     id,
-                    cn      : [{
+                    level,
+                    role        : 'treeitem',
+                    cn          : [{
                         flag     : 'iconCls',
                         tag      : 'span',
                         cls      : itemIconCls,
@@ -298,31 +313,30 @@ class AccordionTree extends TreeList {
                     style: {
                         position: item.isLeaf ? null : 'sticky',
                         top     : item.isLeaf ? null : (level * 38) + 'px',
-                        zIndex  : item.isLeaf ? null : (20 / (level + 1)),
+                        zIndex  : item.isLeaf ? null : (20 / (level + 1))
                     }
-                });
+                };
 
-                tmpRoot = me.createItems(item.id, tmpRoot, level + 1)
+                if (!item.isLeaf) {
+                    itemVdom['aria-expanded'] = !item.collapsed
+                }
+
+                tmpRoot.cn.push(itemVdom);
+
+                tmpRoot = me.createItems(key, tmpRoot, level + 1)
             })
         }
 
         return vdomRoot
     }
 
-
     /**
-     * Expands an item based on the record
-     * @param {Object} record
+     * @summary Expands a folder item based on its record, delegating to `tree.List#toggleFolder()`.
+     * @param {Object} record The folder record to expand
+     * @returns {Boolean|Promise<Boolean>} True if the folder open state changed
      */
     expandItem(record) {
-        let me     = this,
-            itemId = me.getItemId(me.store.getKey(record)),
-            item   = me.getVdomChild(itemId);
-
-        record.collapsed = false;
-
-        NeoArray.add(item.cls, 'neo-folder-open');
-        me.update()
+        return this.toggleFolder(record, true)
     }
 
     /**

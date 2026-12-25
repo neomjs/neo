@@ -122,19 +122,21 @@ class EditEventContainer extends FormContainer {
     }
 
     /**
-     * Triggered after the record config got changed
-     * @param {Neo.calendar.model.Event} value
-     * @param {Neo.calendar.model.Event} oldValue
+     * @summary Creates event form items on first record assignment or reuses and syncs them on subsequent records.
+     * @param {Neo.calendar.model.Event|null} value
+     * @param {Neo.calendar.model.Event|null} oldValue
      * @protected
      */
     afterSetRecord(value, oldValue) {
-        if (value) {
-            this.#focusLeaveGeneration++;
+        let me = this;
 
-            if (oldValue) {
-                this.syncRecordFields(value)
+        if (value && oldValue !== undefined) {
+            me.#focusLeaveGeneration++;
+
+            if (me.items?.length > 0) {
+                me.syncRecordFields(value)
             } else {
-                this.createItems()
+                me.createItems()
             }
         }
     }
@@ -427,30 +429,44 @@ class EditEventContainer extends FormContainer {
     }
 
     /**
+     * @summary Parses `hh:mm` time field edits, updates the bound event's start or end date, and refreshes time limits.
      * @param {Object} data
      */
     onTimeFieldChange(data) {
         let me = this;
 
-        if (me.#isSyncingRecord) {
+        if (me.#isSyncingRecord || !me.record || typeof data?.value !== 'string') {
             return
         }
 
-        let name   = data.component.name,
+        let name   = data.component?.name,
             field  = name === 'endTime' ? 'endDate' : 'startDate',
             record = me.record,
-            date   = DateUtil.clone(me.record[field]),
-            value  = data.value.split(':').map(e => Number(e));
+            source = record[field],
+            parts  = data.value.split(':');
 
-        date.setHours(value[0]);
-        date.setMinutes(value[1]);
+        if (!source || parts.length < 2 || parts[0].trim() === '' || parts[1].trim() === '') {
+            return
+        }
+
+        let hours   = Number(parts[0]),
+            minutes = Number(parts[1]);
+
+        if (!Number.isFinite(hours) || !Number.isFinite(minutes)) {
+            return
+        }
+
+        let date = DateUtil.clone(source);
+
+        date.setHours(hours);
+        date.setMinutes(minutes);
 
         record[field] = date;
 
         let limits = me.getTimeFieldLimits(record);
 
-        me.getField('startTime').then(startField => startField.set({maxValue: limits.startMax, minValue: limits.startMin}));
-        me.getField('endTime')  .then(endField => endField.set({maxValue: limits.endMax, minValue: limits.endMin}))
+        me.getField('startTime').then(startField => {!me.isDestroyed && startField?.set({maxValue: limits.startMax, minValue: limits.startMin})});
+        me.getField('endTime')  .then(endField   => {!me.isDestroyed && endField?.set({maxValue: limits.endMax, minValue: limits.endMin})})
     }
 
     /**
