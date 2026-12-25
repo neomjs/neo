@@ -438,5 +438,86 @@ test.describe('Neo.examples.component.billiardSurface.Renderer', () => {
             Renderer.animationId             = null;
             globalThis.requestAnimationFrame = origRaf
         }
+    });
+
+    test('resetFlow snaps without a canvas, a later reset replaces the first waiter, and a stale clearGraph keeps the live ease', async () => {
+        resetRenderer(1200, 800);
+
+        const
+            {ctx}   = createStubContext(1200, 800),
+            origRaf = globalThis.requestAnimationFrame;
+
+        globalThis.requestAnimationFrame = () => 1;
+        Renderer.context                 = null;
+        Renderer.stretch                 = 0.6;
+        Renderer.shear                   = -0.2;
+
+        try {
+            expect(await Renderer.resetFlow()).toBe(true);
+            expect(Renderer.targetFlow).toBeNull();
+            expect(Renderer.getTelemetry().stretch).toBe(0);
+            expect(Renderer.getTelemetry().shear).toBe(0);
+            expect(Renderer.resetWaiters.length).toBe(0);
+
+            Renderer.context = ctx;
+            Renderer.stretch = 0.55;
+            Renderer.shear   = 0.25;
+
+            const first  = Renderer.resetFlow(),
+                  second = Renderer.resetFlow();
+
+            expect(await first).toBe(false);
+            expect(Renderer.targetFlow).toEqual({shear: 0, stretch: 0});
+            expect(Renderer.resetWaiters.length).toBe(1);
+
+            Renderer.canvasId = 'live-canvas';
+            Renderer.windowId = 'live-window';
+            Renderer.clearGraph({canvasId: 'stale-canvas', windowId: 'live-window'});
+            Renderer.clearGraph({canvasId: 'live-canvas', windowId: 'stale-window'});
+
+            expect(Renderer.targetFlow).toEqual({shear: 0, stretch: 0});
+            expect(Renderer.resetWaiters.length).toBe(1);
+            expect(Renderer.context).toBe(ctx);
+
+            for (let i = 0; i < 80 && Renderer.targetFlow; i++) {
+                Renderer.render()
+            }
+
+            expect(await second).toBe(true);
+            expect(Renderer.getTelemetry().stretch).toBe(0);
+            expect(Renderer.getTelemetry().shear).toBe(0)
+        } finally {
+            Renderer.canvasId                = null;
+            Renderer.windowId                = null;
+            Renderer.context                 = null;
+            Renderer.animationId             = null;
+            globalThis.requestAnimationFrame = origRaf
+        }
+    });
+
+    test('destroy settles a pending resetFlow waiter', async () => {
+        resetRenderer(1200, 800);
+
+        const
+            {ctx}   = createStubContext(1200, 800),
+            origRaf = globalThis.requestAnimationFrame;
+
+        globalThis.requestAnimationFrame = () => 1;
+        Renderer.context                 = ctx;
+        Renderer.stretch                 = 0.4;
+        Renderer.shear                   = 0.2;
+
+        try {
+            const pending = Renderer.resetFlow();
+
+            expect(Renderer.resetWaiters.length).toBe(1);
+            Renderer.destroy();
+
+            expect(await pending).toBe(false)
+        } finally {
+            Renderer.context                 = null;
+            Renderer.animationId             = null;
+            globalThis.requestAnimationFrame = origRaf
+        }
     })
 });

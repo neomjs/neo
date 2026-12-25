@@ -249,12 +249,25 @@ class Renderer extends Base {
     }
 
     /**
-     * @summary Stops the render loop and settles any pending `resetFlow()` waiters.
+     * @summary Stops the render loop and settles any pending `resetFlow()` waiters, unless a newer
+     * canvas or window already owns the graph.
      * @param {Object} [data]
+     * @param {String} [data.canvasId]
+     * @param {String} [data.windowId]
      */
     clearGraph(data) {
-        this.targetFlow = null;
-        this.settleResetWaiters(false);
+        let me = this;
+
+        if (data?.canvasId && me.canvasId && me.canvasId !== data.canvasId) {
+            return
+        }
+
+        if (data?.windowId && me.windowId && me.windowId !== data.windowId) {
+            return
+        }
+
+        me.targetFlow = null;
+        me.settleResetWaiters(false);
         super.clearGraph(data)
     }
 
@@ -342,6 +355,16 @@ class Renderer extends Base {
             stacked : false,
             surface : {cx: padSide + slotW * 1.5 + gap,    cy, halfH, halfW, scale: sScale, worldCx: dCx, worldCy: dCy}
         }
+    }
+
+    /**
+     * @summary Settles pending `resetFlow()` waiters before the renderer is destroyed.
+     * @param {...*} args Forwarded destroy arguments
+     */
+    destroy(...args) {
+        this.targetFlow = null;
+        this.settleResetWaiters(false);
+        super.destroy(...args)
     }
 
     /**
@@ -1036,8 +1059,9 @@ class Renderer extends Base {
 
     /**
      * @summary Smoothly eases the `SL(2, R)` Teichmüller flow back to `(stretch=0, shear=0)`.
-     * Resolves `true` when identity is reached, or `false` if a later drag, preset change, or
-     * `clearGraph()` cancels the ease.
+     * Resolves `true` when identity is reached, or `false` if a later drag, preset change,
+     * `clearGraph()`, or `destroy()` cancels the ease. Snaps immediately when the canvas is gone,
+     * because `render()` will not run to finish the ease.
      * @returns {Promise<Boolean>}
      */
     resetFlow() {
@@ -1045,7 +1069,7 @@ class Renderer extends Base {
 
         me.settleResetWaiters(false);
 
-        if (Math.abs(me.stretch) < 1e-3 && Math.abs(me.shear) < 1e-3) {
+        if (!me.context || (Math.abs(me.stretch) < 1e-3 && Math.abs(me.shear) < 1e-3)) {
             me.set({shear: 0, stretch: 0, targetFlow: null});
             return Promise.resolve(true)
         }
