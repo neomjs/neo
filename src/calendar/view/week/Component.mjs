@@ -503,6 +503,7 @@ class Component extends BaseComponent {
     }
 
     /**
+     * @summary Runs mount setup for the active week view and cancels a pending edit-form mount when the view unmounts.
      * Triggered after the mounted config got changed
      * @param {Boolean} value
      * @param {Boolean} oldValue
@@ -528,6 +529,10 @@ class Component extends BaseComponent {
 
             await me.timeout(100);
             me.mounted && request === me.#centerRequest && await me.centerColumns()
+        } else {
+            // Cancel a pending edit-form mount when this view is no longer the active card.
+            // Read the stored instance to avoid creating the container via the getter.
+            me.owner?._editEventContainer?.cancelInitVnode()
         }
     }
 
