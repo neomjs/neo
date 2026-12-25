@@ -1,55 +1,23 @@
-import CanvasBase      from '../../../../src/canvas/Base.mjs';
+import AtlasSurface    from './AtlasSurface.mjs';
+import Base            from '../../../../src/core/Base.mjs';
 import ComplexDynamics from '../ComplexDynamics.mjs';
 
-const
-    DEFAULT_MANDELBROT_VIEW = Object.freeze({cx: -0.55, cy: 0, scale: 3.1}),
-    DEFAULT_JULIA_VIEW      = Object.freeze({cx: 0, cy: 0, scale: 3.3}),
-    DEFAULT_LANDMARK        = ComplexDynamics.getLandmark('rabbit'),
-    MAX_SCALE               = 8,
-    MIN_SCALE               = 1e-11,
-    REFINE_ROWS_PER_FRAME   = 44;
+const DEFAULT_LANDMARK = ComplexDynamics.getLandmark('rabbit');
 
 /**
- * @summary OffscreenCanvas 2D CanvasWorker renderer for the Dual Mandelbrot–Julia Parameter–Dynamical Atlas.
+ * @summary Multi-surface CanvasWorker router and session store for the Dual Mandelbrot–Julia Atlas.
  *
- * Splits a single `OffscreenCanvas` into a coupled left Mandelbrot parameter plane (`c`) and right Julia
- * dynamical plane (`z`). Caches the Mandelbrot `ImageData` buffer across parameter scrubs, renders the Julia
- * plane with two-tier progressive refinement (coarse interactive pass while scrubbing or walking `∂M`, then
- * crisp `1x1` progressive scanline refinement when settled), supports independent double-precision zoom and
- * Shift-drag pan per plane, and overlays both the critical orbit (`0 -> c -> ...`) and a movable probe orbit
- * (`z_0 -> f_c(z_0) -> ...`).
+ * Keeps the remote API expected by {@link Neo.examples.component.juliaAtlas.AtlasCanvas} while managing
+ * per-canvas {@link Neo.examples.component.juliaAtlas.canvas.AtlasSurface} instances keyed by `canvasId`
+ * and shared mathematical state keyed by `sessionId`. Two independent browser tabs never collide, while
+ * Window A (`'mandelbrot'`) and Window B (`'julia'`) sharing a `sessionId` inside the same CanvasWorker
+ * stay in 60fps mathematical lockstep with zero extra worker hops.
  *
  * @class Neo.examples.component.juliaAtlas.Renderer
- * @extends Neo.canvas.Base
+ * @extends Neo.core.Base
  * @singleton
  */
-class Renderer extends CanvasBase {
-    /**
-     * Fallback theme colors used before host CSS variables arrive from `SharedCanvas`.
-     * @member {Object} colors
-     * @static
-     */
-    static colors = {
-        dark: {
-            accent : '#c5a2fa',
-            bg     : '#100d0a',
-            brand  : '#f79d64',
-            ink    : '#f3ede7',
-            muted  : '#a8a098',
-            seam   : '#544e48',
-            surface: 'rgba(16, 13, 10, 0.78)'
-        },
-        light: {
-            accent : '#7747b0',
-            bg     : '#fdf9f6',
-            brand  : '#b86120',
-            ink    : '#201c18',
-            muted  : '#6a635c',
-            seam   : '#bdb4ad',
-            surface: 'rgba(253, 249, 246, 0.84)'
-        }
-    }
-
+class Renderer extends Base {
     static config = {
         /**
          * @member {String} className='Neo.examples.component.juliaAtlas.Renderer'
@@ -79,1001 +47,548 @@ class Renderer extends CanvasBase {
          * @member {Boolean} singleton=true
          * @protected
          */
-        singleton: true,
-        /**
-         * @member {String} theme='dark'
-         * @reactive
-         */
-        theme: 'dark'
+        singleton: true
     }
 
     /**
-     * Plane currently targeted by an active pointer drag (`'mandelbrot'` or `'julia'`).
-     * @member {String|null} activePane=null
-     * @protected
+     * Shared mathematical parameter state keyed by `sessionId`.
+     * @member {Map<String, Object>} sessions
      */
-    activePane = null
+    sessions = new Map()
     /**
-     * Imaginary component of the active Julia parameter `c`.
-     * @member {Number} ci
+     * Active `AtlasSurface` instances keyed by `canvasId`.
+     * @member {Map<String, Neo.examples.component.juliaAtlas.canvas.AtlasSurface>} surfaces
      */
-    ci = DEFAULT_LANDMARK.ci
-    /**
-     * Real component of the active Julia parameter `c`.
-     * @member {Number} cr
-     */
-    cr = DEFAULT_LANDMARK.cr
-    /**
-     * Active drag interaction mode (`'pick'`, `'pan'`, or `null`).
-     * @member {String|null} dragMode=null
-     * @protected
-     */
-    dragMode = null
-    /**
-     * Total frames drawn since initialization.
-     * @member {Number} frameCount=0
-     */
-    frameCount = 0
-    /**
-     * Cached `ImageData` for the right Julia dynamical plane.
-     * @member {ImageData|null} juliaBuffer=null
-     * @protected
-     */
-    juliaBuffer = null
-    /**
-     * True when the Julia plane needs a fresh coarse pass.
-     * @member {Boolean} juliaDirty=true
-     * @protected
-     */
-    juliaDirty = true
-    /**
-     * Current scanline row during progressive `1x1` Julia refinement.
-     * @member {Number} juliaRefineRow=0
-     * @protected
-     */
-    juliaRefineRow = 0
-    /**
-     * True while progressive `1x1` Julia refinement is still running.
-     * @member {Boolean} juliaRefining=false
-     * @protected
-     */
-    juliaRefining = false
-    /**
-     * Viewport center and span for the right Julia dynamical plane.
-     * @member {Object} juliaView
-     */
-    juliaView = {...DEFAULT_JULIA_VIEW}
-    /**
-     * Cached `ImageData` for the left Mandelbrot parameter plane.
-     * @member {ImageData|null} mandelbrotBuffer=null
-     * @protected
-     */
-    mandelbrotBuffer = null
-    /**
-     * True when the Mandelbrot plane must be recomputed.
-     * @member {Boolean} mandelbrotDirty=true
-     * @protected
-     */
-    mandelbrotDirty = true
-    /**
-     * Current scanline row during progressive `1x1` Mandelbrot refinement.
-     * @member {Number} mandelbrotRefineRow=0
-     * @protected
-     */
-    mandelbrotRefineRow = 0
-    /**
-     * True while progressive `1x1` Mandelbrot refinement is still running.
-     * @member {Boolean} mandelbrotRefining=false
-     * @protected
-     */
-    mandelbrotRefining = false
-    /**
-     * Total Mandelbrot coarse-pass renders performed (tracks cache hits across `c` scrubs).
-     * @member {Number} mandelbrotRenders=0
-     */
-    mandelbrotRenders = 0
-    /**
-     * Viewport center and span for the left Mandelbrot parameter plane.
-     * @member {Object} mandelbrotView
-     */
-    mandelbrotView = {...DEFAULT_MANDELBROT_VIEW}
-    /**
-     * Maximum escape-time iteration count per pixel.
-     * @member {Number} maxIter=180
-     */
-    maxIter = 180
-    /**
-     * True when vector overlays need a repaint.
-     * @member {Boolean} overlayDirty=true
-     * @protected
-     */
-    overlayDirty = true
-    /**
-     * Active architectural palette slug (`'campanile'`, `'blueprint'`, or `'ink'`).
-     * @member {String} paletteName='campanile'
-     */
-    paletteName = 'campanile'
-    /**
-     * Imaginary component of the movable dynamical probe seed `z_0`.
-     * @member {Number} probeZi=0.32
-     */
-    probeZi = 0.32
-    /**
-     * Real component of the movable dynamical probe seed `z_0`.
-     * @member {Number} probeZr=0.28
-     */
-    probeZr = 0.28
-    /**
-     * True to blend distance-estimated boundary filaments.
-     * @member {Boolean} showDistance=true
-     */
-    showDistance = true
-    /**
-     * True to draw the critical orbit of `0` and the probe orbit of `z_0`.
-     * @member {Boolean} showOrbits=true
-     */
-    showOrbits = true
-    /**
-     * Current radian phase along the cardioid boundary tour.
-     * @member {Number} walkAngle=1.22
-     */
-    walkAngle = 1.22
-    /**
-     * True while Boundary Walk mode animates `c` along `∂M`.
-     * @member {Boolean} walking=false
-     */
-    walking = false
+    surfaces = new Map()
 
     /**
-     * @summary Clears all pixel buffers and interaction flags only when `super.clearGraph` accepts ownership release.
-     * @param {Object} [data] Optional canvas/window guard payload
+     * @summary Clears one surface by `canvasId`, all surfaces for a `windowId`, or every surface when omitted.
+     * @param {Object} [data={}] Optional `{canvasId, windowId}` filter
      */
-    clearGraph(data) {
-        let me          = this,
-            animationId = me.animationId;
+    clearGraph(data={}) {
+        let me = this;
 
-        super.clearGraph(data);
-
-        if (me.context || me.canvas || me.canvasId || me.windowId) {
+        if (data?.canvasId) {
+            me.surfaces.get(data.canvasId)?.clearGraph(data);
             return
         }
 
-        if (animationId && typeof cancelAnimationFrame === 'function') {
-            cancelAnimationFrame(animationId)
-        }
-
-        me.set({
-            activePane         : null,
-            dragMode           : null,
-            juliaBuffer        : null,
-            juliaDirty         : true,
-            juliaRefineRow     : 0,
-            juliaRefining      : false,
-            mandelbrotBuffer   : null,
-            mandelbrotDirty    : true,
-            mandelbrotRefineRow: 0,
-            mandelbrotRefining : false,
-            overlayDirty       : true,
-            walking            : false
-        })
-    }
-
-    /**
-     * @summary Projects a complex number `(re, im)` into canvas CSS pixel coordinates for the given pane.
-     * @param {Object} data      Projection inputs
-     * @param {Number} data.im   Imaginary component
-     * @param {String} data.pane `'mandelbrot'` or `'julia'`
-     * @param {Number} data.re   Real component
-     * @returns {{x: Number, y: Number}}
-     */
-    complexToScreen(data) {
-        let me     = this,
-            pane   = data.pane === 'mandelbrot' ? 'mandelbrot' : 'julia',
-            rect   = me.getPaneRect(pane),
-            view   = pane === 'mandelbrot' ? me.mandelbrotView : me.juliaView,
-            minDim = Math.max(1, Math.min(rect.width, rect.height)),
-            pxUnit = view.scale / minDim;
-
-        return {
-            x: rect.x + rect.width * 0.5 + (data.re - view.cx) / pxUnit,
-            y: rect.y + rect.height * 0.5 - (data.im - view.cy) / pxUnit
-        }
-    }
-
-    /**
-     * @summary Draws one orbit polyline with a start anchor and vertex beads clipped to the Julia pane.
-     * @param {Object} data       Overlay draw inputs
-     * @param {String} data.color Stroke and marker color
-     * @param {Object} data.ctx   2D rendering context
-     * @param {Object} data.orbit Result of `ComplexDynamics.traceOrbit`
-     * @param {Object} data.rect  Clip rectangle for the Julia pane
-     * @protected
-     */
-    drawOrbit(data) {
-        let me                        = this,
-            {color, ctx, orbit, rect} = data,
-            points                    = orbit.points,
-            count                     = Math.min(points.length, 40),
-            i                         = 0,
-            pt;
-
-        if (count < 2) {
-            return
-        }
-
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(rect.x, rect.y, rect.width, rect.height);
-        ctx.clip();
-
-        ctx.strokeStyle = color;
-        ctx.lineWidth   = 1.35;
-        ctx.globalAlpha = 0.85;
-        ctx.beginPath();
-
-        for (; i < count; i++) {
-            pt = me.complexToScreen({im: points[i].i, pane: 'julia', re: points[i].r});
-
-            if (i === 0) {
-                ctx.moveTo(pt.x, pt.y)
-            } else {
-                ctx.lineTo(pt.x, pt.y)
-            }
-        }
-
-        ctx.stroke();
-        ctx.fillStyle   = color;
-        ctx.globalAlpha = 0.95;
-
-        for (i = 0; i < Math.min(count, 16); i++) {
-            pt = me.complexToScreen({im: points[i].i, pane: 'julia', re: points[i].r});
-            ctx.beginPath();
-            ctx.arc(pt.x, pt.y, i === 0 ? 4.2 : 2.3, 0, Math.PI * 2);
-            ctx.fill()
-        }
-
-        ctx.restore()
-    }
-
-    /**
-     * @summary Renders crisp vector seams, landmark pins, active `c` crosshair, and dynamical orbits.
-     * @param {Object} ctx 2D rendering context
-     * @protected
-     */
-    drawOverlays(ctx) {
-        let me     = this,
-            colors = me.getColors() || Renderer.colors.dark,
-            mRect  = me.getPaneRect('mandelbrot'),
-            jRect  = me.getPaneRect('julia'),
-            splitX = mRect.width,
-            height = me.canvasSize?.height || 0,
-            pt, cPt, i, angle, bPt, critOrbit, probeOrbit;
-
-        ctx.save();
-        ctx.fillStyle = colors.seam;
-        ctx.fillRect(splitX, 0, 2, height);
-
-        if (me.walking) {
-            ctx.save();
-            ctx.beginPath();
-            ctx.rect(mRect.x, mRect.y, mRect.width, mRect.height);
-            ctx.clip();
-            ctx.strokeStyle = colors.brand;
-            ctx.globalAlpha = 0.45;
-            ctx.lineWidth   = 1.1;
-            ctx.setLineDash([4, 4]);
-            ctx.beginPath();
-
-            for (i = 0; i <= 96; i++) {
-                angle = (i / 96) * Math.PI * 2;
-                bPt   = ComplexDynamics.boundaryPoint({angle, offset: 0});
-                pt    = me.complexToScreen({im: bPt.ci, pane: 'mandelbrot', re: bPt.cr});
-                i === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)
-            }
-
-            ctx.stroke();
-            ctx.restore()
-        }
-
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(mRect.x, mRect.y, mRect.width, mRect.height);
-        ctx.clip();
-
-        for (const lm of ComplexDynamics.landmarks) {
-            pt = me.complexToScreen({im: lm.ci, pane: 'mandelbrot', re: lm.cr});
-            ctx.fillStyle   = colors.ink;
-            ctx.globalAlpha = 0.45;
-            ctx.beginPath();
-            ctx.arc(pt.x, pt.y, 2.2, 0, Math.PI * 2);
-            ctx.fill()
-        }
-
-        cPt             = me.complexToScreen({im: me.ci, pane: 'mandelbrot', re: me.cr});
-        ctx.globalAlpha = 1;
-        ctx.strokeStyle = colors.brand;
-        ctx.lineWidth   = 1.6;
-        ctx.beginPath();
-        ctx.arc(cPt.x, cPt.y, 7.5, 0, Math.PI * 2);
-        ctx.moveTo(cPt.x - 13, cPt.y);
-        ctx.lineTo(cPt.x - 4, cPt.y);
-        ctx.moveTo(cPt.x + 4, cPt.y);
-        ctx.lineTo(cPt.x + 13, cPt.y);
-        ctx.moveTo(cPt.x, cPt.y - 13);
-        ctx.lineTo(cPt.x, cPt.y - 4);
-        ctx.moveTo(cPt.x, cPt.y + 4);
-        ctx.lineTo(cPt.x, cPt.y + 13);
-        ctx.stroke();
-        ctx.restore();
-
-        if (me.showOrbits) {
-            critOrbit  = ComplexDynamics.traceOrbit({ci: me.ci, cr: me.cr, maxSteps: 48, zi: 0, zr: 0});
-            probeOrbit = ComplexDynamics.traceOrbit({ci: me.ci, cr: me.cr, maxSteps: 48, zi: me.probeZi, zr: me.probeZr});
-            me.drawOrbit({color: colors.brand, ctx, orbit: critOrbit, rect: jRect});
-            me.drawOrbit({color: colors.accent, ctx, orbit: probeOrbit, rect: jRect})
-        }
-
-        me.drawPaneBadge({ctx, label: 'M · PARAMETER PLANE (c)', rect: mRect});
-        me.drawPaneBadge({ctx, label: 'Jc · DYNAMICAL PLANE (z)', rect: jRect});
-        ctx.restore()
-    }
-
-    /**
-     * @summary Draws a compact corner label badge inside a pane.
-     * @param {Object} data       Badge options
-     * @param {Object} data.ctx   2D rendering context
-     * @param {String} data.label Display caption
-     * @param {Object} data.rect  Pane rectangle
-     * @protected
-     */
-    drawPaneBadge(data) {
-        let me                 = this,
-            {ctx, label, rect} = data,
-            colors             = me.getColors() || Renderer.colors.dark,
-            padX               = 10,
-            boxW               = Math.min(rect.width - 20, label.length * 6.8 + padX * 2);
-
-        if (rect.width < 90 || rect.height < 48) {
-            return
-        }
-
-        ctx.save();
-        ctx.fillStyle   = colors.surface;
-        ctx.strokeStyle = colors.seam;
-        ctx.lineWidth   = 1;
-        ctx.fillRect(rect.x + 12, rect.y + 12, boxW, 24);
-        ctx.strokeRect(rect.x + 12.5, rect.y + 12.5, boxW - 1, 23);
-        ctx.fillStyle    = colors.ink;
-        ctx.font         = '600 11px "JetBrains Mono", ui-monospace, monospace';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(label, rect.x + 12 + padX, rect.y + 24.5);
-        ctx.restore()
-    }
-
-    /**
-     * @summary Fills a slice of pixels in a pane `ImageData` buffer using block stride `step`.
-     * @param {Object}    data          Fill inputs
-     * @param {ImageData} data.buffer   Target pixel buffer
-     * @param {Number}    data.endRow   Exclusive end row
-     * @param {String}    data.pane     `'mandelbrot'` or `'julia'`
-     * @param {Number}    data.startRow Inclusive start row
-     * @param {Number}    data.step     Block stride (`1` = full crisp pass, `3` = interactive pass)
-     * @protected
-     */
-    fillPlaneRows(data) {
-        let me                                                  = this,
-            {buffer, endRow, pane, startRow, step}              = data,
-            isMandelbrot                                        = pane === 'mandelbrot',
-            rect                                                = me.getPaneRect(pane),
-            view                                                = isMandelbrot ? me.mandelbrotView : me.juliaView,
-            width                                               = buffer.width,
-            height                                              = buffer.height,
-            pixels                                              = buffer.data,
-            minDim                                              = Math.max(1, Math.min(rect.width, rect.height)),
-            pxUnit                                              = view.scale / minDim,
-            halfW                                               = width * 0.5,
-            halfH                                               = height * 0.5,
-            {ci, cr, maxIter, paletteName, showDistance, theme} = me,
-            py, px, im, re, res, rgb, by, bx, dy, dx, offset;
-
-        for (py = startRow; py < endRow; py += step) {
-            im = view.cy - (py - halfH) * pxUnit;
-
-            for (px = 0; px < width; px += step) {
-                re  = view.cx + (px - halfW) * pxUnit;
-                res = ComplexDynamics.iterateQuadratic(isMandelbrot
-                    ? {ci: im, cr: re, isMandelbrot: true, maxIter, zi: 0, zr: 0}
-                    : {ci, cr, isMandelbrot: false, maxIter, zi: im, zr: re}
-                );
-                rgb = ComplexDynamics.sampleColor({
-                    dist      : res.dist,
-                    escaped   : res.escaped,
-                    palette   : paletteName,
-                    pixelScale: pxUnit,
-                    showDistance,
-                    smooth    : res.smooth,
-                    theme
-                });
-
-                for (dy = 0; dy < step && py + dy < endRow; dy++) {
-                    by = (py + dy) * width;
-
-                    for (dx = 0; dx < step && px + dx < width; dx++) {
-                        bx             = by + px + dx;
-                        offset         = bx * 4;
-                        pixels[offset]     = rgb[0];
-                        pixels[offset + 1] = rgb[1];
-                        pixels[offset + 2] = rgb[2];
-                        pixels[offset + 3] = 255
-                    }
+        if (data?.windowId) {
+            for (let surface of [...me.surfaces.values()]) {
+                if (surface.windowId === data.windowId) {
+                    surface.clearGraph(data)
                 }
             }
+            return
         }
+
+        for (let surface of [...me.surfaces.values()]) {
+            surface.clearGraph()
+        }
+
+        me.sessions.clear()
     }
 
     /**
-     * @summary Returns the pixel rectangle `{height, width, x, y}` for `'mandelbrot'` or `'julia'`.
-     * @param {String} pane `'mandelbrot'` or `'julia'`
-     * @returns {{height: Number, width: Number, x: Number, y: Number}}
+     * @summary Builds a fresh mathematical session state seeded at the default Douady Rabbit landmark.
+     * @param {String} [sessionId='default'] Logical session identifier
+     * @returns {Object}
+     * @protected
      */
-    getPaneRect(pane) {
-        let me     = this,
-            width  = Math.max(2, Math.floor(me.canvasSize?.width || 0)),
-            height = Math.max(2, Math.floor(me.canvasSize?.height || 0)),
-            splitX = Math.max(1, Math.floor(width / 2) - 1);
-
-        if (pane === 'mandelbrot') {
-            return {height, width: splitX, x: 0, y: 0}
+    createSession(sessionId='default') {
+        return {
+            ci          : DEFAULT_LANDMARK.ci,
+            cr          : DEFAULT_LANDMARK.cr,
+            hoverScrub  : false,
+            id          : sessionId,
+            maxIter     : 180,
+            paletteName : 'campanile',
+            probeZi     : 0.32,
+            probeZr     : 0.28,
+            showDistance: true,
+            showOrbits  : true,
+            walkAngle   : 1.22,
+            walking     : false
         }
-
-        return {height, width: Math.max(1, width - splitX - 2), x: splitX + 2, y: 0}
     }
 
     /**
-     * @summary Returns live mathematical and renderer telemetry for the App Worker HUD.
+     * @summary Destroys every active surface and clears all session state.
+     * @param {...*} args Forwarded destroy arguments
+     */
+    destroy(...args) {
+        let me = this;
+
+        for (let surface of [...me.surfaces.values()]) {
+            surface.destroy()
+        }
+
+        me.surfaces.clear();
+        me.sessions.clear();
+        super.destroy(...args)
+    }
+
+    /**
+     * @summary Returns the shared math state for `sessionId`, creating it lazily when absent.
+     * @param {String} [sessionId='default'] Logical session identifier
      * @returns {Object}
      */
-    getSnapshot() {
-        let me         = this,
-            classified = ComplexDynamics.classifyParameter({ci: me.ci, cr: me.cr, maxIter: me.maxIter}),
-            probeOrbit = ComplexDynamics.traceOrbit({ci: me.ci, cr: me.cr, maxSteps: 64, zi: me.probeZi, zr: me.probeZr});
+    getSession(sessionId='default') {
+        let me      = this,
+            key     = sessionId || 'default',
+            session = me.sessions.get(key);
+
+        if (!session) {
+            session = me.createSession(key);
+            me.sessions.set(key, session)
+        }
+
+        return session
+    }
+
+    /**
+     * @summary Lists all active surfaces bound to `sessionId`.
+     * @param {String} sessionId Logical session identifier
+     * @returns {Neo.examples.component.juliaAtlas.canvas.AtlasSurface[]}
+     */
+    getSessionSurfaces(sessionId) {
+        let list = [];
+
+        for (let surface of this.surfaces.values()) {
+            if (surface.sessionId === sessionId) {
+                list.push(surface)
+            }
+        }
+
+        return list
+    }
+
+    /**
+     * @summary Returns complete mathematical and render telemetry for the targeted surface and its session.
+     * @param {Object} [data={}] Lookup payload (`{canvasId, sessionId, windowId}`)
+     * @returns {Object}
+     */
+    getSnapshot(data={}) {
+        let me              = this,
+            surface         = me.getSurface(data),
+            sessionId       = surface?.sessionId || data?.sessionId || data?.windowId || 'default',
+            session         = me.sessions.get(sessionId) || me.createSession(sessionId),
+            sessionSurfaces = me.getSessionSurfaces(sessionId),
+            mSurface        = sessionSurfaces.find(item => item.mode !== 'julia') || surface,
+            jSurface        = sessionSurfaces.find(item => item.mode !== 'mandelbrot') || surface,
+            classified      = ComplexDynamics.classifyParameter({ci: session.ci, cr: session.cr, maxIter: session.maxIter}),
+            probeOrbit      = ComplexDynamics.traceOrbit({ci: session.ci, cr: session.cr, maxSteps: 64, zi: session.probeZi, zr: session.probeZr});
 
         return {
-            ci                : me.ci,
+            ci                : session.ci,
             classification    : classified.summary,
             connected         : classified.connected,
-            cr                : me.cr,
-            frameCount        : me.frameCount,
-            juliaRefining     : me.juliaRefining,
-            juliaZoom         : DEFAULT_JULIA_VIEW.scale / me.juliaView.scale,
-            mandelbrotRefining: me.mandelbrotRefining,
-            mandelbrotRenders : me.mandelbrotRenders,
-            mandelbrotZoom    : DEFAULT_MANDELBROT_VIEW.scale / me.mandelbrotView.scale,
-            maxIter           : me.maxIter,
-            palette           : me.paletteName,
+            cr                : session.cr,
+            drawn             : Boolean(surface?.hasDrawnCurrentSize && surface.frameCount > 0),
+            frameCount        : surface?.frameCount || 0,
+            hoverScrub        : Boolean(session.hoverScrub),
+            juliaRefining     : Boolean(jSurface?.juliaRefining),
+            juliaZoom         : jSurface ? jSurface.getZoom('julia') : 1,
+            mandelbrotRefining: Boolean(mSurface?.mandelbrotRefining),
+            mandelbrotRenders : mSurface?.mandelbrotRenders || 0,
+            mandelbrotZoom    : mSurface ? mSurface.getZoom('mandelbrot') : 1,
+            maxIter           : session.maxIter,
+            mode              : surface?.mode || 'split',
+            palette           : session.paletteName,
             period            : classified.period,
             probeBounded      : probeOrbit.bounded,
             probeEscapeStep   : probeOrbit.escapeStep,
-            probeZi           : me.probeZi,
-            probeZr           : me.probeZr,
+            probeZi           : session.probeZi,
+            probeZr           : session.probeZr,
             region            : classified.region,
-            showDistance      : me.showDistance,
-            showOrbits        : me.showOrbits,
-            walking           : me.walking
+            showDistance      : session.showDistance,
+            showOrbits        : session.showOrbits,
+            surfaceCount      : sessionSurfaces.length,
+            walking           : session.walking
         }
     }
 
     /**
-     * @summary Returns which plane contains horizontal canvas coordinate `x`.
-     * @param {Number} x Canvas-relative horizontal pixel coordinate
-     * @returns {String}
+     * @summary Resolves the target surface by `canvasId`, falling back to `windowId` or a sole active surface.
+     * @param {Object} [data={}] Lookup payload (`{canvasId, windowId}`)
+     * @returns {Neo.examples.component.juliaAtlas.canvas.AtlasSurface|null}
      */
-    hitTestPane(x) {
-        let mRect = this.getPaneRect('mandelbrot');
-        return x <= mRect.width ? 'mandelbrot' : 'julia'
+    getSurface(data={}) {
+        let me = this;
+
+        if (data?.canvasId) {
+            return me.surfaces.get(data.canvasId) || null
+        }
+
+        if (data?.windowId) {
+            for (let surface of me.surfaces.values()) {
+                if (surface.windowId === data.windowId) {
+                    return surface
+                }
+            }
+        }
+
+        if (me.surfaces.size === 1) {
+            return me.surfaces.values().next().value
+        }
+
+        return null
     }
 
     /**
-     * @summary Starts a parameter pick, orbit probe, or Shift/secondary-button pan gesture.
-     * @param {Object} data Forwarded mouse down payload
+     * @summary Chooses the single renderable surface responsible for advancing Boundary Walk once per frame in a session.
+     * @param {String} sessionId Logical session identifier
+     * @returns {Neo.examples.component.juliaAtlas.canvas.AtlasSurface|null}
      */
-    onMouseDown(data) {
-        let me    = this,
-            pane  = me.hitTestPane(data.x ?? 0),
-            isPan = Boolean(data.shiftKey || data.button === 1 || data.button === 2),
-            pt;
+    getWalkDriver(sessionId) {
+        let candidates = this.getSessionSurfaces(sessionId).filter(surface => surface.canRender);
 
-        me.set({
-            activePane: pane,
-            dragMode  : isPan ? 'pan' : 'pick'
+        return candidates.find(surface => surface.mode !== 'julia') || candidates[0] || null
+    }
+
+    /**
+     * @summary Creates and binds a new `AtlasSurface` for `(canvasId, windowId)` inside its logical session.
+     * @param {Object} [data={}]            Initialization payload
+     * @param {String} [data.canvasId]      Canvas DOM id
+     * @param {String} [data.mode='split']  Initial plane mode (`'split'`, `'mandelbrot'`, or `'julia'`)
+     * @param {String} [data.sessionId]     Logical session key shared with companion windows
+     * @param {String} [data.windowId]      Owning browser window id
+     */
+    initGraph(data={}) {
+        let me        = this,
+            canvasId  = data.canvasId || 'default',
+            sessionId = data.sessionId || data.windowId || 'default',
+            existing  = me.surfaces.get(canvasId),
+            surface;
+
+        if (existing) {
+            existing.clearGraph({canvasId})
+        }
+
+        me.getSession(sessionId);
+
+        surface = Neo.create(AtlasSurface, {
+            mode         : data.mode || 'split',
+            ownerRenderer: me,
+            sessionId
         });
 
-        if (!isPan) {
-            pt = me.screenToComplex({pane, x: data.x ?? 0, y: data.y ?? 0});
+        me.surfaces.set(canvasId, surface);
+        surface.initGraph({canvasId, windowId: data.windowId})
+    }
 
-            if (pane === 'mandelbrot') {
-                me.set({
-                    ci           : pt.im,
-                    cr           : pt.re,
-                    juliaDirty   : true,
-                    juliaRefining: false,
-                    overlayDirty : true,
-                    walking      : false
+    /**
+     * @summary Reports whether any surface in `sessionId` is actively holding a Mandelbrot parameter drag.
+     * @param {String} sessionId Logical session identifier
+     * @returns {Boolean}
+     */
+    isSessionDraggingJulia(sessionId) {
+        for (let surface of this.surfaces.values()) {
+            if (surface.sessionId === sessionId && surface.dragMode === 'pick' && surface.activePane === 'mandelbrot') {
+                return true
+            }
+        }
+
+        return false
+    }
+
+    /**
+     * @summary Marks every Julia-bearing surface in `sessionId` dirty and schedules frames across all session surfaces.
+     * @param {String} sessionId            Logical session identifier
+     * @param {Object} [opts={}]            Dirty options
+     * @param {Boolean} [opts.interactive]  True to request coarse stride `3` for 60fps drag or hover lockstep
+     */
+    markSessionJuliaDirty(sessionId, opts={}) {
+        let interactive = Boolean(opts.interactive);
+
+        for (let surface of this.getSessionSurfaces(sessionId)) {
+            if (surface.mode !== 'mandelbrot') {
+                surface.set({
+                    juliaDirty      : true,
+                    juliaInteractive: interactive,
+                    juliaRefineRow  : 0,
+                    juliaRefining   : false,
+                    overlayDirty    : true
                 })
             } else {
-                me.set({
-                    overlayDirty: true,
-                    probeZi     : pt.im,
-                    probeZr     : pt.re
-                })
+                surface.overlayDirty = true
             }
 
-            me.scheduleFrame()
+            surface.scheduleFrame()
         }
     }
 
     /**
-     * @summary Completes the active drag gesture and triggers crisp `1x1` refinement on the affected plane.
-     * @param {Object} data Forwarded mouse up payload
+     * @summary Marks vector overlays dirty and schedules a frame on every surface in `sessionId`.
+     * @param {String} sessionId Logical session identifier
      */
-    onMouseUp(data) {
-        let me             = this,
-            wasJuliaUpdate = (me.dragMode === 'pick' && me.activePane === 'mandelbrot') ||
-                (me.dragMode === 'pan' && me.activePane === 'julia'),
-            wasMandelbrotPan = me.dragMode === 'pan' && me.activePane === 'mandelbrot',
-            updates          = {
-                activePane: null,
-                dragMode  : null
-            };
-
-        if (wasJuliaUpdate) {
-            updates.juliaRefineRow = 0;
-            updates.juliaRefining  = true
-        }
-
-        if (wasMandelbrotPan) {
-            updates.mandelbrotRefineRow = 0;
-            updates.mandelbrotRefining  = true
-        }
-
-        me.set(updates);
-
-        if (wasJuliaUpdate || wasMandelbrotPan) {
-            me.scheduleFrame()
+    markSessionOverlayDirty(sessionId) {
+        for (let surface of this.getSessionSurfaces(sessionId)) {
+            surface.overlayDirty = true;
+            surface.scheduleFrame()
         }
     }
 
     /**
-     * @summary Zooms the plane under the pointer while holding the complex coordinate at `(x, y)` invariant.
-     * @param {Object} data Forwarded wheel event payload
+     * @summary Pauses rendering on the targeted surface.
+     * @param {Object} [data={}] Lookup payload (`{canvasId, windowId}`)
      */
-    onWheel(data) {
-        let me       = this,
-            x        = data.x ?? 0,
-            y        = data.y ?? 0,
-            pane     = me.hitTestPane(x),
-            rect     = me.getPaneRect(pane),
-            view     = pane === 'mandelbrot' ? me.mandelbrotView : me.juliaView,
-            delta    = Math.max(-120, Math.min(120, data.wheel?.deltaY ?? 0)),
-            factor   = Math.exp(delta * 0.0022),
-            anchor   = me.screenToComplex({pane, x, y}),
-            newScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, view.scale * factor)),
-            minDim   = Math.max(1, Math.min(rect.width, rect.height)),
-            pxUnit   = newScale / minDim;
-
-        view.scale = newScale;
-        view.cx    = anchor.re - (x - (rect.x + rect.width * 0.5)) * pxUnit;
-        view.cy    = anchor.im + (y - (rect.y + rect.height * 0.5)) * pxUnit;
-
-        if (pane === 'mandelbrot') {
-            me.set({
-                mandelbrotDirty    : true,
-                mandelbrotRefineRow: 0,
-                mandelbrotRefining : false
-            })
-        } else {
-            me.set({
-                juliaDirty    : true,
-                juliaRefineRow: 0,
-                juliaRefining : false
-            })
-        }
-
-        me.overlayDirty = true;
-        me.scheduleFrame()
+    pause(data={}) {
+        this.getSurface(data)?.pause()
     }
 
     /**
-     * @summary Pauses rendering and cancels any queued animation frame so a subsequent resume never spawns a second loop.
+     * @summary Starts crisp `1x1` progressive refinement on every Julia-bearing surface in `sessionId`.
+     * @param {String} sessionId Logical session identifier
      */
-    pause() {
-        let me = this;
-
-        if (me.animationId && typeof cancelAnimationFrame === 'function') {
-            cancelAnimationFrame(me.animationId);
-            me.animationId = null
+    refineSessionJulia(sessionId) {
+        for (let surface of this.getSessionSurfaces(sessionId)) {
+            if (surface.mode !== 'mandelbrot' && surface.juliaBuffer) {
+                surface.set({
+                    juliaRefineRow: 0,
+                    juliaRefining : true,
+                    overlayDirty  : true
+                });
+                surface.scheduleFrame()
+            }
         }
-
-        super.pause()
     }
 
     /**
-     * @summary Advances one animation frame and schedules another only while work or Boundary Walk remains active.
+     * @summary Resets views on the targeted surface alone (`scope: 'surface'`) or across its whole session.
+     * @param {Object} [data={}]        Reset payload
+     * @param {String} [data.canvasId]  Target canvas id
+     * @param {String} [data.scope]     Pass `'surface'` to reset only the calling surface
+     * @param {String} [data.sessionId] Optional session id
+     * @param {String} [data.windowId]  Owning browser window id
      */
-    render() {
-        let me = this;
+    resetViews(data={}) {
+        let me      = this,
+            surface = me.getSurface(data);
 
-        me.animationId = null;
-
-        if (!me.canRender) {
+        if (!surface) {
             return
         }
 
-        me.renderFrame();
-
-        if (me.walking || me.mandelbrotDirty || me.mandelbrotRefining || me.juliaDirty || me.juliaRefining || me.overlayDirty) {
-            me.scheduleFrame()
-        }
-    }
-
-    /**
-     * @summary Executes one deterministic render pass (progressive Mandelbrot cache, progressive Julia fill, and vector overlays).
-     */
-    renderFrame() {
-        let me    = this,
-            ctx   = me.context,
-            mRect = me.getPaneRect('mandelbrot'),
-            jRect = me.getPaneRect('julia'),
-            bPt, stride, endRow;
-
-        if (!ctx || !me.mandelbrotBuffer || !me.juliaBuffer) {
+        if (data?.scope === 'surface') {
+            surface.resetViews();
             return
         }
 
-        if (me.walking) {
-            me.walkAngle = (me.walkAngle + 0.012) % (Math.PI * 2);
-            bPt          = ComplexDynamics.boundaryPoint({angle: me.walkAngle, offset: 0.01});
-            me.set({
-                ci           : bPt.ci,
-                cr           : bPt.cr,
-                juliaDirty   : true,
-                juliaRefining: false,
-                overlayDirty : true
-            })
-        }
-
-        if (me.mandelbrotDirty) {
-            stride = me.dragMode ? 3 : 2;
-            me.fillPlaneRows({
-                buffer  : me.mandelbrotBuffer,
-                endRow  : me.mandelbrotBuffer.height,
-                pane    : 'mandelbrot',
-                startRow: 0,
-                step    : stride
-            });
-            me.mandelbrotRenders++;
-            me.set({
-                mandelbrotDirty    : false,
-                mandelbrotRefineRow: 0,
-                mandelbrotRefining : !me.dragMode,
-                overlayDirty       : true
-            })
-        } else if (me.mandelbrotRefining) {
-            endRow = Math.min(me.mandelbrotBuffer.height, me.mandelbrotRefineRow + REFINE_ROWS_PER_FRAME);
-            me.fillPlaneRows({
-                buffer  : me.mandelbrotBuffer,
-                endRow,
-                pane    : 'mandelbrot',
-                startRow: me.mandelbrotRefineRow,
-                step    : 1
-            });
-            me.set({
-                mandelbrotRefineRow: endRow,
-                mandelbrotRefining : endRow < me.mandelbrotBuffer.height,
-                overlayDirty       : true
-            })
-        }
-
-        if (me.juliaDirty) {
-            stride = (me.walking || me.dragMode) ? 3 : 2;
-            me.fillPlaneRows({
-                buffer  : me.juliaBuffer,
-                endRow  : me.juliaBuffer.height,
-                pane    : 'julia',
-                startRow: 0,
-                step    : stride
-            });
-            me.set({
-                juliaDirty    : false,
-                juliaRefineRow: 0,
-                juliaRefining : !me.walking && !me.dragMode,
-                overlayDirty  : true
-            })
-        } else if (me.juliaRefining) {
-            endRow = Math.min(me.juliaBuffer.height, me.juliaRefineRow + REFINE_ROWS_PER_FRAME);
-            me.fillPlaneRows({
-                buffer  : me.juliaBuffer,
-                endRow,
-                pane    : 'julia',
-                startRow: me.juliaRefineRow,
-                step    : 1
-            });
-            me.set({
-                juliaRefineRow: endRow,
-                juliaRefining : endRow < me.juliaBuffer.height,
-                overlayDirty  : true
-            })
-        }
-
-        if (me.overlayDirty) {
-            ctx.putImageData(me.mandelbrotBuffer, mRect.x, mRect.y);
-            ctx.putImageData(me.juliaBuffer, jRect.x, jRect.y);
-            me.drawOverlays(ctx);
-            me.overlayDirty = false;
-            me.frameCount++
+        for (let item of me.getSessionSurfaces(surface.sessionId)) {
+            item.resetViews()
         }
     }
 
     /**
-     * @summary Resets both complex planes to their default framing.
+     * @summary Resumes rendering on the targeted surface.
+     * @param {Object} [data={}] Lookup payload (`{canvasId, windowId}`)
      */
-    resetViews() {
-        let me = this;
-
-        me.set({
-            juliaDirty         : true,
-            juliaRefineRow     : 0,
-            juliaRefining      : false,
-            juliaView          : {...DEFAULT_JULIA_VIEW},
-            mandelbrotDirty    : true,
-            mandelbrotRefineRow: 0,
-            mandelbrotRefining : false,
-            mandelbrotView     : {...DEFAULT_MANDELBROT_VIEW},
-            overlayDirty       : true
-        });
-        me.scheduleFrame()
+    resume(data={}) {
+        this.getSurface(data)?.resume()
     }
 
     /**
-     * @summary Resumes rendering via `scheduleFrame` so at most one animation loop is active.
-     */
-    resume() {
-        let me = this;
-
-        if (me.isPaused) {
-            me.isPaused = false;
-            me.scheduleFrame()
-        }
-    }
-
-    /**
-     * @summary Schedules one `requestAnimationFrame` tick if none is queued.
-     * @protected
-     */
-    scheduleFrame() {
-        let me = this;
-
-        if (!me.animationId && me.canRender && typeof requestAnimationFrame === 'function') {
-            me.animationId = requestAnimationFrame(me.renderLoop)
-        }
-    }
-
-    /**
-     * @summary Maps canvas CSS pixel coordinates `(x, y)` in a pane to complex coordinates `(re, im)`.
-     * @param {Object} data      Inverse projection inputs
-     * @param {String} data.pane `'mandelbrot'` or `'julia'`
-     * @param {Number} data.x    Canvas-relative horizontal coordinate
-     * @param {Number} data.y    Canvas-relative vertical coordinate
-     * @returns {{im: Number, re: Number}}
-     */
-    screenToComplex(data) {
-        let me     = this,
-            pane   = data.pane === 'mandelbrot' ? 'mandelbrot' : 'julia',
-            rect   = me.getPaneRect(pane),
-            view   = pane === 'mandelbrot' ? me.mandelbrotView : me.juliaView,
-            minDim = Math.max(1, Math.min(rect.width, rect.height)),
-            pxUnit = view.scale / minDim;
-
-        return {
-            im: view.cy - (data.y - (rect.y + rect.height * 0.5)) * pxUnit,
-            re: view.cx + (data.x - (rect.x + rect.width * 0.5)) * pxUnit
-        }
-    }
-
-    /**
-     * @summary Applies interactive state updates sent from the App Worker controller.
+     * @summary Applies interactive math state and surface mode deltas, fanning dirty flags across the session.
      * @param {Object}  [data={}]            Atlas state delta
+     * @param {String}  [data.canvasId]      Target canvas id
      * @param {Number}  [data.ci]            Imaginary component of `c`
      * @param {Number}  [data.cr]            Real component of `c`
+     * @param {Boolean} [data.hoverScrub]    Toggle continuous hover scrubbing of `c`
      * @param {Number}  [data.maxIter]       Iteration ceiling
+     * @param {String}  [data.mode]          Surface layout mode (`'split'`, `'mandelbrot'`, or `'julia'`)
      * @param {String}  [data.palette]       Palette slug
      * @param {Number}  [data.probeZi]       Probe seed imaginary part
      * @param {Number}  [data.probeZr]       Probe seed real part
+     * @param {String}  [data.sessionId]     Logical session key
      * @param {Boolean} [data.showDistance]  Toggle distance filaments
      * @param {Boolean} [data.showOrbits]    Toggle orbit overlays
      * @param {Boolean} [data.walking]       Toggle Boundary Walk animation
+     * @param {String}  [data.windowId]      Owning browser window id
      */
     setAtlasState(data={}) {
-        let me      = this,
-            mDirty  = false,
-            jDirty  = false,
-            updates = {};
+        let me             = this,
+            surface        = me.getSurface(data),
+            oldSessionId   = surface?.sessionId || null,
+            sessionId      = data.sessionId || oldSessionId || data.windowId || 'default',
+            session        = me.getSession(sessionId),
+            mDirty         = false,
+            jDirty         = false,
+            refineJulia    = false,
+            overlayChanged = false,
+            nextIter, updates;
 
-        if (Number.isFinite(data.cr) && data.cr !== me.cr) {
-            updates.cr = data.cr;
+        if (surface && data.sessionId && oldSessionId !== data.sessionId) {
+            surface.sessionId = data.sessionId;
+            if (oldSessionId && me.getSessionSurfaces(oldSessionId).length === 0) {
+                me.sessions.delete(oldSessionId)
+            }
+            mDirty = true;
+            jDirty = true
+        }
+
+        if (surface && data.mode && surface.mode !== data.mode) {
+            surface.mode = data.mode
+        }
+
+        if (Number.isFinite(data.cr) && data.cr !== session.cr) {
+            session.cr = data.cr;
             jDirty     = true
         }
 
-        if (Number.isFinite(data.ci) && data.ci !== me.ci) {
-            updates.ci = data.ci;
+        if (Number.isFinite(data.ci) && data.ci !== session.ci) {
+            session.ci = data.ci;
             jDirty     = true
         }
 
-        if (Number.isFinite(data.maxIter) && data.maxIter !== me.maxIter) {
-            updates.maxIter = Math.max(32, Math.min(512, Math.round(data.maxIter)));
-            mDirty          = true;
-            jDirty          = true
+        if (Number.isFinite(data.maxIter)) {
+            nextIter = Math.max(32, Math.min(512, Math.round(data.maxIter)));
+            if (nextIter !== session.maxIter) {
+                session.maxIter = nextIter;
+                mDirty          = true;
+                jDirty          = true
+            }
         }
 
-        if (data.palette && data.palette !== me.paletteName) {
-            updates.paletteName = data.palette;
+        if (data.palette && data.palette !== session.paletteName) {
+            session.paletteName = data.palette;
             mDirty              = true;
             jDirty              = true
         }
 
-        if (typeof data.showDistance === 'boolean' && data.showDistance !== me.showDistance) {
-            updates.showDistance = data.showDistance;
+        if (typeof data.showDistance === 'boolean' && data.showDistance !== session.showDistance) {
+            session.showDistance = data.showDistance;
             mDirty               = true;
             jDirty               = true
         }
 
-        if (typeof data.showOrbits === 'boolean' && data.showOrbits !== me.showOrbits) {
-            updates.showOrbits = data.showOrbits
+        if (typeof data.showOrbits === 'boolean' && data.showOrbits !== session.showOrbits) {
+            session.showOrbits = data.showOrbits;
+            overlayChanged     = true
         }
 
-        if (Number.isFinite(data.probeZr)) {
-            updates.probeZr = data.probeZr
+        if (typeof data.hoverScrub === 'boolean' && data.hoverScrub !== session.hoverScrub) {
+            session.hoverScrub = data.hoverScrub
         }
 
-        if (Number.isFinite(data.probeZi)) {
-            updates.probeZi = data.probeZi
+        if (Number.isFinite(data.probeZr) && data.probeZr !== session.probeZr) {
+            session.probeZr = data.probeZr;
+            overlayChanged  = true
         }
 
-        if (typeof data.walking === 'boolean' && data.walking !== me.walking) {
-            updates.walking = data.walking;
+        if (Number.isFinite(data.probeZi) && data.probeZi !== session.probeZi) {
+            session.probeZi = data.probeZi;
+            overlayChanged  = true
+        }
+
+        if (typeof data.walking === 'boolean' && data.walking !== session.walking) {
+            session.walking = data.walking;
+            overlayChanged  = true;
 
             if (!data.walking) {
+                refineJulia = true
+            }
+        }
+
+        if (!mDirty && !jDirty && !refineJulia && !overlayChanged) {
+            return
+        }
+
+        for (let item of me.getSessionSurfaces(sessionId)) {
+            updates = {overlayDirty: true};
+
+            if (mDirty && item.mode !== 'julia') {
+                updates.mandelbrotDirty     = true;
+                updates.mandelbrotRefineRow = 0;
+                updates.mandelbrotRefining  = false
+            }
+
+            if (jDirty && item.mode !== 'mandelbrot') {
+                updates.juliaDirty       = true;
+                updates.juliaInteractive = false;
+                updates.juliaRefineRow   = 0;
+                updates.juliaRefining    = false
+            } else if (refineJulia && item.mode !== 'mandelbrot' && item.juliaBuffer) {
                 updates.juliaRefineRow = 0;
                 updates.juliaRefining  = true
             }
-        }
 
-        if (mDirty) {
-            updates.mandelbrotDirty     = true;
-            updates.mandelbrotRefineRow = 0;
-            updates.mandelbrotRefining  = false
+            item.set(updates);
+            item.scheduleFrame()
         }
-
-        if (jDirty) {
-            updates.juliaDirty     = true;
-            updates.juliaRefineRow = 0;
-            updates.juliaRefining  = false
-        }
-
-        updates.overlayDirty = true;
-        me.set(updates);
-        me.scheduleFrame()
     }
 
     /**
-     * @summary Tracks continuous pointer drag for parameter scrubbing, orbit probing, and plane panning.
-     * @param {Object} data Forwarded mouse payload
+     * @summary Forwards resolved host CSS theme tokens to the targeted surface.
+     * @param {Object} data Palette payload (`{canvasId, palette, windowId}`)
+     */
+    setPalette(data) {
+        this.getSurface(data)?.setPalette(data)
+    }
+
+    /**
+     * @summary Applies the light/dark scheme to the targeted surface (or all surfaces for the scalar form).
+     * @param {Object|String} data `{canvasId, theme, windowId}` or scalar theme name
+     */
+    setTheme(data) {
+        if (Neo.isObject(data)) {
+            this.getSurface(data)?.setTheme(data)
+        } else {
+            for (let surface of this.surfaces.values()) {
+                surface.setTheme(data)
+            }
+        }
+    }
+
+    /**
+     * @summary Advances the shared Boundary Walk angle once and invalidates every surface in the session.
+     * @param {String} sessionId Logical session identifier
+     */
+    stepSessionWalk(sessionId) {
+        let me      = this,
+            session = me.getSession(sessionId),
+            bPt;
+
+        session.walkAngle = (session.walkAngle + 0.012) % (Math.PI * 2);
+        bPt               = ComplexDynamics.boundaryPoint({angle: session.walkAngle, offset: 0.01});
+        session.cr        = bPt.cr;
+        session.ci        = bPt.ci;
+        me.markSessionJuliaDirty(sessionId, {interactive: true})
+    }
+
+    /**
+     * @summary Removes a surface from the registry and drops its session when no surfaces remain bound to it.
+     * @param {Neo.examples.component.juliaAtlas.canvas.AtlasSurface} surface Surface being released
+     */
+    unregisterSurface(surface) {
+        let me         = this,
+            {canvasId} = surface;
+
+        if (!canvasId || me.surfaces.get(canvasId) !== surface) {
+            return
+        }
+
+        me.surfaces.delete(canvasId);
+
+        if (me.getSessionSurfaces(surface.sessionId).length === 0) {
+            me.sessions.delete(surface.sessionId)
+        }
+    }
+
+    /**
+     * @summary Routes pointer input to the targeted surface.
+     * @param {Object} data Forwarded mouse payload (`{canvasId, windowId, ...}`)
      */
     updateMouseState(data) {
-        let me = this,
-            pane, rect, view, minDim, pxUnit, pt;
-
-        super.updateMouseState(data);
-
-        if (data.leave) {
-            if (me.dragMode) {
-                me.onMouseUp(data)
-            }
-            return
-        }
-
-        if (!me.dragMode || !me.activePane || !(me.mouse.pressedButtons & 7)) {
-            return
-        }
-
-        if (data.down || data.up) {
-            return
-        }
-
-        pane = me.activePane;
-
-        if (me.dragMode === 'pan') {
-            rect    = me.getPaneRect(pane);
-            view    = pane === 'mandelbrot' ? me.mandelbrotView : me.juliaView;
-            minDim  = Math.max(1, Math.min(rect.width, rect.height));
-            pxUnit  = view.scale / minDim;
-            view.cx -= me.mouse.dx * pxUnit;
-            view.cy += me.mouse.dy * pxUnit;
-
-            if (pane === 'mandelbrot') {
-                me.set({
-                    mandelbrotDirty    : true,
-                    mandelbrotRefineRow: 0,
-                    mandelbrotRefining : false
-                })
-            } else {
-                me.set({
-                    juliaDirty   : true,
-                    juliaRefining: false
-                })
-            }
-
-            me.overlayDirty = true;
-            me.scheduleFrame();
-            return
-        }
-
-        pt = me.screenToComplex({pane, x: me.mouse.x, y: me.mouse.y});
-
-        if (pane === 'mandelbrot') {
-            me.set({
-                ci           : pt.im,
-                cr           : pt.re,
-                juliaDirty   : true,
-                juliaRefining: false,
-                overlayDirty : true,
-                walking      : false
-            })
-        } else {
-            me.set({
-                overlayDirty: true,
-                probeZi     : pt.im,
-                probeZr     : pt.re
-            })
-        }
-
-        me.scheduleFrame()
+        this.getSurface(data)?.updateMouseState(data)
     }
 
     /**
-     * @summary Reallocates per-pane `ImageData` buffers on resize, theme change, or palette override.
-     * @param {Number} width  Canvas width in CSS pixels
-     * @param {Number} height Canvas height in CSS pixels
-     * @protected
+     * @summary Routes canvas resize measurements to the targeted surface.
+     * @param {Object} data Resize payload (`{canvasId, height, width, windowId}`)
      */
-    updateResources(width, height) {
-        let me    = this,
-            ctx   = me.context,
-            mRect = me.getPaneRect('mandelbrot'),
-            jRect = me.getPaneRect('julia');
-
-        if (!ctx || width < 4 || height < 4) {
-            return
-        }
-
-        if (!me.mandelbrotBuffer || me.mandelbrotBuffer.width !== mRect.width || me.mandelbrotBuffer.height !== mRect.height) {
-            me.mandelbrotBuffer = ctx.createImageData(mRect.width, mRect.height)
-        }
-
-        if (!me.juliaBuffer || me.juliaBuffer.width !== jRect.width || me.juliaBuffer.height !== jRect.height) {
-            me.juliaBuffer = ctx.createImageData(jRect.width, jRect.height)
-        }
-
-        me.set({
-            juliaDirty         : true,
-            juliaRefineRow     : 0,
-            juliaRefining      : false,
-            mandelbrotDirty    : true,
-            mandelbrotRefineRow: 0,
-            mandelbrotRefining : false,
-            overlayDirty       : true
-        });
-        me.scheduleFrame()
+    updateSize(data) {
+        this.getSurface(data)?.updateSize(data)
     }
 }
 

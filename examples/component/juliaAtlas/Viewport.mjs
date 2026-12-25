@@ -21,12 +21,12 @@ const
         landmarkId: item.id,
         text      : item.name
     })),
-    PALETTE_CHOICES  = [
+    PALETTE_CHOICES        = [
         {text: 'Campanile', value: 'campanile'},
         {text: 'Blueprint', value: 'blueprint'},
         {text: 'Copperplate', value: 'ink'}
     ],
-    ITER_CHOICES     = [
+    ITER_CHOICES           = [
         {text: '96', value: '96'},
         {text: '180', value: '180'},
         {text: '320', value: '320'}
@@ -37,8 +37,8 @@ const
  *
  * Exposes declarative `[isDescriptor]`/`[mergeFrom]` child customization hooks (`headerConfig_`, `stageConfig_`,
  * `controlsConfig_`), binds live holomorphic telemetry via `Neo.state.Provider`, and pairs `AtlasCanvas` with
- * keyboard-accessible segmented controls for landmarks, palettes, iteration depth, orbits, filaments, and
- * Boundary Walk mode.
+ * keyboard-accessible segmented controls for landmarks, palettes, iteration depth, orbits, filaments, Hover Scrub,
+ * Boundary Walk, and SharedWorker multi-window Julia plane detachment.
  *
  * @class Neo.examples.component.juliaAtlas.Viewport
  * @extends Neo.container.Viewport
@@ -160,6 +160,7 @@ class Viewport extends BaseViewport {
 
                     items: [{
                         module   : AtlasCanvas,
+                        bind     : {hoverScrub: data => data.hoverScrub},
                         listeners: {
                             canvasReady: 'onCanvasReady',
                             interaction: 'onInteraction'
@@ -254,10 +255,28 @@ class Viewport extends BaseViewport {
                             }, {
                                 module: Button,
                                 bind  : {
+                                    pressed: data => data.hoverScrub,
+                                    ui     : data => data.hoverScrub ? 'primary' : 'ghost'
+                                },
+                                handler  : 'onHoverScrubToggle',
+                                reference: 'hover-scrub-btn',
+                                text     : 'Hover Scrub'
+                            }, {
+                                module: Button,
+                                bind  : {
                                     text: data => data.walking ? 'Pause Walk' : 'Walk ∂M',
                                     ui  : data => data.walking ? 'primary' : 'ghost'
                                 },
                                 handler: 'onWalkToggle'
+                            }, {
+                                module: Button,
+                                bind  : {
+                                    hidden: data => !data.canDetach,
+                                    text  : data => data.detached ? 'Re-dock Julia' : 'Detach Julia Plane',
+                                    ui    : data => data.detached ? 'primary' : 'ghost'
+                                },
+                                handler  : 'onDetachToggle',
+                                reference: 'detach-btn'
                             }, {
                                 module : Button,
                                 handler: 'onResetViews',
@@ -278,9 +297,26 @@ class Viewport extends BaseViewport {
                             tag      : 'span'
                         }, {
                             module: Component,
-                            cls   : ['neo-julia-atlas-hint'],
-                            tag   : 'span',
-                            text  : 'Drag left: sweep c · Drag right: trace z₀ · Scroll: zoom · Shift-drag: pan'
+                            bind  : {
+                                hidden: data => !data.launchHint,
+                                text  : data => data.launchHint
+                            },
+                            cls      : ['neo-julia-atlas-launch-hint'],
+                            reference: 'launch-hint',
+                            tag      : 'span'
+                        }, {
+                            module: Component,
+                            bind  : {
+                                text: data => data.detached
+                                    ? (data.hoverScrub
+                                        ? 'Hover M: scrub c live · Click: pin · Scroll: zoom · Shift-drag: pan'
+                                        : 'Drag M: sweep c · Scroll: zoom · Shift-drag: pan · Julia live in window B')
+                                    : (data.hoverScrub
+                                        ? 'Hover left: scrub c · Drag right: trace z₀ · Scroll: zoom · Shift-drag: pan'
+                                        : 'Drag left: sweep c · Drag right: trace z₀ · Scroll: zoom · Shift-drag: pan')
+                            },
+                            cls: ['neo-julia-atlas-hint'],
+                            tag: 'span'
                         }]
                     }]
                 }
@@ -325,9 +361,13 @@ class Viewport extends BaseViewport {
             data  : {
                 activeLandmark: DEFAULT_LANDMARK.id,
                 cLabel        : ComplexDynamics.formatComplex({im: DEFAULT_LANDMARK.ci, prefix: 'c', re: DEFAULT_LANDMARK.cr}),
+                canDetach     : false,
                 classification: DEFAULT_CLASSIFICATION.summary,
                 connected     : DEFAULT_CLASSIFICATION.connected,
+                detached      : false,
+                hoverScrub    : false,
                 landmarkNote  : DEFAULT_LANDMARK.note,
+                launchHint    : '',
                 maxIter       : 180,
                 palette       : 'campanile',
                 probeLabel    : 'z₀ = 0.28 + 0.32i · bounded',
