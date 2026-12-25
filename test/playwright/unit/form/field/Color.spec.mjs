@@ -151,7 +151,7 @@ test.describe('Neo.form.field.ComboBox: open-picker selection sync (#24900)', ()
     });
 });
 
-test.describe('Neo.form.field.Color: selection sync, swatch, construct, and boundary guards (#24900)', () => {
+test.describe('Neo.form.field.Color: selection sync, swatch, and construct guards', () => {
     const instances = [];
 
     async function createColorField(config={}) {
@@ -277,35 +277,6 @@ test.describe('Neo.form.field.Color: selection sync, swatch, construct, and boun
 
         expect(VDomUtil.find(field.vdom, field.getInputWrapperId())).toBeNull();
         expect(VDomUtil.find(field.vdom, field.getColorIndicatorId())).toBeNull()
-    });
-
-    test('onSelectPostLastItem and onSelectPreFirstItem refresh boundary items without calling missing super methods', async () => {
-        const field = await createColorField();
-
-        preparePicker(field);
-        const {list} = field;
-        list.vdom.cn[0] = null;
-        list.vdom.cn[2] = null;
-
-        expect(() => field.onSelectPreFirstItem()).not.toThrow();
-        expect(list.vdom.cn[0]?.id).toBe(list.getItemId(field.store.getAt(0)));
-
-        expect(() => field.onSelectPostLastItem()).not.toThrow();
-        expect(list.vdom.cn[2]?.id).toBe(list.getItemId(field.store.getAt(2)))
-    });
-
-    test('onSelectPostLastItem and onSelectPreFirstItem guard missing list or empty store', async () => {
-        const field = await createColorField();
-
-        expect(field.list).toBeNull();
-        expect(() => field.onSelectPostLastItem()).not.toThrow();
-        expect(() => field.onSelectPreFirstItem()).not.toThrow();
-
-        preparePicker(field);
-        field.store.clear();
-        expect(field.list.store.getCount()).toBe(0);
-        expect(() => field.onSelectPostLastItem()).not.toThrow();
-        expect(() => field.onSelectPreFirstItem()).not.toThrow()
     });
 });
 

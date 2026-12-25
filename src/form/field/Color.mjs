@@ -111,33 +111,6 @@ class Color extends ComboBox {
     getColorIndicatorId() {
         return `${this.id}__color-indicator`
     }
-
-    /**
-     * @summary Refreshes the last list item VDOM after navigation passes the end of the list.
-     * @protected
-     */
-    onSelectPostLastItem() {
-        let {list} = this,
-            index  = list?.store ? list.store.getCount() - 1 : -1;
-
-        if (index >= 0 && list.vdom?.cn) {
-            list.vdom.cn[index] = list.createItem(list.store.getAt(index), index);
-            list.update()
-        }
-    }
-
-    /**
-     * @summary Refreshes the first list item VDOM after navigation precedes the start of the list.
-     * @protected
-     */
-    onSelectPreFirstItem() {
-        let {list} = this;
-
-        if (list?.store?.getCount() > 0 && list.vdom?.cn) {
-            list.vdom.cn[0] = list.createItem(list.store.getAt(0), 0);
-            list.update()
-        }
-    }
 }
 
 export default Neo.setupClass(Color);
