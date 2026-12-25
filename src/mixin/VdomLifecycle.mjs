@@ -15,6 +15,8 @@ import {isDescriptor}   from '../core/ConfigSymbols.mjs';
 const {currentWorker} = Neo;
 /** @type {Symbol} Identity of the current initialization attempt on each component. */
 const initializationAttempt = Symbol('vnodeInitializationAttempt');
+/** @type {Symbol} Active theme-sheet wait (`{cancel, promise}`) in `initVnode()`. */
+const themeWait = Symbol('vnodeThemeWait');
 
 /**
  * @summary Mixin that renders a component: `initVnode()` for the first render, `update()` for later changes of its
@@ -188,6 +190,24 @@ class VdomLifecycle extends Base {
         return worker.awaitsThemeFiles(me.windowId, TreeBuilder.getShownComponents({
             boundaryIds: VDomUpdate.getWaitingScopes(me), component: me, depth, mergedChildIds
         }))
+    }
+
+    /**
+     * @summary Cancels a theme-deferred or in-flight `initVnode()` attempt before its DOM insert lands,
+     * releasing its `VDomUpdate` registry state so a subsequent mount starts cleanly.
+     * @protected
+     */
+    cancelInitVnode() {
+        let me = this;
+
+        me[themeWait]?.cancel();
+
+        if (!me[initializationAttempt]) {
+            return
+        }
+
+        delete me[initializationAttempt];
+        me.releaseInitVnode(() => VDomUpdate.executePromiseCallbacks(me.id, {deltas: []}))
     }
 
     /**
@@ -1026,13 +1046,27 @@ class VdomLifecycle extends Base {
         if (me.isDestroying || me.isDestroyed || (!app && worker?.isWindowDeparted?.(me.windowId))) return;
 
         if (autoMount && me.awaitsThemeFiles(-1)) {
-            return new Promise((resolve, reject) => {
+            if (me[themeWait]) {
+                return me[themeWait].promise
+            }
+
+            const wait = {};
+
+            wait.promise = new Promise((resolve, reject) => {
                 const waitId  = Symbol(),
                       cleanup = () => {
+                          if (me[themeWait] === wait) {
+                              delete me[themeWait]
+                          }
+
                           me.unregisterAsync(waitId);
                           worker.un('themeFilesArrived', resume, me)
                       },
-                      resume = () => {
+                      cancel  = () => {
+                          cleanup();
+                          resolve()
+                      },
+                      resume  = () => {
                           cleanup();
                           // The owner can move to a live app, but an app that has departed is not a render target.
                           if (me.mounted || me.isDestroying || me.isDestroyed || (app && !me.app)) {
@@ -1042,14 +1076,16 @@ class VdomLifecycle extends Base {
                           }
                       };
 
+                wait.cancel   = cancel;
+                me[themeWait] = wait;
+
                 // Base destroys registered async work synchronously. An Observable skips a destroyed scope,
                 // so without cancellation its one-shot listener could never settle this mount's promise.
-                me.registerAsync(waitId, () => {
-                    cleanup();
-                    resolve()
-                });
+                me.registerAsync(waitId, cancel);
                 worker.on('themeFilesArrived', resume, me, {once: true})
-            })
+            });
+
+            return wait.promise
         }
 
         const attempt          = me[initializationAttempt] = Symbol(),
@@ -1107,30 +1143,7 @@ class VdomLifecycle extends Base {
             }
         } catch (err) {
             if (isCurrentAttempt()) {
-                const postUpdates = VDomUpdate.postUpdateQueueMap.get(id) ?? null;
-                postUpdates && VDomUpdate.postUpdateQueueMap.remove(postUpdates);
-                me.isVdomUpdating      = false;
-                me.isVnodeInitializing = false;
-
-                if (app && !app.vnodeInitialized) {
-                    app.isVnodeInitializing = false
-                }
-
-                // Retire this attempt before rejection callbacks can start a newer flight.
-                VDomUpdate.unregisterInFlightUpdate(id);
-                try {
-                    VDomUpdate.rejectPromiseCallbacks(id, err)
-                } catch (error) {
-                    console.error('initVnode callback rejection failed', id, error)
-                }
-
-                if (isCurrent()) {
-                    try {
-                        VDomUpdate.triggerPostUpdates(id, postUpdates)
-                    } catch (error) {
-                        console.error('initVnode deferred update failed', id, error)
-                    }
-                }
+                me.releaseInitVnode(() => VDomUpdate.rejectPromiseCallbacks(id, err), isCurrent);
 
                 if (isCurrent() && !me.isVdomUpdating && me.needsVdomUpdate) {
                     me.update()
@@ -1335,6 +1348,45 @@ class VdomLifecycle extends Base {
                 (err) => {me.unregisterAsync(id); reject(err)}
             )
         })
+    }
+
+    /**
+     * @summary Releases an in-flight `initVnode()` attempt on failure or cancellation, retiring its registry entry,
+     * settling claimed promise callbacks, and triggering queued post-updates.
+     * @param {Function} settle Settles claimed callbacks on `VDomUpdate` (resolve on cancel, reject on failure).
+     * @param {Function} [isCurrent] Optional predicate guarding post-update dispatch when the owner was replaced.
+     * @protected
+     */
+    releaseInitVnode(settle, isCurrent) {
+        let me          = this,
+            {app, id}   = me,
+            postUpdates = VDomUpdate.postUpdateQueueMap.get(id) ?? null;
+
+        postUpdates && VDomUpdate.postUpdateQueueMap.remove(postUpdates);
+
+        me.isVdomUpdating      = false;
+        me.isVnodeInitializing = false;
+
+        if (app && !app.vnodeInitialized) {
+            app.isVnodeInitializing = false
+        }
+
+        // Retire this attempt before settlement callbacks can start a newer flight.
+        VDomUpdate.unregisterInFlightUpdate(id);
+
+        try {
+            settle()
+        } catch (error) {
+            console.error('initVnode callback settlement failed', id, error)
+        }
+
+        if (isCurrent ? isCurrent() : (!me.isDestroyed && (!id || !Neo.getComponent(id) || Neo.getComponent(id) === me))) {
+            try {
+                VDomUpdate.triggerPostUpdates(id, postUpdates)
+            } catch (error) {
+                console.error('initVnode deferred update failed', id, error)
+            }
+        }
     }
 
     /**
