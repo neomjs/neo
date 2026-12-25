@@ -1036,12 +1036,13 @@ class Splitter extends Component {
      * @protected
      */
     async registerParentResizeObserver(register, windowId=this.windowId) {
-        let me          = this,
-            parent      = me.parent,
-            componentId = me.id,
-            parentId    = me.getLayoutElementId(parent);
+        let me     = this,
+            parent = me.parent;
 
         if (!me.canKeyboardResize() || !parent || !windowId) return;
+
+        let componentId = me.id,
+            parentId    = me.getLayoutElementId(parent);
 
         let resizeObserver = await Neo.currentWorker?.getAddon('ResizeObserver', windowId)?.catch(() => null);
 

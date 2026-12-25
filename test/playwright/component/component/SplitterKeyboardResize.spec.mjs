@@ -494,6 +494,11 @@ test.describe('Neo.component.Splitter — keyboard resize', () => {
         // a warm-up axis press absorbs the browser's one-time re-snap after the scrolls
         await pressAndSettle(page, 'ArrowLeft', 1);
 
+        // with the scroll position reset above, the focused separator sits below the fold; scroll
+        // it into view before the drift phase, or a later resize mutation can scroll the focused
+        // element back into view, which would masquerade as a keyboard scroll in the drift bound
+        await handle.evaluate(node => node.scrollIntoView({block: 'nearest'}));
+
         const before   = await extentOf(page, 'splitter-kb-next', 'width'),
               atScroll = await host.evaluate(node => node.scrollTop);
 
