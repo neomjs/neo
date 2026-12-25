@@ -137,7 +137,7 @@ test.describe('examples/worker/northStar', () => {
     });
 
     test('by day the shutter opens for a moment only', async ({page}) => {
-        const exposure = page.getByRole('toolbar', {name: /^Exposure/});
+        const exposure = page.getByRole('toolbar', {name: /^Star trails/});
 
         await open(page);
         await expect(exposure).toBeVisible();

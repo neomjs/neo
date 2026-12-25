@@ -228,10 +228,10 @@ class Viewport extends BaseViewport {
                             items: [{
                                 module: Component,
                                 tag   : 'span',
-                                text  : 'Exposure'
+                                text  : 'Star trails'
                             }, {
                                 module   : Segmented,
-                                ariaLabel: 'Exposure: how long the shutter is open',
+                                ariaLabel: 'Star trails: how long the shutter is open',
                                 bind     : {value: 'exposure'},
                                 choices  : [
                                     {text: 'A moment',   value: '0'},
