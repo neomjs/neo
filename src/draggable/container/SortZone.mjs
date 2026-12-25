@@ -232,6 +232,13 @@ class SortZone extends DragZone {
     static activeTrace = null
 
     /**
+     * Set by {@link Neo.container.Base#destroy} when the owner tears down during an active {@link #onDragEnd};
+     * triggers deferred {@link #destroy} once {@link #processDragEnd} settles.
+     * @member {Boolean} destroyOnDragEnd=false
+     * @protected
+     */
+    destroyOnDragEnd = false
+    /**
      * @member {Boolean} isOverDragging=false
      * @protected
      */
@@ -642,6 +649,11 @@ class SortZone extends DragZone {
             if (!me.isDestroying && !me.isDestroyed && me.dragEndLatch === latch) {
                 me.dragEndActive = false;
                 me.dragEndLatch  = null
+            }
+
+            if (me.destroyOnDragEnd && !me.isDestroying && !me.isDestroyed) {
+                me.destroyOnDragEnd = false;
+                me.destroy()
             }
         }
     }

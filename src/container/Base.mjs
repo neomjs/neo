@@ -305,7 +305,7 @@ class Container extends Component {
                 windowId           : me.windowId
             }, me.sortZoneConfig))
         } else if (me.sortZone) {
-            me.sortZone.adjustItemCls(Boolean(value))
+            me.sortZone.adjustItemCls?.(Boolean(value))
         }
     }
 
@@ -615,15 +615,23 @@ class Container extends Component {
     }
 
     /**
-     * @summary Destroys the container's sort zone, layout, and child items before delegating component teardown.
+     * @summary Destroys the container's sort zone (deferring while drag-end is active), layout, and child items before delegating component teardown.
      * @param {Boolean} [updateParentVdom=false] true to remove the component from the parent vdom => real dom
      * @param {Boolean} [silent=false] true to update the vdom silently (useful for destroying multiple child items in a row)
      */
     destroy(updateParentVdom=false, silent=false) {
         let me = this;
 
-        me.sortZone?.destroy();
-        me.sortZone = null;
+        if (me.sortZone) {
+            if (me.sortZone.dragEndActive) {
+                me.sortZone.destroyOnDragEnd = true
+            } else {
+                me.sortZone.destroy?.()
+            }
+
+            me.sortZone = null
+        }
+
         me.layout?.destroy();
 
         me.items?.forEach(item => {

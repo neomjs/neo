@@ -588,7 +588,7 @@ class Component extends Abstract {
                 me.dropZone = Neo.create({module, appName: me.appName, owner: me, windowId: me.windowId, ...me.dropZoneConfig})
             })
         } else if (!value && me.dropZone) {
-            me.dropZone.destroy();
+            me.dropZone.destroy?.();
             me.dropZone = null
         }
     }
@@ -1690,7 +1690,7 @@ class Component extends Abstract {
 
         // the main thread holds the registration, so nothing else would retire it with the component
         me.nativeDragZone && me.retireNativeDragZone();
-        me.dropZone?.destroy();
+        me.dropZone?.destroy?.();
         me.dropZone = null;
 
         me.controller = null; // triggers destroy()

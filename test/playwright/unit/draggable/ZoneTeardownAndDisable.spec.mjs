@@ -86,6 +86,75 @@ test.describe('Draggable & droppable zone teardown, runtime disable, and tree ke
         expect(InstanceManager.get(sortZone.id)).toBeNull()
     });
 
+    test('container.Base#destroy() and runtime disable tolerate plain stub sortZone and dropZone objects without methods', () => {
+        const container = Neo.create(Container, {appName}),
+              target    = Neo.create(Component, {appName});
+
+        container.sortZone = {itemRects: null, scrollLeft: 0};
+        expect(() => {container.dragResortable = true}).not.toThrow();
+        expect(() => {container.dragResortable = false}).not.toThrow();
+        expect(() => container.destroy()).not.toThrow();
+        expect(container.sortZone).toBeNull();
+
+        target.dropZone = {};
+        expect(() => {target.droppable = true}).not.toThrow();
+        expect(() => {target.droppable = false}).not.toThrow();
+        expect(target.dropZone).toBeNull();
+
+        target.dropZone = {};
+        expect(() => target.destroy()).not.toThrow();
+        expect(target.dropZone).toBeNull()
+    });
+
+    test('container.Base#destroy() defers sortZone teardown while dragEndActive is true and destroys it once onDragEnd settles', async () => {
+        const container = Neo.create(Container, {
+            appName,
+            dragResortable: true,
+            sortZoneConfig: {module: ContainerSortZone},
+            items         : [
+                {ntype: 'component', text: 'A'},
+                {ntype: 'component', text: 'B'}
+            ]
+        });
+
+        await flushLazyImports();
+
+        const {sortZone} = container,
+              started    = Promise.withResolvers(),
+              gate       = Promise.withResolvers();
+
+        let processDragEndCompleted = false;
+
+        sortZone.processDragEnd = async () => {
+            started.resolve();
+            await gate.promise;
+            if (sortZone.isDestroying || sortZone.isDestroyed) {
+                return
+            }
+            processDragEndCompleted = true
+        };
+
+        const dragEndPromise = sortZone.onDragEnd({});
+
+        await started.promise;
+        expect(sortZone.dragEndActive).toBe(true);
+
+        // Destroying the owner mid-dragEnd defers zone teardown so processDragEnd can finish
+        container.destroy();
+
+        expect(container.sortZone).toBeNull();
+        expect(sortZone.destroyOnDragEnd).toBe(true);
+        expect(sortZone.isDestroyed).toBeFalsy();
+        expect(InstanceManager.get(sortZone.id)).toBe(sortZone);
+
+        gate.resolve();
+        await dragEndPromise;
+
+        expect(processDragEndCompleted).toBe(true);
+        expect(sortZone.isDestroyed).toBe(true);
+        expect(InstanceManager.get(sortZone.id)).toBeNull()
+    });
+
     test('dialog.Base#destroy() destroys and nulls its dragZone and active dragProxy', async () => {
         const dialog = Neo.create(Dialog, {
             appName,
