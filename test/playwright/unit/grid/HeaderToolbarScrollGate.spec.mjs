@@ -39,7 +39,7 @@ import Toolbar        from '../../../../src/grid/header/Toolbar.mjs';
  */
 function makeToolbar(dragActive) {
     const toolbar = Neo.create(Toolbar, {});
-    toolbar.sortZone = {itemRects: dragActive ? [{left: 0, width: 100}] : null, scrollLeft: 0};
+    toolbar.sortZone = {destroy() {}, itemRects: dragActive ? [{left: 0, width: 100}] : null, scrollLeft: 0};
     return toolbar;
 }
 

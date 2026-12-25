@@ -1,6 +1,7 @@
 import Controller from '../../../../src/controller/Component.mjs';
 
 /**
+ * @summary Controller mapping the news routes to the active tab of the portal news view.
  * @class Portal.view.news.TabContainerController
  * @extends Neo.controller.Component
  */

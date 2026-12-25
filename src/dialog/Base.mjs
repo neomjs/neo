@@ -885,6 +885,7 @@ class Dialog extends Panel {
     }
 
     /**
+     * @summary Tears down the dialog's drag zone, sheet gesture, boundary observation, and modal mask before destruction.
      * A modal dialog on the page releases its mask however it leaves: through close(), or destroyed by its owner.
      * @param {...*} args Arguments to pass to the superclass destroy method.
      */
@@ -893,7 +894,8 @@ class Dialog extends Panel {
 
         me.retireSheetGesture();
         me.dragStartAbortController?.abort();
-        me.dragZone?.un('dragCancel', me.onDragCancel, me);
+        me.dragZone?.destroy();
+        me.dragZone = null;
         me.mounted && me.modal && me.syncModalMask(me.id, false);
         me.#releaseBoundaryObservation();
 

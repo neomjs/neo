@@ -4,31 +4,11 @@
         "why": "listed before the check"
     },
     {
-        "path": "examples/button/segmented",
-        "why": "listed before the check"
-    },
-    {
         "path": "examples/calendar/basic",
         "why": "listed before the check"
     },
     {
-        "path": "examples/component/billiardSurface",
-        "why": "listed before the check"
-    },
-    {
         "path": "examples/component/canvas",
-        "why": "listed before the check"
-    },
-    {
-        "path": "examples/component/hyperbolicPants",
-        "why": "listed before the check"
-    },
-    {
-        "path": "examples/component/juliaAtlas",
-        "why": "listed before the check"
-    },
-    {
-        "path": "examples/component/modularTorus",
         "why": "listed before the check"
     },
     {
@@ -57,10 +37,6 @@
     },
     {
         "path": "examples/component/mwc/textFields",
-        "why": "listed before the check"
-    },
-    {
-        "path": "examples/component/poincareDisk",
         "why": "listed before the check"
     },
     {
@@ -121,10 +97,6 @@
     },
     {
         "path": "examples/grid/lockedColumns",
-        "why": "listed before the check"
-    },
-    {
-        "path": "examples/list/valuePicker",
         "why": "listed before the check"
     },
     {
@@ -212,19 +184,7 @@
         "why": "listed before the check"
     },
     {
-        "path": "examples/theme/overprint",
-        "why": "listed before the check"
-    },
-    {
         "path": "examples/theme/specimen",
-        "why": "listed before the check"
-    },
-    {
-        "path": "examples/tidewatch",
-        "why": "listed before the check"
-    },
-    {
-        "path": "examples/tidewatchWatchroom",
         "why": "listed before the check"
     },
     {
@@ -241,10 +201,6 @@
     },
     {
         "path": "examples/worker/hiddenResize",
-        "why": "listed before the check"
-    },
-    {
-        "path": "examples/worker/northStar",
         "why": "listed before the check"
     }
 ]

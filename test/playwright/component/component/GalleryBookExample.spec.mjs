@@ -19,7 +19,7 @@ test.describe('Standalone GalleryBook example', () => {
 
             await book.getByRole('button', {name: 'Open book'}).click();
             const contentsList = book.locator('.neo-book-contents-page .neo-book-chapter-list');
-            await expect(contentsList.getByRole('link')).toHaveCount(7);
+            await expect(contentsList.getByRole('link')).toHaveCount(9);
             await expect.poll(() => contentsList.evaluate(node => node.scrollHeight - node.clientHeight)).toBeLessThanOrEqual(1);
 
             await book.locator('.neo-book-contents-page').getByRole('link', {name: /Physics off the main thread/}).click();

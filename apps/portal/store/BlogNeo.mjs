@@ -2,6 +2,7 @@ import NeoBlogModel from '../model/BlogNeo.mjs';
 import Store        from '../../../src/data/Store.mjs';
 
 /**
+ * @summary Store of neo.mjs blog entries rendered by the portal blog view.
  * @class Portal.store.BlogNeo
  * @extends Neo.data.Store
  */

@@ -301,6 +301,55 @@ test.describe('Neo.selection.TreeModel arrow keys', () => {
         tree = null
     });
 
+    test('native arrows navigate the event target when focus and selection differ', async () => {
+        await createTree();
+
+        model().onKeyDownDown({target: {id: tree.getItemId('a')}});
+        expect(selectedId()).toBe('a1');
+
+        model().onKeyDownRight({target: {id: tree.getItemId('c')}});
+        expect(tree.store.get('c').collapsed).toBe(false);
+        expect(tree.store.get('a').collapsed).toBe(false);
+
+        model().onKeyDownRight({target: {id: tree.getItemId('c')}});
+        expect(selectedId()).toBe('c1')
+    });
+
+    test('an old focus acknowledgement cannot clear a newer request for the same item', async () => {
+        await createTree();
+
+        const navigateTo = Neo.main.addon.Navigator.navigateTo,
+              pending    = [],
+              event      = {target: {id: tree.getItemId('a')}};
+
+        tree.mounted = true;
+        Neo.main.addon.Navigator.navigateTo = () => new Promise(resolve => pending.push(resolve));
+
+        try {
+            model().onKeyDownDown(event);
+            model().onKeyDownUp(event);
+            model().onKeyDownDown(event);
+            expect(selectedId()).toBe('a1');
+            expect(pending).toHaveLength(3);
+
+            pending[0]();
+            await Promise.resolve();
+            model().onKeyDownDown(event);
+            expect(selectedId()).toBe('a2');
+            expect(pending).toHaveLength(4);
+
+            pending.forEach(resolve => resolve());
+            await Promise.resolve();
+            model().onKeyDownDown(event);
+            expect(selectedId()).toBe('a1')
+        } finally {
+            pending.forEach(resolve => resolve());
+            await Promise.resolve();
+            Neo.main.addon.Navigator.navigateTo = navigateTo;
+            tree.mounted = false
+        }
+    });
+
     test('ArrowDown and ArrowUp walk the visible items and skip collapsed branches', async () => {
         await createTree();
 

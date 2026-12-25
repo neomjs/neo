@@ -507,6 +507,7 @@ test.describe('dock maximize as a declinable plugin', () => {
               zone   = bar.sortZone = {
                   allowOverdrag      : true,
                   boundaryContainerId: workspace.id,
+                  destroy() {},
                   enableCrossZoneDrag: true,
                   enableProxyToPopup : true,
                   id                 : 'test-dock-tab-sortzone',

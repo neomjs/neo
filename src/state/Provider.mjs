@@ -73,6 +73,14 @@ class Provider extends Base {
          * Changes to dependencies (accessed via `data.propertyName`) will automatically re-run the formula.
          * A formula that reads a key which does not exist yet re-runs once that key gets created on this
          * provider or on one of its parents.
+         *
+         * Formula outputs write via `setData()`, intentionally following the same closest-owner resolution
+         * as explicit `setData()` / `setState()` calls so deeply nested component trees can keep private
+         * inputs low while projecting derived summaries into an ancestor-owned key:
+         * - Declare `formulaKey` in this provider's `data` (or ensure no ancestor declares it) to own and
+         *   shadow the derived value locally.
+         * - Omit `formulaKey` from this provider's `data` while an ancestor declares it to project the
+         *   computed value directly onto that ancestor owner.
          * @member {Object|null} formulas_=null
          * @example
          *     data: {
@@ -238,8 +246,11 @@ class Provider extends Base {
 
     /**
      * Triggered after the formulas config got changed.
-     * This method sets up reactive effects for each defined formula.
-     * Each formula function receives the hierarchical data proxy, allowing implicit dependency tracking.
+     * Sets up reactive effects for each defined formula, pulling dependencies through the hierarchical
+     * data proxy and writing outputs via `setData()` so `data` declarations remain the single ownership
+     * rule across the provider hierarchy (local declaration shadows locally; omitting an ancestor-owned
+     * key projects the derived value upward without hoisting child-local inputs).
+     * @summary Wires lazy reactive formula effects with untracked closest-owner writes.
      * @param {Object|null} value The new formulas configuration.
      * @param {Object|null} oldValue The old formulas configuration.
      * @protected
@@ -263,7 +274,10 @@ class Provider extends Base {
                         EffectManager.pauseTracking();
 
                         try {
-                            me.setDataAtSameLevel(formulaKey, result)
+                            // Deliberately uses setData() rather than setDataAtSameLevel() so formulas obey
+                            // the provider tree's closest-owner rule: declaring formulaKey in child data
+                            // shadows locally, while omitting an ancestor-owned key projects upward.
+                            me.setData(formulaKey, result)
                         } finally {
                             EffectManager.resumeTracking()
                         }

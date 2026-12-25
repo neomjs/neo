@@ -256,7 +256,68 @@ test.describe('Neo.state.Provider reactivity tracking leaks (#24747)', () => {
         }
     });
 
-    test('a child formula with a homonymous key writes to the child provider without mutating the parent', () => {
+    test('a child formula whose key is omitted from child data projects updates to the closest ancestor owner without self-subscribing', () => {
+        let formulaRuns = 0;
+
+        const rootProvider = Neo.create(StateProvider, {
+            data: {
+                base   : 10,
+                summary: 'initial'
+            }
+        });
+
+        const midProvider = Neo.create(StateProvider, {
+            data  : {offset: 5},
+            parent: rootProvider
+        });
+
+        const childProvider = Neo.create(StateProvider, {
+            data    : {multiplier: 2},
+            formulas: {
+                summary: data => {
+                    formulaRuns++;
+                    return `Total:${data.base * data.multiplier + data.offset}`
+                }
+            },
+            parent: midProvider
+        });
+
+        try {
+            expect(formulaRuns).toBe(1);
+            expect(rootProvider.getData('summary')).toBe('Total:25');
+            expect(childProvider.getData('summary')).toBe('Total:25');
+            expect(childProvider.getDataConfig('summary'), 'no local child shadow is created').toBeNull();
+            expect(midProvider.getDataConfig('summary'), 'no intermediate shadow is created').toBeNull();
+            expect(childProvider.getOwnerOfDataProperty('summary').owner).toBe(rootProvider);
+
+            // Ancestor, intermediate, and local dependency updates all project to the root owner
+            rootProvider.setData('base', 15);
+            expect(rootProvider.getData('summary')).toBe('Total:35');
+            expect(formulaRuns).toBe(2);
+
+            midProvider.setData('offset', 10);
+            expect(rootProvider.getData('summary')).toBe('Total:40');
+            expect(formulaRuns).toBe(3);
+
+            childProvider.setData('multiplier', 3);
+            expect(rootProvider.getData('summary')).toBe('Total:55');
+            expect(formulaRuns).toBe(4);
+
+            // External write to the ancestor output key must NOT re-trigger the child formula
+            rootProvider.setData('summary', 'override');
+            expect(formulaRuns).toBe(4);
+
+            childProvider.setData('multiplier', 4);
+            expect(rootProvider.getData('summary')).toBe('Total:70');
+            expect(formulaRuns).toBe(5)
+        } finally {
+            childProvider.destroy();
+            midProvider.destroy();
+            rootProvider.destroy()
+        }
+    });
+
+    test('a child formula whose key is declared in child data shadows locally without mutating the parent', () => {
         const parentProvider = Neo.create(StateProvider, {
             data: {
                 base : 10,
@@ -265,7 +326,7 @@ test.describe('Neo.state.Provider reactivity tracking leaks (#24747)', () => {
         });
 
         const childProvider = Neo.create(StateProvider, {
-            data    : {multiplier: 2},
+            data    : {label: null, multiplier: 2},
             formulas: {
                 label: data => `Child:${data.base * data.multiplier}`
             },

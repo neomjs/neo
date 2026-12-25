@@ -1,6 +1,7 @@
 import Model from '../../../src/data/Model.mjs';
 
 /**
+ * @summary Tree-node model for the portal Pull Requests view, mirroring the ticket model with lazy chunk folders.
  * Tree-node model for the portal Pull Requests view. Mirrors `Portal.model.Ticket`: release group
  * roots, chunk folder nodes and PR leaves of the chunked surface. The `childCount` / `childrenUrl` /
  * `contentDir` / `filePrefix` fields carry the chunk nodes' lazy-load and content-reconstruction

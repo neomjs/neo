@@ -104,6 +104,11 @@ class DragZone extends Base {
          */
         dragElementRect: null,
         /**
+         * @member {Neo.component.Base|null} dragPlaceholder=null
+         * @protected
+         */
+        dragPlaceholder: null,
+        /**
          * @member {Neo.component.Base|null} dragProxy=null
          * @protected
          */
@@ -443,8 +448,9 @@ class DragZone extends Base {
             me.dragProxy = proxy = Neo.create(config);
 
             if (isContainer) {
-                await proxy.mountedPromise;
+                await me.trap(proxy.mountedPromise);
                 if (effectiveSignal?.aborted) return;
+                if (me.isDestroyed || me.owner?.isDestroyed) throw Neo.isDestroyed;
 
                 me.dragPlaceholder = Neo.create({
                     module: Component,
@@ -459,11 +465,13 @@ class DragZone extends Base {
                 me.dragStartIndex = me.owner.items.indexOf(component);
 
                 // Fetch the vnode from the vdom worker, without mounting it.
-                let {vnode} = await Neo.vdom.Helper.create({vdom: me.dragPlaceholder.vdom});
+                let vnodeResult = Neo.vdom.Helper.create({vdom: me.dragPlaceholder.vdom}),
+                    {vnode}     = vnodeResult?.then ? await me.trap(vnodeResult) : vnodeResult;
                 if (effectiveSignal?.aborted) return;
+                if (me.isDestroyed || me.owner?.isDestroyed) throw Neo.isDestroyed;
 
                 // Manual DOM manipulation to preserve Component state (e.g., Canvas or Charts)
-                await Neo.applyDeltas(me.windowId, [{
+                await me.trap(Neo.applyDeltas(me.windowId, [{
                     action  : 'insertNode',
                     index   : me.dragStartIndex,
                     parentId: me.owner.getVdomItemsRoot().id,
@@ -473,9 +481,10 @@ class DragZone extends Base {
                     id      : component.id,
                     index   : 0,
                     parentId: proxy.id
-                }]);
+                }]));
 
                 if (effectiveSignal?.aborted) return;
+                if (me.isDestroyed || me.owner?.isDestroyed) throw Neo.isDestroyed;
                 me.dragPlaceholder.set({
                     vnode,
                     mounted         : true,
@@ -589,27 +598,32 @@ class DragZone extends Base {
     }
 
     /**
+     * @summary Runs the main-thread drag-start handshake, creates the drag proxy, and fires `dragStart`; aborts with `Neo.isDestroyed` if torn down while waiting on the handshake or proxy setup.
      * @param {Object} data
      * @param {AbortSignal} [signal] Stops an unfinished drag after an asynchronous setup step.
      * @param {Number} [gestureId] Require a live Main-thread gesture for an owner that cancels unfinished setup.
      */
     async dragStart(data, signal, gestureId) {
         let me                         = this,
-            {appName, owner, windowId} = me,
-            {cls}                      = owner,
-            rect                       = me.getDragElementRect(data),
+            {appName, owner, windowId} = me;
+
+        if (me.isDestroyed || !owner || owner.isDestroyed) throw Neo.isDestroyed;
+
+        let {cls} = owner,
+            rect  = me.getDragElementRect(data),
             mainData, offsetX, offsetY;
 
         me.setData();
 
-        mainData = await Neo.main.addon.DragDrop.setConfigs({
+        mainData = await me.trap(Neo.main.addon.DragDrop.setConfigs({
             appName,
             windowId,
             ...me.getMainThreadConfigs(data, rect),
             ...(gestureId != null && {gestureId})
-        });
+        }));
 
         if (signal?.aborted) return;
+        if (me.isDestroyed || owner.isDestroyed) throw Neo.isDestroyed;
         me.boundaryContainerRect = mainData.boundaryContainerRect;
         me.fixedOrigin           = mainData.fixedOrigin;
 
@@ -632,7 +646,8 @@ class DragZone extends Base {
                     : rect;
 
             await me.createDragProxy(proxyData, true);
-            if (signal?.aborted) return
+            if (signal?.aborted) return;
+            if (me.isDestroyed || owner.isDestroyed) throw Neo.isDestroyed
         }
 
         me.fire('dragStart', {

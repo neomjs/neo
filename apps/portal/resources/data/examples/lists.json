@@ -318,6 +318,27 @@
         "lookFor": "Scroll through the records, then raise bufferRowRange or itemHeight in the panel."
     },
     {
+        "id": "value-picker",
+        "kind": "component",
+        "image": "devmode/tiles/list-valuePicker-14.jpg",
+        "hasLightCover": true,
+        "name": "Value picker",
+        "environments": ["Desktop", "Mobile"],
+        "sourceUrl": "examples/list/valuePicker",
+        "urls": {
+            "devmode": "examples/list/valuePicker/index.html",
+            "dist_dev": "dist/development/examples/list/valuePicker/index.html",
+            "dist_esm": "dist/esm/examples/list/valuePicker/index.html",
+            "dist_prod": "dist/production/examples/list/valuePicker/index.html"
+        },
+        "hiddenIn": [],
+        "family": "lists",
+        "order": 1401,
+        "component": "ValuePicker",
+        "feature": "A checklist to search, with a count beside every value",
+        "lookFor": "Check a few formats, then type pap into searchValue. What is checked stays in view, even without a match."
+    },
+    {
         "id": "swipe-actions",
         "family": "lists",
         "order": 1402,
