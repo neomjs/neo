@@ -22,19 +22,21 @@ import {expect, test} from '@playwright/test';
 import Neo            from '../../../../../../src/Neo.mjs';
 import * as core      from '../../../../../../src/core/_export.mjs';
 import Renderer       from '../../../../../../examples/component/modularTorus/canvas/Renderer.mjs';
+import Viewport       from '../../../../../../examples/component/modularTorus/Viewport.mjs';
 
 /**
- * @summary Builds a minimal 2D rendering context stub that records drawn text calls for layout assertions.
+ * @summary Builds a minimal 2D rendering context stub that records drawn text and arc calls for layout assertions.
  * @param {Number} width
  * @param {Number} height
- * @returns {{ctx: Object, texts: Array<{text: String, x: Number, y: Number}>}}
+ * @returns {{arcs: Array<{r: Number, x: Number, y: Number}>, ctx: Object, texts: Array<{text: String, x: Number, y: Number}>}}
  */
 const createStubContext = (width, height) => {
+    const arcs  = [];
     const texts = [];
     const noop  = () => {};
 
     const ctx = {
-        arc             : noop,
+        arc             : (x, y, r) => arcs.push({r, x, y}),
         beginPath       : noop,
         canvas          : {height, width},
         clip            : noop,
@@ -55,7 +57,7 @@ const createStubContext = (width, height) => {
         strokeRect      : noop
     };
 
-    return {ctx, texts}
+    return {arcs, ctx, texts}
 };
 
 /**
@@ -199,5 +201,115 @@ test.describe('Neo.examples.component.modularTorus.Renderer', () => {
             globalThis.requestAnimationFrame = origRaf;
             Renderer.clearGraph()
         }
+    });
+
+    test('the v2 handle stays under the pointer, and a press on it changes nothing, also after S', () => {
+        const press  = (x, y, extra) => Renderer.updateMouseState({button: 0, buttons: 1, x, y, ...extra});
+        const handle = () => {
+            const marked = Renderer.getMarkedBasis();
+            return Renderer.torusToScreen({x: marked.b, y: marked.d}, {markedBasis: marked, plate: Renderer.plates.torus})
+        };
+
+        resetRenderer(1200, 800, 'hexagonal');
+        Renderer.applyModularAction({op: 'S'});
+
+        const before = Renderer.getTelemetry(), at = handle();
+        press(at.x, at.y, {down: true});
+        expect(Renderer.getTelemetry().systole).toBeCloseTo(before.systole, 9);
+        expect(Renderer.getTelemetry().tau.x).toBeCloseTo(before.tau.x, 9);
+
+        resetRenderer(1200, 800, 'square');
+
+        const {h, w, x, y} = Renderer.plates.torus, start = handle(), cx = x + w / 2, cy = y + h / 2;
+        press(start.x, start.y, {down: true});
+
+        for (let q = 1; q > 0.6; q -= 0.03) {
+            const px = cx + (start.x - cx) * q, py = cy + (start.y - cy) * q;
+            press(px, py);
+            expect(Math.hypot(handle().x - px, handle().y - py)).toBeLessThan(1)
+        }
+
+        Renderer.clearGraph()
+    });
+
+    test('both plates stay filled and tauRed stays inside the moduli plate over 2 minutes of every preset', () => {
+        const origRaf = globalThis.requestAnimationFrame;
+
+        globalThis.requestAnimationFrame = () => 1;
+
+        try {
+            for (const preset of ['golden', 'square', 'hexagonal', 'cusp']) {
+                resetRenderer(1200, 800, preset);
+
+                const stepDt     = 0.05; // ~110 ms wall-clock at flowSpeed = 0.55
+                const totalSteps = Math.ceil((120 * Renderer.flowSpeed) / stepDt); // 2 full minutes
+                let   peakFrame  = null;
+                let   peakY      = 0;
+
+                for (let step = 0; step < totalSteps; step++) {
+                    Renderer.advanceFlow(stepDt);
+
+                    const tel  = Renderer.getTelemetry();
+                    const pRed = Renderer.moduliToScreen(tel.tauRed, Renderer.plates.moduli);
+
+                    // tau_red must NEVER leave the visible moduli plate
+                    expect(pRed.y).toBeGreaterThanOrEqual(Renderer.plates.moduli.y + 8);
+                    expect(pRed.y).toBeLessThanOrEqual(Renderer.plates.moduli.y + Renderer.plates.moduli.h - 20);
+
+                    if (tel.tauRed.y > peakY) {
+                        peakY     = tel.tauRed.y;
+                        peakFrame = {
+                            basis: {...Renderer.reducedBasis},
+                            mark : {...Renderer.markGamma},
+                            yMax : Renderer.yMax
+                        }
+                    }
+                }
+
+                // Render the peak cusp frame and verify lattice points span the torus plate width/height
+                Renderer.reducedBasis = peakFrame.basis;
+                Renderer.markGamma    = peakFrame.mark;
+                Renderer.yMax         = peakFrame.yMax;
+
+                const {arcs, ctx} = createStubContext(1200, 800);
+                const torus       = Renderer.plates.torus;
+
+                Renderer.context = ctx;
+                Renderer.render();
+
+                const latticeDots = arcs.filter(a =>
+                    (a.r === 2.3 || a.r === 3.5) &&
+                    a.x >= torus.x - 6 && a.x <= torus.x + torus.w + 6 &&
+                    a.y >= torus.y - 6 && a.y <= torus.y + torus.h + 6
+                );
+
+                expect(latticeDots.length).toBeGreaterThan(20);
+
+                const xs    = latticeDots.map(d => d.x);
+                const ys    = latticeDots.map(d => d.y);
+                const spanX = Math.max(...xs) - Math.min(...xs);
+                const spanY = Math.max(...ys) - Math.min(...ys);
+
+                // Even at extreme cusp pinch (y > 100), lattice spans edge-to-edge along the pinched axis and fills the plate
+                expect(Math.max(spanX / torus.w, spanY / torus.h)).toBeGreaterThan(0.88);
+                expect(Math.min(spanX / torus.w, spanY / torus.h)).toBeGreaterThan(0.55);
+
+                if (preset === 'cusp') {
+                    // Verify the 294-step cusp run was recorded without 64-symbol truncation
+                    expect(peakY).toBeGreaterThan(100);
+                    expect(Renderer.geometricRuns.some(r => r.count >= 290)).toBe(true)
+                }
+            }
+        } finally {
+            globalThis.requestAnimationFrame = origRaf;
+            Renderer.clearGraph()
+        }
+    });
+
+    test('live ticking telemetry bar omits role=status while discrete action announcer carries role=status', () => {
+        const items = Viewport.config.items;
+
+        expect(items.telemetry.role).toBeUndefined();
+        expect(items.announcer.role).toBe('status')
     })
 });

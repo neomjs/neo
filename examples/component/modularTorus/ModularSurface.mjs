@@ -8,19 +8,13 @@ import Base from '../../../src/core/Base.mjs';
  * `B = [v_1 | v_2] = [[a, b], [c, d]] in SL(2, R)` (`det(B) = 1`), projecting onto the upper half-plane via
  * the left-`SO(2)`-invariant modulus map `tau(B) = (v_1 . v_2 + i) / |v_1|^2`. Provides exact Gauss–Lagrange
  * reduction into the strict fundamental domain `F_strict`, Dirichlet–Voronoi cell clipping, `SL(2, Z)`-invariant
- * systole and primitive saddle-connection spectra, Series (1985) cutting-sequence continued-fraction coding,
+ * systole and primitive saddle-connection spectra, Katok geometric-code run lengths in `F`,
  * Farey/Stern–Brocot Ford circles, and modular tessellation tiles.
  *
  * @class Neo.examples.component.modularTorus.ModularSurface
  * @extends Neo.core.Base
  */
 class ModularSurface extends Base {
-    /**
-     * Golden ratio `phi = (1 + sqrt(5)) / 2`.
-     * @member {Number} PHI
-     * @static
-     */
-    static PHI = (1 + Math.sqrt(5)) * 0.5
     /**
      * Numerical tolerance for strict fundamental-domain boundary tiebreaks and matrix invariants.
      * @member {Number} EPS=1e-11
@@ -44,7 +38,7 @@ class ModularSurface extends Base {
         label  : 'Golden Loop',
         period : 4 * Math.log((1 + Math.sqrt(5)) * 0.5),
         playing: true,
-        summary: 'Shortest closed geodesic A = [[2,1],[1,1]] · L = 4 ln φ ≈ 1.925 · cutting sequence [1; 1, 1, …]',
+        summary: 'Shortest closed geodesic A = [[2,1],[1,1]] · L = 4 ln φ ≈ 1.925 · geometric code [1, 1, …]',
         tau    : {x: 0.25, y: Math.sqrt(19) * 0.25}
     }, {
         alpha  : Math.atan(Math.SQRT2),
@@ -68,7 +62,7 @@ class ModularSurface extends Base {
         label  : 'π Cusp Arch',
         period : null,
         playing: true,
-        summary: 'Deep cusp excursion along π = [3; 7, 15, 1, 292, …] · peak y ≈ 3.71 · ℓ₁ pinches to 0.519',
+        summary: 'Deep cusp excursions along π = [3; 7, 15, 1, 292, …] · first arch y ≈ 3.71 (ℓ₁ ≈ 0.519) · later arches climb higher',
         tau    : {x: 0, y: Math.sqrt((1 / (Math.PI - 3)) * 0.35)}
     }]
 
@@ -233,44 +227,6 @@ class ModularSurface extends Base {
     }
 
     /**
-     * @summary Extracts Series (1985) continued-fraction partial-quotient run-lengths from a cutting symbol array.
-     * Counts consecutive `'R'` or `'L'` crossings between consecutive `'S'` inversions.
-     * @param {String[]} symbols Array of `'R'`, `'L'`, `'S'` tokens.
-     * @returns {Number[]}
-     */
-    static cuttingRunLengths(symbols) {
-        let runs    = [],
-            run     = 0,
-            lastDir = null;
-
-        for (let i = 0; i < symbols.length; i++) {
-            let sym = symbols[i];
-
-            if (sym === 'S') {
-                if (run > 0) {
-                    runs.push(run);
-                    run     = 0;
-                    lastDir = null
-                }
-            } else if (sym === 'R' || sym === 'L') {
-                if (lastDir && lastDir !== sym && run > 0) {
-                    runs.push(run);
-                    run = 0
-                }
-
-                lastDir = sym;
-                run++
-            }
-        }
-
-        if (run > 0) {
-            runs.push(run)
-        }
-
-        return runs
-    }
-
-    /**
      * @summary Computes the determinant `ad - bc` of a 2x2 basis matrix.
      * @param {{a: Number, b: Number, c: Number, d: Number}} basis
      * @returns {Number}
@@ -381,16 +337,17 @@ class ModularSurface extends Base {
 
     /**
      * @summary Performs exact Gauss–Lagrange lattice reduction on an oriented unimodular basis `B in SL(2, R)`.
-     * Projects `tau(B)` uniquely into the strict fundamental domain `F_strict = {z in H^2 : -1/2 < Re(z) <= 1/2, |z| >= 1, |z|=1 => Re(z) >= 0}`.
+     * Projects `tau(B)` uniquely into the strict fundamental domain `F_strict = {z in H^2 : -1/2 < Re(z) <= 1/2, |z| >= 1, |z|=1 => Re(z) >= 0}`
+     * and emits run-length boundary crossing events (`{count, dir: 'R'|'L'|'S'}`) for Katok's geometric code in `F`.
      * @param {{a: Number, b: Number, c: Number, d: Number}} basis
-     * @returns {{gamma: Object, reduced: Object, symbols: String[], tau: Object}}
+     * @returns {{events: Array<{count: Number, dir: String}>, gamma: Object, reduced: Object, tau: Object}}
      */
     static gaussLagrangeReduce(basis) {
-        let me      = this,
-            eps     = me.EPS,
-            u       = me.normalizeBasis(basis),
-            gamma   = {p: 1, q: 0, r: 0, s: 1},
-            symbols = [];
+        let me     = this,
+            eps    = me.EPS,
+            u      = me.normalizeBasis(basis),
+            gamma  = {p: 1, q: 0, r: 0, s: 1},
+            events = [];
 
         for (let iter = 0; iter < 64; iter++) {
             let n1  = u.a * u.a + u.c * u.c,
@@ -407,13 +364,7 @@ class ModularSurface extends Base {
                     r: gamma.r,
                     s: gamma.s
                 };
-
-                let sym   = k > 0 ? 'R' : 'L',
-                    count = Math.min(Math.abs(k), 64);
-
-                for (let j = 0; j < count; j++) {
-                    symbols.push(sym)
-                }
+                events.push({count: Math.abs(k), dir: k > 0 ? 'R' : 'L'})
             }
 
             let n1Now  = u.a * u.a + u.c * u.c,
@@ -429,16 +380,16 @@ class ModularSurface extends Base {
                     r: gamma.p,
                     s: gamma.q
                 };
-                symbols.push('S')
+                events.push({count: 1, dir: 'S'})
             } else {
                 break
             }
         }
 
         return {
+            events,
             gamma,
             reduced: u,
-            symbols,
             tau    : me.tauFromBasis(u)
         }
     }
@@ -507,20 +458,6 @@ class ModularSurface extends Base {
      */
     static getPreset(id) {
         return this.presets.find(p => p.id === id) || this.presets[0]
-    }
-
-    /**
-     * @summary Computes the exact Poincaré upper half-plane hyperbolic distance between `z1` and `z2`.
-     * @param {{x: Number, y: Number}} z1
-     * @param {{x: Number, y: Number}} z2
-     * @returns {Number}
-     */
-    static hyperbolicDistance(z1, z2) {
-        let dx  = z1.x - z2.x,
-            dy  = z1.y - z2.y,
-            arg = 1 + (dx * dx + dy * dy) / (2 * z1.y * z2.y);
-
-        return Math.acosh(Math.max(1, arg))
     }
 
     /**
@@ -681,43 +618,6 @@ class ModularSurface extends Base {
     }
 
     /**
-     * @summary Computes exact initial basis, hyperbolic period `L`, endpoints `u_+`/`u_-`, and reduced start `(tau_0, alpha_0)`
-     * for the closed periodic geodesic on `H^2 / SL(2, Z)` associated with any hyperbolic matrix `A = [[p,q],[r,s]] in SL(2, Z)`
-     * (`|p + s| > 2`).
-     * @param {Object} data
-     * @param {Number} data.p
-     * @param {Number} data.q
-     * @param {Number} data.r
-     * @param {Number} data.s
-     * @returns {{alpha: Number, basis: Object, period: Number, tau: Object, uMinus: Number, uPlus: Number}}
-     */
-    static periodicFromMatrix({p, q, r, s}) {
-        let me     = this,
-            tr     = Math.abs(p + s),
-            period = 2 * Math.acosh(tr * 0.5),
-            disc   = Math.sqrt((p - s) * (p - s) + 4 * q * r),
-            sign   = (p + s) >= 0 ? 1 : -1,
-            uPlus  = ((p - s) + sign * disc) / (2 * r),
-            uMinus = ((p - s) - sign * disc) / (2 * r),
-            cx     = 0.5 * (uPlus + uMinus),
-            rad    = 0.5 * Math.abs(uPlus - uMinus),
-            // Offset slightly along the geodesic from the apex so start lies strictly in the interior of F_strict
-            tauApex = {x: cx, y: rad},
-            alpha0  = uPlus > uMinus ? 0 : Math.PI,
-            rawB    = me.applyGeodesicFlow(me.basisFromTauAndAngle(tauApex, alpha0), 0.13),
-            red     = me.gaussLagrangeReduce(rawB);
-
-        return {
-            alpha: me.tangentFromBasis(red.reduced),
-            basis: red.reduced,
-            period,
-            tau  : red.tau,
-            uMinus,
-            uPlus
-        }
-    }
-
-    /**
      * @summary Computes the unsigned area of a simple polygon via the shoelace formula.
      * @param {Array<{x: Number, y: Number}>} vertices
      * @returns {Number}
@@ -734,6 +634,45 @@ class ModularSurface extends Base {
         }
 
         return Math.abs(sum) * 0.5
+    }
+
+    /**
+     * @summary Appends boundary crossing events (`{count, dir: 'R'|'L'|'S'}`) into a run-length buffer of
+     * Katok's geometric code of a geodesic in the standard fundamental region `F`.
+     * Stores runs instead of raw symbols so arbitrarily deep cusp excursions (e.g. `294`) are never truncated.
+     * @param {Object}                                               data
+     * @param {Array<{count: Number, dir: String}>}                  data.events
+     * @param {Number}                                               [data.maxRuns=24]
+     * @param {Array<{closed: Boolean, count: Number, dir: String}>} data.runs
+     * @returns {Array<{closed: Boolean, count: Number, dir: String}>}
+     */
+    static recordGeometricEvents({events, maxRuns=24, runs}) {
+        for (let i = 0; i < events.length; i++) {
+            let ev   = events[i],
+                last = runs[runs.length - 1];
+
+            if (ev.dir === 'S') {
+                if (last) {
+                    last.closed = true
+                }
+            } else if (ev.dir === 'R' || ev.dir === 'L') {
+                if (last && !last.closed && last.dir === ev.dir) {
+                    last.count += ev.count
+                } else {
+                    if (last) {
+                        last.closed = true
+                    }
+
+                    runs.push({closed: false, count: ev.count, dir: ev.dir})
+                }
+            }
+        }
+
+        if (maxRuns > 0 && runs.length > maxRuns) {
+            runs.splice(0, runs.length - maxRuns)
+        }
+
+        return runs
     }
 
     /**
@@ -779,22 +718,24 @@ class ModularSurface extends Base {
 
     /**
      * @summary Advances a geodesic basis `B` by hyperbolic step `dt`, folds into `F_strict` via Gauss–Lagrange reduction,
-     * and returns the updated reduced basis, modulus, tangent angle, and emitted cutting symbols.
+     * and returns the unreduced target `rawTau`, updated reduced basis, modulus, tangent angle, and geometric-code crossing events.
      * @param {{a: Number, b: Number, c: Number, d: Number}} basis
      * @param {Number}                                       dt
-     * @returns {{alpha: Number, basis: Object, gamma: Object, symbols: String[], tau: Object}}
+     * @returns {{alpha: Number, basis: Object, events: Array<{count: Number, dir: String}>, gamma: Object, rawTau: Object, tau: Object}}
      */
     static stepAndFold(basis, dt) {
         let me     = this,
             flowed = me.normalizeBasis(me.applyGeodesicFlow(basis, dt)),
+            rawTau = me.tauFromBasis(flowed),
             red    = me.gaussLagrangeReduce(flowed);
 
         return {
-            alpha  : me.tangentFromBasis(red.reduced),
-            basis  : red.reduced,
-            gamma  : red.gamma,
-            symbols: red.symbols,
-            tau    : red.tau
+            alpha : me.tangentFromBasis(red.reduced),
+            basis : red.reduced,
+            events: red.events,
+            gamma : red.gamma,
+            rawTau,
+            tau   : red.tau
         }
     }
 
@@ -841,71 +782,6 @@ class ModularSurface extends Base {
         return {
             x: dot / n1,
             y: det / n1
-        }
-    }
-
-    /**
-     * @summary Traces a folded Teichmüller geodesic trajectory in `F_strict` by sub-stepping `dt` across `[0, totalTime]`.
-     * Returns segments broken cleanly at each fold (`R`/`L`/`S`) so the renderer draws true folded hyperbolic arcs without
-     * spurious straight jump lines across fundamental-domain boundaries.
-     * @param {Object}                                       data
-     * @param {{a: Number, b: Number, c: Number, d: Number}} data.startBasis
-     * @param {Number}                                       [data.stepSize=0.04]
-     * @param {Number}                                       data.totalTime
-     * @returns {{cuspExcursions: Number, endBasis: Object, maxHeight: Number, runLengths: Number[], segments: Array<Array<{x: Number, y: Number}>>, symbols: String[]}}
-     */
-    static traceFoldedGeodesic({startBasis, stepSize=0.04, totalTime}) {
-        let me             = this,
-            cur            = me.gaussLagrangeReduce(startBasis).reduced,
-            tau            = me.tauFromBasis(cur),
-            segments       = [[tau]],
-            symbols        = [],
-            maxHeight      = tau.y,
-            inCusp         = tau.y > me.CUSP_HEIGHT,
-            cuspExcursions = inCusp ? 1 : 0,
-            steps          = Math.max(1, Math.ceil(Math.abs(totalTime) / stepSize)),
-            dt             = totalTime / steps;
-
-        for (let i = 0; i < steps; i++) {
-            let flowed = me.normalizeBasis(me.applyGeodesicFlow(cur, dt)),
-                rawTau = me.tauFromBasis(flowed),
-                red    = me.gaussLagrangeReduce(flowed);
-
-            if (red.symbols.length > 0) {
-                // Close outgoing segment cleanly at rawTau before jumping to the folded image
-                segments[segments.length - 1].push(rawTau);
-                segments.push([red.tau]);
-
-                for (let j = 0; j < red.symbols.length; j++) {
-                    symbols.push(red.symbols[j])
-                }
-            } else {
-                segments[segments.length - 1].push(red.tau)
-            }
-
-            cur = red.reduced;
-            tau = red.tau;
-
-            if (tau.y > maxHeight) {
-                maxHeight = tau.y
-            }
-
-            let nowCusp = tau.y > me.CUSP_HEIGHT;
-
-            if (nowCusp && !inCusp) {
-                cuspExcursions++
-            }
-
-            inCusp = nowCusp
-        }
-
-        return {
-            cuspExcursions,
-            endBasis  : cur,
-            maxHeight,
-            runLengths: me.cuttingRunLengths(symbols),
-            segments,
-            symbols
         }
     }
 }

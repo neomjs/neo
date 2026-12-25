@@ -27,26 +27,28 @@ class ViewportController extends ComponentController {
     formatTelemetry(data) {
         let sign      = data.tau.y >= 0 ? '+' : '−',
             tauStr    = `${data.tau.x.toFixed(3)}${sign}${Math.abs(data.tau.y).toFixed(3)}i`,
-            wordStr   = data.runLengths.length > 0 ? `[${data.runLengths.join(',')}]` : '[]',
+            wordStr   = data.geometricRuns.length > 0 ? `[${data.geometricRuns.join(',')}]` : '[]',
             hoverText = data.hoverPlate
                 ? ` · hover ${data.hoverPlate === 'torus' ? 'Λ (drag v₂)' : 'ℍ² (drag τ / aim)'}`
                 : '';
 
-        return `${data.presetLabel} · τ=${tauStr} · ℓ₁=${data.systole.toFixed(4)} (×${data.systoleMultiplicity}) · area=${data.area.toFixed(2)} · cusps=${data.cuspExcursions} (peak y=${data.maxHeight.toFixed(2)}) · cf=${wordStr} · t=${data.time.toFixed(2)}${hoverText}`
+        return `${data.presetLabel} · τ=${tauStr} · ℓ₁=${data.systole.toFixed(4)} (×${data.systoleMultiplicity}) · area=${data.area.toFixed(2)} · cusps=${data.cuspExcursions} (peak y=${data.maxHeight.toFixed(2)}) · code=${wordStr} · t=${data.time.toFixed(2)}${hoverText}`
     }
 
     /**
      * @summary Applies the modular inversion generator `S: tau -> -1/tau` on the flat torus basis.
      */
     async onApplyS() {
-        await this.getReference('canvas').applyModularAction('S')
+        await this.getReference('canvas').applyModularAction('S');
+        this.getStateProvider().setData('announcementText', 'Applied S (−1/τ); lattice and systole invariant.')
     }
 
     /**
      * @summary Applies the modular Dehn twist generator `T: tau -> tau + 1` on the flat torus basis.
      */
     async onApplyT() {
-        await this.getReference('canvas').applyModularAction('T', 1)
+        await this.getReference('canvas').applyModularAction('T', 1);
+        this.getStateProvider().setData('announcementText', 'Applied T (τ + 1); lattice and systole invariant.')
     }
 
     /**
@@ -82,9 +84,10 @@ class ViewportController extends ComponentController {
         let preset = ModularSurface.getPreset(value);
 
         this.getStateProvider().setData({
-            playing      : preset.playing,
-            preset       : preset.id,
-            presetSummary: preset.summary
+            announcementText: `Preset ${preset.label}.`,
+            playing         : preset.playing,
+            preset          : preset.id,
+            presetSummary   : preset.summary
         })
     }
 
@@ -96,7 +99,10 @@ class ViewportController extends ComponentController {
             data = await me.getReference('canvas').resetPreset();
 
         if (data) {
-            me.getStateProvider().setData('playing', Boolean(data.playing))
+            me.getStateProvider().setData({
+                announcementText: `Reset ${data.presetLabel}.`,
+                playing         : Boolean(data.playing)
+            })
         }
     }
 
@@ -113,8 +119,13 @@ class ViewportController extends ComponentController {
      * @summary Toggles live Teichmüller geodesic flow playback.
      */
     onToggleFlow() {
-        let sp = this.getStateProvider();
-        sp.setData('playing', !sp.getData('playing'))
+        let sp      = this.getStateProvider(),
+            playing = !sp.getData('playing');
+
+        sp.setData({
+            announcementText: `Geodesic flow ${playing ? 'playing' : 'paused'}.`,
+            playing
+        })
     }
 
     /**

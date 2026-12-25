@@ -99,17 +99,17 @@ class Renderer extends Base {
     }
 
     /**
+     * Baseline vertical ceiling of the visible `H^2` moduli window (preset default or user `Ctrl+wheel` zoom floor).
+     * @member {Number} baseYMax=2.65
+     * @protected
+     */
+    baseYMax = 2.65
+    /**
      * Count of distinct cusp excursions (`Im(tau_red) > 2.0`).
      * @member {Number} cuspExcursions=0
      * @protected
      */
     cuspExcursions = 0
-    /**
-     * Recent Series (1985) cutting symbols (`'R'`, `'L'`, `'S'`).
-     * @member {String[]} cuttingSymbols=[]
-     * @protected
-     */
-    cuttingSymbols = []
     /**
      * Active pointer drag state (`kind: 'v2' | 'tau' | 'aim'`), or `null` when idle.
      * @member {Object|null} dragState=null
@@ -134,6 +134,12 @@ class Renderer extends Base {
      * @protected
      */
     fordCirclesCache = []
+    /**
+     * Recent Katok geometric-code runs (`{closed, count, dir}`) in the standard fundamental region `F`.
+     * @member {Array<{closed: Boolean, count: Number, dir: String}>} geometricRuns=[]
+     * @protected
+     */
+    geometricRuns = []
     /**
      * Hovered plate id (`'torus'`, `'moduli'`, or `null`).
      * @member {String|null} hoverPlate=null
@@ -244,7 +250,7 @@ class Renderer extends Base {
 
     /**
      * @summary Advances the Teichmüller geodesic flow by hyperbolic arc-length step `dt`, folding into `F_strict`
-     * and recording Series cutting symbols and cusp excursions.
+     * via {@link Neo.examples.component.modularTorus.ModularSurface.stepAndFold} and recording geometric-code runs and cusp excursions.
      * @param {Number} dt Hyperbolic step size.
      * @protected
      */
@@ -261,32 +267,29 @@ class Renderer extends Base {
             subDt    = dt / subSteps;
 
         for (let i = 0; i < subSteps; i++) {
-            let flowed = ModularSurface.normalizeBasis(ModularSurface.applyGeodesicFlow(me.reducedBasis, subDt)),
-                rawTau = ModularSurface.tauFromBasis(flowed),
-                red    = ModularSurface.gaussLagrangeReduce(flowed);
+            let step = ModularSurface.stepAndFold(me.reducedBasis, subDt);
 
-            if (red.symbols.length > 0) {
-                me.trailSegments.length > 0 && me.trailSegments[me.trailSegments.length - 1].push(rawTau);
-                me.trailSegments.push([red.tau]);
+            if (step.events.length > 0) {
+                me.trailSegments.length > 0 && me.trailSegments[me.trailSegments.length - 1].push(step.rawTau);
+                me.trailSegments.push([step.tau]);
                 me.trailSegments.length > 64 && me.trailSegments.shift();
-                me.cuttingSymbols.push(...red.symbols);
-                me.cuttingSymbols.length > 64 && me.cuttingSymbols.splice(0, me.cuttingSymbols.length - 64)
+                ModularSurface.recordGeometricEvents({events: step.events, maxRuns: 24, runs: me.geometricRuns})
             } else if (me.trailSegments.length === 0) {
-                me.trailSegments.push([red.tau])
+                me.trailSegments.push([step.tau])
             } else {
                 let seg  = me.trailSegments[me.trailSegments.length - 1],
                     prev = seg[seg.length - 1];
 
-                if (!prev || Math.hypot(red.tau.x - prev.x, red.tau.y - prev.y) > 0.008) {
-                    seg.push(red.tau);
+                if (!prev || Math.hypot(step.tau.x - prev.x, step.tau.y - prev.y) > 0.008) {
+                    seg.push(step.tau);
                     seg.length > 180 && seg.shift()
                 }
             }
 
-            me.reducedBasis = red.reduced;
-            if (red.tau.y > me.maxHeight) { me.maxHeight = red.tau.y }
+            me.reducedBasis = step.basis;
+            if (step.tau.y > me.maxHeight) { me.maxHeight = step.tau.y }
 
-            let nowCusp = red.tau.y > ModularSurface.CUSP_HEIGHT;
+            let nowCusp = step.tau.y > ModularSurface.CUSP_HEIGHT;
             if (nowCusp && !me.inCusp) { me.cuspExcursions++ }
             me.inCusp = nowCusp
         }
@@ -295,6 +298,8 @@ class Renderer extends Base {
             let phase = ((me.flowTime % me.periodicLength) + me.periodicLength) % me.periodicLength;
             me.reducedBasis = ModularSurface.gaussLagrangeReduce(ModularSurface.applyGeodesicFlow(me.periodicBase, phase)).reduced
         }
+
+        me.updateCuspWindow(dt)
     }
 
     /**
@@ -311,32 +316,22 @@ class Renderer extends Base {
         let {kind} = me.dragState;
 
         if (kind === 'v2' && me.plates?.torus) {
-            let world = me.screenToTorus(me.mouse, me.plates.torus),
-                u1    = {x: me.reducedBasis.a, y: me.reducedBasis.c},
-                // Cross product u1 x world must remain strictly positive to preserve orientation
-                det   = u1.x * world.y - u1.y * world.x,
-                vx    = world.x,
-                vy    = world.y;
+            let marked = me.getMarkedBasis(),
+                world  = me.screenToTorus(me.mouse, me.plates.torus),
+                det    = marked.a * world.y - marked.c * world.x;
 
-            if (det < 0.18) {
-                let n1   = Math.max(1e-6, u1.x * u1.x + u1.y * u1.y),
-                    proj = (vx * u1.x + vy * u1.y) / n1,
-                    perp = 0.18 / Math.sqrt(n1),
-                    nx   = -u1.y / Math.sqrt(n1),
-                    ny   = u1.x / Math.sqrt(n1);
+            // v_2 stays under the pointer; v_1 keeps its direction and takes the length that keeps the area at 1
+            if (det > 0.3) {
+                let {gamma: g, reduced} = ModularSurface.gaussLagrangeReduce({a: marked.a / det, b: world.x, c: marked.c / det, d: world.y});
 
-                vx = proj * u1.x + perp * nx;
-                vy = proj * u1.y + perp * ny
+                me.set({
+                    markGamma     : {p: g.s, q: -g.q, r: -g.r, s: g.p},
+                    periodicBase  : null,
+                    periodicLength: null,
+                    reducedBasis  : reduced
+                });
+                me.resetTrailAtCurrent()
             }
-
-            let raw   = ModularSurface.normalizeBasis({a: u1.x, b: vx, c: u1.y, d: vy}),
-                tau   = ModularSurface.tauFromBasis(raw),
-                alpha = ModularSurface.tangentFromBasis(me.reducedBasis);
-
-            me.setRawTauAndAngle({
-                x: Math.max(-2.6, Math.min(2.6, tau.x)),
-                y: Math.max(0.18, Math.min(me.yMax - 0.15, tau.y))
-            }, alpha)
         } else if (kind === 'tau' && me.plates?.moduli) {
             let z     = me.screenToModuli(me.mouse, me.plates.moduli),
                 alpha = ModularSurface.tangentFromBasis(me.reducedBasis);
@@ -386,6 +381,7 @@ class Renderer extends Base {
             me.markGamma = {p: -m.r, q: -m.s, r: m.p, s: m.q}
         }
 
+        me.updateCuspWindow(0);
         return me.getTelemetry()
     }
 
@@ -458,6 +454,25 @@ class Renderer extends Base {
         ctx.closePath();
         ctx.fill();
         ctx.restore()
+    }
+
+    /**
+     * @summary Draws a glowing circular handle dot at `(x, y)` on the 2D canvas.
+     * @param {Object} data
+     * @protected
+     */
+    drawHandleDot({color, ctx, glow, stroke, x, y}) {
+        ctx.beginPath();
+        ctx.arc(x, y, 9, 0, Math.PI * 2);
+        ctx.fillStyle = glow;
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(x, y, 5, 0, Math.PI * 2);
+        ctx.fillStyle   = color;
+        ctx.fill();
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth   = 1.6;
+        ctx.stroke()
     }
 
     /**
@@ -575,27 +590,34 @@ class Renderer extends Base {
         ctx.lineWidth   = 1.8;
         ctx.stroke();
 
-        // 5. Cusp excursion threshold dashed line Im(tau) = 2.0
+        // 5. Cusp excursion threshold dashed line Im(tau) = 2.0 + dynamic altitude scale when zoomed into deep cusp
         if (ModularSurface.CUSP_HEIGHT < me.yMax) {
             let cL = me.moduliToScreen({x: -me.xHalfSpan, y: ModularSurface.CUSP_HEIGHT}, plate),
                 cR = me.moduliToScreen({x:  me.xHalfSpan, y: ModularSurface.CUSP_HEIGHT}, plate);
 
+            if (cR.y < baseRight.y - 2) {
+                ctx.save();
+                Object.assign(ctx, {globalAlpha: 0.55, lineWidth: 1, strokeStyle: palette.cuspColor});
+                ctx.setLineDash([5, 4]);
+                ctx.beginPath();
+                ctx.moveTo(cL.x, cL.y);
+                ctx.lineTo(cR.x, cR.y);
+                ctx.stroke();
+                ctx.setLineDash([]);
+
+                if (cR.y < baseRight.y - 16) {
+                    Object.assign(ctx, {fillStyle: palette.cuspColor, font: '10px ui-monospace, SFMono-Regular, Menlo, monospace', globalAlpha: 0.85, textAlign: 'right', textBaseline: 'bottom'});
+                    ctx.fillText(`cusp y* = ${ModularSurface.CUSP_HEIGHT.toFixed(1)}`, plate.x + plate.w - 8, cR.y - 3)
+                }
+
+                ctx.restore()
+            }
+        }
+
+        if (me.yMax > me.baseYMax + 0.2) {
             ctx.save();
-            ctx.strokeStyle = palette.cuspColor;
-            ctx.globalAlpha = 0.55;
-            ctx.lineWidth   = 1;
-            ctx.setLineDash([5, 4]);
-            ctx.beginPath();
-            ctx.moveTo(cL.x, cL.y);
-            ctx.lineTo(cR.x, cR.y);
-            ctx.stroke();
-            ctx.setLineDash([]);
-            ctx.globalAlpha  = 0.85;
-            ctx.fillStyle    = palette.cuspColor;
-            ctx.font         = '10px ui-monospace, SFMono-Regular, Menlo, monospace';
-            ctx.textAlign    = 'right';
-            ctx.textBaseline = 'bottom';
-            ctx.fillText(`cusp y* = ${ModularSurface.CUSP_HEIGHT.toFixed(1)}`, plate.x + plate.w - 8, cR.y - 3);
+            Object.assign(ctx, {fillStyle: palette.subtitleInk, font: '10px ui-monospace, SFMono-Regular, Menlo, monospace', globalAlpha: 0.85, textAlign: 'right', textBaseline: 'top'});
+            ctx.fillText(`cusp scale y ≤ ${me.yMax.toFixed(1)}`, plate.x + plate.w - 8, plate.y + 8);
             ctx.restore()
         }
 
@@ -603,22 +625,18 @@ class Renderer extends Base {
         let geo = ModularSurface.geodesicGeometry(me.reducedBasis);
 
         ctx.save();
-        ctx.strokeStyle = palette.geodesicColor;
-        ctx.globalAlpha = isDark ? 0.28 : 0.24;
-        ctx.lineWidth   = 1.25;
+        Object.assign(ctx, {globalAlpha: isDark ? 0.28 : 0.24, lineWidth: 1.25, strokeStyle: palette.geodesicColor});
         ctx.setLineDash([4, 4]);
         ctx.beginPath();
 
         if (geo.vertical) {
             let bot = me.moduliToScreen({x: geo.x, y: 0}, plate),
                 top = me.moduliToScreen({x: geo.x, y: me.yMax}, plate);
-
             ctx.moveTo(bot.x, bot.y);
             ctx.lineTo(top.x, top.y)
         } else {
             let {sx, sy} = me.moduliScale(plate),
                 center   = me.moduliToScreen({x: geo.center, y: 0}, plate);
-
             ctx.ellipse(center.x, center.y, geo.radius * sx, geo.radius * sy, 0, Math.PI, 0, false)
         }
 
@@ -628,8 +646,7 @@ class Renderer extends Base {
         // 7. Live folded Teichmüller geodesic trail inside F_strict
         if (me.trailSegments.length > 0) {
             ctx.save();
-            ctx.lineCap  = 'round';
-            ctx.lineJoin = 'round';
+            Object.assign(ctx, {lineCap: 'round', lineJoin: 'round'});
 
             let total = me.trailSegments.length;
 
@@ -644,14 +661,10 @@ class Renderer extends Base {
                     k === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)
                 }
                 if (age > 0.65) {
-                    ctx.strokeStyle = palette.geodesicGlow;
-                    ctx.lineWidth   = 5;
-                    ctx.globalAlpha = 0.45 * age;
+                    Object.assign(ctx, {globalAlpha: 0.45 * age, lineWidth: 5, strokeStyle: palette.geodesicGlow});
                     ctx.stroke()
                 }
-                ctx.strokeStyle = palette.geodesicColor;
-                ctx.lineWidth   = s === total - 1 ? 2.4 : 1.5;
-                ctx.globalAlpha = 0.22 + 0.78 * age;
+                Object.assign(ctx, {globalAlpha: 0.22 + 0.78 * age, lineWidth: s === total - 1 ? 2.4 : 1.5, strokeStyle: palette.geodesicColor});
                 ctx.stroke()
             }
 
@@ -664,10 +677,7 @@ class Renderer extends Base {
             pRaw       = me.moduliToScreen(rawTau, plate),
             aimTip     = me.getAimHandleScreen(plate, tauRed);
 
-        ctx.font         = '600 10.5px ui-monospace, SFMono-Regular, Menlo, monospace';
-        ctx.textAlign    = 'left';
-        ctx.textBaseline = 'middle';
-        ctx.fillStyle    = palette.subtitleInk;
+        Object.assign(ctx, {fillStyle: palette.subtitleInk, font: '600 10.5px ui-monospace, SFMono-Regular, Menlo, monospace', textAlign: 'left', textBaseline: 'middle'});
 
         for (let lm of [{label: 'i', pt: {x: 0, y: 1}}, {label: 'ρ', pt: {x: 0.5, y: Math.sqrt(3) * 0.5}}]) {
             let sp = me.moduliToScreen(lm.pt, plate);
@@ -683,8 +693,7 @@ class Renderer extends Base {
         // 9. Equivalence arc linking raw tau (when outside F via T/S or drag) to tau_red in F
         if (rawDiffers) {
             ctx.save();
-            ctx.strokeStyle = palette.systoleColor;
-            ctx.lineWidth   = 1.8;
+            Object.assign(ctx, {lineWidth: 1.8, strokeStyle: palette.systoleColor});
             ctx.setLineDash([5, 4]);
             ctx.beginPath();
             ctx.moveTo(pRaw.x, pRaw.y);
@@ -693,14 +702,10 @@ class Renderer extends Base {
             ctx.setLineDash([]);
             ctx.beginPath();
             ctx.arc(pRaw.x, pRaw.y, 5.5, 0, Math.PI * 2);
-            ctx.fillStyle = palette.plateFill;
+            Object.assign(ctx, {fillStyle: palette.plateFill, lineWidth: 2.2});
             ctx.fill();
-            ctx.lineWidth = 2.2;
             ctx.stroke();
-            ctx.fillStyle    = palette.systoleColor;
-            ctx.font         = '600 11px ui-monospace, SFMono-Regular, Menlo, monospace';
-            ctx.textAlign    = rawTau.x > me.xHalfSpan - 0.55 ? 'right' : 'left';
-            ctx.textBaseline = 'bottom';
+            Object.assign(ctx, {fillStyle: palette.systoleColor, font: '600 11px ui-monospace, SFMono-Regular, Menlo, monospace', textAlign: rawTau.x > me.xHalfSpan - 0.55 ? 'right' : 'left', textBaseline: 'bottom'});
             ctx.fillText('τ (marked)', rawTau.x > me.xHalfSpan - 0.55 ? pRaw.x - 8 : pRaw.x + 8, pRaw.y - 5);
             ctx.restore()
         }
@@ -710,36 +715,19 @@ class Renderer extends Base {
 
         ctx.beginPath();
         ctx.arc(aimTip.x, aimTip.y, 4.5, 0, Math.PI * 2);
-        ctx.fillStyle   = palette.plateFill;
+        Object.assign(ctx, {fillStyle: palette.plateFill, lineWidth: 2, strokeStyle: palette.systoleColor});
         ctx.fill();
-        ctx.strokeStyle = palette.systoleColor;
-        ctx.lineWidth   = 2;
         ctx.stroke();
 
-        ctx.beginPath();
-        ctx.arc(pRed.x, pRed.y, 9, 0, Math.PI * 2);
-        ctx.fillStyle = palette.geodesicGlow;
-        ctx.fill();
-        ctx.beginPath();
-        ctx.arc(pRed.x, pRed.y, 5, 0, Math.PI * 2);
-        ctx.fillStyle   = palette.geodesicColor;
-        ctx.fill();
-        ctx.strokeStyle = palette.plateFill;
-        ctx.lineWidth   = 1.6;
-        ctx.stroke();
+        me.drawHandleDot({color: palette.geodesicColor, ctx, glow: palette.geodesicGlow, stroke: palette.plateFill, x: pRed.x, y: pRed.y});
 
         let labelLeft = tauRed.x > 0.22;
 
-        ctx.fillStyle    = palette.titleInk;
-        ctx.font         = '600 11px ui-monospace, SFMono-Regular, Menlo, monospace';
-        ctx.textAlign    = labelLeft ? 'right' : 'left';
-        ctx.textBaseline = 'top';
+        Object.assign(ctx, {fillStyle: palette.titleInk, font: '600 11px ui-monospace, SFMono-Regular, Menlo, monospace', textAlign: labelLeft ? 'right' : 'left', textBaseline: 'top'});
         ctx.fillText(rawDiffers ? 'τ₀ ∈ F' : 'τ', labelLeft ? pRed.x - 10 : pRed.x + 10, pRed.y + 6);
 
         // 11. Real-axis Farey labels (-1, -1/2, 0, 1/2, 1)
-        ctx.fillStyle = palette.subtitleInk;
-        ctx.font      = '10px ui-monospace, SFMono-Regular, Menlo, monospace';
-        ctx.textAlign = 'center';
+        Object.assign(ctx, {fillStyle: palette.subtitleInk, font: '10px ui-monospace, SFMono-Regular, Menlo, monospace', textAlign: 'center'});
 
         for (let tk of [{label: '-1', x: -1}, {label: '-½', x: -0.5}, {label: '0', x: 0}, {label: '½', x: 0.5}, {label: '1', x: 1}]) {
             let sp = me.moduliToScreen({x: tk.x, y: 0}, plate);
@@ -748,8 +736,7 @@ class Renderer extends Base {
 
         ctx.restore(); // end clip
 
-        ctx.strokeStyle = palette.plateStroke;
-        ctx.lineWidth   = 1.25;
+        Object.assign(ctx, {lineWidth: 1.25, strokeStyle: palette.plateStroke});
         ctx.strokeRect(plate.x, plate.y, plate.w, plate.h);
 
         return rawDiffers ? pRaw : pRed
@@ -825,26 +812,53 @@ class Renderer extends Base {
         ctx.lineTo(origin.x, plate.y + plate.h);
         ctx.stroke();
 
-        // 2. Reduced basis lattice point cloud {m u_1 + n u_2}
-        let u1x    = me.reducedBasis.a,
-            u1y    = me.reducedBasis.c,
-            u2x    = me.reducedBasis.b,
-            u2y    = me.reducedBasis.d,
-            maxR   = Math.hypot(plate.w * 0.5, plate.h * 0.5) / scale + 1.5,
-            minLen = Math.max(0.25, Math.min(Math.hypot(u1x, u1y), Math.hypot(u2x, u2y))),
-            bound  = Math.min(12, Math.ceil(maxR / minLen) + 1);
+        // 2. Reduced basis lattice point cloud {m u_1 + n u_2}, bounding m and n separately via B_red^{-1}
+        // In F_strict, det(B_red) = 1 and |u_1| <= (4/3)^{1/4}, so nMax is O(1) even at extreme cusp heights (y > 100)
+        // while exact slab clipping on m fills the entire plate width edge-to-edge along the pinched u_1 direction.
+        let u1x   = me.reducedBasis.a,
+            u1y   = me.reducedBasis.c,
+            u2x   = me.reducedBasis.b,
+            u2y   = me.reducedBasis.d,
+            halfW = (plate.w * 0.5 + 6) / scale,
+            halfH = (plate.h * 0.5 + 6) / scale,
+            nMax  = Math.ceil(Math.abs(u1y) * halfW + Math.abs(u1x) * halfH) + 1;
 
         ctx.save();
         ctx.fillStyle = palette.subtitleInk;
 
-        for (let m = -bound; m <= bound; m++) {
-            for (let n = -bound; n <= bound; n++) {
-                let sp = toScr({x: m * u1x + n * u2x, y: m * u1y + n * u2y});
+        for (let n = -nMax; n <= nMax; n++) {
+            let bx  = n * u2x,
+                by  = n * u2y,
+                mLo = -Infinity,
+                mHi = Infinity;
+
+            if (Math.abs(u1x) > 1e-9) {
+                let a = (-halfW - bx) / u1x, b = (halfW - bx) / u1x;
+                mLo = Math.max(mLo, Math.min(a, b));
+                mHi = Math.min(mHi, Math.max(a, b))
+            } else if (Math.abs(bx) > halfW) { continue }
+
+            if (Math.abs(u1y) > 1e-9) {
+                let a = (-halfH - by) / u1y, b = (halfH - by) / u1y;
+                mLo = Math.max(mLo, Math.min(a, b));
+                mHi = Math.min(mHi, Math.max(a, b))
+            } else if (Math.abs(by) > halfH) { continue }
+
+            let mStart = Math.ceil(mLo),
+                mEnd   = Math.floor(mHi);
+            if (mStart > mEnd) { continue }
+
+            let mStep = Math.max(1, Math.ceil((mEnd - mStart) / 240));
+            if (mStep > 1) { mStart = Math.floor(mStart / mStep) * mStep }
+
+            for (let m = mStart; m <= mEnd; m += mStep) {
+                let sp = toScr({x: bx + m * u1x, y: by + m * u1y});
 
                 if (sp.x >= plate.x - 6 && sp.x <= plate.x + plate.w + 6 && sp.y >= plate.y - 6 && sp.y <= plate.y + plate.h + 6) {
+                    let isOrigin = m === 0 && n === 0;
                     ctx.beginPath();
-                    ctx.arc(sp.x, sp.y, (m === 0 && n === 0) ? 3.5 : 2.3, 0, Math.PI * 2);
-                    ctx.globalAlpha = (m === 0 && n === 0) ? 0.95 : 0.45;
+                    ctx.arc(sp.x, sp.y, isOrigin ? 3.5 : 2.3, 0, Math.PI * 2);
+                    ctx.globalAlpha = isOrigin ? 0.95 : 0.45;
                     ctx.fill()
                 }
             }
@@ -944,17 +958,7 @@ class Renderer extends Base {
         }
 
         // 7. Draggable v_2 handle & outward-offset vector labels (clear of shafts and parallelogram edges)
-        ctx.beginPath();
-        ctx.arc(pV2.x, pV2.y, 9, 0, Math.PI * 2);
-        ctx.fillStyle = palette.geodesicGlow;
-        ctx.fill();
-        ctx.beginPath();
-        ctx.arc(pV2.x, pV2.y, 5, 0, Math.PI * 2);
-        ctx.fillStyle   = palette.domainStroke;
-        ctx.fill();
-        ctx.strokeStyle = palette.plateFill;
-        ctx.lineWidth   = 1.6;
-        ctx.stroke();
+        me.drawHandleDot({color: palette.domainStroke, ctx, glow: palette.geodesicGlow, stroke: palette.plateFill, x: pV2.x, y: pV2.y});
 
         let offsetOut = (pt, dist) => {
                 let dx = pt.x - origin.x, dy = pt.y - origin.y, l = Math.max(1, Math.hypot(dx, dy));
@@ -963,30 +967,22 @@ class Renderer extends Base {
             lV1 = offsetOut(pV1, 14),
             lV2 = offsetOut(pV2, 16);
 
-        ctx.font         = '600 11px ui-monospace, SFMono-Regular, Menlo, monospace';
-        ctx.textAlign    = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillStyle    = palette.titleInk;
+        Object.assign(ctx, {fillStyle: palette.titleInk, font: '600 11px ui-monospace, SFMono-Regular, Menlo, monospace', textAlign: 'center', textBaseline: 'middle'});
         ctx.fillText('v₂', lV2.x, lV2.y);
-        ctx.fillStyle    = palette.subtitleInk;
+        ctx.fillStyle = palette.subtitleInk;
         ctx.fillText('v₁', lV1.x, lV1.y);
 
         let systoleLen = saddles.length > 0 ? saddles[0].length : 1,
             mult       = saddles.filter(s => s.isSystole).length;
 
         ctx.save();
-        ctx.fillStyle    = palette.titleInk;
-        ctx.globalAlpha  = 0.82;
-        ctx.font         = '10.5px ui-monospace, SFMono-Regular, Menlo, monospace';
-        ctx.textAlign    = 'left';
-        ctx.textBaseline = 'top';
+        Object.assign(ctx, {fillStyle: palette.titleInk, font: '10.5px ui-monospace, SFMono-Regular, Menlo, monospace', globalAlpha: 0.82, textAlign: 'left', textBaseline: 'top'});
         ctx.fillText(`ℓ₁ = ${systoleLen.toFixed(4)} (×${mult}) · Voronoi ${voronoi.vertices.length}-gon`, plate.x + 10, plate.y + 8);
         ctx.restore();
 
         ctx.restore(); // end clip
 
-        ctx.strokeStyle = palette.plateStroke;
-        ctx.lineWidth   = 1.25;
+        Object.assign(ctx, {lineWidth: 1.25, strokeStyle: palette.plateStroke});
         ctx.strokeRect(plate.x, plate.y, plate.w, plate.h);
 
         return pV2
@@ -1055,25 +1051,24 @@ class Renderer extends Base {
             preset = ModularSurface.getPreset(me.presetId),
             marked = me.getMarkedBasis(),
             rawTau = ModularSurface.tauFromBasis(marked),
-            sys    = ModularSurface.systole(marked),
-            runs   = ModularSurface.cuttingRunLengths(me.cuttingSymbols);
+            sys    = ModularSurface.systole(marked);
 
         return {
             alpha              : ModularSurface.tangentFromBasis(me.reducedBasis),
             area               : ModularSurface.det(marked),
             cuspExcursions     : me.cuspExcursions,
-            cuttingSymbols     : me.cuttingSymbols.slice(-16),
+            geometricRuns      : me.geometricRuns.slice(-8).map(r => r.count),
             hoverPlate         : me.hoverPlate,
             maxHeight          : me.maxHeight,
             playing            : me.playing,
             preset             : preset.id,
             presetLabel        : preset.label,
-            runLengths         : runs.slice(-8),
             systole            : sys.length,
             systoleMultiplicity: sys.multiplicity,
             tau                : rawTau,
             tauRed             : sys.tauRed,
-            time               : me.flowTime
+            time               : me.flowTime,
+            yMax               : me.yMax
         }
     }
 
@@ -1105,9 +1100,11 @@ class Renderer extends Base {
         let me     = this,
             preset = ModularSurface.getPreset(id),
             initB  = ModularSurface.basisFromTauAndAngle(preset.tau, preset.alpha),
-            red    = ModularSurface.gaussLagrangeReduce(initB);
+            red    = ModularSurface.gaussLagrangeReduce(initB),
+            yFloor = preset.id === 'cusp' ? 4.3 : 2.65;
 
         me.set({
+            baseYMax      : yFloor,
             dragState     : null,
             flowTime      : 0,
             lastFrameMs   : null,
@@ -1117,7 +1114,7 @@ class Renderer extends Base {
             playing       : preset.playing,
             presetId      : preset.id,
             reducedBasis  : red.reduced,
-            yMax          : preset.id === 'cusp' ? 4.3 : 2.65
+            yMax          : yFloor
         });
 
         me.resetTrailAtCurrent();
@@ -1222,15 +1219,18 @@ class Renderer extends Base {
     }
 
     /**
-     * @summary Clears active drag state on pointer release.
+     * @summary Clears active drag state on pointer release and re-frames the moduli window if needed.
      * @protected
      */
     onMouseUp() {
-        this.dragState = null
+        let me = this;
+
+        me.dragState = null;
+        me.updateCuspWindow(0)
     }
 
     /**
-     * @summary Rotates the geodesic aim angle on wheel scroll (`Ctrl`/`Meta` + wheel zooms the cusp ceiling `yMax`).
+     * @summary Rotates the geodesic aim angle on wheel scroll (`Ctrl`/`Meta` + wheel zooms the cusp ceiling `baseYMax`).
      * @param {Object} data
      * @protected
      */
@@ -1251,7 +1251,8 @@ class Renderer extends Base {
         if (data?.ctrlKey || data?.metaKey) {
             let factor = dy > 0 ? 1.12 : 0.89;
 
-            me.yMax = Math.max(2.5, Math.min(10.0, me.yMax * factor));
+            me.baseYMax = Math.max(2.5, Math.min(10.0, me.baseYMax * factor));
+            me.yMax     = Math.max(me.baseYMax, ModularSurface.tauFromBasis(me.reducedBasis).y * 1.18);
             me.rebuildModuliCache();
             return
         }
@@ -1355,7 +1356,7 @@ class Renderer extends Base {
     }
 
     /**
-     * @summary Clears accumulated trail/cutting history and seeds the trail at the current `tau_red`.
+     * @summary Clears accumulated trail/geometric-code history and seeds the trail at the current `tau_red`.
      * @protected
      */
     resetTrailAtCurrent() {
@@ -1365,11 +1366,15 @@ class Renderer extends Base {
 
         me.set({
             cuspExcursions: inCusp ? 1 : 0,
-            cuttingSymbols: [],
+            geometricRuns : [],
             inCusp,
             maxHeight     : tauRed.y,
             trailSegments : [[tauRed]]
-        })
+        });
+
+        if (me.dragState?.kind !== 'tau') {
+            me.updateCuspWindow(0)
+        }
     }
 
     /**
@@ -1487,7 +1492,7 @@ class Renderer extends Base {
             fitX = (plate.w * 0.44) / (maxX * 1.12),
             fitY = (plate.h * 0.44) / (maxY * 1.12);
 
-        return Math.max(18, Math.min(baseScale, fitX, fitY))
+        return Math.max(4, Math.min(baseScale, fitX, fitY))
     }
 
     /**
@@ -1562,6 +1567,26 @@ class Renderer extends Base {
             me.traceHyperbolicArc({ctx, plate, z1: tile.zLeft,  z2: tile.zRight});
             me.traceHyperbolicArc({ctx, plate, z1: tile.zRight, z2: tile.zTop});
             me.traceHyperbolicArc({ctx, plate, z1: tile.zTop,   z2: tile.zLeft})
+        }
+    }
+
+    /**
+     * @summary Dynamically adjusts the moduli-plate vertical ceiling `yMax` so `tau_red` (and marked `rawTau`)
+     * remain visible inside the plate throughout arbitrarily deep cusp excursions, easing back toward `baseYMax` on descent.
+     * @param {Number} [dt=0] Hyperbolic step elapsed since the previous update.
+     * @protected
+     */
+    updateCuspWindow(dt=0) {
+        let me     = this,
+            tauRed = ModularSurface.tauFromBasis(me.reducedBasis),
+            rawTau = me.getRawTau(),
+            needed = Math.max(me.baseYMax, tauRed.y * 1.18, rawTau.y * 1.12);
+
+        if (needed >= me.yMax || dt === 0) {
+            me.yMax = needed
+        } else {
+            let next = needed + (me.yMax - needed) * Math.exp(-Math.abs(dt) * 1.8);
+            me.yMax = Math.abs(next - needed) < 0.02 ? needed : next
         }
     }
 

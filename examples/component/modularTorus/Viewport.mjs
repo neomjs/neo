@@ -165,9 +165,17 @@ class Viewport extends BaseViewport {
                     bind       : {text: 'telemetryText'},
                     cls        : ['neo-modular-torus-telemetry'],
                     reference  : 'telemetry',
-                    role       : 'status',
                     tag        : 'div',
                     weight     : 20
+                },
+                announcer: {
+                    module   : Component,
+                    bind     : {text: 'announcementText'},
+                    cls      : ['neo-modular-torus-sr-only'],
+                    reference: 'announcer',
+                    role     : 'status',
+                    tag      : 'div',
+                    weight   : 25
                 },
                 canvas: {
                     module     : ModuliCanvas,
@@ -201,6 +209,7 @@ class Viewport extends BaseViewport {
         stateProvider: {
             module: StateProvider,
             data  : {
+                announcementText: '',
                 playing         : ModularSurface.presets[0].playing,
                 preset          : ModularSurface.presets[0].id,
                 presetSummary   : ModularSurface.presets[0].summary,

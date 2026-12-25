@@ -95,6 +95,18 @@
         text-overflow   : ellipsis;
     }
 
+    .neo-modular-torus-sr-only {
+        border     : 0;
+        clip-path  : inset(50%);
+        height     : 1px;
+        margin     : -1px;
+        overflow   : hidden;
+        padding    : 0;
+        position   : absolute;
+        white-space: nowrap;
+        width      : 1px;
+    }
+
     .neo-modular-torus-canvas {
         block-size    : 100%;
         cursor        : crosshair;

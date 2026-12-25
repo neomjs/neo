@@ -2,8 +2,8 @@
  * @file test/playwright/unit/examples/component/modularTorus/ModularSurface.spec.mjs
  * @summary Mathematical falsifier suite verifying SL(2, Z) systole & length-spectrum invariance, strict
  * Gauss–Lagrange reduction into F_strict, Dirichlet–Voronoi unit-area symmetry, hexagonal systole supremum,
- * exact quadratic-irrational periodic geodesic closure & Series cutting sequences, Ford circle Farey tangency,
- * and deep pi-cusp excursions.
+ * exact quadratic-irrational periodic geodesic closure & Katok geometric codes via stepAndFold, Ford circle
+ * Farey tangency, and deep pi-cusp excursions without run-length truncation.
  */
 
 import {setup} from '../../../../setup.mjs';
@@ -23,6 +23,87 @@ import {expect, test} from '@playwright/test';
 import Neo            from '../../../../../../src/Neo.mjs';
 import * as core      from '../../../../../../src/core/_export.mjs';
 import ModularSurface from '../../../../../../examples/component/modularTorus/ModularSurface.mjs';
+
+const PHI = (1 + Math.sqrt(5)) * 0.5;
+
+const hyperbolicDistance = (z1, z2) => {
+    const dx  = z1.x - z2.x,
+          dy  = z1.y - z2.y,
+          arg = 1 + (dx * dx + dy * dy) / (2 * z1.y * z2.y);
+
+    return Math.acosh(Math.max(1, arg))
+};
+
+const periodicFromMatrix = ({p, q, r, s}) => {
+    const tr      = Math.abs(p + s),
+          period  = 2 * Math.acosh(tr * 0.5),
+          disc    = Math.sqrt((p - s) * (p - s) + 4 * q * r),
+          sign    = (p + s) >= 0 ? 1 : -1,
+          uPlus   = ((p - s) + sign * disc) / (2 * r),
+          uMinus  = ((p - s) - sign * disc) / (2 * r),
+          cx      = 0.5 * (uPlus + uMinus),
+          rad     = 0.5 * Math.abs(uPlus - uMinus),
+          tauApex = {x: cx, y: rad},
+          alpha0  = uPlus > uMinus ? 0 : Math.PI,
+          rawB    = ModularSurface.applyGeodesicFlow(ModularSurface.basisFromTauAndAngle(tauApex, alpha0), 0.13),
+          red     = ModularSurface.gaussLagrangeReduce(rawB);
+
+    return {
+        alpha: ModularSurface.tangentFromBasis(red.reduced),
+        basis: red.reduced,
+        period,
+        tau  : red.tau,
+        uMinus,
+        uPlus
+    }
+};
+
+/**
+ * Drives the same single-step primitive `ModularSurface.stepAndFold` + `recordGeometricEvents` used by `Renderer.advanceFlow`.
+ */
+const traceWithStepAndFold = ({startBasis, stepSize=0.04, totalTime}) => {
+    let cur            = ModularSurface.gaussLagrangeReduce(startBasis).reduced,
+        tau            = ModularSurface.tauFromBasis(cur),
+        events         = [],
+        runs           = [],
+        maxHeight      = tau.y,
+        inCusp         = tau.y > ModularSurface.CUSP_HEIGHT,
+        cuspExcursions = inCusp ? 1 : 0,
+        steps          = Math.max(1, Math.ceil(Math.abs(totalTime) / stepSize)),
+        dt             = totalTime / steps;
+
+    for (let i = 0; i < steps; i++) {
+        const step = ModularSurface.stepAndFold(cur, dt);
+
+        if (step.events.length > 0) {
+            events.push(...step.events);
+            ModularSurface.recordGeometricEvents({events: step.events, maxRuns: 0, runs})
+        }
+
+        cur = step.basis;
+        tau = step.tau;
+
+        if (tau.y > maxHeight) {
+            maxHeight = tau.y
+        }
+
+        const nowCusp = tau.y > ModularSurface.CUSP_HEIGHT;
+
+        if (nowCusp && !inCusp) {
+            cuspExcursions++
+        }
+
+        inCusp = nowCusp
+    }
+
+    return {
+        cuspExcursions,
+        endBasis     : cur,
+        events,
+        geometricRuns: runs.map(r => r.count),
+        maxHeight
+    }
+};
 
 test.describe('Neo.examples.component.modularTorus.ModularSurface', () => {
     test('SL(2, Z) action leaves reduced modulus, systole, and top-10 saddle length spectrum strictly invariant', () => {
@@ -166,19 +247,19 @@ test.describe('Neo.examples.component.modularTorus.ModularSurface', () => {
         expect(hexSys.length).toBeGreaterThan(sqSys.length)
     });
 
-    test('Golden Geodesic and secondary quadratic irrational close at exact hyperbolic period with exact cutting words', () => {
-        // 1. Golden Geodesic: A = [[2,1],[1,1]], L = 4 ln(phi), cutting sequence R -> S -> L -> S ([1, 1])
+    test('Golden Geodesic and secondary quadratic irrational close at exact hyperbolic period with exact Katok geometric codes', () => {
+        // 1. Golden Geodesic: A = [[2,1],[1,1]], L = 4 ln(phi), geometric code R -> S -> L -> S ([1, 1])
         const
             golden = ModularSurface.getPreset('golden'),
             b0     = ModularSurface.basisFromTauAndAngle(golden.tau, golden.alpha),
-            L      = 4 * Math.log(ModularSurface.PHI),
+            L      = 4 * Math.log(PHI),
             bL     = ModularSurface.applyGeodesicFlow(b0, L),
             tau0   = ModularSurface.tauFromBasis(b0),
             tauL   = ModularSurface.tauFromBasis(bL),
             redL   = ModularSurface.gaussLagrangeReduce(bL);
 
         // Unreduced hyperbolic arc length equals L exactly
-        expect(ModularSurface.hyperbolicDistance(tau0, tauL)).toBeCloseTo(L, 10);
+        expect(hyperbolicDistance(tau0, tauL)).toBeCloseTo(L, 10);
 
         // B_0^{-1} g_L B_0 is an integer unimodular matrix in SL(2, Z)
         const invB0 = {a: b0.d, b: -b0.b, c: -b0.c, d: b0.a};
@@ -199,41 +280,39 @@ test.describe('Neo.examples.component.modularTorus.ModularSurface', () => {
         expect(redL.tau.y).toBeCloseTo(golden.tau.y, 10);
         expect(ModularSurface.tangentFromBasis(redL.reduced)).toBeCloseTo(golden.alpha, 10);
 
-        // Folded trace across one full period L emits exact cutting sequence R, S, L, S -> run lengths [1, 1]
-        const trace = ModularSurface.traceFoldedGeodesic({startBasis: b0, stepSize: 0.01, totalTime: L});
-        expect(trace.symbols).toEqual(['R', 'S', 'L', 'S']);
-        expect(trace.runLengths).toEqual([1, 1]);
+        // Folded trace across one full period L emits exact R, S, L, S -> geometric code [1, 1]
+        const trace = traceWithStepAndFold({startBasis: b0, stepSize: 0.01, totalTime: L});
+        expect(trace.events.map(e => e.dir)).toEqual(['R', 'S', 'L', 'S']);
+        expect(trace.geometricRuns).toEqual([1, 1]);
 
         // 2. Secondary quadratic irrational: M_{2,3} = T^2 S T^{-3} S^{-1} = [[7,2],[3,1]] (tr = 8, L = 2 acosh(4))
-        // Both runs >= 2 so regular and nearest-integer (F_strict) cutting sequences agree cyclically: R^2 S L^3 S -> [2, 3]
         const
-            m23    = ModularSurface.periodicFromMatrix({p: 7, q: 2, r: 3, s: 1}),
+            m23    = periodicFromMatrix({p: 7, q: 2, r: 3, s: 1}),
             m23End = ModularSurface.gaussLagrangeReduce(ModularSurface.applyGeodesicFlow(m23.basis, m23.period)),
-            m23Tr  = ModularSurface.traceFoldedGeodesic({startBasis: m23.basis, stepSize: 0.005, totalTime: m23.period});
+            m23Tr  = traceWithStepAndFold({startBasis: m23.basis, stepSize: 0.005, totalTime: m23.period});
 
         expect(m23.period).toBeCloseTo(2 * Math.acosh(4), 10);
         expect(m23End.tau.x).toBeCloseTo(m23.tau.x, 9);
         expect(m23End.tau.y).toBeCloseTo(m23.tau.y, 9);
         expect(ModularSurface.tangentFromBasis(m23End.reduced)).toBeCloseTo(m23.alpha, 9);
 
-        // Count total R, L, and S crossings over one full period (invariant under cyclic start phase)
-        const count = (arr, sym) => arr.filter(x => x === sym).length;
-        expect(count(m23Tr.symbols, 'R')).toBe(2);
-        expect(count(m23Tr.symbols, 'L')).toBe(3);
-        expect(count(m23Tr.symbols, 'S')).toBe(2);
+        const count = (arr, dir) => arr.reduce((sum, ev) => sum + (ev.dir === dir ? ev.count : 0), 0);
+        expect(count(m23Tr.events, 'R')).toBe(2);
+        expect(count(m23Tr.events, 'L')).toBe(3);
+        expect(count(m23Tr.events, 'S')).toBe(2);
 
         // 3. Modular relation (ST)^3 = I check: C_5 = [[6,5],[1,1]] = T^{-1}(T^7 S)T closes at L = 2 acosh(7/2) with R^7 S
         const
-            c5    = ModularSurface.periodicFromMatrix({p: 6, q: 5, r: 1, s: 1}),
+            c5    = periodicFromMatrix({p: 6, q: 5, r: 1, s: 1}),
             c5End = ModularSurface.gaussLagrangeReduce(ModularSurface.applyGeodesicFlow(c5.basis, c5.period)),
-            c5Tr  = ModularSurface.traceFoldedGeodesic({startBasis: c5.basis, stepSize: 0.005, totalTime: c5.period});
+            c5Tr  = traceWithStepAndFold({startBasis: c5.basis, stepSize: 0.005, totalTime: c5.period});
 
         expect(c5.period).toBeCloseTo(2 * Math.acosh(3.5), 10);
         expect(c5End.tau.x).toBeCloseTo(c5.tau.x, 9);
         expect(c5End.tau.y).toBeCloseTo(c5.tau.y, 9);
         expect(ModularSurface.tangentFromBasis(c5End.reduced)).toBeCloseTo(c5.alpha, 9);
-        expect(count(c5Tr.symbols, 'R')).toBe(7);
-        expect(count(c5Tr.symbols, 'S')).toBe(1)
+        expect(count(c5Tr.events, 'R')).toBe(7);
+        expect(count(c5Tr.events, 'S')).toBe(1)
     });
 
     test('Ford circles satisfy exact Farey tangency and pi-cusp preset reaches deep excursion and systole pinch', () => {
@@ -267,14 +346,15 @@ test.describe('Neo.examples.component.modularTorus.ModularSurface', () => {
 
         expect(Math.hypot(cA.cx - cB.cx, cA.cy - cB.cy)).toBeGreaterThan(cA.r + cB.r + 1e-4);
 
-        // pi-cusp preset climbs cleanly above y > 3.5, records cuspExcursions >= 1, and pinches ell_1 < 0.55
+        // pi-cusp preset climbs cleanly above y > 3.5 on arch 1, reaches deep 294-run arch without 64-symbol truncation
         const
             cusp  = ModularSurface.getPreset('cusp'),
             cuspB = ModularSurface.basisFromTauAndAngle(cusp.tau, cusp.alpha),
-            trace = ModularSurface.traceFoldedGeodesic({startBasis: cuspB, stepSize: 0.02, totalTime: 2.2});
+            trace = traceWithStepAndFold({startBasis: cuspB, stepSize: 0.02, totalTime: 22.0});
 
-        expect(trace.maxHeight).toBeGreaterThan(3.5);
-        expect(trace.cuspExcursions).toBeGreaterThanOrEqual(1);
-        expect(1 / Math.sqrt(trace.maxHeight)).toBeLessThan(0.55)
+        expect(trace.maxHeight).toBeGreaterThan(100);
+        expect(trace.cuspExcursions).toBeGreaterThanOrEqual(3);
+        expect(1 / Math.sqrt(trace.maxHeight)).toBeLessThan(0.1);
+        expect(trace.geometricRuns.slice(0, 3)).toEqual([7, 16, 294])
     })
 });
