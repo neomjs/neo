@@ -382,7 +382,13 @@ class Circle extends Component {
      * @protected
      */
     afterSetRotateX(value, oldValue) {
-        oldValue && this.vnodeInitialized && this.rotate()
+        // rotateX_ defaults to 0 — a truthy oldValue guard would skip every transition
+        // away from 0, so the guard follows afterSetRotateZ instead.
+        let me = this;
+
+        if (oldValue !== undefined && me.vnodeInitialized && !me.isDestroying) {
+            me.rotate()
+        }
     }
 
     /**
@@ -392,7 +398,12 @@ class Circle extends Component {
      * @protected
      */
     afterSetRotateY(value, oldValue) {
-        oldValue && this.vnodeInitialized && this.rotate()
+        // Same falsy-0 trap as afterSetRotateX.
+        let me = this;
+
+        if (oldValue !== undefined && me.vnodeInitialized && !me.isDestroying) {
+            me.rotate()
+        }
     }
 
     /**
@@ -436,7 +447,9 @@ class Circle extends Component {
      * @protected
      */
     afterSetTitle(value, oldValue) {
-        oldValue && this.updateTitle()
+        // title_ starts as '' — a truthy oldValue guard would skip the first real title
+        // set, so any defined previous value triggers the update.
+        oldValue !== undefined && this.updateTitle()
     }
 
     /**
