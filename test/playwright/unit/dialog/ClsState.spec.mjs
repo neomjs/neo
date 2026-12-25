@@ -17,8 +17,8 @@ import Neo            from '../../../../src/Neo.mjs';
 import * as core      from '../../../../src/core/_export.mjs';
 import Dialog         from '../../../../src/dialog/Base.mjs';
 
-test.describe('dialog cls state', () => {
-    test('maximized and modal survive a cls write', async () => {
+test.describe('Neo.dialog.Base cls state', () => {
+    test('AC-1: maximized + modal classes survive a cls write', () => {
         const dialog = Neo.create({module: Dialog, appName, maximized: true, modal: true});
 
         expect(dialog.vdom.cls).toContain('neo-maximized');
@@ -33,7 +33,7 @@ test.describe('dialog cls state', () => {
         dialog.destroy()
     });
 
-    test('toggling maximized and modal off removes the classes', async () => {
+    test('AC-2: toggling maximized + modal off removes the classes', () => {
         const dialog = Neo.create({module: Dialog, appName, maximized: true, modal: true});
 
         dialog.maximized = false;
@@ -46,7 +46,7 @@ test.describe('dialog cls state', () => {
         dialog.destroy()
     });
 
-    test('first call does not animate', async () => {
+    test('AC-3: first call does not animate', () => {
         const dialog = Neo.create({module: Dialog, appName, maximized: true});
 
         expect(dialog.vdom.cls).not.toContain('animated-hiding-showing');
