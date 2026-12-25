@@ -144,7 +144,7 @@ class TableBody extends Component {
      * @protected
      */
     afterSetSelectionModel(value, oldValue) {
-        this.vnodeInitialized && value.register(this)
+        this.isConstructed && value?.register(this)
     }
 
     /**

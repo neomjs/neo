@@ -48,6 +48,7 @@
         "check-css-hygiene"                    : "node ./buildScripts/util/check-css-hygiene.mjs",
         "check-css-vendor-prefixes"            : "node ./buildScripts/util/check-css-vendor-prefixes.mjs",
         "check-engine-brain-boundary"          : "node ./buildScripts/util/check-engine-brain-boundary.mjs",
+        "check-example-catalog"                : "node ./buildScripts/util/check-example-catalog.mjs",
         "check-examples-body-only"             : "node ./buildScripts/util/check-examples-body-only.mjs",
         "check-file-sizes"                     : "node ./buildScripts/util/check-file-sizes.mjs",
         "check-package-contents"               : "node ./buildScripts/util/check-package-contents.mjs",
