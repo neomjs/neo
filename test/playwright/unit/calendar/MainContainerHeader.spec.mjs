@@ -195,4 +195,83 @@ test.describe('Neo.calendar.view.MainContainer header period', () => {
             'Seitenleiste ein- oder ausblenden', 'Vorheriger Zeitraum', 'Nächster Zeitraum', 'Einstellungen ein- oder ausblenden'
         ])
     })
+
+    test('an invalid view name is rejected and a valid subset is kept', () => {
+        calendar = Neo.create({
+            module              : MainContainer,
+            appName,
+            calendarStoreConfig : {data: []},
+            eventStoreConfig    : {data: []},
+            useSettingsContainer: false
+        });
+
+        calendar.views = ['day', 'invalid'];
+        expect(calendar.views).toEqual(['day', 'week', 'month', 'year']);
+
+        calendar.views = ['week', 'month'];
+        expect(calendar.views).toEqual(['week', 'month'])
+    });
+
+    test('turning the settings container off before it was opened keeps the sidebar and the cards', async () => {
+        calendar = Neo.create({
+            module              : MainContainer,
+            appName,
+            calendarStoreConfig : {data: []},
+            eventStoreConfig    : {data: []}
+        });
+
+        await expect.poll(() => calendar.getReference('settings-button')).toBeTruthy();
+
+        let [sideBar, cards] = calendar.items[1].items;
+
+        expect(calendar.items[1].items).toHaveLength(2);
+
+        calendar.useSettingsContainer = false;
+
+        expect(calendar.items[1].items).toEqual([sideBar, cards]);
+        expect(calendar.getReference('settings-button')).toBeFalsy()
+    });
+
+    test('turning the settings container off after it was opened removes only the settings parts', async () => {
+        calendar = Neo.create({
+            module              : MainContainer,
+            appName,
+            calendarStoreConfig : {data: []},
+            eventStoreConfig    : {data: []}
+        });
+
+        await expect.poll(() => calendar.getReference('settings-button')).toBeTruthy();
+
+        let [sideBar, cards] = calendar.items[1].items;
+
+        calendar.settingsExpanded = true;
+        await expect.poll(() => calendar.items[1].items.length).toBe(3);
+        await new Promise(resolve => setTimeout(resolve, 90));
+
+        calendar.useSettingsContainer = false;
+
+        expect(calendar.items[1].items).toEqual([sideBar, cards]);
+        expect(calendar.getReference('settings-button')).toBeFalsy()
+    });
+
+    test('a fast on and off toggle does not bring the settings button back', async () => {
+        calendar = Neo.create({
+            module              : MainContainer,
+            appName,
+            calendarStoreConfig : {data: []},
+            eventStoreConfig    : {data: []},
+            useSettingsContainer: false
+        });
+
+        let [sideBar, cards] = calendar.items[1].items;
+
+        calendar.useSettingsContainer = true;
+        calendar.useSettingsContainer = false;
+
+        await new Promise(resolve => setTimeout(resolve, 40));
+
+        expect(calendar.items[1].items).toEqual([sideBar, cards]);
+        expect(calendar.getReference('settings-button')).toBeFalsy()
+    });
+
 });
