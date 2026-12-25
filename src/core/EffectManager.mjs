@@ -42,6 +42,14 @@ const EffectManager = {
      */
     pauseCounter: 0,
     /**
+     * Pending effect sets belonging to outer resume() calls currently executing on the stack.
+     * Deleting an effect in dequeue() removes it from both queuedEffects and any outer pending set
+     * so an effect already run by an inner flush never replays when control returns to the outer flush.
+     * @member {Set<Neo.core.Effect>[]} pendingFlushes=[]
+     * @protected
+     */
+    pendingFlushes: [],
+    /**
      * A Set to store unique effects that are triggered while the manager is paused.
      * These effects will be run when resume() is called and the pauseCounter returns to 0.
      * @member {Set<Neo.core.Effect>} queuedEffects=new Set()
@@ -57,6 +65,21 @@ const EffectManager = {
     addDependency(config) {
         if (!this.isTrackingPaused) {
             this.getActiveEffect()?.addDependency(config)
+        }
+    },
+
+    /**
+     * Removes an effect from the pending flush queue and any active outer flush frames.
+     * @param {Neo.core.Effect} effect The effect to dequeue.
+     * @protected
+     */
+    dequeue(effect) {
+        let me = this;
+
+        me.queuedEffects.delete(effect);
+
+        for (let i = 0, len = me.pendingFlushes.length; i < len; i++) {
+            me.pendingFlushes[i].delete(effect)
         }
     },
 
@@ -132,9 +155,28 @@ const EffectManager = {
             me.pauseCounter--;
 
             if (me.pauseCounter === 0 && me.queuedEffects.size > 0) {
-                const effectsToRun = [...me.queuedEffects];
-                me.queuedEffects.clear();
-                effectsToRun.forEach(effect => effect.run())
+                let pending = me.queuedEffects;
+
+                me.queuedEffects = new Set();
+                me.pendingFlushes.push(pending);
+
+                try {
+                    while (me.pauseCounter === 0 && pending.size > 0) {
+                        let effect = pending.values().next().value;
+
+                        pending.delete(effect);
+                        effect.run()
+                    }
+                } finally {
+                    me.pendingFlushes.pop();
+
+                    if (me.pauseCounter > 0 && pending.size > 0) {
+                        let queued = me.queuedEffects;
+
+                        me.queuedEffects = pending;
+                        queued.forEach(effect => pending.add(effect))
+                    }
+                }
             }
         }
     },
