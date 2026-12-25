@@ -109,7 +109,8 @@ test.describe('examples/worker/mendedYear', () => {
             await expect(card).toContainText(open_[0].title);
             await expect(card).toContainText('Still open');
 
-            // At rest nothing is drawn
+            // At rest nothing is drawn, once the last wish has reached the worker
+            await expect.poll(async () => (await shown(page)).chosen).toBe(open_[0].id);
             await expect.poll(async () => (await shown(page)).isMoving).toBe(false);
 
             const {frames} = await shown(page);
