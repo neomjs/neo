@@ -1875,3 +1875,21 @@ test.describe('Neo.calendar.view.week.Component - Issue #19930 & #1069', () => {
         provider.destroy()
     });
 });
+
+test.describe('setFirstColumnDate week-start wrap (#24848)', () => {
+    const anchor = (weekStartDay, showWeekends) => {
+        const date = new Date(2026, 11, 27); // Sunday
+        WeekComponent.prototype.setFirstColumnDate.call({weekStartDay, showWeekends, columnsBuffer: 0}, date);
+        return date;
+    };
+    test('Sunday with weekStartDay 1 anchors to the previous Monday', () => {
+        const date = anchor(1, true);
+        expect([date.getFullYear(), date.getMonth(), date.getDate()]).toEqual([2026, 11, 21]);
+    });
+    test('Sunday with weekStartDay 1 and showWeekends false does not jump ahead', () => {
+        expect(anchor(1, false).getDate()).toBe(21);
+    });
+    test('Sunday with weekStartDay 6 anchors to Saturday', () => {
+        expect(anchor(6, true).getDate()).toBe(26);
+    });
+});
