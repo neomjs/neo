@@ -367,18 +367,6 @@ class Dialog extends Panel {
     }
 
     /**
-     * @summary Includes the state-derived neo-maximized and neo-modal classes in the base class, so they survive cls writes (which rebuild vdom.cls from getBaseClass()).
-     * @returns {String[]} baseClass
-     */
-    getBaseClass() {
-        let baseClass = super.getBaseClass();
-
-        this.maximized && NeoArray.add(baseClass, 'neo-maximized');
-        this.modal && NeoArray.add(baseClass, 'neo-modal');
-
-        return baseClass
-    }
-    /**
      * Triggered after the keepInBoundary config got changed
      * @param {Boolean} value
      * @param {Boolean} oldValue
@@ -399,7 +387,7 @@ class Dialog extends Panel {
     async afterSetMaximized(value, oldValue) {
         let me        = this,
             firstCall = oldValue === undefined,
-            cls = [...me.cls];
+            cls     = [...me.cls];
 
         !firstCall && NeoArray.add(cls, 'animated-hiding-showing');
         NeoArray.toggle(cls, 'neo-maximized', value);
@@ -954,6 +942,19 @@ class Dialog extends Panel {
      */
     getAnimateTargetId() {
         return this.id + '-animate'
+    }
+
+    /**
+     * @summary Includes the state-derived classes so cls writes cannot drop them.
+     * @returns {String[]}
+     */
+    getBaseClass() {
+        let baseClass = super.getBaseClass();
+
+        this.maximized && !baseClass.includes('neo-maximized') && baseClass.push('neo-maximized');
+        this.modal && !baseClass.includes('neo-modal') && baseClass.push('neo-modal');
+
+        return baseClass
     }
 
     /**
