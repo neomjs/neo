@@ -158,6 +158,28 @@
         "hiddenIn": []
     },
     {
+        "id": "kleinian-pearls",
+        "family": "charts",
+        "order": 458,
+        "alsoIn": ["platform"],
+        "component": "Canvas Worker",
+        "name": "Indra's Pearls",
+        "environments": ["Desktop", "Mobile"],
+        "feature": "Deform a necklace of tangent circles and watch its fractal limit curve follow",
+        "lookFor": "Drag the glowing dot on the left parameter map to bend the limit set, or press Apollonian and Play to trace the boundary.",
+        "keywords": ["kleinian", "indras pearls", "indra's pearls", "mobius", "schottky", "apollonian", "fractal", "limit set", "geometry", "mathematics", "canvas-worker", "offscreencanvas"],
+        "image": "devmode/kleinian-pearls-14.jpg",
+        "hasLightCover": true,
+        "sourceUrl": "examples/component/kleinianPearls",
+        "urls": {
+            "devmode": "examples/component/kleinianPearls/index.html",
+            "dist_dev": "dist/development/examples/component/kleinianPearls/index.html",
+            "dist_esm": "dist/esm/examples/component/kleinianPearls/index.html",
+            "dist_prod": "dist/production/examples/component/kleinianPearls/index.html"
+        },
+        "hiddenIn": []
+    },
+    {
         "id": "floor-sheet",
         "family": "charts",
         "order": 459,
