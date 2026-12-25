@@ -24,7 +24,7 @@
     {
         "id": "kleinian-pearls",
         "family": "charts",
-        "order": 457,
+        "order": 458,
         "alsoIn": ["platform"],
         "component": "Canvas Worker",
         "name": "Indra's Pearls",
