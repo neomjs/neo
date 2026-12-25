@@ -82,5 +82,62 @@ test.describe('Neo.tree.List keyboard focus', () => {
         await expect(ferry).toHaveAttribute('aria-expanded', 'false');
         await expect(ferry).toBeFocused();
         await expect(tree.locator('[aria-selected="true"]')).toHaveCount(0)
+    });
+
+    test('eight native arrows advance eight items while the App Worker is busy', async ({page}) => {
+        const tree    = page.getByRole('tree'),
+              tide    = tree.getByRole('treeitem', {name: /Low Tide/}),
+              mira    = tree.getByRole('treeitem', {name: /Mira Okafor/}),
+              harbour = tree.getByRole('treeitem', {name: /Harbour Lights/}),
+              hours   = tree.getByRole('treeitem', {name: /Small Hours/}),
+              worker  = page.workers().find(worker => worker.url().includes('/worker/App.mjs'));
+
+        await expect(worker).toBeTruthy();
+        await tide.click();
+        await expect(tide).toHaveAttribute('aria-expanded', 'true');
+        await mira.click();
+        await expect(mira).toHaveAttribute('aria-expanded', 'true');
+        await harbour.click();
+        await expect(harbour).toBeFocused();
+
+        // Queue actual browser key events across a busy App Worker, not synthetic model calls.
+        await worker.evaluate(() => {
+            setTimeout(() => {
+                const end = performance.now() + 150;
+                while (performance.now() < end) {}
+            }, 0)
+        });
+
+        for (let i = 0; i < 8; i++) {
+            if (i) await page.waitForTimeout(33);
+            await page.keyboard.press('ArrowDown')
+        }
+
+        await expect(hours).toBeFocused()
+    });
+
+    test('a native Home focus jump starts a new arrow sequence while the App Worker is busy', async ({page}) => {
+        const tree    = page.getByRole('tree'),
+              lantern = tree.getByRole('treeitem', {name: /The Paper Lanterns/}),
+              ferry   = tree.getByRole('treeitem', {name: /Night Ferry/}),
+              harbour = tree.getByRole('treeitem', {name: /Harbour Lights/}),
+              worker  = page.workers().find(worker => worker.url().includes('/worker/App.mjs'));
+
+        await expect(worker).toBeTruthy();
+        await harbour.click();
+        await expect(harbour).toBeFocused();
+
+        await worker.evaluate(() => {
+            setTimeout(() => {
+                const end = performance.now() + 400;
+                while (performance.now() < end) {}
+            }, 0)
+        });
+
+        await page.keyboard.press('ArrowDown');
+        await page.keyboard.press('Home');
+        await expect(lantern).toBeFocused();
+        await page.keyboard.press('ArrowDown');
+        await expect(ferry).toBeFocused()
     })
 });
