@@ -64,7 +64,7 @@ test.describe('Neo.examples.worker.northStar', () => {
         expect([says('northText'), says('noteText')]).toEqual(['Vega is north', 'Nobody writes it down.']);
 
         provider.setData('year', says('to'));
-        expect([says('northText'), says('noteText')]).toEqual(['Vega is north', 'This time it is written down.']);
+        expect([says('northText'), says('noteText')]).toEqual(['Vega is north', 'Vega is north again, some 25,600 years later.']);
 
         provider.setData('year', 700);
         expect(says('noteText')).toBe('')

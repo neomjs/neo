@@ -1,15 +1,17 @@
 .north-star {
-    /* The inks of the picture. The canvas component reads them and sends them to its worker. White is the ink of a star like Vega. */
-    --north-star-cool  : var(--neo-color-text-info);
-    --north-star-gold  : var(--neo-color-border-repaired);
-    --north-star-ground: var(--neo-color-background-canvas);
+    /* The inks of the picture. The canvas component reads them and sends them to its worker. By day the stars are still there: white,
+       on a blue sky */
+    --north-star-cool  : light-dark(white, var(--neo-color-text-info));
+    --north-star-edge  : light-dark(var(--north-star-line), var(--north-star-ground));
+    --north-star-gold  : light-dark(color-mix(in oklch, var(--neo-palette-brand-600), var(--neo-palette-warning-600)), var(--neo-color-border-repaired));
+    --north-star-ground: light-dark(var(--neo-palette-info-200), var(--neo-color-background-canvas));
     --north-star-ink   : var(--neo-color-text-default);
-    --north-star-leaf  : var(--neo-color-border-success);
-    --north-star-line  : var(--neo-color-border-strong);
+    --north-star-leaf  : light-dark(var(--neo-palette-success-800), var(--neo-color-border-success));
+    --north-star-line  : color-mix(in oklab, var(--north-star-ink) 62%, var(--north-star-ground));
     --north-star-muted : var(--neo-color-text-muted);
     --north-star-veil  : color-mix(in oklab, var(--north-star-ground) 78%, transparent);
-    --north-star-warm  : var(--neo-color-text-warning);
-    --north-star-white : color-mix(in oklab, var(--north-star-ink) 60%, var(--north-star-cool));
+    --north-star-warm  : light-dark(var(--neo-palette-warning-200), var(--neo-color-text-warning));
+    --north-star-white : light-dark(white, color-mix(in oklab, var(--north-star-ink) 60%, var(--neo-color-text-info)));
 
     background    : var(--north-star-ground);
     color         : var(--north-star-ink);
@@ -44,7 +46,7 @@
 
 /* A calm corner: the trails fade under the words */
 .north-star .north-star-header {
-    background           : radial-gradient(760px 100% at 0 0, var(--north-star-ground) 45%, transparent);
+    background           : radial-gradient(530px 100% at 0 0, var(--north-star-ground) 55%, transparent);
     column-gap           : var(--neo-space-4);
     display              : grid;
     grid-template-columns: minmax(0, 300px) auto;
@@ -73,6 +75,7 @@
 
     /* On a tall page the text stands above the ring */
     @container (width <= height) {
+        background    : linear-gradient(var(--north-star-ground) 55%, transparent);
         padding-bottom: 60px;
 
         p {
@@ -101,6 +104,21 @@
     }
 }
 
+.north-star-green {
+    color: var(--north-star-leaf);
+}
+
+.north-star-gold {
+    color: var(--north-star-gold);
+}
+
+/* What stands in the middle of the ring and beside a star has ground of its own */
+.north-star-caption p, .north-star-name .neo-button-text {
+    background   : var(--north-star-veil);
+    border-radius: 8px;
+    box-shadow   : 0 0 6px 3px var(--north-star-veil);
+}
+
 .north-star .north-star-caption {
     left          : var(--middle-x);
     overflow      : visible;
@@ -110,6 +128,11 @@
     top           : var(--middle-y);
     transform     : translate(-50%, -50%);
     width         : calc(var(--unit) * .6);
+
+    p {
+        margin-inline: auto;
+        width        : fit-content;
+    }
 }
 
 .north-star-year {
@@ -150,7 +173,7 @@
     position      : absolute;
 }
 
-/* A name stands beside its star, and the trails fade under it. If the star is inside of the ring, so is the name */
+/* A name stands beside its star. If the star is inside of the ring, so is the name */
 .north-star-name.neo-button {
     --north-star-gap   : 14px;
     --north-star-room-x: 12px;
@@ -172,12 +195,9 @@
     );
 
     .neo-button-text {
-        background   : var(--north-star-veil);
-        border-radius: 8px;
-        box-shadow   : 0 0 6px 3px var(--north-star-veil);
-        color        : var(--north-star-ink);
-        font         : 400 13px/1.25 var(--neo-font-family-sans);
-        text-align   : center;
+        color     : var(--north-star-ink);
+        font      : 400 13px/1.25 var(--neo-font-family-sans);
+        text-align: center;
 
         > span {
             display: block;
@@ -190,18 +210,24 @@
     }
 
     &.pressed .north-star-name-star {
-        color: var(--neo-color-text-success);
+        color: var(--north-star-leaf);
     }
 
-    /* A small ring has room for the names alone, and all of them outside, beyond the pole that comes by. The year of the one that is
-       north stands in the middle. Those who hear the page still get them all */
+    /* A small ring has room for the names alone, and all of them outside. The star that is north has its name and its year in the
+       middle, where nothing covers the pole. Those who hear the page still get them all */
     @container (width < 600px) or (height < 520px) {
+        --north-star-gap   : 10px;
         --north-star-room-x: 2px;
         --north-star-room-y: 4.5px;
         --north-star-side  : 1;
 
-        left: calc(var(--middle-x) + var(--x) * var(--out) * var(--unit));
-        top : calc(var(--middle-y) + var(--y) * var(--out) * var(--unit));
+        .neo-button-text {
+            box-shadow: 0 0 4px 1px var(--north-star-veil);
+        }
+
+        &.pressed .neo-button-text {
+            opacity: 0;
+        }
 
         .north-star-name-star {
             font-size: 12px;
@@ -215,6 +241,8 @@
 }
 
 .north-star .north-star-controls {
+    --neo-button-background-color: var(--neo-color-background-canvas);
+
     background    : linear-gradient(transparent, var(--north-star-ground) 45%);
     display       : grid;
     gap           : var(--neo-space-3);
@@ -278,11 +306,11 @@
 }
 
 .north-star-exposure {
-    align-items      : center;
-    column-gap       : var(--neo-space-3);
-    display          : flex;
-    font             : 400 14px/1.4 var(--neo-font-family-sans);
-    margin-inline    : var(--neo-space-4) 0;
+    align-items  : center;
+    column-gap   : var(--neo-space-3);
+    display      : flex;
+    font         : 400 14px/1.4 var(--neo-font-family-sans);
+    margin-inline: var(--neo-space-4) 0;
 
     @container (width < 600px) {
         margin-inline: 0;

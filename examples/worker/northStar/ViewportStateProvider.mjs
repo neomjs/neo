@@ -26,9 +26,9 @@ class ViewportStateProvider extends StateProvider {
         {from:   -360, text: 'There is no star at the pole, writes Pytheas. The place is empty.',                         to: -280},
         {from:   -160, text: 'Hipparchus compares his sky with notes a century and a half old, and finds the pole has moved.', to: -100},
         {from:   1470, text: '“The star makes the movement, and not the needles”, notes Columbus.',                       to: 1515},
-        {from:   1950, text: 'Polaris is still drawing closer.',                                                          to: 2090},
+        {from:   1950, text: 'Polaris is still drawing closer, until AD 2102.',                                          to: 2090},
         {from:   2090, text: 'As close as Polaris gets.',                                                                 to: 2115},
-        {from:  13000, text: 'This time it is written down.',                                                             to: 14000}
+        {from:  13000, text: 'Vega is north again, some 25,600 years later.',                                            to: 14000}
     ]
 
     static config = {
@@ -118,16 +118,16 @@ class ViewportStateProvider extends StateProvider {
      * @param {Object} passage      As `Sky#passages()` names it
      * @param {Object} passage.star
      * @param {Number} passage.year
-     * @returns {{id: Number, name: String, out: Number, value: Number, x: Number, y: Number}} `value` is the year, as a mark of the
-     * slider has it. `x` and `y` are the place of the star in the flat picture. The pole of that year stands `out` times as far from
-     * the middle
+     * @returns {{id: Number, isInside: Boolean, name: String, value: Number, x: Number, y: Number}} `value` is the year, as a mark of
+     * the slider has it. `x` and `y` are the place of the star in the flat picture, and `isInside` says that the pole of that year
+     * passes it on the outside
      * @protected
      */
     createAge({star, year}) {
         let place = Sky.project(Sky.placeOf(star, year)),
             pole  = Sky.project(Sky.poleAt(year));
 
-        return {id: star.id, name: star.name, out: Math.hypot(pole.x, pole.y) / Math.hypot(place.x, place.y), value: year, ...place}
+        return {id: star.id, isInside: Math.hypot(pole.x, pole.y) > Math.hypot(place.x, place.y), name: star.name, value: year, ...place}
     }
 
     /**

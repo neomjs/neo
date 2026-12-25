@@ -164,7 +164,7 @@ class Sky extends Base {
     static frameOf({height, width}) {
         let isLow    = height < 520,
             controls = isLow ? 72 : 160,
-            names    = isLow ? 72 : 116,
+            names    = isLow ? 72 : 136,
             scale    = Math.max(60, Math.min((height - controls - names) * 1.12, width * .7, (width - 148) * 1.22)),
             half     = scale * .4 + 100,
             x        = width / 2,

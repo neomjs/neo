@@ -95,9 +95,14 @@ class Viewport extends BaseViewport {
                         text  : 'From Vega to Vega'
                     }, {
                         module: Component,
-                        tag   : 'p',
-                        text  : 'Earth’s axis wobbles, once around in 26,000 years, so the north star changes. The green circle is north. Drag it ' +
-                                'through time, or pick a star to see when it has its turn.'
+
+                        vdom: {tag: 'p', cn: [
+                            {vtype: 'text', text: 'Earth’s axis wobbles, so north moves: around this ring in 26,000 years, from one star to the next. Drag the '},
+                            {tag: 'strong', cls: ['north-star-green'], text: 'green circle'},
+                            {vtype: 'text', text: ' through time, or pick a star. '},
+                            {tag: 'strong', cls: ['north-star-gold'], text: 'Gold'},
+                            {vtype: 'text', text: ' is the way it has gone.'}
+                        ]}
                     }, {
                         module     : ThemeSwitcher,
                         showText   : false,

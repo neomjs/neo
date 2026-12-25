@@ -6,7 +6,7 @@ const fullTurn = Math.PI * 2;
 
 /**
  * @summary Draws the northern sky as a photograph with a long exposure: every star as the arc it runs through around the pole of
- * the year, and the way of the pole itself as a thin line that is gold where the pole has been.
+ * the year, and the way of the pole itself as a line from a dot to an arrow, gold where the pole has been.
  *
  * The year that counts lives in the app. `setSky()` names it, and the picture follows, like something heavy: it sets off gently,
  * has a greatest speed, and comes to rest. So a drag, a jump and the running clock are all the same call. What is kept here is the
@@ -23,8 +23,8 @@ class SkyRenderer extends CanvasBase {
      * @static
      */
     static colors = {
-        dark : {cool: '#adddff', gold: '#b1a033', ground: '#0f0f0f', ink: '#f2f2f2', leaf: '#6fb171', line: '#707070', muted: '#9e9e9e', warm: '#f8a55d', white: '#d7e8f6'},
-        light: {cool: '#0077b0', gold: '#958400', ground: '#fafafa', ink: '#0f0f0f', leaf: '#3f8143', line: '#838383', muted: '#454545', warm: '#a45a00', white: '#123a54'}
+        dark : {cool: '#6dc4ff', edge: '#0f0f0f', gold: '#b1a033', ground: '#0f0f0f', ink: '#f2f2f2', leaf: '#6fb171', line: '#939393', muted: '#9e9e9e', warm: '#f8a55d', white: '#c2e0f9'},
+        light: {cool: '#ffffff', edge: '#3b4b57', gold: '#8f6800', ground: '#adddff', ink: '#0f0f0f', leaf: '#1c4f20', line: '#3b4b57', muted: '#454545', warm: '#ffc797', white: '#ffffff'}
     }
 
     static config = {
@@ -85,10 +85,10 @@ class SkyRenderer extends CanvasBase {
      */
     mended = null
     /**
-     * Ids of the stars that stand out as points, however long the shutter is open: the page writes their names.
-     * @member {Set<Number>} named
+     * The stars that have their time, by their place in the catalogue. The page writes their names.
+     * @member {Number[]} named=[]
      */
-    named = new Set()
+    named = []
     /**
      * How each value of the picture moves: the greatest speed per second, the time in seconds in which it settles, and how far off
      * its goal it may be and count as there.
@@ -161,18 +161,17 @@ class SkyRenderer extends CanvasBase {
     }
 
     /**
-     * @summary Lays the way of the pole between two years. It doesn't close: past both ends it goes on, and there it will fade.
+     * @summary Lays the way of the pole between two years.
      * @param {Number} from
      * @param {Number} to
-     * @returns {{ends: Object[][], from: Number, points: {x: Number, y: Number}[], step: Number}} A point every `step` years
+     * @returns {{from: Number, points: {x: Number, y: Number}[], step: Number}} A point every `step` years
      * @protected
      */
     createWay(from, to) {
-        let line = (first, last, count) => Array.from({length: count + 1}, (value, index) =>
-                Sky.project(Sky.poleAt(first + (last - first) * index / count))),
-            count = Math.ceil((to - from) / 40);
+        let count = Math.ceil((to - from) / 40),
+            step  = (to - from) / count;
 
-        return {ends: [line(from, from - 1800, 30), line(to, to + 1800, 30)], from, points: line(from, to, count), step: (to - from) / count}
+        return {from, points: Array.from({length: count + 1}, (value, index) => Sky.project(Sky.poleAt(from + index * step))), step}
     }
 
     /**
@@ -210,14 +209,15 @@ class SkyRenderer extends CanvasBase {
         context.translate(frame.x, frame.y);
 
         me.drawFigures(frame.scale);
-        me.drawStars({...frame, north});
+        me.drawStars(frame);
 
-        // The page writes into the middle of the ring, so the sky steps back there, and further the longer its trails are.
-        context.globalAlpha = Math.min(1, .5 + shown.exposure / 2);
+        // The page writes into the middle of the ring, so the trails step back there
+        context.globalAlpha = Math.min(1, shown.exposure / 2);
         context.fillStyle   = me.veil;
         context.fillRect(-frame.scale * .36, -frame.scale * .36, frame.scale * .72, frame.scale * .72);
 
         me.drawWay(frame.scale);
+        me.drawNorthStars({north, scale: frame.scale});
         me.drawPole({isNorth: north?.isNorth, scale: frame.scale});
 
         me.frames++
@@ -233,9 +233,9 @@ class SkyRenderer extends CanvasBase {
             alpha                                    = 1 - shown.exposure * 1.5;
 
         if (alpha > 0) {
-            context.globalAlpha = alpha * .8;
+            context.globalAlpha = alpha * .4;
             context.lineWidth   = 1;
-            context.strokeStyle = this.getColors().line;
+            context.strokeStyle = this.getColors().white;
             context.beginPath();
 
             figures.forEach(line => line.forEach((index, step) => {
@@ -246,6 +246,29 @@ class SkyRenderer extends CanvasBase {
 
             context.stroke()
         }
+    }
+
+    /**
+     * @summary Draws the stars that have their time as points with a dark edge: the page writes their names beside them. The one that
+     * is north is green.
+     * @param {Object}      data
+     * @param {Object|null} data.north The star that is north, or the closest one
+     * @param {Number}      data.scale
+     * @protected
+     */
+    drawNorthStars({north, scale}) {
+        let me                  = this,
+            {sky}               = me,
+            {edge, leaf, white} = me.getColors();
+
+        me.named.forEach(index => {
+            let {id, mag} = sky.stars[index],
+                place     = Sky.project(sky.places.subarray(index * 3, index * 3 + 3)),
+                size      = 4.2 - .45 * mag;
+
+            me.traceDisc({color: edge, place, scale, size: size + 1.5});
+            me.traceDisc({color: north?.isNorth && north.star.id === id ? leaf : white, place, scale, size})
+        })
     }
 
     /**
@@ -286,44 +309,37 @@ class SkyRenderer extends CanvasBase {
 
     /**
      * @summary Draws every star as the arc it ran through while the shutter was open. The light of a star near the pole falls on a
-     * short way, so it stands brighter there, as on a photograph. By day the same picture is a fine engraving.
-     * @param {Object}      frame
-     * @param {Object|null} frame.north The star that is north, or the closest one
-     * @param {Number}      frame.scale
-     * @param {Number}      frame.x
-     * @param {Number}      frame.y
+     * short way, so it stands brighter there, as on a photograph.
+     * @param {Object} frame
+     * @param {Number} frame.scale
+     * @param {Number} frame.x
+     * @param {Number} frame.y
      * @protected
      */
-    drawStars({north, scale, x, y}) {
-        let me                                  = this,
-            {context, named, shown, sky, tints} = me,
-            {height, width}                     = me.canvasSize,
-            {leaf}                              = me.getColors(),
-            {stride}                            = Sky,
-            arcs                                = sky.trace(shown.exposure * Math.PI / 12),
-            isDay                               = me.theme === 'light',
-            light                               = isDay && shown.exposure ? .6 : 1,
-            size                                = Math.max(.85, Math.min(1.5, scale / 660)) * (isDay ? .85 : 1),
-            o                                   = 0;
+    drawStars({scale, x, y}) {
+        let {canvasSize: {height, width}, context, shown, sky, tints} = this,
+            {stride}                                                  = Sky,
+            arcs                                                      = sky.trace(shown.exposure * Math.PI / 12),
+            size                                                      = Math.max(.85, Math.min(1.5, scale / 660)),
+            still                                                     = Math.max(0, 1 - shown.exposure * 2.5),
+            o                                                         = 0;
 
-        sky.stars.forEach(({bv, id, mag}, index) => {
+        sky.stars.forEach(({bv, mag}, index) => {
             o = index * stride;
 
-            let radius  = arcs[o + 4] * scale,
-                left    = arcs[o] * scale,
-                top     = arcs[o + 1] * scale,
-                far     = 2 * radius,
-                isNorth = north?.isNorth && north.star.id === id,
-                wide    = isNorth ? 2.4 * size : (.5 + 1.8 * 10 ** (-.15 * mag)) * size,
-                point   = Math.max(wide * 1.6 * (1 - shown.exposure * 2.5), named.has(id) ? wide * .85 + .6 : 0);
+            let radius = arcs[o + 4] * scale,
+                left   = arcs[o] * scale,
+                top    = arcs[o + 1] * scale,
+                far    = 2 * radius,
+                wide   = (.5 + 1.8 * 10 ** (-.15 * mag)) * size;
 
             // A circle that comes nowhere near the canvas
             if (left < -x - far || left > width - x + far || top < -y - far || top > height - y + far) {
                 return
             }
 
-            context.globalAlpha = isNorth ? 1 : light * Math.min(1, (.1 + .92 * 10 ** (-.13 * mag)) * (arcs[o + 7] + .06) ** -.3);
-            context.fillStyle   = context.strokeStyle = isNorth ? leaf : tints[Math.max(0, Math.min(tints.length - 1, Math.round(bv * 4) + 1))];
+            context.globalAlpha = Math.min(1, (.1 + .92 * 10 ** (-.13 * mag)) * (arcs[o + 7] + .06) ** -.3 * (1 + .6 * still));
+            context.fillStyle   = context.strokeStyle = tints[Math.max(0, Math.min(tints.length - 1, Math.round(bv * 4) + 1))];
 
             if (shown.exposure > .01) {
                 context.lineWidth = wide;
@@ -332,37 +348,47 @@ class SkyRenderer extends CanvasBase {
                 context.stroke()
             }
 
-            // The point melts into the arc as the shutter opens. A star that has its time as the north star keeps it
-            if (point > 0) {
+            // The point melts into the arc as the shutter opens
+            if (still > 0) {
                 context.beginPath();
-                context.arc(left, top, point, 0, fullTurn);
+                context.arc(left, top, wide * 1.7 * still, 0, fullTurn);
                 context.fill()
             }
         })
     }
 
     /**
-     * @summary Draws the way of the pole as a thin line, and in gold as far as the pole has gone.
+     * @summary Draws the way of the pole from a dot to an arrow, because it doesn't close: Vega is north at both ends, and not in the
+     * same way. It's gold as far as the pole has gone.
      * @param {Number} scale
      * @protected
      */
     drawWay(scale) {
-        let me                     = this,
-            {context, mended, way} = me,
-            {gold, line}           = me.getColors(),
-            [first, last]          = [mended.from, mended.to].map(year => (year - way.from) / way.step),
-            [begin, end]           = [mended.from, mended.to].map(year => Sky.project(Sky.poleAt(year))),
-            gone                   = [begin, ...way.points.slice(Math.floor(first) + 1, Math.ceil(last)), end];
+        let me                   = this,
+            {mended, sky, way}   = me,
+            {gold, ground, line} = me.getColors(),
+            {from, points, step} = way,
+            years                = [mended.from, mended.to],
+            [first, last]        = years.map(year => (year - from) / step),
+            [begin, end]         = years.map(year => Sky.project(Sky.poleAt(year))),
+            gone                 = [begin, ...points.slice(Math.floor(first) + 1, Math.ceil(last)), end],
+            tip                  = points.at(-1),
+            back                 = Math.atan2(points.at(-5).y - tip.y, points.at(-5).x - tip.x),
+            [left, right]        = [-.5, .5].map(turn => ({
+                x: tip.x + Math.cos(back + turn) * 11 / scale,
+                y: tip.y + Math.sin(back + turn) * 11 / scale
+            }));
 
-        me.traceLine({alpha: .8, color: line, points: way.points, scale, wide: 1});
+        // Ground on both sides keeps the trails off
+        [[[...points, left, tip, right], line, 1.5], [gone, gold, 3]].forEach(([points, color, wide]) => {
+            me.traceLine({alpha: .8, color: ground, points, scale, wide: wide + 4});
+            me.traceLine({alpha: 1, color, points, scale, wide})
+        });
 
-        way.ends.forEach(points => points.slice(1).forEach((point, index) =>
-            me.traceLine({alpha: .8 * (1 - index / points.length) ** 1.5, color: line, points: [points[index], point], scale, wide: 1})));
+        me.traceDisc({color: line, place: points[0], scale, size: 3.5});
 
-        me.theme === 'dark' && me.traceLine({alpha: .18, color: gold, points: gone, scale, wide: 9});
-        me.traceLine({alpha: 1, color: gold, points: gone, scale, wide: 2.5});
-
-        context.globalAlpha = 1
+        // Room for the mark of the pole
+        me.traceDisc({color: ground, place: Sky.project(sky.pole), scale, size: 12})
     }
 
     /**
@@ -455,22 +481,41 @@ class SkyRenderer extends CanvasBase {
      * @param {Object}     data
      * @param {Number[][]} data.figures Lines from star to star, by id
      * @param {Number}     data.from    The first year
-     * @param {Number[]}   data.named   Ids of the stars that stand out as points
+     * @param {Number[]}   data.named   Ids of the stars that have their time
      * @param {Object[]}   data.stars
      * @param {Number}     data.to      The last year
      */
     setStars({figures, from, named, stars, to}) {
-        let me = this;
+        let me      = this,
+            placeOf = id => stars.findIndex(star => star.id === id);
 
         me.sky.stars = stars;
 
         me.set({
-            figures: figures.map(line => line.map(id => stars.findIndex(star => star.id === id))),
-            named  : new Set(named),
+            figures: figures.map(line => line.map(placeOf)),
+            named  : [...new Set(named)].map(placeOf),
             way    : me.createWay(from, to)
         });
 
         me.render()
+    }
+
+    /**
+     * @param {Object} data
+     * @param {String} data.color
+     * @param {Object} data.place In the flat picture
+     * @param {Number} data.scale
+     * @param {Number} data.size  Its radius in CSS pixels
+     * @protected
+     */
+    traceDisc({color, place, scale, size}) {
+        let {context} = this;
+
+        context.globalAlpha = 1;
+        context.fillStyle   = color;
+        context.beginPath();
+        context.arc(place.x * scale, place.y * scale, size, 0, fullTurn);
+        context.fill()
     }
 
     /**

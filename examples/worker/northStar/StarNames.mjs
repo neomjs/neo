@@ -69,19 +69,19 @@ class StarNames extends Container {
      * @protected
      */
     createName(ages) {
-        let [{name, out}] = ages,
-            x             = ages.reduce((sum, age) => sum + age.x, 0) / ages.length,
-            y             = ages.reduce((sum, age) => sum + age.y, 0) / ages.length,
+        let [{isInside, name}] = ages,
+            x                  = ages.reduce((sum, age) => sum + age.x, 0) / ages.length,
+            y                  = ages.reduce((sum, age) => sum + age.y, 0) / ages.length,
             // The longer side counts, so the box of a name meets the square around its star, and not a circle inside of it
-            away          = Math.max(Math.abs(x), Math.abs(y)),
-            years         = ages.map(({value}) => ViewportStateProvider.formatYear(value)).join(' · ');
+            away               = Math.max(Math.abs(x), Math.abs(y)),
+            years              = ages.map(({value}) => ViewportStateProvider.formatYear(value)).join(' · ');
 
         return {
             module : Button,
             bind   : {pressed: ({north}) => north.isNorth && north.name === name},
             cls    : ['north-star-name'],
             handler: 'onNameClick',
-            style  : {'--away-x': x / away, '--away-y': y / away, '--out': Math.max(1, out), '--side': out > 1 ? -1 : 1, '--x': x, '--y': y},
+            style  : {'--away-x': x / away, '--away-y': y / away, '--side': isInside ? -1 : 1, '--x': x, '--y': y},
             text   : [{cls: ['north-star-name-star'], tag: 'span', text: name}, {cls: ['north-star-name-years'], tag: 'span', text: years}],
             years  : ages.map(({value}) => value)
         }
