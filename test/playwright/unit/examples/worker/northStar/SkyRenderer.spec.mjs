@@ -201,6 +201,34 @@ test.describe('Neo.examples.worker.northStar.canvas.SkyRenderer', () => {
         expect(polaris[4] - polaris[3]).toBeCloseTo(Math.PI / 2, 1)
     });
 
+    test('leaves out the faintest stars on a small picture, with a soft edge, and none on a big one', () => {
+        // Five of them side by side, from bright to as faint as the catalogue goes
+        const row  = [2, 4.75, 5, 5.5, 6].map((mag, index) => ({bv: .6, dec: 70, id: index, mag, pmDec: 0, pmRa: 0, ra: 200 + index})),
+            lights = size => {
+                const {context} = SkyRenderer, {arc} = context, found = [];
+
+                context.arc = (x, y, radius, begin, end) => {end - begin < 6 && found.push(context.globalAlpha)};
+                SkyRenderer.updateSize(size);
+                SkyRenderer.setStars({ages: [], figures: [], from, stars: row, to});
+                SkyRenderer.setSky({exposure: 4, still: true, year: 2026});
+                run();
+                found.length = 0;
+                SkyRenderer.draw();
+                context.arc = arc;
+
+                return found
+            },
+            big    = lights({height: 700, width: 1280}),
+            phone  = lights({height: 844, width: 390});
+
+        expect(big).toHaveLength(5);
+        expect(lights({height: 900, width: 1440})).toEqual(big);
+
+        expect(phone).toHaveLength(3);
+        expect(phone.slice(0, 2)).toEqual(big.slice(0, 2));
+        expect(phone[2]).toBeCloseTo(big[2] / 2, 6)
+    });
+
     test('draws points while the shutter is closed, and later only those of the north stars', () => {
         // Which stars have a full circle around their place. Polaris and Vega have their time, and so a point that stays
         const {scale} = Sky.frameOf({height: 900, width: 1440}),
