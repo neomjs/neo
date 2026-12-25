@@ -67,6 +67,16 @@ class Form extends Base {
     }
 
     /**
+     * @summary Reapplies the container gap after base render attributes so layout switches preserve the incoming form's gap.
+     * @param {Boolean} [silent=false]
+     * @protected
+     */
+    applyRenderAttributes(silent=false) {
+        super.applyRenderAttributes(silent);
+        this.afterSetGap(this.gap, null)
+    }
+
+    /**
      * @summary Strips form-layout wrapper classes from a child item when switching away from this layout.
      * @param {Neo.component.Base} item
      * @param {Number} index

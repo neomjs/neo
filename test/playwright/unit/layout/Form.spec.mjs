@@ -101,6 +101,46 @@ test.describe('Neo.layout.Form', () => {
         expect(ignored.wrapperStyle.flex).toBe('3 1 0%')
     });
 
+    test('applyRenderAttributes preserves incoming form gap when switching from another form or hbox with gap', async () => {
+        instance = Neo.create(Container, {
+            appName,
+            layout: {
+                ntype: 'form',
+                gap  : '10px'
+            }
+        });
+
+        await instance.initVnode();
+        instance.vnodeInitialized = true;
+
+        expect(instance.wrapperStyle.gap).toBe('10px');
+
+        // Form -> Form switch: outgoing form clears gap, incoming form reapplies its own gap
+        instance.layout = {
+            ntype: 'form',
+            gap  : '20px'
+        };
+
+        expect(instance.wrapperCls).toContain('neo-layout-form');
+        expect(instance.wrapperStyle.gap).toBe('20px');
+
+        // HBox -> Form switch: outgoing hbox clears gap, incoming form reapplies its own gap
+        instance.layout = {
+            ntype: 'hbox',
+            gap  : '8px'
+        };
+
+        expect(instance.wrapperStyle.gap).toBe('8px');
+
+        instance.layout = {
+            ntype: 'form',
+            gap  : '20px'
+        };
+
+        expect(instance.wrapperCls).toContain('neo-layout-form');
+        expect(instance.wrapperStyle.gap).toBe('20px')
+    });
+
     test('removeRenderAttributes does not throw when detached', () => {
         const origLogErr = Neo.logError;
 

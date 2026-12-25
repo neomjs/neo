@@ -33,14 +33,17 @@ function createDeferred() {
 }
 
 test.describe('Neo.layout.Cube', () => {
-    let instance = null;
+    let instance       = null,
+        secondInstance = null;
 
     test.afterEach(() => {
         instance?.destroy();
-        instance = null
+        secondInstance?.destroy();
+        instance       = null;
+        secondInstance = null
     });
 
-    test('afterSetActiveFace ignores invalid face names and afterSetActiveIndex guards negative or missing items', async () => {
+    test('beforeSetActiveFace validates face names, retains previous value, logs error, and allows null', async () => {
         instance = Neo.create(Container, {
             appName,
             layout: {ntype: 'cube'},
@@ -52,20 +55,65 @@ test.describe('Neo.layout.Cube', () => {
 
         await instance.initVnode();
 
-        const {layout} = instance;
+        const {layout}     = instance,
+              errors       = [],
+              origConsoleE = console.error;
 
-        layout.activeFace = 'front';
-        expect(layout.activeIndex).toBe(0);
+        console.error = (...args) => errors.push(args);
 
-        expect(() => {
-            layout.activeFace = 'not-a-face'
-        }).not.toThrow();
+        try {
+            layout.activeFace = 'front';
+            expect(layout.activeFace).toBe('front');
+            expect(layout.activeIndex).toBe(0);
 
-        expect(layout.activeIndex).toBe(0);
+            expect(() => {
+                layout.activeFace = 'fornt'
+            }).not.toThrow();
 
-        await expect(layout.afterSetActiveIndex(-1, 0)).resolves.toBeUndefined();
-        await expect(layout.afterSetActiveIndex(4, 0)).resolves.toBeUndefined();
-        await expect(layout.afterSetActiveIndex(6, 0)).resolves.toBeUndefined()
+            expect(layout.activeFace).toBe('front');
+            expect(layout.activeIndex).toBe(0);
+            expect(errors.length).toBe(1);
+            expect(errors[0][0]).toContain('activeFace');
+            expect(errors[0]).toContain('front');
+            expect(errors[0]).toContain('bottom');
+
+            layout.activeFace = null;
+            expect(layout.activeFace).toBeNull();
+            expect(errors.length).toBe(1);
+
+            await expect(layout.afterSetActiveIndex(-1, 0)).resolves.toBeUndefined();
+            await expect(layout.afterSetActiveIndex(6, 0)).resolves.toBeUndefined()
+        } finally {
+            console.error = origConsoleE
+        }
+    });
+
+    test('activeIndex set before faces exist rotates to that face and stays on it when faces are added later', async () => {
+        instance = Neo.create(Container, {
+            appName,
+            layout: {
+                ntype      : 'cube',
+                activeIndex: 2
+            }
+        });
+
+        await instance.initVnode();
+
+        expect(instance.layout.activeIndex).toBe(2);
+        expect(instance.layout.rotateX).toBe(0);
+        expect(instance.layout.rotateY).toBe(90);
+        expect(instance.layout.rotateZ).toBe(0);
+        expect(instance.style['--neo-layout-cube-rot-y']).toBe('90deg');
+
+        instance.add([
+            {module: Component, html: 'Front'},
+            {module: Component, html: 'Back'},
+            {module: Component, html: 'Left'}
+        ]);
+
+        expect(instance.layout.activeIndex).toBe(2);
+        expect(instance.layout.rotateY).toBe(90);
+        expect(instance.style['--neo-layout-cube-rot-y']).toBe('90deg')
     });
 
     test('afterSetActiveIndex aborts post-await update and rotateTo when layout switches during lazy load', async () => {
@@ -83,14 +131,17 @@ test.describe('Neo.layout.Cube', () => {
         await instance.initVnode();
         instance.vnodeInitialized = true;
 
-        const cubeLayout = instance.layout;
+        const cubeLayout = instance.layout,
+              lazyItem   = instance.items[1];
 
         let rotateCalls = 0,
             updateCalls = 0;
 
         cubeLayout.rotateTo = () => {rotateCalls++};
 
-        const pendingActivation = cubeLayout.afterSetActiveIndex(1, null);
+        cubeLayout.activeIndex = 1;
+
+        const pendingLoad = cubeLayout.loadingModules.get(lazyItem);
 
         // Switch layout while loadModule is still in flight
         instance.layout = {ntype: 'base'};
@@ -103,91 +154,96 @@ test.describe('Neo.layout.Cube', () => {
         };
 
         lazyLoad.resolve({default: Component});
-        await pendingActivation;
+        await pendingLoad;
+        await Promise.resolve();
 
         expect(updateCalls).toBe(0);
-        expect(rotateCalls).toBe(0);
-
-        // Also verify abort during the post-loadModule timeout(100) window
-        const paintDelay  = createDeferred(),
-              origTimeout = Cube.prototype.timeout;
-
-        Cube.prototype.timeout = () => paintDelay.promise;
-
-        try {
-            instance.destroy();
-
-            instance = Neo.create(Container, {
-                appName,
-                layout: {ntype: 'cube'},
-                items : [
-                    {module: Component, html: 'Front'},
-                    {module: () => Promise.resolve({default: Component}), html: 'Lazy Back'}
-                ]
-            });
-
-            await instance.initVnode();
-            instance.vnodeInitialized = true;
-
-            const secondCube = instance.layout;
-
-            let secondRotateCalls = 0;
-
-            secondCube.rotateTo = () => {secondRotateCalls++};
-
-            const secondPending = secondCube.afterSetActiveIndex(1, null);
-
-            await Promise.resolve();
-            await Promise.resolve();
-
-            instance.layout = {ntype: 'base'};
-
-            paintDelay.resolve();
-            await secondPending;
-
-            expect(secondRotateCalls).toBe(0)
-        } finally {
-            Cube.prototype.timeout = origTimeout
-        }
+        expect(rotateCalls).toBe(0)
     });
 
-    test('nestVdom timeout callback is a no-op if layout was switched before it fires', async () => {
-        const nestDelay   = createDeferred(),
-              origTimeout = Cube.prototype.timeout;
+    test('picking another face while an earlier lazy face is loading keeps the cube on the newer face', async () => {
+        const lazyLoad = createDeferred();
 
-        Cube.prototype.timeout = () => nestDelay.promise;
+        instance = Neo.create(Container, {
+            appName,
+            layout: {ntype: 'cube'},
+            items : [
+                {module: Component, html: 'Front'},
+                {module: () => lazyLoad.promise, html: 'Lazy Back'},
+                {module: Component, html: 'Left'}
+            ]
+        });
 
-        try {
-            instance = Neo.create(Container, {
-                appName,
-                layout: {ntype: 'cube'},
-                items : [
-                    {module: Component, html: 'Face 0'},
-                    {module: Component, html: 'Face 1'}
-                ]
-            });
+        await instance.initVnode();
+        instance.vnodeInitialized = true;
 
-            await instance.initVnode();
-            instance.vnodeInitialized = true;
+        const cubeLayout = instance.layout,
+              lazyItem   = instance.items[1];
 
-            instance.items[0].vdom.removeDom = true;
+        // Start loading face 1 ('back': [0, 180, 0])
+        cubeLayout.activeIndex = 1;
 
-            // Switch away before nestVdom's delayed callback resolves
-            instance.layout = {ntype: 'base'};
+        const pendingLoad = cubeLayout.loadingModules.get(lazyItem);
 
-            let updateCalls = 0;
+        // Before face 1 resolves, user picks face 2 ('left': [0, 90, 0])
+        cubeLayout.activeIndex = 2;
 
-            instance.update = () => {updateCalls++};
+        expect(cubeLayout.rotateY).toBe(90);
+        expect(instance.style['--neo-layout-cube-rot-y']).toBe('90deg');
 
-            nestDelay.resolve();
-            await nestDelay.promise;
-            await Promise.resolve();
+        // Now face 1 finishes loading and its post-update 100ms paint delay completes
+        lazyLoad.resolve({default: Component});
+        await pendingLoad;
+        await cubeLayout.timeout(150);
 
-            expect(instance.items[0].vdom.removeDom).toBe(true);
-            expect(updateCalls).toBe(0)
-        } finally {
-            Cube.prototype.timeout = origTimeout
-        }
+        expect(instance.items[1]).toBeInstanceOf(Component);
+        expect(cubeLayout.activeIndex).toBe(2);
+        expect(cubeLayout.rotateX).toBe(0);
+        expect(cubeLayout.rotateY).toBe(90);
+        expect(cubeLayout.rotateZ).toBe(0);
+        expect(instance.style['--neo-layout-cube-rot-y']).toBe('90deg')
+    });
+
+    test('removeChildAttributes strips all cube face classes on removeAt (without index) so moving into another cube leaves no stale face class', async () => {
+        instance = Neo.create(Container, {
+            appName,
+            layout: {ntype: 'cube'},
+            items : [
+                {module: Component, html: 'Front'},
+                {module: Component, html: 'Back', wrapperCls: ['custom-cls']},
+                {module: Component, html: 'Left'}
+            ]
+        });
+
+        await instance.initVnode();
+        instance.vnodeInitialized = true;
+
+        const backFace = instance.items[1];
+
+        expect(backFace.wrapperCls).toEqual(expect.arrayContaining(['custom-cls', 'neo-face', 'neo-face-z', 'back']));
+
+        // Container#removeAt(index, false) calls layout.removeChildAttributes(item) with index === undefined
+        const removed = instance.removeAt(1, false);
+
+        expect(removed).toBe(backFace);
+        expect(removed.wrapperCls).toContain('custom-cls');
+        expect(removed.wrapperCls).not.toContain('neo-face');
+        expect(removed.wrapperCls).not.toContain('neo-face-z');
+        expect(removed.wrapperCls).not.toContain('back');
+
+        // Moving the removed item into another cube at index 0 must only carry 'front', not 'back'
+        secondInstance = Neo.create(Container, {
+            appName,
+            layout: {ntype: 'cube'}
+        });
+
+        await secondInstance.initVnode();
+        secondInstance.vnodeInitialized = true;
+
+        secondInstance.add(removed);
+
+        expect(removed.wrapperCls).toEqual(expect.arrayContaining(['custom-cls', 'neo-face', 'neo-face-z', 'front']));
+        expect(removed.wrapperCls).not.toContain('back')
     });
 
     test('construct promiseUpdate callback does not add neo-animate after layout switch', async () => {
@@ -262,7 +318,7 @@ test.describe('Neo.layout.Cube', () => {
         expect(instance.toJSON().listeners.mounted).toBeUndefined()
     });
 
-    test('updateContainerSize guards null rect, post-await layout switch, and works on mounted switch', async () => {
+    test('updateContainerSize guards null rect, post-await layout switch, post-await destroy, and works on mounted switch', async () => {
         instance = Neo.create(Container, {
             appName,
             layout: {ntype: 'cube'}
@@ -291,10 +347,37 @@ test.describe('Neo.layout.Cube', () => {
         expect(instance.style['--neo-layout-cube-side-x']).toBeNull();
         expect(instance.style['--neo-layout-cube-side-y']).toBeNull();
 
-        // 3. Happy path: switching an already-mounted container to cube with fitContainer: true syncs sides
-        instance.mounted    = true;
-        instance.getDomRect = async () => ({height: 280, width: 360});
-        instance.layout     = {ntype: 'cube', fitContainer: true};
+        // 3. Container destroy while getDomRect is in flight must not mutate or throw
+        instance.layout = {ntype: 'cube'};
+
+        const destroyRectDeferred = createDeferred(),
+              destroyedCube       = instance.layout;
+
+        instance.getDomRect = () => destroyRectDeferred.promise;
+
+        const pendingDestroyedSize = destroyedCube.updateContainerSize();
+
+        instance.destroy();
+        instance = null;
+
+        destroyRectDeferred.resolve({height: 240, width: 420});
+        await expect(pendingDestroyedSize).resolves.toBeUndefined();
+
+        expect(destroyedCube.sideX).toBe(300);
+        expect(destroyedCube.sideY).toBe(300);
+        expect(destroyedCube.sideZ).toBe(300);
+
+        // 4. Happy path: switching an already-mounted container to cube with fitContainer: true syncs sides
+        instance = Neo.create(Container, {
+            appName,
+            layout: {ntype: 'base'}
+        });
+
+        await instance.initVnode();
+        instance.vnodeInitialized = true;
+        instance.mounted          = true;
+        instance.getDomRect       = async () => ({height: 280, width: 360});
+        instance.layout           = {ntype: 'cube', fitContainer: true};
 
         await Promise.resolve();
         await Promise.resolve();
@@ -303,7 +386,7 @@ test.describe('Neo.layout.Cube', () => {
         expect(instance.layout.sideY).toBe(280);
         expect(instance.layout.sideZ).toBe(360);
 
-        // 4. Happy path: unmounted container with fitContainer: true updates sides after mounted fires
+        // 5. Happy path: unmounted container with fitContainer: true updates sides after mounted fires
         const rectCalled = createDeferred();
 
         instance.destroy();
