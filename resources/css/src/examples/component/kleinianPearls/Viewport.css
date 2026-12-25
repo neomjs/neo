@@ -1,0 +1,231 @@
+.neo-kleinian-pearls-example {
+    --kp-axis-stroke    : color-mix(in srgb, var(--neo-color-border-strong) 54%, transparent);
+    --kp-background     : var(--neo-color-background-canvas);
+    --kp-boundary-fill  : color-mix(in srgb, var(--neo-color-text-warning) 10%, transparent);
+    --kp-boundary-stroke: var(--neo-color-text-warning);
+    --kp-callout-bg     : color-mix(in srgb, var(--neo-color-background-surface) 94%, transparent);
+    --kp-callout-border : var(--neo-color-border-strong);
+    --kp-fuchsian-stroke: var(--neo-color-text-success);
+    --kp-grid-stroke    : color-mix(in srgb, var(--neo-color-border-strong) 34%, transparent);
+    --kp-hover-stroke   : var(--neo-color-border-danger);
+    --kp-iso-stroke     : color-mix(in srgb, var(--neo-color-text-danger) 90%, transparent);
+    --kp-limit-glow     : color-mix(in srgb, var(--neo-color-text-accent) 26%, transparent);
+    --kp-limit-stroke   : var(--neo-color-text-accent);
+    --kp-pearl-fill-a   : color-mix(in srgb, var(--neo-color-text-accent) 16%, transparent);
+    --kp-pearl-fill-b   : color-mix(in srgb, var(--neo-color-text-success) 16%, transparent);
+    --kp-pearl-fill-c   : color-mix(in srgb, var(--neo-color-text-warning) 16%, transparent);
+    --kp-pearl-spec     : color-mix(in srgb, var(--neo-color-text-default) 44%, transparent);
+    --kp-pearl-stroke   : color-mix(in srgb, var(--neo-color-text-accent) 58%, var(--neo-color-border-strong));
+    --kp-plate-fill     : var(--neo-color-background-surface-raised);
+    --kp-plate-stroke   : var(--neo-color-border-default);
+    --kp-sphere-fill    : color-mix(in srgb, var(--neo-color-background-canvas) 66%, var(--neo-color-background-surface-raised));
+    --kp-subtitle-ink   : var(--neo-color-text-muted);
+    --kp-title-ink      : var(--neo-color-text-default);
+
+    background        : var(--neo-color-background-canvas);
+    block-size        : 100dvh;
+    box-sizing        : border-box;
+    color             : var(--neo-color-text-default);
+    display           : grid;
+    grid-template-rows: max-content max-content 1fr;
+    inline-size       : 100%;
+    overflow          : hidden;
+
+    .neo-kleinian-pearls-header {
+        align-items     : center;
+        background      : var(--neo-color-background-surface);
+        border-block-end: 1px solid var(--neo-color-border-subtle);
+        display         : flex;
+        flex-wrap       : wrap;
+        gap             : 10px 18px;
+        justify-content : space-between;
+        padding-block   : 10px;
+        padding-inline  : clamp(12px, 2vw, 24px);
+    }
+
+    .neo-kleinian-pearls-heading {
+        background-color: transparent;
+        display         : flex;
+        flex            : 1 1 250px;
+        flex-direction  : column;
+        gap             : 2px;
+        min-inline-size : 0;
+    }
+
+    .neo-kleinian-pearls-title {
+        color         : var(--neo-color-text-default);
+        font-size     : clamp(0.98rem, 1.45vw, 1.22rem);
+        font-weight   : 600;
+        letter-spacing: -0.02em;
+        line-height   : 1.2;
+        margin        : 0;
+    }
+
+    .neo-kleinian-pearls-subtitle {
+        color      : var(--neo-color-text-muted);
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size  : 0.76rem;
+        line-height: 1.3;
+        margin     : 0;
+    }
+
+    .neo-kleinian-pearls-controls {
+        align-items     : center;
+        background-color: transparent;
+        display         : flex;
+        flex            : 1 1 auto;
+        flex-wrap       : wrap;
+        gap             : 8px 16px;
+        justify-content : space-between;
+    }
+
+    .neo-kleinian-pearls-sliders {
+        align-items     : center;
+        background-color: transparent;
+        display         : flex;
+        flex            : 1 1 auto;
+        flex-wrap       : wrap;
+        gap             : 8px 12px;
+    }
+
+    .neo-kleinian-pearls-slider-group {
+        --neo-slider-fill-background-color       : var(--kp-axis);
+        --neo-slider-fill-background-color-active: var(--kp-axis);
+        --neo-slider-fill-background-color-hover : var(--kp-axis);
+        --neo-slider-thumb-border-color          : var(--kp-axis);
+        --neo-slider-thumb-border-color-hover    : var(--kp-axis);
+
+        align-items     : center;
+        background-color: transparent;
+        display         : flex;
+        flex            : 1 1 154px;
+        gap             : 6px;
+        min-inline-size : 148px;
+
+        &.neo-kp-axis-re { --kp-axis: var(--kp-limit-stroke); }
+        &.neo-kp-axis-im { --kp-axis: var(--kp-boundary-stroke); }
+    }
+
+    .neo-kleinian-pearls-slider-label {
+        color          : var(--kp-axis);
+        font-family    : ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size      : 0.76rem;
+        font-weight    : 600;
+        min-inline-size: 62px;
+        white-space    : nowrap;
+    }
+
+    .neo-kleinian-pearls-slider {
+        flex           : 1 1 92px;
+        max-inline-size: 220px;
+    }
+
+    .neo-kleinian-pearls-actions {
+        align-items     : center;
+        background-color: transparent;
+        display         : flex;
+        flex-wrap       : wrap;
+        gap             : 8px;
+        justify-content : flex-end;
+    }
+
+    .neo-kleinian-pearls-segmented {
+        flex-wrap: wrap;
+
+        > .neo-button {
+            min-inline-size: 0;
+            padding-inline : 9px;
+        }
+    }
+
+    .neo-kleinian-pearls-telemetry {
+        background      : var(--neo-color-background-canvas);
+        border-block-end: 1px solid var(--neo-color-border-subtle);
+        color           : var(--neo-color-text-muted);
+        font-family     : ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size       : 0.77rem;
+        line-height     : 1.4;
+        overflow        : hidden;
+        padding-block   : 6px;
+        padding-inline  : clamp(12px, 2vw, 24px);
+        text-overflow   : ellipsis;
+        white-space     : nowrap;
+    }
+
+    .neo-kleinian-pearls-sr-only {
+        border     : 0;
+        clip-path  : inset(50%);
+        height     : 1px;
+        margin     : -1px;
+        overflow   : hidden;
+        padding    : 0;
+        position   : absolute;
+        white-space: nowrap;
+        width      : 1px;
+    }
+
+    .neo-kleinian-pearls-canvas {
+        block-size    : 100%;
+        cursor        : crosshair;
+        display       : block;
+        inline-size   : 100%;
+        min-block-size: 0;
+    }
+
+    .neo-kleinian-pearls-canvas:active {
+        cursor: grabbing;
+    }
+
+    @media (max-width: 759px) {
+        block-size: 100dvh;
+        overflow-y: auto;
+
+        .neo-kleinian-pearls-header {
+            gap          : 6px 10px;
+            padding-block: 6px;
+        }
+
+        .neo-kleinian-pearls-telemetry {
+            font-size  : 0.72rem;
+            white-space: normal;
+        }
+
+        .neo-kleinian-pearls-controls,
+        .neo-kleinian-pearls-actions {
+            gap            : 5px;
+            justify-content: flex-start;
+
+            > .neo-button {
+                font-size      : 0.72rem;
+                min-inline-size: 0;
+                padding-inline : 6px;
+            }
+        }
+
+        .neo-kleinian-pearls-sliders {
+            flex-direction: column;
+            gap           : 4px;
+            inline-size   : 100%;
+        }
+
+        .neo-kleinian-pearls-slider-group {
+            flex       : none;
+            gap        : 8px;
+            inline-size: 100%;
+        }
+
+        .neo-kleinian-pearls-slider-label {
+            font-size      : 0.74rem;
+            min-inline-size: 62px;
+        }
+
+        .neo-kleinian-pearls-slider {
+            max-inline-size: none;
+        }
+
+        .neo-kleinian-pearls-canvas {
+            block-size    : 580px;
+            min-block-size: 580px;
+        }
+    }
+}
