@@ -1,7 +1,6 @@
 {
   "src/calendar/view/EditEventContainer.mjs": {
     "method-order": ["EditEventContainer.createItems","EditEventContainer.onCalendarFieldChange"],
-    "prefer-me-alias": ["EditEventContainer.afterSetRecord"],
     "static-config-order": ["EditEventContainer.allDayFieldConfig"]
   },
   "src/calendar/view/MainContainer.mjs": {

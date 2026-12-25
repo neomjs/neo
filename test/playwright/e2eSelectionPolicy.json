@@ -237,6 +237,7 @@
         "grid/BigDataMultiBodyNL.spec.mjs",
         "grid/BigDataNL.spec.mjs",
         "grid/CellEditingRecordShapesEditors.spec.mjs",
+        "grid/CellRowLockedSelectionNL.spec.mjs",
         "grid/ClearedPoolRowSelectionNL.spec.mjs",
         "grid/ColumnCrossBodyDnD.spec.mjs",
         "grid/ColumnDataField.spec.mjs",

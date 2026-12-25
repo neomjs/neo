@@ -46,20 +46,6 @@ class CellModel extends BaseModel {
     }
 
     /**
-     * @param args
-     */
-    destroy(...args) {
-        let me            = this,
-            {view}        = me,
-            parent        = view?.parent,
-            gridContainer = view?.gridContainer || parent;
-
-        gridContainer?.un('cellClick', me.onCellClick, me);
-
-        super.destroy(...args)
-    }
-
-    /**
      * Resolves a record from a logical cell ID, through the lookup a DOM event takes, so an integer key resolves too.
      * @param {String} logicalId
      * @returns {Neo.data.Record|null}
@@ -204,18 +190,19 @@ class CellModel extends BaseModel {
     }
 
     /**
-     *
+     * @summary Detaches the grid container's `cellClick` listener and key bindings before delegating to `BaseModel#unregister`.
      */
     unregister() {
         let me         = this,
-            {id, view} = me,
-            scope      = id;
+            {id, view} = me;
+
+        (view.gridContainer || view.parent)?.un('cellClick', me.onCellClick, me);
 
         view.keys?.removeKeys([
-            {fn: 'onKeyDownDown'  ,key: 'Down'  ,scope},
-            {fn: 'onKeyDownLeft'  ,key: 'Left'  ,scope},
-            {fn: 'onKeyDownRight' ,key: 'Right' ,scope},
-            {fn: 'onKeyDownUp'    ,key: 'Up'    ,scope}
+            {fn: 'onKeyDownDown'  ,key: 'Down'  ,scope: id},
+            {fn: 'onKeyDownLeft'  ,key: 'Left'  ,scope: id},
+            {fn: 'onKeyDownRight' ,key: 'Right' ,scope: id},
+            {fn: 'onKeyDownUp'    ,key: 'Up'    ,scope: id}
         ]);
 
         super.unregister()
