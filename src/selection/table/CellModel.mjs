@@ -42,7 +42,7 @@ class CellModel extends BaseModel {
     destroy(...args) {
         let me = this;
 
-        me.view.parent.un('cellClick', me.onCellClick, me);
+        me.view?.parent?.un?.('cellClick', me.onCellClick, me);
 
         super.destroy(...args)
     }
