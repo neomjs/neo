@@ -1,4 +1,5 @@
-import {architecture} from './illustrations.mjs';
+import {architecture}           from './illustrations.mjs';
+import {referenceLandingTopics} from './referenceLandingTopics.mjs';
 import {
     hasBlockMarkdown,
     renderCodeBlock,
@@ -619,17 +620,7 @@ export function renderLanding(reader) {
     let {src, workspace} = reader.catalog?.counts || {},
         ownClasses       = workspace?.classes,
         added            = ownClasses ? ` Your workspace adds ${ownClasses.toLocaleString('en-US')} ${ownClasses === 1 ? 'class' : 'classes'}.` : '',
-        overview         = [
-            ['Neo.button.Base',     'Buttons',       'circle-dot',        'Use icons, menus and click handlers.'],
-            ['Neo.grid.Container',  'Data grids',    'table-cells',       'Build tables with columns, sorting and editing.'],
-            ['Neo.data.Store',      'Stores',        'database',          'Load, filter and update records.'],
-            ['Neo.component.Base',  'Components',    'cube',              'Create a view and handle its lifecycle.'],
-            ['Neo.container.Base',  'Containers',    'layer-group',       'Arrange children and manage their layout.'],
-            ['Neo.state.Provider',  'State',         'diagram-project',   'Bind views to shared data and formulas.'],
-            ['Neo.core.Base',       'Class system',  'code',              'Define configs, hooks and inheritance.'],
-            ['Neo.button.Split',    'Split buttons', 'square-caret-down', 'Pair a primary action with a menu.'],
-            ['Neo.grid.View',       'Grid views',    'grip',              'Render and navigate rows and cells.']
-        ].filter(([id]) => reader.catalogClasses.has(id));
+        overview         = referenceLandingTopics.filter(([id]) => reader.catalogClasses.has(id));
 
     return [
         {
