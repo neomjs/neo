@@ -65,11 +65,13 @@ class AccordionTree extends TreeList {
          * @reactive
          *
          * @example
+         * [{
          *     module: AccordionTree,
          *     bind  : {selection: {key: 'selection', twoWay: true}}
-         *
+         * }, {
          *     ntype: 'component',
          *     bind : {html: data => data.selection[0].name}
+         * }]
          */
         selection_: null,
         /**

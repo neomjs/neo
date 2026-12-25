@@ -362,9 +362,9 @@ class Main extends core.Base {
      * Request specific accessible window attributes by path into the app worker.
      * Keep in mind that this excludes anything DOM related or instances.
      * In case your path matches a method, you can also pass params for it.
-     * @example:
+     * @example
      *     Neo.Main.getByPath({path: 'navigator.language', windowId}).then(data => {})
-     * @example:
+     * @example
      *     Neo.Main.getByPath({path: 'CSS.supports', params: ['display: flex'], windowId}).then(data => {})
      * @param {Object} data
      * @param {Array}  data.params=[]

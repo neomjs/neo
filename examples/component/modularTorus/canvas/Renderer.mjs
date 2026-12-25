@@ -1231,7 +1231,8 @@ class Renderer extends Base {
 
     /**
      * @summary Rotates the geodesic aim angle on wheel scroll (`Ctrl`/`Meta` + wheel zooms the cusp ceiling `baseYMax`).
-     * @param {Object} data
+     * The step follows `data.wheel.deltaY`, so a mouse notch keeps the old 0.08 turn and a trackpad swipe stays small.
+     * @param {Object} data Forwarded wheel payload (`wheel`, modifiers)
      * @protected
      */
     onWheel(data) {
@@ -1242,14 +1243,15 @@ class Renderer extends Base {
             return
         }
 
-        let dy = data?.deltaY ?? 0;
+        let dy   = data.wheel?.deltaY ?? 0,
+            step = Math.max(-1, Math.min(1, dy / 100));
 
-        if (dy === 0) {
+        if (step === 0) {
             return
         }
 
-        if (data?.ctrlKey || data?.metaKey) {
-            let factor = dy > 0 ? 1.12 : 0.89;
+        if (data.ctrlKey || data.metaKey) {
+            let factor = Math.pow(step > 0 ? 1.12 : 0.89, Math.abs(step));
 
             me.baseYMax = Math.max(2.5, Math.min(10.0, me.baseYMax * factor));
             me.yMax     = Math.max(me.baseYMax, ModularSurface.tauFromBasis(me.reducedBasis).y * 1.18);
@@ -1257,9 +1259,7 @@ class Renderer extends Base {
             return
         }
 
-        let dAlpha = (dy > 0 ? 1 : -1) * 0.08;
-
-        me.nudgeState({dAlpha})
+        me.nudgeState({dAlpha: step * 0.08})
     }
 
     /**

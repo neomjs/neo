@@ -79,7 +79,7 @@ class Provider extends Base {
          *         a    : 1,
          *         b    : 2,
          *         total: 50
-         *     }
+         *     },
          *     formulas: {
          *         aPlusB : (data) => data.a + data.b,
          *         aTimesB: (data) => data.a * data.b,
@@ -253,20 +253,30 @@ class Provider extends Base {
 
         if (value) {
             Object.entries(value).forEach(([formulaKey, formulaFn]) => {
-                // Create a new lazy Effect. It will not run until explicitly told to.
+                // Create a new lazy Effect. During construction, onConstructed() runs it after initial data is set.
                 let effect = new Effect({
                     fn: () => {
                         let
                             hierarchicalData = me.getHierarchyData(),
                             result           = formulaFn(hierarchicalData);
 
-                        me.setData(formulaKey, result);
+                        EffectManager.pauseTracking();
+
+                        try {
+                            me.setDataAtSameLevel(formulaKey, result)
+                        } finally {
+                            EffectManager.resumeTracking()
+                        }
                     },
                     lazy: true
                 });
 
                 me.#formulaEffects.set(formulaKey, effect)
-            })
+            });
+
+            if (me.isConstructed) {
+                me.#formulaEffects.forEach(effect => effect.run())
+            }
         }
     }
 
@@ -478,9 +488,9 @@ class Provider extends Base {
 
                 try {
                     component._skipTwoWayPush = configKey;
-                    component[configKey] = newValue;
-                    delete component._skipTwoWayPush
+                    component[configKey] = newValue
                 } finally {
+                    delete component._skipTwoWayPush;
                     EffectManager.resumeTracking()
                 }
             }
@@ -608,11 +618,12 @@ class Provider extends Base {
 
     /**
      * Finds the state.Provider instance that owns a specific data property.
-     * @param {String} path The full path of the data property.
+     * @param {String}  path         The full path of the data property.
+     * @param {Boolean} [track=true] False on write paths so lookups do not register `#dataKeyVersion` or parent dependencies.
      * @returns {{owner: Neo.state.Provider, propertyName: String}|null}
      */
-    getOwnerOfDataProperty(path) {
-        return this.#findDataOwner(path, true)
+    getOwnerOfDataProperty(path, track=true) {
+        return this.#findDataOwner(path, track)
     }
 
     /**
@@ -632,11 +643,23 @@ class Provider extends Base {
             return {owner: me, propertyName: path}
         }
 
-        track && me.#dataKeyVersion.get();
+        if (track) {
+            me.#dataKeyVersion.get();
 
-        let parent = me.getParent();
+            let parent = me.getParent();
 
-        return parent ? parent.#findDataOwner(path, track) : null
+            return parent ? parent.#findDataOwner(path, true) : null
+        }
+
+        EffectManager.pauseTracking();
+
+        try {
+            let parent = me.getParent();
+
+            return parent ? parent.#findDataOwner(path, false) : null
+        } finally {
+            EffectManager.resumeTracking()
+        }
     }
 
     /**
@@ -835,11 +858,20 @@ class Provider extends Base {
             let parentConfig = targetProvider.getDataConfig(path);
 
             if (parentConfig) {
-                let oldParentValue = parentConfig.get();
+                let oldParentValue;
+
+                EffectManager.pauseTracking();
+
+                try {
+                    oldParentValue = parentConfig.get()
+                } finally {
+                    EffectManager.resumeTracking()
+                }
+
                 if (Neo.isObject(oldParentValue)) {
                     let newParentValue = { ...oldParentValue, [leafKey]: latestValue };
                     parentConfig.set(newParentValue);
-                    latestValue = newParentValue;
+                    latestValue = newParentValue
                 } else {
                     break // Stop if parent is not an object
                 }
@@ -945,7 +977,14 @@ class Provider extends Base {
             oldValue      = oldVal;
 
         if (currentConfig) {
-            oldValue  = currentConfig.get();
+            EffectManager.pauseTracking();
+
+            try {
+                oldValue = currentConfig.get()
+            } finally {
+                EffectManager.resumeTracking()
+            }
+
             hasChange = currentConfig.set(newValue)
         } else {
             currentConfig = provider.#createDataConfig(path, newValue)
@@ -976,19 +1015,30 @@ class Provider extends Base {
      * @private
      */
     #onRecordDataChange(path, payload) {
-        let {fields} = payload;
+        let me = this,
+            isDestroying;
 
-        if (this.isDestroying) {
+        EffectManager.pauseTracking();
+
+        try {
+            isDestroying = me.isDestroying
+        } finally {
+            EffectManager.resumeTracking()
+        }
+
+        if (isDestroying) {
             return
         }
+
+        let {fields} = payload;
 
         EffectManager.pause();
         try {
             fields.forEach(({name, oldValue, value}) => {
                 let fieldPath = `${path}.${name}`;
 
-                this.#setConfigValue(this, fieldPath, value, oldValue);
-                this.#syncRecordParentPath(path, fieldPath, value)
+                me.#setConfigValue(me, fieldPath, value, oldValue);
+                me.#syncRecordParentPath(path, fieldPath, value)
             })
         } finally {
             EffectManager.resume()
@@ -1063,11 +1113,19 @@ class Provider extends Base {
                 break
             }
 
-            let
-                oldParentValue = this.getDataConfig(path)?.get(),
-                newParentValue = Neo.typeOf(oldParentValue) === 'Object'
-                    ? {...oldParentValue, [leafKey]: latestValue}
-                    : {[leafKey]: latestValue};
+            let oldParentValue;
+
+            EffectManager.pauseTracking();
+
+            try {
+                oldParentValue = this.getDataConfig(path)?.get()
+            } finally {
+                EffectManager.resumeTracking()
+            }
+
+            let newParentValue = Neo.typeOf(oldParentValue) === 'Object'
+                ? {...oldParentValue, [leafKey]: latestValue}
+                : {[leafKey]: latestValue};
 
             this.#setConfigValue(this, path, newParentValue, oldParentValue);
             latestValue = newParentValue

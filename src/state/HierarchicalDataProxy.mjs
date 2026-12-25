@@ -1,5 +1,4 @@
-import Base          from '../core/Base.mjs';
-import EffectManager from '../core/EffectManager.mjs';
+import Base from '../core/Base.mjs';
 
 /**
  * @summary Creates reactive hierarchical data proxies over a `Neo.state.Provider` chain.
@@ -84,8 +83,6 @@ class HierarchicalDataProxy extends Base {
                         config                = owner.getDataConfig(propertyName);
 
                     if (config) {
-                        EffectManager.getActiveEffect()?.addDependency(config);
-
                         let value = config.get();
                         // If the value is an object, return a new proxy for it to ensure nested accesses are also proxied.
                         if (Neo.isObject(value)) {
@@ -114,7 +111,7 @@ class HierarchicalDataProxy extends Base {
                 }
 
                 let fullPath       = path ? `${path}.${property}` : property,
-                    ownerDetails   = rootProvider.getOwnerOfDataProperty(fullPath),
+                    ownerDetails   = rootProvider.getOwnerOfDataProperty(fullPath, false),
                     targetProvider = ownerDetails ? ownerDetails.owner : rootProvider;
 
                 targetProvider.setData(fullPath, value);

@@ -287,7 +287,8 @@ class ComboBox extends Picker {
     /**
      * @summary Gives a borrowed Store a private picker view without transferring its Model's edit routing.
      * The view retains the live schema and Model class, while sourceId keeps the original records; the field forwards
-     * the Store's record edits to the view (onSourceRecordChange()).
+     * the Store's record edits to the view (onSourceRecordChange()). The picker filter starts empty: a store the
+     * field attaches is offered whole, until the person narrows it by typing.
      * Triggered after the store config got changed
      * @param {Neo.data.Store} value
      * @param {Neo.data.Store} oldValue
@@ -330,7 +331,7 @@ class ComboBox extends Picker {
                     includeEmptyValues: true,
                     operator          : me.filterOperator,
                     property          : me.displayField,
-                    value             : value?.[me.displayField] || null
+                    value             : null
                 });
 
                 listStore.filters = filters

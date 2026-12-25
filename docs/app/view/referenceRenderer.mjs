@@ -2,8 +2,11 @@ import {architecture} from './illustrations.mjs';
 import {
     hasBlockMarkdown,
     renderCodeBlock,
+    renderCodeExamples,
+    renderDeprecationNotice,
     renderInlineProse,
-    renderMarkdown
+    renderMarkdown,
+    renderSeeAlso
 } from './referenceMarkdown.mjs';
 import {
     SEARCH_RESULT_LIMIT,
@@ -215,6 +218,31 @@ function renderMixins(reader, record) {
 }
 
 /**
+ * @summary Renders `@throws` entries with catalog-linked error types and inline prose descriptions.
+ * @param {Object}   reader       Active reader.
+ * @param {Object[]} [throwsList] Parsed `throws` entries.
+ * @returns {Object[]}
+ */
+function renderThrows(reader, throwsList) {
+    if (!throwsList?.length) return [];
+
+    return [
+        {tag: 'h2', text: 'Throws'},
+        {
+            tag: 'ul',
+            cls: ['member-throws'],
+            cn : throwsList.map(({description, type, typeReferences}) => ({
+                tag: 'li',
+                cn : [
+                    ...(type ? [renderType(reader, type, typeReferences)] : []),
+                    ...(description ? [{tag: 'span', cn: renderInlineProse(reader, description)}] : [])
+                ]
+            }))
+        }
+    ]
+}
+
+/**
  * @summary Renders the head of a class page. Below a running example the first config still has to fit on the first
  * screen, so there only the first paragraph of the description stays open.
  * @param {Object} reader Active reader.
@@ -222,10 +250,15 @@ function renderMixins(reader, record) {
  * @returns {Object[]}
  */
 function renderClassIntro(reader, record) {
-    let live       = reader.article.items.length > 0,
-        prose      = record.description ? renderMarkdown(reader, record.description) : [],
-        summary    = live ? prose.slice(0, 1) : prose,
-        more       = [...prose.slice(summary.length), ...renderMixins(reader, record)],
+    let live    = reader.article.items.length > 0,
+        prose   = record.description ? renderMarkdown(reader, record.description) : [],
+        summary = live ? prose.slice(0, 1) : prose,
+        more    = [
+            ...prose.slice(summary.length),
+            ...renderMixins(reader, record),
+            ...renderCodeExamples(reader, record.codeExamples, 'h3'),
+            ...renderSeeAlso(reader, record.see, 'h3')
+        ],
         sourceNode = sourceLinkNode(reader, {line: record.line, record, sourcePath: record.source || record.repoPath});
 
     return [
@@ -243,16 +276,18 @@ function renderClassIntro(reader, record) {
             cls: ['title-line'],
             cn : [
                 {tag: 'h1', id: reader.headingId, tabindex: -1, text: record.id},
-                ...(record.ntype || record.singleton ? [{
+                ...(record.ntype || record.singleton || record.deprecated ? [{
                     cls: ['class-badges'],
                     cn : [
                         ...(record.ntype ? [{tag: 'span', cls: ['badge'], text: `ntype: ${record.ntype}`}] : []),
-                        ...(record.singleton ? [{tag: 'span', cls: ['badge', 'badge-accent'], text: 'singleton'}] : [])
+                        ...(record.singleton ? [{tag: 'span', cls: ['badge', 'badge-accent'], text: 'singleton'}] : []),
+                        ...(record.deprecated ? [{tag: 'span', cls: ['badge', 'badge-deprecated'], text: 'deprecated'}] : [])
                     ]
                 }] : []),
                 ...renderExtends(reader, record)
             ]
         },
+        ...renderDeprecationNotice(reader, record.deprecated),
         ...(summary.length ? [{cls: ['summary', 'md-prose'], cn: summary}] : []),
         ...(live && more.length ? [{
             tag: 'details',
@@ -529,7 +564,13 @@ function renderMemberCard(reader, record, member) {
                     ...(member.type ? [renderType(reader, member.type, member.typeReferences)] : []),
                     ...(member.reactive && member.kind === 'config' ? [{tag: 'span', cls: ['badge', 'badge-accent'], text: 'reactive'}] : []),
                     ...(member.static ? [{tag: 'span', cls: ['badge'], text: 'static'}] : []),
-                    ...(member.readOnly ? [{tag: 'span', cls: ['badge'], text: 'readonly'}] : [])
+                    ...(member.readOnly ? [{tag: 'span', cls: ['badge'], text: 'readonly'}] : []),
+                    ...(member.deprecated ? [{tag: 'span', cls: ['badge', 'badge-deprecated'], text: 'deprecated'}] : []),
+                    ...(member.throws?.length ? [{
+                        tag : 'span',
+                        cls : ['badge', 'badge-throws'],
+                        text: ['throws', [...new Set(member.throws.map(t => t.type).filter(Boolean))].join(' | ')].filter(Boolean).join(' ')
+                    }] : [])
                 ]
             }, ...(member.default?.state === 'literal' ? [{
                 cls: ['member-card-default'],
@@ -660,6 +701,8 @@ export function renderMember(reader) {
         {tag: 'p', cls: ['class-path'], cn: [{tag: 'a', href: reader.classHref(currentClass.id), text: currentClass.id}]},
         {tag: 'h1', id: reader.headingId, tabindex: -1, text: member.name},
         {tag: 'p', cls: ['member-kind'], text: kindLabel(member)},
+        ...(member.deprecated ? [{tag: 'span', cls: ['badge', 'badge-deprecated', 'member-deprecated'], text: 'deprecated'}] : []),
+        ...renderDeprecationNotice(reader, member.deprecated),
         ...(member.description ? [{cls: ['summary', 'md-prose'], cn: renderMarkdown(reader, member.description)}] : []),
         {tag: 'dl', cls: ['facts'], cn: [
             ...(member.signature ? [{tag: 'dt', text: 'Signature'}, {tag: 'dd', cn: [{tag: 'code', text: member.signature}]}] : []),
@@ -705,6 +748,9 @@ export function renderMember(reader) {
         ...(member.returns?.length ? [{tag: 'h2', text: 'Returns'}, {tag: 'ul', cn: member.returns.map(result => ({tag: 'li', cn: [
             renderType(reader, result.type, result.typeReferences), ...(result.description ? [{tag: 'span', cn: renderProse(reader, ' ' + result.description)}] : [])
         ]}))}] : []),
+        ...renderThrows(reader, member.throws),
+        ...renderCodeExamples(reader, member.codeExamples, 'h2'),
+        ...renderSeeAlso(reader, member.see, 'h2'),
         {tag: 'nav', 'aria-label': 'Related resources', cls: ['member-resources'], cn: [
             ...(sourceNode ? [sourceNode] : []),
             ...(memberExample ? [{

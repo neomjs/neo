@@ -21,8 +21,7 @@
   "src/selection/Model.mjs": {
     "max-positional-params": ["Model.deselect","Model.select"],
     "method-jsdoc": ["Model.beforeSetView","Model.destroy"],
-    "method-order": ["Model.addDomListener","Model.getItemVdomId","Model.getSelectionItemId","Model.getSelectionRecord","Model.toJSON"],
-    "prefer-me-alias": ["Model.deselectAll"]
+    "method-order": ["Model.addDomListener","Model.getItemVdomId","Model.getSelectionItemId","Model.getSelectionRecord","Model.toJSON"]
   },
   "src/selection/TreeAccordionModel.mjs": {
     "max-positional-params": ["TreeAccordionModel.toggleCollapsed"]

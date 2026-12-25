@@ -593,7 +593,7 @@ class Container extends BaseContainer {
             len = cardContainer.items.length;
 
             for (; i < len; i++) {
-                if (cardContainer.items[i].id === item.id) {
+                if (cardContainer.items[i] === item || (item.id != null && cardContainer.items[i].id === item.id)) {
                     hasItem   = true;
                     superItem = cardContainer.items[i];
 
@@ -650,12 +650,15 @@ class Container extends BaseContainer {
             index, returnValue;
 
         tabBar.moveTo(fromIndex, toIndex);
-        index = activeTab.index;
 
-        if (index !== me.activeIndex) {
-            // silent updates
-            me._activeIndex = index;
-            cardContainer.layout._activeIndex = index
+        if (activeTab) {
+            index = activeTab.index;
+
+            if (index !== me.activeIndex) {
+                // silent updates
+                me._activeIndex = index;
+                cardContainer.layout._activeIndex = index
+            }
         }
 
         returnValue = cardContainer.moveTo(fromIndex, toIndex);
@@ -791,7 +794,7 @@ class Container extends BaseContainer {
             len   = items.length;
 
         for (; i < len; i++) {
-            if (items[i].id === component.id) {
+            if (items[i] === component || (component.id != null && items[i].id === component.id)) {
                 return this.removeAt(i, destroyItem, silent, keepMounted)
             }
         }

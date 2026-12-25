@@ -747,6 +747,79 @@
             line-height: 1.55;
             color: var(--muted);
         }
+
+        .badge {
+            font: 540 12px/1.65 var(--mono);
+            padding: 1px 7px;
+            border-radius: 5px;
+            color: var(--accent);
+            background: var(--hover);
+        }
+
+        .badge-accent {
+            color: var(--neo-docs-maincontainer-color-success);
+            background: color-mix(in srgb, currentColor 10%, transparent);
+        }
+
+        .badge-muted { color: var(--muted); background: var(--mist); }
+
+        .badge-deprecated {
+            color: var(--neo-docs-maincontainer-color-warning);
+            background: var(--neo-docs-maincontainer-background-color-warning);
+            border: 1px solid color-mix(in srgb, var(--neo-docs-maincontainer-border-color-warning) 40%, transparent);
+        }
+
+        .badge-throws {
+            color: var(--neo-docs-maincontainer-color-danger);
+            background: color-mix(in srgb, var(--neo-docs-maincontainer-color-danger) 10%, transparent);
+        }
+
+        .deprecation-notice {
+            background: var(--neo-docs-maincontainer-background-color-warning);
+            border: 1px solid color-mix(in srgb, var(--neo-docs-maincontainer-border-color-warning) 45%, transparent);
+            border-inline-start: 3px solid var(--neo-docs-maincontainer-border-color-warning);
+            border-radius: 8px;
+            color: var(--ink);
+            font-size: 14px;
+            line-height: 1.55;
+            margin-block: 10px 14px;
+            padding: 10px 14px;
+        }
+
+        .deprecation-notice strong { color: var(--neo-docs-maincontainer-color-warning); }
+
+        .jsdoc-examples {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            margin-block: 12px 16px;
+        }
+
+        .jsdoc-example-caption {
+            color: var(--soft-ink);
+            font-size: 13.5px;
+            font-weight: 560;
+            margin: 4px 0 0;
+        }
+
+        .see-also { margin-block: 12px 6px; }
+
+        .see-also-list {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            list-style: none;
+            margin: 8px 0 0;
+            padding: 0;
+            font-size: 14px;
+        }
+
+        .see-also-list a[target="_blank"]::after {
+            content: "\f08e";
+            font: 900 10px var(--fa-style-family-classic);
+            margin-inline-start: 5px;
+            opacity: .7;
+        }
     }
 
     .docs-class {
@@ -993,26 +1066,26 @@
             flex-wrap: wrap;
         }
 
-        .badge, .class-badges .badge {
-            font: 540 12px/1.65 var(--mono);
-            padding: 1px 7px;
-            border-radius: 5px;
-            color: var(--accent);
-            background: var(--hover);
-        }
-
-        .badge-accent {
-            color: var(--neo-docs-maincontainer-color-success);
-            background: color-mix(in srgb, currentColor 10%, transparent);
-        }
-
-        .badge-muted { color: var(--muted); background: var(--mist); }
-
         .extends-line, .mixins-line {
             font-size: 13px;
             line-height: 1.8;
             color: var(--muted);
             margin: 5px 0;
+        }
+
+        .jsdoc-examples-heading, .see-also-heading {
+            color: var(--muted);
+            font: 640 12px/1.4 var(--sans);
+            letter-spacing: .06em;
+            margin: 0;
+            text-transform: uppercase;
+        }
+
+        .see-also-list {
+            flex-direction: row;
+            flex-wrap: wrap;
+            gap: 6px 14px;
+            font-size: 13.5px;
         }
 
         .extends-line { flex-basis: 100%; margin: 0; }
@@ -1274,6 +1347,45 @@
             padding: 2px 9px;
             vertical-align: 5px;
         }
+
+        .member-deprecated {
+            display: inline-block;
+            font: 580 13px/1.65 var(--mono);
+            border-radius: 6px;
+            padding: 1px 9px;
+            vertical-align: 5px;
+            margin-inline-start: 8px;
+        }
+
+        .jsdoc-examples, .see-also { margin-block: 0; }
+
+        .see-also-list {
+            gap: 8px;
+            margin-top: 14px;
+        }
+
+        .member-throws {
+            flex-direction: column;
+            gap: 10px;
+            margin: 14px 0 0;
+        }
+
+        .member-throws li {
+            display: flex;
+            align-items: baseline;
+            flex-wrap: wrap;
+            gap: 4px 10px;
+            font-size: 14px;
+            line-height: 1.55;
+        }
+
+        .member-throws li > code {
+            color: var(--neo-docs-maincontainer-color-danger);
+            background: color-mix(in srgb, var(--neo-docs-maincontainer-color-danger) 10%, transparent);
+            padding: 1px 7px;
+        }
+
+        .member-throws li > span { margin-left: 0; }
 
         .summary { margin: 10px 0 25px; }
 

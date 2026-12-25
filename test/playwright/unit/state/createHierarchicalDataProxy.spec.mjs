@@ -207,4 +207,70 @@ test.describe('state/HierarchicalDataProxy', () => {
 
         provider.destroy();
     });
+
+    test('should respect EffectManager.pauseTracking() during proxy reads', () => {
+        const provider = Neo.create(MockStateProvider, {
+            data: {
+                tracked  : 'a',
+                untracked: 'x'
+            }
+        });
+
+        let effectRunCount = 0,
+            lastValues     = null;
+
+        const effect = new Effect(() => {
+            effectRunCount++;
+            const proxy        = HierarchicalDataProxy.create(provider);
+            const trackedValue = proxy.tracked;
+
+            EffectManager.pauseTracking();
+            let untrackedValue;
+
+            try {
+                untrackedValue = proxy.untracked
+            } finally {
+                EffectManager.resumeTracking()
+            }
+
+            lastValues = [trackedValue, untrackedValue]
+        });
+
+        try {
+            expect(effectRunCount).toBe(1);
+            expect(effect.dependencies.size).toBe(1);
+            expect(lastValues).toEqual(['a', 'x']);
+
+            provider.getDataConfig('untracked').set('y');
+            expect(effectRunCount, 'paused read must not subscribe the active effect').toBe(1);
+
+            provider.getDataConfig('tracked').set('b');
+            expect(effectRunCount).toBe(2);
+            expect(lastValues).toEqual(['b', 'y'])
+        } finally {
+            effect.destroy();
+            provider.destroy()
+        }
+    });
+
+    test('set trap should pass track=false to getOwnerOfDataProperty', () => {
+        const calls    = [],
+              provider = Neo.create(MockStateProvider, {data: {existing: 1}});
+
+        const originalLookup = provider.getOwnerOfDataProperty.bind(provider);
+        provider.getOwnerOfDataProperty = (path, track) => {
+            calls.push({path, track});
+            return originalLookup(path, track)
+        };
+        provider.setData = () => {};
+
+        try {
+            const proxy = HierarchicalDataProxy.create(provider);
+            proxy.missingKey = 123;
+
+            expect(calls).toEqual([{path: 'missingKey', track: false}])
+        } finally {
+            provider.destroy()
+        }
+    });
 });

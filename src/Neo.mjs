@@ -366,7 +366,7 @@ Neo = globalThis.Neo = Object.assign({
      *     text   : 'Home'
      * });
      * @example
-     * Neo.create('Neo.button.Base' {
+     * Neo.create('Neo.button.Base', {
      *     iconCls: 'fa fa-home',
      *     text   : 'Home'
      * });
@@ -875,7 +875,7 @@ If you intended to create custom logic, use the 'beforeGet${Neo.capitalize(key)}
     /**
      * Creates instances of Neo classes using their ntype instead of the class name
      * @example
-     * Neo.ntype('button' {
+     * Neo.ntype('button', {
      *     iconCls: 'fa fa-home',
      *     text   : 'Home'
      * });

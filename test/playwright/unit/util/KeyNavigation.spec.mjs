@@ -5,6 +5,7 @@ setup({appConfig: {name: 'KeyNavigationUnitTest'}});
 import {test, expect} from '@playwright/test';
 import Neo            from '../../../../src/Neo.mjs';
 import * as core      from '../../../../src/core/_export.mjs';
+import Component      from '../../../../src/component/Base.mjs';
 import KeyNavigation  from '../../../../src/util/KeyNavigation.mjs';
 import '../../../../src/manager/Component.mjs';
 
@@ -135,5 +136,56 @@ test.describe('Neo.util.KeyNavigation', () => {
 
         navigation.removeKeys([{...escape}, {...up}]);
         expect(navigation.keys).toEqual([enter])
+    });
+
+    test('unregister clears the stored listener and stays a safe no-op on repeat calls (#24778)', () => {
+        navigation.unregister();
+        expect(navigation.registeredKeydownListener).toBeNull();
+
+        const component = {id: 'key-navigation-mock-owner', addDomListeners() {}};
+
+        navigation.register(component);
+        expect(navigation.registeredKeydownListener).toEqual({
+            keydown: {bubble: false, fn: navigation.onKeyDown, scope: navigation}
+        });
+
+        navigation.unregister();
+        expect(navigation.registeredKeydownListener).toBeNull();
+
+        navigation.unregister();
+        expect(navigation.registeredKeydownListener).toBeNull()
+    });
+
+    test('a real component drops its keydown listener when keys are cleared or replaced (#24778)', () => {
+        const component = Neo.create(Component, {appName: 'KeyNavigationUnitTest', keys: {Enter: 'onEnter'}}),
+              oldFn     = component.keys.onKeyDown,
+              keydownFn = () => component.domListeners.filter(listener => listener.keydown).map(listener => listener.keydown.fn);
+
+        expect(keydownFn()).toEqual([oldFn]);
+
+        component.keys = null;
+
+        expect(keydownFn()).toEqual([]);
+
+        // Replacing the keys must not resurrect the destroyed navigation's listener.
+        component.keys = {Escape: 'onEscape'};
+        expect(component.keys).toBeTruthy();
+        expect(keydownFn().includes(oldFn)).toBe(false);
+
+        expect(() => component.destroy()).not.toThrow()
+    });
+
+    test('onKeyDown skips a key whose string scope no longer resolves (#24778)', () => {
+        navigation.keys = [{fn: 'onEnter', key: 'Enter', scope: 'missing-scope-id'}];
+
+        expect(() => navigation.onKeyDown({key: 'Enter'})).not.toThrow()
+    });
+
+    test('a late keydown on a destroyed instance does not throw (#24778)', () => {
+        navigation.keys = [{fn: 'onEnter', key: 'Enter', scope: {onEnter() {}}}];
+
+        navigation.destroy();
+
+        expect(() => navigation.onKeyDown({key: 'Enter'})).not.toThrow()
     })
 });

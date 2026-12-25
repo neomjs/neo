@@ -269,6 +269,9 @@ test.describe('Neo.component.Splitter — keyboard resize', () => {
         await neo.destroyComponent(rootId);
         rootId = null;
 
+        // the second mount reuses every id, so the first one has to be off the page
+        await expect(page.locator('#splitter-kb-root')).toHaveCount(0);
+
         await mountFixture(page, neo);
 
         const pointerStart = await extentOf(page, 'splitter-kb-next', 'width');
@@ -466,55 +469,37 @@ test.describe('Neo.component.Splitter — keyboard resize', () => {
     test('the movement axis is handled, the perpendicular pair stays native inside a scrollable container', async ({neo, page}) => {
         await mountFixture(page, neo, {scrollable: true});
 
-        const host   = page.locator('#splitter-kb-scrollhost'),
-              handle = page.locator('#splitter-kb-handle');
+        const host      = page.locator('#splitter-kb-scrollhost'),
+              handle    = page.locator('#splitter-kb-handle'),
+              scrollTop = () => host.evaluate(node => node.scrollTop);
 
         expect(await host.evaluate(node => node.scrollHeight > node.clientHeight),
             'the fixture actually scrolls').toBe(true);
 
+        // Chrome animates a key's scroll, so a position read after a press depends on the machine.
+        // Whether the browser may scroll is decided in the event itself: read it after DomEvents had it.
+        await page.evaluate(() => {
+            window.prevented = {};
+            window.addEventListener('keydown', event => {window.prevented[event.key] = event.defaultPrevented})
+        });
+
         await handle.focus();
-        await pressAndSettle(page, 'ArrowDown', 2);
-
-        // ArrowDown is the perpendicular pair here: the browser default (scrolling) survives
-        const scrolled = await host.evaluate(node => node.scrollTop);
-
-        expect(scrolled, 'perpendicular arrows keep scrolling the container').toBeGreaterThan(0);
-
-        // baseline: measured from the top, one more perpendicular press costs a full keyboard
-        // scroll step (a mid-range step shrinks near the end of the scroll range, which makes
-        // the drift bound below environment-dependent)
-        await host.evaluate(node => { node.scrollTop = 0 });
-
-        await pressAndSettle(page, 'ArrowDown', 1);
-
-        const keyboardStep = await host.evaluate(node => node.scrollTop);
-
-        expect(keyboardStep, 'a perpendicular press scrolls a full step').toBeGreaterThanOrEqual(20);
-
-        // a warm-up axis press absorbs the browser's one-time re-snap after the scrolls
-        await pressAndSettle(page, 'ArrowLeft', 1);
-
-        // with the scroll position reset above, the focused separator sits below the fold; scroll
-        // it into view before the drift phase, or a later resize mutation can scroll the focused
-        // element back into view, which would masquerade as a keyboard scroll in the drift bound
-        await handle.evaluate(node => node.scrollIntoView({block: 'nearest'}));
 
         const before   = await extentOf(page, 'splitter-kb-next', 'width'),
-              atScroll = await host.evaluate(node => node.scrollTop);
+              atScroll = await scrollTop();
 
         await pressAndSettle(page, 'ArrowLeft', 3);
 
         expect(await extentOf(page, 'splitter-kb-next', 'width') - before, 'axis arrows resize the pane')
             .toBeCloseTo(30, 0);
 
-        // three handled presses must not keyboard-scroll the container: the axis default is
-        // prevented, so a per-press scroll would cost ~one step per press (3 steps); the bound
-        // tolerates a single one-time re-snap after the perpendicular scrolls, which some
-        // environments emit outside the warm-up press
-        const axisDrift = await host.evaluate(node => node.scrollTop) - atScroll;
+        await pressAndSettle(page, 'ArrowDown', 2);
 
-        expect(axisDrift, 'axis arrows do not keyboard-scroll the container')
-            .toBeLessThan(keyboardStep * 2)
+        await expect.poll(scrollTop, {message: 'perpendicular arrows keep scrolling the container'})
+            .toBeGreaterThan(atScroll);
+
+        expect(await page.evaluate(() => window.prevented), 'only the axis pair loses its browser default')
+            .toEqual({ArrowDown: false, ArrowLeft: true})
     });
 
     test('the shipped workbench separator is named, reachable and resizes the Inbox pane', async ({page}) => {

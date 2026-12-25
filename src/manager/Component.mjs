@@ -312,31 +312,30 @@ class Component extends Manager {
     /**
      * !! For debugging purposes only !!
      *
-     * Get the first component based on the ntype or other properties
+     * Get the first component based on the ntype or other properties.
+     * The `returnFirstMatch` flag allows returning all matching items instead of
+     * stopping after the first result.
      *
      * @param {String|Object|Array} componentDescription
      * @param {Boolean} returnFirstMatch=true
      * @returns {Neo.component.Base|null|Neo.component.Base[]}
      *
      * @example
-     // as String: ntype[comma separated propterties]
-     Neo.first('toolbar button[text=Try me,icon=people]')
-     // as Object: Add properties. ntype is optional
-     Neo.first({
-                icon: 'people'
-            })
-     // as Array: An Array of Objects. No Strings allowed
-     Neo.first([{
-                ntype: 'toolbar'
-            },{
-                ntype: 'button', text: 'Try me', icon: 'people
-            }])
-
-     * The returnFirstMatch flag allows to return all items and
-     * not stop after the first result.
+     * // as String: ntype[comma separated properties]
+     * Neo.first('toolbar button[text=Try me,icon=people]')
+     * // as Object: Add properties. ntype is optional
+     * Neo.first({
+     *     icon: 'people'
+     * })
+     * // as Array: An Array of Objects. No Strings allowed
+     * Neo.first([{
+     *     ntype: 'toolbar'
+     * }, {
+     *     ntype: 'button', text: 'Try me', icon: 'people'
+     * }])
      *
      * @example
-     Neo.first('button', false) // => [Button, Button, Button]
+     * Neo.first('button', false) // => [Button, Button, Button]
      */
     getFirst(componentDescription, returnFirstMatch=true) {
         let objects = [],

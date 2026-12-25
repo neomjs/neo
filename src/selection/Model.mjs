@@ -196,6 +196,7 @@ class Model extends Base {
     }
 
     /**
+     * @summary Deselects every item of the given collection, defaulting to `this.items`.
      * @param {Boolean} [silent] true to prevent a vdom update
      * @param {Object[]|String[]} itemCollection=this.items
      */
@@ -206,7 +207,7 @@ class Model extends Base {
 
         if (items.length) {
             items.forEach(item => {
-                me.deselect(item, true)
+                me.deselect(item, true, itemCollection)
             });
 
             // Emptiness is already decided by the branch above: nothing selected fires `noChange` instead. What is
@@ -216,7 +217,7 @@ class Model extends Base {
             }
 
             me.fire('selectionChange', {
-                selection: this.items
+                selection: itemCollection
             })
         } else if (!silent) {
             me.fire('noChange')
@@ -459,12 +460,14 @@ class Model extends Base {
     }
 
     /**
+     * @summary Toggles the selection state of an item, normalizing records and objects to their selection id.
      * @param {Object} item
      */
     toggleSelection(item) {
-        let me = this;
+        let me = this,
+            id = me.getSelectionItemId(item);
 
-        if (me.isSelected(item)) {
+        if (me.isSelected(id)) {
             me.deselect(item)
         } else {
             me.select(item)
