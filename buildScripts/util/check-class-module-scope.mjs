@@ -173,7 +173,9 @@ const isFunctionValue = node => node?.type === 'FunctionExpression' || node?.typ
  * module-scope bindings (`export const {e, d, btn} = Views;`, including aliased, defaulted and rested
  * members) and single-member reads (`const btn = Views.btn;`, dotted or string-literal computed).
  * Each bound name is reported individually. Aliases off an imported binding or a plain config object
- * stay legal — the object has to name a class declared in the same file.
+ * stay legal — the object has to name a class declared in the same file. Aliasing the class itself
+ * (`const Alias = Views;`) stays legal too — the alias holds the class, so `Alias.btn()` still looks
+ * the method up where overrides, overwrites and renames live.
  *
  * Returns nothing for classless modules under `src/util/`, `src/functional/`, `src/ai/` and the bootstrap
  * files. Every other classless module is checked identically, except that an `apps/` or `examples/` entry
@@ -267,11 +269,14 @@ export function findModuleScopeFunctions(source, file) {
                     continue
                 }
 
-                // A class alias detaches the method exactly like a module-scope helper: `export const
-                // {e, d, btn} = Views;` or `const btn = Views.btn;` hands callers a bare reference no
-                // subclass override, `Neo.overwrites` entry or Neural Link `get_method_source` call
-                // can reach. The alias is only a defect when the object names a class declared in the
-                // same file — destructuring a plain config object or an imported helper stays legal.
+                // A class member binding detaches the method exactly like a module-scope helper:
+                // `export const {e, d, btn} = Views;` or `const btn = Views.btn;` hands callers a bare
+                // reference no subclass override, `Neo.overwrites` entry or Neural Link
+                // `get_method_source` call can reach. The binding is only a defect when the object
+                // names a class declared in the same file — destructuring a plain config object or an
+                // imported helper stays legal. Aliasing the class itself (`const Alias = Views;`) stays
+                // legal too: the alias holds the class, so `Alias.btn()` still looks the method up
+                // where overrides, overwrites and renames live.
                 if (declarator.init?.type === 'Identifier' && classNames.has(declarator.init.name)) {
                     if (declarator.id?.type === 'ObjectPattern') {
                         for (const property of declarator.id.properties) {
@@ -289,8 +294,6 @@ export function findModuleScopeFunctions(source, file) {
                                 findings.push({file, name: bound.name, line: property.loc.start.line})
                             }
                         }
-                    } else if (declarator.id?.type === 'Identifier') {
-                        findings.push({file, name: declarator.id.name, line: declarator.loc.start.line})
                     }
 
                     continue

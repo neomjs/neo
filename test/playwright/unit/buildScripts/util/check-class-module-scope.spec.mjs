@@ -161,6 +161,22 @@ export const makeBtn = Views['btn'];
         ])
     });
 
+    test('PASSES: aliasing the whole class keeps the method reachable through the class', () => {
+        // `Alias.btn()` looks the method up on the class at call time, so the alias detaches nothing
+        // — a subclass override, `Neo.overwrites` entry or old-name re-export keeps working through
+        // it. Only bindings of the member itself are cut off from the class.
+        expect(findModuleScopeFunctions(
+            `import Base from '../core/Base.mjs';
+
+class Views extends Base {}
+
+const Alias = Views;
+export const OldName = Views;
+`,
+            'src/view/Views.mjs'
+        )).toEqual([])
+    });
+
     test('PASSES: destructuring or member reads that do not name a same-file class', () => {
         // A plain config object and an imported helper are not class logic — neither can be
         // overridden through a subclass seam in the first place, so aliasing them stays legal.
