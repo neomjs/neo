@@ -91,33 +91,33 @@ test.describe('Neo.ai.AgentLight', () => {
         expect(button.text).toBe('Paris');
         expect(loaded).toEqual([['Neo.main.addon.AgentLight', window], ['AgentLight', window]]);
         expect(lights).toEqual([{
-            agentId: 'neo-opus-ada', color: '#efb146', duration: 2000, glow: true, id: 'light-button', name: 'Ada', text: 'text', windowId: window
+            agentId: 'neo-opus-ada', color: '#efb146', duration: 2000, glow: true, id: 'light-button', name: 'Ada', text: 'set text', windowId: window
         }])
     });
 
-    test('each kind of write says what it touched', async () => {
+    test('each kind of write says what the agent did', async () => {
         const at = (id, text) => [{id, name: 'Ada', text, windowId: window}];
 
-        expect((await send('set_instance_properties', {id: 'light-button', properties: {hidden: false, text: 'x'}})).lights).toEqual(at('light-button', 'hidden, text'));
-        expect((await send('call_method', {id: 'light-button', method: 'getTheme'})).lights).toEqual(at('light-button', 'getTheme()'));
-        expect((await send('modify_state_provider', {data: {count: 2}, providerId: 'light-provider'})).lights, 'a provider lights its component').toEqual(at('light-container', 'count'));
+        expect((await send('set_instance_properties', {id: 'light-button', properties: {hidden: false, text: 'x'}})).lights).toEqual(at('light-button', 'set hidden, text'));
+        expect((await send('call_method', {id: 'light-button', method: 'getTheme'})).lights).toEqual(at('light-button', 'called getTheme()'));
+        expect((await send('modify_state_provider', {data: {count: 2}, providerId: 'light-provider'})).lights, 'a provider lights its component').toEqual(at('light-container', 'set count'));
 
         const {lights: added, result} = await send('call_method', {
             id: 'light-container', method: 'add', args: [{ntype: 'component', id: 'light-new'}], undoKind: 'create_component'
         });
 
         expect(result.result.id).toBe('light-new');
-        expect(added).toEqual(at('light-new', '+ component'));
+        expect(added).toEqual(at('light-new', 'added component'));
 
         expect((await send('call_method', {id: 'light-new', method: 'destroy', args: [true], undoKind: 'remove_component'})).lights,
-            'what is gone leaves its light to its parent').toEqual(at('light-container', '− component'));
+            'what is gone leaves its light to its parent').toEqual(at('light-container', 'removed component'));
 
         Neo.apps = {...Neo.apps, [window]: {mainView: container, name: appName}};
         const setRoute = client.services.runtime.setRoute;
         client.services.runtime.setRoute = () => ({status: 'ok'});
 
         try {
-            expect((await send('set_route', {hash: '/learn', windowId: window})).lights, 'a route lights the whole window').toEqual(at('light-container', '/learn'))
+            expect((await send('set_route', {hash: '/learn', windowId: window})).lights, 'a route lights the whole window').toEqual(at('light-container', 'went to /learn'))
         } finally {
             client.services.runtime.setRoute = setRoute
         }
@@ -130,7 +130,7 @@ test.describe('Neo.ai.AgentLight', () => {
 
         expect(result.undone).toBe(true);
         expect(button.text).toBe('Neo.mjs');
-        expect(lights).toEqual([{id: 'light-button', name: 'Ada', text: 'text', windowId: window}])
+        expect(lights).toEqual([{id: 'light-button', name: 'Ada', text: 'set text', windowId: window}])
     });
 
     test('a read, a refused write and a request without an agent leave no light', async () => {
@@ -152,10 +152,10 @@ test.describe('Neo.ai.AgentLight', () => {
               event                        = {events: [{targetId: 'light-button', type: 'click', windowId: window}]},
               at                           = (id, text) => [{id, name: 'Ada', text, windowId: window}],
               answers                      = [
-                  [dock,        'execute_dock_operation', 'executeDockOperation', {componentId: 'light-container', descriptor: {operation: 'moveItem'}}, {applied: true},  {applied: false, errors: ['no']}, at('light-container', 'moveItem')],
-                  [dock,        'restore_perspective',    'restorePerspective',   {componentId: 'light-container', name: 'Review'},                      {switched: true}, {errors: ['no'], switched: false}, at('light-container', 'Review')],
-                  [runtime,     'open_component_window',  'openComponentWindow',  {componentId: 'light-button'},                                         {success: true},  {error: 'no', success: false}, at('light-button', 'window')],
-                  [interaction, 'simulate_event',         'simulateEvent',        event,                                                                 true,             false, at('light-button', 'click')]
+                  [dock,        'execute_dock_operation', 'executeDockOperation', {componentId: 'light-container', descriptor: {operation: 'moveItem'}}, {applied: true},  {applied: false, errors: ['no']}, at('light-container', 'ran moveItem')],
+                  [dock,        'restore_perspective',    'restorePerspective',   {componentId: 'light-container', name: 'Review'},                      {switched: true}, {errors: ['no'], switched: false}, at('light-container', 'opened Review')],
+                  [runtime,     'open_component_window',  'openComponentWindow',  {componentId: 'light-button'},                                         {success: true},  {error: 'no', success: false}, at('light-button', 'opened window')],
+                  [interaction, 'simulate_event',         'simulateEvent',        event,                                                                 true,             false, at('light-button', 'clicked')]
               ];
 
         for (const [service, method, handler, params, done, refused, light] of answers) {

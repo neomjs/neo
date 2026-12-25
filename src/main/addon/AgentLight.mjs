@@ -8,8 +8,8 @@ import DomAccess from '../DomAccess.mjs';
  * the visible box of its target from frame to frame, so it stays on a target that scrolls, moves or is cut by an
  * ancestor, and it lets pointer events through. This addon owns a light's place and lifetime, the sheet owns its look.
  *
- * A target has one light, in the color of the agent who came last. Each agent who touched it wears a tag on that light, with
- * its name and what it touched. An agent has one tag per window, on its latest light, so the tag moves along like a hand.
+ * A target has one light, in the color of the agent who came last. Each agent who touched it has a tag on that light, with
+ * its name and what it did, for a time of its own.
  *
  * The Neural Link imports it into a window with the first light: {@link Neo.ai.AgentLight#light}.
  * @class Neo.main.addon.AgentLight
@@ -194,7 +194,7 @@ class AgentLight extends Base {
      * @param {Boolean} [data.glow=false] True lets the frame shine
      * @param {String}  data.id           The target's DOM id
      * @param {String}  [data.name]       Adds the agent's tag
-     * @param {String}  [data.text]       What the agent touched, for its tag
+     * @param {String}  [data.text]       What the agent did, for its tag
      * @param {String}  [data.windowId]   Routes the call into the target's window
      * @returns {Boolean} Whether there is something to see: false for a target that is not in the DOM, or out of sight
      */
@@ -218,7 +218,7 @@ class AgentLight extends Base {
     }
 
     /**
-     * @summary Puts an agent's tag onto a light, and takes it off every other light of this window.
+     * @summary Puts an agent's tag onto a light, or renews the one it has there.
      * @param {Object} data
      * @param {String} data.agentId
      * @param {String} data.color
@@ -232,13 +232,6 @@ class AgentLight extends Base {
         let {bar, tags} = light,
             tag         = tags.get(agentId),
             label;
-
-        this.lights.forEach(other => {
-            if (other !== light && other.tags.has(agentId)) {
-                other.tags.get(agentId).node.remove();
-                other.tags.delete(agentId)
-            }
-        });
 
         if (!tag) {
             tag = {node: document.createElement('span')};

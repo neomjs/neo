@@ -79,20 +79,20 @@ test.describe('Agent lights', () => {
 
         await setText(JULIA, 'What is the capital of France?');
         await expect(page.locator(LIGHT)).toHaveCSS('outline-color', bronze);
-        await expect(page.locator(TAG)).toHaveText(['Juliatext']);
+        await expect(page.locator(TAG)).toHaveText(['Juliaset text']);
 
         await setText(ADA, 'Paris');
         await expect(page.locator(`#${button}`)).toContainText('Paris');
         await expect(page.locator(LIGHT), 'one light, in the color of the one who came last').toHaveCount(1);
         await expect(page.locator(LIGHT)).toHaveCSS('outline-color', amber);
-        await expect.poll(() => readTags(page)).toEqual(readable('Adatext', 'Juliatext'));
+        await expect.poll(() => readTags(page)).toEqual(readable('Adaset text', 'Juliaset text'));
 
         // Each one's time runs on its own: Ada stays while Julia has left
-        await expect.poll(async () => {await setText(ADA, 'Paris'); return page.locator(TAG).allTextContents()}, {timeout: 6000}).toEqual(['Adatext']);
+        await expect.poll(async () => {await setText(ADA, 'Paris'); return page.locator(TAG).allTextContents()}, {timeout: 6000}).toEqual(['Adaset text']);
         await expect(page.locator(LIGHT)).toHaveCount(0, {timeout: 6000})
     });
 
-    test('an agent wears its name once, on what it touched last', async ({page}) => {
+    test('every light has a name, on a component and on one that fills the window', async ({page}) => {
         await open(page, names);
 
         const viewport = await app.evaluate(() => Neo.manager.Component.items.find(item => item.exampleComponent).id);
@@ -100,8 +100,8 @@ test.describe('Agent lights', () => {
         await setText(ADA, 'first');
         await as(ADA, 'set_instance_properties', {id: viewport, properties: {role: 'main'}});
 
-        await expect(page.locator(LIGHT), 'both things it touched are lit').toHaveCount(2);
-        await expect.poll(() => readTags(page), 'a target that fills the window has the name inside').toEqual(readable('Adarole'))
+        await expect(page.locator(LIGHT)).toHaveCount(2);
+        await expect.poll(() => readTags(page)).toEqual(readable('Adaset text', 'Adaset role'))
     });
 
     test('names stay apart and in the window, on a component inside its container and at the edges', async ({page}) => {
@@ -122,7 +122,7 @@ test.describe('Agent lights', () => {
             await as(JULIA, 'set_instance_properties', {id: parent,  properties: {cls: ['a-class'], style: {}}});
             await as(ADA,   'set_instance_properties', {id: button, properties: {badgeText: '1', iconCls: 'fa fa-home', text: 'x'}});
 
-            await expect.poll(() => readTags(page), JSON.stringify(place)).toEqual(readable('Juliacls, style', 'AdabadgeText, iconCls, text'))
+            await expect.poll(() => readTags(page), JSON.stringify(place)).toEqual(readable('Juliaset cls, style', 'Adaset badgeText, iconCls, text'))
         }
     });
 

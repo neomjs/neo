@@ -21,7 +21,7 @@ const uuidRE = /[-_:]?[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}/i;
  */
 class AgentLight extends Base {
     /**
-     * What a write touched and what its light says about it, by method: `(params, result, before) => {id, text, windowId}`,
+     * What a write touched and what its light says the agent did, by method: `(params, result, before) => {id, text, windowId}`,
      * or an array of them. `id` names a component, an instance that belongs to one, or a DOM node together with its
      * `windowId`. `before` is `{ntype, parentId}` of the target as the request came in. A method without an entry leaves
      * no light.
@@ -30,17 +30,19 @@ class AgentLight extends Base {
      */
     static acts = {
         call_method            : ({id, method, undoKind}, {result}, {ntype}) => undoKind === 'create_component'
-            ? {id: result.id, text: `+ ${result.ntype}`}
-            : {id, text: undoKind === 'remove_component' ? `− ${ntype}` : `${method}()`},
-        create_instance        : (params, {className, id})          => ({id, text: `+ ${className}`}),
-        drive_drag             : ({source: {targetId, windowId}})   => ({id: targetId, text: 'drag', windowId}),
-        execute_dock_operation : ({componentId, descriptor})        => ({id: componentId, text: descriptor.operation}),
-        modify_state_provider  : ({data, providerId})               => ({id: providerId, text: Object.keys(data).join(', ')}),
-        open_component_window  : ({componentId})                    => ({id: componentId, text: 'window'}),
-        restore_perspective    : ({componentId, name})              => ({id: componentId, text: name}),
-        set_instance_properties: ({id, properties})                 => ({id, text: Object.keys(properties).join(', ')}),
-        set_route              : ({hash, windowId})                 => ({id: Neo.apps[windowId]?.mainView?.id, text: hash}),
-        simulate_event         : ({events})                         => events.map(({targetId, type, windowId}) => ({id: targetId, text: type, windowId}))
+            ? {id: result.id, text: `added ${result.ntype}`}
+            : {id, text: undoKind === 'remove_component' ? `removed ${ntype}` : `called ${method}()`},
+        create_instance        : (params, {className, id})          => ({id, text: `added ${className}`}),
+        drive_drag             : ({source: {targetId, windowId}})   => ({id: targetId, text: 'dragged', windowId}),
+        execute_dock_operation : ({componentId, descriptor})        => ({id: componentId, text: `ran ${descriptor.operation}`}),
+        modify_state_provider  : ({data, providerId})               => ({id: providerId, text: `set ${Object.keys(data).join(', ')}`}),
+        open_component_window  : ({componentId})                    => ({id: componentId, text: 'opened window'}),
+        restore_perspective    : ({componentId, name})              => ({id: componentId, text: `opened ${name}`}),
+        set_instance_properties: ({id, properties})                 => ({id, text: `set ${Object.keys(properties).join(', ')}`}),
+        set_route              : ({hash, windowId})                 => ({id: Neo.apps[windowId]?.mainView?.id, text: `went to ${hash}`}),
+        simulate_event         : ({events})                         => events.map(({targetId, type, windowId}) => ({
+            id: targetId, text: type === 'click' ? 'clicked' : `sent ${type}`, windowId
+        }))
     }
 
     static config = {

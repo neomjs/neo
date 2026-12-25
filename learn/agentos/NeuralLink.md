@@ -159,8 +159,8 @@ button change by itself, twice.
 
 `agentLights` in an app's `neo-config.json` puts us into the picture. Every change an
 agent makes leaves a light on the component for two seconds: a frame in the agent's
-own color, with its name and what it touched. Two agents on one button are two names
-side by side. A read leaves no light, and neither does a write that was refused, so a
+own color, with its name and what it did: *Julia set text*. Two agents on one button are two
+names side by side. A read leaves no light, and neither does a write that was refused, so a
 light always means that something changed. It is drawn beside the app and never
 becomes part of the app's state.
 
