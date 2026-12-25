@@ -43,18 +43,33 @@ class TreeModel extends ListModel {
      * @private
      */
     #createdWorkerKeys = false
+    /**
+     * The last requested focus and the native origins that can still be in flight. A focus target
+     * outside that sequence starts a new one. The request object also fences older acknowledgements.
+     * @member {Object|null} #pendingFocus=null
+     * @private
+     */
+    #pendingFocus = null
 
     /**
      * @summary Returns the focused record from a native key event, falling back to selection for callers without
      * a DOM target. Focus and selection differ after Tab, Home and End and when selection is disabled.
+     * While Navigator is catching up, an event from an in-flight origin continues from the latest request.
      * @param {Object} data
      * @returns {Object|null}
      */
     getNavigationRecord(data) {
-        let {view} = this,
-            id     = data?.target?.id;
+        let {view}  = this,
+            pending = this.#pendingFocus,
+            id      = data?.target?.id;
 
         if (typeof id === 'string' && id.startsWith(`${view.id}__`)) {
+            if (pending?.origins.has(id)) {
+                id = pending.itemId
+            } else {
+                this.#pendingFocus = null
+            }
+
             let record = view.store.get(view.getItemRecordId(id));
 
             if (record) return record
@@ -168,7 +183,7 @@ class TreeModel extends ListModel {
             parent;
 
         if (!record) {
-            me.selectFirstVisible();
+            me.selectFirstVisible(data);
             return
         }
 
@@ -179,7 +194,7 @@ class TreeModel extends ListModel {
 
         parent = record.parentId != null ? view.store.get(record.parentId) : null;
 
-        parent && me.selectRecord(parent)
+        parent && me.selectRecord(parent, data)
     }
 
     /**
@@ -194,7 +209,7 @@ class TreeModel extends ListModel {
             child;
 
         if (!record) {
-            me.selectFirstVisible();
+            me.selectFirstVisible(data);
             return
         }
 
@@ -209,7 +224,7 @@ class TreeModel extends ListModel {
 
         child = me.getVisibleChildRecords(record)[0];
 
-        child && me.selectRecord(child)
+        child && me.selectRecord(child, data)
     }
 
     /**
@@ -241,7 +256,7 @@ class TreeModel extends ListModel {
         record = me.getNavigationRecord(data);
 
         if (!record) {
-            me.selectFirstVisible();
+            me.selectFirstVisible(data);
             return
         }
 
@@ -253,11 +268,11 @@ class TreeModel extends ListModel {
                 record = record.parentId != null ? view.store.get(record.parentId) : null
             }
 
-            record && me.selectRecord(record);
+            record && me.selectRecord(record, data);
             return
         }
 
-        records[index + step] && me.selectRecord(records[index + step])
+        records[index + step] && me.selectRecord(records[index + step], data)
     }
 
     /**
@@ -300,11 +315,12 @@ class TreeModel extends ListModel {
 
     /**
      * @summary Selects the first visible item.
+     * @param {Object} [data] Native key event, when available
      */
-    selectFirstVisible() {
+    selectFirstVisible(data) {
         let record = this.getVisibleRecords()[0];
 
-        record && this.selectRecord(record)
+        record && this.selectRecord(record, data)
     }
 
     /**
@@ -313,15 +329,28 @@ class TreeModel extends ListModel {
      * With `selectOnFocus` on the view the focus stays where it is: the Navigator would click the item it moves to,
      * and a click toggles a folder.
      * @param {Object} record
+     * @param {Object} [data] Native key event, when available
      */
-    selectRecord(record) {
+    selectRecord(record, data) {
         let me     = this,
             {view} = me,
             itemId = view.getItemId(record[view.getKeyProperty()]);
 
         me.select(itemId);
 
-        !view.selectOnFocus && view.mounted && view.focus?.(itemId)
+        if (!view.selectOnFocus && view.mounted) {
+            const origins = me.#pendingFocus?.origins || new Set(),
+                  pending = {itemId, origins},
+                  clear   = () => {
+                      if (me.#pendingFocus === pending) me.#pendingFocus = null
+                  };
+
+            if (data?.target?.id) origins.add(data.target.id);
+            origins.add(itemId);
+            me.#pendingFocus = pending;
+
+            Promise.resolve(view.focus?.(itemId)).finally(clear)
+        }
     }
 
     /**
@@ -347,6 +376,7 @@ class TreeModel extends ListModel {
 
         me.#addedWorkerKeys   = null;
         me.#createdWorkerKeys = false;
+        me.#pendingFocus      = null;
 
         super.unregister()
     }
