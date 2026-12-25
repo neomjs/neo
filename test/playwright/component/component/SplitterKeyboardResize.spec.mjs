@@ -51,7 +51,7 @@ test.describe('Neo.component.Splitter — keyboard resize', () => {
               maxKey     = horizontal ? 'maxHeight' : 'maxWidth',
               paneOf     = id => ({
                   id,
-                  ntype: 'component',
+                  ntype       : 'component',
                   wrapperStyle: horizontal
                       ? {flex: '1 1 0%', minHeight: 0}
                       : {flex: '1 1 0%', minWidth: 0}
@@ -60,9 +60,9 @@ test.describe('Neo.component.Splitter — keyboard resize', () => {
         const previous = paneOf('splitter-kb-previous'),
               next     = paneOf('splitter-kb-next'),
               handle   = {
-                  id      : 'splitter-kb-handle',
+                  id   : 'splitter-kb-handle',
                   liveResize,
-                  ntype   : 'splitter'
+                  ntype: 'splitter'
               };
 
         horizontal && (handle.direction = 'horizontal');
@@ -95,8 +95,8 @@ test.describe('Neo.component.Splitter — keyboard resize', () => {
                 layout    : {ntype: 'vbox'},
                 // overflow-anchor: none — Chrome's scroll anchoring compensates for the resize
                 // mutations and would masquerade as a keyboard scroll in this check
-                style     : {overflow: 'auto', overflowAnchor: 'none'},
-                items     : [
+                style: {overflow: 'auto', overflowAnchor: 'none'},
+                items: [
                     {id: 'splitter-kb-spacer-top',    ntype: 'component', height: 400, wrapperStyle: {flex: '0 0 400px'}},
                     {...fixture, wrapperStyle: {flex: '0 0 400px'}},
                     {id: 'splitter-kb-spacer-bottom', ntype: 'component', height: 400, wrapperStyle: {flex: '0 0 400px'}}
