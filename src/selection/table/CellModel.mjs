@@ -186,7 +186,7 @@ class CellModel extends BaseModel {
         let me         = this,
             {id, view} = me;
 
-        view.parent?.un?.('cellClick', me.onCellClick, me);
+        view.parent?.un('cellClick', me.onCellClick, me);
 
         view.keys?.removeKeys([
             {fn: 'onKeyDownDown'  ,key: 'Down'  ,scope: id},

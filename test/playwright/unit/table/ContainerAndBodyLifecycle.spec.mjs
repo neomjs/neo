@@ -33,16 +33,17 @@ import '../../../../src/vdom/util/DomApiVnodeCreator.mjs';
 const modelConfig = {
     module: Model,
     fields: [
-        {name: 'a',       type: 'String'},
-        {name: 'b',       type: 'String'},
-        {name: 'c',       type: 'String'},
-        {name: 'colspan', type: 'Object'},
-        {name: 'd',       type: 'String'},
-        {name: 'e',       type: 'String'},
-        {name: 'id',      type: 'String'},
-        {name: 'label',   type: 'String'},
-        {name: 'name',    type: 'String'},
-        {name: 'score',   type: 'Integer'}
+        {name: 'a',                    type: 'String'},
+        {name: 'annotations.selected', type: 'Boolean'},
+        {name: 'b',                    type: 'String'},
+        {name: 'c',                    type: 'String'},
+        {name: 'colspan',              type: 'Object'},
+        {name: 'd',                    type: 'String'},
+        {name: 'e',                    type: 'String'},
+        {name: 'id',                   type: 'String'},
+        {name: 'label',                type: 'String'},
+        {name: 'name',                 type: 'String'},
+        {name: 'score',                type: 'Integer'}
     ]
 };
 
@@ -609,6 +610,41 @@ test.describe('Neo.table.Container & Neo.table.Body lifecycle, colspan/dock & up
         expect(Object.keys(table.body.vdom.cn)).not.toContain('-1');
         expect(table.body.vdom.cn.length).toBe(1);
         expect(Object.values(table.body.recordVnodeMap)).not.toContain(-1)
+    });
+
+    test('AC-4d: Body#onStoreRecordChange still updates selectionModel when a selected record is cleared while filtered out', () => {
+        let store = createStore([
+                {id: 'r1', a: 'A1', 'annotations.selected': false},
+                {id: 'r2', a: 'A2', 'annotations.selected': false}
+            ]),
+            table = createTable({
+                columns: [{dataField: 'a', text: 'A', width: 100}],
+                store
+            });
+
+        table.body.createViewData();
+
+        let r2    = store.get('r2'),
+            rowId = table.body.getRowId(r2);
+
+        // 1. Select row 2 via its selectedRecordField flag
+        r2['annotations.selected'] = true;
+        expect(table.body.selectionModel.isSelected(rowId)).toBe(true);
+
+        // 2. Filter row 2 out of the active store view
+        store.filters = [{property: 'id', value: 'r1'}];
+        table.body.createViewData();
+        expect(store.indexOf(r2)).toBe(-1);
+
+        // 3. Clear the flag while row 2 is filtered out
+        r2['annotations.selected'] = false;
+        expect(table.body.selectionModel.isSelected(rowId)).toBe(false);
+
+        // 4. Remove the filter: row 2 returns unselected in both selectionModel and VDOM
+        store.filters = [];
+        table.body.createViewData();
+        expect(table.body.selectionModel.items).toEqual([]);
+        expect(table.body.vdom.cn[1].cls).not.toContain('neo-selected')
     });
 
     test('AC-5: Body#applyRendererOutput preserves cls and renders falsy text/html values including numeric 0', () => {

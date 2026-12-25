@@ -195,7 +195,7 @@ class RowModel extends BaseModel {
         let me         = this,
             {id, view} = me;
 
-        view.parent?.un?.('rowClick', me.onRowClick, me);
+        view.parent?.un('rowClick', me.onRowClick, me);
 
         view.keys?.removeKeys([
             {fn: 'onKeyDownDown', key: 'Down', scope: id},

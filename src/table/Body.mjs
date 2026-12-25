@@ -828,13 +828,8 @@ class TableBody extends Component {
      */
     onStoreRecordChange({fields, isBatch, record}) {
         let me                     = this,
-            rowIndex               = me.store.indexOf(record),
             {selectionModel, vdom} = me,
-            cellId, cellNode, cellVdom, column, columnIndex, fieldNames, needsUpdate, selected, slotIndex, tableContainer;
-
-        if (rowIndex === -1) {
-            return
-        }
+            cellId, cellNode, cellVdom, column, columnIndex, fieldNames, needsUpdate, rowIndex, selected, slotIndex, tableContainer;
 
         if (isBatch) {
             selected = fields.find(field => field.name === me.selectedRecordField);
@@ -847,11 +842,15 @@ class TableBody extends Component {
 
         fieldNames     = fields.map(field => field.name);
         needsUpdate    = false;
+        rowIndex       = me.store.indexOf(record);
         tableContainer = me.parent;
 
         if (fieldNames.includes(me.colspanField)) {
-            me.vdom.cn[rowIndex] = me.createRow({record, rowIndex});
-            me.update()
+            // A filtered record has no row
+            if (rowIndex > -1) {
+                me.vdom.cn[rowIndex] = me.createRow({record, rowIndex});
+                me.update()
+            }
         } else {
             fields.forEach(field => {
                 if (field.name === me.selectedRecordField) {
