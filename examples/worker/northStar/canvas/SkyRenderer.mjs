@@ -330,7 +330,8 @@ class SkyRenderer extends CanvasBase {
 
     /**
      * @summary Draws every star as the arc it ran through while the shutter was open. The light of a star near the pole falls on a
-     * short way, so it stands brighter there, as on a photograph.
+     * short way, so it stands brighter there, as on a photograph. A small picture leaves out the faintest, as a small telescope does:
+     * all of their trails side by side would hide the ring.
      * @param {Object} frame
      * @param {Number} frame.scale
      * @param {Number} frame.x
@@ -343,6 +344,7 @@ class SkyRenderer extends CanvasBase {
             {height, width}              = me.canvasSize,
             {stride}                     = Sky,
             arcs                         = sky.trace(shown.exposure * Math.PI / 12),
+            depth                        = Math.max(4.75, Math.min(6, 4.75 + (scale - 400) / 40)),
             size                         = Math.max(.85, Math.min(1.5, scale / 660)),
             still                        = Math.max(0, 1 - shown.exposure * 2.5),
             o                            = 0;
@@ -350,18 +352,19 @@ class SkyRenderer extends CanvasBase {
         sky.stars.forEach(({bv, mag}, index) => {
             o = index * stride;
 
-            let radius = arcs[o + 4] * scale,
+            let fade   = Math.min(1, 1 + 2 * (depth - mag)),
+                radius = arcs[o + 4] * scale,
                 left   = arcs[o] * scale,
                 top    = arcs[o + 1] * scale,
                 far    = 2 * radius,
                 wide   = (.5 + 1.5 * 10 ** (-.13 * mag)) * size;
 
-            // A circle that comes nowhere near the canvas
-            if (left < -x - far || left > width - x + far || top < -y - far || top > height - y + far) {
+            // Too faint for this picture, or a circle that comes nowhere near the canvas
+            if (fade <= 0 || left < -x - far || left > width - x + far || top < -y - far || top > height - y + far) {
                 return
             }
 
-            context.globalAlpha = Math.min(.8 + .2 * still, (.1 + .92 * 10 ** (-.13 * mag)) * (arcs[o + 7] + .06) ** -.3 * (1 + .6 * still));
+            context.globalAlpha = fade * Math.min(.8 + .2 * still, (.1 + .92 * 10 ** (-.13 * mag)) * (arcs[o + 7] + .06) ** -.3 * (1 + .6 * still));
             context.fillStyle   = context.strokeStyle = tints[Math.max(0, Math.min(tints.length - 1, Math.round(bv * 4) + 1))];
 
             if (shown.exposure > .01) {
