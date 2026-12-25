@@ -319,40 +319,32 @@ class ComponentService extends Service {
     }
 
     /**
-     * Paints the highlight for `duration`, then restores exactly the keys it wrote — by value,
-     * `null` where the component had none. A style key leaves the vdom root only through `null`
-     * (`Neo.component.Base#style_`); assigning the pre-highlight object keeps it painted.
+     * @summary Points a person at a component with a light that is drawn beside the app, so the component's own `style`
+     * stays the app's. {@link Neo.main.addon.AgentLight} is imported into the component's window with its first light.
      * @param {Object} params
      * @param {String} params.componentId
      * @param {Object} [params.options]
-     * @returns {Object}
+     * @param {String} [params.options.color='red']
+     * @param {Number} [params.options.duration=2000]   In ms
+     * @param {String} [params.options.style='outline'] `outline` draws a frame, `box-shadow` a frame that glows
+     * @returns {Promise<Object>} `{success}`: false when there is nothing to see, for the component is not in the DOM or out of sight
      */
-    highlightComponent({componentId, options}) {
-        let component = Neo.getComponent(componentId);
+    async highlightComponent({componentId, options}) {
+        let component = Neo.getComponent(componentId),
+            {color='red', duration=2000, style='outline'} = options || {},
+            AgentLight, windowId;
 
         if (!component) {
             throw new Error(`Component not found: ${componentId}`)
         }
 
-        options = options || {};
+        windowId = component.windowId;
 
-        let
-            color     = options.color    || 'red',
-            duration  = options.duration || 2000,
-            mode      = options.style    || 'outline', // 'outline' or 'box-shadow'
-            original  = component.style || {},
-            highlight = mode === 'outline' ?
-                {outline: `2px solid ${color}`, outlineOffset: '-2px'} :
-                {boxShadow: `0 0 10px ${color}, inset 0 0 10px ${color}`},
-            restore   = Object.fromEntries(Object.keys(highlight).map(key => [key, original[key] ?? null]));
+        Neo.currentWorker.insertThemeFiles(windowId, null, 'Neo.main.addon.AgentLight');
 
-        component.style = {...original, ...highlight};
+        AgentLight = await Neo.currentWorker.getAddon('AgentLight', windowId);
 
-        this.timeout(duration).then(() => {
-            !component.isDestroyed && (component.style = {...original, ...restore})
-        });
-
-        return {success: true}
+        return {success: await AgentLight.show({color, duration, glow: style === 'box-shadow', id: componentId, windowId})}
     }
 
     /**

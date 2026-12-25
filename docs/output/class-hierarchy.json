@@ -494,6 +494,7 @@
  "Neo.main.DomEvents": "Neo.core.Base",
  "Neo.main.DomUtils": "Neo.core.Base",
  "Neo.main.ModalScope": "Neo.core.Base",
+ "Neo.main.addon.AgentLight": "Neo.main.addon.Base",
  "Neo.main.addon.AmCharts": "Neo.main.addon.Base",
  "Neo.main.addon.AnalyticsByGoogle": "Neo.main.addon.Base",
  "Neo.main.addon.Base": "Neo.core.Base",

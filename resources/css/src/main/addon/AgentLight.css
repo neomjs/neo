@@ -1,0 +1,28 @@
+/* The look of a light. Neo.main.addon.AgentLight owns its place and lifetime, and each light brings its color */
+.neo-agent-light {
+    animation     : neo-agent-light-arrive .16s ease-out;
+    outline       : 2px solid var(--neo-agent-light-color);
+    outline-offset: 2px;
+    transition    : opacity .4s ease-in;
+    z-index       : 100000;
+
+    @media (prefers-reduced-motion: reduce) {
+        animation: none;
+    }
+}
+
+/* the frame itself shines, to both sides of it */
+.neo-agent-light-glow {
+    filter: drop-shadow(0 0 .25rem var(--neo-agent-light-color)) drop-shadow(0 0 .75rem var(--neo-agent-light-color));
+}
+
+.neo-agent-light-leaving {
+    opacity: 0;
+}
+
+@keyframes neo-agent-light-arrive {
+    from {
+        opacity: 0;
+        scale  : 1.05;
+    }
+}
