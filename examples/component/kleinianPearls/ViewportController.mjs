@@ -1,6 +1,5 @@
 import ComponentController from '../../../src/controller/Component.mjs';
 import KleinianMath        from './KleinianMath.mjs';
-import PlateDraw           from './canvas/PlateDraw.mjs';
 
 /**
  * @summary Controller for the Indra's Pearls viewport, coordinating curated preset switches, continuous
@@ -63,8 +62,8 @@ class ViewportController extends ComponentController {
      */
     formatTelemetry(data) {
         let sliceText = data.mode === 'maskit'
-                ? `Maskit μ = ${PlateDraw.formatComplex({im: data.paramIm, re: data.paramRe}, 3)}`
-                : `Grandma tₐ = ${PlateDraw.formatComplex({im: data.paramIm, re: data.paramRe}, 2)} · tₐᵦ = ${PlateDraw.formatComplex(data.tab, 2)}`,
+                ? `Maskit μ = ${KleinianMath.formatComplex({im: data.paramIm, re: data.paramRe}, 3)}`
+                : `Grandma tₐ = ${KleinianMath.formatComplex({im: data.paramIm, re: data.paramRe}, 2)} · tₐᵦ = ${KleinianMath.formatComplex(data.tab, 2)}`,
             pearlInfo = data.hoveredPearl
                 ? ` · hover ${data.hoveredPearl.word || 'H₁'} (r=${data.hoveredPearl.r.toFixed(4)}${data.mode === 'maskit' ? `, κ=${data.hoveredPearl.curvature.toFixed(2)}` : ''})`
                 : '';
@@ -163,7 +162,7 @@ class ViewportController extends ComponentController {
     }
 
     /**
-     * @summary Updates telemetry readout and syncs canvas-driven parameter drags or orbit playback back to sliders.
+     * @summary Updates telemetry readout and syncs canvas-driven preset clicks, parameter drags, and orbit playback state back to the provider.
      * @param {Object} data           Telemetry event payload.
      * @param {Object} data.telemetry Snapshot from the CanvasWorker.
      */
@@ -174,16 +173,32 @@ class ViewportController extends ComponentController {
             sliderIm = me.getReference('slider-im'),
             updates  = {telemetryText: me.formatTelemetry(telemetry)};
 
-        if (telemetry.mode === sp.getData('mode') && !sliderRe?.activeDrag && !sliderIm?.activeDrag) {
-            let nr = Number(telemetry.paramRe.toFixed(3)),
-                ni = Number(telemetry.paramIm.toFixed(3));
+        if (telemetry.presetId && telemetry.presetId !== sp.getData('preset')) {
+            let preset = KleinianMath.getPreset(telemetry.presetId);
 
-            if (Math.abs(sp.getData('paramRe') - nr) > 1e-3) {
-                updates.paramRe = nr
+            me.syncSliderBounds({mode: telemetry.mode, paramIm: telemetry.paramIm, paramRe: telemetry.paramRe});
+            updates.announcementText = `Preset ${preset.label}.`;
+            updates.mode             = telemetry.mode;
+            updates.paramIm          = Number(telemetry.paramIm.toFixed(3));
+            updates.paramRe          = Number(telemetry.paramRe.toFixed(3));
+            updates.playing          = Boolean(telemetry.playing);
+            updates.preset           = telemetry.presetId
+        } else {
+            if (Boolean(telemetry.playing) !== sp.getData('playing')) {
+                updates.playing = Boolean(telemetry.playing)
             }
 
-            if (Math.abs(sp.getData('paramIm') - ni) > 1e-3) {
-                updates.paramIm = ni
+            if (telemetry.mode === sp.getData('mode') && !sliderRe?.activeDrag && !sliderIm?.activeDrag) {
+                let nr = Number(telemetry.paramRe.toFixed(3)),
+                    ni = Number(telemetry.paramIm.toFixed(3));
+
+                if (Math.abs(sp.getData('paramRe') - nr) > 1e-4) {
+                    updates.paramRe = nr
+                }
+
+                if (Math.abs(sp.getData('paramIm') - ni) > 1e-4) {
+                    updates.paramIm = ni
+                }
             }
         }
 

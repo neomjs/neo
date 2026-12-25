@@ -129,6 +129,11 @@
         justify-content : flex-end;
     }
 
+    .neo-kleinian-pearls-play-btn {
+        justify-content: center;
+        min-inline-size: 72px;
+    }
+
     .neo-kleinian-pearls-segmented {
         flex-wrap: wrap;
 
@@ -199,6 +204,10 @@
                 font-size      : 0.72rem;
                 min-inline-size: 0;
                 padding-inline : 6px;
+            }
+
+            > .neo-kleinian-pearls-play-btn {
+                min-inline-size: 56px;
             }
         }
 

@@ -40,7 +40,7 @@ class RiemannPlateDraw extends Base {
             line2 = mode === 'maskit'
                 ? `r = ${pearl.r.toFixed(4)} · κ = ${(1 / pearl.r).toFixed(2)}`
                 : `r = ${pearl.r.toFixed(4)} · (${pearl.cx.toFixed(2)}, ${pearl.cy.toFixed(2)})`,
-            line3 = `tr(W) = ${PlateDraw.formatComplex(pearl.tr, 2)}`,
+            line3 = `tr(W) = ${KleinianMath.formatComplex(pearl.tr, 2)}`,
             boxW  = Math.min(inner.w - 16, 206),
             boxH  = 52,
             pad   = 8,
@@ -308,7 +308,7 @@ class RiemannPlateDraw extends Base {
         state.options.pearls && state.hoveredPearl && me.drawHoverCallout({ctx, inner, mode: state.mode, palette, pearl: state.hoveredPearl, view});
 
         if (Math.abs(zoom - 1) > 0.04 || Math.hypot(state.viewCenter.re, state.viewCenter.im) > 0.02) {
-            let label = `${zoom.toFixed(1)}× · R reset`,
+            let label = `${zoom.toFixed(1)}× · 0 reset`,
                 bw    = label.length * 6.2 + 14,
                 bh    = 20,
                 bx    = inner.x + inner.w - bw - 8,

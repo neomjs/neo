@@ -37,9 +37,8 @@ class Renderer extends Base {
          */
         remote: {
             app: [
-                'clearGraph', 'getTelemetry', 'initGraph', 'nudgeState', 'pause', 'resetPreset', 'resume',
-                'setOptions', 'setPalette', 'setParam', 'setPlaying', 'setPreset', 'setTheme',
-                'updateMouseState', 'updateSize'
+                'getTelemetry', 'nudgeState', 'resetPreset', 'setOptions',
+                'setParam', 'setPlaying', 'setPreset'
             ]
         },
         /**
@@ -71,10 +70,14 @@ class Renderer extends Base {
     mode = 'grandma'
     /** @member {Object} options={isometric: false, limit: true, pearls: true} */
     options = {isometric: false, limit: true, pearls: true}
+    /** @member {Number} orbitBlend=1 */
+    orbitBlend = 1
     /** @member {Number} orbitPhase=0 */
     orbitPhase = 0
     /** @member {Number} orbitSpeed=0.45 */
     orbitSpeed = 0.45
+    /** @member {Object|null} orbitStart=null */
+    orbitStart = null
     /** @member {Number} paramIm=0.45 */
     paramIm = 0.45
     /** @member {Number} paramRe=2.35 */
@@ -101,7 +104,7 @@ class Renderer extends Base {
     }
 
     /**
-     * @summary Advances the smooth parameter orbit when `playing` is active.
+     * @summary Advances the smooth parameter orbit when `playing` is active, easing from `orbitStart` onto the loop.
      * @param {Number} dtSec Elapsed wall-clock seconds.
      * @protected
      */
@@ -111,7 +114,24 @@ class Renderer extends Base {
 
         me.orbitPhase = (me.orbitPhase + dtSec * me.orbitSpeed) % (Math.PI * 2);
 
-        let next = KleinianMath.orbitParam({mode: me.mode, t: me.orbitPhase});
+        let target = KleinianMath.orbitParam({mode: me.mode, t: me.orbitPhase}),
+            next   = target;
+
+        if (me.orbitStart && me.orbitBlend < 1) {
+            me.orbitBlend = Math.min(1, me.orbitBlend + dtSec / 1.5);
+
+            let b = me.orbitBlend,
+                s = b * b * (3 - 2 * b);
+
+            next = {
+                im: me.orbitStart.im + (target.im - me.orbitStart.im) * s,
+                re: me.orbitStart.re + (target.re - me.orbitStart.re) * s
+            };
+
+            if (me.orbitBlend >= 1) {
+                me.orbitStart = null
+            }
+        }
 
         me.set({paramIm: next.im, paramRe: next.re});
         me.rebuildGroup()
@@ -154,6 +174,31 @@ class Renderer extends Base {
     }
 
     /**
+     * @summary Finds the orbit phase `t` nearest the current `(paramRe, paramIm)` so playback eases onto the loop.
+     * @returns {Number}
+     * @protected
+     */
+    findNearestOrbitPhase() {
+        let me     = this,
+            bestT  = 0,
+            bestD2 = Infinity,
+            steps  = 72;
+
+        for (let i = 0; i < steps; i++) {
+            let t  = (Math.PI * 2 * i) / steps,
+                pt = KleinianMath.orbitParam({mode: me.mode, t}),
+                d2 = (pt.re - me.paramRe) ** 2 + (pt.im - me.paramIm) ** 2;
+
+            if (d2 < bestD2) {
+                bestD2 = d2;
+                bestT  = t
+            }
+        }
+
+        return bestT
+    }
+
+    /**
      * @summary Returns the responsive legend lines for the requested CSS width.
      * @param {Number} width Canvas CSS width.
      * @returns {String[]}
@@ -181,7 +226,9 @@ class Renderer extends Base {
             hoveredPearl: null,
             lastFrameMs : null,
             mode        : preset.mode,
+            orbitBlend  : 1,
             orbitPhase  : 0,
+            orbitStart  : null,
             paramIm     : preset.paramIm,
             paramRe     : preset.paramRe,
             playing     : Boolean(preset.playing),
@@ -237,16 +284,14 @@ class Renderer extends Base {
         if (plate === 'param') {
             let hit = ParamPlateDraw.hitTestPreset({mode: me.mode, plate: me.plates.param, x: me.mouse.x, y: me.mouse.y});
 
-            me.playing   = false;
-            me.dragState = {kind: 'param'};
-
             if (hit) {
-                me.set({paramIm: hit.paramIm, paramRe: hit.paramRe});
-                me.rebuildGroup()
-            } else {
-                me.applyDrag()
+                me.loadPreset(hit.id);
+                return
             }
 
+            me.playing   = false;
+            me.dragState = {kind: 'param'};
+            me.applyDrag();
             return
         }
 
@@ -256,7 +301,7 @@ class Renderer extends Base {
     }
 
     /**
-     * @summary Finishes active drags and refreshes high-resolution limit set after parameter drags.
+     * @summary Finishes active drags and rebuilds full-resolution pearls and limit set after parameter drags.
      * @protected
      */
     onMouseUp() {
@@ -264,7 +309,9 @@ class Renderer extends Base {
             wasParam = me.dragState?.kind === 'param';
 
         me.dragState = null;
-        wasParam && me.rebuildLimitSet()
+        wasParam && me.rebuildGroup();
+        me.hoverPlate = PlateDraw.hitTestPlate({plates: me.plates, x: me.mouse.x, y: me.mouse.y});
+        me.refreshHover()
     }
 
     /**
@@ -438,7 +485,7 @@ class Renderer extends Base {
     }
 
     /**
-     * @summary Starts or pauses continuous parameter orbit playback.
+     * @summary Starts or pauses continuous parameter orbit playback, easing smoothly from the active parameter.
      * @param {Object|Boolean} data `{playing}` or boolean flag.
      * @returns {Object}
      */
@@ -447,8 +494,19 @@ class Renderer extends Base {
             playing = Neo.isObject(data) ? Boolean(data.playing) : Boolean(data),
             changed = playing !== me.playing;
 
-        me.set({lastFrameMs: null, playing});
-        changed && !playing && me.rebuildGroup();
+        if (changed && playing) {
+            me.set({
+                lastFrameMs: null,
+                orbitBlend : 0,
+                orbitPhase : me.findNearestOrbitPhase(),
+                orbitStart : {im: me.paramIm, re: me.paramRe},
+                playing    : true
+            })
+        } else {
+            me.set({lastFrameMs: null, playing});
+            changed && !playing && me.rebuildGroup()
+        }
+
         return me.getTelemetry()
     }
 

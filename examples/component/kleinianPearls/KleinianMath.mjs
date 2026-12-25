@@ -281,7 +281,7 @@ class KleinianMath extends Mobius {
             seen.add(keyOf({cx: 0, cy: 0, r: 1}));
             frontier.push({depth: 0, gen: -1, H: me.circleToHermitian({cx: 0, cy: 0, r: 1}), W: me.IDENTITY, word: ''});
 
-            if (mu && Math.hypot(mu.re, mu.im - 2) < 0.05) {
+            if (mu && Math.hypot(mu.re, mu.im - 2) < 1e-4) {
                 let g1 = me.hermitianToGeometry(me.transformHermitian(me.cayleyMatrix(), me.circleToHermitian({cx: 1, cy: 1, r: 1})));
 
                 if (g1.kind === 'circle' && g1.r <= rMax && g1.r >= rMin && addSeen(g1)) {
@@ -516,32 +516,6 @@ class KleinianMath extends Mobius {
         return mode === 'maskit'
             ? {im: 2.08 + 0.22 * Math.sin(t), re: 1.00 + 0.85 * Math.cos(t)}
             : {im: 0.28 + 0.22 * Math.sin(t), re: 2.45 + 0.45 * Math.cos(t)}
-    }
-
-    /**
-     * @summary Builds the classical symmetric 4-circle Schottky group (`k = 1` tangent, `0 < k < 1` disjoint).
-     * @param {Object} [data={}]                Schottky parameters.
-     * @param {Number} [data.k=1.0]             Radius scale factor (`1.0` yields tangent kissing circles).
-     * @param {Number} [data.theta=Math.PI / 4] Angular balance between horizontal and vertical circles.
-     * @returns {Object}
-     */
-    static schottky4Circle({k=1.0, theta=Math.PI / 4}={}) {
-        let me = this,
-            x0 = 1 / Math.cos(theta),
-            y0 = 1 / Math.sin(theta),
-            ra = k * Math.tan(theta),
-            rb = k * (1 / Math.tan(theta)),
-            a  = {a: {im: 0, re: x0 / ra}, b: {im: 0, re: (x0 * x0 - ra * ra) / ra}, c: {im: 0, re: 1 / ra}, d: {im: 0, re: x0 / ra}},
-            b  = {a: {im: 0, re: y0 / rb}, b: {im: (y0 * y0 - rb * rb) / rb, re: 0}, c: {im: -1 / rb, re: 0}, d: {im: 0, re: y0 / rb}},
-            A  = me.matInv(a),
-            B  = me.matInv(b);
-
-        return {
-            a, A, b, B,
-            circles: {Ca: {cx: x0, cy: 0, r: ra}, CA: {cx: -x0, cy: 0, r: ra}, Cb: {cx: 0, cy: y0, r: rb}, CB: {cx: 0, cy: -y0, r: rb}},
-            gens   : [a, b, A, B],
-            k, ra, rb, theta, x0, y0
-        }
     }
 }
 

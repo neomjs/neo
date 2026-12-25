@@ -88,8 +88,8 @@ class KleinianCanvas extends SharedCanvas {
 
     /** @member {Number|null} hoverTimerId=null */
     hoverTimerId = null
-    /** @member {Boolean} isPointerDown=false */
-    isPointerDown = false
+    /** @member {Object|null} lastWorkerState=null */
+    lastWorkerState = null
     /** @member {Number|null} playTimerId=null */
     playTimerId = null
     /** @member {Boolean} syncParamQueued=false */
@@ -144,6 +144,7 @@ class KleinianCanvas extends SharedCanvas {
     }
 
     /**
+     * @summary Schedules a coalesced parameter sync when `mode` changes.
      * @param {String} value    Next mode.
      * @param {String} oldValue Previous mode.
      * @protected
@@ -151,6 +152,7 @@ class KleinianCanvas extends SharedCanvas {
     afterSetMode(value, oldValue) { oldValue !== undefined && this.isCanvasReady && this.scheduleParamSync() }
 
     /**
+     * @summary Schedules a coalesced parameter sync when `paramIm` changes.
      * @param {Number} value    Next imaginary parameter.
      * @param {Number} oldValue Previous imaginary parameter.
      * @protected
@@ -158,6 +160,7 @@ class KleinianCanvas extends SharedCanvas {
     afterSetParamIm(value, oldValue) { oldValue !== undefined && this.isCanvasReady && this.scheduleParamSync() }
 
     /**
+     * @summary Schedules a coalesced parameter sync when `paramRe` changes.
      * @param {Number} value    Next real parameter.
      * @param {Number} oldValue Previous real parameter.
      * @protected
@@ -174,8 +177,11 @@ class KleinianCanvas extends SharedCanvas {
         let me = this;
 
         if (me.isCanvasReady && oldValue !== undefined) {
-            await me.renderer.setPlaying({playing: value, windowId: me.windowId});
-            await me.publishTelemetry();
+            if (me.lastWorkerState?.playing !== value) {
+                await me.renderer.setPlaying({playing: value, windowId: me.windowId});
+                await me.publishTelemetry()
+            }
+
             me.syncPlayTimer()
         }
     }
@@ -191,15 +197,20 @@ class KleinianCanvas extends SharedCanvas {
 
         if (me.isCanvasReady && oldValue !== undefined) {
             me.syncParamQueued = false;
-            await me.renderer.setPreset({preset: value, windowId: me.windowId});
-            await me.renderer.setPlaying({playing: me.playing, windowId: me.windowId});
-            await me.syncOptions();
-            await me.publishTelemetry();
+
+            if (me.lastWorkerState?.preset !== value) {
+                await me.renderer.setPreset({preset: value, windowId: me.windowId});
+                await me.renderer.setPlaying({playing: me.playing, windowId: me.windowId});
+                await me.syncOptions();
+                await me.publishTelemetry()
+            }
+
             me.syncPlayTimer()
         }
     }
 
     /**
+     * @summary Syncs isometric-circle overlay visibility with the CanvasWorker.
      * @param {Boolean} value    Next isometric visibility.
      * @param {Boolean} oldValue Previous isometric visibility.
      * @protected
@@ -207,6 +218,7 @@ class KleinianCanvas extends SharedCanvas {
     afterSetShowIsometric(value, oldValue) { this.isCanvasReady && this.syncOptions() }
 
     /**
+     * @summary Syncs limit-curve overlay visibility with the CanvasWorker.
      * @param {Boolean} value    Next limit-curve visibility.
      * @param {Boolean} oldValue Previous limit-curve visibility.
      * @protected
@@ -214,6 +226,7 @@ class KleinianCanvas extends SharedCanvas {
     afterSetShowLimit(value, oldValue) { this.isCanvasReady && this.syncOptions() }
 
     /**
+     * @summary Syncs nested-pearls overlay visibility with the CanvasWorker.
      * @param {Boolean} value    Next pearls visibility.
      * @param {Boolean} oldValue Previous pearls visibility.
      * @protected
@@ -280,7 +293,6 @@ class KleinianCanvas extends SharedCanvas {
     async endPointer(methodName, data) {
         let me = this;
 
-        me.isPointerDown = false;
         me.clearTimer('hoverTimerId');
         me[methodName](data);
         await me.publishTelemetry()
@@ -293,6 +305,23 @@ class KleinianCanvas extends SharedCanvas {
     async getTelemetry() {
         let me = this;
         return me.isCanvasReady ? me.renderer.getTelemetry({windowId: me.windowId}) : null
+    }
+
+    /**
+     * @summary Checks whether the current host `(mode, paramRe, paramIm)` already matches the latest worker telemetry.
+     * @returns {Boolean}
+     * @protected
+     */
+    matchesWorkerParam() {
+        let me   = this,
+            last = me.lastWorkerState;
+
+        return Boolean(
+            last &&
+            last.mode === me.mode &&
+            Math.abs(last.paramRe - me.paramRe) <= 1e-4 &&
+            Math.abs(last.paramIm - me.paramIm) <= 1e-4
+        )
     }
 
     /**
@@ -329,16 +358,16 @@ class KleinianCanvas extends SharedCanvas {
     async onSurfaceDblClick() { await this.nudgeState({resetView: true}) }
 
     /**
-     * @summary Marks pointer-down state, forwards press input, and notifies the controller.
+     * @summary Forwards press input, notifies the controller, and publishes fresh telemetry (e.g. preset dot click).
      * @param {Object} data Mouse-down payload.
      * @protected
      */
-    onSurfaceDown(data) {
+    async onSurfaceDown(data) {
         let me = this;
 
-        me.isPointerDown = true;
         me.onMouseDown(data);
-        me.fire('pointerinteract', {component: me})
+        me.fire('pointerinteract', {component: me});
+        await me.publishTelemetry()
     }
 
     /**
@@ -405,7 +434,7 @@ class KleinianCanvas extends SharedCanvas {
     async onSurfaceWheel(data) { this.onWheel(data); await this.publishTelemetry() }
 
     /**
-     * @summary Fetches live telemetry from the CanvasWorker and emits a `telemetry` event.
+     * @summary Fetches live telemetry from the CanvasWorker, caches worker state, and emits a `telemetry` event.
      * @returns {Promise<Object|null>}
      * @protected
      */
@@ -413,7 +442,17 @@ class KleinianCanvas extends SharedCanvas {
         let me   = this,
             data = await me.getTelemetry();
 
-        !me.isDestroyed && data && me.fire('telemetry', {component: me, telemetry: data});
+        if (!me.isDestroyed && data) {
+            me.lastWorkerState = {
+                mode   : data.mode,
+                paramIm: Number(data.paramIm.toFixed(3)),
+                paramRe: Number(data.paramRe.toFixed(3)),
+                playing: Boolean(data.playing),
+                preset : data.presetId
+            };
+            me.fire('telemetry', {component: me, telemetry: data})
+        }
+
         return data
     }
 
@@ -443,7 +482,7 @@ class KleinianCanvas extends SharedCanvas {
         queueMicrotask(() => {
             if (me.syncParamQueued && !me.isDestroyed && me.isCanvasReady) {
                 me.syncParamQueued = false;
-                me.syncParam()
+                !me.matchesWorkerParam() && me.syncParam()
             }
         })
     }

@@ -67,16 +67,6 @@ class Mobius extends Base {
     }
 
     /**
-     * @summary Constructs a complex number `{re, im}`.
-     * @param {Number} re     Real part.
-     * @param {Number} [im=0] Imaginary part.
-     * @returns {{im: Number, re: Number}}
-     */
-    static c(re, im=0) {
-        return {im, re}
-    }
-
-    /**
      * @summary Encodes a Euclidean circle `|z - (cx + i cy)| = r` as a `2 x 2` Hermitian matrix
      * `H = [[A, bBar], [conj(bBar), D]]` with `A = 1`, `bBar = (-cx, -cy)`, and `D = cx^2 + cy^2 - r^2`.
      * @param {Object} circle    Circle descriptor.
@@ -159,6 +149,22 @@ class Mobius extends Base {
             m2   = me.abs(me.add(me.mul(m.c, z2), m.d));
 
         return m1 >= m2 ? [z1, z2] : [z2, z1]
+    }
+
+    /**
+     * @summary Formats a complex number `{re, im}` cleanly as `a + bi` or `a − bi`.
+     * @param {{im: Number, re: Number}|null} z          Complex scalar.
+     * @param {Number}                        [digits=2] Decimal places.
+     * @returns {String}
+     */
+    static formatComplex(z, digits=2) {
+        if (!z || !Number.isFinite(z.re) || !Number.isFinite(z.im)) {
+            return '—'
+        }
+
+        let sign = z.im < 0 ? '−' : '+';
+
+        return `${z.re.toFixed(digits)} ${sign} ${Math.abs(z.im).toFixed(digits)}i`
     }
 
     /**
@@ -375,18 +381,6 @@ class Mobius extends Base {
      */
     static sub(u, v) {
         return {im: u.im - v.im, re: u.re - v.re}
-    }
-
-    /**
-     * @summary Transforms a Euclidean circle under Möbius matrix `m`, returning circle or line geometry.
-     * @param {Object} m      Matrix `{a, b, c, d}` in `SL(2, C)`.
-     * @param {Object} circle Circle `{cx, cy, r}`.
-     * @returns {Object}
-     */
-    static transformCircle(m, circle) {
-        let me = this;
-
-        return me.hermitianToGeometry(me.transformHermitian(m, me.circleToHermitian(circle)))
     }
 
     /**

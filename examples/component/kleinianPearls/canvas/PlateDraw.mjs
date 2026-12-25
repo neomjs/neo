@@ -209,22 +209,6 @@ class PlateDraw extends Base {
     }
 
     /**
-     * @summary Formats a complex number `{re, im}` cleanly as `a + bi` or `a − bi`.
-     * @param {{im: Number, re: Number}|null} z        Complex scalar.
-     * @param {Number}                        [digits=2] Decimal places.
-     * @returns {String}
-     */
-    static formatComplex(z, digits=2) {
-        if (!z || !Number.isFinite(z.re) || !Number.isFinite(z.im)) {
-            return '—'
-        }
-
-        let sign = z.im < 0 ? '−' : '+';
-
-        return `${z.re.toFixed(digits)} ${sign} ${Math.abs(z.im).toFixed(digits)}i`
-    }
-
-    /**
      * @summary Returns 1 desktop legend line or 2 concise portrait legend lines (`<= 48` chars each).
      * @param {Number} width Canvas CSS width.
      * @returns {String[]}
@@ -234,7 +218,7 @@ class PlateDraw extends Base {
             return ['Drag slice to deform · Drag sphere to pan · Wheel zoom · Hover pearls · Space orbit · 1–6 presets · R reset']
         }
 
-        return ['Drag slice to bend · Pinch/drag sphere', 'Presets, sliders and overlays are above']
+        return ['Tap slice to bend · Tap preset dots or pearls', 'Presets, sliders and overlays are above']
     }
 
     /**

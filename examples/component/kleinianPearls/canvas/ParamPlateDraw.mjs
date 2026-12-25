@@ -250,7 +250,9 @@ class ParamPlateDraw extends Base {
         ctx.textAlign    = 'center';
         ctx.textBaseline = 'middle';
 
-        let railY = me.paramToScreen({bounds, im: 1.44, plot, re: 1.00}).y;
+        let botLblY  = plot.y + plot.h - 9,
+            railBase = me.paramToScreen({bounds, im: 1.44, plot, re: 1.00}).y,
+            railY    = Math.min(botLblY - 14, railBase);
 
         for (let i = 0; i < MASKIT_CUSPS.length; i++) {
             let cusp  = MASKIT_CUSPS[i],
@@ -260,16 +262,18 @@ class ParamPlateDraw extends Base {
 
             let pt = me.paramToScreen({bounds, im: match.mu.im, plot, re: match.mu.re});
 
-            ctx.save();
-            ctx.strokeStyle = palette.boundaryStroke;
-            ctx.globalAlpha = 0.50;
-            ctx.lineWidth   = 1;
-            ctx.setLineDash([2, 3]);
-            ctx.beginPath();
-            ctx.moveTo(pt.x, pt.y + 4);
-            ctx.lineTo(pt.x, railY - 8);
-            ctx.stroke();
-            ctx.restore();
+            if (railY - 8 > pt.y + 4) {
+                ctx.save();
+                ctx.strokeStyle = palette.boundaryStroke;
+                ctx.globalAlpha = 0.50;
+                ctx.lineWidth   = 1;
+                ctx.setLineDash([2, 3]);
+                ctx.beginPath();
+                ctx.moveTo(pt.x, pt.y + 4);
+                ctx.lineTo(pt.x, railY - 8);
+                ctx.stroke();
+                ctx.restore()
+            }
 
             ctx.lineJoin    = 'round';
             ctx.lineWidth   = 3.5;
@@ -281,7 +285,7 @@ class ParamPlateDraw extends Base {
 
         if (plot.w >= 210) {
             let topLbl = me.paramToScreen({bounds, im: 2.48, plot, re: 1.00}),
-                botLbl = me.paramToScreen({bounds, im: 1.36, plot, re: 1.00});
+                botLbl = {x: topLbl.x, y: botLblY};
 
             ctx.font         = '500 9.5px ui-monospace, SFMono-Regular, Menlo, monospace';
             ctx.textAlign    = 'center';
@@ -352,8 +356,8 @@ class ParamPlateDraw extends Base {
                 ? (plate.w < 330 ? 'Maskit Slice (μ)' : 'Parameter Slice · Maskit Boundary ∂M')
                 : (plate.w < 330 ? 'Grandma Slice (u, v)' : 'Parameter Slice · Grandma Trace Plane'),
             subtitle = mode === 'maskit'
-                ? `μ = ${PlateDraw.formatComplex({im: state.paramIm, re: state.paramRe}, 3)}`
-                : `tₐ = ${PlateDraw.formatComplex({im: state.paramIm, re: state.paramRe}, 2)}`;
+                ? `μ = ${KleinianMath.formatComplex({im: state.paramIm, re: state.paramRe}, 3)}`
+                : `tₐ = ${KleinianMath.formatComplex({im: state.paramIm, re: state.paramRe}, 2)}`;
 
         PlateDraw.drawPlateFrame({ctx, palette, plate, subtitle, title});
         me.drawGrid({bounds, ctx, mode, palette, plot});

@@ -49,17 +49,16 @@ class ControlsContainer extends Container {
                     cls   : ['neo-kleinian-pearls-slider-label'],
                     tag   : 'span'
                 }, {
-                    module     : Slider,
-                    bind       : {ariaLabel: 'reAriaLabel', maxValue: 'reMax', minValue: 'reMin', value: 'paramRe'},
-                    cls        : ['neo-kleinian-pearls-slider'],
-                    listeners  : {change: 'onParamSliderChange', drag: 'onParamSliderDrag'},
-                    maxValue   : KleinianMath.bounds.grandma.reMax,
-                    minValue   : KleinianMath.bounds.grandma.reMin,
-                    paramKey   : 'paramRe',
-                    reference  : 'slider-re',
-                    snapMode   : 'continuous',
-                    step       : 0.01,
-                    tooltipMode: 'active'
+                    module   : Slider,
+                    bind     : {ariaLabel: 'reAriaLabel', maxValue: 'reMax', minValue: 'reMin', value: 'paramRe'},
+                    cls      : ['neo-kleinian-pearls-slider'],
+                    listeners: {change: 'onParamSliderChange', drag: 'onParamSliderDrag'},
+                    maxValue : KleinianMath.bounds.grandma.reMax,
+                    minValue : KleinianMath.bounds.grandma.reMin,
+                    paramKey : 'paramRe',
+                    reference: 'slider-re',
+                    snapMode : 'continuous',
+                    step     : 0.01
                 }]
             }, {
                 module: Container,
@@ -72,17 +71,16 @@ class ControlsContainer extends Container {
                     cls   : ['neo-kleinian-pearls-slider-label'],
                     tag   : 'span'
                 }, {
-                    module     : Slider,
-                    bind       : {ariaLabel: 'imAriaLabel', maxValue: 'imMax', minValue: 'imMin', value: 'paramIm'},
-                    cls        : ['neo-kleinian-pearls-slider'],
-                    listeners  : {change: 'onParamSliderChange', drag: 'onParamSliderDrag'},
-                    maxValue   : KleinianMath.bounds.grandma.imMax,
-                    minValue   : KleinianMath.bounds.grandma.imMin,
-                    paramKey   : 'paramIm',
-                    reference  : 'slider-im',
-                    snapMode   : 'continuous',
-                    step       : 0.01,
-                    tooltipMode: 'active'
+                    module   : Slider,
+                    bind     : {ariaLabel: 'imAriaLabel', maxValue: 'imMax', minValue: 'imMin', value: 'paramIm'},
+                    cls      : ['neo-kleinian-pearls-slider'],
+                    listeners: {change: 'onParamSliderChange', drag: 'onParamSliderDrag'},
+                    maxValue : KleinianMath.bounds.grandma.imMax,
+                    minValue : KleinianMath.bounds.grandma.imMin,
+                    paramKey : 'paramIm',
+                    reference: 'slider-im',
+                    snapMode : 'continuous',
+                    step     : 0.01
                 }]
             }]
         }, {
@@ -104,6 +102,7 @@ class ControlsContainer extends Container {
                     pressed: 'playing',
                     text   : data => data.playing ? 'Pause' : 'Play'
                 },
+                cls      : ['neo-kleinian-pearls-play-btn'],
                 handler  : 'onTogglePlay',
                 reference: 'toggle-play',
                 ui       : 'secondary'
