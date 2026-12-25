@@ -453,7 +453,7 @@ class Helix extends Component {
      * @protected
      */
     afterSetSelectionModel(value, oldValue) {
-        this.vnodeInitialized && value.register(this)
+        this.isConstructed && value?.register(this)
     }
 
     /**
@@ -725,6 +725,15 @@ class Helix extends Component {
                 })
             })
         }
+    }
+
+    /**
+     * @summary Destroys the owned selection model before tearing down the Helix component.
+     * @param {...*} args
+     */
+    destroy(...args) {
+        this.selectionModel?.destroy?.();
+        super.destroy(...args)
     }
 
     /**

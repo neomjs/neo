@@ -157,6 +157,105 @@ test.describe('Neo.data.TreeStore (Splice Mechanics)', () => {
     });
 });
 
+test.describe('Neo.data.TreeStore (singleExpand)', () => {
+    class SingleExpandModel extends TreeModel {
+        static config = {
+            className: 'Test.Unit.Data.TreeStore.SingleExpandModel',
+            fields   : [
+                {name: 'id',   type: 'String'},
+                {name: 'name', type: 'String'}
+            ]
+        }
+    }
+
+    // `parentId` keeps its own type here, so a record says '1' while its parent is stored under 1
+    class MixedKeyTypesModel extends TreeModel {
+        static config = {
+            className: 'Test.Unit.Data.TreeStore.MixedKeyTypesModel',
+            fields   : [
+                {name: 'id',       type: 'Integer'},
+                {name: 'name',     type: 'String'},
+                {name: 'parentId', type: 'String'}
+            ]
+        }
+    }
+
+    const
+        TestModel     = Neo.setupClass(SingleExpandModel),
+        MixedKeyModel = Neo.setupClass(MixedKeyTypesModel),
+        visibleIds    = store => store.items.map(item => item.id),
+        // The three roots cover each way to spell "no parent"
+        createRoots   = config => Neo.create(TreeStore, {
+            model: TestModel,
+            data : [
+                {id: 'a',   parentId: null, isLeaf: false, collapsed: false},
+                {id: 'a-1', parentId: 'a',  isLeaf: true},
+                {id: 'b',                   isLeaf: false, collapsed: true},
+                {id: 'b-1', parentId: 'b',  isLeaf: true},
+                {id: 'c',   parentId: '',   isLeaf: false, collapsed: true},
+                {id: 'c-1', parentId: 'c',  isLeaf: true}
+            ],
+            ...config
+        });
+
+    for (const autoInitRecords of [true, false]) {
+        test(`expanding a root node collapses its expanded root sibling (autoInitRecords=${autoInitRecords})`, async () => {
+            const store = createRoots({autoInitRecords, singleExpand: true});
+
+            expect(visibleIds(store)).toEqual(['a', 'a-1', 'b', 'c']);
+
+            await store.expand('b');
+            expect(store.get('a').collapsed).toBe(true);
+            expect(visibleIds(store)).toEqual(['a', 'b', 'b-1', 'c']);
+
+            await store.expand('c');
+            expect(store.get('b').collapsed).toBe(true);
+            expect(visibleIds(store)).toEqual(['a', 'b', 'c', 'c-1']);
+
+            await store.expand('a');
+            expect(store.get('c').collapsed).toBe(true);
+            expect(visibleIds(store)).toEqual(['a', 'a-1', 'b', 'c']);
+
+            store.destroy()
+        })
+    }
+
+    test('expanded root nodes stay open when singleExpand is false', async () => {
+        const store = createRoots({singleExpand: false});
+
+        await store.expand('b');
+
+        expect(visibleIds(store)).toEqual(['a', 'a-1', 'b', 'b-1', 'c']);
+
+        store.destroy()
+    });
+
+    test('expanding a nested node collapses its sibling, but neither its ancestors nor other branches', async () => {
+        const store = Neo.create(TreeStore, {
+            model       : MixedKeyModel,
+            singleExpand: true,
+            data        : [
+                {id: 1,              isLeaf: false, collapsed: false},
+                {id: 2, parentId: 1, isLeaf: false, collapsed: false},
+                {id: 3, parentId: 2, isLeaf: true},
+                {id: 4, parentId: 1, isLeaf: false, collapsed: true},
+                {id: 5, parentId: 4, isLeaf: true},
+                {id: 6,              isLeaf: false, collapsed: false},
+                {id: 7, parentId: 6, isLeaf: true}
+            ]
+        });
+
+        expect(store.get(4).parentId).toBe('1');
+
+        await store.expand(4);
+
+        expect(store.get(2).collapsed).toBe(true);
+        expect(visibleIds(store)).toEqual([1, 2, 4, 5, 6, 7]);
+
+        store.destroy()
+    })
+});
+
 test.describe('Neo.data.TreeStore (Turbo Mode / Soft Hydration)', () => {
     let store, TestModel;
 

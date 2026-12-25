@@ -727,6 +727,16 @@ class Component extends Abstract {
     }
 
     /**
+     * @summary Registers a navigation that replaces `keys` after construction; `onConstructed()` registers the first.
+     * @param {Neo.util.KeyNavigation|null} value
+     * @param {Neo.util.KeyNavigation|null} oldValue
+     * @protected
+     */
+    afterSetKeys(value, oldValue) {
+        this.isConstructed && value?.register(this)
+    }
+
+    /**
      * Triggered after the maxHeight config got changed
      * @param {Number|String|null} value
      * @param {Number|String|null} oldValue

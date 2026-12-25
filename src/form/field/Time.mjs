@@ -500,18 +500,25 @@ class Time extends Picker {
     }
 
     /**
-     * Resets the field to its original value or null depending on the clearToOriginalValue config
-     * You can optionally pass a new value, which will adjust the originalConfig.value if needed.
-     * @param {String|null} [value]
+     * @summary Resets the field, normalizing parseable time strings before delegating to `Text#reset()`.
+     *
+     * Parseable non-empty strings (e.g. `'09:00 AM'`) are converted via `formatTime()`, so the new baseline
+     * matches the value normalized by `beforeSetValue()`. Unparseable strings pass through unchanged, so
+     * `beforeSetValue()` resolves them to `null` instead of restoring the old baseline.
+     * @param {String|null} [value=null]
      */
-    reset(value) {
-        let me = this;
+    reset(value=null) {
+        let formatted;
 
-        if (value && me.clearToOriginalValue) {
-            me.originalConfig.value = me.formatTime(value)
+        if (Neo.isString(value) && value !== '') {
+            formatted = this.formatTime(value);
+
+            if (formatted !== null) {
+                value = formatted
+            }
         }
 
-        me.value = me.clearToOriginalValue ? me.originalConfig.value : null
+        super.reset(value)
     }
 
     /**

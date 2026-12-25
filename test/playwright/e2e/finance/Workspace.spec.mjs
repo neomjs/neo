@@ -149,7 +149,9 @@ test('a reload of the desk keeps a detached watchlist on its market, in both dir
     const print  = page.locator('.finance-tape-row:not([data-symbol="AMD"])').first(),
           symbol = await print.getAttribute('data-symbol');
     await print.press('Enter');
-    await search.fill(symbol);
+    await expect(page.locator('.finance-instrument-symbol')).toHaveText(symbol);
+    // Narrow by company name so short tickers like ON (78 matches) still mount their selected row.
+    await search.fill(await page.locator('.finance-instrument-name').textContent());
     await expect(list.locator('.finance-grid .neo-grid-row.neo-selected strong')).toHaveText(symbol);
 
     await page.getByRole('button', {name: 'Theme: Teal Alloy Dark', exact: true}).click();

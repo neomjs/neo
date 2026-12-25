@@ -35,17 +35,6 @@ class ColumnModel extends BaseModel {
     }
 
     /**
-     * @param args
-     */
-    destroy(...args) {
-        let me = this;
-
-        me.view.parent.un('cellClick', me.onCellClick, me);
-
-        super.destroy(...args)
-    }
-
-    /**
      * @param {Object} data
      */
     onCellClick(data) {
@@ -122,10 +111,13 @@ class ColumnModel extends BaseModel {
     }
 
     /**
-     *
+     * @summary Detaches the table container's `cellClick` listener and key bindings before delegating to `Model#unregister`.
      */
     unregister() {
-        let {id, view} = this;
+        let me         = this,
+            {id, view} = me;
+
+        view.parent?.un('cellClick', me.onCellClick, me);
 
         view.keys?.removeKeys([
             {fn: 'onKeyDownLeft',  key: 'Left',  scope: id},

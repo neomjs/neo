@@ -392,3 +392,248 @@ test.describe('Neo.component.Carousel autoRun', () => {
         expect(counter.calls).toBe(0)
     })
 });
+
+/**
+ * @summary Verifies `Neo.component.Carousel` default `onClick` matching and borrowed vs. owned store lifecycle.
+ */
+test.describe('Neo.component.Carousel click & store lifecycle', () => {
+    let carousel, stores;
+
+    const storeModel = {
+        fields: [
+            {name: 'id',    type: 'Int'},
+            {name: 'quote', type: 'String'}
+        ]
+    };
+
+    function createStore(data) {
+        const store = Neo.create(Store, {
+            keyProperty: 'id',
+            model      : storeModel,
+            data
+        });
+
+        stores.push(store);
+        return store
+    }
+
+    function spyCreateBaseItems(component) {
+        const spy  = {calls: 0},
+              orig = component.createBaseItems;
+
+        component.createBaseItems = (...args) => {
+            spy.calls++;
+            return orig.apply(component, args)
+        };
+
+        return spy
+    }
+
+    test.beforeEach(() => {
+        stores = []
+    });
+
+    test.afterEach(() => {
+        carousel?.destroy();
+        carousel = null;
+        stores.forEach(store => !store.isDestroyed && store.destroy());
+        stores = []
+    });
+
+    test('onClick fires itemClick for .neo-carousel-item when itemCls is default null and with custom itemCls', () => {
+        carousel = Neo.create(Carousel, {
+            appName,
+            itemTpl: record => [{cls: 'quote', text: record.quote}],
+            store  : {
+                keyProperty: 'id',
+                model      : storeModel,
+                data       : [
+                    {id: 1, quote: 'First'},
+                    {id: 2, quote: 'Second'},
+                    {id: 3, quote: 'Third'}
+                ]
+            }
+        });
+
+        expect(carousel.itemCls).toBeNull();
+
+        const clicked     = [],
+              activeSlide = carousel.vdom.cn[0].cn[1].cn[1];
+
+        carousel.on('itemClick', record => {
+            clicked.push(record)
+        });
+
+        carousel.onClick({
+            path: [
+                {cls: ['quote'], id: 'quote-node'},
+                {cls: activeSlide.cls, id: 'slide-1'},
+                {cls: ['neo-carousel'], id: carousel.id}
+            ]
+        });
+
+        expect(clicked).toHaveLength(1);
+        expect(clicked[0].quote).toBe('Second');
+
+        // Tolerates path nodes without a cls array
+        carousel.onClick({
+            path: [
+                {id: 'inner-text'},
+                {cls: activeSlide.cls, id: 'slide-1'},
+                {cls: ['neo-carousel'], id: carousel.id}
+            ]
+        });
+
+        expect(clicked).toHaveLength(2);
+        expect(clicked[1].quote).toBe('Second');
+
+        carousel.destroy();
+
+        carousel = Neo.create(Carousel, {
+            appName,
+            itemCls: 'custom-carousel-item',
+            itemTpl: record => [{cls: 'quote', text: record.quote}],
+            store  : {
+                keyProperty: 'id',
+                model      : storeModel,
+                data       : [{id: 1, quote: 'Custom'}]
+            }
+        });
+
+        const customClicked = [],
+              customSlide   = carousel.vdom.cn[0].cn[1].cn[0];
+
+        carousel.on('itemClick', record => {
+            customClicked.push(record)
+        });
+
+        carousel.onClick({
+            path: [
+                {cls: customSlide.cls, id: 'slide-custom'},
+                {cls: ['neo-carousel'], id: carousel.id}
+            ]
+        });
+
+        expect(customClicked).toHaveLength(1);
+        expect(customClicked[0].quote).toBe('Custom')
+    });
+
+    test('swapping or clearing a borrowed store unsubscribes onStoreLoad without destroying it', () => {
+        const borrowedA = createStore([
+                  {id: 1, quote: 'A1'},
+                  {id: 2, quote: 'A2'}
+              ]),
+              borrowedB = createStore([
+                  {id: 3, quote: 'B1'}
+              ]);
+
+        carousel = Neo.create(Carousel, {
+            appName,
+            itemTpl: record => [{cls: 'quote', text: record.quote}],
+            store  : borrowedA
+        });
+
+        const spy = spyCreateBaseItems(carousel);
+
+        carousel.store = borrowedB;
+
+        expect(borrowedA.isDestroyed).toBeFalsy();
+        expect(borrowedA.toJSON().listeners.load || []).toHaveLength(0);
+
+        spy.calls = 0;
+        borrowedA.fire('load');
+        expect(spy.calls).toBe(0);
+
+        borrowedB.fire('load');
+        expect(spy.calls).toBe(1);
+
+        carousel.store = null;
+
+        expect(carousel.store).toBeNull();
+        expect(borrowedB.isDestroyed).toBeFalsy();
+        expect(borrowedB.toJSON().listeners.load || []).toHaveLength(0);
+        expect(carousel.vdom.cn[0].cn[1].cn).toHaveLength(0);
+        expect(carousel.vdom.cn[0].cn[0].removeDom).toBe(true);
+
+        spy.calls = 0;
+        borrowedB.fire('load');
+        expect(spy.calls).toBe(0)
+    });
+
+    test('swapping or clearing an internally constructed store destroys the owned store', () => {
+        carousel = Neo.create(Carousel, {
+            appName,
+            itemTpl: record => [{cls: 'quote', text: record.quote}],
+            store  : {
+                keyProperty: 'id',
+                model      : storeModel,
+                data       : [{id: 1, quote: 'Owned 1'}]
+            }
+        });
+
+        const ownedFirst = carousel.store;
+
+        carousel.store = {
+            keyProperty: 'id',
+            model      : storeModel,
+            data       : [{id: 2, quote: 'Owned 2'}]
+        };
+
+        const ownedSecond = carousel.store;
+
+        expect(ownedFirst.isDestroyed).toBe(true);
+        expect(ownedSecond).not.toBe(ownedFirst);
+        expect(ownedSecond.isDestroyed).toBeFalsy();
+
+        // Re-assigning the same owned instance preserves it and its ownership
+        carousel.store = ownedSecond;
+        expect(ownedSecond.isDestroyed).toBeFalsy();
+
+        carousel.store = null;
+
+        expect(carousel.store).toBeNull();
+        expect(ownedSecond.isDestroyed).toBe(true)
+    });
+
+    test('destroy() unsubscribes a borrowed store without destroying it and destroys an owned store', () => {
+        const borrowed = createStore([
+            {id: 1, quote: 'Shared 1'},
+            {id: 2, quote: 'Shared 2'}
+        ]);
+
+        carousel = Neo.create(Carousel, {
+            appName,
+            itemTpl: record => [{cls: 'quote', text: record.quote}],
+            store  : borrowed
+        });
+
+        const spy = spyCreateBaseItems(carousel);
+
+        carousel.destroy();
+        carousel = null;
+
+        expect(borrowed.isDestroyed).toBeFalsy();
+        expect(borrowed.toJSON().listeners.load || []).toHaveLength(0);
+
+        spy.calls = 0;
+        expect(() => borrowed.fire('load')).not.toThrow();
+        expect(spy.calls).toBe(0);
+
+        carousel = Neo.create(Carousel, {
+            appName,
+            itemTpl: record => [{cls: 'quote', text: record.quote}],
+            store  : {
+                keyProperty: 'id',
+                model      : storeModel,
+                data       : [{id: 1, quote: 'Owned'}]
+            }
+        });
+
+        const owned = carousel.store;
+
+        carousel.destroy();
+        carousel = null;
+
+        expect(owned.isDestroyed).toBe(true)
+    })
+});
