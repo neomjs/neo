@@ -444,7 +444,7 @@ class List extends Component {
     afterSetSelectionModel(value, oldValue) {
         oldValue?.un('selectionChange', this.onSelectionChange, this);
         value?.on('selectionChange', this.onSelectionChange, this);
-        this.vnodeInitialized && value?.register(this)
+        this.isConstructed && value?.register(this)
     }
 
     /**

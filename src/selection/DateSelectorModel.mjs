@@ -330,13 +330,13 @@ class DateSelectorModel extends Model {
     }
 
     /**
-     * @summary Removes the date selector's key bindings before delegating to `Model#unregister`.
+     *
      */
     unregister() {
         let scope  = {scope: this.id},
             {view} = this;
 
-        view?.keys?.removeKeys([
+        view.keys?.removeKeys([
             {fn: 'onKeyDownDown'  ,key: 'Down'  ,...scope},
             {fn: 'onKeyDownEnter' ,key: 'Enter' ,...scope},
             {fn: 'onKeyDownLeft'  ,key: 'Left'  ,...scope},

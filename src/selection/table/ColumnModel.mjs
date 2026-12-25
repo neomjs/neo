@@ -117,14 +117,12 @@ class ColumnModel extends BaseModel {
         let me         = this,
             {id, view} = me;
 
-        if (view) {
-            view.parent?.un('cellClick', me.onCellClick, me);
+        view.parent?.un('cellClick', me.onCellClick, me);
 
-            view.keys?.removeKeys([
-                {fn: 'onKeyDownLeft',  key: 'Left',  scope: id},
-                {fn: 'onKeyDownRight', key: 'Right', scope: id}
-            ])
-        }
+        view.keys?.removeKeys([
+            {fn: 'onKeyDownLeft',  key: 'Left',  scope: id},
+            {fn: 'onKeyDownRight', key: 'Right', scope: id}
+        ]);
 
         super.unregister()
     }

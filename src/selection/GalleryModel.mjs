@@ -357,10 +357,17 @@ class GalleryModel extends Model {
     }
 
     /**
-     *
+     * @summary Detaches the gallery view's click and key listeners before delegating to `Model#unregister`.
      */
     unregister() {
-        let {id, view} = this;
+        let me         = this,
+            {id, view} = me;
+
+        view.un({
+            containerClick: me.onContainerClick,
+            itemClick     : me.onItemClick,
+            scope         : me
+        });
 
         view.keys?.removeKeys([
             {fn: 'onKeyDownDown'  ,key: 'Down'  ,scope: id},

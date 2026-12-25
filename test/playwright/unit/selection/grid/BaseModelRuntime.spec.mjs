@@ -1,12 +1,12 @@
 /**
  * @file test/playwright/unit/selection/grid/BaseModelRuntime.spec.mjs
  * @summary Pins the runtime contracts of `Neo.selection.grid.BaseModel`:
- * - `updateAnnotations()` tolerates previously selected records removed or filtered from the store under both
- *   `useInternalId: true` and `false`.
+ * - `updateAnnotations()` clears `selectedRecordField` on a previously selected row even while a store filter hides it
+ *   (4-step select -> filter out -> select another -> clear filter -> reselect) and tolerates removed records under
+ *   both `useInternalId: true` and `false`.
  * - `deselectAll(silent)` honors `silent` while single-select `select()` still flushes both old and new cells in one batch.
  * - `selectRow(recordId, silent)` clears prior single-select rows without a mid-select flush (1 flush for non-silent,
  *   0 flushes for silent) while flushing both old and new rows across all bodies when non-silent.
- * - `getRowComponent(recordId)` resolves rendered rows under both `useInternalId: true` and `false`.
  *
  * @see Neo.selection.grid.BaseModel
  */
@@ -109,7 +109,7 @@ test.describe('Neo.selection.grid.BaseModel runtime fixes', () => {
     });
 
     for (const useInternalId of [true, false]) {
-        test(`updateAnnotations() does not throw when a previously selected record was removed or filtered (useInternalId=${useInternalId})`, async () => {
+        test(`updateAnnotations() clears selectedRecordField on a filtered-out row so reselecting it works after clearing the filter (useInternalId=${useInternalId})`, async () => {
             store = createStore();
             grid  = await createGrid(store, {selectionModel: {module: RowModel}, useInternalId});
 
@@ -119,60 +119,53 @@ test.describe('Neo.selection.grid.BaseModel runtime fixes', () => {
                   rec2   = store.get(2),
                   rec3   = store.get(3);
 
-            // Select rec1 via annotations
-            model.updateAnnotations(rec1);
+            // Step 1: click/select row 1
+            model.onRowClick({record: rec1});
             await grid.timeout(20);
 
             expect(rec1.selected).toBe(true);
             expect(model.selectedRows).toEqual([view.getRecordId(rec1)]);
 
-            // Normal switch clears rec1 silently and selects rec2
-            model.updateAnnotations(rec2);
+            // Step 2: filter row 1 out of the store
+            store.filters = [{property: 'id', value: 2}];
+            await grid.timeout(20);
+
+            expect(store.get(1)).toBeNull();
+            expect(rec1.selected).toBe(true);
+            expect(model.selectedRows).toEqual([view.getRecordId(rec1)]);
+
+            // Step 3: click/select row 2 while row 1 is hidden by the filter
+            expect(() => model.onRowClick({record: rec2})).not.toThrow();
+            await grid.timeout(20);
+
+            expect(rec1.selected, 'filtered-out row 1 must have its selection flag cleared').toBe(false);
+            expect(rec2.selected).toBe(true);
+            expect(model.selectedRows).toEqual([view.getRecordId(rec2)]);
+
+            // Step 4: clear the filter — row 1 returns unselected and clicking row 1 selects it cleanly
+            store.filters = [];
             await grid.timeout(20);
 
             expect(rec1.selected).toBe(false);
             expect(rec2.selected).toBe(true);
             expect(model.selectedRows).toEqual([view.getRecordId(rec2)]);
 
-            // Remove rec2 from store while leaving its stale id in selectedRows
-            const staleId = view.getRecordId(rec2);
-            store.remove(rec2);
+            model.onRowClick({record: rec1});
             await grid.timeout(20);
-            model.selectedRows.splice(0, model.selectedRows.length, staleId);
 
-            expect(() => model.updateAnnotations(rec3)).not.toThrow();
+            expect(rec1.selected, 'clicking row 1 after clearing the filter must select it').toBe(true);
+            expect(rec2.selected).toBe(false);
+            expect(model.selectedRows).toEqual([view.getRecordId(rec1)]);
+
+            // Removing the selected record from the store before clicking another row must not throw
+            store.remove(rec1);
+            await grid.timeout(20);
+
+            expect(() => model.onRowClick({record: rec3})).not.toThrow();
             await grid.timeout(20);
 
             expect(rec3.selected).toBe(true);
-            expect(model.selectedRows).toEqual([view.getRecordId(rec3)]);
-
-            // Filter out rec3 while leaving its id in selectedRows, then select rec1
-            const filteredId = view.getRecordId(rec3);
-            store.filters    = [{property: 'id', value: 1}];
-            await grid.timeout(20);
-            model.selectedRows.splice(0, model.selectedRows.length, filteredId);
-
-            expect(() => model.updateAnnotations(rec1)).not.toThrow();
-            await grid.timeout(20);
-
-            expect(rec1.selected).toBe(true);
-            expect(model.selectedRows).toEqual([view.getRecordId(rec1)])
-        });
-
-        test(`getRowComponent() resolves rendered rows under useInternalId=${useInternalId}`, async () => {
-            store = createStore();
-            grid  = await createGrid(store, {selectionModel: {module: RowModel}, useInternalId});
-
-            const {view}   = grid,
-                  model    = view.selectionModel,
-                  rec2     = store.get(2),
-                  recordId = view.getRecordId(rec2),
-                  row      = model.getRowComponent(recordId);
-
-            expect(row).toBeTruthy();
-            expect(row.record).toBe(rec2);
-            expect(model.getRowComponent(null)).toBeNull();
-            expect(model.getRowComponent('non-existent-id')).toBeNull()
+            expect(model.selectedRows).toEqual([view.getRecordId(rec3)])
         });
     }
 

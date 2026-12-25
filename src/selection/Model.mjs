@@ -225,10 +225,11 @@ class Model extends Base {
     }
 
     /**
-     *
+     * @summary Unregisters from any attached view before tearing down the model.
+     * @param {...*} args
      */
     destroy(...args) {
-        this.unregister();
+        this.view && this.unregister();
         super.destroy(...args)
     }
 

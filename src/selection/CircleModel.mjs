@@ -80,12 +80,12 @@ class CircleModel extends Model {
     }
 
     /**
-     * @summary Removes the circle view's arrow key bindings before delegating to `Model#unregister`.
+     *
      */
     unregister() {
         let {id, view} = this;
 
-        view?.keys?.removeKeys([
+        view.keys?.removeKeys([
             {fn: 'onKeyDownLeft'  ,key: 'Down'  ,scope: id},
             {fn: 'onKeyDownLeft'  ,key: 'Left'  ,scope: id},
             {fn: 'onKeyDownRight' ,key: 'Right' ,scope: id},

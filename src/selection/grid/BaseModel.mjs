@@ -495,22 +495,6 @@ class BaseModel extends Model {
     }
 
     /**
-     * @summary Resolves the first rendered `Neo.grid.Row` matching `recordId` across all bodies.
-     * @param {Number|String} recordId The record id (internalId or PK per `useInternalId`)
-     * @returns {Neo.grid.Row|null}
-     */
-    getRowComponent(recordId) {
-        if (recordId == null) return null;
-
-        for (let body of this.view?.bodies || []) {
-            let found = body.items.find(r => r.record && body.getRecordId(r.record) === recordId);
-            if (found) return found
-        }
-
-        return null
-    }
-
-    /**
      * @param {Record} record
      * @returns {Boolean}
      */
@@ -739,20 +723,19 @@ class BaseModel extends Model {
     }
 
     /**
-     * @summary Clears row and column selections, repaints while the view is alive, and delegates to `Model#unregister`.
+     *
      */
     unregister() {
         let me      = this,
             columns = [...me.selectedColumns],
-            rows    = [...me.selectedRows],
-            {view}  = me;
+            rows    = [...me.selectedRows];
 
         me.selectedColumns = [];
         me.selectedRows    = [];
 
         // Repaint what was cleared, granularly: re-projecting the bodies skips every row whose record is
         // unchanged. A view that is being destroyed has nothing left to repaint.
-        if (view && !view.isDestroying) {
+        if (!me.view.isDestroying) {
             columns.length > 0 && me.updateColumns(columns);
             rows.length    > 0 && me.updateRows(rows);
             me.syncAriaMultiselectable(false)
@@ -772,6 +755,7 @@ class BaseModel extends Model {
     updateAnnotations(record, selected) {
         let me               = this,
             {view}           = me,
+            {store}          = view,
             recordId         = view.getRecordId(record),
             annotationsField = view.selectedRecordField;
 
@@ -781,7 +765,7 @@ class BaseModel extends Model {
             } else {
                 me.selectedRows.forEach(id => {
                     // We can use setSilent(), since the last change will trigger a view update
-                    id !== recordId && me.getRowRecord(id)?.setSilent({[annotationsField]: false})
+                    id !== recordId && (store.allItems || store).get(id)?.setSilent({[annotationsField]: false})
                 });
 
                 record[annotationsField] = true

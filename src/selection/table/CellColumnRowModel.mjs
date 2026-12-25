@@ -45,7 +45,6 @@ class CellColumnRowModel extends CellRowModel {
     }
 
     /**
-     * @summary Clears all selected column cells, updating the view unless silent or detached.
      * @param {Boolean} [silent] true to prevent a vdom update
      */
     deselectAllCells(silent) {
@@ -53,15 +52,11 @@ class CellColumnRowModel extends CellRowModel {
             cellIds = [...me.selectedColumnCellIds],
             {view}  = me;
 
-        if (view) {
-            cellIds.forEach(cellId => {
-                me.deselect(cellId, true, me.selectedColumnCellIds, me.selectedColumnCellCls)
-            });
+        cellIds.forEach(cellId => {
+            me.deselect(cellId, true, me.selectedColumnCellIds, me.selectedColumnCellCls)
+        });
 
-            !silent && view.update()
-        } else {
-            me.selectedColumnCellIds.length = 0
-        }
+        !silent && view.update()
     }
 
     /**
@@ -115,16 +110,15 @@ class CellColumnRowModel extends CellRowModel {
     }
 
     /**
-     * @summary Clears selected column cells (skipping view updates when detached or destroying) before delegating to `CellRowModel#unregister`.
+     * @summary Clears selected column cells, skipping view updates while the view is destroying, before delegating to `CellRowModel#unregister`.
      */
     unregister() {
-        let me     = this,
-            {view} = me;
+        let me = this;
 
-        if (view && !view.isDestroying) {
-            me.deselectAllCells()
-        } else {
+        if (me.view.isDestroying) {
             me.selectedColumnCellIds.length = 0
+        } else {
+            me.deselectAllCells()
         }
 
         super.unregister()

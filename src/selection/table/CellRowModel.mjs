@@ -40,7 +40,6 @@ class CellRowModel extends CellModel {
     }
 
     /**
-     * @summary Clears all selected rows, updating the view unless silent or detached.
      * @param {Boolean} [silent] true to prevent a vdom update
      */
     deselectAllRows(silent) {
@@ -52,18 +51,17 @@ class CellRowModel extends CellModel {
             me.deselectRow(rowId, true)
         });
 
-        !silent && view?.update()
+        !silent && view.update()
     }
 
     /**
-     * @summary Removes selection styling from one row and drops its id from `selectedRowIds`.
-     * @param {String}  rowId    The row vdom id to deselect
+     * @param {String} rowId
      * @param {Boolean} [silent] true to prevent a vdom update
      */
     deselectRow(rowId, silent) {
         let me     = this,
             {view} = me,
-            node   = view?.getVdomChild(rowId),
+            node   = view.getVdomChild(rowId),
             cls;
 
         if (node) {
@@ -74,7 +72,7 @@ class CellRowModel extends CellModel {
 
         NeoArray.remove(me.selectedRowIds, rowId);
 
-        !silent && view?.update()
+        !silent && view.update()
     }
 
     /**
@@ -140,16 +138,15 @@ class CellRowModel extends CellModel {
     }
 
     /**
-     * @summary Clears selected rows (skipping view updates when detached or destroying) before delegating to `CellModel#unregister`.
+     * @summary Clears selected rows, skipping view updates while the view is destroying, before delegating to `CellModel#unregister`.
      */
     unregister() {
-        let me     = this,
-            {view} = me;
+        let me = this;
 
-        if (view && !view.isDestroying) {
-            me.deselectAllRows()
-        } else {
+        if (me.view.isDestroying) {
             me.selectedRowIds.length = 0
+        } else {
+            me.deselectAllRows()
         }
 
         super.unregister()

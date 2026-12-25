@@ -353,20 +353,18 @@ class HelixModel extends Model {
         let me         = this,
             {id, view} = me;
 
-        if (view) {
-            view.un({
-                containerClick: me.onContainerClick,
-                itemClick     : me.onItemClick,
-                scope         : me
-            });
+        view.un({
+            containerClick: me.onContainerClick,
+            itemClick     : me.onItemClick,
+            scope         : me
+        });
 
-            view.keys?.removeKeys([
-                {fn: 'onKeyDownDown'  ,key: 'Down'  ,scope: id},
-                {fn: 'onKeyDownLeft'  ,key: 'Left'  ,scope: id},
-                {fn: 'onKeyDownRight' ,key: 'Right' ,scope: id},
-                {fn: 'onKeyDownUp'    ,key: 'Up'    ,scope: id}
-            ])
-        }
+        view.keys?.removeKeys([
+            {fn: 'onKeyDownDown'  ,key: 'Down'  ,scope: id},
+            {fn: 'onKeyDownLeft'  ,key: 'Left'  ,scope: id},
+            {fn: 'onKeyDownRight' ,key: 'Right' ,scope: id},
+            {fn: 'onKeyDownUp'    ,key: 'Up'    ,scope: id}
+        ]);
 
         super.unregister()
     }

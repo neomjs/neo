@@ -496,6 +496,15 @@ class SelectorContainer extends Container {
     }
 
     /**
+     * @summary Destroys the owned selection model before tearing down the date selector container.
+     * @param {...*} args
+     */
+    destroy(...args) {
+        this.selectionModel?.destroy?.();
+        super.destroy(...args)
+    }
+
+    /**
      * @summary Formats the displayed month and year for the header toolbar button.
      * @returns {String}
      * @protected

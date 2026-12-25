@@ -200,16 +200,14 @@ class RowModel extends BaseModel {
         let me         = this,
             {id, view} = me;
 
-        if (view) {
-            (view.gridContainer || view.parent)?.un('rowClick', me.onRowClick, me);
+        (view.gridContainer || view.parent)?.un('rowClick', me.onRowClick, me);
 
-            view.keys?.removeKeys([
-                {fn: 'onKeyDownDown',  key: 'Down',  scope: id},
-                {fn: 'onKeyDownLeft',  key: 'Left',  scope: id},
-                {fn: 'onKeyDownRight', key: 'Right', scope: id},
-                {fn: 'onKeyDownUp',    key: 'Up',    scope: id}
-            ])
-        }
+        view.keys?.removeKeys([
+            {fn: 'onKeyDownDown',  key: 'Down',  scope: id},
+            {fn: 'onKeyDownLeft',  key: 'Left',  scope: id},
+            {fn: 'onKeyDownRight', key: 'Right', scope: id},
+            {fn: 'onKeyDownUp',    key: 'Up',    scope: id}
+        ]);
 
         super.unregister()
     }

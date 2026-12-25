@@ -162,12 +162,13 @@ class ListModel extends Model {
     }
 
     /**
-     * @summary Removes the list view's key bindings before delegating to `Model#unregister`.
+     *
      */
     unregister() {
-        let {id, view} = this;
+        let me         = this,
+            {id, view} = me;
 
-        view?.keys?.removeKeys([
+        view.keys?.removeKeys([
             {fn: 'onKeyDownDown'   ,key: 'Down'   ,scope: id},
             {fn: 'onKeyDownEnter'  ,key: 'Enter'  ,scope: id},
             {fn: 'onKeyDownEscape' ,key: 'Escape' ,scope: id},
