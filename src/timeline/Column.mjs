@@ -934,65 +934,15 @@ class Column extends BaseColumn {
      * @returns {String|null}
      */
     getBarNodeId(rowVdom, recordId) {
-        if (!rowVdom || rowVdom.removeDom || recordId === null || recordId === undefined || !Array.isArray(rowVdom.cn)) {
+        if (!rowVdom || recordId === null || recordId === undefined) {
             return null
         }
 
-        let cells     = rowVdom.cn,
-            dataField = this.dataField,
-            targetId  = String(recordId),
-            bareCell, cell, clsCell, inner, track;
+        let cell = rowVdom.cn?.find(node => node.data?.field === this.dataField),
+            bars = cell?.cn?.[0]?.cn?.[0]?.cn;
 
-        for (let node of cells) {
-            if (!node || node.removeDom) {
-                continue
-            }
-
-            if (dataField != null && node.data?.field === dataField) {
-                cell = node;
-                break
-            }
-
-            if (dataField != null && node.data?.field != null) {
-                continue
-            }
-
-            if (!clsCell && (
-                node.cls?.includes('neo-timeline-cell') ||
-                node.cn?.some(child => child && !child.removeDom && child.cls?.includes('neo-timeline-cell'))
-            )) {
-                clsCell = node
-            } else if (!bareCell && node.cn?.[0] && !node.cn[0].removeDom && node.cn[0].cn?.[0] && !node.cn[0].cn[0].removeDom && Array.isArray(node.cn[0].cn[0].cn)) {
-                bareCell = node
-            }
-        }
-
-        cell ||= clsCell || bareCell;
-
-        if (!Array.isArray(cell?.cn)) {
-            return null
-        }
-
-        if (cell.cn.some(node => node?.cls?.includes('neo-timeline-track'))) {
-            track = cell.cn.find(node => node && !node.removeDom && node.cls?.includes('neo-timeline-track'))
-        } else {
-            inner = cell.cn.some(node => node?.cls?.includes('neo-timeline-cell'))
-                ? cell.cn.find(node => node && !node.removeDom && node.cls?.includes('neo-timeline-cell'))
-                : cell.cn.find(node => node && !node.removeDom && Array.isArray(node.cn));
-
-            if (Array.isArray(inner?.cn)) {
-                track = inner.cn.some(node => node?.cls?.includes('neo-timeline-track'))
-                    ? inner.cn.find(node => node && !node.removeDom && node.cls?.includes('neo-timeline-track'))
-                    : inner.cn.find(node => node && !node.removeDom && node.data?.eventId == null && Array.isArray(node.cn)) || inner
-            }
-        }
-
-        if (!Array.isArray(track?.cn)) {
-            return null
-        }
-
-        return track.cn.find(bar =>
-            bar && !bar.removeDom && bar.data?.eventId != null && String(bar.data.eventId) === targetId
+        return bars?.find(bar =>
+            !bar.removeDom && bar.data?.eventId != null && String(bar.data.eventId) === String(recordId)
         )?.id || null
     }
 
