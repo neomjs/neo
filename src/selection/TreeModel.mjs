@@ -59,15 +59,16 @@ class TreeModel extends ListModel {
      * @returns {Object|null}
      */
     getNavigationRecord(data) {
-        let {view}  = this,
-            pending = this.#pendingFocus,
+        let me      = this,
+            {view}  = me,
+            pending = me.#pendingFocus,
             id      = data?.target?.id;
 
         if (typeof id === 'string' && id.startsWith(`${view.id}__`)) {
             if (pending?.origins.has(id)) {
                 id = pending.itemId
             } else {
-                this.#pendingFocus = null
+                me.#pendingFocus = null
             }
 
             let record = view.store.get(view.getItemRecordId(id));
@@ -75,7 +76,7 @@ class TreeModel extends ListModel {
             if (record) return record
         }
 
-        return this.getSelectedRecord()
+        return me.getSelectedRecord()
     }
 
     /**
@@ -339,11 +340,11 @@ class TreeModel extends ListModel {
         me.select(itemId);
 
         if (!view.selectOnFocus && view.mounted) {
-            const origins = me.#pendingFocus?.origins || new Set(),
-                  pending = {itemId, origins},
-                  clear   = () => {
-                      if (me.#pendingFocus === pending) me.#pendingFocus = null
-                  };
+            let origins = me.#pendingFocus?.origins || new Set(),
+                pending = {itemId, origins},
+                clear   = () => {
+                    if (me.#pendingFocus === pending) me.#pendingFocus = null
+                };
 
             if (data?.target?.id) origins.add(data.target.id);
             origins.add(itemId);
