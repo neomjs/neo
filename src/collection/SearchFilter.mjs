@@ -1,4 +1,5 @@
 import Filter         from './Filter.mjs';
+import Sorter         from './Sorter.mjs';
 import {isDescriptor} from '../core/ConfigSymbols.mjs';
 
 /**
@@ -130,7 +131,7 @@ class SearchFilter extends Filter {
             texts     = [];
 
         for (const field of fields) {
-            let value = item[field],
+            let value = Sorter.getValue(item, field),
                 hook  = SearchFilter.getHook(fieldText, field);
 
             let text = hook ? hook(value, item) : SearchFilter.getDefaultText(value);
