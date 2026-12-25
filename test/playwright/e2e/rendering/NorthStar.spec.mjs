@@ -23,7 +23,7 @@ const shown = page => page.workers().find(worker => worker.url().includes('/work
     });
 
 /**
- * @summary Points around the middle of the ring, from three o'clock to noon, against the clock.
+ * @summary Points around the middle of the ring, from noon to nine o'clock, against the clock. No name lies where it begins.
  * @param {Page} page
  * @returns {Promise<{x: Number, y: Number}[]>}
  */
@@ -31,24 +31,29 @@ const quarterTurn = page => page.locator('.north-star-ring').evaluate(node => {
     let [x, y, unit] = ['--middle-x', '--middle-y', '--unit'].map(name => parseFloat(node.style.getPropertyValue(name)));
 
     return Array.from({length: 13}, (value, step) => ({
-        x: x + unit * .3 * Math.cos(step * Math.PI / 24),
-        y: y - unit * .3 * Math.sin(step * Math.PI / 24)
+        x: x - unit * .3 * Math.sin(step * Math.PI / 24),
+        y: y - unit * .3 * Math.cos(step * Math.PI / 24)
     }))
 });
 
 /**
- * @summary The names that touch each other or leave the page.
+ * @summary The names that touch each other or a word in the middle, or leave the page.
  * @param {Page} page
  * @returns {Promise<String[]>}
  */
-const misplaced = page => page.locator('.north-star-name').evaluateAll(nodes => {
-    let boxes = nodes.map(node => ({...node.getBoundingClientRect().toJSON(), name: node.innerText.split('\n')[0]}));
+const misplaced = page => page.locator('.north-star-ring').evaluate(node => {
+    let range = document.createRange(),
+        names = Array.from(node.querySelectorAll('.north-star-name'), name => ({...name.getBoundingClientRect().toJSON(), text: name.innerText.split('\n')[0]})),
+        words = Array.from(node.querySelectorAll('.north-star-caption p'), word => {
+            range.selectNodeContents(word);
+            return Array.from(range.getClientRects(), line => ({...line.toJSON(), text: word.innerText}))
+        }).flat();
 
-    return boxes.flatMap((a, index) => [
-        ...(a.left < 0 || a.top < 0 || a.right > innerWidth || a.bottom > innerHeight ? [`${a.name} leaves the page`] : []),
-        ...boxes.slice(index + 1)
+    return names.flatMap((a, index) => [
+        ...(a.left < 0 || a.top < 0 || a.right > innerWidth || a.bottom > innerHeight ? [`${a.text} leaves the page`] : []),
+        ...[...names.slice(index + 1), ...words]
             .filter(b => a.right > b.left && b.right > a.left && a.bottom > b.top && b.bottom > a.top)
-            .map(b => `${a.name} touches ${b.name}`)
+            .map(b => `${a.text} touches ${b.text}`)
     ])
 });
 
@@ -131,17 +136,23 @@ test.describe('examples/worker/northStar', () => {
         expect((await shown(page)).frames).toBe(frames + 1)
     });
 
+    test('every name and every word has its place', async ({page}) => {
+        await open(page);
+        await expect(page.locator('.north-star-name')).toHaveCount(12);
+
+        // Hipparchus has the longest note
+        await page.workers().find(worker => worker.url().includes('/worker/App'))
+            .evaluate(() => Object.values(Neo.apps)[0].mainView.getStateProvider().setData('year', -129));
+        await expect(page.locator('.north-star-note')).toContainText('Hipparchus');
+
+        for (const [width, height] of [[1280, 720], [768, 1024], [390, 844], [844, 390]]) {
+            await page.setViewportSize({height, width});
+            await expect.poll(() => misplaced(page), `${width} × ${height}`).toEqual([])
+        }
+    });
+
     test.describe('on a phone', () => {
         test.use({hasTouch: true, viewport: {height: 844, width: 390}});
-
-        test('every name has its place, upright and on its side', async ({page}) => {
-            await open(page);
-            await expect(page.locator('.north-star-name')).toHaveCount(12);
-            await expect.poll(() => misplaced(page)).toEqual([]);
-
-            await page.setViewportSize({height: 390, width: 844});
-            await expect.poll(() => misplaced(page)).toEqual([])
-        });
 
         test('a finger turns the pole', async ({page}) => {
             await open(page);

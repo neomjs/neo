@@ -96,7 +96,8 @@ class Viewport extends BaseViewport {
                     }, {
                         module: Component,
                         tag   : 'p',
-                        text  : 'The sky turns around its pole, and the pole walks. Take hold of it.'
+                        text  : 'Earth’s axis wobbles, once around in 26,000 years, so the north star changes. The green circle is north. Drag it ' +
+                                'through time, or pick a star to see when it has its turn.'
                     }, {
                         module     : ThemeSwitcher,
                         showText   : false,
@@ -133,6 +134,11 @@ class Viewport extends BaseViewport {
                             bind  : {text: 'distanceText'},
                             cls   : ['north-star-distance'],
                             tag   : 'p'
+                        }, {
+                            module: Component,
+                            bind  : {text: 'noteText'},
+                            cls   : ['north-star-note'],
+                            tag   : 'p'
                         }]
                     }, {
                         module: StarNames,
@@ -147,26 +153,35 @@ class Viewport extends BaseViewport {
                     weight     : 40,
 
                     items: [{
-                        module: Component,
-                        bind  : {text: 'noteText'},
-                        cls   : ['north-star-note'],
-                        tag   : 'p'
-                    }, {
-                        module   : Slider,
-                        ariaLabel: 'Year',
-                        largeStep: 1000,
-                        showFill : false,
-                        snapMode : 'continuous',
-                        step     : 50,
+                        module: Container,
+                        cls   : ['north-star-time'],
+                        layout: 'base',
 
-                        bind: {
-                            marks   : 'ages',
-                            maxValue: 'to',
-                            minValue: 'from',
-                            value   : {key: 'year', twoWay: true}
-                        },
+                        items: [{
+                            module: Component,
+                            bind  : {text: 'fromText'},
+                            tag   : 'span'
+                        }, {
+                            module   : Slider,
+                            ariaLabel: 'Year',
+                            largeStep: 1000,
+                            showFill : false,
+                            snapMode : 'continuous',
+                            step     : 50,
 
-                        valueTextFormatter: ({component, value}) => component.getStateProvider().describe(value)
+                            bind: {
+                                marks   : 'ages',
+                                maxValue: 'to',
+                                minValue: 'from',
+                                value   : {key: 'year', twoWay: true}
+                            },
+
+                            valueTextFormatter: ({component, value}) => component.getStateProvider().describe(value)
+                        }, {
+                            module: Component,
+                            bind  : {text: 'toText'},
+                            tag   : 'span'
+                        }]
                     }, {
                         module: Container,
                         cls   : ['north-star-actions'],
@@ -183,18 +198,27 @@ class Viewport extends BaseViewport {
                         }, {
                             module : Button,
                             handler: 'onTodayClick',
-                            text   : 'Today',
-                            ui     : 'ghost'
+                            text   : 'Today'
                         }, {
-                            module   : Segmented,
-                            ariaLabel: 'How long the shutter is open',
-                            bind     : {value: 'exposure'},
-                            choices  : [
-                                {text: 'A moment',   value: '0'},
-                                {text: 'Four hours', value: '4'},
-                                {text: 'One night',  value: '10'}
-                            ],
-                            listeners: {change: 'onExposureChange'}
+                            module: Container,
+                            cls   : ['north-star-exposure'],
+                            layout: 'base',
+
+                            items: [{
+                                module: Component,
+                                tag   : 'span',
+                                text  : 'Exposure'
+                            }, {
+                                module   : Segmented,
+                                ariaLabel: 'Exposure: how long the shutter is open',
+                                bind     : {value: 'exposure'},
+                                choices  : [
+                                    {text: 'A moment',   value: '0'},
+                                    {text: 'Four hours', value: '4'},
+                                    {text: 'One night',  value: '10'}
+                                ],
+                                listeners: {change: 'onExposureChange'}
+                            }]
                         }]
                     }]
                 }

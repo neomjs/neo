@@ -153,7 +153,8 @@ class Sky extends Base {
 
     /**
      * @summary Where the flat picture lies on the page: its middle, and how long 1 is there. The ring of the pole gets the room that
-     * the names around it and the controls below leave. On a low page the controls stand in one row.
+     * the names around it and the controls below leave: on a low page the controls stand in one row, and so does each name. The
+     * introduction stands beside the ring on a wide page and above it on a tall one, and the ring makes way for it.
      * @param {Object} size
      * @param {Number} size.height
      * @param {Number} size.width
@@ -161,10 +162,23 @@ class Sky extends Base {
      * @static
      */
     static frameOf({height, width}) {
-        let controls = height < 520 ? 72 : 160,
-            scale    = Math.max(60, Math.min((height - controls - 96) * 1.06, width * .72));
+        let isLow    = height < 520,
+            controls = isLow ? 72 : 160,
+            names    = isLow ? 72 : 116,
+            scale    = Math.max(60, Math.min((height - controls - names) * 1.12, width * .7, (width - 148) * 1.22)),
+            half     = scale * .4 + 100,
+            x        = width / 2,
+            y        = (height - controls) / 2 + 4 + scale * .05;
 
-        return {scale, x: width / 2, y: (height - controls) / 2 + 4 + scale * .05}
+        if (height >= 700) {
+            if (width > height) {
+                x = Math.max(x, Math.min(half + 340, width - half))
+            } else {
+                y += height * .025
+            }
+        }
+
+        return {scale, x, y}
     }
 
     /**

@@ -14,6 +14,7 @@ import Neo                   from '../../../../../../src/Neo.mjs';
 import * as core             from '../../../../../../src/core/_export.mjs';
 import Sky                   from '../../../../../../examples/worker/northStar/Sky.mjs';
 import SkyCanvas             from '../../../../../../examples/worker/northStar/SkyCanvas.mjs';
+import StarNames             from '../../../../../../examples/worker/northStar/StarNames.mjs';
 import Stars                 from '../../../../../../examples/worker/northStar/Stars.mjs';
 import ViewportController    from '../../../../../../examples/worker/northStar/ViewportController.mjs';
 import ViewportStateProvider from '../../../../../../examples/worker/northStar/ViewportStateProvider.mjs';
@@ -63,7 +64,7 @@ test.describe('Neo.examples.worker.northStar', () => {
         expect([says('northText'), says('noteText')]).toEqual(['Vega is north', 'Nobody writes it down.']);
 
         provider.setData('year', says('to'));
-        expect([says('northText'), says('noteText')]).toEqual(['Vega is north', 'This time there is a record.']);
+        expect([says('northText'), says('noteText')]).toEqual(['Vega is north', 'This time it is written down.']);
 
         provider.setData('year', 700);
         expect(says('noteText')).toBe('')
@@ -84,7 +85,7 @@ test.describe('Neo.examples.worker.northStar', () => {
         expect(provider.describe(-319)).toBe('320 BC, no star is north')
     });
 
-    test('begins and ends with Vega, and has a name on the ring for every age', () => {
+    test('begins and ends with Vega, and has a name at the star of every age', () => {
         open(2026);
 
         const ages = says('ages');
@@ -92,11 +93,22 @@ test.describe('Neo.examples.worker.northStar', () => {
         expect([ages.at(0).name, ages.at(-1).name]).toEqual(['Vega', 'Vega']);
         expect([ages.at(0).value, ages.at(-1).value]).toEqual([says('from'), says('to')]);
 
-        // Each stands on the ring, or as far out as its star does if that is outside
-        ages.forEach(({id, name, value, x, y}) => {
-            const [pole, place] = [Sky.poleAt(value), Sky.placeOf(stars.find(row => row.id === id), value)].map(way => Sky.project(way));
+        expect([says('fromText'), says('toText')]).toEqual(['Vega · 12,044 BC', 'Vega · AD 13,596']);
 
-            expect(Math.hypot(x, y), name).toBeCloseTo(Math.max(Math.hypot(pole.x, pole.y), Math.hypot(place.x, place.y)), 9)
+        ages.forEach(({id, name, value, x, y}) =>
+            expect({x, y}, name).toEqual(Sky.project(Sky.placeOf(stars.find(row => row.id === id), value))))
+    });
+
+    test('puts each name on the side of its star where the pole does not come by', () => {
+        open(2026);
+
+        says('ages').forEach(age => {
+            const {style} = StarNames.prototype.createName([age]),
+                pole      = Sky.project(Sky.poleAt(age.value)),
+                toPole    = [pole.x - age.x, pole.y - age.y],
+                toName    = [style['--away-x'], style['--away-y']].map(away => away * style['--side']);
+
+            expect(toName[0] * toPole[0] + toName[1] * toPole[1], age.name).toBeLessThan(0)
         })
     });
 

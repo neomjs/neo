@@ -73,8 +73,8 @@ class SkyCanvas extends MotionCanvas {
          */
         themeVariables: {
             colors: [
-                '--north-star-cool', '--north-star-crack', '--north-star-gold', '--north-star-ground', '--north-star-ink',
-                '--north-star-leaf', '--north-star-muted', '--north-star-shine', '--north-star-warm'
+                '--north-star-cool', '--north-star-gold', '--north-star-ground', '--north-star-ink', '--north-star-leaf',
+                '--north-star-line', '--north-star-muted', '--north-star-warm', '--north-star-white'
             ]
         },
         /**

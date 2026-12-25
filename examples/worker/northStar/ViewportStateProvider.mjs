@@ -28,7 +28,7 @@ class ViewportStateProvider extends StateProvider {
         {from:   1470, text: '“The star makes the movement, and not the needles”, notes Columbus.',                       to: 1515},
         {from:   1950, text: 'Polaris is still drawing closer.',                                                          to: 2090},
         {from:   2090, text: 'As close as Polaris gets.',                                                                 to: 2115},
-        {from:  13000, text: 'This time there is a record.',                                                              to: 14000}
+        {from:  13000, text: 'This time it is written down.',                                                             to: 14000}
     ]
 
     static config = {
@@ -59,7 +59,9 @@ class ViewportStateProvider extends StateProvider {
             distanceText: ({north: {distance, isNorth, name}}) =>
                 !name ? '' : isNorth ? `${distance.toFixed(1)}° from the pole` : `${name} is closest, ${distance.toFixed(1)}° away`,
             northText: ({north: {isNorth, name}}) => !name ? '' : isNorth ? `${name} is north` : 'No star is north',
+            fromText : ({from}) => `Vega · ${ViewportStateProvider.formatYear(from)}`,
             noteText : ({year}) => ViewportStateProvider.chronicle.find(entry => year >= entry.from && year < entry.to)?.text || '',
+            toText   : ({to}) => `Vega · ${ViewportStateProvider.formatYear(to)}`,
             yearText : ({year}) => ViewportStateProvider.formatYear(year)
         },
         /**
@@ -116,16 +118,16 @@ class ViewportStateProvider extends StateProvider {
      * @param {Object} passage      As `Sky#passages()` names it
      * @param {Object} passage.star
      * @param {Number} passage.year
-     * @returns {{id: Number, name: String, value: Number, x: Number, y: Number}} `value` is the year, as a mark of the slider has it.
-     * `x` and `y` lie on the ring where the pole stands then, or as far out as the star does if it stands outside
+     * @returns {{id: Number, name: String, out: Number, value: Number, x: Number, y: Number}} `value` is the year, as a mark of the
+     * slider has it. `x` and `y` are the place of the star in the flat picture. The pole of that year stands `out` times as far from
+     * the middle
      * @protected
      */
     createAge({star, year}) {
         let place = Sky.project(Sky.placeOf(star, year)),
-            pole  = Sky.project(Sky.poleAt(year)),
-            out   = Math.max(1, Math.hypot(place.x, place.y) / Math.hypot(pole.x, pole.y));
+            pole  = Sky.project(Sky.poleAt(year));
 
-        return {id: star.id, name: star.name, value: year, x: pole.x * out, y: pole.y * out}
+        return {id: star.id, name: star.name, out: Math.hypot(pole.x, pole.y) / Math.hypot(place.x, place.y), value: year, ...place}
     }
 
     /**

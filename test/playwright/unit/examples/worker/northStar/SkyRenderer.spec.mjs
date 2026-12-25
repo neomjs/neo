@@ -135,7 +135,7 @@ test.describe('Neo.examples.worker.northStar.canvas.SkyRenderer', () => {
         expect(SkyRenderer.mended).toEqual({from: 2026, to: 7539})
     });
 
-    test('gilds the seam as far as the pole has gone, and no further', () => {
+    test('draws the way in gold as far as the pole has gone, and no further', () => {
         SkyRenderer.setSky({exposure: 0, year: 2026});
         run();
         expect(SkyRenderer.mended).toEqual({from: 2026, to: 2026});
@@ -146,17 +146,20 @@ test.describe('Neo.examples.worker.northStar.canvas.SkyRenderer', () => {
         expect(SkyRenderer.mended.to).toBe(SkyRenderer.shown.year);
         expect(SkyRenderer.mended.to).toBeLessThan(5000);
 
-        // The gold is drawn between those two years, counted in points of the seam
-        const {traceGold}    = SkyRenderer,
-            {points, ...way} = SkyRenderer.seam,
-            yearOf           = place => way.from + place / (points.length - 1) * (way.to - way.from);
-        let gold;
+        const {traceLine} = SkyRenderer,
+            {gold}        = SkyRenderer.getColors();
+        let last;
 
-        SkyRenderer.traceGold = data => {gold = data};
+        SkyRenderer.traceLine = line => {line.color === gold && (last = line.points)};
         run();
-        SkyRenderer.traceGold = traceGold;
-        expect(yearOf(gold.first)).toBeCloseTo(2026, 6);
-        expect(yearOf(gold.last)).toBeCloseTo(5000, 6);
+        SkyRenderer.traceLine = traceLine;
+
+        expect(last.at(0)).toEqual(Sky.project(Sky.poleAt(2026)));
+        expect(last.at(-1)).toEqual(Sky.project(Sky.poleAt(5000)));
+
+        // In between it goes on without a leap, a few pixels from point to point
+        expect(last.length).toBeGreaterThan(70);
+        last.slice(1).forEach((point, index) => expect(Math.hypot(point.x - last[index].x, point.y - last[index].y)).toBeLessThan(.005));
 
         SkyRenderer.setSky({exposure: 0, year: -500});
         run();
@@ -193,11 +196,20 @@ test.describe('Neo.examples.worker.northStar.canvas.SkyRenderer', () => {
         expect(points(4)).toBe(2)
     });
 
-    test('lays the same cracks every time', () => {
-        const first = JSON.stringify(SkyRenderer.createSeam(from, to));
+    test('shows the star that is north in green, and no other', () => {
+        const green = year => {
+            const {context} = SkyRenderer, found = [], {fill} = context;
 
-        expect(JSON.stringify(SkyRenderer.createSeam(from, to))).toBe(first);
-        expect(SkyRenderer.seam.branches.length).toBeGreaterThan(5)
+            context.fill = () => {context.fillStyle === SkyRenderer.getColors().leaf && found.push(arcs.at(-1))};
+            SkyRenderer.setSky({exposure: 0, still: true, year});
+            run();
+            context.fill = fill;
+
+            return found.length
+        };
+
+        expect(green(2026)).toBe(1);
+        expect(green(-319)).toBe(0)
     });
 
     test('says when the picture is there, and when it never will be', async () => {
