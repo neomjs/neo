@@ -104,26 +104,23 @@ class Viewport extends BaseViewport {
                         bind  : {
                             text: ({days, end, leftText, totalText, year}) =>
                                 `${end < days ? `So far in ${year}, people and AI agents have` : `In ${year}, people and AI agents`} found ` +
-                                `${totalText} bugs in Neo.mjs, the engine behind this page, and mended all but ${leftText}.`
+                                `${totalText} bugs in Neo.mjs, the web engine behind this page, and mended all but ${leftText}.`
                         },
                         tag   : 'p'
                     }, {
                         module: Component,
                         bind  : {hidden: ({hasBowl}) => !hasBowl},
-
-                        vdom: {tag: 'p', cn: [
-                            {vtype: 'text', text: 'Each one is a crack in this bowl, and once around is one year. '},
-                            {tag: 'strong', cls: ['mended-year-gold'], text: 'Gold'},
-                            {vtype: 'text', text: ' is mended, '},
-                            {tag: 'strong', cls: ['mended-year-red'], text: 'red'},
-                            {vtype: 'text', text: ' is open. '}
-                        ]}
+                        tag   : 'p',
+                        text  : 'Each one is a crack in this bowl, at the day it was found. One turn of the bowl is the year.'
                     }, {
                         module: Component,
-                        bind  : {
-                            hidden: ({hasBowl}) => !hasBowl,
-                            text  : ({halfText}) => `The wider a crack, the longer its bug stayed open. Half of the bugs were mended within ${halfText}.`
-                        },
+                        bind  : {hidden: ({hasBowl}) => !hasBowl},
+                        tag   : 'p',
+                        text  : 'The wider a crack, the longer the bug was open.'
+                    }, {
+                        module: Component,
+                        bind  : {text: ({halfText}) => `Half of the bugs were mended within ${halfText}.`},
+                        cls   : ['mended-year-half'],
                         tag   : 'p'
                     }, {
                         module: Component,
@@ -137,7 +134,7 @@ class Viewport extends BaseViewport {
 
                         items: [{
                             module: Component,
-                            bind  : {text: 'dateText'},
+                            bind  : {text: ({dateText}) => `By ${dateText}`},
                             cls   : ['mended-year-date']
                         }, {
                             module: Component,
@@ -145,6 +142,7 @@ class Viewport extends BaseViewport {
                             cls   : ['mended-year-number']
                         }, {
                             module: Component,
+                            cls   : ['mended-year-gold'],
                             tag   : 'span',
                             text  : 'mended'
                         }, {
@@ -153,6 +151,7 @@ class Viewport extends BaseViewport {
                             cls   : ['mended-year-number']
                         }, {
                             module: Component,
+                            cls   : ['mended-year-red'],
                             tag   : 'span',
                             text  : 'open'
                         }]

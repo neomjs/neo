@@ -183,14 +183,14 @@
         }
 
         p {
-            font-size: 14px;
-            max-width: none;
+            font-size : 14px;
+            margin-top: var(--neo-space-1);
+            max-width : none;
         }
     }
 
-    /* What the bowl shows and how to read it go on in one paragraph */
-    .mended-year .mended-year-story > p:not(:nth-of-type(1)) {
-        display: inline;
+    .mended-year .mended-year-half {
+        display: none;
     }
 
     .mended-year .mended-year-count {

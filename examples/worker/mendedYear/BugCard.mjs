@@ -31,11 +31,11 @@ class BugCard extends Container {
                 module: Component,
                 bind  : {hidden: ({hasBowl}) => !hasBowl},
                 tag   : 'p',
-                text  : 'Point at a crack, or tap it, to read about its bug. Drag to turn the bowl.'
+                text  : 'Touch a crack to see which bug it is, and drag to turn the bowl.'
             }, {
                 module : Button,
-                handler: 'onLongestClick',
-                text   : 'Show the bug open longest'
+                handler: 'onSlowestClick',
+                text   : 'Show the slowest fix'
             }, {
                 module : Button,
                 handler: 'onOpenClick',

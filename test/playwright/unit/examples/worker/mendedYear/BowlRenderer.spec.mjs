@@ -31,7 +31,8 @@ class FlatCanvas {
     getContext() {
         const pen = {getImageData: () => ({data: [128, 128, 128, 255]}), letterSpacing: ''};
 
-        ['clearRect', 'fillRect', 'fillText', 'restore', 'save', 'scale', 'translate'].forEach(name => pen[name] = () => {});
+        ['beginPath', 'clearRect', 'ellipse', 'fill', 'fillRect', 'fillText', 'moveTo', 'quadraticCurveTo', 'restore', 'save', 'scale', 'stroke', 'translate']
+            .forEach(name => pen[name] = () => {});
         return pen
     }
 }
@@ -260,7 +261,10 @@ test.describe('Neo.examples.worker.mendedYear.canvas.BowlRenderer', () => {
               parts = card.draws.slice(3).map(({count, first}) => [first, count]);
 
         expect(parts).toEqual([...open, [0, count], ranges[7], ranges[7]]);
-        expect(card.draws.slice(3).map(({values}) => values.uHalo > 0)).toEqual([...open.map(() => true), false, true, false])
+        expect(card.draws.slice(3).map(({values}) => values.uHalo > 0)).toEqual([...open.map(() => true), false, true, false]);
+
+        // Only its light has a rim
+        expect(card.draws.slice(3).map(({values}) => values.uRing)).toEqual([...open.map(() => 0), 0, 1, 0])
     });
 
     test('tells the card for every seam on which days the cracks open that it ends on', () => {
@@ -270,11 +274,19 @@ test.describe('Neo.examples.worker.mendedYear.canvas.BowlRenderer', () => {
               told                               = ranges.map(([start]) => {
                   const at = triangles[start] * size;
                   return [...corners.slice(at + size - 2, at + size)]
+              }),
+              // The way along the seam, from 0 to 1, at the first and at the last corner on the outside of the wall
+              ways                               = ranges.map(([start], index) => {
+                  const at = triangles[start], count = cracks.pathOf(index).length * 2;
+                  return [at, at + count - 1].map(corner => corners[corner * size + 9])
               });
 
         // The foot and the rim are there from the beginning
         expect(told).toEqual(cracks.lines.map(({on}) => on.map(index => Math.fround(index < 0 ? -1 : first[index].found))));
         expect(told.flat().filter(day => day > 0).length).toBeGreaterThan(60);
+
+        // The light of a seam is round at its ends, but not where it goes on over the rim, or stops on the foot
+        expect(ways.map(way => way.map(value => value > 0 && value < 1))).toEqual(cracks.lines.map(({on}) => on.map(index => index < 0)));
 
         cracks.destroy()
     });

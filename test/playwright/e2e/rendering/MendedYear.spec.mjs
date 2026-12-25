@@ -7,7 +7,7 @@ const
     number   = value => value.toLocaleString('en-US'),
     renderer = 'Neo.examples.worker.mendedYear.canvas.BowlRenderer',
     route    = '/examples/worker/mendedYear/index.html?theme=neo-theme-vega-dark',
-    waitOf   = ({found, mended}) => Date.parse(mended ?? file.asOf) - Date.parse(found);
+    waitOf   = ({found, mended}) => Date.parse(mended) - Date.parse(found);
 
 /**
  * @param {Page} page
@@ -31,7 +31,7 @@ const shown = page => canvasWorker(page).evaluate(name => {
  */
 async function open(page) {
     await page.goto(route);
-    await expect(page.locator('.mended-year-date')).toHaveText(/^2\d December$|^3\d December$/, {timeout: 60000});
+    await expect(page.locator('.mended-year-date')).toHaveText(/^By [23]\d December$/, {timeout: 60000});
     await expect.poll(async () => (await shown(page)).isMoving, {timeout: 30000}).toBe(false)
 }
 
@@ -68,10 +68,10 @@ test.describe('examples/worker/mendedYear', () => {
             await expect(page.locator('.mended-year-number')).toHaveText([number(file.bugs.length - open_.length), number(open_.length)]);
             await expect(page.locator('.mended-year-story')).toContainText(`${number(file.bugs.length)} bugs`);
 
-            // The longest wait of all has the longest crack, and stands in front once it's called
-            const longest = file.bugs.reduce((a, b) => waitOf(b) > waitOf(a) ? b : a);
+            // The slowest fix of all stands in front once it's called
+            const longest = file.bugs.filter(({mended}) => mended).reduce((a, b) => waitOf(b) > waitOf(a) ? b : a);
 
-            await page.getByRole('button', {name: 'Show the bug open longest'}).click();
+            await page.getByRole('button', {name: 'Show the slowest fix'}).click();
             await expect(card).toContainText(longest.title);
             await expect(card.getByRole('link')).toHaveAttribute('href', `https://github.com/neomjs/neo/issues/${longest.id}`);
             await expect.poll(async () => (await shown(page)).chosen).toBe(longest.id);
@@ -124,13 +124,13 @@ test.describe('examples/worker/mendedYear', () => {
 
             await open(page);
             await slider.press('Home');
-            await expect(page.locator('.mended-year-date')).toHaveText('1 January');
+            await expect(page.locator('.mended-year-date')).toHaveText('By 1 January');
             await expect(page.locator('.mended-year-number')).toHaveText(['0', '0']);
             await expect(slider).toHaveAttribute('aria-valuetext', '1 January');
             await expect.poll(async () => (await shown(page)).date).toBe(0);
 
             await slider.press('PageUp');
-            await expect(page.locator('.mended-year-date')).toHaveText('31 January');
+            await expect(page.locator('.mended-year-date')).toHaveText('By 31 January');
 
             const before = (await shown(page)).turn;
 
@@ -139,7 +139,7 @@ test.describe('examples/worker/mendedYear', () => {
             await page.mouse.move(700, 380, {steps: 6});
             await page.mouse.up();
             await expect.poll(async () => (await shown(page)).turn).toBeGreaterThan(before + .4);
-            await expect(page.locator('.mended-year-date')).toHaveText('31 January')
+            await expect(page.locator('.mended-year-date')).toHaveText('By 31 January')
         });
 
         test('a lost context comes back with the same picture', async ({page}) => {
@@ -164,7 +164,7 @@ test.describe('examples/worker/mendedYear', () => {
 
         test('every word has its place, on wide pages and on tall ones', async ({page}) => {
             await open(page);
-            await page.getByRole('button', {name: 'Show the bug open longest'}).click();
+            await page.getByRole('button', {name: 'Show the slowest fix'}).click();
             await expect(page.locator('.mended-year-title')).not.toBeEmpty();
 
             for (const [width, height] of [[1280, 720], [1024, 768], [768, 1024], [390, 844], [360, 640]]) {

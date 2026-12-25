@@ -29,13 +29,6 @@ class ViewportController extends ComponentController {
     }
 
     /**
-     * @summary Shows the bug that was open longest.
-     */
-    onLongestClick() {
-        this.show(this.getState('cuts')[0])
-    }
-
-    /**
      * @summary Shows the open bug that has waited longest.
      */
     onOpenClick() {
@@ -54,6 +47,13 @@ class ViewportController extends ComponentController {
         }
 
         me.setState('playing', playing)
+    }
+
+    /**
+     * @summary Shows the bug that took longest to mend.
+     */
+    onSlowestClick() {
+        this.show(this.getState('cuts').find(cut => cut.mended !== null))
     }
 
     /**

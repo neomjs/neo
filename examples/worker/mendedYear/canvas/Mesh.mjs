@@ -92,9 +92,13 @@ class Mesh extends Base {
 
         for (let index = bugs.length - 1; index >= 0; index--) {
             let {found, mended, width} = bugs[index],
+                {on}                   = cracks.lines[index],
                 path                   = cracks.pathOf(index),
                 last                   = path.length - 1,
-                ends                   = cracks.lines[index].on.map(other => bugs[other]?.found ?? -1),
+                ends                   = on.map(other => bugs[other]?.found ?? -1),
+                // Close to an end, but not one: over the rim and on the foot nothing shall round the seam off
+                begin                  = on[0] < 0 ? .0001 : 0,
+                finish                 = on[1] < 0 ? .9999 : 1,
                 random                 = Cracks.randomOf(index + 1),
                 hands                  = path.map(() => width * (.82 + .36 * random())),
                 start                  = triangles.length;
@@ -105,7 +109,7 @@ class Mesh extends Base {
             ['outside', 'inside'].forEach((side, isInside) => Mesh.layRibbon({
                 corners, ends, isInside, index, triangles,
                 days : [found, mended ?? 1e6],
-                spots: path.map(([turn, up], i) => ({...Bowl.placeOf({side, turn, up}), along: i / last, width: hands[i]}))
+                spots: path.map(([turn, up], i) => ({...Bowl.placeOf({side, turn, up}), along: Math.max(begin, Math.min(finish, i / last)), width: hands[i]}))
             }));
 
             [0, last].forEach(i => {
@@ -114,8 +118,7 @@ class Mesh extends Base {
                         corners, ends, index, triangles,
                         days    : [found, mended ?? 1e6],
                         isInside: 0,
-                        // Next to an end, but not one: here the seam goes on, over the rim
-                        spots   : Array.from({length: 9}, (value, step) => ({...Mesh.overLip(path[i][0], step / 8), along: i ? .9999 : .0001, width: hands[i]}))
+                        spots   : Array.from({length: 9}, (value, step) => ({...Mesh.overLip(path[i][0], step / 8), along: i ? finish : begin, width: hands[i]}))
                     })
                 }
             });

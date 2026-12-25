@@ -298,6 +298,7 @@ class BowlRenderer extends CanvasBase {
             day   : gl.createTexture(),
             found : gl.createTexture(),
             months: gl.createTexture(),
+            sign  : gl.createTexture(),
             seam  : {...me.createProgram(shaders.seam),  ...(seams ? me.createShape(seams, [3, 3, 3, 4, 3, 2]) : null), ranges: seams?.ranges},
             table : {...me.createProgram(shaders.table), ...me.createShape(Mesh.createQuad(), [2])},
             wheel : {...me.createProgram(shaders.wheel), ...me.createShape(Mesh.createWheel(), [3, 3, 1])}
@@ -305,7 +306,8 @@ class BowlRenderer extends CanvasBase {
 
         me.today = null;
         me.writeFound();
-        me.writeMonths()
+        me.writeMonths();
+        me.writeSign()
     }
 
     /**
@@ -408,9 +410,12 @@ class BowlRenderer extends CanvasBase {
             uPixel : 1 / unit / ratio,
             uPool  : room.pool,
             uRight : right,
+            uRing  : 0,
             uSearch: me.found ? 1 : 0,
             uShift : [2 * camera.x / width - 1, 1 - 2 * camera.y / height],
+            uSign  : 3,
             uTurn  : [Math.cos(shown.turn), Math.sin(shown.turn)],
+            uWell  : Bowl.inside[0],
             uWide  : [wide, high],
             uWood  : tones.wood
         };
@@ -418,7 +423,7 @@ class BowlRenderer extends CanvasBase {
         me.writeDay();
 
         gl.viewport(0, 0, gl.canvas.width, gl.canvas.height);
-        [scene.months, scene.found, scene.day].forEach((texture, unit) => {
+        [scene.months, scene.found, scene.day, scene.sign].forEach((texture, unit) => {
             gl.activeTexture(gl[`TEXTURE${unit}`]);
             gl.bindTexture(gl.TEXTURE_2D, texture)
         });
@@ -452,7 +457,7 @@ class BowlRenderer extends CanvasBase {
             me.drawShape({shape, values});
 
             if (chosen) {
-                me.drawShape({ranges: [chosen], shape, values: {...values, uHalo: 12 * ratio}});
+                me.drawShape({ranges: [chosen], shape, values: {...values, uHalo: 12 * ratio, uRing: 1}});
                 me.drawShape({ranges: [chosen], shape, values})
             }
         }
@@ -476,7 +481,7 @@ class BowlRenderer extends CanvasBase {
         Object.entries(uniforms).forEach(([name, place]) => {
             let value = values[name];
 
-            if (['uDay', 'uFound', 'uMonths'].includes(name)) {
+            if (['uDay', 'uFound', 'uMonths', 'uSign'].includes(name)) {
                 gl.uniform1i(place, value)
             } else if (!Array.isArray(value)) {
                 gl.uniform1f(place, value)
@@ -629,7 +634,7 @@ class BowlRenderer extends CanvasBase {
         let {scene} = this;
 
         if (scene && gl && !gl.isContextLost()) {
-            [scene.day, scene.found, scene.months].forEach(texture => gl.deleteTexture(texture));
+            [scene.day, scene.found, scene.months, scene.sign].forEach(texture => gl.deleteTexture(texture));
 
             [scene.clay, scene.seam, scene.table, scene.wheel].forEach(({array, buffers=[], program}) => {
                 buffers.forEach(buffer => gl.deleteBuffer(buffer));
@@ -859,6 +864,31 @@ class BowlRenderer extends CanvasBase {
             for (let month = 0; month <= 12; month++) {
                 pen.fillRect(placeOf(month) - 1, 38, 2, 56)
             }
+        }})
+    }
+
+    /**
+     * @summary Paints the sprig with which the potter signs, for the bottom of the bowl.
+     * @protected
+     */
+    writeSign() {
+        this.writeText({height: 256, texture: this.scene.sign, unit: 3, width: 256, write: pen => {
+            pen.translate(128, 128);
+            pen.lineCap     = 'round';
+            pen.lineWidth   = 6;
+            pen.strokeStyle = '#fff';
+
+            pen.beginPath();
+            pen.moveTo(-14, 92);
+            pen.quadraticCurveTo(10, 20, 0, -44);
+            pen.stroke();
+
+            // Where each leaf lies, how far it leans, and its length
+            [[0, -68, 0, 30], [-24, -28, -.9, 27], [25, -36, .9, 27], [-27, 14, -1, 29], [29, 6, 1, 29], [-28, 58, -1.1, 25], [24, 50, 1.1, 25]].forEach(([x, y, lean, size]) => {
+                pen.beginPath();
+                pen.ellipse(x, y, size * .36, size, lean, 0, fullTurn);
+                pen.fill()
+            })
         }})
     }
 

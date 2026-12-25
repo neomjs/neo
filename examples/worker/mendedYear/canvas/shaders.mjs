@@ -188,23 +188,26 @@ void main() {
     vec3  toEye  = normalize(uEye - vPoint);
     float far    = length(vFlat);
     float angle  = atan(vFlat.x, vFlat.y) / 6.2831853;
-    float grain  = noise(vec2(far * 90.0, angle * 6.0)) * 0.6 + noise(vec2(far * 310.0, angle * 14.0)) * 0.4;
+    // Both halves have the same grain, so it closes where the angle jumps
+    float grain  = noise(vec2(far * 90.0, abs(angle) * 6.0)) * 0.6 + noise(vec2(far * 310.0, abs(angle) * 14.0)) * 0.4;
     vec3  tone   = uWood * (0.86 + 0.28 * grain);
     float isTop  = step(0.9, normal.y);
     float inBand = (far - uBand.x) / (uBand.y - uBand.x);
 
-    // The angle jumps at one place of the wheel, and there a coarser text would be taken. A second count jumps on the other side. It's
-    // only taken there: where both are the same, a choice from pixel to pixel would tear the letters
-    vec2  counts = vec2(angle, fract(angle));
-    float count  = fwidth(counts.x) < fwidth(counts.y) + 1e-4 ? counts.x : counts.y;
-    float ink    = isTop * step(0.0, inBand) * step(inBand, 1.0) * texture(uMonths, vec2(count, inBand)).a;
+    // The angle jumps at one place of the wheel, and a coarser text would be taken there. So the jump is left out of its steps
+    vec2  spot   = vec2(angle, inBand);
+    vec2  across = dFdx(spot);
+    vec2  down   = dFdy(spot);
 
-    // The day has a hand on the wheel, and its name on the edge below
+    across.x -= round(across.x);
+    down.x   -= round(down.x);
+
+    float ink    = isTop * step(0.0, inBand) * step(inBand, 1.0) * textureGrad(uMonths, spot, across, down).a;
+
+    // The day has a hand on the wheel, from under the bowl to the edge, where its name is written. It leaves out the months
     float off    = (fract(angle - uBand.z + 0.5) - 0.5) * 6.2831853 * far;
     vec2  name   = vec2(off / 0.72 + 0.5, -vPoint.y / 0.16);
-    float tip    = (far - uBand.x + 0.15) / 0.15;
-    float slim   = mix(0.030, 0.0, tip);
-    float hand   = isTop * smoothstep(slim + 0.003, slim - 0.003, abs(off)) * step(0.0, tip) * step(tip, 1.0);
+    float hand   = isTop * smoothstep(0.0085, 0.0045, abs(off)) * step(0.4, far) * (1.0 - step(0.0, inBand) * step(inBand, 1.05));
 
     hand = max(hand, (1.0 - isTop) * step(0.0, name.x) * step(name.x, 1.0) * step(name.y, 1.0) * texture(uDay, name).a);
     float lit    = max(0.0, dot(normal, uKey)) * (1.0 - bowlShade(vPoint) * isTop);
@@ -220,7 +223,8 @@ void main() {
 };
 
 /**
- * The glazed wall. The hand of the potter is in the normal: faint rings, as a wheel leaves them.
+ * The glazed wall. The hand of the potter is in the normal, faint rings as a wheel leaves them, and the mark lies at the bottom, where
+ * only those find it who look into the bowl.
  */
 export const clay = {
     vertex: `${head}${lens}
@@ -245,7 +249,10 @@ in vec3  vOwn;
 in float vInside;
 uniform vec3 uEye;
 uniform vec3 uGlaze;
+uniform vec3 uInk;
 uniform vec2 uGloss;   // how much of the room the glaze mirrors, and how much light goes through thin clay
+uniform vec2 uWell;    // the radius and the height of the flat bottom
+uniform sampler2D uSign;
 out vec4 color;
 
 void main() {
@@ -258,8 +265,11 @@ void main() {
     float reach   = mix(1.0, throughRim(vPoint), vInside);
     float lit     = max(0.0, dot(normal, uKey) * 0.86 + 0.14) * reach;
     float thin    = smoothstep(0.55, 0.97, vOwn.y) * uGloss.y;
-    vec3  soft    = mix(uBelow, uAbove, normal.y * 0.5 + 0.5) * open;
-    vec3  tone    = uGlaze * (0.965 + 0.07 * noise(vec2(angle * 9.0, vOwn.y * 14.0)));
+    vec3  soft    = (mix(uBelow, uAbove, normal.y * 0.5 + 0.5) + uGlaze * uKeyColor * 0.15 * vInside) * open;
+    vec3  tone    = uGlaze * (0.965 + 0.07 * noise(vec2(abs(angle) * 9.0, vOwn.y * 14.0)));
+    float sign_   = vInside * step(vOwn.y, uWell.y) * texture(uSign, vOwn.xz / uWell.x / 1.6 + 0.5).a;
+
+    tone = mix(tone, uInk * 0.6, sign_ * 0.7);
     float fresnel = 0.045 + 0.955 * pow(1.0 - facing, 5.0);
     // Inside and on the rim, a light in the mirror would be taken for a thing
     vec3  mirror  = room(reflect(-toEye, normal), 0.03, vec2(0.0, (1.0 - vInside) * smoothstep(0.97, 0.93, vOwn.y))) * mix(open, 1.0, 0.25) * mix(1.0, 0.35 + 0.65 * reach, vInside);
@@ -349,8 +359,9 @@ void main() {
     vSeam       = vec3(aSeam.x, aSeam.y * wide / core, tip * wide / core);
     gl_Position = onScreen(vPoint + (side * aSeam.y + cross(side, normal) * tip) * wide);
 
-    // Light has a seam that is meant, and a crack as long as it's open
+    // Light has a seam that is meant, and a crack as long as it's open. However thin that one is, it's red and not pink
     float isOpen = step(aSeam.z, uDate) * step(uDate, aSeam.w);
+    vCover = max(vCover, isOpen);
     if (uHalo > 0.0 && max(vOn, isOpen) < 0.5) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 }`,
     fragment: `${head}${room}${shade}
@@ -371,6 +382,9 @@ uniform vec3  uBreak;
 uniform vec2  uGloss;
 uniform float uFocus;
 uniform float uHalo;
+uniform vec3  uInk;
+uniform float uMeant;
+uniform float uRing;    // whether the light has a rim. It says which one is meant where the light alone is lost, as on white
 out vec4 color;
 
 void main() {
@@ -382,8 +396,10 @@ void main() {
 
     if (uHalo > 0.0) {
         float off  = length(vec2(max(0.0, abs(across) - 1.0), vSeam.z)) * vCore / uHalo;
-        float glow = exp(-off * off * 5.0) * smoothstep(1.0, 0.7, off);
-        color = vec4(encoded(own), 1.0) * glow * mix(0.55, vOn > 0.5 ? 0.55 : 0.25, uFocus) * mix(1.0, 0.7, uGloss.y);
+        float glow = exp(-off * off * 5.0) * smoothstep(1.0, 0.7, off) * mix(0.55, vOn > 0.5 ? 0.55 : 0.25, uFocus) * mix(1.0, 0.5, uGloss.y);
+        float ring = uRing * uFocus * clamp(uMeant + 0.5 - abs(off - 0.85) * uHalo, 0.0, 1.0);
+
+        color = mix(vec4(encoded(own), 1.0) * glow, vec4(encoded(uInk), 1.0), ring);
         return;
     }
 
@@ -400,7 +416,7 @@ void main() {
     float lit    = max(0.0, dot(normal, uKey)) * reach;
     vec3  soft   = mix(uBelow, uAbove, normal.y * 0.5 + 0.5) * open;
     float fresh  = exp(-max(0.0, vTime.z) / 5.0);
-    vec3  seen   = mirror * mix(open, 1.0, 0.4) * mix(1.0, 0.4 + 0.6 * reach, vInside) + 0.30 * uKeyColor * lit + 0.35 * soft;
+    vec3  seen   = mirror * mix(open, 1.0, 0.4) * mix(1.0, mix(mix(0.4, 0.65, uGloss.y), 1.0, reach), vInside) + 0.30 * uKeyColor * lit + 0.35 * soft;
     float bright = dot(seen, vec3(0.3, 0.6, 0.1));
     vec3  metal  = uGold * seen * 0.52;
 
@@ -408,7 +424,7 @@ void main() {
     metal += vec3(1.0, 0.78, 0.45) * 0.30 * smoothstep(0.7, 2.6, bright);
     metal += uGold * fresh * 0.30;
     metal *= mix(1.0, 0.35, smoothstep(0.70, 1.0, abs(across)));
-    metal *= mix(1.0, mix(0.60, 0.92, vGrain), uGloss.y);    // on white a thin seam needs weight
+    metal *= mix(1.0, mix(0.50, 0.92, vGrain), uGloss.y);    // on white a thin seam needs weight
     metal *= mix(1.0, 0.62, vInside * (1.0 - uGloss.y));     // by night the far wall is darker than the near one
 
     // A crack is a groove: one edge in the light, the other one in its own shade. It glows, so what is open can't be missed
