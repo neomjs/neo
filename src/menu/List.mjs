@@ -1080,12 +1080,12 @@ class List extends BaseList {
                 isRoot         : false,
                 parentComponent: me,
                 // Floating roots keep submenus in their own portal; inline roots escape their host container to body
-                parentId       : me.floating ? me.parentId : 'document.body',
-                parentIndex    : store.indexOf(record),
-                parentMenu     : me,
-                theme          : me.theme,
-                windowId       : me.windowId,
-                zIndex         : Neo.isNumber(me.zIndex) ? me.zIndex + 1 : null
+                parentId   : me.floating ? me.parentId : 'document.body',
+                parentIndex: store.indexOf(record),
+                parentMenu : me,
+                theme      : me.theme,
+                windowId   : me.windowId,
+                zIndex     : Neo.isNumber(me.zIndex) ? me.zIndex + 1 : null
             }));
 
         // Every way into a submenu comes through here, so this ends a pending rest: a focus rest has no leave event,
