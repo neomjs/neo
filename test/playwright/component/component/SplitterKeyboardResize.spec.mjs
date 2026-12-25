@@ -480,12 +480,14 @@ test.describe('Neo.component.Splitter — keyboard resize', () => {
 
         expect(scrolled, 'perpendicular arrows keep scrolling the container').toBeGreaterThan(0);
 
-        // baseline: one more perpendicular press costs a full keyboard scroll step
-        const scrollBeforeBaseline = await host.evaluate(node => node.scrollTop);
+        // baseline: measured from the top, one more perpendicular press costs a full keyboard
+        // scroll step (a mid-range step shrinks near the end of the scroll range, which makes
+        // the drift bound below environment-dependent)
+        await host.evaluate(node => { node.scrollTop = 0 });
 
         await pressAndSettle(page, 'ArrowDown', 1);
 
-        const keyboardStep = await host.evaluate(node => node.scrollTop) - scrollBeforeBaseline;
+        const keyboardStep = await host.evaluate(node => node.scrollTop);
 
         expect(keyboardStep, 'a perpendicular press scrolls a full step').toBeGreaterThanOrEqual(20);
 
@@ -500,12 +502,14 @@ test.describe('Neo.component.Splitter — keyboard resize', () => {
         expect(await extentOf(page, 'splitter-kb-next', 'width') - before, 'axis arrows resize the pane')
             .toBeCloseTo(30, 0);
 
-        // three handled presses drift less than ONE keyboard scroll step: the axis default is
-        // prevented (residual drift is the browser's re-snap, not a per-press scroll)
+        // three handled presses must not keyboard-scroll the container: the axis default is
+        // prevented, so a per-press scroll would cost ~one step per press (3 steps); the bound
+        // tolerates a single one-time re-snap after the perpendicular scrolls, which some
+        // environments emit outside the warm-up press
         const axisDrift = await host.evaluate(node => node.scrollTop) - atScroll;
 
         expect(axisDrift, 'axis arrows do not keyboard-scroll the container')
-            .toBeLessThan(keyboardStep)
+            .toBeLessThan(keyboardStep * 2)
     });
 
     test('the shipped workbench separator is named, reachable and resizes the Inbox pane', async ({page}) => {
