@@ -489,9 +489,10 @@ test.describe('Docs app canonical routes and Portal integration', () => {
         const summary = page.locator('.reference-content .class-more');
         await summary.getByText('More about this class').click();
         await expect(summary.locator('ol li')).toHaveCount(2);
-        await expect(summary.locator('ul li')).toHaveCount(4);
+        await expect(summary.locator('ul.md-list li')).toHaveCount(4);
+        await expect(summary.locator('.see-also-list li')).toHaveCount(3);
         await expect(summary.locator('strong', {hasText: 'Virtual Scrolling:'})).toBeVisible();
-        await expect(summary.locator('a', {hasText: 'Neo.data.Store'})).toBeVisible();
+        await expect(summary.locator('ul.md-list a', {hasText: 'Neo.data.Store'})).toBeVisible();
         expect(await summary.textContent()).not.toContain('**');
 
         // Own configs (columns, store, body, headerToolbar) render ahead of inherited cls
@@ -511,7 +512,7 @@ test.describe('Docs app canonical routes and Portal integration', () => {
         await expect(page.locator('.reference-nav')).toHaveAttribute('aria-label', 'API classes');
 
         // Navigate to Neo.data.Store and verify subheadings + fenced code block with Copy button
-        await summary.locator('a', {hasText: 'Neo.data.Store'}).click();
+        await summary.locator('ul.md-list a', {hasText: 'Neo.data.Store'}).click();
         await expect(page.locator('.reference-content h1')).toHaveText('Neo.data.Store');
         await expect(page.locator('.reference-content .summary h3').first()).toBeVisible();
         await expect(page.locator('.reference-content .md-code-block pre code')).toContainText('autoInitRecords: false');
