@@ -3,11 +3,14 @@
     --neo-docs-maincontainer-background-color         : var(--neo-color-background-canvas);
     --neo-docs-maincontainer-background-color-selected: var(--neo-color-background-selected);
     --neo-docs-maincontainer-background-color-surface : var(--neo-color-background-surface);
+    --neo-docs-maincontainer-background-color-warning : var(--neo-color-background-warning-subtle);
     --neo-docs-maincontainer-border-color             : var(--neo-color-border-default);
+    --neo-docs-maincontainer-border-color-warning     : var(--neo-color-border-warning);
     --neo-docs-maincontainer-color                    : var(--neo-color-text-default);
     --neo-docs-maincontainer-color-accent             : var(--neo-color-text-accent);
     --neo-docs-maincontainer-color-muted              : var(--neo-color-text-muted);
     --neo-docs-maincontainer-color-brand              : var(--neo-color-text-brand);
+    --neo-docs-maincontainer-color-danger             : var(--neo-color-text-danger);
     --neo-docs-maincontainer-color-success            : var(--neo-color-text-success);
     --neo-docs-maincontainer-color-warning            : var(--neo-color-text-warning);
 }
