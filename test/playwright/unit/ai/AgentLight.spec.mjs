@@ -147,6 +147,27 @@ test.describe('Neo.ai.AgentLight', () => {
         expect((await send('set_instance_properties', {id: 'light-container', properties: {width: 100}}, null)).lights).toEqual([])
     });
 
+    test('a write that answers that it did nothing leaves no light', async () => {
+        const {dock, interaction, runtime} = client.services,
+              event                        = {events: [{targetId: 'light-button', type: 'click', windowId: window}]},
+              at                           = (id, text) => [{id, name: 'Ada', text, windowId: window}],
+              answers                      = [
+                  [dock,        'execute_dock_operation', 'executeDockOperation', {componentId: 'light-container', descriptor: {operation: 'moveItem'}}, {applied: true},  {applied: false, errors: ['no']}, at('light-container', 'moveItem')],
+                  [dock,        'restore_perspective',    'restorePerspective',   {componentId: 'light-container', name: 'Review'},                      {switched: true}, {errors: ['no'], switched: false}, at('light-container', 'Review')],
+                  [runtime,     'open_component_window',  'openComponentWindow',  {componentId: 'light-button'},                                         {success: true},  {error: 'no', success: false}, at('light-button', 'window')],
+                  [interaction, 'simulate_event',         'simulateEvent',        event,                                                                 true,             false, at('light-button', 'click')]
+              ];
+
+        for (const [service, method, handler, params, done, refused, light] of answers) {
+            // The handler lives on the class, so an own property covers it for one request and leaves again
+            service[handler] = async () => done;
+            expect((await send(method, params)).lights, method).toEqual(light);
+            service[handler] = async () => refused;
+            expect((await send(method, params)).lights, `${method}, refused`).toEqual([]);
+            delete service[handler]
+        }
+    });
+
     test('while an app shows no lights, a write loads nothing', async () => {
         Neo.config.agentLights = false;
 

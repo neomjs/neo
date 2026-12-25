@@ -95,6 +95,17 @@ class AgentLight extends Base {
     }
 
     /**
+     * @summary Whether a request changed something. A write that was refused throws, or answers that it did nothing:
+     * `applied` for a dock operation, `switched` for a perspective, `success` for a window or a drag, and a plain `false`
+     * for an event nobody received.
+     * @param {*} result
+     * @returns {Boolean}
+     */
+    hasChanged(result) {
+        return ![result, result?.applied, result?.success, result?.switched].includes(false)
+    }
+
+    /**
      * @summary Draws a light in a window, which imports the addon and its sheet with its first one.
      * @param {Object} data          See {@link Neo.main.addon.AgentLight#show}
      * @param {String} data.windowId
@@ -125,7 +136,7 @@ class AgentLight extends Base {
             act   = agent && me.constructor.acts[method],
             component;
 
-        if (!act) {
+        if (!act || !me.hasChanged(result)) {
             return
         }
 
