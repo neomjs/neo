@@ -272,6 +272,30 @@
         "hiddenIn": []
     },
     {
+        "id": "tidewatch-bridge",
+        "family": "multi-window",
+        "order": 151,
+        "alsoIn": ["scheduler", "gantt", "board"],
+        "component": "Dock Workspace & Shared State",
+        "name": "Tidewatch Dispatch Bridge",
+        "environments": ["Desktop", "Mobile"],
+        "feature": "Draft a move in one window, and file it once for every view",
+        "lookFor": "Choose another slot for South Weir: the filed plan stays as it is. Pop out Crew schedule, press File this move there, and the board and the timeline follow.",
+        "scope": "The watch is fictional. Separate windows need a desktop browser with popups allowed.",
+        "keywords": ["dispatch", "schedule", "timeline", "board", "dock", "draft", "conflict", "multi-window"],
+        "image": "devmode/tidewatch-bridge-14.jpg",
+        "hasLightCover": true,
+        "sharedWorkers": true,
+        "sourceUrl": "examples/tidewatch",
+        "urls": {
+            "devmode": "examples/tidewatch/index.html",
+            "dist_dev": "dist/development/examples/tidewatch/index.html",
+            "dist_esm": "dist/esm/examples/tidewatch/index.html",
+            "dist_prod": "dist/production/examples/tidewatch/index.html"
+        },
+        "hiddenIn": []
+    },
+    {
         "id": "colors-dashboard",
         "family": "multi-window",
         "order": 230,
