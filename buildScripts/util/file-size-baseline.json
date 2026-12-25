@@ -11,5 +11,5 @@
     "src/grid/Container.mjs": 1080,
     "src/grid/View.mjs": 1213,
     "src/main/DomAccess.mjs": 1107,
-    "src/manager/DomEvent.mjs": 1056
+    "src/manager/DomEvent.mjs": 1058
 }

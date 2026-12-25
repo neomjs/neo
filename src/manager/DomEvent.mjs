@@ -9,6 +9,7 @@ const eventConfigKeys = [
     'bubble',
     'delegate',
     'local',
+    'priority',
     'scope',
     'vnodeId'
 ];
@@ -1140,7 +1141,7 @@ class DomEvent extends Base {
 
         config.listenerId = listenerId;
 
-        let local = config.local || (Neo.isObject(opts) && opts.local) || false;
+        let local = Object.hasOwn(config, 'local') ? config.local : (Neo.isObject(opts) && opts.local) || false;
 
         listenerConfig = {
             bubble        : Object.hasOwn(config, 'bubble') ? config.bubble : (Neo.isObject(opts) && Object.hasOwn(opts, 'bubble')) ? opts.bubble : true,
@@ -1353,6 +1354,7 @@ class DomEvent extends Base {
                             delegate      : domListener.delegate || value.delegate || (vnodeId === 'document.body' ? DomEvent.documentBodyDelegate : '#' + (component.vdom.id || component.id)),
                             eventName     : key,
                             id            : component.vdom.id || component.id, // honor wrapper nodes
+                            local         : Object.hasOwn(domListener, 'local') ? domListener.local : (Neo.isObject(value) && Object.hasOwn(value, 'local')) ? value.local : false,
                             opts          : value,
                             originalConfig: domListener,
                             ownerId       : component.id,
