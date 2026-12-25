@@ -30,6 +30,13 @@ class DragDrop extends Base {
     }
 
     /**
+     * Stored DOM listener configs registered on `owner`, removed in `destroy()`.
+     * @member {Object[]|null} #domListeners=null
+     * @private
+     */
+    #domListeners = null
+
+    /**
      * @summary Listens for drags of the month view's events and all-day bars, which share the handlers.
      * @param {Object} config The plugin config, holding the month view as `owner`
      */
@@ -40,7 +47,7 @@ class DragDrop extends Base {
             barOpts   = {delegate: '.neo-month-bar', scope: me},
             eventOpts = {delegate: '.neo-event',     scope: me};
 
-        me.owner.addDomListeners([
+        me.#domListeners = [
             {'drag:cancel': me.onEventDragCancel, ...barOpts},
             {'drag:cancel': me.onEventDragCancel, ...eventOpts},
             {'drag:end'   : me.onEventDragEnd,    ...barOpts},
@@ -49,16 +56,21 @@ class DragDrop extends Base {
             {'drag:move'  : me.onEventDragMove,   ...eventOpts},
             {'drag:start' : me.onEventDragStart,  ...barOpts},
             {'drag:start' : me.onEventDragStart,  ...eventOpts}
-        ])
+        ];
+
+        me.owner.addDomListeners(me.#domListeners)
     }
 
     /**
-     * @summary Destroys the month view's EventDragZone and clears `owner.eventDragZone` when the plugin destroys.
+     * @summary Tears down active drag state, `owner.eventDragZone`, and DOM listeners when the plugin destroys.
      * @param {...*} args
      */
     destroy(...args) {
-        let me      = this,
-            {owner} = me;
+        let me         = this,
+            {owner}    = me,
+            ownerAlive = Boolean(owner && !owner.isDestroying && !owner.isDestroyed);
+
+        me.isDragging = false;
 
         owner?.eventDragZone?.un('dragCancel', me.onZoneDragCancel, me);
         owner?.eventDragZone?.destroy();
@@ -66,6 +78,12 @@ class DragDrop extends Base {
         if (owner) {
             owner.eventDragZone = null
         }
+
+        if (ownerAlive && me.#domListeners) {
+            owner.removeDomListeners(me.#domListeners)
+        }
+
+        me.#domListeners = null;
 
         super.destroy(...args)
     }
@@ -125,14 +143,6 @@ class DragDrop extends Base {
     }
 
     /**
-     * @summary Resets `isDragging` when `EventDragZone#onDragCancel` handles an Escape cancel outside the delegated
-     * nodes.
-     */
-    onZoneDragCancel() {
-        this.isDragging = false
-    }
-
-    /**
      * @summary Completes the month event drag gesture, committing the new day and resetting body cursor classes.
      * @param {Object} data
      */
@@ -161,7 +171,7 @@ class DragDrop extends Base {
     }
 
     /**
-     * @summary Starts dragging a month event when `owner.enableDrag` is active.
+     * @summary Starts dragging a month event when `owner.enableDrag` is active and its VDOM node exists.
      * @param {Object} data
      */
     onEventDragStart(data) {
@@ -170,9 +180,13 @@ class DragDrop extends Base {
             dragElement, eventDragZone;
 
         if (owner.enableDrag) {
-            me.isDragging = true;
+            dragElement = VDomUtil.find(owner.vdom, data.path[0].id)?.vdom;
 
-            dragElement = VDomUtil.find(owner.vdom, data.path[0].id).vdom;
+            if (!dragElement) {
+                return
+            }
+
+            me.isDragging = true;
 
             eventDragZone = me.getEventDragZone({
                 dragElement,
@@ -183,6 +197,14 @@ class DragDrop extends Base {
             eventDragZone.addBodyCursorCls();
             return eventDragZone.dragStart(data)
         }
+    }
+
+    /**
+     * @summary Resets `isDragging` when `EventDragZone#onDragCancel` handles an Escape cancel outside the delegated
+     * nodes.
+     */
+    onZoneDragCancel() {
+        this.isDragging = false
     }
 }
 
