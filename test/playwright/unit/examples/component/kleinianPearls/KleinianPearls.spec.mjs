@@ -422,6 +422,31 @@ test.describe('Neo.examples.component.kleinianPearls', () => {
         expect(releaseCount).toBe(Renderer.pearls.length);
         expect(releaseCount).toBeGreaterThanOrEqual(coarseCount);
 
+        // Pressing directly on the handle while it rests on its preset dot and moving drags at all six presets
+        for (const preset of KleinianMath.presets) {
+            resetRenderer(1200, 800, preset.id);
+            const dot = ParamPlateDraw.paramToScreen({
+                bounds: ParamPlateDraw.paramBounds(preset.mode),
+                im    : preset.paramIm,
+                plot  : ParamPlateDraw.plotRect(Renderer.plates.param),
+                re    : preset.paramRe
+            });
+
+            Renderer.updateMouseState({button: 0, buttons: 1, down: true, x: dot.x, y: dot.y});
+            expect(Renderer.dragState?.kind).toBe('preset-pending');
+
+            Renderer.updateMouseState({buttons: 1, x: dot.x + 60, y: dot.y + 40});
+            expect(Renderer.dragState?.kind).toBe('param');
+            expect(Math.hypot(Renderer.paramRe - preset.paramRe, Renderer.paramIm - preset.paramIm)).toBeGreaterThan(0.02);
+
+            const draggedRe = Renderer.paramRe;
+            const draggedIm = Renderer.paramIm;
+            Renderer.updateMouseState({button: 0, buttons: 0, up: true, x: dot.x + 60, y: dot.y + 40});
+            expect(Renderer.dragState).toBeNull();
+            expect(Renderer.paramRe).toBeCloseTo(draggedRe, 10);
+            expect(Renderer.paramIm).toBeCloseTo(draggedIm, 10)
+        }
+
         // Smooth orbit playback eases from current parameter without frame-1 teleport on Apollonian & Double Spiral
         for (const presetId of ['apollonianGasket', 'doubleSpiral']) {
             resetRenderer(1200, 800, presetId);
@@ -592,19 +617,24 @@ test.describe('Neo.examples.component.kleinianPearls', () => {
             expect(sp.getData('presetSummary')).toBe(summaryAfterClick);
             expect(Renderer.halfSpan).toBeCloseTo(spanAfterClick, 6);
 
-            // 3) Dragging on Left Plate publishes telemetry without triggering worker setParam write-back ping-pong
-            calls.setParam = 0;
-            const dragPt = ParamPlateDraw.paramToScreen({
+            // 3) Pressing directly on the active preset's handle and dragging moves it cleanly with zero write-back
+            calls.setParam = calls.setPreset = 0;
+            const activeDot = ParamPlateDraw.paramToScreen({
                 bounds: ParamPlateDraw.paramBounds('grandma'),
-                im    : 0.35,
+                im    : dsPreset.paramIm,
                 plot  : ParamPlateDraw.plotRect(Renderer.plates.param),
-                re    : 2.60
+                re    : dsPreset.paramRe
             });
-            await canvas.onSurfaceDown({button: 0, buttons: 1, clientX: dragPt.x, clientY: dragPt.y});
+            await canvas.onSurfaceDown({button: 0, buttons: 1, clientX: activeDot.x, clientY: activeDot.y});
+            canvas.onSurfaceMove({buttons: 1, clientX: activeDot.x + 60, clientY: activeDot.y + 40});
             await canvas.publishTelemetry();
-            await canvas.onSurfaceUp({button: 0, buttons: 0, clientX: dragPt.x + 8, clientY: dragPt.y - 4});
+            expect(Renderer.dragState?.kind).toBe('param');
+            expect(Math.hypot(sp.getData('paramRe') - dsPreset.paramRe, sp.getData('paramIm') - dsPreset.paramIm)).toBeGreaterThan(0.02);
+            expect(sp.getData('presetSummary')).toContain('Custom');
+            await canvas.onSurfaceUp({button: 0, buttons: 0, clientX: activeDot.x + 60, clientY: activeDot.y + 40});
             await flushMicrotasks();
             expect(calls.setParam).toBe(0);
+            expect(calls.setPreset).toBe(0);
 
             // ViewportStateProvider reactive formulas & Viewport declarative [isDescriptor] / a11y hooks
             const formulaProvider = Neo.create(ViewportStateProvider);

@@ -145,6 +145,15 @@ class Renderer extends Base {
         let me = this;
         if (!(me.mouse.pressedButtons & 1) || !me.dragState || !me.plates) return;
 
+        if (me.dragState.kind === 'preset-pending') {
+            if (Math.hypot(me.mouse.x - me.dragState.startX, me.mouse.y - me.dragState.startY) < 4) {
+                return
+            }
+
+            me.playing   = false;
+            me.dragState = {kind: 'param'}
+        }
+
         if (me.dragState.kind === 'param') {
             let next = ParamPlateDraw.screenToParam({mode: me.mode, plate: me.plates.param, x: me.mouse.x, y: me.mouse.y});
 
@@ -285,7 +294,7 @@ class Renderer extends Base {
             let hit = ParamPlateDraw.hitTestPreset({mode: me.mode, plate: me.plates.param, x: me.mouse.x, y: me.mouse.y});
 
             if (hit) {
-                me.loadPreset(hit.id);
+                me.dragState = {kind: 'preset-pending', presetId: hit.id, startX: me.mouse.x, startY: me.mouse.y};
                 return
             }
 
@@ -301,15 +310,28 @@ class Renderer extends Base {
     }
 
     /**
-     * @summary Finishes active drags and rebuilds full-resolution pearls and limit set after parameter drags.
+     * @summary Finishes active drags, loading a clicked preset dot or rebuilding full-resolution pearls after drags.
      * @protected
      */
     onMouseUp() {
-        let me       = this,
-            wasParam = me.dragState?.kind === 'param';
+        let me    = this,
+            state = me.dragState;
 
         me.dragState = null;
-        wasParam && me.rebuildGroup();
+
+        if (state?.kind === 'preset-pending') {
+            if (Math.hypot(me.mouse.x - state.startX, me.mouse.y - state.startY) >= 4) {
+                let next = ParamPlateDraw.screenToParam({mode: me.mode, plate: me.plates.param, x: me.mouse.x, y: me.mouse.y});
+
+                me.set({paramIm: next.im, paramRe: next.re, playing: false});
+                me.rebuildGroup()
+            } else {
+                me.loadPreset(state.presetId)
+            }
+        } else if (state?.kind === 'param') {
+            me.rebuildGroup()
+        }
+
         me.hoverPlate = PlateDraw.hitTestPlate({plates: me.plates, x: me.mouse.x, y: me.mouse.y});
         me.refreshHover()
     }
