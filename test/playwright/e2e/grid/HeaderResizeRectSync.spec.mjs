@@ -344,6 +344,103 @@ test.describe('Grid header↔cell rect sync across a column resize', () => {
             .toBe(JSON.stringify(lockedBefore.cells))
     });
 
+    test('pressing Escape cancels a resize, restores header and cell widths, and leaves drag-reorder working', async ({page}) => {
+        await page.goto('/examples/grid/bigData/');
+        page.on('pageerror', err => console.error('BROWSER JS ERROR:', err));
+
+        await expect(page.locator('[role="grid"]').first()).toBeVisible({timeout: 30000});
+        await expect(page.locator('.neo-grid-body [role="row"]').first()).toBeVisible({timeout: 30000});
+        await page.waitForTimeout(600);
+
+        assertAligned(await readPairs(page), 'baseline');
+
+        const toolbar = page.locator('.neo-grid-header-toolbar').first(),
+              header  = page.locator('.neo-grid-header-button', {hasText: 'May 2022'}).first(),
+              before  = await header.boundingBox(),
+              x       = before.x + before.width - 3,
+              y       = before.y + before.height / 2;
+
+        await page.mouse.move(x, y);
+        await expect(header.locator('.neo-resizable-right')).toBeAttached({timeout: 5000});
+
+        await page.mouse.down();
+        await page.mouse.move(x + 160, y, {steps: 24});
+
+        await expect(toolbar).toHaveClass(/neo-is-resizing/);
+        await expect.poll(async () => (await header.boundingBox()).width).toBeGreaterThan(before.width + 40);
+
+        await page.keyboard.press('Escape');
+        await page.mouse.up();
+
+        // 1. Toolbar clears resizing marker and headers return to full opacity
+        await expect(toolbar).not.toHaveClass(/neo-is-resizing/);
+        await expect.poll(() => header.evaluate(el => getComputedStyle(el).opacity)).toBe('1');
+
+        // 2. Column header and body cells return to their pre-drag width and alignment
+        await expect.poll(async () => Math.abs((await header.boundingBox()).width - before.width)).toBeLessThanOrEqual(1);
+        assertAligned(await readPairs(page), 'after Escape cancel');
+
+        // 3. Column headers can still be dragged to reorder after cancellation
+        const first  = page.locator('.neo-grid-header-button', {hasText: 'Firstname'}).first(),
+              second = page.locator('.neo-grid-header-button', {hasText: 'Lastname'}).first(),
+              fb     = await first.boundingBox(),
+              sb     = await second.boundingBox(),
+              ry     = sb.y + sb.height / 2;
+
+        expect(sb.x).toBeGreaterThan(fb.x);
+
+        await page.mouse.move(sb.x + sb.width / 2, ry);
+        await page.mouse.down();
+        await page.mouse.move(fb.x + fb.width / 4, ry, {steps: 16});
+        await page.mouse.up();
+
+        await expect.poll(async () => {
+            const [f, s] = await Promise.all([first.boundingBox(), second.boundingBox()]);
+            return s.x < f.x
+        }).toBe(true)
+    });
+
+    test('pressing Escape beside a flex column re-aligns headers and cells on nestedRecordFields', async ({page}) => {
+        await page.goto('/examples/grid/nestedRecordFields/');
+        page.on('pageerror', err => console.error('BROWSER JS ERROR:', err));
+
+        await expect(page.locator('[role="grid"]').first()).toBeVisible({timeout: 30000});
+        await expect(page.locator('.neo-grid-body [role="row"]').first()).toBeVisible({timeout: 30000});
+        await page.waitForTimeout(600);
+
+        assertAligned(await readPairs(page), 'nestedRecordFields baseline');
+
+        const toolbar = page.locator('.neo-grid-header-toolbar').first(),
+              header  = page.locator('.neo-grid-header-button', {hasText: 'City'}).first(),
+              before  = await header.boundingBox(),
+              x       = before.x + before.width - 3,
+              y       = before.y + before.height / 2;
+
+        await page.mouse.move(x, y);
+        await expect(header.locator('.neo-resizable-right')).toBeAttached({timeout: 5000});
+
+        await page.mouse.down();
+        await page.mouse.move(x + 80, y, {steps: 24});
+
+        await expect(toolbar).toHaveClass(/neo-is-resizing/);
+        await expect.poll(async () => (await header.boundingBox()).width).toBeGreaterThan(before.width + 20);
+
+        await page.keyboard.press('Escape');
+        await page.mouse.up();
+
+        await expect(toolbar).not.toHaveClass(/neo-is-resizing/);
+        await expect.poll(async () => Math.abs((await header.boundingBox()).width - before.width)).toBeLessThanOrEqual(1);
+        await expect.poll(async () => {
+            const {headers, cells} = await readPairs(page);
+            return headers.length === cells.length && headers.every(h => {
+                const c = cells.find(cell => Math.abs(cell.x - h.x) <= 1);
+                return Boolean(c) && Math.abs(h.w - c.w) <= 1
+            })
+        }).toBe(true);
+
+        assertAligned(await readPairs(page), 'nestedRecordFields after Escape cancel beside flex column')
+    })
+
     test('resizing a locked column keeps a flex centre column aligned (#24930)', async ({page}) => {
         await page.goto('/examples/grid/issues/');
 
@@ -356,7 +453,7 @@ test.describe('Grid header↔cell rect sync across a column resize', () => {
         const assertCentreAligned = async (label) => {
             await expect.poll(async () => {
                 const {headers, cells} = await readPairs(page, 1);
-                const result = {};
+                const result           = {};
 
                 for (const text of ['Summary', 'Author']) {
                     const header = headers.find(h => h.text === text);
@@ -405,5 +502,5 @@ test.describe('Grid header↔cell rect sync across a column resize', () => {
             .toBeLessThan(beforeNarrow.width - 20);
 
         await assertCentreAligned('after narrowing locked Title');
-    });
+    })
 });

@@ -31,7 +31,7 @@ class MockTableOwner extends Component {
         className: 'Test.Unit.Plugin.AppNamePropagation.MockTableOwner'
     }
 
-    body           = {keys: {add: Neo.emptyFn}}
+    body           = {keys: {add: Neo.emptyFn}, on: Neo.emptyFn}
     selectionModel = null
 }
 MockTableOwner = Neo.setupClass(MockTableOwner);

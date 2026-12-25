@@ -1635,8 +1635,7 @@ class Store extends Collection {
 
         let me = this;
 
-        if (!me.allItems && !me.hasNtype('tree-store') && me.filters.some(filter => !filter.disabled &&
-            (filter.filterBy || !filter.includeEmptyValues || !Neo.isEmpty(filter.value)))) me.filter(true);
+        if (!me.allItems && !me.hasNtype('tree-store') && me.filters.some(filter => filter.effective)) me.filter(true);
 
         if (me.data) {
             me.afterSetData(me.data)
@@ -1918,8 +1917,8 @@ class Store extends Collection {
     shouldReapplyFilters(record, fields) {
         return !this.isDestroyed && !this.isPipelinePushProjectionUncertain() && !this.isLoading && !this.isStreaming &&
             (!record || (this.allItems || this).map.get(this.getKey(record)) === record) &&
-            this.filters.some(filter => filter.reapplyOnRecordChange && !filter.disabled && (!fields || this.#reads(filter, fields)) &&
-                (filter.filterBy || !filter.includeEmptyValues || !Neo.isEmpty(filter.value)))
+            this.filters.some(filter => filter.reapplyOnRecordChange && (!fields || this.#reads(filter, fields)) &&
+                filter.effective)
     }
 
     /**

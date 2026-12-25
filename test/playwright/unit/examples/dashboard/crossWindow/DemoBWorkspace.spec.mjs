@@ -1413,6 +1413,36 @@ test.describe('Neo.examples.dashboard.crossWindow.DemoBWorkspace', () => {
         }
     });
 
+    test('reattachPane returns a locked popup pane when windowAlreadyClosed is true and fails closed while open', async () => {
+        const vessel = installWindowVessel();
+
+        try {
+            workspace.resolvePane('workbench', initialDocument.items.workbench);
+            expect(await workspace.popOutPane('workbench')).toEqual({detached: true, errors: []});
+            await workspace.workspaceSet.commit(DemoBWorkspace.POPUP_WORKSPACE_ID, [
+                {operation: 'setItemLocked', itemId: 'workbench', locked: true}
+            ]);
+
+            const openAttempt = await workspace.reattachPane('workbench', {windowAlreadyClosed: false});
+
+            expect(openAttempt.reattached).toBe(false);
+            expect(openAttempt.errors.join(' ')).toContain('is locked');
+            expect(workspace.popupDocument.items.workbench.locked).toBe(true);
+            expect(workspace.dockModel.items.workbench).toBeUndefined();
+            expect(vessel.closeCount).toBe(0);
+
+            const closedReturn = await workspace.reattachPane('workbench', {windowAlreadyClosed: true});
+
+            expect(closedReturn).toEqual({errors: [], reattached: true});
+            expect(workspace.dockModel.items.workbench.locked).toBe(true);
+            expect(workspace.popupDocument.items.workbench).toBeUndefined();
+            expect(workspace.detachedPanes.workbench).toBeUndefined();
+            expect(vessel.closeCount).toBe(0)
+        } finally {
+            vessel.restore()
+        }
+    });
+
     test('a manual cross-window close after transfer returns the live item to main ownership', async () => {
         const pane     = workspace.resolvePane('workbench', initialDocument.items.workbench),
               detached = Operations.transferItem(

@@ -49,17 +49,6 @@ class RowModel extends BaseModel {
     }
 
     /**
-     * @param args
-     */
-    destroy(...args) {
-        let me = this;
-
-        me.view.parent.un('rowClick', me.onRowClick, me);
-
-        super.destroy(...args)
-    }
-
-    /**
      * Resolves a rendered row id and checks that its index still belongs to that row.
      * @param {String} rowId
      * @returns {Neo.data.Record|null}
@@ -200,10 +189,13 @@ class RowModel extends BaseModel {
     }
 
     /**
-     *
+     * @summary Detaches the table container's `rowClick` listener and key bindings before delegating to `Model#unregister`.
      */
     unregister() {
-        let {id, view} = this;
+        let me         = this,
+            {id, view} = me;
+
+        view.parent?.un('rowClick', me.onRowClick, me);
 
         view.keys?.removeKeys([
             {fn: 'onKeyDownDown', key: 'Down', scope: id},

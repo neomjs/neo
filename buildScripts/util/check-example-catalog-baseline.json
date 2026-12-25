@@ -1,0 +1,250 @@
+[
+    {
+        "path": "examples/button/effect",
+        "why": "listed before the check"
+    },
+    {
+        "path": "examples/button/segmented",
+        "why": "listed before the check"
+    },
+    {
+        "path": "examples/calendar/basic",
+        "why": "listed before the check"
+    },
+    {
+        "path": "examples/component/billiardSurface",
+        "why": "listed before the check"
+    },
+    {
+        "path": "examples/component/canvas",
+        "why": "listed before the check"
+    },
+    {
+        "path": "examples/component/hyperbolicPants",
+        "why": "listed before the check"
+    },
+    {
+        "path": "examples/component/juliaAtlas",
+        "why": "listed before the check"
+    },
+    {
+        "path": "examples/component/modularTorus",
+        "why": "listed before the check"
+    },
+    {
+        "path": "examples/component/multiWindowCoronaGallery/childapp",
+        "why": "listed before the check"
+    },
+    {
+        "path": "examples/component/multiWindowHelix",
+        "why": "listed before the check"
+    },
+    {
+        "path": "examples/component/multiWindowHelix/childapp",
+        "why": "listed before the check"
+    },
+    {
+        "path": "examples/component/mwc/button",
+        "why": "listed before the check"
+    },
+    {
+        "path": "examples/component/mwc/buttons",
+        "why": "listed before the check"
+    },
+    {
+        "path": "examples/component/mwc/textField",
+        "why": "listed before the check"
+    },
+    {
+        "path": "examples/component/mwc/textFields",
+        "why": "listed before the check"
+    },
+    {
+        "path": "examples/component/poincareDisk",
+        "why": "listed before the check"
+    },
+    {
+        "path": "examples/component/process/realWorldExample",
+        "why": "listed before the check"
+    },
+    {
+        "path": "examples/component/wrapper/cesiumJS",
+        "why": "listed before the check"
+    },
+    {
+        "path": "examples/component/wrapper/googleMaps",
+        "why": "listed before the check"
+    },
+    {
+        "path": "examples/container/base",
+        "why": "listed before the check"
+    },
+    {
+        "path": "examples/core/config",
+        "why": "listed before the check"
+    },
+    {
+        "path": "examples/dashboard/base",
+        "why": "listed before the check"
+    },
+    {
+        "path": "examples/dashboard/crossWindowWitness",
+        "why": "listed before the check"
+    },
+    {
+        "path": "examples/dashboard/dock",
+        "why": "listed before the check"
+    },
+    {
+        "path": "examples/dashboard/sortable/childapps/widget",
+        "why": "listed before the check"
+    },
+    {
+        "path": "examples/date/selectorContainer",
+        "why": "listed before the check"
+    },
+    {
+        "path": "examples/desktop/basic",
+        "why": "listed before the check"
+    },
+    {
+        "path": "examples/fields",
+        "why": "listed before the check"
+    },
+    {
+        "path": "examples/form/field/picker",
+        "why": "listed before the check"
+    },
+    {
+        "path": "examples/functional/templateComponent",
+        "why": "listed before the check"
+    },
+    {
+        "path": "examples/grid/lockedColumns",
+        "why": "listed before the check"
+    },
+    {
+        "path": "examples/list/valuePicker",
+        "why": "listed before the check"
+    },
+    {
+        "path": "examples/menu/context",
+        "why": "listed before the check"
+    },
+    {
+        "path": "examples/menu/panel",
+        "why": "listed before the check"
+    },
+    {
+        "path": "examples/panel",
+        "why": "listed before the check"
+    },
+    {
+        "path": "examples/remotesApi/basic",
+        "why": "listed before the check"
+    },
+    {
+        "path": "examples/serverside/gridContainer",
+        "why": "listed before the check"
+    },
+    {
+        "path": "examples/serverside/toolbarItems",
+        "why": "listed before the check"
+    },
+    {
+        "path": "examples/stateProvider/dialog",
+        "why": "listed before the check"
+    },
+    {
+        "path": "examples/stateProvider/extendedClass",
+        "why": "listed before the check"
+    },
+    {
+        "path": "examples/stateProvider/inline",
+        "why": "listed before the check"
+    },
+    {
+        "path": "examples/stateProvider/inlineNoStateProvider",
+        "why": "listed before the check"
+    },
+    {
+        "path": "examples/stateProvider/multiWindow",
+        "why": "listed before the check"
+    },
+    {
+        "path": "examples/stateProvider/multiWindow2",
+        "why": "listed before the check"
+    },
+    {
+        "path": "examples/stateProvider/nestedData",
+        "why": "listed before the check"
+    },
+    {
+        "path": "examples/stateProvider/table",
+        "why": "listed before the check"
+    },
+    {
+        "path": "examples/stateProvider/twoWay",
+        "why": "listed before the check"
+    },
+    {
+        "path": "examples/table/cellEditing",
+        "why": "listed before the check"
+    },
+    {
+        "path": "examples/table/covid",
+        "why": "listed before the check"
+    },
+    {
+        "path": "examples/table/nestedRecordFields",
+        "why": "listed before the check"
+    },
+    {
+        "path": "examples/tablePerformance",
+        "why": "listed before the check"
+    },
+    {
+        "path": "examples/tableStore",
+        "why": "listed before the check"
+    },
+    {
+        "path": "examples/tabs",
+        "why": "listed before the check"
+    },
+    {
+        "path": "examples/theme/overprint",
+        "why": "listed before the check"
+    },
+    {
+        "path": "examples/theme/specimen",
+        "why": "listed before the check"
+    },
+    {
+        "path": "examples/tidewatch",
+        "why": "listed before the check"
+    },
+    {
+        "path": "examples/tidewatchWatchroom",
+        "why": "listed before the check"
+    },
+    {
+        "path": "examples/todoList/version1",
+        "why": "listed before the check"
+    },
+    {
+        "path": "examples/toolbar/paging",
+        "why": "listed before the check"
+    },
+    {
+        "path": "examples/viewport",
+        "why": "listed before the check"
+    },
+    {
+        "path": "examples/worker/hiddenResize",
+        "why": "listed before the check"
+    },
+    {
+        "path": "examples/worker/northStar",
+        "why": "listed before the check"
+    }
+]
