@@ -129,7 +129,7 @@ void main() {
         vec3  at    = uEye + way * ((-0.16 - uEye.y) / way.y);
         float far   = length(at.xz);
         vec2  off   = at.xz + uKey.xz / uKey.y * 0.16;
-        float wheel = smoothstep(1.86, 1.38, length(off));
+        float wheel = smoothstep(1.73, 1.25, length(off));
         float fade  = smoothstep(9.0, 2.0, far);
 
         tone += uPool * exp(-far * far / 3.0) * fade;
@@ -204,10 +204,10 @@ void main() {
 
     float ink    = isTop * step(0.0, inBand) * step(inBand, 1.0) * textureGrad(uMonths, spot, across, down).a;
 
-    // The day has a hand on the wheel, from under the bowl to the edge, where its name is written. It leaves out the months
+    // The day has a hand, from under the bowl to the months, and its name on the edge below
     float off    = (fract(angle - uBand.z + 0.5) - 0.5) * 6.2831853 * far;
     vec2  name   = vec2(off / 0.72 + 0.5, -vPoint.y / 0.16);
-    float hand   = isTop * smoothstep(0.0085, 0.0045, abs(off)) * step(0.4, far) * (1.0 - step(0.0, inBand) * step(inBand, 1.05));
+    float hand   = 0.65 * isTop * smoothstep(0.007, 0.003, abs(off)) * step(0.4, far) * step(inBand, -0.05);
 
     hand = max(hand, (1.0 - isTop) * step(0.0, name.x) * step(name.x, 1.0) * step(name.y, 1.0) * texture(uDay, name).a);
     float lit    = max(0.0, dot(normal, uKey)) * (1.0 - bowlShade(vPoint) * isTop);
@@ -252,6 +252,7 @@ uniform vec3 uGlaze;
 uniform vec3 uInk;
 uniform vec2 uGloss;   // how much of the room the glaze mirrors, and how much light goes through thin clay
 uniform vec2 uWell;    // the radius and the height of the flat bottom
+uniform vec3 uBand;    // its last part is the day of the picture as a part of the year
 uniform sampler2D uSign;
 out vec4 color;
 
@@ -269,7 +270,11 @@ void main() {
     vec3  tone    = uGlaze * (0.965 + 0.07 * noise(vec2(abs(angle) * 9.0, vOwn.y * 14.0)));
     float sign_   = vInside * step(vOwn.y, uWell.y) * texture(uSign, vOwn.xz / uWell.x / 1.6 + 0.5).a;
 
-    tone = mix(tone, uInk * 0.6, sign_ * 0.7);
+    // The hand of the day goes on up the wall: this far the year has come
+    float off     = (fract(angle / 6.2831853 - uBand.z + 0.5) - 0.5) * 6.2831853 * length(vOwn.xz);
+    float hand    = (1.0 - vInside) * smoothstep(0.0055, 0.002, abs(off)) * step(0.1, vOwn.y);
+
+    tone = mix(tone, uInk * 0.6, max(sign_ * mix(0.5, 0.35, uGloss.y), hand * 0.6));
     float fresnel = 0.045 + 0.955 * pow(1.0 - facing, 5.0);
     // Inside and on the rim, a light in the mirror would be taken for a thing
     vec3  mirror  = room(reflect(-toEye, normal), 0.03, vec2(0.0, (1.0 - vInside) * smoothstep(0.97, 0.93, vOwn.y))) * mix(open, 1.0, 0.25) * mix(1.0, 0.35 + 0.65 * reach, vInside);
@@ -293,7 +298,6 @@ layout(location = 4) in vec3 aBug;     // half the width, the number of the crac
 layout(location = 5) in vec2 aEnds;    // the days on which the cracks open that this one ends on
 uniform float     uPixel;              // the length of a pixel at the distance 1
 uniform float     uDate;
-uniform float     uEnd;                // by this day all of it has happened
 uniform vec2      uPace;               // the days in which a crack opens, and in which gold fills it
 uniform float     uChosen;
 uniform float     uHalo;               // pixels of light around a seam. 0 draws the seams themselves
@@ -326,10 +330,9 @@ void main() {
     float along  = dot(cross(side, normal), look);
     float pixel  = uPixel * onScreen(at).w;
     float slant  = max(0.12, abs(dot(normal, look)) / sqrt(max(1e-4, 1.0 - along * along)));
-    vec2  pace   = min(uPace, max(vec2(1e-4), uEnd - aSeam.zw));
-    vec2  gone   = (uDate - aSeam.zw) / pace * 1.02 - aSeam.x;     // how far the crack and the gold are past this spot
+    vec2  gone   = (uDate - aSeam.zw + 0.001) / uPace * 1.02 - aSeam.x;     // how far the crack and the gold are past this spot
     float least  = 0.6 * pixel / slant;
-    float half_  = aBug.x * mix(0.62, 1.0, clamp(gone.y * 8.0, 0.0, 1.0));
+    float half_  = aBug.x;
 
     // A crack that has nothing to end on yet runs out in a tip
     vec2  loose  = step(uDate, aEnds);
@@ -396,8 +399,9 @@ void main() {
 
     if (uHalo > 0.0) {
         float off  = length(vec2(max(0.0, abs(across) - 1.0), vSeam.z)) * vCore / uHalo;
-        float glow = exp(-off * off * 5.0) * smoothstep(1.0, 0.7, off) * mix(0.55, vOn > 0.5 ? 0.55 : 0.25, uFocus) * mix(1.0, 0.5, uGloss.y);
-        float ring = uRing * uFocus * clamp(uMeant + 0.5 - abs(off - 0.85) * uHalo, 0.0, 1.0);
+        float glow = exp(-off * off * 5.0) * smoothstep(1.0, 0.7, off) * mix(0.55, vOn > 0.5 ? mix(0.45, 0.2, uRing) : 0.25, uFocus) * mix(1.0, 0.6, uGloss.y);
+        // On top of the rim one would see two loose bits of it
+        float ring = uRing * uFocus * clamp(uMeant + 0.5 - abs(off - 0.85) * uHalo, 0.0, 1.0) * step(vHeight, 0.951);
 
         color = mix(vec4(encoded(own), 1.0) * glow, vec4(encoded(uInk), 1.0), ring);
         return;
@@ -416,7 +420,7 @@ void main() {
     float lit    = max(0.0, dot(normal, uKey)) * reach;
     vec3  soft   = mix(uBelow, uAbove, normal.y * 0.5 + 0.5) * open;
     float fresh  = exp(-max(0.0, vTime.z) / 5.0);
-    vec3  seen   = mirror * mix(open, 1.0, 0.4) * mix(1.0, mix(mix(0.4, 0.65, uGloss.y), 1.0, reach), vInside) + 0.30 * uKeyColor * lit + 0.35 * soft;
+    vec3  seen   = mirror * mix(open, 1.0, 0.4) * mix(1.0, mix(mix(0.4, 0.65, uGloss.y), 1.0, reach), vInside) + 0.30 * uKeyColor * lit + (0.35 + 0.6 * (1.0 - reach) * uGloss.y) * soft;
     float bright = dot(seen, vec3(0.3, 0.6, 0.1));
     vec3  metal  = uGold * seen * 0.52;
 
@@ -437,7 +441,7 @@ void main() {
     vec3  tone   = develop(light * mix(1.0, vOn > 0.5 ? 1.0 : 0.8, uFocus));
 
     tone   = mix(tone, plain, vOn > 0.5 ? 0.85 * uFocus : 0.0);
-    cover *= mix(1.0, vOn > 0.5 ? 1.0 : 0.6, uFocus);
+    cover *= mix(1.0, vOn > 0.5 ? 1.0 : mix(0.6, 0.42, uGloss.y), uFocus);
     color  = vec4(tone, 1.0) * cover;
 }`
 };

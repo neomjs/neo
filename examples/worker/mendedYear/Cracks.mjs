@@ -273,6 +273,16 @@ class Cracks extends Base {
     }
 
     /**
+     * @param {Number} index
+     * @returns {Number} About how long a crack is on the outside of the wall
+     */
+    lengthOf(index) {
+        let {a, b} = this.lines[index];
+
+        return Math.hypot((b[0] - a[0]) * Bowl.sample('outside', (a[1] + b[1]) / 2).radius, (b[1] - a[1]) * Bowl.trace('outside').length)
+    }
+
+    /**
      * @summary Finds the crack closest to a place on the wall.
      * @param {Object}   place
      * @param {Number}   place.turn
@@ -332,9 +342,7 @@ class Cracks extends Base {
      */
     pathOf(index, step=.012) {
         let {a, b} = this.lines[index],
-            radius = Bowl.sample('outside', (a[1] + b[1]) / 2).radius,
-            length = Math.hypot((b[0] - a[0]) * radius, (b[1] - a[1]) * Bowl.trace('outside').length),
-            count  = Math.max(2, Math.ceil(length / step));
+            count  = Math.max(2, Math.ceil(this.lengthOf(index) / step));
 
         return Array.from({length: count + 1}, (value, i) => Cracks.crumple([0, 1].map(axis => a[axis] + (b[axis] - a[axis]) * i / count)))
     }

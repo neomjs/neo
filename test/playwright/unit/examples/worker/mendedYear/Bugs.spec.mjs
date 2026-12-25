@@ -62,7 +62,7 @@ test.describe('Neo.examples.worker.mendedYear.Bugs', () => {
               {cuts} = Bugs.createCuts(rows, at),
               [a, b] = [1, 2].map(id => cuts.find(cut => cut.id === id).width);
 
-        expect(a).toBeGreaterThan(b * 3)
+        expect(a).toBeGreaterThan(b * 2)
     });
 
     test('knows how long a leap year is', () => {

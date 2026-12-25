@@ -31,7 +31,7 @@ const shown = page => canvasWorker(page).evaluate(name => {
  */
 async function open(page) {
     await page.goto(route);
-    await expect(page.locator('.mended-year-date')).toHaveText(/^By [23]\d December$/, {timeout: 60000});
+    await expect(page.locator('.mended-year-date')).toHaveText(/^On [23]\d December$/, {timeout: 60000});
     await expect.poll(async () => (await shown(page)).isMoving, {timeout: 30000}).toBe(false)
 }
 
@@ -124,13 +124,13 @@ test.describe('examples/worker/mendedYear', () => {
 
             await open(page);
             await slider.press('Home');
-            await expect(page.locator('.mended-year-date')).toHaveText('By 1 January');
+            await expect(page.locator('.mended-year-date')).toHaveText('On 1 January');
             await expect(page.locator('.mended-year-number')).toHaveText(['0', '0']);
             await expect(slider).toHaveAttribute('aria-valuetext', '1 January');
             await expect.poll(async () => (await shown(page)).date).toBe(0);
 
             await slider.press('PageUp');
-            await expect(page.locator('.mended-year-date')).toHaveText('By 31 January');
+            await expect(page.locator('.mended-year-date')).toHaveText('On 31 January');
 
             const before = (await shown(page)).turn;
 
@@ -139,7 +139,7 @@ test.describe('examples/worker/mendedYear', () => {
             await page.mouse.move(700, 380, {steps: 6});
             await page.mouse.up();
             await expect.poll(async () => (await shown(page)).turn).toBeGreaterThan(before + .4);
-            await expect(page.locator('.mended-year-date')).toHaveText('By 31 January')
+            await expect(page.locator('.mended-year-date')).toHaveText('On 31 January')
         });
 
         test('a lost context comes back with the same picture', async ({page}) => {

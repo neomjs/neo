@@ -21,6 +21,11 @@
         background: transparent;
     }
 
+    /* Buttons stand in line with the words. What is between them is a gap */
+    .neo-button {
+        margin: 0;
+    }
+
     h1, p {
         margin: 0;
     }
@@ -109,6 +114,11 @@
     display  : flex;
     flex-wrap: wrap;
     gap      : var(--neo-space-3) var(--neo-space-2);
+
+    p {
+        flex-basis: 100%;
+        margin    : 0;
+    }
 }
 
 .mended-year .mended-year-link {
@@ -128,8 +138,27 @@
 }
 
 /* The words that name a crack carry it */
+.mended-year-gold {
+    --mended-year-swatch: linear-gradient(#ffe08a, #d9a02b 45%, #8a5a0c);
+}
+
+.mended-year-red {
+    --mended-year-swatch: linear-gradient(var(--mended-year-break) 0 0);
+}
+
 .mended-year-gold, .mended-year-red {
+    /* Beside a number it would be read as a dash, so there it underlines the word */
+    .mended-year-count & {
+        background    : var(--mended-year-swatch) bottom / 100% 4px no-repeat;
+        padding-bottom: 5px;
+
+        &::before {
+            content: none;
+        }
+    }
+
     &::before {
+        background    : var(--mended-year-swatch);
         border-radius : 2px;
         content       : '';
         display       : inline-block;
@@ -138,14 +167,6 @@
         vertical-align: middle;
         width         : 18px;
     }
-}
-
-.mended-year-gold::before {
-    background: linear-gradient(#ffe08a, #d9a02b 45%, #8a5a0c);
-}
-
-.mended-year-red::before {
-    background: var(--mended-year-break);
 }
 
 .mended-year .mended-year-themes {
@@ -187,10 +208,6 @@
             margin-top: var(--neo-space-1);
             max-width : none;
         }
-    }
-
-    .mended-year .mended-year-half {
-        display: none;
     }
 
     .mended-year .mended-year-count {

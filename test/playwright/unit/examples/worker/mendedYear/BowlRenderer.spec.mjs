@@ -103,7 +103,7 @@ test.describe('Neo.examples.worker.mendedYear.canvas.BowlRenderer', () => {
         BowlRenderer.set({canvas: card.canvas, canvasId: 'bowl', context: card.gl, windowId: 'one'});
         BowlRenderer.updateSize(size);
         BowlRenderer.onGraphMounted();
-        BowlRenderer.setBugs({bugs: cuts, days, end, year})
+        BowlRenderer.setBugs({bugs: cuts, days, year})
     });
 
     test.afterEach(() => {
@@ -128,6 +128,19 @@ test.describe('Neo.examples.worker.mendedYear.canvas.BowlRenderer', () => {
         expect(BowlRenderer.clock.animationId).toBeNull();
         expect(run()).toEqual([]);
         expect(BowlRenderer.frames).toBe(drawn)
+    });
+
+    test('lets gold flow while the year goes by, and is exact on the day at which it stands', () => {
+        BowlRenderer.setView({...view, date: 0});
+        run();
+        card.draws.length = 0;
+        BowlRenderer.setView({...view, date: 200});
+        run();
+
+        const paces = card.draws.flatMap(({values: {uPace}}) => uPace ? [uPace] : []);
+
+        expect(paces.some(([open, flow]) => open === 3 && flow === 7)).toBe(true);
+        expect(paces.at(-1)).toEqual([1e-4, 1e-4])
     });
 
     test('stops at a day that is named while the year rushes by, and never passes it', () => {
@@ -263,8 +276,16 @@ test.describe('Neo.examples.worker.mendedYear.canvas.BowlRenderer', () => {
         expect(parts).toEqual([...open, [0, count], ranges[7], ranges[7]]);
         expect(card.draws.slice(3).map(({values}) => values.uHalo > 0)).toEqual([...open.map(() => true), false, true, false]);
 
-        // Only its light has a rim
-        expect(card.draws.slice(3).map(({values}) => values.uRing)).toEqual([...open.map(() => 0), 0, 1, 0])
+        // Only the light of a short one has a rim
+        const rims = ({id}) => {
+            card.draws.length = 0;
+            BowlRenderer.setView({...view, chosen: id, still: true});
+            run();
+            return card.draws.filter(({values}) => values.uRing).map(({values}) => values.uRing)
+        };
+
+        expect(rims(cuts.at(-1))).toEqual([1]);
+        expect(rims(cuts[0])).toEqual([])
     });
 
     test('tells the card for every seam on which days the cracks open that it ends on', () => {
@@ -390,7 +411,7 @@ test.describe('Neo.examples.worker.mendedYear.canvas.BowlRenderer', () => {
         BowlRenderer.clearGraph();
         BowlRenderer.set({canvas: card.canvas, canvasId: 'bowl', context: null});
         BowlRenderer.updateSize(size);
-        BowlRenderer.setBugs({bugs: cuts, days, end, year});
+        BowlRenderer.setBugs({bugs: cuts, days, year});
         BowlRenderer.setView({...view, still: true});
 
         const drawn = BowlRenderer.whenDrawn();
@@ -403,7 +424,8 @@ test.describe('Neo.examples.worker.mendedYear.canvas.BowlRenderer', () => {
     test('has room beside the words for the whole wheel, and on a tall page below them for the bowl', () => {
         for (const [width, height] of [[1920, 1080], [1440, 900], [1280, 720], [1024, 768], [844, 390], [820, 1180], [768, 1024], [390, 844], [360, 640]]) {
             const {scale, x, y} = BowlRenderer.constructor.frameOf({height, width}),
-                  radius        = width > height ? 1.5 : 1.02;
+                  // On a tall page the edge of the wheel may leave, but not the months
+                  radius        = width > height ? Mesh.wheel.radius : Mesh.wheel.band[1];
 
             expect(x - scale * radius, `${width}x${height}`).toBeGreaterThan(width > height ? width * .2 : 0);
             expect(x + scale * radius, `${width}x${height}`).toBeLessThan(width);

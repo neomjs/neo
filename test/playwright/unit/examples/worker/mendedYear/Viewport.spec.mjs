@@ -50,7 +50,7 @@ test.describe('Neo.examples.worker.mendedYear', () => {
     function stand(answers={}) {
         const calls = [], {cuts, days, end, year} = Bugs.createCuts(rows, '2026-12-25T12:00Z');
 
-        host = Neo.create(BowlCanvas, {cuts, date: end, days, end, year});
+        host = Neo.create(BowlCanvas, {cuts, date: end, days, year});
 
         // No page is mounted here, so the canvas and its worker are stand-ins
         Object.defineProperties(host, {
@@ -255,7 +255,7 @@ test.describe('Neo.examples.worker.mendedYear', () => {
     test('looks at a crack from its height, and at a low one through the opening', async () => {
         let up = .8;
 
-        stand({whereIs: () => ({turn: 2, up})});
+        stand({whereIs: () => ({length: .9, turn: 2, up})});
 
         await host.show(1);
         expect([host.chosen, host.turn]).toEqual([1, 2]);
@@ -266,6 +266,27 @@ test.describe('Neo.examples.worker.mendedYear', () => {
         await host.show(2);
         expect(host.turn).toBeCloseTo(2 + Math.PI, 9);
         expect(host.tilt).toBe(1)
+    });
+
+    test('comes close to a short crack, and steps back with it, but never from where somebody went by hand', async () => {
+        let length = .9;
+
+        stand({whereIs: () => ({length, turn: 2, up: .5})});
+
+        await host.show(1);
+        expect(host.zoom).toBe(1);
+
+        length = .05;
+        await host.show(2);
+        expect(host.zoom).toBe(1.8);
+
+        host.chosen = null;
+        expect(host.zoom).toBe(1);
+
+        await host.show(2);
+        host.zoom   = 3;
+        host.chosen = null;
+        expect(host.zoom).toBe(3)
     });
 
     test('points at nothing while the year runs', () => {

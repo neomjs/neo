@@ -134,6 +134,7 @@ test.describe('Neo.examples.worker.mendedYear.Cracks', () => {
             const {a, b} = cracks.lines[index],
                   path   = cracks.pathOf(index);
 
+            expect(path.length).toBeGreaterThan(cracks.lengthOf(index) / .012);
             expect(path[0]).toEqual(Cracks.crumple(a));
             expect(path.at(-1)[0]).toBeCloseTo(Cracks.crumple(b)[0], 9);
             expect(Math.max(...path.slice(1).map(([turn, up], i) => Math.hypot(turn - path[i][0], up - path[i][1])))).toBeLessThan(.04)

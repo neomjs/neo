@@ -113,11 +113,6 @@ class BowlRenderer extends CanvasBase {
      */
     days = 365
     /**
-     * The day on which the bugs were counted. By then every crack is open, and all the gold has flown.
-     * @member {Number} end=365
-     */
-    end = 365
-    /**
      * The ids of the bugs a word has found. Null when none is searched.
      * @member {Number[]|null} found=null
      */
@@ -386,7 +381,6 @@ class BowlRenderer extends CanvasBase {
             uDark     : room.dark,
             uDate     : shown.date,
             uDay      : 2,
-            uEnd      : me.end,
             uEye      : eye,
             uFocus    : shown.focus,
             uFound    : 1,
@@ -406,7 +400,8 @@ class BowlRenderer extends CanvasBase {
             uMeant : .9 * ratio,
             uMonths: 0,
             uOver  : over,
-            uPace  : [3, 7],
+            // While the year goes by, a crack opens and gold flows. Once it stands, all is as it was on that day
+            uPace  : [3, 7].map(days => Math.max(1e-4, days * Math.min(1, Math.abs(me.speed.date) / 26))),
             uPixel : 1 / unit / ratio,
             uPool  : room.pool,
             uRight : right,
@@ -457,7 +452,10 @@ class BowlRenderer extends CanvasBase {
             me.drawShape({shape, values});
 
             if (chosen) {
-                me.drawShape({ranges: [chosen], shape, values: {...values, uHalo: 12 * ratio, uRing: 1}});
+                // A short crack is found by its ring. Beside a long one, the two lines of a ring would pass for cracks themselves
+                let ring = Math.max(0, Math.min(1, 3 - me.cracks.lengthOf(goal.chosen) * 5));
+
+                me.drawShape({ranges: [chosen], shape, values: {...values, uHalo: 12 * ratio, uRing: ring}});
                 me.drawShape({ranges: [chosen], shape, values})
             }
         }
@@ -497,8 +495,8 @@ class BowlRenderer extends CanvasBase {
     }
 
     /**
-     * @summary Finds the place of the wheel on the canvas. On a wide page the words stand to its left, on a tall one above and below, and
-     * the bowl takes the width there, a little higher: the wheel may go beyond it, but the day on its edge has to be seen.
+     * @summary Finds the place of the wheel on the canvas. On a wide page the words stand to its left, on a tall one above and below. There
+     * the months take the whole width, and all of it stands a little higher, so the day on the edge of the wheel is seen.
      * @param {{height: Number, width: Number}} size
      * @returns {{scale: Number, x: Number, y: Number}} In CSS pixels. `scale` is the radius of the bowl
      * @static
@@ -508,9 +506,9 @@ class BowlRenderer extends CanvasBase {
             room   = isWide ? width - Math.min(380, width * .34) : width;
 
         return {
-            scale: isWide ? Math.min(room / 3.3, height * .32) : Math.min(width / 2.5, height * .2),
+            scale: isWide ? Math.min(room / 3.1, height * .34) : Math.min(width / 2.8, height * .2),
             x    : isWide ? width - room / 2 : width / 2,
-            y    : height * (isWide ? .47 : .45)
+            y    : height * (isWide ? .47 : .46)
         }
     }
 
@@ -658,13 +656,12 @@ class BowlRenderer extends CanvasBase {
      * @param {Object}   data
      * @param {Object[]} data.bugs As `Bugs.createCuts()` orders them
      * @param {Number}   data.days The length of the year
-     * @param {Number}   data.end  The day on which they were counted
      * @param {Number}   data.year
      */
-    setBugs({bugs, days, end, year}) {
+    setBugs({bugs, days, year}) {
         let me = this;
 
-        me.set({bugs, days, end, year});
+        me.set({bugs, days, year});
         me.cracks.bugs = bugs;
         me.context && !me.context.isContextLost() && me.createScene();
         me.render()
@@ -782,13 +779,14 @@ class BowlRenderer extends CanvasBase {
     /**
      * @param {Object} data
      * @param {Number} data.id
-     * @returns {{turn: Number, up: Number}|null} Where on the wall the crack of a bug passes its day
+     * @returns {{length: Number, turn: Number, up: Number}|null} Where on the wall the crack of a bug passes its day, and how long it is
      */
     whereIs({id}) {
-        let index      = this.bugs.findIndex(bug => bug.id === id),
-            [turn, up] = index < 0 ? [] : Cracks.crumple(this.cracks.lines[index].day);
+        let {bugs, cracks} = this,
+            index          = bugs.findIndex(bug => bug.id === id),
+            [turn, up]     = index < 0 ? [] : Cracks.crumple(cracks.lines[index].day);
 
-        return index < 0 ? null : {turn, up}
+        return index < 0 ? null : {length: cracks.lengthOf(index), turn, up}
     }
 
     /**

@@ -96,7 +96,7 @@ class Bugs extends Store {
                     id,
                     mended: to,
                     turn  : from / days * Math.PI * 2,
-                    width : Math.max(to === null ? .008 : 0, .0019 + .0125 * (Math.log1p(((to ?? end) - from) * 24) / Math.log1p(days * 24)) ** 1.6)
+                    width : Math.max(to === null ? .005 : 0, .0019 + .0125 * (Math.log1p(((to ?? end) - from) * 24) / Math.log1p(days * 24)) ** 1.6)
                 }
             });
 

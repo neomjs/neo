@@ -79,7 +79,6 @@ class Viewport extends BaseViewport {
                         cuts   : 'cuts',
                         date   : 'date',
                         days   : 'days',
-                        end    : 'end',
                         found  : 'found',
                         hidden : ({hasBowl}) => !hasBowl,
                         pointed: {key: 'pointed', twoWay: true},
@@ -104,24 +103,19 @@ class Viewport extends BaseViewport {
                         bind  : {
                             text: ({days, end, leftText, totalText, year}) =>
                                 `${end < days ? `So far in ${year}, people and AI agents have` : `In ${year}, people and AI agents`} found ` +
-                                `${totalText} bugs in Neo.mjs, the web engine behind this page, and mended all but ${leftText}.`
+                                `${totalText} bugs in Neo.mjs, the application engine behind this page, and mended all but ${leftText}.`
                         },
                         tag   : 'p'
                     }, {
                         module: Component,
                         bind  : {hidden: ({hasBowl}) => !hasBowl},
                         tag   : 'p',
-                        text  : 'Each one is a crack in this bowl, at the day it was found. One turn of the bowl is the year.'
+                        text  : 'Each one is a crack in this bowl, placed on the day it was found. Once around the bowl is one year.'
                     }, {
                         module: Component,
                         bind  : {hidden: ({hasBowl}) => !hasBowl},
                         tag   : 'p',
                         text  : 'The wider a crack, the longer the bug was open.'
-                    }, {
-                        module: Component,
-                        bind  : {text: ({halfText}) => `Half of the bugs were mended within ${halfText}.`},
-                        cls   : ['mended-year-half'],
-                        tag   : 'p'
                     }, {
                         module: Component,
                         bind  : {hidden: 'hasBowl'},
@@ -134,7 +128,7 @@ class Viewport extends BaseViewport {
 
                         items: [{
                             module: Component,
-                            bind  : {text: ({dateText}) => `By ${dateText}`},
+                            bind  : {text: ({dateText}) => `On ${dateText}`},
                             cls   : ['mended-year-date']
                         }, {
                             module: Component,

@@ -59,11 +59,6 @@ class BowlCanvas extends MotionCanvas {
             wheel        : {fn: 'onWheel', local: true, passive: false}
         }],
         /**
-         * The day on which the bugs were counted.
-         * @member {Number} end=365
-         */
-        end: 365,
-        /**
          * The ids of the bugs a word has found. Null when none is searched.
          * @member {Number[]|null} found_=null
          * @reactive
@@ -147,6 +142,12 @@ class BowlCanvas extends MotionCanvas {
     }
 
     /**
+     * How close `show()` has come to the chosen crack.
+     * @member {Number|null} closeUp=null
+     * @protected
+     */
+    closeUp = null
+    /**
      * Whether the canvas worker has the bugs. Before, it can show no day.
      * @member {Boolean} hasCracks=false
      * @protected
@@ -184,7 +185,14 @@ class BowlCanvas extends MotionCanvas {
      * @protected
      */
     afterSetChosen(value, oldValue) {
-        this.paint()
+        let me = this;
+
+        // Who came close only for this crack steps back with it
+        if (value === null && me.zoom === me.closeUp) {
+            me.zoom = 1
+        }
+
+        me.paint()
     }
 
     /**
@@ -540,7 +548,6 @@ class BowlCanvas extends MotionCanvas {
                     bugs    : me.cuts,
                     canvasId: me.getCanvasId(),
                     days    : me.days,
-                    end     : me.end,
                     windowId: me.windowId,
                     year    : me.year
                 });
@@ -591,8 +598,8 @@ class BowlCanvas extends MotionCanvas {
     }
 
     /**
-     * @summary Lets the seam of a bug glow, turns it to the front, and looks at it from its own height. Low on the wall the outside faces
-     * the wheel. There one looks through the opening instead, at the same seam on the inside of the far wall.
+     * @summary Turns the crack of a bug to the front, and looks at it from its own height, the closer the shorter it is. Low on the wall
+     * the outside faces the wheel. There one looks through the opening instead, at the same crack on the inside of the far wall.
      * @param {Number} id
      * @returns {Promise<void>}
      */
@@ -605,7 +612,12 @@ class BowlCanvas extends MotionCanvas {
         place = me.hasCracks && await me.renderer.whereIs({canvasId: me.getCanvasId(), id, windowId: me.windowId});
 
         if (place && !me.isDestroyed) {
-            me.set(place.up < .35 ? {tilt: 1, turn: place.turn + Math.PI} : {tilt: .14 + .42 * place.up, turn: place.turn})
+            me.closeUp = Math.max(1, Math.min(1.8, .4 / place.length));
+
+            me.set({
+                ...(place.up < .35 ? {tilt: 1, turn: place.turn + Math.PI} : {tilt: .14 + .42 * place.up, turn: place.turn}),
+                zoom: me.closeUp
+            })
         }
     }
 }

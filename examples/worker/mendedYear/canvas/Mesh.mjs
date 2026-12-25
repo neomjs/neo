@@ -31,7 +31,7 @@ class Mesh extends Base {
      * @member {{band: Number[], bottom: Number, radius: Number}} wheel
      * @static
      */
-    static wheel = {band: [1.17, 1.4], bottom: -.16, radius: 1.5}
+    static wheel = {band: [1.1, 1.3], bottom: -.16, radius: 1.37}
 
     /**
      * @returns {{corners: Float32Array, size: Number, triangles: Uint32Array}} Per corner a point, a normal, and whether it's inside
