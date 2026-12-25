@@ -76,7 +76,6 @@
   },
   "src/component/Splitter.mjs": {
     "max-positional-params": ["Splitter.applyResize"],
-    "method-order": ["Splitter.afterSetDirection","Splitter.cleanupResize","Splitter.initAsync","Splitter.onDragCancel"],
     "prefer-me-alias": ["Splitter.afterSetSize","Splitter.hasSiblingMinSize"]
   },
   "src/component/Timer.mjs": {
