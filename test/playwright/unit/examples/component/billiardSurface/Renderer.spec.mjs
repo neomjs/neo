@@ -384,5 +384,59 @@ test.describe('Neo.examples.component.billiardSurface.Renderer', () => {
             Renderer.animationId             = null;
             globalThis.requestAnimationFrame = origRaf
         }
+    });
+
+    test('resetFlow waits until easing reaches identity and yields if a drag or clear interrupts it', async () => {
+        resetRenderer(1200, 800);
+
+        const
+            {ctx}   = createStubContext(1200, 800),
+            origRaf = globalThis.requestAnimationFrame,
+            sPlate  = Renderer.plates.surface;
+
+        globalThis.requestAnimationFrame = () => 1;
+        Renderer.context                 = ctx;
+
+        try {
+            Renderer.stretch = 0.75;
+            Renderer.shear   = 0.4;
+
+            const completed = Renderer.resetFlow();
+
+            expect(Renderer.targetFlow).toEqual({shear: 0, stretch: 0});
+            expect(Renderer.getTelemetry().stretch).toBeCloseTo(0.75, 4);
+
+            for (let i = 0; i < 80 && Renderer.targetFlow; i++) {
+                Renderer.render()
+            }
+
+            expect(await completed).toBe(true);
+            expect(Renderer.targetFlow).toBeNull();
+            expect(Renderer.getTelemetry().stretch).toBe(0);
+            expect(Renderer.getTelemetry().shear).toBe(0);
+            expect(Renderer.getTelemetry().det).toBeCloseTo(1, 12);
+
+            Renderer.stretch = 0.5;
+            Renderer.shear   = -0.3;
+
+            const interrupted = Renderer.resetFlow();
+            Renderer.updateMouseState({button: 0, buttons: 1, down: true, x: sPlate.cx, y: sPlate.cy});
+
+            expect(await interrupted).toBe(false);
+            expect(Renderer.targetFlow).toBeNull();
+            expect(Renderer.stretch).toBeCloseTo(0.5, 4);
+
+            Renderer.updateMouseState({button: 0, buttons: 0, up: true, x: sPlate.cx, y: sPlate.cy});
+
+            const cleared = Renderer.resetFlow();
+            Renderer.clearGraph();
+
+            expect(await cleared).toBe(false);
+            expect(Renderer.resetWaiters.length).toBe(0)
+        } finally {
+            Renderer.context                 = null;
+            Renderer.animationId             = null;
+            globalThis.requestAnimationFrame = origRaf
+        }
     })
 });

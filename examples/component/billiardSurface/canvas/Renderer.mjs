@@ -146,6 +146,12 @@ class Renderer extends Base {
      */
     presetId = 'golden-l'
     /**
+     * Resolvers waiting for the current `resetFlow()` ease to finish or be cancelled.
+     * @member {Function[]} resetWaiters=[]
+     * @protected
+     */
+    resetWaiters = []
+    /**
      * Horocycle shear parameter `s` of `SL(2, R)`.
      * @member {Number} shear=0
      * @protected
@@ -240,6 +246,16 @@ class Renderer extends Base {
                 me.plates = me.computePlates(me.canvasSize.width, me.canvasSize.height)
             }
         }
+    }
+
+    /**
+     * @summary Stops the render loop and settles any pending `resetFlow()` waiters.
+     * @param {Object} [data]
+     */
+    clearGraph(data) {
+        this.targetFlow = null;
+        this.settleResetWaiters(false);
+        super.clearGraph(data)
     }
 
     /**
@@ -782,6 +798,8 @@ class Renderer extends Base {
             targetFlow: null
         });
 
+        me.settleResetWaiters(false);
+
         if (me.canvasSize) {
             me.plates = me.computePlates(me.canvasSize.width, me.canvasSize.height)
         }
@@ -860,6 +878,7 @@ class Renderer extends Base {
         }
 
         me.targetFlow = null;
+        me.settleResetWaiters(false);
         me.dragState  = {
             active      : true,
             kind        : 'sl2',
@@ -953,7 +972,8 @@ class Renderer extends Base {
             me.shear   *= 0.84;
 
             if (Math.abs(me.stretch) < 1e-3 && Math.abs(me.shear) < 1e-3) {
-                me.set({shear: 0, stretch: 0, targetFlow: null})
+                me.set({shear: 0, stretch: 0, targetFlow: null});
+                me.settleResetWaiters(true)
             }
         }
 
@@ -1016,9 +1036,25 @@ class Renderer extends Base {
 
     /**
      * @summary Smoothly eases the `SL(2, R)` Teichmüller flow back to `(stretch=0, shear=0)`.
+     * Resolves `true` when identity is reached, or `false` if a later drag, preset change, or
+     * `clearGraph()` cancels the ease.
+     * @returns {Promise<Boolean>}
      */
     resetFlow() {
-        this.targetFlow = {shear: 0, stretch: 0}
+        let me = this;
+
+        me.settleResetWaiters(false);
+
+        if (Math.abs(me.stretch) < 1e-3 && Math.abs(me.shear) < 1e-3) {
+            me.set({shear: 0, stretch: 0, targetFlow: null});
+            return Promise.resolve(true)
+        }
+
+        me.targetFlow = {shear: 0, stretch: 0};
+
+        return new Promise(resolve => {
+            me.resetWaiters.push(resolve)
+        })
     }
 
     /**
@@ -1074,6 +1110,21 @@ class Renderer extends Base {
 
         if (id) {
             this.loadPreset(id)
+        }
+    }
+
+    /**
+     * @summary Resolves every pending `resetFlow()` waiter with `completed`.
+     * @param {Boolean} completed
+     * @protected
+     */
+    settleResetWaiters(completed) {
+        let waiters = this.resetWaiters;
+
+        this.resetWaiters = [];
+
+        for (let resolve of waiters) {
+            resolve(completed)
         }
     }
 
