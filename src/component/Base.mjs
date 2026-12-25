@@ -12,11 +12,10 @@ import {isDescriptor}                                                    from '.
 import {getStartTheme, isThemeClass, needsThemeScope, THEME_SCOPE_CLASS} from '../util/Theme.mjs';
 
 const
-    addUnits          = value => value == null ? value : isNaN(value) ? value : `${value}px`,
-    closestController = Symbol.for('closestController'),
+    addUnits      = value => value == null ? value : isNaN(value) ? value : `${value}px`,
     // A number with a unit made of letters: `%` has no px value without an axis and a containing block
-    lengthRE          = /^\d*\.?\d+[a-z]+$/i,
-    recordTokenRE     = /\{record\.([\w-]+)\}/g;
+    lengthRE      = /^\d*\.?\d+[a-z]+$/i,
+    recordTokenRE = /\{record\.([\w-]+)\}/g;
 
 /**
  * @typedef {Object} ComponentReferenceConfig
@@ -1772,29 +1771,12 @@ class Component extends Abstract {
     }
 
     /**
-     * Returns this.controller or the closest parent controller
-     * @param {String} [ntype]
+     * @summary Returns `this.controller` or the closest matching ancestor controller, traversing dynamically on each call.
+     * @param {String} [ntype] Optional controller ntype to match along the ancestor chain
      * @returns {Neo.controller.Component|null}
      */
     getController(ntype) {
-        let me = this,
-            controller;
-
-        if (!ntype) {
-            controller = me[closestController];
-
-            if (controller) {
-                return controller
-            }
-        }
-
-        controller = me.getConfigInstanceByNtype('controller', ntype);
-
-        if (!ntype) {
-            me[closestController] = controller
-        }
-
-        return controller
+        return this.getConfigInstanceByNtype('controller', ntype)
     }
 
     /**

@@ -465,8 +465,14 @@ class Container extends Component {
                     // Convenience logic, especially for moving components into different browser windows:
                     // A component might rely on references & handler methods inside the previous controller realm
                     // todo: We need ?. until functional.component.Base supports controllers
-                    if (!item.controller && !me.getController() && parent.getController?.()) {
-                        item.controller = {parent: parent.getController()}
+                    let controller = !me.getController() && parent.getController?.();
+
+                    if (controller) {
+                        if (!item.controller) {
+                            item.controller = {parent: controller}
+                        } else {
+                            item.controller.parent ??= controller
+                        }
                     }
                 }
 
