@@ -62,6 +62,12 @@ class Breadcrumb extends Toolbar {
      */
     #adoptLoadedStore = false
     /**
+     * Tracks whether the incoming store was built by this instance.
+     * @member {Boolean} #buildsStore=false
+     * @private
+     */
+    #buildsStore = false
+    /**
      * The store created by this instance and owned by it.
      * @member {Neo.data.Store|null} #ownedStore=null
      * @private
@@ -145,17 +151,19 @@ class Breadcrumb extends Toolbar {
     afterSetStore(value, oldValue) {
         let me = this;
 
-        if (oldValue && oldValue !== value) {
-            oldValue.un?.({load: me.onStoreLoad, scope: me})
+        if (oldValue === value) {
+            return
         }
 
+        if (oldValue) {
+            oldValue.un({load: me.onStoreLoad, scope: me});
+            oldValue === me.#ownedStore && oldValue.destroy()
+        }
+
+        me.#ownedStore = me.#buildsStore ? value : null;
+
         if (value) {
-            if (value !== oldValue) {
-                value.on({
-                    load : me.onStoreLoad,
-                    scope: me
-                })
-            }
+            value.on({load: me.onStoreLoad, scope: me});
 
             if (oldValue !== undefined && me.#adoptLoadedStore) {
                 me.#adoptLoadedStore = false;
@@ -175,23 +183,16 @@ class Breadcrumb extends Toolbar {
      */
     beforeSetStore(value, oldValue) {
         let me         = this,
-            isBorrowed = Neo.typeOf(value) === 'NeoInstance',
-            nextStore;
+            isInstance = Neo.typeOf(value) === 'NeoInstance';
 
-        me.#adoptLoadedStore = isBorrowed && value.getCount?.() > 0;
-        nextStore = ClassSystemUtil.beforeSetInstance(value, null, me.defaultStoreConfig);
-
-        if (oldValue && oldValue !== nextStore) {
-            oldValue.un?.({load: me.onStoreLoad, scope: me});
-
-            if (oldValue === me.#ownedStore) {
-                oldValue.destroy?.()
-            }
+        if (value === oldValue) {
+            return value
         }
 
-        me.#ownedStore = (nextStore && !isBorrowed) ? nextStore : null;
+        me.#adoptLoadedStore = isInstance && value.getCount?.() > 0;
+        me.#buildsStore      = Boolean(value) && !isInstance;
 
-        return nextStore
+        return ClassSystemUtil.beforeSetInstance(value, null, me.defaultStoreConfig)
     }
 
     /**

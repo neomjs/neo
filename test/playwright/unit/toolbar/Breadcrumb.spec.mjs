@@ -261,8 +261,8 @@ test.describe('Neo.toolbar.Breadcrumb store ownership (#24915)', () => {
         await breadcrumb.initVnode();
         breadcrumb.mounted = true;
 
-        let loadCount = 0;
-        const original = breadcrumb.afterSetActiveKey.bind(breadcrumb);
+        let   loadCount = 0;
+        const original  = breadcrumb.afterSetActiveKey.bind(breadcrumb);
         breadcrumb.afterSetActiveKey = (...args) => {
             loadCount++;
             return original(...args)
@@ -314,8 +314,8 @@ test.describe('Neo.toolbar.Breadcrumb store ownership (#24915)', () => {
             return listeners.some(listener => listener.scope === breadcrumb && listener.fn === breadcrumb.onStoreLoad)
         };
 
-        let loadCount = 0;
-        const original = breadcrumb.afterSetActiveKey.bind(breadcrumb);
+        let   loadCount = 0;
+        const original  = breadcrumb.afterSetActiveKey.bind(breadcrumb);
         breadcrumb.afterSetActiveKey = (...args) => {
             loadCount++;
             return original(...args)
@@ -356,6 +356,30 @@ test.describe('Neo.toolbar.Breadcrumb store ownership (#24915)', () => {
 
         breadcrumb.destroy();
         expect(newOwnedStore.isDestroyed).toBe(true)
+    });
+
+    test('self-reassigning an internally created config store preserves ownership so destroy() still destroys it', async () => {
+        const breadcrumb = Neo.create(Breadcrumb, {
+            appName,
+            activeKey         : 2,
+            store             : {data: sampleRoutes.map(item => ({...item}))},
+            updateOnHashChange: false
+        });
+
+        await Promise.resolve();
+
+        const ownedStore = breadcrumb.store;
+        expect(ownedStore).toBeTruthy();
+        expect(ownedStore.isDestroyed).toBeFalsy();
+
+        breadcrumb.store = breadcrumb.store;
+        await Promise.resolve();
+
+        expect(breadcrumb.store).toBe(ownedStore);
+        expect(ownedStore.isDestroyed).toBeFalsy();
+
+        breadcrumb.destroy();
+        expect(ownedStore.isDestroyed).toBe(true)
     });
 
     test('setting breadcrumb.store = null clears rendered breadcrumb items', async () => {
