@@ -24,10 +24,6 @@ class MainStore extends Store {
          */
         className: 'Neo.examples.grid.issues.MainStore',
         /**
-         * @member {Boolean} autoLoad=true
-         */
-        autoLoad: true,
-        /**
          * @member {Neo.data.Model} model=Model
          */
         model: Model,
