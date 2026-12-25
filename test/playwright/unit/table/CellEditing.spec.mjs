@@ -216,7 +216,7 @@ test.describe('Neo.table.plugin.CellEditing', () => {
               ownKeys          = () => table.body.keys.keys.filter(key => key.scope === plugin).length,
               selectionScopes  = () => selectionModel.toJSON().listeners.selectionChange?.length ?? 0;
 
-        table.fire('selectionModelChange', {value: selectionModel});
+        table.body.fire('selectionModelChange', {value: selectionModel});
 
         expect(ownKeys(), 'control: Enter and Space').toBe(2);
         expect(selectionScopes(), 'control: the selection listener').toBe(1);
@@ -252,5 +252,119 @@ test.describe('Neo.table.plugin.CellEditing', () => {
 
         expect(() => table.destroy()).not.toThrow();
         expect(calls).toBe(0)
+    })
+});
+
+/**
+ * @summary The cell editing plugin observes the selection model of the table body, not of the table container.
+ */
+test.describe('Neo.table.plugin.CellEditing body selectionModel', () => {
+    let plugin, record, store, table;
+
+    test.beforeEach(async () => {
+        store = Neo.create(Store, {
+            model: {module: Model, fields: [
+                {name: 'id', type: 'Integer'}, {name: 'label', type: 'String'}
+            ]},
+            data: [{id: 1, label: 'Alpha'}]
+        });
+
+        table = Neo.create(TableContainer, {
+            appName,
+            columns: [{dataField: 'label', editable: true, text: 'Label'}],
+            store
+        });
+        await Promise.resolve();
+
+        table.body.createViewData();
+        table.body.promiseUpdate = async () => {};
+        record = store.get(1)
+    });
+
+    test.afterEach(() => {
+        plugin?.isDestroyed !== true && plugin?.destroy();
+        table.destroy();
+        store.destroy()
+    });
+
+    /**
+     * @param {Neo.selection.Model} model
+     * @returns {String[]} the event names the model gets a listener for
+     */
+    const spyOnModel = model => {
+        const calls = [],
+              on    = model.on.bind(model);
+
+        model.on = (...args) => {
+            calls.push(args[0]);
+            return on(...args)
+        };
+
+        return calls
+    };
+
+    test('a selectionModel already on the table body before the plugin constructs gets observed', async () => {
+        table.body.selectionModel = {module: CellModel};
+
+        const cellModel = table.body.selectionModel,
+              calls     = spyOnModel(cellModel);
+
+        table.plugins = [{module: CellEditing, appName}];
+        plugin = table.getPlugin('table-cell-editing');
+
+        expect(calls).toEqual(['selectionChange'])
+    });
+
+    test('swapping table.body.selectionModel at runtime reaches the plugin', async () => {
+        table.plugins = [{module: CellEditing, appName}];
+        plugin = table.getPlugin('table-cell-editing');
+
+        table.body.selectionModel = {module: CellModel};
+
+        const cellModel = table.body.selectionModel,
+              calls     = spyOnModel(cellModel);
+
+        cellModel.register(table.body);
+
+        expect(calls).toContain('selectionChange')
+    });
+
+    test('onSelectionModelChange with a null value does not throw', async () => {
+        table.plugins = [{module: CellEditing, appName}];
+        plugin = table.getPlugin('table-cell-editing');
+
+        expect(() => plugin.onSelectionModelChange({value: null})).not.toThrow()
+    });
+
+    test('selectCell re-selects the cell on the table body selection model', async () => {
+        table.body.selectionModel = {module: CellModel};
+        table.plugins = [{module: CellEditing, appName}];
+        plugin = table.getPlugin('table-cell-editing');
+        plugin.focusCells = false;
+
+        const cellId    = table.body.getCellId(record, 'label'),
+              cellModel = table.body.selectionModel;
+
+        cellModel.register(table.body);
+        plugin.selectCell({path: [{cls: ['neo-table-cell'], id: cellId}]});
+
+        expect(cellModel.items).toContain(cellId)
+    });
+
+    test('destroying the plugin detaches selectionModelChange from the table body', async () => {
+        table.plugins = [{module: CellEditing, appName}];
+        plugin = table.getPlugin('table-cell-editing');
+
+        const un    = table.body.un.bind(table.body),
+              calls = [];
+
+        table.body.un = (...args) => {
+            calls.push(args[0]);
+            return un(...args)
+        };
+
+        plugin.destroy();
+
+        expect(calls).toContain('selectionModelChange')
     })
 });
