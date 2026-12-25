@@ -69,7 +69,8 @@ async function createHarness({dragResortable=true, firstColumn={dataField: 'col1
         body,
         getAriaColumnOffset: () => 0,
         headerWrapper      : {
-            groupRow: {
+            getToolbars: () => [toolbar],
+            groupRow   : {
                 project() {
                     groupProjects++
                 }

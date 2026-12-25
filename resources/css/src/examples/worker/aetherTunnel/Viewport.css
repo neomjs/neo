@@ -492,11 +492,18 @@
     }
 
     @media (max-height: 620px) {
-        height    : auto;
-        min-height: 100dvh;
+        height    : 100dvh;
+        max-height: 100dvh;
+        overflow-x: hidden;
         overflow-y: auto;
 
-        .aether-main,
+        .aether-main {
+            flex      : 1 0 auto !important;
+            height    : auto;
+            max-height: none;
+            overflow  : visible;
+        }
+
         .aether-stage-column,
         .aether-panel {
             height    : auto;

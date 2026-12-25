@@ -154,7 +154,7 @@ export function intercept(target, targetMethodName, interceptFunction, scope, pr
 }
 
 /**
- * Locate a callable function by name in the passed scope.
+ * @summary Locate a callable function by name in the passed scope.
  *
  * If the name starts with 'up.', the parent Component chain is searched.
  *
@@ -166,6 +166,10 @@ export function intercept(target, targetMethodName, interceptFunction, scope, pr
  */
 export function resolveCallback(fn, scope=this) {
     if (Neo.isString(fn)) {
+        if (!scope) {
+            return {fn: undefined, scope}
+        }
+
         if (!scope[fn] && fn.startsWith('up.')) {
             fn = fn.slice(3);
             while (!scope[fn] && (scope = scope.parent));
@@ -173,7 +177,7 @@ export function resolveCallback(fn, scope=this) {
             scope = scope.getController?.()?.getHandlerScope(fn, null) || scope
         }
 
-        fn = scope[fn]
+        fn = scope?.[fn]
     }
 
     return {fn, scope}

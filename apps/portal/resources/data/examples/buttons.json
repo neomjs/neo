@@ -175,6 +175,27 @@
         "lookFor": "Press Save for the main action or the arrow for Save as…, Export and Print, and move the icon in the panel."
     },
     {
+        "id": "button-segmented",
+        "kind": "component",
+        "image": "devmode/tiles/button-segmented-14.jpg",
+        "hasLightCover": true,
+        "name": "Segmented",
+        "environments": ["Desktop", "Mobile"],
+        "sourceUrl": "examples/button/segmented",
+        "urls": {
+            "devmode": "examples/button/segmented/index.html",
+            "dist_dev": "dist/development/examples/button/segmented/index.html",
+            "dist_esm": "dist/esm/examples/button/segmented/index.html",
+            "dist_prod": "dist/production/examples/button/segmented/index.html"
+        },
+        "hiddenIn": [],
+        "family": "buttons",
+        "order": 1357,
+        "component": "Segmented",
+        "feature": "One choice out of a few, side by side",
+        "lookFor": "Move with the arrow keys and choose with Space. They pass over the disabled month."
+    },
+    {
         "id": "menu-list",
         "kind": "component",
         "image": "devmode/tiles/menu-list-14.jpg",
