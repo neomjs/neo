@@ -589,6 +589,12 @@ class Container extends BaseContainer {
                 insertIndex += cardContainer.items.length - prevLen
             }
 
+            if (!silent && len > 0) {
+                // Each card went in silently; flush the body container once so the new cards mount.
+                cardContainer.updateDepth = -1;
+                cardContainer.update()
+            }
+
             superItem = returnArray
         } else if (item && typeof item === 'object') {
             i   = 0;

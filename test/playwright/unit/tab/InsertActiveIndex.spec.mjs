@@ -278,7 +278,7 @@ test.describe('TabContainer#insert activeIndex preservation', () => {
         expect(tabs.getTabButtons().map(button => button.pressed)).toEqual([false, false, true, false])
     });
 
-    test('leaves a single clean active card for array insert with activateInsertedTabs=true', async () => {
+    test('activates the last inserted card for array insert with activateInsertedTabs=true (pre-mount)', async () => {
         createTabs({activateInsertedTabs: true, activeIndex: 0, removeInactiveCards: true});
         await Promise.resolve();
 
@@ -296,10 +296,11 @@ test.describe('TabContainer#insert activeIndex preservation', () => {
               activeIndex = tabs.activeIndex,
               activeCards = tabs.getCardContainer().items.filter(card => card.wrapperCls.includes('neo-active-item'));
 
-        expect(inserted).toContain(activeCard);
+        expect(activeIndex).toBe(1);
+        expect(activeCard).toBe(inserted[1]);
         expect(tabs.getCardContainer().items).toEqual([inserted[0], inserted[1], cardA, cardB]);
-        expect(tabs.getCardContainer().layout.activeIndex).toBe(activeIndex);
-        expect(activeCards).toEqual([activeCard]);
+        expect(tabs.getCardContainer().layout.activeIndex).toBe(1);
+        expect(activeCards).toEqual([inserted[1]]);
 
         tabs.getCardContainer().items.forEach((card, index) => {
             if (index === activeIndex) {
