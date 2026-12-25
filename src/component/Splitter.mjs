@@ -99,42 +99,42 @@ class Splitter extends Component {
          * @reactive
          */
         resizeTarget_: 'next',
+        /**
+         * Either height or with, depending on the direction.
+         * Defaults to px
+         * @member {Number} size_=10
+         * @reactive
+         */
+        size_: 10
+    }
+
     /**
-     * Either height or with, depending on the direction.
-     * Defaults to px
-     * @member {Number} size_=10
-     * @reactive
+     * Per-instance measured runtime state, projected onto the separator's `aria-value*` attributes.
+     * Deliberately not reactive configs: nothing subscribes to them, and one consistent mutation path
+     * beats a config write for values the next queued chain step overwrites anyway.
      */
-    size_: 10
-}
 
-/**
- * Per-instance measured runtime state, projected onto the separator's `aria-value*` attributes.
- * Deliberately not reactive configs: nothing subscribes to them, and one consistent mutation path
- * beats a config write for values the next queued chain step overwrites anyway.
- */
+    /**
+     * Bounded sibling extent along the resize axis, projected onto `aria-valuemax`. NaN until measured.
+     * @member {Number} separatorMax=NaN
+     * @protected
+     */
+    separatorMax = Number.NaN
 
-/**
- * Bounded sibling extent along the resize axis, projected onto `aria-valuemax`. NaN until measured.
- * @member {Number} separatorMax=NaN
- * @protected
- */
-separatorMax = Number.NaN
+    /**
+     * Effective pixel floor of the selected sibling, projected onto `aria-valuemin`. NaN until measured.
+     * @member {Number} separatorMin=NaN
+     * @protected
+     */
+    separatorMin = Number.NaN
 
-/**
- * Effective pixel floor of the selected sibling, projected onto `aria-valuemin`. NaN until measured.
- * @member {Number} separatorMin=NaN
- * @protected
- */
-separatorMin = Number.NaN
-
-/**
- * Committed extent of the selected sibling along the resize axis, projected onto `aria-valuenow`.
- * NaN until the first measurement or commit.
- * @member {Number} separatorValue=NaN
- * @protected
- */
-separatorValue = Number.NaN
+    /**
+     * Committed extent of the selected sibling along the resize axis, projected onto `aria-valuenow`.
+     * NaN until the first measurement or commit.
+     * @member {Number} separatorValue=NaN
+     * @protected
+     */
+    separatorValue = Number.NaN
 
     /**
      * Monotonic token which invalidates an asynchronous DragZone start after end, cancel, or destroy.
@@ -339,7 +339,7 @@ separatorValue = Number.NaN
         }
 
         me.registerSeparatorKeys(Boolean(me.mounted) && !me.disabled);
-        me.registerParentResizeObserver(true)
+        me.registerParentResizeObserver(Boolean(me.mounted))
     }
 
 
@@ -1036,18 +1036,23 @@ separatorValue = Number.NaN
      * @protected
      */
     async registerParentResizeObserver(register, windowId=this.windowId) {
-        let me     = this,
-            parent = me.parent;
+        let me          = this,
+            parent      = me.parent,
+            componentId = me.id,
+            parentId    = me.getLayoutElementId(parent);
 
         if (!me.canKeyboardResize() || !parent || !windowId) return;
 
         let resizeObserver = await Neo.currentWorker?.getAddon('ResizeObserver', windowId)?.catch(() => null);
 
-        if (!resizeObserver || me.isDestroyed) return;
+        // Both ids are read before the await, so an unregister that resumes after destroy still names
+        // its holder; a register that resumes after destroy returns — destroy() has already run the
+        // unregister below, and a holder registered that late would never be removed.
+        if (!resizeObserver || (register && me.isDestroyed)) return;
 
-        register && !me.isDestroyed
-            ? resizeObserver.register({componentId: me.id, id: me.getLayoutElementId(parent), windowId})
-            : resizeObserver.unregister({componentId: me.id, id: me.getLayoutElementId(parent), windowId})
+        register
+            ? resizeObserver.register({componentId, id: parentId, windowId})
+            : resizeObserver.unregister({componentId, id: parentId, windowId})
     }
 
 
@@ -1089,9 +1094,9 @@ separatorValue = Number.NaN
             domAccess = Neo.main.DomAccess;
 
         let results = await Promise.all(ids.map(id => {
-            if (!id || typeof domAccess?.getComputedStyle !== 'function') return null;
+            if (!id || !me.windowId || typeof domAccess?.getComputedStyle !== 'function') return null;
 
-            return me.trap(domAccess.getComputedStyle({id, style: keys})).catch(() => null)
+            return me.trap(domAccess.getComputedStyle({id, style: keys, windowId: me.windowId})).catch(() => null)
         }));
 
         if (me.isDestroyed) return [null, null];
