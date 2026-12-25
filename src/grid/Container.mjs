@@ -366,6 +366,15 @@ class GridContainer extends BaseContainer {
     }
 
     /**
+     * @summary The active cell-editing session owned by {@link Neo.grid.plugin.CellEditing}, or `null` when idle or absent.
+     * @member {Object|null} editSession
+     * @readonly
+     */
+    get editSession() {
+        return this.getPlugin('grid-cell-editing')?.session ?? null
+    }
+
+    /**
      * @member {Boolean} hasLockedColumns
      * @readonly
      */
