@@ -108,7 +108,8 @@ export function debounce(callback, scope, delay=300) {
 
     const wrapper = function(...args) {
         // leading edge => trigger the first call right away
-        if (!Neo.isNumber(debounceTimer)) {
+        // A timer handle is a number in browsers and a Timeout object in Node.js
+        if (!debounceTimer) {
             // we need to check if the scope (instance) did not get destroyed yet
             scope?.id && callback.apply(scope, args);
 
