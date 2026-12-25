@@ -16,7 +16,11 @@ async function open(page) {
  * @returns {Promise<Object>} What the canvas worker has on the canvas
  */
 const shown = page => page.workers().find(worker => worker.url().includes('/worker/Canvas'))
-    .evaluate(() => Neo.examples.worker.northStar.canvas.SkyRenderer.getShown());
+    .evaluate(() => {
+        let {clock, frames, mended, shown} = Neo.examples.worker.northStar.canvas.SkyRenderer;
+
+        return {...shown, frames, isMoving: clock.animationId !== null, mended}
+    });
 
 /**
  * @summary Points around the middle of the ring, from three o'clock to noon, against the clock.
@@ -46,6 +50,7 @@ test.describe('examples/worker/northStar', () => {
         const today = new Date().getFullYear();
 
         await expect(year).toHaveText(`AD ${today}`);
+        await expect(slider).toHaveAttribute('aria-valuetext', `AD ${today}, Polaris is north`);
         expect(await shown(page)).toMatchObject({exposure: 4, isMoving: false, mended: {from: today, to: today}, year: today});
 
         await page.getByRole('button', {name: /^Thuban/}).click();
@@ -80,6 +85,23 @@ test.describe('examples/worker/northStar', () => {
         });
         expect((await shown(page)).frames).toBe(rest.frames);
         expect(errors).toEqual([])
+    });
+
+    test('the pole walks on its own until a key leads it', async ({page}) => {
+        const slider = page.getByRole('slider', {name: 'Year'}),
+            now      = async () => Number(await slider.getAttribute('aria-valuenow'));
+
+        await open(page);
+
+        const today = await now();
+
+        await page.getByRole('button', {name: 'Let the pole walk'}).click();
+        await expect.poll(now).toBeGreaterThan(today + 200);
+
+        await slider.press('ArrowLeft');
+        await expect(page.getByRole('button', {name: 'Let the pole walk'})).toBeVisible();
+        await expect.poll(async () => (await shown(page)).isMoving).toBe(false);
+        expect((await shown(page)).year).toBeCloseTo(await now(), 3)
     });
 
     test('jumps for those who want no motion', async ({page}) => {

@@ -101,11 +101,11 @@ class SkyCanvas extends MotionCanvas {
      */
     grip = null
     /**
-     * Whether the canvas worker has the stars and may be told a year.
-     * @member {Boolean} isOpen=false
+     * Whether the canvas worker has the stars. Before, it can show no year.
+     * @member {Boolean} hasStars=false
      * @protected
      */
-    isOpen = false
+    hasStars = false
 
     /**
      * Triggered after the ages config got changed
@@ -135,7 +135,7 @@ class SkyCanvas extends MotionCanvas {
      */
     afterSetIsCanvasReady(value, oldValue) {
         super.afterSetIsCanvasReady(value, oldValue);
-        this.isOpen = false;
+        this.hasStars = false;
         this.open()
     }
 
@@ -202,9 +202,7 @@ class SkyCanvas extends MotionCanvas {
         if (me.frame) {
             angle = me.angleOf({x, y});
 
-            if (phase === 'start') {
-                me.fire('grab')
-            } else if (angle !== null && me.grip !== null) {
+            if (phase !== 'start' && angle !== null && me.grip !== null) {
                 pole    = Sky.poleAt(me.year);
                 me.year = me.yearAt(Math.atan2(pole[1], pole[0]) + angle - me.grip, me.year)
             }
@@ -225,14 +223,14 @@ class SkyCanvas extends MotionCanvas {
             angle = me.frame ? me.angleOf({x, y}) : null;
 
         if (angle !== null) {
-            me.fire('grab');
             me.year = me.yearAt(angle, (me.from + me.to) / 2)
         }
     }
 
     /**
-     * @summary Hands the catalogue to the canvas worker once both are there, and opens the shutter. The page names its ages when the
-     * stars have arrived. Whether motion is welcome has to be known first, or the shutter would be open already.
+     * @summary Hands the catalogue to the canvas worker once both are there, and lets the shutter open. That the stars have arrived
+     * is told by `ages`, which are worked out from them. Until `readMotion()` has answered, `still` is true and the first picture
+     * would stand there at once, so it's awaited.
      * @returns {Promise<void>}
      * @protected
      */
@@ -254,7 +252,7 @@ class SkyCanvas extends MotionCanvas {
                     windowId: me.windowId
                 });
 
-                me.isOpen = true;
+                me.hasStars = true;
                 me.paintSky();
 
                 drawn = await me.renderer.whenDrawn({canvasId: me.getCanvasId(), windowId: me.windowId});
@@ -273,7 +271,7 @@ class SkyCanvas extends MotionCanvas {
     paintSky() {
         let me = this;
 
-        if (me.isOpen && me.isCanvasReady) {
+        if (me.hasStars && me.isCanvasReady) {
             me.renderer.setSky({
                 canvasId: me.getCanvasId(),
                 exposure: me.exposure,

@@ -71,10 +71,11 @@ test.describe('Neo.examples.worker.northStar', () => {
 
     test('says nothing about the sky before it knows the stars', () => {
         provider = Neo.create(ViewportStateProvider, {stores: {stars: {autoLoad: false, module: Stars}}});
-
-        expect([says('northText'), says('distanceText')]).toEqual(['', '']);
         expect(says('yearText')).toBe(`AD ${new Date().getFullYear()}`);
-        expect(provider.describe(2026)).toBe('AD 2026')
+
+        provider.setData('year', 5000);
+        expect([says('yearText'), says('northText'), says('distanceText')]).toEqual(['AD 5000', '', '']);
+        expect(provider.describe(5000)).toBe('AD 5000')
     });
 
     test('tells those who hear the slider what the others see', () => {
@@ -91,25 +92,48 @@ test.describe('Neo.examples.worker.northStar', () => {
         expect([ages.at(0).name, ages.at(-1).name]).toEqual(['Vega', 'Vega']);
         expect([ages.at(0).value, ages.at(-1).value]).toEqual([says('from'), says('to')]);
 
-        // Each stands on the ring or outside of it, never within
-        ages.forEach(({value, x, y}) => {
-            const pole = Sky.project(Sky.poleAt(value));
+        // Each stands on the ring, or as far out as its star does if that is outside
+        ages.forEach(({id, name, value, x, y}) => {
+            const [pole, place] = [Sky.poleAt(value), Sky.placeOf(stars.find(row => row.id === id), value)].map(way => Sky.project(way));
 
-            expect(Math.hypot(x, y)).toBeGreaterThanOrEqual(Math.hypot(pole.x, pole.y) - 1e-12)
+            expect(Math.hypot(x, y), name).toBeCloseTo(Math.max(Math.hypot(pole.x, pole.y), Math.hypot(place.x, place.y)), 9)
         })
     });
 
     test('walks on its own up to the last year, and stops there', () => {
-        open(13400);
+        open(13540);
         provider.setData('playing', true);
+        expect(provider.clock.animationId).not.toBeNull();
         provider.clock.cancel();
 
         provider.onFrame(0);
-        provider.onFrame(100);
-        expect(says('year')).toBeCloseTo(13400 + provider.pace / 10, 6);
+        provider.onFrame(50);
+        expect(says('year')).toBeCloseTo(13540 + provider.pace / 20, 6);
 
-        provider.onFrame(1000);
+        provider.onFrame(150);
         expect(says('year')).toBe(says('to'));
+        expect(says('playing')).toBe(false);
+        expect(provider.clock.animationId).toBeNull()
+    });
+
+    test('goes on from where it was when the page was hidden for a while', () => {
+        open(2026);
+        provider.setData('playing', true);
+        provider.onFrame(0);
+        provider.onFrame(30000);
+
+        expect(says('year')).toBeLessThan(2026 + provider.pace / 5);
+        expect(says('playing')).toBe(true)
+    });
+
+    test('ends as soon as somebody else sets the year', () => {
+        open(2026);
+        provider.setData('playing', true);
+        provider.onFrame(0);
+        provider.onFrame(50);
+        expect(says('playing')).toBe(true);
+
+        provider.setData('year', 3000);
         expect(says('playing')).toBe(false);
         expect(provider.clock.animationId).toBeNull()
     });
@@ -120,6 +144,10 @@ test.describe('Neo.examples.worker.northStar', () => {
         test.beforeEach(() => {
             open(2026);
             controller = Neo.create(ViewportController, {component: {down: () => null, getStateProvider: () => provider, isConstructed: true}})
+        });
+
+        test.afterEach(() => {
+            controller.destroy()
         });
 
         test('a name calls the pole to the closer of its times, and Vega from there to her other one', () => {
@@ -152,7 +180,7 @@ test.describe('Neo.examples.worker.northStar', () => {
 
     test.describe('SkyCanvas', () => {
         const size = {height: 900, width: 1440};
-        let canvas, grabbed;
+        let canvas;
 
         /**
          * @param {Number} angle  Around the middle of the picture
@@ -166,10 +194,8 @@ test.describe('Neo.examples.worker.northStar', () => {
         };
 
         test.beforeEach(() => {
-            grabbed = 0;
-            canvas  = Neo.create(SkyCanvas, {from: -12043, rendererClassName: null, rendererImportPath: null, to: 13596, year: 2026});
-            canvas.frame = Sky.frameOf(size);
-            canvas.on('grab', () => {grabbed++})
+            canvas       = Neo.create(SkyCanvas, {from: -12043, rendererClassName: null, rendererImportPath: null, to: 13596, year: 2026});
+            canvas.frame = Sky.frameOf(size)
         });
 
         test.afterEach(() => {
@@ -181,7 +207,7 @@ test.describe('Neo.examples.worker.northStar', () => {
                 before    = angleOf(2026);
 
             canvas.onPan(at(-3, 'start'));
-            expect([canvas.year, grabbed]).toEqual([2026, 1]);
+            expect(canvas.year).toBe(2026);
 
             // Against the clock is ahead in time, also across the seam of atan2
             canvas.onPan(at(-3.1, 'move'));
@@ -201,10 +227,9 @@ test.describe('Neo.examples.worker.northStar', () => {
         });
 
         test('a tap calls the pole to its side, always within the years of the picture', () => {
-            for (let angle = 0; angle < 6.2; angle += .4) {
+            for (let angle = 0; angle < 6.28; angle += .02) {
                 canvas.onTap(at(angle));
-                expect(canvas.year).toBeGreaterThanOrEqual(-12043);
-                expect(canvas.year).toBeLessThanOrEqual(13596)
+                expect(canvas.year >= -12043 && canvas.year <= 13596, `${angle}: ${canvas.year}`).toBe(true)
             }
 
             // Nine o'clock lies in the past, from wherever one comes

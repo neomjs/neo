@@ -8,9 +8,9 @@ const fullTurn = Math.PI * 2;
  * @summary Draws the northern sky as a photograph with a long exposure: every star as the arc it runs through around the pole of
  * the year, and the way of the pole itself as a crack in the sky that is mended with gold where the pole has been.
  *
- * It holds no state of the app. `setSky()` names a year and an exposure, and the picture follows, like something heavy: it sets
- * off gently, has a greatest speed, and comes to rest. So a hand, a jump and the running clock need no words of their own. What
- * is kept here is only what has been drawn: the year on the canvas, and how far the gold goes. At rest nothing is drawn.
+ * The year that counts lives in the app. `setSky()` names it, and the picture follows, like something heavy: it sets off gently,
+ * has a greatest speed, and comes to rest. So a drag, a jump and the running clock are all the same call. What is kept here is the
+ * year on the canvas, and how far the gold goes. At rest nothing is drawn.
  *
  * @class Neo.examples.worker.northStar.canvas.SkyRenderer
  * @extends Neo.canvas.Base
@@ -39,7 +39,7 @@ class SkyRenderer extends CanvasBase {
          */
         remote: {
             app: [
-                'clearGraph', 'getShown', 'initGraph', 'pause', 'resume', 'setPalette', 'setSky', 'setStars', 'setTheme',
+                'clearGraph', 'initGraph', 'pause', 'resume', 'setPalette', 'setSky', 'setStars', 'setTheme',
                 'updateMouseState', 'updateSize', 'whenDrawn'
             ]
         },
@@ -90,11 +90,11 @@ class SkyRenderer extends CanvasBase {
      */
     named = new Set()
     /**
-     * How each value of the picture moves: the greatest speed per second, the time in seconds in which it settles, and how close
-     * to its goal it is there.
+     * How each value of the picture moves: the greatest speed per second, the time in seconds in which it settles, and how far off
+     * its goal it may be and count as there.
      * @member {Object} pace
      */
-    pace = {exposure: {close: .001, most: 3, settle: .4}, year: {close: .5, most: 9000, settle: .16}}
+    pace = {exposure: {most: 3, off: .001, settle: .4}, year: {most: 9000, off: .5, settle: .16}}
     /**
      * The way of the pole, point by point, as `createSeam()` laid it.
      * @member {Object|null} seam=null
@@ -416,15 +416,6 @@ class SkyRenderer extends CanvasBase {
     }
 
     /**
-     * @returns {{exposure: Number, frames: Number, isMoving: Boolean, mended: Object, year: Number}|null} What is on the canvas
-     */
-    getShown() {
-        let {clock, frames, mended, shown} = this;
-
-        return shown && {...shown, frames, isMoving: clock.animationId !== null, mended}
-    }
-
-    /**
      * @summary Takes one value of the picture a step toward its goal, as a spring does that never swings back.
      * @param {String} name    `exposure` or `year`
      * @param {Number} seconds
@@ -432,16 +423,16 @@ class SkyRenderer extends CanvasBase {
      * @protected
      */
     move(name, seconds) {
-        let {goal, shown, speed}  = this,
-            {close, most, settle} = this.pace[name],
-            way                   = shown[name] - goal[name],
-            near                  = Math.max(-most * settle, Math.min(most * settle, way)),
-            pull                  = 2 / settle,
-            decay                 = Math.exp(-pull * seconds),
-            push                  = (speed[name] + pull * near) * seconds,
-            next                  = shown[name] - near + (near + push) * decay;
+        let {goal, shown, speed} = this,
+            {most, off, settle}  = this.pace[name],
+            way                  = shown[name] - goal[name],
+            near                 = Math.max(-most * settle, Math.min(most * settle, way)),
+            pull                 = 2 / settle,
+            decay                = Math.exp(-pull * seconds),
+            push                 = (speed[name] + pull * near) * seconds,
+            next                 = shown[name] - near + (near + push) * decay;
 
-        if (Math.abs(way) < close || (next - goal[name]) * way < 0) {
+        if (Math.abs(way) < off || (next - goal[name]) * way < 0) {
             shown[name] = goal[name];
             speed[name] = 0;
             return false

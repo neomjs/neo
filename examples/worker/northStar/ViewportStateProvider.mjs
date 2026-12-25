@@ -6,15 +6,14 @@ import StateProvider from '../../../src/state/Provider.mjs';
 /**
  * @summary The state of the page: one year, and what follows from it.
  *
- * `year` is the only thing a hand moves. The canvas, the slider and the running clock all write it here, and everything the page
- * says is worked out from it: who is north, how far from the pole, and what is known of that time.
+ * The canvas, the slider, the names, the buttons and the running clock all write `year` here, and what the page says is worked out
+ * from it: who is north, how far from the pole, and what is told of that time.
  * @class Neo.examples.worker.northStar.ViewportStateProvider
  * @extends Neo.state.Provider
  */
 class ViewportStateProvider extends StateProvider {
     /**
-     * Those who wrote down that the pole moves, and two times at which nobody could or will have to. The first entry whose years
-     * hold the chosen one is told.
+     * What is told of a time: the first entry whose years hold the chosen one. Most years have none.
      *
      * Pytheas, by Hipparchus' commentary on Aratus: at the pole lies no star, but an empty space. Hipparchus, by the Almagest
      * VII 2: his places of the stars against those of Timocharis. Columbus, journal of 17 September 1492, in Markham's words.
@@ -93,6 +92,12 @@ class ViewportStateProvider extends StateProvider {
      * @member {Neo.examples.worker.northStar.Sky} sky
      */
     sky = Neo.create(Sky, {stars: [Sky.vega]})
+    /**
+     * The year to which the walk has brought the pole. Any other one was set by somebody who wants to lead it.
+     * @member {Number|null} walked=null
+     * @protected
+     */
+    walked = null
 
     /**
      * @param {Number} year The astronomical year
@@ -189,7 +194,8 @@ class ViewportStateProvider extends StateProvider {
         let me = this;
 
         if (key === 'year') {
-            me.lookUp()
+            me.lookUp();
+            value !== me.walked && me.setData('playing', false)
         } else if (key === 'playing') {
             me.lastFrame = null;
             value ? me.clock.request() : me.clock.cancel()
@@ -197,19 +203,21 @@ class ViewportStateProvider extends StateProvider {
     }
 
     /**
-     * @summary Lets the pole walk on, up to the last year.
+     * @summary Lets the pole walk on, up to the last year. A hidden page gets no frames, so a long wait counts as a short one, and
+     * the pole goes on from where it was.
      * @param {Number} time
      * @protected
      */
     onFrame(time) {
-        let me   = this,
-            last = me.getData('to'),
-            year = me.getData('year') + (time - (me.lastFrame ?? time)) / 1000 * me.pace;
+        let me     = this,
+            last   = me.getData('to'),
+            passed = Math.min(100, time - (me.lastFrame ?? time));
 
         me.lastFrame = time;
-        me.setData('year', Math.min(year, last));
+        me.walked    = Math.min(last, me.getData('year') + passed / 1000 * me.pace);
+        me.setData('year', me.walked);
 
-        if (year < last) {
+        if (me.walked < last) {
             me.clock.request()
         } else {
             me.setData('playing', false)
@@ -217,17 +225,17 @@ class ViewportStateProvider extends StateProvider {
     }
 
     /**
-     * @summary Hands the catalogue to the sky and marks the ages of the north stars.
+     * @summary Hands the catalogue to the sky and marks the ages of the north stars. Who is north comes first: with its marks the
+     * slider says it, too.
      */
     onStarsLoad() {
         let me = this;
 
         me.sky.stars = me.getStore('stars').items;
+        me.lookUp();
 
         me.setData('ages', me.sky.passages({from: me.getData('from') - 500, to: me.getData('to') + 500})
-            .map(passage => me.createAge(passage)));
-
-        me.lookUp()
+            .map(passage => me.createAge(passage)))
     }
 }
 

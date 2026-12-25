@@ -111,10 +111,19 @@ test.describe('Neo.examples.worker.northStar.canvas.SkyRenderer', () => {
         expect(Math.max(...steps)).toBeLessThan(SkyRenderer.pace.year.most / 60 * 1.01);
         expect(steps[0]).toBeLessThan(Math.max(...steps) / 4);
 
-        const {frames} = SkyRenderer;
-
-        expect(SkyRenderer.getShown()).toMatchObject({frames, isMoving: false, year: -9000});
         expect(run()).toEqual([])
+    });
+
+    test('does not pass a year that is named while it is on its way', () => {
+        SkyRenderer.setSky({exposure: 0, year: 2026});
+        run();
+        SkyRenderer.setSky({exposure: 0, year: -9000});
+        run(30);
+
+        const close = SkyRenderer.shown.year - 100;
+
+        SkyRenderer.setSky({exposure: 0, year: close});
+        expect(Math.min(...run())).toBe(close)
     });
 
     test('is there at once for those who want no motion', () => {
@@ -137,7 +146,18 @@ test.describe('Neo.examples.worker.northStar.canvas.SkyRenderer', () => {
         expect(SkyRenderer.mended.to).toBe(SkyRenderer.shown.year);
         expect(SkyRenderer.mended.to).toBeLessThan(5000);
 
+        // The gold is drawn between those two years, counted in points of the seam
+        const {traceGold}    = SkyRenderer,
+            {points, ...way} = SkyRenderer.seam,
+            yearOf           = place => way.from + place / (points.length - 1) * (way.to - way.from);
+        let gold;
+
+        SkyRenderer.traceGold = data => {gold = data};
         run();
+        SkyRenderer.traceGold = traceGold;
+        expect(yearOf(gold.first)).toBeCloseTo(2026, 6);
+        expect(yearOf(gold.last)).toBeCloseTo(5000, 6);
+
         SkyRenderer.setSky({exposure: 0, year: -500});
         run();
         expect(SkyRenderer.mended).toEqual({from: -500, to: 5000})

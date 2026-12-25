@@ -1,5 +1,5 @@
 .north-star {
-    /* The inks of the picture. The canvas worker reads them from the canvas. */
+    /* The inks of the picture. The canvas component reads them and sends them to its worker. */
     --north-star-cool  : var(--neo-color-text-info);
     --north-star-crack : var(--neo-color-border-strong);
     --north-star-gold  : var(--neo-color-border-repaired);

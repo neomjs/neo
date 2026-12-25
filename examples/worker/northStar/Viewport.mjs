@@ -17,8 +17,7 @@ import ViewportStateProvider     from './ViewportStateProvider.mjs';
  * One lap of the pole, from the time Vega was north to the time she will be again. The canvas worker draws the stars as trails
  * around the pole of the chosen year. The page says who is north then, or that nobody is.
  *
- * What moves is one number, `year`, in the state provider. The canvas, the slider, the names on the ring and the running clock
- * write it, and all the rest is bound to it.
+ * What moves is one number, `year`, in the state provider, and all the rest is bound to it.
  * @class Neo.examples.worker.northStar.Viewport
  * @extends Neo.container.Viewport
  */
@@ -71,8 +70,6 @@ class Viewport extends BaseViewport {
                 sky: {
                     module     : SkyCanvas,
                     [mergeFrom]: 'skyConfig',
-                    listeners  : {grab: 'onGrab'},
-                    reference  : 'sky',
                     weight     : 10,
 
                     bind: {
@@ -138,9 +135,8 @@ class Viewport extends BaseViewport {
                             tag   : 'p'
                         }]
                     }, {
-                        module   : StarNames,
-                        bind     : {ages: 'ages'},
-                        reference: 'names'
+                        module: StarNames,
+                        bind  : {ages: 'ages'}
                     }]
                 },
                 controls: {
@@ -159,8 +155,6 @@ class Viewport extends BaseViewport {
                         module   : Slider,
                         ariaLabel: 'Year',
                         largeStep: 1000,
-                        listeners: {dragStart: 'onGrab'},
-                        reference: 'years',
                         showFill : false,
                         snapMode : 'continuous',
                         step     : 50,

@@ -129,10 +129,14 @@ test.describe('Neo.examples.worker.northStar.Sky', () => {
         expect(sky.north).toMatchObject({isNorth: false, star: {name: 'Kochab'}});
         expect(sky.north.distance).toBeGreaterThan(Sky.reach);
 
-        // The brighter star is north, and a star nobody finds is not, however close it stands
-        sky.stars = [{dec: 89.9, id: 1, mag: Sky.faintest + .1, ra: 0}, {dec: 89, id: 2, mag: 3, ra: 0}, {dec: 86, id: 3, mag: 2, ra: 90}];
+        // Of two close ones the brighter is north
+        sky.stars = [{dec: 89, id: 1, mag: 3, ra: 0}, {dec: 86, id: 2, mag: 2, ra: 90}];
         sky.year  = 2000;
-        expect(sky.north.star.id).toBe(3)
+        expect(sky.north).toMatchObject({isNorth: true, star: {id: 2}});
+
+        // A star nobody finds is not, however close it stands
+        sky.stars = [{dec: 89.9, id: 3, mag: Sky.faintest + .1, ra: 0}, {dec: 80, id: 4, mag: 2, ra: 90}];
+        expect(sky.north).toMatchObject({isNorth: false, star: {id: 4}})
     });
 
     test('lets the stars go their own ways', () => {

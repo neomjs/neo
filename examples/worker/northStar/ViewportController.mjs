@@ -1,7 +1,7 @@
 import ComponentController from '../../../src/controller/Component.mjs';
 
 /**
- * @summary What the buttons of the page do, and what a hand on the sky stops.
+ * @summary What the buttons of the page do.
  * @class Neo.examples.worker.northStar.ViewportController
  * @extends Neo.controller.Component
  */
@@ -24,14 +24,7 @@ class ViewportController extends ComponentController {
     }
 
     /**
-     * @summary Whoever takes hold of the pole wants to lead it.
-     */
-    onGrab() {
-        this.setState('playing', false)
-    }
-
-    /**
-     * @summary Calls the pole to a star, to the closer of her times. Vega answers a second call from her other one.
+     * @summary Calls the pole to a star, to the closer of her times. Vega has two, and a second click goes to the other.
      * @param {Object}   data
      * @param {Object}   data.component
      * @param {Number[]} data.component.years The years in which the star is north and closest
@@ -42,7 +35,7 @@ class ViewportController extends ComponentController {
 
         if (others.length) {
             others.sort((a, b) => Math.abs(a - year) - Math.abs(b - year));
-            this.setState({playing: false, year: others[0]})
+            this.setState('year', others[0])
         }
     }
 
@@ -64,7 +57,7 @@ class ViewportController extends ComponentController {
      * @summary Brings the pole back to where it stands now.
      */
     onTodayClick() {
-        this.setState({playing: false, year: new Date().getFullYear()})
+        this.setState('year', new Date().getFullYear())
     }
 }
 
