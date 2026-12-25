@@ -65,7 +65,7 @@ class Resizable extends BaseResizable {
     }
 
     /**
-     * @summary Restores the pre-drag column geometry and body layout when a resize gesture is cancelled.
+     * @summary Restores the pre-drag column geometry and remeasures header and body layout when a resize gesture is cancelled.
      */
     onDragCancel() {
         let me       = this,
@@ -76,19 +76,9 @@ class Resizable extends BaseResizable {
         super.onDragCancel();
 
         if (geometry) {
-            let {owner} = me,
-                toolbar = owner.parent,
-                update  = owner.set(geometry);
-
-            if (toolbar && !toolbar.isDestroyed && !toolbar.isDestroying) {
-                if (toolbar.isMeasuredWidth?.(owner) && owner.mounted) {
-                    update.then(() => !toolbar.isDestroyed && !toolbar.isDestroying && toolbar.passSizeToBody(), err => {
-                        if (!toolbar.isUpdateCancellation?.(err)) throw err
-                    })
-                } else {
-                    toolbar.passSizeToBody?.()
-                }
-            }
+            me.owner.set(geometry);
+            // Measured once the headers stand at their old widths again: a flex neighbour gave or took the difference
+            me.owner.parent?.measureAfterUpdate()
         }
     }
 

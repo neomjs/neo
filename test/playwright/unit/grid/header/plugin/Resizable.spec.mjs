@@ -251,6 +251,9 @@ test.describe('Neo.grid.header.plugin.Resizable lifecycle and Escape rollback', 
         expect(harness.button.flex).toBe('none');
         expect(harness.button.wrapperStyle.width).toBe('160px');
         expect(harness.button.wrapperStyle.flex).toBe('none');
+
+        await toolbar.timeout(20);
+
         expect(harness.columnPositions.get('col1').width).toBe(160);
         expect(harness.columnPositions.get('col2').x).toBe(160);
         expect(harness.body.availableWidth).toBe(300);
@@ -300,6 +303,9 @@ test.describe('Neo.grid.header.plugin.Resizable lifecycle and Escape rollback', 
 
         expect(harness.button.width).toBe(160);
         expect(harness.button.wrapperStyle.width).toBe('160px');
+
+        await toolbar.timeout(20);
+
         expect(harness.columnPositions.get('col1').width).toBe(160)
     });
 
@@ -313,11 +319,11 @@ test.describe('Neo.grid.header.plugin.Resizable lifecycle and Escape rollback', 
         harness.plugin.onDragEnd({});
 
         expect(harness.button.width).toBe(160);
-        expect(harness.columnPositions.get('col1').width).toBe(160);
         expect(harness.plugin.resizeAbortController).toBeNull();
 
         await toolbar.timeout(25);
 
+        expect(harness.columnPositions.get('col1').width).toBe(160);
         expect(toolbar.cls).not.toContain('neo-is-resizing');
         expect(harness.sortZone.isResortable()).toBe(true)
     });
