@@ -65,6 +65,28 @@
         "hiddenIn": []
     },
     {
+        "id": "indras-pearls",
+        "family": "charts",
+        "order": 465,
+        "alsoIn": ["platform"],
+        "component": "Canvas Worker",
+        "name": "Indra's Pearls",
+        "environments": ["Desktop", "Mobile"],
+        "feature": "Bend a circle into a fractal, and a string of pearls follows its edge",
+        "lookFor": "Drag the dot in the left plate: the edge on the right crumples, and the pearls follow it. Then try Apollonian or Double Spiral, or press Play.",
+        "keywords": ["indra", "pearls", "kleinian group", "limit set", "fractal", "apollonian gasket", "möbius", "mobius", "hyperbolic", "geometry", "mathematics", "canvas-worker", "offscreencanvas"],
+        "image": "devmode/indras-pearls-14.jpg",
+        "hasLightCover": true,
+        "sourceUrl": "examples/component/kleinianPearls",
+        "urls": {
+            "devmode": "examples/component/kleinianPearls/index.html",
+            "dist_dev": "dist/development/examples/component/kleinianPearls/index.html",
+            "dist_esm": "dist/esm/examples/component/kleinianPearls/index.html",
+            "dist_prod": "dist/production/examples/component/kleinianPearls/index.html"
+        },
+        "hiddenIn": []
+    },
+    {
         "id": "graph-scene",
         "family": "charts",
         "order": 470,
