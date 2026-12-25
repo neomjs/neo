@@ -156,7 +156,19 @@ class Renderer extends CanvasBase {
      */
     mandelbrotDirty = true
     /**
-     * Total Mandelbrot full-buffer renders performed (tracks cache hits across `c` scrubs).
+     * Current scanline row during progressive `1x1` Mandelbrot refinement.
+     * @member {Number} mandelbrotRefineRow=0
+     * @protected
+     */
+    mandelbrotRefineRow = 0
+    /**
+     * True while progressive `1x1` Mandelbrot refinement is still running.
+     * @member {Boolean} mandelbrotRefining=false
+     * @protected
+     */
+    mandelbrotRefining = false
+    /**
+     * Total Mandelbrot coarse-pass renders performed (tracks cache hits across `c` scrubs).
      * @member {Number} mandelbrotRenders=0
      */
     mandelbrotRenders = 0
@@ -213,30 +225,37 @@ class Renderer extends CanvasBase {
     walking = false
 
     /**
-     * @summary Clears all pixel buffers and interaction flags when the canvas detaches.
+     * @summary Clears all pixel buffers and interaction flags only when `super.clearGraph` accepts ownership release.
      * @param {Object} [data] Optional canvas/window guard payload
      */
     clearGraph(data) {
-        let me = this;
+        let me          = this,
+            animationId = me.animationId;
 
-        if (me.animationId && typeof cancelAnimationFrame === 'function') {
-            cancelAnimationFrame(me.animationId)
+        super.clearGraph(data);
+
+        if (me.context || me.canvas || me.canvasId || me.windowId) {
+            return
+        }
+
+        if (animationId && typeof cancelAnimationFrame === 'function') {
+            cancelAnimationFrame(animationId)
         }
 
         me.set({
-            activePane      : null,
-            dragMode        : null,
-            juliaBuffer     : null,
-            juliaDirty      : true,
-            juliaRefineRow  : 0,
-            juliaRefining   : false,
-            mandelbrotBuffer: null,
-            mandelbrotDirty : true,
-            overlayDirty    : true,
-            walking         : false
-        });
-
-        super.clearGraph(data)
+            activePane         : null,
+            dragMode           : null,
+            juliaBuffer        : null,
+            juliaDirty         : true,
+            juliaRefineRow     : 0,
+            juliaRefining      : false,
+            mandelbrotBuffer   : null,
+            mandelbrotDirty    : true,
+            mandelbrotRefineRow: 0,
+            mandelbrotRefining : false,
+            overlayDirty       : true,
+            walking            : false
+        })
     }
 
     /**
@@ -520,26 +539,27 @@ class Renderer extends CanvasBase {
             probeOrbit = ComplexDynamics.traceOrbit({ci: me.ci, cr: me.cr, maxSteps: 64, zi: me.probeZi, zr: me.probeZr});
 
         return {
-            ci               : me.ci,
-            classification   : classified.summary,
-            connected        : classified.connected,
-            cr               : me.cr,
-            frameCount       : me.frameCount,
-            juliaRefining    : me.juliaRefining,
-            juliaZoom        : DEFAULT_JULIA_VIEW.scale / me.juliaView.scale,
-            mandelbrotRenders: me.mandelbrotRenders,
-            mandelbrotZoom   : DEFAULT_MANDELBROT_VIEW.scale / me.mandelbrotView.scale,
-            maxIter          : me.maxIter,
-            palette          : me.paletteName,
-            period           : classified.period,
-            probeBounded     : probeOrbit.bounded,
-            probeEscapeStep  : probeOrbit.escapeStep,
-            probeZi          : me.probeZi,
-            probeZr          : me.probeZr,
-            region           : classified.region,
-            showDistance     : me.showDistance,
-            showOrbits       : me.showOrbits,
-            walking          : me.walking
+            ci                : me.ci,
+            classification    : classified.summary,
+            connected         : classified.connected,
+            cr                : me.cr,
+            frameCount        : me.frameCount,
+            juliaRefining     : me.juliaRefining,
+            juliaZoom         : DEFAULT_JULIA_VIEW.scale / me.juliaView.scale,
+            mandelbrotRefining: me.mandelbrotRefining,
+            mandelbrotRenders : me.mandelbrotRenders,
+            mandelbrotZoom    : DEFAULT_MANDELBROT_VIEW.scale / me.mandelbrotView.scale,
+            maxIter           : me.maxIter,
+            palette           : me.paletteName,
+            period            : classified.period,
+            probeBounded      : probeOrbit.bounded,
+            probeEscapeStep   : probeOrbit.escapeStep,
+            probeZi           : me.probeZi,
+            probeZr           : me.probeZr,
+            region            : classified.region,
+            showDistance      : me.showDistance,
+            showOrbits        : me.showOrbits,
+            walking           : me.walking
         }
     }
 
@@ -593,24 +613,32 @@ class Renderer extends CanvasBase {
     }
 
     /**
-     * @summary Completes the active drag gesture and triggers crisp `1x1` Julia refinement.
+     * @summary Completes the active drag gesture and triggers crisp `1x1` refinement on the affected plane.
      * @param {Object} data Forwarded mouse up payload
      */
     onMouseUp(data) {
-        let me      = this,
-            wasPick = me.dragMode === 'pick' && me.activePane === 'mandelbrot',
-            wasPan  = me.dragMode === 'pan' && me.activePane === 'julia';
+        let me             = this,
+            wasJuliaUpdate = (me.dragMode === 'pick' && me.activePane === 'mandelbrot') ||
+                (me.dragMode === 'pan' && me.activePane === 'julia'),
+            wasMandelbrotPan = me.dragMode === 'pan' && me.activePane === 'mandelbrot',
+            updates          = {
+                activePane: null,
+                dragMode  : null
+            };
 
-        me.set({
-            activePane: null,
-            dragMode  : null
-        });
+        if (wasJuliaUpdate) {
+            updates.juliaRefineRow = 0;
+            updates.juliaRefining  = true
+        }
 
-        if (wasPick || wasPan) {
-            me.set({
-                juliaRefineRow: 0,
-                juliaRefining : true
-            });
+        if (wasMandelbrotPan) {
+            updates.mandelbrotRefineRow = 0;
+            updates.mandelbrotRefining  = true
+        }
+
+        me.set(updates);
+
+        if (wasJuliaUpdate || wasMandelbrotPan) {
             me.scheduleFrame()
         }
     }
@@ -638,7 +666,11 @@ class Renderer extends CanvasBase {
         view.cy    = anchor.im + (y - (rect.y + rect.height * 0.5)) * pxUnit;
 
         if (pane === 'mandelbrot') {
-            me.mandelbrotDirty = true
+            me.set({
+                mandelbrotDirty    : true,
+                mandelbrotRefineRow: 0,
+                mandelbrotRefining : false
+            })
         } else {
             me.set({
                 juliaDirty    : true,
@@ -649,6 +681,20 @@ class Renderer extends CanvasBase {
 
         me.overlayDirty = true;
         me.scheduleFrame()
+    }
+
+    /**
+     * @summary Pauses rendering and cancels any queued animation frame so a subsequent resume never spawns a second loop.
+     */
+    pause() {
+        let me = this;
+
+        if (me.animationId && typeof cancelAnimationFrame === 'function') {
+            cancelAnimationFrame(me.animationId);
+            me.animationId = null
+        }
+
+        super.pause()
     }
 
     /**
@@ -665,13 +711,13 @@ class Renderer extends CanvasBase {
 
         me.renderFrame();
 
-        if (me.walking || me.mandelbrotDirty || me.juliaDirty || me.juliaRefining || me.overlayDirty) {
+        if (me.walking || me.mandelbrotDirty || me.mandelbrotRefining || me.juliaDirty || me.juliaRefining || me.overlayDirty) {
             me.scheduleFrame()
         }
     }
 
     /**
-     * @summary Executes one deterministic render pass (Mandelbrot cache, progressive Julia fill, and vector overlays).
+     * @summary Executes one deterministic render pass (progressive Mandelbrot cache, progressive Julia fill, and vector overlays).
      */
     renderFrame() {
         let me    = this,
@@ -697,16 +743,35 @@ class Renderer extends CanvasBase {
         }
 
         if (me.mandelbrotDirty) {
+            stride = me.dragMode ? 3 : 2;
             me.fillPlaneRows({
                 buffer  : me.mandelbrotBuffer,
                 endRow  : me.mandelbrotBuffer.height,
                 pane    : 'mandelbrot',
                 startRow: 0,
+                step    : stride
+            });
+            me.mandelbrotRenders++;
+            me.set({
+                mandelbrotDirty    : false,
+                mandelbrotRefineRow: 0,
+                mandelbrotRefining : !me.dragMode,
+                overlayDirty       : true
+            })
+        } else if (me.mandelbrotRefining) {
+            endRow = Math.min(me.mandelbrotBuffer.height, me.mandelbrotRefineRow + REFINE_ROWS_PER_FRAME);
+            me.fillPlaneRows({
+                buffer  : me.mandelbrotBuffer,
+                endRow,
+                pane    : 'mandelbrot',
+                startRow: me.mandelbrotRefineRow,
                 step    : 1
             });
-            me.mandelbrotDirty = false;
-            me.mandelbrotRenders++;
-            me.overlayDirty = true
+            me.set({
+                mandelbrotRefineRow: endRow,
+                mandelbrotRefining : endRow < me.mandelbrotBuffer.height,
+                overlayDirty       : true
+            })
         }
 
         if (me.juliaDirty) {
@@ -756,15 +821,29 @@ class Renderer extends CanvasBase {
         let me = this;
 
         me.set({
-            juliaDirty     : true,
-            juliaRefineRow : 0,
-            juliaRefining  : false,
-            juliaView      : {...DEFAULT_JULIA_VIEW},
-            mandelbrotDirty: true,
-            mandelbrotView : {...DEFAULT_MANDELBROT_VIEW},
-            overlayDirty   : true
+            juliaDirty         : true,
+            juliaRefineRow     : 0,
+            juliaRefining      : false,
+            juliaView          : {...DEFAULT_JULIA_VIEW},
+            mandelbrotDirty    : true,
+            mandelbrotRefineRow: 0,
+            mandelbrotRefining : false,
+            mandelbrotView     : {...DEFAULT_MANDELBROT_VIEW},
+            overlayDirty       : true
         });
         me.scheduleFrame()
+    }
+
+    /**
+     * @summary Resumes rendering via `scheduleFrame` so at most one animation loop is active.
+     */
+    resume() {
+        let me = this;
+
+        if (me.isPaused) {
+            me.isPaused = false;
+            me.scheduleFrame()
+        }
     }
 
     /**
@@ -870,7 +949,9 @@ class Renderer extends CanvasBase {
         }
 
         if (mDirty) {
-            updates.mandelbrotDirty = true
+            updates.mandelbrotDirty     = true;
+            updates.mandelbrotRefineRow = 0;
+            updates.mandelbrotRefining  = false
         }
 
         if (jDirty) {
@@ -920,7 +1001,11 @@ class Renderer extends CanvasBase {
             view.cy += me.mouse.dy * pxUnit;
 
             if (pane === 'mandelbrot') {
-                me.mandelbrotDirty = true
+                me.set({
+                    mandelbrotDirty    : true,
+                    mandelbrotRefineRow: 0,
+                    mandelbrotRefining : false
+                })
             } else {
                 me.set({
                     juliaDirty   : true,
@@ -980,11 +1065,13 @@ class Renderer extends CanvasBase {
         }
 
         me.set({
-            juliaDirty     : true,
-            juliaRefineRow : 0,
-            juliaRefining  : false,
-            mandelbrotDirty: true,
-            overlayDirty   : true
+            juliaDirty         : true,
+            juliaRefineRow     : 0,
+            juliaRefining      : false,
+            mandelbrotDirty    : true,
+            mandelbrotRefineRow: 0,
+            mandelbrotRefining : false,
+            overlayDirty       : true
         });
         me.scheduleFrame()
     }

@@ -10,10 +10,11 @@ import {setup} from '../../../../setup.mjs';
 
 setup({appConfig: {name: 'JuliaAtlasRendererTest'}});
 
-import {expect, test} from '@playwright/test';
-import Neo            from '../../../../../../src/Neo.mjs';
-import * as core      from '../../../../../../src/core/_export.mjs';
-import Renderer       from '../../../../../../examples/component/juliaAtlas/canvas/Renderer.mjs';
+import {expect, test}  from '@playwright/test';
+import Neo             from '../../../../../../src/Neo.mjs';
+import * as core       from '../../../../../../src/core/_export.mjs';
+import ComplexDynamics from '../../../../../../examples/component/juliaAtlas/ComplexDynamics.mjs';
+import Renderer        from '../../../../../../examples/component/juliaAtlas/canvas/Renderer.mjs';
 
 /**
  * @summary Creates a deterministic lightweight 2D canvas and context stub for headless unit testing.
@@ -109,17 +110,19 @@ test.describe('Neo.examples.component.juliaAtlas.Renderer', () => {
         });
         Renderer.updateResources(240, 120);
 
-        // Initial render computes both Mandelbrot and coarse Julia
+        // Initial render computes coarse Mandelbrot and coarse Julia, then refines both progressively
         Renderer.renderFrame();
         expect(Renderer.mandelbrotRenders).toBe(1);
+        expect(Renderer.mandelbrotRefining).toBe(true);
         expect(Renderer.juliaRefining).toBe(true);
         expect(putCalls.length).toBe(2);
 
         // Step progressive refinement until settled
         let guard = 0;
-        while (Renderer.juliaRefining && guard++ < 20) {
+        while ((Renderer.mandelbrotRefining || Renderer.juliaRefining) && guard++ < 20) {
             Renderer.renderFrame();
         }
+        expect(Renderer.mandelbrotRefining).toBe(false);
         expect(Renderer.juliaRefining).toBe(false);
         expect(Renderer.mandelbrotRenders).toBe(1);
 
@@ -132,6 +135,47 @@ test.describe('Neo.examples.component.juliaAtlas.Renderer', () => {
         expect(snap.connected).toBe(false);
         expect(snap.cr).toBeCloseTo(0.355, 8);
         expect(snap.ci).toBeCloseTo(0.355, 8);
+    });
+
+    test('writes accurate Mandelbrot interior vs exterior pixels with expected axis polarity', () => {
+        const {canvas, ctx} = createMockCanvas(240, 120);
+
+        Renderer.set({
+            canvas,
+            canvasSize: {height: 120, width: 240},
+            context   : ctx
+        });
+        Renderer.updateResources(240, 120);
+
+        let guard = 0;
+        do {
+            Renderer.renderFrame();
+        } while ((Renderer.mandelbrotRefining || Renderer.juliaRefining) && guard++ < 20);
+
+        const readMandelbrotPixel = (re, im) => {
+            const pt  = Renderer.complexToScreen({im, pane: 'mandelbrot', re});
+            const px  = Math.round(pt.x);
+            const py  = Math.round(pt.y);
+            const idx = (py * Renderer.mandelbrotBuffer.width + px) * 4;
+            const d   = Renderer.mandelbrotBuffer.data;
+            return [d[idx], d[idx + 1], d[idx + 2], d[idx + 3]];
+        };
+
+        const interiorRgb = ComplexDynamics.sampleColor({
+            escaped: false, palette: Renderer.paletteName, theme: Renderer.theme
+        });
+
+        // Main cardioid interior (-0.5, 0) and period-2 bulb (-1.1, 0) draw exact interior color
+        expect(readMandelbrotPixel(-0.5, 0)).toEqual([...interiorRgb, 255]);
+        expect(readMandelbrotPixel(-1.1, 0)).toEqual([...interiorRgb, 255]);
+
+        // Positive real axis (0.6, 0) and diagonal exterior (0.8, 0.8) escape -> distinct from interior
+        const posReal = readMandelbrotPixel(0.6, 0);
+        const outer   = readMandelbrotPixel(0.8, 0.8);
+        expect(posReal[3]).toBe(255);
+        expect(outer[3]).toBe(255);
+        expect(posReal.slice(0, 3)).not.toEqual(interiorRgb);
+        expect(outer.slice(0, 3)).not.toEqual(interiorRgb);
     });
 
     test('pointer click picks c on left pane, pins z0 on right pane, and wheel zoom preserves cursor complex anchor', () => {
@@ -172,27 +216,75 @@ test.describe('Neo.examples.component.juliaAtlas.Renderer', () => {
         expect(after.im).toBeCloseTo(before.im, 9);
     });
 
-    test('releases pixel buffers and walking state cleanly on clearGraph', () => {
+    test('ignores foreign clearGraph calls and releases state only when parent accepts ownership release', () => {
         const {canvas, ctx} = createMockCanvas(200, 100);
 
         Renderer.set({
             canvas,
+            canvasId  : 'atlas-main',
             canvasSize: {height: 100, width: 200},
-            context   : ctx
+            context   : ctx,
+            windowId  : 'win-1'
         });
         Renderer.updateResources(200, 100);
         Renderer.setAtlasState({walking: true});
         Renderer.renderFrame();
 
+        // Foreign canvasId or windowId MUST leave this live renderer untouched
+        Renderer.clearGraph({canvasId: 'other-canvas'});
+        expect(Renderer.context).toBe(ctx);
         expect(Renderer.mandelbrotBuffer).not.toBeNull();
         expect(Renderer.juliaBuffer).not.toBeNull();
         expect(Renderer.walking).toBe(true);
 
-        Renderer.clearGraph();
+        Renderer.clearGraph({windowId: 'other-window'});
+        expect(Renderer.context).toBe(ctx);
+        expect(Renderer.mandelbrotBuffer).not.toBeNull();
+        expect(Renderer.juliaBuffer).not.toBeNull();
+        expect(Renderer.walking).toBe(true);
 
+        // Matching canvasId releases everything cleanly
+        Renderer.clearGraph({canvasId: 'atlas-main'});
         expect(Renderer.mandelbrotBuffer).toBeNull();
         expect(Renderer.juliaBuffer).toBeNull();
         expect(Renderer.walking).toBe(false);
         expect(Renderer.context).toBeNull();
+    });
+
+    test('pause cancels any queued animation frame and resume schedules at most one loop', () => {
+        const {canvas, ctx} = createMockCanvas(160, 80);
+        const canceled      = [];
+        let   nextRafId     = 1;
+        const origRaf       = globalThis.requestAnimationFrame;
+        const origCancel    = globalThis.cancelAnimationFrame;
+
+        globalThis.requestAnimationFrame = () => nextRafId++;
+        globalThis.cancelAnimationFrame  = id => canceled.push(id);
+
+        try {
+            Renderer.set({
+                canvas,
+                canvasSize: {height: 80, width: 160},
+                context   : ctx
+            });
+            Renderer.updateResources(160, 80);
+
+            const firstId = Renderer.animationId;
+            expect(firstId).toBe(1);
+
+            Renderer.pause();
+            expect(canceled).toEqual([firstId]);
+            expect(Renderer.animationId).toBeNull();
+            expect(Renderer.isPaused).toBe(true);
+
+            Renderer.resume();
+            Renderer.resume();
+            expect(Renderer.isPaused).toBe(false);
+            expect(Renderer.animationId).toBe(2);
+            expect(nextRafId).toBe(3);
+        } finally {
+            globalThis.requestAnimationFrame = origRaf;
+            globalThis.cancelAnimationFrame  = origCancel;
+        }
     });
 });

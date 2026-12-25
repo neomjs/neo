@@ -1,11 +1,14 @@
 import ComplexDynamics     from './ComplexDynamics.mjs';
 import ComponentController from '../../../src/controller/Component.mjs';
 
+const WALK_NOTE = 'Gliding along the main cardioid boundary ∂M — watch J_c cross between connected and Cantor dust.';
+
 /**
  * @summary Mediates interactive landmark, palette, iteration, orbit, and Boundary Walk controls for the Julia Atlas.
  *
- * Syncs declarative `Neo.state.Provider` state into `AtlasCanvas` (`CanvasWorker`) and pulls mathematical
- * telemetry snapshots on user gestures or while Boundary Walk is running, keeping idle overhead at zero.
+ * Syncs declarative `Neo.state.Provider` state into `AtlasCanvas` (`CanvasWorker`) and derives all parameter-dependent
+ * HUD telemetry (active landmark highlight, footer note, connectivity pill, coordinates, and zoom) in one place
+ * (`refreshSnapshot`) so pointer gestures, Boundary Walk, and control clicks never drift apart.
  *
  * @class Neo.examples.component.juliaAtlas.ViewportController
  * @extends Neo.controller.Component
@@ -26,11 +29,47 @@ class ViewportController extends ComponentController {
      */
     lastSyncAt = 0
     /**
+     * Target `c` parameter staged before `canvasReady` so early landmark picks survive initialization.
+     * @member {{ci: Number, cr: Number}|null} pendingParameter=null
+     * @protected
+     */
+    pendingParameter = null
+    /**
      * Active interval handle polling HUD coordinates only while Boundary Walk runs.
      * @member {Number|null} walkTimer=null
      * @protected
      */
     walkTimer = null
+
+    /**
+     * @summary Applies one worker telemetry snapshot as the single source of truth for parameter-dependent HUD state.
+     * @param {Object} snap Telemetry snapshot returned by `Renderer#getSnapshot`
+     * @protected
+     */
+    applySnapshot(snap) {
+        let me       = this,
+            provider = me.getStateProvider(),
+            walking  = Boolean(snap.walking),
+            landmark = walking ? null : ComplexDynamics.findLandmark({ci: snap.ci, cr: snap.cr}),
+            probeTag = snap.probeBounded
+                ? 'bounded'
+                : `escapes n = ${snap.probeEscapeStep}`;
+
+        if (!walking && me.walkTimer) {
+            me.stopWalkTimer()
+        }
+
+        provider.setData({
+            activeLandmark: landmark ? landmark.id : null,
+            cLabel        : ComplexDynamics.formatComplex({im: snap.ci, prefix: 'c', re: snap.cr}),
+            classification: snap.classification,
+            connected     : snap.connected,
+            landmarkNote  : walking ? WALK_NOTE : (landmark ? landmark.note : ''),
+            probeLabel    : `${ComplexDynamics.formatComplex({decimals: 2, im: snap.probeZi, prefix: 'z₀', re: snap.probeZr})} · ${probeTag}`,
+            walking,
+            zoomLabel     : `M ${snap.mandelbrotZoom.toFixed(1)}× · J ${snap.juliaZoom.toFixed(1)}×`
+        })
+    }
 
     /**
      * @summary Clears any active Boundary Walk HUD sync interval on teardown.
@@ -42,24 +81,21 @@ class ViewportController extends ComponentController {
     }
 
     /**
-     * @summary Pushes initial query-derived landmark and walk state as soon as the CanvasWorker is ready.
+     * @summary Pushes the complete current control state (including pre-ready selections) once the CanvasWorker mounts.
      */
     async onCanvasReady() {
         let me       = this,
-            view     = me.component,
-            landmark = ComplexDynamics.getLandmark(view.openingLandmark),
-            walking  = Boolean(view.openingWalk),
-            provider = me.getStateProvider();
-
-        provider.setData({
-            activeLandmark: landmark.id,
-            landmarkNote  : landmark.note,
-            walking
-        });
+            provider = me.getStateProvider(),
+            target   = me.pendingParameter || ComplexDynamics.getLandmark(me.component.openingLandmark),
+            walking  = Boolean(provider.getData('walking'));
 
         await me.pushAtlasState({
-            ci: landmark.ci,
-            cr: landmark.cr,
+            ci          : target.ci,
+            cr          : target.cr,
+            maxIter     : provider.getData('maxIter'),
+            palette     : provider.getData('palette'),
+            showDistance: provider.getData('showDistance'),
+            showOrbits  : provider.getData('showOrbits'),
             walking
         });
 
@@ -68,6 +104,32 @@ class ViewportController extends ComponentController {
         }
 
         await me.refreshSnapshot()
+    }
+
+    /**
+     * @summary Seeds provider state from query-derived opening landmark and walk configs before controls interact.
+     */
+    onComponentConstructed() {
+        super.onComponentConstructed();
+
+        let me         = this,
+            view       = me.component,
+            landmark   = ComplexDynamics.getLandmark(view.openingLandmark),
+            walking    = Boolean(view.openingWalk),
+            provider   = me.getStateProvider(),
+            maxIter    = provider.getData('maxIter'),
+            classified = ComplexDynamics.classifyParameter({ci: landmark.ci, cr: landmark.cr, maxIter});
+
+        me.pendingParameter = {ci: landmark.ci, cr: landmark.cr};
+
+        provider.setData({
+            activeLandmark: walking ? null : landmark.id,
+            cLabel        : ComplexDynamics.formatComplex({im: landmark.ci, prefix: 'c', re: landmark.cr}),
+            classification: classified.summary,
+            connected     : classified.connected,
+            landmarkNote  : walking ? WALK_NOTE : landmark.note,
+            walking
+        })
     }
 
     /**
@@ -117,19 +179,20 @@ class ViewportController extends ComponentController {
 
     /**
      * @summary Jumps to a curated mathematical landmark and pauses Boundary Walk.
-     * @param {Object} data Segmented control change payload
+     * @param {Object} data Button click payload carrying `component.landmarkId`
      */
-    async onLandmarkChange(data) {
+    async onLandmarkClick(data) {
         let me       = this,
-            id       = data?.value,
-            landmark = ComplexDynamics.getLandmark(id),
+            id       = data?.component?.landmarkId,
+            landmark = id ? ComplexDynamics.getLandmark(id) : null,
             provider = me.getStateProvider();
 
-        if (!id) {
+        if (!landmark) {
             return
         }
 
         me.stopWalkTimer();
+        me.pendingParameter = {ci: landmark.ci, cr: landmark.cr};
         provider.setData({
             activeLandmark: landmark.id,
             landmarkNote  : landmark.note,
@@ -191,21 +254,16 @@ class ViewportController extends ComponentController {
             provider = me.getStateProvider(),
             walking  = !provider.getData('walking');
 
-        provider.setData({
-            landmarkNote: walking
-                ? 'Gliding along the main cardioid boundary ∂M — watch J_c cross between connected and Cantor dust.'
-                : ComplexDynamics.getLandmark(provider.getData('activeLandmark')).note,
-            walking
-        });
-
+        provider.setData({walking});
         await me.pushAtlasState({walking});
 
         if (walking) {
             me.startWalkTimer()
         } else {
-            me.stopWalkTimer();
-            await me.refreshSnapshot()
+            me.stopWalkTimer()
         }
+
+        await me.refreshSnapshot()
     }
 
     /**
@@ -225,32 +283,15 @@ class ViewportController extends ComponentController {
      * @protected
      */
     async refreshSnapshot() {
-        let me       = this,
-            canvas   = me.getReference('atlas-canvas'),
-            provider = me.getStateProvider(),
-            snap     = await canvas?.getSnapshot?.(),
-            probeTag;
+        let me     = this,
+            canvas = me.getReference('atlas-canvas'),
+            snap   = await canvas?.getSnapshot?.();
 
         if (!snap || me.isDestroyed) {
             return
         }
 
-        if (!snap.walking && me.walkTimer) {
-            me.stopWalkTimer()
-        }
-
-        probeTag = snap.probeBounded
-            ? 'bounded'
-            : `escapes n = ${snap.probeEscapeStep}`;
-
-        provider.setData({
-            cLabel        : ComplexDynamics.formatComplex({im: snap.ci, prefix: 'c', re: snap.cr}),
-            classification: snap.classification,
-            connected     : snap.connected,
-            probeLabel    : `${ComplexDynamics.formatComplex({decimals: 2, im: snap.probeZi, prefix: 'z₀', re: snap.probeZr})} · ${probeTag}`,
-            walking       : snap.walking,
-            zoomLabel     : `M ${snap.mandelbrotZoom.toFixed(1)}× · J ${snap.juliaZoom.toFixed(1)}×`
-        })
+        me.applySnapshot(snap)
     }
 
     /**

@@ -206,12 +206,21 @@ class ComplexDynamics extends Base {
     }
 
     /**
-     * @summary Classifies parameter `c` under the Fatou–Julia Dichotomy Theorem.
-     * @param {Object} [data={}]         Classification inputs
-     * @param {Number} [data.ci=0]       Imaginary component of `c`
-     * @param {Number} [data.cr=0]       Real component of `c`
+     * @summary Classifies parameter `c` under the Fatou–Julia Dichotomy without overclaiming beyond finite-orbit proof.
+     *
+     * Analytic interior tests prove connectivity for the main cardioid (including its exact cusp `c = 1/4`) and the
+     * period-2 bulb. Outside those regions, an escaping critical orbit proves Cantor dust (`connected: false`), and
+     * a Newton-verified strictly attracting periodic cycle (`|(f_c^p)'(w*)| < 1`) proves connectivity by Fatou's
+     * theorem (`connected: true`, `region: 'hyperbolic-component'`). When an orbit neither escapes nor converges to
+     * a verified attracting cycle within `maxIter` (such as slow-escaping exterior points near `c = 1/4`, repelling
+     * Misiurewicz points like `c = i` or `c = -2`, or Siegel boundary points), `connected` is `null` and the summary
+     * reports only non-escape within `maxIter`.
+     *
+     * @param {Object} [data={}]          Classification inputs
+     * @param {Number} [data.ci=0]        Imaginary component of `c`
+     * @param {Number} [data.cr=0]        Real component of `c`
      * @param {Number} [data.maxIter=256] Maximum critical-orbit iterations
-     * @returns {{connected: Boolean, escapeStep: Number|null, period: Number|null, region: String, summary: String}}
+     * @returns {{connected: Boolean|null, escapeStep: Number|null, period: Number|null, region: String, summary: String}}
      * @static
      */
     static classifyParameter(data={}) {
@@ -222,17 +231,17 @@ class ComplexDynamics extends Base {
             q       = dx * dx + ci * ci,
             orbit;
 
-        if (Math.abs(dx) < 1e-6 && Math.abs(ci) < 1e-6) {
-            return {
-                connected : true,
-                escapeStep: null,
-                period    : 1,
-                region    : 'cardioid-cusp',
-                summary   : 'Connected · Cardioid cusp (parabolic fixed point)'
-            }
-        }
-
         if (q * (q + dx) <= 0.25 * ci * ci) {
+            if (Math.abs(dx) < 1e-9 && Math.abs(ci) < 1e-9) {
+                return {
+                    connected : true,
+                    escapeStep: null,
+                    period    : 1,
+                    region    : 'cardioid-cusp',
+                    summary   : 'Connected · Cardioid cusp (parabolic fixed point)'
+                }
+            }
+
             return {
                 connected : true,
                 escapeStep: null,
@@ -269,18 +278,160 @@ class ComplexDynamics extends Base {
                 connected : true,
                 escapeStep: null,
                 period    : orbit.period,
-                region    : 'satellite-bulb',
-                summary   : `Connected · Bounded critical orbit (period-${orbit.period} cycle)`
+                region    : 'hyperbolic-component',
+                summary   : `Connected · Period-${orbit.period} attracting cycle`
             }
         }
 
         return {
-            connected : true,
+            connected : null,
             escapeStep: null,
             period    : null,
-            region    : 'boundary',
-            summary   : 'Connected · Bounded near boundary ∂M'
+            region    : 'undetermined',
+            summary   : `No escape within ${maxIter} iterations`
         }
+    }
+
+    /**
+     * @summary Detects the smallest strictly attracting periodic cycle (`|(f_c^p)'(w*)| < 1`) approached by a bounded orbit tail.
+     *
+     * Screens candidate periods `p` in ascending order using shrinking tail separation, then polishes the periodic
+     * root `f_c^p(w) = w` via complex Newton iteration to verify exact closure, locality to the orbit tail, strict
+     * attraction (`|multiplier| < 1`), and minimality (no proper divisor fixes `w*`). Repelling Misiurewicz cycles
+     * (`c = i`, `c = -2`) and slow parabolic transit points (`c = 0.2501`) fail the multiplier test and return `null`.
+     *
+     * @param {Object} data               Detection inputs
+     * @param {Number} data.ci            Imaginary component of `c`
+     * @param {Number} data.cr            Real component of `c`
+     * @param {Number} [data.maxPeriod=16] Highest cycle period to test
+     * @param {Array}  data.points        Recorded orbit points `{r, i}`
+     * @returns {{multiplier: Number, period: Number}|null}
+     * @static
+     */
+    static detectAttractingPeriod(data={}) {
+        let ci        = data.ci ?? 0,
+            cr        = data.cr ?? 0,
+            maxPeriod = data.maxPeriod ?? 16,
+            points    = data.points || [],
+            n         = points.length - 1,
+            last, p, dNow, dPrev, wr, wi, iter, zr, zi, dr, di, k, ndr, ndi, nzr, nzi,
+            fr, fi, gdr, gdi, denom, mult, minimal, q, qr, qi;
+
+        if (n < 24) {
+            return null
+        }
+
+        last = points[n];
+
+        for (p = 1; p <= maxPeriod; p++) {
+            if (n < 2 * p + 1) {
+                continue
+            }
+
+            dNow  = Math.hypot(last.r - points[n - p].r, last.i - points[n - p].i);
+            dPrev = Math.hypot(points[n - p].r - points[n - 2 * p].r, points[n - p].i - points[n - 2 * p].i);
+
+            if (dNow > 1e-12 && !(dNow < 0.05 && dNow < dPrev)) {
+                continue
+            }
+
+            wr = last.r;
+            wi = last.i;
+
+            for (iter = 0; iter < 12; iter++) {
+                zr = wr;
+                zi = wi;
+                dr = 1;
+                di = 0;
+
+                for (k = 0; k < p; k++) {
+                    ndr = 2 * (zr * dr - zi * di);
+                    ndi = 2 * (zr * di + zi * dr);
+                    nzr = zr * zr - zi * zi + cr;
+                    nzi = 2 * zr * zi + ci;
+                    dr  = ndr;
+                    di  = ndi;
+                    zr  = nzr;
+                    zi  = nzi;
+
+                    if (zr * zr + zi * zi > 1e6) {
+                        break
+                    }
+                }
+
+                if (zr * zr + zi * zi > 1e6) {
+                    break
+                }
+
+                fr = zr - wr;
+                fi = zi - wi;
+
+                if (Math.hypot(fr, fi) < 1e-11) {
+                    mult = Math.hypot(dr, di);
+
+                    if (mult < 1 - 1e-6 && Math.hypot(last.r - wr, last.i - wi) < 0.05) {
+                        minimal = true;
+
+                        for (q = 1; q < p; q++) {
+                            if (p % q !== 0) {
+                                continue
+                            }
+
+                            qr = wr;
+                            qi = wi;
+
+                            for (k = 0; k < q; k++) {
+                                nzr = qr * qr - qi * qi + cr;
+                                nzi = 2 * qr * qi + ci;
+                                qr  = nzr;
+                                qi  = nzi
+                            }
+
+                            if (Math.hypot(qr - wr, qi - wi) < 1e-6) {
+                                minimal = false;
+                                break
+                            }
+                        }
+
+                        if (minimal) {
+                            return {multiplier: mult, period: p}
+                        }
+                    }
+
+                    break
+                }
+
+                gdr   = dr - 1;
+                gdi   = di;
+                denom = gdr * gdr + gdi * gdi;
+
+                if (denom < 1e-24) {
+                    break
+                }
+
+                wr -= (fr * gdr + fi * gdi) / denom;
+                wi -= (fi * gdr - fr * gdi) / denom
+            }
+        }
+
+        return null
+    }
+
+    /**
+     * @summary Matches a parameter `(cr, ci)` to a curated landmark within `tolerance`, or returns `null`.
+     * @param {Object} [data={}]            Match inputs
+     * @param {Number} [data.ci=0]          Imaginary component of `c`
+     * @param {Number} [data.cr=0]          Real component of `c`
+     * @param {Number} [data.tolerance=1e-6] Euclidean matching tolerance in parameter space
+     * @returns {Object|null}
+     * @static
+     */
+    static findLandmark(data={}) {
+        let ci        = data.ci ?? 0,
+            cr        = data.cr ?? 0,
+            tolerance = data.tolerance ?? 1e-6;
+
+        return LANDMARKS.find(item => Math.hypot(cr - item.cr, ci - item.ci) <= tolerance) || null
     }
 
     /**
@@ -459,7 +610,7 @@ class ComplexDynamics extends Base {
             escapeStep = null,
             period     = null,
             step       = 0,
-            nextZr, nextZi, last, prev, cand, candPrev, p;
+            nextZr, nextZi, detected;
 
         while (step < maxSteps) {
             nextZr = zr * zr - zi * zi + cr;
@@ -475,22 +626,9 @@ class ComplexDynamics extends Base {
             }
         }
 
-        if (escapeStep === null && points.length >= 24) {
-            last = points[points.length - 1];
-            prev = points[points.length - 2];
-
-            for (p = 1; p <= 16; p++) {
-                cand     = points[points.length - 1 - p];
-                candPrev = points[points.length - 2 - p];
-
-                if (
-                    Math.hypot(last.r - cand.r, last.i - cand.i) < 1e-3 &&
-                    Math.hypot(prev.r - candPrev.r, prev.i - candPrev.i) < 1e-3
-                ) {
-                    period = p;
-                    break
-                }
-            }
+        if (escapeStep === null) {
+            detected = ComplexDynamics.detectAttractingPeriod({ci, cr, points});
+            period   = detected ? detected.period : null
         }
 
         return {

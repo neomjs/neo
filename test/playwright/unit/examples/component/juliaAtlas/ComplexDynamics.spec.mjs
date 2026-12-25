@@ -16,49 +16,90 @@ import * as core       from '../../../../../../src/core/_export.mjs';
 import ComplexDynamics from '../../../../../../examples/component/juliaAtlas/ComplexDynamics.mjs';
 
 test.describe('Neo.examples.component.juliaAtlas.ComplexDynamics', () => {
-    test('classifies all 8 curated landmarks accurately under the Fatou–Julia Dichotomy', () => {
-        const expectedConnected = {
-            airplane: true,
-            basilica: true,
-            cusp    : true,
-            dendrite: true,
-            dust    : false,
-            rabbit  : true,
-            siegel  : true,
-            star5   : true
+    test('classifies all 8 curated landmarks honestly without overclaiming finite non-escape', () => {
+        const expected = {
+            airplane: {connected: true,  period: 3,    region: 'hyperbolic-component'},
+            basilica: {connected: true,  period: 2,    region: 'period-2-bulb'},
+            cusp    : {connected: true,  period: 1,    region: 'cardioid-cusp'},
+            dendrite: {connected: null,  period: null, region: 'undetermined'},
+            dust    : {connected: false, period: null, region: 'exterior'},
+            rabbit  : {connected: true,  period: 3,    region: 'hyperbolic-component'},
+            siegel  : {connected: null,  period: null, region: 'undetermined'},
+            star5   : {connected: true,  period: 5,    region: 'hyperbolic-component'}
         };
 
         expect(ComplexDynamics.landmarks).toHaveLength(8);
 
         for (const lm of ComplexDynamics.landmarks) {
-            const verdict = ComplexDynamics.classifyParameter({ci: lm.ci, cr: lm.cr, maxIter: 256});
+            const verdict = ComplexDynamics.classifyParameter({ci: lm.ci, cr: lm.cr, maxIter: 180});
 
-            expect(verdict.connected, `landmark ${lm.id}`).toBe(expectedConnected[lm.id]);
+            expect(verdict.connected, `landmark ${lm.id} connected`).toBe(expected[lm.id].connected);
+            expect(verdict.period,    `landmark ${lm.id} period`).toBe(expected[lm.id].period);
+            expect(verdict.region,    `landmark ${lm.id} region`).toBe(expected[lm.id].region);
 
-            if (!verdict.connected) {
+            if (verdict.connected === false) {
                 expect(verdict.escapeStep).toBeGreaterThan(0);
-                expect(verdict.region).toBe('exterior');
+            } else if (verdict.connected === null) {
+                expect(verdict.summary).toBe('No escape within 180 iterations');
             }
         }
     });
 
-    test('detects exact period-1, period-2, period-3, and Misiurewicz critical orbits', () => {
-        const basilica = ComplexDynamics.classifyParameter({ci: 0, cr: -1});
-        expect(basilica.region).toBe('period-2-bulb');
-        expect(basilica.period).toBe(2);
+    test('falsifies slow exterior escape, repelling Misiurewicz cycles, and non-minimal periods on classifyParameter', () => {
+        // c = 0.2501 escapes at n = 314: must NOT claim Connected or period 1 at 96 or 180
+        for (const maxIter of [96, 180]) {
+            const slow = ComplexDynamics.classifyParameter({ci: 0, cr: 0.2501, maxIter});
+            expect(slow.connected).toBeNull();
+            expect(slow.period).toBeNull();
+            expect(slow.region).toBe('undetermined');
+            expect(slow.summary).toBe(`No escape within ${maxIter} iterations`);
+        }
 
-        const cusp = ComplexDynamics.classifyParameter({ci: 0, cr: 0.25});
-        expect(cusp.region).toBe('cardioid-cusp');
-        expect(cusp.period).toBe(1);
+        const slowEsc = ComplexDynamics.classifyParameter({ci: 0, cr: 0.2501, maxIter: 320});
+        expect(slowEsc.connected).toBe(false);
+        expect(slowEsc.escapeStep).toBe(314);
+        expect(slowEsc.region).toBe('exterior');
 
-        const rabbit      = ComplexDynamics.getLandmark('rabbit');
-        const rabbitClass = ComplexDynamics.classifyParameter({ci: rabbit.ci, cr: rabbit.cr, maxIter: 256});
-        expect(rabbitClass.connected).toBe(true);
-        expect(rabbitClass.period).toBe(3);
+        // 0.2500001 lies outside the cardioid cusp and must not be captured by a loose cusp radius
+        const nearCusp = ComplexDynamics.classifyParameter({ci: 0, cr: 0.2500001, maxIter: 180});
+        expect(nearCusp.connected).toBeNull();
+        expect(nearCusp.region).toBe('undetermined');
 
-        const dendriteOrbit = ComplexDynamics.traceOrbit({ci: 1, cr: 0, maxSteps: 64, zi: 0, zr: 0});
-        expect(dendriteOrbit.bounded).toBe(true);
-        expect(dendriteOrbit.period).toBe(2);
+        // Misiurewicz points (c = i, c = -2): preperiodic onto repelling cycles -> no attracting period
+        for (const pt of [{ci: 1, cr: 0}, {ci: 0, cr: -2}]) {
+            const mis = ComplexDynamics.classifyParameter({...pt, maxIter: 180});
+            expect(mis.connected).toBeNull();
+            expect(mis.period).toBeNull();
+            expect(mis.region).toBe('undetermined');
+            expect(mis.summary).toBe('No escape within 180 iterations');
+        }
+
+        // Near-boundary hyperbolic components: minimal attracting periods 3 and 4 (not multiples 6 and 12)
+        const p3 = ComplexDynamics.classifyParameter({ci: 0.8314, cr: -0.1267, maxIter: 180});
+        expect(p3.connected).toBe(true);
+        expect(p3.period).toBe(3);
+        expect(p3.region).toBe('hyperbolic-component');
+
+        const p4 = ComplexDynamics.classifyParameter({ci: 0.5155, cr: 0.3187, maxIter: 180});
+        expect(p4.connected).toBe(true);
+        expect(p4.period).toBe(4);
+        expect(p4.region).toBe('hyperbolic-component');
+
+        // Primitive real-axis mini-Mandelbrot center (Airplane): hyperbolic-component, never satellite-bulb
+        const airplane = ComplexDynamics.classifyParameter({ci: 0, cr: -1.7548776662466927, maxIter: 180});
+        expect(airplane.connected).toBe(true);
+        expect(airplane.period).toBe(3);
+        expect(airplane.region).toBe('hyperbolic-component');
+    });
+
+    test('matches exact landmarks via findLandmark and returns null for free parameters', () => {
+        const dendrite = ComplexDynamics.findLandmark({ci: 1, cr: 0});
+        expect(dendrite?.id).toBe('dendrite');
+
+        const rabbit = ComplexDynamics.getLandmark('rabbit');
+        expect(ComplexDynamics.findLandmark({ci: rabbit.ci, cr: rabbit.cr})?.id).toBe('rabbit');
+
+        expect(ComplexDynamics.findLandmark({ci: -0.0518, cr: 0.1991})).toBeNull();
     });
 
     test('identifies main cardioid and period-2 bulb analytically and skips exterior points', () => {

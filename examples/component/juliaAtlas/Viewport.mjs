@@ -8,11 +8,19 @@ import Container                 from '../../../src/container/Base.mjs';
 import Segmented                 from '../../../src/button/Segmented.mjs';
 import StateProvider             from '../../../src/state/Provider.mjs';
 import ThemeSwitcher             from '../../../src/button/ThemeSwitcher.mjs';
+import Toolbar                   from '../../../src/toolbar/Base.mjs';
 import ViewportController        from './ViewportController.mjs';
 
 const
-    DEFAULT_LANDMARK = ComplexDynamics.getLandmark('rabbit'),
-    LANDMARK_CHOICES = ComplexDynamics.landmarks.map(item => ({text: item.name, value: item.id})),
+    DEFAULT_LANDMARK       = ComplexDynamics.getLandmark('rabbit'),
+    DEFAULT_CLASSIFICATION = ComplexDynamics.classifyParameter({ci: DEFAULT_LANDMARK.ci, cr: DEFAULT_LANDMARK.cr, maxIter: 180}),
+    LANDMARK_ITEMS         = ComplexDynamics.landmarks.map(item => ({
+        module    : Button,
+        bind      : {pressed: data => data.activeLandmark === item.id},
+        handler   : 'onLandmarkClick',
+        landmarkId: item.id,
+        text      : item.name
+    })),
     PALETTE_CHOICES  = [
         {text: 'Campanile', value: 'campanile'},
         {text: 'Blueprint', value: 'blueprint'},
@@ -119,7 +127,11 @@ class Viewport extends BaseViewport {
                             bind  : {
                                 cls : data => [
                                     'neo-julia-atlas-status',
-                                    data.connected ? 'is-connected' : 'is-dust'
+                                    data.connected === true
+                                        ? 'is-connected'
+                                        : data.connected === false
+                                            ? 'is-dust'
+                                            : 'is-undetermined'
                                 ],
                                 text: data => data.classification
                             },
@@ -174,13 +186,12 @@ class Viewport extends BaseViewport {
                             tag   : 'span',
                             text  : 'Landmarks'
                         }, {
-                            module   : Segmented,
-                            ariaLabel: 'Curated landmarks',
-                            bind     : {value: data => data.activeLandmark},
-                            choices  : LANDMARK_CHOICES,
-                            cls      : ['neo-julia-atlas-segmented'],
-                            listeners: {change: 'onLandmarkChange'},
-                            reference: 'landmark-picker'
+                            module            : Toolbar,
+                            cls               : ['neo-segmented-button', 'neo-julia-atlas-segmented'],
+                            items             : LANDMARK_ITEMS,
+                            keyboardNavigation: true,
+                            reference         : 'landmark-picker',
+                            vdom              : {'aria-label': 'Curated landmarks'}
                         }]
                     }, {
                         module: Container,
@@ -261,7 +272,7 @@ class Viewport extends BaseViewport {
 
                         items: [{
                             module   : Component,
-                            bind     : {text: data => `${data.landmarkNote}  ·  ${data.probeLabel}`},
+                            bind     : {text: data => data.landmarkNote ? `${data.landmarkNote}  ·  ${data.probeLabel}` : data.probeLabel},
                             cls      : ['neo-julia-atlas-note'],
                             reference: 'landmark-note',
                             tag      : 'span'
@@ -314,8 +325,8 @@ class Viewport extends BaseViewport {
             data  : {
                 activeLandmark: DEFAULT_LANDMARK.id,
                 cLabel        : ComplexDynamics.formatComplex({im: DEFAULT_LANDMARK.ci, prefix: 'c', re: DEFAULT_LANDMARK.cr}),
-                classification: ComplexDynamics.classifyParameter({ci: DEFAULT_LANDMARK.ci, cr: DEFAULT_LANDMARK.cr}).summary,
-                connected     : true,
+                classification: DEFAULT_CLASSIFICATION.summary,
+                connected     : DEFAULT_CLASSIFICATION.connected,
                 landmarkNote  : DEFAULT_LANDMARK.note,
                 maxIter       : 180,
                 palette       : 'campanile',
