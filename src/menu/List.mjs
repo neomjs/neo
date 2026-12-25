@@ -334,6 +334,20 @@ class List extends BaseList {
     }
 
     /**
+     * @summary Propagates windowId changes to cached submenus so the full cascade stays in the same window.
+     * @param {Number|null} value
+     * @param {Number|null} oldValue
+     * @protected
+     */
+    afterSetWindowId(value, oldValue) {
+        super.afterSetWindowId(value, oldValue);
+
+        Object.values(this.subMenuMap || {}).forEach(menu => {
+            menu.windowId = value
+        })
+    }
+
+    /**
      * @summary Syncs explicit `z-index` overrides onto root style and cached submenus; `null` defers to `.neo-floating`.
      * @param {Number|null} value
      * @param {Number|null} oldValue
@@ -1070,6 +1084,7 @@ class List extends BaseList {
                 parentIndex    : store.indexOf(record),
                 parentMenu     : me,
                 theme          : me.theme,
+                windowId       : me.windowId,
                 zIndex         : Neo.isNumber(me.zIndex) ? me.zIndex + 1 : null
             }));
 
