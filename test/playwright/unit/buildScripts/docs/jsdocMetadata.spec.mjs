@@ -440,7 +440,7 @@ test.describe('JSDoc @example, @throws, @see, and @deprecated parsing and shard 
         expect(brokenJsExamples).toEqual([]);
         expect(badSeeEntries).toEqual([]);
 
-        // Spot-check repaired members from RA-1, RA-2, and RA-3
+        // Spot-check representative members with JSDoc examples, see references, and trailing prose
         const appWorker  = catalog.get('Neo.worker.App'),
               createInst = appWorker.ownMembers.find(m => m.name === 'createNeoInstance'),
               destroyIns = appWorker.ownMembers.find(m => m.name === 'destroyNeoInstance'),
