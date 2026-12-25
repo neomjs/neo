@@ -802,7 +802,9 @@ class RecordFactory extends Base {
             value = parseFloat(value)
         }
 
-        else if (type === 'html' && value != null) {
+        // A numeric 0 stays raw on a nullable String/Html field: tree parent links (TreeModel#parentId)
+        // pin numeric keys on the record and canonicalize them for lookups (TreeStore#normalizeParentKey).
+        else if (type === 'html' && value != null && !(value === 0 && nullable === true)) {
             value = value + ''
         }
 
@@ -812,7 +814,7 @@ class RecordFactory extends Base {
             }
         }
 
-        else if (type === 'string' && value != null) {
+        else if (type === 'string' && value != null && !(value === 0 && nullable === true)) {
             if (typeof value !== 'string') {
                 value = value + ''
             }
