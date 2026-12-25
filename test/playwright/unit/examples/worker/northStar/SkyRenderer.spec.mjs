@@ -76,7 +76,7 @@ test.describe('Neo.examples.worker.northStar.canvas.SkyRenderer', () => {
 
         SkyRenderer.set({canvas: context.canvas, canvasId: 'sky', context, windowId: 'one'});
         SkyRenderer.updateSize({height: 900, width: 1440});
-        SkyRenderer.setStars({figures: [[5563, 424]], from, named: [424, 7001], stars, to})
+        SkyRenderer.setStars({ages: [{id: 424, value: 2102}, {id: 7001, value: to}], figures: [[5563, 424]], from, stars, to})
     });
 
     test.afterEach(() => {
@@ -166,6 +166,23 @@ test.describe('Neo.examples.worker.northStar.canvas.SkyRenderer', () => {
         expect(SkyRenderer.mended).toEqual({from: -500, to: 5000})
     });
 
+    test('ties each star to where the pole is closest to it', () => {
+        const {traceLine} = SkyRenderer,
+            ties          = [];
+
+        SkyRenderer.traceLine = ({points, wide}) => {wide === 1 && ties.push(points)};
+        SkyRenderer.setSky({exposure: 0, still: true, year: 2102});
+        run();
+        SkyRenderer.traceLine = traceLine;
+
+        expect(ties.map(([, pole]) => pole)).toEqual([2102, to].map(year => Sky.project(Sky.poleAt(year))));
+
+        const [star, pole] = ties[0];
+
+        // Polaris, 0.46° away
+        expect(Math.hypot(star.x - pole.x, star.y - pole.y) * 180 / Math.PI).toBeCloseTo(.48, 1)
+    });
+
     test('draws each star as one arc, as long as the shutter was open', () => {
         SkyRenderer.setSky({exposure: 6, still: true, year: 2026});
         run();
@@ -201,6 +218,21 @@ test.describe('Neo.examples.worker.northStar.canvas.SkyRenderer', () => {
         expect(points(4)).toEqual([false, true, true])
     });
 
+    test('shows the faint ones by night alone', () => {
+        const trails = theme => {
+            SkyRenderer.theme = theme;
+            SkyRenderer.setSky({exposure: 4, still: true, year: 2026});
+            run();
+            arcs.length = 0;
+            SkyRenderer.draw();
+
+            return arcs.filter(([, , , begin, end]) => end - begin < 6).length
+        };
+
+        SkyRenderer.setStars({ages: [], figures: [], from, stars: [...stars, {...stars[0], id: 1, mag: 5}], to});
+        expect([trails('dark'), trails('light'), trails('dark')]).toEqual([4, 3, 4])
+    });
+
     test('shows the star that is north in green, and no other', () => {
         const green = year => {
             const {context} = SkyRenderer, found = [], {fill} = context;
@@ -216,7 +248,7 @@ test.describe('Neo.examples.worker.northStar.canvas.SkyRenderer', () => {
         expect(green(2026)).toBe(1);
 
         // It doesn't have to be one of those that have their time
-        SkyRenderer.setStars({figures: [], from, named: [], stars, to});
+        SkyRenderer.setStars({ages: [], figures: [], from, stars, to});
         expect(green(2026)).toBe(1);
 
         // Polaris is the closest, and not close enough

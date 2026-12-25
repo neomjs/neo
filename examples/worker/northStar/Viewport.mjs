@@ -103,7 +103,7 @@ class Viewport extends BaseViewport {
                             {tag: 'strong', cls: ['north-star-green'], text: 'green circle'},
                             {vtype: 'text', text: ' through time, or pick a star. '},
                             {tag: 'strong', cls: ['north-star-gold'], text: 'Gold'},
-                            {vtype: 'text', text: ' is the way you have come.'}
+                            {vtype: 'text', text: ' is your way from today.'}
                         ]}
                     }, {
                         module     : ThemeSwitcher,

@@ -243,10 +243,10 @@ class SkyCanvas extends MotionCanvas {
 
             if (me.isCanvasReady && !me.isDestroyed) {
                 me.renderer.setStars({
+                    ages    : me.ages,
                     canvasId: me.getCanvasId(),
                     figures : Object.values(Stars.figures).flat(),
                     from    : me.from,
-                    named   : me.ages.map(({id}) => id),
                     stars   : me.store.items,
                     to      : me.to,
                     windowId: me.windowId
