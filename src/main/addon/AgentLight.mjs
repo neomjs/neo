@@ -42,6 +42,11 @@ class AgentLight extends Base {
     }
 
     /**
+     * @member {Function} followLoop=this.follow.bind(this)
+     * @protected
+     */
+    followLoop = this.follow.bind(this)
+    /**
      * The request for the next frame. Null while no light shines.
      * @member {Number|null} frameId=null
      * @protected
@@ -113,7 +118,7 @@ class AgentLight extends Base {
             }
         });
 
-        me.frameId = me.lights.size > 0 ? requestAnimationFrame(me.follow.bind(me)) : null
+        me.frameId = me.lights.size > 0 ? requestAnimationFrame(me.followLoop) : null
     }
 
     /**
@@ -143,8 +148,9 @@ class AgentLight extends Base {
     }
 
     /**
-     * @summary Puts a light onto the visible box of its target, or hides it while there is none in this window. The tags
-     * sit above the frame, below it when there is no room, and inside a target that leaves room on neither side.
+     * @summary Puts a light onto the visible box of its target, or hides it while there is none in this window: the light of
+     * a component that an agent adds is there before the component is. The tags sit above the frame, below it when there is
+     * no room, and inside a target that leaves room on neither side.
      * @param {Object} light
      * @returns {Boolean} Whether there is something to see
      * @protected
@@ -212,7 +218,7 @@ class AgentLight extends Base {
 
         name && me.showTag({agentId, color, light, name, text, until});
 
-        me.frameId ??= requestAnimationFrame(me.follow.bind(me));
+        me.frameId ??= requestAnimationFrame(me.followLoop);
 
         return me.place(light)
     }

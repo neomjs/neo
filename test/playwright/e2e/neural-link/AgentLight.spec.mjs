@@ -104,6 +104,21 @@ test.describe('Agent lights', () => {
         await expect.poll(() => readTags(page)).toEqual(readable('Adaset text', 'Adaset role'))
     });
 
+    test('a component an agent adds has its light as soon as it is in the page', async ({page}) => {
+        await open(page, names);
+
+        const added  = page.locator(TAG, {hasText: 'added button'}),
+              parent = await app.evaluate(id => Neo.getComponent(id).parentId, button);
+
+        // The first light loads the addon. The next one arrives at once, before its component is in the page
+        await setText(ADA, 'Paris');
+        await expect(page.locator(TAG)).toBeVisible();
+        await as(JULIA, 'call_method', {args: [{id: 'added', ntype: 'button', text: 'Paris'}], id: parent, method: 'add', undoKind: 'create_component'});
+
+        await expect(added).toBeVisible();
+        expect((await page.locator(LIGHT, {has: added}).boundingBox()).width).toBeCloseTo((await page.locator('#added').boundingBox()).width, 0)
+    });
+
     test('names stay apart and in the window, on a component inside its container and at the edges', async ({page}) => {
         await open(page, names);
 
