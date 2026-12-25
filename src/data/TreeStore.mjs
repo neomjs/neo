@@ -214,11 +214,8 @@ class TreeStore extends Store {
 
         me.#allRecordsMap.clear();
         me.#childrenMap.clear();
-
-        if (me._keptNodes) {
-            me._keptNodes.clear();
-            me._keptNodes = null
-        }
+        me._keptNodes?.clear();
+        me._keptNodes = null;
 
         super.clear()
     }
@@ -239,11 +236,8 @@ class TreeStore extends Store {
         let me = this;
 
         me.filters = [];
-
-        if (me._keptNodes) {
-            me._keptNodes.clear();
-            me._keptNodes = null
-        }
+        me._keptNodes?.clear();
+        me._keptNodes = null;
 
         me[isFiltered] = false;
 
@@ -393,12 +387,17 @@ class TreeStore extends Store {
     }
 
     /**
-     * Releases the lazily created path normalizer alongside the store.
+     * @summary Releases the lazily created path normalizer and clears the structural layer maps alongside the store.
+     * @param {...*} args Arguments forwarded to `super.destroy()`
      */
-    destroy() {
-        this.pathNormalizer?.destroy();
+    destroy(...args) {
+        let me = this;
 
-        super.destroy()
+        me.pathNormalizer?.destroy();
+        me.#allRecordsMap.clear();
+        me.#childrenMap.clear();
+        me._keptNodes?.clear();
+        super.destroy(...args)
     }
 
     /**

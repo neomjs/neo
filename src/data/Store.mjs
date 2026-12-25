@@ -119,6 +119,13 @@ class Store extends Collection {
      */
     #ownsModel = false;
     /**
+     * True while the current Pipeline was created by this Store from a class, config, default, or `url`; a passed
+     * instance stays its owner's to retire.
+     * @member {Boolean} #ownsPipeline=false
+     * @private
+     */
+    #ownsPipeline = false;
+    /**
      * @member {Number} #pendingLoads=0 Outstanding load invocations, including transport readiness.
      * @private
      */
@@ -204,6 +211,13 @@ class Store extends Collection {
          * @member {Number} initialChunkSize=0
          */
         initialChunkSize: 0,
+        /**
+         * True when this Store is the internal unfiltered projection (`allItems`) created by `createAllItems()`.
+         * Suppresses transport pipeline creation and preserves the parent Store's `model.storeId`.
+         * @member {Boolean} isAllItems=false
+         * @protected
+         */
+        isAllItems: false,
         /**
          * @member {Boolean} isGrouped=false
          */
@@ -480,13 +494,20 @@ class Store extends Collection {
     }
 
     /**
-     * @param value
-     * @param oldValue
+     * @summary Caches the active Model, stamps `storeId` on owning Stores, and keeps `allItems` synchronized.
+     * @param {Neo.data.Model|null} value    The new Model instance
+     * @param {Neo.data.Model|null} oldValue The previous Model instance
      * @protected
      */
     afterSetModel(value, oldValue) {
-        this.#resolvedModel = value || null;
-        if (value) value.storeId = this.id
+        let me = this;
+
+        me.#resolvedModel = value || null;
+
+        if (!me.isAllItems) {
+            if (value) value.storeId = me.id;
+            if (me.allItems) me.allItems.model = value
+        }
     }
 
     /**
@@ -505,15 +526,15 @@ class Store extends Collection {
     }
 
     /**
-     * @param {Neo.data.Pipeline|null} value
-     * @param {Neo.data.Pipeline|null} oldValue
+     * @param {Neo.data.Pipeline|null} value    The new Pipeline instance
+     * @param {Neo.data.Pipeline|null} oldValue The previous Pipeline instance
      * @protected
      */
     afterSetPipeline(value, oldValue) {
         let me = this;
 
-        oldValue?.un('push', me.onPipelinePush, me);
-        value   ?.on('push', me.onPipelinePush, me)
+        if (oldValue && !oldValue.isDestroyed) oldValue.un('push', me.onPipelinePush, me);
+        value?.on('push', me.onPipelinePush, me)
     }
 
     /**
@@ -622,43 +643,47 @@ class Store extends Collection {
     }
 
     /**
-     * api-configured stores load via the remotes-api RPC path inside load(), not via a pipeline.
-     * We therefore never auto-create a default Pipeline for them: otherwise load()'s `if (me.pipeline)`
-     * branch would shadow the `else if (me.api)` branch and an autoLoad store would never fire its RPC.
-     * @param {Object|Neo.data.Pipeline|null} value
-     * @param {Object|Neo.data.Pipeline|null} oldValue
+     * @summary Creates a Pipeline from a class, config, default, or `url`, and borrows a passed instance; destroys only
+     * a Pipeline it created.
+     * `api`-configured stores load via remotes-api, and `isAllItems` unfiltered projections never own transport,
+     * so neither creates a default Pipeline.
+     * @param {Object|Neo.data.Pipeline|null} value    The new Pipeline class, config, or instance
+     * @param {Object|Neo.data.Pipeline|null} oldValue The previous Pipeline instance
      * @protected
      * @returns {Neo.data.Pipeline|null}
      */
     beforeSetPipeline(value, oldValue) {
         let me = this;
 
-        // api stores load via remotes-api, never a default pipeline
-        if (me.api) {
-            return null
+        if (value && value === oldValue) return value;
+
+        if (oldValue && !oldValue.isDestroyed) {
+            oldValue.un('push', me.onPipelinePush, me);
+            me.#ownsPipeline && oldValue.destroy()
         }
 
-        oldValue?.destroy();
+        me.#ownsPipeline = false;
+        delete me.urlPipelinePromise;
+
+        // api stores load via remotes-api; allItems is an in-memory mirror and never owns transport
+        if (me.api || me.isAllItems) return null;
 
         if (!value && me.url) {
-            // We store the promise so that load() can await it to prevent race conditions
-            // e.g., when autoLoad: true triggers immediately after construction
-            me.urlPipelinePromise = import('./connection/Xhr.mjs').then(() => {
-                me.pipeline = {
-                    connection: {
-                        ntype: 'connection-xhr',
-                        url  : me.url
-                    }
-                };
+            // Stored so load() can await readiness (e.g. when autoLoad: true fires right after construction)
+            let urlPipelinePromise = import('./connection/Xhr.mjs').then(() => {
+                if (me.isDestroyed || me.isDestroying || me.urlPipelinePromise !== urlPipelinePromise) return;
                 delete me.urlPipelinePromise;
+                me.pipeline = {connection: {ntype: 'connection-xhr', url: me.url}}
             });
 
+            me.urlPipelinePromise = urlPipelinePromise;
             return null
         }
 
-        return ClassSystemUtil.beforeSetInstance(value, Pipeline, {
-            store: me
-        });
+        let pipeline = ClassSystemUtil.beforeSetInstance(value, Pipeline, {store: me});
+
+        me.#ownsPipeline = Boolean(pipeline) && Neo.typeOf(value) !== 'NeoInstance';
+        return pipeline
     }
 
     /**
@@ -696,13 +721,15 @@ class Store extends Collection {
     /**
      * @summary Creates the Model from a class or config and borrows a passed instance; releases only a Model it created.
      * Records keep reading the Model that created them, so a replaced Model is released, never destroyed.
-     * @param {Neo.data.Model|Object} value
-     * @param {Neo.data.Model|Object} oldValue
+     * @param {Neo.data.Model|Object} value    The new Model class, config, or instance
+     * @param {Neo.data.Model|Object} oldValue The previous Model instance
      * @protected
      * @returns {Neo.data.Model}
      */
     beforeSetModel(value, oldValue) {
         let me = this;
+
+        if (value && value === oldValue) return value;
 
         me.#ownsModel && oldValue?.release();
         me.#ownsModel = Neo.typeOf(value) !== 'NeoInstance';
@@ -745,15 +772,26 @@ class Store extends Collection {
     }
 
     /**
-     * @summary Detaches the owned unfiltered projection's edit forwarding, retires the Store and its history, then
-     * releases a Model it created. Records can outlive the Store and still read that Model, so it is released, never
-     * destroyed; a passed Model instance stays its owner's.
+     * @summary Detaches the owned unfiltered projection's edit forwarding, unsubscribes and disposes any store-owned
+     * Pipeline, retires the Store and its history, then releases a Model it created.
+     * Records can outlive the Store and still read that Model, so it is released, never destroyed; a passed Model or
+     * Pipeline instance stays its owner's.
+     * @param {...*} args Arguments forwarded to `super.destroy()`
      */
-    destroy() {
-        let me    = this,
-            model = me.#ownsModel ? me.model : null;
+    destroy(...args) {
+        let me       = this,
+            model    = me.#ownsModel ? me.model : null,
+            pipeline = me.pipeline;
 
         me.history?.destroy();
+
+        if (pipeline && !pipeline.isDestroyed) {
+            pipeline.un('push', me.onPipelinePush, me);
+            me.#ownsPipeline && pipeline.destroy()
+        }
+
+        me.#ownsPipeline = false;
+        delete me.urlPipelinePromise;
         me.getSource()?.un('load', me.onSourceLoad, me);
         me.allItems?.un('recordChange', me.onAllItemsRecordChange, me);
         me.allItems?.un('recordBaselineChange', me.onRecordBaselineChange, me);
@@ -762,7 +800,7 @@ class Store extends Collection {
         me.isStreaming = false;
         StoreManager.unregister(me);
 
-        super.destroy();
+        super.destroy(...args);
         model?.release()
     }
 
@@ -800,21 +838,33 @@ class Store extends Collection {
     }
 
     /**
-     * @summary Creates the unfiltered projection without auto-loading and forwards its lazy record edits.
-     * Overrides collection.Base to prevent the allItems collection from auto-loading
-     * @param {Object} config
+     * @summary Creates the unfiltered projection without transport, auto-loading, or clobbering `model.storeId`, and
+     * forwards its lazy record edits.
+     * Overrides `collection.Base` to keep `allItems` a pure in-memory mirror sharing the parent Store's `model`.
+     * @param {Object} config The cloned configuration object for the `allItems` Store
      * @returns {Neo.collection.Base}
      * @protected
      */
     createAllItems(config) {
-        config.autoLoad = false;
-        // Membership is copied and mirrored by Collection; replaying initial data here creates a second population.
-        config.data = null;
-        // The projection's edits reach this store's own history, and a passed history instance is not shared with it.
-        config.history = null;
+        let me = this;
+
+        // Keep allItems a pure in-memory mirror: no duplicate population, history, transport, or model.storeId clobber.
+        Object.assign(config, {
+            api       : null,
+            autoLoad  : false,
+            data      : null,
+            history   : null,
+            isAllItems: true,
+            model     : me.model,
+            pipeline  : null,
+            url       : null
+        });
+
         let allItems = super.createAllItems(config);
-        allItems.on('recordChange', this.onAllItemsRecordChange, this);
-        allItems.on('recordBaselineChange', this.onRecordBaselineChange, this);
+
+        allItems.on('recordChange', me.onAllItemsRecordChange, me);
+        allItems.on('recordBaselineChange', me.onRecordBaselineChange, me);
+
         return allItems
     }
 
@@ -1364,9 +1414,8 @@ class Store extends Collection {
             params = {page: me.currentPage, pageSize: me.pageSize, ...opts.params};
 
         // Ensure the dummy pipeline is fully constructed before proceeding
-        if (me.urlPipelinePromise) {
-            await me.urlPipelinePromise;
-        }
+        if (me.urlPipelinePromise) await me.trap(me.urlPipelinePromise);
+        if (me.isDestroyed) throw Neo.isDestroyed;
 
         if (!me.hasDataSource(opts)) return null;
 
