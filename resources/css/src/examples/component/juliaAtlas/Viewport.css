@@ -147,9 +147,82 @@
     font: 500 0.74rem/1.3 var(--neo-font-family-mono);
 }
 
+.neo-julia-atlas-launch-hint {
+    background: color-mix(in srgb, var(--neo-palette-brand-500) 16%, transparent);
+    border: 1px solid color-mix(in srgb, var(--neo-palette-brand-500) 54%, transparent);
+    border-radius: var(--neo-radius-full);
+    color: var(--neo-color-text-default);
+    font: 600 0.73rem/1.25 var(--neo-font-family-mono);
+    padding: 3px 10px;
+}
+
+.neo-julia-atlas-window-action {
+    border-color: color-mix(in srgb, var(--neo-palette-brand-500) 56%, var(--neo-color-border-strong));
+    margin-left: auto;
+}
+
+.neo-julia-atlas-window-action.is-detached {
+    background-color: color-mix(in srgb, var(--neo-palette-brand-500) 20%, var(--neo-color-background-surface));
+    border-color: color-mix(in srgb, var(--neo-palette-brand-500) 76%, transparent);
+    color: var(--neo-color-text-default);
+}
+
+.neo-julia-atlas-companion-viewport {
+    grid-template-rows: auto minmax(0, 1fr);
+}
+
+.neo-julia-atlas-companion-header {
+    align-items: stretch;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    gap: 8px;
+    padding: 10px clamp(12px, 1.8vw, 20px);
+}
+
+.neo-julia-atlas-companion-header .neo-julia-atlas-title {
+    font-size: 1.12rem;
+    letter-spacing: -0.005em;
+    white-space: nowrap;
+    word-spacing: 0.06em;
+}
+
+.neo-julia-atlas-companion-top {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    width: 100%;
+}
+
+.neo-julia-atlas-companion-bar {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    justify-content: space-between;
+    width: 100%;
+}
+
+.neo-julia-atlas-companion-bar .neo-julia-atlas-coords,
+.neo-julia-atlas-companion-bar .neo-julia-atlas-hint {
+    font-size: 0.72rem;
+}
+
+.neo-julia-atlas-companion-actions {
+    align-items: center;
+    display: flex;
+    gap: 6px;
+    margin-left: auto;
+}
+
+.neo-julia-atlas-companion-actions .neo-julia-atlas-window-action {
+    margin-left: 0;
+}
+
 @media (max-width: 860px) {
     .neo-julia-atlas-telemetry,
-    .neo-julia-atlas-actions {
+    .neo-julia-atlas-actions,
+    .neo-julia-atlas-window-action {
         margin-left: 0;
     }
 

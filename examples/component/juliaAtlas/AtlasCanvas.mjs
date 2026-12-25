@@ -3,9 +3,11 @@ import SharedCanvas from '../../../src/app/SharedCanvas.mjs';
 /**
  * @summary App Worker bridge for the Dual Mandelbrot–Julia CanvasWorker renderer.
  *
- * Transfers an `OffscreenCanvas` to `Neo.examples.component.juliaAtlas.Renderer`, resolves Theme Julia
- * ("Campanile") CSS custom properties into the worker palette, forwards local pointer and wheel gestures
- * with zero main-thread compute, and emits `interaction` notices so the view HUD stays synchronized.
+ * Transfers an `OffscreenCanvas` to `Neo.examples.component.juliaAtlas.Renderer` with explicit `mode`
+ * (`'split'`, `'mandelbrot'`, or `'julia'`) and `sessionId`, resolves Theme Julia ("Campanile") CSS custom
+ * properties into the worker palette, marks `drawn = true` once the first resized frame paints, forwards
+ * local pointer and wheel gestures with zero main-thread compute, and emits `interaction` notices for both
+ * drag and optional hover-scrub gestures.
  *
  * @class Neo.examples.component.juliaAtlas.AtlasCanvas
  * @extends Neo.app.SharedCanvas
@@ -23,6 +25,18 @@ class AtlasCanvas extends SharedCanvas {
          */
         cls: ['neo-julia-atlas-canvas'],
         /**
+         * True when unpressed pointer movement over the Mandelbrot plane scrubs `c` live.
+         * @member {Boolean} hoverScrub_=false
+         * @reactive
+         */
+        hoverScrub_: false,
+        /**
+         * Surface layout mode forwarded to `AtlasSurface` (`'split'`, `'mandelbrot'`, or `'julia'`).
+         * @member {String} mode_='split'
+         * @reactive
+         */
+        mode_: 'split',
+        /**
          * @member {String} rendererClassName='Neo.examples.component.juliaAtlas.Renderer'
          */
         rendererClassName: 'Neo.examples.component.juliaAtlas.Renderer',
@@ -30,6 +44,12 @@ class AtlasCanvas extends SharedCanvas {
          * @member {String} rendererImportPath='examples/component/juliaAtlas/canvas/Renderer.mjs'
          */
         rendererImportPath: 'examples/component/juliaAtlas/canvas/Renderer.mjs',
+        /**
+         * Logical session key binding coupled multi-window surfaces inside the CanvasWorker.
+         * @member {String|null} sessionId_=null
+         * @reactive
+         */
+        sessionId_: null,
         /**
          * Campanile CSS tokens resolved on mount and theme switches.
          * @member {Object} themeVariables
@@ -68,6 +88,72 @@ class AtlasCanvas extends SharedCanvas {
     }
 
     /**
+     * @summary Pushes surface `mode` and `sessionId` and waits for the first resized paint once the CanvasWorker graph is ready.
+     * @param {Boolean} value    New readiness state
+     * @param {Boolean} oldValue Previous readiness state
+     * @protected
+     */
+    afterSetIsCanvasReady(value, oldValue) {
+        let me = this;
+
+        if (value) {
+            me.setAtlasState({});
+            me.awaitFirstDraw(me.rendererGraph)
+        } else if (oldValue) {
+            me.drawn = false
+        }
+
+        super.afterSetIsCanvasReady(value, oldValue)
+    }
+
+    /**
+     * @summary Forwards live mode transitions (`'split'` ↔ `'mandelbrot'` / `'julia'`) without unmounting the canvas.
+     * @param {String} value    New surface mode
+     * @param {String} oldValue Previous surface mode
+     * @protected
+     */
+    afterSetMode(value, oldValue) {
+        let me = this;
+
+        if (oldValue !== undefined && value !== oldValue && me.isCanvasReady) {
+            me.setAtlasState({mode: value})
+        }
+    }
+
+    /**
+     * @summary Marks `drawn = true` once the CanvasWorker confirms its first post-resize frame has painted.
+     * @param {Object} graph Active renderer graph handle
+     * @returns {Promise<void>}
+     * @protected
+     */
+    async awaitFirstDraw(graph) {
+        let me = this,
+            i  = 0,
+            snap;
+
+        for (; i < 60; i++) {
+            if (me.isDestroyed || me.rendererGraph !== graph) {
+                return
+            }
+
+            if (me.canvasRect) {
+                snap = await me.getSnapshot();
+
+                if (snap?.drawn &&
+                    Math.abs((snap.width || 0) - me.canvasRect.width) <= 2 &&
+                    Math.abs((snap.height || 0) - me.canvasRect.height) <= 2) {
+                    if (!me.isDestroyed && me.rendererGraph === graph) {
+                        me.drawn = true
+                    }
+                    return
+                }
+            }
+
+            await me.timeout(25)
+        }
+    }
+
+    /**
      * @summary Translates resolved Campanile CSS variables into the CanvasWorker overlay palette.
      * @param {{colors: Object<String, String>}} resolved Resolved CSS token values
      * @returns {Object|null}
@@ -103,7 +189,11 @@ class AtlasCanvas extends SharedCanvas {
             return null
         }
 
-        return me.renderer.getSnapshot({canvasId: me.getCanvasId(), windowId: me.windowId})
+        return me.renderer.getSnapshot({
+            canvasId : me.getCanvasId(),
+            sessionId: me.sessionId || me.windowId || 'default',
+            windowId : me.windowId
+        })
     }
 
     /**
@@ -125,14 +215,18 @@ class AtlasCanvas extends SharedCanvas {
     }
 
     /**
-     * @summary Forwards pointer move and emits a live interaction signal while dragging.
+     * @summary Forwards pointer move and emits a live interaction signal while dragging or hover-scrubbing.
      * @param {Object} data DOM event payload
      */
     onMouseMove(data) {
+        let me = this;
+
         super.onMouseMove(data);
 
         if (data.buttons) {
-            this.fire('interaction', {type: 'drag'})
+            me.fire('interaction', {type: 'drag'})
+        } else if (me.hoverScrub && !data.shiftKey) {
+            me.fire('interaction', {type: 'hover'})
         }
     }
 
@@ -155,14 +249,20 @@ class AtlasCanvas extends SharedCanvas {
     }
 
     /**
-     * @summary Resets both Mandelbrot and Julia views in the CanvasWorker.
+     * @summary Resets views in the CanvasWorker for this session or surface.
+     * @param {Object} [data={}] Optional `{scope}` filter
      * @returns {Promise<void>}
      */
-    async resetViews() {
+    async resetViews(data={}) {
         let me = this;
 
         if (me.isCanvasReady) {
-            await me.renderer.resetViews({canvasId: me.getCanvasId(), windowId: me.windowId})
+            await me.renderer.resetViews({
+                ...data,
+                canvasId : me.getCanvasId(),
+                sessionId: me.sessionId || me.windowId || 'default',
+                windowId : me.windowId
+            })
         }
     }
 
@@ -174,8 +274,18 @@ class AtlasCanvas extends SharedCanvas {
     async setAtlasState(state) {
         let me = this;
 
+        if (typeof state?.hoverScrub === 'boolean') {
+            me.hoverScrub = state.hoverScrub
+        }
+
         if (me.isCanvasReady) {
-            await me.renderer.setAtlasState({...state, canvasId: me.getCanvasId(), windowId: me.windowId})
+            await me.renderer.setAtlasState({
+                ...state,
+                canvasId : me.getCanvasId(),
+                mode     : state?.mode ?? me.mode,
+                sessionId: me.sessionId || me.windowId || 'default',
+                windowId : me.windowId
+            })
         }
     }
 }

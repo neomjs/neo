@@ -40,6 +40,7 @@
         "test/playwright/e2e/rendering/GravityDesk.spec.mjs",
         "test/playwright/e2e/rendering/GravityDeskWindows.spec.mjs",
         "test/playwright/e2e/rendering/InputModalityMultiWindow.spec.mjs",
+        "test/playwright/e2e/rendering/JuliaAtlasWindows.spec.mjs",
         "test/playwright/e2e/rendering/MarkdownStreamingCoherenceNL.spec.mjs",
         "test/playwright/e2e/rendering/MergedChildWindowId.spec.mjs",
         "test/playwright/e2e/rendering/MountHookIsolation.spec.mjs",
