@@ -1,3 +1,4 @@
+import AgentLight                                              from './AgentLight.mjs';
 import Base                                                    from '../core/Base.mjs';
 import ClassSystemUtil                                         from '../util/ClassSystem.mjs';
 import ComponentService,   {registerComponentServiceMethods}   from './client/ComponentService.mjs';
@@ -56,6 +57,12 @@ class Client extends Base {
         url: 'ws://127.0.0.1:8081'
     }
 
+    /**
+     * Shows the person at the screen who acts on the app, once an app asks for it with `Neo.config.agentLights`.
+     * @member {Neo.ai.AgentLight|null} agentLight=null
+     * @protected
+     */
+    agentLight = null
     /**
      * When the socket last ran out of reconnect attempts. Null while it is connected or still reconnecting on its own.
      * From then on only {@link #redial} dials, and the failures it meets are no news.
@@ -147,7 +154,8 @@ class Client extends Base {
         let me = this;
 
         me.set({
-            services: {
+            agentLight: Neo.create(AgentLight),
+            services  : {
                 component  : Neo.create(ComponentService,   {client: me}),
                 data       : Neo.create(DataService,        {client: me}),
                 dock       : Neo.create(DockService,        {client: me}),
@@ -269,7 +277,7 @@ class Client extends Base {
 
     /**
      * Destroys what {@link #construct} and {@link #connect} created: the worker subscriptions, the six services, the
-     * write guard, the undo stack and a started socket.
+     * agent light, the write guard, the undo stack and a started socket.
      * @param {...*} args
      */
     destroy(...args) {
@@ -278,6 +286,7 @@ class Client extends Base {
         Neo.currentWorker.un(me.#workerListeners);
 
         Object.values(me.services).forEach(service => service.destroy());
+        me.agentLight.destroy();
         me.writeGuard.destroy();
         me.transactionService.destroy();
         me.socket?.destroy();
@@ -288,7 +297,8 @@ class Client extends Base {
 
     /**
      * Routes a JSON-RPC method to the service that registered its prefix — the central dispatcher for
-     * every AI-driven command; the rule lives in {@link Neo.ai.client.resolveServiceMethod}.
+     * every AI-driven command; the rule lives in {@link Neo.ai.client.resolveServiceMethod}. A write that succeeded leaves
+     * its light ({@link Neo.ai.AgentLight#show}), which the answer does not wait for.
      * @param {String} method The JSON-RPC method name
      * @param {Object} params The parameters associated with the method
      * @param {Object} [context] Optional request context (e.g. `{agentId}`) threaded from the
@@ -296,7 +306,12 @@ class Client extends Base {
      * @returns {Promise<*>} The result of the operation
      */
     async handleRequest(method, params, context) {
-        return dispatchServiceMethod(this.serviceMap, method, params, context)
+        let {ntype, parentId} = Neo.getComponent(params?.id) || {},
+            result            = await dispatchServiceMethod(this.serviceMap, method, params, context);
+
+        this.agentLight.show({before: {ntype, parentId}, context, method, params, result});
+
+        return result
     }
 
     /**

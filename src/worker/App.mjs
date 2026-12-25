@@ -441,7 +441,7 @@ class App extends Base {
     }
 
     /**
-     * Cache to track which main thread addons have been instructed to load per window.
+     * The import of each main thread addon by window: `{[windowId]: {[name]: Promise<Boolean>}}`
      * @member {Object} windowAddons={}
      * @protected
      */
@@ -471,29 +471,29 @@ class App extends Base {
     canvasGroups = null
 
     /**
-     * Convenience shortcut to lazy-load main thread addons, in case they are not imported yet
+     * Convenience shortcut to lazy-load main thread addons, in case they are not imported yet. Requests that arrive while
+     * an addon loads wait for the same import, so their callers go on in the order they asked.
      * @param {String} name
      * @param {String} windowId
      * @returns {Promise<Neo.main.addon.Base>} The namespace of the addon to use via remote method access
      */
     async getAddon(name, windowId) {
-        let me = this;
-
-        me.windowAddons[windowId] ??= {};
-
-        // If we already instructed this specific window to load the addon, we can return the global proxy.
-        if (me.windowAddons[windowId][name]) {
-            return Neo.main?.addon?.[name];
-        }
+        let addons = this.windowAddons[windowId] ??= {};
 
         // We must forcefully import the addon on the target window thread if it's the first time
         // this specific window is requesting it via RMA, because the newly spawned windows
         // might not have it loaded in their main.js bundle native configuration.
-        await Neo.Main.importAddon({name, windowId});
+        addons[name] ??= Neo.Main.importAddon({name, windowId});
 
-        me.windowAddons[windowId][name] = true;
+        try {
+            await addons[name]
+        } catch (e) {
+            // The next request tries again
+            delete addons[name];
+            throw e
+        }
 
-        return Neo.main.addon[name]
+        return Neo.main?.addon?.[name]
     }
 
     /**

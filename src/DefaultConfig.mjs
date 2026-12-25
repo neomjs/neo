@@ -11,6 +11,17 @@ Neo.config = Neo.config || {};
  */
 const DefaultConfig = {
     /**
+     * Shows the person at the screen who acts on the app through the Neural Link: a light in the agent's own color on what
+     * it changes, with its name ({@link Neo.ai.AgentLight}). `true` takes both from the agent's id. An object does the same
+     * and sets a name or a color for the ids it lists:
+     * `{'neo-opus-ada': {color: '#efb146', name: 'Ada'}}`.
+     * @default false
+     * @memberOf! module:Neo
+     * @name config.agentLights
+     * @type Boolean|Object
+     */
+    agentLights: false,
+    /**
      * true will apply 'neo-body' to the document.body classList
      * @default true
      * @memberOf! module:Neo

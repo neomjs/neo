@@ -320,31 +320,34 @@ class ComponentService extends Service {
 
     /**
      * @summary Points a person at a component with a light that is drawn beside the app, so the component's own `style`
-     * stays the app's. {@link Neo.main.addon.AgentLight} is imported into the component's window with its first light.
+     * stays the app's. While the app shows who acts ({@link Neo.ai.AgentLight}), the light has the agent's color and name.
      * @param {Object} params
      * @param {String} params.componentId
      * @param {Object} [params.options]
-     * @param {String} [params.options.color='red']
+     * @param {String} [params.options.color]           The agent's own, or `red` for an agent without one
      * @param {Number} [params.options.duration=2000]   In ms
      * @param {String} [params.options.style='outline'] `outline` draws a frame, `box-shadow` a frame that glows
+     * @param {Object|null} [context] The Bridge-stamped agent writer pair (2nd dispatch arg); null/undefined = legacy.
      * @returns {Promise<Object>} `{success}`: false when there is nothing to see, for the component is not in the DOM or out of sight
      */
-    async highlightComponent({componentId, options}) {
-        let component = Neo.getComponent(componentId),
-            {color='red', duration=2000, style='outline'} = options || {},
-            AgentLight, windowId;
+    async highlightComponent({componentId, options}, context) {
+        let component    = Neo.getComponent(componentId),
+            {agentLight} = this.client,
+            agent        = agentLight.getAgent(context?.agentId),
+            {color=agent?.color || 'red', duration=2000, style='outline'} = options || {};
 
         if (!component) {
             throw new Error(`Component not found: ${componentId}`)
         }
 
-        windowId = component.windowId;
-
-        Neo.currentWorker.insertThemeFiles(windowId, null, 'Neo.main.addon.AgentLight');
-
-        AgentLight = await Neo.currentWorker.getAddon('AgentLight', windowId);
-
-        return {success: await AgentLight.show({color, duration, glow: style === 'box-shadow', id: componentId, windowId})}
+        return {success: await agentLight.light({
+            ...agent,
+            color,
+            duration,
+            glow    : style === 'box-shadow',
+            id      : componentId,
+            windowId: component.windowId
+        })}
     }
 
     /**

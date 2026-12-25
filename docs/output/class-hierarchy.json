@@ -95,6 +95,7 @@
  "Neo.Fetch": "Neo.data.connection.Fetch",
  "Neo.Main": "Neo.core.Base",
  "Neo.Xhr": "Neo.data.connection.Xhr",
+ "Neo.ai.AgentLight": "Neo.core.Base",
  "Neo.ai.Client": "Neo.core.Base",
  "Neo.ai.LockRegistry": "Neo.core.Base",
  "Neo.ai.TransactionService": "Neo.core.Base",
