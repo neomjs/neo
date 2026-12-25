@@ -214,7 +214,8 @@ class AgentLight extends Base {
         node.classList.toggle('neo-agent-light-glow', glow);
         node.style.setProperty('--neo-agent-light-color', color);
 
-        Object.assign(light, {leaving: false, until});
+        // A short light doesn't end one that has longer to shine
+        Object.assign(light, {leaving: false, until: light.leaving ? until : Math.max(light.until, until)});
 
         name && me.showTag({agentId, color, light, name, text, until});
 

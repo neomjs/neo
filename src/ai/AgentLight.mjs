@@ -39,8 +39,9 @@ class AgentLight extends Base {
         open_component_window  : ({componentId})                    => ({id: componentId, text: 'opened window'}),
         restore_perspective    : ({componentId, name})              => ({id: componentId, text: `opened ${name}`}),
         set_instance_properties: ({id, properties})                 => ({id, text: `set ${Object.keys(properties).join(', ')}`}),
-        set_route              : ({hash, windowId})                 => ({id: Neo.apps[windowId]?.mainView?.id, text: `went to ${hash}`}),
-        simulate_event         : ({events})                         => events.map(({targetId, type, windowId}) => ({
+        // A request without a window means the only one there is
+        set_route     : ({hash, windowId=Object.keys(Neo.apps)[0]}) => ({id: Neo.apps[windowId]?.mainView?.id, text: `went to ${hash}`}),
+        simulate_event: ({events})                         => events.map(({targetId, type, windowId}) => ({
             id: targetId, text: type === 'click' ? 'clicked' : `sent ${type}`, windowId
         }))
     }

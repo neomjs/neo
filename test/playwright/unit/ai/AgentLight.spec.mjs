@@ -117,7 +117,10 @@ test.describe('Neo.ai.AgentLight', () => {
         client.services.runtime.setRoute = () => ({status: 'ok'});
 
         try {
-            expect((await send('set_route', {hash: '/learn', windowId: window})).lights, 'a route lights the whole window').toEqual(at('light-container', 'went to /learn'))
+            expect((await send('set_route', {hash: '/learn', windowId: window})).lights, 'a route lights the whole window').toEqual(at('light-container', 'went to /learn'));
+
+            Neo.apps = {[window]: Neo.apps[window]};
+            expect((await send('set_route', {hash: '/learn'})).lights, 'also the only window, which nobody has to name').toEqual(at('light-container', 'went to /learn'))
         } finally {
             client.services.runtime.setRoute = setRoute
         }

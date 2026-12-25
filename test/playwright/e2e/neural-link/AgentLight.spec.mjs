@@ -92,6 +92,18 @@ test.describe('Agent lights', () => {
         await expect(page.locator(LIGHT)).toHaveCount(0, {timeout: 6000})
     });
 
+    test('a short light does not end one that has longer to shine', async ({page}) => {
+        const point = (agentId, duration) => as(agentId, 'highlight_component', {componentId: button, options: {duration}});
+
+        await open(page, names);
+        await point(ADA, 5000);
+        await point(JULIA, 600);
+
+        await expect(page.locator(TAG)).toHaveText(['Julia', 'Ada']);
+        await expect(page.locator(TAG)).toHaveText(['Ada']);
+        await expect(page.locator(LIGHT)).not.toHaveClass(/neo-agent-light-leaving/)
+    });
+
     test('every light has a name, on a component and on one that fills the window', async ({page}) => {
         await open(page, names);
 
