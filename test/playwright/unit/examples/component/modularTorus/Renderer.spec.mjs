@@ -311,5 +311,53 @@ test.describe('Neo.examples.component.modularTorus.Renderer', () => {
 
         expect(items.telemetry.role).toBeUndefined();
         expect(items.announcer.role).toBe('status')
+    });
+
+    test('wheel over a plate turns the aim from data.wheel.deltaY, scaled by distance', () => {
+        resetRenderer(1200, 800, 'square');
+
+        const plate = Renderer.plates.moduli;
+        const x     = plate.x + plate.w * 0.5;
+        const y     = plate.y + plate.h * 0.5;
+        const start = Renderer.getTelemetry().alpha;
+
+        // Engine path: SharedCanvas puts deltas on data.wheel, not on data.deltaY
+        Renderer.updateMouseState({wheel: {deltaX: 0, deltaY: 100}, x, y});
+        expect(Renderer.getTelemetry().alpha).toBeCloseTo(start + 0.08, 12);
+
+        const afterNotch = Renderer.getTelemetry().alpha;
+
+        Renderer.updateMouseState({wheel: {deltaX: 0, deltaY: 4}, x, y});
+        expect(Renderer.getTelemetry().alpha).toBeCloseTo(afterNotch + 0.0032, 12);
+
+        Renderer.clearGraph()
+    });
+
+    test('ctrl+wheel zooms the cusp ceiling without turning the aim, and small events add up', () => {
+        resetRenderer(1200, 800, 'square');
+
+        const plate     = Renderer.plates.moduli;
+        const x         = plate.x + plate.w * 0.5;
+        const y         = plate.y + plate.h * 0.5;
+        const start     = Renderer.getTelemetry();
+        const baseStart = Renderer.baseYMax;
+
+        Renderer.updateMouseState({ctrlKey: true, wheel: {deltaX: 0, deltaY: 100}, x, y});
+
+        const afterOne = Renderer.baseYMax;
+
+        expect(Renderer.getTelemetry().alpha).toBeCloseTo(start.alpha, 12);
+        expect(afterOne).toBeGreaterThan(baseStart);
+
+        resetRenderer(1200, 800, 'square');
+
+        for (let i = 0; i < 25; i++) {
+            Renderer.updateMouseState({ctrlKey: true, wheel: {deltaX: 0, deltaY: 4}, x, y})
+        }
+
+        expect(Renderer.getTelemetry().alpha).toBeCloseTo(start.alpha, 12);
+        expect(Renderer.baseYMax).toBeCloseTo(afterOne, 6);
+
+        Renderer.clearGraph()
     })
 });
