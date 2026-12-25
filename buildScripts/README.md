@@ -82,7 +82,8 @@ published package that middleware-v2 reads it from.
 
 **A cover is the frame a visitor lands on.** A covered record without a recipe is captured from its landing frame:
 a 960×540 viewport at device scale 1⅓ (a 1280×720 JPEG), the whole frame, once the network is idle, a configured theme
-shows on `<body>` or inside it, the app's view has mounted and the DOM has held still for a second. Each is shot twice,
+shows on `<body>` or inside it, the app's view has mounted and the DOM has held still for a second. A simulation never
+holds still: after 15 seconds it is caught in motion, and `report.json` says `isMoving`. Each is shot twice,
 opened with `?theme=` as the catalog in that theme opens it: Neo Dark under the base name (`devmode/<id>-<suffix>.jpg`)
 and Neo Light as its partner (`devmode/<id>-<suffix>-light.jpg`), so a card's cover follows the Portal's theme. A pass
 whose frame opens in the other scheme (an example that ignores `?theme=`) fails: a light frame is no dark cover, and a

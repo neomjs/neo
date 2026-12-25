@@ -324,6 +324,30 @@
         "hiddenIn": []
     },
     {
+        "id": "tidewatch-watchroom",
+        "family": "apps",
+        "order": 1349,
+        "alsoIn": ["multi-window", "scheduler", "gantt"],
+        "component": "Dock Workspace & Shared State",
+        "name": "Tidewatch Watchroom",
+        "environments": ["Desktop", "Mobile"],
+        "feature": "Keep a field crew on schedule while a storm closes the roads to its sites",
+        "lookFor": "Start the Stormglass exercise and select Sedge Basin: its visit now ends after access closes. Propose 08:55, give a reason, and file it.",
+        "scope": "The watch is fictional and stays in this browser. The field handset shows the phone layout. It doesn’t sync across devices.",
+        "keywords": ["dispatch", "schedule", "field service", "map", "timeline", "dock", "draft", "multi-window", "indexeddb"],
+        "image": "devmode/tidewatch-watchroom-14.jpg",
+        "hasLightCover": true,
+        "sharedWorkers": true,
+        "sourceUrl": "examples/tidewatchWatchroom",
+        "urls": {
+            "devmode": "examples/tidewatchWatchroom/index.html",
+            "dist_dev": "dist/development/examples/tidewatchWatchroom/index.html",
+            "dist_esm": "dist/esm/examples/tidewatchWatchroom/index.html",
+            "dist_prod": "dist/production/examples/tidewatchWatchroom/index.html"
+        },
+        "hiddenIn": []
+    },
+    {
         "id": "note-g",
         "family": "apps",
         "order": 1350,
@@ -411,6 +435,29 @@
             "dist_dev": "dist/development/examples/theme/proofDesk/index.html",
             "dist_esm": "dist/esm/examples/theme/proofDesk/index.html",
             "dist_prod": "dist/production/examples/theme/proofDesk/index.html"
+        },
+        "hiddenIn": []
+    },
+    {
+        "id": "overprint",
+        "family": "apps",
+        "order": 1354,
+        "alsoIn": ["components"],
+        "component": "Theme",
+        "name": "Overprint",
+        "environments": ["Desktop", "Mobile"],
+        "feature": "Print a record sleeve with two inks",
+        "lookFor": "Choose an ink pair and move Registration to shift one plate against the other. Press Vinyl for the label, and export either one as an SVG.",
+        "keywords": ["record sleeve", "print", "two inks", "halftone", "svg", "export", "design tool", "theme", "Overprint"],
+        "launchThemes": ["neo-theme-overprint-light", "neo-theme-overprint-dark"],
+        "image": "devmode/overprint-14.jpg",
+        "hasLightCover": true,
+        "sourceUrl": "examples/theme/overprint",
+        "urls": {
+            "devmode": "examples/theme/overprint/index.html",
+            "dist_dev": "dist/development/examples/theme/overprint/index.html",
+            "dist_esm": "dist/esm/examples/theme/overprint/index.html",
+            "dist_prod": "dist/production/examples/theme/overprint/index.html"
         },
         "hiddenIn": []
     }
