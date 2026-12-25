@@ -293,10 +293,12 @@ class Data extends Base {
     }
 
     /**
-     * @param {Object} msg
+     * @summary Registers `Neo.config` on the originating SharedWorker port and loads the RPC message manager when configured.
+     * @param {Object} msg          The incoming message object.
+     * @param {Object} [sourcePort] Exact SharedWorker port entry which delivered the message.
      */
-    onRegisterNeoConfig(msg) {
-        super.onRegisterNeoConfig(msg);
+    onRegisterNeoConfig(msg, sourcePort) {
+        super.onRegisterNeoConfig(msg, sourcePort);
 
         Neo.config.remotesApiUrl && import('../manager/rpc/Message.mjs').then(module => {
             this.rpcMessageManagerLoaded = true
