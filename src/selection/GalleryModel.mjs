@@ -250,7 +250,39 @@ class GalleryModel extends Model {
     }
 
     /**
-     * @param {String} itemId
+     * @summary Resolves a record, object, or raw key to the logical record id tracked by this model.
+     * @param {Object|Number|String} item
+     * @returns {Number|String}
+     */
+    getSelectionItemId(item) {
+        let {view} = this;
+
+        if (item?.isRecord || Neo.isObject(item)) {
+            return view?.getRecordId?.(item) ?? item.id
+        }
+
+        if (view?.useInternalId && view.store?.count > 0) {
+            let record = view.store.get(item);
+
+            if (record) {
+                return view.getRecordId(record)
+            }
+        }
+
+        return item
+    }
+
+    /**
+     * @summary Checks whether the given item or record id is currently selected.
+     * @param {Object|Number|String} id
+     * @returns {Boolean} true in case the item is selected
+     */
+    isSelected(id) {
+        return super.isSelected(this.getSelectionItemId(id))
+    }
+
+    /**
+     * @param {Object|Number|String} itemId
      */
     select(itemId) {
         let me            = this,
@@ -266,12 +298,7 @@ class GalleryModel extends Model {
             return
         }
 
-        if (view.useInternalId && view.store?.count > 0) {
-            let record = view.store.get(itemId);
-            if (record) {
-                itemId = view.getRecordId(record);
-            }
-        }
+        itemId = me.getSelectionItemId(itemId);
 
         vnodeId = view.getItemVnodeId(itemId);
 
