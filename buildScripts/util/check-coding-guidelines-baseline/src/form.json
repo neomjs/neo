@@ -13,9 +13,6 @@
     "max-positional-params": ["CheckBox.updateError"],
     "method-order": ["CheckBox.afterSetInputType","CheckBox.toJSON"]
   },
-  "src/form/field/Color.mjs": {
-    "max-positional-params": ["Color.afterSetValue"]
-  },
   "src/form/field/ComboBox.mjs": {
     "method-order": ["ComboBox.afterSetInputValue","ComboBox.onListItemNavigate"],
     "no-private-methods": ["ComboBox.#destroyOwnedStore"]

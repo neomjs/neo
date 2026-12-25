@@ -384,9 +384,9 @@ class ComboBox extends Picker {
     }
 
     /**
-     * Triggered after the value config got changed
-     * @param {Object} value
-     * @param {Object} oldValue
+     * @summary Updates input spelling, dirty state, and open picker list selection after `value` changes.
+     * @param {Object|null} value
+     * @param {Object|null} oldValue
      * @protected
      */
     afterSetValue(value, oldValue) {
@@ -403,15 +403,7 @@ class ComboBox extends Picker {
         super.afterSetValue(value, oldValue);
         me.programmaticValueChange = false;
 
-        if (me._picker?.isVisible) {
-            let selectionModel = me.list?.selectionModel;
-
-            if (value) {
-                selectionModel?.select(value)
-            } else {
-                selectionModel?.deselectAll()
-            }
-        }
+        me.pickerIsMounted && me.syncPickerSelection(value)
     }
 
     /**
@@ -646,17 +638,11 @@ class ComboBox extends Picker {
             me.showPicker();
 
             // List might not exist until the picker is created
-            let {list}           = me,
-                {selectionModel} = list,
-                index            = store.indexOf(record);
+            let {list} = me,
+                index  = store.indexOf(record);
 
             // On show, set the active item to be the current selected record or the first
-            if (record) {
-                // We do not want to hear back about our own selection
-                selectionModel.suspendEvents = true;
-                selectionModel.select(record);
-                selectionModel.suspendEvents = false
-            }
+            record && me.syncPickerSelection(record);
 
             list._focusIndex = -1; // silent update to ensure afterSetFocusIndex() always gets called
             list.focusIndex  = index > -1 ? index : 0
@@ -1036,6 +1022,30 @@ class ComboBox extends Picker {
         }
 
         me.list.selectItem(index)
+    }
+
+    /**
+     * @summary Aligns the picker list selection with `value` without re-emitting selection events.
+     * @param {Object|null} [value=this.value]
+     * @param {Boolean}     [silent=false]
+     * @protected
+     */
+    syncPickerSelection(value=this.value, silent=false) {
+        let selectionModel = this.list?.selectionModel;
+
+        if (selectionModel) {
+            let wasSuspended = selectionModel.suspendEvents;
+
+            selectionModel.suspendEvents = true;
+
+            try {
+                Neo.isRecord(value) || Neo.isObject(value)
+                    ? selectionModel.select(value)
+                    : selectionModel.deselectAll(silent)
+            } finally {
+                selectionModel.suspendEvents = wasSuspended
+            }
+        }
     }
 
     /**
