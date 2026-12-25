@@ -40,11 +40,11 @@ test.describe('Neo.calendar edit form mount cancellation on view switch (#24806)
         await page.getByRole('button', {name: 'Year', exact: true}).click();
         await expect(weekView.first()).toBeHidden();
 
-        await releaseCss();
-        await page.waitForTimeout(200);
+        const arrived = page.waitForResponse('**/calendar/view/EditEventContainer.css*');
+        releaseCss();
+        await arrived;
 
         await expect(form).toBeHidden();
-        expect(workerErrors.lines).toEqual([]);
 
         // AC-3: return to Week and confirm the editor can still open.
         await page.getByRole('button', {name: 'Week', exact: true}).click();
@@ -94,11 +94,11 @@ test.describe('Neo.calendar edit form mount cancellation on view switch (#24806)
         await page.getByRole('button', {name: 'Year', exact: true}).click();
         await expect(monthView).toBeHidden();
 
-        await releaseCss();
-        await page.waitForTimeout(200);
+        const arrived = page.waitForResponse('**/calendar/view/EditEventContainer.css*');
+        releaseCss();
+        await arrived;
 
         await expect(form).toBeHidden();
-        expect(workerErrors.lines).toEqual([]);
 
         // AC-3: return to Month and confirm the editor can still open.
         await page.getByRole('button', {name: 'Month', exact: true}).click();

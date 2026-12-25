@@ -24,6 +24,7 @@
         "test/playwright/e2e/rendering/ButtonBaseNL.spec.mjs",
         "test/playwright/e2e/rendering/CalendarAllDayDrag.spec.mjs",
         "test/playwright/e2e/rendering/CalendarBasicExample.spec.mjs",
+        "test/playwright/e2e/rendering/CalendarEditFormUnmount.spec.mjs",
         "test/playwright/e2e/rendering/CalendarMonthEventDrag.spec.mjs",
         "test/playwright/e2e/rendering/CalendarMonthRollover.spec.mjs",
         "test/playwright/e2e/rendering/CalendarPhoneAndFold.spec.mjs",
