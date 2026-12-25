@@ -127,11 +127,19 @@ class DragZone extends BaseDragZone {
     }
 
     /**
+     * Opens the page again before the drop is worked out: a running drag locks it (`DragProxyComponent.css`), and the
+     * next press need not wait until the proxy has landed.
      * @param {Object} data
      * @returns {Promise<void>}
      */
     onDragEnd(data) {
-        return this.queueDragStep(() => this.processDragEnd(data))
+        let me = this;
+
+        return me.queueDragStep(() => {
+            me.isDestroyed || me.owner.removeCls('neo-is-dragging');
+
+            return me.processDragEnd(data)
+        })
     }
 
     /**
