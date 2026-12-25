@@ -16,6 +16,10 @@ async function drag(page, handle, dx, targetRow=null) {
 
     if (targetRow) await expect(targetRow).toBeVisible();
 
+    // hover() waits until the booking stands still and receives the pointer; measuring before
+    // that can press beside it while the page is still moving, so no drag starts
+    await handle.hover();
+
     const
         box    = await handle.boundingBox(),
         rowBox = targetRow ? await targetRow.boundingBox() : null,
