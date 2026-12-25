@@ -255,8 +255,7 @@ class App extends Base {
      * is not available (e.g. React wrappers). For native Neo.mjs E2E testing,
      * use the Neural Link Bridge instead.
      *
-     * Mounting a component into the document.body
-     * @example:
+     * @example <caption>Mounting a component into the document.body</caption>
      *     Neo.worker.App.createNeoInstance({
      *         ntype        : 'button',
      *         autoInitVnode: true,
@@ -264,12 +263,11 @@ class App extends Base {
      *         text         : 'Hi Nige!'
      *     }).then(result => console.log(result.id))
      *
-     * Inserting a component into a container
-     * @example:
+     * @example <caption>Inserting a component into a container</caption>
      *     Neo.worker.App.createNeoInstance({
      *         ntype      : 'button',
      *         parentId   : 'neo-container-3',
-     *         parentIndex: 0
+     *         parentIndex: 0,
      *         text       : 'Hi Nige!'
      *     }).then(result => console.log(result.id))
      *
@@ -371,7 +369,7 @@ class App extends Base {
      * is not available (e.g. React wrappers). For native Neo.mjs E2E testing,
      * use the Neural Link Bridge instead.
      *
-     * @example:
+     * @example
      *     Neo.worker.App.destroyNeoInstance('neo-button-3').then(result => console.log(result.success))
      *
      * @param {String} id

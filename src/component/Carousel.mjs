@@ -68,14 +68,13 @@ class Carousel extends Component {
          * @member {String|null} itemTpl_=null
          * @reactive
          * @example
-         *      record = {foo: ... , bar: ...}
-         *      data => [{
-         *          cls: 'css-foo-class',
-         *          text: data.foo
-         *      },
-         *      {
-         *          text: data.bar
-         *      }]"
+         * // Given a record {foo: 'Hello', bar: 'World'}
+         * data => [{
+         *     cls : 'css-foo-class',
+         *     text: data.foo
+         * }, {
+         *     text: data.bar
+         * }]
          */
         itemTpl_: null,
         /**

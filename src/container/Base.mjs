@@ -57,7 +57,7 @@ class Container extends Component {
         /**
          * An array or an object of config objects|instances|modules for each child component
          * @member {Object[]} items_=[]
-         * @example
+         * @example <caption>As a keyed object map</caption>
          * import Button      from '../button/Base.mjs';
          * import Toolbar     from '../toolbar/Base.mjs';
          *
@@ -78,9 +78,7 @@ class Container extends Component {
          *         }
          *     }
          * });
-         *
-         * or
-         * @example
+         * @example <caption>As an array of instances, configs, or modules</caption>
          * import Button      from '../button/Base.mjs';
          * import MyRedButton from 'myapp/MyRedButton.mjs';
          * import Toolbar     from '../toolbar/Base.mjs';

@@ -3,11 +3,48 @@ import os              from 'node:os';
 import path            from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {expect, test}  from '@playwright/test';
+import {parse}         from 'acorn';
 import {buildReferencePreview,
-        SCHEMA_VERSION}    from '../../../../../buildScripts/docs/referencePreview/build.mjs';
-import {parseJsdocComment} from '../../../../../buildScripts/docs/referencePreview/jsdocParser.mjs';
+        extractWorkspaceClasses,
+        SCHEMA_VERSION}      from '../../../../../buildScripts/docs/referencePreview/build.mjs';
+import {resolveClassCatalog} from '../../../../../buildScripts/docs/referencePreview/catalogResolver.mjs';
+import {parseJsdocComment}   from '../../../../../buildScripts/docs/referencePreview/jsdocParser.mjs';
 
 const repoRoot = fileURLToPath(new URL('../../../../../', import.meta.url));
+
+/**
+ * @summary Attempts to parse an emitted JS `@example` snippet as a module, async function body,
+ * expression, object property list, or class member body so broken copyable snippets fail CI.
+ * @param {String} code
+ * @returns {String|null} First syntax error message, or `null` when valid.
+ */
+function syntaxErrorOfExample(code) {
+    const candidates = [
+        code,
+        `async function __example__() {\n${code}\n}`,
+        `const __example__ = (\n${code}\n);`,
+        `const __example__ = {\n${code}\n};`,
+        `class __Example__ {\n${code}\n}`
+    ];
+
+    let firstError = null;
+
+    for (const source of candidates) {
+        try {
+            parse(source, {
+                allowAwaitOutsideFunction : true,
+                allowReturnOutsideFunction: true,
+                ecmaVersion               : 'latest',
+                sourceType                : 'module'
+            });
+            return null
+        } catch (error) {
+            firstError ??= error.message
+        }
+    }
+
+    return firstError
+}
 
 /**
  * @summary Wraps raw JSDoc body text in a synthetic Acorn block-comment node.
@@ -302,5 +339,127 @@ test.describe('JSDoc @example, @throws, @see, and @deprecated parsing and shard 
         } finally {
             fs.rmSync(tmpOut, {force: true, recursive: true})
         }
+    });
+
+    test('every class/member @example in src/ arrives with valid JS, zero raw @example: text, and clean @see entries', async () => {
+        const {rawClasses, resolvedList} = await extractWorkspaceClasses({
+                  cwd           : repoRoot,
+                  excludePattern: /(^|\/|\\)_/,
+                  files         : ['src/**/*.mjs'],
+                  isEngine      : true
+              }),
+              catalog                    = resolveClassCatalog(rawClasses),
+              // Module-level functions without a class page in the API catalog
+              nonClassExampleAllowlist   = new Map([
+                  ['src/functional/defineComponent.mjs', 1],
+                  ['src/vdom/VNode.mjs', 1]
+              ]),
+              rawColonTags               = [],
+              authoredByFile             = new Map(),
+              emittedByFile              = new Map(),
+              rawExampleDescriptions     = [],
+              brokenJsExamples           = [],
+              badSeeEntries              = [];
+
+        for (const relFile of resolvedList) {
+            const source = fs.readFileSync(path.join(repoRoot, relFile), 'utf8'),
+                  blocks = source.match(/\/\*\*[\s\S]*?\*\//g) || [];
+
+            for (const block of blocks) {
+                if (/^\s*\*?\s*@example:/m.test(block)) {
+                    rawColonTags.push(relFile)
+                }
+
+                const matches = block.match(/^\s*\*?\s*@example:?(\s|$)/gm);
+                if (matches) {
+                    authoredByFile.set(relFile, (authoredByFile.get(relFile) || 0) + matches.length)
+                }
+            }
+        }
+
+        const checkExamples = (owner, examples) => {
+            for (const [idx, ex] of (examples || []).entries()) {
+                if ((ex.lang || 'javascript') !== 'javascript') continue;
+                const error = syntaxErrorOfExample(ex.code),
+                      last  = ex.code.trim().split('\n').at(-1).trim();
+
+                if (error) {
+                    brokenJsExamples.push(`${owner}[${idx}]: ${error}`)
+                } else if (/^[a-z]+$/i.test(last)) {
+                    brokenJsExamples.push(`${owner}[${idx}]: trailing bare identifier "${last}"`)
+                }
+            }
+        };
+
+        const checkSee = (owner, seeList) => {
+            for (const entry of seeList || []) {
+                if (entry.includes('\n\n') || /^\s*\|/m.test(entry)) {
+                    badSeeEntries.push(`${owner}: ${entry.slice(0, 80)}`)
+                }
+            }
+        };
+
+        for (const cls of catalog.values()) {
+            const ownCount = (cls.codeExamples?.length || 0) +
+                (cls.ownMembers || []).reduce((sum, m) => sum + (m.codeExamples?.length || 0), 0);
+
+            if (ownCount > 0) {
+                emittedByFile.set(cls.source, (emittedByFile.get(cls.source) || 0) + ownCount)
+            }
+
+            if (/@example:/i.test(cls.description || '')) {
+                rawExampleDescriptions.push(cls.id)
+            }
+
+            checkExamples(cls.id, cls.codeExamples);
+            checkSee(cls.id, cls.see);
+
+            for (const member of cls.ownMembers || []) {
+                if (/@example:/i.test(member.description || '')) {
+                    rawExampleDescriptions.push(`${cls.id}#${member.name}`)
+                }
+
+                checkExamples(`${cls.id}#${member.name}`, member.codeExamples);
+                checkSee(`${cls.id}#${member.name}`, member.see)
+            }
+        }
+
+        const missingExamples = [];
+        for (const [file, authored] of authoredByFile.entries()) {
+            const emitted = emittedByFile.get(file) || 0,
+                  allowed = nonClassExampleAllowlist.get(file) || 0;
+
+            if (authored - emitted !== allowed) {
+                missingExamples.push(`${file}: authored=${authored}, emitted=${emitted}, allowedNonClass=${allowed}`)
+            }
+        }
+
+        expect(rawColonTags).toEqual([]);
+        expect(rawExampleDescriptions).toEqual([]);
+        expect(missingExamples).toEqual([]);
+        expect(brokenJsExamples).toEqual([]);
+        expect(badSeeEntries).toEqual([]);
+
+        // Spot-check repaired members from RA-1, RA-2, and RA-3
+        const appWorker  = catalog.get('Neo.worker.App'),
+              createInst = appWorker.ownMembers.find(m => m.name === 'createNeoInstance'),
+              destroyIns = appWorker.ownMembers.find(m => m.name === 'destroyNeoInstance'),
+              mainCls    = catalog.get('Neo.Main'),
+              compBase   = catalog.get('Neo.component.Base'),
+              headerActs = catalog.get('Neo.dashboard.dock.plugin.HeaderActions'),
+              prepareRec = headerActs.ownMembers.find(m => m.name === 'prepareRecreateCandidate');
+
+        expect(createInst.codeExamples.map(ex => ex.caption)).toEqual([
+            'Mounting a component into the document.body',
+            'Inserting a component into a container'
+        ]);
+        expect(createInst.codeExamples[0].code).not.toContain('Inserting a component');
+        expect(destroyIns.codeExamples).toHaveLength(1);
+        expect(mainCls.ownMembers.find(m => m.name === 'getByPath').codeExamples).toHaveLength(2);
+        expect(compBase.ownMembers.find(m => m.name === 'waitForDomRect').codeExamples).toHaveLength(1);
+        expect(prepareRec.see).toHaveLength(1);
+        expect(prepareRec.see[0]).toContain('0029-docking-design.md');
+        expect(prepareRec.description).toContain('`live-instance`');
+        expect(prepareRec.description).not.toMatch(/^\s*\|/m)
     })
 });

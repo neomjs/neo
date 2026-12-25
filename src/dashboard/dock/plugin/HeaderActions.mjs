@@ -606,23 +606,21 @@ class HeaderActions extends Plugin {
      * refusal below leaves the workspace exactly as it was. The docking record's user-triggered
      * recreate exception is conditioned on this phase — without a validated candidate the exception
      * does not apply and the never-destroyed guarantee stands unmodified.
-     * @see learn/agentos/decisions/0029-docking-design.md §2.6 — the docking record is this method's
-     *      authority, not a tracking reference; the contract is unreadable without it.
      *
      * The three refusals are the ones a cache-backed resolver actually produces:
      *
-     * | refusal | why it is not a candidate |
-     * |---|---|
-     * | `threw` | the factory raised; the error is carried, never swallowed |
-     * | `declined` | returned `null` — including the default, i.e. recreate unsupported |
-     * | `live-instance` | returned the pane that is already mounted, so "replacing" it is a no-op that would destroy the only copy |
+     * - `threw` — the factory raised; the error is carried, never swallowed
+     * - `declined` — returned `null`, including the default (recreate unsupported)
+     * - `live-instance` — returned the pane that is already mounted, so "replacing" it is a no-op that would destroy the only copy
      *
      * The `live-instance` check is the load-bearing one and the reason a factory seam alone is not
      * enough: a resolver reading its own cache answers with the current instance, which looks like a
      * successful candidate and is the exact shape that turns a recovery click into silent pane loss.
+     *
      * @param {String} itemId The stable workspace identity from the item catalog.
      * @param {Neo.component.Base} livePane The currently mounted pane for that item.
      * @returns {{ok: Boolean, candidate: ?Object, reason: ?String, error: ?Error}}
+     * @see learn/agentos/decisions/0029-docking-design.md §2.6 — the docking record is this method's authority, not a tracking reference; the contract is unreadable without it.
      */
     prepareRecreateCandidate(itemId, livePane) {
         let

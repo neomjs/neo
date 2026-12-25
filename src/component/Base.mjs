@@ -2430,7 +2430,7 @@ class Component extends Abstract {
     /**
      * In case you are sure a DOMRect exists, use getDomRect()
      * Otherwise you can wait for it using this method.
-     * @example:
+     * @example
      *     await this.initVnode(true);
      *     await this.waitForDomRect();
      * @param {Object}          opts
