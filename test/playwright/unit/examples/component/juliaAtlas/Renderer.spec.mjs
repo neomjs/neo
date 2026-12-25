@@ -83,8 +83,6 @@ function mountMockSurface(opts={}) {
         height                  = opts.height ?? 160,
         {canvas, ctx, putCalls} = createMockCanvas(width, height);
 
-    Neo.currentWorker ??= {};
-    Neo.currentWorker.canvasWindowMap ??= {};
     Neo.currentWorker.canvasWindowMap[canvasId] = {[windowId]: canvas};
 
     Renderer.initGraph({canvasId, mode, sessionId, windowId});
@@ -94,11 +92,16 @@ function mountMockSurface(opts={}) {
 }
 
 test.describe('Neo.examples.component.juliaAtlas.Renderer', () => {
+    let prevMap;
+
+    test.beforeEach(() => {
+        prevMap = Neo.currentWorker.canvasWindowMap;
+        Neo.currentWorker.canvasWindowMap = {}
+    });
+
     test.afterEach(() => {
         Renderer.clearGraph();
-        if (Neo.currentWorker?.canvasWindowMap) {
-            Neo.currentWorker.canvasWindowMap = {}
-        }
+        Neo.currentWorker.canvasWindowMap = prevMap
     });
 
     test('splits canvas cleanly and round-trips screenToComplex / complexToScreen on both panes', () => {
