@@ -200,8 +200,13 @@ test.describe('Neo.calendar.view.MainContainer header period', () => {
 test.describe('header period week-start wrap (#24848)', () => {
     test('Sunday with weekStartDay 1 shows the week ending that Sunday', async () => {
         const calendar = Neo.create({
-            module: MainContainer, activeView: 'week', appName, weekStartDay: 1,
-            calendarStoreConfig: {data: []}, eventStoreConfig: {data: []}, useSettingsContainer: false
+            module                : MainContainer,
+            activeView            : 'week',
+            appName,
+            weekStartDay          : 1,
+            calendarStoreConfig   : {data: []},
+            eventStoreConfig      : {data: []},
+            useSettingsContainer  : false
         });
         calendar.stateProvider.setData({currentDate: new Date(2026, 11, 27), weekStartDay: 1}); // Sunday
         const {full} = readPeriod(calendar);
