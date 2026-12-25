@@ -1626,17 +1626,18 @@ class Collection extends Base {
                 key  = me.isItem(item) ? me.getKey(item) : item;
 
                 if (map.has(key)) {
-                    let removedItem = items.splice(items.indexOf(map.get(key)), 1)[0];
-                    removedItems.push(removedItem);
-                    map.delete(key);
+                    let itemIndex = items.indexOf(map.get(key));
 
-                    if (me.trackInternalId) {
-                        internalId = me.getInternalKey(removedItem);
+                    if (itemIndex > -1) {
+                        let removedItem = items.splice(itemIndex, 1)[0];
+                        removedItems.push(removedItem);
 
-                        if (internalId) {
+                        if (me.trackInternalId && (internalId = me.getInternalKey(removedItem))) {
                             me.internalIdMap.delete(internalId)
                         }
                     }
+
+                    map.delete(key)
                 }
             }
         } else if (removeCountAtIndex && removeCountAtIndex > 0) {
@@ -1847,8 +1848,10 @@ class Collection extends Base {
     }
 
     /**
-     * Updates the key property of an item and keeps the map in sync.
-     * Preserves the item's index in the items array (Zero Array Mutation).
+     * @summary Updates an item's key property and keeps lookup maps in sync without mutating the items array.
+     *
+     * Preserves visibility boundaries: hidden items (filtered out or collapsed in subclasses) are not
+     * inserted into the visible `map`, while `allItems.map` and `valueBandsMap` migrate only when present.
      * @param {Object} item
      * @param {String|Number} newKey
      */
@@ -1857,18 +1860,19 @@ class Collection extends Base {
             oldKey = me.getKey(item);
 
         if (oldKey !== newKey) {
-            me.map.delete(oldKey);
+            let wasInMap = me.map.delete(oldKey);
+
             item[me.keyProperty] = newKey;
-            me.map.set(newKey, item);
+            wasInMap && me.map.set(newKey, item);
+            me.allItems?.map.delete(oldKey) && me.allItems.map.set(newKey, item);
 
-            if (me.allItems) {
-                me.allItems.map.delete(oldKey);
-                me.allItems.map.set(newKey, item);
+            if (me.valueBandsMap?.has(oldKey)) {
+                let bands = me.valueBandsMap.get(oldKey);
+                me.valueBandsMap.delete(oldKey);
+                me.valueBandsMap.set(newKey, bands)
             }
 
-            if (me[updatingIndex] === 0) {
-                me.fire('updateKey', {item, newKey, oldKey, scope: me})
-            }
+            me[updatingIndex] === 0 && me.fire('updateKey', {item, newKey, oldKey, scope: me})
         }
     }
 }

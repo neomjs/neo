@@ -62,6 +62,18 @@ class Breadcrumb extends Toolbar {
      */
     #adoptLoadedStore = false
     /**
+     * Tracks whether the incoming store was built by this instance.
+     * @member {Boolean} #buildsStore=false
+     * @private
+     */
+    #buildsStore = false
+    /**
+     * The store created by this instance and owned by it.
+     * @member {Neo.data.Store|null} #ownedStore=null
+     * @private
+     */
+    #ownedStore = null
+    /**
      * @member {Object} defaultStoreConfig
      */
     defaultStoreConfig = {
@@ -139,16 +151,26 @@ class Breadcrumb extends Toolbar {
     afterSetStore(value, oldValue) {
         let me = this;
 
+        if (oldValue === value) {
+            return
+        }
+
+        if (oldValue) {
+            oldValue.un({load: me.onStoreLoad, scope: me});
+            oldValue === me.#ownedStore && oldValue.destroy()
+        }
+
+        me.#ownedStore = me.#buildsStore ? value : null;
+
         if (value) {
-            value.on({
-                load : me.onStoreLoad,
-                scope: me
-            });
+            value.on({load: me.onStoreLoad, scope: me});
 
             if (oldValue !== undefined && me.#adoptLoadedStore) {
                 me.#adoptLoadedStore = false;
                 me.onStoreLoad()
             }
+        } else if (oldValue !== undefined && me.items?.length > 0) {
+            me.updateItems()
         }
     }
 
@@ -160,9 +182,17 @@ class Breadcrumb extends Toolbar {
      * @protected
      */
     beforeSetStore(value, oldValue) {
-        oldValue && oldValue !== value && oldValue.destroy?.();
-        this.#adoptLoadedStore = Neo.typeOf(value) === 'NeoInstance' && value.getCount?.() > 0;
-        return ClassSystemUtil.beforeSetInstance(value, null, this.defaultStoreConfig)
+        let me         = this,
+            isInstance = Neo.typeOf(value) === 'NeoInstance';
+
+        if (value === oldValue) {
+            return value
+        }
+
+        me.#adoptLoadedStore = isInstance && value.getCount?.() > 0;
+        me.#buildsStore      = Boolean(value) && !isInstance;
+
+        return ClassSystemUtil.beforeSetInstance(value, null, me.defaultStoreConfig)
     }
 
     /**
@@ -172,6 +202,9 @@ class Breadcrumb extends Toolbar {
         let me = this;
 
         me.updateOnHashChange && HashHistory.un('change', me.onHashChange, me);
+        me.store?.un?.({load: me.onStoreLoad, scope: me});
+        me.#ownedStore?.destroy();
+        me.#ownedStore = null;
 
         super.destroy(...args)
     }

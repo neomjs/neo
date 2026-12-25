@@ -113,7 +113,8 @@ class Resizable extends BaseResizable {
 
             owner.set({flex: 'none', width: newWidth, wrapperStyle: style});
 
-            toolbar?.passSizeToBody()
+            // A locked column takes its width from the centre: a flex column there has to be measured as well
+            toolbar?.gridContainer?.headerWrapper?.getToolbars().forEach(bar => bar.passSizeToBody())
         }
     }
 
