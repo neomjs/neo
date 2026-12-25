@@ -166,8 +166,8 @@ uniform vec3      uEye;
 uniform vec3      uWood;
 uniform vec3      uInk;
 uniform sampler2D uMonths;
-uniform sampler2D uDay;     // the day of the picture, in words
-uniform vec3      uBand;    // the inner and the outer edge of the months, and the day of the picture as a part of the year
+uniform sampler2D uDay;     // the day of the hand, in words
+uniform vec3      uBand;    // the inner and the outer edge of the months, and the day of the hand as a part of the year
 out vec4 color;
 
 // A shadow of the bowl: from here toward the light, does the way lead through one of its circles?
@@ -204,10 +204,10 @@ void main() {
 
     float ink    = isTop * step(0.0, inBand) * step(inBand, 1.0) * textureGrad(uMonths, spot, across, down).a;
 
-    // The day has a hand, from under the bowl to the months, and its name on the edge below
+    // The hand comes from under the bowl, where it goes on up the wall. The name of its day stands on the edge below
     float off    = (fract(angle - uBand.z + 0.5) - 0.5) * 6.2831853 * far;
     vec2  name   = vec2(off / 0.72 + 0.5, -vPoint.y / 0.16);
-    float hand   = 0.65 * isTop * smoothstep(0.007, 0.003, abs(off)) * step(0.4, far) * step(inBand, -0.05);
+    float hand   = 0.6 * isTop * smoothstep(0.007, 0.003, abs(off)) * step(0.4, far) * step(inBand, -0.05);
 
     hand = max(hand, (1.0 - isTop) * step(0.0, name.x) * step(name.x, 1.0) * step(name.y, 1.0) * texture(uDay, name).a);
     float lit    = max(0.0, dot(normal, uKey)) * (1.0 - bowlShade(vPoint) * isTop);
@@ -252,7 +252,7 @@ uniform vec3 uGlaze;
 uniform vec3 uInk;
 uniform vec2 uGloss;   // how much of the room the glaze mirrors, and how much light goes through thin clay
 uniform vec2 uWell;    // the radius and the height of the flat bottom
-uniform vec3 uBand;    // its last part is the day of the picture as a part of the year
+uniform vec3 uBand;    // its last part is the day of the hand as a part of the year
 uniform sampler2D uSign;
 out vec4 color;
 
@@ -270,17 +270,17 @@ void main() {
     vec3  tone    = uGlaze * (0.965 + 0.07 * noise(vec2(abs(angle) * 9.0, vOwn.y * 14.0)));
     float sign_   = vInside * step(vOwn.y, uWell.y) * texture(uSign, vOwn.xz / uWell.x / 1.6 + 0.5).a;
 
-    // The hand of the day goes on up the wall: this far the year has come
+    // The hand on the wall: this far the year has come, or here is the day on which the chosen bug was found
     float off     = (fract(angle / 6.2831853 - uBand.z + 0.5) - 0.5) * 6.2831853 * length(vOwn.xz);
-    float hand    = (1.0 - vInside) * smoothstep(0.0055, 0.002, abs(off)) * step(0.1, vOwn.y);
+    float hand    = smoothstep(0.007, 0.003, abs(off)) * step(0.1, vOwn.y);
 
-    tone = mix(tone, uInk * 0.6, max(sign_ * mix(0.5, 0.35, uGloss.y), hand * 0.6));
+    tone = mix(tone, uInk * 0.6, sign_ * mix(0.5, 0.35, uGloss.y));
     float fresnel = 0.045 + 0.955 * pow(1.0 - facing, 5.0);
     // Inside and on the rim, a light in the mirror would be taken for a thing
     vec3  mirror  = room(reflect(-toEye, normal), 0.03, vec2(0.0, (1.0 - vInside) * smoothstep(0.97, 0.93, vOwn.y))) * mix(open, 1.0, 0.25) * mix(1.0, 0.35 + 0.65 * reach, vInside);
 
     vec3 light = tone * (uKeyColor * 0.30 * lit + soft + uKeyColor * thin * 0.05) + mirror * fresnel * uGloss.x;
-    color = vec4(develop(light), 1.0);
+    color = vec4(develop(mix(light, uInk, hand * mix(0.4, 0.6, uGloss.y))), 1.0);
 }`
 };
 
@@ -385,9 +385,6 @@ uniform vec3  uBreak;
 uniform vec2  uGloss;
 uniform float uFocus;
 uniform float uHalo;
-uniform vec3  uInk;
-uniform float uMeant;
-uniform float uRing;    // whether the light has a rim. It says which one is meant where the light alone is lost, as on white
 out vec4 color;
 
 void main() {
@@ -399,11 +396,10 @@ void main() {
 
     if (uHalo > 0.0) {
         float off  = length(vec2(max(0.0, abs(across) - 1.0), vSeam.z)) * vCore / uHalo;
-        float glow = exp(-off * off * 5.0) * smoothstep(1.0, 0.7, off) * mix(0.55, vOn > 0.5 ? mix(0.45, 0.2, uRing) : 0.25, uFocus) * mix(1.0, 0.6, uGloss.y);
-        // On top of the rim one would see two loose bits of it
-        float ring = uRing * uFocus * clamp(uMeant + 0.5 - abs(off - 0.85) * uHalo, 0.0, 1.0) * step(vHeight, 0.951);
+        // Where one is meant, no other has light
+        float glow = exp(-off * off * 5.0) * smoothstep(1.0, 0.7, off) * mix(mix(0.55, 0.35, uGloss.y), vOn * 0.5, uFocus);
 
-        color = mix(vec4(encoded(own), 1.0) * glow, vec4(encoded(uInk), 1.0), ring);
+        color = vec4(encoded(own), 1.0) * glow;
         return;
     }
 

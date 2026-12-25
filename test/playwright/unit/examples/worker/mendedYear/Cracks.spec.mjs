@@ -45,6 +45,14 @@ test.describe('Neo.examples.worker.mendedYear.Cracks', () => {
         expect(Math.min(...areas)).toBeGreaterThan(0)
     });
 
+    test('breaks every piece of the wall alike, so there are fewer cracks where there is less of it', () => {
+        const ups  = cracks.lines.map(({day}) => day[1]),
+              part = (from, to) => ups.filter(up => up >= from && up < to).length / (to - from);
+
+        expect(part(.04, .24) / part(.76, .96)).toBeGreaterThan(.45);
+        expect(part(.04, .24) / part(.76, .96)).toBeLessThan(.8)
+    });
+
     test('lets every crack pass the day of its bug', () => {
         const off = cracks.lines.map(({day}, index) => apart(Cracks.crumple(day)[0], cuts[index].turn));
 
@@ -134,7 +142,6 @@ test.describe('Neo.examples.worker.mendedYear.Cracks', () => {
             const {a, b} = cracks.lines[index],
                   path   = cracks.pathOf(index);
 
-            expect(path.length).toBeGreaterThan(cracks.lengthOf(index) / .012);
             expect(path[0]).toEqual(Cracks.crumple(a));
             expect(path.at(-1)[0]).toBeCloseTo(Cracks.crumple(b)[0], 9);
             expect(Math.max(...path.slice(1).map(([turn, up], i) => Math.hypot(turn - path[i][0], up - path[i][1])))).toBeLessThan(.04)

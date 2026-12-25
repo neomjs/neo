@@ -36,14 +36,15 @@ class ViewportController extends ComponentController {
     }
 
     /**
-     * @summary Lets the year run, or holds it. From its last day it starts over at the first.
+     * @summary Lets the year run, or holds it. From its last day it starts over at the first, and it lets a chosen bug go.
      */
     onPlayClick() {
         let me      = this,
             playing = !me.getState('playing');
 
-        if (playing && me.getState('date') >= me.getState('end')) {
-            me.setState('date', 0)
+        if (playing) {
+            me.setState('chosen', null);
+            me.getState('date') >= me.getState('end') && me.setState('date', 0)
         }
 
         me.setState('playing', playing)

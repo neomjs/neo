@@ -165,7 +165,7 @@ test.describe('Neo.examples.worker.mendedYear.canvas.BowlRenderer', () => {
         run();
         BowlRenderer.setView({date: 300, still: true, tilt: 1, turn: 2, zoom: 3});
 
-        expect(run()).toEqual([{date: 300, focus: 0, tilt: 1, turn: 2, zoom: 3}])
+        expect(run()).toEqual([{date: 300, focus: 0, hand: 300, tilt: 1, turn: 2, zoom: 3}])
     });
 
     test('turns the shorter way', () => {
@@ -274,18 +274,7 @@ test.describe('Neo.examples.worker.mendedYear.canvas.BowlRenderer', () => {
               parts = card.draws.slice(3).map(({count, first}) => [first, count]);
 
         expect(parts).toEqual([...open, [0, count], ranges[7], ranges[7]]);
-        expect(card.draws.slice(3).map(({values}) => values.uHalo > 0)).toEqual([...open.map(() => true), false, true, false]);
-
-        // Only the light of a short one has a rim
-        const rims = ({id}) => {
-            card.draws.length = 0;
-            BowlRenderer.setView({...view, chosen: id, still: true});
-            run();
-            return card.draws.filter(({values}) => values.uRing).map(({values}) => values.uRing)
-        };
-
-        expect(rims(cuts.at(-1))).toEqual([1]);
-        expect(rims(cuts[0])).toEqual([])
+        expect(card.draws.slice(3).map(({values}) => values.uHalo > 0)).toEqual([...open.map(() => true), false, true, false])
     });
 
     test('tells the card for every seam on which days the cracks open that it ends on', () => {
@@ -350,6 +339,26 @@ test.describe('Neo.examples.worker.mendedYear.canvas.BowlRenderer', () => {
         expect(BowlRenderer.shown.date).toBeLessThan(100);
         expect(BowlRenderer.today).toBe('11 April');
         expect(written()).toBe(before + 1)
+    });
+
+    test('points with the hand to the day of the chosen bug, and names it, and back to the day of the picture', () => {
+        const {found, id} = cuts[0],
+              hand        = () => card.draws.findLast(({values}) => values.uBand).values.uBand[2] * days;
+
+        BowlRenderer.setView({...view, date: 300});
+        run();
+        expect(hand()).toBeCloseTo(300, 9);
+
+        BowlRenderer.setView({...view, chosen: id, date: 300});
+        run();
+        expect(hand()).toBeCloseTo(found, 9);
+        expect(BowlRenderer.shown.date).toBe(300);
+        expect(BowlRenderer.today).toBe('23 January');
+
+        BowlRenderer.setView({...view, date: 300});
+        run();
+        expect(hand()).toBeCloseTo(300, 9);
+        expect(BowlRenderer.today).toBe('28 October')
     });
 
     test('tells the card which seams a word has found', () => {

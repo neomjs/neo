@@ -103,7 +103,7 @@ class Viewport extends BaseViewport {
                         bind  : {
                             text: ({days, end, leftText, totalText, year}) =>
                                 `${end < days ? `So far in ${year}, people and AI agents have` : `In ${year}, people and AI agents`} found ` +
-                                `${totalText} bugs in Neo.mjs, the application engine behind this page, and mended all but ${leftText}.`
+                                `${totalText} bugs in Neo.mjs, the software that runs this page, and mended all but ${leftText}.`
                         },
                         tag   : 'p'
                     }, {
@@ -128,7 +128,7 @@ class Viewport extends BaseViewport {
 
                         items: [{
                             module: Component,
-                            bind  : {text: ({dateText}) => `On ${dateText}`},
+                            bind  : {text: ({dateText}) => `As of ${dateText}`},
                             cls   : ['mended-year-date']
                         }, {
                             module: Component,

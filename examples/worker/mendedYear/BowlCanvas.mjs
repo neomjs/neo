@@ -142,12 +142,6 @@ class BowlCanvas extends MotionCanvas {
     }
 
     /**
-     * How close `show()` has come to the chosen crack.
-     * @member {Number|null} closeUp=null
-     * @protected
-     */
-    closeUp = null
-    /**
      * Whether the canvas worker has the bugs. Before, it can show no day.
      * @member {Boolean} hasCracks=false
      * @protected
@@ -185,14 +179,7 @@ class BowlCanvas extends MotionCanvas {
      * @protected
      */
     afterSetChosen(value, oldValue) {
-        let me = this;
-
-        // Who came close only for this crack steps back with it
-        if (value === null && me.zoom === me.closeUp) {
-            me.zoom = 1
-        }
-
-        me.paint()
+        this.paint()
     }
 
     /**
@@ -301,14 +288,14 @@ class BowlCanvas extends MotionCanvas {
     }
 
     /**
-     * Triggered before the tilt config gets changed. One can look from the edge of the table up to straight from above.
+     * Triggered before the tilt config gets changed. One can look from the edge of the wheel up to straight from above.
      * @param {Number} value
      * @param {Number} oldValue
      * @returns {Number}
      * @protected
      */
     beforeSetTilt(value, oldValue) {
-        return Math.max(.1, Math.min(1.4, value))
+        return Math.max(.03, Math.min(1.4, value))
     }
 
     /**
@@ -598,8 +585,8 @@ class BowlCanvas extends MotionCanvas {
     }
 
     /**
-     * @summary Turns the crack of a bug to the front, and looks at it from its own height, the closer the shorter it is. Low on the wall
-     * the outside faces the wheel. There one looks through the opening instead, at the same crack on the inside of the far wall.
+     * @summary Turns the crack of a bug to the front, and looks at it from its own height. Low on the wall the clay faces the wheel, so
+     * one sees most of it from the edge of the wheel.
      * @param {Number} id
      * @returns {Promise<void>}
      */
@@ -612,12 +599,7 @@ class BowlCanvas extends MotionCanvas {
         place = me.hasCracks && await me.renderer.whereIs({canvasId: me.getCanvasId(), id, windowId: me.windowId});
 
         if (place && !me.isDestroyed) {
-            me.closeUp = Math.max(1, Math.min(1.8, .4 / place.length));
-
-            me.set({
-                ...(place.up < .35 ? {tilt: 1, turn: place.turn + Math.PI} : {tilt: .14 + .42 * place.up, turn: place.turn}),
-                zoom: me.closeUp
-            })
+            me.set({tilt: .7 * place.up - .1, turn: place.turn})
         }
     }
 }

@@ -179,7 +179,14 @@ class Cracks extends Base {
         }
 
         for (let tries = 0; tries < 8; tries++) {
-            let place  = me.unroll(Cracks.smooth([turn, .04 + .92 * random()])),
+            let up;
+
+            // Each piece of clay is as likely to break as any other, and low on the wall there's less of it
+            do {
+                up = .04 + .92 * random()
+            } while (random() > Bowl.sample('outside', up).radius);
+
+            let place  = me.unroll(Cracks.smooth([turn, up])),
                 shard  = me.find(place),
                 radius = Bowl.sample('outside', place[1]).radius,
                 start  = random() * Math.PI;
@@ -273,16 +280,6 @@ class Cracks extends Base {
     }
 
     /**
-     * @param {Number} index
-     * @returns {Number} About how long a crack is on the outside of the wall
-     */
-    lengthOf(index) {
-        let {a, b} = this.lines[index];
-
-        return Math.hypot((b[0] - a[0]) * Bowl.sample('outside', (a[1] + b[1]) / 2).radius, (b[1] - a[1]) * Bowl.trace('outside').length)
-    }
-
-    /**
      * @summary Finds the crack closest to a place on the wall.
      * @param {Object}   place
      * @param {Number}   place.turn
@@ -342,7 +339,9 @@ class Cracks extends Base {
      */
     pathOf(index, step=.012) {
         let {a, b} = this.lines[index],
-            count  = Math.max(2, Math.ceil(this.lengthOf(index) / step));
+            radius = Bowl.sample('outside', (a[1] + b[1]) / 2).radius,
+            length = Math.hypot((b[0] - a[0]) * radius, (b[1] - a[1]) * Bowl.trace('outside').length),
+            count  = Math.max(2, Math.ceil(length / step));
 
         return Array.from({length: count + 1}, (value, i) => Cracks.crumple([0, 1].map(axis => a[axis] + (b[axis] - a[axis]) * i / count)))
     }

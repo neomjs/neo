@@ -181,6 +181,18 @@ test.describe('Neo.examples.worker.mendedYear', () => {
         expect(provider.clock.animationId).toBeNull()
     });
 
+    test('starts over from the last day without the chosen bug, and holds the year without touching it', () => {
+        const state      = {chosen: 7, date: 300, end: 300, playing: false},
+              controller = {getState: name => state[name], setState: (name, value) => state[name] = value};
+
+        ViewportController.prototype.onPlayClick.call(controller);
+        expect(state).toEqual({chosen: null, date: 0, end: 300, playing: true});
+
+        Object.assign(state, {chosen: 7, date: 120});
+        ViewportController.prototype.onPlayClick.call(controller);
+        expect(state).toEqual({chosen: 7, date: 120, end: 300, playing: false})
+    });
+
     test('starts the year when the bowl stands, and shows its end to those who want no motion', () => {
         const state      = {date: 0, end: 300},
               controller = {getState: name => state[name], setState: (name, value) => state[name] = value};
@@ -252,41 +264,20 @@ test.describe('Neo.examples.worker.mendedYear', () => {
         expect(shown).toHaveLength(2)
     });
 
-    test('looks at a crack from its height, and at a low one through the opening', async () => {
+    test('turns a crack to the front, and looks at it from its own height', async () => {
         let up = .8;
 
-        stand({whereIs: () => ({length: .9, turn: 2, up})});
+        stand({whereIs: () => ({turn: 2, up})});
 
         await host.show(1);
         expect([host.chosen, host.turn]).toEqual([1, 2]);
         expect(host.tilt).toBeGreaterThan(.4);
         expect(host.tilt).toBeLessThan(.6);
 
+        // Down there the clay faces the wheel, so the eye goes down to its edge
         up = .1;
         await host.show(2);
-        expect(host.turn).toBeCloseTo(2 + Math.PI, 9);
-        expect(host.tilt).toBe(1)
-    });
-
-    test('comes close to a short crack, and steps back with it, but never from where somebody went by hand', async () => {
-        let length = .9;
-
-        stand({whereIs: () => ({length, turn: 2, up: .5})});
-
-        await host.show(1);
-        expect(host.zoom).toBe(1);
-
-        length = .05;
-        await host.show(2);
-        expect(host.zoom).toBe(1.8);
-
-        host.chosen = null;
-        expect(host.zoom).toBe(1);
-
-        await host.show(2);
-        host.zoom   = 3;
-        host.chosen = null;
-        expect(host.zoom).toBe(3)
+        expect([host.chosen, host.turn, host.tilt]).toEqual([2, 2, .03])
     });
 
     test('points at nothing while the year runs', () => {

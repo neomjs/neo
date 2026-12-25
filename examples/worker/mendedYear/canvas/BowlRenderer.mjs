@@ -154,6 +154,7 @@ class BowlRenderer extends CanvasBase {
     pace = {
         date : {most: 420, off: .01,   settle: .12},
         focus: {most: 8,   off: .004,  settle: .1},
+        hand : {most: 420, off: .01,   settle: .12},
         tilt : {most: 3,   off: .0005, settle: .16},
         turn : {most: 7,   off: .0005, settle: .22},
         zoom : {most: 9,   off: .001,  settle: .16}
@@ -165,16 +166,17 @@ class BowlRenderer extends CanvasBase {
      */
     scene = null
     /**
-     * What is on the canvas. `focus` is 1 when everything has stepped back behind the seams that are meant.
-     * @member {{date: Number, focus: Number, tilt: Number, turn: Number, zoom: Number}|null} shown=null
+     * What is on the canvas. `focus` is 1 when everything has stepped back behind the seams that are meant. `hand` is the day to which
+     * the hand on the wheel points: `date`, or the one on which the chosen bug was found.
+     * @member {{date: Number, focus: Number, hand: Number, tilt: Number, turn: Number, zoom: Number}|null} shown=null
      */
     shown = null
     /**
      * How fast the values on the canvas move, per second.
-     * @member {Object<String, Number>} speed
+     * @member {Object<String, Number>} speed={}
      * @protected
      */
-    speed = {date: 0, focus: 0, tilt: 0, turn: 0, zoom: 0}
+    speed = {}
     /**
      * The colors of the palette as numbers.
      * @member {Object<String, Number[]>} tones={}
@@ -237,7 +239,7 @@ class BowlRenderer extends CanvasBase {
             me.listening?.abort();
             me.clock.cancel();
             me.releaseScene(context);
-            me.set({goal: null, lastFrame: null, listening: null, shown: null, speed: {date: 0, focus: 0, tilt: 0, turn: 0, zoom: 0}});
+            me.set({goal: null, lastFrame: null, listening: null, shown: null, speed: {}});
             me.answer(false)
         }
     }
@@ -372,7 +374,7 @@ class BowlRenderer extends CanvasBase {
             uAhead    : ahead,
             uBack     : me.constructor.toUnit(room.back),
             uBackColor: room.backColor,
-            uBand     : [...Mesh.wheel.band, shown.date / me.days],
+            uBand     : [...Mesh.wheel.band, shown.hand / me.days],
             uBelow    : room.below,
             uBreak    : tones.break,
             uCard     : me.constructor.toUnit(room.card),
@@ -401,11 +403,10 @@ class BowlRenderer extends CanvasBase {
             uMonths: 0,
             uOver  : over,
             // While the year goes by, a crack opens and gold flows. Once it stands, all is as it was on that day
-            uPace  : [3, 7].map(days => Math.max(1e-4, days * Math.min(1, Math.abs(me.speed.date) / 26))),
+            uPace  : [3, 7].map(days => Math.max(1e-4, days * Math.min(1, Math.abs(me.speed.date ?? 0) / 26))),
             uPixel : 1 / unit / ratio,
             uPool  : room.pool,
             uRight : right,
-            uRing  : 0,
             uSearch: me.found ? 1 : 0,
             uShift : [2 * camera.x / width - 1, 1 - 2 * camera.y / height],
             uSign  : 3,
@@ -452,10 +453,7 @@ class BowlRenderer extends CanvasBase {
             me.drawShape({shape, values});
 
             if (chosen) {
-                // A short crack is found by its ring. Beside a long one, the two lines of a ring would pass for cracks themselves
-                let ring = Math.max(0, Math.min(1, 3 - me.cracks.lengthOf(goal.chosen) * 5));
-
-                me.drawShape({ranges: [chosen], shape, values: {...values, uHalo: 12 * ratio, uRing: ring}});
+                me.drawShape({ranges: [chosen], shape, values: {...values, uHalo: 14 * ratio}});
                 me.drawShape({ranges: [chosen], shape, values})
             }
         }
@@ -526,7 +524,7 @@ class BowlRenderer extends CanvasBase {
 
     /**
      * @summary Takes one value of the picture a step toward its goal, as a spring does that never swings back.
-     * @param {String} name    `date`, `focus`, `tilt`, `turn` or `zoom`
+     * @param {String} name    One of `pace`
      * @param {Number} seconds
      * @returns {Boolean} Whether it's still on its way
      * @protected
@@ -534,11 +532,12 @@ class BowlRenderer extends CanvasBase {
     move(name, seconds) {
         let {goal, shown, speed} = this,
             {most, off, settle}  = this.pace[name],
+            fast                 = speed[name] ?? 0,
             way                  = shown[name] - goal[name],
             near                 = Math.max(-most * settle, Math.min(most * settle, way)),
             pull                 = 2 / settle,
             decay                = Math.exp(-pull * seconds),
-            push                 = (speed[name] + pull * near) * seconds,
+            push                 = (fast + pull * near) * seconds,
             next                 = shown[name] - near + (near + push) * decay;
 
         if (Math.abs(way) < off || (next - goal[name]) * way < 0) {
@@ -548,7 +547,7 @@ class BowlRenderer extends CanvasBase {
         }
 
         shown[name] = next;
-        speed[name] = (speed[name] - pull * push) * decay;
+        speed[name] = (fast - pull * push) * decay;
         return true
     }
 
@@ -567,7 +566,7 @@ class BowlRenderer extends CanvasBase {
             me.answer(false)
         } else if (me.canRender && me.canvasSize?.width && me.goal && me.scene) {
             seconds  = me.lastFrame === null ? 1 / 60 : Math.min(.05, (time - me.lastFrame) / 1000);
-            isMoving = Object.keys(me.speed).filter(name => me.move(name, seconds)).length > 0;
+            isMoving = Object.keys(me.pace).filter(name => me.move(name, seconds)).length > 0;
 
             me.lastFrame = isMoving ? time : null;
             me.draw();
@@ -688,7 +687,7 @@ class BowlRenderer extends CanvasBase {
     /**
      * @summary Names what the canvas shall show.
      * @param {Object}      data
-     * @param {Number|null} [data.chosen] The id of the bug whose seam glows
+     * @param {Number|null} [data.chosen] The id of the bug whose seam glows, and to whose day the hand points
      * @param {Number}      data.date     In days since the year began
      * @param {Boolean}     [data.still]  True to be there at once
      * @param {Number}      data.tilt     The height from which one looks, as an angle
@@ -699,15 +698,18 @@ class BowlRenderer extends CanvasBase {
         let me    = this,
             from  = me.goal?.turn ?? turn,
             index = chosen === null ? -1 : me.bugs.findIndex(bug => bug.id === chosen),
-            focus = me.found || index >= 0 ? 1 : 0;
+            view  = {
+                date, tilt, zoom,
+                focus: me.found || index >= 0 ? 1 : 0,
+                hand : me.bugs[index]?.found ?? date,
+                turn : from + ((turn - from + Math.PI) % fullTurn + fullTurn) % fullTurn - Math.PI
+            };
 
-        turn = from + ((turn - from + Math.PI) % fullTurn + fullTurn) % fullTurn - Math.PI;
-
-        me.goal    = {chosen: index, date, focus, tilt, turn, zoom};
-        me.shown ??= {date, focus, tilt, turn, zoom};
+        me.goal    = {...view, chosen: index};
+        me.shown ??= {...view};
 
         if (still) {
-            me.set({shown: {date, focus, tilt, turn, zoom}, speed: {date: 0, focus: 0, tilt: 0, turn: 0, zoom: 0}})
+            me.set({shown: {...view}, speed: {}})
         }
 
         me.render()
@@ -779,24 +781,23 @@ class BowlRenderer extends CanvasBase {
     /**
      * @param {Object} data
      * @param {Number} data.id
-     * @returns {{length: Number, turn: Number, up: Number}|null} Where on the wall the crack of a bug passes its day, and how long it is
+     * @returns {{turn: Number, up: Number}|null} Where on the wall the crack of a bug passes its day
      */
     whereIs({id}) {
-        let {bugs, cracks} = this,
-            index          = bugs.findIndex(bug => bug.id === id),
-            [turn, up]     = index < 0 ? [] : Cracks.crumple(cracks.lines[index].day);
+        let index      = this.bugs.findIndex(bug => bug.id === id),
+            [turn, up] = index < 0 ? [] : Cracks.crumple(this.cracks.lines[index].day);
 
-        return index < 0 ? null : {length: cracks.lengthOf(index), turn, up}
+        return index < 0 ? null : {turn, up}
     }
 
     /**
-     * @summary Writes the day for the edge of the wheel, whenever it's another one: the day the page names, not the one the picture is
-     * still on its way from.
+     * @summary Writes the day of the hand for the edge of the wheel, whenever it's another one: the day the page names, not the one the
+     * picture is still on its way from.
      * @protected
      */
     writeDay() {
         let me    = this,
-            today = new Date(Date.UTC(me.year, 0, 1) + me.goal.date * 864e5).toLocaleString('en-GB', {day: 'numeric', month: 'long', timeZone: 'UTC'});
+            today = new Date(Date.UTC(me.year, 0, 1) + me.goal.hand * 864e5).toLocaleString('en-GB', {day: 'numeric', month: 'long', timeZone: 'UTC'});
 
         if (me.today !== today) {
             me.today = today;

@@ -29,13 +29,13 @@ class BugCard extends Container {
 
             items: [{
                 module: Component,
-                bind  : {text: ({halfText}) => `Half of the bugs were mended within ${halfText}.`},
+                bind  : {text: ({halfText, totalText}) => `Half of all ${totalText} bugs were mended within ${halfText}.`},
                 tag   : 'p'
             }, {
                 module: Component,
                 bind  : {hidden: ({hasBowl}) => !hasBowl},
                 tag   : 'p',
-                text  : 'Pick a crack to see which bug it is, and drag to turn the bowl.'
+                text  : 'Click or tap a crack to see which bug it is, and drag to turn the bowl.'
             }, {
                 module : Button,
                 handler: 'onSlowestClick',
