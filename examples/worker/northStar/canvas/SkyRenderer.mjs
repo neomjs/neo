@@ -40,7 +40,7 @@ class SkyRenderer extends CanvasBase {
         remote: {
             app: [
                 'clearGraph', 'getShown', 'initGraph', 'pause', 'resume', 'setPalette', 'setSky', 'setStars', 'setTheme',
-                'updateMouseState', 'updateSize'
+                'updateMouseState', 'updateSize', 'whenDrawn'
             ]
         },
         /**
@@ -60,7 +60,7 @@ class SkyRenderer extends CanvasBase {
      */
     clock = Neo.create(FrameClock, {onFrame: this.onFrame.bind(this)})
     /**
-     * The figures by which people find their way: lines from star to star, by id.
+     * The figures by which people find their way: lines from star to star, each named by its place in the catalogue.
      * @member {Number[][]} figures=[]
      */
     figures = []
@@ -128,6 +128,12 @@ class SkyRenderer extends CanvasBase {
      * @protected
      */
     veil = null
+    /**
+     * Those who wait for the picture to be there.
+     * @member {Function[]} waiting=[]
+     * @protected
+     */
+    waiting = []
 
     /**
      * @summary A number from 0 to 1 that looks like chance and is the same every time, so the cracks never move.
@@ -142,6 +148,15 @@ class SkyRenderer extends CanvasBase {
     }
 
     /**
+     * @summary Tells those who wait whether the picture is there.
+     * @param {Boolean} isDrawn False when the canvas went away before
+     * @protected
+     */
+    answer(isDrawn) {
+        this.waiting.splice(0).forEach(resolve => resolve(isDrawn))
+    }
+
+    /**
      * @summary Forgets the drawing once the parent has let the canvas go.
      * @param {Object} [data] Optional canvas and window guard
      */
@@ -152,7 +167,8 @@ class SkyRenderer extends CanvasBase {
 
         if (!me.canvasId) {
             me.clock.cancel();
-            me.set({goal: null, lastFrame: null, mended: null, shown: null, speed: {exposure: 0, year: 0}})
+            me.set({goal: null, lastFrame: null, mended: null, shown: null, speed: {exposure: 0, year: 0}});
+            me.answer(false)
         }
     }
 
@@ -260,8 +276,8 @@ class SkyRenderer extends CanvasBase {
      * @protected
      */
     drawFigures(scale) {
-        let {context, figures, shown, sky: {places, stars}} = this,
-            alpha                                           = 1 - shown.exposure * 1.5;
+        let {context, figures, shown, sky: {places}} = this,
+            alpha                                    = 1 - shown.exposure * 1.5;
 
         if (alpha > 0) {
             context.globalAlpha = alpha * .55;
@@ -269,9 +285,8 @@ class SkyRenderer extends CanvasBase {
             context.strokeStyle = this.getColors().crack;
             context.beginPath();
 
-            figures.forEach(line => line.forEach((id, step) => {
-                let index = stars.findIndex(star => star.id === id) * 3,
-                    point = Sky.project(places.subarray(index, index + 3));
+            figures.forEach(line => line.forEach((index, step) => {
+                let point = Sky.project(places.subarray(index * 3, index * 3 + 3));
 
                 context[step ? 'lineTo' : 'moveTo'](point.x * scale, point.y * scale)
             }));
@@ -459,7 +474,7 @@ class SkyRenderer extends CanvasBase {
             };
 
             me.draw();
-            isMoving && me.clock.request()
+            isMoving ? me.clock.request() : me.answer(true)
         }
     }
 
@@ -484,11 +499,11 @@ class SkyRenderer extends CanvasBase {
         me.shown ??= {exposure: 0, year};
 
         if (still) {
-            me.shown = {...me.goal};
-            me.mended = {
-                from: Math.min(me.mended?.from ?? year, year),
-                to  : Math.max(me.mended?.to   ?? year, year)
-            }
+            me.set({
+                mended: {from: Math.min(me.mended?.from ?? year, year), to: Math.max(me.mended?.to ?? year, year)},
+                shown : {...me.goal},
+                speed : {exposure: 0, year: 0}
+            })
         }
 
         me.render()
@@ -509,9 +524,9 @@ class SkyRenderer extends CanvasBase {
         me.sky.stars = stars;
 
         me.set({
-            figures,
-            named: new Set(named),
-            seam : me.createSeam(from, to)
+            figures: figures.map(line => line.map(id => stars.findIndex(star => star.id === id))),
+            named  : new Set(named),
+            seam   : me.createSeam(from, to)
         });
 
         me.render()
@@ -613,6 +628,17 @@ class SkyRenderer extends CanvasBase {
             canvas.width  = Math.round(size.width * ratio);
             me.updateResources()
         }
+    }
+
+    /**
+     * @summary Waits until the picture has come to rest: the shutter is open, and the pole stands in the year named last.
+     * @returns {Promise<Boolean>} False when the canvas went away before
+     */
+    whenDrawn() {
+        return new Promise(resolve => {
+            this.waiting.push(resolve);
+            this.render()
+        })
     }
 }
 

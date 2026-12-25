@@ -174,6 +174,28 @@ test.describe('Neo.examples.worker.northStar.canvas.SkyRenderer', () => {
         expect(SkyRenderer.seam.branches.length).toBeGreaterThan(5)
     });
 
+    test('says when the picture is there, and when it never will be', async () => {
+        const answers = [],
+            wait      = () => SkyRenderer.whenDrawn().then(isDrawn => answers.push(isDrawn));
+
+        SkyRenderer.setSky({exposure: 4, year: 2026});
+        wait();
+        run(10);
+        await Promise.resolve();
+        expect(answers).toEqual([]);
+
+        run();
+        await Promise.resolve();
+        expect(answers).toEqual([true]);
+
+        SkyRenderer.setSky({exposure: 4, year: 9000});
+        wait();
+        run(10);
+        SkyRenderer.clearGraph();
+        await Promise.resolve();
+        expect(answers).toEqual([true, false])
+    });
+
     test('does not let go of its canvas for the sake of another', () => {
         SkyRenderer.setSky({exposure: 0, year: 2026});
         run();

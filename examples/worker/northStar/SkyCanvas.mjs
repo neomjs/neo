@@ -237,7 +237,8 @@ class SkyCanvas extends MotionCanvas {
      * @protected
      */
     async open() {
-        let me = this;
+        let me = this,
+            drawn;
 
         if (me.isCanvasReady && me.ages.length) {
             await me.readMotion();
@@ -254,7 +255,13 @@ class SkyCanvas extends MotionCanvas {
                 });
 
                 me.isOpen = true;
-                me.paintSky()
+                me.paintSky();
+
+                drawn = await me.renderer.whenDrawn({canvasId: me.getCanvasId(), windowId: me.windowId});
+
+                if (me.isCanvasReady && !me.isDestroyed) {
+                    me.drawn = drawn
+                }
             }
         }
     }

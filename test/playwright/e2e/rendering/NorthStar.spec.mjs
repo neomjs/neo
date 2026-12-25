@@ -1,0 +1,130 @@
+import {expect, test} from '../../fixtures.mjs';
+
+const route = '/examples/worker/northStar/index.html?theme=neo-theme-vega-dark';
+
+/**
+ * @summary Opens the page and waits until the shutter is open.
+ * @param {Page} page
+ */
+async function open(page) {
+    await page.goto(route);
+    await expect(page.locator('canvas[data-drawn=true]')).toBeVisible()
+}
+
+/**
+ * @param {Page} page
+ * @returns {Promise<Object>} What the canvas worker has on the canvas
+ */
+const shown = page => page.workers().find(worker => worker.url().includes('/worker/Canvas'))
+    .evaluate(() => Neo.examples.worker.northStar.canvas.SkyRenderer.getShown());
+
+/**
+ * @summary Points around the middle of the ring, from three o'clock to noon, against the clock.
+ * @param {Page} page
+ * @returns {Promise<{x: Number, y: Number}[]>}
+ */
+const quarterTurn = page => page.locator('.north-star-ring').evaluate(node => {
+    let [x, y, unit] = ['--middle-x', '--middle-y', '--unit'].map(name => parseFloat(node.style.getPropertyValue(name)));
+
+    return Array.from({length: 13}, (value, step) => ({
+        x: x + unit * .3 * Math.cos(step * Math.PI / 24),
+        y: y - unit * .3 * Math.sin(step * Math.PI / 24)
+    }))
+});
+
+test.describe('examples/worker/northStar', () => {
+    test('a name, a key and a hand move one year, and the sky, the slider and the words show it', async ({page}) => {
+        const errors = [],
+            slider   = page.getByRole('slider', {name: 'Year'}),
+            year     = page.locator('.north-star-year');
+
+        page.on('console',   message => message.type() === 'error' && !message.location().url.endsWith('/favicon.ico') && errors.push(message.text()));
+        page.on('pageerror', error   => errors.push(String(error)));
+
+        await open(page);
+
+        const today = new Date().getFullYear();
+
+        await expect(year).toHaveText(`AD ${today}`);
+        expect(await shown(page)).toMatchObject({exposure: 4, isMoving: false, mended: {from: today, to: today}, year: today});
+
+        await page.getByRole('button', {name: /^Thuban/}).click();
+        await expect(year).toHaveText('2797 BC');
+        await expect(page.locator('.north-star-north')).toHaveText('Thuban is north');
+        await expect(slider).toHaveAttribute('aria-valuetext', '2797 BC, Thuban is north');
+        await expect.poll(() => shown(page)).toMatchObject({isMoving: false, mended: {from: -2796, to: today}, year: -2796});
+
+        await slider.press('ArrowRight');
+        await expect(year).toHaveText('2747 BC');
+        await expect.poll(async () => (await shown(page)).year).toBe(-2746);
+
+        const [first, ...way] = await quarterTurn(page);
+
+        await page.mouse.move(first.x, first.y);
+        await page.mouse.down();
+        for (let {x, y} of way) await page.mouse.move(x, y);
+        await page.mouse.up();
+
+        await expect.poll(async () => (await shown(page)).isMoving).toBe(false);
+
+        // One lap takes some 25,700 years, but its middle isn't the middle of the picture
+        const rest = await shown(page);
+
+        expect(rest.year).toBeGreaterThan(-2746 + 5000);
+        expect(rest.year).toBeLessThan(-2746 + 8000);
+        await expect(year).toHaveText(`AD ${Math.round(rest.year)}`);
+
+        // At rest nothing is drawn
+        await page.evaluate(async () => {
+            for (let frame = 0; frame < 20; frame++) await new Promise(requestAnimationFrame)
+        });
+        expect((await shown(page)).frames).toBe(rest.frames);
+        expect(errors).toEqual([])
+    });
+
+    test('jumps for those who want no motion', async ({page}) => {
+        await page.emulateMedia({reducedMotion: 'reduce'});
+        await open(page);
+
+        const {frames} = await shown(page);
+
+        await page.getByRole('button', {name: /^Alderamin/}).click();
+        await expect.poll(async () => (await shown(page)).year).toBe(7539);
+        expect((await shown(page)).frames).toBe(frames + 1)
+    });
+
+    test.describe('on a phone', () => {
+        test.use({hasTouch: true, viewport: {height: 844, width: 390}});
+
+        test('every name has its place, and a finger turns the pole', async ({page}) => {
+            await open(page);
+
+            const boxes = await page.locator('.north-star-name').evaluateAll(nodes => nodes.map(node => {
+                let {bottom, left, right, top} = node.getBoundingClientRect();
+
+                return {bottom, left, name: node.innerText.split('\n')[0], right, top}
+            }));
+
+            expect(boxes.length).toBeGreaterThan(8);
+
+            boxes.forEach((a, index) => {
+                expect(a.left, a.name).toBeGreaterThanOrEqual(0);
+                expect(a.right, a.name).toBeLessThanOrEqual(390);
+                boxes.slice(index + 1).forEach(b => expect(
+                    a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top, `${a.name} and ${b.name} are apart`
+                ).toBe(true))
+            });
+
+            const cdp           = await page.context().newCDPSession(page),
+                touch           = (type, ...touchPoints) => cdp.send('Input.dispatchTouchEvent', {touchPoints, type}),
+                [first, ...way] = await quarterTurn(page),
+                before          = (await shown(page)).year;
+
+            await touch('touchStart', first);
+            for (let point of way) await touch('touchMove', point);
+            await touch('touchEnd');
+
+            await expect.poll(async () => (await shown(page)).year).toBeGreaterThan(before + 5000)
+        })
+    })
+});
