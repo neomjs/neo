@@ -71,7 +71,7 @@ class TreeStore extends Store {
          */
         pathNormalizer_: null,
         /**
-         * If true, expanding a node will automatically collapse its siblings.
+         * If true, expanding a node will automatically collapse its siblings. This includes root nodes.
          * @member {Boolean} singleExpand=false
          */
         singleExpand: false
@@ -485,8 +485,9 @@ class TreeStore extends Store {
     }
 
     /**
-     * Expands a node by projecting its visible children from the Structural Layer
+     * @summary Expands a node by projecting its visible children from the Structural Layer
      * into the flat Projection Layer (`_items`).
+     *
      * Supports asynchronous loading if children are missing and an API/URL is configured.
      * @param {String|Number|Object|Neo.data.Record} nodeId
      */
@@ -500,8 +501,8 @@ class TreeStore extends Store {
 
         let key = me.getKey(node);
 
-        if (me.singleExpand && node.parentId != null && node.parentId !== '') {
-            let siblings = me.#childrenMap.get(node.parentId) || [];
+        if (me.singleExpand) {
+            let siblings = me.getRawChildren(me.normalizeParentKey(node.parentId));
             for (let i = 0, len = siblings.length; i < len; i++) {
                 let sibling = siblings[i];
                 if (sibling !== node && sibling.collapsed === false) {
