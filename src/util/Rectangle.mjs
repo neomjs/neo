@@ -268,7 +268,7 @@ class Rectangle extends DOMRect {
     }
 
     /**
-     * Adjusts a DOMRect object to a new position
+     * @summary Adjusts a DOMRect object to a new position.
      * @param {DOMRect|Neo.util.Rectangle|Object} rect A DOMRect instance, a
      * Neo.util.Rectangle or a plain rect object with x, y, width and height
      * @param {Number|null} [x=null] Pass null to leave the x axis unchanged
@@ -277,10 +277,11 @@ class Rectangle extends DOMRect {
      * height, top, right, bottom and left values; the source rect is not mutated
      */
     static moveBy(rect, x=null, y=null) {
-        // The geometry of a DOMRect lives in non-enumerable prototype getters,
-        // so an object spread drops every coordinate (=> NaN downstream). Read
-        // the fields via property access instead and shift the origin only:
-        // left, right, top and bottom derive from x, y, width and height.
+        // The geometry of a DOMRect lives in prototype getters, not own
+        // properties, so an object spread drops every coordinate (=> NaN
+        // downstream). Read the fields via property access instead and shift
+        // the origin only: left, right, top and bottom derive from x, y,
+        // width and height.
         const movedRect = Rectangle.clone(rect);
 
         if (Neo.isNumber(x)) {
@@ -295,7 +296,7 @@ class Rectangle extends DOMRect {
     }
 
     /**
-     * Adjusts a DOMRect object to a new position
+     * @summary Adjusts a DOMRect object to a new position.
      * @param {DOMRect|Neo.util.Rectangle|Object} rect A DOMRect instance, a
      * Neo.util.Rectangle or a plain rect object with x, y, width and height
      * @param {Number|null} [x=null] Pass null to leave the x axis unchanged
