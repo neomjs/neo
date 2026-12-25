@@ -465,7 +465,7 @@ test.describe('Neo.dashboard.dock.interaction.TabSortZone', () => {
                       calls   = [],
                       zone    = Neo.create(DockTabSortZone, {
                           owner: {addDomListeners() {}, cls: [], dragResortable: false,
-                              items: [], on() {}, style: {}, up: () => ({fire: name => calls.push(name)})}
+                              items: [], on() {}, removeDomListeners() {}, style: {}, un() {}, up: () => ({fire: name => calls.push(name)})}
                       });
 
                 try {
@@ -907,17 +907,19 @@ test.describe('Neo.dashboard.dock.interaction.TabSortZone', () => {
                       id: `strip-tab-${index}`, vdom: {cls: ['neo-tab-header-button']}, wrapperCls: [], wrapperStyle: {}
                   })),
                   owner   = {
-                      addDomListeners: () => {},
-                      cls            : [],
-                      dragResortable : true,
-                      getTabButtons  : () => items,
-                      id             : 'strip-toolbar',
-                      isTabButton    : () => true,
+                      addDomListeners   : () => {},
+                      cls               : [],
+                      dragResortable    : true,
+                      getTabButtons     : () => items,
+                      id                : 'strip-toolbar',
+                      isTabButton       : () => true,
                       items,
-                      on             : () => {},
-                      removeCls      : Component.prototype.removeCls,
-                      style          : {},
-                      up             : () => ({fire: () => {}, moveTo: (from, to) => commits.push([from, to])})
+                      on                : () => {},
+                      removeCls         : Component.prototype.removeCls,
+                      removeDomListeners: () => {},
+                      style             : {},
+                      un                : () => {},
+                      up                : () => ({fire: () => {}, moveTo: (from, to) => commits.push([from, to])})
                   },
                   zone    = Neo.create(module, {owner, ...config}),
                   origin  = zone.adjustItemRectsToParent ? TOOLBAR : {x: 0, y: 0};

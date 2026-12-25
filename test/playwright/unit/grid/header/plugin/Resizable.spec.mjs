@@ -83,7 +83,7 @@ async function createHarness({dragResortable=true, firstColumn={dataField: 'col1
         appName,
         dragResortable,
         gridContainer,
-        sortZone: {id: 'placeholder-grid-sort-zone', destroy() {}},
+        sortZone: {id: 'placeholder-grid-sort-zone', adjustItemCls() {}, destroy() {}},
         items   : [
             firstColumn,
             {dataField: 'col2', text: 'Col 2', width: 140}
@@ -370,7 +370,7 @@ test.describe('Neo.grid.header.plugin.Resizable lifecycle and Escape rollback', 
                   module        : HeaderToolbar,
                   appName,
                   dragResortable: true,
-                  sortZone      : {id: 'mock-grid-detached-sort-zone', destroy() {}}
+                  sortZone      : {id: 'mock-grid-detached-sort-zone', adjustItemCls() {}, destroy() {}}
               });
 
         let removeClsCalls = 0;

@@ -814,7 +814,7 @@ class TearOut extends Base {
      * A pointer drag crosses the windows of its group (the docking design record §2.8.6), and the exit
      * fires once per crossing: a hand that leaves the next window while this gesture's previous vessel is
      * still being acquired or retired waits for that to settle instead of being refused, then stands down
-     * if the drag came back into a window meanwhile.
+     * if the drag came back into a window or its sort zone was destroyed meanwhile.
      * @param {Object} data
      * @returns {Promise<Boolean>}
      */
@@ -825,14 +825,14 @@ class TearOut extends Base {
             await Promise.allSettled([me.pendingAdmission?.opening, me.retirement?.promise])
         }
 
-        if (me.isDestroyed || data.sortZone?.isWindowDragging === false) return false;
+        if (me.isDestroyed || data.sortZone?.isDestroyed || data.sortZone?.isWindowDragging === false) return false;
 
         if (me.activeVessel || me.retirement || me.pendingAdmission) return false;
 
         if (me.lateVessel) {
             let retired = await me.retireVessel(me.lateVessel);
 
-            if (me.isDestroyed) return false;
+            if (me.isDestroyed || data.sortZone?.isDestroyed) return false;
 
             if (!retired) {
                 data.sortZone?.endWindowDrag();
@@ -870,7 +870,7 @@ class TearOut extends Base {
 
         me.pendingAdmission === state && (me.pendingAdmission = null);
 
-        if (state.invalidated || state.token !== me.admissionGeneration) {
+        if (state.invalidated || state.token !== me.admissionGeneration || data.sortZone?.isDestroyed) {
             if (!state.externallyRetired && vessel?.windowName) {
                 me.lateVessel = me.createVesselIdentity(data.itemId, vessel, state.token);
                 await me.retireVessel(me.lateVessel)

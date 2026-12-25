@@ -881,14 +881,16 @@ test.describe('Neo.dashboard.dock.window.Participation (ADR 0029 §2.3 — works
             dockSourceNodeId: 'side-tabs',
             dockWorkspaceId : 'A',
             owner           : {
-                addDomListeners: () => {},
-                cls            : [],
-                dragResortable : false,
-                items          : [],
-                on             : () => {},
-                removeCls      : () => {},
-                style          : {},
-                up             : () => ({fire: (name, data) => fires.push([name, data])})
+                addDomListeners   : () => {},
+                cls               : [],
+                dragResortable    : false,
+                items             : [],
+                on                : () => {},
+                removeCls         : () => {},
+                removeDomListeners: () => {},
+                style             : {},
+                un                : () => {},
+                up                : () => ({fire: (name, data) => fires.push([name, data])})
             },
             sortGroup: 'dock-crosswindow-source-test',
             windowId : 'cwd-win-a'
@@ -995,7 +997,7 @@ test.describe('Neo.dashboard.dock.window.Participation (ADR 0029 §2.3 — works
             dockItemIds     : ['terminal'],
             dockSourceNodeId: 'side-tabs',
             dockWorkspaceId : 'workstation-main',
-            owner           : {addDomListeners: () => {}, cls: [], dragResortable: false, items: [], on: () => {}, removeCls: () => {}, style: {}, up: () => ({fire: (name, data) => fires.push([name, data])})},
+            owner           : {addDomListeners: () => {}, cls: [], dragResortable: false, items: [], on: () => {}, removeCls: () => {}, removeDomListeners: () => {}, style: {}, un: () => {}, up: () => ({fire: (name, data) => fires.push([name, data])})},
             sortGroup       : 'dock-two-roots-test',
             windowId        : 'root-a-main'
         });
@@ -1069,14 +1071,16 @@ test.describe('Neo.dashboard.dock.window.Participation (ADR 0029 §2.3 — works
             dockSourceNodeId: 'side-tabs',
             dockWorkspaceId : 'A',
             owner           : {
-                addDomListeners: () => {},
-                cls            : [],
-                dragResortable : false,
-                items          : [],
-                on             : () => {},
-                removeCls      : () => {},
-                style          : {},
-                up             : () => ({fire: (name, data) => fires.push([name, data])})
+                addDomListeners   : () => {},
+                cls               : [],
+                dragResortable    : false,
+                items             : [],
+                on                : () => {},
+                removeCls         : () => {},
+                removeDomListeners: () => {},
+                style             : {},
+                un                : () => {},
+                up                : () => ({fire: (name, data) => fires.push([name, data])})
             },
             sortGroup: 'dock-crosswindow-ff-order-test',
             windowId : 'cwd-ff-a'
@@ -1117,14 +1121,16 @@ test.describe('Neo.dashboard.dock.window.Participation (ADR 0029 §2.3 — works
             dockSourceNodeId: 'side-tabs',
             dockWorkspaceId : 'A',
             owner           : {
-                addDomListeners: () => {},
-                cls            : [],
-                dragResortable : false,
-                items          : [],
-                on             : () => {},
-                removeCls      : () => {},
-                style          : {},
-                up             : () => ({fire: (name, data) => fires.push([name, data])})
+                addDomListeners   : () => {},
+                cls               : [],
+                dragResortable    : false,
+                items             : [],
+                on                : () => {},
+                removeCls         : () => {},
+                removeDomListeners: () => {},
+                style             : {},
+                un                : () => {},
+                up                : () => ({fire: (name, data) => fires.push([name, data])})
             },
             sortGroup: 'dock-crosswindow-cancel-test',
             windowId : 'cwd-cancel-a'
@@ -1168,7 +1174,7 @@ test.describe('Neo.dashboard.dock.window.Participation (ADR 0029 §2.3 — works
         const zone = Neo.create(DockTabSortZone, {
             dockItemIds    : ['terminal'],
             dockWorkspaceId: 'A',
-            owner          : {addDomListeners: () => {}, cls: [], dragResortable: false, items: [], on: () => {}, removeCls: () => {}, style: {}, up: () => null},
+            owner          : {addDomListeners: () => {}, cls: [], dragResortable: false, items: [], on: () => {}, removeCls: () => {}, removeDomListeners: () => {}, style: {}, un: () => {}, up: () => null},
             windowId       : 'cwd-inert-a'
             // no sortGroup — the §2.3 opt-in axis stays unset
         });

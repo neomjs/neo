@@ -327,7 +327,7 @@ test.describe('Neo.table.header.plugin.Resizable lifecycle and Escape rollback',
                   module        : HeaderToolbar,
                   appName,
                   dragResortable: true,
-                  sortZone      : {id: 'mock-table-detached-sort-zone', destroy() {}}
+                  sortZone      : {id: 'mock-table-detached-sort-zone', adjustItemCls() {}, destroy() {}}
               });
 
         let removeClsCalls = 0;

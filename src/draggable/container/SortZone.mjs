@@ -61,6 +61,11 @@ class SortZone extends DragZone {
          */
         detachThreshold: 0.8,
         /**
+         * @member {Boolean} dragEndActive=false
+         * @protected
+         */
+        dragEndActive: false,
+        /**
          * A CSS selector to identify the drag handle within a component.
          * If specified, the drag is initiated on this element, but the owning component is dragged.
          * A distinct descendant handle must carry `neo-draggable` itself; the item root is not marked.
@@ -227,6 +232,13 @@ class SortZone extends DragZone {
     static activeTrace = null
 
     /**
+     * Set by {@link Neo.container.Base#destroy} when the owner tears down during an active {@link #onDragEnd};
+     * triggers deferred {@link #destroy} once {@link #processDragEnd} settles.
+     * @member {Boolean} destroyOnDragEnd=false
+     * @protected
+     */
+    destroyOnDragEnd = false
+    /**
      * @member {Boolean} isOverDragging=false
      * @protected
      */
@@ -285,6 +297,15 @@ class SortZone extends DragZone {
         if (me.terminalProxy && me.dragProxy === me.terminalProxy) return;
 
         super.clearDragVisuals()
+    }
+
+    /**
+     * @summary Routes drag-enabled checks through {@link #isResortable} so sort zones track `dragResortable` (or a subclass's resortable switch).
+     * @returns {Boolean}
+     * @protected
+     */
+    isDragEnabled() {
+        return this.isResortable()
     }
 
     /**
@@ -637,6 +658,11 @@ class SortZone extends DragZone {
             if (!me.isDestroying && !me.isDestroyed && me.dragEndLatch === latch) {
                 me.dragEndActive = false;
                 me.dragEndLatch  = null
+            }
+
+            if (me.destroyOnDragEnd && !me.isDestroying && !me.isDestroyed) {
+                me.destroyOnDragEnd = false;
+                me.destroy()
             }
         }
     }
@@ -1098,7 +1124,7 @@ class SortZone extends DragZone {
     }
 
     /**
-     * Initializes the drag operation.
+     * @summary Initializes the drag operation, snapshotting item layout, running the proxy handshake, and pinning items; aborts with `Neo.isDestroyed` if torn down while waiting on geometry, handshake, or visibility deferral.
      *
      * Key actions:
      * 1.  **Identify Drag Target:** Determines which item is being dragged (handling `dragHandleSelector` if present).
@@ -1114,8 +1140,11 @@ class SortZone extends DragZone {
      * @param {Object} data - The drag start event data.
      */
     async onDragStart(data) {
-        let me                                                                       = this,
-            {adjustItemRectsToParent, dragHandleSelector, ignoreDragSelector, owner} = me,
+        let me = this;
+
+        if (me.isDestroyed || !me.owner || me.owner.isDestroyed) throw Neo.isDestroyed;
+
+        let {adjustItemRectsToParent, dragHandleSelector, ignoreDragSelector, owner} = me,
             itemStyles                                                               = me.itemStyles = [],
             {layout}                                                                 = owner,
             ownerStyle                                                               = owner.style || {},
@@ -1214,7 +1243,9 @@ class SortZone extends DragZone {
                 })
             });
 
-            let pinnedRects = await owner.getDomRect([owner.id].concat(pinnedItems.map(e => e.id)));
+            let pinnedRects = await me.trap(owner.getDomRect([owner.id].concat(pinnedItems.map(e => e.id))));
+
+            if (me.isDestroyed || owner.isDestroyed) throw Neo.isDestroyed;
 
             me.ownerRect = pinnedRects.shift();
 
@@ -1274,6 +1305,8 @@ class SortZone extends DragZone {
 
             await me.dragStart(data);
 
+            if (me.isDestroyed || owner.isDestroyed) throw Neo.isDestroyed;
+
             if (me.dragPlaceholder) {
                 let placeholderIndex = sortableItems.indexOf(draggedItem);
                 if (placeholderIndex > -1) {
@@ -1303,6 +1336,8 @@ class SortZone extends DragZone {
             });
 
             await me.timeout(5);
+
+            if (me.isDestroyed || draggedItem.isDestroyed) throw Neo.isDestroyed;
 
             if (!me.dragPlaceholder) {
                 itemStyle = draggedItem.wrapperStyle || {};
