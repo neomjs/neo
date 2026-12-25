@@ -49,17 +49,6 @@ class RowModel extends BaseModel {
     }
 
     /**
-     * @param args
-     */
-    destroy(...args) {
-        let me = this;
-
-        me.view.parent.un('rowClick', me.onRowClick, me);
-
-        super.destroy(...args)
-    }
-
-    /**
      * Resolves a rendered row id and checks that its index still belongs to that row.
      * @param {String} rowId
      * @returns {Neo.data.Record|null}
@@ -70,6 +59,23 @@ class RowModel extends BaseModel {
             record = view.getRecordByRowId(rowId);
 
         return record && view.getRowId(record) === rowId ? record : null
+    }
+
+    /**
+     * @summary Resolves a row id to its record so the select event carries the record itself.
+     * @param {Object|Number|String} item
+     * @returns {Object|Number|String}
+     */
+    getSelectionRecord(item) {
+        if (!Neo.isObject(item)) {
+            let record = this.view?.getRecord?.(item);
+
+            if (record) {
+                return record
+            }
+        }
+
+        return super.getSelectionRecord(item)
     }
 
     /**
@@ -126,8 +132,7 @@ class RowModel extends BaseModel {
             rowId = view.getRowId(record);
 
             if (rowId) {
-                me.select(rowId);
-                view.fire('select', {record})
+                me.select(rowId)
             }
         }
     }
@@ -161,9 +166,10 @@ class RowModel extends BaseModel {
 
                 isSelected = me.isSelected(id);
 
-                !isSelected && view.onDeselect?.(record);
-
-                view.fire(isSelected ? 'select' : 'deselect', {record})
+                if (!isSelected) {
+                    view.onDeselect?.(record);
+                    view.fire('deselect', {record})
+                }
             }
         }
     }
@@ -183,10 +189,13 @@ class RowModel extends BaseModel {
     }
 
     /**
-     *
+     * @summary Detaches the table container's `rowClick` listener and key bindings before delegating to `Model#unregister`.
      */
     unregister() {
-        let {id, view} = this;
+        let me         = this,
+            {id, view} = me;
+
+        view.parent?.un('rowClick', me.onRowClick, me);
 
         view.keys?.removeKeys([
             {fn: 'onKeyDownDown', key: 'Down', scope: id},

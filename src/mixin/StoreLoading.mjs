@@ -23,7 +23,7 @@ class StoreLoading extends Base {
      * @protected
      */
     afterSetStore(value) {
-        const me = this;
+        let me = this;
 
         me[storeLoadingCleanup]?.();
         me[storeLoadingCleanup] = value ? me.observeConfig(value, 'isLoadPending', () => me.syncStoreLoading()) : null;
@@ -36,17 +36,17 @@ class StoreLoading extends Base {
      * @protected
      */
     syncStoreLoading() {
-        const me                 = this,
-              {vdom, wrapperCls} = me,
-              pending            = !!me.store?.isLoadPending,
-              index              = vdom.cn.findIndex(node => node.cls?.includes('neo-store-load-mask'));
+        let me                 = this,
+            {vdom, wrapperCls} = me,
+            pending            = !!me.store?.isLoadPending,
+            index              = vdom.cn.findIndex(node => node.cls?.includes('neo-store-load-mask'));
 
         if (!pending && index === -1) {
             return
         }
 
         if (pending && index === -1) {
-            const mask = me.createLoadingMask(true);
+            let mask = me.createLoadingMask(true);
             mask.cls = ['neo-store-load-mask'];
             vdom.cn.push(mask)
         } else if (!pending && index !== -1) {

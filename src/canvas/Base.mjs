@@ -314,7 +314,7 @@ class Base extends NeoBase {
         me.#waitGeneration++;
         me.set({
             canvas  : null,
-            canvasId: canvasId,
+            canvasId,
             windowId: windowId ?? null
         });
 

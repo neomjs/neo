@@ -401,7 +401,7 @@ export async function buildReferencePreview({
             // mixins and keeping standalone inheritance out of mixin shards, with no inherited copies,
             // no duplicate categorized arrays, no unread descriptionHtml, and no per-class themeHooks copy)
             // so docs/output stays well under the 25 MB GitHub Pages budget; the reader runs foldClassMembers() on demand.
-            const compactOwnMembers                                                                                     = shardMembers.map(({descriptionHtml, ...member}) => member),
+            const compactOwnMembers                                                                                     = shardMembers.map(({deprecated, descriptionHtml, ...member}) => deprecated ? {...member, deprecated} : member),
                   {accessors, configs, descriptionHtml, events, fields, members, methods, ownMembers: _own, ...clsMeta} = cls,
                   classFileRel                                                                                          = `classes/${id}.json`,
                   classPayload                                                                                          = {

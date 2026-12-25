@@ -339,3 +339,81 @@ test('Neo.calendar.view.YearComponent turns the year from February 29 to Februar
     delete component.getStateProvider;
     component.destroy()
 });
+
+/**
+ * @summary Unit tests for the selected day marker and the non-animated year change of
+ * Neo.calendar.view.YearComponent
+ */
+test.describe('Neo.calendar.view.YearComponent selected day and year change', () => {
+    let component;
+
+    test.afterEach(() => {
+        component.destroy()
+    });
+
+    const create = config => Neo.create(YearComponent, {
+        appName,
+        calendarStore: Neo.create(CalendarsStore),
+        currentDate  : new Date(2026, 10, 15),
+        eventStore   : Neo.create(EventsStore),
+        ...config
+    });
+
+    /**
+     * Mounting draws the months, although the stores are empty
+     */
+    const render = () => {
+        component.mounted = true
+    };
+
+    /**
+     * @param {Object} monthVdom one month's vdom
+     * @returns {Object[]} the day cells of that month, in grid order
+     */
+    const getMonthCells = monthVdom => monthVdom.cn.slice(2).flatMap(row => row.cn.slice(1));
+
+    /**
+     * @returns {Object[]} the day cells of the 12 rendered months, in grid order
+     */
+    const getDayCells = () => component.vdom.cn[0].cn[1].cn.flatMap(getMonthCells);
+
+    test('marks the currentDate day, not the first of the month, as neo-selected', () => {
+        component = create();
+
+        // The month container hands the grid a copy normalized to day 1, the way createMonths() does
+        let cells    = getMonthCells(component.createMonthContent({cn: []}, new Date(2026, 10, 1))),
+            selected = cells.filter(cell => cell.cls.includes('neo-selected'));
+
+        expect(selected.map(cell => cell.id)).toEqual([component.getCellId(2026, 11, 15)])
+    });
+
+    test('marks the currentDate day of the rendered months', () => {
+        component = create();
+        render();
+
+        let selected = getDayCells().filter(cell => cell.cls.includes('neo-selected'));
+
+        expect(selected.map(cell => cell.id)).toEqual([component.getCellId(2026, 11, 15)])
+    });
+
+    test('with useAnimations off, changing the year re-renders the header and the 12 month grids in place', () => {
+        component = create({useAnimations: false});
+        render();
+
+        component.currentDate = new Date(2027, 10, 15);
+
+        expect(component.vdom.cn[0].cn[0].cn[0].text).toBe(2027);
+        expect(component.vdom.cn[0].cn[1].cn.length).toBe(12);
+        expect(component.getCellId(2027, 11, 15)).toBeTruthy();
+
+        let selected = getDayCells().filter(cell => cell.cls.includes('neo-selected'));
+
+        expect(selected.map(cell => cell.id)).toEqual([component.getCellId(2027, 11, 15)]);
+        expect(component.tabStopId).toBe(component.getCellId(2027, 11, 15));
+
+        component.currentDate = new Date(2025, 10, 15);
+
+        expect(component.vdom.cn[0].cn[0].cn[0].text).toBe(2025);
+        expect(component.tabStopId).toBe(component.getCellId(2025, 11, 15))
+    })
+});

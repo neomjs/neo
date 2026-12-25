@@ -321,7 +321,7 @@ class CountryFlags extends Base {
     static getCountryCode(input) {
         if (!input || typeof input !== 'string') return null;
 
-        const
+        let
             normalized = input.trim().toLowerCase(),
             {aliasMap, countries} = CountryFlags;
 
@@ -336,7 +336,7 @@ class CountryFlags extends Base {
         }
 
         // 3. Check exact name match
-        const exactMatch = countries.find(c => c.name === normalized);
+        let exactMatch = countries.find(c => c.name === normalized);
         if (exactMatch) {
             return exactMatch.code
         }
@@ -344,19 +344,19 @@ class CountryFlags extends Base {
         // 4. Check if input contains a country name
         // Sort countries by name length descending to match "United States" before "United" (if that existed)
         // or "Dominican Republic" before "Dominica"
-        const sortedCountries = [...countries].sort((a, b) => b.name.length - a.name.length);
+        let sortedCountries = [...countries].sort((a, b) => b.name.length - a.name.length);
 
-        for (const country of sortedCountries) {
+        for (let country of sortedCountries) {
             // Check for whole word match to avoid "Mali" matching "Somalia"
-            const regex = new RegExp(`\\b${country.name}\\b`, 'i');
+            let regex = new RegExp(`\\b${country.name}\\b`, 'i');
             if (regex.test(normalized)) {
                 return country.code
             }
         }
 
         // 5. Check alias map for substring match
-        for (const [alias, code] of Object.entries(aliasMap)) {
-             const regex = new RegExp(`\\b${alias}\\b`, 'i');
+        for (let [alias, code] of Object.entries(aliasMap)) {
+             let regex = new RegExp(`\\b${alias}\\b`, 'i');
              if (regex.test(normalized)) {
                  return code
              }
@@ -370,7 +370,7 @@ class CountryFlags extends Base {
      * @returns {String} url
      */
     static getFlagUrl(nameOrCode) {
-        const code = CountryFlags.getCountryCode(nameOrCode);
+        let code = CountryFlags.getCountryCode(nameOrCode);
 
         // Ensure we only use valid 2-letter codes
         if (!code || !/^[a-z]{2}$/.test(code)) {

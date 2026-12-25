@@ -36,7 +36,8 @@ class Country extends List {
             itemText = record[me.displayField],
             filter   = me.highlightFilterValue ? me.store.getFilter(me.displayField, null) : null,
             flagUrl  = CountryFlags.getFlagUrl(record[me.displayField] || record.code),
-            flagNode = null;
+            flagNode = null,
+            textNode;
 
         if (flagUrl) {
             flagNode = {
@@ -46,17 +47,20 @@ class Country extends List {
             }
         }
 
-        if (filter && filter.value !== null && filter.value !== '') {
-            itemText = itemText.replace(
+        if (filter && filter.value !== null && filter.value !== '' && itemText != null) {
+            itemText = String(itemText).replace(
                 new RegExp(StringUtil.escapeRegExp(String(filter.value)), 'gi'),
                 match => '<span class="neo-highlight-search">' + match + '</span>'
             )
         }
 
-        return [
-            flagNode,
-            {tag: 'span', cls: ['neo-country-text'], html: itemText}
-        ]
+        textNode = {
+            tag : 'span',
+            cls : ['neo-country-text'],
+            html: itemText ?? ''
+        };
+
+        return flagNode ? [flagNode, textNode] : [textNode]
     }
 }
 

@@ -481,7 +481,7 @@ class Chip extends ComboBox {
 
                 return source.get(key)
             }).filter(Boolean),
-            filter = store.getFilter(me.displayField, null);
+            filter = me.listStore?.getFilter(me.displayField, null);
 
         me.set({
             hintRecordId: null,

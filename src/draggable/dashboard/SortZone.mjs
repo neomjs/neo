@@ -317,18 +317,18 @@ class DashboardSortZone extends SortZone {
             return null
         }
 
-        const value = flex.trim().toLowerCase();
+        let value = flex.trim().toLowerCase();
 
         if (value === 'none' || value === 'initial') return null;
         if (value === 'auto')                        return 1;
 
-        const tokens = value.split(/\s+/).filter(Boolean);
+        let tokens = value.split(/\s+/).filter(Boolean);
 
         if (tokens.length === 0 || tokens.length > 3) {
             return null
         }
 
-        const grow = toFlexFactor(tokens[0]);
+        let grow = toFlexFactor(tokens[0]);
 
         // A lone token that is not a factor must be a basis, and CSS grows a lone basis by 1.
         if (grow === null) {
@@ -355,7 +355,7 @@ class DashboardSortZone extends SortZone {
      * @returns {Object}
      */
     getDragProxyConfig() {
-        const config = super.getDragProxyConfig();
+        let config = super.getDragProxyConfig();
 
         config.cls = config.cls.filter(cls => !cls.includes('neo-viewport'));
         NeoArray.add(config.cls, this.dragProxyExtraCls);
@@ -506,7 +506,7 @@ class DashboardSortZone extends SortZone {
         await me.onDragEnd({});
 
         // Remove from old parent (if not already detached)
-        const parentId = draggedItem.parentId;
+        let parentId = draggedItem.parentId;
         if (parentId && parentId !== 'document.body') {
             Neo.getComponent(parentId)?.remove(draggedItem, false)
         }

@@ -1,14 +1,10 @@
 {
   "src/calendar/view/EditEventContainer.mjs": {
     "method-order": ["EditEventContainer.createItems","EditEventContainer.onCalendarFieldChange"],
-    "prefer-me-alias": ["EditEventContainer.afterSetRecord"],
     "static-config-order": ["EditEventContainer.allDayFieldConfig"]
   },
   "src/calendar/view/MainContainer.mjs": {
     "method-order": ["MainContainer.afterSetActiveView","MainContainer.switchInterval"]
-  },
-  "src/calendar/view/MainContainerStateProvider.mjs": {
-    "no-method-const": ["MainContainerStateProvider.formatHeaderPeriod"]
   },
   "src/calendar/view/YearComponent.mjs": {
     "max-positional-params": ["YearComponent.getCellId","YearComponent.registerTabStopKeys","YearComponent.updateDayNamesRows","YearComponent.updateMonthNameFormat"],
@@ -17,9 +13,6 @@
   },
   "src/calendar/view/month/Component.mjs": {
     "static-config-order": ["Component.weekStartDay_"]
-  },
-  "src/calendar/view/month/EventDragZone.mjs": {
-    "no-method-const": ["EventDragZone.createDragProxy"]
   },
   "src/calendar/view/month/plugin/DragDrop.mjs": {
     "method-order": ["DragDrop.onEventDragEnd"]
@@ -35,7 +28,6 @@
     "static-config-order": ["Component.weekStartDay_"]
   },
   "src/calendar/view/week/EventDragZone.mjs": {
-    "no-method-const": ["EventDragZone.createDragProxy"],
     "static-config-order": ["EventDragZone.axisEndTime"]
   },
   "src/calendar/view/week/TimeAxisComponent.mjs": {

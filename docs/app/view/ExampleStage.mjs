@@ -99,12 +99,12 @@ class ExampleStage extends Container {
             return {module: View}
         }
 
-        // The sheet of a workbench styles its component too, and nothing creates the workbench here
-        Neo.currentWorker.insertThemeFiles(this.windowId, view);
-
         return {
             module: Container,
-            cls   : [
+            // The sheets of a workbench style its component too, and nothing creates the workbench here
+            additionalThemeFiles: ['Neo.examples.ConfigurationViewport', view.className],
+
+            cls: [
                 ...View.config.cls || [],
                 // With a width of its own it doesn't fill the stage, so it stands in the middle too
                 ...component.width || !view.isWideComponent(component.module?.prototype ?? component) ? ['neo-stage-compact'] : []
@@ -231,6 +231,7 @@ class ExampleStage extends Container {
     onPopout({target}) {
         let me = this;
 
+        target.additionalThemeFiles = [me.className];
         Neo.currentWorker.insertThemeFiles(target.windowId, me.__proto__);
         target.addCls('docs-example-stage');
 

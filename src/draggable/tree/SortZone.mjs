@@ -302,16 +302,14 @@ class SortZone extends DragZone {
             me.#source          = record;
             me.#slot            = null;
 
+            // Before the wait below, during which newer moves arrive
+            pending && me.onDragMove(pending);
+
             await super.processDragStart(data);
 
             // The proxy is a copy of the item as it was, so the source dims after it exists
             if (me.#source) {
                 me.#setItemCls(record, 'neo-sort-source', true);
-
-                if (pending) {
-                    me.onDragMove(pending)
-                }
-
                 me.owner.update()
             }
         } else {

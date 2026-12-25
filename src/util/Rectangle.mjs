@@ -402,6 +402,21 @@ class Rectangle extends DOMRect {
         return x >= me.x && x <= me.right && y >= me.y && y <= me.bottom;
     }
 
+    /**
+     * @summary Measures how far the farthest corner lies from a point: the radius of the circle around that point which
+     * just covers this Rectangle. The point may lie outside.
+     * @param {Number} x
+     * @param {Number} y
+     * @returns {Number}
+     */
+    getReach(x, y) {
+        let me = this;
+
+        return Math.hypot(
+            Math.max(Math.abs(x - me.x), Math.abs(x - me.right)),
+            Math.max(Math.abs(y - me.y), Math.abs(y - me.bottom))
+        )
+    }
 
     /**
      * Returns a clone of this Rectangle expanded according to the edges array.

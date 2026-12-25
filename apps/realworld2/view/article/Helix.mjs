@@ -2,6 +2,7 @@ import BaseHelix        from '../../../../src/component/Helix.mjs';
 import PreviewComponent from './PreviewComponent.mjs';
 
 /**
+ * @summary 3D helix whose items are article teasers.
  * @class RealWorld2.view.article.Helix
  * @extends Neo.component.Helix
  */

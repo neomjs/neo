@@ -95,6 +95,7 @@ Neo.currentWorker ??= {
     getAddon: async () => ({
         register  : () => {},
         setConfigs: async () => {},
+        show      : async () => true,
         unregister: () => {}
     }),
     // Every window is visible until a spec says otherwise

@@ -1,6 +1,8 @@
 import ComponentController from '../../../src/controller/Component.mjs';
 
 /**
+ * @summary Controller for the SharedCovid helix container: handles the collapse, flip, follow-selection, range and sort controls.
+ *
  * @class SharedCovid.view.HelixContainerController
  * @extends Neo.controller.Component
  */

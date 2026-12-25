@@ -13,6 +13,10 @@ const rows = [
 /** @summary Binds the page's own worker and discovers the grid's live toolbar/Store identities. */
 async function open(page, neuralLink, bigData=false) {
     await neuralLink.routeConfig(page, config => ({...config, useAiClient: true}));
+    // The issues example loads its rows from another host
+    await page.route('**/resources_pub/data/neo_issues.json*', route => route.fulfill({
+        json: [...rows, {...rows[4], id: 106, title: 'Header menus count values'}]
+    }));
     await page.goto(`/examples/grid/${bigData ? 'bigData' : 'issues'}/index.html`);
     const app = await neuralLink.connectToApp(`Neo.examples.grid.${bigData ? 'bigData' : 'issues'}`);
     let grid;

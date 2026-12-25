@@ -497,8 +497,7 @@ class Gallery extends Component {
      * @protected
      */
     afterSetSelectionModel(value, oldValue) {
-        oldValue?.destroy();
-        this.vnodeInitialized && value.register(this)
+        this.isConstructed && value?.register(this)
     }
 
     afterSetTranslateX() {this.moveOrigin()}
@@ -641,6 +640,15 @@ class Gallery extends Component {
         me.promiseUpdate().then(() => {
             me[itemsMounted] = true
         })
+    }
+
+    /**
+     * @summary Destroys the owned selection model before tearing down the Gallery component.
+     * @param {...*} args
+     */
+    destroy(...args) {
+        this.selectionModel?.destroy?.();
+        super.destroy(...args)
     }
 
     /**

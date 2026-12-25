@@ -243,11 +243,18 @@ class Base extends Component {
     }
 
     /**
-     *
+     * @summary Reveals a hover trigger unless its owning field is disabled or read-only.
+     * @protected
      */
     onMouseEnter() {
-        this.isHovered = true;
-        this.hidden    = false
+        let me = this;
+
+        if (me.field?.disabled || me.field?.readOnly) {
+            return
+        }
+
+        me.isHovered = true;
+        me.hidden    = false
     }
 
     /**
@@ -259,13 +266,17 @@ class Base extends Component {
     }
 
     /**
-     * click domEvent listener
-     * @param {Object} data
+     * @summary Invokes the trigger handler on click unless its owning field is disabled or read-only.
+     * @param {Object} data Click event payload
      * @protected
      */
     onTriggerClick(data) {
         let me    = this,
             scope = me.scope || me;
+
+        if (me.field?.disabled || me.field?.readOnly) {
+            return
+        }
 
         if (me.handler) {
             scope[me.handler].call(scope)

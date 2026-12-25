@@ -1951,8 +1951,9 @@ test.describe('Neo.tab.plugin.Overflow (re-entrancy contract)', () => {
             originalOn = worker.on, originalCount = worker.countLoadingThemeFiles, originalMode = Neo.config.unitTestMode,
             hidden     = [{text: 'Agents', index: 0}], tab = {activeIndex: 0};
         worker.countLoadingThemeFiles = 1;
+        worker.awaitsThemeFiles = () => true;
         worker.on = (event, callback) => {
-            if (event === 'themeFilesLoaded') callbacks.push(callback)
+            if (event === 'themeFilesArrived') callbacks.push(callback)
         };
         Neo.create = (config, ...args) => {
             if (!config?.cls?.includes('neo-tab-overflow-control')) return originalCreate(config, ...args);
@@ -1986,6 +1987,7 @@ test.describe('Neo.tab.plugin.Overflow (re-entrancy contract)', () => {
             Neo.create = originalCreate;
             worker.on = originalOn;
             worker.countLoadingThemeFiles = originalCount;
+            delete worker.awaitsThemeFiles;
             plugin.destroy();
             controls.forEach(control => !control.isDestroyed && control.destroy())
         }
@@ -2154,7 +2156,7 @@ test.describe('Neo.tab.plugin.Overflow (re-entrancy contract)', () => {
     test('re-arm vs the REAL producer: a theme-file deferral holds the latch across syncs — no listener stacking (#16434)', async () => {
         // The deferred initVnode branch settles only when the re-entered attempt settles
         // (VdomLifecycle chains through the once-listener). The latch therefore spans the
-        // WHOLE deferral: repeated syncs must not register overlapping themeFilesLoaded
+        // WHOLE deferral: repeated syncs must not register overlapping themeFilesArrived
         // callbacks. Pre-repair the wrapper resolved early, the latch released, and every
         // sync stacked another listener (reviewer falsifier: registrations 1 → 2).
         const plugin = createPlugin(async ids => ids[0] === 'tab-overflow-test-owner' ? [{width: 1000}] : [{width: 10}, {width: 10}]);
@@ -2176,11 +2178,12 @@ test.describe('Neo.tab.plugin.Overflow (re-entrancy contract)', () => {
             });
 
         worker.on = (event, callback) => {
-            (event === 'themeFilesLoaded' || event?.themeFilesLoaded) && themeCallbacks.push(
-                typeof event === 'string' ? callback : event.themeFilesLoaded
+            (event === 'themeFilesArrived' || event?.themeFilesArrived) && themeCallbacks.push(
+                typeof event === 'string' ? callback : event.themeFilesArrived
             )
         };
         worker.countLoadingThemeFiles = 1;
+        worker.awaitsThemeFiles       = () => true;
 
         plugin.control = control;
 
@@ -2211,6 +2214,7 @@ test.describe('Neo.tab.plugin.Overflow (re-entrancy contract)', () => {
             originalCount === undefined
                 ? delete worker.countLoadingThemeFiles
                 : worker.countLoadingThemeFiles = originalCount;
+            delete worker.awaitsThemeFiles;
             control.destroy()
         }
     });

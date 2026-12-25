@@ -186,7 +186,7 @@ class SortZone extends DragZone {
         slot = me.getSlot(data);
 
         if (me.requireDropTarget && me.dragProxy) {
-            const proxy = me.dragProxy, cls = 'neo-sort-drop-rejected', rejected = slot === null;
+            let proxy = me.dragProxy, cls = 'neo-sort-drop-rejected', rejected = slot === null;
 
             if (rejected !== proxy.cls.includes(cls)) {
                 rejected ? proxy.addCls(cls) : proxy.removeCls(cls)
@@ -248,7 +248,7 @@ class SortZone extends DragZone {
             NeoArray.add(placeholder.cls = placeholder.cls || [], 'neo-sort-source');
 
             if (me.requireDropTarget) {
-                const moved = ordered.indexOf(source) !== siblings.indexOf(source);
+                let moved = ordered.indexOf(source) !== siblings.indexOf(source);
 
                 NeoArray[moved ? 'add' : 'remove'](placeholder.cls, 'neo-sort-placement')
             }

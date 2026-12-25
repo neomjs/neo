@@ -425,50 +425,47 @@ class Collection extends Base {
     }
 
     /**
+     * @summary Reconciles sorter configs without mutating the caller's array, preserving live instances and changed options.
      * @param {Array} value
      * @param {Array} oldValue
      * @protected
      */
     beforeSetSorters(value, oldValue) {
-        if (!Array.isArray(value)) {
-            value = value ? [value] : []
-        }
+        value = Array.isArray(value) ? value.slice() : (value ? [value] : []);
 
-        let len = oldValue?.length || 0,
-            hasMatch, i;
+        let
+            previous = oldValue?.slice() || [],
+            defaults = {
+                direction            : Sorter.config.direction,
+                property             : Sorter.config.property,
+                reapplyOnRecordChange: Sorter.config.reapplyOnRecordChange,
+                sortBy               : Sorter.config.sortBy,
+                useTransformValue    : Sorter.config.useTransformValue
+            },
+            sortOptions   = Object.keys(defaults),
+            matchesConfig = (sorter, config) => sortOptions.every(name => (
+                sorter[name] === (config[name] !== undefined ? config[name] : defaults[name])
+            ));
 
-        value.forEach((key, index) => {
-            if (oldValue) {
-                hasMatch = false;
-                i        = 0;
+        value = value.map(key => {
+            if (key instanceof Sorter) {
+                let index = previous.indexOf(key);
 
-                let {direction, property} = key;
+                if (index !== -1) previous.splice(index, 1);
 
-                for (; i < len; i++) {
-                    if (oldValue[i] === key) {
-                        oldValue[i].set({direction, property});
-
-                        hasMatch = true;
-                        break
-                    } else if (oldValue[i].property === property && oldValue[i].direction === direction) {
-                        hasMatch = true;
-                        break
-                    }
-                }
+                return key
             }
 
-            if (!hasMatch) {
-                value[index] = Neo.create(Sorter, key)
-            } else {
-                value[index] = oldValue[i];
-                oldValue.splice(i, 1);
-                len--
+            let index = previous.findIndex(sorter => matchesConfig(sorter, key));
+
+            if (index !== -1) {
+                return previous.splice(index, 1)[0]
             }
+
+            return Neo.create(Sorter, key)
         });
 
-        oldValue?.forEach(key => {
-            key.destroy()
-        });
+        previous.forEach(sorter => sorter.destroy());
 
         return value
     }
@@ -911,8 +908,11 @@ class Collection extends Base {
 
         me[isFiltered] = countFilters !== 0;
 
+        // doSort() recalculates the value bands itself
         if (needsSorting) {
             me.doSort(me.items, true)
+        } else {
+            me.calcValueBands()
         }
 
         me.count = me.items.length;

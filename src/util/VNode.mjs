@@ -239,7 +239,7 @@ class VNode extends Base {
      */
     static getVnode(vnode) {
         if (vnode?.componentId) {
-            const component = ComponentManager.get(vnode.componentId);
+            let component = ComponentManager.get(vnode.componentId);
 
             if (!component) {
                 throw new Error(`util.VNode.getVnode: Component not found for id: ${vnode.componentId}`)

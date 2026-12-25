@@ -728,6 +728,16 @@ class Component extends Abstract {
     }
 
     /**
+     * @summary Registers a navigation that replaces `keys` after construction; `onConstructed()` registers the first.
+     * @param {Neo.util.KeyNavigation|null} value
+     * @param {Neo.util.KeyNavigation|null} oldValue
+     * @protected
+     */
+    afterSetKeys(value, oldValue) {
+        this.isConstructed && value?.register(this)
+    }
+
+    /**
      * Triggered after the maxHeight config got changed
      * @param {Number|String|null} value
      * @param {Number|String|null} oldValue
@@ -1952,6 +1962,17 @@ class Component extends Abstract {
     }
 
     /**
+     * @summary Adds the plugins, and the selection model of a component which has one.
+     * @returns {Neo.core.Base[]}
+     * @protected
+     */
+    getThemedParts() {
+        let {plugins, selectionModel} = this;
+
+        return [...super.getThemedParts(), ...plugins || [], ...selectionModel ? [selectionModel] : []]
+    }
+
+    /**
      * Hide the component.
      * hideMode: 'removeDom'  uses vdom removeDom.
      * hideMode: 'visibility' uses css visibility.
@@ -2419,7 +2440,7 @@ class Component extends Abstract {
     /**
      * In case you are sure a DOMRect exists, use getDomRect()
      * Otherwise you can wait for it using this method.
-     * @example:
+     * @example
      *     await this.initVnode(true);
      *     await this.waitForDomRect();
      * @param {Object}          opts

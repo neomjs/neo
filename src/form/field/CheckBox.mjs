@@ -189,18 +189,35 @@ class CheckBox extends Field {
      * @member {Boolean} clean=true
      */
     clean = true
+    /**
+     * True while `reset()` updates `checked` so validation and `clean` state do not bleed across resets.
+     * @member {Boolean} isResetting=false
+     * @protected
+     */
+    isResetting = false
+    /**
+     * @summary Compares the current `checked` state against the baseline stored in `originalConfig.checked`.
+     * @returns {Boolean}
+     */
+    get isDirty() {
+        return Boolean(this.checked) !== Boolean(this.originalConfig.checked)
+    }
 
     /**
      * @param {Object} config
      */
     construct(config) {
+        let initialClean = config?.clean;
+
         super.construct(config);
 
-        let me = this;
+        let me               = this,
+            {originalConfig} = me;
 
-        me.addDomListeners(
-            {change: me.onInputValueChange, scope: me}
-        )
+        originalConfig.checked ??= Boolean(me.checked);
+        originalConfig.clean   ??= initialClean ?? me.clean;
+
+        me.addDomListeners({change: me.onInputValueChange, scope: me})
     }
 
     /**
@@ -216,12 +233,14 @@ class CheckBox extends Field {
             newCls  = value ? me.iconClsChecked : me.iconCls,
             oldCls  = value ? me.iconCls : me.iconClsChecked;
 
-        if (oldValue) {
-            me.clean = false
-        }
+        if (!me.isResetting) {
+            if (oldValue) {
+                me.clean = false
+            }
 
-        me.validate(); // silent
-        !me.groupRequired && me.getGroupItems().find(field => field.groupRequired)?.validate();
+            me.validate(); // silent
+            !me.groupRequired && me.getGroupItems().find(field => field.groupRequired)?.validate()
+        }
 
         labelEl.cn[1].checked = value;
 
@@ -666,6 +685,58 @@ class CheckBox extends Field {
     }
 
     /**
+     * @summary Resets `checked` and its dirty baseline without overwriting `value`, clearing errors in one update.
+     * @param {*} [value=null] Value or array of values matched against `value`; `null` or `undefined` unchecks
+     */
+    reset(value=null) {
+        let me          = this,
+            isClean     = me.originalConfig.clean ?? true,
+            nextChecked = me.resolveResetChecked(value),
+            oldChecked  = me.checked;
+
+        me.originalConfig.checked = nextChecked;
+        me.clean                  = false;
+        me.updateError(null, true);
+        me.clean = isClean;
+
+        if (nextChecked !== oldChecked) {
+            me.isResetting = true;
+            !isClean && (me.silentVdomUpdate = true);
+
+            try {
+                me.checked = nextChecked
+            } finally {
+                me.isResetting = false;
+
+                if (!isClean) {
+                    try {
+                        me.validate(true);
+                        !me.groupRequired && me.getGroupItems().find(field => field.groupRequired)?.validate(true)
+                    } finally {
+                        me.silentVdomUpdate = false
+                    }
+
+                    me.update()
+                }
+            }
+        } else {
+            !isClean && me.validate(true);
+            me.update()
+        }
+    }
+
+    /**
+     * @summary Resolves the target `checked` state for a `reset()` argument without mutating `value`.
+     * @param {*} value Value or array of values matched against `this.value`, or `null`/`undefined` to uncheck
+     * @returns {Boolean}
+     * @protected
+     */
+    resolveResetChecked(value) {
+        if (value === null || value === undefined) return false;
+        return Array.isArray(value) ? value.includes(this.value) : this.value === value
+    }
+
+    /**
      * @summary Keeps a custom string label available through aria-label while hidden and no valueLabel is visible.
      * @protected
      */
@@ -690,7 +761,8 @@ class CheckBox extends Field {
             errorNode, errorWrapper;
 
         if (!(me.clean && !me.mounted)) {
-            me._error = value; // silent update
+            me._error           = value; // silent update
+            me.silentVdomUpdate = true;
 
             NeoArray.toggle(cls, 'neo-invalid', value);
             me.cls = cls;
@@ -705,6 +777,7 @@ class CheckBox extends Field {
             }
 
             errorWrapper.removeDom = !showError;
+            me.silentVdomUpdate    = false;
 
             !silent && me.update()
         }

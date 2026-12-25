@@ -209,6 +209,29 @@ test.describe('Neo.draggable.tree.SortZone', () => {
         expect(zone.getSlot({clientY: 0, targetPath: [{cls: ['neo-list'], id: 'ul-1'}, {id: tree.id}]})).toBe(undefined)
     });
 
+    test('a move kept until the drag starts never replaces a newer one', async () => {
+        const entered = Promise.withResolvers(),
+              built   = Promise.withResolvers(),
+              clsOf   = key => tree.getVdomChild(tree.getItemId(key)).cls;
+
+        // The proxy is still being built while the next move arrives
+        zone.dragStart = () => {
+            entered.resolve();
+            return built.promise
+        };
+
+        const started = zone.onDragStart({path: [{id: tree.getItemId('a')}]});
+
+        zone.onDragMove(pointerOver('b', .25));
+        await entered.promise;
+        zone.onDragMove(pointerOver('sub', .5));
+        built.resolve();
+        await started;
+
+        expect(clsOf('b')).not.toContain('neo-drop-before');
+        expect(clsOf('sub')).toContain('neo-drop-inside')
+    });
+
     test('a re-render keeps the drag handle and the folders a method opened or closed', () => {
         tree.collapseAll();
         expect(tree.store.get('docs').collapsed).toBe(true);

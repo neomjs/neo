@@ -9,6 +9,8 @@ import ViewportController    from './ViewportController.mjs';
 import ViewportStateProvider from './ViewportStateProvider.mjs';
 
 /**
+ * @summary Main view of the Colors app, with a header toolbar above a dashboard which contains a grid, a pie chart and a bar chart.
+ *
  * @class Colors.view.Viewport
  * @extends Neo.container.Viewport
  */

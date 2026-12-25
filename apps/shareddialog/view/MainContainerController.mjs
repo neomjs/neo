@@ -6,6 +6,8 @@ import NeoArray            from '../../../src/util/Array.mjs';
 import Rectangle           from '../../../src/util/Rectangle.mjs';
 
 /**
+ * @summary Controller of the shared-dialogs demo's main window: creates dialogs and moves them between connected windows on drag.
+ *
  * @class SharedDialog.view.MainContainerController
  * @extends Neo.controller.Component
  */
@@ -446,21 +448,20 @@ class MainContainerController extends ComponentController {
                     });
 
                     me.dockedWindowProxy = Neo.create({
-                        module          : DragProxyComponent,
-                        appName         : dockedWindowAppName,
-                        cls             : ['neo-dialog', 'neo-panel', 'neo-container'],
-                        moveInMainThread: false,
-                        vdom            : vdom,
-                        windowId        : dockedWindowId
-                    });
+                        module : DragProxyComponent,
+                        appName: dockedWindowAppName,
+                        cls    : ['neo-dialog', 'neo-panel', 'neo-container'],
 
-                    // The other window has most likely not loaded The dialog JS module yet,
-                    // but the drag proxy is using some CSS rules of it.
-                    // todo: a new helper method to parse an existing instance based on its cmp tree for theme files
-                    Neo.currentWorker.insertThemeFiles(dockedWindowId, Neo.dialog.Base.prototype);
-                    Neo.currentWorker.insertThemeFiles(dockedWindowId, Neo.form.field.Text.prototype);
-                    Neo.currentWorker.insertThemeFiles(dockedWindowId, Neo.form.field.trigger.Clear.prototype);
-                    Neo.currentWorker.insertThemeFiles(dockedWindowId, Neo.draggable.DragProxyComponent.prototype)
+                        // The proxy is a copy of the dialog's markup, and the other window may have shown no dialog yet
+                        additionalThemeFiles: [
+                            'Neo.container.Panel', 'Neo.dialog.Base',
+                            'Neo.form.field.Text', 'Neo.form.field.trigger.Base', 'Neo.form.field.trigger.Clear'
+                        ],
+
+                        moveInMainThread: false,
+                        vdom,
+                        windowId        : dockedWindowId
+                    })
                 } else {
                     me.updateDockedWindowProxyStyle({
                         ...proxyPosition,

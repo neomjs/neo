@@ -3,6 +3,7 @@ import NeoArray  from '../../../../src/util/Array.mjs';
 import VDomUtil  from '../../../../src/util/VDom.mjs';
 
 /**
+ * @summary Article teaser for feed lists, with author, favorite button, description and tags.
  * @class RealWorld.view.article.PreviewComponent
  * @extends Neo.component.Base
  */

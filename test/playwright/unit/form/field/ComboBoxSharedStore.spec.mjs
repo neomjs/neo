@@ -362,6 +362,40 @@ test.describe('Neo.form.field.ComboBox on a store it created', () => {
 });
 
 test.describe('Neo.form.field.Chip, which inherits what a ComboBox owns', () => {
+    for (const kind of ['owned', 'borrowed', 'externally filtered borrowed']) {
+        test(`selecting clears the picker filter for the ${kind} store`, async () => {
+            const store = kind === 'owned' ? null : sharedStore();
+            if (kind === 'externally filtered borrowed') {
+                store.filters = [{property: 'name', operator: '!==', value: 'Italy'}]
+            }
+
+            const chip = Neo.create(Chip, {
+                appName, displayField: 'name', valueField: 'code',
+                store: store || {model: CountryModel, data: COUNTRIES, keyProperty: 'code'}
+            });
+
+            try {
+                const count = chip.listStore.getCount();
+                chip.doFilter('Ger');
+                expect(chip.listStore.getCount()).toBe(1);
+
+                const record = chip.store.get('de');
+                await chip.onListItemSelectionChange({selection: [record]});
+
+                expect(chip.getSubmitValue()).toEqual(['de']);
+                expect(chip.listStore.getFilter('name', null).value).toBeNull();
+                expect(chip.listStore.getCount()).toBe(count);
+                if (kind === 'externally filtered borrowed') {
+                    expect(store.getFilter('name', null).value).toBe('Italy');
+                    expect(store.getCount()).toBe(2)
+                }
+            } finally {
+                chip.destroy();
+                store?.destroy()
+            }
+        })
+    }
+
     test('destroying a Chip handed a store leaves that store alive', () => {
         const store = sharedStore(),
               chip  = Neo.create(Chip, {appName, displayField: 'name', store, valueField: 'code'}),

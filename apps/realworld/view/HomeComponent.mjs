@@ -5,6 +5,7 @@ import TagListComponent from './article/TagListComponent.mjs';
 import VDomUtil         from '../../../src/util/VDom.mjs';
 
 /**
+ * @summary Home page with the feed tabs, the paginated article previews and the popular tags.
  * @class RealWorld.view.HomeComponent
  * @extends Neo.component.Base
  */

@@ -194,20 +194,21 @@ class Column extends Base {
     }
 
     /**
-     * Triggered after the dataField config got changed
-     * @param {String|null} value
-     * @param {String|null} oldValue
+     * @summary Re-keys the owning body's `columnPositions`, grid `columns`, pooled cell components, header button, and schedules a buffered repaint when `dataField` changes.
+     * @param {String|null} value    The new dataField
+     * @param {String|null} oldValue The previous dataField
      * @protected
      */
     afterSetDataField(value, oldValue) {
         if (oldValue !== undefined) {
             let me            = this,
                 gridContainer = me.parent,
-                body          = gridContainer?.body,
+                body          = me.getBody(),
                 colPositions  = body?.columnPositions,
                 columns       = gridContainer?.columns,
                 button        = gridContainer?.getButton(oldValue),
-                pos           = colPositions?.get(oldValue);
+                pos           = colPositions?.get(oldValue),
+                components, row;
 
             if (pos) {
                 // The columnPositions collection is keyed by 'dataField'.
@@ -227,13 +228,30 @@ class Column extends Base {
                 columns.map.set(value, me)
             }
 
+            if (oldValue && oldValue !== value && body?.items) {
+                for (row of body.items) {
+                    components = row.components;
+
+                    if (components && Object.hasOwn(components, oldValue)) {
+                        if (value && !Object.hasOwn(components, value)) {
+                            components[value] = components[oldValue]
+                        } else {
+                            components[oldValue]?.destroy?.()
+                        }
+
+                        delete components[oldValue]
+                    }
+                }
+            }
+
             if (button) {
                 button.dataField = value
             }
 
             // The stored search scope stays fixed; only its caption relative to these columns changes.
             gridContainer?.syncSearchToolbar();
-            gridContainer?.headerMenuInstance?.refresh()
+            gridContainer?.headerMenuInstance?.refresh();
+            gridContainer?.onColumnDataFieldChange()
         }
     }
 
@@ -431,6 +449,21 @@ class Column extends Base {
      */
     cellRenderer({value}) {
         return value
+    }
+
+    /**
+     * @summary The body that renders this column's cells: a locked column's cells live in the grid's `bodyStart` or
+     * `bodyEnd`, the others in its center `body`.
+     * @returns {Neo.grid.Body|null}
+     */
+    getBody() {
+        let {locked, parent} = this;
+
+        if (!parent) {
+            return null
+        }
+
+        return (locked === 'start' ? parent.bodyStart : locked === 'end' ? parent.bodyEnd : parent.body) || null
     }
 
     /**

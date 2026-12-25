@@ -79,7 +79,7 @@ class Provider extends Base {
          *         a    : 1,
          *         b    : 2,
          *         total: 50
-         *     }
+         *     },
          *     formulas: {
          *         aPlusB : (data) => data.a + data.b,
          *         aTimesB: (data) => data.a * data.b,
@@ -162,15 +162,15 @@ class Provider extends Base {
      */
     #dataConfigs = {}
     /**
-     * Counts the data properties created on this provider: the plain mirror of `#dataKeyVersion`,
-     * so that a bump never registers a read.
+     * Counts data-key structure mutations (creations and removals) on this provider: the plain
+     * mirror of `#dataKeyVersion`, so that a bump never registers a read.
      * @member {Number} #dataKeyCount=0
      * @private
      */
     #dataKeyCount = 0
     /**
-     * Changes whenever a data property gets created on this provider. An effect that looked a path
-     * up here while it was absent depends on it and re-runs once the key exists (see `#findDataOwner`).
+     * Changes whenever a data property gets created or removed on this provider. An effect that
+     * looked up a path while absent or enumerated/checked nested keys depends on it (see `#findDataOwner`).
      * @member {Neo.core.Config} #dataKeyVersion=new Config(0)
      * @private
      */
@@ -253,20 +253,30 @@ class Provider extends Base {
 
         if (value) {
             Object.entries(value).forEach(([formulaKey, formulaFn]) => {
-                // Create a new lazy Effect. It will not run until explicitly told to.
+                // Create a new lazy Effect. During construction, onConstructed() runs it after initial data is set.
                 let effect = new Effect({
                     fn: () => {
                         let
                             hierarchicalData = me.getHierarchyData(),
                             result           = formulaFn(hierarchicalData);
 
-                        me.setData(formulaKey, result);
+                        EffectManager.pauseTracking();
+
+                        try {
+                            me.setDataAtSameLevel(formulaKey, result)
+                        } finally {
+                            EffectManager.resumeTracking()
+                        }
                     },
                     lazy: true
                 });
 
                 me.#formulaEffects.set(formulaKey, effect)
-            })
+            });
+
+            if (me.isConstructed) {
+                me.#formulaEffects.forEach(effect => effect.run())
+            }
         }
     }
 
@@ -376,6 +386,44 @@ class Provider extends Base {
     }
 
     /**
+     * Removes descendant `#dataConfigs` under a prefix, unbinds nested Records, and notifies subscribers.
+     * @summary Clears stale nested configs when a path transitions to a non-object, `{}`, or a replacement Record.
+     * @param {String}           path             Parent path whose `${path}.*` descendants should be cleared
+     * @param {Set<String>|null} [keepPaths=null] Optional set of full descendant paths to preserve
+     * @protected
+     */
+    clearDescendantDataConfigs(path, keepPaths=null) {
+        let me          = this,
+            pathWithDot = `${path}.`,
+            removed     = [];
+
+        for (let key in me.#dataConfigs) {
+            if (key.startsWith(pathWithDot) && !keepPaths?.has(key)) {
+                let config = me.#dataConfigs[key],
+                    oldValue;
+
+                EffectManager.pauseTracking();
+
+                try {
+                    oldValue = config.get()
+                } finally {
+                    EffectManager.resumeTracking()
+                }
+
+                me.#unbindRecordData(key);
+                delete me.#dataConfigs[key];
+                config.setRaw(undefined);
+                removed.push([config, oldValue])
+            }
+        }
+
+        if (removed.length > 0) {
+            me.#dataKeyVersion.set(++me.#dataKeyCount);
+            removed.forEach(([config, oldValue]) => config.notify(undefined, oldValue))
+        }
+    }
+
+    /**
      * Resolves the id a provider-local store config will use after instantiation.
      * @summary Store config keys become predictable instance ids unless an explicit id or existing instance id
      * already owns the store identity.
@@ -478,9 +526,9 @@ class Provider extends Base {
 
                 try {
                     component._skipTwoWayPush = configKey;
-                    component[configKey] = newValue;
-                    delete component._skipTwoWayPush
+                    component[configKey] = newValue
                 } finally {
+                    delete component._skipTwoWayPush;
                     EffectManager.resumeTracking()
                 }
             }
@@ -568,6 +616,25 @@ class Provider extends Base {
     }
 
     /**
+     * Finds the provider that owns a write to `path`, walking up ancestor prefixes when the exact path is absent.
+     * @summary Resolves the closest provider owning `path` or an ancestor prefix, falling back to this provider.
+     * @param {String} path The full data path being written (e.g., 'filters.city').
+     * @returns {Neo.state.Provider}
+     * @protected
+     */
+    findWriteOwner(path) {
+        let me           = this,
+            ownerDetails = me.#findDataOwner(path, false);
+
+        while (!ownerDetails && path.includes('.')) {
+            path         = path.substring(0, path.lastIndexOf('.'));
+            ownerDetails = me.#findDataOwner(path, false)
+        }
+
+        return ownerDetails?.owner ?? me
+    }
+
+    /**
      * Convenience shortcut
      * @param {String} [ntype]
      * @returns {Neo.controller.Component|null}
@@ -608,11 +675,12 @@ class Provider extends Base {
 
     /**
      * Finds the state.Provider instance that owns a specific data property.
-     * @param {String} path The full path of the data property.
+     * @param {String}  path         The full path of the data property.
+     * @param {Boolean} [track=true] False on write paths so lookups do not register `#dataKeyVersion` or parent dependencies.
      * @returns {{owner: Neo.state.Provider, propertyName: String}|null}
      */
-    getOwnerOfDataProperty(path) {
-        return this.#findDataOwner(path, true)
+    getOwnerOfDataProperty(path, track=true) {
+        return this.#findDataOwner(path, track)
     }
 
     /**
@@ -632,11 +700,23 @@ class Provider extends Base {
             return {owner: me, propertyName: path}
         }
 
-        track && me.#dataKeyVersion.get();
+        if (track) {
+            me.#dataKeyVersion.get();
 
-        let parent = me.getParent();
+            let parent = me.getParent();
 
-        return parent ? parent.#findDataOwner(path, track) : null
+            return parent ? parent.#findDataOwner(path, true) : null
+        }
+
+        EffectManager.pauseTracking();
+
+        try {
+            let parent = me.getParent();
+
+            return parent ? parent.#findDataOwner(path, false) : null
+        } finally {
+            EffectManager.resumeTracking()
+        }
     }
 
     /**
@@ -711,13 +791,16 @@ class Provider extends Base {
      * @returns {Boolean}
      */
     hasNestedDataStartingWith(path) {
-        let pathWithDot = `${path}.`;
+        let me          = this,
+            pathWithDot = `${path}.`;
 
-        if (Object.keys(this.#dataConfigs).some(key => key.startsWith(pathWithDot))) {
+        me.#dataKeyVersion.get();
+
+        if (Object.keys(me.#dataConfigs).some(key => key.startsWith(pathWithDot))) {
             return true
         }
 
-        return this.getParent()?.hasNestedDataStartingWith(path) || false
+        return me.getParent()?.hasNestedDataStartingWith(path) || false
     }
 
     /**
@@ -804,19 +887,20 @@ class Provider extends Base {
         }
 
         // Now 'key' is a string path.
-        // If 'value' is a plain object, we need to drill down further.
-        // If the value is a Neo.data.Record, treat it as an atomic value => it will not enter this block.
+        // Non-empty plain objects drill down to preserve partial-merge semantics; empty `{}` falls
+        // through to initialize/reset the path and clear stale descendants. Records stay atomic.
         if (Neo.typeOf(value) === 'Object') {
-            Object.entries(value).forEach(([nestedKey, nestedValue]) => {
-                let fullPath = `${key}.${nestedKey}`;
-                me.internalSetData(fullPath, nestedValue, originStateProvider);
-            });
-            return // We've delegated the setting to deeper paths.
+            let entries = Object.entries(value);
+
+            if (entries.length > 0) {
+                entries.forEach(([nestedKey, nestedValue]) => {
+                    me.internalSetData(`${key}.${nestedKey}`, nestedValue, originStateProvider)
+                });
+                return // We've delegated the setting to deeper paths.
+            }
         }
 
-        let
-            ownerDetails   = originStateProvider && me.#findDataOwner(key, false),
-            targetProvider = ownerDetails ? ownerDetails.owner : (originStateProvider || me);
+        let targetProvider = originStateProvider ? originStateProvider.findWriteOwner(key) : me;
 
         me.#setConfigValue(targetProvider, key, value, null);
 
@@ -835,14 +919,26 @@ class Provider extends Base {
             let parentConfig = targetProvider.getDataConfig(path);
 
             if (parentConfig) {
-                let oldParentValue = parentConfig.get();
-                if (Neo.isObject(oldParentValue)) {
-                    let newParentValue = { ...oldParentValue, [leafKey]: latestValue };
-                    parentConfig.set(newParentValue);
-                    latestValue = newParentValue;
-                } else {
-                    break // Stop if parent is not an object
+                let oldParentValue;
+
+                EffectManager.pauseTracking();
+
+                try {
+                    oldParentValue = parentConfig.get()
+                } finally {
+                    EffectManager.resumeTracking()
                 }
+
+                if (oldParentValue instanceof Object && Neo.typeOf(oldParentValue) !== 'Object') {
+                    break // A Record, Array, Date, or class instance is an atomic value, not a plain-object namespace
+                }
+
+                let newParentValue = Neo.typeOf(oldParentValue) === 'Object'
+                    ? {...oldParentValue, [leafKey]: latestValue}
+                    : {[leafKey]: latestValue};
+
+                parentConfig.set(newParentValue);
+                latestValue = newParentValue
             } else {
                 // If the parent config doesn't exist, we need to create it to support bubbling.
                 // This is crucial for creating new nested data structures at runtime.
@@ -894,12 +990,13 @@ class Provider extends Base {
         let me = this;
 
         Object.entries(obj).forEach(([key, value]) => {
-            let fullPath = path ? `${path}.${key}` : key;
+            let fullPath  = path ? `${path}.${key}` : key,
+                hasConfig = Boolean(me.#dataConfigs[fullPath]);
 
             value = me.adjustValue(value);
 
             // Ensure a Config instance exists for the current fullPath
-            if (me.#dataConfigs[fullPath]) {
+            if (hasConfig) {
                 me.#dataConfigs[fullPath].set(value)
             } else {
                 me.#createDataConfig(fullPath, value)
@@ -907,11 +1004,12 @@ class Provider extends Base {
 
             me.#syncRecordDataValue(fullPath, value);
 
-            // If the value is a plain object, recursively process its properties
-            if (Neo.typeOf(value) === 'Object') {
+            if (Neo.typeOf(value) === 'Object' && Object.keys(value).length > 0) {
                 me.processDataObject(value, fullPath)
+            } else if (hasConfig && value !== undefined && !value?.isRecord) {
+                me.clearDescendantDataConfigs(fullPath)
             }
-        });
+        })
     }
 
     /**
@@ -945,14 +1043,34 @@ class Provider extends Base {
             oldValue      = oldVal;
 
         if (currentConfig) {
-            oldValue  = currentConfig.get();
-            hasChange = currentConfig.set(newValue)
+            EffectManager.pauseTracking();
+
+            try {
+                oldValue = currentConfig.get()
+            } finally {
+                EffectManager.resumeTracking()
+            }
+
+            if (newValue === undefined) {
+                hasChange = oldValue !== undefined;
+
+                if (hasChange) {
+                    currentConfig.setRaw(undefined);
+                    currentConfig.notify(undefined, oldValue)
+                }
+            } else {
+                hasChange = currentConfig.set(newValue)
+            }
         } else {
             currentConfig = provider.#createDataConfig(path, newValue)
         }
 
         if (hasChange) {
             provider.#syncRecordDataValue(path, newValue);
+
+            if (!newValue?.isRecord && (Neo.typeOf(newValue) !== 'Object' || Object.keys(newValue).length === 0)) {
+                provider.clearDescendantDataConfigs(path)
+            }
 
             // Notify subscribers of the data property change.
             provider.onDataPropertyChange(path, newValue, oldValue)
@@ -976,19 +1094,30 @@ class Provider extends Base {
      * @private
      */
     #onRecordDataChange(path, payload) {
-        let {fields} = payload;
+        let me = this,
+            isDestroying;
 
-        if (this.isDestroying) {
+        EffectManager.pauseTracking();
+
+        try {
+            isDestroying = me.isDestroying
+        } finally {
+            EffectManager.resumeTracking()
+        }
+
+        if (isDestroying) {
             return
         }
+
+        let {fields} = payload;
 
         EffectManager.pause();
         try {
             fields.forEach(({name, oldValue, value}) => {
                 let fieldPath = `${path}.${name}`;
 
-                this.#setConfigValue(this, fieldPath, value, oldValue);
-                this.#syncRecordParentPath(path, fieldPath, value)
+                me.#setConfigValue(me, fieldPath, value, oldValue);
+                me.#syncRecordParentPath(path, fieldPath, value)
             })
         } finally {
             EffectManager.resume()
@@ -1025,21 +1154,29 @@ class Provider extends Base {
      * @private
      */
     #syncRecordDataFields(path, record) {
-        let data = record.toJSON?.();
+        let me        = this,
+            data      = record.toJSON?.(),
+            keepPaths = new Set();
 
-        if (Neo.typeOf(data) !== 'Object') {
-            return
+        if (Neo.typeOf(data) === 'Object') {
+            let queue = [[data, path]];
+
+            while (queue.length > 0) {
+                let [obj, prefix] = queue.shift();
+
+                Object.entries(obj).forEach(([key, value]) => {
+                    if (value !== undefined) {
+                        let fieldPath = `${prefix}.${key}`;
+
+                        keepPaths.add(fieldPath);
+                        me.#setConfigValue(me, fieldPath, value);
+                        Neo.typeOf(value) === 'Object' && queue.push([value, fieldPath])
+                    }
+                })
+            }
         }
 
-        Object.entries(data).forEach(([key, value]) => {
-            let fieldPath = `${path}.${key}`;
-
-            this.#setConfigValue(this, fieldPath, value);
-
-            if (Neo.typeOf(value) === 'Object') {
-                this.processDataObject(value, fieldPath)
-            }
-        })
+        me.clearDescendantDataConfigs(path, keepPaths)
     }
 
     /**
@@ -1063,11 +1200,19 @@ class Provider extends Base {
                 break
             }
 
-            let
-                oldParentValue = this.getDataConfig(path)?.get(),
-                newParentValue = Neo.typeOf(oldParentValue) === 'Object'
-                    ? {...oldParentValue, [leafKey]: latestValue}
-                    : {[leafKey]: latestValue};
+            let oldParentValue;
+
+            EffectManager.pauseTracking();
+
+            try {
+                oldParentValue = this.getDataConfig(path)?.get()
+            } finally {
+                EffectManager.resumeTracking()
+            }
+
+            let newParentValue = Neo.typeOf(oldParentValue) === 'Object'
+                ? {...oldParentValue, [leafKey]: latestValue}
+                : {[leafKey]: latestValue};
 
             this.#setConfigValue(this, path, newParentValue, oldParentValue);
             latestValue = newParentValue

@@ -820,9 +820,16 @@ The lazy loading of styles is tightly integrated with the rendering engine to pr
 
 Imagine you are showing a complex component, like a grid, for the first time. The engine will trigger the lazy loading of the grid's theme CSS. If a VDOM update for the grid were to proceed immediately, the browser might render the grid's DOM structure *before* its styles have arrived, causing a flicker or a jarring layout shift once the styles are applied.
 
-To prevent this, the `updateVdom()` method in `src/mixin/VdomLifecycle.mjs` contains a crucial check. It looks at the `Neo.worker.App` instance to see if any theme files are currently being loaded (`countLoadingThemeFiles > 0`). If they are, it will pause the VDOM update for the component and listen for a `themeFilesLoaded` event. Once all pending CSS files have been loaded, the VDOM update is automatically resumed.
+To prevent this, an update asks which components it is about to show, and whether a sheet one of them needs is still on its way to the window. Only then does it wait, and only for those sheets. They are the ones of the component's class and its parents, of its `additionalThemeFiles`, and of the parts it holds: its layout, its plugins, its selection model, and the columns of a grid.
 
-This elegant mechanism ensures that a component's DOM is only mounted or updated after its required styles are in place, leading to a smoother and more professional user experience.
+Everything else goes on. While the grid's sheets load, the toolbar beside it reacts, items appear and disappear around it, and a user who has changed their mind can go back at once.
+
+Two things follow for your own components:
+
+- **Name what you wear.** Content that uses the sheets of a class it doesn't hold needs that class in `additionalThemeFiles`. `Neo.component.Markdown` does this for its highlighted code, which is plain markup.
+- **Items can arrive one after the other.** What each of them waits for is its own business, so a tab can stand there before its card does.
+
+[The App worker's side of the VDOM engine](../vdomengine/AppWorker.md#waiting-for-theme-sheets) describes how an update waits.
 
 ## 11. Verifying Paint Parity Across Theme Changes
 

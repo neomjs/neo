@@ -1,6 +1,8 @@
 import AmChartComponent from '../../../src/component/wrapper/AmChart.mjs';
 
 /**
+ * @summary AmChart wrapper rendering the covid world map with heat-colored countries.
+ *
  * @class Covid.view.WorldMapComponent
  * @extends Neo.component.wrapper.AmChart
  */

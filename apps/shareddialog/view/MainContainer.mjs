@@ -5,6 +5,8 @@ import Toolbar                 from '../../../src/toolbar/Base.mjs';
 import Viewport                from '../../../src/container/Viewport.mjs';
 
 /**
+ * @summary Main window of the shared-dialogs demo: creates draggable dialogs, opens a docked second window and switches themes.
+ *
  * @class SharedDialog.view.MainContainer
  * @extends Neo.container.Viewport
  */

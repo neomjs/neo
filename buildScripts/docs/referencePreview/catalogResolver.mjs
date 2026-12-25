@@ -220,6 +220,12 @@ export function resolveClassCatalog(rawClasses) {
                 return refs.length > 0 ? {...p, typeReferences: refs} : p
             })
         }
+        if (Array.isArray(out.throws)) {
+            out.throws = out.throws.map(t => {
+                const refs = buildTypeReferences(t.type || '', catalogIds);
+                return refs.length > 0 ? {...t, typeReferences: refs} : t
+            })
+        }
         return out
     };
 
@@ -254,9 +260,10 @@ export function resolveClassCatalog(rawClasses) {
             accessors,
             additionalThemeFiles: cls.additionalThemeFiles,
             ancestors,
+            ...(cls.codeExamples?.length ? {codeExamples: cls.codeExamples} : {}),
             configs,
             ...(cls.declaredClassName ? {declaredClassName: cls.declaredClassName} : {}),
-            deprecated     : cls.deprecated,
+            ...(cls.deprecated ? {deprecated: cls.deprecated} : {}),
             description    : cls.description,
             descriptionHtml: cls.descriptionHtml,
             diagnostics    : filteredDiagnostics,
@@ -280,11 +287,11 @@ export function resolveClassCatalog(rawClasses) {
             parentState,
             repoPath     : cls.repoPath,
             root         : cls.root,
-            see          : cls.see,
-            singleton    : cls.singleton,
-            source       : cls.source,
-            srcPath      : cls.srcPath,
-            summary      : cls.summary
+            ...(cls.see?.length ? {see: cls.see} : {}),
+            singleton: cls.singleton,
+            source   : cls.source,
+            srcPath  : cls.srcPath,
+            summary  : cls.summary
         })
     }
 

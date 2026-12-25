@@ -312,31 +312,30 @@ class Component extends Manager {
     /**
      * !! For debugging purposes only !!
      *
-     * Get the first component based on the ntype or other properties
+     * Get the first component based on the ntype or other properties.
+     * The `returnFirstMatch` flag allows returning all matching items instead of
+     * stopping after the first result.
      *
      * @param {String|Object|Array} componentDescription
      * @param {Boolean} returnFirstMatch=true
      * @returns {Neo.component.Base|null|Neo.component.Base[]}
      *
      * @example
-     // as String: ntype[comma separated propterties]
-     Neo.first('toolbar button[text=Try me,icon=people]')
-     // as Object: Add properties. ntype is optional
-     Neo.first({
-                icon: 'people'
-            })
-     // as Array: An Array of Objects. No Strings allowed
-     Neo.first([{
-                ntype: 'toolbar'
-            },{
-                ntype: 'button', text: 'Try me', icon: 'people
-            }])
-
-     * The returnFirstMatch flag allows to return all items and
-     * not stop after the first result.
+     * // as String: ntype[comma separated properties]
+     * Neo.first('toolbar button[text=Try me,icon=people]')
+     * // as Object: Add properties. ntype is optional
+     * Neo.first({
+     *     icon: 'people'
+     * })
+     * // as Array: An Array of Objects. No Strings allowed
+     * Neo.first([{
+     *     ntype: 'toolbar'
+     * }, {
+     *     ntype: 'button', text: 'Try me', icon: 'people'
+     * }])
      *
      * @example
-     Neo.first('button', false) // => [Button, Button, Button]
+     * Neo.first('button', false) // => [Button, Button, Button]
      */
     getFirst(componentDescription, returnFirstMatch=true) {
         let objects = [],
@@ -631,18 +630,24 @@ class Component extends Manager {
     }
 
     /**
-     * Returns the first component which matches the config-selector.
-     * Use returnFirstMatch=false to get an array of all matching items instead.
-     * If no match is found, returns null in case returnFirstMatch === true, otherwise an empty Array.
-     * @param {String} componentId
-     * @param {Object|String|null} config
-     * @param {Boolean} returnFirstMatch=true
+     * @summary Returns the first ancestor component matching the config-selector, matching `ntype` across the prototype chain (just like {@link #down}).
+     * Use `returnFirstMatch=false` to get an array of all matching ancestors in bottom-up order instead.
+     * If no match is found or `componentId` is unknown, returns `null` when `returnFirstMatch === true`, otherwise an empty Array.
+     * @param {String}             componentId             The id of the starting component
+     * @param {Object|String|null} config                  An `ntype` string, a config selector object, or `null`
+     * @param {Boolean}            [returnFirstMatch=true] True to return the first match, false for all matches
      * @returns {Neo.component.Base|Neo.component.Base[]|null}
      */
     up(componentId, config, returnFirstMatch=true) {
-        let component   = this.get(componentId),
+        let me          = this,
+            component   = me.get(componentId),
             returnArray = [],
+            visited     = new Set(),
             configArray, configLength, matchArray;
+
+        if (!component) {
+            return returnFirstMatch ? null : returnArray
+        }
 
         if (Neo.isString(config)) {
             config = {
@@ -658,8 +663,6 @@ class Component extends Manager {
         // `parent` prefers the OWNER over the render parent, so a menu, a submenu or a drag proxy's content walks
         // up through the component that owns it rather than the node that draws it. The visited set ends a
         // `parentComponent` cycle, which the owner link makes expressible
-        const visited = new Set();
-
         while (component) {
             component = component.parent;
 
@@ -672,7 +675,9 @@ class Component extends Manager {
             matchArray = [];
 
             configArray.forEach(([key, value]) => {
-                if (component[key] === value) {
+                if ((component[key] === value)
+                    || (key === 'ntype' && me.hasPrototypePropertyValue(component, key, value)))
+                {
                     matchArray.push(true)
                 }
             });

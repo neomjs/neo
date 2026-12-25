@@ -1,6 +1,7 @@
 import Base from './Base.mjs';
 
 /**
+ * @summary Service for the account endpoints used to sign up, sign in, load and update the current user.
  * @class RealWorld.api.User
  * @extends RealWorld.api.Base
  * @singleton

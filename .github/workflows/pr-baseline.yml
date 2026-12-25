@@ -54,7 +54,7 @@ permissions:
 # theirs. It lives in the Brain and is read at the Brain's `dev`, never from the pull request under review.
 jobs:
   baseline:
-    uses: neomjs/neo-agent-skills/.github/workflows/reusable-pr-baseline.yml@v2.33.1
+    uses: neomjs/neo-agent-skills/.github/workflows/reusable-pr-baseline.yml@v2.33.2
     with:
       required_base: dev
       guides: true
@@ -85,6 +85,7 @@ jobs:
           {"name": "theme var references",      "run": "node ./buildScripts/util/check-theme-var-references.mjs"},
           {"name": "theme radius literals",     "run": "node ./buildScripts/util/check-theme-radius-literals.mjs"},
           {"name": "examples body only",        "run": "npm run check-examples-body-only"},
+          {"name": "example catalog",           "run": "npm run check-example-catalog"},
           {"name": "theme surfaces",            "run": "npm run check-theme-surfaces"},
           {"name": "front door fingerprint",    "run": "node ./buildScripts/util/check-front-door-fingerprint.mjs"},
           {"name": "package contents",          "run": "npm run check-package-contents"},
