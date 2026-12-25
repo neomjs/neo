@@ -158,12 +158,29 @@ test.describe('Neo.examples.component.hyperbolicPants.HyperbolicTiling', () => {
         expect(Math.abs((cB3 / n) * hex.l1 - part.B3)).toBeLessThan(0.04)
     });
 
+    test('aimed rays match independent upper-half-plane fate and totalLength references across sheets', () => {
+        // Independent half-plane reference fates & lengths exercising front/back sheet crossings and earliest self-intersection
+        for (const [[l1, l2, l3], x, theta, fate, length] of [
+            [[2, 2, 2], 0.13, -1.2, 'cuff1', 5.1387],
+            [[0.6, 2.4, 2.4], 0.04, -1.3, 'self', 8.9584],
+            [[2.6, 0.8, 3.4], 0.35, 1.1, 'self', 6.3857],
+            [[4, 1, 1.2], 3.47, 1.3, 'self', 4.2750],
+            [[5, 0.4, 0.4], 3.17, 1.3, 'cuff3', 5.0724],
+            [[1, 0.6, 1], 0.15, -1.3, 'self', 5.1078]
+        ]) {
+            const ray = HyperbolicTiling.shootRay({hexagon: PantsMath.buildHexagon({l1, l2, l3}), theta, x});
+
+            expect(ray.fate).toBe(fate);
+            expect(ray.totalLength).toBeCloseTo(length, 4)
+        }
+    });
+
     test('criticalRays launch from the 4 Mirzakhani critical points and terminate on ideal boundary dD', () => {
         const hex  = PantsMath.buildHexagon({l1: 2.6, l2: 0.8, l3: 3.4});
         const part = PantsMath.mirzakhaniPartition({l1: 2.6, l2: 0.8, l3: 3.4});
         const rays = HyperbolicTiling.criticalRays({hexagon: hex, partition: part});
 
-        expect(rays).toHaveLength(4);
+        expect(rays.map(ray => ray.cuffTarget)).toEqual(['cuff3', 'cuff2', 'cuff2', 'cuff3']);
         for (let i = 0; i < 4; i++) {
             expect(rays[i].x).toBeCloseTo(part.criticalPoints[i], 12);
             expect(Math.hypot(rays[i].endDisk.x, rays[i].endDisk.y)).toBeCloseTo(1, 11)

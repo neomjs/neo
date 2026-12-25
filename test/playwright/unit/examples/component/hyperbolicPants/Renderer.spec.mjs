@@ -18,13 +18,15 @@ setup({
     }
 });
 
-import {expect, test} from '@playwright/test';
-import Neo            from '../../../../../../src/Neo.mjs';
-import * as core      from '../../../../../../src/core/_export.mjs';
-import GeometryDraw   from '../../../../../../examples/component/hyperbolicPants/canvas/GeometryDraw.mjs';
-import PlateDraw      from '../../../../../../examples/component/hyperbolicPants/canvas/PlateDraw.mjs';
-import Renderer       from '../../../../../../examples/component/hyperbolicPants/canvas/Renderer.mjs';
-import Viewport       from '../../../../../../examples/component/hyperbolicPants/Viewport.mjs';
+import {expect, test}        from '@playwright/test';
+import Neo                   from '../../../../../../src/Neo.mjs';
+import * as core             from '../../../../../../src/core/_export.mjs';
+import GeometryDraw          from '../../../../../../examples/component/hyperbolicPants/canvas/GeometryDraw.mjs';
+import PantsMath             from '../../../../../../examples/component/hyperbolicPants/PantsMath.mjs';
+import PlateDraw             from '../../../../../../examples/component/hyperbolicPants/canvas/PlateDraw.mjs';
+import Renderer              from '../../../../../../examples/component/hyperbolicPants/canvas/Renderer.mjs';
+import Viewport              from '../../../../../../examples/component/hyperbolicPants/Viewport.mjs';
+import ViewportStateProvider from '../../../../../../examples/component/hyperbolicPants/ViewportStateProvider.mjs';
 
 const createStubContext = (width, height) => {
     const arcs  = [];
@@ -155,6 +157,77 @@ test.describe('Neo.examples.component.hyperbolicPants.canvas.Renderer', () => {
         Renderer.clearGraph()
     });
 
+    test('wheel reports through updateMouseState rotate theta and shift x over the bar or with Shift', () => {
+        resetRenderer(1200, 800, 'regular');
+
+        const {bar, cover} = Renderer.plates;
+        const wheel        = (plate, data) => Renderer.updateMouseState({x: plate.x + plate.w * 0.5, y: plate.y + plate.h * 0.5, ...data});
+
+        wheel(cover, {wheel: {deltaX: 0, deltaY: 100}});
+        expect(Renderer.theta).toBeCloseTo(0.06, 12);
+        wheel(cover, {wheel: {deltaX: 0, deltaY: -5}});
+        expect(Renderer.theta).toBeCloseTo(0.057, 12);
+        wheel(cover, {wheel: {deltaX: 0, deltaY: 0}});
+        expect(Renderer.theta).toBeCloseTo(0.057, 12);
+
+        wheel(bar, {wheel: {deltaX: 0, deltaY: 100}});
+        expect(Renderer.rayX).toBeCloseTo(0.55, 12);
+        wheel(cover, {shiftKey: true, wheel: {deltaX: -100, deltaY: 0}});
+        expect(Renderer.rayX).toBeCloseTo(0.5, 12);
+        expect(Renderer.theta).toBeCloseTo(0.057, 12);
+
+        Renderer.clearGraph()
+    });
+
+    test('nudges, sweep advancement, overlay flags, and preset reset update state and rendered output', () => {
+        resetRenderer(1200, 800, 'regular');
+
+        Renderer.nudgeState({dTheta: 0.2, dx: -0.6});
+        expect(Renderer.rayX).toBeCloseTo(1.9, 12);
+        expect(Renderer.theta).toBeCloseTo(0.2, 12);
+
+        Renderer.advanceSweep(1);
+        expect(Renderer.rayX).toBeCloseTo(0.08, 12);
+        expect(Renderer.theta).toBe(0);
+
+        const origRaf = globalThis.requestAnimationFrame;
+        globalThis.requestAnimationFrame = () => 1;
+
+        try {
+            const allOn = createStubContext(1200, 800);
+            Renderer.context = allOn.ctx;
+            Renderer.render();
+
+            Renderer.setOptions({altitudes: false, collars: false, tiling: false});
+            expect(Renderer.options).toEqual({altitudes: false, collars: false, tiling: false});
+
+            const allOff = createStubContext(1200, 800);
+            Renderer.context = allOff.ctx;
+            Renderer.render();
+            expect(allOff.arcs.length).toBeLessThan(allOn.arcs.length);
+        } finally {
+            globalThis.requestAnimationFrame = origRaf
+        }
+
+        Renderer.setCuffLengths({l1: 3});
+        expect(Renderer.resetPreset()).toMatchObject({l1: 2, theta: 0, x: 0.5});
+
+        Renderer.clearGraph()
+    });
+
+    test('ViewportStateProvider presetSummary tracks canonical preset lengths vs custom cuffs', () => {
+        const provider  = Neo.create(ViewportStateProvider);
+        const {summary} = PantsMath.getPreset('regular');
+
+        expect(provider.getData('presetSummary')).toBe(summary);
+        provider.setData('l1', 3.2);
+        expect(provider.getData('presetSummary')).toBe('Custom cuffs ℓ=(3.20, 2.00, 2.00) · Reset restores Regular');
+        provider.setData('l1', 2);
+        expect(provider.getData('presetSummary')).toBe(summary);
+
+        provider.destroy()
+    });
+
     test('host setPalette merges over theme defaults and desktop/portrait layouts render cleanly without clipping', () => {
         resetRenderer(1200, 800, 'asymmetric');
 
@@ -188,6 +261,8 @@ test.describe('Neo.examples.component.hyperbolicPants.canvas.Renderer', () => {
 
             const portraitLegend = Renderer.getLegendLines(390);
             expect(portraitLegend).toHaveLength(2);
+            expect(portraitLegend[0]).toContain('Tap');
+            expect(portraitLegend[0]).not.toContain('Drag');
             expect(portraitLegend[0].length).toBeLessThanOrEqual(48);
             expect(portraitLegend[1].length).toBeLessThanOrEqual(48);
 
@@ -196,7 +271,8 @@ test.describe('Neo.examples.component.hyperbolicPants.canvas.Renderer', () => {
             Renderer.render();
             const drawn = portrait.texts.map(t => t.text);
             expect(drawn).toContain(portraitLegend[0]);
-            expect(drawn).toContain(portraitLegend[1])
+            expect(drawn).toContain(portraitLegend[1]);
+            expect(drawn).toContain('Tap x ∈ [0, ℓ₁)')
         } finally {
             globalThis.requestAnimationFrame = origRaf;
             Renderer.clearGraph()

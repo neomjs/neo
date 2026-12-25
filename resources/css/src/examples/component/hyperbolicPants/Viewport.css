@@ -80,52 +80,42 @@
         align-items     : center;
         background-color: transparent;
         display         : flex;
+        flex            : 1 1 auto;
         flex-wrap       : wrap;
         gap             : 8px 12px;
     }
 
     .neo-hyperbolic-pants-slider-group {
+        --neo-slider-fill-background-color       : var(--hp-cuff);
+        --neo-slider-fill-background-color-active: var(--hp-cuff);
+        --neo-slider-fill-background-color-hover : var(--hp-cuff);
+        --neo-slider-thumb-border-color          : var(--hp-cuff);
+        --neo-slider-thumb-border-color-hover    : var(--hp-cuff);
+
         align-items     : center;
         background-color: transparent;
         display         : flex;
+        flex            : 1 1 148px;
         gap             : 6px;
         min-inline-size : 140px;
 
-        &.neo-hp-cuff-1 {
-            --neo-slider-fill-background: var(--hp-cuff-1);
-
-            .neo-hyperbolic-pants-slider-label {
-                color: var(--hp-cuff-1);
-            }
-        }
-
-        &.neo-hp-cuff-2 {
-            --neo-slider-fill-background: var(--hp-cuff-2);
-
-            .neo-hyperbolic-pants-slider-label {
-                color: var(--hp-cuff-2);
-            }
-        }
-
-        &.neo-hp-cuff-3 {
-            --neo-slider-fill-background: var(--hp-cuff-3);
-
-            .neo-hyperbolic-pants-slider-label {
-                color: var(--hp-cuff-3);
-            }
-        }
+        &.neo-hp-cuff-1 { --hp-cuff: var(--hp-cuff-1); }
+        &.neo-hp-cuff-2 { --hp-cuff: var(--hp-cuff-2); }
+        &.neo-hp-cuff-3 { --hp-cuff: var(--hp-cuff-3); }
     }
 
     .neo-hyperbolic-pants-slider-label {
-        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-        font-size  : 0.76rem;
-        font-weight: 600;
+        color          : var(--hp-cuff);
+        font-family    : ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size      : 0.76rem;
+        font-weight    : 600;
         min-inline-size: 54px;
-        white-space: nowrap;
+        white-space    : nowrap;
     }
 
     .neo-hyperbolic-pants-slider {
-        inline-size: 88px;
+        flex           : 1 1 88px;
+        max-inline-size: 240px;
     }
 
     .neo-hyperbolic-pants-actions {
@@ -211,6 +201,7 @@
         }
 
         .neo-hyperbolic-pants-slider-group {
+            flex       : none;
             gap        : 8px;
             inline-size: 100%;
         }
@@ -221,8 +212,7 @@
         }
 
         .neo-hyperbolic-pants-slider {
-            flex       : 1 1 auto;
-            inline-size: auto;
+            max-inline-size: none;
         }
 
         .neo-hyperbolic-pants-canvas {

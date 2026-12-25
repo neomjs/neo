@@ -95,7 +95,7 @@ class ViewportController extends ComponentController {
     }
 
     /**
-     * @summary Commits a cuff-length slider value change and announces the new length.
+     * @summary Commits a cuff-length slider value change.
      * @param {Object} data
      */
     onCuffSliderChange(data) {
@@ -128,7 +128,6 @@ class ViewportController extends ComponentController {
             l2              : preset.l2,
             l3              : preset.l3,
             preset          : preset.id,
-            presetSummary   : preset.summary,
             sweeping        : preset.sweep
         })
     }
@@ -148,7 +147,6 @@ class ViewportController extends ComponentController {
                 l1              : preset.l1,
                 l2              : preset.l2,
                 l3              : preset.l3,
-                presetSummary   : preset.summary,
                 sweeping        : Boolean(data.sweeping)
             })
         }

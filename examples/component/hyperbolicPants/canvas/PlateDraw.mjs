@@ -192,7 +192,7 @@ class PlateDraw extends Base {
             toX     = u => bar.x + (u / l1) * bar.w,
             kindCol = {B2: palette.cuff2, B3: palette.cuff3, lasso: palette.selfColor, simple: palette.cuff1};
 
-        let sub = plate.w < 410 ? 'Drag x ∈ [0, ℓ₁)' : 'Click / drag x ∈ [0, ℓ₁)';
+        let sub = plate.w < 410 ? 'Tap x ∈ [0, ℓ₁)' : 'Click / drag x ∈ [0, ℓ₁)';
 
         me.drawPlateFrame({ctx, palette, plate, subtitle: sub, title: 'Mirzakhani–McShane Partition'});
         ctx.save();
@@ -400,7 +400,7 @@ class PlateDraw extends Base {
             return ['Drag β₁ dot or aim knob · Click/drag Mirzakhani bar · Wheel θ · Space sweep · 1–4 presets · R reset']
         }
 
-        return ['Drag β₁ dot, aim knob, or bar', 'Tap presets or cuff sliders above']
+        return ['Tap β₁ or the bar to move the ray', 'Presets and cuff sliders are above']
     }
 
     /**

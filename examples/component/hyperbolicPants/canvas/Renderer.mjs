@@ -231,16 +231,22 @@ class Renderer extends Base {
 
     /**
      * @summary Rotates aim angle `theta` (or shifts `x` with Shift / over the bar) on wheel scroll.
-     * @param {Object} data
+     * Scales one mouse-wheel notch (`100`) to a full step while letting fine trackpad deltas move proportionally.
+     * @param {Object}  data
+     * @param {Boolean} [data.shiftKey]
+     * @param {Object}  [data.wheel]
      * @protected
      */
-    onWheel(data) {
+    onWheel({shiftKey, wheel}) {
         let me    = this,
             plate = PlateDraw.hitTestPlate({plates: me.plates, x: me.mouse.x, y: me.mouse.y}),
-            dy    = Number(data?.deltaY) || 0;
+            delta = wheel ? (wheel.deltaY || wheel.deltaX || 0) : 0;
 
-        if (!plate || dy === 0) return;
-        me.nudgeState(data.shiftKey || plate === 'bar' ? {dx: (dy > 0 ? 1 : -1) * me.l1 * 0.025} : {dTheta: (dy > 0 ? 1 : -1) * 0.06})
+        if (!plate || !delta) return;
+
+        let step = Math.max(-1, Math.min(1, delta / 100));
+
+        me.nudgeState(shiftKey || plate === 'bar' ? {dx: step * me.l1 * 0.025} : {dTheta: step * 0.06})
     }
 
     /**
