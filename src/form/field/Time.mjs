@@ -189,15 +189,31 @@ class Time extends Picker {
     }
 
     /**
-     * Triggered after the stepSize config got changed
+     * @summary Keeps the input step, picker slots and default time precision in sync.
      * @param {Number} value
      * @param {Number} oldValue
      * @protected
      */
     afterSetStepSize(value, oldValue) {
-        this.changeInputElKey('step', value)
+        let me = this;
 
-        // todo: adjust min & max value => see: form.field.Number
+        me.changeInputElKey('step', value);
+
+        if (oldValue !== undefined) {
+            if ((value < 60) !== (oldValue < 60)) {
+                me.defaultValueFormat = null
+
+                // Reapply the bound at the new precision. afterSetMaxValue rebuilds the slots.
+                if (me.endsAtMidnight && me.collection && me.list) {
+                    me.maxValue = '24:00';
+                    return
+                }
+            }
+
+            if (me.collection && me.list) {
+                me.recreateListItems()
+            }
+        }
     }
 
     /**
@@ -222,40 +238,47 @@ class Time extends Picker {
     }
 
     /**
-     * Gets triggered before getting the value of the valueFormat config
-     * @param {String} value
-     * @param {String} oldValue
+     * @summary Cache only the generated formatter so step changes never discard a custom one.
+     * @param {Intl.DateTimeFormat|null} value
+     * @param {Intl.DateTimeFormat|null} oldValue
      * @protected
-     * @returns {String}
+     * @returns {Intl.DateTimeFormat}
      */
     beforeGetValueFormat(value, oldValue) {
+        let me = this;
+
         if (!value) {
-            this._valueFormat = value = new Intl.DateTimeFormat(Neo.config.locale, {
+            me.defaultValueFormat ??= new Intl.DateTimeFormat(Neo.config.locale, {
                 hour  : '2-digit',
                 minute: '2-digit',
-                second: this.stepSize < 60 ? '2-digit' : undefined,
+                second: me.stepSize < 60 ? '2-digit' : undefined,
                 hour12: false
-            })
+            });
+
+            return me.defaultValueFormat
         }
 
         return value
     }
 
     /**
-     * Triggered before the maxValue config gets changed
+     * @summary Only explicit end-of-day bounds map to the last minute or second of the day.
      * @param {String} value
      * @param {String} oldValue
      * @protected
      * @returns {String}
      */
     beforeSetMaxValue(value, oldValue) {
-        if (value) {
-            if (value.includes('24') || (value.startsWith('12') && value.includes('AM'))) {
-                return '23:59:00'
-            }
+        let me = this;
+
+        // At minute precision an explicit 23:59 looks identical to a normalized 24:00.
+        me.endsAtMidnight = typeof value === 'string' && /^(?:24:00(?::00)?|12:00(?::00)?\s*AM)$/i.test(value.trim());
+
+        if (me.endsAtMidnight) {
+            return me.stepSize < 60 ? '23:59:59' : '23:59'
         }
 
-        return this.formatTime(value)
+        return me.formatTime(value)
     }
 
     /**
