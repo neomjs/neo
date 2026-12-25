@@ -3,7 +3,7 @@ import Canvas        from './Canvas.mjs';
 import Content       from './Content.mjs';
 
 /**
- * @summary Interactive hero container with the rotating neo cube of the portal home page.
+ * @summary Hero of the portal home page, its headline content in front of the round table canvas.
  * @class Portal.view.home.parts.hero.Container
  * @extends Portal.view.home.parts.BaseContainer
  */

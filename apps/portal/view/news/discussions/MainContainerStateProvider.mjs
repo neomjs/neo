@@ -3,7 +3,7 @@ import TimelineSectionsStore from '../../../store/TimelineSections.mjs';
 import StateProvider         from '../../../../../src/state/Provider.mjs';
 
 /**
- * @summary State provider tracking which discussions are hidden for the current record.
+ * @summary State provider holding the stores of the discussions view and its current, previous and next page.
  * @class Portal.view.news.discussions.MainContainerStateProvider
  * @extends Neo.state.Provider
  */

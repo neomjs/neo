@@ -2,7 +2,7 @@ import Container      from '../../../../src/container/Base.mjs';
 import TimelineCanvas from './TimelineCanvas.mjs';
 
 /**
- * @summary Container wrapping the portal canvas views and toggling their summary overlay.
+ * @summary Container layering the timeline canvas over the content, redrawing it when a summary is toggled.
  * @class Portal.view.content.CanvasWrapper
  * @extends Neo.container.Base
  */

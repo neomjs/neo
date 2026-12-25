@@ -19,7 +19,7 @@ const STATE_BADGE_CONFIGS = {
 };
 
 /**
- * @summary Renders the compact state glyph used by discussion tree leaf nodes.
+ * @summary Tree-node model for the portal Discussions view, covering GitHub discussions with lazy chunk folders.
  * @param {String} state
  * @returns {String}
  */

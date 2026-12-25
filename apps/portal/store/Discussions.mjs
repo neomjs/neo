@@ -2,7 +2,7 @@ import DiscussionModel from '../model/Discussion.mjs';
 import Store           from '../../../src/data/Store.mjs';
 
 /**
- * @summary Chunked tree store for the portal Discussions view, lazy-loading GitHub issue leaves on folder expansion.
+ * @summary Chunked tree store for the portal Discussions view, lazy-loading discussion leaves on folder expansion.
  * @class Portal.store.Discussions
  * @extends Neo.data.Store
  */

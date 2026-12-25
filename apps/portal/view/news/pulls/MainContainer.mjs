@@ -6,7 +6,7 @@ import SharedContainer from '../../../../../src/app/content/Container.mjs';
 import StateProvider   from './MainContainerStateProvider.mjs';
 
 /**
- * @summary Content container rendering the merged pull requests of the portal news view.
+ * @summary Content container rendering the pull requests of the portal news view, grouped by release.
  * @class Portal.view.news.pulls.MainContainer
  * @extends Neo.app.content.Container
  */

@@ -2,7 +2,7 @@ import TabContainer           from '../shared/TabContainer.mjs';
 import TabContainerController from './TabContainerController.mjs';
 
 /**
- * @summary Shared tab container of the portal news view, highlighting the active tab per route.
+ * @summary Tab container of the portal news view, whose controller activates the tab of the current route.
  * @class Portal.view.news.TabContainer
  * @extends Portal.view.shared.TabContainer
  */

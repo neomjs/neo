@@ -4,7 +4,7 @@ import TicketsStore          from '../../../store/Tickets.mjs';
 import StateProvider         from '../../../../../src/state/Provider.mjs';
 
 /**
- * @summary State provider tracking which tickets are hidden for the current record.
+ * @summary State provider holding the stores of the tickets view and its current, previous and next page.
  * @class Portal.view.news.tickets.MainContainerStateProvider
  * @extends Neo.state.Provider
  */

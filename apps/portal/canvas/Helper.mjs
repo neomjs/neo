@@ -1,7 +1,7 @@
 import Base from '../../../src/core/Base.mjs';
 
 /**
- * @summary Singleton helper for the portal canvas views, shared across the home and news canvases.
+ * @summary Canvas worker singleton that imports the footer, services and timeline canvases on request.
  * @class Portal.canvas.Helper
  * @extends Neo.core.Base
  * @singleton
