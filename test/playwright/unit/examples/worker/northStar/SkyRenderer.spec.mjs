@@ -214,7 +214,10 @@ test.describe('Neo.examples.worker.northStar.canvas.SkyRenderer', () => {
         };
 
         expect(green(2026)).toBe(1);
-        expect(green(-319)).toBe(0)
+
+        // Polaris is the closest, and not close enough
+        expect(green(900)).toBe(0);
+        expect(SkyRenderer.sky.north).toMatchObject({isNorth: false, star: {name: 'Polaris'}})
     });
 
     test('says when the picture is there, and when it never will be', async () => {
