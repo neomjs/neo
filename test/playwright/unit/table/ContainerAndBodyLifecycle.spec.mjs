@@ -1,5 +1,5 @@
 /**
- * @summary Unit tests covering Neo.table.Container & Neo.table.Body lifecycle, colspan/dock, record-change, and renderer output fixes (#24925).
+ * @summary Unit tests covering Neo.table.Container & Neo.table.Body lifecycle, colspan/dock, record-change, and renderer output fixes.
  * @see https://github.com/neomjs/neo/issues/24925
  */
 import {setup} from '../../setup.mjs';
