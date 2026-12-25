@@ -923,28 +923,31 @@ class GraphScene extends Base {
 
     /**
      * @summary Forgets the scene, every GL object and the context listeners with the canvas.
+     * A `data` payload whose `canvasId` or `windowId` does not match the owned graph is a no-op.
+     * @param {Object} [data]
+     * @param {String} [data.canvasId]
+     * @param {String} [data.windowId]
      */
-    clearGraph() {
+    clearGraph(data) {
         let me = this, canvas = me.gl?.canvas;
+
+        if (!me.matchesGraph(data)) return;
+
+        me.animationId != null && (hasRaf ? cancelAnimationFrame(me.animationId) : clearTimeout(me.animationId));
+        me.animationId = null;
 
         canvas?.removeEventListener('webglcontextlost',     me.onContextLostHandler);
         canvas?.removeEventListener('webglcontextrestored', me.onContextRestoredHandler);
 
         me.dispose();
-        super.clearGraph();
+        super.clearGraph(data);
 
         // nothing this graph owed will draw now
         me.drawnWaiters.splice(0).forEach(resolve => resolve(false));
 
         me.set({
-            contextLost : false,
-            drawnLabels : [],
-            flightPlan  : null,
-            frames      : 0,
-            labelProgram: null,
-            program     : null,
-            restores    : 0,
-            scene       : null
+            contextLost : false, drawnLabels: [], flightPlan: null, frames: 0,
+            labelProgram: null, program: null, restores: 0, scene: null
         })
     }
 

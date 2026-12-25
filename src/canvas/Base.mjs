@@ -249,11 +249,7 @@ class Base extends NeoBase {
     clearGraph(data) {
         let me = this;
 
-        if (data?.canvasId && me.canvasId && me.canvasId !== data.canvasId) {
-            return
-        }
-
-        if (data?.windowId && me.windowId && me.windowId !== data.windowId) {
+        if (!me.matchesGraph(data)) {
             return
         }
 
@@ -319,6 +315,29 @@ class Base extends NeoBase {
         });
 
         me.waitForCanvas(canvasId, windowId, hasChange)
+    }
+
+    /**
+     * @summary Whether a `clearGraph(data)` payload targets the graph this renderer currently owns.
+     * A missing `canvasId` or `windowId` on either side matches; a present mismatch does not.
+     * @param {Object} [data]
+     * @param {String} [data.canvasId]
+     * @param {String} [data.windowId]
+     * @returns {Boolean}
+     * @protected
+     */
+    matchesGraph(data) {
+        let me = this;
+
+        if (data?.canvasId && me.canvasId && me.canvasId !== data.canvasId) {
+            return false
+        }
+
+        if (data?.windowId && me.windowId && me.windowId !== data.windowId) {
+            return false
+        }
+
+        return true
     }
 
     /**

@@ -643,12 +643,20 @@ class RoundTable extends Base {
 
     /**
      * @summary Forgets the scene with the canvas; the host hands its inputs over again once a canvas returns.
+     * A `data` payload whose `canvasId` or `windowId` does not match the owned graph is a no-op.
+     * @param {Object} [data]
+     * @param {String} [data.canvasId]
+     * @param {String} [data.windowId]
      */
-    clearGraph() {
+    clearGraph(data) {
         let me = this;
 
+        if (!me.matchesGraph(data)) {
+            return
+        }
+
         me.cancelFrame();
-        super.clearGraph();
+        super.clearGraph(data);
         me.set({
             calm    : [],
             clock   : 0,
