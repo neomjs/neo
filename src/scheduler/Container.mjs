@@ -983,7 +983,7 @@ class Container extends GridContainer {
             rows   = this.body?.items || [];
 
         for (const row of rows) {
-            let barId = column?.getBarNodeId?.(row?.vdom, eventId);
+            let barId = row?.record && column?.getBarNodeId?.(row.vdom, eventId);
             if (barId) {
                 return barId
             }

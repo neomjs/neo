@@ -54,7 +54,8 @@ class GridContainer extends BaseContainer {
      * @static
      */
     static delayable = {
-        onResize: {type: 'buffer', timer: 300}
+        onColumnDataFieldChange: {type: 'buffer', timer: 1},
+        onResize               : {type: 'buffer', timer: 300}
     }
 
     static config = {
@@ -1563,6 +1564,14 @@ class GridContainer extends BaseContainer {
         }
 
         return oldValue
+    }
+
+    /**
+     * @summary Buffered handler for `grid.column.Base#afterSetDataField`: re-syncs value-banding fields and repaints all bodies once after synchronous property updates settle.
+     */
+    onColumnDataFieldChange() {
+        this.syncValueBandingFields();
+        this.repaintCells()
     }
 
     /**

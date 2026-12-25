@@ -6,9 +6,9 @@
     "src/component/Base.mjs": 1071,
     "src/component/GalleryBook.mjs": 1014,
     "src/dashboard/dock/Workspace.mjs": 1089,
-    "src/data/Store.mjs": 1218,
+    "src/data/Store.mjs": 1217,
     "src/gantt/Container.mjs": 1186,
-    "src/grid/Container.mjs": 1080,
+    "src/grid/Container.mjs": 1085,
     "src/grid/View.mjs": 1213,
     "src/main/DomAccess.mjs": 1107,
     "src/manager/DomEvent.mjs": 1056

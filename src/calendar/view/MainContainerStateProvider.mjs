@@ -168,7 +168,7 @@ class MainContainerStateProvider extends StateProvider {
             let cursor = new Date(
                     currentDate.getFullYear(),
                     currentDate.getMonth(),
-                    currentDate.getDate() - currentDate.getDay() + weekStartDay
+                    currentDate.getDate() - ((currentDate.getDay() - weekStartDay + 7) % 7)
                 ),
                 visibleDays = [],
                 i           = 0;
