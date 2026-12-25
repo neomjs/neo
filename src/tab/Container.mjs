@@ -565,12 +565,13 @@ class Container extends BaseContainer {
 
     /**
      * @summary Inserts one or more tab items at a clamped index, shifting `activeIndex` to keep the active card stable.
-     * @param {Number}          index          The index at which to insert the new item(s).
-     * @param {Object|Object[]} item           The configuration object for a new tab or an array of such objects.
-     * @param {Boolean}         [silent=false] Set to true to prevent `updateTabButtons` from being called.
+     * @param {Number}          index           The index at which to insert the new item(s).
+     * @param {Object|Object[]} item            The configuration object for a new tab or an array of such objects.
+     * @param {Boolean}         [silent=false]  Set to true to prevent `updateTabButtons` from being called.
+     * @param {Boolean}         [activate=true] Set to false to skip the deferred activation of the inserted tab.
      * @returns {Neo.component.Base|Neo.component.Base[]} The newly created component(s).
      */
-    insert(index, item, silent=false) {
+    insert(index, item, silent=false, activate=true) {
         let me            = this,
             cardContainer = me.getCardContainer(),
             tabBar        = me.getTabBar(),
@@ -585,7 +586,8 @@ class Container extends BaseContainer {
 
             for (; i < len; i++) {
                 prevLen = cardContainer.items.length;
-                returnArray.push(me.insert(insertIndex, item[i], true));
+                // only the last inserted tab may claim the deferred activation, or the final mount order decides the active tab
+                returnArray.push(me.insert(insertIndex, item[i], true, i === len - 1));
                 insertIndex += cardContainer.items.length - prevLen
             }
 
@@ -639,7 +641,7 @@ class Container extends BaseContainer {
                 if (me.activateInsertedTabs) {
                     if (!me.vnode) {
                         me.activeIndex = insertIndex
-                    } else {
+                    } else if (activate) {
                         tab.on('mounted', me.onTabButtonMounted, me, {once: true})
                     }
                 }
