@@ -1,0 +1,158 @@
+import Button        from '../../../src/button/Base.mjs';
+import Component     from '../../../src/component/Base.mjs';
+import Container     from '../../../src/container/Base.mjs';
+import HopfMath      from './HopfMath.mjs';
+import Segmented     from '../../../src/button/Segmented.mjs';
+import Slider        from '../../../src/component/Slider.mjs';
+import ThemeSwitcher from '../../../src/button/ThemeSwitcher.mjs';
+
+/**
+ * @summary Toolbar container hosting the 6-preset Hopf Fibration segmented switcher, continuous `ψ` (4D flow)
+ * and `θ` (latitude) sliders, `3D Spin`, `4D Flow`, `Torus`, and `Paint S²` toggle buttons, `Clear`, `Reset`,
+ * and `ThemeSwitcher`.
+ *
+ * Binds declaratively to {@link Neo.examples.component.hopfFibration.ViewportStateProvider} and routes all
+ * user interactions to {@link Neo.examples.component.hopfFibration.ViewportController}.
+ *
+ * @class Neo.examples.component.hopfFibration.ControlsContainer
+ * @extends Neo.container.Base
+ */
+class ControlsContainer extends Container {
+    static config = {
+        /**
+         * @member {String} className='Neo.examples.component.hopfFibration.ControlsContainer'
+         * @protected
+         */
+        className: 'Neo.examples.component.hopfFibration.ControlsContainer',
+        /**
+         * @member {String[]} cls=['neo-hopf-fibration-controls']
+         * @reactive
+         */
+        cls: ['neo-hopf-fibration-controls'],
+        /**
+         * @member {Object[]} items
+         * @reactive
+         */
+        items: [{
+            module: Container,
+            cls   : ['neo-hopf-fibration-sliders'],
+            layout: 'base',
+
+            items: [{
+                module: Container,
+                cls   : ['neo-hopf-fibration-slider-group', 'neo-hf-axis-psi'],
+                layout: 'base',
+
+                items: [{
+                    module: Component,
+                    bind  : {text: 'psiLabel'},
+                    cls   : ['neo-hopf-fibration-slider-label'],
+                    tag   : 'span'
+                }, {
+                    module   : Slider,
+                    angleKey : 'psiDeg',
+                    ariaLabel: '4D isoclinic flow angle psi in degrees',
+                    bind     : {value: 'psiDeg'},
+                    cls      : ['neo-hopf-fibration-slider'],
+                    listeners: {change: 'onAngleSliderChange', drag: 'onAngleSliderDrag'},
+                    maxValue : 180,
+                    minValue : 0,
+                    reference: 'slider-psi',
+                    snapMode : 'continuous',
+                    step     : 1
+                }]
+            }, {
+                module: Container,
+                cls   : ['neo-hopf-fibration-slider-group', 'neo-hf-axis-theta'],
+                layout: 'base',
+
+                items: [{
+                    module: Component,
+                    bind  : {text: 'thetaLabel'},
+                    cls   : ['neo-hopf-fibration-slider-label'],
+                    tag   : 'span'
+                }, {
+                    module   : Slider,
+                    angleKey : 'thetaDeg',
+                    ariaLabel: 'Base sphere colatitude theta in degrees',
+                    bind     : {value: 'thetaDeg'},
+                    cls      : ['neo-hopf-fibration-slider'],
+                    listeners: {change: 'onAngleSliderChange', drag: 'onAngleSliderDrag'},
+                    maxValue : HopfMath.THETA_MAX,
+                    minValue : HopfMath.THETA_MIN,
+                    reference: 'slider-theta',
+                    snapMode : 'continuous',
+                    step     : 1
+                }]
+            }]
+        }, {
+            module: Container,
+            cls   : ['neo-hopf-fibration-actions'],
+            layout: 'base',
+
+            items: [{
+                module   : Segmented,
+                ariaLabel: 'Hopf fibration preset',
+                bind     : {value: 'preset'},
+                choices  : HopfMath.presets.map(({id, label}) => ({text: label, value: id})),
+                cls      : ['neo-hopf-fibration-segmented'],
+                listeners: {change: 'onPresetChange'},
+                reference: 'preset-switcher'
+            }, {
+                module   : Button,
+                bind     : {pressed: 'spin3d'},
+                cls      : ['neo-hopf-fibration-toggle'],
+                handler  : 'onToggleSpin3d',
+                reference: 'toggle-spin3d',
+                text     : '3D Spin',
+                ui       : 'secondary'
+            }, {
+                module   : Button,
+                bind     : {pressed: 'flow4d'},
+                cls      : ['neo-hopf-fibration-toggle'],
+                handler  : 'onToggleFlow4d',
+                reference: 'toggle-flow4d',
+                text     : '4D Flow',
+                ui       : 'secondary'
+            }, {
+                module   : Button,
+                bind     : {pressed: 'showTorus'},
+                cls      : ['neo-hopf-fibration-toggle-torus'],
+                handler  : 'onToggleTorus',
+                reference: 'toggle-torus',
+                text     : 'Torus',
+                ui       : 'secondary'
+            }, {
+                module   : Button,
+                bind     : {pressed: 'paintMode'},
+                cls      : ['neo-hopf-fibration-toggle'],
+                handler  : 'onTogglePaintMode',
+                reference: 'toggle-paint',
+                text     : 'Paint S²',
+                ui       : 'secondary'
+            }, {
+                module   : Button,
+                handler  : 'onClearPainted',
+                reference: 'clear-painted',
+                text     : 'Clear',
+                ui       : 'secondary'
+            }, {
+                module   : Button,
+                handler  : 'onResetClick',
+                reference: 'reset-preset',
+                text     : 'Reset',
+                ui       : 'secondary'
+            }, {
+                module  : ThemeSwitcher,
+                showText: false
+            }]
+        }],
+        /**
+         * @member {String} layout='base'
+         * @reactive
+         */
+        layout: 'base'
+    }
+}
+
+export default Neo.setupClass(ControlsContainer);

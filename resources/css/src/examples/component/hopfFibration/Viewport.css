@@ -1,0 +1,273 @@
+.neo-hopf-fibration-example {
+    --hf-background     : var(--neo-color-background-canvas);
+    --hf-callout-bg     : color-mix(in srgb, var(--neo-color-background-surface) 88%, transparent);
+    --hf-callout-border : var(--neo-color-border-strong);
+    --hf-equator-stroke : color-mix(in srgb, var(--neo-color-text-warning) 74%, var(--neo-color-border-strong));
+    --hf-fiber-a        : light-dark(color-mix(in srgb, var(--neo-color-text-accent) 78%, var(--neo-color-text-strong)), var(--neo-color-text-accent));
+    --hf-fiber-b        : var(--neo-color-text-success);
+    --hf-fiber-c        : light-dark(color-mix(in srgb, var(--neo-color-text-warning) 76%, var(--neo-color-text-strong)), var(--neo-color-text-warning));
+    --hf-fiber-d        : var(--neo-color-text-danger);
+    --hf-fiber-e        : color-mix(in srgb, var(--neo-color-text-accent) 52%, var(--neo-color-text-danger));
+    --hf-fiber-spec     : light-dark(color-mix(in srgb, var(--neo-color-background-surface) 90%, transparent), color-mix(in srgb, var(--neo-color-text-strong) 84%, transparent));
+    --hf-globe-fill     : light-dark(color-mix(in srgb, var(--neo-color-background-canvas) 62%, var(--neo-color-background-surface-raised)), color-mix(in srgb, var(--neo-color-background-surface-raised) 86%, var(--neo-color-text-accent)));
+    --hf-globe-rim      : var(--neo-color-border-strong);
+    --hf-graticule-back : color-mix(in srgb, var(--neo-color-border-strong) 22%, transparent);
+    --hf-graticule-front: color-mix(in srgb, var(--neo-color-border-strong) 46%, transparent);
+    --hf-halo           : color-mix(in srgb, var(--neo-color-background-surface-raised) 92%, var(--neo-color-background-canvas));
+    --hf-highlight      : var(--neo-color-text-strong);
+    --hf-paint-stroke   : var(--hf-fiber-c);
+    --hf-plate-fill     : var(--neo-color-background-surface-raised);
+    --hf-plate-stroke   : var(--neo-color-border-default);
+    --hf-pole-north     : var(--hf-fiber-a);
+    --hf-pole-south     : light-dark(color-mix(in srgb, var(--neo-color-text-danger) 82%, var(--neo-color-text-strong)), color-mix(in srgb, var(--neo-color-text-danger) 88%, var(--neo-color-text-strong)));
+    --hf-subtitle-ink   : light-dark(color-mix(in srgb, var(--neo-color-text-muted) 72%, var(--neo-color-text-strong)), var(--neo-color-text-muted));
+    --hf-title-ink      : var(--neo-color-text-default);
+    --hf-torus-stroke   : color-mix(in srgb, var(--neo-color-text-accent) 30%, var(--neo-color-border-strong));
+
+    background        : var(--neo-color-background-canvas);
+    block-size        : 100dvh;
+    box-sizing        : border-box;
+    color  : var(--neo-color-text-default);
+    display: grid;
+    grid-template-rows: max-content max-content 1fr;
+    inline-size       : 100%;
+    overflow          : hidden;
+
+    .neo-hopf-fibration-header {
+        align-items     : center;
+        background      : var(--neo-color-background-surface);
+        border-block-end: 1px solid var(--neo-color-border-subtle);
+        display         : flex;
+        flex-wrap       : wrap;
+        gap             : 10px 18px;
+        justify-content : space-between;
+        padding-block   : 10px;
+        padding-inline  : clamp(12px, 2vw, 24px);
+    }
+
+    .neo-hopf-fibration-heading {
+        background-color: transparent;
+        display: flex;
+        flex   : 1 1 240px;
+        flex-direction  : column;
+        gap             : 2px;
+        min-inline-size : 0;
+    }
+
+    .neo-hopf-fibration-title {
+        color         : var(--neo-color-text-default);
+        font-size     : clamp(0.98rem, 1.45vw, 1.22rem);
+        font-weight   : 600;
+        letter-spacing: -0.02em;
+        line-height   : 1.2;
+        margin        : 0;
+    }
+
+    .neo-hopf-fibration-subtitle {
+        color      : var(--hf-subtitle-ink);
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size  : 0.76rem;
+        line-height: 1.3;
+        margin     : 0;
+    }
+
+    .neo-hopf-fibration-controls {
+        align-items     : center;
+        background-color: transparent;
+        display: flex;
+        flex   : 1 1 auto;
+        flex-wrap       : wrap;
+        gap             : 8px 14px;
+        justify-content : space-between;
+    }
+
+    .neo-hopf-fibration-sliders {
+        align-items     : center;
+        background-color: transparent;
+        display: flex;
+        flex   : 1 1 auto;
+        flex-wrap       : wrap;
+        gap             : 8px 12px;
+    }
+
+    .neo-hopf-fibration-slider-group {
+        --neo-slider-fill-background-color       : var(--hf-axis);
+        --neo-slider-fill-background-color-active: var(--hf-axis);
+        --neo-slider-fill-background-color-hover : var(--hf-axis);
+        --neo-slider-thumb-border-color          : var(--hf-axis);
+        --neo-slider-thumb-border-color-hover    : var(--hf-axis);
+
+        align-items     : center;
+        background-color: transparent;
+        display: flex;
+        flex   : 1 1 148px;
+        gap    : 6px;
+        min-inline-size : 140px;
+
+        &.neo-hf-axis-psi   { --hf-axis: var(--hf-fiber-a); }
+        &.neo-hf-axis-theta { --hf-axis: var(--hf-fiber-c); }
+    }
+
+    .neo-hopf-fibration-slider-label {
+        color               : var(--hf-axis);
+        font-family         : ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size           : 0.76rem;
+        font-variant-numeric: tabular-nums;
+        font-weight         : 600;
+        min-inline-size     : 56px;
+        text-align          : start;
+        white-space         : nowrap;
+    }
+
+    .neo-hopf-fibration-slider {
+        flex           : 1 1 88px;
+        max-inline-size: 210px;
+    }
+
+    .neo-hopf-fibration-actions {
+        align-items     : center;
+        background-color: transparent;
+        display         : flex;
+        flex-wrap       : wrap;
+        gap             : 7px;
+        justify-content : flex-end;
+    }
+
+    .neo-hopf-fibration-toggle {
+        min-inline-size: 76px;
+    }
+
+    .neo-hopf-fibration-toggle-torus {
+        min-inline-size: 64px;
+    }
+
+    .neo-hopf-fibration-segmented {
+        flex-wrap: wrap;
+
+        > .neo-button {
+            min-inline-size: 0;
+            padding-inline : 8px;
+        }
+    }
+
+    .neo-hopf-fibration-telemetry {
+        background      : var(--neo-color-background-canvas);
+        border-block-end: 1px solid var(--neo-color-border-subtle);
+        color           : var(--hf-subtitle-ink);
+        font-family     : ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size       : 0.77rem;
+        line-height     : 1.4;
+        overflow        : hidden;
+        padding-block   : 6px;
+        padding-inline  : clamp(12px, 2vw, 24px);
+        text-overflow   : ellipsis;
+        white-space     : nowrap;
+    }
+
+    .neo-hopf-fibration-sr-only {
+        border     : 0;
+        clip-path  : inset(50%);
+        height  : 1px;
+        margin  : -1px;
+        overflow: hidden;
+        padding : 0;
+        position: absolute;
+        white-space: nowrap;
+        width      : 1px;
+    }
+
+    .neo-hopf-fibration-canvas {
+        block-size    : 100%;
+        cursor : grab;
+        display: block;
+        inline-size   : 100%;
+        min-block-size: 0;
+        touch-action  : none;
+    }
+
+    .neo-hopf-fibration-canvas:active {
+        cursor: grabbing;
+    }
+
+    .neo-hopf-fibration-canvas.neo-hf-paint-mode {
+        cursor: crosshair;
+    }
+
+    @media (max-width: 759px) {
+        block-size: 100dvh;
+        overflow-y: auto;
+
+        .neo-hopf-fibration-header {
+            gap          : 6px 10px;
+            padding-block: 6px;
+        }
+
+        .neo-hopf-fibration-telemetry {
+            font-size  : 0.72rem;
+            white-space: normal;
+        }
+
+        .neo-hopf-fibration-sliders {
+            display: grid;
+            gap    : 6px 10px;
+            grid-template-columns: 1fr 1fr;
+            inline-size          : 100%;
+        }
+
+        .neo-hopf-fibration-slider-group {
+            flex: none;
+            gap : 6px;
+            inline-size    : 100%;
+            min-inline-size: 0;
+        }
+
+        .neo-hopf-fibration-slider-label {
+            font-size      : 0.73rem;
+            min-inline-size: 50px;
+        }
+
+        .neo-hopf-fibration-slider {
+            flex           : 1 1 auto;
+            max-inline-size: none;
+            min-inline-size: 0;
+        }
+
+        .neo-hopf-fibration-controls {
+            gap            : 6px;
+            justify-content: flex-start;
+        }
+
+        .neo-hopf-fibration-actions {
+            gap            : 4px;
+            inline-size    : 100%;
+            justify-content: space-between;
+
+            > .neo-button {
+                font-size      : 0.70rem;
+                min-inline-size: 0;
+                padding-inline : 5px;
+            }
+        }
+
+        .neo-hopf-fibration-toggle,
+        .neo-hopf-fibration-toggle-torus {
+            min-inline-size: 0;
+        }
+
+        .neo-hopf-fibration-segmented {
+            display              : grid;
+            grid-template-columns: repeat(3, 1fr);
+            inline-size          : 100%;
+
+            > .neo-button {
+                font-size     : 0.72rem;
+                padding-inline: 4px;
+            }
+        }
+
+        .neo-hopf-fibration-canvas {
+            block-size    : 600px;
+            min-block-size: 600px;
+        }
+    }
+}
