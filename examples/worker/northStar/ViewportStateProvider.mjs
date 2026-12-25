@@ -47,6 +47,7 @@ class ViewportStateProvider extends StateProvider {
             exposure: '4',
             frame   : {scale: 0, x: 0, y: 0},
             from    : 0,
+            isDay   : false,
             north   : {distance: 0, isNorth: false, name: ''},
             playing : false,
             to      : 0,

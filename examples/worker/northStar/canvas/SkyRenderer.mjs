@@ -322,7 +322,7 @@ class SkyRenderer extends CanvasBase {
 
     /**
      * @summary Draws every star as the arc it ran through while the shutter was open. The light of a star near the pole falls on a
-     * short way, so it stands brighter there, as on a photograph. By day the faint ones drown in the light.
+     * short way, so it stands brighter there, as on a photograph.
      * @param {Object} frame
      * @param {Number} frame.scale
      * @param {Number} frame.x
@@ -335,8 +335,7 @@ class SkyRenderer extends CanvasBase {
             {height, width}              = me.canvasSize,
             {stride}                     = Sky,
             arcs                         = sky.trace(shown.exposure * Math.PI / 12),
-            isDay                        = me.theme === 'light',
-            size                         = Math.max(.85, Math.min(1.5, scale / 660)) * (isDay ? 1.6 : 1),
+            size                         = Math.max(.85, Math.min(1.5, scale / 660)),
             still                        = Math.max(0, 1 - shown.exposure * 2.5),
             o                            = 0;
 
@@ -349,8 +348,8 @@ class SkyRenderer extends CanvasBase {
                 far    = 2 * radius,
                 wide   = (.5 + 1.5 * 10 ** (-.13 * mag)) * size;
 
-            // Too faint for the day, or a circle that comes nowhere near the canvas
-            if (isDay && mag > 4.6 || left < -x - far || left > width - x + far || top < -y - far || top > height - y + far) {
+            // A circle that comes nowhere near the canvas
+            if (left < -x - far || left > width - x + far || top < -y - far || top > height - y + far) {
                 return
             }
 

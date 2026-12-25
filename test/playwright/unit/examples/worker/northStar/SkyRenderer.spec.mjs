@@ -218,21 +218,6 @@ test.describe('Neo.examples.worker.northStar.canvas.SkyRenderer', () => {
         expect(points(4)).toEqual([false, true, true])
     });
 
-    test('shows the faint ones by night alone', () => {
-        const trails = theme => {
-            SkyRenderer.theme = theme;
-            SkyRenderer.setSky({exposure: 4, still: true, year: 2026});
-            run();
-            arcs.length = 0;
-            SkyRenderer.draw();
-
-            return arcs.filter(([, , , begin, end]) => end - begin < 6).length
-        };
-
-        SkyRenderer.setStars({ages: [], figures: [], from, stars: [...stars, {...stars[0], id: 1, mag: 5}], to});
-        expect([trails('dark'), trails('light'), trails('dark')]).toEqual([4, 3, 4])
-    });
-
     test('shows the star that is north in green, and no other', () => {
         const green = year => {
             const {context} = SkyRenderer, found = [], {fill} = context;

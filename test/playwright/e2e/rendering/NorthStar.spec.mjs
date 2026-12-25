@@ -44,7 +44,7 @@ const quarterTurn = page => page.locator('.north-star-ring').evaluate(node => {
 const misplaced = page => page.locator('.north-star-ring').evaluate(node => {
     let range = document.createRange(),
         names = Array.from(node.querySelectorAll('.north-star-name'), name => ({...name.getBoundingClientRect().toJSON(), text: name.innerText.split('\n')[0]})),
-        words = Array.from(node.querySelectorAll('.north-star-caption p'), word => {
+        words = Array.from(node.querySelectorAll('.north-star-caption p, .north-star-open'), word => {
             range.selectNodeContents(word);
             return Array.from(range.getClientRects(), line => ({...line.toJSON(), text: word.innerText}))
         }).flat();
@@ -134,6 +134,21 @@ test.describe('examples/worker/northStar', () => {
         await page.getByRole('button', {name: /^Alderamin/}).click();
         await expect.poll(async () => (await shown(page)).year).toBe(7539);
         expect((await shown(page)).frames).toBe(frames + 1)
+    });
+
+    test('by day the shutter opens for a moment only', async ({page}) => {
+        const exposure = page.getByRole('toolbar', {name: /^Exposure/});
+
+        await open(page);
+        await expect(exposure).toBeVisible();
+
+        await page.getByRole('button', {name: /Day/}).click();
+        await expect(exposure).toBeHidden();
+        await expect.poll(async () => (await shown(page)).exposure).toBe(0);
+
+        await page.getByRole('button', {name: /Night/}).click();
+        await expect(exposure).toBeVisible();
+        await expect.poll(async () => (await shown(page)).exposure).toBe(4)
     });
 
     test('every name and every word has its place', async ({page}) => {

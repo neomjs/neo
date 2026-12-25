@@ -4,6 +4,7 @@ import Button                    from '../../../src/button/Base.mjs';
 import Component                 from '../../../src/component/Base.mjs';
 import Container                 from '../../../src/container/Base.mjs';
 import Segmented                 from '../../../src/button/Segmented.mjs';
+import Sky                       from './Sky.mjs';
 import SkyCanvas                 from './SkyCanvas.mjs';
 import Slider                    from '../../../src/component/Slider.mjs';
 import StarNames                 from './StarNames.mjs';
@@ -74,7 +75,7 @@ class Viewport extends BaseViewport {
 
                     bind: {
                         ages    : 'ages',
-                        exposure: ({exposure}) => Number(exposure),
+                        exposure: ({exposure, isDay}) => isDay ? 0 : Number(exposure),
                         frame   : {key: 'frame', twoWay: true},
                         from    : 'from',
                         store   : 'stores.stars',
@@ -103,7 +104,7 @@ class Viewport extends BaseViewport {
                             {tag: 'strong', cls: ['north-star-green'], text: 'green circle'},
                             {vtype: 'text', text: ' through time, or pick a star. '},
                             {tag: 'strong', cls: ['north-star-gold'], text: 'Gold'},
-                            {vtype: 'text', text: ' is your way from today.'}
+                            {vtype: 'text', text: ' leads there from today.'}
                         ]}
                     }, {
                         module     : ThemeSwitcher,
@@ -147,6 +148,18 @@ class Viewport extends BaseViewport {
                             cls   : ['north-star-note'],
                             tag   : 'p'
                         }]
+                    }, {
+                        module: Component,
+                        cls   : ['north-star-open'],
+                        tag   : 'p',
+                        text  : 'The path never quite closes:\nthe wobble wobbles, too.',
+
+                        bind: {
+                            style: ({to}) => {
+                                let {x, y} = Sky.project(Sky.poleAt(to));
+                                return {'--x': x, '--y': y}
+                            }
+                        }
                     }, {
                         module: StarNames,
                         bind  : {ages: 'ages'}
@@ -208,6 +221,7 @@ class Viewport extends BaseViewport {
                             text   : 'Today'
                         }, {
                             module: Container,
+                            bind  : {hidden: 'isDay'},
                             cls   : ['north-star-exposure'],
                             layout: 'base',
 
@@ -251,6 +265,33 @@ class Viewport extends BaseViewport {
          * @reactive
          */
         stateProvider: ViewportStateProvider
+    }
+
+    /**
+     * Triggered after the theme config got changed
+     * @param {String|null} value
+     * @param {String|null} oldValue
+     * @protected
+     */
+    afterSetTheme(value, oldValue) {
+        super.afterSetTheme(value, oldValue);
+        this.isConstructed && this.lookOutside()
+    }
+
+    /**
+     * @summary Tells the state whether it's day. Then the shutter opens for a moment only, since the light would drown the trails.
+     * @protected
+     */
+    lookOutside() {
+        this.setState('isDay', this.getTheme() === 'neo-theme-vega-light')
+    }
+
+    /**
+     *
+     */
+    onConstructed() {
+        super.onConstructed();
+        this.lookOutside()
     }
 }
 

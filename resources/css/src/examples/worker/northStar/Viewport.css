@@ -135,7 +135,7 @@
 }
 
 /* What stands in the middle of the ring and beside a star glows in ground, so the sky fades around the words */
-.north-star-caption, .north-star-name {
+.north-star-caption, .north-star-name, .north-star-open {
     text-shadow: 0 0 3px var(--north-star-ground), 0 0 5px var(--north-star-ground), 0 0 8px var(--north-star-ground), 0 0 12px var(--north-star-ground), 0 0 12px var(--north-star-ground);
 }
 
@@ -177,6 +177,25 @@
     }
 
     @container (height < 520px) or ((width < 600px) and (height < 700px)) {
+        display: none;
+    }
+}
+
+/* Says why the way stays open, below its end and below the circle that will come there */
+.north-star-open {
+    font       : italic 400 14px/1.35 var(--neo-font-family-sans);
+    left       : calc(var(--middle-x) + var(--x) * var(--unit));
+    position   : absolute;
+    text-align : center;
+    top        : calc(var(--middle-y) + (var(--y) + .108) * var(--unit) + 4px);
+    transform  : translateX(-50%);
+    white-space: pre;
+
+    @container (width < 600px) {
+        font-size: 12px;
+    }
+
+    @container (height < 700px) {
         display: none;
     }
 }
