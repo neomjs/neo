@@ -1,0 +1,196 @@
+.north-star {
+    /* The inks of the picture. The canvas worker reads them from the canvas. */
+    --north-star-cool  : var(--neo-color-text-info);
+    --north-star-crack : var(--neo-color-border-strong);
+    --north-star-gold  : var(--neo-color-border-repaired);
+    --north-star-ground: var(--neo-color-background-canvas);
+    --north-star-ink   : var(--neo-color-text-default);
+    --north-star-leaf  : var(--neo-color-border-success);
+    --north-star-muted : var(--neo-color-text-muted);
+    --north-star-shine : color-mix(in oklab, var(--north-star-gold) 45%, white);
+    --north-star-warm  : var(--neo-color-text-warning);
+
+    background    : var(--north-star-ground);
+    color         : var(--north-star-ink);
+    container-type: size;
+    height        : 100%;
+    overflow      : hidden;
+    position      : relative;
+    width         : 100%;
+
+    /* What stands on the sky lets it through, and its words keep the trails off with an edge of ground */
+    .neo-container {
+        background: transparent;
+    }
+
+    h1, p, .north-star-name .neo-button-text {
+        -webkit-text-stroke: 4px var(--north-star-ground);
+        margin             : 0;
+        paint-order        : stroke fill;
+    }
+}
+
+.north-star-sky {
+    cursor      : grab;
+    height      : 100%;
+    inset       : 0;
+    position    : absolute;
+    touch-action: none;
+    width       : 100%;
+
+    &:active {
+        cursor: grabbing;
+    }
+}
+
+.north-star-header {
+    column-gap           : var(--neo-space-4);
+    display              : grid;
+    grid-template-columns: minmax(0, 30ch) auto;
+    inset                : 0 0 auto;
+    justify-content      : space-between;
+    padding              : var(--neo-space-4) var(--neo-space-6);
+    pointer-events       : none;
+    position             : absolute;
+
+    h1 {
+        font: 600 20px/1.3 var(--neo-font-family-display);
+    }
+
+    p {
+        color    : var(--north-star-muted);
+        font     : 400 14px/1.4 var(--neo-font-family-sans);
+        text-wrap: balance;
+
+        @container (height < 520px) {
+            display: none;
+        }
+    }
+
+    .neo-button {
+        grid-area     : 1 / 2;
+        pointer-events: auto;
+    }
+}
+
+.north-star-caption {
+    left          : var(--middle-x);
+    pointer-events: none;
+    position      : absolute;
+    text-align    : center;
+    top           : var(--middle-y);
+    transform     : translate(-50%, -50%);
+    width         : calc(var(--unit) * .72);
+}
+
+.north-star-year {
+    font                : 300 clamp(30px, calc(var(--unit) * .085), 72px)/1.1 var(--neo-font-family-display);
+    font-variant-numeric: tabular-nums;
+}
+
+.north-star-north {
+    font: 600 clamp(15px, calc(var(--unit) * .028), 23px)/1.4 var(--neo-font-family-sans);
+}
+
+.north-star-distance {
+    color               : var(--north-star-muted);
+    font                : 400 clamp(13px, calc(var(--unit) * .022), 18px)/1.4 var(--neo-font-family-sans);
+    font-variant-numeric: tabular-nums;
+}
+
+/* Where the picture lies: its middle, and how long 1 is there. The page writes both from Sky.frameOf() */
+.north-star-ring, .north-star-names {
+    inset         : 0;
+    pointer-events: none;
+    position      : absolute;
+}
+
+/* A name stands outside of the ring, on the side of its star */
+.north-star-name.neo-button {
+    background    : transparent;
+    border        : 0;
+    height        : auto;
+    left          : calc(var(--middle-x) + var(--x) * var(--unit));
+    min-height    : 0;
+    padding       : 2px 6px;
+    pointer-events: auto;
+    position      : absolute;
+    top           : calc(var(--middle-y) + var(--y) * var(--unit));
+    transform     : translate(calc(-50% + var(--away-x) * (50% + 8px)), calc(-50% + var(--away-y) * (50% + 8px)));
+
+    .neo-button-text {
+        color      : var(--north-star-muted);
+        font       : 400 12px/1.25 var(--neo-font-family-sans);
+        text-align : center;
+        white-space: pre;
+
+        &::first-line {
+            color      : var(--north-star-ink);
+            font-size  : 14px;
+            font-weight: 600;
+        }
+    }
+
+    &.pressed .neo-button-text::first-line {
+        color: var(--neo-color-text-success);
+    }
+
+    @container (width < 600px) {
+        padding: 2px;
+
+        .neo-button-text {
+            font-size: 11px;
+
+            &::first-line {
+                font-size: 12px;
+            }
+        }
+    }
+}
+
+.north-star .north-star-controls {
+    background    : linear-gradient(transparent, var(--north-star-ground) 55%);
+    display       : grid;
+    gap           : var(--neo-space-2);
+    inset         : auto 0 0;
+    padding       : var(--neo-space-6) max(var(--neo-space-6), calc(50% - 460px)) var(--neo-space-5);
+    pointer-events: none;
+    position      : absolute;
+
+    > .neo-slider, .neo-button {
+        pointer-events: auto;
+    }
+
+    .neo-slider-mark-dot {
+        background-color: var(--north-star-ink);
+        border-radius   : 50%;
+        height          : 6px;
+        width           : 6px;
+    }
+
+    @container (height < 520px) {
+        align-items          : center;
+        column-gap           : var(--neo-space-6);
+        grid-template-columns: minmax(0, 1fr) auto;
+        padding              : var(--neo-space-5) var(--neo-space-6) var(--neo-space-3);
+
+        .north-star-note {
+            display: none;
+        }
+    }
+}
+
+.north-star-note {
+    font      : italic 400 17px/1.4 var(--neo-font-family-sans);
+    min-height: 1.4em;
+    text-align: center;
+    text-wrap : balance;
+}
+
+.north-star-actions {
+    align-items    : center;
+    display        : flex;
+    flex-wrap      : wrap;
+    gap            : var(--neo-space-2) var(--neo-space-3);
+    justify-content: center;
+}

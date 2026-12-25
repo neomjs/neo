@@ -1,0 +1,188 @@
+/**
+ * @file test/playwright/unit/examples/worker/northStar/SkyRenderer.spec.mjs
+ * @summary Holds the renderer of the north star example to its rules: it follows the named year without passing it, rests when it is
+ * there, jumps for those who want no motion, gilds only where the pole has been, and draws one arc for each star.
+ */
+
+import {setup} from '../../../../setup.mjs';
+
+setup({appConfig: {name: 'NorthStarSkyRendererTest'}});
+
+import {expect, test} from '@playwright/test';
+import Neo            from '../../../../../../src/Neo.mjs';
+import * as core      from '../../../../../../src/core/_export.mjs';
+import Sky            from '../../../../../../examples/worker/northStar/Sky.mjs';
+import SkyRenderer    from '../../../../../../examples/worker/northStar/canvas/SkyRenderer.mjs';
+
+const
+    from  = -12043,
+    to    = 13596,
+    stars = [
+        {bv: 1.4, dec: 74.1556, id: 5563, mag: 2.08, name: 'Kochab',  pmDec: .012, pmRa: -.032, ra: 222.6763},
+        {bv:  .6, dec: 89.2642, id:  424, mag: 2.02, name: 'Polaris', pmDec: -.015, pmRa: .038, ra: 37.9529},
+        Sky.vega
+    ];
+
+/**
+ * @summary A 2D context that notes which arcs were drawn.
+ * @returns {{arcs: Array[], context: Object}}
+ */
+function createContext() {
+    const arcs = [],
+        noop   = () => {},
+        canvas = {height: 900, width: 1440};
+
+    return {arcs, context: {
+        arc                 : (...args) => arcs.push(args),
+        beginPath           : noop,
+        canvas,
+        closePath           : noop,
+        createRadialGradient: () => ({addColorStop: noop}),
+        fill                : noop,
+        fillRect            : noop,
+        lineTo              : noop,
+        moveTo              : noop,
+        setTransform        : noop,
+        stroke              : noop,
+        translate           : noop
+    }}
+}
+
+test.describe('Neo.examples.worker.northStar.canvas.SkyRenderer', () => {
+    let arcs, time;
+
+    /**
+     * @summary Grants the frames the renderer asks for, 60 a second.
+     * @param {Number} [most=600]
+     * @returns {Number[]} The year of each frame
+     */
+    function run(most=600) {
+        const years = [];
+
+        while (SkyRenderer.clock.animationId !== null && years.length < most) {
+            SkyRenderer.clock.cancel();
+            SkyRenderer.onFrame(time += 1000 / 60);
+            years.push(SkyRenderer.shown.year)
+        }
+
+        return years
+    }
+
+    test.beforeEach(() => {
+        const {arcs: drawn, context} = createContext();
+
+        arcs = drawn;
+        time = 0;
+
+        SkyRenderer.set({canvas: context.canvas, canvasId: 'sky', context, windowId: 'one'});
+        SkyRenderer.updateSize({height: 900, width: 1440});
+        SkyRenderer.setStars({figures: [[5563, 424]], from, named: [424, 7001], stars, to})
+    });
+
+    test.afterEach(() => {
+        SkyRenderer.clearGraph();
+        SkyRenderer.clock.cancel()
+    });
+
+    test('opens on the named year, with the shutter closed', () => {
+        SkyRenderer.setSky({exposure: 4, year: 2026});
+        SkyRenderer.clock.cancel();
+        SkyRenderer.onFrame(0);
+
+        expect(SkyRenderer.shown.year).toBe(2026);
+        expect(SkyRenderer.shown.exposure).toBeGreaterThan(0);
+        expect(SkyRenderer.shown.exposure).toBeLessThan(.1)
+    });
+
+    test('follows to another year without passing it, and rests there', () => {
+        SkyRenderer.setSky({exposure: 0, year: 2026});
+        run();
+        SkyRenderer.setSky({exposure: 0, year: -9000});
+
+        const years = run(),
+            steps   = years.map((year, index) => Math.abs(year - (index ? years[index - 1] : 2026)));
+
+        expect(years.at(-1)).toBe(-9000);
+        expect(Math.min(...years)).toBe(-9000);
+        expect(years.length).toBeGreaterThan(60);
+        expect(years.length).toBeLessThan(180);
+
+        // It sets off gently and never goes faster than it may
+        expect(Math.max(...steps)).toBeLessThan(SkyRenderer.pace.year.most / 60 * 1.01);
+        expect(steps[0]).toBeLessThan(Math.max(...steps) / 4);
+
+        const {frames} = SkyRenderer;
+
+        expect(SkyRenderer.getShown()).toMatchObject({frames, isMoving: false, year: -9000});
+        expect(run()).toEqual([])
+    });
+
+    test('is there at once for those who want no motion', () => {
+        SkyRenderer.setSky({exposure: 4, still: true, year: 2026});
+        expect(run()).toEqual([2026]);
+        SkyRenderer.setSky({exposure: 4, still: true, year: 7539});
+        expect(run()).toEqual([7539]);
+        expect(SkyRenderer.shown.exposure).toBe(4);
+        expect(SkyRenderer.mended).toEqual({from: 2026, to: 7539})
+    });
+
+    test('gilds the seam as far as the pole has gone, and no further', () => {
+        SkyRenderer.setSky({exposure: 0, year: 2026});
+        run();
+        expect(SkyRenderer.mended).toEqual({from: 2026, to: 2026});
+
+        SkyRenderer.setSky({exposure: 0, year: 5000});
+        run(20);
+        expect(SkyRenderer.mended.from).toBe(2026);
+        expect(SkyRenderer.mended.to).toBe(SkyRenderer.shown.year);
+        expect(SkyRenderer.mended.to).toBeLessThan(5000);
+
+        run();
+        SkyRenderer.setSky({exposure: 0, year: -500});
+        run();
+        expect(SkyRenderer.mended).toEqual({from: -500, to: 5000})
+    });
+
+    test('draws each star as one arc, as long as the shutter was open', () => {
+        SkyRenderer.setSky({exposure: 6, still: true, year: 2026});
+        run();
+
+        const {scale} = Sky.frameOf({height: 900, width: 1440}),
+            trails    = arcs.filter(([, , , begin, end]) => end - begin < 6);
+
+        expect(trails).toHaveLength(stars.length);
+
+        // Polaris is so close to the pole that the picture hardly bends its circle: six hours are a quarter of it
+        const polaris = trails.find(([, , radius]) => radius < scale * .02);
+
+        expect(polaris[4] - polaris[3]).toBeCloseTo(Math.PI / 2, 1)
+    });
+
+    test('draws points while the shutter is closed', () => {
+        SkyRenderer.setSky({exposure: 0, still: true, year: 2026});
+        run();
+
+        // The stars, and the circle around the pole
+        expect(arcs).toHaveLength(stars.length + 1);
+        expect(arcs.every(([, , , begin, end]) => begin === 0 && end === 2 * Math.PI)).toBe(true)
+    });
+
+    test('lays the same cracks every time', () => {
+        const first = JSON.stringify(SkyRenderer.createSeam(from, to));
+
+        expect(JSON.stringify(SkyRenderer.createSeam(from, to))).toBe(first);
+        expect(SkyRenderer.seam.branches.length).toBeGreaterThan(5)
+    });
+
+    test('does not let go of its canvas for the sake of another', () => {
+        SkyRenderer.setSky({exposure: 0, year: 2026});
+        run();
+        SkyRenderer.clearGraph({canvasId: 'other'});
+        expect(SkyRenderer.shown.year).toBe(2026);
+        SkyRenderer.clearGraph({canvasId: 'sky', windowId: 'two'});
+        expect(SkyRenderer.shown.year).toBe(2026);
+        SkyRenderer.clearGraph({canvasId: 'sky', windowId: 'one'});
+        expect(SkyRenderer.shown).toBeNull();
+        expect(SkyRenderer.mended).toBeNull()
+    })
+});
