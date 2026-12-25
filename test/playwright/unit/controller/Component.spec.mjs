@@ -333,6 +333,71 @@ test.describe('Neo.controller.Component dynamic parent and controller lookup', (
         expect(controlledLeaf.controller.getParent()).toBeNull()
     });
 
+    test('moving a view with its own controller into a container without a controller preserves the previous controller', () => {
+        let calledWith = null;
+
+        const explicitOwner = track(Neo.create(Container, {
+            appName   : 'ControllerComponentTest',
+            controller: ExplicitController,
+            windowId  : 1
+        }));
+
+        const containerA = track(Neo.create(Container, {
+            appName   : 'ControllerComponentTest',
+            controller: ControllerA,
+            items     : [{
+                module    : Component,
+                controller: ChildController
+            }, {
+                module: Component
+            }, {
+                module    : Component,
+                controller: {
+                    module: ChildController,
+                    parent: explicitOwner.controller
+                }
+            }],
+            windowId  : 1
+        }));
+
+        const popoutContainer = track(Neo.create(Container, {
+            appName : 'ControllerComponentTest',
+            windowId: 1
+        }));
+
+        const child         = track(containerA.items[0]),
+              plainChild    = track(containerA.items[1]),
+              explicitChild = track(containerA.items[2]);
+
+        containerA.controller.onActionA = function(data) {
+            calledWith = data;
+            return 'A'
+        };
+
+        child.on('customAction', 'onActionA');
+
+        popoutContainer.add([child, plainChild, explicitChild]);
+
+        expect(child.controller.getParent()).toBe(containerA.controller);
+        expect(child.controller.getHandlerScope('onActionA')).toBe(containerA.controller);
+        expect(child.controller.getHandlerScope('onChildAction')).toBe(child.controller);
+        expect(resolveCallback('onActionA', child)).toEqual({
+            fn   : containerA.controller.onActionA,
+            scope: containerA.controller
+        });
+
+        child.fire('customAction', {tag: 'popout'});
+        expect(calledWith).toMatchObject({tag: 'popout'});
+
+        expect(plainChild.getController().getParent()).toBe(containerA.controller);
+        expect(resolveCallback('onActionA', plainChild)).toEqual({
+            fn   : containerA.controller.onActionA,
+            scope: containerA.controller
+        });
+
+        expect(explicitChild.controller.getParent()).toBe(explicitOwner.controller)
+    });
+
     test('getParent() returns null safely when controller has no component reference', () => {
         const component = track(Neo.create(Component, {
             appName   : 'ControllerComponentTest',
