@@ -269,24 +269,26 @@ class Rectangle extends DOMRect {
 
     /**
      * Adjusts a DOMRect object to a new position
-     * @param {Object} rect
-     * @param {Number|null} [x=null]
-     * @param {Number|null} [y=null]
-     * @returns {Object} movedRect
+     * @param {DOMRect|Neo.util.Rectangle|Object} rect A DOMRect instance, a
+     * Neo.util.Rectangle or a plain rect object with x, y, width and height
+     * @param {Number|null} [x=null] Pass null to leave the x axis unchanged
+     * @param {Number|null} [y=null] Pass null to leave the y axis unchanged
+     * @returns {Neo.util.Rectangle} movedRect A new rect with finite x, y, width,
+     * height, top, right, bottom and left values; the source rect is not mutated
      */
     static moveBy(rect, x=null, y=null) {
-        let movedRect = {...rect};
+        // The geometry of a DOMRect lives in non-enumerable prototype getters,
+        // so an object spread drops every coordinate (=> NaN downstream). Read
+        // the fields via property access instead and shift the origin only:
+        // left, right, top and bottom derive from x, y, width and height.
+        const movedRect = Rectangle.clone(rect);
 
         if (Neo.isNumber(x)) {
-            movedRect.left  += x;
-            movedRect.right += x;
-            movedRect.x     += x;
+            movedRect.x += x;
         }
 
         if (Neo.isNumber(y)) {
-            movedRect.bottom += y;
-            movedRect.top    += y;
-            movedRect.y      += y;
+            movedRect.y += y;
         }
 
         return movedRect;
@@ -294,24 +296,24 @@ class Rectangle extends DOMRect {
 
     /**
      * Adjusts a DOMRect object to a new position
-     * @param {Object} rect
-     * @param {Number|null} [x=null]
-     * @param {Number|null} [y=null]
-     * @returns {Object} movedRect
+     * @param {DOMRect|Neo.util.Rectangle|Object} rect A DOMRect instance, a
+     * Neo.util.Rectangle or a plain rect object with x, y, width and height
+     * @param {Number|null} [x=null] Pass null to leave the x axis unchanged
+     * @param {Number|null} [y=null] Pass null to leave the y axis unchanged
+     * @returns {Neo.util.Rectangle} movedRect A new rect with finite x, y, width,
+     * height, top, right, bottom and left values; the source rect is not mutated
      */
     static moveTo(rect, x=null, y=null) {
-        let movedRect = {...rect};
+        // Same spread pitfall as #moveBy: clone via property access and move
+        // the origin; right and bottom re-derive from the preserved width/height.
+        const movedRect = Rectangle.clone(rect);
 
         if (Neo.isNumber(x)) {
-            movedRect.left  = x;
-            movedRect.right = x + movedRect.width;
-            movedRect.x     = x;
+            movedRect.x = x;
         }
 
         if (Neo.isNumber(y)) {
-            movedRect.bottom = y + movedRect.height;
-            movedRect.top    = y;
-            movedRect.y      = y;
+            movedRect.y = y;
         }
 
         return movedRect;
