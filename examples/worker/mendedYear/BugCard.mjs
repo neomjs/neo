@@ -30,6 +30,7 @@ class BugCard extends Container {
             items: [{
                 module: Component,
                 bind  : {text: ({halfText, totalText}) => `Half of all ${totalText} bugs were mended within ${halfText}.`},
+                cls   : ['mended-year-half-note'],
                 tag   : 'p'
             }, {
                 module: Component,

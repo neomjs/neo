@@ -206,7 +206,7 @@ void main() {
 
     // The hand comes from under the bowl, where it goes on up the wall. The name of its day stands on the edge below
     float off    = (fract(angle - uBand.z + 0.5) - 0.5) * 6.2831853 * far;
-    vec2  name   = vec2(off / 0.72 + 0.5, -vPoint.y / 0.16);
+    vec2  name   = vec2(off / 1.04 + 0.5, -vPoint.y / 0.16);
     float hand   = 0.6 * isTop * smoothstep(0.007, 0.003, abs(off)) * step(0.4, far) * step(inBand, -0.05);
 
     hand = max(hand, (1.0 - isTop) * step(0.0, name.x) * step(name.x, 1.0) * step(name.y, 1.0) * texture(uDay, name).a);
@@ -253,6 +253,7 @@ uniform vec3 uInk;
 uniform vec2 uGloss;   // how much of the room the glaze mirrors, and how much light goes through thin clay
 uniform vec2 uWell;    // the radius and the height of the flat bottom
 uniform vec3 uBand;    // its last part is the day of the hand as a part of the year
+uniform vec2 uReach;   // the height to which the hand goes up on the outside, and down on the inside
 uniform sampler2D uSign;
 out vec4 color;
 
@@ -270,9 +271,13 @@ void main() {
     vec3  tone    = uGlaze * (0.965 + 0.07 * noise(vec2(abs(angle) * 9.0, vOwn.y * 14.0)));
     float sign_   = vInside * step(vOwn.y, uWell.y) * texture(uSign, vOwn.xz / uWell.x / 1.6 + 0.5).a;
 
-    // The hand on the wall: this far the year has come, or here is the day on which the chosen bug was found
+    // The hand goes up the wall to the rim: this far the year has come. With a chosen bug it ends in a dot, where its crack passes the
+    // day on which it was found. On the inside of the wall it comes down to it
     float off     = (fract(angle / 6.2831853 - uBand.z + 0.5) - 0.5) * 6.2831853 * length(vOwn.xz);
-    float hand    = smoothstep(0.007, 0.003, abs(off)) * step(0.1, vOwn.y);
+    float past    = vOwn.y - mix(uReach.x, uReach.y, vInside);
+    float hand    = smoothstep(0.007, 0.003, abs(off)) * step(0.1, vOwn.y) * step(mix(past, -past, vInside), 0.0);
+
+    hand = max(hand * mix(0.4, 0.6, uGloss.y), step(uReach.x, 0.94) * smoothstep(0.021, 0.017, length(vec2(off, past))));
 
     tone = mix(tone, uInk * 0.6, sign_ * mix(0.5, 0.35, uGloss.y));
     float fresnel = 0.045 + 0.955 * pow(1.0 - facing, 5.0);
@@ -280,7 +285,7 @@ void main() {
     vec3  mirror  = room(reflect(-toEye, normal), 0.03, vec2(0.0, (1.0 - vInside) * smoothstep(0.97, 0.93, vOwn.y))) * mix(open, 1.0, 0.25) * mix(1.0, 0.35 + 0.65 * reach, vInside);
 
     vec3 light = tone * (uKeyColor * 0.30 * lit + soft + uKeyColor * thin * 0.05) + mirror * fresnel * uGloss.x;
-    color = vec4(develop(mix(light, uInk, hand * mix(0.4, 0.6, uGloss.y))), 1.0);
+    color = vec4(develop(mix(light, uInk, hand)), 1.0);
 }`
 };
 
@@ -434,10 +439,10 @@ void main() {
 
     // What is meant shows its own color, whatever the light, and everything else steps back
     vec3  plain  = encoded(own * mix(1.0, 0.62, uGloss.y) * (0.7 + 0.3 * sqrt(1.0 - bend * bend)));
-    vec3  tone   = develop(light * mix(1.0, vOn > 0.5 ? 1.0 : 0.8, uFocus));
+    vec3  tone   = develop(light * mix(1.0, vOn > 0.5 ? 1.0 : 0.9, uFocus));
 
     tone   = mix(tone, plain, vOn > 0.5 ? 0.85 * uFocus : 0.0);
-    cover *= mix(1.0, vOn > 0.5 ? 1.0 : mix(0.6, 0.42, uGloss.y), uFocus);
+    cover *= mix(1.0, vOn > 0.5 ? 1.0 : mix(0.7, 0.5, uGloss.y), uFocus);
     color  = vec4(tone, 1.0) * cover;
 }`
 };

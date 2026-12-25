@@ -162,37 +162,43 @@ test.describe('examples/worker/mendedYear', () => {
             await expect.poll(async () => Buffer.compare(before, await picture())).toBe(0)
         });
 
-        test('every word has its place, on wide pages and on tall ones', async ({page}) => {
+        test('every word has its place on every page, with a bug and without', async ({page}) => {
+            const crowded = () => page.locator('.mended-year').evaluate(node => {
+                // Every line of a text on its own. The box of a letter is higher than the letter, by about a sixth at either end
+                let range = document.createRange(),
+                    lines = [...node.querySelectorAll('h1, .mended-year-story p, .mended-year-count > *, .mended-year-search input, button, a, .neo-slider')]
+                        .filter(item => item.checkVisibility() && !item.querySelector('p, button'))
+                        .flatMap(item => {
+                            let end    = item.getBoundingClientRect().bottom,
+                                isText = !item.matches('button, a, input, .neo-slider'),
+                                text   = (item.innerText || item.className).slice(0, 30);
+
+                            range.selectNodeContents(item);
+
+                            // A long title is cut off after its first lines
+                            return [...(isText ? range : item).getClientRects()].filter(({top, width}) => top < end - 2 && width > 0).map(({bottom, height, left, right, top}) => ({
+                                bottom: bottom - (isText ? height / 6 : 0), item, left, right, text, top: top + (isText ? height / 6 : 0)
+                            }))
+                        });
+
+                return lines.flatMap((a, index) => [
+                    ...(a.left < 0 || a.top < 0 || a.right > innerWidth || a.bottom > innerHeight ? [`${a.text} leaves the page`] : []),
+                    ...lines.slice(index + 1)
+                        .filter(b => a.item !== b.item && a.right > b.left + 1 && b.right > a.left + 1 && a.bottom > b.top + 1 && b.bottom > a.top + 1)
+                        .map(b => `${a.text} touches ${b.text}`)
+                ])
+            });
+
             await open(page);
-            await page.getByRole('button', {name: 'Show the slowest fix'}).click();
-            await expect(page.locator('.mended-year-title')).not.toBeEmpty();
 
-            for (const [width, height] of [[1280, 720], [1024, 768], [768, 1024], [390, 844], [360, 640]]) {
+            for (const [width, height] of [[1280, 720], [1024, 768], [1024, 600], [844, 390], [768, 1024], [390, 844], [360, 640]]) {
                 await page.setViewportSize({height, width});
+                await expect.poll(crowded, `${width} × ${height}`).toEqual([]);
 
-                await expect.poll(() => page.locator('.mended-year').evaluate(node => {
-                    // Every line of a text on its own. The box of a letter is higher than the letter, by about a sixth at either end
-                    let range = document.createRange(),
-                        lines = [...node.querySelectorAll('h1, .mended-year-story p, .mended-year-count > *, .mended-year-search input, button, a, .neo-slider')]
-                            .filter(item => item.checkVisibility() && !item.querySelector('p, button'))
-                            .flatMap(item => {
-                                let isText = !item.matches('button, a, input, .neo-slider'),
-                                    text   = (item.innerText || item.className).slice(0, 30);
-
-                                range.selectNodeContents(item);
-
-                                return [...(isText ? range : item).getClientRects()].filter(({width}) => width > 0).map(({bottom, height, left, right, top}) => ({
-                                    bottom: bottom - (isText ? height / 6 : 0), item, left, right, text, top: top + (isText ? height / 6 : 0)
-                                }))
-                            });
-
-                    return lines.flatMap((a, index) => [
-                        ...(a.left < 0 || a.top < 0 || a.right > innerWidth || a.bottom > innerHeight ? [`${a.text} leaves the page`] : []),
-                        ...lines.slice(index + 1)
-                            .filter(b => a.item !== b.item && a.right > b.left + 1 && b.right > a.left + 1 && a.bottom > b.top + 1 && b.bottom > a.top + 1)
-                            .map(b => `${a.text} touches ${b.text}`)
-                    ])
-                }), `${width} × ${height}`).toEqual([])
+                await page.getByRole('button', {name: 'Show the slowest fix'}).click();
+                await expect(page.locator('.mended-year-title')).toBeVisible();
+                await expect.poll(crowded, `${width} × ${height}, with a bug`).toEqual([]);
+                await page.getByRole('button', {name: 'Close'}).click()
             }
         })
     });

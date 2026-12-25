@@ -114,8 +114,15 @@ class Viewport extends BaseViewport {
                     }, {
                         module: Component,
                         bind  : {hidden: ({hasBowl}) => !hasBowl},
+                        cls   : ['mended-year-width-note'],
                         tag   : 'p',
                         text  : 'The wider a crack, the longer the bug was open.'
+                    }, {
+                        module: Component,
+                        bind  : {hidden: ({hasBowl}) => !hasBowl},
+                        cls   : ['mended-year-gold-note'],
+                        tag   : 'p',
+                        text  : 'The gold is kintsugi, the Japanese art of mending what broke and letting it show.'
                     }, {
                         module: Component,
                         bind  : {hidden: 'hasBowl'},

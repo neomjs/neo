@@ -155,6 +155,7 @@ class BowlRenderer extends CanvasBase {
         date : {most: 420, off: .01,   settle: .12},
         focus: {most: 8,   off: .004,  settle: .1},
         hand : {most: 420, off: .01,   settle: .12},
+        reach: {most: 8,   off: .002,  settle: .12},
         tilt : {most: 3,   off: .0005, settle: .16},
         turn : {most: 7,   off: .0005, settle: .22},
         zoom : {most: 9,   off: .001,  settle: .16}
@@ -167,8 +168,8 @@ class BowlRenderer extends CanvasBase {
     scene = null
     /**
      * What is on the canvas. `focus` is 1 when everything has stepped back behind the seams that are meant. `hand` is the day to which
-     * the hand on the wheel points: `date`, or the one on which the chosen bug was found.
-     * @member {{date: Number, focus: Number, hand: Number, tilt: Number, turn: Number, zoom: Number}|null} shown=null
+     * the hand points: `date`, or the one on which the chosen bug was found. `reach` is how far up the wall it goes, 1 is the rim.
+     * @member {{date: Number, focus: Number, hand: Number, reach: Number, tilt: Number, turn: Number, zoom: Number}|null} shown=null
      */
     shown = null
     /**
@@ -406,6 +407,7 @@ class BowlRenderer extends CanvasBase {
             uPace  : [3, 7].map(days => Math.max(1e-4, days * Math.min(1, Math.abs(me.speed.date ?? 0) / 26))),
             uPixel : 1 / unit / ratio,
             uPool  : room.pool,
+            uReach : ['outside', 'inside'].map(side => Bowl.sample(side, shown.reach).height),
             uRight : right,
             uSearch: me.found ? 1 : 0,
             uShift : [2 * camera.x / width - 1, 1 - 2 * camera.y / height],
@@ -493,21 +495,20 @@ class BowlRenderer extends CanvasBase {
     }
 
     /**
-     * @summary Finds the place of the wheel on the canvas. On a wide page the words stand to its left, on a tall one above and below. There
-     * the months take the whole width, and all of it stands a little higher, so the day on the edge of the wheel is seen.
+     * @summary Finds the place of the wheel on the canvas. It takes the room that `Viewport.css` leaves, from the rim of the bowl to the day
+     * on the edge of the wheel. On a wide page the words stand to its left and the controls below. On a tall one the words stand above it,
+     * and below is a sheet with the bug and the controls.
      * @param {{height: Number, width: Number}} size
      * @returns {{scale: Number, x: Number, y: Number}} In CSS pixels. `scale` is the radius of the bowl
      * @static
      */
     static frameOf({height, width}) {
-        let isWide = width > height,
-            room   = isWide ? width - Math.min(380, width * .34) : width;
+        let isWide         = width > height,
+            room           = isWide ? width - Math.min(380, width * .34) : width,
+            [above, below] = isWide ? [0, height - 72] : [height < 760 ? 215 : 262, height - 250],
+            scale          = Math.max(60, Math.min(room / (isWide ? 3.1 : 2.8), (below - above) / (isWide ? 2.7 : 2.2)));
 
-        return {
-            scale: isWide ? Math.min(room / 3.1, height * .34) : Math.min(width / 2.8, height * .2),
-            x    : isWide ? width - room / 2 : width / 2,
-            y    : height * (isWide ? .47 : .46)
-        }
+        return {scale, x: width - room / 2, y: (above + below) / 2 - scale * .21}
     }
 
     /**
@@ -702,6 +703,7 @@ class BowlRenderer extends CanvasBase {
                 date, tilt, zoom,
                 focus: me.found || index >= 0 ? 1 : 0,
                 hand : me.bugs[index]?.found ?? date,
+                reach: me.whereIs({id: chosen})?.up ?? 1,
                 turn : from + ((turn - from + Math.PI) % fullTurn + fullTurn) % fullTurn - Math.PI
             };
 
@@ -796,15 +798,17 @@ class BowlRenderer extends CanvasBase {
      * @protected
      */
     writeDay() {
-        let me    = this,
-            today = new Date(Date.UTC(me.year, 0, 1) + me.goal.hand * 864e5).toLocaleString('en-GB', {day: 'numeric', month: 'long', timeZone: 'UTC'});
+        let me             = this,
+            {chosen, hand} = me.goal,
+            day            = new Date(Date.UTC(me.year, 0, 1) + hand * 864e5).toLocaleString('en-GB', {day: 'numeric', month: 'long', timeZone: 'UTC'}),
+            today          = chosen < 0 ? day : `Found ${day}`;
 
         if (me.today !== today) {
             me.today = today;
 
-            me.writeText({height: 128, texture: me.scene.day, unit: 2, width: 576, write: pen => {
+            me.writeText({height: 128, texture: me.scene.day, unit: 2, width: 832, write: pen => {
                 pen.font = '600 74px "Source Sans 3", "Helvetica Neue", Arial, sans-serif';
-                pen.fillText(today, 288, 68)
+                pen.fillText(today, 416, 68)
             }})
         }
     }

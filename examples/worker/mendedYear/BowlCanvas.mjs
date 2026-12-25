@@ -78,12 +78,6 @@ class BowlCanvas extends MotionCanvas {
             Up      : 'onKeyUp'
         },
         /**
-         * How far to the right of the middle the day of the picture stands, as an angle: what has happened takes more room than what
-         * hasn't.
-         * @member {Number} lead=.35
-         */
-        lead: .35,
-        /**
          * The id of the bug under the pointer.
          * @member {Number|null} pointed_=null
          * @reactive
@@ -201,7 +195,7 @@ class BowlCanvas extends MotionCanvas {
     afterSetDate(value, oldValue) {
         let me = this;
 
-        me.turn = value / me.days * Math.PI * 2 - me.lead;
+        me.turn = value / me.days * Math.PI * 2;
         me.paint()
     }
 

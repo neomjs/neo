@@ -21,8 +21,8 @@
         background: transparent;
     }
 
-    /* Buttons stand in line with the words. What is between them is a gap */
-    .neo-button {
+    /* All of it stands in line with the words. What is between is a gap */
+    .neo-button, .neo-textfield {
         margin: 0;
     }
 
@@ -44,7 +44,7 @@
     }
 
     &:focus-visible {
-        outline       : 2px solid var(--neo-color-border-focus, var(--mended-year-gold));
+        outline       : var(--neo-focus-ring-width) solid var(--neo-color-focus-ring);
         outline-offset: -2px;
     }
 }
@@ -189,15 +189,11 @@
     }
 }
 
-/* On a tall page the words stand above the bowl, and the bug below it */
-@container (orientation: portrait) {
+/* On a small page the words are smaller, and the numbers stand in one line */
+@container (orientation: portrait) or (max-height: 600px) {
     .mended-year .mended-year-story {
-        background    : linear-gradient(var(--mended-year-ground) 75%, transparent);
-        font-size     : 14px;
-        inset         : 0 0 auto;
-        padding       : var(--neo-space-4);
-        padding-bottom: var(--neo-space-6);
-        width         : 100%;
+        font-size: 14px;
+        padding  : var(--neo-space-4);
 
         h1 {
             font-size: 22px;
@@ -206,7 +202,6 @@
         p {
             font-size : 14px;
             margin-top: var(--neo-space-1);
-            max-width : none;
         }
     }
 
@@ -224,6 +219,49 @@
         font-size: 20px;
     }
 
+    .mended-year .mended-year-title {
+        display           : -webkit-box;
+        overflow          : hidden;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+    }
+
+    .mended-year .mended-year-controls {
+        padding: var(--neo-space-3) var(--neo-space-4);
+    }
+}
+
+/* A low page has room for what the bowl is about, and for one bug */
+@container (orientation: landscape) and (max-height: 600px) {
+    .mended-year {
+        .mended-year-gold-note, .mended-year-half-note, .mended-year-width-note {
+            display: none;
+        }
+
+        .mended-year-bug {
+            margin-top: var(--neo-space-2);
+            min-height: 0;
+        }
+
+        .mended-year-title {
+            -webkit-line-clamp: 1;
+        }
+    }
+}
+
+/* On a tall page the words stand above the bowl, and the bug below it */
+@container (orientation: portrait) {
+    .mended-year .mended-year-story {
+        background    : linear-gradient(var(--mended-year-ground) 75%, transparent);
+        inset         : 0 0 auto;
+        padding-bottom: var(--neo-space-6);
+        width         : 100%;
+
+        p {
+            max-width: none;
+        }
+    }
+
     /* A sheet at the lower edge, with the two rows of controls on it */
     .mended-year .mended-year-bug {
         background: var(--mended-year-ground);
@@ -233,16 +271,6 @@
         padding   : var(--neo-space-2) var(--neo-space-4);
         position  : fixed;
 
-        p {
-            margin-top: var(--neo-space-1);
-        }
-
-        .mended-year-title {
-            display           : -webkit-box;
-            overflow          : hidden;
-            -webkit-box-orient: vertical;
-            -webkit-line-clamp: 2;
-        }
     }
 
     .mended-year .mended-year-themes {
@@ -251,7 +279,6 @@
 
     .mended-year .mended-year-controls {
         flex-wrap: wrap;
-        padding  : var(--neo-space-3) var(--neo-space-4);
     }
 
     /* The wheel names the months, and there's no room to do it twice */
@@ -269,6 +296,13 @@
         .neo-textfield {
             flex: 1;
         }
+    }
+}
+
+/* A small phone has no room for it */
+@container (orientation: portrait) and (max-height: 760px) {
+    .mended-year .mended-year-gold-note {
+        display: none;
     }
 }
 

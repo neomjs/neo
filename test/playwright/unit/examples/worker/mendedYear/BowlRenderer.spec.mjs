@@ -165,7 +165,7 @@ test.describe('Neo.examples.worker.mendedYear.canvas.BowlRenderer', () => {
         run();
         BowlRenderer.setView({date: 300, still: true, tilt: 1, turn: 2, zoom: 3});
 
-        expect(run()).toEqual([{date: 300, focus: 0, hand: 300, tilt: 1, turn: 2, zoom: 3}])
+        expect(run()).toEqual([{date: 300, focus: 0, hand: 300, reach: 1, tilt: 1, turn: 2, zoom: 3}])
     });
 
     test('turns the shorter way', () => {
@@ -343,21 +343,27 @@ test.describe('Neo.examples.worker.mendedYear.canvas.BowlRenderer', () => {
 
     test('points with the hand to the day of the chosen bug, and names it, and back to the day of the picture', () => {
         const {found, id} = cuts[0],
-              hand        = () => card.draws.findLast(({values}) => values.uBand).values.uBand[2] * days;
+              place       = BowlRenderer.whereIs({id}),
+              // The angle of the hand, and the heights at which it ends on both sides of the wall
+              hand        = () => {
+                  const {uBand, uReach} = card.draws.findLast(({values}) => values.uReach).values;
+                  return [uBand[2] * days, ...uReach].map(value => Number(value.toFixed(6)))
+              },
+              heights     = up => ['outside', 'inside'].map(side => Number(Bowl.placeOf({side, turn: 0, up}).point[1].toFixed(6)));
 
         BowlRenderer.setView({...view, date: 300});
         run();
-        expect(hand()).toBeCloseTo(300, 9);
+        expect(hand()).toEqual([300, ...heights(1)]);
 
         BowlRenderer.setView({...view, chosen: id, date: 300});
         run();
-        expect(hand()).toBeCloseTo(found, 9);
+        expect(hand()).toEqual([Number(found.toFixed(6)), ...heights(place.up)]);
         expect(BowlRenderer.shown.date).toBe(300);
-        expect(BowlRenderer.today).toBe('23 January');
+        expect(BowlRenderer.today).toBe('Found 23 January');
 
         BowlRenderer.setView({...view, date: 300});
         run();
-        expect(hand()).toBeCloseTo(300, 9);
+        expect(hand()).toEqual([300, ...heights(1)]);
         expect(BowlRenderer.today).toBe('28 October')
     });
 
@@ -434,12 +440,14 @@ test.describe('Neo.examples.worker.mendedYear.canvas.BowlRenderer', () => {
         for (const [width, height] of [[1920, 1080], [1440, 900], [1280, 720], [1024, 768], [844, 390], [820, 1180], [768, 1024], [390, 844], [360, 640]]) {
             const {scale, x, y} = BowlRenderer.constructor.frameOf({height, width}),
                   // On a tall page the edge of the wheel may leave, but not the months
-                  radius        = width > height ? Mesh.wheel.radius : Mesh.wheel.band[1];
+                  radius        = width > height ? Mesh.wheel.radius : Mesh.wheel.band[1],
+                  // The words above, and the controls or the sheet below
+                  [top, bottom] = width > height ? [0, height - 72] : [height < 760 ? 215 : 262, height - 250];
 
             expect(x - scale * radius, `${width}x${height}`).toBeGreaterThan(width > height ? width * .2 : 0);
             expect(x + scale * radius, `${width}x${height}`).toBeLessThan(width);
-            expect(y - scale, `${width}x${height}`).toBeGreaterThan(0);
-            expect(y + scale * 1.1, `${width}x${height}`).toBeLessThan(height)
+            expect(y - scale * .88, `${width}x${height}`).toBeGreaterThan(top);
+            expect(y + scale * 1.3, `${width}x${height}`).toBeLessThan(bottom)
         }
     });
 });

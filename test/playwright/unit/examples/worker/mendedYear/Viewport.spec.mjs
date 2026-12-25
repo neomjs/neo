@@ -115,7 +115,7 @@ test.describe('Neo.examples.worker.mendedYear', () => {
         expect(about(1)).toEqual([1, 'The grid forgets a row', 'Found on 2 January by mia', 'Mended after 14 minutes by AI agent neo-opus-ada', true, 'https://github.com/neomjs/neo/issues/1']);
         expect(about(2).slice(2, 4)).toEqual(['Found on 1 March by AI agent neo-opus-vega', 'Mended after 40 days by tom']);
         expect(about(3)[3]).toBe('Mended after 5 hours');
-        expect(about(4).slice(3, 5)).toEqual(['Still open', false]);
+        expect(about(4).slice(3, 5)).toEqual(['Still open after 2 hours', false]);
         expect(about(null)[0]).toBeNull();
 
         // The crack under the pointer comes before the one that was chosen
@@ -300,7 +300,7 @@ test.describe('Neo.examples.worker.mendedYear', () => {
         const view = calls.filter(([name]) => name === 'setView').at(-1)[1];
 
         expect(view.date).toBe(100);
-        expect(view.turn).toBeCloseTo(100 / 365 * Math.PI * 2 - host.lead, 9)
+        expect(view.turn).toBeCloseTo(100 / 365 * Math.PI * 2, 9)
     });
 
     test('takes a hand on the wheel, and holds the year for it', () => {

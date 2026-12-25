@@ -172,7 +172,7 @@ class ViewportStateProvider extends StateProvider {
             foundText : `Found on ${me.dayText(cut.found)} by ${nameOf(row.finder)}`,
             id,
             isMended  : cut.mended !== null,
-            mendedText: cut.mended === null ? 'Still open' :
+            mendedText: cut.mended === null ? `Still open after ${spanOf(me.getData('end') - cut.found)}` :
                 `Mended after ${spanOf(cut.mended - cut.found)}${row.mender ? ` by ${nameOf(row.mender)}` : ''}`,
             title: row.title,
             url  : `https://github.com/neomjs/neo/issues/${id}`
