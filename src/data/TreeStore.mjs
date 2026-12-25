@@ -1665,13 +1665,14 @@ class TreeStore extends Store {
     }
 
     /**
-     * @summary Extends Store's key transaction to synchronize the tree's structural maps before edit notifications.
+     * @summary Extends Store's key transaction to synchronize the tree's structural maps and filter mask before edit notifications.
      *
      * In a standard Collection, updating a key just changes the primary lookup maps.
-     * However, in a TreeStore, a node's key is critical for both the O(1) `#allRecordsMap` lookup
-     * AND structural integrity in `#childrenMap` (where a node's key acts as the `parentId` for its children).
+     * However, in a TreeStore, a node's key is critical for the O(1) `#allRecordsMap` lookup,
+     * structural integrity in `#childrenMap` (where a node's key acts as the `parentId` for its children),
+     * and the `_keptNodes` filter visibility mask.
      *
-     * This override safely transitions both layers without creating ghost nodes or orphaned branches.
+     * This override safely transitions all layers without creating ghost nodes or orphaned branches.
      *
      * @param {Object|Neo.data.Record} item
      * @param {Number|String} newKey
@@ -1679,12 +1680,10 @@ class TreeStore extends Store {
      * @protected
      */
     updateKeyMaps(item, newKey) {
-        let me = this,
+        let me     = this,
             oldKey = me.getKey(item);
 
-        if (oldKey === newKey) {
-            return false;
-        }
+        if (oldKey === newKey) return false;
 
         // 1. Update the base Collection layer (Projection maps & allItems)
         super.updateKeyMaps(item, newKey);
@@ -1712,6 +1711,9 @@ class TreeStore extends Store {
                 }
             }
         }
+
+        // 4. Heal _keptNodes (Filter Mask)
+        me._keptNodes?.delete(oldKey) && me._keptNodes.add(newKey);
 
         return true;
     }
