@@ -111,12 +111,13 @@ class Filter extends Base {
     }
 
     /**
-     * @summary True while this filter narrows the collection: enabled, with a callback or a non-empty value.
+     * @summary True while this filter narrows the collection: enabled, with a callback, a unary operator or a non-empty value.
      * @member {Boolean} effective
      */
     get effective() {
         let me = this;
-        return !me.disabled && (!!me.filterBy || !(me.includeEmptyValues && (me.value === null || Neo.isEmpty(me.value))))
+        return !me.disabled && (!!me.filterBy || Filter.isUnaryOperator(me.operator)
+            || !(me.includeEmptyValues && (me.value === null || Neo.isEmpty(me.value))))
     }
 
     afterSetDisabled(...args) {
@@ -127,8 +128,8 @@ class Filter extends Base {
         this.fireChangeEvent(...args)
     }
 
-    afterSetFilterBy(value, oldValue) {
-        // todo
+    afterSetFilterBy(...args) {
+        this.fireChangeEvent(...args)
     }
 
     afterSetIsUpdating(value, oldValue) {
@@ -315,7 +316,7 @@ class Filter extends Base {
 
         return {
             disabled,
-            empty    : me.includeEmptyValues && (value === null || Neo.isEmpty(value)),
+            empty    : !Filter.isUnaryOperator(operator) && me.includeEmptyValues && (value === null || Neo.isEmpty(value)),
             filterBy : me._filterBy,
             operator,
             property : me._property,
@@ -423,6 +424,16 @@ class Filter extends Base {
     static typedIncluded(value, values) {
         let key = Filter.getValueKey(value);
         return values.some(candidate => Filter.getValueKey(candidate) === key)
+    }
+
+    /**
+     * @summary True for operators that ignore the filter value and read the record value alone.
+     * @param {String} operator
+     * @returns {Boolean}
+     * @static
+     */
+    static isUnaryOperator(operator) {
+        return operator === 'isDefined' || operator === 'isUndefined'
     }
 
     static ['isDefined'](a, b) {
