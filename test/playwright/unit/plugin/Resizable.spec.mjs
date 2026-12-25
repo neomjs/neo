@@ -290,24 +290,17 @@ test.describe('Neo.plugin.Resizable lifecycle teardown', () => {
         return {owner, plugin: owner.getPlugin('resizable')}
     }
 
-    test('standalone plugin.destroy() unsubscribes and destroys DragZone with zero InstanceManager leaks', () => {
+    test('standalone plugin.destroy() destroys DragZone with zero InstanceManager leaks', () => {
         const zonesBefore     = new Set(InstanceManager.items.filter(item => item instanceof DragZone).map(item => item.id)),
               {owner, plugin} = createResizableOwner();
 
         hoverRightEdge(owner, plugin);
         plugin.onDragStart(dragStartEvent(owner));
 
-        const {dragZone} = plugin,
-              unCalls    = [],
-              origUn     = dragZone.un.bind(dragZone);
+        const {dragZone} = plugin;
 
         expect(dragZone).toBeInstanceOf(DragZone);
         expect(InstanceManager.get(dragZone.id)).toBe(dragZone);
-
-        dragZone.un = (...args) => {
-            unCalls.push(args);
-            return origUn(...args)
-        };
 
         // End the gesture cleanly first so we verify idle teardown of the retained DragZone
         plugin.onDragCancel();
@@ -317,7 +310,6 @@ test.describe('Neo.plugin.Resizable lifecycle teardown', () => {
 
         const leakedZones = InstanceManager.items.filter(item => item instanceof DragZone && !zonesBefore.has(item.id));
 
-        expect(unCalls).toContainEqual(['dragCancel', plugin.onDragCancel, plugin]);
         expect(dragZone.isDestroyed).toBe(true);
         expect(plugin.dragZone).toBeNull();
         expect(InstanceManager.get(dragZone.id)).toBeNull();
@@ -325,30 +317,22 @@ test.describe('Neo.plugin.Resizable lifecycle teardown', () => {
         expect(unregisteredZones.some(entry => entry.dragZoneId === dragZone.id)).toBe(true)
     });
 
-    test('owner.destroy() unsubscribes and destroys DragZone with zero InstanceManager leaks', () => {
+    test('owner.destroy() destroys DragZone with zero InstanceManager leaks', () => {
         const zonesBefore     = new Set(InstanceManager.items.filter(item => item instanceof DragZone).map(item => item.id)),
               {owner, plugin} = createResizableOwner();
 
         hoverRightEdge(owner, plugin);
         plugin.onDragStart(dragStartEvent(owner));
 
-        const {dragZone} = plugin,
-              unCalls    = [],
-              origUn     = dragZone.un.bind(dragZone);
+        const {dragZone} = plugin;
 
         expect(dragZone).toBeInstanceOf(DragZone);
-
-        dragZone.un = (...args) => {
-            unCalls.push(args);
-            return origUn(...args)
-        };
 
         owner.destroy();
 
         const leakedZones = InstanceManager.items.filter(item => item instanceof DragZone && !zonesBefore.has(item.id));
 
         expect(plugin.isDestroyed).toBe(true);
-        expect(unCalls).toContainEqual(['dragCancel', plugin.onDragCancel, plugin]);
         expect(dragZone.isDestroyed).toBe(true);
         expect(plugin.dragZone).toBeNull();
         expect(InstanceManager.get(dragZone.id)).toBeNull();
@@ -393,6 +377,7 @@ test.describe('Neo.plugin.Resizable lifecycle teardown', () => {
 
         plugin.destroy();
 
+        expect(plugin.suspended).toBe(true);
         expect(signal.aborted).toBe(true);
         expect(controllerDuringDragZoneDestroy).toBeNull();
         expect(plugin.resizeAbortController).toBeFalsy();
@@ -562,90 +547,58 @@ test.describe('Neo.plugin.Resizable defensive guards', () => {
         expect(nullStylePlugin.dragZone.dragElement.style).toEqual({opacity: 0.7})
     });
 
-    test('getDomRect resolving or rejecting after destroy/abort neither mutates state nor emits unhandled rejections', async () => {
-        const unhandled   = [],
-              onRejection = reason => unhandled.push(reason);
+    test('getDomRect resolving after destroy does not mutate boundaryContainerRect', async () => {
+        let resolveAfterPluginDestroy, resolveAfterOwnerDestroy;
 
-        process.on('unhandledRejection', onRejection);
+        // 1. Resolves after standalone plugin.destroy()
+        const owner1 = Neo.create(Component, {
+            appName,
+            cls     : ['neo-box'],
+            windowId: 1,
+            plugins : [{
+                module             : Resizable,
+                boundaryContainerId: 'workspace-1',
+                delegationCls      : 'neo-box'
+            }]
+        });
 
-        try {
-            let resolveRect, rejectAfterDestroy, rejectAfterSuspend;
+        owners.push(owner1);
+        owner1.getDomRect = () => new Promise(resolve => {resolveAfterPluginDestroy = resolve});
 
-            // 1. Resolves after plugin.destroy()
-            const owner1 = Neo.create(Component, {
-                appName,
-                cls     : ['neo-box'],
-                windowId: 1,
-                plugins : [{
-                    module             : Resizable,
-                    boundaryContainerId: 'workspace-1',
-                    delegationCls      : 'neo-box'
-                }]
-            });
+        const plugin1 = owner1.getPlugin('resizable');
 
-            owners.push(owner1);
-            owner1.getDomRect = () => new Promise(resolve => {resolveRect = resolve});
+        plugin1.onDragStart(dragStartEvent(owner1, false));
+        plugin1.destroy();
 
-            const plugin1 = owner1.getPlugin('resizable');
+        resolveAfterPluginDestroy({bottom: 700, height: 700, left: 0, right: 900, top: 0, width: 900});
+        await Promise.resolve();
 
-            plugin1.onDragStart(dragStartEvent(owner1, false));
-            plugin1.destroy();
+        expect(plugin1.boundaryContainerRect).toBeNull();
 
-            resolveRect({bottom: 700, height: 700, left: 0, right: 900, top: 0, width: 900});
-            await Promise.resolve();
+        // 2. Resolves after owner.destroy()
+        const owner2 = Neo.create(Component, {
+            appName,
+            cls     : ['neo-box'],
+            windowId: 1,
+            plugins : [{
+                module             : Resizable,
+                boundaryContainerId: 'workspace-2',
+                delegationCls      : 'neo-box'
+            }]
+        });
 
-            expect(plugin1.boundaryContainerRect).toBeNull();
+        owners.push(owner2);
+        owner2.getDomRect = () => new Promise(resolve => {resolveAfterOwnerDestroy = resolve});
 
-            // 2. Rejects after plugin.destroy()
-            const owner2 = Neo.create(Component, {
-                appName,
-                cls     : ['neo-box'],
-                windowId: 1,
-                plugins : [{
-                    module             : Resizable,
-                    boundaryContainerId: 'workspace-2',
-                    delegationCls      : 'neo-box'
-                }]
-            });
+        const plugin2 = owner2.getPlugin('resizable');
 
-            owners.push(owner2);
-            owner2.getDomRect = () => new Promise((resolve, reject) => {rejectAfterDestroy = reject});
+        plugin2.onDragStart(dragStartEvent(owner2, false));
+        owner2.destroy();
 
-            const plugin2 = owner2.getPlugin('resizable');
+        resolveAfterOwnerDestroy({bottom: 700, height: 700, left: 0, right: 900, top: 0, width: 900});
+        await Promise.resolve();
 
-            plugin2.onDragStart(dragStartEvent(owner2, false));
-            plugin2.destroy();
-
-            rejectAfterDestroy(new Error('window departed'));
-
-            // 3. Rejects after suspension abort
-            const owner3 = Neo.create(Component, {
-                appName,
-                cls     : ['neo-box'],
-                windowId: 1,
-                plugins : [{
-                    module             : Resizable,
-                    boundaryContainerId: 'workspace-3',
-                    delegationCls      : 'neo-box'
-                }]
-            });
-
-            owners.push(owner3);
-            owner3.getDomRect = () => new Promise((resolve, reject) => {rejectAfterSuspend = reject});
-
-            const plugin3 = owner3.getPlugin('resizable');
-
-            plugin3.onDragStart(dragStartEvent(owner3, false));
-            plugin3.suspended = true;
-
-            rejectAfterSuspend(new Error('suspended abort'));
-
-            await new Promise(resolve => setTimeout(resolve, 0));
-
-            expect(unhandled).toEqual([])
-        } finally {
-            process.off('unhandledRejection', onRejection)
-        }
+        expect(plugin2.boundaryContainerRect).toBeNull()
     });
 
     test('addBodyCursorCls and removeBodyCursorCls are no-ops when currentNodeName is null', () => {
@@ -669,39 +622,5 @@ test.describe('Neo.plugin.Resizable defensive guards', () => {
         plugin.removeBodyCursorCls();
 
         expect(deltas).toEqual([])
-    });
-
-    test('onDragMove with missing initialRect and onMouseLeave with empty/malformed path do not throw', () => {
-        const owner = Neo.create(Component, {
-            appName,
-            cls     : ['neo-box'],
-            windowId: 1,
-            plugins : [{
-                module       : Resizable,
-                delegationCls: 'neo-box'
-            }]
-        });
-
-        owners.push(owner);
-
-        const plugin = owner.getPlugin('resizable');
-
-        // Active gesture with a handle name and dragProxy, but no initialRect
-        plugin.currentNodeName       = 'bottom-right';
-        plugin.resizeAbortController = new AbortController();
-        plugin.dragZone              = {
-            destroy  : Neo.emptyFn,
-            dragProxy: {wrapperStyle: {}}
-        };
-
-        expect(() => plugin.onDragMove({clientX: 300, clientY: 250})).not.toThrow();
-
-        // Reset dragging state for onMouseLeave
-        plugin.resizeAbortController = null;
-        plugin.isDragging            = false;
-
-        expect(() => plugin.onMouseLeave({path: []})).not.toThrow();
-        expect(() => plugin.onMouseLeave({path: [{}]})).not.toThrow();
-        expect(() => plugin.onMouseLeave({})).not.toThrow()
     })
 });

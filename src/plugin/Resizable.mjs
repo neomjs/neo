@@ -350,51 +350,22 @@ class Resizable extends Plugin {
     }
 
     /**
-     * @summary Aborts any active resize gesture, tears down `dragZone`, removes handles and detaches owner DOM listeners.
+     * @summary Cancels a running resize, takes handles and listeners off an owner that stays, and the drag zone along.
      * @param {...*} args Arguments forwarded to `super.destroy()`
      */
     destroy(...args) {
-        let me                                       = this,
-            {dragZone, owner, resizeAbortController} = me,
-            ownerAlive                               = Boolean(owner && !owner.isDestroying && !owner.isDestroyed),
-            style;
+        let me      = this,
+            {owner} = me;
 
-        if (resizeAbortController) {
-            resizeAbortController.abort();
-            me.resizeAbortController = null;
-
-            me.removeBodyCursorCls();
-
-            if (ownerAlive) {
-                style = owner[me.styleConfig];
-
-                if (style) {
-                    style.opacity         = me.ownerOpacity ?? null;
-                    owner[me.styleConfig] = style
-                }
-            }
-
-            me.ownerOpacity = undefined
+        if (!owner.isDestroying && !owner.isDestroyed) {
+            me.suspended = true;
+            owner.removeDomListeners(me.#domListeners)
+        } else if (me.resizeAbortController) {
+            me.resizeAbortController.abort();
+            me.removeBodyCursorCls()
         }
 
-        me.set({
-            boundaryContainerRect: null,
-            initialRect          : null,
-            isDragging           : false
-        });
-
-        if (dragZone) {
-            dragZone.un?.('dragCancel', me.onDragCancel, me);
-            dragZone.destroy?.();
-            me.dragZone = null
-        }
-
-        if (ownerAlive) {
-            me.removeAllNodes();
-            me.#domListeners && owner.removeDomListeners(me.#domListeners)
-        }
-
-        me.#domListeners = null;
+        me.dragZone?.destroy();
 
         super.destroy(...args)
     }
@@ -423,8 +394,8 @@ class Resizable extends Plugin {
 
         if (!me.resizeAbortController) return;
 
-        if (!dragZone?.dragProxy) {
-            dragZone?.onDragCancel({dragZoneId: dragZone.id});
+        if (!dragZone.dragProxy) {
+            dragZone.onDragCancel({dragZoneId: dragZone.id});
             return
         }
 
@@ -458,7 +429,7 @@ class Resizable extends Plugin {
 
         if (!node) {
             me.onDragEnd({})
-        } else if (rect && me.dragZone?.dragProxy) {
+        } else if (me.dragZone.dragProxy) {
             style = me.dragZone.dragProxy[me.styleConfig];
 
             if (node.includes('bottom')) {
@@ -550,7 +521,7 @@ class Resizable extends Plugin {
         for (; i < len; i++) {
             target = data.path[i];
 
-            if (target.cls?.includes(me.delegationCls)) {
+            if (target.cls.includes(me.delegationCls)) {
                 me.initialRect = target.rect
             }
 
@@ -565,10 +536,10 @@ class Resizable extends Plugin {
         // A container that is no ancestor of the dragged element (a dialog lives on the body) is measured by its id
         if (!me.boundaryContainerRect) {
             owner.getDomRect(containerId).then(rect => {
-                if (!me.isDestroyed && !controller.signal.aborted) {
+                if (!controller.signal.aborted) {
                     me.boundaryContainerRect = rect
                 }
-            }).catch(Neo.emptyFn)
+            })
         }
 
         me.addBodyCursorCls();
@@ -622,7 +593,7 @@ class Resizable extends Plugin {
 
         if (!me.isDragging && !me.owner.isDragging) {
             // limit the event to delegation targets
-            if (data?.path?.[0]?.cls?.includes(me.delegationCls)) {
+            if (data.path[0].cls.includes(me.delegationCls)) {
                 me.removeAllNodes()
             }
         }
@@ -642,7 +613,7 @@ class Resizable extends Plugin {
 
         if (!me.suspended && !me.isDragging && !owner.isDragging) {
             for (; i < len; i++) {
-                if (data.path[i].cls?.includes(me.delegationCls)) {
+                if (data.path[i].cls.includes(me.delegationCls)) {
                     target = data.path[i];
                     break
                 }
@@ -737,7 +708,7 @@ class Resizable extends Plugin {
 
         if (me[nodeName]) {
             me.currentNodeName = null;
-            me.targetNode?.cn && NeoArray.remove(me.targetNode.cn, me[nodeName]);
+            NeoArray.remove(me.targetNode.cn, me[nodeName]);
             me[nodeName] = null;
 
             return true
