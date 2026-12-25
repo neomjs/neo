@@ -273,5 +273,4 @@ test.describe('Neo.calendar.view.MainContainer header period', () => {
         expect(calendar.items[1].items).toEqual([sideBar, cards]);
         expect(calendar.getReference('settings-button')).toBeFalsy()
     });
-
 });
