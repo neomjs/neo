@@ -387,7 +387,7 @@ class Dialog extends Panel {
     async afterSetMaximized(value, oldValue) {
         let me        = this,
             firstCall = oldValue === undefined,
-            cls     = [...me.cls];
+            cls       = [...me.cls];
 
         !firstCall && NeoArray.add(cls, 'animated-hiding-showing');
         NeoArray.toggle(cls, 'neo-maximized', value);
