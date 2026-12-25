@@ -51,6 +51,19 @@ const placeOf = (page, id) => canvasWorker(page).evaluate(([name, id]) => {
     return {x: x + across / deep * scale * far, y: y - high / deep * scale * far}
 }, [renderer, id]);
 
+/**
+ * @summary Whether the bowl rests with the crack of a bug in front. The page names the bug to the worker, asks it where the crack is, and
+ * turns the bowl there with a second message. The bowl rests between the two as well.
+ * @param {Page}   page
+ * @param {Number} id
+ * @returns {Promise<Boolean>}
+ */
+const restsAt = (page, id) => canvasWorker(page).evaluate(([name, id]) => {
+    let me = Neo.ns(name);
+
+    return me.clock.animationId === null && Math.abs(Math.sin((me.shown.turn - me.whereIs({id}).turn) / 2)) < 1e-6
+}, [renderer, id]);
+
 test.describe('examples/worker/mendedYear', () => {
     test.describe('for those who want no motion', () => {
         test.use({contextOptions: {reducedMotion: 'reduce'}});
@@ -110,7 +123,7 @@ test.describe('examples/worker/mendedYear', () => {
             await expect(card).toContainText('Still open');
 
             // At rest nothing is drawn
-            await expect.poll(async () => (await shown(page)).isMoving).toBe(false);
+            await expect.poll(() => restsAt(page, open_[0].id)).toBe(true);
 
             const {frames} = await shown(page);
 

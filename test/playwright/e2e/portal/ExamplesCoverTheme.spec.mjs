@@ -52,6 +52,7 @@ test.describe('Portal example cover themes', () => {
         await expect.poll(() => requests).toContain(BASE);
         await (await loaded).finished();
         expect(requests).not.toContain(LIGHT_IMAGE);
+        await item.scrollIntoViewIfNeeded(); // or the click scrolls it, smoothly, while the position below is read
         await item.locator('.preview-image-wrap').click({position:{x:24,y:24}});
         await expect(item).toHaveClass(/neo-selected/);
         await item.evaluate(node => {node.dataset.coverIdentityProbe = 'retained'});
