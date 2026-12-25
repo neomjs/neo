@@ -78,6 +78,13 @@ class BaseModel extends Model {
      */
     #itemLookup = null
     /**
+     * True while {@link #select} delegates to `super.select()`, so an internal single-select `deselectAll(true)`
+     * defers cell repainting to `select()`'s single combined batch.
+     * @member {Boolean} #selecting=false
+     * @private
+     */
+    #selecting = false
+    /**
      * The view instance: the `view` config resolves it by id on every read, and a row asks once per cell.
      * @member {Neo.grid.View|null} #view=null
      * @private
@@ -334,31 +341,40 @@ class BaseModel extends Model {
     }
 
     /**
-     * @param {Boolean} [silent] true to prevent a vdom update
-     * @param {Object[]|String[]} itemCollection=this.items
+     * @summary Deselects all items in the target collection and repaints affected cells unless silent.
+     * @param {Boolean}           [silent=false]             True to prevent a vdom update
+     * @param {Object[]|String[]} [itemCollection=this.items] The collection to clear
      */
-    deselectAll(silent, itemCollection) {
+    deselectAll(silent=false, itemCollection) {
         let me    = this,
             items = [...itemCollection || me.items]; // Capture items before they are removed
 
         me.#itemLookup = null;
         me.silently(() => super.deselectAll(silent, itemCollection));
 
-        me.updateCells(items)
+        !me.#selecting && me.updateCells(items, silent)
     }
 
     /**
-     * @param {Object|Object[]|String[]} items
-     * @param {Object[]|String[]} itemCollection=this.items
-     * @param {String} [selectedCls]
+     * @summary Selects one or more cells and repaints all affected rows (including cleared single-select cells) in one batch.
+     * @param {Object|Object[]|String[]} items                       The cell id or ids to select
+     * @param {Object[]|String[]}        [itemCollection=this.items] The target collection
+     * @param {String}                   [selectedCls]               Optional CSS class override
      */
     select(items, itemCollection, selectedCls) {
-        let me = this;
+        let me       = this,
+            previous = me.singleSelect && (!itemCollection || itemCollection === me.items) ? [...me.items] : [];
 
         me.#itemLookup = null;
-        me.silently(() => super.select(items, itemCollection, selectedCls));
+        me.#selecting  = true;
 
-        me.updateCells(items)
+        try {
+            me.silently(() => super.select(items, itemCollection, selectedCls))
+        } finally {
+            me.#selecting = false
+        }
+
+        me.updateCells(previous.length ? [...previous, ...(Array.isArray(items) ? items : [items])] : items)
     }
 
     /**
@@ -479,21 +495,6 @@ class BaseModel extends Model {
     }
 
     /**
-     * @param {Number|String} recordId
-     * @returns {Neo.grid.Row|null}
-     */
-    getRowComponent(recordId) {
-        let me = this;
-
-        for (let body of me.view.bodies) {
-            let found = body.items.find(r => r.record && me.view.store.getKey(r.record) === recordId);
-            if (found) return found
-        }
-
-        return null
-    }
-
-    /**
      * @param {Record} record
      * @returns {Boolean}
      */
@@ -595,19 +596,27 @@ class BaseModel extends Model {
     }
 
     /**
-     * @param {Number|String} recordId
-     * @param {Boolean}       [silent=false]
+     * @summary Selects a row, clearing prior selection in single-select mode, and repaints all affected rows in one batch.
+     * @param {Number|String} recordId       The record id to select
+     * @param {Boolean}       [silent=false] True to mutate VDOM without flushing row updates
      */
     selectRow(recordId, silent=false) {
-        let me = this;
+        let me        = this,
+            recordIds = [recordId];
 
         if (me.singleSelect) {
-            [...me.selectedRows].forEach(id => me.deselectRow(id))
+            me.selectedRows.forEach(id => {
+                if (id !== recordId) {
+                    recordIds.push(id)
+                }
+            });
+
+            me.selectedRows.length = 0
         }
 
         NeoArray.add(me.selectedRows, recordId);
 
-        me.updateRows(recordId, silent)
+        me.updateRows(recordIds, silent)
     }
 
     /**
@@ -736,11 +745,12 @@ class BaseModel extends Model {
     }
 
     /**
-     * Writes the record's `selectedRecordField` flag, and the View selects the row from it. On the base, so the
-     * cell-row models inherit it along with {@link #hasAnnotations}. Without `selected` it toggles, as a row click
-     * does; a cell-row model passes the state its cell click intends, so moving within a selected row keeps it.
-     * @param {Record} record
-     * @param {Boolean} [selected] the state to write, instead of toggling
+     * @summary Writes the record's `selectedRecordField` flag so the View adopts the row selection.
+     *
+     * On the base, so the cell-row models inherit it along with {@link #hasAnnotations}. Without `selected` it toggles,
+     * as a row click does; a cell-row model passes the state its cell click intends, so moving within a selected row keeps it.
+     * @param {Record}  record     The target record
+     * @param {Boolean} [selected] The state to write, instead of toggling
      */
     updateAnnotations(record, selected) {
         let me               = this,
@@ -755,7 +765,7 @@ class BaseModel extends Model {
             } else {
                 me.selectedRows.forEach(id => {
                     // We can use setSilent(), since the last change will trigger a view update
-                    id !== recordId && store.get(id).setSilent({[annotationsField]: false})
+                    id !== recordId && (store.allItems || store).get(id)?.setSilent({[annotationsField]: false})
                 });
 
                 record[annotationsField] = true

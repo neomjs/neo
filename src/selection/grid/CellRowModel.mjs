@@ -33,8 +33,8 @@ class CellRowModel extends CellModel {
      * @param {Object} data
      */
     onCellClick(data) {
-        let me        = this,
-            {view}    = me,
+        let me                  = this,
+            {view}              = me,
             {dataField, record} = data,
             logicalId;
 
@@ -44,7 +44,7 @@ class CellRowModel extends CellModel {
             if (me.hasAnnotations(record)) {
                 me.updateAnnotations(record, !me.isSelected(logicalId))
             } else {
-                me[me.isSelected(logicalId) ? 'deselectRow' : 'selectRow'](view.getRecordId(record), true)
+                me[me.isSelected(logicalId) ? 'deselectRow' : 'selectRow'](view.getRecordId(record))
             }
         }
 
@@ -87,7 +87,7 @@ class CellRowModel extends CellModel {
             recordId = view.getRecordId(record);
 
             if (recordId != null) {
-                me.selectRow(recordId, true) // silent
+                me.selectRow(recordId)
             }
         }
 
