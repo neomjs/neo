@@ -57,7 +57,7 @@
         "environments": ["Desktop", "Mobile"],
         "feature": "Walk through the hyperbolic plane on two maps at once",
         "lookFor": "Drag in either disk, and both move together. Press Cut Tile and take out a tile on the blue route: it finds another way.",
-        "keywords": ["hyperbolic", "geometry", "beltrami-klein", "tessellation", "tiling", "shortest path", "curvature", "mathematics", "canvas-worker", "offscreencanvas"],
+        "keywords": ["poincare", "hyperbolic", "geometry", "beltrami-klein", "tessellation", "tiling", "shortest path", "curvature", "mathematics", "canvas-worker", "offscreencanvas"],
         "image": "devmode/poincare-disk-14.jpg",
         "hasLightCover": true,
         "sourceUrl": "examples/component/poincareDisk",
