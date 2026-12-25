@@ -171,12 +171,12 @@ test.describe('Neo.form.field.CheckBox#isDirty & #reset (#24823)', () => {
             expect(field.value).toBe(value);
             expect(field.isDirty).toBe(false);
 
+            // reset(true) only checks when field.value === true, matching form.setValues()
             field.reset(true);
-            expect(field.checked).toBe(true);
+            expect(field.checked).toBe(false);
             expect(field.value).toBe(value);
-            expect(field.getSubmitValue()).toBe(value);
             expect(field.isDirty).toBe(false);
-            expect(field.originalConfig.checked).toBe(true);
+            expect(field.originalConfig.checked).toBe(false);
 
             field.reset('no');
             expect(field.checked).toBe(false);
@@ -186,6 +186,13 @@ test.describe('Neo.form.field.CheckBox#isDirty & #reset (#24823)', () => {
             field.reset(value);
             expect(field.checked).toBe(true);
             expect(field.value).toBe(value);
+            expect(field.getSubmitValue()).toBe(value);
+            expect(field.isDirty).toBe(false);
+            expect(field.originalConfig.checked).toBe(true);
+
+            field.reset([value, 'other']);
+            expect(field.checked).toBe(true);
+            expect(field.value).toBe(value);
             expect(field.isDirty).toBe(false);
 
             field.reset(false);
@@ -193,6 +200,23 @@ test.describe('Neo.form.field.CheckBox#isDirty & #reset (#24823)', () => {
             expect(field.value).toBe(value);
             expect(field.isDirty).toBe(false)
         }
+
+        // Default boolean CheckBox (value: true) checks on reset(true) and agrees with form.setValues()
+        const boolBox = track(Neo.create(CheckBox, {
+            appName,
+            checked: false,
+            name   : 'optIn'
+        }));
+
+        boolBox.reset(true);
+        expect(boolBox.checked).toBe(true);
+        expect(boolBox.value).toBe(true);
+        expect(boolBox.isDirty).toBe(false);
+
+        boolBox.reset(false);
+        expect(boolBox.checked).toBe(false);
+        expect(boolBox.value).toBe(true);
+        expect(boolBox.isDirty).toBe(false)
     });
 
     test('AC-2: reset(0) checks numeric value: 0 field and preserves value: 0', async () => {
@@ -488,9 +512,15 @@ test.describe('Neo.form.field.CheckBox#isDirty & #reset (#24823)', () => {
         expect([...submitted.toppings].sort()).toEqual(['basil', 'cheese']);
         expect(submitted.prefs).toEqual(['sms']);
 
-        // Multi-item radio group must not treat boolean true as matching every radio
-        await form.reset({size: true});
+        // form.reset({agree: true}) and form.setValues({agree: true}) agree for custom-value boxes and radios
+        await form.setValues({agree: true, size: true});
+        expect(fields[0].checked).toBe(false);
         const radios = fields.filter(field => field.name === 'size');
+        expect(radios.every(radio => radio.checked === false)).toBe(true);
+
+        await form.reset({agree: true, size: true});
+        expect(fields[0].checked).toBe(false);
+        expect(fields[0].isDirty).toBe(false);
         expect(radios.every(radio => radio.checked === false)).toBe(true);
         expect(radios.every(radio => radio.isDirty === false)).toBe(true)
     });

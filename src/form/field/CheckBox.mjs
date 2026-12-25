@@ -191,10 +191,10 @@ class CheckBox extends Field {
     clean = true
     /**
      * True while `reset()` updates `checked` so validation and `clean` state do not bleed across resets.
-     * @member {Boolean} #isResetting=false
-     * @private
+     * @member {Boolean} isResetting=false
+     * @protected
      */
-    #isResetting = false
+    isResetting = false
     /**
      * @summary Compares the current `checked` state against the baseline stored in `originalConfig.checked`.
      * @returns {Boolean}
@@ -227,19 +227,17 @@ class CheckBox extends Field {
      * @protected
      */
     afterSetChecked(value, oldValue) {
-        let me            = this,
-            labelEl       = me.vdom.cn[0],
-            iconCls       = labelEl.cn[2].cls,
-            newCls        = value ? me.iconClsChecked : me.iconCls,
-            oldCls        = value ? me.iconCls : me.iconClsChecked,
-            peerResetting = Boolean(oldValue) && !value && !me.#isResetting && me.inputType === 'radio' &&
-                me.getGroupItems(true).some(field => field.#isResetting);
+        let me      = this,
+            labelEl = me.vdom.cn[0],
+            iconCls = labelEl.cn[2].cls,
+            newCls  = value ? me.iconClsChecked : me.iconCls,
+            oldCls  = value ? me.iconCls : me.iconClsChecked;
 
-        if (oldValue && !me.#isResetting && !peerResetting) {
-            me.clean = false
-        }
+        if (!me.isResetting) {
+            if (oldValue) {
+                me.clean = false
+            }
 
-        if (!peerResetting && (!me.#isResetting || !me.clean)) {
             me.validate(); // silent
             !me.groupRequired && me.getGroupItems().find(field => field.groupRequired)?.validate()
         }
@@ -688,7 +686,7 @@ class CheckBox extends Field {
 
     /**
      * @summary Resets `checked` and its dirty baseline without overwriting `value`, clearing errors in one update.
-     * @param {*} [value=null] Target checked state or matching value(s)
+     * @param {*} [value=null] Value or array of values matched against `value`; `null` or `undefined` unchecks
      */
     reset(value=null) {
         let me          = this,
@@ -702,11 +700,24 @@ class CheckBox extends Field {
         me.clean = isClean;
 
         if (nextChecked !== oldChecked) {
-            me.#isResetting = true;
+            me.isResetting = true;
+            !isClean && (me.silentVdomUpdate = true);
+
             try {
                 me.checked = nextChecked
             } finally {
-                me.#isResetting = false
+                me.isResetting = false;
+
+                if (!isClean) {
+                    try {
+                        me.validate(true);
+                        !me.groupRequired && me.getGroupItems().find(field => field.groupRequired)?.validate(true)
+                    } finally {
+                        me.silentVdomUpdate = false
+                    }
+
+                    me.update()
+                }
             }
         } else {
             !isClean && me.validate(true);
@@ -716,18 +727,13 @@ class CheckBox extends Field {
 
     /**
      * @summary Resolves the target `checked` state for a `reset()` argument without mutating `value`.
-     * @param {*} value Candidate value, array, boolean, or nullish reset argument
+     * @param {*} value Value or array of values matched against `this.value`, or `null`/`undefined` to uncheck
      * @returns {Boolean}
      * @protected
      */
     resolveResetChecked(value) {
-        let me = this;
-
         if (value === null || value === undefined) return false;
-        if (Array.isArray(value)) return value.includes(me.value);
-        return typeof value === 'boolean'
-            ? me.value === value || (value && me.getGroupItems().length <= 1)
-            : me.value === value
+        return Array.isArray(value) ? value.includes(this.value) : this.value === value
     }
 
     /**
