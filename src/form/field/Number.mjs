@@ -1080,7 +1080,7 @@ class Number extends Text {
 
         let lower = scaledBase + steps * scaledStep,
             upper = lower + scaledStep,
-            // equidistant candidates snap up, like the former rounding behavior pinned by Currency
+            // a tie goes up, as in a native range input
             candidates = remainder * 2n >= scaledStep ? [upper, lower] : [lower, upper];
 
         scaledMax = hasMax && (maxDec.coefficient === 0n ? 0n : maxDec.coefficient * (10n ** BigInt(maxDec.exponent - minExponent)));

@@ -297,6 +297,23 @@ test.describe('Neo.form.field.Number', () => {
         field.destroy()
     });
 
+    test('afterSetStepSize respects both bounds, the grid base and the sign (#24755)', () => {
+        for (const [config, stepSize, expected] of [
+            [{minValue: 0,    maxValue: 9,    value: 9},  2,  8],  // 10 is as close, but above maxValue
+            [{minValue: 0,    maxValue: 10,   value: -4}, 5,  0],  // -5 is closer, but below minValue
+            [{minValue: 1,    maxValue: 20,   value: 4},  5,  6],  // the grid starts at minValue: 1, 6, 11
+            [{minValue: null, maxValue: null, value: -4}, 5, -5],
+            [{minValue: null, maxValue: null, value: 4}, -3,  4]   // no grid, so nothing to snap to
+        ]) {
+            const field = createField({stepSize: 1, ...config});
+
+            field.stepSize = stepSize;
+            expect(field.value, JSON.stringify({...config, stepSize})).toBe(expected);
+
+            field.destroy()
+        }
+    });
+
     // Throws once the spin keeps asking, so a spin that never settles fails the test instead of hanging the worker.
     const guardedValues = values => {
         let calls = 0;
