@@ -1,7 +1,7 @@
 {
   "src/manager/Component.mjs": {
     "max-positional-params": ["Component.addToIndex","Component.down","Component.hasPrototypePropertyValue","Component.removeFromIndex","Component.up","Component.walkDown"],
-    "no-method-const": ["Component.addVnodeComponentReferences","Component.getFirst","Component.getOwnedChildren","Component.removeFromIndex","Component.unregister","Component.up"]
+    "no-method-const": ["Component.addVnodeComponentReferences","Component.getFirst","Component.getOwnedChildren","Component.removeFromIndex","Component.unregister"]
   },
   "src/manager/DomEvent.mjs": {
     "max-positional-params": ["DomEvent.fireGesture","DomEvent.invokeGestureListeners","DomEvent.invokeListeners","DomEvent.syncGestureRegistrations","DomEvent.updateDomListeners","DomEvent.verifyDelegationPath","DomEvent.verifyMouseEnterLeave"],
