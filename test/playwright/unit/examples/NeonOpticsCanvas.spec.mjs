@@ -764,5 +764,88 @@ test.describe('Neon Optics BenchRenderer WebGL2 GPU fence pacing', () => {
         } finally {
             !renderer.isDestroyed && renderer.destroy()
         }
+    });
+
+    test('preserves live pending fences across same-context initGraph re-init and retires old-context fences on replacement rebind', async () => {
+        class TestBenchFenceRebind extends BenchRenderer.constructor {
+            static config = {
+                className: `Test.Unit.NeonOpticsCanvas.BenchFenceRebind${++classSeq}`,
+                singleton: false
+            }
+        }
+
+        let BenchClass = Neo.setupClass(TestBenchFenceRebind),
+            renderer   = Neo.create(BenchClass, {autoSweep: false, elements: [sampleEmitter]}),
+            firstStub  = createGlCanvas({fences: true}),
+            secondStub = createGlCanvas({fences: true}),
+            thirdStub  = createGlCanvas({fences: true});
+
+        Neo.currentWorker.canvasWindowMap = {
+            'bench-rebind-1': {'win-1': firstStub.canvas},
+            'bench-rebind-2': {'win-2': secondStub.canvas},
+            'bench-rebind-3': {'win-3': thirdStub.canvas}
+        };
+
+        try {
+            await renderer.initGraph({canvasId: 'bench-rebind-1', windowId: 'win-1'});
+            renderer.frameClock.cancel();
+
+            renderer.onFrame(16);
+            renderer.onFrame(32);
+            expect(renderer.frameFences).toEqual([firstStub.syncObjects[0], firstStub.syncObjects[1]]);
+
+            // Repeat initGraph on the same live canvas/context keeps pending fences and preserves the 2-frame cap.
+            await renderer.initGraph({canvasId: 'bench-rebind-1', windowId: 'win-1'});
+            renderer.frameClock.cancel();
+
+            firstStub.calls.length = 0;
+            renderer.onFrame(48);
+            expect(renderer.frames).toBe(2);
+            expect(renderer.frameFences).toEqual([firstStub.syncObjects[0], firstStub.syncObjects[1]]);
+            expect(firstStub.syncObjects.filter(sync => sync.status === firstStub.gl.UNSIGNALED && !sync.deleted)).toHaveLength(2);
+            expect(firstStub.calls).not.toContain('fenceSync');
+            expect(renderer.frameClock.animationId, 'same-context re-init still re-arms FrameClock while fences drain').not.toBeNull();
+
+            // Signaling the oldest fence after same-context re-init retires it on firstStub and resumes drawing.
+            renderer.frameClock.cancel();
+            firstStub.syncObjects[0].status = firstStub.gl.SIGNALED;
+            renderer.onFrame(64);
+            expect(firstStub.deletedSyncs).toEqual([firstStub.syncObjects[0]]);
+            expect(renderer.frames).toBe(3);
+            expect(renderer.frameFences).toEqual([firstStub.syncObjects[1], firstStub.syncObjects[2]]);
+
+            // Rebinding to a replacement live context without prior clearGraph retires old fences on firstStub only.
+            secondStub.calls.length = 0;
+            await renderer.initGraph({canvasId: 'bench-rebind-2', windowId: 'win-2'});
+            renderer.frameClock.cancel();
+
+            expect(firstStub.deletedSyncs).toEqual([firstStub.syncObjects[0], firstStub.syncObjects[1], firstStub.syncObjects[2]]);
+            expect(secondStub.deletedSyncs).toEqual([]);
+            expect(secondStub.calls).not.toContain('deleteSync');
+            expect(secondStub.calls).not.toContain('getSyncParameter');
+            expect(renderer.frameFences).toEqual([]);
+
+            renderer.onFrame(80);
+            expect(renderer.frames).toBe(4);
+            expect(renderer.frameFences).toEqual([secondStub.syncObjects[0]]);
+
+            // Rebinding away from a lost context without prior clearGraph/event drops old handles without calling deleteSync on either context.
+            secondStub.setLost(true);
+            thirdStub.calls.length = 0;
+            await renderer.initGraph({canvasId: 'bench-rebind-3', windowId: 'win-3'});
+            renderer.frameClock.cancel();
+
+            expect(secondStub.deletedSyncs).toEqual([]);
+            expect(thirdStub.deletedSyncs).toEqual([]);
+            expect(thirdStub.calls).not.toContain('deleteSync');
+            expect(thirdStub.calls).not.toContain('getSyncParameter');
+            expect(renderer.frameFences).toEqual([]);
+
+            renderer.onFrame(96);
+            expect(renderer.frames).toBe(5);
+            expect(renderer.frameFences).toEqual([thirdStub.syncObjects[0]])
+        } finally {
+            !renderer.isDestroyed && renderer.destroy()
+        }
     })
 });
