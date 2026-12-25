@@ -911,8 +911,11 @@ class Collection extends Base {
 
         me[isFiltered] = countFilters !== 0;
 
+        // doSort() recalculates the value bands itself
         if (needsSorting) {
             me.doSort(me.items, true)
+        } else {
+            me.calcValueBands()
         }
 
         me.count = me.items.length;

@@ -632,7 +632,7 @@ class TreeStore extends Store {
      * 4. **Descendant Preservation:** If an ancestor explicitly matches the filter, its `ancestorMatched` flag
      *    cascades down, keeping all of its descendants visible and structurally intact.
      * 5. **Mask Application:** A `_keptNodes` Set is generated. The flat `_items` projection (`collectVisibleDescendants`)
-     *    is then re-calculated using this Set as a visibility mask.
+     *    is then re-calculated using this Set as a visibility mask, followed by the value bands.
      *
      * @protected
      * @fires filter
@@ -733,6 +733,8 @@ class TreeStore extends Store {
         for (let parentId of me.#childrenMap.keys()) {
             me.updateSiblingStats(parentId)
         }
+
+        me.calcValueBands();
 
         if (me[updatingIndex] === 0) {
             me.fire('filter', {
