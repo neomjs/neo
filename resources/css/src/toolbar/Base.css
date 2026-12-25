@@ -49,8 +49,13 @@
        measurement filters by; it never reaches a rendered node, so there is nothing to style. */
 }
 
+/* A side toolbar's buttons turn their text by 90°, so the lying button's fixed height becomes the
+   cross-axis width and the box follows the turned content instead (#24559). The tab strip's own
+   side rules (tab/header/Toolbar.css) stay more specific and keep winning. */
 .neo-toolbar.neo-dock-left .neo-button {
+    height: unset;
     padding: 12px 6px;
+    width: var(--neo-button-height);
 }
 
 .neo-toolbar.neo-dock-left .neo-button.icon-start {
@@ -115,7 +120,9 @@
 }
 
 .neo-toolbar.neo-dock-right .neo-button {
+    height: unset;
     padding: 12px 6px;
+    width: var(--neo-button-height);
 }
 
 .neo-toolbar.neo-dock-right .neo-button.icon-start {
