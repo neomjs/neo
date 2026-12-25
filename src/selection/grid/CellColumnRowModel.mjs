@@ -33,19 +33,6 @@ class CellColumnRowModel extends CellRowModel {
          */
         selectsColumns: true
     }
-
-    /**
-     * `CellRowModel` writes the row selection silently and only the clicked cell's body updates, so the row is
-     * flushed in every body.
-     * @param {Object} data
-     */
-    onCellClick(data) {
-        let {record} = data;
-
-        super.onCellClick(data);
-
-        record && this.view.flushRowUpdates({rows: this.view.bodies.map(body => body.getRow(record)).filter(Boolean)})
-    }
 }
 
 export default Neo.setupClass(CellColumnRowModel);

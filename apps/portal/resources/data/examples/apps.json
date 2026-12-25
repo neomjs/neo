@@ -332,7 +332,7 @@
         "name": "Tidewatch Watchroom",
         "environments": ["Desktop", "Mobile"],
         "feature": "Keep a field crew on schedule while a storm closes the roads to its sites",
-        "lookFor": "Start the Stormglass exercise and select Sedge Basin: its visit now ends after access closes. Propose another slot, give a reason, and file it.",
+        "lookFor": "Start the Stormglass exercise and select Sedge Basin: its visit now ends after access closes. Propose 08:55, give a reason, and file it.",
         "scope": "The watch is fictional and stays in this browser. The field handset shows the phone layout. It doesn’t sync across devices.",
         "keywords": ["dispatch", "schedule", "field service", "map", "timeline", "dock", "draft", "multi-window", "indexeddb"],
         "image": "devmode/tidewatch-watchroom-14.jpg",

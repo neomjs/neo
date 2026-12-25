@@ -101,7 +101,7 @@
         "environments": ["Desktop", "Mobile"],
         "feature": "Stretch a torus, and follow its shape on the map of all tori",
         "lookFor": "It starts on a loop that leads back to the same torus. Press π Cusp Arch, and the point climbs while the torus grows long and thin. Or press Pause and drag the point yourself.",
-        "keywords": ["torus", "moduli space", "geometry", "lattice", "voronoi", "geodesic flow", "teichmüller", "mathematics", "canvas-worker", "offscreencanvas"],
+        "keywords": ["torus", "moduli space", "geometry", "lattice", "voronoi", "geodesic flow", "teichmüller", "teichmuller", "mathematics", "canvas-worker", "offscreencanvas"],
         "image": "devmode/modular-torus-14.jpg",
         "hasLightCover": true,
         "sourceUrl": "examples/component/modularTorus",
