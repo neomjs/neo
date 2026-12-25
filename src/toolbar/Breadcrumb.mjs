@@ -62,6 +62,12 @@ class Breadcrumb extends Toolbar {
      */
     #adoptLoadedStore = false
     /**
+     * The store created by this instance and owned by it.
+     * @member {Neo.data.Store|null} #ownedStore=null
+     * @private
+     */
+    #ownedStore = null
+    /**
      * @member {Object} defaultStoreConfig
      */
     defaultStoreConfig = {
@@ -139,16 +145,24 @@ class Breadcrumb extends Toolbar {
     afterSetStore(value, oldValue) {
         let me = this;
 
+        if (oldValue && oldValue !== value) {
+            oldValue.un?.({load: me.onStoreLoad, scope: me})
+        }
+
         if (value) {
-            value.on({
-                load : me.onStoreLoad,
-                scope: me
-            });
+            if (value !== oldValue) {
+                value.on({
+                    load : me.onStoreLoad,
+                    scope: me
+                })
+            }
 
             if (oldValue !== undefined && me.#adoptLoadedStore) {
                 me.#adoptLoadedStore = false;
                 me.onStoreLoad()
             }
+        } else if (oldValue !== undefined && me.items?.length > 0) {
+            me.updateItems()
         }
     }
 
@@ -160,9 +174,24 @@ class Breadcrumb extends Toolbar {
      * @protected
      */
     beforeSetStore(value, oldValue) {
-        oldValue && oldValue !== value && oldValue.destroy?.();
-        this.#adoptLoadedStore = Neo.typeOf(value) === 'NeoInstance' && value.getCount?.() > 0;
-        return ClassSystemUtil.beforeSetInstance(value, null, this.defaultStoreConfig)
+        let me         = this,
+            isBorrowed = Neo.typeOf(value) === 'NeoInstance',
+            nextStore;
+
+        me.#adoptLoadedStore = isBorrowed && value.getCount?.() > 0;
+        nextStore = ClassSystemUtil.beforeSetInstance(value, null, me.defaultStoreConfig);
+
+        if (oldValue && oldValue !== nextStore) {
+            oldValue.un?.({load: me.onStoreLoad, scope: me});
+
+            if (oldValue === me.#ownedStore) {
+                oldValue.destroy?.()
+            }
+        }
+
+        me.#ownedStore = (nextStore && !isBorrowed) ? nextStore : null;
+
+        return nextStore
     }
 
     /**
@@ -172,6 +201,9 @@ class Breadcrumb extends Toolbar {
         let me = this;
 
         me.updateOnHashChange && HashHistory.un('change', me.onHashChange, me);
+        me.store?.un?.({load: me.onStoreLoad, scope: me});
+        me.#ownedStore?.destroy();
+        me.#ownedStore = null;
 
         super.destroy(...args)
     }

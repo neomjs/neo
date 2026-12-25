@@ -212,3 +212,174 @@ test.describe('Neo.toolbar.Breadcrumb landmark, aria-current, and Depth-2 VDOM s
         }
     })
 });
+
+test.describe('Neo.toolbar.Breadcrumb store ownership (#24915)', () => {
+    const owned = [];
+    const own   = instance => {
+        owned.push(instance);
+        return instance
+    };
+
+    const makeStore = (data=sampleRoutes.map(item => ({...item}))) => own(Neo.create(Store, {
+        model: {
+            fields: [{
+                name: 'id',
+                type: 'Integer'
+            }, {
+                name: 'name',
+                type: 'String'
+            }, {
+                name: 'parentId',
+                type: 'Integer'
+            }, {
+                name: 'route',
+                type: 'String'
+            }]
+        },
+        data
+    }));
+
+    test.afterEach(() => {
+        owned.splice(0).forEach(instance => {
+            if (instance && !instance.isDestroyed) {
+                instance.destroy()
+            }
+        })
+    });
+
+    test('replacing or clearing a borrowed external Store does not destroy it and detaches its load listener', async () => {
+        const externalStore = makeStore();
+        await Promise.resolve();
+
+        const breadcrumb = own(Neo.create(Breadcrumb, {
+            appName,
+            activeKey         : 2,
+            store             : externalStore,
+            updateOnHashChange: false
+        }));
+
+        await breadcrumb.initVnode();
+        breadcrumb.mounted = true;
+
+        let loadCount = 0;
+        const original = breadcrumb.afterSetActiveKey.bind(breadcrumb);
+        breadcrumb.afterSetActiveKey = (...args) => {
+            loadCount++;
+            return original(...args)
+        };
+
+        const replacementStore = makeStore();
+        await Promise.resolve();
+
+        breadcrumb.store = replacementStore;
+        await breadcrumb.promiseUpdate();
+
+        expect(externalStore.isDestroyed).toBeFalsy();
+
+        loadCount = 0;
+        externalStore.fire('load');
+        expect(loadCount).toBe(0);
+
+        breadcrumb.store = null;
+        await breadcrumb.promiseUpdate();
+
+        expect(replacementStore.isDestroyed).toBeFalsy();
+
+        loadCount = 0;
+        replacementStore.fire('load');
+        expect(loadCount).toBe(0)
+    });
+
+    test('breadcrumb.destroy() detaches the load listener from a borrowed store and does not destroy it', async () => {
+        const externalStore = makeStore();
+        await Promise.resolve();
+
+        const breadcrumb = Neo.create(Breadcrumb, {
+            appName,
+            activeKey         : 2,
+            store             : externalStore,
+            updateOnHashChange: false
+        });
+
+        await breadcrumb.initVnode();
+        breadcrumb.mounted = true;
+
+        const eventSymbol = Object.getOwnPropertySymbols(externalStore).find(sym => {
+            const value = externalStore[sym];
+            return value && typeof value === 'object' && Array.isArray(value.load)
+        });
+
+        const hasLoadListener = () => {
+            const listeners = eventSymbol ? externalStore[eventSymbol].load : [];
+            return listeners.some(listener => listener.scope === breadcrumb && listener.fn === breadcrumb.onStoreLoad)
+        };
+
+        let loadCount = 0;
+        const original = breadcrumb.afterSetActiveKey.bind(breadcrumb);
+        breadcrumb.afterSetActiveKey = (...args) => {
+            loadCount++;
+            return original(...args)
+        };
+
+        expect(hasLoadListener()).toBe(true);
+
+        breadcrumb.destroy();
+
+        expect(externalStore.isDestroyed).toBeFalsy();
+        expect(hasLoadListener()).toBe(false);
+
+        externalStore.fire('load');
+        expect(loadCount).toBe(0)
+    });
+
+    test('breadcrumb.destroy() and replacing an internally created config store destroy the owned store', async () => {
+        const breadcrumb = Neo.create(Breadcrumb, {
+            appName,
+            activeKey         : 2,
+            store             : {data: sampleRoutes.map(item => ({...item}))},
+            updateOnHashChange: false
+        });
+
+        await Promise.resolve();
+
+        const ownedStore = breadcrumb.store;
+        expect(ownedStore).toBeTruthy();
+        expect(ownedStore.isDestroyed).toBeFalsy();
+
+        breadcrumb.store = {data: sampleRoutes.map(item => ({...item, name: item.name + ' 2'}))};
+        await Promise.resolve();
+
+        const newOwnedStore = breadcrumb.store;
+        expect(newOwnedStore).toBeTruthy();
+        expect(newOwnedStore).not.toBe(ownedStore);
+        expect(ownedStore.isDestroyed).toBe(true);
+
+        breadcrumb.destroy();
+        expect(newOwnedStore.isDestroyed).toBe(true)
+    });
+
+    test('setting breadcrumb.store = null clears rendered breadcrumb items', async () => {
+        const breadcrumb = own(Neo.create(Breadcrumb, {
+            appName,
+            activeKey         : 2,
+            store             : {data: sampleRoutes.map(item => ({...item}))},
+            updateOnHashChange: false
+        }));
+
+        await breadcrumb.initVnode();
+        breadcrumb.mounted = true;
+
+        expect(breadcrumb.items.length).toBe(2);
+        expect(breadcrumb.items[1].vnode.attributes?.['aria-current']).toBe('page');
+
+        breadcrumb.store = null;
+        await breadcrumb.promiseUpdate();
+
+        expect(breadcrumb.items.length).toBe(2);
+        expect(breadcrumb.items[0].vnode).toBeNull();
+        expect(breadcrumb.items[1].vnode).toBeNull();
+        expect(breadcrumb.items[0].ariaCurrent).toBeNull();
+        expect(breadcrumb.items[1].ariaCurrent).toBeNull();
+        expect(breadcrumb.store).toBeNull()
+    })
+});
