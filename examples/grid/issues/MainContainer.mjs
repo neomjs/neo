@@ -70,6 +70,13 @@ class MainContainer extends Viewport {
                 ui       : 'ghost'
             }]
         }, {
+            module   : Button,
+            flex     : 'none',
+            handler  : 'up.loadSnapshot',
+            hidden   : true,
+            reference: 'retrySnapshot',
+            text     : 'Retry snapshot'
+        }, {
             module              : GridContainer,
             cls                 : ['issues-grid'],
             columnMenu          : true,
@@ -153,8 +160,8 @@ class MainContainer extends Viewport {
     }
 
     /**
-     * Wires the subtitle to the store, which loads after construction and filters through the header menus, and
-     * shows the theme button for the theme the example started in.
+     * Owns the initial snapshot load, wires the subtitle to store changes, and shows the theme button for
+     * the theme the example started in.
      */
     onConstructed() {
         super.onConstructed();
@@ -165,7 +172,45 @@ class MainContainer extends Viewport {
         store.on({filter: me.onStoreChange, load: me.onStoreChange, scope: me});
         store.getCount() > 0 && me.onStoreChange();
 
-        me.syncThemeButton()
+        me.syncThemeButton();
+        me.loadSnapshot()
+    }
+
+    /**
+     * @summary Reads the public issue snapshot, keeping a failed network read visible and retryable. The example
+     * owns its initial load rather than leaving Store's fire-and-forget autoLoad to reject into the App Worker.
+     * Unexpected errors still propagate; a departed Docs stage has no view left to update.
+     * @returns {Promise<void>}
+     */
+    async loadSnapshot() {
+        let me    = this,
+            store = me.getReference('grid').store;
+
+        if (store.isLoadPending) return;
+
+        let heading = me.getReference('heading'),
+            retry   = me.getReference('retrySnapshot');
+
+        heading.vdom.cn[1].text = 'Loading…';
+        heading.update();
+        retry.hidden = true;
+
+        try {
+            await store.load()
+        } catch (error) {
+            if (me.isDestroyed || error === Neo.isDestroyed) return;
+
+            const {status, type} = error ?? {};
+
+            if (!((status === 0 && ['abort', 'error', 'timeout'].includes(type)) ||
+                  (type === 'load' && status >= 400 && status < 600))) {
+                throw error
+            }
+
+            heading.vdom.cn[1].text = 'Issue snapshot unavailable';
+            heading.update();
+            retry.hidden = false
+        }
     }
 
     /**
