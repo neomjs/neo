@@ -186,4 +186,89 @@ test.describe('Neo.component.Gallery InternalId Support', () => {
             collection?.destroy()
         }
     });
+
+    test('GalleryModel resolves records and primary keys for select, isSelected, deselect and toggleSelection', async () => {
+        for (const useInternalId of [false, true]) {
+            const localStore = Neo.create(TestStore, {
+                autoInitRecords: true,
+                data           : [
+                    {id: 1, name: 'Item 1'},
+                    {id: 2, name: 'Item 2'},
+                    {id: 3, name: 'Item 3'}
+                ]
+            });
+
+            const localGallery = Neo.create(Gallery, {
+                appName,
+                id           : `test-gallery-${testRun}-${useInternalId}`,
+                store        : localStore,
+                useInternalId,
+                amountRows   : 1,
+                itemHeight   : 100,
+                itemWidth    : 100,
+                maxItems     : 10
+            });
+
+            try {
+                await localGallery.initVnode();
+                localGallery.createItems();
+                await localGallery.timeout(50);
+                localGallery.mounted = true;
+
+                const sm     = localGallery.selectionModel,
+                      record = localStore.get(1),
+                      id     = localGallery.getRecordId(record),
+                      node   = localGallery.getVdomChild(localGallery.getItemVnodeId(id));
+
+                sm.select(record);
+
+                expect(sm.items).toEqual([id]);
+                expect(sm.isSelected(record)).toBe(true);
+                expect(node.cls).toContain('neo-selected');
+                expect(node['aria-selected']).toBe(true);
+
+                sm.deselect(record);
+
+                expect(sm.items).toEqual([]);
+                expect(node.cls).not.toContain('neo-selected');
+                expect(node['aria-selected']).toBeUndefined();
+
+                sm.toggleSelection(record);
+
+                expect(sm.items).toEqual([id]);
+                expect(sm.isSelected(record)).toBe(true);
+
+                sm.toggleSelection(record);
+
+                expect(sm.items).toEqual([]);
+                expect(sm.isSelected(record)).toBe(false);
+
+                if (useInternalId) {
+                    sm.select(1);
+
+                    expect(sm.items).toEqual([id]);
+                    expect(sm.isSelected(1)).toBe(true);
+
+                    sm.deselect(1);
+
+                    expect(sm.items).toEqual([]);
+                    expect(node.cls).not.toContain('neo-selected');
+                    expect(node['aria-selected']).toBeUndefined();
+
+                    sm.toggleSelection(1);
+
+                    expect(sm.items).toEqual([id]);
+                    expect(sm.isSelected(1)).toBe(true);
+
+                    sm.toggleSelection(1);
+
+                    expect(sm.items).toEqual([]);
+                    expect(sm.isSelected(1)).toBe(false);
+                }
+            } finally {
+                localGallery.destroy();
+                localStore.destroy();
+            }
+        }
+    });
 });
