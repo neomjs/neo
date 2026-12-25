@@ -532,25 +532,41 @@ test.describe('Neo.core.EffectManager & Neo.core.Base', () => {
         }
     });
 
-    test('An effect calling pause() without resuming halts the resume() drain loop until the matching resume()', () => {
-        const trigger = new Config(0);
+    test('An effect calling pause() without resuming halts the resume() drain loop and preserves FIFO order ahead of newly queued effects', () => {
+        const trigger = new Config(0),
+              other   = new Config(0),
+              log     = [];
 
         let effect1Runs = 0,
             effect2Runs = 0,
+            effect3Runs = 0,
             heldPause   = false;
 
         const effect1 = new Effect(() => {
             effect1Runs++;
 
             if (trigger.get() > 0) {
+                log.push('effect1');
                 EffectManager.pause();
-                heldPause = true
+                heldPause = true;
+                other.set(1)
             }
         });
 
         const effect2 = new Effect(() => {
             effect2Runs++;
-            trigger.get()
+
+            if (trigger.get() > 0) {
+                log.push('effect2')
+            }
+        });
+
+        const effect3 = new Effect(() => {
+            effect3Runs++;
+
+            if (other.get() > 0) {
+                log.push('effect3')
+            }
         });
 
         let   effect2RunCalls = 0;
@@ -567,7 +583,9 @@ test.describe('Neo.core.EffectManager & Neo.core.Base', () => {
         try {
             effect1Runs     = 0;
             effect2Runs     = 0;
+            effect3Runs     = 0;
             effect2RunCalls = 0;
+            log.length      = 0;
 
             EffectManager.pause();
             trigger.set(1);
@@ -575,13 +593,17 @@ test.describe('Neo.core.EffectManager & Neo.core.Base', () => {
 
             expect(effect1Runs).toBe(1);
             expect(effect2Runs, 'queued effect waits while effect1 holds pause open').toBe(0);
+            expect(effect3Runs, 'newly queued effect waits while effect1 holds pause open').toBe(0);
+            expect(effect2RunCalls, 'drain loop halts without invoking unrun effect2.run() while paused').toBe(0);
             expect(EffectManager.isPaused()).toBe(true);
-            expect(EffectManager.queuedEffects.has(effect2)).toBe(true);
+            expect([...EffectManager.queuedEffects]).toEqual([effect2, effect3]);
 
             heldPause = false;
             EffectManager.resume();
 
             expect(effect2Runs).toBe(1);
+            expect(effect3Runs).toBe(1);
+            expect(log, 'unrun outer effect runs ahead of newly queued effect on matching resume()').toEqual(['effect1', 'effect2', 'effect3']);
             expect(EffectManager.isPaused()).toBe(false);
             expect(EffectManager.queuedEffects.size).toBe(0)
         } finally {
@@ -590,7 +612,8 @@ test.describe('Neo.core.EffectManager & Neo.core.Base', () => {
             }
 
             effect1.destroy();
-            effect2.destroy()
+            effect2.destroy();
+            effect3.destroy()
         }
     });
 
