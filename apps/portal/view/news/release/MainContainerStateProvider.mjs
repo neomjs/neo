@@ -3,6 +3,7 @@ import ReleasesStore       from '../../../store/Releases.mjs';
 import StateProvider       from '../../../../../src/state/Provider.mjs';
 
 /**
+ * @summary State provider tracking which release sections are hidden for the current record.
  * @class Portal.view.news.release.MainContainerStateProvider
  * @extends Neo.state.Provider
  */

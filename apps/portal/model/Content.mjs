@@ -1,6 +1,7 @@
 import Model from '../../../src/data/Model.mjs';
 
 /**
+ * @summary Tree-node model powering the portal content navigation tree.
  * @class Portal.model.Content
  * @extends Neo.data.Model
  */

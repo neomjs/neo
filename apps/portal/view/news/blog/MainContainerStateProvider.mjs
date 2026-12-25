@@ -1,8 +1,9 @@
 import ContentSectionStore from '../../../store/ContentSections.mjs';
-import BlogNeoStore           from '../../../store/BlogNeo.mjs';
+import BlogNeoStore        from '../../../store/BlogNeo.mjs';
 import StateProvider       from '../../../../../src/state/Provider.mjs';
 
 /**
+ * @summary State provider tracking which blog entries are hidden for the current record.
  * @class Portal.view.news.blog.MainContainerStateProvider
  * @extends Neo.state.Provider
  */

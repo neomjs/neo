@@ -1,9 +1,10 @@
-import TicketLabelsStore          from '../../../store/TicketLabels.mjs';
-import TimelineSectionsStore  from '../../../store/TimelineSections.mjs';
-import TicketsStore                 from '../../../store/Tickets.mjs';
-import StateProvider                from '../../../../../src/state/Provider.mjs';
+import TicketLabelsStore     from '../../../store/TicketLabels.mjs';
+import TimelineSectionsStore from '../../../store/TimelineSections.mjs';
+import TicketsStore          from '../../../store/Tickets.mjs';
+import StateProvider         from '../../../../../src/state/Provider.mjs';
 
 /**
+ * @summary State provider tracking which tickets are hidden for the current record.
  * @class Portal.view.news.tickets.MainContainerStateProvider
  * @extends Neo.state.Provider
  */

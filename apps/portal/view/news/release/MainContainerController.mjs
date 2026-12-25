@@ -2,6 +2,7 @@ import Controller from '../../../../../src/controller/Component.mjs';
 import SeoService from '../../../service/Seo.mjs';
 
 /**
+ * @summary Controller of the release view handling route, scroll and sidenav interactions.
  * @class Portal.view.news.release.MainContainerController
  * @extends Neo.controller.Component
  */

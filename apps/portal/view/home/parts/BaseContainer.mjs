@@ -1,6 +1,7 @@
 import Container from '../../../../../src/container/Base.mjs';
 
 /**
+ * @summary Base container shared by the animated sections of the portal home page.
  * Abstract base class for all views inside the landing page
  * @class Portal.view.home.parts.BaseContainer
  * @extends Neo.container.Base

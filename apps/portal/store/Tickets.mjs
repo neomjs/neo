@@ -2,6 +2,7 @@ import Store       from '../../../src/data/Store.mjs';
 import TicketModel from '../model/Ticket.mjs';
 
 /**
+ * @summary Chunked tree store for the portal Tickets view, lazy-loading ticket leaves on folder expansion.
  * Tree store for the portal Tickets view. Loads the chunked root index so
  * `TreeList.lazyChildLoad` can fetch ticket leaves on folder expansion instead
  * of eagerly loading an all-leaves payload.

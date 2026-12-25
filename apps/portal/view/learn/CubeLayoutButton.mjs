@@ -1,6 +1,7 @@
 import Button from '../../../../src/button/Base.mjs';
 
 /**
+ * @summary Button switching the active layout of the neo cube in the learn view.
  * @class Portal.view.learn.CubeLayoutButton
  * @extends Neo.button.Base
  */

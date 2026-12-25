@@ -1,7 +1,8 @@
-import ContentSections      from './ContentSections.mjs';
+import ContentSections from './ContentSections.mjs';
 import TimelineSection from '../model/TimelineSection.mjs';
 
 /**
+ * @summary Store of timeline entries feeding the learn home page timeline.
  * @class Portal.store.TimelineSections
  * @extends Portal.store.ContentSections
  */

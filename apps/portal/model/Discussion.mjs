@@ -33,6 +33,7 @@ function getDiscussionStateBadgeHtml(state) {
 }
 
 /**
+ * @summary Tree-node model for the portal Discussions view, covering GitHub issue threads with lazy chunk folders.
  * @class Portal.model.Discussion
  * @extends Neo.data.Model
  */

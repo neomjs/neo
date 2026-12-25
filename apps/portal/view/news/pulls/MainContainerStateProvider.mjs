@@ -1,8 +1,9 @@
-import PullsStore             from '../../../store/Pulls.mjs';
-import StateProvider           from '../../../../../src/state/Provider.mjs';
-import TimelineSectionsStore   from '../../../store/TimelineSections.mjs';
+import PullsStore            from '../../../store/Pulls.mjs';
+import StateProvider         from '../../../../../src/state/Provider.mjs';
+import TimelineSectionsStore from '../../../store/TimelineSections.mjs';
 
 /**
+ * @summary State provider tracking which pull requests are hidden for the current record.
  * @class Portal.view.news.pulls.MainContainerStateProvider
  * @extends Neo.state.Provider
  */

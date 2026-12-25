@@ -1,6 +1,7 @@
 import StateProvider from '../../../src/state/Provider.mjs';
 
 /**
+ * @summary State provider keeping the portal viewport state in sync with the active route.
  * @class Portal.view.ViewportStateProvider
  * @extends Neo.state.Provider
  */

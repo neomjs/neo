@@ -1,7 +1,8 @@
 import TicketLabel from '../model/TicketLabel.mjs';
-import Store from '../../../src/data/Store.mjs';
+import Store       from '../../../src/data/Store.mjs';
 
 /**
+ * @summary Store of GitHub issue labels used by the portal tickets and discussions views.
  * @class Portal.store.TicketLabels
  * @extends Neo.data.Store
  */

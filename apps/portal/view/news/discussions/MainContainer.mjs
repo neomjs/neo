@@ -6,6 +6,7 @@ import SharedContainer from '../../../../../src/app/content/Container.mjs';
 import StateProvider   from './MainContainerStateProvider.mjs';
 
 /**
+ * @summary Content container rendering the GitHub discussions of the portal news view.
  * @class Portal.view.news.discussions.MainContainer
  * @extends Neo.app.content.Container
  */
@@ -46,9 +47,9 @@ class MainContainer extends SharedContainer {
          * @member {Object} treeConfig
          */
         treeConfig: {
-            displayField       : 'treeNodeName',
-            lazyChildLoad      : true,
-            lazyChildUrlPrefix : '../../apps/portal/resources/data/'
+            displayField      : 'treeNodeName',
+            lazyChildLoad     : true,
+            lazyChildUrlPrefix: '../../apps/portal/resources/data/'
         }
     }
 }

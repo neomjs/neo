@@ -1,6 +1,7 @@
 import ContentSection from './ContentSection.mjs';
 
 /**
+ * @summary Content section model for one timeline entry on the learn home page.
  * @class Portal.model.TimelineSection
  * @extends Portal.model.ContentSection
  */

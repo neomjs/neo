@@ -2,6 +2,7 @@ import ContentSectionModel from '../model/ContentSection.mjs';
 import Store               from '../../../src/data/Store.mjs';
 
 /**
+ * @summary Store of the sections shared by learn and release content pages.
  * @class Portal.store.ContentSections
  * @extends Neo.data.Store
  */

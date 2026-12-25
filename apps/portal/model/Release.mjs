@@ -1,6 +1,7 @@
 import Model from '../../../src/data/Model.mjs';
 
 /**
+ * @summary Model for one neo.mjs release entry loaded from the local releases.json resource.
  * @class Portal.model.Release
  * @extends Neo.data.Model
  */
