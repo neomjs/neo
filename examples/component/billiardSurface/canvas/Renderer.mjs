@@ -234,66 +234,97 @@ class Renderer extends Base {
                 dy    = (drag.startY - me.mouse.y) / Math.max(80, plate.halfH);
 
             me.stretch = Math.max(-0.75, Math.min(0.75, drag.startStretch + dx * 0.65));
-            me.shear   = Math.max(-1.25, Math.min(1.25, drag.startShear + dy * 0.95))
+            me.shear   = Math.max(-1.25, Math.min(1.25, drag.startShear + dy * 0.95));
+
+            if (me.canvasSize) {
+                me.plates = me.computePlates(me.canvasSize.width, me.canvasSize.height)
+            }
         }
     }
 
     /**
      * @summary Computes the side-by-side (or stacked on narrow viewports) plate centers and world-to-pixel
-     * scales for the billiard table (`billiard`) and unfolded flat surface (`surface`).
+     * scales for the billiard table (`billiard`) and live `SL(2, R)`-deformed unfolded flat surface (`surface`),
+     * fitting the entire deformed polygon and its portals inside its slot across the full flow range without
+     * altering the physical `SL(2, R)` matrix or determinant.
      * @param {Number} width  Canvas width in CSS pixels.
      * @param {Number} height Canvas height in CSS pixels.
      * @returns {Object} `{billiard, surface, stacked}`.
      * @protected
      */
     computePlates(width, height) {
-        let me      = this,
-            geo     = me.geometry,
-            padTop  = 54,
-            padBot  = width < 640 ? 44 : 34,
-            padSide = 24,
-            availW  = Math.max(120, width - padSide * 2),
-            availH  = Math.max(120, height - padTop - padBot),
-            stacked = width < 720 && height > width,
-            bBox    = geo.billiardBounds,
-            sBox    = geo.surfaceBounds,
-            bW      = bBox.maxX - bBox.minX,
-            bH      = bBox.maxY - bBox.minY,
-            sW      = sBox.maxX - sBox.minX,
-            sH      = sBox.maxY - sBox.minY,
-            bCx     = (bBox.minX + bBox.maxX) * 0.5,
-            bCy     = (bBox.minY + bBox.maxY) * 0.5,
-            sCx     = (sBox.minX + sBox.maxX) * 0.5,
-            sCy     = (sBox.minY + sBox.maxY) * 0.5;
+        let me        = this,
+            geo       = me.geometry,
+            padTop    = 54,
+            padBot    = width < 640 ? 44 : 34,
+            padSide   = 24,
+            portalPad = width < 480 ? 12 : 16,
+            availW    = Math.max(120, width - padSide * 2),
+            availH    = Math.max(120, height - padTop - padBot),
+            stacked   = width < 720 && height > width,
+            bBox      = geo.billiardBounds,
+            sBox      = geo.surfaceBounds,
+            bW        = bBox.maxX - bBox.minX,
+            bH        = bBox.maxY - bBox.minY,
+            sW        = sBox.maxX - sBox.minX,
+            sH        = sBox.maxY - sBox.minY,
+            bCx       = (bBox.minX + bBox.maxX) * 0.5,
+            bCy       = (bBox.minY + bBox.maxY) * 0.5,
+            mat       = TranslationSurface.sl2Matrix({shear: me.shear, stretch: me.stretch}),
+            dMinX     = Infinity,
+            dMaxX     = -Infinity,
+            dMinY     = Infinity,
+            dMaxY     = -Infinity;
+
+        for (let v of geo.surfaceVerts) {
+            let p = TranslationSurface.applySl2(v, mat);
+
+            if (p.x < dMinX) dMinX = p.x;
+            if (p.x > dMaxX) dMaxX = p.x;
+            if (p.y < dMinY) dMinY = p.y;
+            if (p.y > dMaxY) dMaxY = p.y
+        }
+
+        let dW  = Math.max(1e-6, dMaxX - dMinX),
+            dH  = Math.max(1e-6, dMaxY - dMinY),
+            dCx = (dMinX + dMaxX) * 0.5,
+            dCy = (dMinY + dMaxY) * 0.5;
 
         if (stacked) {
-            let gap    = 48,
-                slotH  = Math.max(80, (availH - gap) * 0.5),
-                halfW  = availW * 0.44,
-                halfH  = slotH * 0.44,
-                bScale = Math.min((halfW * 2) / bW, (halfH * 2) / bH),
-                // Reserve comfortable headroom on the SL(2,R) plate so stretch/shear stays inside frame
-                sScale = Math.min((halfW * 2) / (sW * 1.55), (halfH * 2) / (sH * 1.55));
+            let gap       = 48,
+                slotH     = Math.max(80, (availH - gap) * 0.5),
+                halfW     = availW * 0.46,
+                halfH     = slotH * 0.44,
+                innerW    = Math.max(40, halfW * 2 - portalPad * 2),
+                innerH    = Math.max(40, halfH * 2 - portalPad * 2),
+                bScale    = Math.min((halfW * 2) / bW, (halfH * 2) / bH),
+                baseScale = Math.min((halfW * 2) / (sW * 1.55), (halfH * 2) / (sH * 1.55)),
+                fitScale  = Math.min(innerW / dW, innerH / dH),
+                sScale    = Math.min(baseScale, fitScale);
 
             return {
                 billiard: {cx: width * 0.5, cy: padTop + slotH * 0.5,        halfH, halfW, scale: bScale, worldCx: bCx, worldCy: bCy},
                 stacked : true,
-                surface : {cx: width * 0.5, cy: padTop + slotH * 1.5 + gap,  halfH, halfW, scale: sScale, worldCx: sCx, worldCy: sCy}
+                surface : {cx: width * 0.5, cy: padTop + slotH * 1.5 + gap,  halfH, halfW, scale: sScale, worldCx: dCx, worldCy: dCy}
             }
         }
 
-        let gap    = Math.min(56, Math.max(24, width * 0.04)),
-            slotW  = (availW - gap) * 0.5,
-            halfW  = slotW * 0.44,
-            halfH  = availH * 0.44,
-            cy     = padTop + availH * 0.5,
-            bScale = Math.min((halfW * 2) / bW, (halfH * 2) / bH),
-            sScale = Math.min((halfW * 2) / (sW * 1.55), (halfH * 2) / (sH * 1.55));
+        let gap       = Math.min(56, Math.max(24, width * 0.04)),
+            slotW     = (availW - gap) * 0.5,
+            halfW     = slotW * 0.46,
+            halfH     = availH * 0.44,
+            innerW    = Math.max(40, halfW * 2 - portalPad * 2),
+            innerH    = Math.max(40, halfH * 2 - portalPad * 2),
+            cy        = padTop + availH * 0.5,
+            bScale    = Math.min((halfW * 2) / bW, (halfH * 2) / bH),
+            baseScale = Math.min((halfW * 2) / (sW * 1.55), (halfH * 2) / (sH * 1.55)),
+            fitScale  = Math.min(innerW / dW, innerH / dH),
+            sScale    = Math.min(baseScale, fitScale);
 
         return {
             billiard: {cx: padSide + slotW * 0.5,          cy, halfH, halfW, scale: bScale, worldCx: bCx, worldCy: bCy},
             stacked : false,
-            surface : {cx: padSide + slotW * 1.5 + gap,    cy, halfH, halfW, scale: sScale, worldCx: sCx, worldCy: sCy}
+            surface : {cx: padSide + slotW * 1.5 + gap,    cy, halfH, halfW, scale: sScale, worldCx: dCx, worldCy: dCy}
         }
     }
 
@@ -393,20 +424,40 @@ class Renderer extends Base {
         ctx.stroke();
         ctx.restore();
 
-        // Launch origin handle + short directional arrow
-        let origPt = me.worldToScreen(me.origin, plate),
-            aimEnd = {
-                x: origPt.x + Math.cos(me.angle) * 26,
-                y: origPt.y - Math.sin(me.angle) * 26
-            };
+        // Launch origin handle + short directional indicator traced strictly along the physical launch path inside P
+        let origPt = me.worldToScreen(me.origin, plate);
 
         ctx.save();
-        ctx.beginPath();
-        ctx.moveTo(origPt.x, origPt.y);
-        ctx.lineTo(aimEnd.x, aimEnd.y);
-        ctx.strokeStyle = palette.originColor;
-        ctx.lineWidth   = 2;
-        ctx.stroke();
+
+        if (segs.length > 0) {
+            let rem = 26;
+
+            ctx.beginPath();
+            ctx.moveTo(origPt.x, origPt.y);
+
+            for (let seg of segs) {
+                let p1  = me.worldToScreen({x: seg.x1, y: seg.y1}, plate),
+                    p2  = me.worldToScreen({x: seg.x2, y: seg.y2}, plate),
+                    len = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+
+                if (len <= 1e-6) {
+                    continue
+                }
+
+                if (len >= rem) {
+                    let frac = rem / len;
+                    ctx.lineTo(p1.x + (p2.x - p1.x) * frac, p1.y + (p2.y - p1.y) * frac);
+                    break
+                }
+
+                ctx.lineTo(p2.x, p2.y);
+                rem -= len
+            }
+
+            ctx.strokeStyle = palette.originColor;
+            ctx.lineWidth   = 2;
+            ctx.stroke()
+        }
 
         ctx.beginPath();
         ctx.arc(origPt.x, origPt.y, 6.2, 0, Math.PI * 2);
@@ -617,8 +668,8 @@ class Renderer extends Base {
             ctx.restore()
         }
 
-        // Unfolded origin marker on sheet 0
-        let origM = toPt(me.origin);
+        // Unfolded origin marker on the active starting sheet (follows zero-time boundary reflections cleanly)
+        let origM = toPt(uSegs.length > 0 ? {x: uSegs[0].x1, y: uSegs[0].y1} : me.origin);
 
         ctx.save();
         ctx.beginPath();

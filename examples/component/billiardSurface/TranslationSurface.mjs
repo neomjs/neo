@@ -393,6 +393,33 @@ class TranslationSurface extends Base {
     }
 
     /**
+     * @summary Returns the minimum Euclidean distance from `pt` to the boundary segments of polygon `vertices`.
+     * @param {{x: Number, y: Number}}   pt       Query point.
+     * @param {{x: Number, y: Number}[]} vertices Ordered polygon vertices.
+     * @returns {Number}
+     */
+    static distanceToBoundary(pt, vertices) {
+        let len  = vertices?.length ?? 0,
+            best = Infinity;
+
+        for (let i = 0, j = len - 1; i < len; j = i++) {
+            let xi = vertices[j].x,
+                yi = vertices[j].y,
+                dx = vertices[i].x - xi,
+                dy = vertices[i].y - yi,
+                l2 = dx * dx + dy * dy,
+                t  = l2 > 0 ? Math.max(0, Math.min(1, ((pt.x - xi) * dx + (pt.y - yi) * dy) / l2)) : 0,
+                d  = Math.hypot(pt.x - (xi + t * dx), pt.y - (yi + t * dy));
+
+            if (d < best) {
+                best = d
+            }
+        }
+
+        return best
+    }
+
+    /**
      * @summary Returns the preset metadata object for `id` (defaults to `'golden-l'`).
      * @param {String} id Preset key.
      * @returns {Object}
@@ -545,7 +572,62 @@ class TranslationSurface extends Base {
             }
         };
 
-        for (let step = 0; step < maxBounces; step++) {
+        // Resolve boundary or corner launch origins physically so rays never leave P
+        let incidentEdges = [],
+            minEdgeLen    = Infinity;
+
+        for (let edge of geo.billiardEdges) {
+            let dx = edge.b.x - edge.a.x,
+                dy = edge.b.y - edge.a.y,
+                l2 = dx * dx + dy * dy,
+                l  = Math.sqrt(l2),
+                t  = l2 > 0 ? Math.max(0, Math.min(1, ((curr.x - edge.a.x) * dx + (curr.y - edge.a.y) * dy) / l2)) : 0,
+                d  = Math.hypot(curr.x - (edge.a.x + t * dx), curr.y - (edge.a.y + t * dy));
+
+            if (l < minEdgeLen) {
+                minEdgeLen = l
+            }
+
+            if (d <= 1e-7) {
+                incidentEdges.push(edge)
+            }
+        }
+
+        let probeDelta = Math.min(1e-5, minEdgeLen * 1e-4),
+            canLaunch  = true;
+
+        if (incidentEdges.length >= 2) {
+            let probe = {x: curr.x + vel.x * probeDelta, y: curr.y + vel.y * probeDelta};
+
+            if (!me.pointInPolygon(probe, geo.billiardVerts) || me.distanceToBoundary(probe, geo.billiardVerts) <= 1e-8) {
+                hitCorner = true;
+                canLaunch = false
+            }
+        } else if (incidentEdges.length === 1) {
+            let edge0 = incidentEdges[0],
+                vn0   = vel.x * edge0.nx + vel.y * edge0.ny;
+
+            if (vn0 < -1e-9) {
+                // Outward smooth-wall launch reflects instantaneously at t = 0, preserving M_sheet * vel === (vx0, vy0)
+                vel   = me.reflectVector({nx: edge0.nx, ny: edge0.ny, v: vel});
+                sheet = geo.sheetFlip[edge0.id][sheet];
+
+                let probe = {x: curr.x + vel.x * probeDelta, y: curr.y + vel.y * probeDelta};
+
+                if (!me.pointInPolygon(probe, geo.billiardVerts) || me.distanceToBoundary(probe, geo.billiardVerts) <= 1e-8) {
+                    hitCorner = true;
+                    canLaunch = false
+                }
+            } else if (vn0 <= 1e-9) {
+                hitCorner = true;
+                canLaunch = false
+            }
+        }
+
+        let startSheet = sheet,
+            startVel   = {x: vel.x, y: vel.y};
+
+        for (let step = 0; canLaunch && step < maxBounces; step++) {
             let bestT     = Infinity,
                 bestEdge  = null,
                 bestU     = 0,
@@ -588,8 +670,18 @@ class TranslationSurface extends Base {
                 break
             }
 
-            // Detect exact periodic closure returning through `start` on sheet 0 with matching velocity
-            if (step > 0 && sheet === 0 && (vel.x * vx0 + vel.y * vy0) > 1 - 1e-6) {
+            let mid = {
+                x: curr.x + vel.x * bestT * 0.5,
+                y: curr.y + vel.y * bestT * 0.5
+            };
+
+            if (!me.pointInPolygon(mid, geo.billiardVerts)) {
+                hitCorner = true;
+                break
+            }
+
+            // Detect exact periodic closure returning through `start` on `startSheet` with matching velocity
+            if (step > 0 && sheet === startSheet && (vel.x * startVel.x + vel.y * startVel.y) > 1 - 1e-6) {
                 let toStartX = start.x - curr.x,
                     toStartY = start.y - curr.y,
                     proj     = toStartX * vel.x + toStartY * vel.y,
@@ -634,8 +726,19 @@ class TranslationSurface extends Base {
                 break
             }
 
-            vel   = me.reflectVector({nx: bestEdge.nx, ny: bestEdge.ny, v: vel});
-            sheet = geo.sheetFlip[bestEdge.id][sheet];
+            let nextVel   = me.reflectVector({nx: bestEdge.nx, ny: bestEdge.ny, v: vel}),
+                nextSheet = geo.sheetFlip[bestEdge.id][sheet];
+
+            // Detect exact periodic closure landing back on a boundary launch origin
+            if (incidentEdges.length === 1 && Math.hypot(next.x - start.x, next.y - start.y) < 1e-4
+                && nextSheet === startSheet && (nextVel.x * startVel.x + nextVel.y * startVel.y) > 1 - 1e-6) {
+                periodic      = true;
+                periodBounces = step + 1;
+                break
+            }
+
+            vel   = nextVel;
+            sheet = nextSheet;
             curr  = next
         }
 
