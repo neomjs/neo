@@ -63,12 +63,12 @@ class Renderer extends Base {
     baseCurves = []
     /** @member {Array<Number>} baseMatrix=[1,0,0,0,1,0,0,0,1] */
     baseMatrix = [1, 0, 0, 0, 1, 0, 0, 0, 1]
-    /** @member {Number} cameraDist=7.4 */
-    cameraDist = 7.4
-    /** @member {Number} cameraPitch=0.42 */
-    cameraPitch = 0.42
-    /** @member {Number} cameraYaw=0.64 */
-    cameraYaw = 0.64
+    /** @member {Number} cameraDist=8.2 */
+    cameraDist = 8.2
+    /** @member {Number} cameraPitch=0.44 */
+    cameraPitch = 0.44
+    /** @member {Number} cameraYaw=0.72 */
+    cameraYaw = 0.72
     /** @member {Object|null} dragState=null */
     dragState = null
     /** @member {Boolean} flow4d=false */
@@ -292,17 +292,14 @@ class Renderer extends Base {
 
         me.set({
             activeStroke: null,
-            cameraDist  : preset.cameraDist || 6.8,
-            cameraPitch : 0.42,
-            cameraYaw   : 0.64,
+            cameraDist  : preset.cameraDist ?? 6.8,
+            cameraPitch : preset.cameraPitch ?? 0.44,
+            cameraYaw   : preset.cameraYaw ?? 0.72,
             dragState   : null,
             hoverFiberId: null,
             lastFrameMs : null,
             linkPoints  : preset.id === 'hopfLink'
-                ? [
-                    HopfMath.sphericalToPoint({phi: 28 * DEG, theta: 56 * DEG}),
-                    HopfMath.sphericalToPoint({phi: 216 * DEG, theta: preset.thetaDeg * DEG})
-                ]
+                ? HopfMath.DEFAULT_LINK_POINTS.map(pt => ({...pt}))
                 : null,
             options       : {showTorus: preset.showTorus},
             paintedCount  : 0,
@@ -454,7 +451,7 @@ class Renderer extends Base {
         if (plate === 'bundle') {
             me.cameraDist = Math.max(2.4, Math.min(13.5, me.cameraDist * Math.exp(step * 0.12)));
             me.requestRender()
-        } else {
+        } else if (me.presetId !== 'hopfLink') {
             me.thetaDeg = HopfMath.clampTheta(me.thetaDeg + step * 3.5);
             me.rebuildBundle();
             me.requestRender()
@@ -501,7 +498,7 @@ class Renderer extends Base {
             qL      = Quaternion.isoclinicLeft(me.psiDeg * DEG),
             qR      = me.qR,
             fibers  = me.sampledFibers,
-            samples = me.presetId === 'hopfLink' ? 96 : (fibers.length > 42 ? 64 : 72);
+            samples = me.presetId === 'hopfLink' ? 96 : 72;
 
         me.baseMatrix = Quaternion.baseMatrixFromRight(qR);
 
@@ -511,7 +508,7 @@ class Renderer extends Base {
                 sampled = HopfMath.sampleFiber({
                     A        : rotated.A,
                     B        : rotated.B,
-                    fadeStart: 5.5,
+                    fadeStart: 4.5,
                     rClip    : HopfMath.R_CLIP_OPEN,
                     samples
                 });
@@ -523,7 +520,7 @@ class Renderer extends Base {
         }
 
         me.torusMesh = me.options.showTorus
-            ? HopfMath.buildTorusMesh({qL, qR, rClip: HopfMath.R_CLIP_OPEN, theta: me.torusTheta, uSteps: 16, vSteps: 24})
+            ? HopfMath.buildTorusMesh({qL, qR, rClip: HopfMath.R_CLIP_TORUS, theta: me.torusTheta, uSteps: 16, vSteps: 24})
             : []
     }
 

@@ -54,10 +54,12 @@ class ViewportController extends ComponentController {
     formatTelemetry(data) {
         let openCount   = Math.max(0, data.fiberCount - data.closedCount),
             countDetail = openCount > 0
-                ? `${data.closedCount} closed · ${openCount} pole-transit`
+                ? `${data.closedCount} closed ·\u00a0${openCount} pole-transit`
                 : `${data.closedCount} closed`,
-            parts       = [
-                `${data.presetLabel} (${data.fiberCount} fibers · ${countDetail})`,
+            isTorusPreset = data.presetId === 'cliffordTori' || data.presetId === 'villarceauRibbon',
+            isZeroPsi     = Math.abs(data.psiDeg) < 0.5,
+            parts         = [
+                `${data.presetLabel} (${data.fiberCount} fibers ·\u00a0${countDetail})`,
                 `ψ=${Math.round(data.psiDeg)}°`
             ];
 
@@ -66,11 +68,15 @@ class ViewportController extends ComponentController {
                 parts.push(`lk=${data.lk >= 0 ? '+' : ''}${data.lk.toFixed(6)}`)
             }
         } else {
-            parts.push(
-                `θ=${Math.round(data.thetaDeg)}°`,
-                `R=sec(θ/2)=${data.R.toFixed(2)}`,
-                `r=tan(θ/2)=${data.r.toFixed(2)}`
-            )
+            parts.push(`θ=${Math.round(data.thetaDeg)}°`);
+
+            if (isTorusPreset && isZeroPsi) {
+                if (data.presetId === 'cliffordTori') {
+                    parts.push(`mid\u00a0torus\u00a0R=${data.R.toFixed(2)}`, `r=${data.r.toFixed(2)}`)
+                } else {
+                    parts.push(`R=sec(θ/2)=${data.R.toFixed(2)}`, `r=tan(θ/2)=${data.r.toFixed(2)}`)
+                }
+            }
         }
 
         if (data.paintedCount > 0) {
@@ -83,7 +89,7 @@ class ViewportController extends ComponentController {
             parts.push(`hover θ=${data.activeInfo.thetaDeg.toFixed(1)}° φ=${data.activeInfo.phiDeg.toFixed(1)}° ${radTxt}`)
         }
 
-        return parts.join(' · ')
+        return parts.join(' ·\u00a0')
     }
 
     /**

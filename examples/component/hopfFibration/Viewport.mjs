@@ -4,6 +4,7 @@ import Component                 from '../../../src/component/Base.mjs';
 import Container                 from '../../../src/container/Base.mjs';
 import ControlsContainer         from './ControlsContainer.mjs';
 import HopfCanvas                from './HopfCanvas.mjs';
+import ThemeSwitcher             from '../../../src/button/ThemeSwitcher.mjs';
 import ViewportController        from './ViewportController.mjs';
 import ViewportStateProvider     from './ViewportStateProvider.mjs';
 
@@ -105,6 +106,10 @@ class Viewport extends BaseViewport {
                         module     : ControlsContainer,
                         [mergeFrom]: 'controlsConfig',
                         reference  : 'controls'
+                    }, {
+                        module  : ThemeSwitcher,
+                        cls     : ['neo-hopf-fibration-theme-switcher'],
+                        showText: false
                     }]
                 },
                 telemetry: {

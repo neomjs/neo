@@ -26,6 +26,7 @@ setup({
 import {expect, test}        from '@playwright/test';
 import Neo                   from '../../../../../../src/Neo.mjs';
 import * as core             from '../../../../../../src/core/_export.mjs';
+import BundlePlateDraw       from '../../../../../../examples/component/hopfFibration/canvas/BundlePlateDraw.mjs';
 import CanvasBase            from '../../../../../../src/canvas/Base.mjs';
 import HopfMath              from '../../../../../../examples/component/hopfFibration/HopfMath.mjs';
 import PlateDraw             from '../../../../../../examples/component/hopfFibration/canvas/PlateDraw.mjs';
@@ -415,20 +416,40 @@ test.describe('Neo.examples.component.hopfFibration', () => {
             Renderer.updateMouseState({wheel: {deltaX: 0, deltaY: -120}, x: bx, y: by});
             expect(Renderer.cameraDist).toBeLessThan(dstBefore);
 
-            // Hopf Link defaults showTorus=false, drags F₁/F₂ preserving lk = +1, and syncs desktop/mobile legends
+            // Clifford at ψ=0° has 0 clipped open fibers (all 50 closed) and ψ=45° pole transit has no coarse torus chords
+            Renderer.setPreset({preset: 'cliffordTori'});
+            expect(Renderer.sampledFibers).toHaveLength(50);
+            expect(Renderer.sampledFibers.every(f => f.closed)).toBe(true);
+
+            Renderer.setAngles({psiDeg: 45});
+            const cam45      = BundlePlateDraw.bundleCamera({plate: Renderer.plates.bundle, state: Renderer}),
+                  {segments} = BundlePlateDraw.collectSegments({cam: cam45, palette: Renderer.getColors(), plate: Renderer.plates.bundle, state: Renderer}),
+                  torusLens  = segments.filter(s => s.isTorus).map(s => Math.hypot(s.x1 - s.x0, s.y1 - s.y0));
+
+            expect(Math.max(0, ...torusLens)).toBeLessThan(95);
+            expect(Renderer.sampledFibers.some(f => !f.closed && f.geom.lMax >= HopfMath.R_CLIP_OPEN - 1e-6)).toBe(true);
+            Renderer.setAngles({psiDeg: 0});
+
+            // Hopf Link defaults showTorus=false, places BOTH F₁ & F₂ on the front hemisphere of S² (depth > 0.25),
+            // drags F₁/F₂ preserving lk = +1, and syncs desktop/mobile legends
             Renderer.setPreset({preset: 'hopfLink'});
             expect(Renderer.options.showTorus).toBe(false);
             expect(PlateDraw.getLegendLines(1200, 'hopfLink')[0]).toContain('Drag F₁ / F₂');
 
             const link0  = Renderer.sampledFibers[0],
-                  dotPos = SpherePlateDraw.projectPoint({b: link0.b, mR: Renderer.baseMatrix, view: sView});
+                  link1  = Renderer.sampledFibers[1],
+                  dotPos = SpherePlateDraw.projectPoint({b: link0.b, mR: Renderer.baseMatrix, view: sView}),
+                  dot1   = SpherePlateDraw.projectPoint({b: link1.b, mR: Renderer.baseMatrix, view: sView});
+
+            expect(dotPos.depth).toBeGreaterThan(0.25);
+            expect(dot1.depth).toBeGreaterThan(0.25);
 
             Renderer.updateMouseState({button: 0, buttons: 1, down: true, x: dotPos.x, y: dotPos.y});
             Renderer.updateMouseState({buttons: 1, x: sView.cx - 25, y: sView.cy + 15});
             Renderer.updateMouseState({button: 0, buttons: 0, up: true, x: sView.cx - 25, y: sView.cy + 15});
             expect(Math.abs(Renderer.linkingNumber - 1)).toBeLessThan(1e-10);
 
-            // Portrait layout & mobile legend width discipline (<= 48 chars per line, zero filler)
+            // Portrait layout uses 'pinch zoom' header copy and <= 48 char mobile legend
             Renderer.updateSize({devicePixelRatio: 2, height: 844, width: 390});
             expect(Renderer.plates.stacked).toBe(true);
             const portraitLegend = PlateDraw.getLegendLines(390, Renderer.presetId);
@@ -441,6 +462,7 @@ test.describe('Neo.examples.component.hopfFibration', () => {
             Renderer.context = portrait.ctx;
             Renderer.render();
             expect(portrait.texts.map(t => t.text)).toContain(portraitLegend[0]);
+            expect(portrait.texts.some(t => t.text.includes('pinch zoom'))).toBe(true);
             expect(portrait.texts.map(t => t.text)).toContain('F₁');
             expect(portrait.texts.map(t => t.text)).toContain('F₂')
         } finally {
@@ -460,16 +482,19 @@ test.describe('Neo.examples.component.hopfFibration', () => {
         expect(Object.hasOwn(cfg, 'headerConfig')).toBe(true);
         expect(Object.hasOwn(cfg, 'telemetryConfig')).toBe(true);
 
-        // StateProvider formulas keep header subtitle purely conceptual (no duplicated ψ/θ numeric dumps)
+        // StateProvider formulas keep header subtitle conceptual and disable θ slider strictly on Hopf Link
         const spOnly = Neo.create(ViewportStateProvider);
 
         expect(spOnly.getData('psiLabel')).toBe('ψ 0°');
         expect(spOnly.getData('thetaLabel')).toBe('θ 90°');
+        expect(spOnly.getData('thetaDisabled')).toBe(false);
         spOnly.setData({psiDeg: 45, thetaDeg: 112});
         expect(spOnly.getData('psiLabel')).toBe('ψ 45°');
         expect(spOnly.getData('thetaLabel')).toBe('θ 112°');
-        expect(spOnly.getData('presetSummary')).toContain('3 nested Villarceau tori');
+        expect(spOnly.getData('presetSummary')).toContain('3 nested Hopf tori');
         expect(spOnly.getData('presetSummary')).not.toContain('ψ=45°');
+        spOnly.setData('preset', 'hopfLink');
+        expect(spOnly.getData('thetaDisabled')).toBe(true);
         spOnly.destroy();
 
         // Integrated Viewport -> Controller -> HopfCanvas -> Renderer wiring
@@ -505,20 +530,39 @@ test.describe('Neo.examples.component.hopfFibration', () => {
             canvas.isCanvasReady = true;
             await flush();
 
-            // Preset switching via ViewportController updates StateProvider & Renderer; Hopf Link omits torus R/r telemetry
+            const thetaSlider = viewport.getReference('slider-theta');
+
+            // Clifford at ψ=0° shows accurate mid-torus R/r and keeps θ slider enabled
+            expect(sp.getData('telemetryText')).toContain('mid\u00a0torus\u00a0R=1.41');
+            expect(sp.getData('telemetryText')).toContain('r=1.00');
+            expect(thetaSlider.disabled).toBe(false);
+
+            // Flower (non-torus preset) omits R= and r=
+            controller.onPresetChange({value: 'hopfFlower'});
+            await flush();
+            expect(sp.getData('telemetryText')).not.toContain('R=');
+            expect(sp.getData('telemetryText')).not.toContain('r=');
+            expect(thetaSlider.disabled).toBe(false);
+
+            // Preset switching to Hopf Link disables θ slider and omits torus R/r telemetry
             controller.onPresetChange({value: 'hopfLink'});
             await flush();
             expect(sp.getData('preset')).toBe('hopfLink');
             expect(Renderer.presetId).toBe('hopfLink');
+            expect(thetaSlider.disabled).toBe(true);
             expect(sp.getData('telemetryText')).toContain('lk=+1.000000');
-            expect(sp.getData('telemetryText')).not.toContain('R=sec');
+            expect(sp.getData('telemetryText')).not.toContain('R=');
+            expect(sp.getData('telemetryText')).not.toContain('r=');
 
-            // Clifford at ψ=45° explicitly reports pole-transit fibers in telemetry
+            // Clifford at ψ=45° re-enables θ slider, omits Euclidean torus R/r (deformed Dupin cyclide!), and reports pole-transit
             controller.onPresetChange({value: 'cliffordTori'});
             await flush();
+            expect(thetaSlider.disabled).toBe(false);
             controller.onAngleSliderChange({component: {angleKey: 'psiDeg'}, value: 45});
             await flush();
             expect(sp.getData('telemetryText')).toContain('pole-transit');
+            expect(sp.getData('telemetryText')).not.toContain('R=');
+            expect(sp.getData('telemetryText')).not.toContain('r=');
 
             // Back to hopfLink for slider / 4D flow / Gesture / reset integration assertions
             controller.onPresetChange({value: 'hopfLink'});

@@ -18,6 +18,15 @@ const DEG = Math.PI / 180;
  */
 class HopfMath extends Quaternion {
     /**
+     * Default front-hemisphere `S²` base points (`F₁`, `F₂`) for the interactive `Hopf Link` preset.
+     * @member {Array<Object>} DEFAULT_LINK_POINTS
+     * @static
+     */
+    static DEFAULT_LINK_POINTS = Object.freeze([
+        {x: Math.sin(48 * DEG) * Math.cos(-25 * DEG), y: Math.sin(48 * DEG) * Math.sin(-25 * DEG), z: Math.cos(48 * DEG)},
+        {x: Math.sin(84 * DEG) * Math.cos(85 * DEG),  y: Math.sin(84 * DEG) * Math.sin(85 * DEG),  z: Math.cos(84 * DEG)}
+    ])
+    /**
      * Eight unit quaternions from the 24-cell used for pole-safe `SO(4)` frame rotation in Gauss linking.
      * @member {Array<Object>} LINK_24CELL
      * @static
@@ -57,70 +66,88 @@ class HopfMath extends Quaternion {
      */
     static R_CLIP = 6.5
     /**
-     * Extended clipping radius for open pole-transit fibers so they extend smoothly beyond the viewport clip rect.
-     * @member {Number} R_CLIP_OPEN=18
+     * Extended clipping radius for open pole-transit fibers so receding lines glide smoothly to their vanishing point.
+     * @member {Number} R_CLIP_OPEN=42
      * @static
      */
-    static R_CLIP_OPEN = 18
+    static R_CLIP_OPEN = 42
     /**
-     * Six curated mathematical presets spanning Villarceau tori, rosettes, meridians, rhumb spirals, and Hopf links.
+     * Safe clipping radius for the ghost torus wireframe so pole-transit cyclides fade without jagged corner chords.
+     * @member {Number} R_CLIP_TORUS=4.2
+     * @static
+     */
+    static R_CLIP_TORUS = 4.2
+    /**
+     * Six curated mathematical presets spanning Hopf tori, rosettes, meridians, rhumb spirals, and Hopf links.
      * @member {Array<Object>} presets
      * @static
      */
     static presets = Object.freeze([
         {
-            cameraDist: 7.4,
-            id        : 'cliffordTori',
-            label     : 'Clifford',
-            psiDeg    : 0,
-            showTorus : true,
-            summary   : '3 nested Villarceau tori · R\u00a0=\u00a0sec(θ/2), r\u00a0=\u00a0tan(θ/2)',
-            thetaDeg  : 90
+            cameraDist : 8.2,
+            cameraPitch: 0.44,
+            cameraYaw  : 0.72,
+            id         : 'cliffordTori',
+            label      : 'Clifford',
+            psiDeg     : 0,
+            showTorus  : true,
+            summary    : '3 nested Hopf tori (Villarceau fibers)',
+            thetaDeg   : 90
         },
         {
-            cameraDist: 6.4,
-            id        : 'villarceauRibbon',
-            label     : 'Villarceau',
-            psiDeg    : 0,
-            showTorus : true,
-            summary   : 'Single-latitude Villarceau ribbon · R²\u00a0−\u00a0r²\u00a0=\u00a01',
-            thetaDeg  : 90
+            cameraDist : 6.4,
+            cameraPitch: 0.44,
+            cameraYaw  : 0.72,
+            id         : 'villarceauRibbon',
+            label      : 'Villarceau',
+            psiDeg     : 0,
+            showTorus  : true,
+            summary    : 'Single-latitude Hopf torus · Villarceau circles',
+            thetaDeg   : 90
         },
         {
-            cameraDist: 6.8,
-            id        : 'hopfFlower',
-            label     : 'Flower',
-            psiDeg    : 0,
-            showTorus : false,
-            summary   : '5-petal spherical rosette lifted to S³ Villarceau petals',
-            thetaDeg  : 84
+            cameraDist : 6.8,
+            cameraPitch: 0.44,
+            cameraYaw  : 0.72,
+            id         : 'hopfFlower',
+            label      : 'Flower',
+            psiDeg     : 0,
+            showTorus  : false,
+            summary    : '5-petal spherical rosette lifted to S³',
+            thetaDeg   : 84
         },
         {
-            cameraDist: 6.8,
-            id        : 'meridians',
-            label     : 'Meridians',
-            psiDeg    : 0,
-            showTorus : false,
-            summary   : 'Orthogonal S² meridians · North circle & South pole axis',
-            thetaDeg  : 90
+            cameraDist : 6.8,
+            cameraPitch: 0.44,
+            cameraYaw  : 0.72,
+            id         : 'meridians',
+            label      : 'Meridians',
+            psiDeg     : 0,
+            showTorus  : false,
+            summary    : 'Orthogonal S² meridians · North circle & South pole axis',
+            thetaDeg   : 90
         },
         {
-            cameraDist: 6.6,
-            id        : 'loxodrome',
-            label     : 'Loxodrome',
-            psiDeg    : 0,
-            showTorus : false,
-            summary   : 'Spherical rhumb line · exact log-spiral ‖C(s)‖\u00a0=\u00a0e⁻ᵃˢ',
-            thetaDeg  : 90
+            cameraDist : 6.6,
+            cameraPitch: 0.44,
+            cameraYaw  : 0.72,
+            id         : 'loxodrome',
+            label      : 'Loxodrome',
+            psiDeg     : 0,
+            showTorus  : false,
+            summary    : 'Spherical rhumb line · exact log-spiral ‖C(s)‖\u00a0=\u00a0e⁻ᵃˢ',
+            thetaDeg   : 90
         },
         {
-            cameraDist: 6.4,
-            id        : 'hopfLink',
-            label     : 'Hopf Link',
-            psiDeg    : 0,
-            showTorus : false,
-            summary   : 'Two draggable fibers · invariant Gauss linking lk\u00a0=\u00a0+1',
-            thetaDeg  : 108
+            cameraDist : 4.8,
+            cameraPitch: 0.80,
+            cameraYaw  : 2.62,
+            id         : 'hopfLink',
+            label      : 'Hopf Link',
+            psiDeg     : 0,
+            showTorus  : false,
+            summary    : 'Two draggable fibers · invariant Gauss linking lk\u00a0=\u00a0+1',
+            thetaDeg   : 84
         }
     ])
 
@@ -188,9 +215,9 @@ class HopfMath extends Quaternion {
 
         if (presetId === 'cliffordTori') {
             let rings = [
-                {count: 14, group: 0, theta: Math.max(22 * DEG, theta - 44 * DEG)},
-                {count: 20, group: 1, theta},
-                {count: 16, group: 2, theta: Math.min(148 * DEG, theta + 34 * DEG)}
+                {count: 14, group: 0, phase: 0.06,   theta: Math.max(22 * DEG, theta - 44 * DEG)},
+                {count: 20, group: 1, phase: 0,      theta},
+                {count: 16, group: 2, phase: 0.3068, theta: Math.min(148 * DEG, theta + 34 * DEG)}
             ];
 
             for (let rIdx = 0; rIdx < rings.length; rIdx++) {
@@ -205,7 +232,7 @@ class HopfMath extends Quaternion {
 
                 for (let j = 0; j < ring.count; j++) {
                     let frac = j / ring.count,
-                        phi  = frac * Math.PI * 2;
+                        phi  = frac * Math.PI * 2 + ring.phase;
 
                     addFiber({
                         b     : me.sphericalToPoint({phi, theta: ring.theta}),
@@ -325,8 +352,8 @@ class HopfMath extends Quaternion {
                 })
             }
         } else if (presetId === 'hopfLink') {
-            let b1 = linkPoints?.[0] ? me.vec3Normalize(linkPoints[0]) : me.sphericalToPoint({phi: 28 * DEG, theta: 56 * DEG}),
-                b2 = linkPoints?.[1] ? me.vec3Normalize(linkPoints[1]) : me.sphericalToPoint({phi: 216 * DEG, theta});
+            let b1 = linkPoints?.[0] ? me.vec3Normalize(linkPoints[0]) : me.DEFAULT_LINK_POINTS[0],
+                b2 = linkPoints?.[1] ? me.vec3Normalize(linkPoints[1]) : me.DEFAULT_LINK_POINTS[1];
 
             addFiber({b: b1, colorT: 0.0, group: 0, isLink: true, linkIndex: 0, weight: 2.15});
             addFiber({b: b2, colorT: 0.6, group: 1, isLink: true, linkIndex: 1, weight: 2.15});
@@ -371,17 +398,19 @@ class HopfMath extends Quaternion {
      * @param {Number} [data.vSteps=16] Number of `v` meridian rings.
      * @returns {Array<Array<{alpha: Number, x: Number, y: Number, z: Number}>>}
      */
-    static buildTorusMesh({qL, qR, rClip=this.R_CLIP, theta=Math.PI * 0.5, uSteps=12, vSteps=16}={}) {
+    static buildTorusMesh({qL, qR, rClip=this.R_CLIP_TORUS, theta=Math.PI * 0.5, uSteps=12, vSteps=16}={}) {
         let me        = this,
             half      = theta * 0.5,
             cHalf     = Math.cos(half),
             sHalf     = Math.sin(half),
+            fadeStart = Math.min(2.8, rClip * 0.66),
+            fadeSpan  = Math.max(1e-4, rClip - fadeStart),
             polylines = [],
             projectUV = (u, v) => {
                 let p  = {w: cHalf * Math.cos(u), x: cHalf * Math.sin(u), y: sHalf * Math.cos(v), z: sHalf * Math.sin(v)},
                     pr = me.applyIsoclinic({p, qL, qR});
 
-                if (1 - pr.z < 1e-3) {
+                if (1 - pr.z < 0.08) {
                     return null
                 }
 
@@ -392,8 +421,8 @@ class HopfMath extends Quaternion {
                     return null
                 }
 
-                let fadeStart = rClip * 0.72,
-                    alpha     = r > fadeStart ? Math.max(0, 1 - (r - fadeStart) / (rClip - fadeStart)) : 1;
+                let t     = r > fadeStart ? Math.min(1, (r - fadeStart) / fadeSpan) : 0,
+                    alpha = 1 - t * t * (3 - 2 * t);
 
                 return {alpha, x: pt.x, y: pt.y, z: pt.z}
             },
@@ -401,15 +430,15 @@ class HopfMath extends Quaternion {
                 let current = [];
 
                 for (let i = 0; i <= count; i++) {
-                    let pt = evalFn((i / count) * Math.PI * 2);
+                    let pt   = evalFn((i / count) * Math.PI * 2),
+                        prev = current.length > 0 ? current[current.length - 1] : null,
+                        jump = pt && prev ? Math.hypot(pt.x - prev.x, pt.y - prev.y, pt.z - prev.z) : 0;
 
-                    if (pt) {
+                    if (pt && jump <= 1.2) {
                         current.push(pt)
-                    } else if (current.length > 1) {
-                        polylines.push(current);
-                        current = []
                     } else {
-                        current = []
+                        current.length > 1 && polylines.push(current);
+                        current = pt ? [pt] : []
                     }
                 }
 
@@ -755,6 +784,22 @@ class HopfMath extends Quaternion {
     }
 
     /**
+     * @summary Computes the exact canonical `S²` base point whose fiber transits the stereographic pole `(0,0,0,1)`
+     * under the active `SO(4)` isoclinic rotation `(qL, qR)`: `π(q̄L · k · q̄R)`.
+     * @param {Object} data      Isoclinic rotation state.
+     * @param {Object} [data.qL] Left-isoclinic unit quaternion.
+     * @param {Object} [data.qR] Right-isoclinic unit quaternion.
+     * @returns {{x: Number, y: Number, z: Number}}
+     */
+    static polePreimageOnS2({qL, qR}={}) {
+        let me  = this,
+            k   = {w: 0, x: 0, y: 0, z: 1},
+            pre = me.applyIsoclinic({p: k, qL: qL ? me.conj(qL) : null, qR: qR ? me.conj(qR) : null});
+
+        return me.vec3Normalize(me.hopfMap(pre))
+    }
+
+    /**
      * @summary Applies an `SO(4)` isoclinic rotation `(A, B) ↦ (qL·A·qR, qL·B·qR)` to a fiber basis.
      * @param {Object} data       Fiber rotation payload.
      * @param {Object} data.basis Orthonormal fiber basis `{A, B}`.
@@ -785,16 +830,19 @@ class HopfMath extends Quaternion {
             geom     = me.fiberGeometry({A, B, rClip}),
             count    = Math.max(12, samples),
             points   = new Array(count + 1),
+            stretch  = !geom.closed && rClip >= 18,
             fadeFrom = Number.isFinite(fadeStart) ? fadeStart : rClip * 0.78,
-            fadeSpan = Math.max(1e-6, rClip - fadeFrom);
+            fadeEnd  = stretch ? Math.max(fadeFrom + 4, rClip * 0.70) : rClip,
+            fadeSpan = Math.max(1e-6, fadeEnd - fadeFrom);
 
         for (let i = 0; i <= count; i++) {
-            let l     = -geom.lMax + (i / count) * (2 * geom.lMax),
+            let s     = (i / count) * 2 - 1,
+                l     = stretch ? geom.lMax * (0.42 * s + 0.58 * s * s * s) : geom.lMax * s,
                 pt    = me.evalArcPoint({geom, l}),
                 r     = Math.hypot(pt.x, pt.y, pt.z),
                 u     = !geom.closed && r > fadeFrom ? Math.min(1, (r - fadeFrom) / fadeSpan) : 0,
                 alpha = 1 - u * u * (3 - 2 * u),
-                taper = 1 - 0.52 * u;
+                taper = 1 - 0.56 * u;
 
             points[i] = {alpha, l, taper, x: pt.x, y: pt.y, z: pt.z}
         }

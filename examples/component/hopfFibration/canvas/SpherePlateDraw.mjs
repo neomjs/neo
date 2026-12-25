@@ -1,8 +1,10 @@
 import Base       from '../../../../src/core/Base.mjs';
+import HopfMath   from '../HopfMath.mjs';
 import PlateDraw  from './PlateDraw.mjs';
 import Quaternion from '../Quaternion.mjs';
 
-const GLOBE_BASIS = Quaternion.cameraBasis({dist: 1, pitch: 0.34, yaw: 0.56});
+const DEG         = Math.PI / 180,
+      GLOBE_BASIS = Quaternion.cameraBasis({dist: 1, pitch: 0.34, yaw: 0.56});
 
 /**
  * @summary Left Plate renderer for the `S²` base sphere of the Hopf fibration (`π: S³ → S²`).
@@ -38,7 +40,7 @@ class SpherePlateDraw extends Base {
             mR      = state.baseMatrix,
             isDark  = state.theme !== 'light',
             subText = state.paintMode
-                ? 'Paint S² active · drag/tap'
+                ? 'Drag to paint fibers'
                 : state.presetId === 'hopfLink'
                     ? 'Drag F₁ / F₂'
                     : 'Drag globe to rotate';
@@ -58,6 +60,7 @@ class SpherePlateDraw extends Base {
         me.drawBaseCurves({back: false, ctx, mR, palette, state, view});
         me.drawActivePaintStroke({ctx, mR, palette, state, view});
         me.drawPoleGlyphs({ctx, mR, palette, view});
+        me.drawPoleTransitCue({ctx, mR, palette, state, view});
         me.drawFiberDots({back: false, ctx, mR, palette, state, view});
 
         ctx.strokeStyle = palette.globeRim;
@@ -196,26 +199,41 @@ class SpherePlateDraw extends Base {
                 continue
             }
 
-            let isHover = f.id === hover,
-                rgb     = PlateDraw.sampleRamp({palette, t: f.colorT}),
-                rad     = f.isLink ? (isHover ? 7.6 : 6.4) : (isHover ? 5.6 : (back ? 2.4 : 3.3));
+            let isHover   = f.id === hover,
+                isTransit = Math.abs(state.psiDeg) >= 1 && (f.geom?.m ?? 0) > 0.96,
+                rgb       = PlateDraw.sampleRamp({palette, t: f.colorT}),
+                inkColor  = PlateDraw.rgbaString({a: 1, b: rgb.b, g: rgb.g, r: rgb.r}),
+                rad       = f.isLink ? (isHover ? 7.6 : 6.4) : (isHover ? 5.6 : (isTransit ? 4.6 : (back ? 2.4 : 3.3)));
 
-            if (!back || isHover || f.isLink) {
-                ctx.fillStyle = palette.halo;
+            if (f.isLink && back) {
+                ctx.fillStyle = PlateDraw.rgbaString({a: 0.28, b: rgb.b, g: rgb.g, r: rgb.r});
                 ctx.beginPath();
-                ctx.arc(p.x, p.y, rad + (f.isLink ? 2.2 : 1.4), 0, Math.PI * 2);
-                ctx.fill()
-            }
+                ctx.arc(p.x, p.y, rad, 0, Math.PI * 2);
+                ctx.fill();
 
-            ctx.fillStyle = PlateDraw.rgbaString({a: back ? 0.38 : 0.96, b: rgb.b, g: rgb.g, r: rgb.r});
-            ctx.beginPath();
-            ctx.arc(p.x, p.y, rad, 0, Math.PI * 2);
-            ctx.fill();
+                ctx.strokeStyle = PlateDraw.rgbaString({a: 0.88, b: rgb.b, g: rgb.g, r: rgb.r});
+                ctx.lineWidth   = 2.0;
+                ctx.setLineDash([3, 2.5]);
+                ctx.stroke();
+                ctx.setLineDash([])
+            } else {
+                if (!back || isHover || isTransit) {
+                    ctx.fillStyle = palette.halo;
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, rad + (f.isLink ? 2.2 : 1.4), 0, Math.PI * 2);
+                    ctx.fill()
+                }
 
-            if (isHover || f.isLink) {
-                ctx.strokeStyle = isHover ? palette.highlight : palette.halo;
-                ctx.lineWidth   = isHover ? 1.8 : 1.3;
-                ctx.stroke()
+                ctx.fillStyle = PlateDraw.rgbaString({a: back ? 0.38 : 0.96, b: rgb.b, g: rgb.g, r: rgb.r});
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, rad, 0, Math.PI * 2);
+                ctx.fill();
+
+                if (isHover || f.isLink || isTransit) {
+                    ctx.strokeStyle = isHover || isTransit ? palette.highlight : palette.halo;
+                    ctx.lineWidth   = isHover || isTransit ? 1.8 : 1.3;
+                    ctx.stroke()
+                }
             }
 
             if (f.isLink) {
@@ -225,9 +243,9 @@ class SpherePlateDraw extends Base {
 
                 PlateDraw.drawHaloText({
                     align: offX > 0 ? 'left' : 'right',
-                    color: palette.titleInk,
+                    color: inkColor,
                     ctx,
-                    font : '700 10.5px ui-monospace, SFMono-Regular, Menlo, monospace',
+                    font : '700 11px ui-monospace, SFMono-Regular, Menlo, monospace',
                     halo : palette.halo,
                     text : lbl,
                     x    : p.x + offX,
@@ -448,6 +466,52 @@ class SpherePlateDraw extends Base {
             })
         }
 
+        ctx.restore()
+    }
+
+    /**
+     * @summary Marks the exact 4D stereographic pole preimage `π(q̄_L · k · q̄_R)` on `S²` whenever `ψ ≠ 0°`
+     * so `S²` visibly tracks which base point transits infinity during 4D isoclinic flow.
+     * @param {Object} data         Cue draw payload.
+     * @param {Object} data.ctx     Canvas 2D context.
+     * @param {Array}  data.mR      Right-isoclinic `SO(3)` rotation matrix.
+     * @param {Object} data.palette Resolved color palette.
+     * @param {Object} data.state   Renderer state.
+     * @param {Object} data.view    Orthographic globe geometry.
+     * @protected
+     */
+    static drawPoleTransitCue({ctx, mR, palette, state, view}) {
+        if (Math.abs(state.psiDeg) < 1) {
+            return
+        }
+
+        let qL    = Quaternion.isoclinicLeft(state.psiDeg * DEG),
+            bPole = HopfMath.polePreimageOnS2({qL, qR: state.qR}),
+            p     = this.projectPoint({b: bPole, mR, view}),
+            front = p.depth >= 0;
+
+        ctx.save();
+        ctx.globalAlpha = front ? 0.92 : 0.48;
+        ctx.strokeStyle = palette.highlight;
+        ctx.lineWidth   = 1.6;
+        ctx.setLineDash(front ? [] : [3, 2.5]);
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 7.5, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        let offX = p.x >= view.cx ? 12 : -12;
+
+        PlateDraw.drawHaloText({
+            align: offX > 0 ? 'left' : 'right',
+            color: palette.highlight,
+            ctx,
+            font : '700 10.5px ui-monospace, SFMono-Regular, Menlo, monospace',
+            halo : palette.halo,
+            text : '∞',
+            x    : p.x + offX,
+            y    : p.y - 10
+        });
         ctx.restore()
     }
 

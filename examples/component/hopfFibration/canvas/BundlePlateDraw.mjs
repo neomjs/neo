@@ -36,7 +36,7 @@ class BundlePlateDraw extends Base {
         let plotY  = plate.y + 34,
             plotH  = Math.max(80, plate.h - 46),
             innerW = Math.max(80, plate.w - 20),
-            focal  = Math.min(innerW, plotH) * 0.92,
+            focal  = Math.min(innerW, plotH) * 0.90,
             basis  = Quaternion.cameraBasis({
                 dist : state.cameraDist,
                 pitch: state.cameraPitch,
@@ -46,7 +46,7 @@ class BundlePlateDraw extends Base {
         return {
             basis,
             cx: plate.x + plate.w * 0.5,
-            cy: plotY + plotH * 0.5,
+            cy: plotY + plotH * 0.47,
             focal,
             plotH,
             plotY
@@ -143,63 +143,94 @@ class BundlePlateDraw extends Base {
                     }
                 }
 
-                if (prevPt && prevPr && proj) {
-                    if (!(prevPr.sx < minX && proj.sx < minX) && !(prevPr.sx > maxX && proj.sx > maxX) &&
-                        !(prevPr.sy < minY && proj.sy < minY) && !(prevPr.sy > maxY && proj.sy > maxY)) {
-                        let depth = (prevPr.depth + proj.depth) * 0.5,
-                            alpha = Math.min(prevPt.alpha, pt.alpha);
+                if (prevPt) {
+                    let pA   = prevPt,
+                        pB   = pt,
+                        prA  = prevPr,
+                        prB  = proj,
+                        near = 0.18;
 
-                        if (alpha > 0.02) {
-                            let mid   = {x: (prevPt.x + pt.x) * 0.5, y: (prevPt.y + pt.y) * 0.5, z: (prevPt.z + pt.z) * 0.5},
-                                tang  = Quaternion.vec3Normalize(Quaternion.vec3Sub(pt, prevPt)),
-                                viewV = Quaternion.vec3Normalize(Quaternion.vec3Sub(basis.eye, mid)),
-                                vt    = Quaternion.vec3Dot(viewV, tang),
-                                normV = Quaternion.vec3Normalize({
-                                    x: viewV.x - vt * tang.x,
-                                    y: viewV.y - vt * tang.y,
-                                    z: viewV.z - vt * tang.z
-                                }),
-                                ndotl = Math.max(0, Quaternion.vec3Dot(normV, lightDir)),
-                                diff  = 0.44 + 0.56 * ndotl,
-                                halfV = Quaternion.vec3Normalize({
-                                    x: lightDir.x + viewV.x,
-                                    y: lightDir.y + viewV.y,
-                                    z: lightDir.z + viewV.z
-                                }),
-                                spec  = Math.pow(Math.max(0, Quaternion.vec3Dot(normV, halfV)), 12),
-                                fog   = Math.max(0.36, Math.min(1, 1 - (depth - fogNear) / fogSpan)),
-                                taper = Math.min(prevPt.taper ?? 1, pt.taper ?? 1),
-                                sc    = (prevPr.scale + proj.scale) * 0.5,
-                                width = Math.max(1.2, Math.min(10.5, f.weight * taper * sc * 0.036 * (isHover ? 1.35 : 1)));
+                    // 3D near-plane clip so approaching pole-transit lines glide cleanly past the viewport edge
+                    if ((prA && !prB) || (!prA && prB)) {
+                        let dA = Quaternion.vec3Dot(Quaternion.vec3Sub(pA, basis.eye), basis.forward),
+                            dB = Quaternion.vec3Dot(Quaternion.vec3Sub(pB, basis.eye), basis.forward),
+                            t  = (near - dA) / (dB - dA),
+                            cl = {
+                                alpha: pA.alpha + (pB.alpha - pA.alpha) * t,
+                                taper: (pA.taper ?? 1) + ((pB.taper ?? 1) - (pA.taper ?? 1)) * t,
+                                x    : pA.x + (pB.x - pA.x) * t,
+                                y    : pA.y + (pB.y - pA.y) * t,
+                                z    : pA.z + (pB.z - pA.z) * t
+                            },
+                            prCl = Quaternion.projectPerspective({basis, cx, cy, focal, point: cl});
 
-                            segments.push({
-                                alpha  : alpha * (dimmed ? 0.34 : 1),
-                                b      : rgb.b,
-                                depth,
-                                diff,
-                                fog,
-                                g      : rgb.g,
-                                hover  : isHover,
-                                isLink : f.isLink,
-                                isTorus: false,
-                                r      : rgb.r,
-                                spec,
-                                width,
-                                x0     : prevPr.sx,
-                                x1     : proj.sx,
-                                y0     : prevPr.sy,
-                                y1     : proj.sy
-                            });
+                        if (prA) {
+                            pB  = cl;
+                            prB = prCl
+                        } else {
+                            pA  = cl;
+                            prA = prCl
+                        }
+                    }
 
-                            if (i % 2 === 0) {
-                                hitSegments.push({
+                    if (prA && prB) {
+                        if (!(prA.sx < minX && prB.sx < minX) && !(prA.sx > maxX && prB.sx > maxX) &&
+                            !(prA.sy < minY && prB.sy < minY) && !(prA.sy > maxY && prB.sy > maxY)) {
+                            let depth = (prA.depth + prB.depth) * 0.5,
+                                alpha = Math.min(pA.alpha, pB.alpha);
+
+                            if (alpha > 0.015) {
+                                let mid   = {x: (pA.x + pB.x) * 0.5, y: (pA.y + pB.y) * 0.5, z: (pA.z + pB.z) * 0.5},
+                                    tang  = Quaternion.vec3Normalize(Quaternion.vec3Sub(pB, pA)),
+                                    viewV = Quaternion.vec3Normalize(Quaternion.vec3Sub(basis.eye, mid)),
+                                    vt    = Quaternion.vec3Dot(viewV, tang),
+                                    normV = Quaternion.vec3Normalize({
+                                        x: viewV.x - vt * tang.x,
+                                        y: viewV.y - vt * tang.y,
+                                        z: viewV.z - vt * tang.z
+                                    }),
+                                    ndotl = Math.max(0, Quaternion.vec3Dot(normV, lightDir)),
+                                    diff  = 0.44 + 0.56 * ndotl,
+                                    halfV = Quaternion.vec3Normalize({
+                                        x: lightDir.x + viewV.x,
+                                        y: lightDir.y + viewV.y,
+                                        z: lightDir.z + viewV.z
+                                    }),
+                                    spec  = Math.pow(Math.max(0, Quaternion.vec3Dot(normV, halfV)), 12),
+                                    fog   = Math.max(0.36, Math.min(1, 1 - (depth - fogNear) / fogSpan)),
+                                    taper = Math.min(pA.taper ?? 1, pB.taper ?? 1),
+                                    sc    = (prA.scale + prB.scale) * 0.5,
+                                    width = Math.max(1.1, Math.min(10.5, f.weight * taper * sc * 0.036 * (isHover ? 1.35 : 1)));
+
+                                segments.push({
+                                    alpha  : alpha * (dimmed ? 0.34 : 1),
+                                    b      : rgb.b,
                                     depth,
-                                    fiberId: f.id,
-                                    x0     : prevPr.sx,
-                                    x1     : proj.sx,
-                                    y0     : prevPr.sy,
-                                    y1     : proj.sy
-                                })
+                                    diff,
+                                    fog,
+                                    g      : rgb.g,
+                                    hover  : isHover,
+                                    isLink : f.isLink,
+                                    isTorus: false,
+                                    r      : rgb.r,
+                                    spec,
+                                    width,
+                                    x0     : prA.sx,
+                                    x1     : prB.sx,
+                                    y0     : prA.sy,
+                                    y1     : prB.sy
+                                });
+
+                                if (i % 2 === 0) {
+                                    hitSegments.push({
+                                        depth,
+                                        fiberId: f.id,
+                                        x0     : prA.sx,
+                                        x1     : prB.sx,
+                                        y0     : prA.sy,
+                                        y1     : prB.sy
+                                    })
+                                }
                             }
                         }
                     }
@@ -228,12 +259,13 @@ class BundlePlateDraw extends Base {
         let me      = this,
             cam     = me.bundleCamera({plate, state}),
             isDark  = state.theme !== 'light',
+            hint    = state.plates?.stacked ? 'Drag to orbit · pinch zoom' : 'Drag to orbit · wheel zoom',
             subText = state.flow4d
                 ? '4D isoclinic flow'
                 : state.spin3d
                     ? '3D orbit spin'
-                    : plate.w >= 340
-                        ? 'Drag to orbit · wheel zoom'
+                    : plate.w >= 310
+                        ? hint
                         : '';
 
         PlateDraw.drawPlateFrame({ctx, palette, plate, subtitle: subText, title: 'R³ Stereographic Bundle · σ(S³)'});
@@ -473,7 +505,6 @@ class BundlePlateDraw extends Base {
                 dy    = seg.y1 - seg.y0,
                 len   = Math.hypot(dx, dy),
                 w     = seg.width,
-                inset = Math.min(w * 0.48, len * 0.28),
                 lit   = isDark ? (0.48 + 0.62 * seg.diff) : (0.56 + 0.46 * seg.diff),
                 fog   = seg.fog,
                 coreR = bgRgb.r + (seg.r * lit - bgRgb.r) * fog,
@@ -486,18 +517,24 @@ class BundlePlateDraw extends Base {
                 coreB = coreB * 0.72 + specRgb.b * 0.28
             }
 
-            // 1. Tangent-inset butt-capped flank halo — protects crossings without stamping a dark seam across joins
-            if (len > inset * 2.1) {
-                let ux = dx / len,
-                    uy = dy / len;
+            // 1. Dual outer flank rails strictly outside [-w/2, +w/2] — separates crossings with zero joint stippling
+            if (len > 0.75) {
+                let ux    = dx / len,
+                    uy    = dy / len,
+                    nx    = -uy,
+                    ny    = ux,
+                    railW = seg.isLink ? 1.8 : 1.3,
+                    off   = w * 0.5 + railW * 0.48;
 
                 ctx.lineCap     = 'butt';
-                ctx.globalAlpha = seg.alpha * 0.90;
+                ctx.globalAlpha = seg.alpha * 0.78;
                 ctx.strokeStyle = palette.halo;
-                ctx.lineWidth   = w + (seg.isLink ? 3.2 : 2.1);
+                ctx.lineWidth   = railW;
                 ctx.beginPath();
-                ctx.moveTo(seg.x0 + ux * inset, seg.y0 + uy * inset);
-                ctx.lineTo(seg.x1 - ux * inset, seg.y1 - uy * inset);
+                ctx.moveTo(seg.x0 + nx * off, seg.y0 + ny * off);
+                ctx.lineTo(seg.x1 + nx * off, seg.y1 + ny * off);
+                ctx.moveTo(seg.x0 - nx * off, seg.y0 - ny * off);
+                ctx.lineTo(seg.x1 - nx * off, seg.y1 - ny * off);
                 ctx.stroke()
             }
 

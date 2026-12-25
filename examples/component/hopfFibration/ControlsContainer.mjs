@@ -1,15 +1,14 @@
-import Button        from '../../../src/button/Base.mjs';
-import Component     from '../../../src/component/Base.mjs';
-import Container     from '../../../src/container/Base.mjs';
-import HopfMath      from './HopfMath.mjs';
-import Segmented     from '../../../src/button/Segmented.mjs';
-import Slider        from '../../../src/component/Slider.mjs';
-import ThemeSwitcher from '../../../src/button/ThemeSwitcher.mjs';
+import Button    from '../../../src/button/Base.mjs';
+import Component from '../../../src/component/Base.mjs';
+import Container from '../../../src/container/Base.mjs';
+import HopfMath  from './HopfMath.mjs';
+import Segmented from '../../../src/button/Segmented.mjs';
+import Slider    from '../../../src/component/Slider.mjs';
 
 /**
  * @summary Toolbar container hosting the 6-preset Hopf Fibration segmented switcher, continuous `ψ` (4D flow)
- * and `θ` (latitude) sliders, `3D Spin`, `4D Flow`, `Torus`, and `Paint S²` toggle buttons, `Clear`, `Reset`,
- * and `ThemeSwitcher`.
+ * and `θ` (latitude) sliders, `3D Spin`, `4D Flow`, `Torus`, and `Paint S²` toggle buttons, visual action
+ * separator, `Clear`, and `Reset`.
  *
  * Binds declaratively to {@link Neo.examples.component.hopfFibration.ViewportStateProvider} and routes all
  * user interactions to {@link Neo.examples.component.hopfFibration.ViewportController}.
@@ -63,6 +62,11 @@ class ControlsContainer extends Container {
                 }]
             }, {
                 module: Container,
+                bind  : {
+                    cls: data => data.preset === 'hopfLink'
+                        ? ['neo-hopf-fibration-slider-group', 'neo-hf-axis-theta', 'neo-hf-disabled']
+                        : ['neo-hopf-fibration-slider-group', 'neo-hf-axis-theta']
+                },
                 cls   : ['neo-hopf-fibration-slider-group', 'neo-hf-axis-theta'],
                 layout: 'base',
 
@@ -75,7 +79,7 @@ class ControlsContainer extends Container {
                     module   : Slider,
                     angleKey : 'thetaDeg',
                     ariaLabel: 'Base sphere colatitude theta in degrees',
-                    bind     : {value: 'thetaDeg'},
+                    bind     : {disabled: 'thetaDisabled', value: 'thetaDeg'},
                     cls      : ['neo-hopf-fibration-slider'],
                     listeners: {change: 'onAngleSliderChange', drag: 'onAngleSliderDrag'},
                     maxValue : HopfMath.THETA_MAX,
@@ -131,6 +135,10 @@ class ControlsContainer extends Container {
                 text     : 'Paint S²',
                 ui       : 'secondary'
             }, {
+                module: Component,
+                cls   : ['neo-hopf-fibration-divider'],
+                tag   : 'span'
+            }, {
                 module   : Button,
                 handler  : 'onClearPainted',
                 reference: 'clear-painted',
@@ -142,9 +150,6 @@ class ControlsContainer extends Container {
                 reference: 'reset-preset',
                 text     : 'Reset',
                 ui       : 'secondary'
-            }, {
-                module  : ThemeSwitcher,
-                showText: false
             }]
         }],
         /**
