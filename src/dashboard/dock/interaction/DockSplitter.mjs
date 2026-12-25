@@ -170,6 +170,21 @@ class DockSplitter extends Splitter {
     }
 
     /**
+     * @summary The generic keyboard resize path stays off: the dock owns a persisted semantic
+     * resize model.
+     *
+     * Keyboard resizes would either bypass the `resizeSplit`/`resizeEdgeZone` reducer with a generic
+     * runtime `wrapperStyle` write, or advertise an adjustable separator the dock document never
+     * asked for. The pointer affordances are unchanged; a semantic keyboard adapter is a separate
+     * dependent leaf once the base contract is proven.
+     * @returns {Boolean}
+     * @protected
+     */
+    canKeyboardResize() {
+        return false
+    }
+
+    /**
      * Captures the parent axis plus child sizes at drag start. Split terminals stay model-order
      * based; edge terminals normalize their CSS-bounded pixel result against the same parent box.
      *
