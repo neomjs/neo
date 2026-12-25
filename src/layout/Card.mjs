@@ -121,6 +121,13 @@ class Card extends Base {
     #loadParticipants = new WeakMap()
 
     /**
+     * Aborts the in-flight slide transition when a newer transition supersedes it. Null while idle.
+     * @member {AbortController|null} #slideController=null
+     * @private
+     */
+    #slideController = null
+
+    /**
      * Modifies the CSS classes of the container items this layout is bound to.
      * Automatically gets triggered after changing the value of activeIndex.
      * Lazy loads items which use a module config containing a function.
@@ -196,9 +203,18 @@ class Card extends Base {
 
             if (needsTransition) {
                 await me.slideCards(value, oldValue)
-            } else if (removeInactiveCards || needsUpdate) {
-                container.updateDepth = -1; // include the full tree to honor new or changed inactive cards
-                container.update()
+            } else {
+                if (me.#slideController) {
+                    me.#slideController.abort();
+                    me.#slideController = null;
+                    me.restoreItemsRoot();
+                    needsUpdate = true
+                }
+
+                if (removeInactiveCards || needsUpdate) {
+                    container.updateDepth = -1; // include the full tree to honor new or changed inactive cards
+                    container.update()
+                }
             }
         }
     }
@@ -428,6 +444,19 @@ class Card extends Base {
     }
 
     /**
+     * @summary Rebuilds `getVdomItemsRoot().cn` from `container.items`, preserving parked lazy VDOM placeholders.
+     * @protected
+     */
+    restoreItemsRoot() {
+        let {container} = this,
+            itemsRoot   = container?.getVdomItemsRoot();
+
+        if (itemsRoot) {
+            itemsRoot.cn = container.items.map(item => item instanceof Neo.core.Base ? item.createVdomReference() : item.vdom)
+        }
+    }
+
+    /**
      * @summary Slides between the outgoing and incoming cards inside `getVdomItemsRoot()`, preserving lazy siblings and `removeInactiveCards`.
      * @param {Number} index    Target active card index
      * @param {Number} oldIndex Previously active card index
@@ -441,21 +470,38 @@ class Card extends Base {
             return
         }
 
-        let {items}       = container,
-            card          = items[index],
-            oldCard       = items[oldIndex],
-            slideVertical = me.slideDirection === 'vertical',
-            slideIn       = index > oldIndex,
-            animationWrapper, itemsRoot, rect, style, x, y;
+        let {items}          = container,
+            card             = items[index],
+            oldCard          = items[oldIndex],
+            slideVertical    = me.slideDirection === 'vertical',
+            slideIn          = index > oldIndex,
+            hadInFlightSlide = Boolean(me.#slideController),
+            animationWrapper, controller, itemsRoot, rect, signal, style, x, y;
 
         if (!(card instanceof Neo.core.Base) || !(oldCard instanceof Neo.core.Base) || card === oldCard) {
             return
         }
 
+        // Supersede any in-flight slide so it cannot clobber this transition or its active card
+        controller = new AbortController();
+        signal     = controller.signal;
+        me.#slideController?.abort();
+        me.#slideController = controller;
+
         try {
             rect = await container.getDomRect(container.id);
 
-            if (me.isDestroyed || container.isDestroyed || card.isDestroyed || oldCard.isDestroyed) {
+            if (signal.aborted || me.isDestroyed || container.isDestroyed) {
+                return
+            }
+
+            if (card.isDestroyed || oldCard.isDestroyed) {
+                if (hadInFlightSlide) {
+                    me.restoreItemsRoot();
+                    container.updateDepth = -1;
+                    await container.promiseUpdate()
+                }
+
                 return
             }
 
@@ -498,7 +544,7 @@ class Card extends Base {
 
             await container.promiseUpdate();
 
-            if (me.isDestroyed || container.isDestroyed) {
+            if (signal.aborted || me.isDestroyed || container.isDestroyed) {
                 return
             }
 
@@ -508,24 +554,20 @@ class Card extends Base {
 
             await container.promiseUpdate();
 
-            if (me.isDestroyed || container.isDestroyed) {
+            if (signal.aborted || me.isDestroyed || container.isDestroyed) {
                 return
             }
 
-            await me.timeout(300); // transition duration defined via CSS for now
+            await me.timeout(300, {signal}); // transition duration defined via CSS for now
 
-            if (me.isDestroyed || container.isDestroyed) {
+            if (signal.aborted || me.isDestroyed || container.isDestroyed) {
                 return
             }
 
-            itemsRoot    = container.getVdomItemsRoot();
-            itemsRoot.cn = [];
+            me.restoreItemsRoot();
 
-            container.items.forEach(item => {
-                itemsRoot.cn.push(item instanceof Neo.core.Base ? item.createVdomReference() : item.vdom)
-            });
-
-            if (me.removeInactiveCards && !oldCard.isDestroyed && container.items.includes(oldCard) && oldCard.vdom) {
+            // A newer slide or activeIndex change may have brought oldCard back
+            if (me.removeInactiveCards && !oldCard.isDestroyed && container.items.includes(oldCard) && container.items[me.activeIndex] !== oldCard && oldCard.vdom) {
                 oldCard.mounted        = false;
                 oldCard.vdom.removeDom = true
             }
@@ -534,17 +576,21 @@ class Card extends Base {
 
             await container.promiseUpdate();
 
-            if (me.isDestroyed || container.isDestroyed) {
+            if (signal.aborted || me.isDestroyed || container.isDestroyed) {
                 return
             }
 
-            !card.isDestroyed && card.activate?.()
+            !card.isDestroyed && container.items[me.activeIndex] === card && card.activate?.()
         } catch (error) {
-            if (error === Neo.isDestroyed) {
+            if (signal.aborted || error === Neo.isDestroyed) {
                 return
             }
 
             throw error
+        } finally {
+            if (me.#slideController === controller) {
+                me.#slideController = null
+            }
         }
     }
 

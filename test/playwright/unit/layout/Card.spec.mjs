@@ -635,6 +635,192 @@ test.describe('Neo.layout.Card', () => {
             expect(card0.vdom.removeDom).toBeUndefined();
             expect(card0.wrapperCls).toContain(Card.activeItemCls);
             expect(container.getVdomItemsRoot().cn[0].componentId).toBe(card0.id)
+        });
+
+        test('ends on the first card after a slide forth and back, and activates only that one', async () => {
+            container = Neo.create(Container, {
+                appName,
+                layout: {
+                    ntype              : 'card',
+                    activeIndex        : 0,
+                    removeInactiveCards: true,
+                    slideDirection     : 'horizontal'
+                },
+                items: [{
+                    module: Component,
+                    text  : 'Card 0'
+                }, {
+                    module: Component,
+                    text  : 'Card 1'
+                }]
+            });
+
+            await container.initVnode();
+
+            const [card0, card1]      = container.items;
+            const activations         = [];
+            const firstTimeoutEntered = createDeferred();
+            const originalTimeout     = container.layout.timeout.bind(container.layout);
+            let   timeoutCalls        = 0;
+
+            card0.activate = () => activations.push(0);
+            card1.activate = () => activations.push(1);
+            card0.mounted  = true;
+
+            container.layout.timeout = (ms, options) => {
+                timeoutCalls++;
+
+                if (timeoutCalls === 1) {
+                    firstTimeoutEntered.resolve()
+                }
+
+                return originalTimeout(ms, options)
+            };
+
+            container.layout._activeIndex = 1;
+            const slideForward = container.layout.afterSetActiveIndex(1, 0);
+
+            await firstTimeoutEntered.promise;
+
+            container.layout._activeIndex = 0;
+            const slideBack = container.layout.afterSetActiveIndex(0, 1);
+
+            await Promise.all([slideForward, slideBack]);
+
+            expect(card0.vdom.removeDom).toBeUndefined();
+            expect(card0.wrapperCls).toContain(Card.activeItemCls);
+            expect(card0.wrapperCls).not.toContain(Card.inactiveItemCls);
+            expect(card1.vdom.removeDom).toBe(true);
+            expect(card1.mounted).toBe(false);
+            expect(card1.wrapperCls).toContain(Card.inactiveItemCls);
+            expect(card1.wrapperCls).not.toContain(Card.activeItemCls);
+            expect(container.getVdomItemsRoot().cn.map(node => node.componentId)).toEqual([card0.id, card1.id]);
+            expect(activations).toEqual([0])
+        });
+
+        test('ends on the second card after Next, Back, Next (0 -> 1 -> 0 -> 1) within the slide window, activating it only once', async () => {
+            container = Neo.create(Container, {
+                appName,
+                layout: {
+                    ntype              : 'card',
+                    activeIndex        : 0,
+                    removeInactiveCards: true,
+                    slideDirection     : 'horizontal'
+                },
+                items: [{
+                    module: Component,
+                    text  : 'Card 0'
+                }, {
+                    module: Component,
+                    text  : 'Card 1'
+                }]
+            });
+
+            await container.initVnode();
+
+            const [card0, card1]       = container.items;
+            const activations          = [];
+            const firstTimeoutEntered  = createDeferred();
+            const secondTimeoutEntered = createDeferred();
+            const originalTimeout      = container.layout.timeout.bind(container.layout);
+            let   timeoutCalls         = 0;
+
+            card0.activate = () => activations.push(0);
+            card1.activate = () => activations.push(1);
+            card0.mounted  = true;
+
+            container.layout.timeout = (ms, options) => {
+                timeoutCalls++;
+
+                if (timeoutCalls === 1) {
+                    firstTimeoutEntered.resolve()
+                } else if (timeoutCalls === 2) {
+                    secondTimeoutEntered.resolve()
+                }
+
+                return originalTimeout(ms, options)
+            };
+
+            container.layout._activeIndex = 1;
+            const slide1 = container.layout.afterSetActiveIndex(1, 0);
+
+            await firstTimeoutEntered.promise;
+
+            container.layout._activeIndex = 0;
+            const slide2 = container.layout.afterSetActiveIndex(0, 1);
+
+            await secondTimeoutEntered.promise;
+
+            container.layout._activeIndex = 1;
+            const slide3 = container.layout.afterSetActiveIndex(1, 0);
+
+            await Promise.all([slide1, slide2, slide3]);
+
+            expect(card0.vdom.removeDom).toBe(true);
+            expect(card0.mounted).toBe(false);
+            expect(card0.wrapperCls).toContain(Card.inactiveItemCls);
+            expect(card0.wrapperCls).not.toContain(Card.activeItemCls);
+            expect(card1.vdom.removeDom).toBeUndefined();
+            expect(card1.wrapperCls).toContain(Card.activeItemCls);
+            expect(card1.wrapperCls).not.toContain(Card.inactiveItemCls);
+            expect(container.getVdomItemsRoot().cn.map(node => node.componentId)).toEqual([card0.id, card1.id]);
+            expect(activations).toEqual([1])
+        });
+
+        test('clearing slideDirection and switching back during an in-flight slide restores itemsRoot cleanly without stale cleanup', async () => {
+            container = Neo.create(Container, {
+                appName,
+                layout: {
+                    ntype              : 'card',
+                    activeIndex        : 0,
+                    removeInactiveCards: true,
+                    slideDirection     : 'horizontal'
+                },
+                items: [{
+                    module: Component,
+                    text  : 'Card 0'
+                }, {
+                    module: Component,
+                    text  : 'Card 1'
+                }]
+            });
+
+            await container.initVnode();
+
+            const [card0, card1]      = container.items;
+            const activations         = [];
+            const firstTimeoutEntered = createDeferred();
+            const originalTimeout     = container.layout.timeout.bind(container.layout);
+
+            card0.activate = () => activations.push(0);
+            card1.activate = () => activations.push(1);
+            card0.mounted  = true;
+
+            container.layout.timeout = (ms, options) => {
+                firstTimeoutEntered.resolve();
+                return originalTimeout(ms, options)
+            };
+
+            container.layout._activeIndex = 1;
+            const slideForward = container.layout.afterSetActiveIndex(1, 0);
+
+            await firstTimeoutEntered.promise;
+
+            container.layout.slideDirection = null;
+            container.layout._activeIndex   = 0;
+            await container.layout.afterSetActiveIndex(0, 1);
+
+            expect(container.getVdomItemsRoot().cn.map(node => node.componentId)).toEqual([card0.id, card1.id]);
+
+            await slideForward;
+
+            expect(card0.vdom.removeDom).toBeUndefined();
+            expect(card0.wrapperCls).toContain(Card.activeItemCls);
+            expect(card1.vdom.removeDom).toBe(true);
+            expect(card1.mounted).toBe(false);
+            expect(card1.wrapperCls).toContain(Card.inactiveItemCls);
+            expect(container.getVdomItemsRoot().cn.map(node => node.componentId)).toEqual([card0.id, card1.id]);
+            expect(activations).toEqual([0])
         })
     })
 });
