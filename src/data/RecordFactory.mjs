@@ -434,7 +434,7 @@ class RecordFactory extends Base {
             value = Neo.ns(fieldName, false, recordData) ?? noValueSymbol
         }
 
-        return value === noValueSymbol ? undefined : this.parseRecordValue({record: recordData, field, value})
+        return value === noValueSymbol ? undefined : this.parseRecordValue({record: recordData, field, value, fieldName})
     }
 
     /**
@@ -738,9 +738,12 @@ class RecordFactory extends Base {
      * @param {*}       [data.value=null]
      * @param {Object}  [data.recordConfig=null]
      * @param {Boolean} [data.useOriginalData=false]
+     * @param {String}  [data.fieldName=field.name] The record key that holds the field: a nested leaf
+     * field's full dotted path (`'address.zip'`), since the record stores it there while `field.name`
+     * stays the leaf name. Rejections return the value under this key, not under `field.name`.
      * @returns {*}
      */
-    parseRecordValue({record, field, value=null, recordConfig=null, useOriginalData=false}) {
+    parseRecordValue({record, field, value=null, recordConfig=null, useOriginalData=false, fieldName=field.name}) {
         if (field.calculate) {
             return field.calculate(record[useOriginalData ? originalDataSymbol : dataSymbol], field)
         }
@@ -749,9 +752,9 @@ class RecordFactory extends Base {
             value = field.convert(value, record)
         }
 
-        let fieldName                                 = field.name,
-            {mapping, maxLength, minLength, nullable} = field,
-            oldValue                                  = recordConfig?.[fieldName] || (useOriginalData
+        let {mapping, maxLength, minLength, nullable} = field,
+            // A falsy valid `oldValue` (`''`, `0`) is a value all the same: `??`, not `||`.
+            oldValue                                  = recordConfig?.[fieldName] ?? (useOriginalData
                 ? Neo.ns(fieldName, false, record[originalDataSymbol])
                 : record[fieldName]),
             type      = field.type?.toLowerCase();
@@ -799,7 +802,7 @@ class RecordFactory extends Base {
             value = parseFloat(value)
         }
 
-        else if (type === 'html' && value) {
+        else if (type === 'html' && value != null) {
             value = value + ''
         }
 
@@ -809,7 +812,7 @@ class RecordFactory extends Base {
             }
         }
 
-        else if (type === 'string' && value) {
+        else if (type === 'string' && value != null) {
             if (typeof value !== 'string') {
                 value = value + ''
             }
@@ -891,7 +894,7 @@ class RecordFactory extends Base {
                 })
             } else if (fieldExists) {
                 oldValue = original ? Neo.ns(key, false, original) : record[key];
-                value    = me.parseRecordValue({record, field: model.getField(key), value, useOriginalData});
+                value    = me.parseRecordValue({record, field: model.getField(key), value, useOriginalData, fieldName: key});
 
                 if (!Neo.isEqual(oldValue, value)) {
                     me.setRecordData({fieldName: key, model, record, useOriginalData, value});
@@ -918,7 +921,7 @@ class RecordFactory extends Base {
                 if (value.virtual) return;
 
                 oldValue = original ? Neo.ns(key, false, original) : record[key];
-                value    = me.parseRecordValue({record, field: model.getField(key), useOriginalData});
+                value    = me.parseRecordValue({record, field: model.getField(key), useOriginalData, fieldName: key});
 
                 if (!Neo.isEqual(oldValue, value)) {
                     me.setRecordData({fieldName: key, model, record, useOriginalData, value});

@@ -475,4 +475,61 @@ test.describe('Neo.data.RecordFactory', () => {
         record.set({age: 2e-7});
         expect(record.age).toBe(0);
     });
+
+    test('nested field rejection keeps the stored value instead of wiping it to undefined (#24789)', () => {
+        const nestedModel = Neo.create(Model, {
+            fields: [
+                {name: 'id'},
+                {name: 'address', fields: [{name: 'zip', type: 'String', minLength: 5, maxLength: 5, nullable: false}]}
+            ]
+        });
+
+        const record  = RecordFactory.createRecord(nestedModel, {id: '1', address: {zip: '10115'}}),
+              version = record.version;
+
+        // The fieldsMap key is the dotted path; the rejection must return the value under that
+        // path, not under the leaf name (where the lookup found undefined before the fix).
+        record['address.zip'] = '12';
+        expect(record['address.zip']).toBe('10115');
+        expect(record.version).toBe(version);
+
+        record['address.zip'] = '101155';
+        expect(record['address.zip']).toBe('10115');
+        expect(record.version).toBe(version);
+
+        record.set({address: {zip: null}});
+        expect(record['address.zip']).toBe('10115');
+        expect(record.version).toBe(version);
+
+        // A valid nested write still applies.
+        record['address.zip'] = '10999';
+        expect(record['address.zip']).toBe('10999');
+        expect(record.version).toBe(version + 1);
+
+        nestedModel.destroy();
+    });
+
+    test('String and Html fields coerce 0 and false, and leave null alone (#24789)', () => {
+        const coercingModel = Neo.create(Model, {
+            fields: [
+                {name: 'id'},
+                {name: 'label', type: 'String'},
+                {name: 'body',  type: 'Html'}
+            ]
+        });
+
+        const record = RecordFactory.createRecord(coercingModel, {id: '1', label: 0, body: false});
+        expect(record.label).toBe('0');
+        expect(record.body).toBe('false');
+
+        record.set({label: false, body: 0});
+        expect(record.label).toBe('false');
+        expect(record.body).toBe('0');
+
+        record.set({label: null, body: null});
+        expect(record.label).toBeNull();
+        expect(record.body).toBeNull();
+
+        coercingModel.destroy();
+    });
 });

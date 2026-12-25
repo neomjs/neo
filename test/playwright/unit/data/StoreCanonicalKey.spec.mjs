@@ -385,4 +385,17 @@ test.describe('Neo.data.Store & Neo.data.TreeStore - Canonical Key Boundaries (#
             RecordFactory.parseRecordValue = origParse
         }
     });
+
+    test('getCanonicalKey coerces 0 and false for a String key field (#24789)', () => {
+        const store = own(Neo.create(Store, {
+            model: StringKeyModel,
+            data : [{id: 0, name: 'zero'}]
+        }));
+
+        // Before the fix the String coercion skipped the falsy `0`, and the record was
+        // unreachable by its String form.
+        expect(store.getCanonicalKey(0)).toBe('0');
+        expect(store.get('0')).toBe(store.getAt(0));
+        expect(store.get(0)).toBe(store.getAt(0));
+    });
 });
