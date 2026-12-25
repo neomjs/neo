@@ -48,7 +48,7 @@
 .neo-agent-light-tag {
     background-color: #14161a;
     border          : 1px solid var(--neo-agent-light-color);
-    border-radius   : 1rem;
+    border-radius   : var(--neo-radius-full);
     color           : #e8e8ea;
     font-size       : .8125rem;
     line-height     : 1;
