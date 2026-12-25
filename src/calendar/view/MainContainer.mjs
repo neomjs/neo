@@ -378,6 +378,8 @@ class MainContainer extends Container {
     }
 
     /**
+     * @summary Adds or removes only the settings button and an existing settings container.
+     *
      * Triggered after the useSettingsContainer config got changed
      * @param {Boolean} value
      * @param {Boolean} oldValue
@@ -391,7 +393,7 @@ class MainContainer extends Container {
 
             // we need a short delay to ensure the items already got created
             me.timeout(10).then(() => {
-                if (!me.isDestroyed && me.items?.[0]?.items?.[1]) {
+                if (!me.isDestroyed && me.useSettingsContainer && !me.getReference('settings-button') && me.items?.[0]?.items?.[1]) {
                     me.items[0].items[1].add({
                         cls      : ['neo-calendar-settings-button'],
                         handler  : me.toggleSettings.bind(me),
@@ -404,9 +406,14 @@ class MainContainer extends Container {
                 }
             })
         } else if (!value && oldValue) {
-            // we only need this logic in case we dynamically change the config from true to false
-            me.items[1]         .removeLast();
-            me.items[0].items[1].removeLast()
+            // we only need this logic in case we dynamically change the config from true to false.
+            // The settings container is created lazily, so it may not exist yet: remove only the
+            // settings container and button which are really there, never the last item.
+            let settingsContainer = me.items?.[1]?.items?.[2],
+                settingsButton    = me.getReference('settings-button');
+
+            settingsContainer && me.items[1].remove(settingsContainer);
+            settingsButton?.parent?.remove(settingsButton)
         }
     }
 
@@ -469,20 +476,21 @@ class MainContainer extends Container {
     }
 
     /**
+     * @summary Rejects a views list which holds an entry outside the valid views.
+     *
      * Triggered before the views config gets changed.
      * @param {String[]} value
      * @param {String[]} oldValue
      * @protected
      */
     beforeSetViews(value, oldValue) {
-        let validViews = this.getStaticConfig('validViews');
+        let validViews = this.getStaticConfig('validViews'),
+            invalid    = Array.isArray(value) ? value.find(view => !validViews.includes(view)) : value;
 
-        value.forEach(view => {
-            if (!validViews.includes(view)) {
-                console.error(view, 'is not a valid entry for views. Stick to:', validViews);
-                return oldValue
-            }
-        });
+        if (!Array.isArray(value) || invalid !== undefined) {
+            console.error(invalid, 'is not a valid entry for views. Stick to:', validViews);
+            return oldValue
+        }
 
         return value
     }
