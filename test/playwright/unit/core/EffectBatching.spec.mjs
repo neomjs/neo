@@ -11,6 +11,7 @@ setup({
 import {test, expect} from '@playwright/test';
 import Neo            from '../../../../src/Neo.mjs';
 import * as core      from '../../../../src/core/_export.mjs';
+import Config         from '../../../../src/core/Config.mjs';
 import Effect         from '../../../../src/core/Effect.mjs';
 import EffectManager  from '../../../../src/core/EffectManager.mjs';
 
@@ -319,5 +320,137 @@ test.describe('Neo.core.EffectManager & Neo.core.Base', () => {
 
         effect.destroy();
         instance.destroy();
+    });
+
+    test('Re-entrant pause()/resume() inside a flushed effect does not double-run downstream queued effects', () => {
+        const cfgA = new Config(1),
+              cfgB = new Config(10),
+              seen = [];
+
+        let aRuns = 0;
+
+        const effectA = new Effect(() => {
+            aRuns++;
+            const next = cfgA.get() * 10;
+
+            EffectManager.pause();
+            try {
+                cfgB.set(next)
+            } finally {
+                EffectManager.resume()
+            }
+        });
+
+        const effectB = new Effect(() => {
+            seen.push([cfgA.get(), cfgB.get()])
+        });
+
+        try {
+            aRuns       = 0;
+            seen.length = 0;
+
+            EffectManager.pause();
+            try {
+                cfgA.set(2)
+            } finally {
+                EffectManager.resume()
+            }
+
+            expect(aRuns).toBe(1);
+            expect(seen).toEqual([[2, 20]]);
+            expect(EffectManager.isFlushing).toBe(false);
+            expect(EffectManager.queuedEffects.size).toBe(0)
+        } finally {
+            effectA.destroy();
+            effectB.destroy()
+        }
+    });
+
+    test('Multi-step batched effect chains settle completely and synchronously before outer resume() returns', () => {
+        const cfgA = new Config(1),
+              cfgB = new Config(0),
+              cfgC = new Config(0),
+              seen = [];
+
+        const effectA = new Effect(() => {
+            const next = cfgA.get() * 2;
+            EffectManager.pause();
+            try {
+                cfgB.set(next)
+            } finally {
+                EffectManager.resume()
+            }
+        });
+
+        const effectB = new Effect(() => {
+            const next = cfgB.get() + 5;
+            EffectManager.pause();
+            try {
+                cfgC.set(next)
+            } finally {
+                EffectManager.resume()
+            }
+        });
+
+        const effectC = new Effect(() => {
+            seen.push(cfgC.get())
+        });
+
+        try {
+            seen.length = 0;
+
+            EffectManager.pause();
+            try {
+                cfgA.set(10)
+            } finally {
+                EffectManager.resume()
+            }
+
+            expect(cfgB.get()).toBe(20);
+            expect(cfgC.get()).toBe(25);
+            expect(seen).toEqual([25]);
+            expect(EffectManager.isFlushing).toBe(false)
+        } finally {
+            effectA.destroy();
+            effectB.destroy();
+            effectC.destroy()
+        }
+    });
+
+    test('A throwing effect during resume() resets isFlushing so subsequent batches continue to flush', () => {
+        const cfgBad  = new Config(1),
+              cfgGood = new Config('a'),
+              goodLog = [];
+
+        const badEffect = new Effect(() => {
+            if (cfgBad.get() === 2) {
+                throw new Error('flush failure')
+            }
+        });
+
+        const goodEffect = new Effect(() => {
+            goodLog.push(cfgGood.get())
+        });
+
+        try {
+            goodLog.length = 0;
+
+            EffectManager.pause();
+            cfgBad.set(2);
+            expect(() => EffectManager.resume()).toThrow('flush failure');
+            expect(EffectManager.isFlushing).toBe(false);
+
+            EffectManager.pause();
+            try {
+                cfgGood.set('b')
+            } finally {
+                EffectManager.resume()
+            }
+
+            expect(goodLog).toEqual(['b'])
+        } finally {
+            badEffect.destroy();
+            goodEffect.destroy()
+        }
     });
 });
