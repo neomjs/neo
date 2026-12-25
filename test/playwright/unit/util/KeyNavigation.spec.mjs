@@ -2,12 +2,15 @@ import {setup} from '../../setup.mjs';
 
 setup({appConfig: {name: 'KeyNavigationUnitTest'}});
 
-import {test, expect} from '@playwright/test';
-import Neo            from '../../../../src/Neo.mjs';
-import * as core      from '../../../../src/core/_export.mjs';
-import Component      from '../../../../src/component/Base.mjs';
-import KeyNavigation  from '../../../../src/util/KeyNavigation.mjs';
+import {test, expect}  from '@playwright/test';
+import Neo             from '../../../../src/Neo.mjs';
+import * as core       from '../../../../src/core/_export.mjs';
+import Component       from '../../../../src/component/Base.mjs';
+import DomEventManager from '../../../../src/manager/DomEvent.mjs';
+import KeyNavigation   from '../../../../src/util/KeyNavigation.mjs';
 import '../../../../src/manager/Component.mjs';
+// Assigns `Neo.get`, which resolves a binding's string scope
+import '../../../../src/manager/Instance.mjs';
 
 test.describe('Neo.util.KeyNavigation', () => {
     let navigation;
@@ -157,22 +160,41 @@ test.describe('Neo.util.KeyNavigation', () => {
     });
 
     test('a real component drops its keydown listener when keys are cleared or replaced (#24778)', () => {
-        const component = Neo.create(Component, {appName: 'KeyNavigationUnitTest', keys: {Enter: 'onEnter'}}),
-              oldFn     = component.keys.onKeyDown,
-              keydownFn = () => component.domListeners.filter(listener => listener.keydown).map(listener => listener.keydown.fn);
+        const component   = Neo.create(Component, {appName: 'KeyNavigationUnitTest', keys: {Enter: 'onEnter'}}),
+              oldNav      = component.keys,
+              keydownNavs = () => component.domListeners.filter(listener => listener.keydown).map(listener => listener.keydown.scope);
 
-        expect(keydownFn()).toEqual([oldFn]);
+        expect(keydownNavs()).toEqual([oldNav]);
 
         component.keys = null;
 
-        expect(keydownFn()).toEqual([]);
+        expect(keydownNavs()).toEqual([]);
 
         // Replacing the keys must not resurrect the destroyed navigation's listener.
         component.keys = {Escape: 'onEscape'};
         expect(component.keys).toBeTruthy();
-        expect(keydownFn().includes(oldFn)).toBe(false);
+        expect(keydownNavs().includes(oldNav)).toBe(false);
 
         expect(() => component.destroy()).not.toThrow()
+    });
+
+    test('a real component handles keys that replace its navigation after construction', () => {
+        const calls     = [],
+              component = Neo.create(Component, {appName: 'KeyNavigationUnitTest', keys: {Enter: 'onEnter'}}),
+              press     = key => DomEventManager.fire({eventName: 'keydown', data: {key, path: [{id: component.id}], target: {id: component.id}}});
+
+        component.onEnter  = () => calls.push('Enter');
+        component.onEscape = () => calls.push('Escape');
+
+        press('Enter');
+        expect(calls).toEqual(['Enter']);
+
+        component.keys = {Escape: 'onEscape'};
+        press('Enter');
+        press('Escape');
+        expect(calls).toEqual(['Enter', 'Escape']);
+
+        component.destroy()
     });
 
     test('onKeyDown skips a key whose string scope no longer resolves (#24778)', () => {
