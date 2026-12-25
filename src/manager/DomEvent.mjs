@@ -1080,7 +1080,7 @@ class DomEvent extends Base {
      * @param {String}  config.delegate
      * @param {String}  config.eventName
      * @param {String}  config.id
-     * @param {Boolean} config.local
+     * @param {Boolean} config.local Ignored for touchstart, touchmove, touchend and touchcancel: the body listener delivers them
      * @param {Number}  config.opts
      * @param {Number}  config.originalConfig
      * @param {String}  config.ownerId
