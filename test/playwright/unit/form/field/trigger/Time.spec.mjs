@@ -1,19 +1,22 @@
-import {setup} from '../../../setup.mjs';
+import {setup} from '../../../../setup.mjs';
 
 const appName = 'TimeTriggerTest';
 
 setup({
-    allowVdomUpdatesInTests: true,
-    appConfig               : {
-        name             : appName,
-        useVdomWorker    : false,
-        useWorkerManager : false
+    neoConfig: {
+        allowVdomUpdatesInTests: true,
+        useVdomWorker          : false,
+        useWorkerManager       : false
+    },
+    appConfig: {
+        name: appName
     }
 });
 
-import Neo  from '../../../../../src/Neo.mjs';
-import * as core from '../../../../../src/core/_export.mjs';
-import Time from '../../../../../src/form/field/trigger/Time.mjs';
+import {test, expect} from '@playwright/test';
+import Neo            from '../../../../../src/Neo.mjs';
+import * as core      from '../../../../../src/core/_export.mjs';
+import Time           from '../../../../../src/form/field/trigger/Time.mjs';
 
 /**
  * @summary Constructing the Time trigger with appName, value, or windowId must not crash before the clock exists
