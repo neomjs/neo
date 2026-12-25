@@ -141,6 +141,25 @@ test.describe('Neo.util.Function', () => {
         expect(resolved.scope).toBe(parent)
     });
 
+    test('resolveCallback returns fn undefined without throwing when the up. chain is exhausted', () => {
+        const root  = {parent: null},
+              child = {parent: root}; // no missingHandler anywhere on the chain
+
+        const resolved = resolveCallback('up.missingHandler', child);
+        expect(resolved.fn).toBeUndefined();
+        expect(resolved.scope).toBe(null)
+    });
+
+    test('resolveCallback tolerates a null or undefined scope for a string name', () => {
+        const fromNull      = resolveCallback('missingHandler', null),
+              fromUndefined = resolveCallback('up.missingHandler', undefined);
+
+        expect(fromNull.fn).toBeUndefined();
+        expect(fromNull.scope).toBe(null);
+        expect(fromUndefined.fn).toBeUndefined();
+        expect(fromUndefined.scope).toBeUndefined()
+    });
+
     // ---- timer helpers (deterministic: stubbed setTimeout / clearTimeout / Date.now) ----
 
     test('buffer coalesces rapid calls into ONE trailing invocation with the last args; cancel() clears it', () => {

@@ -90,7 +90,17 @@
 
     @container (height < 700px) {
         padding-bottom: 60px;
+    }
 
+    /* No years beside the stars, see below */
+    @container (height < 530px) or ((width < 900px) and (height < 700px)) {
+        .north-star-key {
+            display: none;
+        }
+    }
+
+    /* Low, and no room beside the ring */
+    @container (height < 700px) and ((width < 800px) or (aspect-ratio < 3/2)) {
         p {
             display: none;
         }
@@ -166,7 +176,7 @@
         inset    : calc(50% + var(--unit) * .43 + 52px) calc(50% - min(44cqw, 170px)) auto;
     }
 
-    @container (height < 520px) or ((width < 600px) and (height < 700px)) {
+    @container (height < 530px) or ((width < 900px) and (height < 700px)) {
         display: none;
     }
 }
@@ -185,7 +195,7 @@
         font-size: 12px;
     }
 
-    @container (height < 700px) {
+    @container (height < 530px) or ((width < 900px) and (height < 700px)) {
         display: none;
     }
 }
@@ -237,9 +247,8 @@
         color: var(--north-star-leaf);
     }
 
-    /* A small ring has room for the names alone, and all of them outside, beyond the pole that comes by. The year of the star that is
-       north stands in the middle. Those who hear the page still get them all */
-    @container (width < 600px) or (height < 520px) {
+    /* In a small ring is no room for a name: all of them stand outside, beyond the pole that comes by */
+    @container (width < 600px) or (height < 620px) or ((height < 700px) and (aspect-ratio < 3/2)) {
         --north-star-gap   : 14px;
         --north-star-room-x: 2px;
         --north-star-room-y: 4.5px;
@@ -247,7 +256,10 @@
 
         left: calc(var(--middle-x) + var(--x) * var(--out) * var(--unit));
         top : calc(var(--middle-y) + var(--y) * var(--out) * var(--unit));
+    }
 
+    /* On a small page they have no years. The one of the star that is north stands in the middle, and who hears the page still gets all */
+    @container (width < 600px) or (height < 530px) or ((width < 900px) and (height < 700px)) {
         .north-star-name-star {
             font-size: 12px;
         }
@@ -281,7 +293,7 @@
         width           : 6px;
     }
 
-    @container (height < 520px) {
+    @container (height < 700px) and (aspect-ratio >= 3/2) {
         align-items          : center;
         column-gap           : var(--neo-space-6);
         grid-template-columns: minmax(0, 1fr) auto;
@@ -307,7 +319,7 @@
         }
     }
 
-    @container (height < 520px) {
+    @container (height < 700px) and (aspect-ratio >= 3/2) and (width < 1200px) {
         grid-template-columns: minmax(0, 1fr);
 
         > span {
@@ -335,7 +347,7 @@
         margin-inline: 0;
     }
 
-    @container (height < 520px) {
+    @container (height < 700px) and (aspect-ratio >= 3/2) and (width < 1200px) {
         > span {
             display: none;
         }

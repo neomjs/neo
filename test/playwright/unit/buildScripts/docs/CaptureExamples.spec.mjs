@@ -3,8 +3,8 @@ import fs              from 'node:fs';
 import {execFileSync}  from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {
-    applyTileTheme, fitTileRegion, networkQuiet, pairTileRegion, validateCaptureRecipes, selectCaptureRecipes, selectTiles, viewMounted,
-    writePair
+    applyTileTheme, fitTileRegion, landingReady, networkQuiet, pairTileRegion, validateCaptureRecipes, selectCaptureRecipes, selectTiles,
+    viewMounted, writePair
 } from '../../../../../buildScripts/docs/captureExamples.mjs';
 import os                   from 'node:os';
 import path                 from 'node:path';
@@ -472,4 +472,20 @@ test('the network goes quiet only after half a second without a request', async 
 
     await networkQuiet({...ledger([]), lastActivity: started}, async () => []);
     expect(Date.now() - started).toBeGreaterThanOrEqual(400)
+});
+
+test('a page that never holds still is caught in motion, and any other failure to land still fails', async () => {
+    // Theme, view and stillness are waited for, in this order
+    const timeout = Object.assign(new Error('page.waitForFunction: Timeout 15000ms exceeded.'), {name: 'TimeoutError'}),
+          land    = (...answers) => landingReady({waitForFunction: async () => {
+              const answer = answers.shift();
+              if (answer) throw answer
+          }}, ledger([]));
+
+    expect(await land()).toEqual({isMoving: false, startups: []});
+    expect(await land(null, null, timeout)).toEqual({isMoving: true, startups: []});
+
+    await expect(land(timeout)).rejects.toThrow('landing: no configured theme');
+    await expect(land(null, timeout)).rejects.toThrow('landing: no view mounted');
+    await expect(land(null, null, new Error('Target closed'))).rejects.toThrow('Target closed')
 });

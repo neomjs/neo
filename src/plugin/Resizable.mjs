@@ -178,13 +178,18 @@ class Resizable extends Plugin {
     }
 
     /**
+     * Exact DOM listener descriptors registered on `owner`, kept for detachment on destroy.
+     * @member {Object[]|null} #domListeners=null
+     * @private
+     */
+    #domListeners = null
+    /**
      * The owner's opacity before a resize dimmed it, undefined if its style held none. Both ends of the gesture, a
      * cancel included, restore it.
      * @member {Number|String|undefined} ownerOpacity
      * @protected
      */
     ownerOpacity = undefined
-
     /**
      * Distinguishes an actual resize from a pressed handle and fences asynchronous drag setup.
      * @member {AbortController|null} resizeAbortController=null
@@ -200,7 +205,7 @@ class Resizable extends Plugin {
 
         let me = this;
 
-        me.owner.addDomListeners([
+        me.#domListeners = [
             {'drag:end'  : me.onDragEnd,    scope: me, delegate: '.neo-resizable'},
             {'drag:move' : me.onDragMove,   scope: me, delegate: '.neo-resizable'},
             {'drag:start': me.onDragStart,  scope: me, delegate: '.neo-resizable'},
@@ -208,20 +213,26 @@ class Resizable extends Plugin {
             {mousemove   : me.onMouseMove,  scope: me, local   : true},
             {mouseleave  : me.onMouseLeave, scope: me, delegate: `.${me.delegationCls}`},
             {mouseup     : me.onMouseUp,    scope: me, delegate: '.neo-resizable'}
-        ])
+        ];
+
+        me.owner.addDomListeners(me.#domListeners)
     }
 
     /**
-     *
+     * @summary Applies the resize cursor class matching `currentNodeName` to `document.body`.
      */
     addBodyCursorCls() {
-        Neo.applyDeltas(this.windowId, {
-            id : 'document.body',
-            cls: {
-                add   : [`neo-cursor-${Resizable.cursorPositions[Resizable.positions.indexOf(this.currentNodeName)]}-resize`],
-                remove: []
-            }
-        })
+        let index = Resizable.positions.indexOf(this.currentNodeName);
+
+        if (index !== -1) {
+            Neo.applyDeltas(this.windowId, {
+                id : 'document.body',
+                cls: {
+                    add   : [`neo-cursor-${Resizable.cursorPositions[index]}-resize`],
+                    remove: []
+                }
+            })
+        }
     }
 
     /**
@@ -336,6 +347,27 @@ class Resizable extends Plugin {
         me.owner[me.styleConfig] = style;
 
         me.removeBodyCursorCls()
+    }
+
+    /**
+     * @summary Cancels a running resize, takes handles and listeners off an owner that stays, and the drag zone along.
+     * @param {...*} args Arguments forwarded to `super.destroy()`
+     */
+    destroy(...args) {
+        let me      = this,
+            {owner} = me;
+
+        if (!owner.isDestroying && !owner.isDestroyed) {
+            me.suspended = true;
+            owner.removeDomListeners(me.#domListeners)
+        } else if (me.resizeAbortController) {
+            me.resizeAbortController.abort();
+            me.removeBodyCursorCls()
+        }
+
+        me.dragZone?.destroy();
+
+        super.destroy(...args)
     }
 
     /**
@@ -514,7 +546,7 @@ class Resizable extends Plugin {
 
         if (!me.dragZone) {
             vdom      = Neo.clone(owner.vdom, true);
-            vdomStyle = vdom.style;
+            vdomStyle = (vdom.style ||= {});
 
             delete vdom.height;
             delete vdom.width;
@@ -650,16 +682,20 @@ class Resizable extends Plugin {
     }
 
     /**
-     *
+     * @summary Removes the resize cursor class matching `currentNodeName` from `document.body`.
      */
     removeBodyCursorCls() {
-        Neo.applyDeltas(this.windowId, {
-            id : 'document.body',
-            cls: {
-                add   : [],
-                remove: [`neo-cursor-${Resizable.cursorPositions[Resizable.positions.indexOf(this.currentNodeName)]}-resize`]
-            }
-        })
+        let index = Resizable.positions.indexOf(this.currentNodeName);
+
+        if (index !== -1) {
+            Neo.applyDeltas(this.windowId, {
+                id : 'document.body',
+                cls: {
+                    add   : [],
+                    remove: [`neo-cursor-${Resizable.cursorPositions[index]}-resize`]
+                }
+            })
+        }
     }
 
     /**

@@ -71,7 +71,7 @@ class TreeStore extends Store {
          */
         pathNormalizer_: null,
         /**
-         * If true, expanding a node will automatically collapse its siblings.
+         * If true, expanding a node will automatically collapse its siblings. This includes root nodes.
          * @member {Boolean} singleExpand=false
          */
         singleExpand: false
@@ -485,8 +485,9 @@ class TreeStore extends Store {
     }
 
     /**
-     * Expands a node by projecting its visible children from the Structural Layer
+     * @summary Expands a node by projecting its visible children from the Structural Layer
      * into the flat Projection Layer (`_items`).
+     *
      * Supports asynchronous loading if children are missing and an API/URL is configured.
      * @param {String|Number|Object|Neo.data.Record} nodeId
      */
@@ -500,8 +501,8 @@ class TreeStore extends Store {
 
         let key = me.getKey(node);
 
-        if (me.singleExpand && node.parentId != null && node.parentId !== '') {
-            let siblings = me.#childrenMap.get(node.parentId) || [];
+        if (me.singleExpand) {
+            let siblings = me.getRawChildren(me.normalizeParentKey(node.parentId));
             for (let i = 0, len = siblings.length; i < len; i++) {
                 let sibling = siblings[i];
                 if (sibling !== node && sibling.collapsed === false) {
@@ -1665,13 +1666,14 @@ class TreeStore extends Store {
     }
 
     /**
-     * @summary Extends Store's key transaction to synchronize the tree's structural maps before edit notifications.
+     * @summary Extends Store's key transaction to synchronize the tree's structural maps and filter mask before edit notifications.
      *
      * In a standard Collection, updating a key just changes the primary lookup maps.
-     * However, in a TreeStore, a node's key is critical for both the O(1) `#allRecordsMap` lookup
-     * AND structural integrity in `#childrenMap` (where a node's key acts as the `parentId` for its children).
+     * However, in a TreeStore, a node's key is critical for the O(1) `#allRecordsMap` lookup,
+     * structural integrity in `#childrenMap` (where a node's key acts as the `parentId` for its children),
+     * and the `_keptNodes` filter visibility mask.
      *
-     * This override safely transitions both layers without creating ghost nodes or orphaned branches.
+     * This override safely transitions all layers without creating ghost nodes or orphaned branches.
      *
      * @param {Object|Neo.data.Record} item
      * @param {Number|String} newKey
@@ -1679,12 +1681,10 @@ class TreeStore extends Store {
      * @protected
      */
     updateKeyMaps(item, newKey) {
-        let me = this,
+        let me     = this,
             oldKey = me.getKey(item);
 
-        if (oldKey === newKey) {
-            return false;
-        }
+        if (oldKey === newKey) return false;
 
         // 1. Update the base Collection layer (Projection maps & allItems)
         super.updateKeyMaps(item, newKey);
@@ -1712,6 +1712,9 @@ class TreeStore extends Store {
                 }
             }
         }
+
+        // 4. Heal _keptNodes (Filter Mask)
+        me._keptNodes?.delete(oldKey) && me._keptNodes.add(newKey);
 
         return true;
     }
