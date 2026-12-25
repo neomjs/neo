@@ -40,12 +40,17 @@ function readPeriod(calendar) {
 }
 
 test.describe('Neo.calendar.view.MainContainer header period', () => {
-    let calendar;
+    let calendar, originalDomEvents;
 
     test.afterEach(async () => {
         await new Promise(resolve => setTimeout(resolve, 25));
         calendar?.destroy();
-        calendar = null
+        calendar = null;
+
+        if (originalDomEvents !== undefined) {
+            Neo.main.DomEvents = originalDomEvents;
+            originalDomEvents  = undefined
+        }
     });
 
     test('formats Day, Week, Month and hides in Year view', async () => {
@@ -214,10 +219,10 @@ test.describe('Neo.calendar.view.MainContainer header period', () => {
 
     test('turning the settings container off before it was opened keeps the sidebar and the cards', async () => {
         calendar = Neo.create({
-            module              : MainContainer,
+            module             : MainContainer,
             appName,
-            calendarStoreConfig : {data: []},
-            eventStoreConfig    : {data: []}
+            calendarStoreConfig: {data: []},
+            eventStoreConfig   : {data: []}
         });
 
         await expect.poll(() => calendar.getReference('settings-button')).toBeTruthy();
@@ -233,11 +238,19 @@ test.describe('Neo.calendar.view.MainContainer header period', () => {
     });
 
     test('turning the settings container off after it was opened removes only the settings parts', async () => {
+        originalDomEvents = Neo.main.DomEvents;
+
+        Neo.main.DomEvents = {
+            ...originalDomEvents,
+            registerDisabledInputChars  : Neo.emptyFn,
+            unregisterDisabledInputChars: Neo.emptyFn
+        };
+
         calendar = Neo.create({
-            module              : MainContainer,
+            module             : MainContainer,
             appName,
-            calendarStoreConfig : {data: []},
-            eventStoreConfig    : {data: []}
+            calendarStoreConfig: {data: []},
+            eventStoreConfig   : {data: []}
         });
 
         await expect.poll(() => calendar.getReference('settings-button')).toBeTruthy();
