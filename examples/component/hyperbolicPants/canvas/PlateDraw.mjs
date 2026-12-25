@@ -269,10 +269,10 @@ class PlateDraw extends Base {
         ctx.fillText('H⁻ (h₁ → ℓ₁)', bar.x + bar.w, bar.y - 7);
 
         let keyItems = [
-                {color: palette.cuff1,     label: 'simple'},
-                {color: palette.selfColor, label: 'self ×'},
-                {color: palette.cuff2,     label: 'B₂'},
-                {color: palette.cuff3,     label: 'B₃'}
+                {alpha: 0.78, color: palette.cuff1,     label: 'simple'},
+                {alpha: 0.58, color: palette.selfColor, label: 'self ×'},
+                {alpha: 0.78, color: palette.cuff2,     label: 'B₂'},
+                {alpha: 0.78, color: palette.cuff3,     label: 'B₃'}
             ],
             showTopKey = plate.w >= 430;
 
@@ -334,9 +334,11 @@ class PlateDraw extends Base {
         let curX = x - total * 0.5;
 
         for (let i = 0; i < items.length; i++) {
-            ctx.fillStyle = items[i].color;
+            ctx.globalAlpha = items[i].alpha ?? 0.78;
+            ctx.fillStyle   = items[i].color;
             ctx.fillRect(curX, y - swatch * 0.5, swatch, swatch);
-            ctx.fillStyle = palette.subtitleInk;
+            ctx.globalAlpha = 1;
+            ctx.fillStyle   = palette.subtitleInk;
             ctx.fillText(items[i].label, curX + swatch + 4, y + 0.5);
             curX += widths[i] + gap
         }

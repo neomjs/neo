@@ -205,21 +205,24 @@
         }
 
         .neo-hyperbolic-pants-sliders {
-            gap: 4px 8px;
+            flex-direction: column;
+            gap           : 4px;
+            inline-size   : 100%;
         }
 
         .neo-hyperbolic-pants-slider-group {
-            gap            : 4px;
-            min-inline-size: 108px;
+            gap        : 8px;
+            inline-size: 100%;
         }
 
         .neo-hyperbolic-pants-slider-label {
-            font-size      : 0.72rem;
-            min-inline-size: 46px;
+            font-size      : 0.74rem;
+            min-inline-size: 56px;
         }
 
         .neo-hyperbolic-pants-slider {
-            inline-size: 54px;
+            flex       : 1 1 auto;
+            inline-size: auto;
         }
 
         .neo-hyperbolic-pants-canvas {
