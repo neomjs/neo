@@ -189,18 +189,35 @@ class CheckBox extends Field {
      * @member {Boolean} clean=true
      */
     clean = true
+    /**
+     * True while `reset()` updates `checked` so validation and `clean` state do not bleed across resets.
+     * @member {Boolean} #isResetting=false
+     * @private
+     */
+    #isResetting = false
+    /**
+     * @summary Compares the current `checked` state against the baseline stored in `originalConfig.checked`.
+     * @returns {Boolean}
+     */
+    get isDirty() {
+        return Boolean(this.checked) !== Boolean(this.originalConfig.checked)
+    }
 
     /**
      * @param {Object} config
      */
     construct(config) {
+        let initialClean = config?.clean;
+
         super.construct(config);
 
-        let me = this;
+        let me               = this,
+            {originalConfig} = me;
 
-        me.addDomListeners(
-            {change: me.onInputValueChange, scope: me}
-        )
+        originalConfig.checked ??= Boolean(me.checked);
+        originalConfig.clean   ??= initialClean ?? me.clean;
+
+        me.addDomListeners({change: me.onInputValueChange, scope: me})
     }
 
     /**
@@ -210,18 +227,22 @@ class CheckBox extends Field {
      * @protected
      */
     afterSetChecked(value, oldValue) {
-        let me      = this,
-            labelEl = me.vdom.cn[0],
-            iconCls = labelEl.cn[2].cls,
-            newCls  = value ? me.iconClsChecked : me.iconCls,
-            oldCls  = value ? me.iconCls : me.iconClsChecked;
+        let me            = this,
+            labelEl       = me.vdom.cn[0],
+            iconCls       = labelEl.cn[2].cls,
+            newCls        = value ? me.iconClsChecked : me.iconCls,
+            oldCls        = value ? me.iconCls : me.iconClsChecked,
+            peerResetting = Boolean(oldValue) && !value && !me.#isResetting && me.inputType === 'radio' &&
+                me.getGroupItems(true).some(field => field.#isResetting);
 
-        if (oldValue) {
+        if (oldValue && !me.#isResetting && !peerResetting) {
             me.clean = false
         }
 
-        me.validate(); // silent
-        !me.groupRequired && me.getGroupItems().find(field => field.groupRequired)?.validate();
+        if (!peerResetting && (!me.#isResetting || !me.clean)) {
+            me.validate(); // silent
+            !me.groupRequired && me.getGroupItems().find(field => field.groupRequired)?.validate()
+        }
 
         labelEl.cn[1].checked = value;
 
@@ -666,6 +687,50 @@ class CheckBox extends Field {
     }
 
     /**
+     * @summary Resets `checked` and its dirty baseline without overwriting `value`, clearing errors in one update.
+     * @param {*} [value=null] Target checked state or matching value(s)
+     */
+    reset(value=null) {
+        let me          = this,
+            isClean     = me.originalConfig.clean ?? true,
+            nextChecked = me.resolveResetChecked(value),
+            oldChecked  = me.checked;
+
+        me.originalConfig.checked = nextChecked;
+        me.clean                  = false;
+        me.updateError(null, true);
+        me.clean = isClean;
+
+        if (nextChecked !== oldChecked) {
+            me.#isResetting = true;
+            try {
+                me.checked = nextChecked
+            } finally {
+                me.#isResetting = false
+            }
+        } else {
+            !isClean && me.validate(true);
+            me.update()
+        }
+    }
+
+    /**
+     * @summary Resolves the target `checked` state for a `reset()` argument without mutating `value`.
+     * @param {*} value Candidate value, array, boolean, or nullish reset argument
+     * @returns {Boolean}
+     * @protected
+     */
+    resolveResetChecked(value) {
+        let me = this;
+
+        if (value === null || value === undefined) return false;
+        if (Array.isArray(value)) return value.includes(me.value);
+        return typeof value === 'boolean'
+            ? me.value === value || (value && me.getGroupItems().length <= 1)
+            : me.value === value
+    }
+
+    /**
      * @summary Keeps a custom string label available through aria-label while hidden and no valueLabel is visible.
      * @protected
      */
@@ -690,7 +755,8 @@ class CheckBox extends Field {
             errorNode, errorWrapper;
 
         if (!(me.clean && !me.mounted)) {
-            me._error = value; // silent update
+            me._error           = value; // silent update
+            me.silentVdomUpdate = true;
 
             NeoArray.toggle(cls, 'neo-invalid', value);
             me.cls = cls;
@@ -705,6 +771,7 @@ class CheckBox extends Field {
             }
 
             errorWrapper.removeDom = !showError;
+            me.silentVdomUpdate    = false;
 
             !silent && me.update()
         }
