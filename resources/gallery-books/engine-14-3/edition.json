@@ -20,6 +20,7 @@
         "modular-torus",
         "billiard-surface",
         "from-vega-to-vega",
+        "mended-year",
         "gantt-task-editor",
         "gantt-task-columns",
         "theme-variables-explorer",
@@ -56,8 +57,8 @@
         },
         {
             "id": "turning-sky",
-            "title": "Turn the sky by hand",
-            "subtitle": "From Vega to Vega",
+            "title": "Turn a sky, turn a year",
+            "subtitle": "From Vega to Vega, The Mended Year",
             "pageId": "vega-north"
         },
         {
@@ -299,6 +300,30 @@
             "targetPath": "examples/worker/northStar/index.html",
             "href": "https://neomjs.com/examples/worker/northStar/index.html?theme=neo-theme-vega-light",
             "exampleId": "from-vega-to-vega"
+        },
+        {
+            "id": "mended-june",
+            "title": "Watch a year crack and heal",
+            "caption": "Every bug found in Neo.mjs in 2026 is a crack in this bowl, and once around is one year. On 20 June 738 are mended with gold, 9 are open and red, and the rest of the wall is still whole. Press Play the year to see it go on.",
+            "image": "images/mended-june.jpg",
+            "alt": "The Mended Year in Vega Light: a white bowl on a wooden wheel with the names of the months. One half is covered with golden and a few red cracks, the other is still bare, and the wheel says 20 June.",
+            "linkText": "Open The Mended Year",
+            "theme": "neo-theme-vega-light",
+            "targetPath": "examples/worker/mendedYear/index.html",
+            "href": "https://neomjs.com/examples/worker/mendedYear/index.html?theme=neo-theme-vega-light",
+            "exampleId": "mended-year"
+        },
+        {
+            "id": "mended-seam",
+            "title": "Follow the longest seam",
+            "caption": "The wider a crack, the longer its bug was open. Show the widest crack turns the wheel to 23 January, to a bug that took 259 days. Click any other for its story, or search for a word, and every bug that has it lights up.",
+            "image": "images/mended-seam.jpg",
+            "alt": "The Mended Year in Vega Dark: a black bowl covered with fine golden cracks. In front a wide golden seam glows from the rim to the foot, and the wheel below it says Found 23 January.",
+            "linkText": "Open the bowl at night",
+            "theme": "neo-theme-vega-dark",
+            "targetPath": "examples/worker/mendedYear/index.html",
+            "href": "https://neomjs.com/examples/worker/mendedYear/index.html?theme=neo-theme-vega-dark",
+            "exampleId": "mended-year"
         },
         {
             "id": "gantt-resources",
