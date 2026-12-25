@@ -178,13 +178,18 @@ class Resizable extends Plugin {
     }
 
     /**
+     * Exact DOM listener descriptors registered on `owner`, kept for detachment on destroy.
+     * @member {Object[]|null} #domListeners=null
+     * @private
+     */
+    #domListeners = null
+    /**
      * The owner's opacity before a resize dimmed it, undefined if its style held none. Both ends of the gesture, a
      * cancel included, restore it.
      * @member {Number|String|undefined} ownerOpacity
      * @protected
      */
     ownerOpacity = undefined
-
     /**
      * Distinguishes an actual resize from a pressed handle and fences asynchronous drag setup.
      * @member {AbortController|null} resizeAbortController=null
@@ -200,7 +205,7 @@ class Resizable extends Plugin {
 
         let me = this;
 
-        me.owner.addDomListeners([
+        me.#domListeners = [
             {'drag:end'  : me.onDragEnd,    scope: me, delegate: '.neo-resizable'},
             {'drag:move' : me.onDragMove,   scope: me, delegate: '.neo-resizable'},
             {'drag:start': me.onDragStart,  scope: me, delegate: '.neo-resizable'},
@@ -208,20 +213,26 @@ class Resizable extends Plugin {
             {mousemove   : me.onMouseMove,  scope: me, local   : true},
             {mouseleave  : me.onMouseLeave, scope: me, delegate: `.${me.delegationCls}`},
             {mouseup     : me.onMouseUp,    scope: me, delegate: '.neo-resizable'}
-        ])
+        ];
+
+        me.owner.addDomListeners(me.#domListeners)
     }
 
     /**
-     *
+     * @summary Applies the resize cursor class matching `currentNodeName` to `document.body`.
      */
     addBodyCursorCls() {
-        Neo.applyDeltas(this.windowId, {
-            id : 'document.body',
-            cls: {
-                add   : [`neo-cursor-${Resizable.cursorPositions[Resizable.positions.indexOf(this.currentNodeName)]}-resize`],
-                remove: []
-            }
-        })
+        let index = Resizable.positions.indexOf(this.currentNodeName);
+
+        if (index !== -1) {
+            Neo.applyDeltas(this.windowId, {
+                id : 'document.body',
+                cls: {
+                    add   : [`neo-cursor-${Resizable.cursorPositions[index]}-resize`],
+                    remove: []
+                }
+            })
+        }
     }
 
     /**
@@ -339,6 +350,56 @@ class Resizable extends Plugin {
     }
 
     /**
+     * @summary Aborts any active resize gesture, tears down `dragZone`, removes handles and detaches owner DOM listeners.
+     * @param {...*} args Arguments forwarded to `super.destroy()`
+     */
+    destroy(...args) {
+        let me                                       = this,
+            {dragZone, owner, resizeAbortController} = me,
+            ownerAlive                               = Boolean(owner && !owner.isDestroying && !owner.isDestroyed),
+            style;
+
+        if (resizeAbortController) {
+            resizeAbortController.abort();
+            me.resizeAbortController = null;
+
+            me.removeBodyCursorCls();
+
+            if (ownerAlive) {
+                style = owner[me.styleConfig];
+
+                if (style) {
+                    style.opacity         = me.ownerOpacity ?? null;
+                    owner[me.styleConfig] = style
+                }
+            }
+
+            me.ownerOpacity = undefined
+        }
+
+        me.set({
+            boundaryContainerRect: null,
+            initialRect          : null,
+            isDragging           : false
+        });
+
+        if (dragZone) {
+            dragZone.un?.('dragCancel', me.onDragCancel, me);
+            dragZone.destroy?.();
+            me.dragZone = null
+        }
+
+        if (ownerAlive) {
+            me.removeAllNodes();
+            me.#domListeners && owner.removeDomListeners(me.#domListeners)
+        }
+
+        me.#domListeners = null;
+
+        super.destroy(...args)
+    }
+
+    /**
      * Escape cancelled the resize: the drag zone already removed its proxy and swallows the later `drag:end`, so the
      * owner keeps its committed geometry
      */
@@ -362,8 +423,8 @@ class Resizable extends Plugin {
 
         if (!me.resizeAbortController) return;
 
-        if (!dragZone.dragProxy) {
-            dragZone.onDragCancel({dragZoneId: dragZone.id});
+        if (!dragZone?.dragProxy) {
+            dragZone?.onDragCancel({dragZoneId: dragZone.id});
             return
         }
 
@@ -397,7 +458,7 @@ class Resizable extends Plugin {
 
         if (!node) {
             me.onDragEnd({})
-        } else if (me.dragZone.dragProxy) {
+        } else if (rect && me.dragZone?.dragProxy) {
             style = me.dragZone.dragProxy[me.styleConfig];
 
             if (node.includes('bottom')) {
@@ -489,7 +550,7 @@ class Resizable extends Plugin {
         for (; i < len; i++) {
             target = data.path[i];
 
-            if (target.cls.includes(me.delegationCls)) {
+            if (target.cls?.includes(me.delegationCls)) {
                 me.initialRect = target.rect
             }
 
@@ -504,17 +565,17 @@ class Resizable extends Plugin {
         // A container that is no ancestor of the dragged element (a dialog lives on the body) is measured by its id
         if (!me.boundaryContainerRect) {
             owner.getDomRect(containerId).then(rect => {
-                if (!controller.signal.aborted) {
+                if (!me.isDestroyed && !controller.signal.aborted) {
                     me.boundaryContainerRect = rect
                 }
-            })
+            }).catch(Neo.emptyFn)
         }
 
         me.addBodyCursorCls();
 
         if (!me.dragZone) {
             vdom      = Neo.clone(owner.vdom, true);
-            vdomStyle = vdom.style;
+            vdomStyle = (vdom.style ||= {});
 
             delete vdom.height;
             delete vdom.width;
@@ -561,7 +622,7 @@ class Resizable extends Plugin {
 
         if (!me.isDragging && !me.owner.isDragging) {
             // limit the event to delegation targets
-            if (data.path[0].cls.includes(me.delegationCls)) {
+            if (data?.path?.[0]?.cls?.includes(me.delegationCls)) {
                 me.removeAllNodes()
             }
         }
@@ -581,7 +642,7 @@ class Resizable extends Plugin {
 
         if (!me.suspended && !me.isDragging && !owner.isDragging) {
             for (; i < len; i++) {
-                if (data.path[i].cls.includes(me.delegationCls)) {
+                if (data.path[i].cls?.includes(me.delegationCls)) {
                     target = data.path[i];
                     break
                 }
@@ -650,16 +711,20 @@ class Resizable extends Plugin {
     }
 
     /**
-     *
+     * @summary Removes the resize cursor class matching `currentNodeName` from `document.body`.
      */
     removeBodyCursorCls() {
-        Neo.applyDeltas(this.windowId, {
-            id : 'document.body',
-            cls: {
-                add   : [],
-                remove: [`neo-cursor-${Resizable.cursorPositions[Resizable.positions.indexOf(this.currentNodeName)]}-resize`]
-            }
-        })
+        let index = Resizable.positions.indexOf(this.currentNodeName);
+
+        if (index !== -1) {
+            Neo.applyDeltas(this.windowId, {
+                id : 'document.body',
+                cls: {
+                    add   : [],
+                    remove: [`neo-cursor-${Resizable.cursorPositions[index]}-resize`]
+                }
+            })
+        }
     }
 
     /**
@@ -672,7 +737,7 @@ class Resizable extends Plugin {
 
         if (me[nodeName]) {
             me.currentNodeName = null;
-            NeoArray.remove(me.targetNode.cn, me[nodeName]);
+            me.targetNode?.cn && NeoArray.remove(me.targetNode.cn, me[nodeName]);
             me[nodeName] = null;
 
             return true
