@@ -4,6 +4,7 @@ import SharedContainer  from '../../../../../src/app/content/Container.mjs';
 import StateProvider    from './MainContainerStateProvider.mjs';
 
 /**
+ * @summary Content container rendering the blog posts of the portal news view.
  * @class Portal.view.news.blog.MainContainer
  * @extends Neo.app.content.Container
  */

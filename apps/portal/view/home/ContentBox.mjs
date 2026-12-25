@@ -2,6 +2,7 @@ import Base       from '../../../../src/component/Base.mjs';
 import StringUtil from '../../../../src/util/String.mjs';
 
 /**
+ * @summary Reusable home page box combining a header, content and optional route link.
  * @class Portal.view.home.ContentBox
  * @extends Neo.component.Base
  */

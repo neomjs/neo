@@ -1,6 +1,7 @@
 import StateProvider from '../../../src/state/Provider.mjs';
 
 /**
+ * @summary State provider holding the size and the theme of the portal viewport.
  * @class Portal.view.ViewportStateProvider
  * @extends Neo.state.Provider
  */

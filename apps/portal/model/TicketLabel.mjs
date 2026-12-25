@@ -1,6 +1,7 @@
 import Model from '../../../src/data/Model.mjs';
 
 /**
+ * @summary Model for one GitHub issue label of the portal tickets view.
  * @class Portal.model.TicketLabel
  * @extends Neo.data.Model
  */

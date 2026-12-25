@@ -5,6 +5,7 @@ import FooterCanvas              from './FooterCanvas.mjs';
 import FooterContainerController from './FooterContainerController.mjs';
 
 /**
+ * @summary Container hosting the animated footer canvas of the portal home page.
  * @class Portal.view.home.FooterContainer
  * @extends Neo.container.Base
  */

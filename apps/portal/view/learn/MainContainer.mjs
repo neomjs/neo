@@ -4,6 +4,7 @@ import SharedContainer  from '../../../../src/app/content/Container.mjs';
 import StateProvider    from './MainContainerStateProvider.mjs';
 
 /**
+ * @summary Content container of the learn view, driving the sidenav and page sections.
  * @class Portal.view.learn.MainContainer
  * @extends Neo.app.content.Container
  */

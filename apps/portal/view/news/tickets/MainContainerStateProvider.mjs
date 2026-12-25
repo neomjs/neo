@@ -1,9 +1,10 @@
-import TicketLabelsStore          from '../../../store/TicketLabels.mjs';
-import TimelineSectionsStore  from '../../../store/TimelineSections.mjs';
-import TicketsStore                 from '../../../store/Tickets.mjs';
-import StateProvider                from '../../../../../src/state/Provider.mjs';
+import TicketLabelsStore     from '../../../store/TicketLabels.mjs';
+import TimelineSectionsStore from '../../../store/TimelineSections.mjs';
+import TicketsStore          from '../../../store/Tickets.mjs';
+import StateProvider         from '../../../../../src/state/Provider.mjs';
 
 /**
+ * @summary State provider holding the stores of the tickets view and its current, previous and next page.
  * @class Portal.view.news.tickets.MainContainerStateProvider
  * @extends Neo.state.Provider
  */

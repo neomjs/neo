@@ -1,6 +1,7 @@
 import Component from '../../../../src/controller/Component.mjs';
 
 /**
+ * @summary Controller wiring the footer container buttons of the portal home page.
  * @class Portal.view.home.FooterContainerController
  * @extends Neo.controller.Component
  */

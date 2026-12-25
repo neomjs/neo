@@ -1,6 +1,7 @@
 import PageContainer from '../../../../../src/app/content/PageContainer.mjs';
 
 /**
+ * @summary Page container showing one selected pull request of the portal news view.
  * @class Portal.view.news.pulls.PageContainer
  * @extends Neo.app.content.PageContainer
  */

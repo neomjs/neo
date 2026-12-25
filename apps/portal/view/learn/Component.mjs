@@ -3,6 +3,7 @@ import StringUtil         from '../../../../src/util/String.mjs';
 import {rewriteRepoLinks} from '../../Util.mjs';
 
 /**
+ * @summary Content component resolving and rewriting links for the learn view pages.
  * @class Portal.view.learn.Component
  * @extends Neo.app.content.Component
  */
