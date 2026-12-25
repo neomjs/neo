@@ -269,5 +269,150 @@ test.describe('examples/worker/aetherTunnel — WebGL2 wind tunnel, telemetry, s
         expect(overflow, 'no horizontal overflow on 390 px mobile viewport').toBeLessThanOrEqual(1);
 
         expect(errors).toEqual([])
+    });
+
+    test('keeps toolbar reachable and frames the tunnel on low viewports (960×540, 1024×600, 1366×600)', async ({page}) => {
+        test.setTimeout(120000);
+
+        const viewports = [
+            {width: 960,  height: 540},
+            {width: 1024, height: 600},
+            {width: 1366, height: 600}
+        ];
+
+        for (const {width, height} of viewports) {
+            const errors    = [],
+                  label     = `${width}x${height}`,
+                  onConsole = msg => msg.type() === 'error' && !msg.location().url.endsWith('/favicon.ico') && errors.push(msg.text()),
+                  onError   = err => errors.push(String(err));
+
+            page.on('console',   onConsole);
+            page.on('pageerror', onError);
+
+            try {
+                await page.setViewportSize({width, height});
+                await page.goto(`${URL}?theme=neo-theme-neo-dark`);
+
+                const tunnelCanvas = page.locator('.aether-tunnel-canvas[data-drawn="true"]'),
+                      polarCanvas  = page.locator('.aether-polar-canvas[data-drawn="true"]'),
+                      viewport     = page.locator('.aether-tunnel-viewport'),
+                      title        = page.locator('.aether-brand h1'),
+                      pauseBtn     = page.getByRole('button', {name: 'Pause', exact: true}),
+                      playBtn      = page.getByRole('button', {name: 'Play', exact: true}),
+                      runtimeBar   = page.locator('.aether-runtime-bar'),
+                      workbench    = page.locator('.aether-workbench'),
+                      grid         = page.locator('.aether-telemetry-grid'),
+                      hint         = page.locator('.aether-hint');
+
+                await expect(tunnelCanvas, `${label}: tunnel painted frame 1`).toBeVisible({timeout: 30000});
+                await expect(polarCanvas,  `${label}: polar plot painted frame 1`).toBeVisible({timeout: 30000});
+
+                const initialMetrics = await page.evaluate(() => {
+                    const rect = selector => {
+                              const el = document.querySelector(selector);
+                              if (!el) return null;
+                              const r = el.getBoundingClientRect();
+                              return {bottom: r.bottom, height: r.height, left: r.left, right: r.right, top: r.top, width: r.width}
+                          },
+                          vp = document.querySelector('.aether-tunnel-viewport');
+
+                    return {
+                        docOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+                        tunnel     : rect('.aether-tunnel-canvas'),
+                        viewport   : rect('.aether-tunnel-viewport'),
+                        vpOverflow : vp ? vp.scrollWidth - vp.clientWidth : 0,
+                        vpScrollTop: vp ? vp.scrollTop : -1
+                    }
+                });
+
+                const titleBox = await title.boundingBox(),
+                      pauseBox = await pauseBtn.boundingBox();
+
+                expect(initialMetrics.vpScrollTop,     `${label}: starts at top scroll position`).toBe(0);
+                expect(initialMetrics.viewport.top,    `${label}: viewport starts at or below top edge`).toBeGreaterThanOrEqual(0);
+                expect(initialMetrics.viewport.bottom, `${label}: viewport fits within window height`).toBeLessThanOrEqual(height + 1);
+                expect(initialMetrics.docOverflow,     `${label}: no document horizontal overflow`).toBeLessThanOrEqual(1);
+                expect(initialMetrics.vpOverflow,      `${label}: no viewport horizontal overflow`).toBeLessThanOrEqual(1);
+
+                expect(titleBox,                     `${label}: h1 has layout box`).toBeTruthy();
+                expect(titleBox.y,                   `${label}: h1 top inside viewport`).toBeGreaterThanOrEqual(0);
+                expect(titleBox.y + titleBox.height, `${label}: h1 bottom inside viewport`).toBeLessThanOrEqual(height);
+                expect(titleBox.x,                   `${label}: h1 left inside viewport`).toBeGreaterThanOrEqual(0);
+                expect(titleBox.x + titleBox.width,  `${label}: h1 right inside viewport`).toBeLessThanOrEqual(width + 1);
+
+                expect(pauseBox,                     `${label}: Pause button has layout box`).toBeTruthy();
+                expect(pauseBox.y,                   `${label}: Pause top inside viewport`).toBeGreaterThanOrEqual(0);
+                expect(pauseBox.y + pauseBox.height, `${label}: Pause bottom inside viewport`).toBeLessThanOrEqual(height);
+                expect(pauseBox.x,                   `${label}: Pause left inside viewport`).toBeGreaterThanOrEqual(0);
+                expect(pauseBox.x + pauseBox.width,  `${label}: Pause right inside viewport`).toBeLessThanOrEqual(width + 1);
+
+                // First-look framing: the tunnel canvas and its airfoil center sit clearly inside the initial viewport
+                const visibleTunnelTop    = Math.max(0, initialMetrics.tunnel.top),
+                      visibleTunnelBottom = Math.min(height, initialMetrics.tunnel.bottom),
+                      visibleTunnelHeight = visibleTunnelBottom - visibleTunnelTop,
+                      tunnelCenterY       = initialMetrics.tunnel.top + initialMetrics.tunnel.height / 2;
+
+                expect(initialMetrics.tunnel.top, `${label}: tunnel starts inside viewport`).toBeGreaterThanOrEqual(0);
+                expect(visibleTunnelHeight,       `${label}: tunnel exposes generous first-look height`).toBeGreaterThanOrEqual(220);
+                expect(tunnelCenterY,             `${label}: airfoil center is framed inside initial viewport`).toBeGreaterThan(0);
+                expect(tunnelCenterY,             `${label}: airfoil center sits above bottom edge`).toBeLessThan(height);
+
+                // Clicking Pause at initial scroll position works without scrolling it into view
+                await pauseBtn.click();
+                await expect(playBtn, `${label}: Pause toggles to Play`).toBeVisible();
+                expect(await viewport.evaluate(el => el.scrollTop), `${label}: clicking Pause does not require scrolling`).toBe(0);
+                await playBtn.click();
+                await expect(pauseBtn, `${label}: Play toggles back to Pause`).toBeVisible();
+
+                // Scrolling the viewport reaches the runtime bar, workbench (polar + grid), and right-side control panel
+                for (const [name, locator] of [
+                    ['runtime bar',   runtimeBar],
+                    ['workbench',     workbench],
+                    ['control panel', hint]
+                ]) {
+                    await locator.scrollIntoViewIfNeeded();
+                    const box = await locator.boundingBox();
+                    expect(box,                `${label}: ${name} has layout box after scroll`).toBeTruthy();
+                    expect(box.y,              `${label}: ${name} top inside viewport after scroll`).toBeGreaterThanOrEqual(-1);
+                    expect(box.y + box.height, `${label}: ${name} bottom inside viewport after scroll`).toBeLessThanOrEqual(height + 1)
+                }
+
+                await workbench.scrollIntoViewIfNeeded();
+
+                for (const [name, locator] of [
+                    ['polar plot',     polarCanvas],
+                    ['telemetry grid', grid]
+                ]) {
+                    const box = await locator.boundingBox();
+                    expect(box,                   `${label}: ${name} has layout box`).toBeTruthy();
+                    expect(box.y,                 `${label}: ${name} top inside viewport`).toBeGreaterThanOrEqual(-1);
+                    expect(box.width,             `${label}: ${name} has non-zero width`).toBeGreaterThanOrEqual(200);
+                    expect(box.height,            `${label}: ${name} has non-zero height`).toBeGreaterThanOrEqual(200);
+                    expect(box.y + box.height,    `${label}: ${name} sits within workbench height`).toBeLessThanOrEqual(height + 2)
+                }
+
+                await viewport.evaluate(el => {
+                    el.scrollTop = el.scrollHeight
+                });
+
+                const bottomRects = await page.evaluate(() => {
+                    const bottomOf = selector => document.querySelector(selector)?.getBoundingClientRect().bottom ?? Infinity;
+                    return {
+                        hint     : bottomOf('.aether-hint'),
+                        panel    : bottomOf('.aether-panel'),
+                        workbench: bottomOf('.aether-workbench')
+                    }
+                });
+
+                expect(bottomRects.workbench, `${label}: workbench bottom reachable at max scroll`).toBeLessThanOrEqual(height + 1);
+                expect(bottomRects.hint,      `${label}: panel hint bottom reachable at max scroll`).toBeLessThanOrEqual(height + 1);
+                expect(bottomRects.panel,     `${label}: control panel bottom reachable at max scroll`).toBeLessThanOrEqual(height + 1);
+
+                expect(errors, `${label}: zero console/page errors`).toEqual([])
+            } finally {
+                page.off('console',   onConsole);
+                page.off('pageerror', onError)
+            }
+        }
     })
 });
