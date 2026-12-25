@@ -43,7 +43,7 @@ This proxy provides a unified, deeply reactive view of data across the entire St
 
 *   **Functional Components (`createVdom`):** Functional components take this a step further. Their entire `createVdom(config)` method is wrapped in a single `Effect`. Any state provider data accessed during the rendering of the VDOM automatically becomes a dependency. When the state changes, the entire VDOM is re-calculated and diffed seamlessly.
 
-*   **Formulas (`formulas` config):** These are effect-based computed properties within the State Provider itself. Each formula function is wrapped in a "lazy" `Effect`. When the formula accesses data (e.g., `data.a + data.b`), the `Effect` tracks `data.a` and `data.b` as dependencies. If either changes, the `Effect` re-runs the formula, and its computed result is automatically updated in the State Provider's data, which can then trigger component bindings.
+*   **Formulas (`formulas` config):** These are effect-based computed properties within a State Provider hierarchy. Each formula function is wrapped in a "lazy" `Effect`. When the formula accesses data (e.g., `data.a + data.b`), the `Effect` tracks `data.a` and `data.b` as dependencies across the provider chain. If any dependency changes, the `Effect` re-runs the formula and writes its computed result via `setData()`, updating the closest provider that owns the formula key (or the declaring provider when no ancestor declares it), which then triggers any dependent component bindings.
 
 This effects-based system significantly reduces boilerplate, eliminating the need for manual event firing and listening. It handles dependency tracking and cross-instance updates automatically.
 
@@ -375,6 +375,41 @@ This example demonstrates how formulas automatically react to changes in their d
 * When you click the "Increase Price" or "Increase Quantity" buttons, you'll observe that
   `Total` and `Discounted Total` labels update automatically, showcasing the
   effect-based reactivity of formulas.
+
+#### Hierarchical Formulas: Local Shadow vs. Ancestor Projection
+
+In large nested component trees, Rule of Thumb 3 says to keep state as low in the tree as possible so subviews stay decoupled and root providers stay lean. Yet top-level shell chrome (such as a status indicator, dirty-state badge, or aggregate summary) frequently depends on a value derived from both ancestor state and deeply nested subview state.
+
+Because `Neo.state.Provider` treats `data` declarations as the single ownership rule across the hierarchy, formula outputs intentionally write through `setData()` (closest-owner resolution) — the same rule used by `setState()` and two-way bindings:
+
+*   **Project upward to an ancestor owner:** Declare the output key in the ancestor provider's `data` (for example, `statusSummary: 'idle'` on a Viewport provider) and **omit** that key from the child provider's `data`. The child keeps all of its internal state private at its own level while its formula reads both ancestor and child properties and updates the ancestor's key reactively — no imperative `onDataPropertyChange` glue and no hoisting private child inputs up to the root.
+*   **Shadow locally on the child:** Declare the output key in the child provider's `data` (or use a key no ancestor declares). `setData()` matches the child's own config first, so the formula writes locally without mutating any ancestor.
+
+```javascript readonly
+// Ancestor (e.g. Viewport) owns the public shell summary slot:
+stateProvider: {
+    module: StateProvider,
+    data  : {
+        baseRate     : 10,
+        statusSummary: 'idle'
+    }
+}
+
+// Nested subview keeps its private inputs local:
+// - `statusSummary` is omitted from child `data` → formula projects upward to the Viewport owner.
+// - `localTotal` is declared in child `data` → formula stays local (even if an ancestor also has `localTotal`).
+stateProvider: {
+    module  : StateProvider,
+    data    : {
+        localTotal: 0,
+        multiplier: 2
+    },
+    formulas: {
+        localTotal   : data => data.baseRate * data.multiplier,
+        statusSummary: data => `active (${data.baseRate * data.multiplier})`
+    }
+}
+```
 
 ### Dialog connecting to a Container
 

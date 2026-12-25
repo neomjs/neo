@@ -1,3 +1,5 @@
+import {referenceLandingTopics} from './referenceLandingTopics.mjs';
+
 /**
  * @module Docs.view.referenceSearch
  * @summary Pure lookup, label, and search-index traversal helpers for the API reference reader.
@@ -171,6 +173,20 @@ function isEngineClassId(classId) {
 }
 
 /**
+ * @summary Position of a class among the cards of the landing page if the query names its package, behind all cards otherwise.
+ * @param {String} classId    Canonical class identifier.
+ * @param {String} normalized Lowercased trimmed query.
+ * @returns {Number}
+ */
+function landingPosition(classId, normalized) {
+    let index = classId.split('.')[1]?.toLowerCase() === normalized
+        ? referenceLandingTopics.findIndex(([id]) => id === classId)
+        : -1;
+
+    return index < 0 ? referenceLandingTopics.length : index
+}
+
+/**
  * @summary Finds classes and members from `index.json` plus lazy `search.json` without fetching class shards,
  * ranking exact class-ID matches ahead of prefix, substring, and prose summary hits. A class outside the reference's
  * scope is found by its complete ID only.
@@ -198,6 +214,8 @@ export function findReferenceMatches({catalog, query, searchEntries, showProtect
                 rank: classMatchRank(entry, normalized, matchesAll)
             }))
             .sort((a, b) =>
+                Number(a.rank !== 0) - Number(b.rank !== 0) ||
+                landingPosition(a.entry.id, normalized) - landingPosition(b.entry.id, normalized) ||
                 a.rank - b.rank ||
                 Number(isEngineClassId(b.entry.id)) - Number(isEngineClassId(a.entry.id)) ||
                 a.entry.id.length - b.entry.id.length ||

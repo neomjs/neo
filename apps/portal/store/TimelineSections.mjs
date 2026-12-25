@@ -1,7 +1,8 @@
-import ContentSections      from './ContentSections.mjs';
+import ContentSections from './ContentSections.mjs';
 import TimelineSection from '../model/TimelineSection.mjs';
 
 /**
+ * @summary Store of the timeline entries of the current ticket, discussion or pull request.
  * @class Portal.store.TimelineSections
  * @extends Portal.store.ContentSections
  */

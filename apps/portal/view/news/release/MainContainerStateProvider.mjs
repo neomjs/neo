@@ -3,6 +3,7 @@ import ReleasesStore       from '../../../store/Releases.mjs';
 import StateProvider       from '../../../../../src/state/Provider.mjs';
 
 /**
+ * @summary State provider holding the stores of the release view and its current, previous and next page.
  * @class Portal.view.news.release.MainContainerStateProvider
  * @extends Neo.state.Provider
  */

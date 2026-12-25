@@ -1473,8 +1473,7 @@ class VdomLifecycle extends Base {
 
         if (root && (root.data?.neoDialogOwner || me.floating && me.parentId === 'document.body')) {
             let dialog = me.floating && me.parentId === 'document.body' && me.parentComponent
-                ? ComponentManager.up(me.id, {}, false)?.find(component =>
-                    ComponentManager.hasPrototypePropertyValue(component, 'ntype', 'dialog'))
+                ? ComponentManager.up(me.id, 'dialog')
                 : null;
 
             if (dialog?.id !== root.data?.neoDialogOwner) {

@@ -158,6 +158,7 @@ test.describe('grid.header.Toolbar & grid.Container passSizeToBody retention (#2
 
         // Simulate SortZone#onDragStart + switchUnit: jul slid ahead of apr and is hidden while dragged
         toolbar.sortZone = {
+            destroy() {},
             itemRects: [
                 {left: 0,   width: 150, x: 0},
                 {left: 150, width: 150, x: 150},

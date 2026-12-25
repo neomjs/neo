@@ -106,6 +106,7 @@ class Cube extends Card {
     #cachedVdomItemsRoot = null
 
     /**
+     * @summary Wraps the container's VDOM for 3D projection and enables animation once mounted.
      * @param {Object} config
      */
     construct(config) {
@@ -122,7 +123,7 @@ class Cube extends Card {
 
         if (container.mounted) {
             container.promiseUpdate().then(() => {
-                container.addCls('neo-animate')
+                !me.isDestroyed && container.addCls('neo-animate')
             })
         }
     }
@@ -140,13 +141,13 @@ class Cube extends Card {
     }
 
     /**
-     * Triggered after the activeIndex config got changed
+     * @summary Activates a cube face by index (0–5), lazy-loading its module when needed, and rotates to it.
      * @param {Number|null} value
      * @param {Number|null} oldValue
      * @protected
      */
     async afterSetActiveIndex(value, oldValue) {
-        if (Neo.isNumber(value) && value < 6) {
+        if (Neo.isNumber(value) && value >= 0 && value < 6) {
             let me          = this,
                 {container} = me,
                 item        = container.items[value];
@@ -158,38 +159,36 @@ class Cube extends Card {
                 delete me[configSymbol].rotateZ;
             }
 
-            if (Neo.typeOf(item.module) === 'Function') {
+            if (item && Neo.typeOf(item.module) === 'Function') {
                 await me.loadModule(item, value);
+
+                if (me.isDestroyed) return;
+
                 container.updateDepth = -1;
                 container.update();
 
                 await me.timeout(100) // wait for the view to get painted first
             }
 
-            this.rotateTo(...Object.values(Cube.faces)[value])
+            // Another face can be picked while this one loads
+            me.activeIndex === value && me.rotateTo(...Object.values(Cube.faces)[value])
         }
     }
 
     /**
-     * Triggered after the fitContainer config got changed
+     * @summary Syncs cube dimensions to the container immediately when mounted, or listens for `mounted`.
      * @param {Boolean} value
      * @param {Boolean} oldValue
      * @protected
      */
     afterSetFitContainer(value, oldValue) {
-        if (value) {
-            let me          = this,
-                {container} = me;
+        let me          = this,
+            {container} = me;
 
-            if (container.mounted) {
-                me.updateContainerSize()
-            } else {
-                container.on('mounted', () => {
-                    me.timeout(50).then(() => {
-                        me.updateContainerSize()
-                    })
-                })
-            }
+        if (value) {
+            container.mounted ? me.updateContainerSize() : container.on('mounted', {delay: 50, fn: me.updateContainerSize, scope: me})
+        } else if (oldValue) {
+            container.un('mounted', me.updateContainerSize, me)
         }
     }
 
@@ -302,6 +301,26 @@ class Cube extends Card {
     }
 
     /**
+     * @summary Validates `activeFace` against the six cube face names, preserving the previous value and logging on invalid input.
+     * @param {String|null} value
+     * @param {String|null} oldValue
+     * @returns {String|null}
+     * @protected
+     */
+    beforeSetActiveFace(value, oldValue) {
+        return value === null ? value : this.beforeSetEnumValue(value, oldValue, 'activeFace', Object.keys(Cube.faces))
+    }
+
+    /**
+     * @summary Unsubscribes the container `mounted` listener before destroying the layout.
+     */
+    destroy() {
+        let me = this;
+        me.container?.un('mounted', me.updateContainerSize, me);
+        super.destroy()
+    }
+
+    /**
      * @returns {Object}
      * @protected
      */
@@ -351,34 +370,17 @@ class Cube extends Card {
     }
 
     /**
-     * Removes all CSS rules from a container item this layout is bound to.
-     * Gets called when switching to a different layout.
+     * @summary Removes cube face CSS classes from a container item on layout switch or removal.
      * @param {Neo.component.Base} item
-     * @param {Number} index
+     * @param {Number} [index]
      * @protected
      */
     removeChildAttributes(item, index) {
         let {wrapperCls} = item;
 
-        if (index < 6) {
-            NeoArray.remove(wrapperCls, ['neo-face', Object.keys(Cube.faces)[index]]);
-
-            switch (index) {
-                case 0:
-                case 1:
-                    NeoArray.remove(wrapperCls, 'neo-face-z');
-                    break;
-                case 2:
-                case 3:
-                    NeoArray.remove(wrapperCls, 'neo-face-x');
-                    break;
-                case 4:
-                case 5:
-                    NeoArray.remove(wrapperCls, 'neo-face-y');
-                    break;
-            }
-
-            item.wrapperCls = wrapperCls
+        // Container#removeAt() passes no index
+        if (wrapperCls?.includes('neo-face')) {
+            item.wrapperCls = NeoArray.remove(wrapperCls, ['neo-face', 'neo-face-x', 'neo-face-y', 'neo-face-z', ...Object.keys(Cube.faces)])
         }
     }
 
@@ -477,17 +479,16 @@ class Cube extends Card {
     }
 
     /**
-     *
+     * @summary Measures the container's DOM rect and syncs `sideX`, `sideY`, and `sideZ` while still active.
      */
     async updateContainerSize() {
-        let {container}     = this,
-            {height, width} = await container.getDomRect(container.id);
+        let me          = this,
+            {container} = me,
+            rect        = await container.getDomRect(container.id);
 
-        this.set({
-            sideX: width,
-            sideY: height,
-            sideZ: width
-        })
+        if (rect && !me.isDestroyed) {
+            me.set({sideX: rect.width, sideY: rect.height, sideZ: rect.width})
+        }
     }
 }
 

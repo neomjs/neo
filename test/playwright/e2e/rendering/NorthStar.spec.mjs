@@ -1,13 +1,12 @@
 import {expect, test} from '../../fixtures.mjs';
 
-const route = '/examples/worker/northStar/index.html?theme=neo-theme-vega-dark';
-
 /**
  * @summary Opens the page and waits until the shutter is open.
- * @param {Page} page
+ * @param {Page}   page
+ * @param {String} [theme=dark]
  */
-async function open(page) {
-    await page.goto(route);
+async function open(page, theme='dark') {
+    await page.goto(`/examples/worker/northStar/index.html?theme=neo-theme-vega-${theme}`);
     await expect(page.locator('canvas[data-drawn=true]')).toBeVisible()
 }
 
@@ -37,25 +36,53 @@ const quarterTurn = page => page.locator('.north-star-ring').evaluate(node => {
 });
 
 /**
- * @summary The names that touch each other or a word in the middle, or leave the page.
- * @param {Page} page
+ * @summary The lines of text and the controls that leave the page or touch each other. What belongs to one name, to the introduction,
+ * to the words in the middle or to the controls may touch its own kind.
+ * @param {Page}   page
+ * @param {Object} due      What the page has to show before anything is measured
+ * @param {String} due.said The words in the middle
+ * @param {Number} due.unit The size of the picture
  * @returns {Promise<String[]>}
  */
-const misplaced = page => page.locator('.north-star-ring').evaluate(node => {
-    let range = document.createRange(),
-        names = Array.from(node.querySelectorAll('.north-star-name'), name => ({...name.getBoundingClientRect().toJSON(), text: name.innerText.split('\n')[0]})),
-        words = Array.from(node.querySelectorAll('.north-star-caption p, .north-star-open'), word => {
-            range.selectNodeContents(word);
-            return Array.from(range.getClientRects(), line => ({...line.toJSON(), text: word.innerText}))
-        }).flat();
+const misplaced = (page, due) => page.locator('.north-star').evaluate(async (node, {said, unit}) => {
+    let caption = node.querySelector('.north-star-caption'),
+        range   = document.createRange(),
+        ring    = node.querySelector('.north-star-ring').style,
+        boxes;
 
-    return names.flatMap((a, index) => [
+    while (caption.textContent !== said || parseFloat(ring.getPropertyValue('--unit')) !== unit) {
+        await new Promise(requestAnimationFrame)
+    }
+
+    await document.fonts.ready;
+
+    boxes = [
+        ...node.querySelectorAll('h1, p, .north-star-name span span, .north-star-time > span, button:not(.north-star-name), .neo-slider')
+    ].filter(item => getComputedStyle(item).clipPath === 'none').flatMap(item => {
+        range.selectNodeContents(item);
+
+        return Array.from((item.matches('h1, p, span') ? range : item).getClientRects(), ({bottom, left, right, top}) => {
+            // The box of a big font is taller than its line
+            let spare = Math.max(0, bottom - top - (parseFloat(getComputedStyle(item).lineHeight) || Infinity)) / 2;
+
+            return {
+                bottom: bottom - spare,
+                group : item.closest('.north-star-name, .north-star-header, .north-star-caption, .north-star-controls') || item,
+                left,
+                right,
+                text  : item.innerText.split('\n')[0] || item.className,
+                top   : top + spare
+            }
+        })
+    });
+
+    return boxes.flatMap((a, index) => [
         ...(a.left < 0 || a.top < 0 || a.right > innerWidth || a.bottom > innerHeight ? [`${a.text} leaves the page`] : []),
-        ...[...names.slice(index + 1), ...words]
-            .filter(b => a.right > b.left && b.right > a.left && a.bottom > b.top && b.bottom > a.top)
+        ...boxes.slice(index + 1)
+            .filter(b => a.group !== b.group && a.right > b.left && b.right > a.left && a.bottom > b.top && b.bottom > a.top)
             .map(b => `${a.text} touches ${b.text}`)
     ])
-});
+}, due);
 
 test.describe('examples/worker/northStar', () => {
     test('a name, a key and a hand move one year, and the sky, the slider and the words show it', async ({page}) => {
@@ -151,20 +178,50 @@ test.describe('examples/worker/northStar', () => {
         await expect.poll(async () => (await shown(page)).exposure).toBe(4)
     });
 
-    test('every name and every word has its place', async ({page}) => {
-        await open(page);
-        await expect(page.locator('.north-star-name')).toHaveCount(12);
+    for (const theme of ['dark', 'light']) {
+        test(`every name and every word has its place, ${theme}`, async ({page}) => {
+            await open(page, theme);
+            await expect(page.locator('.north-star-name')).toHaveCount(12);
 
-        // Hipparchus has the longest note
-        await page.workers().find(worker => worker.url().includes('/worker/App'))
-            .evaluate(() => Object.values(Neo.apps)[0].mainView.getStateProvider().setData('year', -129));
-        await expect(page.locator('.north-star-note')).toContainText('Hipparchus');
+            const app = page.workers().find(worker => worker.url().includes('/worker/App')),
+                found = new Set(),
+                // Each star at its time, the years between two of them, and every time that has a note
+                years = await app.evaluate(() => {
+                    let provider = Object.values(Neo.apps)[0].mainView.getStateProvider(),
+                        ages     = provider.getData('ages').map(({value}) => value).sort((a, b) => a - b);
 
-        for (const [width, height] of [[1280, 720], [768, 1024], [390, 844], [844, 390]]) {
-            await page.setViewportSize({height, width});
-            await expect.poll(() => misplaced(page), `${width} × ${height}`).toEqual([])
-        }
-    });
+                    return [
+                        ...ages,
+                        ...ages.slice(1).map((year, index) => (year + ages[index]) / 2),
+                        ...provider.constructor.chronicle.map(({from}) => Math.max(from, ages[0]))
+                    ]
+                });
+
+            for (const [width, height] of [
+                [1440, 900], [1280, 720], [1366, 625], [1024, 600], [960, 540], [844, 390], [667, 375], [683, 650], [768, 1024], [390, 844],
+                [360, 640]
+            ]) {
+                await page.setViewportSize({height, width});
+
+                for (const year of years) {
+                    const due = await app.evaluate(({year, ...size}) => {
+                        let provider = Object.values(Neo.apps)[0].mainView.getStateProvider();
+
+                        provider.setData('year', year);
+
+                        return {
+                            said: ['year', 'north', 'distance', 'note'].map(name => provider.getData(`${name}Text`)).join(''),
+                            unit: Neo.examples.worker.northStar.Sky.frameOf(size).scale
+                        }
+                    }, {height, width, year});
+
+                    (await misplaced(page, due)).forEach(text => found.add(`${width} × ${height}: ${text}`))
+                }
+            }
+
+            expect([...found]).toEqual([])
+        })
+    }
 
     test.describe('on a phone', () => {
         test.use({hasTouch: true, viewport: {height: 844, width: 390}});

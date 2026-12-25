@@ -103,21 +103,6 @@ class AnimatedChange extends Column {
     }
 
     /**
-     * @summary The body that renders this column's cells: a locked column's cells live in the grid's `bodyStart` or
-     * `bodyEnd`, the others in its center `body`.
-     * @returns {Neo.grid.Body|null}
-     */
-    getBody() {
-        let {locked, parent} = this;
-
-        if (!parent) {
-            return null
-        }
-
-        return (locked === 'start' ? parent.bodyStart : locked === 'end' ? parent.bodyEnd : parent.body) || null
-    }
-
-    /**
      * @summary The classes of a cell's live mark, which `Neo.grid.Row#applyRendererOutput` adds with every render.
      * @param {Object} rendererConfig The config `Neo.grid.Row#applyRendererOutput` hands the renderer
      * @returns {String[]|null}

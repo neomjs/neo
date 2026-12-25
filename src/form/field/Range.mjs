@@ -1,4 +1,5 @@
-import Number from './Number.mjs';
+import Number    from './Number.mjs';
+import VNodeUtil from '../../util/VNode.mjs';
 
 /**
  * @summary Numeric range slider field extending `Neo.form.field.Number` with optional inline label value display.
@@ -115,6 +116,29 @@ class Range extends Number {
     afterSetValue(value, oldValue) {
         this.addValueToLabel();
         super.afterSetValue(value, oldValue)
+    }
+
+    /**
+     * @summary Keeps a read-only range field from following the arrow keys or the mouse.
+     * @param {Object} data
+     * @protected
+     */
+    onInputValueChange(data) {
+        let me = this;
+
+        if (me.readOnly) {
+            let {vnode: inputVNode} = VNodeUtil.find(me.vnode, me.getInputElId()) || {};
+
+            if (inputVNode) {
+                inputVNode.attributes.value = data.value;
+                me.reportedInputValue       = data.value
+            }
+
+            me.update();
+            return
+        }
+
+        super.onInputValueChange(data)
     }
 }
 

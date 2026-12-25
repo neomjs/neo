@@ -2,6 +2,7 @@ import Store     from '../../../src/data/Store.mjs';
 import PullModel from '../model/Pull.mjs';
 
 /**
+ * @summary Chunked tree store for the portal Pull Requests view, lazy-loading PR leaves on folder expansion.
  * Tree store for the portal Pull Requests view. Loads the chunked lazy index `pulls/index.json` —
  * release-group roots (`Latest` for unreleased + one per release version) with chunk-folder nodes
  * whose PR leaves lazy-load on folder expansion. Mirrors the discussions view's chunked store.

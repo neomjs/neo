@@ -5,6 +5,7 @@ import NeoArray          from '../../../../src/util/Array.mjs';
 import VDomUtil          from '../../../../src/util/VDom.mjs';
 
 /**
+ * @summary List view rendering the portal example catalog with lead cards and grouped tiles.
  * @class Portal.view.examples.List
  * @extends Neo.list.Base
  */

@@ -1,6 +1,7 @@
 import Button from '../../../../src/button/Base.mjs';
 
 /**
+ * @summary Button toggling the cube layout of the portal's main content.
  * @class Portal.view.learn.CubeLayoutButton
  * @extends Neo.button.Base
  */

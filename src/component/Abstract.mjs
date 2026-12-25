@@ -12,7 +12,6 @@ import VNodeUtil        from '../util/VNode.mjs';
 import {isDescriptor}   from '../core/ConfigSymbols.mjs';
 
 const
-    closestController   = Symbol.for('closestController'),
     closestProvider     = Symbol.for('closestProvider'),
     twoWayBindingSymbol = Symbol.for('twoWayBinding');
 

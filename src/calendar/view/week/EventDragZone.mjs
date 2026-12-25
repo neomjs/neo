@@ -60,9 +60,9 @@ class EventDragZone extends DragZone {
          */
         columnWidth: 0,
         /**
-         * @member {Number} currentInterval=0
+         * @member {Number|null} currentInterval=null
          */
-        currentInterval: 0,
+        currentInterval: null,
         /**
          * The yyyy-mm-dd day below the pointer during an all-day bar drag.
          * @member {String|null} dropDay=null
@@ -373,46 +373,48 @@ class EventDragZone extends DragZone {
             record  = me.eventRecord,
             endDate, startDate;
 
-        if (data?.cancelled) {
-            me.removeBodyCursorCls();
-            owner.updateEvents()
-        } else {
-            if (me.keepStartDate) {
-                endDate   = me.newEndDate;
-                startDate = me.newStartDate || record.startDate
+        try {
+            if (data?.cancelled) {
+                me.removeBodyCursorCls();
+                owner.updateEvents()
             } else {
-                let [year, month, day] = VDomUtil.find(owner.vdom, me.proxyParentId).vdom.flag.split('-').map(Number);
-                startDate = new Date(year, month - 1, day);
-                startDate.setHours(me.axisStartTime);
-                startDate.setMinutes(me.currentInterval * me.intervalSize);
-
-                if (me.keepEndDate) {
-                    endDate   = me.newEndDate   || record.endDate;
-                    startDate = me.newStartDate || startDate
+                if (me.keepStartDate) {
+                    endDate   = me.newEndDate || DateUtil.clone(record.endDate);
+                    startDate = me.newStartDate || record.startDate
                 } else {
-                    endDate = DateUtil.clone(startDate);
-                    endDate.setMinutes(endDate.getMinutes() + me.eventDuration)
+                    let [year, month, day] = VDomUtil.find(owner.vdom, me.proxyParentId).vdom.flag.split('-').map(Number);
+                    startDate = new Date(year, month - 1, day);
+                    startDate.setHours(me.axisStartTime);
+                    startDate.setMinutes(me.currentInterval * me.intervalSize);
+
+                    if (me.keepEndDate) {
+                        endDate   = me.newEndDate   || DateUtil.clone(record.endDate);
+                        startDate = me.newStartDate || startDate
+                    } else {
+                        endDate = DateUtil.clone(startDate);
+                        endDate.setMinutes(endDate.getMinutes() + me.eventDuration)
+                    }
                 }
+
+                endDate = me.adjustEndDate(endDate);
+
+                // A drop back onto the starting slot changes no field and fires no recordChange: the proxy teardown
+                // still needs one restore pass. A moved drop re-renders through the store's recordChange listeners.
+                if (+record.startDate === +startDate && +record.endDate === +endDate) owner.updateEvents();
+
+                record.set({endDate, startDate})
             }
-
-            endDate = me.adjustEndDate(endDate);
-
-            // A drop back onto the starting slot changes no field and fires no recordChange: the proxy teardown
-            // still needs one restore pass. A moved drop re-renders through the store's recordChange listeners.
-            if (+record.startDate === +startDate && +record.endDate === +endDate) owner.updateEvents();
-
-            record.set({endDate, startDate})
+        } finally {
+            Object.assign(me, {
+                currentInterval: null,
+                hasOverflow    : false,
+                keepEndDate    : false,
+                keepStartDate  : false,
+                newEndDate     : null,
+                newStartDate   : null,
+                proxyParentId  : null
+            })
         }
-
-        Object.assign(me, {
-            currentInterval: 0,
-            hasOverflow    : false,
-            keepEndDate    : false,
-            keepStartDate  : false,
-            newEndDate     : null,
-            newStartDate   : null,
-            proxyParentId  : null
-        })
     }
 
     /**

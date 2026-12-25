@@ -3,6 +3,7 @@ import List          from './List.mjs';
 import SearchField   from '../../../../../src/form/field/Search.mjs';
 
 /**
+ * @summary Container rendering the Medium articles of the portal news view.
  * @class Portal.view.news.medium.Container
  * @extends Neo.container.Base
  */

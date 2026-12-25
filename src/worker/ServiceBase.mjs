@@ -464,11 +464,12 @@ class ServiceBase extends Base {
     }
 
     /**
+     * @summary Replies to the sender with the version of this service worker.
      * @param {Object} msg
      * @param {ExtendableMessageEvent} event
      */
     onGetVersion(msg, event) {
-        this.resolve({version: this.version}, msg)
+        this.resolve(msg, {version: this.version})
     }
 
     /**

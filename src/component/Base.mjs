@@ -12,11 +12,10 @@ import {isDescriptor}                                                    from '.
 import {getStartTheme, isThemeClass, needsThemeScope, THEME_SCOPE_CLASS} from '../util/Theme.mjs';
 
 const
-    addUnits          = value => value == null ? value : isNaN(value) ? value : `${value}px`,
-    closestController = Symbol.for('closestController'),
+    addUnits      = value => value == null ? value : isNaN(value) ? value : `${value}px`,
     // A number with a unit made of letters: `%` has no px value without an axis and a containing block
-    lengthRE          = /^\d*\.?\d+[a-z]+$/i,
-    recordTokenRE     = /\{record\.([\w-]+)\}/g;
+    lengthRE      = /^\d*\.?\d+[a-z]+$/i,
+    recordTokenRE = /\{record\.([\w-]+)\}/g;
 
 /**
  * @typedef {Object} ComponentReferenceConfig
@@ -571,7 +570,7 @@ class Component extends Abstract {
 
 
     /**
-     * @summary Lazily creates the component's DropZone once `droppable` is enabled, skipping creation if torn down or toggled off.
+     * @summary Lazily creates the component's DropZone when `droppable` is enabled and destroys it when disabled.
      * @param {Boolean} value
      * @param {Boolean} oldValue
      * @protected
@@ -580,17 +579,16 @@ class Component extends Abstract {
         let me = this;
 
         if (value && !me.dropZone) {
-            import('../draggable/DropZone.mjs').then(module => {
-                if (me.isDestroying || me.isDestroyed || !me.droppable || me.dropZone) return;
+            import('../draggable/DropZone.mjs').then(({default: module}) => {
+                if (me.isDestroying || me.isDestroyed || !me.droppable || me.dropZone) {
+                    return
+                }
 
-                me.dropZone = Neo.create({
-                    module  : module.default,
-                    appName : me.appName,
-                    owner   : me,
-                    windowId: me.windowId,
-                    ...me.dropZoneConfig
-                })
+                me.dropZone = Neo.create({module, appName: me.appName, owner: me, windowId: me.windowId, ...me.dropZoneConfig})
             })
+        } else if (!value && me.dropZone) {
+            me.dropZone.destroy();
+            me.dropZone = null
         }
     }
 
@@ -725,6 +723,16 @@ class Component extends Abstract {
             NeoArray.toggle(wrapperCls, 'neo-masked', value);
             me.set({vdom, wrapperCls})
         }
+    }
+
+    /**
+     * @summary Registers a navigation that replaces `keys` after construction; `onConstructed()` registers the first.
+     * @param {Neo.util.KeyNavigation|null} value
+     * @param {Neo.util.KeyNavigation|null} oldValue
+     * @protected
+     */
+    afterSetKeys(value, oldValue) {
+        this.isConstructed && value?.register(this)
     }
 
     /**
@@ -1692,6 +1700,7 @@ class Component extends Abstract {
         // the main thread holds the registration, so nothing else would retire it with the component
         me.nativeDragZone && me.retireNativeDragZone();
         me.dropZone?.destroy();
+        me.dropZone = null;
 
         me.controller = null; // triggers destroy()
 
@@ -1762,29 +1771,12 @@ class Component extends Abstract {
     }
 
     /**
-     * Returns this.controller or the closest parent controller
-     * @param {String} [ntype]
+     * @summary Returns `this.controller` or the closest matching ancestor controller, traversing dynamically on each call.
+     * @param {String} [ntype] Optional controller ntype to match along the ancestor chain
      * @returns {Neo.controller.Component|null}
      */
     getController(ntype) {
-        let me = this,
-            controller;
-
-        if (!ntype) {
-            controller = me[closestController];
-
-            if (controller) {
-                return controller
-            }
-        }
-
-        controller = me.getConfigInstanceByNtype('controller', ntype);
-
-        if (!ntype) {
-            me[closestController] = controller
-        }
-
-        return controller
+        return this.getConfigInstanceByNtype('controller', ntype)
     }
 
     /**

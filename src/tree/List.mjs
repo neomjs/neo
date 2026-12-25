@@ -96,7 +96,7 @@ class Tree extends Base {
     }
 
     /**
-     * @summary Lazily creates the tree's DragZone once `draggable` is enabled, skipping creation if torn down or toggled off.
+     * @summary Lazily creates the tree's DragZone once `draggable` is enabled and syncs item drag classes on runtime toggles.
      * @param {Boolean} value
      * @param {Boolean} oldValue
      * @protected
@@ -119,12 +119,16 @@ class Tree extends Base {
                         ...me.dragZoneConfig
                     })
                 })
+            } else {
+                me.dragZone.adjustListItemCls(true)
             }
+        } else if (me.dragZone) {
+            me.dragZone.adjustListItemCls(false)
         }
     }
 
     /**
-     * @summary Lazily creates the tree's SortZone once `dragResortable` is enabled, skipping creation if torn down or toggled off.
+     * @summary Lazily creates the tree's SortZone once `dragResortable` is enabled and syncs item drag classes on runtime toggles.
      * @param {Boolean} value
      * @param {Boolean} oldValue
      * @protected
@@ -148,7 +152,11 @@ class Tree extends Base {
                         ...me.sortZoneConfig
                     })
                 })
+            } else {
+                me.sortZone.adjustListItemCls(true)
             }
+        } else if (me.sortZone) {
+            me.sortZone.adjustListItemCls(false)
         }
     }
 

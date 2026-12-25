@@ -158,20 +158,45 @@ class EffectButton extends Component {
     }
 
     /**
+     * Holds the lazily created menu list instance when `menu` is configured.
+     * @member {Neo.menu.List|null} menuList=null
+     * @protected
+     */
+    menuList = null
+    /**
+     * Settles once the latest `menu` config's list exists, or `null` when no menu is configured.
+     * @member {Promise|null} menuListReady=null
+     * @protected
+     */
+    menuListReady = null
+    /**
+     * Monotonic token invalidating superseded or post-destroy lazy menu loads.
+     * @member {Number} #menuLoadToken=0
+     * @private
+     */
+    #menuLoadToken = 0
+    /**
+     * Aborts the in-flight ripple animation wait when superseded or destroyed.
+     * @member {AbortController|null} #rippleAbortController=null
+     * @private
+     */
+    #rippleAbortController = null
+    /**
      * Time in ms for the ripple effect when clicking on the button.
      * Only active if useRippleEffect is set to true.
      * @member {Number} rippleEffectDuration=400
      */
     rippleEffectDuration = 400
     /**
-     * Internal flag to store the last setTimeout() id for ripple effect remove node callbacks
-     * @member {Number} #rippleTimeoutId=null
-     * @private
+     * Reactive effect driving VDOM regeneration from reactive config reads.
+     * @member {Neo.core.Effect|null} vdomEffect=null
+     * @protected
      */
-    #rippleTimeoutId = null
+    vdomEffect = null
 
     /**
-     * @param {Object} config
+     * @summary Initializes click listeners and creates the owned reactive VDOM effect.
+     * @param {Object} config The configuration object for the button instance.
      */
     construct(config) {
         super.construct(config);
@@ -183,20 +208,34 @@ class EffectButton extends Component {
             scope: me
         });
 
-        me.createVdomEffect()
+        me.vdomEffect = me.createVdomEffect()
     }
 
     /**
-     * Triggered after the menu config got changed
-     * @param {Object|Object[]|null} value
-     * @param {Object|Object[]|null} oldValue
+     * @summary Rebuilds or retires the lazily loaded menu list when the `menu` config changes.
+     *
+     * Every change bumps `#menuLoadToken` and retires any existing `menuList`, so superseded or
+     * post-destroy dynamic imports cannot land an orphaned `Neo.menu.List` instance.
+     * @param {Object|Object[]|null} value    The new value of the menu config.
+     * @param {Object|Object[]|null} oldValue The old value of the menu config.
      * @protected
      */
     afterSetMenu(value, oldValue) {
+        let me      = this,
+            retired = me.menuList,
+            token   = ++me.#menuLoadToken;
+
+        me.menuList      = null;
+        me.menuListReady = null;
+        retired?.destroy?.(true, false);
+
         if (value) {
-            import('../menu/List.mjs').then(module => {
-                let me                         = this,
-                    isArray                    = Array.isArray(value),
+            me.menuListReady = me.loadMenuModule().then(module => {
+                if (me.isDestroying || me.isDestroyed || me.#menuLoadToken !== token) {
+                    return null
+                }
+
+                let isArray                    = Array.isArray(value),
                     items                      = isArray ? value : value.items,
                     menuConfig                 = isArray ? {} : value,
                     stateProvider              = me.getStateProvider(),
@@ -222,7 +261,7 @@ class EffectButton extends Component {
                     config.stateProvider = {parent: stateProvider}
                 }
 
-                me.menuList = Neo.create(config)
+                return me.menuList = Neo.create(config)
             })
         }
     }
@@ -356,10 +395,25 @@ class EffectButton extends Component {
     }
 
     /**
-     * @param args
+     * @summary Disposes the reactive VDOM effect, aborts any active ripple, invalidates in-flight menu loads, and destroys the menu list.
+     * @param {...*} args Arguments forwarded to `super.destroy()`.
      */
     destroy(...args) {
-        this.menuList?.destroy(true, false);
+        let me      = this,
+            retired = me.menuList;
+
+        me.#menuLoadToken++;
+        me.menuListReady = null;
+
+        me.#rippleAbortController?.abort();
+        me.#rippleAbortController = null;
+
+        me.vdomEffect?.destroy();
+        me.vdomEffect = null;
+
+        me.menuList = null;
+        retired?.destroy?.(true, false);
+
         super.destroy(...args)
     }
 
@@ -435,7 +489,17 @@ class EffectButton extends Component {
     }
 
     /**
-     * @param {Object} data
+     * @summary Loads the menu list module on demand when the `menu` config is set.
+     * @returns {Promise<Object>} The module whose default export is `Neo.menu.List`.
+     * @protected
+     */
+    loadMenuModule() {
+        return import('../menu/List.mjs')
+    }
+
+    /**
+     * @summary Runs the configured handler and, if the button remains alive, dispatches menu, route, and ripple actions.
+     * @param {Object} data The click event data object.
      */
     onClick(data) {
         let me = this;
@@ -443,62 +507,117 @@ class EffectButton extends Component {
         me.bindCallback(me.handler, 'handler', me.handlerScope || me);
         me.handler?.(data);
 
+        if (me.isDestroying || me.isDestroyed) {
+            return
+        }
+
         me.menu            && me.toggleMenu();
         me.route           && me.changeRoute(); // only relevant for editRoute=true
         me.useRippleEffect && me.showRipple(data)
     }
 
     /**
-     * @param {Object} data
+     * @summary Runs the expanding click ripple animation using lifecycle-owned cancellable timers.
+     * @param {Object} data The click event data object used to calculate the ripple position.
      */
     async showRipple(data) {
-        let me                   = this,
-            buttonRect           = data.path[0].rect,
+        let me         = this,
+            buttonRect = data?.path?.[0]?.rect;
+
+        if (!buttonRect || me.isDestroying || me.isDestroyed) {
+            return
+        }
+
+        let rippleWrapper = me.getVdomRoot()?.cn?.[3],
+            rippleEl      = rippleWrapper?.cn?.[0];
+
+        if (!rippleEl) {
+            return
+        }
+
+        let controller           = new AbortController(),
             diameter             = Math.max(buttonRect.height, buttonRect.width),
             radius               = diameter / 2,
             rippleEffectDuration = me.rippleEffectDuration,
-            rippleWrapper        = me.getVdomRoot().cn[3],
-            rippleEl             = rippleWrapper.cn[0],
-            rippleTimeoutId;
+            {signal}             = controller;
 
-        rippleEl.style = Object.assign(rippleEl.style || {}, {
-            animation: 'none',
-            height   : `${diameter}px`,
-            left     : `${data.clientX - buttonRect.left - radius}px`,
-            top      : `${data.clientY - buttonRect.top  - radius}px`,
-            width    : `${diameter}px`
-        });
+        me.#rippleAbortController?.abort();
+        me.#rippleAbortController = controller;
 
-        delete rippleWrapper.removeDom;
-        me.update();
+        try {
+            rippleEl.style = Object.assign(rippleEl.style || {}, {
+                animation: 'none',
+                height   : `${diameter}px`,
+                left     : `${data.clientX - buttonRect.left - radius}px`,
+                top      : `${data.clientY - buttonRect.top  - radius}px`,
+                width    : `${diameter}px`
+            });
 
-        await me.timeout(1);
+            delete rippleWrapper.removeDom;
+            me.update();
 
-        rippleEl.style.animation = `ripple ${rippleEffectDuration}ms linear`;
-        me.update();
+            await me.timeout(1, {signal});
 
-        me.#rippleTimeoutId = rippleTimeoutId = setTimeout(() => {
-            // we do not want to break animations when clicking multiple times
-            if (me.#rippleTimeoutId === rippleTimeoutId) {
-                me.#rippleTimeoutId = null;
-
-                rippleWrapper.removeDom = true;
-                me.update()
+            if (signal.aborted || me.isDestroying || me.isDestroyed) {
+                return
             }
-        }, rippleEffectDuration)
+
+            rippleEl.style.animation = `ripple ${rippleEffectDuration}ms linear`;
+            me.update();
+
+            await me.timeout(rippleEffectDuration, {signal});
+
+            if (signal.aborted || me.isDestroying || me.isDestroyed) {
+                return
+            }
+
+            rippleWrapper.removeDom = true;
+            me.update()
+        } catch (error) {
+            if (!signal.aborted && error !== Neo.isDestroyed) {
+                throw error
+            }
+        } finally {
+            if (me.#rippleAbortController === controller) {
+                me.#rippleAbortController = null
+            }
+        }
     }
 
     /**
-     *
+     * @summary Toggles visibility of the lazily created menu list, awaiting any in-flight load and safely no-oping when none exists.
      */
     async toggleMenu() {
-        let {menuList} = this,
-            hidden     = !menuList.hidden;
+        let me = this,
+            ready;
 
-        menuList.hidden = hidden;
+        try {
+            while (!me.menuList && ready !== me.menuListReady) {
+                ready = me.menuListReady;
 
-        if (!hidden) {
-            await this.timeout(50)
+                if (!ready) {
+                    return
+                }
+
+                await me.trap(ready)
+            }
+
+            if (me.isDestroying || me.isDestroyed || !me.menuList) {
+                return
+            }
+
+            let {menuList} = me,
+                hidden     = !menuList.hidden;
+
+            menuList.hidden = hidden;
+
+            if (!hidden) {
+                await me.timeout(50)
+            }
+        } catch (error) {
+            if (error !== Neo.isDestroyed) {
+                throw error
+            }
         }
     }
 }

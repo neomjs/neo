@@ -902,10 +902,14 @@ class DateSelector extends Component {
     }
 
     /**
+     * @summary Destroys the owned selection model and month/year selector before tearing down the date selector.
      * @param {...*} args
      */
     destroy(...args) {
-        this.monthYearSelector?.destroy();
+        let me = this;
+
+        me.selectionModel?.destroy?.();
+        me.monthYearSelector?.destroy();
         super.destroy(...args)
     }
 

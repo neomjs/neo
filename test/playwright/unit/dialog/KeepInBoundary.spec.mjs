@@ -445,7 +445,7 @@ test.describe('dialog.Base keepInBoundary', () => {
             Object.assign(dialog, {
                 dragStartAbortController: new AbortController(),
                 dragStartRect           : dialog.rects.dialog,
-                dragZone                : {dragEnd: () => {}, moveHorizontal: true, moveVertical: true, un: () => {}},
+                dragZone                : {destroy: () => {}, dragEnd: () => {}, moveHorizontal: true, moveVertical: true, un: () => {}},
                 isDragging              : true,
                 style                   : {}
             });

@@ -426,7 +426,7 @@ class Circle extends Component {
      * @protected
      */
     afterSetSelectionModel(value, oldValue) {
-        this.vnodeInitialized && value.register(this);
+        this.isConstructed && value?.register(this)
     }
 
     /**
@@ -593,6 +593,15 @@ class Circle extends Component {
         }
 
         !silent && me.update()
+    }
+
+    /**
+     * @summary Destroys the owned selection model before tearing down the Circle component.
+     * @param {...*} args
+     */
+    destroy(...args) {
+        this.selectionModel?.destroy?.();
+        super.destroy(...args)
     }
 
     /**
