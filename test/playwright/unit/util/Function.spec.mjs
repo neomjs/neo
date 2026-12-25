@@ -185,7 +185,7 @@ test.describe('Neo.util.Function', () => {
         let scheduled = [],
             nextId    = 1;
 
-        // must return a NUMBER — debounce gates the leading edge on Neo.isNumber(debounceTimer)
+        // numeric browser-style timer ids
         globalThis.setTimeout   = cb => { const id = nextId++; scheduled.push({id, cb}); return id };
         globalThis.clearTimeout = id => { scheduled = scheduled.filter(s => s.id !== id) };
 
@@ -197,12 +197,59 @@ test.describe('Neo.util.Function', () => {
             fn('first');
             expect(calls).toEqual([['first']]); // leading edge: immediate
 
-            fn('second'); // debounceTimer is now a number → trailing branch
+            fn('second'); // a timer is pending → trailing branch
             fn('third');  // clears + reschedules
             expect(calls).toEqual([['first']]); // no trailing fire yet
 
             scheduled[scheduled.length - 1].cb(); // the latest trailing callback fires
             expect(calls).toEqual([['first'], ['third']]) // trailing fires with the LAST args
+        } finally {
+            globalThis.setTimeout   = originalSetTimeout;
+            globalThis.clearTimeout = originalClearTimeout
+        }
+    });
+
+    test('debounce works with opaque Node-style timer handles and cancel() resets the leading edge', () => {
+        const originalSetTimeout   = globalThis.setTimeout,
+              originalClearTimeout = globalThis.clearTimeout;
+
+        let scheduled = [],
+            nextId    = 1;
+
+        // Node.js setTimeout returns a Timeout object, not a number
+        globalThis.setTimeout   = cb => { const handle = {id: nextId++}; scheduled.push({handle, cb}); return handle };
+        globalThis.clearTimeout = handle => { scheduled = scheduled.filter(s => s.handle !== handle) };
+
+        try {
+            const calls = [],
+                  scope = {id: 'inst-1'},
+                  fn    = debounce((...a) => calls.push(a), scope, 300);
+
+            fn('first');
+            expect(calls).toEqual([['first']]); // leading edge: immediate
+
+            fn('second'); // pending object handle → trailing branch, supersedes the quiet-window timer
+            fn('third');  // clears the 'second' timer + reschedules
+            expect(calls).toEqual([['first']]); // no trailing fire yet
+            expect(scheduled).toHaveLength(1);  // superseded timers were cleared, none leaked
+
+            const trailing = scheduled[0];
+            scheduled = []; // firing consumes the timer
+            trailing.cb(); // trailing callback fires with the LAST args
+            expect(calls).toEqual([['first'], ['third']]);
+
+            // cancel() clears the pending quiet-window timer and resets the leading edge
+            fn.cancel();
+            expect(scheduled).toHaveLength(0);
+
+            fn('fourth');
+            expect(calls).toEqual([['first'], ['third'], ['fourth']]); // leading edge again
+
+            // cancel() also drops a pending trailing invocation
+            fn('fifth');
+            fn.cancel();
+            expect(scheduled).toHaveLength(0);
+            expect(calls).toEqual([['first'], ['third'], ['fourth']])
         } finally {
             globalThis.setTimeout   = originalSetTimeout;
             globalThis.clearTimeout = originalClearTimeout
