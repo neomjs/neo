@@ -868,11 +868,15 @@ class Number extends Text {
     }
 
     /**
-     * Decrements the value using the field's wrap or clamp behavior.
+     * @summary Decrements the value using the field's wrap or clamp behavior when interactive.
      * @protected
      */
     onSpinButtonDownClick() {
         let me = this;
+
+        if (me.disabled || me.readOnly) {
+            return
+        }
 
         if (me.wrapValue === false) {
             me.spinClamped(false);
@@ -904,11 +908,15 @@ class Number extends Text {
     }
 
     /**
-     * Increments the value using the field's wrap or clamp behavior.
+     * @summary Increments the value using the field's wrap or clamp behavior when interactive.
      * @protected
      */
     onSpinButtonUpClick() {
         let me = this;
+
+        if (me.disabled || me.readOnly) {
+            return
+        }
 
         if (me.wrapValue === false) {
             me.spinClamped(true);
