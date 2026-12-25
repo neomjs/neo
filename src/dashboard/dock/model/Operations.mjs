@@ -370,10 +370,6 @@ class Operations extends Base {
             return {document, errors: [`item "${itemId}" is not in the tree`]}
         }
 
-        if (document.items[itemId].locked === true) {
-            return {document, errors: [`item "${itemId}" is locked`]}
-        }
-
         return Operations.addTab(document, {itemId, tabsNodeId: targetNodeId, index})
     }
 
@@ -727,7 +723,9 @@ class Operations extends Base {
      * @summary Atomically transfers `itemId` out of `sourceDocument` and into `targetDocument` in one
      * commit-or-neither step: the item is removed from the source tree + catalog and placed into the
      * target through the nested `target` placement descriptor. The item record travels verbatim — no
-     * re-instantiation semantics enter the executor, which operates on documents only.
+     * re-instantiation semantics enter the executor, which operates on documents only. Locked items
+     * fail closed unless `isReturn: true` (closed-window return), which bypasses the source-lock
+     * guard while preserving `locked: true` on the returned record.
      *
      * Fail-closed and atomic: a validation error on EITHER document returns BOTH inputs untouched plus
      * a non-empty `errors` array, so a half-transferred item — removed here but not placed there, the
@@ -738,21 +736,22 @@ class Operations extends Base {
      * The executor is document-centric: `sourceWorkspaceId` / `targetWorkspaceId` are the caller's
      * (adapter-tier) resolution keys, used here only to reject a same-workspace transfer — that is a
      * `moveItem`, not a transfer.
-     * @param {Object} sourceDocument the committed dock-zone document the item leaves
-     * @param {Object} targetDocument the committed dock-zone document the item joins
-     * @param {Object} descriptor {itemId, sourceWorkspaceId, targetWorkspaceId, target}
+     * @param {Object}  sourceDocument                 the committed dock-zone document the item leaves
+     * @param {Object}  targetDocument                 the committed dock-zone document the item joins
+     * @param {Object}  descriptor                     `{itemId, sourceWorkspaceId, targetWorkspaceId, target, isReturn}`
+     * @param {Boolean} [descriptor.isReturn=false]    true for a closed-window return; bypasses the source-lock guard while preserving `locked: true` on the returned record
      * @returns {{sourceDocument:Object, targetDocument:Object, errors:String[]}}
      * @static
      */
-    static transferItem(sourceDocument, targetDocument, {itemId, sourceWorkspaceId, targetWorkspaceId, target} = {}) {
+    static transferItem(sourceDocument, targetDocument, {itemId, sourceWorkspaceId, targetWorkspaceId, target, isReturn = false} = {}) {
         let fail   = errors => ({sourceDocument, targetDocument, errors}),
             record = sourceDocument?.items?.[itemId];
 
         // Preconditions checked against BOTH documents before any mutation (fail-closed).
-        if (!record)                         return fail([`unknown item "${itemId}"`]);
-        if (record.locked === true)          return fail([`item "${itemId}" is locked`]);
-        if (record.movable === false)        return fail([`item "${itemId}" is not movable`]);
-        if (targetDocument?.items?.[itemId]) return fail([`item "${itemId}" already exists in the target document`]);
+        if (!record)                                     return fail([`unknown item "${itemId}"`]);
+        if (record.locked === true && isReturn !== true) return fail([`item "${itemId}" is locked`]);
+        if (record.movable === false)                    return fail([`item "${itemId}" is not movable`]);
+        if (targetDocument?.items?.[itemId])             return fail([`item "${itemId}" already exists in the target document`]);
         if (sourceWorkspaceId !== undefined && sourceWorkspaceId === targetWorkspaceId) {
             return fail(['transferItem requires distinct source and target workspaces'])
         }

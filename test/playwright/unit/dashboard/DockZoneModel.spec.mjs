@@ -2220,6 +2220,44 @@ test.describe('Neo.dashboard.dock.model.WorkspaceDocument', () => {
             }
         });
 
+        test('transferItem allows a locked item only when isReturn is true, preserving locked verbatim on the target', () => {
+            const source = doc(),
+                  target = {
+                      schema: 'neo.dock.zone.v1',
+                      root  : 'root',
+                      items : {alpha: {reference: 'alpha', title: 'Alpha'}},
+                      nodes : {
+                          root       : {type: 'edge-zone', zones: {center: {nodeId: 'main-tabs'}}},
+                          'main-tabs': {type: 'tabs', items: ['alpha'], activeItemId: 'alpha'}
+                      }
+                  };
+
+            const descriptor = {
+                itemId           : 'terminal',
+                sourceWorkspaceId: 'popup',
+                targetWorkspaceId: 'main',
+                target           : {operation: 'addTab', tabsNodeId: 'main-tabs'}
+            };
+
+            source.items.terminal.locked = true;
+
+            const refused = Operations.transferItem(source, target, descriptor);
+
+            expect(refused.sourceDocument).toBe(source);
+            expect(refused.targetDocument).toBe(target);
+            expect(refused.errors).toEqual(['item "terminal" is locked']);
+
+            const returned = Operations.transferItem(source, target, {...descriptor, isReturn: true});
+
+            expect(returned.errors).toEqual([]);
+            expect(returned.sourceDocument.items.terminal).toBeUndefined();
+            expect(returned.targetDocument.items.terminal).toEqual(source.items.terminal);
+            expect(returned.targetDocument.items.terminal.locked).toBe(true);
+            expect(returned.targetDocument.nodes['main-tabs'].items).toEqual(['alpha', 'terminal']);
+            expect(WorkspaceDocument.validate(returned.sourceDocument)).toEqual([]);
+            expect(WorkspaceDocument.validate(returned.targetDocument)).toEqual([])
+        });
+
         test('transferNode rejects a tabs node or nested split subtree containing any locked item and leaves both documents untouched', () => {
             const target = () => ({
                 schema: 'neo.dock.zone.v1',
