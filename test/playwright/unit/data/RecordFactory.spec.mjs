@@ -476,3 +476,71 @@ test.describe('Neo.data.RecordFactory', () => {
         expect(record.age).toBe(0);
     });
 });
+
+/**
+ * @summary Covers the nested oldValue lookup and the falsy String/Html coercion of Neo.data.RecordFactory#parseRecordValue.
+ */
+test.describe('Neo.data.RecordFactory nested fields and falsy coercion (#24789)', () => {
+    test('a refused nested write keeps the prior value, version and recordChange', () => {
+        const schema = Neo.create(Model, {fields: [
+            {name: 'id'},
+            {name: 'address', fields: [
+                {name: 'zip', type: 'String', minLength: 5, maxLength: 5, nullable: false},
+                {name: 'street', type: 'String', minLength: 2}
+            ]}
+        ]});
+        const store  = Neo.create(Store, {model: schema, data: [{id: '1', address: {zip: '10115', street: 'Main'}}]});
+        const record = store.get('1'), seen = [];
+        store.on('recordChange', ({fields}) => seen.push(fields));
+        const before = {data: record.toJSON(), version: record.version};
+
+        record['address.zip'] = '12'; // shorter than minLength
+        record.set({address: {zip: '1234567'}}); // longer than maxLength
+        record.set({address: {zip: null, street: 'Main'}}); // not nullable
+        record['address.street'] = 'x'; // shorter than minLength
+
+        expect({data: record.toJSON(), version: record.version}).toEqual(before);
+        expect(seen).toEqual([]);
+        store.destroy()
+    });
+
+    test('String and Html fields coerce 0 and false but keep null and undefined', () => {
+        const schema = Neo.create(Model, {fields: [
+            {name: 'id'},
+            {name: 'text', type: 'String'},
+            {name: 'html', type: 'Html'}
+        ]});
+        const record = RecordFactory.createRecord(schema, {id: '1', text: 'a', html: 'b'});
+
+        record.text = 0;
+        record.html = false;
+        expect([record.text, record.html]).toEqual(['0', 'false']);
+
+        record.set({text: false, html: 0});
+        expect([record.text, record.html]).toEqual(['false', '0']);
+
+        record.set({text: '<b>kept</b>'});
+        expect(record.text).toBe('kept');
+
+        record.set({text: null, html: null});
+        expect([record.text, record.html]).toEqual([null, null]);
+
+        // A field never written stays undefined; the parse only sees values that are passed
+        const fresh = RecordFactory.createRecord(schema, {id: '2'});
+        expect([fresh.text, fresh.html]).toEqual([undefined, undefined]);
+
+        schema.destroy()
+    });
+
+    test('a String key field resolves a record whose id is 0', () => {
+        const model = Neo.create(Model, {keyProperty: 'id', fields: [{name: 'id', type: 'String'}, {name: 'name'}]});
+        const store = Neo.create(Store, {model, data: [{id: 0, name: 'zero'}]});
+
+        expect(store.getCanonicalKey(0)).toBe('0');
+        expect(store.get('0')?.name).toBe('zero');
+        expect(store.get(0)?.name).toBe('zero');
+
+        store.destroy()
+    });
+
+});

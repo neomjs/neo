@@ -51,7 +51,6 @@ class TreeModel extends Model {
             defaultValue: false
         }, {
             name    : 'parentId',
-            type    : 'String',
             nullable: true
         }, {
             /**
