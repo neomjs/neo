@@ -275,7 +275,7 @@ class Number extends Text {
         me.stepSizeDigits = Math.max(0, -me.parseDecimal(value).exponent);
 
         if (val !== null && Neo.isNumber(val) && Neo.isNumber(value) && value > 0) { // snap to the closest valid value
-            let snapped = me.#snapToStepGrid(val, value);
+            let snapped = me.snapToStepGrid(val, value);
 
             snapped !== null && (me.value = snapped)
         }
@@ -283,74 +283,6 @@ class Number extends Text {
         if (oldValue !== undefined && me.useLocalizedFormat) {
             me.syncLocalizedInputValue()
         }
-    }
-
-    /**
-     * @summary Snaps a value to the nearest step-grid multiple anchored at `minValue` (or 0), keeping values
-     * that already fit the grid untouched.
-     *
-     * Uses exact BigInt decimal scaling like {@link #fitsStepSize}, so neither decimal drift nor negative
-     * offsets corrupt the candidates, and compares the candidates against finite bounds inclusively
-     * (`null` bounds are unbounded). Equidistant candidates snap up.
-     * @param {Number} value A finite number
-     * @param {Number} stepSize A positive finite number
-     * @returns {Number|null} The nearest grid candidate inside the bounds, or null when the value already
-     * fits the grid or no candidate does
-     * @private
-     */
-    #snapToStepGrid(value, stepSize) {
-        let me                   = this,
-            {maxValue, minValue} = me,
-            base                 = Neo.isNumber(minValue) ? minValue : 0,
-            baseDec              = me.parseDecimal(base),
-            hasMax               = Neo.isNumber(maxValue),
-            maxDec               = hasMax ? me.parseDecimal(maxValue) : null,
-            stepDec              = me.parseDecimal(stepSize),
-            valueDec             = me.parseDecimal(value),
-            exponents            = [valueDec.exponent, baseDec.exponent, stepDec.exponent],
-            minExponent, offset, remainder, scaledBase, scaledMax, scaledStep, scaledValue, steps;
-
-        hasMax && exponents.push(maxDec.exponent);
-
-        minExponent = Math.min(...exponents);
-        scaledValue = valueDec.coefficient === 0n ? 0n : valueDec.coefficient * (10n ** BigInt(valueDec.exponent - minExponent));
-        scaledBase  = baseDec.coefficient  === 0n ? 0n : baseDec.coefficient  * (10n ** BigInt(baseDec.exponent  - minExponent));
-        scaledStep  = stepDec.coefficient  === 0n ? 0n : stepDec.coefficient  * (10n ** BigInt(stepDec.exponent  - minExponent));
-
-        if (scaledStep === 0n) {
-            return null
-        }
-
-        offset    = scaledValue - scaledBase;
-        steps     = offset / scaledStep; // BigInt division truncates toward zero
-        remainder = offset % scaledStep;
-
-        if (remainder === 0n) {
-            return null
-        }
-
-        // normalize the remainder into (0, step) and put the lower candidate below the value
-        if (remainder < 0n) {
-            remainder += scaledStep;
-            steps     -= 1n
-        }
-
-        let lower      = scaledBase + steps * scaledStep,
-            upper      = lower + scaledStep,
-            // equidistant candidates snap up, like the former rounding behavior pinned by Currency
-            candidates = remainder * 2n >= scaledStep ? [upper, lower] : [lower, upper];
-
-        scaledMax = hasMax && (maxDec.coefficient === 0n ? 0n : maxDec.coefficient * (10n ** BigInt(maxDec.exponent - minExponent)));
-
-        for (let candidate of candidates) {
-            // the grid is anchored at minValue, so the min bound rejects candidates below its base
-            if (Neo.isNumber(minValue) && candidate < scaledBase) continue;
-            if (hasMax && candidate > scaledMax) continue;
-
-            return globalThis.Number(`${candidate}e${minExponent}`)
-        }
-
-        return null
     }
 
     /**
@@ -1094,6 +1026,74 @@ class Number extends Text {
             locale = me.locale ?? me.getLocaleProvider()?.getLocale() ?? Neo.config.locale;
 
         return Catalog.normalizeLocale(locale) || undefined
+    }
+
+    /**
+     * @summary Snaps a value to the nearest step-grid multiple anchored at `minValue` (or 0), keeping values
+     * that already fit the grid untouched.
+     *
+     * Uses exact BigInt decimal scaling like {@link #fitsStepSize}, so neither decimal drift nor negative
+     * offsets corrupt the candidates, and compares the candidates against finite bounds inclusively
+     * (`null` bounds are unbounded). Equidistant candidates snap up.
+     * @param {Number} value A finite number
+     * @param {Number} stepSize A positive finite number
+     * @returns {Number|null} The nearest grid candidate inside the bounds, or null when the value already
+     * fits the grid or no candidate does
+     * @protected
+     */
+    snapToStepGrid(value, stepSize) {
+        let me                   = this,
+            {maxValue, minValue} = me,
+            base                 = Neo.isNumber(minValue) ? minValue : 0,
+            baseDec              = me.parseDecimal(base),
+            hasMax               = Neo.isNumber(maxValue),
+            maxDec               = hasMax ? me.parseDecimal(maxValue) : null,
+            stepDec              = me.parseDecimal(stepSize),
+            valueDec             = me.parseDecimal(value),
+            exponents            = [valueDec.exponent, baseDec.exponent, stepDec.exponent],
+            minExponent, offset, remainder, scaledBase, scaledMax, scaledStep, scaledValue, steps;
+
+        hasMax && exponents.push(maxDec.exponent);
+
+        minExponent = Math.min(...exponents);
+        scaledValue = valueDec.coefficient === 0n ? 0n : valueDec.coefficient * (10n ** BigInt(valueDec.exponent - minExponent));
+        scaledBase  = baseDec.coefficient  === 0n ? 0n : baseDec.coefficient  * (10n ** BigInt(baseDec.exponent  - minExponent));
+        scaledStep  = stepDec.coefficient  === 0n ? 0n : stepDec.coefficient  * (10n ** BigInt(stepDec.exponent  - minExponent));
+
+        if (scaledStep === 0n) {
+            return null
+        }
+
+        offset    = scaledValue - scaledBase;
+        steps     = offset / scaledStep; // BigInt division truncates toward zero
+        remainder = offset % scaledStep;
+
+        if (remainder === 0n) {
+            return null
+        }
+
+        // normalize the remainder into (0, step) and put the lower candidate below the value
+        if (remainder < 0n) {
+            remainder += scaledStep;
+            steps     -= 1n
+        }
+
+        let lower = scaledBase + steps * scaledStep,
+            upper = lower + scaledStep,
+            // equidistant candidates snap up, like the former rounding behavior pinned by Currency
+            candidates = remainder * 2n >= scaledStep ? [upper, lower] : [lower, upper];
+
+        scaledMax = hasMax && (maxDec.coefficient === 0n ? 0n : maxDec.coefficient * (10n ** BigInt(maxDec.exponent - minExponent)));
+
+        for (let candidate of candidates) {
+            // the grid is anchored at minValue, so the min bound rejects candidates below its base
+            if (Neo.isNumber(minValue) && candidate < scaledBase) continue;
+            if (hasMax && candidate > scaledMax) continue;
+
+            return globalThis.Number(`${candidate}e${minExponent}`)
+        }
+
+        return null
     }
 
     /**

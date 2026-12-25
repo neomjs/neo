@@ -251,9 +251,9 @@ test.describe('Neo.form.field.Number', () => {
     });
 
     test('afterSetStepSize snaps with null bounds and negative values (#24755)', () => {
-        const unbounded = createField({minValue: null, maxValue: null, stepSize: 1, value: 5}),
-              negative  = createField({minValue: null, maxValue: null, stepSize: 1, value: -3}),
-              negativeUp= createField({minValue: null, maxValue: null, stepSize: 1, value: -4});
+        const unbounded  = createField({minValue: null, maxValue: null, stepSize: 1, value: 5}),
+              negative   = createField({minValue: null, maxValue: null, stepSize: 1, value: -3}),
+              negativeUp = createField({minValue: null, maxValue: null, stepSize: 1, value: -4});
 
         unbounded.stepSize = 3;
         expect(unbounded.value).toBe(6);
