@@ -32,11 +32,21 @@ class Splitter extends Component {
     static resizeTargets = ['next', 'previous']
     /**
      * Keys whose browser scroll default is suppressed while a keyboard-resizable separator holds focus.
+     * The full arrow set is the union across axes; the live registration is axis-scoped via
+     * {@link #getAxisPreventDefaultKeys}, so the perpendicular pair is never hijacked.
      * @member {String[]} preventDefaultKeys
      * @protected
      * @static
      */
     static preventDefaultKeys = ['ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowUp']
+    /**
+     * @member {Object} delayable
+     * @protected
+     * @static
+     */
+    static delayable = {
+        onParentResize: {type: 'buffer', timer: 300}
+    }
 
     static config = {
         /**
@@ -82,33 +92,49 @@ class Splitter extends Component {
          * @reactive
          */
         resizeTarget_: 'next',
-        /**
-         * Bounded sibling extent along the resize axis, projected onto `aria-valuemax`. NaN until measured.
-         * @member {Number} separatorMax=NaN
-         * @protected
-         */
-        separatorMax: Number.NaN,
-        /**
-         * Effective pixel floor of the selected sibling, projected onto `aria-valuemin`. NaN until measured.
-         * @member {Number} separatorMin=NaN
-         * @protected
-         */
-        separatorMin: Number.NaN,
-        /**
-         * Committed extent of the selected sibling along the resize axis, projected onto `aria-valuenow`.
-         * NaN until the first measurement or commit.
-         * @member {Number} separatorValue=NaN
-         * @protected
-         */
-        separatorValue: Number.NaN,
-        /**
-         * Either height or with, depending on the direction.
-         * Defaults to px
-         * @member {Number} size_=10
-         * @reactive
-         */
-        size_: 10
-    }
+    /**
+     * Accessible name projected onto `aria-label` of the keyboard-resizable separator. Without it
+     * the accessibility tree exposes an unnamed `- separator`.
+     * @member {String} ariaLabel_='Resize handle'
+     * @reactive
+     */
+    ariaLabel_: 'Resize handle',
+    /**
+     * Either height or with, depending on the direction.
+     * Defaults to px
+     * @member {Number} size_=10
+     * @reactive
+     */
+    size_: 10
+}
+
+/**
+ * Per-instance measured runtime state, projected onto the separator's `aria-value*` attributes.
+ * Deliberately not reactive configs: nothing subscribes to them, and one consistent mutation path
+ * beats a config write for values the next queued chain step overwrites anyway.
+ */
+
+/**
+ * Bounded sibling extent along the resize axis, projected onto `aria-valuemax`. NaN until measured.
+ * @member {Number} separatorMax=NaN
+ * @protected
+ */
+separatorMax = Number.NaN
+
+/**
+ * Effective pixel floor of the selected sibling, projected onto `aria-valuemin`. NaN until measured.
+ * @member {Number} separatorMin=NaN
+ * @protected
+ */
+separatorMin = Number.NaN
+
+/**
+ * Committed extent of the selected sibling along the resize axis, projected onto `aria-valuenow`.
+ * NaN until the first measurement or commit.
+ * @member {Number} separatorValue=NaN
+ * @protected
+ */
+separatorValue = Number.NaN
 
     /**
      * Monotonic token which invalidates an asynchronous DragZone start after end, cancel, or destroy.
@@ -145,7 +171,8 @@ class Splitter extends Component {
         me.addDomListeners([
             {'drag:end'  : me.onDragEnd,   bubble: false, scope: me},
             {'drag:start': me.onDragStart, bubble: false, scope: me},
-            {keydown     : me.onKeyDown,   scope: me}
+            {keydown     : me.onKeyDown,   scope: me},
+            {resize      : me.onParentResize, scope: me}
         ]);
 
         me.createDragZone();
@@ -166,7 +193,7 @@ class Splitter extends Component {
     async applyKeyboardResize(key) {
         let me = this;
 
-        if (me.isDestroyed || !me.canKeyboardResize()) return false;
+        if (me.isDestroyed || me.disabled || !me.canKeyboardResize()) return false;
 
         let geometry = await me.resolveSeparatorGeometry();
 
@@ -174,15 +201,18 @@ class Splitter extends Component {
             return false
         }
 
-        let {axis, current, maxSize, minSize, targetId} = geometry,
+        let {axis, current, maxSize, minSize, sibling, targetId} = geometry,
             // Only the pair along the movement axis drives the divider: a vertical splitter answers
             // left/right, a horizontal one up/down — the perpendicular pair stays inert.
-            positive                                    = axis === 'width' ? key === 'ArrowRight' : key === 'ArrowDown',
-            onAxis                                      = axis === 'width'
+            positive                                             = axis === 'width' ? key === 'ArrowRight' : key === 'ArrowDown',
+            onAxis                                               = axis === 'width'
                 ? key === 'ArrowLeft' || key === 'ArrowRight'
                 : key === 'ArrowDown' || key === 'ArrowUp';
 
         if (!onAxis) return false;
+
+        // A disabled owner anywhere in the resize path refuses without reporting a fictional change.
+        if (me.parent?.disabled || sibling.disabled || sibling.isDestroyed) return false;
 
         let delta = positive ? me.keyboardStepSize : -me.keyboardStepSize,
             // Pointer parity: the DragZone applies `startSize + (resizeNext ? -delta : delta)`, so the
@@ -196,13 +226,16 @@ class Splitter extends Component {
 
         if (applied === false) return false;
 
-        me.set({
-            separatorMax  : maxSize,
-            separatorMin  : minSize,
-            separatorValue: applied
-        });
+        me.separatorMax   = maxSize;
+        me.separatorMin   = minSize;
+        me.separatorValue = applied;
 
         me.syncSeparatorVdom();
+
+        // The next queued press must measure the committed DOM, not the pre-commit rect: settle the
+        // sibling's render round trip before the chain resolves, or rapid key repeats drop presses
+        // against a stale snapshot.
+        await sibling.promiseUpdate().catch(() => {});
 
         return true
     }
@@ -309,6 +342,7 @@ class Splitter extends Component {
         me.dragGeneration++;
         me.cleanupResize();
         me.registerSeparatorKeys(false);
+        me.registerParentResizeObserver(false);
 
         if (dragZone && !dragZone.isDestroyed) {
             dragZone.dragProxy && dragZone.dragEnd({cancelled: true});
@@ -359,6 +393,19 @@ class Splitter extends Component {
      */
     getCursorStyle() {
         return this.direction === 'vertical' ? 'ew-resize !important' : 'ns-resize !important'
+    }
+
+    /**
+     * @summary The arrow pair along the active movement axis.
+     *
+     * Key registration and handling are scoped to this pair, so the perpendicular arrows keep their
+     * browser default — a focused separator inside a scrollable container must not hijack the keys
+     * it does not handle.
+     * @returns {String[]}
+     * @protected
+     */
+    getAxisPreventDefaultKeys() {
+        return this.direction === 'vertical' ? ['ArrowLeft', 'ArrowRight'] : ['ArrowDown', 'ArrowUp']
     }
 
     /**
@@ -632,13 +679,14 @@ class Splitter extends Component {
 
         if (me.isDestroyed || !me.parent) return null;
 
-        let axis    = me.direction === 'vertical' ? 'width' : 'height',
-            sibling = me.getResizeSibling();
+        let axis     = me.direction === 'vertical' ? 'width' : 'height',
+            sibling  = me.getResizeSibling(),
+            targetId = sibling ? me.getLayoutElementId(sibling) : null;
 
         if (!sibling) return null;
 
         let rects = await Promise.all([
-            me.getLayoutRect(me.getLayoutElementId(sibling)),
+            me.getLayoutRect(targetId),
             me.getLayoutRect(me.getLayoutElementId(me.parent))
         ]).catch(() => [null, null]);
 
@@ -652,10 +700,30 @@ class Splitter extends Component {
 
         minSize = Math.max(0, Number.isFinite(minSize) ? minSize : 0);
 
+        // CSS min/max parity with Neo.main.draggable.Resize#createState: computed `min-*`/`max-*`
+        // (including % against the measured parent box) bound the keyboard result exactly like a
+        // pointer drag, so a CSS-capped pane can never report a fictional committed value.
+        let [targetBounds, oppositeBounds] = await me.resolveCssBounds(
+            [targetId, opposite ? me.getLayoutElementId(opposite) : null], axis, parentSize
+        );
+
+        if (me.isDestroyed) return null;
+
+        Number.isFinite(targetBounds?.min) && (minSize = Math.max(minSize, targetBounds.min));
+
+        maxSize = Number.isFinite(targetBounds?.max)
+            ? Math.max(minSize, Math.min(maxSize, targetBounds.max))
+            : Math.max(minSize, maxSize);
+
         if (opposite) {
             let oppositeMin = me.getSiblingMinSize(opposite, axis);
 
-            if (Number.isFinite(oppositeMin) && oppositeMin > 0) {
+            oppositeMin = Math.max(
+                Number.isFinite(oppositeMin) ? oppositeMin : 0,
+                Number.isFinite(oppositeBounds?.min) ? oppositeBounds.min : 0
+            );
+
+            if (oppositeMin > 0) {
                 let oppositeRect = await me.getLayoutRect(me.getLayoutElementId(opposite)).catch(() => null),
                     oppositeSize = Number(oppositeRect?.[axis]);
 
@@ -665,7 +733,54 @@ class Splitter extends Component {
             }
         }
 
-        return {axis, current, maxSize: Math.max(minSize, maxSize), minSize, sibling, targetId: me.getLayoutElementId(sibling)}
+        return {axis, current, maxSize: Math.max(minSize, maxSize), minSize, sibling, targetId}
+    }
+
+    /**
+     * @summary Resolves computed CSS `min-*`/`max-*` pixel bounds for the given layout node ids.
+     *
+     * Mirrors the `resolveCssBound` pass of {@link Neo.main.draggable.Resize#createState}: a `%`
+     * bound resolves against the measured parent box, non-numeric keywords (`auto`, `none`, …) read
+     * as NaN and drop out of the algebra.
+     * @param {Array<String|null>} ids Layout node ids; a `null` entry yields `null`.
+     * @param {String} axis 'width' or 'height'
+     * @param {Number} parentSize Measured parent extent along the axis.
+     * @returns {Promise<Array<{min: Number, max: Number}|null>>} One entry per id.
+     * @protected
+     */
+    async resolveCssBounds(ids, axis, parentSize) {
+        let me   = this,
+            keys = [`min-${axis}`, `max-${axis}`];
+
+        let results = await Promise.all(ids.map(id => id
+            ? me.trap(Neo.main.DomAccess.getComputedStyle({id, style: keys})).catch(() => null)
+            : null
+        ));
+
+        if (me.isDestroyed) return [null, null];
+
+        return results.map(styles => {
+            if (!styles) return null;
+
+            let bound = key => {
+                let source = String(styles[key] ?? '').trim(),
+                    number = Number.parseFloat(source);
+
+                if (!Number.isFinite(number)) return Number.NaN;
+
+                return source.endsWith('%') && Number.isFinite(parentSize)
+                    ? parentSize * number / 100
+                    : number
+            };
+
+            let min = bound(keys[0]),
+                max = bound(keys[1]);
+
+            return {
+                min: Number.isFinite(min) && min > 0 ? min : Number.NaN,
+                max: Number.isFinite(max) && max > 0 ? max : Number.NaN
+            }
+        })
     }
 
     /**
@@ -683,7 +798,8 @@ class Splitter extends Component {
 
         if (me.isDestroyed) return;
 
-        me.registerSeparatorKeys(true);
+        me.registerSeparatorKeys(!me.disabled);
+        me.registerParentResizeObserver(true);
 
         // Geometry only exists once the mount round trip confirmed the DOM node, so measure on the
         // same confirmation the rest of the framework relies on (cf. Base's `mounted` idiom).
@@ -723,6 +839,35 @@ class Splitter extends Component {
     }
 
     /**
+     * Triggered after the ariaLabel config got changed
+     * @param {String} value
+     * @param {String} oldValue
+     * @protected
+     */
+    afterSetAriaLabel(value, oldValue) {
+        oldValue !== undefined && this.syncSeparatorVdom()
+    }
+
+    /**
+     * A disabled focusable control keeps no meaningful tab stop and announces itself as disabled
+     * (cf. `Neo.component.Slider#afterSetDisabled`), and its key registrations are dropped so the
+     * disabled separator never hijacks arrow keys it would refuse to act on.
+     * @param {Boolean} value
+     * @param {Boolean} oldValue
+     * @protected
+     */
+    afterSetDisabled(value, oldValue) {
+        super.afterSetDisabled(value, oldValue);
+
+        let me = this;
+
+        if (oldValue === undefined || !me.canKeyboardResize()) return;
+
+        me.syncSeparatorVdom();
+        me.registerSeparatorKeys(!value && Boolean(me.mounted))
+    }
+
+    /**
      * Triggered after the direction config got changed
      * @param {String} value
      * @param {String} oldValue
@@ -750,7 +895,13 @@ class Splitter extends Component {
 
         me.dragZone && me.refreshDragZone();
         me.syncSeparatorVdom();
-        oldValue && me.measureSeparatorBounds()
+
+        if (oldValue) {
+            // the hijacked key pair follows the movement axis
+            me.registerSeparatorKeys(false);
+            me.registerSeparatorKeys(!me.disabled && Boolean(me.mounted));
+            me.measureSeparatorBounds()
+        }
     }
 
     /**
@@ -786,7 +937,32 @@ class Splitter extends Component {
      */
     afterSetSize(value, oldValue) {
         this[this.direction === 'vertical' ? 'width' : 'height'] = value;
-        this.dragZone && this.refreshDragZone()
+        this.dragZone && this.refreshDragZone();
+
+        // the splitter's own extent is part of the measured bound algebra (parent axis minus size)
+        oldValue !== undefined && this.measureSeparatorBounds()
+    }
+
+    /**
+     * Triggered after the mounted config got changed
+     * @param {Boolean} value
+     * @param {Boolean} oldValue
+     * @protected
+     */
+    afterSetMounted(value, oldValue) {
+        super.afterSetMounted(value, oldValue);
+
+        let me = this;
+
+        if (oldValue === undefined || !me.canKeyboardResize()) return;
+
+        me.registerSeparatorKeys(Boolean(value) && !me.disabled);
+
+        if (value) {
+            me.registerParentResizeObserver(true)
+        } else {
+            me.registerParentResizeObserver(false)
+        }
     }
 
     /**
@@ -798,12 +974,23 @@ class Splitter extends Component {
     afterSetWindowId(value, oldValue) {
         super.afterSetWindowId(value, oldValue);
 
-        let {dragZone} = this;
+        let me        = this,
+            {dragZone} = me;
 
         if (dragZone) {
             dragZone.windowId = value;
-            this.refreshDragZone()
+            me.refreshDragZone()
         }
+
+        // key suppression and the parent box observation are window-scoped: drop the outgoing
+        // window's registrations before re-pointing both at the new one
+        if (oldValue && me.canKeyboardResize()) {
+            me.registerSeparatorKeys(false, oldValue);
+            me.registerParentResizeObserver(false, oldValue)
+        }
+
+        me.registerSeparatorKeys(Boolean(me.mounted) && !me.disabled);
+        me.registerParentResizeObserver(true)
     }
 
     /**
@@ -846,7 +1033,11 @@ class Splitter extends Component {
         }
 
         me.cleanupResize();
-        me.dragZone.dragEnd(data)
+        me.dragZone.dragEnd(data);
+
+        // the pointer commit changed the pair's geometry: the opposite sibling's floor and the
+        // parent-derived maximum the ARIA triple reports must be re-measured, not assumed
+        me.measureSeparatorBounds()
     }
 
     /**
@@ -861,9 +1052,11 @@ class Splitter extends Component {
     onKeyDown(data) {
         let me = this;
 
-        if (me.isDestroyed || !me.canKeyboardResize()) return;
+        if (me.isDestroyed || me.disabled || !me.canKeyboardResize()) return;
 
-        if (!me.constructor.preventDefaultKeys.includes(data.key)) return;
+        // only the movement-axis pair is handled: the perpendicular arrows are not queued, not
+        // prevented, and keep their browser default (scrolling a scrollable container, say)
+        if (!me.getAxisPreventDefaultKeys().includes(data.key)) return;
 
         me.keyboardChain = me.keyboardChain
             .catch(() => {})
@@ -883,8 +1076,48 @@ class Splitter extends Component {
         if (!domEvents || !windowId || !me.canKeyboardResize()) return;
 
         register
-            ? domEvents.registerPreventDefaultKeys({id: me.id, keys: me.constructor.preventDefaultKeys, windowId})
+            ? domEvents.registerPreventDefaultKeys({id: me.id, keys: me.getAxisPreventDefaultKeys(), windowId})
             : domEvents.unregisterPreventDefaultKeys({id: me.id, windowId})
+    }
+
+    /**
+     * @summary Observes, or stops observing, the parent container's box.
+     *
+     * A parent layout resize (the container is dragged, flexed or resized) changes the measured
+     * bounds while `aria-valuemax`/`aria-valuenow` would keep reporting the pre-resize geometry —
+     * the observer routes that change through {@link #onParentResize}, never through a keyboard
+     * commit.
+     * @param {Boolean} register
+     * @param {Number|null} [windowId=this.windowId]
+     * @returns {Promise<void>}
+     * @protected
+     */
+    async registerParentResizeObserver(register, windowId=this.windowId) {
+        let me     = this,
+            parent = me.parent;
+
+        if (!me.canKeyboardResize() || !parent || !windowId) return;
+
+        let resizeObserver = await Neo.currentWorker?.getAddon('ResizeObserver', windowId)?.catch(() => null);
+
+        if (!resizeObserver || me.isDestroyed) return;
+
+        register && !me.isDestroyed
+            ? resizeObserver.register({componentId: me.id, id: me.getLayoutElementId(parent), windowId})
+            : resizeObserver.unregister({componentId: me.id, id: me.getLayoutElementId(parent), windowId})
+    }
+
+    /**
+     * The parent container's box changed without a keyboard commit: refresh the exposed bounds.
+     * Delivery is buffered ({@link #delayable}), so the splitter may be gone by now.
+     * @protected
+     */
+    onParentResize() {
+        let me = this;
+
+        if (!me.isDestroyed && !me.disabled) {
+            me.measureSeparatorBounds()
+        }
     }
 
     /**
@@ -905,17 +1138,31 @@ class Splitter extends Component {
         vdom.role = 'separator';
 
         if (me.canKeyboardResize()) {
-            let sibling = me.getResizeSibling();
+            let sibling = me.getResizeSibling(),
+                valid   = Boolean(sibling && !sibling.isDestroyed);
 
-            vdom.tabIndex = 0;
+            if (me.disabled) {
+                // a disabled focusable control keeps no meaningful tab stop and says so
+                vdom.tabIndex = -1;
+                vdom['aria-disabled'] = 'true'
+            } else {
+                vdom.tabIndex = 0;
+                delete vdom['aria-disabled']
+            }
+
             vdom['aria-orientation'] = me.direction;
-            sibling && (vdom['aria-controls'] = me.getLayoutElementId(sibling));
+            me.ariaLabel && (vdom['aria-label'] = me.ariaLabel);
 
-            Number.isFinite(me.separatorMax)   && (vdom['aria-valuemax'] = String(Math.round(me.separatorMax)));
-            Number.isFinite(me.separatorMin)   && (vdom['aria-valuemin'] = String(Math.round(me.separatorMin)));
-            Number.isFinite(me.separatorValue) && (vdom['aria-valuenow']  = String(Math.round(me.separatorValue)))
+            // a stale pointer to a gone pane or a stale value never outlives its geometry
+            valid ? vdom['aria-controls'] = me.getLayoutElementId(sibling) : delete vdom['aria-controls'];
+
+            Number.isFinite(me.separatorMax)   ? vdom['aria-valuemax'] = String(Math.round(me.separatorMax))   : delete vdom['aria-valuemax'];
+            Number.isFinite(me.separatorMin)   ? vdom['aria-valuemin'] = String(Math.round(me.separatorMin))   : delete vdom['aria-valuemin'];
+            Number.isFinite(me.separatorValue) ? vdom['aria-valuenow']  = String(Math.round(me.separatorValue)) : delete vdom['aria-valuenow']
         } else {
             delete vdom.tabIndex;
+            delete vdom['aria-disabled'];
+            delete vdom['aria-label'];
             delete vdom['aria-orientation'];
             delete vdom['aria-controls'];
             delete vdom['aria-valuemax'];
