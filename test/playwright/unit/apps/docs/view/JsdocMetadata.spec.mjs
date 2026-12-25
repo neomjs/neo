@@ -76,7 +76,9 @@ test.describe('Docs JSDoc metadata rendering (@example, @throws, @see, @deprecat
                       'Neo.demo.Beta',
                       '{@link Neo.demo.Beta#run run}',
                       'https://developer.mozilla.org/en-US/docs/Web/JavaScript',
-                      'javascript:alert(1)'
+                      'javascript:alert(1)',
+                      'data:text/html,<script>alert(1)</script>',
+                      'vbscript:msgbox(1)'
                   ],
                   members: [
                       {
@@ -129,7 +131,7 @@ test.describe('Docs JSDoc metadata rendering (@example, @throws, @see, @deprecat
                 text  : 'https://developer.mozilla.org/en-US/docs/Web/JavaScript'
             }
         ]);
-        expect(seeLinks.some(a => a.href.startsWith('javascript:'))).toBe(false);
+        expect(seeLinks.every(a => a.href.startsWith('#/') || a.href.startsWith('https://'))).toBe(true);
 
         const cards = nodes.filter(n => n.cls?.includes('member-card'));
         expect(flatten([cards[0]]).find(n => n.cls?.includes('badge-deprecated'))?.text).toBe('deprecated');
