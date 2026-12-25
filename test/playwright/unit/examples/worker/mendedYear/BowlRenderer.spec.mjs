@@ -244,6 +244,31 @@ test.describe('Neo.examples.worker.mendedYear.canvas.BowlRenderer', () => {
         expect([...found].filter(id => cuts.find(cut => cut.id === id).found > 60)).toEqual([])
     });
 
+    test('takes a place for a crack within a fingertip, and for clay in the middle of a shard', () => {
+        const on = zoom => {
+            const found = [];
+
+            BowlRenderer.setView({...view, still: true, tilt: .3, zoom});
+            run();
+
+            // A patch of the wall in front, wherever the camera puts it
+            const {x, y} = BowlRenderer.camera();
+
+            for (let across = -80; across <= 80; across += 8) {
+                for (let down = -80; down <= 80; down += 8) {
+                    found.push(BowlRenderer.pick({x: x + across, y: y + down}))
+                }
+            }
+
+            return found.filter(id => id === null).length / found.length
+        };
+
+        // Seen as a whole there's a crack nearly everywhere. From close up one looks at the clay between them
+        expect(on(1)).toBeLessThan(.05);
+        expect(on(6)).toBeGreaterThan(.2);
+        expect(on(6)).toBeLessThan(.95)
+    });
+
     test('finds nothing beside the bowl, and nothing before it has been drawn', () => {
         expect(BowlRenderer.pick({x: 900, y: 450})).toBeNull();
 

@@ -57,8 +57,8 @@ class Bowl extends Base {
     /**
      * @summary Finds where a look meets the wall.
      *
-     * The clay lies between two profiles, both of which grow with the height. So the look is walked in short steps until it's in the
-     * clay, and then halved back to the surface.
+     * The clay lies between two profiles, both of which grow with the height, and ends in a round lip. So the look is walked in short
+     * steps until it's in the clay, and then halved back to the surface.
      * @param {Object}   look
      * @param {Number[]} look.from
      * @param {Number[]} look.way A unit vector
@@ -66,12 +66,14 @@ class Bowl extends Base {
      * @static
      */
     static meet({from, way}) {
-        let at     = distance => from.map((value, axis) => value + way[axis] * distance),
-            inClay = distance => {
+        let at             = distance => from.map((value, axis) => value + way[axis] * distance),
+            [outer, inner] = ['outside', 'inside'].map(side => Bowl.radiusAt(side, .95)),
+            inClay         = distance => {
                 let [x, y, z] = at(distance),
                     radius    = Math.hypot(x, z);
 
-                return y > .085 && y < .95 && radius < Bowl.radiusAt('outside', y) && radius > Bowl.radiusAt('inside', y)
+                return y >= .95 ? Math.hypot(radius - (outer + inner) / 2, y - .95) < (outer - inner) / 2 :
+                    y > .085 && radius < Bowl.radiusAt('outside', y) && radius > Bowl.radiusAt('inside', y)
             },
             // The ball around the bowl
             middle = -(from[0] * way[0] + (from[1] - .5) * way[1] + from[2] * way[2]),
@@ -93,12 +95,13 @@ class Bowl extends Base {
                 place  = at(high);
                 radius = Math.hypot(place[0], place[2]);
 
-                let isInside = radius - Bowl.radiusAt('inside', place[1]) < Bowl.radiusAt('outside', place[1]) - radius;
+                let height   = Math.min(.95, place[1]),
+                    isInside = radius - Bowl.radiusAt('inside', height) < Bowl.radiusAt('outside', height) - radius;
 
                 return {
                     isInside,
                     turn: (Math.atan2(place[0], place[2]) + fullTurn) % fullTurn,
-                    up  : Bowl.upAt(isInside ? 'inside' : 'outside', place[1])
+                    up  : Bowl.upAt(isInside ? 'inside' : 'outside', height)
                 }
             }
         }

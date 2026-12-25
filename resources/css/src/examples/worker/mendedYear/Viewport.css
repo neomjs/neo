@@ -262,14 +262,15 @@
         }
     }
 
-    /* A sheet at the lower edge, with the two rows of controls on it */
+    /* A sheet at the lower edge, with the two rows of controls on it. A tap beside its words isn't meant for the bowl behind it */
     .mended-year .mended-year-bug {
-        background: var(--mended-year-ground);
-        height    : 250px;
-        inset     : auto 0 0;
-        margin    : 0;
-        padding   : var(--neo-space-2) var(--neo-space-4);
-        position  : fixed;
+        background    : var(--mended-year-ground);
+        height        : 250px;
+        inset         : auto 0 0;
+        margin        : 0;
+        padding       : var(--neo-space-2) var(--neo-space-4);
+        pointer-events: auto;
+        position      : fixed;
 
     }
 

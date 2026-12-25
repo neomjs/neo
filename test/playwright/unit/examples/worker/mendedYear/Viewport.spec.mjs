@@ -104,6 +104,7 @@ test.describe('Neo.examples.worker.mendedYear', () => {
 
     test('tells what broke, who found it, who mended it and how long it took', () => {
         open(rows, '2026-12-25T12:00Z');
+        provider.setData('date', says('end'));
 
         const about = id => {
             provider.setData('chosen', id);
@@ -123,6 +124,42 @@ test.describe('Neo.examples.worker.mendedYear', () => {
         expect(says('bug').id).toBe(2);
         provider.setData('pointed', null);
         expect(says('bug').id).toBe(1)
+    });
+
+    test('names who has mended a bug, and who was only assigned to it', () => {
+        open([rows[0], {...rows[1], fix: null}, rows[2]], '2026-12-25T12:00Z');
+        provider.setData('date', says('end'));
+
+        expect([1, 2, 3].map(id => {
+            provider.setData('chosen', id);
+            return says('bug').mendedText
+        })).toEqual(['Mended after 14 minutes by AI agent neo-opus-ada', 'Mended after 40 days. It was assigned to tom', 'Mended after 5 hours'])
+    });
+
+    test('says of a bug what was known on the shown day, and lets it go before the day on which it was found', () => {
+        open(rows, '2026-12-25T12:00Z');
+
+        // The second was found on 1 March and mended on 10 April
+        for (const name of ['chosen', 'pointed']) {
+            const on = date => {
+                provider.setData('date', date);
+                return [says('bug').id, says('bug').isMended, says('bug').mendedText]
+            };
+
+            provider.setData({chosen: null, date: 200, pointed: null});
+            provider.setData(name, 2);
+
+            expect(on(99)).toEqual([2, true, 'Mended after 40 days by tom']);
+            expect(on(69)).toEqual([2, false, 'Still open after 10 days']);
+            expect(on(59)).toEqual([2, false, 'Still open after a moment']);
+            expect(on(120)).toEqual([2, true, 'Mended after 40 days by tom']);
+
+            expect(on(58)[0]).toBeNull();
+            expect(says(name)).toBeNull();
+
+            // It doesn't come back by itself
+            expect(on(120)[0]).toBeNull()
+        }
     });
 
     test('says how many bugs are left, and in which time half of all were mended', () => {
@@ -263,6 +300,27 @@ test.describe('Neo.examples.worker.mendedYear', () => {
         expect(shown).toHaveLength(2)
     });
 
+    test('follows a word to a bug of any day', () => {
+        const state      = {date: 0, end: 300, found: [7]},
+              steps      = [],
+              controller = {
+                  getReference: () => ({next: step => steps.push([step, state.date])}),
+                  getState    : name => state[name],
+                  setState    : (name, value) => state[name] = value
+              };
+
+        ViewportController.prototype.onWordKeyDown.call(controller, {key: 'a'});
+        expect(steps).toEqual([]);
+
+        ViewportController.prototype.onWordKeyDown.call(controller, {key: 'Enter'});
+        expect(steps).toEqual([[1, 300]]);
+
+        // Without a word it goes on from the shown day
+        Object.assign(state, {date: 120, found: null});
+        ViewportController.prototype.onWordKeyDown.call(controller, {key: 'Enter'});
+        expect(steps.at(-1)).toEqual([1, 120])
+    });
+
     test('turns a crack to the front, and looks at it from its own height', async () => {
         let up = .8;
 
@@ -322,6 +380,37 @@ test.describe('Neo.examples.worker.mendedYear', () => {
 
         host.onWheel({deltaMode: 0, deltaY: -99999});
         expect(host.zoom).toBe(6)
+    });
+
+    test('holds the year for a key and a tap as well', async () => {
+        let grabbed = 0;
+
+        stand({pick: () => 2, whereIs: () => ({turn: 2, up: .5})});
+        host.on('grab', () => grabbed++);
+
+        for (const act of ['onKeyLeft', 'onKeyPageDown', 'onKeyPageUp', 'onKeyRight', 'onTap']) {
+            grabbed = 0;
+            await host[act]({x: 1, y: 1});
+            expect(grabbed, act).toBe(1)
+        }
+    });
+
+    test('goes on in the direction of a swing, however fast it was', () => {
+        stand();
+        host.canvasRect = {height: 844, left: 0, top: 0, width: 390};
+        host.still      = false;
+
+        for (const velocityX of [-.5, 2, -3, 30]) {
+            const {turn} = host;
+
+            host.onPan({phase: 'end', stepX: 0, stepY: 0, velocityX});
+
+            // The worker takes the shorter way, so half around is the most that keeps its direction
+            const by = (turn - host.turn) * Math.sign(velocityX);
+
+            expect(by).toBeGreaterThan(.4);
+            expect(by).toBeLessThan(Math.PI)
+        }
     });
 
     test('comes as much closer as two fingers go apart, in every new pinch', () => {

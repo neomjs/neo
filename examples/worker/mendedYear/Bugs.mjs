@@ -117,7 +117,7 @@ class Bugs extends Store {
     }
 
     /**
-     * @summary Finds the bugs in which every one of the words stands: in the title, in its number, or as somebody who found or mended it.
+     * @summary Finds the bugs in which every one of the words stands: in the title, in its number, or in one of the names beside it.
      * @param {String} words
      * @returns {Object[]}
      */
@@ -125,7 +125,7 @@ class Bugs extends Store {
         let parts = words.toLowerCase().split(/\s+/).filter(Boolean);
 
         return this.items.filter(({finder, id, mender, title}) => {
-            let text = `${title} #${id} ${finder} ${mender}`.toLowerCase();
+            let text = `${title} #${id} ${finder} ${mender ?? ''}`.toLowerCase();
             return parts.every(part => text.includes(part))
         })
     }

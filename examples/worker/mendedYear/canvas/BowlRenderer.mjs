@@ -48,10 +48,7 @@ class BowlRenderer extends CanvasBase {
          * @protected
          */
         remote: {
-            app: [
-                'clearGraph', 'initGraph', 'pause', 'pick', 'resume', 'setBugs', 'setFound', 'setPalette', 'setTheme', 'setView',
-                'updateMouseState', 'updateSize', 'whenDrawn', 'whereIs'
-            ]
+            app: ['pick', 'setBugs', 'setFound', 'setView', 'whenDrawn', 'whereIs']
         },
         /**
          * @member {Boolean} singleton=true
@@ -599,11 +596,11 @@ class BowlRenderer extends CanvasBase {
     }
 
     /**
-     * @summary Finds the seam under a place on the canvas.
+     * @summary Finds the seam under a place on the canvas, or the closest one within a fingertip.
      * @param {Object} data
      * @param {Number} data.x In CSS pixels
      * @param {Number} data.y
-     * @returns {Number|null} The id of the bug. Null beside the bowl
+     * @returns {Number|null} The id of the bug. Null beside the bowl, and on clay without a crack nearby
      */
     pick({x, y}) {
         let me = this,
@@ -621,7 +618,7 @@ class BowlRenderer extends CanvasBase {
         hit = Bowl.meet({from: eye, way});
         hit = hit && me.cracks.nearest({turn: hit.turn + me.shown.turn, up: hit.up}, index => me.bugs[index].found <= me.shown.date);
 
-        return hit ? me.bugs[hit.index].id : null
+        return hit && hit.distance * scale < 24 ? me.bugs[hit.index].id : null
     }
 
     /**

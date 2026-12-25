@@ -85,7 +85,8 @@ test.describe('Neo.examples.worker.mendedYear.Bowl', () => {
                 }
             }
 
-            for (const up of [.55, .75, .95]) {
+            // Lower down, the lip in front hides them
+            for (const up of [.6, .75, .95]) {
                 const found = Bowl.meet(lookAt(Bowl.placeOf({side: 'inside', turn: turn + Math.PI, up}).point));
 
                 expect(found.isInside).toBe(true);
@@ -96,6 +97,14 @@ test.describe('Neo.examples.worker.mendedYear.Bowl', () => {
         }
 
         expect(seen).toBeGreaterThan(18)
+    });
+
+    test('counts the round lip to the wall in front, and does not look through it', () => {
+        const [outer, inner] = ['outside', 'inside'].map(side => Bowl.radiusAt(side, .95)),
+              found          = Bowl.meet(lookAt([0, .95 + (outer - inner) * .45, (outer + inner) / 2]));
+
+        expect(Math.cos(found.turn)).toBeCloseTo(1, 3);
+        expect(found.up).toBeCloseTo(1, 2)
     });
 
     test('names no place for a look that goes by, or falls into the pool at the bottom', () => {

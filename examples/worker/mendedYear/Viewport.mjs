@@ -190,7 +190,6 @@ class Viewport extends BaseViewport {
                         ariaLabel: 'Day of the year',
                         largeStep: 30,
                         snapMode : 'continuous',
-                        step     : 1,
 
                         bind: {
                             marks   : 'months',

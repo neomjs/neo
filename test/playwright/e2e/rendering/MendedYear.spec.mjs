@@ -142,6 +142,39 @@ test.describe('examples/worker/mendedYear', () => {
             await expect(page.locator('.mended-year-date')).toHaveText('As of 31 January')
         });
 
+        test('the card, the bowl and the numbers know what was known on the shown day', async ({page}) => {
+            const card   = page.locator('.mended-year-bug'),
+                  day    = time => (Date.parse(time) - Date.parse(`${file.asOf.slice(0, 4)}-01-01T00:00Z`)) / 864e5,
+                  search = page.getByRole('textbox', {name: 'Search the bugs'}),
+                  slider = page.getByRole('slider', {name: 'Day of the year'}),
+                  // Found in January, and open for months
+                  {id}   = file.bugs.find(({found, mended}) => day(found) > 5 && day(found) < 27 && day(mended ?? found) > 90);
+
+            await open(page);
+
+            // On its first day the bowl is whole, but a word leads to a bug of any day
+            await slider.press('Home');
+            await search.fill(`#${id}`);
+            await expect(page.locator('.mended-year-search')).toContainText('1 bug. Enter shows it');
+            await search.press('Enter');
+            await expect(card).toContainText('Mended after');
+            await expect(page.locator('.mended-year-date')).toHaveText(/^As of [23]\d December$/);
+            await expect.poll(async () => (await shown(page)).chosen).toBe(id);
+
+            // Back to a day on which it was open
+            for (let month = 0; month < 11; month++) await slider.press('PageDown');
+            await expect(page.locator('.mended-year-date')).toHaveText(/^As of [23]\d January$/);
+            await expect(card).toContainText('Still open after');
+            await expect(card).not.toContainText('Mended after');
+            await expect.poll(async () => (await shown(page)).chosen).toBe(id);
+
+            // And to one before anybody knew of it
+            await slider.press('Home');
+            await expect(card).toContainText('Show the widest crack');
+            await expect(card).not.toContainText('Still open after');
+            await expect.poll(async () => (await shown(page)).chosen).toBeNull()
+        });
+
         test('a lost context comes back with the same picture', async ({page}) => {
             await open(page);
 

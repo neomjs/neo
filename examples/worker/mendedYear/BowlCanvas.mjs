@@ -396,6 +396,7 @@ class BowlCanvas extends MotionCanvas {
      *
      */
     onKeyPageDown() {
+        this.fire('grab');
         this.turn -= Math.PI / 6
     }
 
@@ -403,6 +404,7 @@ class BowlCanvas extends MotionCanvas {
      *
      */
     onKeyPageUp() {
+        this.fire('grab');
         this.turn += Math.PI / 6
     }
 
@@ -421,7 +423,8 @@ class BowlCanvas extends MotionCanvas {
     }
 
     /**
-     * @summary Turns the wheel with the hand, as if it lay on the wall of the bowl. Let go in a swing, it goes on a little.
+     * @summary Turns the wheel with the hand, as if it lay on the wall of the bowl. Let go in a swing, it goes on a little: less than
+     * half around, since the worker takes the shorter way.
      * @param {Object} data
      * @param {String} data.phase
      * @param {Number} data.stepX
@@ -431,7 +434,8 @@ class BowlCanvas extends MotionCanvas {
      */
     onPan({phase, stepX, stepY, velocityX}) {
         let me   = this,
-            size = Math.min(me.canvasRect?.width ?? 0, (me.canvasRect?.height ?? 0) * 1.1) * .3 * me.zoom || 1;
+            size = Math.min(me.canvasRect?.width ?? 0, (me.canvasRect?.height ?? 0) * 1.1) * .3 * me.zoom || 1,
+            by   = ((stepX || 0) + (phase === 'end' && !me.still ? velocityX * 160 : 0)) / size;
 
         if (phase === 'start') {
             me.pointed = null;
@@ -440,7 +444,7 @@ class BowlCanvas extends MotionCanvas {
 
         me.set({
             tilt: me.tilt + (stepY || 0) * .005,
-            turn: me.turn - ((stepX || 0) + (phase === 'end' && !me.still ? velocityX * 160 : 0)) / size
+            turn: me.turn - Math.max(-3, Math.min(3, by))
         })
     }
 
@@ -484,7 +488,7 @@ class BowlCanvas extends MotionCanvas {
     }
 
     /**
-     * @summary Keeps the seam that was tapped.
+     * @summary Holds the year, and keeps the seam that was tapped.
      * @param {Object} data
      * @param {Number} data.x
      * @param {Number} data.y
@@ -493,7 +497,10 @@ class BowlCanvas extends MotionCanvas {
      */
     async onTap({x, y}) {
         let me = this,
-            id = await me.pick({x, y});
+            id;
+
+        me.fire('grab');
+        id = await me.pick({x, y});
 
         if (!me.isDestroyed) {
             me.chosen = id === me.chosen ? null : id
@@ -570,7 +577,7 @@ class BowlCanvas extends MotionCanvas {
 
     /**
      * @param {{x: Number, y: Number}} place In CSS pixels from the corner of the canvas
-     * @returns {Promise<Number|null>} The id of the bug whose seam is closest to it. Null beside the bowl
+     * @returns {Promise<Number|null>} The id of the bug whose seam is closest to it. Null where none is near
      */
     async pick({x, y}) {
         let me = this;
@@ -579,8 +586,8 @@ class BowlCanvas extends MotionCanvas {
     }
 
     /**
-     * @summary Turns the crack of a bug to the front, and looks at it from its own height. Low on the wall the clay faces the wheel, so
-     * one sees most of it from the edge of the wheel.
+     * @summary Turns the crack of a bug to the front, holds the year there, and looks at it from its own height. Low on the wall the clay
+     * faces the wheel, so one sees most of it from the edge of the wheel.
      * @param {Number} id
      * @returns {Promise<void>}
      */
@@ -588,6 +595,7 @@ class BowlCanvas extends MotionCanvas {
         let me = this,
             place;
 
+        me.fire('grab');
         me.set({chosen: id, pointed: null});
 
         place = me.hasCracks && await me.renderer.whereIs({canvasId: me.getCanvasId(), id, windowId: me.windowId});

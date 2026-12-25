@@ -87,6 +87,9 @@ test.describe('Neo.examples.worker.mendedYear.Bugs', () => {
         expect(ids('grid scroll').length).toBeGreaterThan(0);
         expect(ids('there is no such bug')).toEqual([]);
 
+        // Who isn't named is nobody, and not somebody called null
+        expect(ids('null')).toEqual(file.bugs.filter(({title}) => title.toLowerCase().includes('null')).map(row => row.id));
+
         store.destroy()
     });
 });

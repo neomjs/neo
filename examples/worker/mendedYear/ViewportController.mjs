@@ -87,12 +87,17 @@ class ViewportController extends ComponentController {
     }
 
     /**
-     * @summary Turns the next of the found bugs to the front.
+     * @summary Turns the next of the found bugs to the front. A word searches the whole year, so it's followed on the last day.
      * @param {Object} data
      * @param {String} data.key
      */
     onWordKeyDown({key}) {
-        key === 'Enter' && this.getReference('bowl').next(1)
+        let me = this;
+
+        if (key === 'Enter') {
+            me.getState('found') && me.setState('date', me.getState('end'));
+            me.getReference('bowl').next(1)
+        }
     }
 
     /**

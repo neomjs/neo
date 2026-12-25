@@ -158,25 +158,34 @@ class ViewportStateProvider extends StateProvider {
     }
 
     /**
+     * @summary Puts into words what was known of a bug on the shown day. Only who wrote the fix has mended it. Where the file knows of no
+     * fix, its `mender` was assigned to the bug.
      * @param {Number|null} id
-     * @returns {Object} What the page says about a bug. Without one the `id` is null
+     * @returns {Object} Without a bug the `id` is null
      * @protected
      */
     describe(id) {
         let me               = this,
             {nameOf, spanOf} = me.constructor,
+            date             = me.getData('date'),
             row              = id === null ? null : me.getStore('bugs').get(id),
             cut              = me.getData('cuts').find(cut => cut.id === id);
 
-        return row && cut ? {
+        if (!row || !cut) {
+            return {id: null}
+        }
+
+        let isMended = cut.mended !== null && cut.mended <= date,
+            hand     = !row.mender ? '' : row.fix ? ` by ${nameOf(row.mender)}` : `. It was assigned to ${nameOf(row.mender)}`;
+
+        return {
             foundText : `Found on ${me.dayText(cut.found)} by ${nameOf(row.finder)}`,
             id,
-            isMended  : cut.mended !== null,
-            mendedText: cut.mended === null ? `Still open after ${spanOf(me.getData('end') - cut.found)}` :
-                `Mended after ${spanOf(cut.mended - cut.found)}${row.mender ? ` by ${nameOf(row.mender)}` : ''}`,
-            title: row.title,
-            url  : `https://github.com/neomjs/neo/issues/${id}`
-        } : {id: null}
+            isMended,
+            mendedText: isMended ? `Mended after ${spanOf(cut.mended - cut.found)}${hand}` : `Still open after ${spanOf(date - cut.found)}`,
+            title     : row.title,
+            url       : `https://github.com/neomjs/neo/issues/${id}`
+        }
     }
 
     /**
@@ -218,9 +227,10 @@ class ViewportStateProvider extends StateProvider {
 
         if (key === 'date') {
             me.tell();
+            me.tellBug();
             value !== me.ran && me.setData('playing', false)
         } else if (key === 'chosen' || key === 'pointed') {
-            me.setData('bug', me.describe(me.getData('pointed') ?? me.getData('chosen')))
+            me.tellBug()
         } else if (key === 'playing') {
             me.lastFrame = null;
             value ? me.clock.request() : me.clock.cancel()
@@ -268,6 +278,19 @@ class ViewportStateProvider extends StateProvider {
             mended = upTo(me.lists.mended);
 
         me.setData({dateText: me.dayText(date), mended, open: upTo(me.lists.found) - mended})
+    }
+
+    /**
+     * @summary Tells of the bug under the pointer, or else of the chosen one. Before the day on which it was found it has no crack yet,
+     * so the page lets it go.
+     * @protected
+     */
+    tellBug() {
+        let me    = this,
+            date  = me.getData('date'),
+            early = ['chosen', 'pointed'].find(name => me.getData('cuts').find(({id}) => id === me.getData(name))?.found > date);
+
+        early ? me.setData(early, null) : me.setData('bug', me.describe(me.getData('pointed') ?? me.getData('chosen')))
     }
 }
 
