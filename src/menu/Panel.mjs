@@ -66,7 +66,14 @@ class Panel extends BasePanel {
      * @protected
      */
     afterSetListItems(value, oldValue) {
-        this.list.items = value
+        // The initial config pass runs this hook with the static default pair (null, undefined) even
+        // when listItems was never passed. Forwarding that null would wipe items the list already
+        // received through listConfig.items (List#afterSetItems clears its store when it replaces a
+        // truthy items value). Construction values and runtime changes (including clearing with null)
+        // still forward.
+        if (this.list && (value !== null || oldValue !== undefined)) {
+            this.list.items = value
+        }
     }
 
     /**
@@ -76,7 +83,20 @@ class Panel extends BasePanel {
      * @protected
      */
     afterSetSubMenuGap(value, oldValue) {
-        this.list.subMenuGap = value
+        // Same initial-pass guard as afterSetListItems(): the hook also fires with the static default
+        // pair (0, undefined) when no subMenuGap was passed at all. Forwarding that 0 would overwrite
+        // a subMenuGap the list already received through listConfig. A top-level subMenuGap (reactive
+        // config, so it survives into originalConfig) still forwards, and every runtime change
+        // (oldValue defined) does too.
+        let me = this;
+
+        if (me.list && (
+            oldValue !== undefined ||
+            value !== 0 ||
+            Object.hasOwn(me.originalConfig || {}, 'subMenuGap')
+        )) {
+            me.list.subMenuGap = value
+        }
     }
 
     /**
@@ -87,7 +107,8 @@ class Panel extends BasePanel {
      */
     beforeSetList(value, oldValue) {
         oldValue?.destroy();
-        return ClassSystemUtil.beforeSetInstance(value, List, this.listConfig)
+        // listConfig is optional; beforeSetInstance() would pass null into Neo.create() and crash
+        return ClassSystemUtil.beforeSetInstance(value, List, this.listConfig || {})
     }
 }
 
