@@ -62,6 +62,12 @@ class CellEditing extends Plugin {
      */
     mountToken = 0
     /**
+     * The selection model whose `selectionChange` this plugin listens to
+     * @member {Neo.selection.Model|null} observedSelectionModel=null
+     * @protected
+     */
+    observedSelectionModel = null
+    /**
      * In-flight {@link #unmountEditor} update promise, if any
      * @member {Promise<void>|null} unmountPromise=null
      * @protected
@@ -90,11 +96,7 @@ class CellEditing extends Plugin {
             me.onSelectionModelChange({value: selectionModel})
         }
 
-        owner.body.keys.add({
-            Enter: 'onTableKeyDown',
-            Space: 'onTableKeyDown',
-            scope: me
-        })
+        owner.body.keys.add(me.getBodyKeys())
     }
 
     /**
@@ -110,13 +112,13 @@ class CellEditing extends Plugin {
     }
 
     /**
-     * Triggered after the disabled config got changed
+     * @summary Closes an open editor once the plugin gets disabled.
      * @param {Boolean} value
      * @param {Boolean} oldValue
      * @protected
      */
     afterSetDisabled(value, oldValue) {
-        oldValue && this.unmountEditor()
+        value && this.unmountEditor()
     }
 
     /**
@@ -134,14 +136,43 @@ class CellEditing extends Plugin {
     }
 
     /**
-     * @param {args} args
+     * @summary Destroys the cached editors. A table which outlives its plugin also gets its cell back, and loses the
+     * listeners and keys `construct()` added.
+     * @param {Array} args
      */
     destroy(...args) {
-        Object.values(this.editors).forEach(editor => {
+        let me      = this,
+            {owner} = me;
+
+        // A table being destroyed takes its body and selection model with it, so there is nothing to restore
+        if (owner && !owner.isDestroying && !owner.isDestroyed) {
+            me.unmountEditor();
+
+            owner.un({
+                cellDoubleClick     : me.onCellDoubleClick,
+                focusLeave          : me.onFocusLeave,
+                selectionModelChange: me.onSelectionModelChange,
+                scope               : me
+            });
+
+            me.observeSelectionModel(null);
+            owner.body?.keys?.removeKeys(me.getBodyKeys())
+        }
+
+        Object.values(me.editors).forEach(editor => {
             editor.destroy(false, true)
         });
 
         super.destroy(...args)
+    }
+
+    /**
+     * @summary The keys which open an editor on the selected cell, in the shape `KeyNavigation` stores and removes them.
+     * @returns {Object[]}
+     * @protected
+     */
+    getBodyKeys() {
+        return ['Enter', 'Space'].map(key => ({fn: 'onTableKeyDown', key, scope: this}))
     }
 
     /**
@@ -245,6 +276,24 @@ class CellEditing extends Plugin {
     }
 
     /**
+     * @summary Moves the `selectionChange` listener to the given selection model, or only drops it for `null`.
+     * @param {Neo.selection.Model|null} selectionModel
+     * @protected
+     */
+    observeSelectionModel(selectionModel) {
+        let me       = this,
+            previous = me.observedSelectionModel;
+
+        if (previous && !previous.isDestroyed) {
+            previous.un('selectionChange', me.onSelectionChange, me)
+        }
+
+        selectionModel?.on('selectionChange', me.onSelectionChange, me);
+
+        me.observedSelectionModel = selectionModel
+    }
+
+    /**
      *
      * @param {Object} data
      * @param {Neo.table.Body} data.body
@@ -331,9 +380,7 @@ class CellEditing extends Plugin {
     onSelectionModelChange(data) {
         let selectionModel = data.value;
 
-        if (selectionModel.ntype.includes('cell')) {
-            selectionModel.on('selectionChange', this.onSelectionChange, this)
-        }
+        this.observeSelectionModel(selectionModel.ntype.includes('cell') ? selectionModel : null)
     }
 
     /**
@@ -400,6 +447,7 @@ class CellEditing extends Plugin {
     }
 
     /**
+     * @summary Closes the open editor and renders its row again. A record the store no longer holds has no row to render.
      * @returns {Promise<void>}
      */
     async unmountEditor() {
@@ -414,6 +462,10 @@ class CellEditing extends Plugin {
             rowIndex = body.store.indexOf(record);
 
         me.mountedEditor = null;
+
+        if (rowIndex < 0) {
+            return
+        }
 
         body.getVdomRoot().cn[rowIndex] = body.createRow({record, rowIndex});
 
