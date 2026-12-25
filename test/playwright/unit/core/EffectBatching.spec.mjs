@@ -593,4 +593,62 @@ test.describe('Neo.core.EffectManager & Neo.core.Base', () => {
             effect2.destroy()
         }
     });
+
+    test('An inner batch inside a flushed effect flushes only its own queued effects without stealing outer siblings', () => {
+        const size   = new Config('large'),
+              filter = new Config('all'),
+              count  = new Config(206),
+              log    = [];
+
+        let effect1Active = false,
+            siblingSawE1  = false;
+
+        // First outer sibling: triggers nested setData-like batch updating filter
+        const effect1 = new Effect(() => {
+            if (size.get() === 'x-small') {
+                effect1Active = true;
+                try {
+                    Neo.batch(() => filter.set('phone'))
+                } finally {
+                    effect1Active = false
+                }
+            }
+        });
+
+        // Inner listener: updates count when filter becomes 'phone'
+        const effectFilter = new Effect(() => {
+            if (filter.get() === 'phone') {
+                Neo.batch(() => count.set(184))
+            }
+        });
+
+        // Second outer sibling (depends on size, filter, AND count): queued by size before filter changes
+        const effectPlaceholder = new Effect(() => {
+            log.push(`${count.get()} ${filter.get()} ${size.get()}`)
+        });
+
+        // Unrelated outer sibling (depends only on size): must NOT be stolen onto effect1's stack
+        const effectSibling = new Effect(() => {
+            size.get();
+            if (effect1Active) {
+                siblingSawE1 = true
+            }
+        });
+
+        try {
+            log.length   = 0;
+            siblingSawE1 = false;
+
+            Neo.batch(() => size.set('x-small'));
+
+            expect(siblingSawE1, 'inner batch must not steal unrelated outer siblings').toBe(false);
+            expect(log, 'placeholder runs once with final count and filter').toEqual(['184 phone x-small']);
+            expect(EffectManager.pendingFlushes).toHaveLength(0)
+        } finally {
+            effect1.destroy();
+            effectFilter.destroy();
+            effectPlaceholder.destroy();
+            effectSibling.destroy()
+        }
+    });
 });
