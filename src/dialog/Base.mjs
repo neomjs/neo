@@ -390,8 +390,8 @@ class Dialog extends Panel {
             cls       = [...me.cls];
 
         !firstCall && NeoArray.add(cls, 'animated-hiding-showing');
-        NeoArray.toggle(cls, 'neo-maximized', value);
         me.cls = cls;
+        me.toggleCls('neo-maximized', value);
 
         me.syncMaximizeAction();
 
@@ -416,9 +416,7 @@ class Dialog extends Panel {
     afterSetModal(value, oldValue) {
         let me = this;
 
-        let cls = [...me.cls];
-        NeoArray.toggle(cls, 'neo-modal', value);
-        me.cls = cls;
+        me.toggleCls('neo-modal', value);
 
         if (me.vnodeInitialized) {
             me.syncModalMask();
