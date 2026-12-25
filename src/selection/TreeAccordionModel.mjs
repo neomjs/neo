@@ -2,8 +2,11 @@ import TreeModel from './TreeModel.mjs';
 import NeoArray  from "../util/Array.mjs";
 
 /**
- * @summary Selection model of {@link Neo.tree.Accordion}: the arrow keys move the selection, and ArrowRight opens a
- * closed group.
+ * @summary Selection model of {@link Neo.tree.Accordion}: arrow keys operate on the focused row, not the
+ * selected one. Up and Down stay with the Main-thread Navigator, which moves focus. Left and Right act on the
+ * focused row: Right opens a closed folder or moves into the first visible child of an open one; Left closes an
+ * open, collapsible folder or moves to the parent of a leaf or collapsed folder. When Left or Right moves to
+ * another row, focus and selection land on that row together.
  *
  * {@link Neo.tree.Accordion} creates it by default. `Escape` clears the selection.
  * @class Neo.selection.TreeAccordionModel
@@ -151,21 +154,21 @@ class TreeAccordionModel extends TreeModel {
     }
 
     /**
-     * Collapse folder or select previous
+     * @summary Collapses the focused open folder, or moves to the parent / previous visible row.
      * @param {Object} data
      */
     onKeyDownLeft(data) {
         let me     = this,
             {view} = me,
-            itemId = me.getSelection()[0],
-            record;
+            record = me.getNavigationRecord(data),
+            itemId;
 
-        if (!itemId) {
-            me.selectRoot();
+        if (!record) {
+            me.selectRoot(data);
             return
         }
 
-        record = view.store.get(view.getItemRecordId(itemId));
+        itemId = view.getItemId(record[view.getKeyProperty()]);
 
         if (record.isLeaf || record.collapsed || !view.rootParentsAreCollapsible) {
             me.onNavKey(data, -1)
@@ -175,21 +178,21 @@ class TreeAccordionModel extends TreeModel {
     }
 
     /**
-     * Open folder or select next
+     * @summary Opens the focused closed folder, or moves to the first visible child / next visible row.
      * @param {Object} data
      */
     onKeyDownRight(data) {
         let me     = this,
             {view} = me,
-            itemId = me.getSelection()[0],
-            record;
+            record = me.getNavigationRecord(data),
+            itemId;
 
-        if (!itemId) {
-            me.selectRoot();
+        if (!record) {
+            me.selectRoot(data);
             return
         }
 
-        record = view.store.get(view.getItemRecordId(itemId));
+        itemId = view.getItemId(record[view.getKeyProperty()]);
 
         if (record.isLeaf || !record.collapsed) {
             me.onNavKey(data, 1)
@@ -205,20 +208,17 @@ class TreeAccordionModel extends TreeModel {
     onKeyDownUp(data) {}
 
     /**
-     * Handles 'up' and 'down' keys
+     * @summary Moves to the next or previous accordion row from the focused record.
      * @param {Object} data
      * @param {Number} step
      */
     onNavKey(data, step) {
         let me     = this,
             {view} = me,
-            item   = me.getSelection()[0],
-            newRecord, record, recordId;
+            record = me.getNavigationRecord(data),
+            newRecord;
 
-        if (item) {
-            recordId = view.getItemRecordId(item);
-            record   = view.store.get(recordId);
-
+        if (record) {
             if (step === 1) {
                 if (!record.isLeaf && !record.collapsed) {
                     // find first child
@@ -253,37 +253,45 @@ class TreeAccordionModel extends TreeModel {
                 }
             }
         } else {
-            me.selectRoot()
+            me.selectRoot(data)
         }
 
         if (newRecord) {
-            let itemId = view.getItemId(newRecord[me.view.getKeyProperty()]);
-
-            me.selectAndScrollIntoView(itemId)
+            me.selectAndScrollIntoView(view.getItemId(newRecord[view.getKeyProperty()]), data)
         }
     }
 
     /**
-     * Select an item and scroll the tree to show the item in the center
+     * @summary Selects an item, moves focus to it and scrolls the tree to show it in the center.
      * @param {String} itemId
+     * @param {Object} [data] Native key event, when available
      */
-    selectAndScrollIntoView(itemId) {
-        this.select(itemId);
+    selectAndScrollIntoView(itemId, data) {
+        let me     = this,
+            {view} = me,
+            record = view.store.get(view.getItemRecordId(itemId));
+
+        if (data && record) {
+            me.selectRecord(record, data)
+        } else {
+            me.select(itemId)
+        }
 
         Neo.main.DomAccess.scrollIntoView({
             id      : itemId,
             block   : 'center',
-            windowId: this.view.windowId
+            windowId: view.windowId
         })
     }
 
     /**
-     * Select the root item of the tree
+     * @summary Selects the first root item of the tree.
+     * @param {Object} [data] Native key event, when available
      */
-    selectRoot() {
+    selectRoot(data) {
         let {view}  = this,
             {store} = view,
-            record, rootItemId;
+            rootItemId;
 
         for (let i = 0; i < store.count; i++) {
             let record = store.getAt(i);
@@ -294,7 +302,7 @@ class TreeAccordionModel extends TreeModel {
             }
         }
 
-        this.selectAndScrollIntoView(rootItemId)
+        rootItemId && this.selectAndScrollIntoView(rootItemId, data)
     }
 
     /**
