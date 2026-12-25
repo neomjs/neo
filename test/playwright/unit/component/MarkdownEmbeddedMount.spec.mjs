@@ -355,15 +355,20 @@ test.describe('Neo.component.Markdown embedded mounts (#22338)', () => {
         markdown.mountDelays[0]();
         await expect.poll(() => listeners.size).toBe(1);
 
+        const child    = Neo.getComponent(childId),
+              firstReq = child.initVnode(true),
+              nextReq  = child.initVnode(true);
+
         await markdown.mountComponents();
         await flush();
 
-        expect(listeners.size, 'second mount pass does not register a duplicate theme wait').toBe(1);
+        expect(listeners.size, 'repeat initVnode and mountComponents register only one theme wait').toBe(1);
 
         worker.countLoadingThemeFiles = 0;
         worker.awaitsThemeFiles       = () => false;
         [...listeners.entries()].forEach(([fn, scope]) => {listeners.delete(fn); fn.call(scope)});
 
+        await Promise.all([firstReq, nextReq]);
         await expect.poll(() => Neo.getComponent(childId)?.mounted).toBe(true);
         expect(insertsOf(childId)).toEqual([{id: childId, parentId: placeholder, skipped: false}]);
         expect(errorsNamingTheSkip()).toEqual([])

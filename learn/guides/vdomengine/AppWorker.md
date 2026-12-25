@@ -145,7 +145,9 @@ When the reply lands ([landing][vl-land]):
    [`resolveVdomUpdate()`][vl-resolve]).
 
 A failure, a rejected reply or a destroyed root, settles every root of the batch. Each leaves the registry, its
-promises reject, its waiters restart, and none adopts a vnode ([failure][vl-catch]).
+promises reject, its waiters restart, and none adopts a vnode ([failure][vl-catch]). An initial render whose owner
+leaves the document before its insert lands can also be cancelled through `cancelInitVnode()`, exiting through the same
+release path (`releaseInitVnode()`) without destroying the component or adopting a vnode.
 
 `promiseUpdate()` settles with the flight that carried the caller's change ([contract][vl-promise]). A flight claims
 the promises parked on a component when it collects that component ([claim][vl-claim], [record][vdu-claim],
@@ -164,8 +166,8 @@ vnode does not learn about them. Use it only for DOM the vdom does not describe,
 2. A change made after collection is never acknowledged by the flight already in the air.
 3. A vnode is adopted only from a successful reply.
 4. A batch carries the components of one window only.
-5. Every flight leaves the registry on every path: success, failure and destruction. A flight that stays blocks its
-   subtree.
+5. Every flight leaves the registry on every path: success, failure, cancellation and destruction. A flight that stays
+   blocks its subtree.
 6. A component is mounted only once its vnode is on the DOM ([ADR 0043](../../agentos/decisions/0043-vdom-diff-placement.md) I5).
 7. An ancestor never starts a batch while a descendant of it is in flight, so no merged root reaches an in-flight
    scope, and a wedged flight releases only the queued updates outside its scope
