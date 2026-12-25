@@ -1,7 +1,7 @@
 /**
  * @file test/playwright/unit/dialog/ClsState.spec.mjs
  * @summary Pins that the state-derived `neo-maximized` and `neo-modal` classes of a `Neo.dialog.Base`
- * survive later `cls` writes, which rebuild `vdom.cls` from `getBaseClass()` (#24842).
+ * survive later `cls` writes, which rebuild `vdom.cls` from `getBaseClass()`.
  */
 import {setup} from '../../setup.mjs';
 
@@ -17,7 +17,7 @@ import Neo            from '../../../../src/Neo.mjs';
 import * as core      from '../../../../src/core/_export.mjs';
 import Dialog         from '../../../../src/dialog/Base.mjs';
 
-test.describe('dialog cls state (#24842)', () => {
+test.describe('dialog cls state', () => {
     test('maximized and modal survive a cls write', async () => {
         const dialog = Neo.create({module: Dialog, appName, maximized: true, modal: true});
 
