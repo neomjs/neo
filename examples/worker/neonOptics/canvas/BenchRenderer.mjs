@@ -254,6 +254,13 @@ class BenchRenderer extends OpticsSurface {
      */
     frameClock = null
     /**
+     * Pending WebGL2 sync objects (`WebGLSync`) fencing in-flight GPU frames so the Canvas SharedWorker
+     * stays bounded when software rasterizers lag behind the 60 Hz fallback timer.
+     * @member {WebGLSync[]} frameFences=[]
+     * @protected
+     */
+    frameFences = []
+    /**
      * Worker rAF frames painted strictly during the most recent announced main-thread block.
      * @member {Number} lastBlockFrames=0
      * @protected
@@ -271,6 +278,12 @@ class BenchRenderer extends OpticsSurface {
      * @protected
      */
     lastTrace = null
+    /**
+     * Maximum number of WebGL2 frames permitted in flight before `onFrame` yields to let the GPU catch up.
+     * @member {Number} maxInFlightFrames=2
+     * @protected
+     */
+    maxInFlightFrames = 2
     /**
      * Bound frame handler passed to `FrameClock`.
      * @member {Function} onFrameTick=this.onFrame.bind(this)
@@ -363,16 +376,17 @@ class BenchRenderer extends OpticsSurface {
 
     /**
      * @summary Cancels the frame clock, clears GPU and freeze-proof state, and releases the graph binding.
-     * @param {Object} [data]
+     * @param {Object} [data] Optional canvas/window guard payload
      */
     clearGraph(data) {
-        let me         = this,
-            {canvasId} = me;
+        let me                  = this,
+            {canvasId, context} = me;
 
         super.clearGraph(data);
 
         if (canvasId && !me.canvasId) {
             me.frameClock?.cancel();
+            me.releaseFrameFences(context);
             me.set({
                 blockWindow    : null,
                 lastBlockFrames: 0,
@@ -401,12 +415,41 @@ class BenchRenderer extends OpticsSurface {
     }
 
     /**
-     * @summary Destroys the frame clock, context-loss listeners, and GPU programs.
+     * @summary Destroys the frame clock, pending GPU fences, context-loss listeners, and GPU programs.
      * @param {...*} args Forwarded destroy arguments
      */
     destroy(...args) {
-        this.frameClock?.destroy();
+        let me = this;
+
+        me.frameClock?.destroy();
+        me.releaseFrameFences();
         super.destroy(...args)
+    }
+
+    /**
+     * @summary Retires signaled (or non-pending) WebGL2 frame fences from the head of the in-flight queue.
+     * @param {WebGL2RenderingContext|null} [gl=this.context] Target WebGL2 context
+     * @protected
+     */
+    drainFrameFences(gl=this.context) {
+        let me     = this,
+            fences = me.frameFences;
+
+        if (fences.length === 0) {
+            return
+        }
+
+        let hasFenceApi = me.hasGpuFenceSupport(gl),
+            sync;
+
+        while (fences.length > 0) {
+            if (hasFenceApi && gl.getSyncParameter(fences[0], gl.SYNC_STATUS) === gl.UNSIGNALED) {
+                break
+            }
+
+            sync = fences.shift();
+            hasFenceApi && gl.deleteSync(sync)
+        }
     }
 
     /**
@@ -483,12 +526,35 @@ class BenchRenderer extends OpticsSurface {
     }
 
     /**
-     * @summary Cancels scheduled frames and clears GPU handles when the WebGL2 context is lost.
+     * @summary Returns true when the given WebGL2 context is live and exposes fence sync APIs and constants.
+     * @param {WebGL2RenderingContext|null} [gl=this.context] Target WebGL2 context
+     * @returns {Boolean}
+     * @protected
+     */
+    hasGpuFenceSupport(gl=this.context) {
+        return Boolean(
+            gl &&
+            !gl.isContextLost?.() &&
+            typeof gl.SYNC_GPU_COMMANDS_COMPLETE === 'number' &&
+            typeof gl.SYNC_STATUS                === 'number' &&
+            typeof gl.UNSIGNALED                 === 'number' &&
+            typeof gl.deleteSync                 === 'function' &&
+            typeof gl.fenceSync                  === 'function' &&
+            typeof gl.flush                      === 'function' &&
+            typeof gl.getSyncParameter           === 'function'
+        )
+    }
+
+    /**
+     * @summary Cancels scheduled frames and clears GPU handles and pending fences when the WebGL2 context is lost.
      * @param {Event} event
      * @protected
      */
     onContextLost(event) {
-        this.frameClock?.cancel();
+        let me = this;
+
+        me.frameClock?.cancel();
+        me.frameFences = [];
         super.onContextLost(event)
     }
 
@@ -502,7 +568,7 @@ class BenchRenderer extends OpticsSurface {
     }
 
     /**
-     * @summary Runs one granted `FrameClock` tick and requests the next frame while continuous animation is active.
+     * @summary Runs one granted `FrameClock` tick with WebGL2 fence backpressure so the Canvas Worker stays responsive.
      * @param {Number} now
      * @protected
      */
@@ -513,7 +579,24 @@ class BenchRenderer extends OpticsSurface {
             return
         }
 
+        me.drainFrameFences();
+
+        if (me.frameFences.length >= me.maxInFlightFrames) {
+            me.frameClock?.request();
+            return
+        }
+
         me.renderFrame(now);
+
+        if (me.canRender && me.canvas?.width > 0 && me.canvas?.height > 0 && me.hasGpuFenceSupport(me.context)) {
+            let gl   = me.context,
+                sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+
+            if (sync) {
+                me.frameFences.push(sync);
+                gl.flush()
+            }
+        }
 
         if (me.canRender && (me.autoSweep || me.blockWindow)) {
             me.frameClock?.request()
@@ -528,7 +611,8 @@ class BenchRenderer extends OpticsSurface {
         let me = this;
 
         super.onGraphMounted();
-        me.traceDirty = true;
+        me.frameFences = [];
+        me.traceDirty  = true;
         me.requestDraw()
     }
 
@@ -538,6 +622,26 @@ class BenchRenderer extends OpticsSurface {
     pause() {
         this.frameClock?.cancel();
         super.pause()
+    }
+
+    /**
+     * @summary Deletes all pending WebGL2 frame fences when the context is still live and clears the queue.
+     * @param {WebGL2RenderingContext|null} [gl=this.context] Target WebGL2 context
+     * @protected
+     */
+    releaseFrameFences(gl=this.context) {
+        let me     = this,
+            fences = me.frameFences;
+
+        me.frameFences = [];
+
+        if (fences.length === 0 || !me.hasGpuFenceSupport(gl)) {
+            return
+        }
+
+        for (let sync of fences) {
+            gl.deleteSync(sync)
+        }
     }
 
     /**

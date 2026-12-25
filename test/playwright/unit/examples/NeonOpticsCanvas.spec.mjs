@@ -39,35 +39,82 @@ const sampleEmitter = {
 
 /**
  * @summary Builds an `EventTarget`-backed canvas stub and WebGL2 context proxy that tracks GPU handle
- * allocation/deletion and supports context-loss and compile/link failure simulation.
+ * allocation/deletion and supports context-loss, fence-sync, and compile/link failure simulation.
  * @param {Object}  [options={}]
  * @param {Boolean} [options.compiles=true]
  * @param {Number}  [options.failLinkOnPass=0] 1-based pass index whose link check fails when > 0
+ * @param {Boolean} [options.fences=false]     Exposes WebGL2 fence sync constants and APIs when true
  * @param {Boolean} [options.links=true]
  * @param {Number}  [options.width=400]
  * @param {Number}  [options.height=300]
- * @returns {{calls: String[], canvas: EventTarget, gl: Object, setLost: Function}}
+ * @returns {{calls: String[], canvas: EventTarget, deletedSyncs: Object[], gl: Object, setLost: Function, syncObjects: Object[]}}
  */
-function createGlCanvas({compiles=true, failLinkOnPass=0, height=300, links=true, width=400}={}) {
-    let calls     = [],
-        linkCount = 0,
-        lost      = false,
-        nextId    = 0,
-        canvas    = new EventTarget(),
-        gl        = new Proxy({
+function createGlCanvas({compiles=true, failLinkOnPass=0, fences=false, height=300, links=true, width=400}={}) {
+    let calls        = [],
+        deletedSyncs = [],
+        linkCount    = 0,
+        lost         = false,
+        nextId       = 0,
+        syncObjects  = [],
+        canvas       = new EventTarget(),
+        target       = {
             COMPILE_STATUS : 0x8B81,
             FRAGMENT_SHADER: 0x8B30,
             LINK_STATUS    : 0x8B82,
             VERTEX_SHADER  : 0x8B31,
-            canvas
-        }, {
-            get(target, key) {
-                if (key in target) {
-                    return target[key]
+            canvas,
+            ...(fences ? {
+                SIGNALED                  : 0x9119,
+                SYNC_GPU_COMMANDS_COMPLETE: 0x9117,
+                SYNC_STATUS               : 0x9114,
+                UNSIGNALED                : 0x9118
+            } : {})
+        },
+        gl           = new Proxy(target, {
+            get(obj, key) {
+                if (key in obj) {
+                    return obj[key]
                 }
 
                 if (key === 'isContextLost') {
                     return () => lost
+                }
+
+                if (fences && key === 'fenceSync') {
+                    return (condition, flags) => {
+                        calls.push('fenceSync');
+
+                        if (lost) {
+                            return null
+                        }
+
+                        let sync = {condition, deleted: false, flags, id: ++nextId, status: obj.UNSIGNALED};
+
+                        syncObjects.push(sync);
+                        return sync
+                    }
+                }
+
+                if (fences && key === 'getSyncParameter') {
+                    return (sync, pname) => {
+                        calls.push('getSyncParameter');
+                        return pname === obj.SYNC_STATUS ? sync.status : null
+                    }
+                }
+
+                if (fences && key === 'deleteSync') {
+                    return sync => {
+                        calls.push('deleteSync');
+
+                        if (sync) {
+                            sync.deleted = true;
+                            deletedSyncs.push(sync)
+                        }
+                    }
+                }
+
+                if (fences && key === 'flush') {
+                    return () => calls.push('flush')
                 }
 
                 if (key === 'getShaderParameter') {
@@ -112,10 +159,12 @@ function createGlCanvas({compiles=true, failLinkOnPass=0, height=300, links=true
     return {
         calls,
         canvas,
+        deletedSyncs,
         gl,
         setLost: value => {
             lost = Boolean(value)
-        }
+        },
+        syncObjects
     }
 }
 
@@ -512,6 +561,208 @@ test.describe('Neon Optics WebGL2 context loss, restore, and departed-window cle
         } finally {
             console.error = origErr;
             surface.destroy()
+        }
+    })
+});
+
+test.describe('Neon Optics BenchRenderer WebGL2 GPU fence pacing', () => {
+    let classSeq = 0,
+        prevMap;
+
+    test.beforeEach(() => {
+        prevMap = Neo.currentWorker.canvasWindowMap;
+        Neo.currentWorker.canvasWindowMap = {}
+    });
+
+    test.afterEach(() => {
+        Neo.currentWorker.canvasWindowMap = prevMap
+    });
+
+    test('skips renderFrame while 2 fences are UNSIGNALED, retries even when autoSweep is false, and resumes when oldest fence signals', async () => {
+        class TestBenchFencePacing extends BenchRenderer.constructor {
+            static config = {
+                className: `Test.Unit.NeonOpticsCanvas.BenchFencePacing${++classSeq}`,
+                singleton: false
+            }
+        }
+
+        let BenchClass = Neo.setupClass(TestBenchFencePacing),
+            renderer   = Neo.create(BenchClass, {autoSweep: false, elements: [sampleEmitter]}),
+            stub       = createGlCanvas({fences: true});
+
+        Neo.currentWorker.canvasWindowMap = {'bench-fence': {'win-fence': stub.canvas}};
+
+        try {
+            await renderer.initGraph({canvasId: 'bench-fence', windowId: 'win-fence'});
+            renderer.frameClock.cancel();
+
+            expect(renderer.maxInFlightFrames).toBe(2);
+            expect(renderer.hasGpuFenceSupport(stub.gl)).toBe(true);
+
+            // Frame 1 and Frame 2 render, insert fences, and flush the WebGL2 command stream.
+            stub.calls.length = 0;
+            renderer.onFrame(16);
+            expect(renderer.frames).toBe(1);
+            expect(renderer.frameFences).toEqual([stub.syncObjects[0]]);
+            expect(stub.calls).toContain('fenceSync');
+            expect(stub.calls).toContain('flush');
+            expect(renderer.frameClock.animationId).toBeNull();
+
+            stub.calls.length = 0;
+            renderer.onFrame(32);
+            expect(renderer.frames).toBe(2);
+            expect(renderer.frameFences).toEqual([stub.syncObjects[0], stub.syncObjects[1]]);
+            expect(stub.calls).toContain('fenceSync');
+            expect(stub.calls).toContain('flush');
+            expect(renderer.frameClock.animationId).toBeNull();
+
+            // While both fences remain UNSIGNALED, onFrame yields without drawing and still re-arms FrameClock.
+            stub.calls.length = 0;
+            renderer.onFrame(48);
+            expect(renderer.frames).toBe(2);
+            expect(renderer.frameFences).toEqual([stub.syncObjects[0], stub.syncObjects[1]]);
+            expect(stub.calls).not.toContain('drawArrays');
+            expect(stub.calls).not.toContain('drawArraysInstanced');
+            expect(stub.calls).not.toContain('fenceSync');
+            expect(stub.calls).not.toContain('flush');
+            expect(stub.deletedSyncs).toEqual([]);
+            expect(renderer.frameClock.animationId, 'on-demand repaint stays armed while GPU fences drain').not.toBeNull();
+
+            // Once the oldest fence signals, onFrame deletes it, renders, pushes a fresh fence, and calls flush().
+            renderer.frameClock.cancel();
+            stub.syncObjects[0].status = stub.gl.SIGNALED;
+            stub.calls.length          = 0;
+
+            renderer.onFrame(64);
+            expect(stub.deletedSyncs).toEqual([stub.syncObjects[0]]);
+            expect(renderer.frames).toBe(3);
+            expect(renderer.frameFences).toEqual([stub.syncObjects[1], stub.syncObjects[2]]);
+            expect(stub.calls).toContain('deleteSync');
+            expect(stub.calls).toContain('drawArrays');
+            expect(stub.calls).toContain('fenceSync');
+            expect(stub.calls).toContain('flush');
+            expect(renderer.frameClock.animationId, 'idle once deferred on-demand repaint completes').toBeNull()
+        } finally {
+            renderer.destroy()
+        }
+    });
+
+    test('drains fences without deadlock when getSyncParameter returns null and no-ops cleanly on mock GL contexts without fence APIs', async () => {
+        class TestBenchFenceFallback extends BenchRenderer.constructor {
+            static config = {
+                className: `Test.Unit.NeonOpticsCanvas.BenchFenceFallback${++classSeq}`,
+                singleton: false
+            }
+        }
+
+        let BenchClass = Neo.setupClass(TestBenchFenceFallback),
+            renderer   = Neo.create(BenchClass, {autoSweep: false, elements: [sampleEmitter]}),
+            fenceStub  = createGlCanvas({fences: true}),
+            plainStub  = createGlCanvas();
+
+        Neo.currentWorker.canvasWindowMap = {
+            'bench-null' : {'win-null' : fenceStub.canvas},
+            'bench-plain': {'win-plain': plainStub.canvas}
+        };
+
+        try {
+            await renderer.initGraph({canvasId: 'bench-null', windowId: 'win-null'});
+            renderer.frameClock.cancel();
+
+            renderer.onFrame(16);
+            renderer.onFrame(32);
+            expect(renderer.frameFences).toHaveLength(2);
+
+            // Returning null (driver fallback / lost-context race) must drain both fences cleanly without stalling.
+            fenceStub.syncObjects[0].status = null;
+            fenceStub.syncObjects[1].status = null;
+
+            renderer.onFrame(48);
+            expect(fenceStub.deletedSyncs).toEqual([fenceStub.syncObjects[0], fenceStub.syncObjects[1]]);
+            expect(renderer.frames).toBe(3);
+            expect(renderer.frameFences).toEqual([fenceStub.syncObjects[2]]);
+
+            // Plain Proxy GL without numeric WebGL2 fence constants safely bypasses fence insertion.
+            renderer.clearGraph();
+            await renderer.initGraph({canvasId: 'bench-plain', windowId: 'win-plain'});
+            renderer.frameClock.cancel();
+
+            expect(renderer.hasGpuFenceSupport(plainStub.gl)).toBe(false);
+            renderer.onFrame(64);
+            renderer.onFrame(80);
+            renderer.onFrame(96);
+            expect(renderer.frames).toBe(6);
+            expect(renderer.frameFences).toEqual([])
+        } finally {
+            renderer.destroy()
+        }
+    });
+
+    test('releases pending fences on matching clearGraph and destroy, preserves them on mismatched clearGraph, and avoids deleteSync on webglcontextlost', async () => {
+        class TestBenchFenceLifecycle extends BenchRenderer.constructor {
+            static config = {
+                className: `Test.Unit.NeonOpticsCanvas.BenchFenceLifecycle${++classSeq}`,
+                singleton: false
+            }
+        }
+
+        let BenchClass = Neo.setupClass(TestBenchFenceLifecycle),
+            renderer   = Neo.create(BenchClass, {autoSweep: false, elements: [sampleEmitter]}),
+            clearStub  = createGlCanvas({fences: true}),
+            lostStub   = createGlCanvas({fences: true});
+
+        Neo.currentWorker.canvasWindowMap = {
+            'bench-clear': {'win-clear': clearStub.canvas},
+            'bench-lost' : {'win-lost' : lostStub.canvas}
+        };
+
+        try {
+            await renderer.initGraph({canvasId: 'bench-clear', windowId: 'win-clear'});
+            renderer.frameClock.cancel();
+
+            renderer.onFrame(16);
+            renderer.onFrame(32);
+            expect(renderer.frameFences).toEqual([clearStub.syncObjects[0], clearStub.syncObjects[1]]);
+
+            // Mismatched canvasId/windowId clearGraph leaves pending fences intact.
+            renderer.clearGraph({canvasId: 'other-bench'});
+            renderer.clearGraph({windowId: 'other-win'});
+            expect(renderer.frameFences).toEqual([clearStub.syncObjects[0], clearStub.syncObjects[1]]);
+            expect(clearStub.deletedSyncs).toEqual([]);
+
+            // Matching clearGraph deletes pending fences using the live context captured before Base#clearGraph.
+            renderer.clearGraph({canvasId: 'bench-clear'});
+            expect(renderer.frameFences).toEqual([]);
+            expect(clearStub.deletedSyncs).toEqual([clearStub.syncObjects[0], clearStub.syncObjects[1]]);
+
+            // Context loss clears frameFences without calling deleteSync on the lost context.
+            await renderer.initGraph({canvasId: 'bench-lost', windowId: 'win-lost'});
+            renderer.frameClock.cancel();
+
+            renderer.onFrame(48);
+            renderer.onFrame(64);
+            expect(renderer.frameFences).toEqual([lostStub.syncObjects[0], lostStub.syncObjects[1]]);
+
+            lostStub.setLost(true);
+            lostStub.canvas.dispatchEvent(new Event('webglcontextlost', {cancelable: true}));
+            expect(renderer.frameFences).toEqual([]);
+            expect(lostStub.deletedSyncs, 'must not call deleteSync on a lost WebGL2 context').toEqual([]);
+
+            // After restore, destroy() deletes all live pending fences and clears frameFences.
+            lostStub.setLost(false);
+            lostStub.canvas.dispatchEvent(new Event('webglcontextrestored'));
+            renderer.frameClock.cancel();
+
+            renderer.onFrame(80);
+            renderer.onFrame(96);
+            expect(renderer.frameFences).toEqual([lostStub.syncObjects[2], lostStub.syncObjects[3]]);
+
+            renderer.destroy();
+            expect(renderer.isDestroyed).toBe(true);
+            expect(renderer.frameFences).toBeUndefined();
+            expect(lostStub.deletedSyncs).toEqual([lostStub.syncObjects[2], lostStub.syncObjects[3]])
+        } finally {
+            !renderer.isDestroyed && renderer.destroy()
         }
     })
 });
