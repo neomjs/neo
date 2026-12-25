@@ -27,6 +27,9 @@ class DropZone extends Base {
         owner: null
     }
 
+    /** @member {Object[]|null} #ownerDomListeners=null */
+    #ownerDomListeners = null
+
     /**
      * @param {Object} config
      */
@@ -35,19 +38,39 @@ class DropZone extends Base {
 
         let me = this;
 
-        me.owner.addDomListeners([
+        me.#ownerDomListeners = [
             {'drop'      : me.onDrop,      scope: me},
             {'drop:enter': me.onDropEnter, scope: me},
             {'drop:leave': me.onDropLeave, scope: me}
-        ])
+        ];
+        me.owner?.addDomListeners(me.#ownerDomListeners)
     }
 
     /**
+     * @summary Detaches drop DOM listeners from a live owner before tearing down the zone.
+     * @param {...*} args
+     */
+    destroy(...args) {
+        let me      = this,
+            {owner} = me;
+
+        owner && !owner.isDestroying && !owner.isDestroyed && me.#ownerDomListeners && owner.removeDomListeners?.(me.#ownerDomListeners);
+        me.#ownerDomListeners = null;
+        super.destroy(...args)
+    }
+
+    /**
+     * @summary Forwards drop events to the owner while the zone and owner are live and droppable.
      * @param {String} name
      * @param {Object} data
      */
     fireOwnerEvent(name, data) {
-        this.owner.fire(name, this.getDragData(data.dragZoneId))
+        let me      = this,
+            {owner} = me;
+
+        if (!me.isDestroyed && owner && !owner.isDestroying && !owner.isDestroyed && owner.droppable) {
+            owner.fire(name, me.getDragData(data.dragZoneId))
+        }
     }
 
     /**

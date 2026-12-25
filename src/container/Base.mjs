@@ -271,9 +271,8 @@ class Container extends Component {
     }
 
     /**
-     * Triggered after the dragResortable config got changed. The hook awaits the sort-zone module,
-     * so a container created and destroyed inside that await (a short-lived projection, a unit
-     * harness tearing down) resumes here with no parent left: a destroyed container creates no zone.
+     * @summary Lazily creates the container's sort zone when `dragResortable` is enabled and updates item drag classes on runtime toggles.
+     * The hook awaits the sort-zone module, so a container destroyed or toggled off during that await creates no zone.
      * @param {Boolean} value
      * @param {Boolean} oldValue
      * @protected
@@ -294,7 +293,7 @@ class Container extends Component {
                 module = module.default
             }
 
-            if (me.isDestroyed || me.sortZone) {
+            if (me.isDestroyed || me.isDestroying || !me.dragResortable || me.sortZone) {
                 return
             }
 
@@ -305,6 +304,8 @@ class Container extends Component {
                 owner              : me,
                 windowId           : me.windowId
             }, me.sortZoneConfig))
+        } else if (me.sortZone) {
+            me.sortZone.adjustItemCls(Boolean(value))
         }
     }
 
@@ -614,14 +615,18 @@ class Container extends Component {
     }
 
     /**
-     * Destroys all components inside this.items before the super() call.
+     * @summary Destroys the container's sort zone, layout, and child items before delegating component teardown.
      * @param {Boolean} [updateParentVdom=false] true to remove the component from the parent vdom => real dom
      * @param {Boolean} [silent=false] true to update the vdom silently (useful for destroying multiple child items in a row)
      */
     destroy(updateParentVdom=false, silent=false) {
-        this.layout?.destroy();
+        let me = this;
 
-        this.items?.forEach(item => {
+        me.sortZone?.destroy();
+        me.sortZone = null;
+        me.layout?.destroy();
+
+        me.items?.forEach(item => {
             item.destroy?.(false, true)
         });
 

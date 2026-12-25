@@ -104,6 +104,11 @@ class DragZone extends Base {
          */
         dragElementRect: null,
         /**
+         * @member {Neo.component.Base|null} dragPlaceholder=null
+         * @protected
+         */
+        dragPlaceholder: null,
+        /**
          * @member {Neo.component.Base|null} dragProxy=null
          * @protected
          */

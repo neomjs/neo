@@ -571,7 +571,7 @@ class Component extends Abstract {
 
 
     /**
-     * @summary Lazily creates the component's DropZone once `droppable` is enabled, skipping creation if torn down or toggled off.
+     * @summary Lazily creates the component's DropZone when `droppable` is enabled and destroys it when disabled.
      * @param {Boolean} value
      * @param {Boolean} oldValue
      * @protected
@@ -580,17 +580,16 @@ class Component extends Abstract {
         let me = this;
 
         if (value && !me.dropZone) {
-            import('../draggable/DropZone.mjs').then(module => {
-                if (me.isDestroying || me.isDestroyed || !me.droppable || me.dropZone) return;
+            import('../draggable/DropZone.mjs').then(({default: module}) => {
+                if (me.isDestroying || me.isDestroyed || !me.droppable || me.dropZone) {
+                    return
+                }
 
-                me.dropZone = Neo.create({
-                    module  : module.default,
-                    appName : me.appName,
-                    owner   : me,
-                    windowId: me.windowId,
-                    ...me.dropZoneConfig
-                })
+                me.dropZone = Neo.create({module, appName: me.appName, owner: me, windowId: me.windowId, ...me.dropZoneConfig})
             })
+        } else if (!value && me.dropZone) {
+            me.dropZone.destroy();
+            me.dropZone = null
         }
     }
 
@@ -1692,6 +1691,7 @@ class Component extends Abstract {
         // the main thread holds the registration, so nothing else would retire it with the component
         me.nativeDragZone && me.retireNativeDragZone();
         me.dropZone?.destroy();
+        me.dropZone = null;
 
         me.controller = null; // triggers destroy()
 

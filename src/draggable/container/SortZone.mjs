@@ -61,6 +61,11 @@ class SortZone extends DragZone {
          */
         detachThreshold: 0.8,
         /**
+         * @member {Boolean} dragEndActive=false
+         * @protected
+         */
+        dragEndActive: false,
+        /**
          * A CSS selector to identify the drag handle within a component.
          * If specified, the drag is initiated on this element, but the owning component is dragged.
          * A distinct descendant handle must carry `neo-draggable` itself; the item root is not marked.
