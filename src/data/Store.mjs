@@ -1976,20 +1976,20 @@ class Store extends Collection {
     }
 
     /**
-     * @summary Commits flat and subclass key maps before opted-in projection changes publish their final index.
-     * Non-opted-in updates retain the existing key writer's behavior.
+     * @summary Commits flat and subclass key maps before publishing record or key notifications.
+     *
+     * Wraps {@link #updateKeyMaps} in a key transaction so base Collection maps and subclass structural/filter maps
+     * settle before `recordChange`, opted-in filter/sort reapplication, and `updateKey` publish.
      * @param {Object} item
      * @param {String|Number} newKey
      */
     updateKey(item, newKey) {
         let oldKey = this.getKey(item);
-        if (oldKey === newKey ||
-            !(this.shouldReapplyFilters(item) && !this.hasNtype('tree-store') ||
-              this.shouldReapplySorters({record: item}))) {
-            return this.updateKeyMaps(item, newKey)
-        }
+        if (oldKey === newKey) return this.updateKeyMaps(item, newKey);
 
-        let change, result;
+        let reapplyFilters = !this.hasNtype('tree-store') && this.shouldReapplyFilters(item),
+            reapplySorters = this.shouldReapplySorters({record: item}),
+            change, result;
         this.#keyChanges.set(item, null);
         this[updatingIndexSymbol]++;
         try {
@@ -2001,9 +2001,9 @@ class Store extends Collection {
         }
 
         if (change) this.onRecordChange(change);
-        else if (this.shouldReapplyFilters(item)) this.filter();
-        else if (this.shouldReapplySorters({record: item})) this.doSort();
-        if (this[updatingIndexSymbol] === 0) this.fire('updateKey', {item, newKey, oldKey, scope: this});
+        else if (reapplyFilters && this.shouldReapplyFilters(item)) this.filter();
+        else if (reapplySorters && this.shouldReapplySorters({record: item})) this.doSort();
+        if (!this.isDestroyed && this[updatingIndexSymbol] === 0) this.fire('updateKey', {item, newKey, oldKey, scope: this});
         return result
     }
 

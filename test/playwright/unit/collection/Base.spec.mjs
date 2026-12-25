@@ -599,3 +599,121 @@ test.describe('Neo.collection.Base — clear(false) preserves allItems', () => {
         expect(store.items.map(item => item.id)).toEqual([1, 2, 3])
     });
 });
+
+/**
+ * @summary updateKey must preserve visibility boundaries, migrate valueBandsMap,
+ * and splice() must never delete an unrelated item when a map key is absent from _items.
+ */
+test.describe('Neo.collection.Base — updateKey visibility & valueBandsMap', () => {
+    const created = [];
+
+    test.afterEach(() => {
+        created.splice(0).forEach(instance => instance.destroy())
+    });
+
+    test('updateKey() on a filtered-out item updates allItems without bleeding into visible map, and remove(newKey) preserves visible items', () => {
+        const collection = Neo.create(Collection, {
+            keyProperty: 'id',
+            items      : [
+                {id: 1, name: 'Alice',   active: true},
+                {id: 2, name: 'Bob',     active: false},
+                {id: 3, name: 'Charlie', active: true}
+            ]
+        });
+
+        created.push(collection);
+        collection.filters = [{property: 'active', value: true}];
+
+        expect(collection.count).toBe(2);
+        expect(collection.allItems.count).toBe(3);
+        expect(collection.map.has(2)).toBe(false);
+
+        const events = [];
+        collection.on('updateKey', data => events.push(data));
+
+        const hidden = collection.allItems.get(2);
+        collection.updateKey(hidden, 20);
+
+        expect(hidden.id).toBe(20);
+        expect(collection.map.has(2)).toBe(false);
+        expect(collection.map.has(20)).toBe(false);
+        expect(collection.get(20)).toBeNull();
+        expect(collection.allItems.map.has(2)).toBe(false);
+        expect(collection.allItems.get(20)).toBe(hidden);
+        expect(collection.items.map(item => item.id)).toEqual([1, 3]);
+        expect(events).toHaveLength(1);
+        expect(events[0]).toMatchObject({item: hidden, newKey: 20, oldKey: 2, scope: collection});
+
+        // Removing the renamed hidden item must remove it from allItems without deleting any visible item
+        collection.remove(20);
+
+        expect(collection.count).toBe(2);
+        expect(collection.items.map(item => item.id)).toEqual([1, 3]);
+        expect(collection.map.has(1)).toBe(true);
+        expect(collection.map.has(3)).toBe(true);
+        expect(collection.allItems.count).toBe(2);
+        expect(collection.allItems.get(20)).toBeNull();
+        expect(collection.allItems.items.map(item => item.id)).toEqual([1, 3])
+    });
+
+    test('updateKey() on a visible item migrates valueBandsMap and updates map and allItems.map', () => {
+        const collection = Neo.create(Collection, {
+            keyProperty       : 'id',
+            valueBandingFields: ['group'],
+            items             : [
+                {id: 1, group: 'a', active: true},
+                {id: 2, group: 'a', active: true},
+                {id: 3, group: 'b', active: true},
+                {id: 4, group: 'b', active: false}
+            ]
+        });
+
+        created.push(collection);
+        collection.filters = [{property: 'active', value: true}];
+
+        const visible  = collection.get(2),
+              oldBands = collection.valueBandsMap.get(2),
+              events   = [];
+
+        expect(oldBands).toEqual({group: true});
+        expect(collection.valueBandsMap.has(4)).toBe(false);
+
+        collection.on('updateKey', data => events.push(data));
+        collection.updateKey(visible, 20);
+
+        expect(collection.map.has(2)).toBe(false);
+        expect(collection.get(20)).toBe(visible);
+        expect(collection.allItems.map.has(2)).toBe(false);
+        expect(collection.allItems.get(20)).toBe(visible);
+        expect(collection.valueBandsMap.has(2)).toBe(false);
+        expect(collection.valueBandsMap.get(20)).toEqual(oldBands);
+        expect(events).toHaveLength(1);
+        expect(events[0]).toMatchObject({item: visible, newKey: 20, oldKey: 2, scope: collection});
+
+        // Re-keying a hidden item must not insert into valueBandsMap either
+        collection.updateKey(collection.allItems.get(4), 40);
+
+        expect(collection.valueBandsMap.has(4)).toBe(false);
+        expect(collection.valueBandsMap.has(40)).toBe(false)
+    });
+
+    test('splice() removal loop ignores dangling map entries instead of splicing index -1', () => {
+        const collection = Neo.create(Collection, {
+            keyProperty: 'id',
+            items      : [
+                {id: 1, name: 'First'},
+                {id: 2, name: 'Last'}
+            ]
+        });
+
+        created.push(collection);
+
+        // Simulate a map entry absent from _items
+        collection.map.set(99, {id: 99, name: 'Ghost'});
+        collection.remove(99);
+
+        expect(collection.count).toBe(2);
+        expect(collection.items.map(item => item.id)).toEqual([1, 2]);
+        expect(collection.map.has(99)).toBe(false)
+    });
+});

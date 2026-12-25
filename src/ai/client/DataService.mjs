@@ -78,6 +78,7 @@ class DataService extends Service {
     }
 
     /**
+     * @summary Returns store metadata and a slice of items without instantiating raw Turbo Mode rows.
      * @param {Object} params
      * @param {Number} [params.limit=50]
      * @param {Number} [params.offset=0]
@@ -90,7 +91,7 @@ class DataService extends Service {
 
         return {
             ...store.toJSON(),
-            items: store.getRange(offset, offset + limit).map(record => record.toJSON())
+            items: store.getRange(offset, offset + limit).map(item => item?.isRecord ? item.toJSON() : structuredClone(item))
         }
     }
 
