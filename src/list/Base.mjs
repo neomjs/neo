@@ -781,12 +781,13 @@ class List extends Component {
     /**
      * Calls focus() on the top level DOM node of this component or on a given node via id
      * @param {Object|String} [data=this.id] Target DOM node id or focus options object
+     * @returns {Promise<void>|false} Navigator's acknowledgement, or false when unmounted
      */
     focus(data=this.id) {
         let me     = this,
             target = (Neo.isObject(data) ? data.id : data) ?? me.id;
 
-        me.mounted && Neo.main.addon.Navigator.navigateTo({
+        return me.mounted && Neo.main.addon.Navigator.navigateTo({
             data    : me.navigator,
             target,
             windowId: me.windowId
