@@ -314,6 +314,7 @@
         "scheduler/MeridianPointer.spec.mjs",
         "scheduler/MeridianSequence.spec.mjs",
         "scheduler/TouchDragFocusNL.spec.mjs",
+        "tab/InsertTabsNL.spec.mjs",
         "tab/TabHeaderActionsNL.spec.mjs",
         "timeline/PlanningThemeSwitcher.spec.mjs",
         "workstation/DockSplitterZoneIdNL.spec.mjs",

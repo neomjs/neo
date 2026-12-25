@@ -564,10 +564,10 @@ class Container extends BaseContainer {
     }
 
     /**
-     * Inserts one or more tab items at a specific index.
-     * @param {Number} index The index at which to insert the new item(s).
-     * @param {Object|Object[]} item The configuration object for a new tab or an array of such objects.
-     * @param {Boolean} [silent=false] Set to true to prevent `updateTabButtons` from being called.
+     * @summary Inserts one or more tab items at a clamped index, shifting `activeIndex` to keep the active card stable.
+     * @param {Number}          index          The index at which to insert the new item(s).
+     * @param {Object|Object[]} item           The configuration object for a new tab or an array of such objects.
+     * @param {Boolean}         [silent=false] Set to true to prevent `updateTabButtons` from being called.
      * @returns {Neo.component.Base|Neo.component.Base[]} The newly created component(s).
      */
     insert(index, item, silent=false) {
@@ -575,7 +575,8 @@ class Container extends BaseContainer {
             cardContainer = me.getCardContainer(),
             tabBar        = me.getTabBar(),
             hasItem       = false,
-            i, len, returnArray, superItem, tab;
+            insertIndex   = Math.max(0, Math.min(Number(index) || 0, cardContainer.items.length)),
+            activeIndex, i, len, prevLen, returnArray, superItem, tab, tabButtons;
 
         if (Array.isArray(item)) {
             i           = 0;
@@ -583,12 +584,19 @@ class Container extends BaseContainer {
             returnArray = [];
 
             for (; i < len; i++) {
-                // insert the array backwards
-                returnArray.unshift(me.insert(index, item[len - 1 - i], true))
+                prevLen = cardContainer.items.length;
+                returnArray.push(me.insert(insertIndex, item[i], true));
+                insertIndex += cardContainer.items.length - prevLen
             }
 
-            superItem = returnArray;
-        } else if (typeof item === 'object') {
+            if (!silent && len > 0) {
+                // Each card went in silently; flush the body container once so the new cards mount.
+                cardContainer.updateDepth = -1;
+                cardContainer.update()
+            }
+
+            superItem = returnArray
+        } else if (item && typeof item === 'object') {
             i   = 0;
             len = cardContainer.items.length;
 
@@ -606,24 +614,33 @@ class Container extends BaseContainer {
             }
 
             if (!hasItem) {
-                tab = tabBar.insertTab(index, me.getTabButtonConfig(item.header, index));
+                activeIndex = me.activeIndex;
+
+                if (Neo.isNumber(activeIndex) && insertIndex <= activeIndex && activeIndex < len) {
+                    // silent updates before insert so button, layout, and lazy-load checks see the shifted index
+                    me._activeIndex                   = activeIndex + 1;
+                    cardContainer.layout._activeIndex = activeIndex + 1
+                }
+
+                tab        = tabBar.insertTab(insertIndex, me.getTabButtonConfig(item.header, insertIndex));
+                tabButtons = me.getTabButtons();
 
                 // todo: non index based matching of tab buttons and cards
-                i = 0;
-                len = me.getTabButtons().length;
+                i   = 0;
+                len = tabButtons.length;
 
                 for (; i < len; i++) {
-                    me.getTabButtons()[i].index = i
+                    tabButtons[i].index = i
                 }
 
                 item.flex = 1;
-                superItem = cardContainer.insert(index, item, silent);
+                superItem = cardContainer.insert(insertIndex, item, silent);
 
                 if (me.activateInsertedTabs) {
                     if (!me.vnode) {
-                        me.activeIndex = index
+                        me.activeIndex = insertIndex
                     } else {
-                        tab.on('mounted', me.onTabButtonMounted, me)
+                        tab.on('mounted', me.onTabButtonMounted, me, {once: true})
                     }
                 }
             }
@@ -745,16 +762,13 @@ class Container extends BaseContainer {
     }
 
     /**
-     * A handler that is triggered when a dynamically added tab button is mounted to the DOM.
-     * If `activateInsertedTabs` is true, this method ensures that the `activeIndex` is set
-     * correctly after the new tab's corresponding card is also mounted.
+     * @summary Activates an inserted tab after its button and eager card mount, or activates lazy configs directly.
      * @param {String} buttonId The ID of the mounted button.
      * @protected
      */
     onTabButtonMounted(buttonId) {
         let me            = this,
             cardContainer = me.getCardContainer(),
-            tabBar        = me.getTabBar(),
             i             = 0,
             tabButtons    = me.getTabButtons(),
             len           = tabButtons.length,
@@ -771,9 +785,13 @@ class Container extends BaseContainer {
         if (index > -1) {
             card = cardContainer.items[index];
 
-            if (me.vnode && !card.mounted) {
+            if (me.vnode && card instanceof Neo.component.Base && !card.mounted) {
                 card.on('mounted', () => {
-                    me.activeIndex = index
+                    let currentIndex = cardContainer.items.indexOf(card);
+
+                    if (currentIndex > -1) {
+                        me.activeIndex = currentIndex
+                    }
                 }, me, {once: true})
             } else {
                 me.activeIndex = index
