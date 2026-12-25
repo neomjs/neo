@@ -143,6 +143,13 @@ class Markdown extends Component {
     #componentFallbacks = new Map()
 
     /**
+     * Maps embedded child instances with a pending or theme-deferred `initVnode(true)` call to its promise.
+     * @member {Map} #mountingComponents
+     * @private
+     */
+    #mountingComponents = new Map()
+
+    /**
      * Mount requests since the running mount pass started, 0 while no pass runs
      * @member {Number} #mountRequests=0
      * @private
@@ -320,6 +327,7 @@ class Markdown extends Component {
 
         me.activeComponents = [];
         me.#componentFallbacks.clear();
+        me.#mountingComponents.clear();
         activeComponents.forEach(component => component.destroy())
     }
 
@@ -760,17 +768,23 @@ class Markdown extends Component {
         if (!me.mounted) return;
 
         me.activeComponents.forEach(component => {
-            if (!component.mounted && !component.isVnodeInitializing) {
+            if (!component.mounted && !component.isVnodeInitializing && !me.#mountingComponents.has(component)) {
                 let fallback = me.#componentFallbacks.get(component),
                     promise  = component.initVnode(true);
 
-                if (fallback && promise?.then) {
+                if (promise?.then) {
+                    me.#mountingComponents.set(component, promise);
+
                     promise.then(() => {
-                        if (me.isCurrentRender(fallback.renderId) && me.mounted && component.mounted && me.windowId != null) {
+                        if (fallback && me.isCurrentRender(fallback.renderId) && me.mounted && component.mounted && me.windowId != null) {
                             Neo.applyDeltas(me.windowId, {action: 'removeNode', id: fallback.fallbackId})
                         }
                     }).catch(error => {
                         if (error !== Neo.isDestroyed) throw error
+                    }).finally(() => {
+                        if (me.#mountingComponents.get(component) === promise) {
+                            me.#mountingComponents.delete(component)
+                        }
                     })
                 }
             }
@@ -1210,14 +1224,19 @@ class Markdown extends Component {
     }
 
     /**
-     * @summary Mounts the tracked components with this component, or marks them unmounted when it leaves the document.
+     * @summary Mounts the tracked components with this component, or cancels in-flight mounts and marks them
+     * unmounted when it leaves the document.
      * @param {Boolean} mounted
      */
     updateComponentState(mounted) {
+        let me = this;
+
         if (mounted) {
-            this.mountComponents()
+            me.mountComponents()
         } else {
-            this.activeComponents.forEach(component => {
+            me.#mountingComponents.clear();
+            me.activeComponents.forEach(component => {
+                component.cancelInitVnode?.();
                 component.mounted = false
             })
         }
