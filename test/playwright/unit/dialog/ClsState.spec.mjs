@@ -46,6 +46,7 @@ test.describe('Neo.dialog.Base cls state', () => {
         dialog.destroy()
     });
 
+    test('cls replaced wholesale keeps state classes', () => { const dialog = Neo.create({module: Dialog, appName, maximized: true, modal: true}); dialog.cls = ['replaced']; expect(dialog.vdom.cls).toContain('replaced'); expect(dialog.vdom.cls).toContain('neo-maximized'); expect(dialog.vdom.cls).toContain('neo-modal'); dialog.destroy() });
     test('AC-3: first call does not animate', () => {
         const dialog = Neo.create({module: Dialog, appName, maximized: true});
 
