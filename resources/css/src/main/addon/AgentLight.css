@@ -20,9 +20,10 @@
     opacity: 0;
 }
 
+/* The frame closes in by the same few px around a button and around a whole window */
 @keyframes neo-agent-light-arrive {
     from {
-        opacity: 0;
-        scale  : 1.05;
+        opacity       : 0;
+        outline-offset: 12px;
     }
 }

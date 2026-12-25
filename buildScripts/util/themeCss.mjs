@@ -22,6 +22,7 @@ import {SCHEME_PROPERTY} from './themeNameShapes.mjs';
  * @type {Object<String,String>}
  */
 export const RUNTIME_PROPERTIES = Object.freeze({
+    '--neo-agent-light-color'                           : 'main.addon.AgentLight sets it on each light',
     '--neo-desktop-app-color'                           : 'desktop.AppWindow, desktop.Launcher and desktop.PopupViewport set it from the app record',
     '--fa-style-family-classic'                         : 'Font Awesome sets it in its own stylesheet',
     '--neo-grid-animate-rows-transition-duration'       : 'grid.plugin.AnimateRows sets it on the grid',
