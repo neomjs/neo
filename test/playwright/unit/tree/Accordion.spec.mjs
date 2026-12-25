@@ -394,5 +394,268 @@ test.describe('Neo.tree.Accordion collapsed sections', () => {
         } finally {
             tree.destroy()
         }
+    });
+
+    test('toggling folders at level 0 and level 1 computes valid sticky top offsets and keeps aria-expanded in sync', async () => {
+        const tree = Neo.create(Accordion, {
+            appName,
+            rootParentsAreCollapsible : true,
+            showCollapseExpandAllIcons: false,
+            store                     : {
+                model: {
+                    fields: [
+                        {name: 'collapsed', type: 'Boolean'},
+                        {name: 'id',        type: 'String'},
+                        {name: 'isLeaf',    type: 'Boolean'},
+                        {name: 'name',      type: 'String'},
+                        {name: 'parentId',  type: 'String'}
+                    ]
+                },
+                data: [
+                    {id: 'root',   name: 'Root',   isLeaf: false, collapsed: true, parentId: null},
+                    {id: 'nested', name: 'Nested', isLeaf: false, collapsed: true, parentId: 'root'},
+                    {id: 'leaf',   name: 'Leaf',   isLeaf: true,                   parentId: 'nested'}
+                ]
+            }
+        });
+
+        try {
+            await tree.initVnode();
+
+            const rootId    = tree.getItemId('root'),
+                  nestedId  = tree.getItemId('nested'),
+                  node      = id => tree.getVdomChild(tree.getItemId(id)),
+                  childList = id => tree.getVdomChild(`${tree.id}__${id}__ul`);
+
+            expect(node('root').level).toBe(0);
+            expect(node('nested').level).toBe(1);
+            expect(node('leaf').level).toBe(2);
+            expect(node('root')['aria-expanded']).toBe(false);
+            expect(node('nested')['aria-expanded']).toBe(false);
+            expect(node('leaf')).not.toHaveProperty('aria-expanded');
+
+            await tree.onItemClick(node('root'), {path: [{id: rootId}]});
+
+            expect(node('root').cls).toContain('neo-folder-open');
+            expect(node('root')['aria-expanded']).toBe(true);
+            expect(node('root').style.top).toBe('0px');
+            expect(childList('root').removeDom).toBe(false);
+
+            await tree.onItemClick(node('nested'), {path: [{id: nestedId}]});
+
+            expect(node('nested').cls).toContain('neo-folder-open');
+            expect(node('nested')['aria-expanded']).toBe(true);
+            expect(node('nested').style.top).toBe('38px');
+            expect(childList('nested').removeDom).toBe(false);
+
+            await tree.onItemClick(node('nested'), {path: [{id: nestedId}]});
+
+            expect(node('nested').cls).not.toContain('neo-folder-open');
+            expect(node('nested')['aria-expanded']).toBe(false);
+            expect(node('nested').style.top).toBeNull();
+            expect(childList('nested').removeDom).toBe(true);
+
+            await tree.onItemClick(node('nested'), {path: [{id: nestedId}]});
+
+            expect(node('nested').style.top).toBe('38px');
+            expect(node('nested')['aria-expanded']).toBe(true);
+            expect(childList('nested').removeDom).toBe(false)
+        } finally {
+            tree.destroy()
+        }
+    });
+
+    test('expandItem() mounts folder children, updates aria-expanded and style.top, and guards missing or unrendered records', async () => {
+        const tree = Neo.create(Accordion, {
+            appName,
+            rootParentsAreCollapsible : true,
+            showCollapseExpandAllIcons: false,
+            store                     : {
+                model: {
+                    fields: [
+                        {name: 'collapsed', type: 'Boolean'},
+                        {name: 'id',        type: 'String'},
+                        {name: 'isLeaf',    type: 'Boolean'},
+                        {name: 'name',      type: 'String'},
+                        {name: 'parentId',  type: 'String'}
+                    ]
+                },
+                data: [
+                    {id: 'root',   name: 'Root',   isLeaf: false, collapsed: true, parentId: null},
+                    {id: 'nested', name: 'Nested', isLeaf: false, collapsed: true, parentId: 'root'},
+                    {id: 'leaf',   name: 'Leaf',   isLeaf: true,                   parentId: 'nested'}
+                ]
+            }
+        });
+
+        try {
+            // Guard missing and detached records without throwing.
+            expect(() => tree.expandItem(null)).not.toThrow();
+            expect(() => tree.expandItem(undefined)).not.toThrow();
+            expect(() => tree.expandItem({id: 'unrendered', isLeaf: false, collapsed: true})).not.toThrow();
+
+            await tree.initVnode();
+
+            const rootRecord   = tree.store.get('root'),
+                  nestedRecord = tree.store.get('nested'),
+                  rootNode     = tree.getVdomChild(tree.getItemId('root')),
+                  nestedNode   = tree.getVdomChild(tree.getItemId('nested')),
+                  rootUl       = tree.getVdomChild(`${tree.id}__root__ul`),
+                  nestedUl     = tree.getVdomChild(`${tree.id}__nested__ul`);
+
+            expect(rootUl.removeDom).toBe(true);
+            expect(nestedUl.removeDom).toBe(true);
+
+            tree.expandItem(rootRecord);
+
+            expect(rootRecord.collapsed).toBe(false);
+            expect(rootNode.cls).toContain('neo-folder-open');
+            expect(rootNode['aria-expanded']).toBe(true);
+            expect(rootNode.style.top).toBe('0px');
+            expect(rootUl.removeDom).toBe(false);
+
+            tree.expandItem(nestedRecord);
+
+            expect(nestedRecord.collapsed).toBe(false);
+            expect(nestedNode.cls).toContain('neo-folder-open');
+            expect(nestedNode['aria-expanded']).toBe(true);
+            expect(nestedNode.style.top).toBe('38px');
+            expect(nestedUl.removeDom).toBe(false);
+
+            tree.clear(false);
+            expect(() => tree.expandItem(rootRecord)).not.toThrow()
+        } finally {
+            tree.destroy()
+        }
+    });
+
+    test('setting rootParentsAreCollapsible to false expands collapsed root folders and mounts their child lists', async () => {
+        const tree = Neo.create(Accordion, {
+            appName,
+            rootParentsAreCollapsible : true,
+            showCollapseExpandAllIcons: false,
+            store                     : {
+                model: {
+                    fields: [
+                        {name: 'collapsed', type: 'Boolean'},
+                        {name: 'id',        type: 'String'},
+                        {name: 'isLeaf',    type: 'Boolean'},
+                        {name: 'name',      type: 'String'},
+                        {name: 'parentId',  type: 'String'}
+                    ]
+                },
+                data: [
+                    {id: 'open',   name: 'Open',   isLeaf: false, collapsed: false, parentId: null},
+                    {id: 'a',      name: 'A',      isLeaf: true,                    parentId: 'open'},
+                    {id: 'closed', name: 'Closed', isLeaf: false, collapsed: true,  parentId: null},
+                    {id: 'nested', name: 'Nested', isLeaf: false, collapsed: true,  parentId: 'closed'},
+                    {id: 'b',      name: 'B',      isLeaf: true,                    parentId: 'nested'}
+                ]
+            }
+        });
+
+        try {
+            await tree.initVnode();
+
+            const closedNode = tree.getVdomChild(tree.getItemId('closed')),
+                  nestedNode = tree.getVdomChild(tree.getItemId('nested')),
+                  closedUl   = tree.getVdomChild(`${tree.id}__closed__ul`),
+                  nestedUl   = tree.getVdomChild(`${tree.id}__nested__ul`);
+
+            expect(closedUl.removeDom).toBe(true);
+            expect(nestedUl.removeDom).toBe(true);
+
+            tree.rootParentsAreCollapsible = false;
+
+            expect(tree.store.get('closed').collapsed).toBe(false);
+            expect(closedNode.cls).toContain('neo-folder-open');
+            expect(closedNode['aria-expanded']).toBe(true);
+            expect(closedNode.style.top).toBe('0px');
+            expect(closedUl.removeDom).toBe(false);
+
+            // Non-root nested folder stays collapsed.
+            expect(nestedNode.cls).not.toContain('neo-folder-open');
+            expect(nestedNode['aria-expanded']).toBe(false);
+            expect(nestedUl.removeDom).toBe(true)
+        } finally {
+            tree.destroy()
+        }
+    });
+
+    test('a store with a custom keyProperty renders, expands, toggles, and enforces rootParentsAreCollapsible cleanly', async () => {
+        const tree = Neo.create(Accordion, {
+            appName,
+            rootParentsAreCollapsible : true,
+            showCollapseExpandAllIcons: false,
+            store                     : {
+                keyProperty: 'nodeId',
+                model      : {
+                    fields: [
+                        {name: 'collapsed', type: 'Boolean'},
+                        {name: 'content',   type: 'String'},
+                        {name: 'iconCls',   type: 'String'},
+                        {name: 'isLeaf',    type: 'Boolean'},
+                        {name: 'name',      type: 'String'},
+                        {name: 'nodeId',    type: 'String'},
+                        {name: 'parentId',  type: 'String'}
+                    ]
+                },
+                data: [
+                    {nodeId: 'root1', name: 'Root 1', isLeaf: false, collapsed: true, parentId: null},
+                    {nodeId: 'sub1',  name: 'Sub 1',  isLeaf: false, collapsed: true, parentId: 'root1'},
+                    {nodeId: 'leaf1', name: 'Leaf 1', isLeaf: true,                   parentId: 'sub1',  content: 'Leaf 1 text'},
+                    {nodeId: 'root2', name: 'Root 2', isLeaf: false, collapsed: true, parentId: null},
+                    {nodeId: 'leaf2', name: 'Leaf 2', isLeaf: true,                   parentId: 'root2', content: 'Leaf 2 text'}
+                ]
+            }
+        });
+
+        try {
+            await tree.initVnode();
+
+            const sub1Id    = tree.getItemId('sub1'),
+                  node      = key => tree.getVdomChild(tree.getItemId(key)),
+                  childList = key => tree.getVdomChild(`${tree.id}__${key}__ul`);
+
+            expect(node('root1')).toBeTruthy();
+            expect(node('sub1')).toBeTruthy();
+            expect(node('leaf1')).toBeTruthy();
+            expect(childList('root1').removeDom).toBe(true);
+            expect(childList('sub1').removeDom).toBe(true);
+            expect(childList('root2').removeDom).toBe(true);
+
+            tree.expandItem(tree.store.get('root1'));
+
+            expect(node('root1').cls).toContain('neo-folder-open');
+            expect(node('root1')['aria-expanded']).toBe(true);
+            expect(node('root1').style.top).toBe('0px');
+            expect(childList('root1').removeDom).toBe(false);
+
+            await tree.onItemClick(node('sub1'), {path: [{id: sub1Id}]});
+
+            expect(node('sub1').cls).toContain('neo-folder-open');
+            expect(node('sub1')['aria-expanded']).toBe(true);
+            expect(node('sub1').style.top).toBe('38px');
+            expect(childList('sub1').removeDom).toBe(false);
+            expect(tree.store.get('sub1').collapsed).toBe(false);
+
+            await tree.onItemClick(node('sub1'), {path: [{id: sub1Id}]});
+
+            expect(node('sub1').cls).not.toContain('neo-folder-open');
+            expect(node('sub1')['aria-expanded']).toBe(false);
+            expect(node('sub1').style.top).toBeNull();
+            expect(childList('sub1').removeDom).toBe(true);
+            expect(tree.store.get('sub1').collapsed).toBe(true);
+
+            tree.rootParentsAreCollapsible = false;
+
+            expect(node('root2').cls).toContain('neo-folder-open');
+            expect(node('root2')['aria-expanded']).toBe(true);
+            expect(node('root2').style.top).toBe('0px');
+            expect(childList('root2').removeDom).toBe(false);
+            expect(tree.store.get('root2').collapsed).toBe(false)
+        } finally {
+            tree.destroy()
+        }
     })
 });
