@@ -238,13 +238,19 @@ class MagicMoveText extends Component {
      * @protected
      */
     async addResizeObserver(mounted) {
-        let {id, windowId} = this,
-            ResizeObserver = await Neo.currentWorker.getAddon('ResizeObserver', windowId);
+        let me = this,
+            {id, windowId} = me,
+            ResizeObserver = await Neo.currentWorker?.getAddon('ResizeObserver', windowId);
+
+        // A destroyed component never registers: the addon may resolve after destroy() ran.
+        if (!ResizeObserver || (mounted && (me.isDestroyed || me.isDestroying))) {
+            return
+        }
 
         ResizeObserver[mounted ? 'register' : 'unregister']({id, windowId});
 
         if (mounted) {
-            this.initialResizeEvent = true
+            me.initialResizeEvent = true
         }
     }
 
@@ -300,8 +306,14 @@ class MagicMoveText extends Component {
 
         if (value) {
             me.getDomRect().then(rect => {
+                if (me.isDestroyed || !rect) return;
+
                 me.contentHeight = rect.height;
-                me.contentWidth  = rect.width;
+                me.contentWidth  = rect.width
+            }).catch(error => {
+                if (error !== Neo.isDestroyed) {
+                    throw error
+                }
             })
         } else {
             me.previousChars = []
@@ -364,6 +376,15 @@ class MagicMoveText extends Component {
             }
 
             me.isRetrying = false
+        } else {
+            // Clearing the text ('' or null) must remove the rendered characters as well,
+            // or the previous string's spans stay in the DOM forever.
+            me.chars            = [];
+            me.charsVdom        = [];
+            me.previousChars    = [];
+            me.visualWrapper.cn = [];
+
+            me.update()
         }
     }
 
@@ -434,23 +455,28 @@ class MagicMoveText extends Component {
 
     /**
      * Advances the text to the next string in the `cycleTexts` array.
+     * A no-op while `cycleTexts` is empty, so the default `autoCycle: true` cannot crash.
      * @protected
      */
     cycleText() {
         let me = this;
+
+        if (!me.cycleTexts?.length) return;
 
         me.text         = me.cycleTexts[me.currentIndex];
         me.currentIndex = (me.currentIndex + 1) % me.cycleTexts.length
     }
 
     /**
-     * @summary Stops any active auto-cycle timer and removes the app visibility listener before destruction.
+     * @summary Stops any active auto-cycle timer, unregisters from the ResizeObserver addon and removes
+     * the app visibility listener before destruction.
      * @param {...*} args
      */
     destroy(...args) {
         let me = this;
 
         me.startAutoCycle(false);
+        me.mounted && me.addResizeObserver(false);
         me.app?.un('visibilitychange', me.onVisibilityChange, me);
         super.destroy(...args)
     }
@@ -496,6 +522,9 @@ class MagicMoveText extends Component {
 
         // Race condition guard: If text changed while we were measuring, me.chars might be out of sync.
         if (rects.length !== me.chars.length) {
+            me.removeMeasureElements();
+
+            await me.promiseUpdate();
             return
         }
 
@@ -504,7 +533,22 @@ class MagicMoveText extends Component {
             me.chars[index].top  = `${rect.top  - parentRect.top }px`;
         });
 
+        me.removeMeasureElements();
+
         await me.promiseUpdate()
+    }
+
+    /**
+     * Hides the measurement wrapper again and drops the measured character spans, as the
+     * `measureChars()` JSDoc promises: the measurement elements leave the DOM on every exit
+     * that can still update, instead of staying hidden inside it.
+     * @protected
+     */
+    removeMeasureElements() {
+        let me = this;
+
+        me.measureWrapper.removeDom = true;
+        me.measureElement.cn        = []
     }
 
     /**
@@ -524,6 +568,8 @@ class MagicMoveText extends Component {
         if (!me.initialResizeEvent) {
             if (!me.isTransitioning) {
                 await me.measureChars();
+
+                if (me.isDestroyed) return;
 
                 me.charsVdom = me.createCharsVdom(me.chars.map(char => char.name))
             }
@@ -588,6 +634,10 @@ class MagicMoveText extends Component {
         }
 
         if (start) {
+            // Without a non-empty cycleTexts array there is nothing to cycle through; the default
+            // autoCycle: true must not arm a timer whose first tick would crash.
+            if (!me.cycleTexts?.length) return;
+
             me.intervalId = setInterval(me.cycleText.bind(me), me.autoCycleInterval);
 
             me.timeout(20).then(() => {

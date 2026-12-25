@@ -136,3 +136,146 @@ test.describe('Neo.component.MagicMoveText timer lifecycle', () => {
         })
     })
 });
+
+test.describe('Neo.component.MagicMoveText lifecycle guards', () => {
+    const createComponent = (extra = {}) => Neo.create(MagicMoveText, {
+        appName,
+        autoCycle      : false,
+        transitionTime : 20,
+        ...extra
+    });
+
+    const flush = (ms=10) => new Promise(resolve => setTimeout(resolve, ms));
+
+    test('destroy() unregisters a mounted component from the ResizeObserver addon', async () => {
+        const calls            = [],
+              originalGetAddon = Neo.currentWorker.getAddon;
+
+        Neo.currentWorker.getAddon = async () => ({
+            register  : data => calls.push(['register', data.id]),
+            unregister: data => calls.push(['unregister', data.id])
+        });
+
+        try {
+            const component = createComponent({cycleTexts: ['A', 'B']});
+            await component.initVnode();
+            component.mounted = true;
+            await flush();
+
+            expect(calls.filter(([action]) => action === 'register').length).toBe(1);
+
+            component.destroy();
+            await flush();
+
+            expect(calls.filter(([action]) => action === 'unregister').length).toBe(1)
+        } finally {
+            Neo.currentWorker.getAddon = originalGetAddon
+        }
+    });
+
+    test('a ResizeObserver registration that resolves after destroy() never registers', async () => {
+        const calls            = [],
+              originalGetAddon = Neo.currentWorker.getAddon;
+        let resolveAddon;
+
+        Neo.currentWorker.getAddon = async () => new Promise(resolve => {resolveAddon = resolve});
+
+        try {
+            const component = createComponent();
+            await component.initVnode();
+
+            component.mounted = true; // parks addResizeObserver(true) on the deferred addon
+            component.destroy();
+
+            resolveAddon({
+                register  : data => calls.push(['register', data.id]),
+                unregister: data => calls.push(['unregister', data.id])
+            });
+            await flush();
+
+            expect(calls.filter(([action]) => action === 'register').length).toBe(0)
+        } finally {
+            Neo.currentWorker.getAddon = originalGetAddon
+        }
+    });
+
+    test('autoCycle without cycleTexts arms no timer and cycleText() stays a no-op', async () => {
+        await withIntervalTracker(async liveIntervals => {
+            const component = createComponent({cycleTexts: null});
+            await component.initVnode();
+
+            try {
+                component.startAutoCycle(true);
+                expect(liveIntervals.size).toBe(0);
+
+                component.cycleText();
+                expect(component.text).toBeNull();
+                expect(component.currentIndex).toBe(0);
+
+                const empty = createComponent({cycleTexts: []});
+                empty.cycleText();
+                expect(empty.currentIndex).toBe(0)
+            } finally {
+                component.destroy()
+            }
+        })
+    });
+
+    test("setting text to '' clears the rendered characters", async () => {
+        const component = createComponent();
+        const rect      = {bottom: 20, height: 20, left: 0, right: 100, top: 0, width: 100};
+
+        component.getDomRect = async target => Array.isArray(target)
+            ? target.map(() => ({...rect}))
+            : {...rect};
+
+        try {
+            await component.initVnode();
+            component.mounted = true;
+            await flush();
+
+            component.text = 'Hello';
+
+            await expect(async () => {
+                expect(component.charsVdom.length).toBeGreaterThan(0)
+            }).toPass({timeout: 3000});
+
+            component.text = '';
+
+            await expect(async () => {
+                expect(component.chars.length).toBe(0)
+            }).toPass({timeout: 2000});
+
+            expect(component.charsVdom.length).toBe(0);
+            expect(component.visualWrapper.cn.length).toBe(0)
+        } finally {
+            component.destroy()
+        }
+    });
+
+    test('measureChars() hides the measurement wrapper and drops its spans again', async () => {
+        const component = createComponent();
+        const rect      = {bottom: 20, height: 20, left: 0, right: 100, top: 0, width: 100};
+
+        component.getDomRect = async target => Array.isArray(target)
+            ? target.map(() => ({...rect}))
+            : {...rect};
+
+        try {
+            await component.initVnode();
+            component.mounted = true;
+            await flush();
+
+            component.text = 'Hi';
+
+            await expect(async () => {
+                expect(component.measureWrapper.removeDom).toBe(true)
+            }).toPass({timeout: 3000});
+
+            expect(component.measureElement.cn.length).toBe(0);
+            expect(component.chars[0].left).toBe('0px')
+        } finally {
+            component.destroy()
+        }
+    })
+});
