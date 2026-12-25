@@ -729,7 +729,7 @@ class RecordFactory extends Base {
     }
 
     /**
-     * @summary Parses, converts, and validates a record field value, resolving initial field mappings.
+     * @summary Parses, converts, and validates a record field value, resolving initial field mappings and the nested `fieldName` path.
      *
      * A `Date` field converts every value except `null` and `undefined`; only `nullable: false` refuses `null`.
      * @param {Object}  data
@@ -738,9 +738,10 @@ class RecordFactory extends Base {
      * @param {*}       [data.value=null]
      * @param {Object}  [data.recordConfig=null]
      * @param {Boolean} [data.useOriginalData=false]
+     * @param {String}  [data.fieldName] the field's key in the model's `fieldsMap`: a nested field's dotted path
      * @returns {*}
      */
-    parseRecordValue({record, field, value=null, recordConfig=null, useOriginalData=false}) {
+    parseRecordValue({record, field, value=null, recordConfig=null, useOriginalData=false, fieldName}) {
         if (field.calculate) {
             return field.calculate(record[useOriginalData ? originalDataSymbol : dataSymbol], field)
         }
@@ -749,9 +750,10 @@ class RecordFactory extends Base {
             value = field.convert(value, record)
         }
 
-        let fieldName                                 = field.name,
-            {mapping, maxLength, minLength, nullable} = field,
-            oldValue                                  = recordConfig?.[fieldName] || (useOriginalData
+        fieldName                                     = fieldName ?? field.name;
+
+        let {mapping, maxLength, minLength, nullable} = field,
+            oldValue                                  = recordConfig?.[fieldName] ?? (useOriginalData
                 ? Neo.ns(fieldName, false, record[originalDataSymbol])
                 : record[fieldName]),
             type      = field.type?.toLowerCase();
@@ -799,7 +801,7 @@ class RecordFactory extends Base {
             value = parseFloat(value)
         }
 
-        else if (type === 'html' && value) {
+        else if (type === 'html' && value != null) {
             value = value + ''
         }
 
@@ -809,7 +811,7 @@ class RecordFactory extends Base {
             }
         }
 
-        else if (type === 'string' && value) {
+        else if (type === 'string' && value != null) {
             if (typeof value !== 'string') {
                 value = value + ''
             }
@@ -852,6 +854,7 @@ class RecordFactory extends Base {
     }
 
     /**
+     * @summary Applies parsed field writes to a record, keeping refused values unchanged.
      * @param {Object}         data
      * @param {Object[]}       data.changedFields=[] Internal flag
      * @param {Object}         data.fields
@@ -891,7 +894,7 @@ class RecordFactory extends Base {
                 })
             } else if (fieldExists) {
                 oldValue = original ? Neo.ns(key, false, original) : record[key];
-                value    = me.parseRecordValue({record, field: model.getField(key), value, useOriginalData});
+                value    = me.parseRecordValue({record, field: model.getField(key), value, useOriginalData, fieldName: key});
 
                 if (!Neo.isEqual(oldValue, value)) {
                     me.setRecordData({fieldName: key, model, record, useOriginalData, value});
