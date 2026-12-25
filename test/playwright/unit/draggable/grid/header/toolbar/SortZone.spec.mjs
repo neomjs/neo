@@ -292,15 +292,17 @@ test.describe('Neo.draggable.grid.header.toolbar.SortZone', () => {
         const
             dragComponent = {wrapperStyle: {}},
             owner         = {
-                addDomListeners: () => {},
-                cls            : [],
-                removeCls      : Component.prototype.removeCls,
-                dragResortable : true,
-                items          : [dragComponent],
-                on             : () => {},
-                style          : {},
-                update         : () => {},
-                vdom           : {cn: [{cls: ['neo-sortzone-extent-sentinel']}]}
+                addDomListeners   : () => {},
+                cls               : [],
+                removeCls         : Component.prototype.removeCls,
+                dragResortable    : true,
+                items             : [dragComponent],
+                on                : () => {},
+                removeDomListeners: () => {},
+                style             : {},
+                un                : () => {},
+                update            : () => {},
+                vdom              : {cn: [{cls: ['neo-sortzone-extent-sentinel']}]}
                 // Deliberately no gridContainer: reaching lock inference would throw.
             },
             zone = Neo.create(SortZone, {owner});
@@ -344,9 +346,11 @@ test.describe('Neo.draggable.grid.header.toolbar.SortZone', () => {
                 measureAfterUpdate   : async () => {calls.push('measureAfterUpdate'); await Promise.resolve(); calls.push('measured')},
                 on                   : () => {},
                 passSizeToBody       : async () => calls.push('passSizeToBody'),
+                removeDomListeners   : () => {},
                 scrollLeft           : 0,
                 style                : {},
                 syncAriaColumnIndexes: () => calls.push('syncAriaColumnIndexes'),
+                un                   : () => {},
                 update               : () => calls.push('update'),
                 vdom                 : {cn: []}
             },
@@ -399,10 +403,12 @@ test.describe('Neo.draggable.grid.header.toolbar.SortZone', () => {
                 measureAfterUpdate: async () => {calls.push('measureAfterUpdate')},
                 on                : () => {},
                 promiseUpdate     : async () => {calls.push('promiseUpdate')},
+                removeDomListeners: () => {},
                 // Stale worker mirror still holds 230 while Main-thread scrollbar already moved to 0
                 scrollLeft           : 230,
                 style                : {},
                 syncAriaColumnIndexes: () => calls.push('syncAriaColumnIndexes'),
+                un                   : () => {},
                 update               : () => calls.push('update'),
                 vdom                 : {cn: []}
             },
@@ -464,12 +470,14 @@ test.describe('Neo.draggable.grid.header.toolbar.SortZone', () => {
                 }
             },
             owner      = {
-                addDomListeners: () => {},
-                getTheme       : () => 'neo-theme-neo-light',
-                gridContainer  : grid,
-                items          : [button],
-                layoutLock     : null,
-                on             : () => {}
+                addDomListeners   : () => {},
+                getTheme          : () => 'neo-theme-neo-light',
+                gridContainer     : grid,
+                items             : [button],
+                layoutLock        : null,
+                on                : () => {},
+                removeDomListeners: () => {},
+                un                : () => {}
             },
             zone       = Neo.create(SortZone, {owner, windowId: 1});
 

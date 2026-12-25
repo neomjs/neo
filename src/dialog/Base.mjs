@@ -894,7 +894,7 @@ class Dialog extends Panel {
 
         me.retireSheetGesture();
         me.dragStartAbortController?.abort();
-        me.dragZone?.destroy?.();
+        me.dragZone?.destroy();
         me.dragZone = null;
         me.mounted && me.modal && me.syncModalMask(me.id, false);
         me.#releaseBoundaryObservation();

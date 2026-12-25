@@ -17,12 +17,14 @@ import Neo               from '../../../../src/Neo.mjs';
 import * as core         from '../../../../src/core/_export.mjs';
 import Component         from '../../../../src/component/Base.mjs';
 import Container         from '../../../../src/container/Base.mjs';
+import ContainerDragZone from '../../../../src/draggable/container/DragZone.mjs';
 import ContainerSortZone from '../../../../src/draggable/container/SortZone.mjs';
 import Dialog            from '../../../../src/dialog/Base.mjs';
 import DomEventManager   from '../../../../src/manager/DomEvent.mjs';
 import DropZone          from '../../../../src/draggable/DropZone.mjs';
 import InstanceManager   from '../../../../src/manager/Instance.mjs';
 import List              from '../../../../src/list/Base.mjs';
+import Rectangle         from '../../../../src/util/Rectangle.mjs';
 import Store             from '../../../../src/data/Store.mjs';
 import TreeList          from '../../../../src/tree/List.mjs';
 import '../../../../src/vdom/Helper.mjs';
@@ -86,24 +88,136 @@ test.describe('Draggable & droppable zone teardown, runtime disable, and tree ke
         expect(InstanceManager.get(sortZone.id)).toBeNull()
     });
 
-    test('container.Base#destroy() and runtime disable tolerate plain stub sortZone and dropZone objects without methods', () => {
-        const container = Neo.create(Container, {appName}),
-              target    = Neo.create(Component, {appName});
+    for (const stage of ['getDomRect', 'setConfigs']) {
+        test(`container.Base#destroy() mid-dragStart (${stage} pending) rejects cleanly with Neo.isDestroyed and leaks no proxy or zone`, async () => {
+            const addon          = Neo.main.addon.DragDrop,
+                  origSetConfigs = Object.getOwnPropertyDescriptor(addon, 'setConfigs'),
+                  proxyCount     = () => [...InstanceManager.map.values()].filter(item => item?.ntype?.includes('dragproxy')).length,
+                  beforeProxies  = proxyCount();
 
-        container.sortZone = {itemRects: null, scrollLeft: 0};
-        expect(() => {container.dragResortable = true}).not.toThrow();
-        expect(() => {container.dragResortable = false}).not.toThrow();
-        expect(() => container.destroy()).not.toThrow();
-        expect(container.sortZone).toBeNull();
+            const container = Neo.create(Container, {
+                appName,
+                dragResortable: true,
+                sortZoneConfig: {module: ContainerSortZone},
+                items         : [
+                    {ntype: 'component', text: 'A'},
+                    {ntype: 'component', text: 'B'}
+                ]
+            });
 
-        target.dropZone = {};
-        expect(() => {target.droppable = true}).not.toThrow();
-        expect(() => {target.droppable = false}).not.toThrow();
-        expect(target.dropZone).toBeNull();
+            await flushLazyImports();
 
-        target.dropZone = {};
-        expect(() => target.destroy()).not.toThrow();
-        expect(target.dropZone).toBeNull()
+            const {sortZone}  = container,
+                  [itemA]     = container.items,
+                  rectStarted = Promise.withResolvers(),
+                  rectGate    = Promise.withResolvers(),
+                  cfgStarted  = Promise.withResolvers(),
+                  cfgGate     = Promise.withResolvers(),
+                  dragStarts  = [];
+
+            let setConfigsCalls = 0;
+
+            sortZone.on('dragStart', data => dragStarts.push(data));
+
+            container.getDomRect = ids => {
+                rectStarted.resolve();
+
+                if (stage === 'getDomRect') {
+                    return rectGate.promise
+                }
+
+                return Promise.resolve(ids.map((id, index) => new Rectangle(
+                    index === 0 ? 0 : (index - 1) * 100,
+                    0,
+                    index === 0 ? 200 : 100,
+                    40
+                )))
+            };
+
+            addon.setConfigs = () => {
+                setConfigsCalls++;
+                cfgStarted.resolve();
+
+                if (stage === 'setConfigs') {
+                    return cfgGate.promise
+                }
+
+                return Promise.resolve({boundaryContainerRect: new Rectangle(0, 0, 200, 40)})
+            };
+
+            try {
+                const startPromise = sortZone.startDrag({
+                    clientX   : 25,
+                    clientY   : 20,
+                    path      : [{id: itemA.id, cls: ['neo-draggable'], rect: new Rectangle(0, 0, 100, 40)}],
+                    targetPath: []
+                });
+
+                await (stage === 'getDomRect' ? rectStarted.promise : cfgStarted.promise);
+
+                container.destroy();
+
+                await expect(startPromise).rejects.toBe(Neo.isDestroyed);
+
+                // Settling the superseded async call afterwards must not throw, create visuals, or fire dragStart
+                rectGate.resolve([
+                    new Rectangle(0, 0, 200, 40),
+                    new Rectangle(0, 0, 100, 40),
+                    new Rectangle(100, 0, 100, 40)
+                ]);
+                cfgGate.resolve({boundaryContainerRect: new Rectangle(0, 0, 200, 40)});
+                await new Promise(resolve => setTimeout(resolve, 20));
+
+                expect(sortZone.isDestroyed).toBe(true);
+                expect(container.sortZone).toBeNull();
+                expect(InstanceManager.get(sortZone.id)).toBeNull();
+                expect(sortZone.dragProxy).toBeNull();
+                expect(sortZone.dragPlaceholder).toBeNull();
+                expect(dragStarts).toHaveLength(0);
+                expect(proxyCount()).toBe(beforeProxies);
+
+                if (stage === 'getDomRect') {
+                    expect(setConfigsCalls).toBe(0)
+                }
+            } finally {
+                !container.isDestroyed && container.destroy();
+
+                if (origSetConfigs) Object.defineProperty(addon, 'setConfigs', origSetConfigs);
+                else delete addon.setConfigs
+            }
+        })
+    }
+
+    test('container.DragZone#isDragEnabled reads owner.draggable while container.SortZone overrides via isResortable()', () => {
+        const container = Neo.create(Container, {
+            appName,
+            draggable     : false,
+            dragResortable: false,
+            items         : [{ntype: 'component', text: 'One'}]
+        });
+
+        const dragZone = Neo.create(ContainerDragZone, {appName, owner: container}),
+              sortZone = Neo.create(ContainerSortZone, {appName, owner: container});
+
+        container.sortZone = sortZone;
+
+        try {
+            expect(dragZone.isDragEnabled()).toBe(false);
+            expect(sortZone.isDragEnabled()).toBe(false);
+
+            container.draggable = true;
+            expect(dragZone.isDragEnabled()).toBe(true);
+            expect(sortZone.isDragEnabled()).toBe(false);
+
+            container.draggable      = false;
+            container.dragResortable = true;
+            expect(dragZone.isDragEnabled()).toBe(false);
+            expect(sortZone.isDragEnabled()).toBe(true)
+        } finally {
+            dragZone.destroy();
+            !sortZone.isDestroyed && sortZone.destroy();
+            container.destroy()
+        }
     });
 
     test('container.Base#destroy() defers sortZone teardown while dragEndActive is true and destroys it once onDragEnd settles', async () => {

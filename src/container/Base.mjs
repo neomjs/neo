@@ -305,7 +305,7 @@ class Container extends Component {
                 windowId           : me.windowId
             }, me.sortZoneConfig))
         } else if (me.sortZone) {
-            me.sortZone.adjustItemCls?.(Boolean(value))
+            me.sortZone.adjustItemCls(Boolean(value))
         }
     }
 
@@ -626,7 +626,7 @@ class Container extends Component {
             if (me.sortZone.dragEndActive) {
                 me.sortZone.destroyOnDragEnd = true
             } else {
-                me.sortZone.destroy?.()
+                me.sortZone.destroy()
             }
 
             me.sortZone = null

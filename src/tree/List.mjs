@@ -120,10 +120,10 @@ class Tree extends Base {
                     })
                 })
             } else {
-                me.dragZone.adjustListItemCls?.(true)
+                me.dragZone.adjustListItemCls(true)
             }
         } else if (me.dragZone) {
-            me.dragZone.adjustListItemCls?.(false)
+            me.dragZone.adjustListItemCls(false)
         }
     }
 
@@ -153,10 +153,10 @@ class Tree extends Base {
                     })
                 })
             } else {
-                me.sortZone.adjustListItemCls?.(true)
+                me.sortZone.adjustListItemCls(true)
             }
         } else if (me.sortZone) {
-            me.sortZone.adjustListItemCls?.(false)
+            me.sortZone.adjustListItemCls(false)
         }
     }
 

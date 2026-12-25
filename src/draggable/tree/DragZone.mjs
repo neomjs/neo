@@ -52,7 +52,7 @@ class DragZone extends BaseDragZone {
 
             store.forEach(record => {
                 if (!record.isLeaf) {
-                    key  = store.getKey?.(record) ?? record[owner.getKeyProperty()];
+                    key  = store.getKey(record);
                     node = owner.getVdomChild(owner.getItemId(key), owner.vdom);
 
                     if (node) {
@@ -83,7 +83,7 @@ class DragZone extends BaseDragZone {
         let {owner} = this;
 
         if (this.isItemDraggable(record)) {
-            return owner.getVdomChild(owner.getItemId(owner.store.getKey?.(record) ?? record[owner.getKeyProperty()]), owner.vdom)
+            return owner.getVdomChild(owner.getItemId(owner.store.getKey(record)), owner.vdom)
         }
 
         return null

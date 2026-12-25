@@ -98,8 +98,8 @@ class DragZone extends BaseDragZone {
             {owner} = me;
 
         if (owner && !owner.isDestroying && !owner.isDestroyed) {
-            me.#ownerDomListeners && owner.removeDomListeners?.(me.#ownerDomListeners);
-            owner.un?.({insert: me.onItemInsert, itemsCreated: me.onItemsCreated, scope: me})
+            me.#ownerDomListeners && owner.removeDomListeners(me.#ownerDomListeners);
+            owner.un({insert: me.onItemInsert, itemsCreated: me.onItemsCreated, scope: me})
         }
         me.#ownerDomListeners = null;
         super.destroy(...args)
@@ -115,13 +115,13 @@ class DragZone extends BaseDragZone {
     }
 
     /**
-     * @summary Reports whether the owner currently admits dragging or resorting its items.
+     * @summary Reports whether the owner currently admits dragging its items via `draggable`.
+     * Subclasses whose owner enables dragging through another switch (such as {@link Neo.draggable.container.SortZone}) override this.
      * @returns {Boolean}
      * @protected
      */
     isDragEnabled() {
-        let me = this;
-        return me.isResortable ? me.isResortable() : Boolean(me.owner?.draggable || me.owner?.dragResortable)
+        return Boolean(this.owner?.draggable)
     }
 
     /**
@@ -192,7 +192,7 @@ class DragZone extends BaseDragZone {
             try {
                 await me.onDragStart(data)
             } finally {
-                me.dragStartPending = false
+                me.isDestroyed || (me.dragStartPending = false)
             }
 
             await me.afterDragStart()
@@ -213,7 +213,7 @@ class DragZone extends BaseDragZone {
     async onDragStart(data) {
         let me = this;
 
-        if (me.owner.draggable) {
+        if (!me.isDestroyed && me.isDragEnabled()) {
             me.dragElement = VDomUtil.find(me.owner.vdom, data.path[0].id).vdom;
             await me.dragStart(data);
         }

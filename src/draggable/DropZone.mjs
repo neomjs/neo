@@ -54,7 +54,7 @@ class DropZone extends Base {
         let me      = this,
             {owner} = me;
 
-        owner && !owner.isDestroying && !owner.isDestroyed && me.#ownerDomListeners && owner.removeDomListeners?.(me.#ownerDomListeners);
+        owner && !owner.isDestroying && !owner.isDestroyed && me.#ownerDomListeners && owner.removeDomListeners(me.#ownerDomListeners);
         me.#ownerDomListeners = null;
         super.destroy(...args)
     }

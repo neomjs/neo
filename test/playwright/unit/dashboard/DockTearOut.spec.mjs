@@ -14,6 +14,7 @@ import Neo            from '../../../../src/Neo.mjs';
 import * as core      from '../../../../src/core/_export.mjs';
 import Component      from '../../../../src/component/Base.mjs';
 import Container      from '../../../../src/container/Base.mjs';
+import TabSortZone    from '../../../../src/dashboard/dock/interaction/TabSortZone.mjs';
 import TearOut        from '../../../../src/dashboard/dock/window/TearOut.mjs';
 
 /**
@@ -386,6 +387,74 @@ test.describe('Neo.dashboard.dock.window.TearOut', () => {
             }
         })
     }
+
+    test('an exit while the previous admission is pending stands down once the source container destroys its sortZone', async () => {
+        let attempt = 0,
+            resolveOpen;
+
+        const addon               = Neo.main.addon.DragDrop,
+              origSetConfigs      = Object.getOwnPropertyDescriptor(addon, 'setConfigs'),
+              origStartWindowDrag = Object.getOwnPropertyDescriptor(addon, 'startWindowDrag'),
+              pointerFollows      = [],
+              {calls, handlers}   = harness({
+                  openResult: request => ++attempt === 1
+                      ? new Promise(resolve => resolveOpen = resolve)
+                      : {gestureToken: request.gestureToken, popupHeight: 480, popupWidth: 640, windowName: 'vessel-graph'}
+              });
+
+        addon.setConfigs      = async () => {};
+        addon.startWindowDrag = data => pointerFollows.push(data);
+
+        const bar = Neo.create(Container, {
+            appName       : 'DashboardDockTearOutTest',
+            dragResortable: true,
+            sortZoneConfig: {module: TabSortZone}
+        });
+
+        try {
+            await Promise.resolve();
+
+            const {sortZone} = bar;
+
+            expect(sortZone).toBeInstanceOf(TabSortZone);
+
+            sortZone.isWindowDragging = true;
+
+            const first = handlers.onDockTearOutExit(exitData(sortZone));
+
+            // A claimed window invalidates the pending admission, then a second edge crossing queues behind it.
+            handlers.onDockTearOutEntry({itemId: 'graph', sortZone});
+            sortZone.isWindowDragging = true;
+
+            const second = handlers.onDockTearOutExit(exitData(sortZone));
+
+            // A committed drop re-projects and destroys the source bar while the second crossing waits.
+            // Destroying the real zone deletes `isWindowDragging` (`undefined`, not `false`) and sets `isDestroyed`.
+            bar.destroy();
+
+            expect(sortZone.isDestroyed).toBe(true);
+            expect(sortZone.isWindowDragging).toBeUndefined();
+
+            resolveOpen({gestureToken: 1, popupHeight: 480, popupWidth: 640, windowName: 'vessel-graph'});
+
+            await expect(first).resolves.toBe(false);
+            expect(calls.closed, 'the invalidated first vessel retires').toHaveLength(1);
+
+            await expect(second, 'the waiting second crossing stands down instead of opening a second popup').resolves.toBe(false);
+            expect(calls.opened, 'no second popup is admitted for a destroyed sortZone').toHaveLength(1);
+            expect(pointerFollows, 'pointer-follow never starts on a destroyed sortZone').toHaveLength(0);
+            expect(handlers.activeVessel).toBeNull()
+        } finally {
+            !bar.isDestroyed && bar.destroy();
+            !handlers.isDestroyed && handlers.destroy();
+
+            if (origSetConfigs) Object.defineProperty(addon, 'setConfigs', origSetConfigs);
+            else delete addon.setConfigs;
+
+            if (origStartWindowDrag) Object.defineProperty(addon, 'startWindowDrag', origStartWindowDrag);
+            else delete addon.startWindowDrag
+        }
+    });
 
     test('an externally retired pending admission stays dead and a successor exit admits fresh', async () => {
         let attempt = 0,

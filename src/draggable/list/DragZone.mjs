@@ -107,8 +107,8 @@ class DragZone extends BaseDragZone {
             {owner} = me,
             store   = me.#store || owner?.store;
 
-        owner && !owner.isDestroying && !owner.isDestroyed && me.#ownerDomListeners && owner.removeDomListeners?.(me.#ownerDomListeners);
-        store && !store.isDestroyed && store.un?.({load: me.onStoreLoad, scope: me});
+        owner && !owner.isDestroying && !owner.isDestroyed && me.#ownerDomListeners && owner.removeDomListeners(me.#ownerDomListeners);
+        store && !store.isDestroyed && store.un({load: me.onStoreLoad, scope: me});
         me.#ownerDomListeners = me.#store = null;
         super.destroy(...args)
     }
