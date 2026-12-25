@@ -43,6 +43,9 @@ const gestureEvents = new Set([
 
 const maxPressHoldMs = 2_147_483_647;
 
+// Main delivers these from its document.body listeners (TouchDomEvents), so a local mount would double-dispatch
+const bodyOnlyTouchEvents = new Set(['touchcancel', 'touchend', 'touchmove', 'touchstart']);
+
 const globalDomEvents = [
     'change',
     'click',
@@ -747,7 +750,7 @@ class DomEvent extends Base {
 
                     if (eventName === 'resize') {
                         me.addResizeObserver(component, event)
-                    } else if (eventName && !gestureEvents.has(eventName) && !event.mounted && (event.local || !globalDomEvents.includes(eventName))) {
+                    } else if (eventName && !gestureEvents.has(eventName) && !bodyOnlyTouchEvents.has(eventName) && !event.mounted && (event.local || !globalDomEvents.includes(eventName))) {
                         event.mounted = true;
 
                         let options = {};
