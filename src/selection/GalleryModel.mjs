@@ -37,6 +37,53 @@ class GalleryModel extends Model {
     addDomListener() {}
 
     /**
+     * @summary Resolves a tracked record id to the prefixed vnode id the view's items actually carry.
+     *
+     * {@link Neo.selection.GalleryModel#select select()} tracks the **logical** record id, while
+     * `Gallery#createItem` keys each item node as `getItemVnodeId(recordId)` → `${view.id}__${recordId}`.
+     * The base implementation is identity, which resolves nothing against this view.
+     *
+     * @param {String} item Tracked record id
+     * @returns {String}
+     * @protected
+     */
+    getItemVdomId(item) {
+        return this.view?.getItemVnodeId(item) ?? item
+    }
+
+    /**
+     * @summary Resolves a record, object, or raw key to the logical record id tracked by this model.
+     * @param {Object|Number|String} item
+     * @returns {Number|String}
+     */
+    getSelectionItemId(item) {
+        let {view} = this;
+
+        if (item?.isRecord || Neo.isObject(item)) {
+            return view?.getRecordId?.(item) ?? item.id
+        }
+
+        if (view?.useInternalId && view.store?.count > 0) {
+            let record = view.store.get(item);
+
+            if (record) {
+                return view.getRecordId(record)
+            }
+        }
+
+        return item
+    }
+
+    /**
+     * @summary Checks whether the given item or record id is currently selected.
+     * @param {Object|Number|String} id
+     * @returns {Boolean} true in case the item is selected
+     */
+    isSelected(id) {
+        return super.isSelected(this.getSelectionItemId(id))
+    }
+
+    /**
      * @summary Moves one horizontal neighbor using the Gallery's current projection and wrapping.
      * @param {Number} step -1 selects left and 1 selects right.
      */
@@ -232,53 +279,6 @@ class GalleryModel extends Model {
             {fn: 'onKeyDownRight' ,key: 'Right' ,scope: id},
             {fn: 'onKeyDownUp'    ,key: 'Up'    ,scope: id}
         )
-    }
-
-    /**
-     * @summary Resolves a tracked record id to the prefixed vnode id the view's items actually carry.
-     *
-     * {@link Neo.selection.GalleryModel#select select()} tracks the **logical** record id, while
-     * `Gallery#createItem` keys each item node as `getItemVnodeId(recordId)` → `${view.id}__${recordId}`.
-     * The base implementation is identity, which resolves nothing against this view.
-     *
-     * @param {String} item Tracked record id
-     * @returns {String}
-     * @protected
-     */
-    getItemVdomId(item) {
-        return this.view?.getItemVnodeId(item) ?? item
-    }
-
-    /**
-     * @summary Resolves a record, object, or raw key to the logical record id tracked by this model.
-     * @param {Object|Number|String} item
-     * @returns {Number|String}
-     */
-    getSelectionItemId(item) {
-        let {view} = this;
-
-        if (item?.isRecord || Neo.isObject(item)) {
-            return view?.getRecordId?.(item) ?? item.id
-        }
-
-        if (view?.useInternalId && view.store?.count > 0) {
-            let record = view.store.get(item);
-
-            if (record) {
-                return view.getRecordId(record)
-            }
-        }
-
-        return item
-    }
-
-    /**
-     * @summary Checks whether the given item or record id is currently selected.
-     * @param {Object|Number|String} id
-     * @returns {Boolean} true in case the item is selected
-     */
-    isSelected(id) {
-        return super.isSelected(this.getSelectionItemId(id))
     }
 
     /**

@@ -63,6 +63,32 @@ class DateSelectorModel extends Model {
     }
 
     /**
+     * @summary Removes the temporary keyboard annotation when a selection replaces it.
+     */
+    clearNavigation() {
+        let me = this;
+
+        if (me.navigationId) {
+            let node = me.view.getVdomChild(me.navigationId);
+
+            if (node) {
+                node.cls      = node.cls.filter(cls => cls !== me.navigationCls);
+                node.tabIndex = me.isSelected(me.navigationId) ? 0 : -1
+            }
+
+            me.navigationId = null;
+
+            let selectedNode = me.items[0] && me.view.getVdomChild(me.items[0]);
+
+            if (selectedNode) {
+                selectedNode.tabIndex = 0
+            }
+
+            me.view.update()
+        }
+    }
+
+    /**
      * @summary Removes the selection annotations and resets roving `tabIndex` on one resolved vdom node.
      * @param {Object|null} node a vdom node resolved via `view.getVdomChild()`
      * @param {String} [selectedCls]
@@ -82,8 +108,9 @@ class DateSelectorModel extends Model {
      * @returns {Date}
      */
     getCellDate(data) {
-        let selection    = this.getSelection(),
-            navigationId = !this.selectOnNavigate && this.navigationId,
+        let me           = this,
+            selection    = me.getSelection(),
+            navigationId = !me.selectOnNavigate && me.navigationId,
             idArray;
 
         if (navigationId) {
@@ -95,6 +122,22 @@ class DateSelectorModel extends Model {
         }
 
         return DateUtil.toLocalNoon(idArray[1])
+    }
+
+    /**
+     * @summary Routes arrow movement to committed selection or to the view's uncommitted date display.
+     * @param {String} id
+     * @protected
+     */
+    navigate(id) {
+        let me = this;
+
+        if (me.selectOnNavigate) {
+            me.select(id)
+        } else {
+            me.navigationId = id;
+            me.view.navigateToDate(DateUtil.toLocalNoon(id.split('__')[1]))
+        }
     }
 
     /**
@@ -110,13 +153,14 @@ class DateSelectorModel extends Model {
      * @param {Object} data
      */
     onKeyDownEnter(data) {
-        let inHeader = data.path?.some(node => node.cls?.includes('neo-dateselector-header'));
+        let me       = this,
+            inHeader = data.path?.some(node => node.cls?.includes('neo-dateselector-header'));
 
         if (!inHeader) {
             let targetId = data.path?.[0]?.cls?.includes('neo-cell') ? data.path[0].id : null,
-                id       = (!this.selectOnNavigate && this.navigationId) || this.items[0] || targetId;
+                id       = (!me.selectOnNavigate && me.navigationId) || me.items[0] || targetId;
 
-            id && this.view.selectDate(id.split('__')[1])
+            id && me.view.selectDate(id.split('__')[1])
         }
     }
 
@@ -244,44 +288,6 @@ class DateSelectorModel extends Model {
     }
 
     /**
-     * @summary Routes arrow movement to committed selection or to the view's uncommitted date display.
-     * @param {String} id
-     * @protected
-     */
-    navigate(id) {
-        if (this.selectOnNavigate) {
-            this.select(id)
-        } else {
-            this.navigationId = id;
-            this.view.navigateToDate(DateUtil.toLocalNoon(id.split('__')[1]))
-        }
-    }
-
-    /**
-     * @summary Removes the temporary keyboard annotation when a selection replaces it.
-     */
-    clearNavigation() {
-        if (this.navigationId) {
-            let node = this.view.getVdomChild(this.navigationId);
-
-            if (node) {
-                node.cls      = node.cls.filter(cls => cls !== this.navigationCls);
-                node.tabIndex = this.isSelected(this.navigationId) ? 0 : -1
-            }
-
-            this.navigationId = null;
-
-            let selectedNode = this.items[0] && this.view.getVdomChild(this.items[0]);
-
-            if (selectedNode) {
-                selectedNode.tabIndex = 0
-            }
-
-            this.view.update()
-        }
-    }
-
-    /**
      * @param {Neo.component.Base} component
      */
     register(component) {
@@ -320,12 +326,14 @@ class DateSelectorModel extends Model {
      * @returns {Object}
      */
     toJSON() {
+        let me = this;
+
         return {
             ...super.toJSON(),
-            navigationCls   : this.navigationCls,
-            selectOnNavigate: this.selectOnNavigate,
-            stayInColumn    : this.stayInColumn,
-            stayInMonth     : this.stayInMonth
+            navigationCls   : me.navigationCls,
+            selectOnNavigate: me.selectOnNavigate,
+            stayInColumn    : me.stayInColumn,
+            stayInMonth     : me.stayInMonth
         }
     }
 
