@@ -3,6 +3,8 @@ import {expect}                                 from '../../fixtures.mjs';
 import {decodePng}                              from './pngPixels.mjs';
 import {whatsNewFamily, withWhatsNewMembership} from '../../../../src/util/ExampleLink.mjs';
 
+export {whatsNewFamily};
+
 /**
  * @module e2e/utils/portalExamplesCatalog
  * @summary Shared catalog readers, route helpers, card-geometry guards, contrast checks and keyboard-walk utilities
