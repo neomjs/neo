@@ -1,5 +1,5 @@
-import Xhr                                        from '../../../src/data/connection/Xhr.mjs';
-import {orderCatalog}                            from './catalogRecords.mjs';
+import Xhr                                                               from '../../../src/data/connection/Xhr.mjs';
+import {orderCatalog}                                                    from './catalogRecords.mjs';
 import {compareReleaseLines, exampleReleaseLine, withWhatsNewMembership} from '../../../src/util/ExampleLink.mjs';
 
 /**
@@ -37,7 +37,7 @@ class ExampleCatalog extends Xhr {
 
         if (!lines.length) return ordered;
 
-        let newest = lines.sort(compareReleaseLines).at(-1),
+        let newest   = lines.sort(compareReleaseLines).at(-1),
               before = lines.at(-2),
               tier   = record => record.featured ? 0
                   : !record.since || exampleReleaseLine(record.since) === newest ? 1

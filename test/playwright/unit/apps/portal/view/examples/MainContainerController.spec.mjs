@@ -6,23 +6,23 @@ setup({
     }
 });
 
-import {test, expect}                                          from '@playwright/test';
-import fs                                                      from 'node:fs';
-import os                                                      from 'node:os';
-import path                                                    from 'node:path';
-import {fileURLToPath}                                         from 'node:url';
-import {getPublishedExampleFamilies}                           from '../../../../../../../buildScripts/docs/seo/seoJson.mjs';
-import {EXAMPLES_DIR, orderCatalog, readExampleCatalog}        from '../../../../../../../buildScripts/util/exampleCatalog.mjs';
-import Neo                                                     from '../../../../../../../src/Neo.mjs';
-import * as core                                               from '../../../../../../../src/core/_export.mjs';
-import Sorter                                                  from '../../../../../../../src/collection/Sorter.mjs';
-import Example                                                 from '../../../../../../../apps/portal/model/Example.mjs';
-import ExampleCatalog                                          from '../../../../../../../apps/portal/connection/ExampleCatalog.mjs';
+import {test, expect}                                                                  from '@playwright/test';
+import fs                                                                              from 'node:fs';
+import os                                                                              from 'node:os';
+import path                                                                            from 'node:path';
+import {fileURLToPath}                                                                 from 'node:url';
+import {getPublishedExampleFamilies}                                                   from '../../../../../../../buildScripts/docs/seo/seoJson.mjs';
+import {EXAMPLES_DIR, orderCatalog, readExampleCatalog}                                from '../../../../../../../buildScripts/util/exampleCatalog.mjs';
+import Neo                                                                             from '../../../../../../../src/Neo.mjs';
+import * as core                                                                       from '../../../../../../../src/core/_export.mjs';
+import Sorter                                                                          from '../../../../../../../src/collection/Sorter.mjs';
+import Example                                                                         from '../../../../../../../apps/portal/model/Example.mjs';
+import ExampleCatalog                                                                  from '../../../../../../../apps/portal/connection/ExampleCatalog.mjs';
 import {exampleReleaseLine, newestReleaseLine, whatsNewFamily, withWhatsNewMembership} from '../../../../../../../src/util/ExampleLink.mjs';
-import ExampleGroup                                            from '../../../../../../../apps/portal/model/ExampleGroup.mjs';
-import ExamplesList                                            from '../../../../../../../apps/portal/view/examples/List.mjs';
-import ExamplesStore                                           from '../../../../../../../apps/portal/store/Examples.mjs';
-import ExamplesMainContainer                                   from '../../../../../../../apps/portal/view/examples/MainContainer.mjs';
+import ExampleGroup                                                                    from '../../../../../../../apps/portal/model/ExampleGroup.mjs';
+import ExamplesList                                                                    from '../../../../../../../apps/portal/view/examples/List.mjs';
+import ExamplesStore                                                                   from '../../../../../../../apps/portal/store/Examples.mjs';
+import ExamplesMainContainer                                                           from '../../../../../../../apps/portal/view/examples/MainContainer.mjs';
 
 const
     directory = path.dirname(fileURLToPath(import.meta.url)),
