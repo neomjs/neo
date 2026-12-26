@@ -15,6 +15,14 @@ import SearchFilter                             from '../../../src/collection/Se
  * @extends Neo.controller.Component
  */
 class VariablesViewportController extends ComponentController {
+    static config = {
+        /**
+         * @member {String} className='Neo.examples.theme.variables.ViewportController'
+         * @protected
+         */
+        className: 'Neo.examples.theme.variables.ViewportController'
+    }
+
     /**
      * @summary Announces clipboard success or failure through the Explorer's live region.
      * @param {String} message Accessible clipboard status message.
@@ -954,6 +962,4 @@ class VariablesViewportController extends ComponentController {
     }
 }
 
-Neo.setupClass(VariablesViewportController);
-
-export default VariablesViewportController;
+export default Neo.setupClass(VariablesViewportController);
