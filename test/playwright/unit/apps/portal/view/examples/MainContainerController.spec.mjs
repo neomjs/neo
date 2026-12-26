@@ -1367,7 +1367,8 @@ test.describe('Portal examples canonical catalog', () => {
 
         expect(groups[0]).toBe(editionFamily);
         expect(new Set(ExamplesMainContainer.config.familyDefinitions.map(definition => definition.band).filter(Boolean)).size).toBe(5);
-        expect(ExamplesMainContainer.config.familyDefinitions.find(definition => definition.family === 'apps').band).toBeNull();
+        expect(ExamplesMainContainer.config.familyDefinitions.filter(definition => !definition.band).map(definition => definition.family))
+            .toEqual([editionFamily, 'apps', 'canvas', 'multi-window']);
         expect(ExamplesMainContainer.config.familyDefinitions.find(definition => definition.family === 'forms').tileHeading).toBe('Field types');
 
         catalog.forEach(record => {
