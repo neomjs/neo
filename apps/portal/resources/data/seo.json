@@ -1211,7 +1211,7 @@
     },
     "/news/releases/14.3.0": {
         "title": "Neo.mjs v14.3.0 Release Notes",
-        "description": "In Neo.mjs 14.3 you pull the crew schedule of a running app onto your second monitor, file a change there, and the first window shows it at once.",
+        "description": "In the new API reference of Neo.mjs 14.3, classes run on their own pages: change a setting, watch what happens, and move the component into a window.",
         "schemaType": "TechArticle",
         "lastmod": "2026-12-26"
     },
