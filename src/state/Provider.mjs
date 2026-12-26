@@ -197,6 +197,12 @@ class Provider extends Base {
      */
     #ownedStores = new Set()
     /**
+     * Holds the last state of the providers above while the component has no parent, see {@link #onParentChange}.
+     * @member {Neo.state.Provider|null} #standIn=null
+     * @private
+     */
+    #standIn = null
+    /**
      * Bumped on every reactive `stores` replacement and suffixed into generated provider-store ids.
      * A fresh generation keeps implicit ids unique; explicit caller-provided ids remain unchanged
      * and replacement identity is detected by the `stores` config's reference comparator.
@@ -210,6 +216,12 @@ class Provider extends Base {
      * @private
      */
     #recordDataBindings = new Map()
+    /**
+     * The paths that `setData()` has written into a stand-in, `null` for every other provider.
+     * @member {Set<String>|null} #written=null
+     * @private
+     */
+    #written = null
 
     /**
      * @param {Object} config
@@ -265,6 +277,9 @@ class Provider extends Base {
                 // Create a new lazy Effect. During construction, onConstructed() runs it after initial data is set.
                 let effect = new Effect({
                     fn: () => {
+                        // Other providers above mean another owner for the result, whatever the formula reads
+                        me.getRootProvider();
+
                         let
                             hierarchicalData = me.getHierarchyData(),
                             result           = formulaFn(hierarchicalData);
@@ -515,11 +530,45 @@ class Provider extends Base {
      * @param {String|Function} formatter The function that computes the value.
      */
     createBinding(componentId, configKey, formatter) {
-        let
-            me        = this,
+        let me       = this,
+            hasValue = false;
+
+        return me.createBindingEffect({componentId, configKey, fn: component => {
+            let
+                hierarchicalData = me.getHierarchyData(),
+                newValue         = Neo.isFunction(formatter) ? formatter.call(me, hierarchicalData) : hierarchicalData[formatter];
+
+            // The formatter's reads are this effect's dependencies; the writes below are not.
+            // A config's afterSet hooks read other configs of the component on the way to the
+            // DOM, and tracking those would re-run the formatter on every unrelated write.
+            EffectManager.pauseTracking();
+
+            try {
+                component._skipTwoWayPush = configKey;
+                // A config ignores undefined, so what has left the state is cleared with null
+                component[configKey] = hasValue && newValue === undefined ? null : newValue;
+                hasValue ||= newValue !== undefined
+            } finally {
+                delete component._skipTwoWayPush;
+                EffectManager.resumeTracking()
+            }
+        }})
+    }
+
+    /**
+     * @summary Runs the effect of one binding until its component gets destroyed, or the config is bound again.
+     * @param {Object}   data
+     * @param {String}   data.componentId
+     * @param {String}   data.configKey
+     * @param {Function} data.fn Gets the component.
+     * @returns {Neo.core.Effect}
+     * @protected
+     */
+    createBindingEffect({componentId, configKey, fn}) {
+        let me        = this,
             mapKey    = `${componentId}-${configKey}`,
             oldEffect = me.#bindingEffects.get(mapKey),
-            hasValue  = false;
+            cleanup, effect;
 
         if (oldEffect) {
             me.#bindingCleanups.get(mapKey)?.();
@@ -527,36 +576,15 @@ class Provider extends Base {
             oldEffect.destroy()
         }
 
-        let effect = new Effect(() => {
+        effect = new Effect(() => {
             let component = Neo.get(componentId);
 
-            if (component && !component.isDestroyed) {
-                let
-                    hierarchicalData = me.getHierarchyData(),
-                    newValue         = Neo.isFunction(formatter) ? formatter.call(me, hierarchicalData) : hierarchicalData[formatter];
-
-                // The formatter's reads are this effect's dependencies; the writes below are not.
-                // A config's afterSet hooks read other configs of the component on the way to the
-                // DOM, and tracking those would re-run the formatter on every unrelated write.
-                EffectManager.pauseTracking();
-
-                try {
-                    component._skipTwoWayPush = configKey;
-                    // A config ignores undefined, so what has left the state is cleared with null
-                    component[configKey] = hasValue && newValue === undefined ? null : newValue;
-                    hasValue ||= newValue !== undefined
-                } finally {
-                    delete component._skipTwoWayPush;
-                    EffectManager.resumeTracking()
-                }
-            }
+            component && !component.isDestroyed && fn(component)
         });
 
         me.#bindingEffects.set(mapKey, effect);
 
         // The effect observes the component's destruction to clean itself up and detach its observer.
-        let cleanup;
-
         cleanup = me.observeConfig(componentId, 'isDestroying', value => {
             if (value) {
                 cleanup?.();
@@ -594,8 +622,7 @@ class Provider extends Base {
 
             // Determine if it's a store binding or a data binding.
             if (me.isStoreValue(key)) {
-                // For store bindings, resolve the store and assign it to the component config.
-                me.resolveStore(component, configKey, key.substring(7)) // remove the "stores." prefix
+                me.createStoreBinding({component, configKey, storeName: key.substring(7)}) // remove the "stores." prefix
             } else {
                 // For data bindings, create an Effect to keep the component config in sync with the data.
                 me.createBinding(component.id, configKey, key, value.twoWay)
@@ -606,6 +633,66 @@ class Provider extends Base {
         if (hasTwoWayBinding) {
             component[twoWayBindingSymbol] = true
         }
+    }
+
+    /**
+     * @summary Copies the state of this provider and of those above it, for a component that leaves them.
+     * @returns {Neo.state.Provider}
+     * @protected
+     */
+    createStandIn() {
+        let provider = this,
+            standIn  = Neo.create(Provider);
+
+        standIn.#written = new Set();
+
+        while (provider) {
+            Object.entries(provider.#dataConfigs).forEach(([path, config]) => {
+                standIn.#dataConfigs[path] ??= new Config(config.get())
+            });
+
+            // Raw, since the stores stay with their provider
+            standIn._stores = {...provider.stores, ...standIn.stores};
+            provider        = provider.getParent()
+        }
+
+        return standIn
+    }
+
+    /**
+     * @summary Gives a component config the store of that name, and the next one once there is another.
+     *
+     * There is another one after a provider replaced its `stores`, and below the providers of another parent.
+     * Where no provider has a store of that name, the component keeps its own.
+     * @param {Object}             data
+     * @param {Neo.component.Base} data.component
+     * @param {String}             data.configKey The component config to bind (e.g., 'store').
+     * @param {String}             data.storeName
+     * @protected
+     */
+    createStoreBinding({component, configKey, storeName}) {
+        let me    = this,
+            store = me.getStore(storeName);
+
+        // At once, since a batch delays the effect, and a view needs its store to construct
+        if (component[configKey] !== store) {
+            component[configKey] = store
+        }
+
+        me.createBindingEffect({componentId: component.id, configKey, fn: component => {
+            let newStore = me.hasStore(storeName) ? me.getStore(storeName) : store;
+
+            if (newStore !== store) {
+                store = newStore;
+                EffectManager.pauseTracking();
+
+                try {
+                    component[configKey] = store
+                } finally {
+                    EffectManager.resumeTracking()
+                }
+            }
+        }})
     }
 
     /**
@@ -629,6 +716,8 @@ class Provider extends Base {
 
         me.#ownedStores.forEach(store => store.destroy());
         me.#ownedStores.clear();
+
+        me.#standIn?.destroy();
 
         super.destroy()
     }
@@ -770,11 +859,21 @@ class Provider extends Base {
         // If no explicit parent is set, try to find it dynamically via the component.
         // Ensure this.component exists before trying to access its parent.
         if (me.component) {
-            return me.component.parent?.getStateProvider() || null
+            return me.component.parent?.getStateProvider() || me.#standIn
         }
 
         // No explicit parent and no component to derive it from.
         return null
+    }
+
+    /**
+     * @summary The topmost provider above this one, or itself. An effect that asks for it runs again once
+     * one of the providers in between gets another parent.
+     * @returns {Neo.state.Provider}
+     * @protected
+     */
+    getRootProvider() {
+        return this.getParent()?.getRootProvider() || this
     }
 
     /**
@@ -921,6 +1020,7 @@ class Provider extends Base {
         let targetProvider = originStateProvider ? originStateProvider.findWriteOwner(key) : me;
 
         me.#setConfigValue(targetProvider, key, value, null);
+        originStateProvider && targetProvider.#written?.add(key);
 
         // This is the "reactivity bubbling" logic. When a leaf property like 'user.name' changes,
         // we must also trigger effects that depend on the parent object 'user'. We do this by
@@ -998,6 +1098,49 @@ class Provider extends Base {
     }
 
     /**
+     * @summary Bridges the time in which the component of this provider has no parent, not even the body.
+     *
+     * A dock workspace with a pane in another window outlives its page, and the reloaded page takes it in again.
+     * In between, a stand-in holds the last state of the providers above: bindings and formulas keep their values,
+     * and no key of the page gets created here, where it would hide the same key of the next page.
+     * What `setData()` writes into the stand-in goes to the next providers.
+     * @param {Neo.component.Base|null} oldParent
+     */
+    onParentChange(oldParent) {
+        let me          = this,
+            {component} = me,
+            standIn     = me.#standIn,
+            data        = {};
+
+        // An instance that was passed in belongs to no component, and finds no provider through one
+        if (!component) {
+            return
+        }
+
+        EffectManager.pauseTracking();
+
+        try {
+            if (!component.parentComponent && !component.parentId) {
+                me.#standIn ??= oldParent?.getStateProvider()?.createStandIn() || null
+            } else if (standIn) {
+                standIn.#written.forEach(path => {
+                    let config = standIn.getDataConfig(path);
+
+                    if (config) {
+                        data[path] = config.get()
+                    }
+                });
+
+                me.#standIn = null;
+                standIn.destroy();
+                me.setData(data)
+            }
+        } finally {
+            EffectManager.resumeTracking()
+        }
+    }
+
+    /**
      * Recursively processes a data object, creating or updating Neo.core.Config instances
      * for each property and storing them in the #dataConfigs map.
      * @param {Object} obj The data object to process.
@@ -1028,19 +1171,6 @@ class Provider extends Base {
                 me.clearDescendantDataConfigs(fullPath)
             }
         })
-    }
-
-    /**
-     * @param {Neo.component.Base} component
-     * @param {String}             configName
-     * @param {String}             storeName
-     */
-    resolveStore(component, configName, storeName) {
-        let store = this.getStore(storeName);
-
-        if (component[configName] !== store) {
-            component[configName] = store
-        }
     }
 
     /**

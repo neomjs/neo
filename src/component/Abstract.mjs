@@ -442,6 +442,7 @@ class Abstract extends Base {
 
         ComponentManager.onParentComponentChange(me, oldValue);
         if (oldValue !== undefined) {
+            me.stateProvider?.onParentChange(oldValue);
             me.syncLocaleRegistration(true);
             me.syncModalPortalOwner(true)
         }
@@ -458,6 +459,7 @@ class Abstract extends Base {
 
         ComponentManager.onParentIdChange(me, oldValue);
         if (oldValue !== undefined) {
+            me.stateProvider?.onParentChange(Neo.getComponent(oldValue));
             me.syncLocaleRegistration(true);
             me.syncModalPortalOwner(true)
         }
@@ -735,7 +737,8 @@ class Abstract extends Base {
     }
 
     /**
-     * Returns this.stateProvider or the closest parent stateProvider
+     * Returns this.stateProvider or the closest parent stateProvider.
+     * Without a stateProvider of its own, a component stays with the one it found first, also after a move.
      * @param {String} [ntype]
      * @returns {Neo.state.Provider|null}
      */

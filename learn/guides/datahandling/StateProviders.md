@@ -47,6 +47,12 @@ This proxy provides a unified, deeply reactive view of data across the entire St
 
 This effects-based system significantly reduces boilerplate, eliminating the need for manual event firing and listening. It handles dependency tracking and cross-instance updates automatically.
 
+### When a Component Moves
+
+A component with a state provider of its own can move below other providers. Its bindings, store bindings and formulas follow: they read from the providers that are above it now, and write to them. While such a component has no parent at all, like a dock workspace whose page reloads, the last state of the former providers stands in for them, and what you set meanwhile goes to the next ones.
+
+A component without a state provider of its own stays with the one it found first.
+
 ## Inline State Providers
 
 > **Standalone workspace note:** `Neo.state.Provider` is loaded on demand. Whenever you declare an inline `stateProvider` object in your own workspace, import `StateProvider` and pass `module: StateProvider` inside `stateProvider`. The live previews below use `'../state/Provider.mjs'`; in an `npx neo-app` workspace view (for example `apps/my-app/view/MainView.mjs`), import from `'../../../node_modules/neo.mjs/src/state/Provider.mjs'` (adjusted to your file's depth).
