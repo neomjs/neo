@@ -414,7 +414,12 @@ class Columns extends Collection {
     replaceColumns(columns) {
         let me             = this,
             columnDefaults = me.gridContainer?.columnDefaults,
-            instances      = [];
+            instances      = [],
+            // Pooled cell components survive a column replacement: rows key them by dataField, so a
+            // nested cell is reused by the new column instance for its field and never created again.
+            // Its measured depth is therefore carried over, or the new instance reports the flat
+            // default and a window flush stops above the nested child (issue 25077).
+            cellDepths     = new Map((me.items || []).filter(column => column.cellDepth > 1).map(column => [column.dataField, column.cellDepth]));
 
         if (columns) {
             let normalized = me.flattenColumns(columns);
@@ -426,7 +431,14 @@ class Columns extends Collection {
             normalized = me.sortColumns(normalized);
 
             for (let i = 0, len = normalized.length; i < len; i++) {
-                instances.push(me.createColumn(normalized[i]))
+                let instance  = me.createColumn(normalized[i]),
+                    cellDepth = cellDepths.get(instance.dataField);
+
+                if (cellDepth && instance.cellDepth !== undefined) {
+                    instance.cellDepth = Math.max(instance.cellDepth, cellDepth)
+                }
+
+                instances.push(instance)
             }
         }
 
