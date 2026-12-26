@@ -296,7 +296,7 @@ class MainContainer extends Container {
                     me.createSettingsContainer(true).then(() => {
                         // short delay to ensure the vnode already exists
                         me.timeout(50).then(() => {
-                            me.items[1].items[2].expand()
+                            me.items[1].items[2]?.expand()
                         })
                     })
                 }
@@ -485,10 +485,10 @@ class MainContainer extends Container {
      */
     beforeSetViews(value, oldValue) {
         let validViews = this.getStaticConfig('validViews'),
-            invalid    = Array.isArray(value) ? value.find(view => !validViews.includes(view)) : value;
+            invalid    = Array.isArray(value) ? value.filter(view => !validViews.includes(view)) : [value];
 
-        if (!Array.isArray(value) || invalid !== undefined) {
-            console.error(invalid, 'is not a valid entry for views. Stick to:', validViews);
+        if (invalid.length > 0) {
+            console.error(...invalid, 'is not a valid entry for views. Stick to:', validViews);
             return oldValue
         }
 
@@ -639,6 +639,11 @@ class MainContainer extends Container {
         let me = this;
 
         return import('./SettingsContainer.mjs').then(module => {
+            // While the module was loading, the config can be turned off, or another call can have been faster
+            if (me.isDestroyed || !me.useSettingsContainer || me.items[1].items[2]) {
+                return
+            }
+
             me.items[1].add({
                 module             : module.default,
                 collapsed,

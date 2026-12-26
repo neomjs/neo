@@ -42,15 +42,15 @@ function readPeriod(calendar) {
 test.describe('Neo.calendar.view.MainContainer header period', () => {
     let calendar, originalDomEvents;
 
+    test.beforeEach(() => {
+        originalDomEvents = Neo.main.DomEvents
+    });
+
     test.afterEach(async () => {
         await new Promise(resolve => setTimeout(resolve, 25));
         calendar?.destroy();
-        calendar = null;
-
-        if (originalDomEvents !== undefined) {
-            Neo.main.DomEvents = originalDomEvents;
-            originalDomEvents  = undefined
-        }
+        calendar           = null;
+        Neo.main.DomEvents = originalDomEvents
     });
 
     test('formats Day, Week, Month and hides in Year view', async () => {
@@ -210,8 +210,10 @@ test.describe('Neo.calendar.view.MainContainer header period', () => {
             useSettingsContainer: false
         });
 
-        calendar.views = ['day', 'invalid'];
-        expect(calendar.views).toEqual(['day', 'week', 'month', 'year']);
+        for (const views of [['day', 'invalid'], ['day', undefined]]) {
+            calendar.views = views;
+            expect(calendar.views).toEqual(['day', 'week', 'month', 'year'])
+        }
 
         calendar.views = ['week', 'month'];
         expect(calendar.views).toEqual(['week', 'month'])
@@ -238,8 +240,6 @@ test.describe('Neo.calendar.view.MainContainer header period', () => {
     });
 
     test('turning the settings container off after it was opened removes only the settings parts', async () => {
-        originalDomEvents = Neo.main.DomEvents;
-
         Neo.main.DomEvents = {
             ...originalDomEvents,
             registerDisabledInputChars  : Neo.emptyFn,
@@ -259,12 +259,32 @@ test.describe('Neo.calendar.view.MainContainer header period', () => {
 
         calendar.settingsExpanded = true;
         await expect.poll(() => calendar.items[1].items.length).toBe(3);
-        await new Promise(resolve => setTimeout(resolve, 90));
 
         calendar.useSettingsContainer = false;
 
         expect(calendar.items[1].items).toEqual([sideBar, cards]);
         expect(calendar.getReference('settings-button')).toBeFalsy()
+    });
+
+    test('turning the settings container off while it is still loading keeps it out', async () => {
+        calendar = Neo.create({
+            module             : MainContainer,
+            appName,
+            calendarStoreConfig: {data: []},
+            eventStoreConfig   : {data: []}
+        });
+
+        await expect.poll(() => calendar.getReference('settings-button')).toBeTruthy();
+
+        let [sideBar, cards] = calendar.items[1].items;
+
+        calendar.settingsExpanded     = true;
+        calendar.useSettingsContainer = false;
+
+        await import('../../../../src/calendar/view/SettingsContainer.mjs');
+        await new Promise(resolve => setTimeout(resolve, 60));
+
+        expect(calendar.items[1].items).toEqual([sideBar, cards])
     });
 
     test('a fast on and off toggle does not bring the settings button back', async () => {
