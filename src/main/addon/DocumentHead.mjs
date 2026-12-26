@@ -109,10 +109,10 @@ class DocumentHead extends Base {
         }
 
         if (selector) {
-            const existingTag = document.head.querySelector(selector);
+            let existingTag = document.head.querySelector(selector);
 
             if (existingTag) {
-                const attrs = {};
+                let attrs = {};
 
                 for (const attr of existingTag.attributes) {
                     attrs[attr.name] = attr.value

@@ -189,10 +189,10 @@ class DomEvents extends Base {
         }
 
         // Unsupported browsers keep the measurements made with their currently available fonts.
-        const fonts = document.fonts;
+        let fonts = document.fonts;
 
         if (typeof fonts?.addEventListener === 'function' && typeof fonts.removeEventListener === 'function') {
-            const listener = me.onFontChange.bind(me);
+            let listener = me.onFontChange.bind(me);
 
             me.#fontEvents = {fonts, listener};
             fonts.addEventListener('loadingdone',  listener);
@@ -208,7 +208,7 @@ class DomEvents extends Base {
         let me = this;
 
         if (me.#fontEvents) {
-            const {fonts, listener} = me.#fontEvents;
+            let {fonts, listener} = me.#fontEvents;
 
             fonts.removeEventListener('loadingdone',  listener);
             fonts.removeEventListener('loadingerror', listener);
@@ -364,7 +364,7 @@ class DomEvents extends Base {
             path = event.path || [];
         }
 
-        const result = {
+        let result = {
             path     : path.map(e => this.getTargetData(e, event.type, false)),
             target   : this.getTargetData(event.target, event.type, true),
             timeStamp: event.timeStamp,
@@ -516,7 +516,7 @@ class DomEvents extends Base {
      * @protected
      */
     getHashEntrySearch() {
-        const entry = globalThis.history?.state?.neoHashSearchEntry;
+        let entry = globalThis.history?.state?.neoHashSearchEntry;
 
         return entry && entry === location.href ? location.search.substring(1) : ''
     }
@@ -528,8 +528,8 @@ class DomEvents extends Base {
      * @protected
      */
     recordHashSearchEntry(boot=false) {
-        const {history, location} = globalThis,
-              state               = history?.state;
+        let {history, location} = globalThis,
+            state               = history?.state;
 
         if (location?.search && location.hash?.startsWith('#/') &&
             (state === null || Neo.isObject(state) && !Object.hasOwn(state, 'neoHashSearchEntry'))) {
@@ -546,7 +546,7 @@ class DomEvents extends Base {
      * @returns {String}
      */
     getRouteKey() {
-        const search = location.search?.startsWith('?') ? location.search.substring(1) : (location.search || '');
+        let search = location.search?.startsWith('?') ? location.search.substring(1) : (location.search || '');
 
         return `${this.getRoute()}?${search}`
     }
@@ -707,7 +707,7 @@ class DomEvents extends Base {
             return false
         }
 
-        const routePath = normalizeRoutePathname(url.pathname, Neo.config.routerBasePath);
+        let routePath = normalizeRoutePathname(url.pathname, Neo.config.routerBasePath);
 
         me.setRoute(routePath + url.search + url.hash);
         return true
@@ -945,14 +945,14 @@ class DomEvents extends Base {
             // A key the App Worker handles for this exact node: it still gets the event, only the default is gone.
             // The worker cannot cancel a default after the fact, so it registers the node before the key arrives.
             // When the target is `document.body`, callers register against `'document.body'` because body often has no id.
-            const preventId = target === document.body ? (target.id || 'document.body') : target.id;
+            let preventId = target === document.body ? (target.id || 'document.body') : target.id;
 
-            const keyRegion          = target.closest?.('[data-neo-worker-keys]'),
-                  ownsGridNavigation = keyRegion?.dataset?.neoOwnsGridNavigation === 'true',
-                  nestedNativeAction = ownsGridNavigation && target !== keyRegion && target.closest?.('button,a[href]') &&
+            let keyRegion          = target.closest?.('[data-neo-worker-keys]'),
+                ownsGridNavigation = keyRegion?.dataset?.neoOwnsGridNavigation === 'true',
+                nestedNativeAction = ownsGridNavigation && target !== keyRegion && target.closest?.('button,a[href]') &&
                     (event.key === ' ' || event.key === 'Enter'),
-                  regionKeys = !nestedNativeAction && !isInput && !target.isContentEditable && !event.altKey && !event.ctrlKey &&
-                !event.metaKey && !event.shiftKey && keyRegion?.dataset?.neoWorkerKeys;
+                regionKeys         = !nestedNativeAction && !isInput && !target.isContentEditable && !event.altKey && !event.ctrlKey &&
+                    !event.metaKey && !event.shiftKey && keyRegion?.dataset?.neoWorkerKeys;
 
             if (preventDefaultKeys[preventId]?.includes(event.key) || regionKeys && regionKeys.split(' ').includes(ownsGridNavigation && event.key === ' ' ? 'Space' : event.key)) {
                 event.preventDefault()
@@ -1179,7 +1179,7 @@ class DomEvents extends Base {
      * @protected
      */
     onFontChange() {
-        const binding = this.#fontEvents;
+        let binding = this.#fontEvents;
 
         if (binding && !this.isDestroyed) {
             Neo.worker.Manager.sendMessage('app', {
@@ -1329,7 +1329,7 @@ class DomEvents extends Base {
      * @protected
      */
     parseQueryValues(query) {
-        const result = {};
+        let result = {};
 
         for (const [key, value] of Object.entries(query)) {
             result[key] = Array.isArray(value)
@@ -1412,20 +1412,20 @@ class DomEvents extends Base {
      * @returns {String}
      */
     resolveRouterBasePath() {
-        const {config} = Neo;
+        let {config} = Neo;
 
         if (config.routerMode !== 'pathname' || config.routerBasePath || Neo.hasExplicitRouterBasePath) {
             return config.routerBasePath || ''
         }
 
-        const baseHref = globalThis.document?.querySelector?.('base[href]')?.getAttribute('href');
+        let baseHref = globalThis.document?.querySelector?.('base[href]')?.getAttribute('href');
 
         if (!baseHref || !globalThis.location) {
             return ''
         }
 
         try {
-            const basePathname = new URL(baseHref, location.href || `${location.origin}${location.pathname}`).pathname.replace(/\/+$/, '');
+            let basePathname = new URL(baseHref, location.href || `${location.origin}${location.pathname}`).pathname.replace(/\/+$/, '');
 
             if (basePathname && (location.pathname === basePathname || location.pathname.startsWith(basePathname + '/'))) {
                 config.routerBasePath = basePathname
@@ -1501,12 +1501,12 @@ class DomEvents extends Base {
 
         if (Neo.config.routerMode !== 'pathname') {
             if (replace) {
-                const
+                let
                     cleanHash = route ? `#${route.replace(/^#/, '')}` : '',
                     nextUrl   = `${location.pathname}${location.search}${cleanHash}`;
 
                 if (`${location.pathname}${location.search}${location.hash}` !== nextUrl) {
-                    const state = history.state;
+                    let state = history.state;
 
                     history.replaceState(state?.neoHashSearchEntry ? {...state, neoHashSearchEntry: null} : state, '', nextUrl);
                     me.recordHashSearchEntry();

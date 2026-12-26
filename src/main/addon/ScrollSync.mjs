@@ -203,7 +203,7 @@ class ScrollSync extends Base {
         // Ensure idempotency: if the exact same registration already exists, do nothing.
         // If a registration with the same ID but different parameters exists, unregister the old one first.
         if (me.registrations.has(id)) {
-            const oldReg = me.registrations.get(id);
+            let oldReg = me.registrations.get(id);
             if (oldReg.direction === direction && oldReg.fromId === fromId && oldReg.toId === toId && oldReg.twoWay === twoWay) {
                 return
             }

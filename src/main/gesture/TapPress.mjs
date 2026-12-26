@@ -59,8 +59,8 @@ class TapPress extends Base {
      * @param {Object[]} lifted
      */
     trackTap(claim, kind, lifted) {
-        const {owner, node, sequence, frame: {contacts, elapsed, trusted, pointerType}} = claim,
-              {repeatDistance, repeatInterval, tapDuration, tapTolerance}                = this.settings;
+        let {owner, node, sequence, frame: {contacts, elapsed, trusted, pointerType}} = claim,
+            {repeatDistance, repeatInterval, tapDuration, tapTolerance}               = this.settings;
         let state = this.#taps.get(claim);
 
         if (kind === 'cancel') {
@@ -82,7 +82,7 @@ class TapPress extends Base {
         if (!state) return;
 
         for (const point of [...contacts, ...lifted]) {
-            const origin = state.origins.get(point.id);
+            let origin = state.origins.get(point.id);
 
             if (!origin) {
                 state.origins.set(point.id, point)
@@ -93,7 +93,7 @@ class TapPress extends Base {
         }
 
         if (contacts.length) {
-            const total = contacts.reduce((sum, point) => ({x: sum.x + point.x, y: sum.y + point.y}), {x: 0, y: 0});
+            let total = contacts.reduce((sum, point) => ({x: sum.x + point.x, y: sum.y + point.y}), {x: 0, y: 0});
 
             state.count = Math.max(state.count, contacts.length);
             state.focal = {x: total.x / contacts.length, y: total.y / contacts.length};
@@ -102,16 +102,16 @@ class TapPress extends Base {
 
         this.#taps.delete(claim);
 
-        const focal = state.count === 1 ? lifted[0] : state.focal;
+        let focal = state.count === 1 ? lifted[0] : state.focal;
         if (!focal) return;
 
-        const {x, y}   = focal,
-              time     = sequence.startedAt + elapsed,
-              recent   = this.#lastTaps.get(owner) ?? new Map(),
-              previous = recent.get(trusted),
-              close    = previous?.node === node && previous.pointerType === pointerType && previous.contactCount === state.count &&
-                  time - previous.time >= 0 && time - previous.time <= repeatInterval && Math.hypot(x - previous.x, y - previous.y) <= repeatDistance,
-              count    = close ? previous.count + 1 : 1;
+        let {x, y}   = focal,
+            time     = sequence.startedAt + elapsed,
+            recent   = this.#lastTaps.get(owner) ?? new Map(),
+            previous = recent.get(trusted),
+            close    = previous?.node === node && previous.pointerType === pointerType && previous.contactCount === state.count &&
+                time - previous.time >= 0 && time - previous.time <= repeatInterval && Math.hypot(x - previous.x, y - previous.y) <= repeatDistance,
+            count    = close ? previous.count + 1 : 1;
 
         recent.set(trusted, {contactCount: state.count, node, pointerType, time, count, x, y});
         this.#lastTaps.set(owner, recent);
@@ -125,8 +125,8 @@ class TapPress extends Base {
      * @param {Object[]} lifted
      */
     trackPress(claim, kind, lifted) {
-        const {contacts, elapsed} = claim.frame,
-              win                 = this.doc.defaultView;
+        let {contacts, elapsed} = claim.frame,
+            win                 = this.doc.defaultView;
         let state = this.#presses.get(claim);
 
         if (kind === 'cancel') {
@@ -138,17 +138,17 @@ class TapPress extends Base {
             return
         }
 
-        const point = contacts[0] ?? lifted[0];
+        let point = contacts[0] ?? lifted[0];
 
         if (!state && kind === 'start' && contacts.length === 1) {
-            const {holdMs = this.settings.pressHoldMs, moveTolerance = this.settings.pressMoveTolerance} = claim.owner.gestureOptions?.press ?? {};
+            let {holdMs = this.settings.pressHoldMs, moveTolerance = this.settings.pressMoveTolerance} = claim.owner.gestureOptions?.press ?? {};
 
             state = {origin: point, focal: {x: point.x, y: point.y}, moveTolerance};
             this.#presses.set(claim, state);
             state.timer = win.setTimeout(() => {
                 if (this.isDestroyed || !claim.live || !claim.node.isConnected || this.doc.hidden) return;
 
-                const openedAt = Math.max(claim.frame.elapsed, win.performance.now() - claim.sequence.startedAt);
+                let openedAt = Math.max(claim.frame.elapsed, win.performance.now() - claim.sequence.startedAt);
                 claim.sequence.elapsed = openedAt;
                 claim.sequence.pressCommitted = true;
                 state.started = true;

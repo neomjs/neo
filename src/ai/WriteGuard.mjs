@@ -120,96 +120,20 @@ class WriteGuard extends Base {
     }
 
     /**
-     * @summary Acquire-and-hold a write lease, returning creation/re-entry provenance and its fenced token.
-     *
-     * A lazy sweep runs first. Same-writer exact re-entry refreshes `lastTouchAt` and returns the existing
-     * token; a newly-created hold receives a new token. Invalid clock/TTL configuration denies without
-     * mutating existing state. `reclaimed` contains the independently inspectable expiry receipts observed
-     * by this request.
-     *
-     * A lease belongs to its component, wherever that one goes: with `parentOf` the held paths are brought up to
-     * date first, so they are compared on the same tree as the requested one.
-     * @param {Object} lock
-     * @param {Function} [parentOf] The parent id lookup which `lock.subtreePath` was derived with.
-     * @returns {{granted: Boolean, conflict: Object|null, errors: String[], created: Boolean, reentrant: Boolean, token: Number|null, acquisition: Object|null, reclaimed: Object[]}}
-     */
-    requestWrite(lock, parentOf) {
-        let now = this.readNow();
-
-        if (now === null || !this.hasValidTtl()) {
-            return {
-                granted    : false,
-                conflict   : null,
-                errors     : [now === null ? 'invalid-write-lease-clock' : 'invalid-write-lease-ttl'],
-                created    : false,
-                reentrant  : false,
-                token      : null,
-                acquisition: null,
-                reclaimed  : []
-            }
-        }
-
-        let reclaimed = this.sweepExpired(now);
-
-        parentOf && this.followComponents(parentOf);
-
-        let {lockTable, granted, conflict, errors, created, reentrant, acquiredLock} =
-            LockRegistry.acquire(this.locks, lock);
-
-        if (!granted) {
-            return {
-                granted,
-                conflict   : conflict ? WriteGuard.copyLease(conflict) : null,
-                errors,
-                created,
-                reentrant,
-                token      : null,
-                acquisition: null,
-                reclaimed
-            }
-        }
-
-        let lease = created
-            ? {
-                ...acquiredLock,
-                token      : ++this.tokenSequence,
-                acquiredAt : now,
-                lastTouchAt: now,
-                inFlight   : 0,
-                // Once another operation re-enters this generation, the creator no longer has exclusive
-                // authority to auto-release it on failure. TTL/disconnect remain the safe cleanup paths.
-                shared     : false
-            }
-            : {...acquiredLock, lastTouchAt: now, shared: true};
-
-        this.locks = lockTable.map(held => held === acquiredLock ? lease : held);
-
-        return {
-            granted,
-            conflict   : null,
-            errors,
-            created,
-            reentrant,
-            token      : lease.token,
-            acquisition: WriteGuard.copyAcquisition({created, lease, reentrant}),
-            reclaimed
-        }
-    }
-
-    /**
      * @summary Begin an admitted operation under its fenced acquisition and protect it from expiry.
      * @param {Object} acquisition Receipt returned by {@link requestWrite}.
      * @returns {{began: Boolean}}
      */
     beginWrite(acquisition) {
-        let   current = this.findCurrent(acquisition),
-              now     = this.readNow();
+        let   me      = this,
+              current = me.findCurrent(acquisition),
+              now     = me.readNow();
 
         if (!current || now === null) {
             return {began: false}
         }
 
-        this.replaceCurrent(current, {
+        me.replaceCurrent(current, {
             ...current,
             lastTouchAt: now,
             inFlight   : current.inFlight + 1
@@ -234,14 +158,15 @@ class WriteGuard extends Base {
      * @returns {{ended: Boolean, released: Boolean, retained: Boolean}}
      */
     endWrite(acquisition, {failed=false, mutationDisposition='unknown', error} = {}) {
-        let current = this.findCurrent(acquisition);
+        let me      = this,
+            current = me.findCurrent(acquisition);
 
         if (!current || current.inFlight < 1) {
             return {ended: false, released: false, retained: false}
         }
 
         let
-            observedAt = this.readNow() ?? current.lastTouchAt,
+            observedAt = me.readNow() ?? current.lastTouchAt,
             updated    = {
                 ...current,
                 lastTouchAt: observedAt,
@@ -251,7 +176,7 @@ class WriteGuard extends Base {
                 current.shared !== true &&
                 (mutationDisposition === 'pre-mutation' || mutationDisposition === 'rollback-complete');
 
-        this.replaceCurrent(current, updated);
+        me.replaceCurrent(current, updated);
 
         if (!failed) {
             return {ended: true, released: false, retained: true}
@@ -260,133 +185,15 @@ class WriteGuard extends Base {
         let errorMessage = error instanceof Error ? error.message : typeof error === 'string' ? error : null;
 
         if (safeToRelease) {
-            this.locks = this.locks.filter(held => held !== updated);
-            this.recordReceipt('error-release', updated, observedAt, {mutationDisposition, error: errorMessage});
+            me.locks = me.locks.filter(held => held !== updated);
+            me.recordReceipt('error-release', updated, observedAt, {mutationDisposition, error: errorMessage});
 
             return {ended: true, released: true, retained: false}
         }
 
-        this.recordReceipt('error-retained', updated, observedAt, {mutationDisposition, error: errorMessage});
+        me.recordReceipt('error-retained', updated, observedAt, {mutationDisposition, error: errorMessage});
 
         return {ended: true, released: false, retained: true}
-    }
-
-    /**
-     * @summary Refresh the current generation only when the fenced token still matches.
-     * @param {Object} acquisition Receipt returned by {@link requestWrite}.
-     * @returns {{touched: Boolean}}
-     */
-    touchWrite(acquisition) {
-        let   current = this.findCurrent(acquisition),
-              now     = this.readNow();
-
-        if (!current || now === null) {
-            return {touched: false}
-        }
-
-        this.replaceCurrent(current, {...current, lastTouchAt: now});
-
-        return {touched: true}
-    }
-
-    /**
-     * @summary Release one idle held generation with the exact acquisition token.
-     *
-     * Descriptor-only or stale-token calls are rejected; an in-flight operation is never explicitly
-     * released through this path. Disconnect release remains separately authoritative.
-     * @param {Object} acquisition Receipt returned by {@link requestWrite}.
-     * @returns {{released: Boolean, reason: String|null}}
-     */
-    releaseWrite(acquisition) {
-        let current = this.findCurrent(acquisition);
-
-        if (!current) {
-            return {released: false, reason: 'stale-token'}
-        }
-        if (current.inFlight > 0) {
-            return {released: false, reason: 'in-flight'}
-        }
-
-        let observedAt = this.readNow() ?? current.lastTouchAt;
-
-        this.locks = this.locks.filter(held => held !== current);
-        this.recordReceipt('explicit-release', current, observedAt);
-
-        return {released: true, reason: null}
-    }
-
-    /**
-     * @summary Release every lock a writer holds — the immediate disconnect / worker-restart authority.
-     * @param {Object} selector
-     * @param {String} [selector.agentId]
-     * @param {String} [selector.sessionId]
-     * @returns {{released: Number}}
-     */
-    releaseAgent(selector) {
-        let before                = this.locks;
-        let {lockTable, released} = LockRegistry.releaseAll(before, selector);
-        let observedAt            = this.readNow();
-
-        this.locks = lockTable;
-
-        if (released > 0) {
-            before.filter(held => !lockTable.includes(held)).forEach(held => {
-                this.recordReceipt('disconnect-release', held, observedAt ?? held.lastTouchAt)
-            })
-        }
-
-        return {released}
-    }
-
-    /**
-     * @summary Deep snapshot of currently-held leases after an inspection-time lazy sweep.
-     * @returns {Object[]}
-     */
-    heldLocks() {
-        let now = this.readNow();
-
-        if (now !== null && this.hasValidTtl()) {
-            this.sweepExpired(now)
-        }
-
-        return this.locks.map(WriteGuard.copyLease)
-    }
-
-    /**
-     * @summary Deep snapshot of the bounded independently inspectable lifecycle receipt ledger.
-     * @returns {Object[]}
-     */
-    leaseReceipts() {
-        let now = this.readNow();
-
-        if (now !== null && this.hasValidTtl()) {
-            this.sweepExpired(now)
-        }
-
-        return this.receiptLog.map(WriteGuard.copyReceipt)
-    }
-
-    /**
-     * @summary Read the injected clock without allowing a broken clock to mutate lease state.
-     * @returns {Number|null}
-     * @protected
-     */
-    readNow() {
-        try {
-            let now = this.nowFn();
-            return Number.isFinite(now) ? now : null
-        } catch {
-            return null
-        }
-    }
-
-    /**
-     * @summary Whether the configured idle TTL can safely drive expiry.
-     * @returns {Boolean}
-     * @protected
-     */
-    hasValidTtl() {
-        return Number.isFinite(this.leaseTtlMs) && this.leaseTtlMs > 0
     }
 
     /**
@@ -424,38 +231,56 @@ class WriteGuard extends Base {
     }
 
     /**
-     * @summary Replace one live lease by object identity.
-     * @param {Object} current
-     * @param {Object} replacement
+     * @summary Whether the configured idle TTL can safely drive expiry.
+     * @returns {Boolean}
      * @protected
      */
-    replaceCurrent(current, replacement) {
-        this.locks = this.locks.map(held => held === current ? replacement : held)
+    hasValidTtl() {
+        return Number.isFinite(this.leaseTtlMs) && this.leaseTtlMs > 0
     }
 
     /**
-     * @summary Reclaim only idle expired generations and emit one receipt per reclaimed lease.
-     * @param {Number} now
-     * @returns {Object[]} Defensive expiry receipt copies.
+     * @summary Deep snapshot of currently-held leases after an inspection-time lazy sweep.
+     * @returns {Object[]}
+     */
+    heldLocks() {
+        let me  = this,
+            now = me.readNow();
+
+        if (now !== null && me.hasValidTtl()) {
+            me.sweepExpired(now)
+        }
+
+        return me.locks.map(WriteGuard.copyLease)
+    }
+
+    /**
+     * @summary Deep snapshot of the bounded independently inspectable lifecycle receipt ledger.
+     * @returns {Object[]}
+     */
+    leaseReceipts() {
+        let me  = this,
+            now = me.readNow();
+
+        if (now !== null && me.hasValidTtl()) {
+            me.sweepExpired(now)
+        }
+
+        return me.receiptLog.map(WriteGuard.copyReceipt)
+    }
+
+    /**
+     * @summary Read the injected clock without allowing a broken clock to mutate lease state.
+     * @returns {Number|null}
      * @protected
      */
-    sweepExpired(now) {
-        let kept = [], reclaimed = [];
-
-        this.locks.forEach(held => {
-            let expired = held.inFlight === 0 && Number.isFinite(held.lastTouchAt) &&
-                now - held.lastTouchAt >= this.leaseTtlMs;
-
-            if (expired) {
-                reclaimed.push(this.recordReceipt('expired', held, now))
-            } else {
-                kept.push(held)
-            }
-        });
-
-        this.locks = kept;
-
-        return reclaimed
+    readNow() {
+        try {
+            let now = this.nowFn();
+            return Number.isFinite(now) ? now : null
+        } catch {
+            return null
+        }
     }
 
     /**
@@ -468,21 +293,207 @@ class WriteGuard extends Base {
      * @protected
      */
     recordReceipt(reason, lease, observedAt, details = {}) {
-        let receipt = {
-            ...WriteGuard.copyLease(lease),
-            reason,
-            observedAt,
-            ...details
-        };
+        let me      = this,
+            receipt = {
+                ...WriteGuard.copyLease(lease),
+                reason,
+                observedAt,
+                ...details
+            };
 
         try {
-            let limit = Number.isInteger(this.receiptLimit) && this.receiptLimit > 0 ? this.receiptLimit : 100;
-            this.receiptLog = [...this.receiptLog, receipt].slice(-limit)
+            let limit = Number.isInteger(me.receiptLimit) && me.receiptLimit > 0 ? me.receiptLimit : 100;
+            me.receiptLog = [...me.receiptLog, receipt].slice(-limit)
         } catch {
             // Observability failure must never alter the lock decision.
         }
 
         return WriteGuard.copyReceipt(receipt)
+    }
+
+    /**
+     * @summary Release every lock a writer holds — the immediate disconnect / worker-restart authority.
+     * @param {Object} selector
+     * @param {String} [selector.agentId]
+     * @param {String} [selector.sessionId]
+     * @returns {{released: Number}}
+     */
+    releaseAgent(selector) {
+        let me                    = this,
+            before                = me.locks,
+            {lockTable, released} = LockRegistry.releaseAll(before, selector),
+            observedAt            = me.readNow();
+
+        me.locks = lockTable;
+
+        if (released > 0) {
+            before.filter(held => !lockTable.includes(held)).forEach(held => {
+                me.recordReceipt('disconnect-release', held, observedAt ?? held.lastTouchAt)
+            })
+        }
+
+        return {released}
+    }
+
+    /**
+     * @summary Release one idle held generation with the exact acquisition token.
+     *
+     * Descriptor-only or stale-token calls are rejected; an in-flight operation is never explicitly
+     * released through this path. Disconnect release remains separately authoritative.
+     * @param {Object} acquisition Receipt returned by {@link requestWrite}.
+     * @returns {{released: Boolean, reason: String|null}}
+     */
+    releaseWrite(acquisition) {
+        let me      = this,
+            current = me.findCurrent(acquisition);
+
+        if (!current) {
+            return {released: false, reason: 'stale-token'}
+        }
+        if (current.inFlight > 0) {
+            return {released: false, reason: 'in-flight'}
+        }
+
+        let observedAt = me.readNow() ?? current.lastTouchAt;
+
+        me.locks = me.locks.filter(held => held !== current);
+        me.recordReceipt('explicit-release', current, observedAt);
+
+        return {released: true, reason: null}
+    }
+
+    /**
+     * @summary Replace one live lease by object identity.
+     * @param {Object} current
+     * @param {Object} replacement
+     * @protected
+     */
+    replaceCurrent(current, replacement) {
+        this.locks = this.locks.map(held => held === current ? replacement : held)
+    }
+
+    /**
+     * @summary Acquire-and-hold a write lease, returning creation/re-entry provenance and its fenced token.
+     *
+     * A lazy sweep runs first. Same-writer exact re-entry refreshes `lastTouchAt` and returns the existing
+     * token; a newly-created hold receives a new token. Invalid clock/TTL configuration denies without
+     * mutating existing state. `reclaimed` contains the independently inspectable expiry receipts observed
+     * by this request.
+     *
+     * A lease belongs to its component, wherever that one goes: with `parentOf` the held paths are brought up to
+     * date first, so they are compared on the same tree as the requested one.
+     * @param {Object} lock
+     * @param {Function} [parentOf] The parent id lookup which `lock.subtreePath` was derived with.
+     * @returns {{granted: Boolean, conflict: Object|null, errors: String[], created: Boolean, reentrant: Boolean, token: Number|null, acquisition: Object|null, reclaimed: Object[]}}
+     */
+    requestWrite(lock, parentOf) {
+        let me  = this,
+            now = me.readNow();
+
+        if (now === null || !me.hasValidTtl()) {
+            return {
+                granted    : false,
+                conflict   : null,
+                errors     : [now === null ? 'invalid-write-lease-clock' : 'invalid-write-lease-ttl'],
+                created    : false,
+                reentrant  : false,
+                token      : null,
+                acquisition: null,
+                reclaimed  : []
+            }
+        }
+
+        let reclaimed = me.sweepExpired(now);
+
+        parentOf && me.followComponents(parentOf);
+
+        let {lockTable, granted, conflict, errors, created, reentrant, acquiredLock} =
+            LockRegistry.acquire(me.locks, lock);
+
+        if (!granted) {
+            return {
+                granted,
+                conflict   : conflict ? WriteGuard.copyLease(conflict) : null,
+                errors,
+                created,
+                reentrant,
+                token      : null,
+                acquisition: null,
+                reclaimed
+            }
+        }
+
+        let lease = created
+            ? {
+                ...acquiredLock,
+                token      : ++me.tokenSequence,
+                acquiredAt : now,
+                lastTouchAt: now,
+                inFlight   : 0,
+                // Once another operation re-enters this generation, the creator no longer has exclusive
+                // authority to auto-release it on failure. TTL/disconnect remain the safe cleanup paths.
+                shared     : false
+            }
+            : {...acquiredLock, lastTouchAt: now, shared: true};
+
+        me.locks = lockTable.map(held => held === acquiredLock ? lease : held);
+
+        return {
+            granted,
+            conflict   : null,
+            errors,
+            created,
+            reentrant,
+            token      : lease.token,
+            acquisition: WriteGuard.copyAcquisition({created, lease, reentrant}),
+            reclaimed
+        }
+    }
+
+    /**
+     * @summary Reclaim only idle expired generations and emit one receipt per reclaimed lease.
+     * @param {Number} now
+     * @returns {Object[]} Defensive expiry receipt copies.
+     * @protected
+     */
+    sweepExpired(now) {
+        let me        = this,
+            kept      = [],
+            reclaimed = [];
+
+        me.locks.forEach(held => {
+            let expired = held.inFlight === 0 && Number.isFinite(held.lastTouchAt) &&
+                now - held.lastTouchAt >= me.leaseTtlMs;
+
+            if (expired) {
+                reclaimed.push(me.recordReceipt('expired', held, now))
+            } else {
+                kept.push(held)
+            }
+        });
+
+        me.locks = kept;
+
+        return reclaimed
+    }
+
+    /**
+     * @summary Refresh the current generation only when the fenced token still matches.
+     * @param {Object} acquisition Receipt returned by {@link requestWrite}.
+     * @returns {{touched: Boolean}}
+     */
+    touchWrite(acquisition) {
+        let   me      = this,
+              current = me.findCurrent(acquisition),
+              now     = me.readNow();
+
+        if (!current || now === null) {
+            return {touched: false}
+        }
+
+        me.replaceCurrent(current, {...current, lastTouchAt: now});
+
+        return {touched: true}
     }
 }
 

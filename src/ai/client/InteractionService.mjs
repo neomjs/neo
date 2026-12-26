@@ -99,215 +99,18 @@ class InteractionService extends Service {
     }
 
     /**
-     * Simulates a native DOM event sequence on the client.
-     *
-     * @param {Object} params
-     * @param {Object[]} params.events - Sequence of event config objects
+     * @summary Dispatches one event through its window's EventSimulator, imported into that window once.
+     * @param {Object} data          The event to dispatch
+     * @param {String} data.id       The target's DOM id, or `'document.body'`
+     * @param {Object} data.options  The event constructor options
+     * @param {String} data.type     The event type, e.g. `'mousemove'`
+     * @param {String} data.windowId The window that owns the target
      * @returns {Promise<Boolean>}
      */
-    async simulateEvent({events}) {
-        let me      = this,
-            success = true;
+    async dispatch({id, options, type, windowId}) {
+        let EventSimulator = await Neo.currentWorker.getAddon('EventSimulator', windowId);
 
-        if (!Array.isArray(events)) {
-            throw new Error('InteractionService: events must be an array')
-        }
-
-        for (const event of events) {
-            if (event.delay) {
-                await me.timeout(event.delay)
-            }
-
-            let dispatched = await me.dispatch({
-                id      : event.targetId,
-                options : event.options,
-                type    : event.type,
-                windowId: event.windowId
-            });
-
-            success = dispatched && success
-        }
-
-        return success
-    }
-
-    /**
-     * @summary Reads one window's current Main-realm geometry with a finite inner-viewport origin.
-     *
-     * The Window manager is the cross-window projection, but an ordinary dedicated-worker window
-     * can connect before publishing a geometry record. Atomic automation needs live geometry at
-     * execution time anyway, so the owning Main realm is the authority and the manager's shared
-     * calculator keeps browser-chrome normalization identical to the projection path.
-     * @param {String} windowId
-     * @returns {Promise<Object>}
-     * @protected
-     */
-    async resolveWindow(windowId) {
-        if (typeof windowId !== 'string' || !windowId) {
-            throw new Error('windowId must be a non-empty string')
-        }
-
-        let
-            windowData = await Neo.Main.getWindowData({windowId}),
-            geometry   = windowData ? WindowManager.calculateGeometry(windowData) : null;
-
-        if (!geometry?.innerRect || !Number.isFinite(geometry.innerRect.x) || !Number.isFinite(geometry.innerRect.y)) {
-            throw new Error(`window '${windowId}' has no live inner-viewport geometry`)
-        }
-
-        return {id: windowId, ...geometry}
-    }
-
-    /**
-     * @summary Reads one target's visual viewport rect from its owning Main realm.
-     * @param {String} targetId
-     * @param {String} windowId
-     * @returns {Promise<Object>}
-     * @protected
-     */
-    async resolveDomRect(targetId, windowId) {
-        let rect = await Neo.main.DomAccess.getBoundingClientRect({id: targetId, windowId});
-
-        if (
-            !rect || !Number.isFinite(rect.x) || !Number.isFinite(rect.y) ||
-            !Number.isFinite(rect.width) || !Number.isFinite(rect.height) ||
-            rect.width <= 0 || rect.height <= 0
-        ) {
-            throw new Error(`target '${targetId}' in window '${windowId}' has no finite rendered rectangle`)
-        }
-
-        return rect
-    }
-
-    /**
-     * @summary Validates one normalized node anchor.
-     * @param {Object|null} anchor
-     * @returns {{x:Number,y:Number}}
-     * @protected
-     */
-    normalizeAnchor(anchor) {
-        anchor ??= defaultAnchor;
-
-        if (
-            !Neo.isObject(anchor) || !Number.isFinite(anchor.x) || !Number.isFinite(anchor.y) ||
-            anchor.x < 0 || anchor.x > 1 || anchor.y < 0 || anchor.y > 1
-        ) {
-            throw new Error('anchor must contain finite x/y values in [0,1]')
-        }
-
-        return {x: anchor.x, y: anchor.y}
-    }
-
-    /**
-     * @summary Converts a target-window local point into both global screen and source-event client
-     * coordinates. Destination windows provide geometry only; every event still routes to source Main.
-     * @param {Object} options
-     * @param {Number} options.clientX
-     * @param {Number} options.clientY
-     * @param {Object} options.sourceWindow
-     * @param {String} options.windowId
-     * @returns {Promise<Object>}
-     * @protected
-     */
-    async resolvePoint({clientX, clientY, sourceWindow, targetId, windowId}) {
-        if (!Number.isFinite(clientX) || !Number.isFinite(clientY)) {
-            throw new Error('target-local clientX/clientY must be finite')
-        }
-
-        let
-            targetWindow = windowId === sourceWindow.id ? sourceWindow : await this.resolveWindow(windowId),
-            screen       = {
-                x: targetWindow.innerRect.x + clientX,
-                y: targetWindow.innerRect.y + clientY
-            };
-
-        return {
-            screen,
-            sourceEventClient: {
-                x: screen.x - sourceWindow.innerRect.x,
-                y: screen.y - sourceWindow.innerRect.y
-            },
-            targetClient: {x: clientX, y: clientY},
-            ...(targetId ? {targetId} : {}),
-            windowId
-        }
-    }
-
-    /**
-     * @summary Resolves one DOM node descriptor at its normalized visual anchor.
-     * @param {Object} descriptor
-     * @param {Object} sourceWindow
-     * @returns {Promise<Object>}
-     * @protected
-     */
-    async resolveNodePoint({anchor, targetId, windowId}, sourceWindow) {
-        if (typeof targetId !== 'string' || !targetId || typeof windowId !== 'string' || !windowId) {
-            throw new Error('node mode requires non-empty targetId and windowId')
-        }
-
-        let
-            normalized = this.normalizeAnchor(anchor),
-            rect       = await this.resolveDomRect(targetId, windowId);
-
-        return this.resolvePoint({
-            clientX: rect.x + rect.width  * normalized.x,
-            clientY: rect.y + rect.height * normalized.y,
-            sourceWindow,
-            targetId,
-            windowId
-        })
-    }
-
-    /**
-     * @summary Resolves one destination/waypoint descriptor through exactly one declared mode.
-     * @param {Object} descriptor
-     * @param {Object} source
-     * @param {Object} sourceWindow
-     * @param {Boolean} allowDelta
-     * @returns {Promise<Object>}
-     * @protected
-     */
-    async resolveDescriptor(descriptor, source, sourceWindow, allowDelta=true) {
-        if (!Neo.isObject(descriptor)) {
-            throw new Error('destination and waypoints must be objects')
-        }
-
-        if (Object.hasOwn(descriptor, 'screenX') || Object.hasOwn(descriptor, 'screenY')) {
-            throw new Error('caller-supplied screen coordinates are not accepted; Engine derives them from window geometry')
-        }
-
-        let
-            nodeMode  = Object.hasOwn(descriptor, 'targetId'),
-            pointMode = Object.hasOwn(descriptor, 'clientX') || Object.hasOwn(descriptor, 'clientY'),
-            deltaMode = Object.hasOwn(descriptor, 'deltaX') || Object.hasOwn(descriptor, 'deltaY'),
-            modeCount = Number(nodeMode) + Number(pointMode) + Number(deltaMode);
-
-        if (modeCount !== 1 || (deltaMode && !allowDelta)) {
-            throw new Error(`descriptor requires exactly one ${allowDelta ? 'node, point, or delta' : 'node or point'} mode`)
-        }
-
-        if (nodeMode) {
-            return this.resolveNodePoint(descriptor, sourceWindow)
-        }
-
-        if (pointMode) {
-            if (typeof descriptor.windowId !== 'string' || !descriptor.windowId) {
-                throw new Error('point mode requires windowId')
-            }
-
-            return this.resolvePoint({...descriptor, sourceWindow})
-        }
-
-        if (!Number.isFinite(descriptor.deltaX) || !Number.isFinite(descriptor.deltaY)) {
-            throw new Error('delta mode requires finite deltaX/deltaY')
-        }
-
-        return this.resolvePoint({
-            clientX : source.targetClient.x + descriptor.deltaX,
-            clientY : source.targetClient.y + descriptor.deltaY,
-            sourceWindow,
-            windowId: source.windowId
-        })
+        return await EventSimulator.dispatch({id, options, type, windowId})
     }
 
     /**
@@ -319,7 +122,8 @@ class InteractionService extends Service {
      * @returns {Promise<Object>}
      */
     async driveDrag({destination, durationMs, source, steps=defaultSteps, waypoints=[]}={}) {
-        let resolvedSource      = null,
+        let me                  = this,
+            resolvedSource      = null,
             resolvedDestination = null,
             executionStarted    = false;
 
@@ -342,15 +146,15 @@ class InteractionService extends Service {
                 throw new Error('waypoints must be an array')
             }
 
-            let sourceWindow = await this.resolveWindow(source.windowId);
+            let sourceWindow = await me.resolveWindow(source.windowId);
 
-            resolvedSource      = await this.resolveNodePoint(source, sourceWindow);
-            resolvedDestination = await this.resolveDescriptor(destination, resolvedSource, sourceWindow, true);
+            resolvedSource      = await me.resolveNodePoint(source, sourceWindow);
+            resolvedDestination = await me.resolveDescriptor(destination, resolvedSource, sourceWindow, true);
 
             let resolvedWaypoints = [];
 
             for (const waypoint of waypoints) {
-                resolvedWaypoints.push(await this.resolveDescriptor(waypoint, resolvedSource, sourceWindow, false))
+                resolvedWaypoints.push(await me.resolveDescriptor(waypoint, resolvedSource, sourceWindow, false))
             }
 
             await Neo.Main.importAddon({name: 'DragDrop', windowId: source.windowId});
@@ -393,7 +197,8 @@ class InteractionService extends Service {
      * @returns {Promise<Object>} An observed Engine receipt or an explicit provider refusal.
      */
     async driveGesture(request, context) {
-        let   provider = request?.provider,
+        let   me       = this,
+              provider = request?.provider,
               fail     = (status, code, message, observationAvailable=true) => ({
                   error    : {code, message},
                   observed : [],
@@ -420,7 +225,7 @@ class InteractionService extends Service {
         }
 
         let   {target, windowId} = plan,
-              writer             = context == null ? null : this.transactionOwner(context),
+              writer             = context == null ? null : me.transactionOwner(context),
               departed           = () => fail('interrupted', 'GESTURE_WRITER_DEPARTED', 'the writer departed before replay began');
 
         let acquisition, flight, flights, receipt,
@@ -435,7 +240,7 @@ class InteractionService extends Service {
         }
 
         if (writer) {
-            flights = this.#gestureReplays.get(writer);
+            flights = me.#gestureReplays.get(writer);
 
             if (flights && [...flights].some(entry => entry.departed)) {
                 return departed()
@@ -443,13 +248,13 @@ class InteractionService extends Service {
 
             if (!flights) {
                 flights = new Set();
-                this.#gestureReplays.set(writer, flights)
+                me.#gestureReplays.set(writer, flights)
             }
 
             flight = {
                 departed  : false,
                 dispatched: false,
-                replayId  : (Neo.currentWorker?.id ?? this.id) + ':gesture:' + ++this.#gestureSequence,
+                replayId  : (Neo.currentWorker?.id ?? me.id) + ':gesture:' + ++me.#gestureSequence,
                 windowId
             };
             flight.settled = new Promise(resolve => {flight.settle = resolve});
@@ -457,7 +262,7 @@ class InteractionService extends Service {
         }
 
         try {
-            await this.resolveDomRect(target, windowId);
+            await me.resolveDomRect(target, windowId);
             await Neo.Main.importAddon({name: 'EventSimulator', windowId});
 
             if (flight) {
@@ -476,7 +281,7 @@ class InteractionService extends Service {
                 }
 
                 try {
-                    acquisition = this.assertWritable(context, owner.id)
+                    acquisition = me.assertWritable(context, owner.id)
                 } catch (error) {
                     return fail('denied', 'GESTURE_WRITE_DENIED', error.message)
                 }
@@ -513,17 +318,17 @@ class InteractionService extends Service {
             try {
                 if (acquisition) {
                     if (receipt?.success) {
-                        this.finishWritable(acquisition)
+                        me.finishWritable(acquisition)
                     } else {
                         let refused = receipt?.observed.length === 0 && ['busy', 'invalid', 'unavailable'].includes(receipt.status);
 
-                        this.failWritable(acquisition, receipt?.error?.message, refused ? 'pre-mutation' : 'unknown')
+                        me.failWritable(acquisition, receipt?.error?.message, refused ? 'pre-mutation' : 'unknown')
                     }
                 }
             } finally {
                 if (flight) {
                     flights.delete(flight);
-                    if (!flights.size) this.#gestureReplays.delete(writer);
+                    if (!flights.size) me.#gestureReplays.delete(writer);
                     flight.settle()
                 }
             }
@@ -531,18 +336,219 @@ class InteractionService extends Service {
     }
 
     /**
-     * @summary Dispatches one event through its window's EventSimulator, imported into that window once.
-     * @param {Object} data          The event to dispatch
-     * @param {String} data.id       The target's DOM id, or `'document.body'`
-     * @param {Object} data.options  The event constructor options
-     * @param {String} data.type     The event type, e.g. `'mousemove'`
-     * @param {String} data.windowId The window that owns the target
+     * @summary Validates one normalized node anchor.
+     * @param {Object|null} anchor
+     * @returns {{x:Number,y:Number}}
+     * @protected
+     */
+    normalizeAnchor(anchor) {
+        anchor ??= defaultAnchor;
+
+        if (
+            !Neo.isObject(anchor) || !Number.isFinite(anchor.x) || !Number.isFinite(anchor.y) ||
+            anchor.x < 0 || anchor.x > 1 || anchor.y < 0 || anchor.y > 1
+        ) {
+            throw new Error('anchor must contain finite x/y values in [0,1]')
+        }
+
+        return {x: anchor.x, y: anchor.y}
+    }
+
+    /**
+     * @summary Resolves one destination/waypoint descriptor through exactly one declared mode.
+     * @param {Object} descriptor
+     * @param {Object} source
+     * @param {Object} sourceWindow
+     * @param {Boolean} allowDelta
+     * @returns {Promise<Object>}
+     * @protected
+     */
+    async resolveDescriptor(descriptor, source, sourceWindow, allowDelta=true) {
+        let me = this;
+
+        if (!Neo.isObject(descriptor)) {
+            throw new Error('destination and waypoints must be objects')
+        }
+
+        if (Object.hasOwn(descriptor, 'screenX') || Object.hasOwn(descriptor, 'screenY')) {
+            throw new Error('caller-supplied screen coordinates are not accepted; Engine derives them from window geometry')
+        }
+
+        let
+            nodeMode  = Object.hasOwn(descriptor, 'targetId'),
+            pointMode = Object.hasOwn(descriptor, 'clientX') || Object.hasOwn(descriptor, 'clientY'),
+            deltaMode = Object.hasOwn(descriptor, 'deltaX') || Object.hasOwn(descriptor, 'deltaY'),
+            modeCount = Number(nodeMode) + Number(pointMode) + Number(deltaMode);
+
+        if (modeCount !== 1 || (deltaMode && !allowDelta)) {
+            throw new Error(`descriptor requires exactly one ${allowDelta ? 'node, point, or delta' : 'node or point'} mode`)
+        }
+
+        if (nodeMode) {
+            return me.resolveNodePoint(descriptor, sourceWindow)
+        }
+
+        if (pointMode) {
+            if (typeof descriptor.windowId !== 'string' || !descriptor.windowId) {
+                throw new Error('point mode requires windowId')
+            }
+
+            return me.resolvePoint({...descriptor, sourceWindow})
+        }
+
+        if (!Number.isFinite(descriptor.deltaX) || !Number.isFinite(descriptor.deltaY)) {
+            throw new Error('delta mode requires finite deltaX/deltaY')
+        }
+
+        return me.resolvePoint({
+            clientX : source.targetClient.x + descriptor.deltaX,
+            clientY : source.targetClient.y + descriptor.deltaY,
+            sourceWindow,
+            windowId: source.windowId
+        })
+    }
+
+    /**
+     * @summary Reads one target's visual viewport rect from its owning Main realm.
+     * @param {String} targetId
+     * @param {String} windowId
+     * @returns {Promise<Object>}
+     * @protected
+     */
+    async resolveDomRect(targetId, windowId) {
+        let rect = await Neo.main.DomAccess.getBoundingClientRect({id: targetId, windowId});
+
+        if (
+            !rect || !Number.isFinite(rect.x) || !Number.isFinite(rect.y) ||
+            !Number.isFinite(rect.width) || !Number.isFinite(rect.height) ||
+            rect.width <= 0 || rect.height <= 0
+        ) {
+            throw new Error(`target '${targetId}' in window '${windowId}' has no finite rendered rectangle`)
+        }
+
+        return rect
+    }
+
+    /**
+     * @summary Resolves one DOM node descriptor at its normalized visual anchor.
+     * @param {Object} descriptor
+     * @param {Object} sourceWindow
+     * @returns {Promise<Object>}
+     * @protected
+     */
+    async resolveNodePoint({anchor, targetId, windowId}, sourceWindow) {
+        let me = this;
+
+        if (typeof targetId !== 'string' || !targetId || typeof windowId !== 'string' || !windowId) {
+            throw new Error('node mode requires non-empty targetId and windowId')
+        }
+
+        let
+            normalized = me.normalizeAnchor(anchor),
+            rect       = await me.resolveDomRect(targetId, windowId);
+
+        return me.resolvePoint({
+            clientX: rect.x + rect.width  * normalized.x,
+            clientY: rect.y + rect.height * normalized.y,
+            sourceWindow,
+            targetId,
+            windowId
+        })
+    }
+
+    /**
+     * @summary Converts a target-window local point into both global screen and source-event client
+     * coordinates. Destination windows provide geometry only; every event still routes to source Main.
+     * @param {Object} options
+     * @param {Number} options.clientX
+     * @param {Number} options.clientY
+     * @param {Object} options.sourceWindow
+     * @param {String} options.windowId
+     * @returns {Promise<Object>}
+     * @protected
+     */
+    async resolvePoint({clientX, clientY, sourceWindow, targetId, windowId}) {
+        if (!Number.isFinite(clientX) || !Number.isFinite(clientY)) {
+            throw new Error('target-local clientX/clientY must be finite')
+        }
+
+        let
+            targetWindow = windowId === sourceWindow.id ? sourceWindow : await this.resolveWindow(windowId),
+            screen       = {
+                x: targetWindow.innerRect.x + clientX,
+                y: targetWindow.innerRect.y + clientY
+            };
+
+        return {
+            screen,
+            sourceEventClient: {
+                x: screen.x - sourceWindow.innerRect.x,
+                y: screen.y - sourceWindow.innerRect.y
+            },
+            targetClient: {x: clientX, y: clientY},
+            ...(targetId ? {targetId} : {}),
+            windowId
+        }
+    }
+
+    /**
+     * @summary Reads one window's current Main-realm geometry with a finite inner-viewport origin.
+     *
+     * The Window manager is the cross-window projection, but an ordinary dedicated-worker window
+     * can connect before publishing a geometry record. Atomic automation needs live geometry at
+     * execution time anyway, so the owning Main realm is the authority and the manager's shared
+     * calculator keeps browser-chrome normalization identical to the projection path.
+     * @param {String} windowId
+     * @returns {Promise<Object>}
+     * @protected
+     */
+    async resolveWindow(windowId) {
+        if (typeof windowId !== 'string' || !windowId) {
+            throw new Error('windowId must be a non-empty string')
+        }
+
+        let
+            windowData = await Neo.Main.getWindowData({windowId}),
+            geometry   = windowData ? WindowManager.calculateGeometry(windowData) : null;
+
+        if (!geometry?.innerRect || !Number.isFinite(geometry.innerRect.x) || !Number.isFinite(geometry.innerRect.y)) {
+            throw new Error(`window '${windowId}' has no live inner-viewport geometry`)
+        }
+
+        return {id: windowId, ...geometry}
+    }
+
+    /**
+     * Simulates a native DOM event sequence on the client.
+     *
+     * @param {Object} params
+     * @param {Object[]} params.events - Sequence of event config objects
      * @returns {Promise<Boolean>}
      */
-    async dispatch({id, options, type, windowId}) {
-        let EventSimulator = await Neo.currentWorker.getAddon('EventSimulator', windowId);
+    async simulateEvent({events}) {
+        let me      = this,
+            success = true;
 
-        return await EventSimulator.dispatch({id, options, type, windowId})
+        if (!Array.isArray(events)) {
+            throw new Error('InteractionService: events must be an array')
+        }
+
+        for (const event of events) {
+            if (event.delay) {
+                await me.timeout(event.delay)
+            }
+
+            let dispatched = await me.dispatch({
+                id      : event.targetId,
+                options : event.options,
+                type    : event.type,
+                windowId: event.windowId
+            });
+
+            success = dispatched && success
+        }
+
+        return success
     }
 }
 

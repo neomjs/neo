@@ -65,7 +65,7 @@ class ListMotion extends Base {
      */
     readItems(rootId) {
         return [...(DomAccess.getElement(rootId)?.children || [])].flatMap(node => {
-            const key = node.getAttribute('data-neo-list-record');
+            let key = node.getAttribute('data-neo-list-record');
             return key === null ? [] : [{node, key}]
         })
     }
@@ -87,7 +87,7 @@ class ListMotion extends Base {
      * @param {Object} entry
      */
     release(state, entry) {
-        const {node, transition, priority} = entry;
+        let {node, transition, priority} = entry;
         if (state.animations.get(node) !== entry) return;
         state.animations.delete(node);
         if (node.style.transition === 'none') node.style.setProperty('transition', transition, priority)
@@ -100,7 +100,7 @@ class ListMotion extends Base {
      * @param {String} [data.token] Rejects retirement from an older registration.
      */
     unregister({id, token}) {
-        const state = this.owners.get(id);
+        let state = this.owners.get(id);
         if (state && (token === undefined || token === state.token)) {
             this.cancel(state);
             this.owners.delete(id)
@@ -113,13 +113,13 @@ class ListMotion extends Base {
      * @param {Object} data The native DeltaUpdates payload.
      */
     onUpdate(data) {
-        const batch = [];
+        let batch = [];
         this.owners.forEach((state, id) => {
-            const meta = data.meta?.[id]?.listMotion;
+            let meta = data.meta?.[id]?.listMotion;
             if (!meta || meta.token !== state.token) return;
-            const first = new Map();
+            let first = new Map();
             this.readItems(meta.rootId).forEach(({node, key}) => {
-                const style = getComputedStyle(node);
+                let style = getComputedStyle(node);
                 first.set(key, {node, transform: style.transform, opacity: style.opacity})
             });
             batch.push({id, state, meta, first})
@@ -133,7 +133,7 @@ class ListMotion extends Base {
      * @param {Object} data The same payload whose deltas have now applied successfully.
      */
     onUpdated(data) {
-        const batch = this.batches.get(data) || [];
+        let batch = this.batches.get(data) || [];
         this.batches.delete(data);
         batch.forEach(({id, state, meta, first}) => {
             if (this.owners.get(id) !== state) return;
@@ -142,10 +142,10 @@ class ListMotion extends Base {
                 return
             }
 
-            const items    = this.readItems(meta.rootId), current = new Map(items.map(item => [item.node, item.key]));
-            const retarget = new Set();
+            let items    = this.readItems(meta.rootId), current = new Map(items.map(item => [item.node, item.key]));
+            let retarget = new Set();
             [...state.animations.values()].forEach(entry => {
-                const {node, target} = entry;
+                let {node, target} = entry;
                 if (current.get(node) !== entry.key || node.style.transform !== target.transform ||
                     node.style.opacity !== target.opacity || node.className !== target.className) {
                     retarget.add(node);
@@ -156,16 +156,16 @@ class ListMotion extends Base {
 
             items.forEach(({node, key}) => {
                 if (!node || !node.animate || state.animations.has(node)) return;
-                const prior = first.get(key);
+                let prior = first.get(key);
                 if (prior?.node === node && !retarget.has(node)) return;
-                const transition = node.style.getPropertyValue('transition'), priority = node.style.getPropertyPriority('transition');
+                let transition = node.style.getPropertyValue('transition'), priority = node.style.getPropertyPriority('transition');
                 let entry;
                 try {
                     node.style.setProperty('transition', 'none', 'important');
-                    const style = getComputedStyle(node), target = {transform: style.transform, opacity: style.opacity},
-                        start   = {transform: prior?.transform || target.transform, opacity: prior?.opacity ?? '0'};
+                    let style = getComputedStyle(node), target = {transform: style.transform, opacity: style.opacity},
+                        start = {transform: prior?.transform || target.transform, opacity: prior?.opacity ?? '0'};
                     if (start.transform === target.transform && start.opacity === target.opacity) return;
-                    const animation = node.animate([start, target], {duration: meta.duration, easing: meta.easing});
+                    let animation = node.animate([start, target], {duration: meta.duration, easing: meta.easing});
                     entry = {node, key, animation, transition, priority,
                         target: {transform: node.style.transform, opacity: node.style.opacity, className: node.className}};
                     state.animations.set(node, entry);

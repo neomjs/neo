@@ -46,7 +46,7 @@ class MainThreadBlocker extends Base {
      * @returns {{duration: Number}} The time the loop took, as the main thread measured it
      */
     block({duration=1000}={}) {
-        const
+        let
             start = performance.now(),
             end   = start + Math.min(Math.max(0, duration), this.constructor.maxDuration);
 
