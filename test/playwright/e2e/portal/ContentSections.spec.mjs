@@ -64,6 +64,11 @@ for (const [route, first, second, end, markdown] of [
             )).toBe(true)
         }
 
+        if (route.startsWith('/news/blog/')) {
+            // This article's diagram can replace its source text mid-scroll, moving the bottom past End's target.
+            await expect(scroller.locator('.neo-mermaid svg[aria-roledescription]:not([aria-roledescription="error"])')).toBeVisible()
+        }
+
         await scroller.click({position: {x: 12, y: 12}});
         await page.keyboard.press('End');
         await expect.poll(() => scroller.evaluate(el =>
