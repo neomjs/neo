@@ -61,7 +61,7 @@
             font-weight: 400;
         }
 
-        .portal-examples-edition-link {
+        .portal-examples-whats-new-link {
             align-items: center;
             color: var(--neo-portal-examples-accent-color);
             display: inline-flex;
@@ -134,7 +134,7 @@
         .portal-examples-overview-start {
             margin-top: 12px;
 
-            &:has(.portal-examples-edition-link) {margin-top: 8px;}
+            &:has(.portal-examples-whats-new-link) {margin-top: 8px;}
             .portal-examples-overview-heading {row-gap: 0;}
 
             .portal-examples-overview-heading small {
