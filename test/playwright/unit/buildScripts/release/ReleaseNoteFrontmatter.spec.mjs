@@ -5,6 +5,8 @@ import fs             from 'node:fs';
 import os             from 'node:os';
 import path           from 'node:path';
 import {
+    getReleaseBody,
+    getReleaseLengthProblems,
     getReleaseMentionProblems,
     getReleaseNoteParts,
     stampReleaseNote
@@ -152,6 +154,23 @@ test.describe('release book admission (#23638)', () => {
             fs.rmSync(root, {recursive: true, force: true})
         }
     })
+});
+
+test('GitHub release length includes the commit line but excludes frontmatter and title (#25020)', () => {
+    const repo    = 'neomjs/neo',
+          commit  = 'abcd1234'.repeat(5),
+          suffix  = `\n\nAll changes delivered in 1 atomic commit: [abcd123](https://github.com/neomjs/neo/commit/${commit})\n`,
+          content = '🚀'.padEnd(125_000 - suffix.length, 'x'),
+          stamped = stampReleaseNote(`# Release\n\n${content}\n`, {publishedAt, version: '14.3.0'}),
+          {body}  = getReleaseNoteParts(stamped),
+          preview = getReleaseBody(body, {repo}),
+          over    = getReleaseBody(body + 'x', {repo});
+
+    expect(getReleaseBody(body, {commit, repo})).toBe(content + suffix);
+    expect(preview).toHaveLength(125_000);
+    expect(getReleaseLengthProblems(preview)).toEqual([]);
+    expect(over).toHaveLength(125_001);
+    expect(getReleaseLengthProblems(over)).toEqual(['GitHub release body is 125001 characters (limit 125000, over by 1).'])
 });
 
 test.describe('release contributor mentions (#23828)', () => {

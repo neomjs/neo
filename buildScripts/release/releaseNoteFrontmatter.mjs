@@ -13,7 +13,7 @@ import semver from 'semver';
  */
 
 /**
- * @summary The note's title and its body without frontmatter or title: what `gh release create` receives.
+ * @summary The note's title and its body without frontmatter or title.
  *
  * gray-matter ends the frontmatter at a delimiter on its own line, so a title that contains `---` stays the title.
  * @param {String} content A release note, stamped or not
@@ -28,6 +28,30 @@ export function getReleaseNoteParts(content) {
         body: title ? body.replace(/^#\s+.+$/m, '').trim() : body,
         title
     }
+}
+
+/**
+ * @summary Builds the GitHub release text. Before the squash exists, a full-width SHA reserves its exact space.
+ * @param {String} body             The body from getReleaseNoteParts.
+ * @param {Object} options          Commit link details.
+ * @param {String} options.repo     GitHub owner and repository.
+ * @param {String} [options.commit] The squash commit on main.
+ * @returns {String}
+ */
+export function getReleaseBody(body, {commit = '0'.repeat(40), repo}) {
+    return `${body}\n\nAll changes delivered in 1 atomic commit: [${commit.slice(0, 7)}](https://github.com/${repo}/commit/${commit})\n`
+}
+
+/**
+ * @summary Reports how far the complete release text exceeds GitHub's character limit.
+ * @param {String} body The result of getReleaseBody.
+ * @returns {String[]}
+ */
+export function getReleaseLengthProblems(body) {
+    const {length} = body,
+          limit    = 125_000;
+
+    return length > limit ? [`GitHub release body is ${length} characters (limit ${limit}, over by ${length - limit}).`] : []
 }
 
 /**
