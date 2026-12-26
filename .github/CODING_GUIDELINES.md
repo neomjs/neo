@@ -420,6 +420,8 @@ So a helper becomes an instance method, a `static` method, or a getter — or, w
 to no class, its own module under `src/util/**` consumed by import.
 
 Keep immutable internal constants such as regexes and private grammar tables at module scope.
+Use lower camel case for Neo-owned identifiers, including constants (for example, `labelShaders`),
+and do not use SCREAMING_SNAKE_CASE. Preserve externally defined spellings at their boundaries.
 Use a `static config` descriptor (`{[isDescriptor]: true, merge: 'shallow', value: {...}}`) or a static class field for consumer- or subclass-extensible maps, labels and options.
 
 `buildScripts/util/check-class-module-scope.mjs` enforces this over `{src,apps,examples}/**/*.mjs`, classless
