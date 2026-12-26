@@ -187,9 +187,11 @@ class Buffered extends ComponentList {
      * @protected
      */
     afterSetItemHeight(value, oldValue) {
-        if (this.isConstructed) {
-            this.syncAvailableRows();
-            this.createItems()
+        let me = this;
+
+        if (me.isConstructed) {
+            me.syncAvailableRows();
+            me.createItems()
         }
     }
 
@@ -228,36 +230,6 @@ class Buffered extends ComponentList {
         me.#slotBindings = [];
 
         super.afterSetStore(value, oldValue)
-    }
-
-    /**
-     * @param {Number} value
-     * @param {Number} oldValue
-     * @returns {Number}
-     * @protected
-     */
-    beforeSetBufferRowRange(value, oldValue) {
-        return Number.isInteger(value) && value >= 0 ? value : (oldValue ?? 3)
-    }
-
-    /**
-     * Runtime invalid heights keep the prior valid bound. Construction still fails loudly when no
-     * valid initial height was supplied.
-     * @param {Number|null} value
-     * @param {Number|null} oldValue
-     * @returns {Number|null}
-     * @protected
-     */
-    beforeSetItemHeight(value, oldValue) {
-        if (Number.isFinite(value) && value > 0) {
-            return value
-        }
-
-        if (Number.isFinite(oldValue) && oldValue > 0) {
-            return oldValue
-        }
-
-        throw new TypeError('[Neo.list.Buffered] itemHeight must be a positive finite number')
     }
 
     /**
@@ -300,24 +272,33 @@ class Buffered extends ComponentList {
     }
 
     /**
-     * Captures the first visible logical record + within-row pixel offset from current Store truth.
+     * @param {Number} value
+     * @param {Number} oldValue
+     * @returns {Number}
      * @protected
      */
-    captureScrollAnchor() {
-        let me    = this,
-            count = me.store?.getCount() || 0;
+    beforeSetBufferRowRange(value, oldValue) {
+        return Number.isInteger(value) && value >= 0 ? value : (oldValue ?? 3)
+    }
 
-        if (count === 0) {
-            me.anchorRecordId = null;
-            me.anchorOffset   = 0;
-            return
+    /**
+     * Runtime invalid heights keep the prior valid bound. Construction still fails loudly when no
+     * valid initial height was supplied.
+     * @param {Number|null} value
+     * @param {Number|null} oldValue
+     * @returns {Number|null}
+     * @protected
+     */
+    beforeSetItemHeight(value, oldValue) {
+        if (Number.isFinite(value) && value > 0) {
+            return value
         }
 
-        let index    = Math.min(count - 1, Math.floor(me.scrollTop / me.itemHeight)),
-              record = me.store.getAt(index);
+        if (Number.isFinite(oldValue) && oldValue > 0) {
+            return oldValue
+        }
 
-        me.anchorRecordId = record ? me.getRecordId(record) : null;
-        me.anchorOffset   = me.scrollTop - index * me.itemHeight
+        throw new TypeError('[Neo.list.Buffered] itemHeight must be a positive finite number')
     }
 
     /**
@@ -350,6 +331,72 @@ class Buffered extends ComponentList {
         }
 
         return [start, start + poolSize]
+    }
+
+    /**
+     * Captures the logical record and physical slot which own focus before a range rebind. No slot
+     * means there is no mounted DOM target to reconcile after delivery.
+     * @returns {Object|null}
+     * @protected
+     */
+    captureItemFocusState() {
+        let me                  = this,
+            {focusIndex, store} = me;
+
+        if (focusIndex === null || !store) {
+            return null
+        }
+
+        let
+            logicalIndex = Neo.isNumber(focusIndex) ? focusIndex : store.indexOf(focusIndex),
+            record       = logicalIndex < 0 ? focusIndex : store.getAt(logicalIndex),
+            recordId     = record && me.getRecordId(record),
+            slot         = recordId === null || recordId === undefined
+                ? undefined
+                : me.recordSlotMap.get(me.toRecordMapKey(recordId));
+
+        return slot === undefined ? null : {focusIndex, logicalIndex, recordId, slot}
+    }
+
+    /**
+     * Captures the first visible logical record + within-row pixel offset from current Store truth.
+     * @protected
+     */
+    captureScrollAnchor() {
+        let me    = this,
+            count = me.store?.getCount() || 0;
+
+        if (count === 0) {
+            me.anchorRecordId = null;
+            me.anchorOffset   = 0;
+            return
+        }
+
+        let index    = Math.min(count - 1, Math.floor(me.scrollTop / me.itemHeight)),
+              record = me.store.getAt(index);
+
+        me.anchorRecordId = record ? me.getRecordId(record) : null;
+        me.anchorOffset   = me.scrollTop - index * me.itemHeight
+    }
+
+    /**
+     * Extends the existing list render hook with a bounded physical slot. When `itemConfig` exists,
+     * the slot owns one reusable component; otherwise ordinary List text rendering remains available.
+     * @param {Object} record
+     * @param {Number} logicalIndex
+     * @param {Number} poolIndex
+     * @returns {Object[]|Object|String}
+     */
+    createItemContent(record, logicalIndex, poolIndex) {
+        let me = this;
+
+        if (!me.itemConfig) {
+            return super.createItemContent(record, logicalIndex, poolIndex)
+        }
+
+        let component = me.getPooledComponent(record, logicalIndex, poolIndex);
+
+        return component ? [component.createVdomReference()] : super.createItemContent(record, logicalIndex, poolIndex)
     }
 
     /**
@@ -415,26 +462,6 @@ class Buffered extends ComponentList {
     }
 
     /**
-     * Extends the existing list render hook with a bounded physical slot. When `itemConfig` exists,
-     * the slot owns one reusable component; otherwise ordinary List text rendering remains available.
-     * @param {Object} record
-     * @param {Number} logicalIndex
-     * @param {Number} poolIndex
-     * @returns {Object[]|Object|String}
-     */
-    createItemContent(record, logicalIndex, poolIndex) {
-        let me = this;
-
-        if (!me.itemConfig) {
-            return super.createItemContent(record, logicalIndex, poolIndex)
-        }
-
-        let component = me.getPooledComponent(record, logicalIndex, poolIndex);
-
-        return component ? [component.createVdomReference()] : super.createItemContent(record, logicalIndex, poolIndex)
-    }
-
-    /**
      * One semantic pool row. The binding stamp lets a contact detect recycling even when the same record returns.
      * @param {Object} item `{record, logicalIndex, poolIndex}`
      * @returns {Object}
@@ -480,36 +507,6 @@ class Buffered extends ComponentList {
     }
 
     /**
-     * Maps logical selection ids onto their currently mounted physical slot before delegating to
-     * the normal vdom lookup. An unmounted selected record correctly resolves to null; selection
-     * state remains tracked and is restored when the record mounts.
-     * @param {String} id
-     * @param {Object} vdom=this.vdom
-     * @returns {Object|null}
-     */
-    getVdomChild(id, vdom=this.vdom) {
-        let lookupId = id;
-
-        if (typeof id === 'string' && id.startsWith(this.getLogicalIdPrefix())) {
-            let recordId = this.getItemRecordId(id),
-                  slot   = this.recordSlotMap.get(this.toRecordMapKey(recordId));
-
-            lookupId = slot === undefined ? id : this.getSlotId(slot)
-        }
-
-        return super.getVdomChild(lookupId, vdom)
-    }
-
-    /**
-     * @param {Number} [count=this.store.getCount()]
-     * @returns {Number}
-     * @protected
-     */
-    getMaxScrollTop(count=this.store?.getCount() || 0) {
-        return Math.max(0, count * this.itemHeight - this.viewportHeight)
-    }
-
-    /**
      * A logical selection id remains record-owned even though mounted vdom ids are slot-owned.
      * @param {Object|String|Number} recordOrId
      * @returns {String}
@@ -535,15 +532,16 @@ class Buffered extends ComponentList {
             return null
         }
 
-        let logicalPrefix = this.getLogicalIdPrefix(),
-              slotPrefix  = `${this.id}__slot-`;
+        let me            = this,
+            logicalPrefix = me.getLogicalIdPrefix(),
+            slotPrefix    = `${me.id}__slot-`;
 
         let value;
 
         if (nodeOrId.startsWith(logicalPrefix)) {
             value = decodeURIComponent(nodeOrId.slice(logicalPrefix.length))
         } else if (nodeOrId.startsWith(slotPrefix)) {
-            value = this.slotRecordIds[Number(nodeOrId.slice(slotPrefix.length))]
+            value = me.slotRecordIds[Number(nodeOrId.slice(slotPrefix.length))]
         } else {
             // Floating row menus can bubble through the owning component without sharing its slot ids.
             return null
@@ -552,7 +550,7 @@ class Buffered extends ComponentList {
         // A refused key canonicalizes to undefined and falls through to the null contract below,
         // which is the same answer this returned for an id it could not resolve.
         if (value !== null && value !== undefined) {
-            value = this.store.getCanonicalKey(value)
+            value = me.store.getCanonicalKey(value)
         }
 
         return value ?? null
@@ -564,6 +562,17 @@ class Buffered extends ComponentList {
      */
     getLogicalIdPrefix() {
         return `${this.id}__record-`
+    }
+
+    /**
+     * @param {Number} [count=this.store.getCount()]
+     * @returns {Number}
+     * @protected
+     */
+    getMaxScrollTop(count=this.store?.getCount() || 0) {
+        let me = this;
+
+        return Math.max(0, count * me.itemHeight - me.viewportHeight)
     }
 
     /**
@@ -646,51 +655,25 @@ class Buffered extends ComponentList {
     }
 
     /**
-     * Ensures a logical Store index is mounted, updating both vdom scroll state and painted scroll
-     * state before focus/selection delegates to the existing List contracts.
-     * @param {Number} index
-     * @returns {Boolean}
+     * Maps logical selection ids onto their currently mounted physical slot before delegating to
+     * the normal vdom lookup. An unmounted selected record correctly resolves to null; selection
+     * state remains tracked and is restored when the record mounts.
+     * @param {String} id
+     * @param {Object} vdom=this.vdom
+     * @returns {Object|null}
      */
-    scrollToIndex(index) {
-        let me    = this,
-            count = me.store?.getCount() || 0;
+    getVdomChild(id, vdom=this.vdom) {
+        let me       = this,
+            lookupId = id;
 
-        if (!Number.isInteger(index) || index < 0 || index >= count) {
-            return false
+        if (typeof id === 'string' && id.startsWith(me.getLogicalIdPrefix())) {
+            let recordId = me.getItemRecordId(id),
+                slot     = me.recordSlotMap.get(me.toRecordMapKey(recordId));
+
+            lookupId = slot === undefined ? id : me.getSlotId(slot)
         }
 
-        let firstVisible  = Math.floor(me.scrollTop / me.itemHeight),
-              lastVisible = firstVisible + me.availableRows - 1;
-
-        let nextTop = me.scrollTop;
-
-        if (index < firstVisible) {
-            nextTop = index * me.itemHeight
-        } else if (index > lastVisible) {
-            nextTop = (index - me.availableRows + 1) * me.itemHeight
-        }
-
-        if (nextTop !== me.scrollTop || index < me.mountedRange[0] || index >= me.mountedRange[1]) {
-            me.scrollTop     = Math.min(Math.max(0, nextTop), me.getMaxScrollTop(count));
-            me.vdom.scrollTop = me.scrollTop;
-            me.createItems();
-            me.syncDomScrollTop()
-        }
-
-        return true
-    }
-
-    /**
-     * Buffered override: make the target record visible before ListModel annotates it.
-     * @param {Number|Object} item Store index or record.
-     */
-    selectItem(item) {
-        let me    = this,
-            index = Neo.isNumber(item) ? item : me.store.indexOf(item);
-
-        if (!me.disableSelection && me.scrollToIndex(index)) {
-            me.selectionModel?.selectAt(index)
-        }
+        return super.getVdomChild(lookupId, vdom)
     }
 
     /**
@@ -732,10 +715,11 @@ class Buffered extends ComponentList {
      * Restores the pre-mutation first-visible record when possible, then rebuilds the bounded range.
      */
     onStoreFilter() {
-        let restored = this.restoreScrollAnchor();
+        let me       = this,
+            restored = me.restoreScrollAnchor();
 
-        return this.createItems().then(() => {
-            restored && this.syncDomScrollTop()
+        return me.createItems().then(() => {
+            restored && me.syncDomScrollTop()
         })
     }
 
@@ -744,10 +728,11 @@ class Buffered extends ComponentList {
      * fine-grained sort event. One bounded refresh here is therefore the sort refresh too.
      */
     onStoreLoad() {
-        let restored = this.restoreScrollAnchor();
+        let me       = this,
+            restored = me.restoreScrollAnchor();
 
-        return this.createItems().then(() => {
-            restored && this.syncDomScrollTop()
+        return me.createItems().then(() => {
+            restored && me.syncDomScrollTop()
         })
     }
 
@@ -784,124 +769,6 @@ class Buffered extends ComponentList {
      * same pool twice.
      */
     onStoreSort() {}
-
-    /**
-     * Repositions the scroll model by logical anchor after Store membership/order changed.
-     * @returns {Boolean} Whether the physical scroll position must follow a restored value.
-     * @protected
-     */
-    restoreScrollAnchor() {
-        let me     = this,
-            oldTop = me.scrollTop;
-
-        if (me.scrollTop <= 0) {
-            me.scrollTop = 0;
-            return oldTop !== me.scrollTop
-        }
-
-        let record  = me.anchorRecordId === null ? null : me.store?.get(me.anchorRecordId),
-              index = record ? me.store.indexOf(record) : -1;
-
-        me.scrollTop = index > -1
-            ? index * me.itemHeight + me.anchorOffset
-            : Math.min(me.scrollTop, me.getMaxScrollTop());
-        me.vdom.scrollTop = me.scrollTop;
-
-        return oldTop !== me.scrollTop
-    }
-
-    /**
-     * @summary Destroys pooled row components and unlinks them from this list's stored vnode in one walk.
-     * An ancestor's sync follows its reference to this list into that vnode, where a destroyed row would throw.
-     * Each row stays as the vnode it last rendered, so the next update removes its node, as in `Neo.grid.Body`.
-     * @param {Neo.component.Base[]} components
-     * @protected
-     */
-    retirePooledComponents(components) {
-        if (!components.length) return;
-
-        let retired = {};
-
-        for (const component of components) {
-            retired[component.id] = component.vnode;
-            component.destroy()
-        }
-
-        this.vnode && VNodeUtil.unlinkRetiredReferences(this.vnode, retired)
-    }
-
-    /**
-     * @summary Delivers the App-Worker scroll model to this mounted main-thread list.
-     *
-     * Native scroll capture remains physical authority; programmatic index jumps and Store anchor
-     * restoration use this one effect so the next capture observes, rather than overwrites, the
-     * semantic position.
-     * @protected
-     */
-    syncDomScrollTop() {
-        let me = this;
-
-        me.mounted && Neo.main.DomAccess.scrollTo({
-            direction: 'top',
-            id       : me.id,
-            value    : me.scrollTop,
-            windowId : me.windowId
-        })
-    }
-
-    /**
-     * @protected
-     */
-    syncAvailableRows() {
-        this.availableRows = Math.max(1, Math.ceil(this.viewportHeight / this.itemHeight))
-    }
-
-    /**
-     * @param {String|Number|null} recordId
-     * @returns {String}
-     * @protected
-     */
-    toRecordMapKey(recordId) {
-        return String(recordId)
-    }
-
-    /**
-     * Destroys component slots beyond the new pool cardinality. Holes stay holes so
-     * `Neo.list.Component#destroy` never calls `destroy()` on an undefined element.
-     * @param {Number} poolSize
-     * @protected
-     */
-    trimComponentPool(poolSize) {
-        let items = this.items || [];
-
-        this.retirePooledComponents(items.slice(poolSize).filter(Boolean));
-        items.length = Math.min(items.length, poolSize)
-    }
-
-    /**
-     * Captures the logical record and physical slot which own focus before a range rebind. No slot
-     * means there is no mounted DOM target to reconcile after delivery.
-     * @returns {Object|null}
-     * @protected
-     */
-    captureItemFocusState() {
-        let me                  = this,
-            {focusIndex, store} = me;
-
-        if (focusIndex === null || !store) {
-            return null
-        }
-
-        let
-            logicalIndex = Neo.isNumber(focusIndex) ? focusIndex : store.indexOf(focusIndex),
-            record       = logicalIndex < 0 ? focusIndex : store.getAt(logicalIndex),
-            recordId     = record && me.getRecordId(record),
-            slot         = recordId === null || recordId === undefined
-                ? undefined
-                : me.recordSlotMap.get(me.toRecordMapKey(recordId));
-
-        return slot === undefined ? null : {focusIndex, logicalIndex, recordId, slot}
-    }
 
     /**
      * Reconciles DOM focus after fixed physical slots receive new logical records. A still-mounted
@@ -954,6 +821,149 @@ class Buffered extends ComponentList {
                 windowId  : me.windowId
             })
         }
+    }
+
+    /**
+     * Repositions the scroll model by logical anchor after Store membership/order changed.
+     * @returns {Boolean} Whether the physical scroll position must follow a restored value.
+     * @protected
+     */
+    restoreScrollAnchor() {
+        let me     = this,
+            oldTop = me.scrollTop;
+
+        if (me.scrollTop <= 0) {
+            me.scrollTop = 0;
+            return oldTop !== me.scrollTop
+        }
+
+        let record  = me.anchorRecordId === null ? null : me.store?.get(me.anchorRecordId),
+              index = record ? me.store.indexOf(record) : -1;
+
+        me.scrollTop = index > -1
+            ? index * me.itemHeight + me.anchorOffset
+            : Math.min(me.scrollTop, me.getMaxScrollTop());
+        me.vdom.scrollTop = me.scrollTop;
+
+        return oldTop !== me.scrollTop
+    }
+
+    /**
+     * @summary Destroys pooled row components and unlinks them from this list's stored vnode in one walk.
+     * An ancestor's sync follows its reference to this list into that vnode, where a destroyed row would throw.
+     * Each row stays as the vnode it last rendered, so the next update removes its node, as in `Neo.grid.Body`.
+     * @param {Neo.component.Base[]} components
+     * @protected
+     */
+    retirePooledComponents(components) {
+        if (!components.length) return;
+
+        let retired = {};
+
+        for (const component of components) {
+            retired[component.id] = component.vnode;
+            component.destroy()
+        }
+
+        this.vnode && VNodeUtil.unlinkRetiredReferences(this.vnode, retired)
+    }
+
+    /**
+     * Ensures a logical Store index is mounted, updating both vdom scroll state and painted scroll
+     * state before focus/selection delegates to the existing List contracts.
+     * @param {Number} index
+     * @returns {Boolean}
+     */
+    scrollToIndex(index) {
+        let me    = this,
+            count = me.store?.getCount() || 0;
+
+        if (!Number.isInteger(index) || index < 0 || index >= count) {
+            return false
+        }
+
+        let firstVisible  = Math.floor(me.scrollTop / me.itemHeight),
+              lastVisible = firstVisible + me.availableRows - 1;
+
+        let nextTop = me.scrollTop;
+
+        if (index < firstVisible) {
+            nextTop = index * me.itemHeight
+        } else if (index > lastVisible) {
+            nextTop = (index - me.availableRows + 1) * me.itemHeight
+        }
+
+        if (nextTop !== me.scrollTop || index < me.mountedRange[0] || index >= me.mountedRange[1]) {
+            me.scrollTop     = Math.min(Math.max(0, nextTop), me.getMaxScrollTop(count));
+            me.vdom.scrollTop = me.scrollTop;
+            me.createItems();
+            me.syncDomScrollTop()
+        }
+
+        return true
+    }
+
+    /**
+     * Buffered override: make the target record visible before ListModel annotates it.
+     * @param {Number|Object} item Store index or record.
+     */
+    selectItem(item) {
+        let me    = this,
+            index = Neo.isNumber(item) ? item : me.store.indexOf(item);
+
+        if (!me.disableSelection && me.scrollToIndex(index)) {
+            me.selectionModel?.selectAt(index)
+        }
+    }
+
+    /**
+     * @protected
+     */
+    syncAvailableRows() {
+        let me = this;
+
+        me.availableRows = Math.max(1, Math.ceil(me.viewportHeight / me.itemHeight))
+    }
+
+    /**
+     * @summary Delivers the App-Worker scroll model to this mounted main-thread list.
+     *
+     * Native scroll capture remains physical authority; programmatic index jumps and Store anchor
+     * restoration use this one effect so the next capture observes, rather than overwrites, the
+     * semantic position.
+     * @protected
+     */
+    syncDomScrollTop() {
+        let me = this;
+
+        me.mounted && Neo.main.DomAccess.scrollTo({
+            direction: 'top',
+            id       : me.id,
+            value    : me.scrollTop,
+            windowId : me.windowId
+        })
+    }
+
+    /**
+     * @param {String|Number|null} recordId
+     * @returns {String}
+     * @protected
+     */
+    toRecordMapKey(recordId) {
+        return String(recordId)
+    }
+
+    /**
+     * Destroys component slots beyond the new pool cardinality. Holes stay holes so
+     * `Neo.list.Component#destroy` never calls `destroy()` on an undefined element.
+     * @param {Number} poolSize
+     * @protected
+     */
+    trimComponentPool(poolSize) {
+        let items = this.items || [];
+
+        this.retirePooledComponents(items.slice(poolSize).filter(Boolean));
+        items.length = Math.min(items.length, poolSize)
     }
 
     /**
