@@ -80,6 +80,13 @@ class Animate extends Base {
          */
         itemMargin: 10,
         /**
+         * Read only: the tallest measured item in px while the measured mode is on — `null` before the
+         * first measurement, and in fixed mode. {@link #rowHeight} is the one row height every
+         * geometry consumer reads.
+         * @member {Number|null} measuredRowHeight=null
+         */
+        measuredRowHeight: null,
+        /**
          * Opt-in measured-height mode, the height twin of {@link #minItemWidth_}: with the owner's
          * `itemHeight` null, the plugin measures the rendered items once they are in the DOM and takes
          * the tallest as the uniform row height ({@link #rowHeight}) — measured again after a record
@@ -92,13 +99,6 @@ class Animate extends Base {
          * @reactive
          */
         measureItemHeight_: false,
-        /**
-         * Read only: the tallest measured item in px while the measured mode is on — `null` before the
-         * first measurement, and in fixed mode. {@link #rowHeight} is the one row height every
-         * geometry consumer reads.
-         * @member {Number|null} measuredRowHeight=null
-         */
-        measuredRowHeight: null,
         /**
          * Opt-in fluid-width mode: a minimum item width in px. When set while the owner's
          * `itemWidth` is null, the plugin derives the column count from the owner's measured
@@ -161,34 +161,6 @@ class Animate extends Base {
          * @member {Boolean} useOwnerStyles=false
          */
         useOwnerStyles: false
-    }
-
-    /**
-     * The measured mode is on: the plugin, not the owner, decides the row height.
-     * @returns {Boolean}
-     */
-    get measuresItemHeight() {
-        return this.measureItemHeight && !this.hasFixedItemHeight
-    }
-
-    /**
-     * The uniform row height in px: the owner's LIVE `itemHeight` in fixed mode — a consumer that
-     * changes it keeps its row geometry — and the tallest measured item in measured mode (`null`
-     * until the first measurement).
-     * @returns {Number|null}
-     */
-    get rowHeight() {
-        let me = this;
-        return me.measuresItemHeight ? me.measuredRowHeight : (me.owner.itemHeight || null)
-    }
-
-    /**
-     * @summary Selects this owner in either supported DOM addressing mode.
-     * @returns {String}
-     */
-    get ownerSelector() {
-        let id = this.owner.id;
-        return Neo.config.useDomIds === false ? `[data-neo-id="${id}"]` : `#${id}`
     }
 
     /**
@@ -266,6 +238,128 @@ class Animate extends Base {
     }
 
     /**
+     *
+     */
+    adjustCreateItem() {
+        let me      = this,
+            {owner} = me;
+
+        me.ownerCreateItem = owner.createItem.bind(owner);
+        owner.createItem   = me.createItem.bind(owner, me)
+    }
+
+    /**
+     * Triggered after the measureItemHeight config got changed — a runtime switch re-reads the owner's
+     * `itemHeight` (write that first) and re-renders; the settle pass measures.
+     * @param {Boolean} value
+     * @param {Boolean} oldValue
+     * @protected
+     */
+    afterSetMeasureItemHeight(value, oldValue) {
+        let me      = this,
+            {owner} = me;
+
+        if (me.isConstructed) {
+            me.hasFixedItemHeight = !!owner.itemHeight;
+            me.measuredRowHeight  = null;
+            me.measureToken++;                              // a read still in flight answers for the old mode
+
+            me.ownerRect && me.applyGeometry(me.ownerRect);
+            owner.createItems()
+        }
+    }
+
+    /**
+     * Triggered after the minItemWidth config got changed — re-derives the geometry from the
+     * last measured rect and reflows. No-op before the first measurement (mount owns that pass).
+     * @param {Number|null} value
+     * @param {Number|null} oldValue
+     * @protected
+     */
+    afterSetMinItemWidth(value, oldValue) {
+        let me = this;
+
+        if (oldValue !== undefined && me.ownerRect) {
+            me.applyGeometry(me.ownerRect);
+            me.repositionItems()
+        }
+    }
+
+    /**
+     * Triggered after the orderByRow config got changed — repositions rendered items
+     * along the new major axis without rebuilding the DOM.
+     * @param {Boolean} value
+     * @param {Boolean} oldValue
+     * @protected
+     */
+    afterSetOrderByRow(value, oldValue) {
+        let me = this;
+
+        if (oldValue !== undefined && me.ownerRect) {
+            me.repositionItems()
+        }
+    }
+
+    /**
+     * Triggered after the outerMargin config got changed — re-derives the geometry from the last
+     * measured rect, repositions rendered items, and refreshes measured rows when active.
+     * @param {Number|null} value
+     * @param {Number|null} oldValue
+     * @protected
+     */
+    afterSetOuterMargin(value, oldValue) {
+        let me = this;
+
+        if (oldValue !== undefined && me.ownerRect) {
+            me.applyGeometry(me.ownerRect);
+            me.repositionItems();
+            me.measureAfterUpdate()
+        }
+    }
+
+    /**
+     * Triggered after the transitionDuration config got changed.
+     * @param {Boolean} value
+     * @param {Boolean} oldValue
+     * @protected
+     */
+    afterSetTransitionDuration(value, oldValue) {
+        this.isConstructed && this.updateTransitionDetails(Neo.isNumber(oldValue))
+    }
+
+    /**
+     * Triggered after the transitionEasing config got changed.
+     * @param {Number} value
+     * @param {Number} oldValue
+     * @protected
+     */
+    afterSetTransitionEasing(value, oldValue) {
+        this.isConstructed && this.updateTransitionDetails(!!oldValue)
+    }
+
+    /**
+     * @summary Migrates owner-scoped transition CSS rules when the owner moves across windows.
+     * @param {Number|null} value
+     * @param {Number|null} oldValue
+     * @protected
+     */
+    afterSetWindowId(value, oldValue) {
+        super.afterSetWindowId(value, oldValue);
+
+        let me = this;
+
+        if (oldValue !== undefined && me.isConstructed && me.owner) {
+            if (oldValue && !me.useOwnerStyles) {
+                CssUtil.deleteRules(oldValue, [me.ownerSelector, `${me.ownerSelector} .neo-list-item`])
+            }
+
+            if (value) {
+                me.updateTransitionDetails()
+            }
+        }
+    }
+
+    /**
      * Derive the grid geometry from an owner rect. Fixed mode divides the width by the owner's
      * `itemWidth`; fluid mode (`minItemWidth` set while the owner declared no fixed width)
      * derives the column count and writes the fluid per-item width back onto the owner, so every
@@ -337,187 +431,6 @@ class Animate extends Base {
     }
 
     /**
-     * The owner resized: re-derive the geometry and move every rendered item to the position its
-     * current store index dictates — an animated reflow (translate + fluid width), never a rebuild.
-     * @param {Object} data The delivered resize event; `data.rect` carries the content rect.
-     * @protected
-     */
-    onOwnerResize(data) {
-        let me     = this,
-            {rect} = data || {};
-
-        if (!rect?.width) {
-            return
-        }
-
-        me.applyGeometry(rect);
-        me.repositionItems();
-
-        // a width change can change how an item wraps — measure once the widths have landed
-        me.measureAfterUpdate()
-    }
-
-    /**
-     * One translate + width pass over the existing item nodes, mapped by item id so it stays
-     * correct for base and component lists alike — the reflow twin of `sortComponentList`.
-     * @param {Boolean} silent=false True skips the owner update (batching callers).
-     * @protected
-     */
-    repositionItems(silent=false) {
-        let me      = this,
-            {owner} = me,
-            map     = new Map(owner.getVdomRoot().cn.map(node => [node?.id, node])),
-            node, position;
-
-        owner.store.items.forEach((record, index) => {
-            // resolve through the SAME two-step path createItem stamps ids with
-            // (getRecordId → getItemId): getRecordId handles raw/Turbo rows (no isRecord flag)
-            // exactly like real records, so a reflow can never silently skip the whole set
-            node = map.get(owner.getItemId(owner.getRecordId(record)));
-
-            if (node) {
-                position = me.getItemPosition(record, index);
-
-                Object.assign(node.style, {
-                    transform: `translate(${position.x}px, ${position.y}px)`,
-                    width    : `${owner.itemWidth}px`
-                });
-
-                // the measured first pass rendered its items hidden and height-less — the first row
-                // height sizes and reveals them, and every later one re-sizes them
-                if (me.rowHeight) {
-                    node.style.height = `${me.rowHeight}px`;
-                    delete node.style.visibility
-                }
-            }
-        });
-
-        !silent && owner.update()
-    }
-
-    /**
-     * Triggered after the minItemWidth config got changed — re-derives the geometry from the
-     * last measured rect and reflows. No-op before the first measurement (mount owns that pass).
-     * @param {Number|null} value
-     * @param {Number|null} oldValue
-     * @protected
-     */
-    afterSetMinItemWidth(value, oldValue) {
-        let me = this;
-
-        if (oldValue !== undefined && me.ownerRect) {
-            me.applyGeometry(me.ownerRect);
-            me.repositionItems()
-        }
-    }
-
-    /**
-     * Triggered after the orderByRow config got changed — repositions rendered items
-     * along the new major axis without rebuilding the DOM.
-     * @param {Boolean} value
-     * @param {Boolean} oldValue
-     * @protected
-     */
-    afterSetOrderByRow(value, oldValue) {
-        let me = this;
-
-        if (oldValue !== undefined && me.ownerRect) {
-            me.repositionItems()
-        }
-    }
-
-    /**
-     * Triggered after the outerMargin config got changed — re-derives the geometry from the last
-     * measured rect, repositions rendered items, and refreshes measured rows when active.
-     * @param {Number|null} value
-     * @param {Number|null} oldValue
-     * @protected
-     */
-    afterSetOuterMargin(value, oldValue) {
-        let me = this;
-
-        if (oldValue !== undefined && me.ownerRect) {
-            me.applyGeometry(me.ownerRect);
-            me.repositionItems();
-            me.measureAfterUpdate()
-        }
-    }
-
-    /**
-     * Triggered after the measureItemHeight config got changed — a runtime switch re-reads the owner's
-     * `itemHeight` (write that first) and re-renders; the settle pass measures.
-     * @param {Boolean} value
-     * @param {Boolean} oldValue
-     * @protected
-     */
-    afterSetMeasureItemHeight(value, oldValue) {
-        let me      = this,
-            {owner} = me;
-
-        if (me.isConstructed) {
-            me.hasFixedItemHeight = !!owner.itemHeight;
-            me.measuredRowHeight  = null;
-            me.measureToken++;                              // a read still in flight answers for the old mode
-
-            me.ownerRect && me.applyGeometry(me.ownerRect);
-            owner.createItems()
-        }
-    }
-
-    /**
-     *
-     */
-    adjustCreateItem() {
-        let me      = this,
-            {owner} = me;
-
-        me.ownerCreateItem = owner.createItem.bind(owner);
-        owner.createItem   = me.createItem.bind(owner, me)
-    }
-
-    /**
-     * Triggered after the transitionDuration config got changed.
-     * @param {Boolean} value
-     * @param {Boolean} oldValue
-     * @protected
-     */
-    afterSetTransitionDuration(value, oldValue) {
-        this.isConstructed && this.updateTransitionDetails(Neo.isNumber(oldValue))
-    }
-
-    /**
-     * Triggered after the transitionEasing config got changed.
-     * @param {Number} value
-     * @param {Number} oldValue
-     * @protected
-     */
-    afterSetTransitionEasing(value, oldValue) {
-        this.isConstructed && this.updateTransitionDetails(!!oldValue)
-    }
-
-    /**
-     * @summary Migrates owner-scoped transition CSS rules when the owner moves across windows.
-     * @param {Number|null} value
-     * @param {Number|null} oldValue
-     * @protected
-     */
-    afterSetWindowId(value, oldValue) {
-        super.afterSetWindowId(value, oldValue);
-
-        let me = this;
-
-        if (oldValue !== undefined && me.isConstructed && me.owner) {
-            if (oldValue && !me.useOwnerStyles) {
-                CssUtil.deleteRules(oldValue, [me.ownerSelector, `${me.ownerSelector} .neo-list-item`])
-            }
-
-            if (value) {
-                me.updateTransitionDetails()
-            }
-        }
-    }
-
-    /**
      * Triggered before the transitionEasing config gets changed
      * @param {String} value
      * @param {String} oldValue
@@ -525,6 +438,60 @@ class Animate extends Base {
      */
     beforeSetTransitionEasing(value, oldValue) {
         return this.beforeSetEnumValue(value, oldValue, 'transitionEasing')
+    }
+
+    /**
+     * @summary Keeps released index-pooled addresses bound to the displayed records during motion.
+     * @param {Map} nodes Record keys to their displayed descriptors.
+     * @param {Array} released Component/id pairs released by sortItems.
+     */
+    beginIndexedMotion(nodes, released) {
+        let me      = this,
+            {owner} = me;
+
+        if (!me.indexedMotion) {
+            me.indexedMotion = {
+                getComponentId : owner.getComponentId,
+                getItemId      : owner.getItemId,
+                getItemRecordId: owner.getItemRecordId,
+                nodes
+            };
+            owner.getComponentId  = me.getIndexedComponentId.bind(me);
+            owner.getItemId       = me.getIndexedItemId.bind(me);
+            owner.getItemRecordId = me.getIndexedItemRecordId.bind(me)
+        }
+
+        me.indexedMotion.nodes = nodes;
+        released.forEach(([item, id]) => item.setSilent({id}))
+    }
+
+    /**
+     * @summary Lazily installs the native motion owner for this mounted window.
+     * @protected
+     */
+    async connectMotion() {
+        let me = this;
+        if (Neo.config.unitTestMode) return;
+        me.disconnectMotion();
+        let {owner} = me, windowId = owner.windowId,
+            token   = me.motionToken = `${me.id}:${++me.motionGeneration}`,
+            current = () => !me.isDestroyed && !owner.isDestroyed && owner.mounted && owner.windowId === windowId && me.motionToken === token;
+        try {
+            let addon = await Neo.currentWorker.getAddon('ListMotion', windowId);
+            if (!current()) return;
+            await addon.register({id: owner.id, token, windowId});
+            if (!current()) {
+                await addon.unregister({id: owner.id, token, windowId});
+                return
+            }
+            me.motionAddon = addon;
+            me.motionWindowId = windowId;
+            owner.update()
+        } catch (error) {
+            if (error !== Neo.isDestroyed && !Neo.currentWorker.isDeparture(error, windowId)) {
+                console.error('Unable to initialize list motion', error)
+            }
+        }
     }
 
     /**
@@ -594,6 +561,38 @@ class Animate extends Base {
     }
 
     /**
+     * @summary Releases only this registration, including when a remount overtakes an old remote call.
+     * A closed target window settles retirement; other remote failures remain visible after owner destruction.
+     * @returns {Promise<void>}
+     */
+    async disconnectMotion() {
+        let me = this, {motionAddon, motionToken, motionWindowId} = me, worker = Neo.currentWorker;
+        me.motionToken = me.motionAddon = null;
+        try {
+            await motionAddon?.unregister({id: me.owner.id, token: motionToken, windowId: motionWindowId})
+        } catch (error) {
+            if (error !== Neo.isDestroyed && !worker.isDeparture(error, motionWindowId)) {
+                console.error('Unable to release list motion', error)
+            }
+        }
+    }
+
+    /**
+     * @summary Restores index addressing and releases ids before the owner's normal rebuild.
+     * @protected
+     */
+    endIndexedMotion() {
+        let me = this, state = me.indexedMotion, owner = me.owner;
+        if (state) {
+            owner.getComponentId = state.getComponentId;
+            owner.getItemId = state.getItemId;
+            owner.getItemRecordId = state.getItemRecordId;
+            owner.items.forEach(item => { if (!item.isDestroyed) item.setSilent({id: null}) });
+            me.indexedMotion = null
+        }
+    }
+
+    /**
      * @summary Resolves component IDs while index-pooled motion owns the items pool.
      * @param {Number} index
      * @returns {String|undefined}
@@ -638,6 +637,27 @@ class Animate extends Base {
     }
 
     /**
+     * @summary The vdom index of a record's item: positional, or looked up by item id in `map`.
+     *
+     * Positional is only right for an insertion — before it the vdom and the store agree. Once added
+     * rows sit in the vdom next to rows that are leaving, a store index names a different row, so every
+     * read after that resolves by id and answers `-1` for a row that is gone.
+     * @param {Object} obj `{index, record}`
+     * @param {String[]} map The item ids of the owner's vdom children, in order
+     * @param {Boolean} byId
+     * @returns {Number}
+     */
+    getItemIndex(obj, map, byId) {
+        if (!byId) {
+            return obj.index
+        }
+
+        let {owner} = this;
+
+        return map.indexOf(owner.getItemId(owner.getRecordId(obj.record)))
+    }
+
+    /**
      * @param {Object} record
      * @param {Number} index
      * @returns {{x: Number, y: Number}}
@@ -665,24 +685,53 @@ class Animate extends Base {
     }
 
     /**
-     * @summary The vdom index of a record's item: positional, or looked up by item id in `map`.
-     *
-     * Positional is only right for an insertion — before it the vdom and the store agree. Once added
-     * rows sit in the vdom next to rows that are leaving, a store index names a different row, so every
-     * read after that resolves by id and answers `-1` for a row that is gone.
-     * @param {Object} obj `{index, record}`
-     * @param {String[]} map The item ids of the owner's vdom children, in order
-     * @param {Boolean} byId
-     * @returns {Number}
+     * @summary Supplies native presentation options; rendered markers carry record identity.
+     * The getter is repeatable: an absorbed payload or failed render consumes no mutable state.
+     * @returns {Object}
      */
-    getItemIndex(obj, map, byId) {
-        if (!byId) {
-            return obj.index
+    getMotionMeta() {
+        let me = this, {owner} = me;
+        return {
+            token   : me.motionToken,
+            duration: me.transitionDuration,
+            easing  : me.transitionEasing,
+            rootId  : owner.getVdomRoot().id || owner.id
         }
+    }
 
-        let {owner} = this;
+    /**
+     * @summary Supplies containing-block and transition rules in the owner's DOM addressing mode.
+     * The per-owner dynamic rules: the containing-block guarantee on the root and the item
+     * transition — pure, so specs can witness the exact inserted payload. The reduced-motion
+     * override is intentionally NOT here: it lives as ONE static rule in the list stylesheet
+     * (`resources/css/src/list/Base.css`), because `@media` rules cannot be deleted by
+     * selectorText and a per-owner copy would leak on every destroy.
+     * @returns {String[]}
+     */
+    getOwnerRules() {
+        let me       = this,
+            duration = me.transitionDuration,
+            easing   = me.transitionEasing,
+            selector = me.ownerSelector;
 
-        return map.indexOf(owner.getItemId(owner.getRecordId(obj.record)))
+        return [
+            `${selector} {position:relative}`,
+            `${selector} .neo-list-item {transition: opacity ${duration}ms ${easing}, transform ${duration}ms ${easing}}`
+        ]
+    }
+
+    /**
+     * @summary Appends live motion metadata to owner VDOM updates while the plugin is active.
+     * @param {Neo.component.Base} owner
+     * @param {Function} [originalMeta]
+     * @returns {Object}
+     * @protected
+     */
+    getOwnerVdomUpdateMeta(owner, originalMeta) {
+        let me   = this,
+            meta = originalMeta?.call(owner);
+
+        return me.isDestroying || me.isDestroyed ? meta : {...meta, listMotion: me.getMotionMeta()}
     }
 
     /**
@@ -750,157 +799,19 @@ class Animate extends Base {
     }
 
     /**
+     * The measured mode is on: the plugin, not the owner, decides the row height.
+     * @returns {Boolean}
+     */
+    get measuresItemHeight() {
+        return this.measureItemHeight && !this.hasFixedItemHeight
+    }
+
+    /**
      * The owner's settle pass fired: its items are in the DOM, so a measured list reads them.
      * @protected
      */
     onOwnerCreateItems() {
         this.measuresItemHeight && this.measureRows()
-    }
-
-    /**
-     * @summary Leaves an identified coarse sort notification to its fine sort handler.
-     * Membership is rebuilt synchronously; metadata lets the native owner animate the painted change.
-     * Only identified, unchanged mutations skip work; unmarked loads still repaint the owner.
-     * @param {Object} data
-     * @param {Boolean} [data.isSort] The coarse notification emitted by Store.onCollectionSort.
-     * @param {Boolean} [data.isMutation] The coarse notification emitted by Store.onCollectionMutate.
-     */
-    onStoreLoad(data) {
-        let me = this, {owner} = me;
-        if (me.isDestroyed || data?.isSort === true) return;
-
-        let nodes = owner.getVdomRoot().cn || [], items = data?.items;
-        if (data?.isMutation && !me.pendingFilter && !me.indexedMotion &&
-            nodes.length === items?.length && items.every((record, index) => me.renderedRecords.get(nodes[index]) === record)) {
-            return
-        }
-
-        me.motionSerial++;
-        me.pendingFilter = false;
-        me.endIndexedMotion();
-        clearTimeout(me.transitionTimeoutId);
-        me.transitionTimeoutId = null;
-
-        return me.ownerOnStoreLoad(data)
-    }
-
-    /**
-     * @summary Supplies native presentation options; rendered markers carry record identity.
-     * The getter is repeatable: an absorbed payload or failed render consumes no mutable state.
-     * @returns {Object}
-     */
-    getMotionMeta() {
-        let me = this, {owner} = me;
-        return {
-            token   : me.motionToken,
-            duration: me.transitionDuration,
-            easing  : me.transitionEasing,
-            rootId  : owner.getVdomRoot().id || owner.id
-        }
-    }
-
-    /**
-     * @summary Appends live motion metadata to owner VDOM updates while the plugin is active.
-     * @param {Neo.component.Base} owner
-     * @param {Function} [originalMeta]
-     * @returns {Object}
-     * @protected
-     */
-    getOwnerVdomUpdateMeta(owner, originalMeta) {
-        let me   = this,
-            meta = originalMeta?.call(owner);
-
-        return me.isDestroying || me.isDestroyed ? meta : {...meta, listMotion: me.getMotionMeta()}
-    }
-
-    /**
-     * @summary Lazily installs the native motion owner for this mounted window.
-     * @protected
-     */
-    async connectMotion() {
-        let me = this;
-        if (Neo.config.unitTestMode) return;
-        me.disconnectMotion();
-        let {owner} = me, windowId = owner.windowId,
-            token   = me.motionToken = `${me.id}:${++me.motionGeneration}`,
-            current = () => !me.isDestroyed && !owner.isDestroyed && owner.mounted && owner.windowId === windowId && me.motionToken === token;
-        try {
-            let addon = await Neo.currentWorker.getAddon('ListMotion', windowId);
-            if (!current()) return;
-            await addon.register({id: owner.id, token, windowId});
-            if (!current()) {
-                await addon.unregister({id: owner.id, token, windowId});
-                return
-            }
-            me.motionAddon = addon;
-            me.motionWindowId = windowId;
-            owner.update()
-        } catch (error) {
-            if (error !== Neo.isDestroyed && !Neo.currentWorker.isDeparture(error, windowId)) {
-                console.error('Unable to initialize list motion', error)
-            }
-        }
-    }
-
-    /** @summary Follows the owner's live render realm, including plugins installed after initial mount. */
-    syncMotionOwner() {
-        let {owner} = this;
-        if (owner.mounted && !owner.isDestroying && !owner.isDestroyed) this.connectMotion();
-        else this.disconnectMotion()
-    }
-
-    /**
-     * @summary Releases only this registration, including when a remount overtakes an old remote call.
-     * A closed target window settles retirement; other remote failures remain visible after owner destruction.
-     * @returns {Promise<void>}
-     */
-    async disconnectMotion() {
-        let me = this, {motionAddon, motionToken, motionWindowId} = me, worker = Neo.currentWorker;
-        me.motionToken = me.motionAddon = null;
-        try {
-            await motionAddon?.unregister({id: me.owner.id, token: motionToken, windowId: motionWindowId})
-        } catch (error) {
-            if (error !== Neo.isDestroyed && !worker.isDeparture(error, motionWindowId)) {
-                console.error('Unable to release list motion', error)
-            }
-        }
-    }
-
-    /**
-     * @summary Keeps released index-pooled addresses bound to the displayed records during motion.
-     * @param {Map} nodes Record keys to their displayed descriptors.
-     * @param {Array} released Component/id pairs released by sortItems.
-     */
-    beginIndexedMotion(nodes, released) {
-        let me      = this,
-            {owner} = me;
-
-        if (!me.indexedMotion) {
-            me.indexedMotion = {
-                getComponentId : owner.getComponentId,
-                getItemId      : owner.getItemId,
-                getItemRecordId: owner.getItemRecordId,
-                nodes
-            };
-            owner.getComponentId  = me.getIndexedComponentId.bind(me);
-            owner.getItemId       = me.getIndexedItemId.bind(me);
-            owner.getItemRecordId = me.getIndexedItemRecordId.bind(me)
-        }
-
-        me.indexedMotion.nodes = nodes;
-        released.forEach(([item, id]) => item.setSilent({id}))
-    }
-
-    /** @summary Restores index addressing and releases ids before the owner's normal rebuild. */
-    endIndexedMotion() {
-        let state = this.indexedMotion, owner = this.owner;
-        if (state) {
-            owner.getComponentId = state.getComponentId;
-            owner.getItemId = state.getItemId;
-            owner.getItemRecordId = state.getItemRecordId;
-            owner.items.forEach(item => { if (!item.isDestroyed) item.setSilent({id: null}) });
-            this.indexedMotion = null
-        }
     }
 
     /**
@@ -919,6 +830,27 @@ class Animate extends Base {
             // if the store got loaded before this plugin is ready, create the items now
             owner.store.getCount() > 0 && owner.createItems()
         })
+    }
+
+    /**
+     * The owner resized: re-derive the geometry and move every rendered item to the position its
+     * current store index dictates — an animated reflow (translate + fluid width), never a rebuild.
+     * @param {Object} data The delivered resize event; `data.rect` carries the content rect.
+     * @protected
+     */
+    onOwnerResize(data) {
+        let me     = this,
+            {rect} = data || {};
+
+        if (!rect?.width) {
+            return
+        }
+
+        me.applyGeometry(rect);
+        me.repositionItems();
+
+        // a width change can change how an item wraps — measure once the widths have landed
+        me.measureAfterUpdate()
     }
 
     /**
@@ -1051,6 +983,33 @@ class Animate extends Base {
     }
 
     /**
+     * @summary Leaves an identified coarse sort notification to its fine sort handler.
+     * Membership is rebuilt synchronously; metadata lets the native owner animate the painted change.
+     * Only identified, unchanged mutations skip work; unmarked loads still repaint the owner.
+     * @param {Object} data
+     * @param {Boolean} [data.isSort] The coarse notification emitted by Store.onCollectionSort.
+     * @param {Boolean} [data.isMutation] The coarse notification emitted by Store.onCollectionMutate.
+     */
+    onStoreLoad(data) {
+        let me = this, {owner} = me;
+        if (me.isDestroyed || data?.isSort === true) return;
+
+        let nodes = owner.getVdomRoot().cn || [], items = data?.items;
+        if (data?.isMutation && !me.pendingFilter && !me.indexedMotion &&
+            nodes.length === items?.length && items.every((record, index) => me.renderedRecords.get(nodes[index]) === record)) {
+            return
+        }
+
+        me.motionSerial++;
+        me.pendingFilter = false;
+        me.endIndexedMotion();
+        clearTimeout(me.transitionTimeoutId);
+        me.transitionTimeoutId = null;
+
+        return me.ownerOnStoreLoad(data)
+    }
+
+    /**
      * The owner re-renders one item for a record change; a measured list reads it again once the
      * update has landed — a longer text can wrap.
      * @param {Object} data
@@ -1078,6 +1037,64 @@ class Animate extends Base {
         } else {
             me.sortBaseList(data);
         }
+    }
+
+    /**
+     * @summary Selects this owner in either supported DOM addressing mode.
+     * @returns {String}
+     */
+    get ownerSelector() {
+        let id = this.owner.id;
+        return Neo.config.useDomIds === false ? `[data-neo-id="${id}"]` : `#${id}`
+    }
+
+    /**
+     * One translate + width pass over the existing item nodes, mapped by item id so it stays
+     * correct for base and component lists alike — the reflow twin of `sortComponentList`.
+     * @param {Boolean} silent=false True skips the owner update (batching callers).
+     * @protected
+     */
+    repositionItems(silent=false) {
+        let me      = this,
+            {owner} = me,
+            map     = new Map(owner.getVdomRoot().cn.map(node => [node?.id, node])),
+            node, position;
+
+        owner.store.items.forEach((record, index) => {
+            // resolve through the SAME two-step path createItem stamps ids with
+            // (getRecordId → getItemId): getRecordId handles raw/Turbo rows (no isRecord flag)
+            // exactly like real records, so a reflow can never silently skip the whole set
+            node = map.get(owner.getItemId(owner.getRecordId(record)));
+
+            if (node) {
+                position = me.getItemPosition(record, index);
+
+                Object.assign(node.style, {
+                    transform: `translate(${position.x}px, ${position.y}px)`,
+                    width    : `${owner.itemWidth}px`
+                });
+
+                // the measured first pass rendered its items hidden and height-less — the first row
+                // height sizes and reveals them, and every later one re-sizes them
+                if (me.rowHeight) {
+                    node.style.height = `${me.rowHeight}px`;
+                    delete node.style.visibility
+                }
+            }
+        });
+
+        !silent && owner.update()
+    }
+
+    /**
+     * The uniform row height in px: the owner's LIVE `itemHeight` in fixed mode — a consumer that
+     * changes it keeps its row geometry — and the tallest measured item in measured mode (`null`
+     * until the first measurement).
+     * @returns {Number|null}
+     */
+    get rowHeight() {
+        let me = this;
+        return me.measuresItemHeight ? me.measuredRowHeight : (me.owner.itemHeight || null)
     }
 
     /**
@@ -1155,6 +1172,16 @@ class Animate extends Base {
     }
 
     /**
+     * @summary Follows the owner's live render realm, including plugins installed after initial mount.
+     * @protected
+     */
+    syncMotionOwner() {
+        let me = this, {owner} = me;
+        if (owner.mounted && !owner.isDestroying && !owner.isDestroyed) me.connectMotion();
+        else me.disconnectMotion()
+    }
+
+    /**
      *
      */
     triggerTransitionCallback() {
@@ -1195,27 +1222,6 @@ class Animate extends Base {
         }
 
         CssUtil.insertRules(me.windowId, me.getOwnerRules())
-    }
-
-    /**
-     * @summary Supplies containing-block and transition rules in the owner's DOM addressing mode.
-     * The per-owner dynamic rules: the containing-block guarantee on the root and the item
-     * transition — pure, so specs can witness the exact inserted payload. The reduced-motion
-     * override is intentionally NOT here: it lives as ONE static rule in the list stylesheet
-     * (`resources/css/src/list/Base.css`), because `@media` rules cannot be deleted by
-     * selectorText and a per-owner copy would leak on every destroy.
-     * @returns {String[]}
-     */
-    getOwnerRules() {
-        let me       = this,
-            duration = me.transitionDuration,
-            easing   = me.transitionEasing,
-            selector = me.ownerSelector;
-
-        return [
-            `${selector} {position:relative}`,
-            `${selector} .neo-list-item {transition: opacity ${duration}ms ${easing}, transform ${duration}ms ${easing}}`
-        ]
     }
 }
 
