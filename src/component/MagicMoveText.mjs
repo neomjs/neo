@@ -238,7 +238,7 @@ class MagicMoveText extends Component {
      * @protected
      */
     async addResizeObserver(mounted) {
-        let me = this,
+        let me             = this,
             {id, windowId} = me,
             ResizeObserver = await Neo.currentWorker?.getAddon('ResizeObserver', windowId);
 
@@ -379,9 +379,11 @@ class MagicMoveText extends Component {
         } else {
             // Clearing the text ('' or null) must remove the rendered characters as well,
             // or the previous string's spans stay in the DOM forever.
-            me.chars            = [];
-            me.charsVdom        = [];
-            me.previousChars    = [];
+            me.setSilent({
+                chars        : [],
+                charsVdom    : [],
+                previousChars: []
+            });
             me.visualWrapper.cn = [];
 
             me.update()
@@ -490,7 +492,7 @@ class MagicMoveText extends Component {
      * @protected
      */
     async measureChars() {
-        let me = this,
+        let me                               = this,
             {measureElement, measureWrapper} = me,
             parentRect, rects, rootRect;
 
@@ -536,19 +538,6 @@ class MagicMoveText extends Component {
         me.removeMeasureElements();
 
         await me.promiseUpdate()
-    }
-
-    /**
-     * Hides the measurement wrapper again and drops the measured character spans, as the
-     * `measureChars()` JSDoc promises: the measurement elements leave the DOM on every exit
-     * that can still update, instead of staying hidden inside it.
-     * @protected
-     */
-    removeMeasureElements() {
-        let me = this;
-
-        me.measureWrapper.removeDom = true;
-        me.measureElement.cn        = []
     }
 
     /**
@@ -600,6 +589,19 @@ class MagicMoveText extends Component {
                 me.startAutoCycle()
             }
         }
+    }
+
+    /**
+     * Hides the measurement wrapper again and drops the measured character spans, as the
+     * `measureChars()` JSDoc promises: the measurement elements leave the DOM on every exit
+     * that can still update, instead of staying hidden inside it.
+     * @protected
+     */
+    removeMeasureElements() {
+        let me = this;
+
+        me.measureWrapper.removeDom = true;
+        me.measureElement.cn        = []
     }
 
     /**

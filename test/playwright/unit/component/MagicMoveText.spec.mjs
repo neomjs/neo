@@ -140,8 +140,8 @@ test.describe('Neo.component.MagicMoveText timer lifecycle', () => {
 test.describe('Neo.component.MagicMoveText lifecycle guards', () => {
     const createComponent = (extra = {}) => Neo.create(MagicMoveText, {
         appName,
-        autoCycle      : false,
-        transitionTime : 20,
+        autoCycle     : false,
+        transitionTime: 20,
         ...extra
     });
 
