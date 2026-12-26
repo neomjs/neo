@@ -856,7 +856,7 @@ class List extends Component {
      * @returns {String|Number} itemId
      */
     getItemRecordId(vnodeId) {
-        let me = this, prefix = `${me.id}__`,
+        let me     = this, prefix = `${me.id}__`,
             itemId = vnodeId.startsWith(prefix) ? vnodeId.slice(prefix.length) : vnodeId.split('__')[1];
 
         if (!me.useInternalId) {

@@ -353,7 +353,7 @@ class ValuePicker extends Buffered {
      * @protected
      */
     createPooledItem(item) {
-        let me = this, node    = super.createPooledItem(item), selected = me.#selectedKeys.has(me.store.getKey(item.record)),
+        let me      = this, node    = super.createPooledItem(item), selected = me.#selectedKeys.has(me.store.getKey(item.record)),
               count = item.record.count ?? 0;
 
         selected && node.cls.push('neo-selected');
@@ -456,7 +456,7 @@ class ValuePicker extends Buffered {
      * @param {Object} data
      */
     onOptionNavigate(data) {
-        let me = this, key    = me.store.getCanonicalKey(data.activeRecordId ?? me.getItemRecordId(data.activeItem || '')),
+        let me     = this, key    = me.store.getCanonicalKey(data.activeRecordId ?? me.getItemRecordId(data.activeItem || '')),
             record = me.store.get(key);
         if (data.activeItem && me.getItemRecordId(data.activeItem) !== key) return;
         if (me.#focusPending && key !== me.#focusedKey) return;
@@ -634,7 +634,7 @@ class ValuePicker extends Buffered {
      * @returns {Promise<void>}
      */
     async updateItemFocus(value) {
-        let me = this, store  = me.store, index = Neo.isNumber(value) ? value : store?.indexOf(value), record = store?.getAt(index),
+        let me     = this, store  = me.store, index = Neo.isNumber(value) ? value : store?.indexOf(value), record = store?.getAt(index),
             serial = ++me.#focusSerial;
         me.#focusPending = false;
         if (!record) {
