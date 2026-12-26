@@ -174,6 +174,40 @@ class DomEvent extends Base {
     }
 
     /**
+     * @summary Cancels open gestures when their App registration or the owning window disappears.
+     * @param {Object} state
+     * @param {Map} desired
+     * @protected
+     */
+    cancelReleasedGestures(state, desired) {
+        for (const [gestureId, delivery] of state.active) {
+            let {data, eventName}    = delivery,
+                {id, registrationId} = data.gestureOwner,
+                entry                = desired.get(id),
+                family               = eventName.split(':')[0];
+
+            if (entry?.registrationId !== registrationId || ![...entry.events].some(name => name.startsWith(`${family}:`))) {
+                let type = `${family}:cancel`;
+
+                state.active.delete(gestureId);
+
+                try {
+                    this.invokeGestureListeners(state.component, type, {
+                        ...data,
+                        cancelBubble: false,
+                        changed     : data.contacts.map(contact => contact.id),
+                        contacts    : [],
+                        phase       : 'cancel',
+                        type
+                    }, delivery)
+                } catch (error) {
+                    console.error('DomEvent: Gesture cancellation listener failed', error)
+                }
+            }
+        }
+    }
+
+    /**
      * Iterates the event path to find matching listeners on components.
      * It utilizes `ComponentManager.getParentPath()` to construct a logical component path,
      * ensuring events bubble to logical ancestors (like a Dashboard owning a DragProxy)
@@ -216,11 +250,11 @@ class DomEvent extends Base {
             return
         }
 
-        let i           = 0,
-            listeners   = null,
-            pathIds     = data.path ? data.path.map(e => e.id) : [],
-            path        = ComponentManager.getParentPath(pathIds),
-            len         = path.length,
+        let i         = 0,
+            listeners = null,
+            pathIds   = data.path ? data.path.map(e => e.id) : [],
+            path      = ComponentManager.getParentPath(pathIds),
+            len       = path.length,
             component, id;
 
         for (; i < len; i++) {
@@ -263,22 +297,20 @@ class DomEvent extends Base {
         // Listeners registered with `vnodeId: 'document.body'` observe global events reaching `<body>` even when the
         // target sits outside their component subtree (e.g. `document.body` itself or a sibling toolbar). Components
         // already visited in `path` were invoked during the loop above and are skipped here to prevent double-firing.
-        const bodyOwners = me.bodyListenerOwners.get(eventName);
+        let bodyOwners = me.bodyListenerOwners.get(eventName);
 
-        if (
-            bodyOwners?.size > 0 &&
+        if (bodyOwners?.size > 0 &&
             bubble &&
             !data.cancelBubble &&
-            data.path?.some(node => node.tagName === 'body' || node.id === 'document.body')
-        ) {
-            const pathSet = path.length > 0 ? new Set(path) : null;
+            data.path?.some(node => node.tagName === 'body' || node.id === 'document.body')) {
+            let pathSet = path.length > 0 ? new Set(path) : null;
 
             for (const cmpId of bodyOwners) {
                 if (pathSet?.has(cmpId)) {
                     continue
                 }
 
-                const eventListeners = me.items[cmpId]?.[eventName];
+                let eventListeners = me.items[cmpId]?.[eventName];
 
                 if (!eventListeners) {
                     continue
@@ -286,23 +318,14 @@ class DomEvent extends Base {
 
                 component = Neo.getComponent(cmpId);
 
-                if (
-                    !component ||
+                if (!component ||
                     component.isDestroyed ||
                     (eventName !== 'resize' && component.disabled) ||
-                    (event.windowId && component.windowId && component.windowId !== event.windowId)
-                ) {
+                    (event.windowId && component.windowId && component.windowId !== event.windowId)) {
                     continue
                 }
 
-                bubble = me.invokeListeners(
-                    component,
-                    eventListeners,
-                    data,
-                    path,
-                    eventName,
-                    listener => listener.vnodeId === 'document.body'
-                );
+                bubble = me.invokeListeners(component, eventListeners, data, path, eventName, listener => listener.vnodeId === 'document.body');
 
                 if (!bubble || data.cancelBubble) {
                     break
@@ -345,16 +368,16 @@ class DomEvent extends Base {
      * @protected
      */
     fireGesture(eventName, data, windowId) {
-        const {componentId, id, registrationId} = data.gestureOwner,
-              state                             = this.#gestureRegistrations.get(JSON.stringify([componentId, windowId])),
-              entry                             = state?.desired.get(id),
-              {gestureId, phase}                = data;
+        let {componentId, id, registrationId} = data.gestureOwner,
+            state                             = this.#gestureRegistrations.get(JSON.stringify([componentId, windowId])),
+            entry                             = state?.desired.get(id),
+            {gestureId, phase}                = data;
 
         if (!entry || entry.registrationId !== registrationId) {
             return
         }
 
-        const {active, component} = state;
+        let {active, component} = state;
 
         // Native overscroll is an observation on the registered component. It does not start a gesture delivery.
         if (eventName === 'nativeScrollPull' && entry.events.has('pan:start') && !component.isDestroyed) {
@@ -364,7 +387,7 @@ class DomEvent extends Base {
 
         if (!gestureEvents.has(eventName)) return;
 
-        let   delivery            = active.get(gestureId),
+        let delivery = active.get(gestureId),
             isLive;
 
         if (phase === 'start') {
@@ -400,103 +423,79 @@ class DomEvent extends Base {
     }
 
     /**
-     * @summary Starts at the recognition owner and preserves logical delegation and bubbling.
-     * @param {Neo.component.Base} component
-     * @param {String} eventName
-     * @param {Object} data
-     * @param {Object} [delivery]
-     * @param {Function} [isLive] Rechecked after each callback that can revoke the owner.
-     * @protected
-     */
-    invokeGestureListeners(component, eventName, data, delivery, isLive) {
-        if (component.isDestroyed) {
-            return
-        }
-
-        const path       = ComponentManager.getParentPath(data.path.map(node => node.id)),
-              ownerIndex = path.indexOf(component.id),
-              owners     = ownerIndex === -1 ? [component.id, ...ComponentManager.getParentPath([component.id]).slice(1)] : path.slice(ownerIndex);
-
-        for (const componentId of owners) {
-            if (isLive?.() === false) {
-                break
-            }
-
-            // Synchronous release inside start only cancels recipients reached so far.
-            if (data.phase === 'cancel' && delivery?.recipients && !delivery.recipients.has(componentId)) {
-                continue
-            }
-
-            const isOwner = componentId === component.id,
-                  target  = isOwner ? component : Neo.getComponent(componentId);
-
-            if (!target || (target.disabled && data.phase !== 'cancel')) {
-                break
-            }
-
-            if (data.phase === 'start') {
-                delivery.recipients.add(componentId)
-            }
-
-            const predicate = listener => {
-                const filters = eventName === 'tap' ? listener.gestureOptions : undefined;
-
-                return isLive?.() !== false && (!isOwner || listener.vnodeId === data.gestureOwner.id) && !filters?.invalid &&
-                    (filters?.count === undefined || filters.count === data.count) &&
-                    (filters?.contactCount === undefined || filters.contactCount === data.contactCount)
-            };
-
-            if (!this.invokeListeners(target, this.items[componentId]?.[eventName], data, path, eventName, predicate) || data.cancelBubble) {
-                break
-            }
-        }
-    }
-
-    /**
-     * @summary Cancels open gestures when their App registration or the owning window disappears.
+     * @summary Serializes registration and release across async addon loading and component remounts.
+     * @param {String} key
      * @param {Object} state
-     * @param {Map} desired
      * @protected
      */
-    cancelReleasedGestures(state, desired) {
-        for (const [gestureId, delivery] of state.active) {
-            const {data, eventName}    = delivery,
-                  {id, registrationId} = data.gestureOwner,
-                  entry                = desired.get(id),
-                  family               = eventName.split(':')[0];
+    async flushGestureRegistrations(key, state) {
+        let me                               = this,
+            {applied, componentId, windowId} = state,
+            worker                           = Neo.currentWorker,
+            desired;
 
-            if (entry?.registrationId !== registrationId || ![...entry.events].some(name => name.startsWith(`${family}:`))) {
-                const type = `${family}:cancel`;
+        // A listener can disappear before the lazy import starts or while it is pending.
+        await Promise.resolve();
 
-                state.active.delete(gestureId);
-
-                try {
-                    this.invokeGestureListeners(state.component, type, {
-                        ...data,
-                        cancelBubble: false,
-                        changed     : data.contacts.map(contact => contact.id),
-                        contacts    : [],
-                        phase       : 'cancel',
-                        type
-                    }, delivery)
-                } catch (error) {
-                    console.error('DomEvent: Gesture cancellation listener failed', error)
+        try {
+            do {
+                if (me.#gestureRegistrations.get(key) !== state) {
+                    return
                 }
-            }
-        }
-    }
 
-    /**
-     * @summary Ends App-side gesture state when Main can no longer deliver a window's terminal phase.
-     * @param {String} windowId
-     */
-    releaseWindowGestures(windowId) {
-        for (const [key, state] of this.#gestureRegistrations) {
-            if (state.windowId === windowId) {
-                state.desired = new Map();
-                this.#gestureRegistrations.delete(key);
-                this.cancelReleasedGestures(state, state.desired)
+                if (worker?.isWindowDeparted?.(windowId)) {
+                    me.#gestureRegistrations.delete(key);
+                    return
+                }
+
+                if (!state.addon && state.desired.size > 0) {
+                    state.addon = await worker.getAddon('Gesture', windowId);
+
+                    if (!state.addon) {
+                        throw new Error('Gesture addon was not registered in Main')
+                    }
+
+                    continue
+                }
+
+                desired = state.desired;
+
+                for (const [id, existing] of applied) {
+                    if (!desired.has(id)) {
+                        await state.addon.unregister({componentId, id, registrationId: existing.registrationId, windowId});
+                        applied.delete(id)
+                    }
+                }
+
+                for (const [id, {events, panOptions, pressOptions, registrationId}] of desired) {
+                    let existing = applied.get(id);
+
+                    if (desired !== state.desired) {
+                        break
+                    }
+
+                    if (existing?.registrationId !== registrationId || existing.events.size !== events.size || [...events].some(name => !existing.events.has(name))) {
+                        await state.addon.register({
+                            componentId, events: [...events], id, registrationId, windowId,
+                            ...((panOptions || pressOptions) && {gestureOptions: {
+                                ...(panOptions && {pan: panOptions}),
+                                ...(pressOptions && {press: pressOptions})
+                            }})
+                        });
+                        applied.set(id, {events, registrationId})
+                    }
+                }
+            } while (desired !== state.desired);
+
+            if (applied.size === 0 && state.desired.size === 0) {
+                me.#gestureRegistrations.delete(key)
             }
+        } catch (error) {
+            if (!worker?.isWindowDeparted?.(windowId)) {
+                console.error('DomEvent: Could not reconcile gesture listeners', error)
+            }
+        } finally {
+            state.flight = null
         }
     }
 
@@ -518,6 +517,11 @@ class DomEvent extends Base {
         };
     }
 
+    /**
+     * @summary Extracts the DOM event name key from a listener config object, ignoring reserved config keys.
+     * @param {Object} config Listener configuration object containing an event name key
+     * @returns {String|null} The extracted event name, or `null` if none is present
+     */
     getEventName(config) {
         let eventName = null;
 
@@ -551,6 +555,59 @@ class DomEvent extends Base {
             event = listeners[config.id][config.eventName];
 
             return event || null
+        }
+    }
+
+    /**
+     * @summary Starts at the recognition owner and preserves logical delegation and bubbling.
+     * @param {Neo.component.Base} component
+     * @param {String} eventName
+     * @param {Object} data
+     * @param {Object} [delivery]
+     * @param {Function} [isLive] Rechecked after each callback that can revoke the owner.
+     * @protected
+     */
+    invokeGestureListeners(component, eventName, data, delivery, isLive) {
+        if (component.isDestroyed) {
+            return
+        }
+
+        let path       = ComponentManager.getParentPath(data.path.map(node => node.id)),
+            ownerIndex = path.indexOf(component.id),
+            owners     = ownerIndex === -1 ? [component.id, ...ComponentManager.getParentPath([component.id]).slice(1)] : path.slice(ownerIndex);
+
+        for (const componentId of owners) {
+            if (isLive?.() === false) {
+                break
+            }
+
+            // Synchronous release inside start only cancels recipients reached so far.
+            if (data.phase === 'cancel' && delivery?.recipients && !delivery.recipients.has(componentId)) {
+                continue
+            }
+
+            let isOwner = componentId === component.id,
+                target  = isOwner ? component : Neo.getComponent(componentId);
+
+            if (!target || (target.disabled && data.phase !== 'cancel')) {
+                break
+            }
+
+            if (data.phase === 'start') {
+                delivery.recipients.add(componentId)
+            }
+
+            let predicate = listener => {
+                let filters = eventName === 'tap' ? listener.gestureOptions : undefined;
+
+                return isLive?.() !== false && (!isOwner || listener.vnodeId === data.gestureOwner.id) && !filters?.invalid &&
+                    (filters?.count === undefined || filters.count === data.count) &&
+                    (filters?.contactCount === undefined || filters.contactCount === data.contactCount)
+            };
+
+            if (!this.invokeListeners(target, this.items[componentId]?.[eventName], data, path, eventName, predicate) || data.cancelBubble) {
+                break
+            }
         }
     }
 
@@ -590,7 +647,7 @@ class DomEvent extends Base {
 
                     if (!preventFire) {
                         // multiple listeners would change the reference of data.component
-                        const eventData = Neo.clone(data, true, true);
+                        let eventData = Neo.clone(data, true, true);
 
                         eventData.component = component;
 
@@ -802,7 +859,7 @@ class DomEvent extends Base {
     normalizeGestureOptions(eventName, opts) {
         if (Neo.isObject(opts)) {
             if (eventName === 'tap') {
-                const {count, contactCount} = opts;
+                let {count, contactCount} = opts;
 
                 if ((count !== undefined && (!Number.isSafeInteger(count) || count <= 0)) ||
                     (contactCount !== undefined && (!Number.isSafeInteger(contactCount) || contactCount <= 0))) {
@@ -813,9 +870,9 @@ class DomEvent extends Base {
                     return {count, contactCount}
                 }
             } else if (eventName === 'press:start') {
-                const {holdMs, moveTolerance} = opts,
-                      hasHold                 = Number.isFinite(holdMs) && holdMs > 0 && holdMs <= maxPressHoldMs,
-                      hasMoveTolerance        = Number.isFinite(moveTolerance) && moveTolerance >= 0;
+                let {holdMs, moveTolerance} = opts,
+                    hasHold                 = Number.isFinite(holdMs) && holdMs > 0 && holdMs <= maxPressHoldMs,
+                    hasMoveTolerance        = Number.isFinite(moveTolerance) && moveTolerance >= 0;
 
                 if (hasHold || hasMoveTolerance) {
                     return {
@@ -1109,8 +1166,7 @@ class DomEvent extends Base {
             scope = opts.scope || scope
         }
 
-        const
-            optionedGesture = eventName === 'tap' || eventName === 'press:start' || eventName === 'pan:start',
+        let optionedGesture = eventName === 'tap' || eventName === 'press:start' || eventName === 'pan:start',
             gestureOptions  = optionedGesture ? me.normalizeGestureOptions(eventName, opts) : undefined,
             vnodeId         = config.vnodeId || (Neo.isObject(opts) && opts.vnodeId) || config.id,
             delegate        = config.delegate || (Neo.isObject(opts) && opts.delegate) || (vnodeId === 'document.body' ? DomEvent.documentBodyDelegate : '#' + config.id),
@@ -1194,6 +1250,22 @@ class DomEvent extends Base {
     }
 
     /**
+     * @summary Ends App-side gesture state when Main can no longer deliver a window's terminal phase.
+     * @param {String} windowId
+     */
+    releaseWindowGestures(windowId) {
+        let me = this;
+
+        for (const [key, state] of me.#gestureRegistrations) {
+            if (state.windowId === windowId) {
+                state.desired = new Map();
+                me.#gestureRegistrations.delete(key);
+                me.cancelReleasedGestures(state, state.desired)
+            }
+        }
+    }
+
+    /**
      * Resets the mounted flag for local domEvent listeners
      * @param {Neo.component.Base} component
      * @protected
@@ -1244,6 +1316,80 @@ class DomEvent extends Base {
         }
 
         return str.length
+    }
+
+    /**
+     * @summary Reconciles gesture phase listeners with one registration per component and DOM node.
+     * Removal takes effect on the current registrations immediately. Adding a node or phase waits for
+     * the normal DOM mount path. A changed recognition policy retires the current registration.
+     * @param {Neo.component.Base} component
+     * @param {Object} [listeners] Omit to release the component's registrations.
+     * @param {Boolean} [mount=false] Allow new registrations on the DOM mount path.
+     * @protected
+     */
+    syncGestureRegistrations(component, listeners, mount=false) {
+        let me                          = this,
+            {id: componentId, windowId} = component,
+            key                         = JSON.stringify([componentId, windowId]),
+            previous                    = me.#gestureRegistrations.get(key),
+            replacing                   = previous && previous.component !== component,
+            desired                     = new Map();
+
+        if (replacing && !mount) {
+            return
+        }
+
+        if (listeners && (mount || previous)) {
+            for (const [eventName, handlers] of Object.entries(listeners)) {
+                if (!gestureEvents.has(eventName)) {
+                    continue
+                }
+
+                for (const {gestureOptions, vnodeId} of handlers) {
+                    if (mount || previous.desired.get(vnodeId)?.events.has(eventName)) {
+                        let entry = desired.get(vnodeId);
+
+                        if (!entry) {
+                            entry = {events: new Set()};
+                            desired.set(vnodeId, entry)
+                        }
+
+                        // The first start handler in priority order supplies its family's policy.
+                        if (!entry.events.has(eventName)) {
+                            if (eventName === 'press:start') {
+                                entry.pressOptions = gestureOptions
+                            } else if (eventName === 'pan:start') {
+                                entry.panOptions = gestureOptions
+                            }
+                        }
+
+                        entry.events.add(eventName)
+                    }
+                }
+            }
+        }
+
+        for (const [vnodeId, entry] of desired) {
+            let prior = previous?.desired.get(vnodeId);
+
+            entry.registrationId = !replacing && prior && Neo.isEqual(prior.pressOptions, entry.pressOptions) &&
+                Neo.isEqual(prior.panOptions, entry.panOptions)
+                ? prior.registrationId
+                : ++me.#nextGestureRegistrationId
+        }
+
+        if (!previous && desired.size === 0) {
+            return
+        }
+
+        let state = previous ?? {active: new Map(), applied: new Map(), component, componentId, windowId};
+
+        state.desired = desired;
+        me.#gestureRegistrations.set(key, state);
+        me.cancelReleasedGestures(state, desired);
+        state.component = component;
+
+        state.flight ??= me.flushGestureRegistrations(key, state)
     }
 
     /**
@@ -1301,12 +1447,12 @@ class DomEvent extends Base {
             return false
         }
 
-        const [removed] = listeners.splice(index, 1);
+        let [removed] = listeners.splice(index, 1);
 
         delete me.map[removed.id];
 
         if (removed.vnodeId === 'document.body' && !listeners.some(item => item.vnodeId === 'document.body')) {
-            const owners = me.bodyListenerOwners.get(eventName);
+            let owners = me.bodyListenerOwners.get(eventName);
 
             if (owners) {
                 owners.delete(ownerId);
@@ -1350,7 +1496,7 @@ class DomEvent extends Base {
             domListeners.forEach(domListener => {
                 Object.entries(domListener).forEach(([key, value]) => {
                     if (!eventConfigKeys.includes(key)) {
-                        const vnodeId = domListener.vnodeId || value.vnodeId || component.vdom?.id || component.id;
+                        let vnodeId = domListener.vnodeId || value.vnodeId || component.vdom?.id || component.id;
 
                         me.register({
                             bubble        : Object.hasOwn(domListener, 'bubble') ? domListener.bubble : (value && Object.hasOwn(value, 'bubble')) ? value.bubble : true,
@@ -1386,156 +1532,6 @@ class DomEvent extends Base {
             }
         } else {
             Logger.logError('Component.domListeners have to be an array', component)
-        }
-    }
-
-    /**
-     * @summary Reconciles gesture phase listeners with one registration per component and DOM node.
-     * Removal takes effect on the current registrations immediately. Adding a node or phase waits for
-     * the normal DOM mount path. A changed recognition policy retires the current registration.
-     * @param {Neo.component.Base} component
-     * @param {Object} [listeners] Omit to release the component's registrations.
-     * @param {Boolean} [mount=false] Allow new registrations on the DOM mount path.
-     * @protected
-     */
-    syncGestureRegistrations(component, listeners, mount=false) {
-        const {id: componentId, windowId} = component,
-              key                         = JSON.stringify([componentId, windowId]),
-              previous                    = this.#gestureRegistrations.get(key),
-              replacing                   = previous && previous.component !== component,
-              desired                     = new Map();
-
-        if (replacing && !mount) {
-            return
-        }
-
-        if (listeners && (mount || previous)) {
-            for (const [eventName, handlers] of Object.entries(listeners)) {
-                if (!gestureEvents.has(eventName)) {
-                    continue
-                }
-
-                for (const {gestureOptions, vnodeId} of handlers) {
-                    if (mount || previous.desired.get(vnodeId)?.events.has(eventName)) {
-                        let entry = desired.get(vnodeId);
-
-                        if (!entry) {
-                            entry = {events: new Set()};
-                            desired.set(vnodeId, entry)
-                        }
-
-                        // The first start handler in priority order supplies its family's policy.
-                        if (!entry.events.has(eventName)) {
-                            if (eventName === 'press:start') {
-                                entry.pressOptions = gestureOptions
-                            } else if (eventName === 'pan:start') {
-                                entry.panOptions = gestureOptions
-                            }
-                        }
-
-                        entry.events.add(eventName)
-                    }
-                }
-            }
-        }
-
-        for (const [vnodeId, entry] of desired) {
-            const prior = previous?.desired.get(vnodeId);
-
-            entry.registrationId = !replacing && prior && Neo.isEqual(prior.pressOptions, entry.pressOptions) &&
-                Neo.isEqual(prior.panOptions, entry.panOptions)
-                ? prior.registrationId
-                : ++this.#nextGestureRegistrationId
-        }
-
-        if (!previous && desired.size === 0) {
-            return
-        }
-
-        const state = previous ?? {active: new Map(), applied: new Map(), component, componentId, windowId};
-
-        state.desired = desired;
-        this.#gestureRegistrations.set(key, state);
-        this.cancelReleasedGestures(state, desired);
-        state.component = component;
-
-        state.flight ??= this.flushGestureRegistrations(key, state)
-    }
-
-    /**
-     * @summary Serializes registration and release across async addon loading and component remounts.
-     * @param {String} key
-     * @param {Object} state
-     * @protected
-     */
-    async flushGestureRegistrations(key, state) {
-        const {applied, componentId, windowId} = state,
-              worker                           = Neo.currentWorker;
-
-        // A listener can disappear before the lazy import starts or while it is pending.
-        await Promise.resolve();
-
-        try {
-            let desired;
-
-            do {
-                if (this.#gestureRegistrations.get(key) !== state) {
-                    return
-                }
-
-                if (worker?.isWindowDeparted?.(windowId)) {
-                    this.#gestureRegistrations.delete(key);
-                    return
-                }
-
-                if (!state.addon && state.desired.size > 0) {
-                    state.addon = await worker.getAddon('Gesture', windowId);
-
-                    if (!state.addon) {
-                        throw new Error('Gesture addon was not registered in Main')
-                    }
-
-                    continue
-                }
-
-                desired = state.desired;
-
-                for (const [id, existing] of applied) {
-                    if (!desired.has(id)) {
-                        await state.addon.unregister({componentId, id, registrationId: existing.registrationId, windowId});
-                        applied.delete(id)
-                    }
-                }
-
-                for (const [id, {events, panOptions, pressOptions, registrationId}] of desired) {
-                    const existing = applied.get(id);
-
-                    if (desired !== state.desired) {
-                        break
-                    }
-
-                    if (existing?.registrationId !== registrationId || existing.events.size !== events.size || [...events].some(name => !existing.events.has(name))) {
-                        await state.addon.register({
-                            componentId, events: [...events], id, registrationId, windowId,
-                            ...((panOptions || pressOptions) && {gestureOptions: {
-                                ...(panOptions && {pan: panOptions}),
-                                ...(pressOptions && {press: pressOptions})
-                            }})
-                        });
-                        applied.set(id, {events, registrationId})
-                    }
-                }
-            } while (desired !== state.desired);
-
-            if (applied.size === 0 && state.desired.size === 0) {
-                this.#gestureRegistrations.delete(key)
-            }
-        } catch (error) {
-            if (!worker?.isWindowDeparted?.(windowId)) {
-                console.error('DomEvent: Could not reconcile gesture listeners', error)
-            }
-        } finally {
-            state.flight = null
         }
     }
 
@@ -1638,7 +1634,7 @@ class DomEvent extends Base {
      * @returns {Number|null}
      */
     static documentBodyDelegate(path) {
-        const index = path?.findIndex(node => node.tagName === 'body' || node.id === 'document.body') ?? -1;
+        let index = path?.findIndex(node => node.tagName === 'body' || node.id === 'document.body') ?? -1;
 
         return index === -1 ? null : index
     }
