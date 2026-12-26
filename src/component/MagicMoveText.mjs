@@ -500,6 +500,13 @@ class MagicMoveText extends Component {
             {measureElement, measureWrapper} = me,
             parentRect, rects, rootRect;
 
+        // An empty component has nothing to measure; dropping the measurement elements
+        // here also skips two empty VDOM round-trips when onResize() fires on it.
+        if (!me.chars.length) {
+            me.removeMeasureElements();
+            return
+        }
+
         // A prior measurement cycle dropped the measurement spans (removeMeasureElements());
         // rebuild them from me.chars so a later onResize() re-measures the live positions
         // instead of bailing out on the rects.length !== chars.length race guard below.

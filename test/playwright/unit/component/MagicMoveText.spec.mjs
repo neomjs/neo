@@ -202,6 +202,7 @@ test.describe('Neo.component.MagicMoveText lifecycle guards', () => {
     test('autoCycle without cycleTexts arms no timer and cycleText() stays a no-op', async () => {
         await withIntervalTracker(async liveIntervals => {
             const component = createComponent({cycleTexts: null});
+            let   empty     = null;
             await component.initVnode();
 
             try {
@@ -212,11 +213,12 @@ test.describe('Neo.component.MagicMoveText lifecycle guards', () => {
                 expect(component.text).toBeNull();
                 expect(component.currentIndex).toBe(0);
 
-                const empty = createComponent({cycleTexts: []});
+                empty = createComponent({cycleTexts: []});
                 empty.cycleText();
                 expect(empty.currentIndex).toBe(0)
             } finally {
-                component.destroy()
+                component.destroy();
+                empty?.destroy()
             }
         })
     });
