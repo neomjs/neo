@@ -215,13 +215,17 @@ test.describe('SharedWorker route-href windowId call-site audit (#22175)', () =>
               groups       = extractExampleFamilyDefinitions(examplesCode),
               ignorePaths  = portalConfig.routerIgnorePaths;
 
-        expect(groups.map(group => group.route)).toContain('/examples/new-in-preview-01');
+        expect(groups.map(group => group.route)).toContain('/examples/new');
 
         for (const {route} of groups) {
             expect(isManagedRoutePath(route, ignorePaths, ''), route).toBe(true);
             expect(isManagedRoutePath(`/apps/portal${route}`, ignorePaths, '/apps/portal'), `/apps/portal${route}`).toBe(true);
             expect(isManagedRoutePath(`${route}/`, ignorePaths, ''), `${route}/`).toBe(false)
         }
+
+        // A published group address keeps opening its current group page: the alias stays a managed path
+        expect(isManagedRoutePath('/examples/new-in-preview-01', ignorePaths, ''), '/examples/new-in-preview-01').toBe(true);
+        expect(isManagedRoutePath('/apps/portal/examples/new-in-preview-01', ignorePaths, '/apps/portal'), '/apps/portal/examples/new-in-preview-01').toBe(true);
 
         for (const standalone of ['/examples/dialog', '/examples/dialog/', '/examples/tableFiltering', '/examples/fields', '/examples/grid/bigData']) {
             expect(isManagedRoutePath(standalone, ignorePaths, ''), standalone).toBe(false);

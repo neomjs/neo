@@ -2,6 +2,7 @@ import Component   from '../../../../src/controller/Component.mjs';
 import Example     from '../../model/Example.mjs';
 import HashHistory from '../../../../src/util/HashHistory.mjs';
 import StringUtil  from '../../../../src/util/String.mjs';
+import {exampleFamilyRouteAliases} from '../../../../src/util/ExampleLink.mjs';
 
 /**
  * @summary Routes the overview and the group pages, publishes the groups of the selected build, and shares one build
@@ -326,7 +327,8 @@ class MainContainerController extends Component {
             envParam   = search.get('env'),
             shareMode  = findQuery === null ? null : view.buildModes.find(mode => mode.id === search.get('catalogMode')),
             mode       = shareMode || legacyMode || (findQuery !== null ? view.buildModes[0] : null),
-            route      = !legacyMode && params.itemId ? '/examples/' + params.itemId : null,
+            // A published group address keeps opening its current group page; the alias maps it to the live route.
+            route      = !legacyMode && params.itemId ? exampleFamilyRouteAliases['/examples/' + params.itemId] || '/examples/' + params.itemId : null,
             nextData   = {findQuery: findQuery ?? '', ...(mode ? {catalogMode: mode.id} : {})},
             fromIndex, indexPosition;
 

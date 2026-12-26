@@ -8,6 +8,7 @@ import {
     GROUPS,
     groupSize,
     MOBILE_IX,
+    groupCardSize,
     openGroup,
     openOverview,
     PAGE,
@@ -18,22 +19,23 @@ import {
     selectBuild,
     SHEET,
     SIDEBAR,
-    TILES
+    TILES,
+    whatsNewFamily
 } from '../utils/portalExamplesCatalog.mjs';
 
 /**
  * @summary The overview, its banded index, the group pages and the phone's sheet over the canonical catalog.
  */
 test.describe('Portal examples section', () => {
-    test('a phone opens the release Gallery Book, visits Working Light and restores Preview 01 cards on reload', async ({page}) => {
+    test("a phone opens the release Gallery Book, visits Working Light and restores the What's new cards on reload", async ({page}) => {
         await page.setViewportSize({width: 390, height: 844});
         await page.goto(`${PORTAL}#/examples`);
         // Wait for the phone viewport's async environment filter to settle and drop Desktop-only Workstation before pressing Enter.
         await expect(page.getByRole('button', {name: 'Show: Phone-ready', exact: true})).toBeVisible();
 
         const releaseBook = page.locator(`${FEATURED} .neo-list-item`).first().getByRole('link', {name: 'Gallery Book', exact: true}),
-              action      = page.locator('.portal-examples-edition-link'),
-              count       = groupSize('new-in-preview-01', 'dist_prod');
+              action      = page.locator('.portal-examples-whats-new-link'),
+              count       = groupCardSize(whatsNewFamily, 'dist_prod');
 
         await expect(releaseBook).toBeVisible();
 
@@ -61,12 +63,12 @@ test.describe('Portal examples section', () => {
         await action.scrollIntoViewIfNeeded();
         await action.focus();
         await page.keyboard.press('Enter');
-        await expect(page).toHaveURL(/\/examples\/new-in-preview-01$/);
-        await expectOpenPage(page, 'New in Preview 01');
+        await expect(page).toHaveURL(/\/examples\/new$/);
+        await expectOpenPage(page, "What's new");
         await page.reload();
-        await expectOpenPage(page, 'New in Preview 01');
+        await expectOpenPage(page, "What's new");
         await expect(page.locator(`${CARDS} .portal-example-title-row`)).toHaveCount(count);
-        await expect(page.locator(CARDS).getByRole('link', {name: 'Live Finance Desk', exact: true})).toHaveAttribute('href', /\/apps\/finance\/index\.html\?theme=/)
+        await expect(page.locator(CARDS).getByRole('link', {name: 'The Mended Year', exact: true})).toBeVisible()
     });
 
     test('a phone visitor can skip the demonstrations and continue from the first field tile', async ({page}) => {
