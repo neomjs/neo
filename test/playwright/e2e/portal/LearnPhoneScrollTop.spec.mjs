@@ -25,9 +25,8 @@ const SOURCE_ROUTE  = '/learn/UsingTheseTopics',
       SECTION_TITLE = 'Decision 3 — policies live in the model, not in your UI';
 
 /** The content component's own class, so the assertions cannot drift onto sidebar or chrome links. */
-const CONTENT  = '.neo-app-content-component',
-      SCROLLER = '.neo-app-content-page-container',
-      TREE     = '.neo-app-content-tree-list';
+const CONTENT = '.neo-app-content-component',
+      TREE    = '.neo-app-content-tree-list';
 
 /**
  * @summary Reads which element scrolls: the article must not be a scroller, the PageContainer must be.
@@ -54,7 +53,7 @@ async function readScrollers(page) {
 async function scrollLikeAReader(page) {
     await page.locator(CONTENT).hover();
     await page.mouse.wheel(0, 3000);
-    await page.waitForTimeout(500)
+    await expect.poll(async () => (await readScrollers(page)).mainScrollTop).toBeGreaterThan(0)
 }
 
 test.describe('learn phone scroll top', () => {
@@ -121,6 +120,11 @@ test.describe('learn phone scroll top', () => {
         const heading = content.locator('h1');
         await expect(heading).toBeVisible();
         await expect(heading).toBeInViewport()
+
+          const after = await readScrollers(page);
+          expect(after.mainScrollTop).toBe(0);
+          expect(after.articleScrollTop).toBe(0);
+          expect(after.articleScrolls).toBe(false)
     });
 
     test('a route naming a section still reveals its heading on a phone', async ({page}) => {
