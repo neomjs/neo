@@ -39,7 +39,7 @@ This proxy provides a unified, deeply reactive view of data across the entire St
 
 ### How Bindings and Formulas Utilize Effects
 
-*   **Bindings (`bind` config):** When you define a `bind` configuration for a classic component (e.g., `bind: {text: data => data.hello}`), Neo.mjs creates an `Effect` behind the scenes. The effect function is your formatter (`data => data.hello`). Whenever the proxy detects a change to `data.hello`, the `Effect` re-runs the formatter and updates the component's `text` config.
+*   **Bindings (`bind` config):** When you define a `bind` configuration for a classic component (e.g., `bind: {text: data => data.hello}`), Neo.mjs creates an `Effect` behind the scenes. The effect function is your formatter (`data => data.hello`). Whenever the proxy detects a change to `data.hello`, the `Effect` re-runs the formatter and updates the component's `text` config. While a bound value is `undefined`, the component keeps its own, for example `text: 'Loading…'`. Once the binding has written a value and that value leaves the state, the config becomes `null`.
 
 *   **Functional Components (`createVdom`):** Functional components take this a step further. Their entire `createVdom(config)` method is wrapped in a single `Effect`. Any state provider data accessed during the rendering of the VDOM automatically becomes a dependency. When the state changes, the entire VDOM is re-calculated and diffed seamlessly.
 

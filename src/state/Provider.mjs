@@ -507,6 +507,9 @@ class Provider extends Base {
     /**
      * Creates a new binding for a component's config to a data property.
      * This now uses the Effect-based reactivity system.
+     *
+     * As long as the value is `undefined`, the component keeps its own. A binding which has written a value
+     * writes `null` once it becomes `undefined`, so nothing stays on the screen that has left the state.
      * @param {String} componentId
      * @param {String} configKey The component config to bind (e.g., 'text').
      * @param {String|Function} formatter The function that computes the value.
@@ -515,7 +518,8 @@ class Provider extends Base {
         let
             me        = this,
             mapKey    = `${componentId}-${configKey}`,
-            oldEffect = me.#bindingEffects.get(mapKey);
+            oldEffect = me.#bindingEffects.get(mapKey),
+            hasValue  = false;
 
         if (oldEffect) {
             me.#bindingCleanups.get(mapKey)?.();
@@ -538,7 +542,9 @@ class Provider extends Base {
 
                 try {
                     component._skipTwoWayPush = configKey;
-                    component[configKey] = newValue
+                    // A config ignores undefined, so what has left the state is cleared with null
+                    component[configKey] = hasValue && newValue === undefined ? null : newValue;
+                    hasValue ||= newValue !== undefined
                 } finally {
                     delete component._skipTwoWayPush;
                     EffectManager.resumeTracking()
