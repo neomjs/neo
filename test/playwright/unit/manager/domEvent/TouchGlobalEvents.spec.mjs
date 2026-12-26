@@ -76,5 +76,32 @@ test.describe('Neo.manager.DomEvent touch listener mounting', () => {
         expect(sentMessages[0].payload.events.map(e => ({handler: e.handler, name: e.name}))).toEqual([
             {handler: 'domEventListener', name: 'animationend'}
         ])
+    });
+
+    test('local: true does not mount a second touch listener next to the body one', () => {
+        const fn        = () => {},
+              component = {
+                  appName,
+                  domListeners: [
+                      {touchmove : fn, local: true},
+                      {touchstart: {fn, local: true}}
+                  ],
+                  id      : 'cmp-touch-local',
+                  mounted : true,
+                  vdom    : {id: 'cmp-touch-local'},
+                  windowId: 1
+              };
+
+        DomEvent.updateDomListeners(component, component.domListeners, []);
+        clearTimeout(DomEvent.mountTimeouts[component.id]);
+        delete DomEvent.mountTimeouts[component.id];
+        DomEvent.mountDomListeners(component);
+
+        const {touchmove, touchstart} = DomEvent.items[component.id];
+
+        expect(touchmove[0].local).toBe(true);
+        expect(touchstart[0].local).toBe(true);
+        // A local mount would deliver each touch event twice
+        expect(sentMessages).toEqual([])
     })
 });
