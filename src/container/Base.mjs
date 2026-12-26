@@ -8,6 +8,7 @@ import LayoutVBox     from '../layout/VBox.mjs';
 import Logger         from '../util/Logger.mjs';
 import NeoArray       from '../util/Array.mjs';
 import VDomUpdate     from '../manager/VDomUpdate.mjs';
+import VNodeUtil      from '../util/VNode.mjs';
 import {isDescriptor} from '../core/ConfigSymbols.mjs';
 
 /**
@@ -205,8 +206,9 @@ class Container extends Component {
     }
 
     /**
-     * @summary Cascades unmounts immediately; to keep `mounted` aligned with live DOM/vnode truth, cascades `mounted: true`
-     * only to items whose vnode exists (or when test-mode VDOM updates are disabled), leaving unrendered items to the `syncVnodeTree` of the render that draws them.
+     * @summary Cascades unmounts immediately, and `mounted: true` only to items with a vnode which this container's
+     * landed tree contains (or to all when test-mode VDOM updates are disabled). A vnode alone proves no DOM: an item
+     * can bring one from another window. The `syncVnodeTree` of the render that draws them mounts the other items.
      * @param {Boolean} value
      * @param {Boolean} oldValue
      * @protected
@@ -215,10 +217,11 @@ class Container extends Component {
         if (oldValue !== undefined) {
             super.afterSetMounted(value, oldValue);
 
-            let vdomDisabledInTest = Neo.config.unitTestMode && !Neo.config.allowVdomUpdatesInTests;
+            let vdomDisabledInTest = Neo.config.unitTestMode && !Neo.config.allowVdomUpdatesInTests,
+                landedIds          = value && !vdomDisabledInTest ? VNodeUtil.getComponentIds(this.vnode) : null;
 
             for (let i = 0, {items} = this, {length} = items; i < length; i++) {
-                if (!items[i].vdom.removeDom && (!value || vdomDisabledInTest || Boolean(items[i].vnode))) {
+                if (!items[i].vdom.removeDom && (!landedIds || items[i].vnode && landedIds.has(items[i].id))) {
                     items[i].mounted = value
                 }
             }
