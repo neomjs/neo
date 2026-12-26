@@ -13,6 +13,13 @@ import HopfMath            from './HopfMath.mjs';
  * @extends Neo.controller.Component
  */
 class ViewportController extends ComponentController {
+    /**
+     * Upper radius threshold beyond which floating-point pole roundoff displays as an infinite straight pole line.
+     * @member {Number} POLE_RADIUS_LIMIT=1e9
+     * @static
+     */
+    static POLE_RADIUS_LIMIT = 1e9
+
     static config = {
         /**
          * @member {String} className='Neo.examples.component.hopfFibration.ViewportController'
@@ -84,7 +91,10 @@ class ViewportController extends ComponentController {
         }
 
         if (data.activeInfo) {
-            let radTxt = Number.isFinite(data.activeInfo.radius) ? `ρ=${data.activeInfo.radius.toFixed(2)}` : 'ρ=∞ (pole line)';
+            let {radius} = data.activeInfo,
+                radTxt   = Number.isFinite(radius) && radius <= this.constructor.POLE_RADIUS_LIMIT
+                    ? `ρ=${radius.toFixed(2)}`
+                    : 'ρ=∞ (pole line)';
 
             parts.push(`hover θ=${data.activeInfo.thetaDeg.toFixed(1)}° φ=${data.activeInfo.phiDeg.toFixed(1)}° ${radTxt}`)
         }

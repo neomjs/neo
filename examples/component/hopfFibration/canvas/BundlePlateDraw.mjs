@@ -247,16 +247,14 @@ class BundlePlateDraw extends Base {
                                     y1     : prB.sy
                                 });
 
-                                if (i % 2 === 0) {
-                                    hitSegments.push({
-                                        depth,
-                                        fiberId: f.id,
-                                        x0     : prA.sx,
-                                        x1     : prB.sx,
-                                        y0     : prA.sy,
-                                        y1     : prB.sy
-                                    })
-                                }
+                                hitSegments.push({
+                                    depth,
+                                    fiberId: f.id,
+                                    x0     : prA.sx,
+                                    x1     : prB.sx,
+                                    y0     : prA.sy,
+                                    y1     : prB.sy
+                                })
                             }
                         }
                     }
@@ -314,7 +312,8 @@ class BundlePlateDraw extends Base {
     }
 
     /**
-     * @summary Draws a soft rounded milestone pill in the bottom-left corner during 4D eversion or `Hopf Link`.
+     * @summary Draws a soft rounded milestone pill in the bottom-left corner for `Hopf Link` Gauss linking
+     * or torus-preset 4D eversion milestones (`cliffordTori`, `villarceauRibbon`).
      * @param {Object} data         Badge draw payload.
      * @param {Object} data.ctx     Canvas 2D context.
      * @param {Object} data.palette Resolved color palette.
@@ -323,15 +322,29 @@ class BundlePlateDraw extends Base {
      * @protected
      */
     static drawEversionBadge({ctx, palette, plate, state}) {
-        let psi   = state.psiDeg,
-            label = null;
+        let psi           = state.psiDeg,
+            isTorusPreset = state.presetId === 'cliffordTori' || state.presetId === 'villarceauRibbon',
+            label         = null;
 
-        if (Math.abs(psi - 45) <= 5 || Math.abs(psi - 135) <= 5) {
-            label = `Dupin cyclide · pole transit (ψ = ${Math.round(psi)}°)`
-        } else if (Math.abs(psi - 90) <= 5) {
-            label = `Clifford torus everted inside-out (ψ = ${Math.round(psi)}°)`
-        } else if (state.presetId === 'hopfLink' && Number.isFinite(state.linkingNumber)) {
-            label = `Gauss integral lk(F₁, F₂) = +${state.linkingNumber.toFixed(6)}`
+        if (state.presetId === 'hopfLink') {
+            if (Number.isFinite(state.linkingNumber)) {
+                let sign = state.linkingNumber >= 0 ? '+' : '';
+
+                label = `Gauss integral lk(F₁, F₂) = ${sign}${state.linkingNumber.toFixed(6)}`
+            }
+        } else if (isTorusPreset) {
+            let hasOpenFiber  = Boolean(state.sampledFibers?.some(f => !f.closed)),
+                isCliffordLat = Math.abs((state.torusTheta ?? Math.PI * 0.5) - Math.PI * 0.5) <= 6 * (Math.PI / 180);
+
+            if (Math.abs(psi - 45) <= 5 || Math.abs(psi - 135) <= 5) {
+                label = hasOpenFiber
+                    ? `Dupin cyclide · pole transit (ψ = ${Math.round(psi)}°)`
+                    : `Dupin cyclide (ψ = ${Math.round(psi)}°)`
+            } else if (Math.abs(psi - 90) <= 5) {
+                label = isCliffordLat
+                    ? `Clifford torus everted inside-out (ψ = ${Math.round(psi)}°)`
+                    : `Hopf torus inverted (ψ = ${Math.round(psi)}°)`
+            }
         }
 
         if (!label || plate.w < 240) {

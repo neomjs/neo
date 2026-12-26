@@ -23,6 +23,12 @@ const DEG = Math.PI / 180;
  */
 class Renderer extends Base {
     /**
+     * Maximum number of user-painted `S²` fibers admitted across all strokes.
+     * @member {Number} MAX_PAINTED_FIBERS=60
+     * @static
+     */
+    static MAX_PAINTED_FIBERS = 60
+    /**
      * Built-in light and dark fallback palettes shared with `PlateDraw`.
      * @member {Object} colors
      * @static
@@ -160,7 +166,8 @@ class Renderer extends Base {
     }
 
     /**
-     * @summary Applies the active pointer drag (`orbit`, `globe`, `linkDot`, or `paint`).
+     * @summary Applies pointer motion during an active drag (`orbit`, `globe`, `linkDot`, or `paint`),
+     * consuming only deltas relative to the anchored contact/previous drag coordinates.
      * @protected
      */
     applyDrag() {
@@ -170,41 +177,46 @@ class Renderer extends Base {
             return
         }
 
-        let {kind}   = me.dragState,
-            {dx, dy} = me.mouse;
+        let {dragState, mouse} = me,
+            {kind}             = dragState,
+            dx                 = mouse.x - dragState.lastX,
+            dy                 = mouse.y - dragState.lastY;
+
+        if (dx === 0 && dy === 0) {
+            return
+        }
+
+        dragState.lastX = mouse.x;
+        dragState.lastY = mouse.y;
 
         if (kind === 'orbit') {
-            if (dx !== 0 || dy !== 0) {
-                me.set({
-                    cameraPitch: Math.max(-1.42, Math.min(1.42, me.cameraPitch + dy * 0.0085)),
-                    cameraYaw  : me.cameraYaw - dx * 0.0095
-                });
-                me.requestRender()
-            }
+            me.set({
+                cameraPitch: Math.max(-1.42, Math.min(1.42, me.cameraPitch + dy * 0.0085)),
+                cameraYaw  : me.cameraYaw - dx * 0.0095
+            });
+            me.requestRender()
         } else if (kind === 'globe') {
-            if (dx !== 0 || dy !== 0) {
-                let dYaw   = Quaternion.fromAxisAngle({angle: -dx * 0.009, axis: {x: 0, y: 0, z: 1}}),
-                    dPitch = Quaternion.fromAxisAngle({angle: dy * 0.009, axis: {x: 1, y: 0, z: 0}});
+            let dYaw   = Quaternion.fromAxisAngle({angle: -dx * 0.009, axis: {x: 0, y: 0, z: 1}}),
+                dPitch = Quaternion.fromAxisAngle({angle: dy * 0.009, axis: {x: 1, y: 0, z: 0}});
 
-                me.qR = Quaternion.normalize(Quaternion.mul(me.qR, Quaternion.mul(dYaw, dPitch)));
-                me.rebuildSamples();
-                me.requestRender()
-            }
+            me.qR = Quaternion.normalize(Quaternion.mul(me.qR, Quaternion.mul(dYaw, dPitch)));
+            me.rebuildSamples();
+            me.requestRender()
         } else if (kind === 'linkDot') {
             let pt = SpherePlateDraw.screenToSphere({
                 clampRim: true,
                 plate   : me.plates.sphere,
                 qR      : me.qR,
-                x       : me.mouse.x,
-                y       : me.mouse.y
+                x       : mouse.x,
+                y       : mouse.y
             });
 
             if (pt && me.linkPoints) {
-                let idx   = me.dragState.linkIndex,
+                let idx   = dragState.linkIndex,
                     other = me.linkPoints[1 - idx],
                     sep   = Quaternion.vec3Norm(Quaternion.vec3Sub(pt, other));
 
-                if (sep > 0.06) {
+                if (sep > HopfMath.MIN_LINK_CHORD) {
                     me.linkPoints[idx] = pt;
                     me.rebuildBundle();
                     me.requestRender()
@@ -215,11 +227,11 @@ class Renderer extends Base {
                 clampRim: false,
                 plate   : me.plates.sphere,
                 qR      : me.qR,
-                x       : me.mouse.x,
-                y       : me.mouse.y
+                x       : mouse.x,
+                y       : mouse.y
             });
 
-            if (pt && me.activeStroke && me.paintedCount < 60) {
+            if (pt && me.activeStroke && me.paintedCount < me.constructor.MAX_PAINTED_FIBERS) {
                 let last = me.activeStroke[me.activeStroke.length - 1];
 
                 if (!last || Quaternion.vec3Norm(Quaternion.vec3Sub(pt, last)) >= 0.14) {
@@ -233,14 +245,15 @@ class Renderer extends Base {
     }
 
     /**
-     * @summary Releases canvas context, cancels pending `rAF`, and resets transient interaction caches.
+     * @summary Releases canvas context, cancels pending `rAF`, and resets transient interaction caches
+     * when `data` targets the active graph.
      * @param {Object} [data] Optional canvas/window guard payload.
      */
     clearGraph(data) {
         let me = this;
 
-        if (me.animationId && typeof cancelAnimationFrame === 'function') {
-            cancelAnimationFrame(me.animationId)
+        if (!me.matchesGraph(data)) {
+            return
         }
 
         me.set({
@@ -249,6 +262,7 @@ class Renderer extends Base {
             hoverFiberId  : null,
             hoverPlate    : null,
             lastFrameMs   : null,
+            plates        : null,
             screenSegments: []
         });
 
@@ -359,32 +373,45 @@ class Renderer extends Base {
     }
 
     /**
-     * @summary Resolves a primary pointer press into an `orbit`, `globe`, `linkDot`, or `paint` gesture.
+     * @summary Resolves a primary pointer press into an anchored `orbit`, `globe`, `linkDot`, or `paint` gesture
+     * without consuming any prior inter-contact delta, enforcing `MAX_PAINTED_FIBERS` on stroke start.
      * @param {Object} data Pointer down payload.
      * @protected
      */
     onMouseDown(data) {
-        let me    = this,
-            plate = PlateDraw.hitTestPlate({plates: me.plates, x: me.mouse.x, y: me.mouse.y});
+        let me     = this,
+            {x, y} = me.mouse,
+            plate  = PlateDraw.hitTestPlate({plates: me.plates, x, y});
 
         if (data.button !== 0 || !plate) {
-            me.dragState = null;
+            me.set({
+                activeStroke: null,
+                dragState   : null
+            });
             return
         }
 
         if (plate === 'bundle') {
-            me.dragState = {kind: 'orbit'};
+            me.dragState = {kind: 'orbit', lastX: x, lastY: y};
             me.requestRender();
             return
         }
 
         if (me.paintMode || data.shiftKey) {
+            if (me.paintedCount >= me.constructor.MAX_PAINTED_FIBERS) {
+                me.set({
+                    activeStroke: null,
+                    dragState   : null
+                });
+                return
+            }
+
             let pt = SpherePlateDraw.screenToSphere({
                 clampRim: false,
                 plate   : me.plates.sphere,
                 qR      : me.qR,
-                x       : me.mouse.x,
-                y       : me.mouse.y
+                x,
+                y
             });
 
             if (pt) {
@@ -393,27 +420,32 @@ class Renderer extends Base {
                 me.paintedStrokes.push({points: stroke});
                 me.set({
                     activeStroke: stroke,
-                    dragState   : {kind: 'paint'}
+                    dragState   : {kind: 'paint', lastX: x, lastY: y}
                 });
                 me.syncPaintedCount();
                 me.rebuildBundle();
                 me.requestRender()
+            } else {
+                me.set({
+                    activeStroke: null,
+                    dragState   : null
+                })
             }
 
             return
         }
 
         if (me.presetId === 'hopfLink') {
-            let hit = SpherePlateDraw.hitTestFiberDot({plate: me.plates.sphere, state: me, x: me.mouse.x, y: me.mouse.y});
+            let hit = SpherePlateDraw.hitTestFiberDot({plate: me.plates.sphere, state: me, x, y});
 
             if (hit?.fiber.isLink) {
-                me.dragState = {kind: 'linkDot', linkIndex: hit.fiber.linkIndex};
+                me.dragState = {kind: 'linkDot', lastX: x, lastY: y, linkIndex: hit.fiber.linkIndex};
                 me.requestRender();
                 return
             }
         }
 
-        me.dragState = {kind: 'globe'};
+        me.dragState = {kind: 'globe', lastX: x, lastY: y};
         me.requestRender()
     }
 
@@ -760,7 +792,7 @@ class Renderer extends Base {
             return
         }
 
-        if ((me.mouse.pressedButtons & 1) && me.dragState) {
+        if (!data.down && !data.up && !data.click && !data.wheel && (me.mouse.pressedButtons & 1) && me.dragState) {
             me.applyDrag()
         } else if (!(me.mouse.pressedButtons & 1)) {
             if (me.dragState && !data.up && !data.click) {

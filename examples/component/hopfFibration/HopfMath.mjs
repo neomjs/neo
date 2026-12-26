@@ -48,6 +48,19 @@ class HopfMath extends Quaternion {
      */
     static LOXODROME_A = 0.22
     /**
+     * Minimum admitted `S²` Euclidean chord between the two draggable `Hopf Link` base points.
+     * @member {Number} MIN_LINK_CHORD=0.06
+     * @static
+     */
+    static MIN_LINK_CHORD = 0.06
+    /**
+     * Machine-roundoff threshold on stereographic curvature `c = hypot(e₁)` below which a fiber is
+     * treated as an exact stereographic pole line (`radius = Infinity`, `center = null`).
+     * @member {Number} POLE_EPSILON=1e-12
+     * @static
+     */
+    static POLE_EPSILON = 1e-12
+    /**
      * Maximum colatitude angle `θ` in degrees for the latitude slider.
      * @member {Number} THETA_MAX=156
      * @static
@@ -214,11 +227,12 @@ class HopfMath extends Quaternion {
             };
 
         if (presetId === 'cliffordTori') {
-            let rings = [
-                {count: 14, group: 0, phase: 0.06,   theta: Math.max(22 * DEG, theta - 44 * DEG)},
-                {count: 20, group: 1, phase: 0,      theta},
-                {count: 16, group: 2, phase: 0.3068, theta: Math.min(148 * DEG, theta + 34 * DEG)}
-            ];
+            let [innerDeg, midDeg, outerDeg] = me.cliffordRingAngles(thetaDeg),
+                rings                        = [
+                    {count: 14, group: 0, phase: 0.06,   theta: innerDeg * DEG},
+                    {count: 20, group: 1, phase: 0,      theta: midDeg * DEG},
+                    {count: 16, group: 2, phase: 0.3068, theta: outerDeg * DEG}
+                ];
 
             for (let rIdx = 0; rIdx < rings.length; rIdx++) {
                 let ring  = rings[rIdx],
@@ -487,6 +501,28 @@ class HopfMath extends Quaternion {
     }
 
     /**
+     * @summary Computes three strictly ordered Clifford latitude ring colatitudes `[innerDeg, midDeg, outerDeg]`
+     * across `[THETA_MIN, THETA_MAX]`, preserving the canonical `[46°, 90°, 124°]` spacing at `θ = 90°` while
+     * smoothly compressing polar margins so adjacent rings never collide or invert.
+     * @param {Number} thetaDeg Active colatitude slider value in degrees.
+     * @returns {Number[]} Three strictly increasing colatitude angles in degrees.
+     */
+    static cliffordRingAngles(thetaDeg) {
+        let me       = this,
+            midDeg   = me.clampTheta(thetaDeg),
+            minSpan  = 90 - me.THETA_MIN,
+            maxSpan  = me.THETA_MAX - 90,
+            innerDeg = midDeg < 90
+                ? 8 + ((midDeg - me.THETA_MIN) / minSpan) * 38
+                : midDeg - 44,
+            outerDeg = midDeg > 90
+                ? 124 + ((midDeg - 90) / maxSpan) * 42
+                : midDeg + 34;
+
+        return [innerDeg, midDeg, outerDeg]
+    }
+
+    /**
      * @summary Evaluates the unified arc-length stereographic point `γ(ℓ)` for a fiber geometry descriptor.
      * Smoothly limits to the exact straight line `−ℓ·e₂` as `c → 0, m → 1` with zero cancellation.
      * @param {Object} data      Evaluation inputs.
@@ -584,7 +620,8 @@ class HopfMath extends Quaternion {
      * @returns {{c: Number, center: Object|null, closed: Boolean, e1: Object, e2: Object, lMax: Number, m: Number, radius: Number, t0: Number}}
      */
     static fiberGeometry({A, B, rClip=this.R_CLIP}) {
-        let m  = Math.hypot(A.z, B.z),
+        let me = this,
+            m  = Math.hypot(A.z, B.z),
             ct = 1,
             st = 0,
             t0 = 0;
@@ -598,8 +635,9 @@ class HopfMath extends Quaternion {
         let e1     = {x: ct * A.w + st * B.w, y: ct * A.x + st * B.x, z: ct * A.y + st * B.y},
             e2     = {x: -st * A.w + ct * B.w, y: -st * A.x + ct * B.x, z: -st * A.y + ct * B.y},
             c      = Math.hypot(e1.x, e1.y, e1.z),
-            radius = c > 0 ? 1 / c : Infinity,
-            center = c > 0 ? {x: (m / (c * c)) * e1.x, y: (m / (c * c)) * e1.y, z: (m / (c * c)) * e1.z} : null,
+            isPole = c <= me.POLE_EPSILON,
+            radius = isPole ? Infinity : 1 / c,
+            center = isPole ? null : {x: (m / (c * c)) * e1.x, y: (m / (c * c)) * e1.y, z: (m / (c * c)) * e1.z},
             closed = (1 + m) <= c * rClip,
             lMax;
 
@@ -609,7 +647,7 @@ class HopfMath extends Quaternion {
             let rMinSq = (1 - m) / (1 + m),
                 uArg   = Math.sqrt(Math.max(0, (rClip * rClip - rMinSq) / Math.max(m, 1e-15)));
 
-            lMax = uArg * this.asinc(0.5 * c * uArg)
+            lMax = uArg * me.asinc(0.5 * c * uArg)
         }
 
         return {c, center, closed, e1, e2, lMax, m, radius, t0}
@@ -659,81 +697,107 @@ class HopfMath extends Quaternion {
         let a1a2    = f1.A.w * f2.A.w + f1.A.x * f2.A.x + f1.A.y * f2.A.y + f1.A.z * f2.A.z,
             a1b2    = f1.A.w * f2.B.w + f1.A.x * f2.B.x + f1.A.y * f2.B.y + f1.A.z * f2.B.z,
             sinHalf = Math.sqrt(Math.max(1e-6, 1 - a1a2 * a1a2 - a1b2 * a1b2)),
-            adaptN  = Math.min(768, Math.ceil(28 / sinHalf)),
+            adaptN  = Math.min(1536, Math.ceil(34 / sinHalf)),
             n       = Math.max(32, steps, adaptN),
             dt      = (Math.PI * 2) / n,
-            g1      = new Array(n),
-            d1      = new Array(n),
-            g2      = new Array(n),
-            d2      = new Array(n);
+            g1x     = new Float64Array(n),
+            g1y     = new Float64Array(n),
+            g1z     = new Float64Array(n),
+            d1x     = new Float64Array(n),
+            d1y     = new Float64Array(n),
+            d1z     = new Float64Array(n),
+            g2x     = new Float64Array(n),
+            g2y     = new Float64Array(n),
+            g2z     = new Float64Array(n),
+            d2x     = new Float64Array(n),
+            d2y     = new Float64Array(n),
+            d2z     = new Float64Array(n),
+            a1w     = f1.A.w,
+            a1x     = f1.A.x,
+            a1y     = f1.A.y,
+            a1z     = f1.A.z,
+            b1w     = f1.B.w,
+            b1x     = f1.B.x,
+            b1y     = f1.B.y,
+            b1z     = f1.B.z,
+            a2w     = f2.A.w,
+            a2x     = f2.A.x,
+            a2y     = f2.A.y,
+            a2z     = f2.A.z,
+            b2w     = f2.B.w,
+            b2x     = f2.B.x,
+            b2y     = f2.B.y,
+            b2z     = f2.B.z;
 
         for (let i = 0; i < n; i++) {
-            let t  = i * dt,
-                ct = Math.cos(t),
-                st = Math.sin(t),
-                p1 = {
-                    w: f1.A.w * ct + f1.B.w * st,
-                    x: f1.A.x * ct + f1.B.x * st,
-                    y: f1.A.y * ct + f1.B.y * st,
-                    z: f1.A.z * ct + f1.B.z * st
-                },
-                v1 = {
-                    w: -f1.A.w * st + f1.B.w * ct,
-                    x: -f1.A.x * st + f1.B.x * ct,
-                    y: -f1.A.y * st + f1.B.y * ct,
-                    z: -f1.A.z * st + f1.B.z * ct
-                },
-                q1 = 1 / (1 - p1.z),
-                r1 = {x: p1.w * q1, y: p1.x * q1, z: p1.y * q1};
+            let t   = i * dt,
+                ct  = Math.cos(t),
+                st  = Math.sin(t),
+                p1w = a1w * ct + b1w * st,
+                p1x = a1x * ct + b1x * st,
+                p1y = a1y * ct + b1y * st,
+                p1z = a1z * ct + b1z * st,
+                v1w = -a1w * st + b1w * ct,
+                v1x = -a1x * st + b1x * ct,
+                v1y = -a1y * st + b1y * ct,
+                v1z = -a1z * st + b1z * ct,
+                q1  = 1 / (1 - p1z),
+                r1x = p1w * q1,
+                r1y = p1x * q1,
+                r1z = p1y * q1;
 
-            g1[i] = r1;
-            d1[i] = {
-                x: (v1.w + r1.x * v1.z) * q1,
-                y: (v1.x + r1.y * v1.z) * q1,
-                z: (v1.y + r1.z * v1.z) * q1
-            };
+            g1x[i] = r1x;
+            g1y[i] = r1y;
+            g1z[i] = r1z;
+            d1x[i] = (v1w + r1x * v1z) * q1;
+            d1y[i] = (v1x + r1y * v1z) * q1;
+            d1z[i] = (v1y + r1z * v1z) * q1;
 
-            let p2 = {
-                    w: f2.A.w * ct + f2.B.w * st,
-                    x: f2.A.x * ct + f2.B.x * st,
-                    y: f2.A.y * ct + f2.B.y * st,
-                    z: f2.A.z * ct + f2.B.z * st
-                },
-                v2 = {
-                    w: -f2.A.w * st + f2.B.w * ct,
-                    x: -f2.A.x * st + f2.B.x * ct,
-                    y: -f2.A.y * st + f2.B.y * ct,
-                    z: -f2.A.z * st + f2.B.z * ct
-                },
-                q2 = 1 / (1 - p2.z),
-                r2 = {x: p2.w * q2, y: p2.x * q2, z: p2.y * q2};
+            let p2w = a2w * ct + b2w * st,
+                p2x = a2x * ct + b2x * st,
+                p2y = a2y * ct + b2y * st,
+                p2z = a2z * ct + b2z * st,
+                v2w = -a2w * st + b2w * ct,
+                v2x = -a2x * st + b2x * ct,
+                v2y = -a2y * st + b2y * ct,
+                v2z = -a2z * st + b2z * ct,
+                q2  = 1 / (1 - p2z),
+                r2x = p2w * q2,
+                r2y = p2x * q2,
+                r2z = p2y * q2;
 
-            g2[i] = r2;
-            d2[i] = {
-                x: (v2.w + r2.x * v2.z) * q2,
-                y: (v2.x + r2.y * v2.z) * q2,
-                z: (v2.y + r2.z * v2.z) * q2
-            }
+            g2x[i] = r2x;
+            g2y[i] = r2y;
+            g2z[i] = r2z;
+            d2x[i] = (v2w + r2x * v2z) * q2;
+            d2y[i] = (v2x + r2y * v2z) * q2;
+            d2z[i] = (v2y + r2z * v2z) * q2
         }
 
         let sum = 0;
 
         for (let i = 0; i < n; i++) {
-            let p1 = g1[i],
-                t1 = d1[i];
+            let p1x = g1x[i],
+                p1y = g1y[i],
+                p1z = g1z[i],
+                t1x = d1x[i],
+                t1y = d1y[i],
+                t1z = d1z[i];
 
             for (let j = 0; j < n; j++) {
-                let p2 = g2[j],
-                    t2 = d2[j],
-                    rx = p1.x - p2.x,
-                    ry = p1.y - p2.y,
-                    rz = p1.z - p2.z,
-                    r2 = rx * rx + ry * ry + rz * rz,
-                    cx = t1.y * t2.z - t1.z * t2.y,
-                    cy = t1.z * t2.x - t1.x * t2.z,
-                    cz = t1.x * t2.y - t1.y * t2.x;
+                let rx = p1x - g2x[j],
+                    ry = p1y - g2y[j],
+                    rz = p1z - g2z[j],
+                    r2 = rx * rx + ry * ry + rz * rz;
 
                 if (r2 > 1e-18) {
+                    let t2x = d2x[j],
+                        t2y = d2y[j],
+                        t2z = d2z[j],
+                        cx  = t1y * t2z - t1z * t2y,
+                        cy  = t1z * t2x - t1x * t2z,
+                        cz  = t1x * t2y - t1y * t2x;
+
                     sum += (rx * cx + ry * cy + rz * cz) / (r2 * Math.sqrt(r2))
                 }
             }

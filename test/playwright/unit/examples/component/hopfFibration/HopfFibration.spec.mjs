@@ -34,6 +34,7 @@ import Quaternion            from '../../../../../../examples/component/hopfFibr
 import Renderer              from '../../../../../../examples/component/hopfFibration/canvas/Renderer.mjs';
 import SpherePlateDraw       from '../../../../../../examples/component/hopfFibration/canvas/SpherePlateDraw.mjs';
 import Viewport              from '../../../../../../examples/component/hopfFibration/Viewport.mjs';
+import ViewportController    from '../../../../../../examples/component/hopfFibration/ViewportController.mjs';
 import ViewportStateProvider from '../../../../../../examples/component/hopfFibration/ViewportStateProvider.mjs';
 
 const DEG = Math.PI / 180;
@@ -848,6 +849,431 @@ test.describe('Neo.examples.component.hopfFibration', () => {
             viewport.destroy();
             expect(canvas.hoverTimerId).toBeFalsy();
             expect(canvas.motionTimerId).toBeFalsy();
+            Renderer.clearGraph()
+        }
+    });
+
+    test('8. Renderer separates pointer contact from drag motion and enforces the 60-fiber Paint S² cap on press', () => {
+        resetRenderer(1000, 600, 'cliffordTori');
+
+        const stub    = createStubContext(1000, 600),
+              origRaf = globalThis.requestAnimationFrame;
+
+        let rafCalls = 0;
+
+        globalThis.requestAnimationFrame = () => ++rafCalls;
+
+        try {
+            Renderer.context = stub.ctx;
+            Renderer.updateSize({devicePixelRatio: 1, height: 600, width: 1000});
+
+            // (a) Two separated stationary down/up taps on the bundle plate must NOT jump camera yaw or pitch
+            const yawBefore   = Renderer.cameraYaw,
+                  pitchBefore = Renderer.cameraPitch;
+
+            Renderer.updateMouseState({button: 0, buttons: 1, down: true, x: 500, y: 200});
+            Renderer.updateMouseState({button: 0, buttons: 0, up: true, x: 500, y: 200});
+            Renderer.updateMouseState({button: 0, buttons: 1, down: true, x: 700, y: 300});
+            Renderer.updateMouseState({button: 0, buttons: 0, up: true, x: 700, y: 300});
+
+            expect(Renderer.cameraYaw).toBe(yawBefore);
+            expect(Renderer.cameraPitch).toBe(pitchBefore);
+
+            // Separated stationary taps on the Left S² globe must NOT spin qR
+            const sView    = SpherePlateDraw.sphereView(Renderer.plates.sphere),
+                  qRBefore = {...Renderer.qR};
+
+            Renderer.updateMouseState({button: 0, buttons: 1, down: true, x: sView.cx - 35, y: sView.cy - 20});
+            Renderer.updateMouseState({button: 0, buttons: 0, up: true, x: sView.cx - 35, y: sView.cy - 20});
+            Renderer.updateMouseState({button: 0, buttons: 1, down: true, x: sView.cx + 40, y: sView.cy + 25});
+            Renderer.updateMouseState({button: 0, buttons: 0, up: true, x: sView.cx + 40, y: sView.cy + 25});
+
+            expect(Renderer.qR).toEqual(qRBefore);
+
+            // (b) A real down + move + up drag on the bundle plate orbits smoothly by the actual drag delta
+            Renderer.updateMouseState({button: 0, buttons: 1, down: true, x: 700, y: 300});
+            expect(Renderer.cameraYaw).toBe(yawBefore);
+            expect(Renderer.cameraPitch).toBe(pitchBefore);
+
+            Renderer.updateMouseState({buttons: 1, x: 740, y: 280});
+            Renderer.updateMouseState({button: 0, buttons: 0, up: true, x: 740, y: 280});
+
+            expect(Renderer.cameraYaw).toBeCloseTo(yawBefore - 40 * 0.0095, 10);
+            expect(Renderer.cameraPitch).toBeCloseTo(pitchBefore - 20 * 0.0085, 10);
+
+            // (c) 61 painted presses on S² cap cleanly at MAX_PAINTED_FIBERS (60)
+            Renderer.setOptions({paintMode: true});
+
+            for (let i = 0; i < 61; i++) {
+                const angle = (i / 61) * Math.PI * 2,
+                      r     = sView.radius * (0.2 + 0.5 * ((i % 7) / 7)),
+                      px    = sView.cx + Math.cos(angle) * r,
+                      py    = sView.cy + Math.sin(angle) * r;
+
+                Renderer.updateMouseState({button: 0, buttons: 1, down: true, x: px, y: py});
+                Renderer.updateMouseState({button: 0, buttons: 0, up: true, x: px, y: py})
+            }
+
+            expect(Renderer.paintedCount).toBe(Renderer.constructor.MAX_PAINTED_FIBERS);
+            expect(Renderer.paintedCount).toBe(60);
+            expect(Renderer.sampledFibers.filter(f => f.isPainted)).toHaveLength(60);
+            expect(Renderer.dragState).toBeNull()
+        } finally {
+            globalThis.requestAnimationFrame = origRaf;
+            Renderer.clearGraph()
+        }
+    });
+
+    test('9. Renderer#clearGraph guards active graph ownership on mismatched canvasId/windowId and cleans up on match', () => {
+        resetRenderer(1200, 800, 'cliffordTori');
+
+        const stub            = createStubContext(1200, 800),
+              origRaf         = globalThis.requestAnimationFrame,
+              origCancelFrame = Renderer.cancelFrame.bind(Renderer);
+
+        let cancelCalls = 0,
+            rafCalls    = 0;
+
+        globalThis.requestAnimationFrame = () => ++rafCalls;
+        Renderer.cancelFrame             = () => {
+            cancelCalls++;
+            return origCancelFrame()
+        };
+
+        try {
+            Renderer.set({
+                canvasId: 'hopf-canvas-active',
+                context : stub.ctx,
+                windowId: 'hopf-win-active'
+            });
+            Renderer.updateSize({devicePixelRatio: 1, height: 800, width: 1200});
+            Renderer.render();
+            Renderer.set({
+                hoverFiberId: 7,
+                hoverPlate  : 'bundle'
+            });
+            Renderer.requestRender();
+
+            const activeAnimId  = Renderer.animationId,
+                  segCountStart = Renderer.screenSegments.length;
+
+            expect(activeAnimId).not.toBeNull();
+            expect(segCountStart).toBeGreaterThan(0);
+
+            // Mismatched canvasId must NOT cancel the active frame or clear active state
+            Renderer.clearGraph({canvasId: 'hopf-canvas-stale', windowId: 'hopf-win-active'});
+
+            expect(cancelCalls).toBe(0);
+            expect(Renderer.animationId).toBe(activeAnimId);
+            expect(Renderer.context).toBe(stub.ctx);
+            expect(Renderer.canvasId).toBe('hopf-canvas-active');
+            expect(Renderer.windowId).toBe('hopf-win-active');
+            expect(Renderer.hoverFiberId).toBe(7);
+            expect(Renderer.hoverPlate).toBe('bundle');
+            expect(Renderer.screenSegments).toHaveLength(segCountStart);
+
+            // Active graph can still finish a frame and schedule subsequent frames via requestRender()
+            Renderer.render();
+            expect(Renderer.animationId).toBeNull();
+            const rafBefore = rafCalls;
+            Renderer.requestRender();
+            expect(rafCalls).toBe(rafBefore + 1);
+            expect(Renderer.animationId).not.toBeNull();
+
+            const nextAnimId = Renderer.animationId;
+
+            // Mismatched windowId must NOT cancel the active frame or clear active state
+            Renderer.clearGraph({canvasId: 'hopf-canvas-active', windowId: 'hopf-win-stale'});
+
+            expect(cancelCalls).toBe(0);
+            expect(Renderer.animationId).toBe(nextAnimId);
+            expect(Renderer.context).toBe(stub.ctx);
+            expect(Renderer.hoverFiberId).toBe(7);
+            expect(Renderer.hoverPlate).toBe('bundle');
+
+            // Matching canvasId + windowId cancels the frame and resets animationId + transient caches cleanly
+            Renderer.clearGraph({canvasId: 'hopf-canvas-active', windowId: 'hopf-win-active'});
+
+            expect(cancelCalls).toBe(1);
+            expect(Renderer.animationId).toBeNull();
+            expect(Renderer.context).toBeNull();
+            expect(Renderer.canvasId).toBeNull();
+            expect(Renderer.windowId).toBeNull();
+            expect(Renderer.hoverFiberId).toBeNull();
+            expect(Renderer.hoverPlate).toBeNull();
+            expect(Renderer.dragState).toBeNull();
+            expect(Renderer.activeStroke).toBeNull();
+            expect(Renderer.screenSegments).toEqual([])
+        } finally {
+            Renderer.cancelFrame             = origCancelFrame;
+            globalThis.requestAnimationFrame = origRaf;
+            Renderer.clearGraph()
+        }
+    });
+
+    test('10. BundlePlateDraw hit-tests every drawn pole-transit ray segment and formats exact pole vs finite near-pole radii', () => {
+        resetRenderer(1200, 800, 'cliffordTori');
+
+        const stub    = createStubContext(1200, 800),
+              origRaf = globalThis.requestAnimationFrame;
+
+        globalThis.requestAnimationFrame = () => 1;
+
+        try {
+            Renderer.context = stub.ctx;
+            Renderer.updateSize({devicePixelRatio: 1, height: 800, width: 1200});
+            Renderer.setAngles({psiDeg: 45});
+            Renderer.render();
+
+            const plate         = Renderer.plates.bundle,
+                  cam45         = BundlePlateDraw.bundleCamera({plate, state: Renderer}),
+                  {segments}    = BundlePlateDraw.collectSegments({cam: cam45, palette: Renderer.getColors(), plate, state: Renderer}),
+                  poleFiber     = Renderer.sampledFibers.find(f => !f.closed),
+                  poleDrawnSegs = segments.filter(s => s.isPoleTransit);
+
+            expect(poleFiber).toBeDefined();
+            expect(poleFiber.geom.radius).toBe(Infinity);
+            expect(poleDrawnSegs.length).toBeGreaterThan(20);
+
+            // (a) Derive test points independently from drawn segments (never from screenSegments)
+            for (const seg of poleDrawnSegs) {
+                const mx = (seg.x0 + seg.x1) * 0.5,
+                      my = (seg.y0 + seg.y1) * 0.5;
+
+                if (mx >= plate.x + 1 && mx <= plate.x + plate.w - 1 && my >= plate.y + 31 && my <= plate.y + plate.h - 1) {
+                    const hitId = BundlePlateDraw.hitTestFiberSegment({segments: Renderer.screenSegments, x: mx, y: my});
+
+                    expect(hitId).not.toBeNull()
+                }
+            }
+
+            // Explicitly verify the drawn 38.16 px ray segment midpoint at (977.51, 440.50) hits the pole fiber
+            const midRaySeg = poleDrawnSegs.find(s =>
+                Math.hypot((s.x0 + s.x1) * 0.5 - 977.51, (s.y0 + s.y1) * 0.5 - 440.50) < 0.2
+            );
+
+            expect(midRaySeg).toBeDefined();
+            expect(BundlePlateDraw.hitTestFiberSegment({segments: Renderer.screenSegments, x: 977.51, y: 440.50})).toBe(poleFiber.id);
+
+            // (b) Hovering the exact pole ray formats as roundoff-aware straight pole line (never 4161613830167655.50)
+            Renderer.updateMouseState({buttons: 0, x: 977.51, y: 440.50});
+            expect(Renderer.hoverFiberId).toBe(poleFiber.id);
+
+            const telPole     = Renderer.getTelemetry(),
+                  formatParts = data => ViewportController.prototype.buildTelemetryParts.call({constructor: ViewportController}, data),
+                  poleHover   = formatParts(telPole).find(part => part.startsWith('hover'));
+
+            expect(telPole.activeInfo?.radius).toBe(Infinity);
+            expect(poleHover).toContain('ρ=∞ (pole line)');
+            expect(poleHover).not.toMatch(/ρ=\d{10,}/);
+
+            // Defensive formatting check: machine-roundoff overflow passed in telemetry also renders as pole line
+            const roundoffHover = formatParts({
+                ...telPole,
+                activeInfo: {...telPole.activeInfo, radius: 4161613830167655.5}
+            }).find(part => part.startsWith('hover'));
+
+            expect(roundoffHover).toContain('ρ=∞ (pole line)');
+
+            // (c) Genuinely finite near-pole fibers (ρ = 100 and ρ = 5000) preserve finite numeric ρ formatting
+            for (const targetRho of [100, 5000]) {
+                const halfGap = Math.asin(1 / targetRho),
+                      bNear   = {x: Math.sin(2 * halfGap), y: 0, z: -Math.cos(2 * halfGap)},
+                      bas     = HopfMath.fiberBasis(bNear),
+                      geom    = HopfMath.fiberGeometry({A: bas.A, B: bas.B, rClip: HopfMath.R_CLIP_OPEN}),
+                      hover   = formatParts({
+                          ...telPole,
+                          activeInfo: {
+                              closed  : geom.closed,
+                              id      : 99,
+                              m       : geom.m,
+                              phiDeg  : 0,
+                              radius  : geom.radius,
+                              thetaDeg: (Math.PI - 2 * halfGap) / DEG
+                          }
+                      }).find(part => part.startsWith('hover'));
+
+                expect(Math.abs(geom.radius - targetRho)).toBeLessThan(1e-9);
+                expect(hover).toContain(`ρ=${targetRho.toFixed(2)}`);
+                expect(hover).not.toContain('∞')
+            }
+        } finally {
+            globalThis.requestAnimationFrame = origRaf;
+            Renderer.clearGraph()
+        }
+    });
+
+    test('11. Eversion badges match actual preset geometry and Clifford rings stay strictly ordered across full θ range', () => {
+        resetRenderer(1200, 800, 'hopfLink');
+
+        const origRaf = globalThis.requestAnimationFrame;
+
+        globalThis.requestAnimationFrame = () => 1;
+
+        try {
+            // (a) Hopf Link keeps Gauss linking badge across all ψ and never announces Dupin cyclide / Clifford eversion
+            for (const psiDeg of [0, 45, 90, 135, 180]) {
+                const stub = createStubContext(1200, 800);
+
+                Renderer.context = stub.ctx;
+                Renderer.updateSize({devicePixelRatio: 1, height: 800, width: 1200});
+                Renderer.setAngles({psiDeg});
+                Renderer.render();
+
+                const allTexts = stub.texts.map(t => t.text);
+
+                expect(allTexts.some(t => t.startsWith('Gauss integral lk(F₁, F₂) = +1.000000'))).toBe(true);
+                expect(allTexts.some(t => t.includes('Dupin cyclide'))).toBe(false);
+                expect(allTexts.some(t => t.includes('Clifford torus everted'))).toBe(false)
+            }
+
+            // Non-torus presets never announce Dupin cyclide or Clifford torus eversion
+            for (const preset of ['hopfFlower', 'meridians', 'loxodrome']) {
+                Renderer.setPreset({preset});
+
+                for (const psiDeg of [45, 90]) {
+                    const stub = createStubContext(1200, 800);
+
+                    Renderer.context = stub.ctx;
+                    Renderer.updateSize({devicePixelRatio: 1, height: 800, width: 1200});
+                    Renderer.setAngles({psiDeg});
+                    Renderer.render();
+
+                    const allTexts = stub.texts.map(t => t.text);
+
+                    expect(allTexts.some(t => t.includes('Dupin cyclide'))).toBe(false);
+                    expect(allTexts.some(t => t.includes('Clifford torus everted'))).toBe(false)
+                }
+            }
+
+            // Torus presets (cliffordTori, villarceauRibbon) announce accurate eversion badges at θ = 90°
+            for (const preset of ['cliffordTori', 'villarceauRibbon']) {
+                Renderer.setPreset({preset});
+
+                const stub45 = createStubContext(1200, 800);
+                Renderer.context = stub45.ctx;
+                Renderer.updateSize({devicePixelRatio: 1, height: 800, width: 1200});
+                Renderer.setAngles({psiDeg: 45, thetaDeg: 90});
+                Renderer.render();
+                expect(stub45.texts.some(t => t.text === 'Dupin cyclide · pole transit (ψ = 45°)')).toBe(true);
+
+                const stub90 = createStubContext(1200, 800);
+                Renderer.context = stub90.ctx;
+                Renderer.setAngles({psiDeg: 90, thetaDeg: 90});
+                Renderer.render();
+                expect(stub90.texts.some(t => t.text === 'Clifford torus everted inside-out (ψ = 90°)')).toBe(true)
+            }
+
+            // Non-equatorial Clifford preset at ψ = 90° reports Hopf torus inversion rather than Clifford self-eversion
+            const stub60 = createStubContext(1200, 800);
+            Renderer.setPreset({preset: 'cliffordTori'});
+            Renderer.context = stub60.ctx;
+            Renderer.updateSize({devicePixelRatio: 1, height: 800, width: 1200});
+            Renderer.setAngles({psiDeg: 90, thetaDeg: 60});
+            Renderer.render();
+            expect(stub60.texts.some(t => t.text === 'Hopf torus inverted (ψ = 90°)')).toBe(true);
+            expect(stub60.texts.some(t => t.text.includes('Clifford torus everted'))).toBe(false);
+
+            // (b) Sweep the ENTIRE accepted θ slider range [THETA_MIN, THETA_MAX] verifying 3 strictly distinct ordered Clifford rings
+            let prevRings = null;
+
+            for (let thetaDeg = HopfMath.THETA_MIN; thetaDeg <= HopfMath.THETA_MAX; thetaDeg++) {
+                const spec       = HopfMath.buildPresetFibers({presetId: 'cliffordTori', thetaDeg}),
+                      ringAngles = spec.baseCurves.map(curve => HopfMath.pointToSpherical(curve.points[0]).theta / DEG);
+
+                expect(ringAngles).toHaveLength(3);
+                expect(ringAngles[0]).toBeGreaterThan(0);
+                expect(ringAngles[1]).toBeCloseTo(thetaDeg, 10);
+                expect(ringAngles[2]).toBeLessThan(180);
+                expect(ringAngles[1] - ringAngles[0]).toBeGreaterThanOrEqual(10 - 1e-9);
+                expect(ringAngles[2] - ringAngles[1]).toBeGreaterThanOrEqual(10 - 1e-9);
+
+                if (prevRings) {
+                    expect(ringAngles[0]).toBeGreaterThan(prevRings[0]);
+                    expect(ringAngles[1]).toBeGreaterThan(prevRings[1]);
+                    expect(ringAngles[2]).toBeGreaterThan(prevRings[2])
+                }
+
+                prevRings = ringAngles
+            }
+
+            // Explicit boundary & previously-collapsing angles (18°, 22°, 90°, 148°, 156°)
+            const rings22  = HopfMath.cliffordRingAngles(22),
+                  rings90  = HopfMath.cliffordRingAngles(90),
+                  rings148 = HopfMath.cliffordRingAngles(148);
+
+            expect(rings22[0]).toBeLessThan(rings22[1] - 10);
+            expect(rings22[1]).toBe(22);
+            expect(rings22[2]).toBe(56);
+
+            expect(rings90).toEqual([46, 90, 124]);
+
+            expect(rings148[0]).toBe(104);
+            expect(rings148[1]).toBe(148);
+            expect(rings148[2]).toBeGreaterThan(rings148[1] + 10)
+        } finally {
+            globalThis.requestAnimationFrame = origRaf;
+            Renderer.clearGraph()
+        }
+    });
+
+    test('12. Gauss linking quadrature meets |lk - 1| < 1e-10 unrounded down to minimum admitted link separation (0.06)', () => {
+        resetRenderer(1200, 800, 'hopfLink');
+
+        try {
+            // (a) Exact 1200×800 drag of F₂ from (363.38, 415.12) to (130, 306) near chord 0.0603161351
+            const sView = SpherePlateDraw.sphereView(Renderer.plates.sphere),
+                  f2Pos = SpherePlateDraw.projectPoint({b: Renderer.sampledFibers[1].b, mR: Renderer.baseMatrix, view: sView});
+
+            Renderer.updateMouseState({button: 0, buttons: 1, down: true, x: f2Pos.x, y: f2Pos.y});
+            Renderer.updateMouseState({buttons: 1, x: 130, y: 306});
+            Renderer.updateMouseState({button: 0, buttons: 0, up: true, x: 130, y: 306});
+
+            const dragChord = Quaternion.vec3Norm(Quaternion.vec3Sub(Renderer.linkPoints[0], Renderer.linkPoints[1]));
+
+            expect(dragChord).toBeGreaterThan(HopfMath.MIN_LINK_CHORD);
+            expect(dragChord).toBeLessThan(0.062);
+            expect(Math.abs(Renderer.linkingNumber - 1)).toBeLessThan(1e-10);
+
+            // (b) Direct quadrature sweep at chords 0.0603161351, 0.0601, and 0.06 across S² orientations (unrounded + fast)
+            const configs = [
+                {b1: HopfMath.DEFAULT_LINK_POINTS[0], dir: Quaternion.vec3Sub(HopfMath.DEFAULT_LINK_POINTS[1], HopfMath.DEFAULT_LINK_POINTS[0])},
+                {b1: {x: 1, y: 0, z: 0}, dir: {x: 0, y: 1, z: 0}},
+                {b1: HopfMath.sphericalToPoint({phi: 0.3, theta: 128 * DEG}), dir: {x: 0, y: 0, z: 1}},
+                {b1: {x: 0, y: 0, z: -1}, dir: {x: 1, y: 0, z: 0}}
+            ];
+
+            const tStart = performance.now();
+
+            for (const cfg of configs) {
+                const b1   = Quaternion.vec3Normalize(cfg.b1),
+                      dot  = Quaternion.vec3Dot(cfg.dir, b1),
+                      tang = Quaternion.vec3Normalize({
+                          x: cfg.dir.x - dot * b1.x,
+                          y: cfg.dir.y - dot * b1.y,
+                          z: cfg.dir.z - dot * b1.z
+                      });
+
+                for (const chord of [0.0603161351, 0.0601, HopfMath.MIN_LINK_CHORD]) {
+                    const ang = 2 * Math.asin(chord * 0.5),
+                          b2  = {
+                              x: Math.cos(ang) * b1.x + Math.sin(ang) * tang.x,
+                              y: Math.cos(ang) * b1.y + Math.sin(ang) * tang.y,
+                              z: Math.cos(ang) * b1.z + Math.sin(ang) * tang.z
+                          },
+                          lk  = HopfMath.gaussLinkingNumber({
+                              basis1: HopfMath.fiberBasis(b1),
+                              basis2: HopfMath.fiberBasis(b2)
+                          });
+
+                    expect(Math.abs(lk - 1)).toBeLessThan(1e-10)
+                }
+            }
+
+            const elapsedMs = performance.now() - tStart;
+
+            expect(elapsedMs).toBeLessThan(2000)
+        } finally {
             Renderer.clearGraph()
         }
     })
