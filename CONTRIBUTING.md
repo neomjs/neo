@@ -159,27 +159,36 @@ independently: this one as the `neo.mjs` npm package, the Brain as container ima
    For a new idea, start a Discussion in [Ideas](https://github.com/neomjs/neo/discussions/categories/ideas) first;
    once it has settled and becomes a ticket, follow the claim process below.
    We will do our best to reply to new tickets within 7d max. In case we don't, feel free to bump the ticket.
-3. **Claim before you start.** To work on an existing ticket, comment there. On curated issues (`good first issue`
-   and `help wanted`), the bot assigns the first eligible claimant and replies. On other issues, wait for a maintainer
-   to confirm the scope and assign you. You can hold one open curated claim in this repository, or two once you have
-   five merged pull requests across the public `neomjs` repositories. If your claim was declined, comment `/claim` here again once the
-   issue or one of your slots becomes free. The bot checks the current holders before assigning it. A
-   maintainer can unassign and release a claim from an account that sprays them. On curated issues, we merge the
-   first approve-worthy PR, so if someone else holds the issue or gets there first, your work
-   may not land. A claim is what protects your time.
-   To keep the project moving, a claim lasts 3 days, and any comment you leave on the ticket starts the 3 days again.
-   After 3 days without a word from you or an open pull request targeting the issue, a scheduled claim-responder sweep
-   automatically unassigns the expired claim and posts a short notice explaining that anyone (including you) can comment
-   `/claim` to take it again, and another contributor may also claim it immediately once the 3 days pass. If your plans
-   change sooner, comment `/unclaim` (or "please unassign me") on the ticket to give the claim back — an automatic reply
-   confirms the release.
-   An open pull request targeting a curated issue holds that issue while the pull request remains open.
-   The claim responder assigns the pull request's author when they have commented on the issue and are eligible
-   under the claim rules above.
-   An automatic notice may explain an overlap with another pull request, an already-completed issue, or a released
-   claim when a pull request closes without merging.
-   If two PRs cover the same fix, a maintainer will link them, tell both contributors who is coordinating and what
-   happens next, and explain the choice to both before either patch lands.
+3. **Claim before you start.** To work on an existing ticket, comment `/claim` there. On curated issues (`good first issue`
+   and `help wanted`), priority belongs to the **first valid eligible claim comment** within the issue's current reopen
+   epoch (if a non-claim comment is edited into a claim later, the edit timestamp governs — never the earlier creation
+   time). Assignment records custody without extending or resetting the clock, so delayed bot or maintainer assignment
+   never strips claimant priority. On uncurated issues (without `good first issue` or `help wanted`), a maintainer
+   decides scope and assignment first: commenting `/claim` on an open, unassigned uncurated issue receives one
+   automatic note explaining this and pointing to immediately claimable curated issues, with zero assignment.
+   You can hold one open curated claim in this repository, or two once you have five merged pull requests across the
+   public `neomjs` repositories. A denied claim starts no reservation (and freeing a slot never retroactively activates
+   it); comment `/claim` again once the issue or a slot becomes free. A maintainer can unassign and release a claim
+   from an account that sprays them.
+   **24-hour claim window and protected delivery.** A claim reserves the issue for **24 hours** from your claim
+   comment's effective timestamp to open a **substantive, ready-for-review, same-scope pull request** linked to the
+   issue (a draft must be marked ready for review and linked by the 24-hour deadline). Once opened on time, your
+   priority is **protected through CI, reviewer, and merge waits** — time waiting on maintainers or runners never
+   counts against your clock. When a reviewer requests changes (`CHANGES_REQUESTED`), a new **24-hour response window**
+   starts from the review submission and renews on each **substantive file-changing commit**; plain comments, comment
+   edits, and empty or no-op pushes never renew a claim or response window. Finite explicit maintainer extensions
+   (`/extend-claim @user until <ISO-8601>`) are exceptional and honored when explicitly recorded. Pre-activation claims
+   accepted under the prior 3-day policy keep their originally promised 3-day terms.
+   If your plans change sooner, comment `/unclaim` (or "please unassign me") on the ticket to release the claim cleanly
+   — an automatic reply confirms the release. After an unprotected claim expires without timely qualifying delivery or
+   is explicitly withdrawn, a scheduled sweep releases the expired assignment; if eligible, substantive, ready-for-review
+   same-scope competing pull requests already exist, review custody and assignment pass to the oldest eligible PR
+   (`created_at` / ID first) with transparent, non-coercive notices to both authors — never automatic merge or
+   automatic closure, and normal standing, independent review, and CI still apply. Please avoid opening speculative
+   unclaimed PRs on reserved issues: speculative PRs do not win by review speed.
+   The claim responder also assigns the author of a qualifying pull request on an unclaimed curated issue when they are
+   eligible under the standing rules above, and posts neutral overlap, residual-scope, or release notices where
+   applicable.
 4. Please make sure that pull requests are always related to an issue inside our <a href="../../issues">Issues Tracker</a>.
    Every pull request resolves **one** issue and must include **`Resolves #<issue-id>` on its own line** in the PR
    description (`Fixes #N` and `Closes #N` are rejected by our `baseline / PR baseline` CI check). Opening a PR in the
@@ -234,7 +243,9 @@ continue there. Any content edits follow the same agreement and first-contributi
 
 If an issue turns out larger than expected, open a Draft pull request early instead of waiting until everything
 is finished. Say plainly what is verified and where you stopped, so a maintainer can see the state of the work
-and help. If the scope keeps growing, ask on the issue whether it should be split into smaller tickets. If you
+and help. To retain claim priority past the 24-hour window, a draft must contain substantive work and be marked ready
+for review and linked to the issue before the 24-hour deadline (unless a maintainer explicitly records a finite
+extension). If the scope keeps growing, ask on the issue whether it should be split into smaller tickets. If you
 need to step away, comment `/unclaim` on the issue to release the claim cleanly. Your commits stay yours, and
 when work continues, whether by you or with help, the credit for those commits is preserved.
 
