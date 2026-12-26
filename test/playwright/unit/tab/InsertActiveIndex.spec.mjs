@@ -253,6 +253,54 @@ test.describe('TabContainer#insert activeIndex preservation', () => {
         expect(events).toEqual([{item: loadedCard, oldValue: 1, value: 0}])
     });
 
+    for (const lazy of [false, true]) {
+        for (const order of [[0, 1], [1, 0]]) {
+            test(`activates the last of several inserted ${lazy ? 'lazy tabs' : 'tabs'}, mounted in the order ${order.map(i => 'CD'[i])}`, async () => {
+                createTabs({activateInsertedTabs: true, activeIndex: 0});
+                await Promise.resolve();
+
+                tabs.vnode = {id: tabs.id};
+
+                const module   = lazy ? () => import('../../../../src/component/Base.mjs') : Component,
+                      inserted = tabs.insert(0, [{header: {text: 'C'}, module}, {header: {text: 'D'}, module}]),
+                      buttons  = tabs.getTabButtons();
+
+                order.forEach(index => {
+                    buttons[index].mounted = true;
+
+                    if (!lazy) {
+                        inserted[index].mounted = true
+                    }
+                });
+
+                expect(tabs.activeIndex).toBe(1);
+                expect(tabs.getActiveCard()).toBe(inserted[1]);
+                expect(tabs.getTabButtons().map(button => button.text)).toEqual(['C', 'D', 'A', 'B']);
+
+                if (!lazy) {
+                    expect(inserted[0].wrapperCls).not.toContain('neo-active-item')
+                }
+
+                await expect.poll(() => buttons.map(button => button.pressed)).toEqual([false, true, false, false])
+            })
+        }
+    }
+
+    test('an existing tab as the last of several stays active when the new one mounts', async () => {
+        createTabs({activateInsertedTabs: true, activeIndex: 0});
+        await Promise.resolve();
+
+        tabs.vnode = {id: tabs.id};
+
+        const cardB   = tabs.getCard(1),
+              [cardC] = tabs.insert(0, [{header: {text: 'C'}, module: Component}, cardB]);
+
+        tabs.getTabButtons()[0].mounted = true;
+        cardC.mounted                   = true;
+
+        expect(tabs.getActiveCard()).toBe(cardB)
+    });
+
     test('shifts activeIndex by array length for array insert with activateInsertedTabs=false', async () => {
         createTabs({activateInsertedTabs: false, activeIndex: 0});
         await Promise.resolve();
