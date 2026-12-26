@@ -108,8 +108,8 @@ class Popover extends Plugin {
      * @protected
      */
     addPopover() {
-        let me      = this,
-            parent  = Neo.get(me.owner.parentId);
+        let me     = this,
+            parent = Neo.get(me.owner.parentId);
 
         if (!parent || Neo.getComponent(me.popoverId)) {
             return false

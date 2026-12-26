@@ -47,7 +47,7 @@ test.describe('Neo.plugin.Popover teardown and detached-owner safety', () => {
     const siblingPopover = plugin => Neo.getComponent(plugin.popoverId);
 
     test('AC-1: standalone plugin.destroy() removes the sibling popover, detaches DOM listeners and cleans the owner target', () => {
-        const host   = Neo.create(Container, {
+        const host = Neo.create(Container, {
                   appName,
                   items: [{
                       module : Button,
@@ -88,7 +88,7 @@ test.describe('Neo.plugin.Popover teardown and detached-owner safety', () => {
     });
 
     test('AC-2: destroying the owner inside a surviving parent cleans the sibling popover up', () => {
-        const host   = Neo.create(Container, {
+        const host = Neo.create(Container, {
                   appName,
                   items: [{
                       module : Button,
@@ -143,7 +143,7 @@ test.describe('Neo.plugin.Popover teardown and detached-owner safety', () => {
         const elementCalls = [],
               elements     = {
                   'popover-addon-host': {
-                      nodeType   : 1,
+                      nodeType    : 1,
                       getAttribute: name => name === 'popovertarget' ? 'popover-addon-el' : null
                   },
                   'popover-addon-el'  : {
@@ -178,7 +178,7 @@ test.describe('Neo.plugin.Popover teardown and detached-owner safety', () => {
 
         try {
             const {default: PopoverAddon} = await import('../../../../src/main/addon/Popover.mjs');
-            const addon = Object.create(PopoverAddon.prototype);
+            const addon                   = Object.create(PopoverAddon.prototype);
 
             // missing parent, missing popovertarget attribute and missing popover element all return false
             expect(addon.hide({id: 'does-not-exist'})).toBe(false);
