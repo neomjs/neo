@@ -1,14 +1,16 @@
-import Component      from '../component/Base.mjs';
-import LayoutBase     from '../layout/Base.mjs';
-import LayoutCard     from '../layout/Card.mjs';
-import LayoutFit      from '../layout/Fit.mjs';
-import LayoutGrid     from '../layout/Grid.mjs';
-import LayoutHbox     from '../layout/HBox.mjs';
-import LayoutVBox     from '../layout/VBox.mjs';
-import Logger         from '../util/Logger.mjs';
-import NeoArray       from '../util/Array.mjs';
-import VDomUpdate     from '../manager/VDomUpdate.mjs';
-import {isDescriptor} from '../core/ConfigSymbols.mjs';
+import BaseField        from '../form/field/Base.mjs';
+import Component        from '../component/Base.mjs';
+import ComponentManager from '../manager/Component.mjs';
+import LayoutBase       from '../layout/Base.mjs';
+import LayoutCard       from '../layout/Card.mjs';
+import LayoutFit        from '../layout/Fit.mjs';
+import LayoutGrid       from '../layout/Grid.mjs';
+import LayoutHbox       from '../layout/HBox.mjs';
+import LayoutVBox       from '../layout/VBox.mjs';
+import Logger           from '../util/Logger.mjs';
+import NeoArray         from '../util/Array.mjs';
+import VDomUpdate       from '../manager/VDomUpdate.mjs';
+import {isDescriptor}   from '../core/ConfigSymbols.mjs';
 
 const byWeight = ({ weight : lhs = 0 }, { weight : rhs = 0 }) => lhs - rhs;
 
@@ -43,6 +45,12 @@ class Container extends Component {
          * @reactive
          */
         dragResortable_: false,
+        /**
+         * Form groups can be set on any container level and are joined into descendant field paths.
+         * @member {String|null} formGroup_=null
+         * @reactive
+         */
+        formGroup_: null,
         /**
          * Default configuration for child items within this container.
          * This config uses a descriptor to enable deep merging with instance based itemDefaults.
@@ -186,6 +194,18 @@ class Container extends Component {
     }
 
     /**
+     * @summary Synchronizes descendant input names when this container's form group changes.
+     * @param {String|null} value The new form group
+     * @param {String|null} oldValue The previous form group
+     * @protected
+     */
+    afterSetFormGroup(value, oldValue) {
+        if (oldValue !== undefined) {
+            this.syncDescendantInputNames()
+        }
+    }
+
+    /**
      * @param {Neo.layout.Base|null} value
      * @param {Neo.layout.Base|null} oldValue
      * @protected
@@ -306,6 +326,22 @@ class Container extends Component {
             }, me.sortZoneConfig))
         } else if (me.sortZone) {
             me.sortZone.adjustItemCls(Boolean(value))
+        }
+    }
+
+    /**
+     * @summary Synchronizes descendant input names when this container moves beneath a different parent.
+     * @param {String|null} value The new parent component id
+     * @param {String|null} oldValue The previous parent component id
+     * @protected
+     */
+    afterSetParentId(value, oldValue) {
+        let me = this;
+
+        super.afterSetParentId(value, oldValue);
+
+        if (oldValue !== undefined) {
+            me.syncDescendantInputNames()
         }
     }
 
@@ -1128,6 +1164,19 @@ class Container extends Component {
         me.updateDepth = 2;
 
         me.update()
+    }
+
+    /**
+     * @summary Synchronizes the rendered names of descendant fields after this container's form path changes.
+     * @param {Neo.container.Base} container The container whose descendants should be synchronized
+     * @protected
+     */
+    syncDescendantInputNames(container=this) {
+        ComponentManager.getChildComponents(container).forEach(field => {
+            if (field instanceof BaseField) {
+                field.syncInputName()
+            }
+        })
     }
 
     /**

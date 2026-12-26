@@ -30,7 +30,7 @@ let runId = 0;
 /**
  * @summary Unit tests for dynamic `formGroup`, `getPath()`, and input `name` synchronization on `Neo.form.field.Base`.
  */
-test.describe('Neo.form.field.Base formGroup, getPath(), and input name sync (#24901)', () => {
+test.describe('Neo.form.field.Base formGroup, getPath(), and input name sync (#25033)', () => {
     test('changing field.name updates getPath() and inputEl.name without stale path cache', () => {
         const field = Neo.create(Text, {
             appName,
@@ -115,25 +115,71 @@ test.describe('Neo.form.field.Base formGroup, getPath(), and input name sync (#2
 
         expect(field.formGroup).toBe('account.shipping');
         expect(field.getPath()).toBe('account.shipping.zip');
+        expect(field.getInputEl().name).toBe('account.shipping.zip');
 
         inner.formGroup = 'billing';
 
         expect(field.formGroup).toBe('account.billing');
         expect(field.getPath()).toBe('account.billing.zip');
+        expect(field.getInputEl().name).toBe('account.billing.zip');
 
         outer.formGroup = 'organization';
 
         expect(field.formGroup).toBe('organization.billing');
         expect(field.getPath()).toBe('organization.billing.zip');
+        expect(field.getInputEl().name).toBe('organization.billing.zip');
+
+        outer.formGroup = null;
+
+        expect(field.formGroup).toBe('billing');
+        expect(field.getInputEl().name).toBe('billing.zip');
         expect(await form.getSubmitValues()).toEqual({
-            organization: {
-                billing: {
-                    zip: '10001'
-                }
+            billing: {
+                zip: '10001'
             }
         });
 
         form.destroy()
+    });
+
+    test('reparenting a container updates descendant input names', () => {
+        runId++;
+
+        const shippingBox = Neo.create(BaseContainer, {
+            appName,
+            id       : `test-nested-reparent-shipping-${runId}`,
+            formGroup: 'shipping',
+            items    : []
+        });
+        const billingBox = Neo.create(BaseContainer, {
+            appName,
+            id       : `test-nested-reparent-billing-${runId}`,
+            formGroup: 'billing',
+            items    : []
+        });
+        const nested = Neo.create(BaseContainer, {
+            appName,
+            id   : `test-nested-reparent-container-${runId}`,
+            items: [{module: Text, name: 'street'}]
+        });
+        const field         = nested.items[0];
+        const fieldParentId = field.parentId;
+
+        shippingBox.add(nested);
+
+        expect(nested.parentId).toBe(shippingBox.id);
+        expect(field.parentId).toBe(nested.id);
+        expect(field.getInputEl().name).toBe('shipping.street');
+
+        billingBox.add(nested);
+
+        expect(nested.parentId).toBe(billingBox.id);
+        expect(field.parentId).toBe(fieldParentId);
+        expect(field.getInputEl().name).toBe('billing.street');
+
+        nested.destroy();
+        shippingBox.destroy();
+        billingBox.destroy()
     });
 
     test('reparenting a field into, between, and out of formGroup containers updates formGroup, getPath(), and inputEl.name', async () => {
@@ -206,28 +252,30 @@ test.describe('Neo.form.field.Base formGroup, getPath(), and input name sync (#2
 
         expect(field.getInputEl().name).toBe('profile.handle');
 
-        const rawNameField = Neo.create(Text, {
+        runId++;
+
+        const ancestor = Neo.create(BaseContainer, {
             appName,
-            formGroup : 'profile',
-            name      : 'nickname',
-            renderPath: false
+            id       : `test-render-flags-ancestor-${runId}`,
+            formGroup: 'profile',
+            items    : [{module: BaseContainer, items: [
+                {module: Text, name: 'nickname', renderPath: false},
+                {module: Text, name: 'privateValue', renderName: false}
+            ]}]
         });
+        const nestedContainer = ancestor.items[0],
+              rawNameField    = nestedContainer.items[0],
+              noNameField     = nestedContainer.items[1];
 
         expect(rawNameField.getPath()).toBe('profile.nickname');
         expect(rawNameField.getInputEl().name).toBe('nickname');
+        expect(Object.hasOwn(noNameField.getInputEl(), 'name')).toBe(false);
 
-        rawNameField.formGroup = 'account';
+        ancestor.formGroup = 'account';
 
         expect(rawNameField.getPath()).toBe('account.nickname');
         expect(rawNameField.getInputEl().name).toBe('nickname');
-
-        rawNameField.renderName = false;
-
-        expect(Object.hasOwn(rawNameField.getInputEl(), 'name')).toBe(false);
-
-        rawNameField.renderName = true;
-
-        expect(rawNameField.getInputEl().name).toBe('nickname');
+        expect(Object.hasOwn(noNameField.getInputEl(), 'name')).toBe(false);
 
         const checkBox = Neo.create(CheckBox, {
             appName,
@@ -248,7 +296,7 @@ test.describe('Neo.form.field.Base formGroup, getPath(), and input name sync (#2
         expect(checkBox.getInputEl().name).toBe('notifications.alerts');
 
         field.destroy();
-        rawNameField.destroy();
+        ancestor.destroy();
         checkBox.destroy()
     })
 });
