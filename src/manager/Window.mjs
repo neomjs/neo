@@ -45,6 +45,81 @@ class Window extends Manager {
     }
 
     /**
+     * Interprets one raw window report into the manager's two rectangles and the chrome between them.
+     *
+     * `screenLeft` / `screenTop` name the window FRAME's origin — the top-left of the OS window
+     * including its title bar — in every engine except Firefox, which publishes the viewport origin
+     * itself (`mozInnerScreenX/Y`). Measured, not assumed: a Chromium frame placed at `top: 120`
+     * reports `screenY 120` with 87 px of chrome, and a Chrome window filling a display under the
+     * macOS menu bar reports `screenTop 33` — a viewport reading would put its frame at y = −54,
+     * above the screen. `outerRect` is therefore the frame itself and `innerRect` the frame shifted
+     * by the chrome. The chrome split assumes symmetric side borders and a bottom border equal to a
+     * side border, so the remaining height difference is the title bar.
+     * **`chrome` is the content inset within the frame, panels included** — not a decorative border
+     * width. It is derived from the two origins, so it always agrees with whichever of the three
+     * sources answered. On a window with a devtools panel docked left or top, `chrome.left` /
+     * `chrome.top` therefore contain the panel, which is the correct content inset and is what a
+     * caller converting a content origin into a frame origin needs. Read by
+     * {@link Neo.dashboard.dock.window.NativeVesselTransaction#toFrameOrigin} and published into
+     * agent-visible payloads by `src/ai/Client.mjs`.
+     * @param {Object} data The raw report: `innerHeight`, `innerWidth`, `outerHeight`, `outerWidth`, `screenLeft`, `screenTop`, Firefox's `mozInnerScreenX/Y`, and an optional measured `viewportOffset`
+     * @returns {Object} {chrome, innerRect, outerRect}
+     */
+    calculateGeometry(data) {
+        let {
+                innerHeight, innerWidth, mozInnerScreenX, mozInnerScreenY,
+                outerHeight, outerWidth, screenLeft, screenTop, viewportOffset
+            }            = data,
+            widthDiff    = outerWidth  - innerWidth,
+            heightDiff   = outerHeight - innerHeight,
+            // Assumption: Side borders are symmetric
+            sideBorder   = widthDiff / 2,
+            // Assumption: Bottom border matches side border (common in Windows)
+            bottomBorder = sideBorder,
+            // The rest is the top chrome (header)
+            topChrome    = heightDiff - bottomBorder,
+            firefox      = typeof mozInnerScreenX === 'number',
+            measured     = this.usableViewportOffset(viewportOffset, widthDiff, heightDiff),
+            viewportLeft, viewportTop;
+
+        if (firefox) {
+            // Firefox publishes the viewport origin directly
+            viewportLeft = mozInnerScreenX;
+            viewportTop  = mozInnerScreenY
+        } else if (measured) {
+            // A real viewport reading. It outranks the border assumptions because it carries what
+            // they cannot express: WHICH edge lost the space. A panel docked left and one docked
+            // right produce the same `widthDiff`, so the side is absent from these numbers and
+            // present only in a measurement.
+            viewportLeft = screenLeft + measured.x;
+            viewportTop  = screenTop  + measured.y
+        } else {
+            // Chrome, Edge and Safari report the frame origin: the viewport sits inside the chrome
+            viewportLeft = screenLeft + sideBorder;
+            viewportTop  = screenTop  + topChrome
+        }
+
+        // Firefox derives its frame from the viewport it published; everyone else reported the
+        // frame in the first place. Deriving `chrome` from the two origins rather than from the
+        // assumptions keeps it consistent with whichever branch answered — so a 479 px panel on
+        // the right reports `right: 479` instead of splitting itself across both sides.
+        let frameLeft = firefox ? viewportLeft - sideBorder : screenLeft,
+            frameTop  = firefox ? viewportTop  - topChrome  : screenTop,
+            left      = viewportLeft - frameLeft,
+            top       = viewportTop  - frameTop,
+            chrome    = {
+                bottom: heightDiff - top,
+                left,
+                right : widthDiff - left,
+                top
+            },
+            innerRect = new Rectangle(viewportLeft, viewportTop, innerWidth, innerHeight),
+            outerRect = new Rectangle(frameLeft, frameTop, outerWidth, outerHeight);
+
+        return {chrome, innerRect, outerRect}
+    }
+
+    /**
      * @summary Works out which part of one circle on the screen each window has to draw, for {@link #startReveal}.
      *
      * The circle ends at the farthest corner of all windows. It accelerates evenly: it crosses the window it starts in at
@@ -103,112 +178,6 @@ class Window extends Manager {
     }
 
     /**
-     * @summary Admits a measured viewport offset only when it can physically describe this frame.
-     *
-     * The offset is the viewport's origin relative to the frame's, measured on the main thread as
-     * `event.screenX - event.clientX - window.screenLeft`. It is exact at page zoom 1; under browser
-     * zoom `clientX` is page CSS pixels while `screenX` is screen CSS pixels, so the reading can
-     * drift. Rather than correct for a zoom factor no web API reports reliably, this bounds the
-     * offset inside the frame: a viewport cannot start before its frame, and cannot leave less room
-     * than it occupies. An out-of-bounds reading falls back to the border assumptions, which is
-     * exactly today's behaviour — a bad measurement degrades to the status quo, never past it.
-     * @param {Object|null} offset
-     * @param {Number} widthDiff `outerWidth - innerWidth`
-     * @param {Number} heightDiff `outerHeight - innerHeight`
-     * @returns {Object|null} The admitted offset, or null
-     * @protected
-     */
-    usableViewportOffset(offset, widthDiff, heightDiff) {
-        if (!offset || !Number.isFinite(offset.x) || !Number.isFinite(offset.y)) return null;
-
-        const {x, y} = offset;
-
-        return x >= 0 && y >= 0 && x <= widthDiff && y <= heightDiff ? offset : null
-    }
-
-    /**
-     * Interprets one raw window report into the manager's two rectangles and the chrome between them.
-     *
-     * `screenLeft` / `screenTop` name the window FRAME's origin — the top-left of the OS window
-     * including its title bar — in every engine except Firefox, which publishes the viewport origin
-     * itself (`mozInnerScreenX/Y`). Measured, not assumed: a Chromium frame placed at `top: 120`
-     * reports `screenY 120` with 87 px of chrome, and a Chrome window filling a display under the
-     * macOS menu bar reports `screenTop 33` — a viewport reading would put its frame at y = −54,
-     * above the screen. `outerRect` is therefore the frame itself and `innerRect` the frame shifted
-     * by the chrome. The chrome split assumes symmetric side borders and a bottom border equal to a
-     * side border, so the remaining height difference is the title bar.
-     * **`chrome` is the content inset within the frame, panels included** — not a decorative border
-     * width. It is derived from the two origins, so it always agrees with whichever of the three
-     * sources answered. On a window with a devtools panel docked left or top, `chrome.left` /
-     * `chrome.top` therefore contain the panel, which is the correct content inset and is what a
-     * caller converting a content origin into a frame origin needs. Read by
-     * {@link Neo.dashboard.dock.window.NativeVesselTransaction#toFrameOrigin} and published into
-     * agent-visible payloads by `src/ai/Client.mjs`.
-     * @param {Object} data The raw report: `innerHeight`, `innerWidth`, `outerHeight`, `outerWidth`, `screenLeft`, `screenTop`, Firefox's `mozInnerScreenX/Y`, and an optional measured `viewportOffset`
-     * @returns {Object} {chrome, innerRect, outerRect}
-     */
-    calculateGeometry(data) {
-        const {
-            innerHeight, innerWidth, mozInnerScreenX, mozInnerScreenY,
-            outerHeight, outerWidth, screenLeft, screenTop, viewportOffset
-        } = data;
-
-        const
-            widthDiff  = outerWidth  - innerWidth,
-            heightDiff = outerHeight - innerHeight,
-            // Assumption: Side borders are symmetric
-            sideBorder   = widthDiff / 2,
-            // Assumption: Bottom border matches side border (common in Windows)
-            bottomBorder = sideBorder,
-            // The rest is the top chrome (header)
-            topChrome    = heightDiff - bottomBorder,
-            firefox      = typeof mozInnerScreenX === 'number',
-            measured     = this.usableViewportOffset(viewportOffset, widthDiff, heightDiff);
-
-        let viewportLeft, viewportTop;
-
-        if (firefox) {
-            // Firefox publishes the viewport origin directly
-            viewportLeft = mozInnerScreenX;
-            viewportTop  = mozInnerScreenY
-        } else if (measured) {
-            // A real viewport reading. It outranks the border assumptions because it carries what
-            // they cannot express: WHICH edge lost the space. A panel docked left and one docked
-            // right produce the same `widthDiff`, so the side is absent from these numbers and
-            // present only in a measurement.
-            viewportLeft = screenLeft + measured.x;
-            viewportTop  = screenTop  + measured.y
-        } else {
-            // Chrome, Edge and Safari report the frame origin: the viewport sits inside the chrome
-            viewportLeft = screenLeft + sideBorder;
-            viewportTop  = screenTop  + topChrome
-        }
-
-        // Firefox derives its frame from the viewport it published; everyone else reported the
-        // frame in the first place. Deriving `chrome` from the two origins rather than from the
-        // assumptions keeps it consistent with whichever branch answered — so a 479 px panel on
-        // the right reports `right: 479` instead of splitting itself across both sides.
-        const
-            frameLeft = firefox ? viewportLeft - sideBorder : screenLeft,
-            frameTop  = firefox ? viewportTop  - topChrome  : screenTop,
-            left      = viewportLeft - frameLeft,
-            top       = viewportTop  - frameTop;
-
-        const chrome = {
-            bottom: heightDiff - top,
-            left,
-            right : widthDiff - left,
-            top
-        };
-
-        const innerRect = new Rectangle(viewportLeft, viewportTop, innerWidth, innerHeight);
-
-        const outerRect = new Rectangle(frameLeft, frameTop, outerWidth, outerHeight);
-
-        return {chrome, innerRect, outerRect}
-    }
-
-    /**
      * @summary Upserts a connected window over any geometry-first provisional record.
      * @description Geometry publication can reach the App Worker before the SharedWorker connect event.
      * In that ordering, `onWindowPositionChange()` registers a geometry-only placeholder. The connect
@@ -224,33 +193,33 @@ class Window extends Manager {
      * @param {String} data.windowId
      */
     onWindowConnect({appName, windowData, windowId}) {
-        let chrome      = null,
+        let me          = this,
+            chrome      = null,
             innerRect   = null,
             nativeRoute = windowData?.nativeRoute || null,
             outerRect   = null;
 
         if (windowData) {
-            ({chrome, innerRect, outerRect} = this.calculateGeometry(windowData))
+            ({chrome, innerRect, outerRect} = me.calculateGeometry(windowData))
         }
 
         console.log('Window.onWindowConnect', {windowId, appName, chrome, innerRect, outerRect});
 
-        const
-            item = {
-            appName,
-            capabilities: nativeRoute?.capabilities || {close: false, focus: false, position: false, resize: false},
-            chrome,
-            id          : windowId,
-            innerRect,
-            nativeRoute,
-            outerRect
+        let item = {
+                appName,
+                capabilities: nativeRoute?.capabilities || {close: false, focus: false, position: false, resize: false},
+                chrome,
+                id          : windowId,
+                innerRect,
+                nativeRoute,
+                outerRect
             },
-            registeredItem = this.get(windowId);
+            registeredItem = me.get(windowId);
 
         if (registeredItem) {
             Object.assign(registeredItem, item)
         } else {
-            this.register(item)
+            me.register(item)
         }
     }
 
@@ -277,12 +246,10 @@ class Window extends Manager {
      * @param {String} data.windowId
      */
     onWindowPositionChange(data) {
-        const
-            me     = this,
-            item   = me.get(data.windowId),
-            before = item?.outerRect ?? null;
-
-        const {chrome, innerRect, outerRect} = me.calculateGeometry(data);
+        let me                             = this,
+            item                           = me.get(data.windowId),
+            before                         = item?.outerRect ?? null,
+            {chrome, innerRect, outerRect} = me.calculateGeometry(data);
 
         if (item) {
             item.chrome    = chrome;
@@ -330,8 +297,7 @@ class Window extends Manager {
      * @returns {Object} `{capable, granted, hasHandle, hasOwner, hasTarget, ownerAsserted, ownerMatches, present, route, targetMatches}`
      */
     resolveNativeRoute(data) {
-        const
-            {capability, route: supplied=null, windowId=null} = data,
+        let {capability, route: supplied=null, windowId=null} = data,
             // OMITTING a key waives that check; PASSING one that is nullish is a caller whose own
             // identity is missing, and that refuses. Collapsing the two would turn "I have no id to
             // compare" into "no comparison needed", which is the opposite decision.
@@ -410,6 +376,30 @@ class Window extends Manager {
                 outerRect   : win.outerRect
             }))
         }
+    }
+
+    /**
+     * @summary Admits a measured viewport offset only when it can physically describe this frame.
+     *
+     * The offset is the viewport's origin relative to the frame's, measured on the main thread as
+     * `event.screenX - event.clientX - window.screenLeft`. It is exact at page zoom 1; under browser
+     * zoom `clientX` is page CSS pixels while `screenX` is screen CSS pixels, so the reading can
+     * drift. Rather than correct for a zoom factor no web API reports reliably, this bounds the
+     * offset inside the frame: a viewport cannot start before its frame, and cannot leave less room
+     * than it occupies. An out-of-bounds reading falls back to the border assumptions, which is
+     * exactly today's behaviour — a bad measurement degrades to the status quo, never past it.
+     * @param {Object|null} offset
+     * @param {Number} widthDiff `outerWidth - innerWidth`
+     * @param {Number} heightDiff `outerHeight - innerHeight`
+     * @returns {Object|null} The admitted offset, or null
+     * @protected
+     */
+    usableViewportOffset(offset, widthDiff, heightDiff) {
+        if (!offset || !Number.isFinite(offset.x) || !Number.isFinite(offset.y)) return null;
+
+        let {x, y} = offset;
+
+        return x >= 0 && y >= 0 && x <= widthDiff && y <= heightDiff ? offset : null
     }
 }
 

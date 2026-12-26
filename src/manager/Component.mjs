@@ -94,9 +94,7 @@ class Component extends Manager {
         vnode.childNodes = childNodes;
 
         for (let index = 0, len = childNodes.length; index < len; index++) {
-            const childNode = childNodes[index];
-
-            let
+            let childNode   = childNodes[index],
                 childNodeId = childNode.id,
                 component,
                 componentId,
@@ -344,8 +342,8 @@ class Component extends Manager {
 
         /* create an array of objects from string */
         if (Neo.isString(componentDescription)) {
-            const regex = /(\w*)(\[[^\]]*\])|(\w*)/g;
-            let match;
+            let regex = /(\w*)(\[[^\]]*\])|(\w*)/g,
+                match;
 
             /* generate objects which contain the information */
             while (match = regex.exec(componentDescription)) {
@@ -355,13 +353,13 @@ class Component extends Manager {
                 obj = {ntype};
 
                 if (pairs) {
-                    const pairsRegex = /\[(.*?)\]/,
-                          pairsMatch = pairs.match(pairsRegex);
+                    let pairsRegex = /\[(.*?)\]/,
+                        pairsMatch = pairs.match(pairsRegex);
 
                     if (pairsMatch) {
-                        const pairs = pairsMatch[1].split(',');
+                        let pairs = pairsMatch[1].split(',');
                         pairs.forEach((pair) => {
-                            const [key, value] = pair.split('=');
+                            let [key, value] = pair.split('=');
                             obj[key] = value.replace(/"/g, '')
                         });
                     }
@@ -377,7 +375,7 @@ class Component extends Manager {
         }
 
         /* find the correct child using down() */
-        const result = objects.reduce((acc, key) => {
+        let result = objects.reduce((acc, key) => {
             if (acc) {
                 let child = acc.down(key, returnFirstMatch);
 
@@ -414,10 +412,10 @@ class Component extends Manager {
         // `ownerMap` holds only components with a `parentComponent`, so it is small, and empty in an app without
         // menus, overflow controls or a drag in flight: the size check keeps that walk at one Map read per node
         if (ownedIds) {
-            const rendered = new Set(children.map(child => child.id));
+            let rendered = new Set(children.map(child => child.id));
 
             ownedIds.forEach(id => {
-                const owned = !rendered.has(id) && me.get(id);
+                let owned = !rendered.has(id) && me.get(id);
 
                 owned && children.push(owned)
             })
@@ -592,7 +590,7 @@ class Component extends Manager {
      * @protected
      */
     removeFromIndex(index, key, id) {
-        const set = index.get(key);
+        let set = index.get(key);
 
         if (set) {
             set.delete(id);
@@ -615,7 +613,7 @@ class Component extends Manager {
             }
 
             if (component) {
-                const {id, parentComponent, parentId, vdom} = component;
+                let {id, parentComponent, parentId, vdom} = component;
 
                 if (vdom && id !== vdom.id) {
                     me.wrapperNodes.delete(vdom.id)
