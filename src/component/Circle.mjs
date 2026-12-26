@@ -376,23 +376,31 @@ class Circle extends Component {
     }
 
     /**
-     * Triggered after the rotateX config got changed
+     * @summary Rotates the rendered circle on every later change of rotateX, also from and to 0.
      * @param {Number} value
      * @param {Number} oldValue
      * @protected
      */
     afterSetRotateX(value, oldValue) {
-        oldValue && this.vnodeInitialized && this.rotate()
+        let me = this;
+
+        if (oldValue !== undefined && me.vnodeInitialized && !me.isDestroying) {
+            me.rotate()
+        }
     }
 
     /**
-     * Triggered after the rotateY config got changed
+     * @summary Rotates the rendered circle on every later change of rotateY, also from and to 0.
      * @param {Number} value
      * @param {Number} oldValue
      * @protected
      */
     afterSetRotateY(value, oldValue) {
-        oldValue && this.vnodeInitialized && this.rotate()
+        let me = this;
+
+        if (oldValue !== undefined && me.vnodeInitialized && !me.isDestroying) {
+            me.rotate()
+        }
     }
 
     /**
@@ -430,13 +438,15 @@ class Circle extends Component {
     }
 
     /**
-     * Triggered after the title config got changed
+     * @summary Shows every later change of the title, also from and to an empty string.
      * @param {String} value
      * @param {String} oldValue
      * @protected
      */
     afterSetTitle(value, oldValue) {
-        oldValue && this.updateTitle()
+        if (oldValue !== undefined && !this.isDestroying) {
+            this.updateTitle()
+        }
     }
 
     /**
