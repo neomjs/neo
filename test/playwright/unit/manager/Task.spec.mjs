@@ -8,6 +8,40 @@ import * as core      from '../../../../src/core/_export.mjs';
 import TaskManager    from '../../../../src/manager/Task.mjs';
 
 /**
+ * Tracks live setInterval handles created while fn() executes and guarantees cleanup,
+ * so a spec can prove no zombie interval survives a stopped task.
+ * @param {Function} fn
+ * @returns {Promise<void>}
+ */
+async function withIntervalTracker(fn) {
+    const
+        originalSetInterval   = globalThis.setInterval,
+        originalClearInterval = globalThis.clearInterval,
+        liveIntervals         = new Set();
+
+    globalThis.setInterval = (...args) => {
+        const id = originalSetInterval(...args);
+        liveIntervals.add(id);
+        return id
+    };
+
+    globalThis.clearInterval = id => {
+        liveIntervals.delete(id);
+        return originalClearInterval(id)
+    };
+
+    try {
+        await fn(liveIntervals)
+    } finally {
+        for (const id of liveIntervals) {
+            originalClearInterval(id)
+        }
+        globalThis.setInterval   = originalSetInterval;
+        globalThis.clearInterval = originalClearInterval
+    }
+}
+
+/**
  * @summary Verifies that `Neo.manager.Task` stops all of its tasks and calls `run` in the scope of a task.
  */
 test.describe('Neo.manager.Task', () => {
@@ -155,5 +189,95 @@ test.describe('Neo.manager.Task', () => {
 
         expect(seen[0]).toBe(scope);
         expect(seen[1]).toBe(scope)
+    });
+
+    test('unknown task ids do not throw on start(), run() and stop()', () => {
+        expect(() => TaskManager.start('unknown-id')).not.toThrow();
+        expect(() => TaskManager.run('unknown-id')).not.toThrow();
+        expect(() => TaskManager.stop('unknown-id')).not.toThrow();
+        expect(() => TaskManager.stop('unknown-id', true)).not.toThrow()
+    });
+
+    test('a runOnStart error invokes onError and schedules no interval', async () => {
+        await withIntervalTracker(async liveIntervals => {
+            const
+                errors = [],
+                calls  = [],
+                id     = 'task-onstart-error';
+
+            ids.push(id);
+
+            TaskManager.start({
+                id,
+                interval  : 20,
+                runOnStart: true,
+                run       : () => {
+                    calls.push('run');
+                    throw new Error('onstart boom')
+                },
+                onError: err => errors.push(err)
+            });
+
+            await wait(60);
+
+            expect(calls).toEqual(['run']);
+            expect(errors.length).toBe(1);
+            expect(errors[0].message).toBe('onstart boom');
+            expect(TaskManager.get(id).isRunning).toBe(false);
+            expect(liveIntervals.size).toBe(0)
+        })
+    });
+
+    test('an error on an interval tick invokes onError, clears the interval and fires no further ticks', async () => {
+        await withIntervalTracker(async liveIntervals => {
+            const
+                errors = [],
+                calls  = [],
+                id     = 'task-tick-error';
+
+            ids.push(id);
+
+            TaskManager.start({
+                id,
+                interval: 20,
+                run     : () => {
+                    calls.push('tick');
+                    throw new Error('tick boom')
+                },
+                onError: err => errors.push(err)
+            });
+
+            await wait(120);
+
+            expect(calls).toEqual(['tick']);
+            expect(errors.length).toBe(1);
+            expect(errors[0].message).toBe('tick boom');
+            expect(TaskManager.get(id).isRunning).toBe(false);
+            expect(liveIntervals.size).toBe(0)
+        })
+    });
+
+    test('runOnStart with repeat: 1 runs exactly once and schedules no interval', async () => {
+        await withIntervalTracker(async liveIntervals => {
+            const
+                calls = [],
+                id    = 'task-onstart-repeat-1';
+
+            ids.push(id);
+
+            const task = TaskManager.start({
+                id,
+                interval  : 15,
+                runOnStart: true,
+                repeat    : 1,
+                run       : () => calls.push('run')
+            });
+
+            await wait(70);
+
+            expect(calls).toEqual(['run']);
+            expect(task.isRunning).toBe(false);
+            expect(liveIntervals.size).toBe(0)
+        })
     })
 });

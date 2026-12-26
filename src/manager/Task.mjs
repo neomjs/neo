@@ -108,28 +108,39 @@ class Task extends Manager {
         let me   = this,
             task = me.get(taskId);
 
+        if (!task) {
+            Neo.logError('[Neo.util.TaskManager] You passed a taskId which does not exist');
+            return
+        }
+
         if (task.isRunning) {
             Neo.logError('[Neo.util.TaskManager] Task is already running');
             return task
         }
 
-        try {
-            let fn = (task) => {
-                let args = me.countCall(task);
+        let fn = (task) => {
+            let args = me.countCall(task);
 
-                if (task.repeat && task.runCount === task.repeat) {
-                    me.stop(task.id)
-                }
+            if (task.repeat && task.runCount >= task.repeat) {
+                me.stop(task.id)
+            }
 
+            try {
                 task.run(...args)
-            };
+            } catch (taskError) {
+                Neo.logError('[Neo.util.TaskManager] Error while running task ' + task.id);
+                me.stop(task.id);
+                task.onError?.(taskError)
+            }
+        };
 
+        try {
             task.isRunning = true;
             task.runner    = setInterval(fn, task.interval, task)
         } catch (taskError) {
             Neo.logError('[Neo.util.TaskManager] Error while running task ' + task.id);
-            task.onError(taskError);
-            task.isRunning = false
+            task.isRunning = false;
+            task.onError?.(taskError)
         }
     }
 
@@ -143,9 +154,13 @@ class Task extends Manager {
 
         if (Neo.isString(task)) {
             task = me.get(task);
-            !task && Neo.logError('[Neo.util.TaskManager] You passed a taskId which does not exits')
+            !task && Neo.logError('[Neo.util.TaskManager] You passed a taskId which does not exist')
         } else if (!task.id || !me.get(task.id)) {
             task = me.createTask(task)
+        }
+
+        if (!task) {
+            return
         }
 
         if (task.isRunning) {
@@ -154,7 +169,19 @@ class Task extends Manager {
         }
 
         if (task.runOnStart) {
-            task.run(...me.countCall(task))
+            try {
+                task.run(...me.countCall(task))
+            } catch (taskError) {
+                Neo.logError('[Neo.util.TaskManager] Error while running task ' + task.id);
+                me.stop(task.id);
+                task.onError?.(taskError);
+                return
+            }
+        }
+
+        if (task.repeat && task.runCount >= task.repeat) {
+            me.stop(task.id);
+            return task
         }
 
         me.run(task.id);
@@ -170,6 +197,11 @@ class Task extends Manager {
      */
     stop(taskId, remove) {
         let task = this.get(taskId);
+
+        if (!task) {
+            Neo.logError('[Neo.util.TaskManager] You passed a taskId which does not exist');
+            return
+        }
 
         task.isRunning && clearInterval(task.runner);
 
