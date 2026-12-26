@@ -433,15 +433,9 @@ class Container extends GridContainer {
      */
     afterSetAppName(value, oldValue) {
         super.afterSetAppName(value, oldValue);
-
         let me = this;
-
-        if (value && me.eventDragZone) {
-            me.eventDragZone.appName = value
-        }
-        if (value && me.eventEditor) {
-            me.eventEditor.appName = value
-        }
+        if (value && me.eventDragZone) me.eventDragZone.appName = value;
+        if (value && me.eventEditor) me.eventEditor.appName = value
     }
 
     /**
@@ -474,12 +468,8 @@ class Container extends GridContainer {
      */
     afterSetEditable(value, oldValue) {
         let me = this;
-
         me.keyboardNavigation?.closeEditMenu();
-        if (!value && me.eventEditor && !me.eventEditor.hidden) {
-            me.eventEditor.hide()
-        }
-
+        if (!value && me.eventEditor && !me.eventEditor.hidden) me.eventEditor.hide();
         me.timelineColumn?.refreshMountedRows()
     }
 
@@ -522,10 +512,7 @@ class Container extends GridContainer {
      */
     afterSetResourceColumns(value, oldValue) {
         let me = this;
-
-        if (oldValue !== undefined && me.configsApplied && me._columns) {
-            me.createColumns(null, me._columns)
-        }
+        if (oldValue !== undefined && me.configsApplied && me._columns) me.createColumns(null, me._columns)
     }
 
     /**
@@ -536,13 +523,8 @@ class Container extends GridContainer {
      */
     afterSetTheme(value, oldValue) {
         super.afterSetTheme(value, oldValue);
-
-        let me     = this,
-            editor = me.eventEditor;
-
-        if (me.#editorInheritsTheme && editor && !editor.isDestroyed) {
-            editor.theme = me.getTheme()
-        }
+        let me = this, editor = me.eventEditor;
+        if (me.#editorInheritsTheme && editor && !editor.isDestroyed) editor.theme = me.getTheme()
     }
 
     /**
@@ -564,16 +546,10 @@ class Container extends GridContainer {
      */
     afterSetWindowId(value, oldValue) {
         super.afterSetWindowId(value, oldValue);
-
         let me = this;
-
         me.keyboardNavigation?.closeEditMenu(true);
-        if (me.eventDragZone) {
-            me.eventDragZone.windowId = value
-        }
-        if (me.eventEditor) {
-            me.eventEditor.windowId = value
-        }
+        if (me.eventDragZone) me.eventDragZone.windowId = value;
+        if (me.eventEditor) me.eventEditor.windowId = value
     }
 
     /**
@@ -810,21 +786,13 @@ class Container extends GridContainer {
      * @param {...any} args
      */
     destroy(...args) {
-        let me    = this,
-            axis  = me.timeAxis,
-            store = me.eventStore;
-
+        let me = this, axis = me.timeAxis, store = me.eventStore;
         me.keyboardNavigation?.destroy();
         me.keyboardNavigation = null;
         me.eventEditor?.destroy();
         me.eventEditor        = null;
         me.eventDragZone?.destroy();
-        me.setSilent({
-            eventDragZone    : null,
-            keyboardMoveQueue: null,
-            timelineColumn   : null
-        });
-
+        me.setSilent({eventDragZone: null, keyboardMoveQueue: null, timelineColumn: null});
         super.destroy(...args);
         if (axis && me.#ownedAxes.has(axis)) axis.destroy();
         if (store && me.#ownedStores.has(store)) store.destroy()
@@ -1576,15 +1544,12 @@ class Container extends GridContainer {
      */
     onSchedulerKeyDown(data={}) {
         let me = this;
-
         if (data.key === 'Escape' && (me.eventDragZone?.initialSnapshot || me.eventDragZone?.isDragStarting)) {
             me.eventDragZone.onDragCancel(data)
         } else if (data.key === 'Enter' && !data.altKey && !data.ctrlKey && !data.metaKey && !data.shiftKey &&
             data.path?.[0]?.id === me.view.id) {
             return me.keyboardNavigation.enter(me.view.id)
-        } else if (data.path?.[0]?.id === me.view.id) {
-            me.keyboardNavigation.cancelPending()
-        }
+        } else if (data.path?.[0]?.id === me.view.id) me.keyboardNavigation.cancelPending()
     }
 
     /**
