@@ -14,9 +14,6 @@
   "src/calendar/view/month/Component.mjs": {
     "static-config-order": ["Component.weekStartDay_"]
   },
-  "src/calendar/view/month/plugin/DragDrop.mjs": {
-    "method-order": ["DragDrop.onEventDragEnd"]
-  },
   "src/calendar/view/settings/YearContainer.mjs": {
     "method-order": ["YearContainer.onConfigChange"]
   },
@@ -33,8 +30,5 @@
   "src/calendar/view/week/TimeAxisComponent.mjs": {
     "prefer-me-alias": ["TimeAxisComponent.afterSetLocale","TimeAxisComponent.afterSetTimeFormat"],
     "static-config-order": ["TimeAxisComponent.interval_"]
-  },
-  "src/calendar/view/week/plugin/DragDrop.mjs": {
-    "method-order": ["DragDrop.adjustResizeEvent"]
   }
 }

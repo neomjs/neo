@@ -1657,6 +1657,7 @@ test.describe('Neo.calendar.view.week.Component - Issue #19930 & #1069', () => {
 
         // an event inside its day still reaches the zone
         component.eventDragZone = zone;
+        dragDrop.isDragging     = true;
         dragDrop.onEventDragMove(getData(`${viewId}__2`));
         dragDrop.onEventDragEnd(getData(`${viewId}__2`));
         expect(calls).toEqual(['dragMove', 'dragEnd', 'removeBodyCursorCls']);

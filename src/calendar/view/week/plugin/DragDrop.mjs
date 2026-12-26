@@ -37,12 +37,25 @@ class DragDrop extends Base {
          */
         isDragging: false,
         /**
+         * @member {Boolean} isEventResizing=false
+         * @protected
+         */
+        isEventResizing: false,
+        /**
          * @member {String} resizablePluginType='plugin-calendar-week-dragdrop'
          */
         resizablePluginType: 'calendar-week-eventresizable'
     }
 
     /**
+     * Stored DOM listener configs registered on `owner`, removed in `destroy()`.
+     * @member {Object[]|null} #domListeners=null
+     * @private
+     */
+    #domListeners = null
+
+    /**
+     * @summary Registers delegated DOM drag listeners for all-day bars, columns, and timed events on the owner.
      * @param {Object} config
      */
     construct(config) {
@@ -53,7 +66,7 @@ class DragDrop extends Base {
             columnOpts = {scope: me, delegate: '.neo-c-w-column'},
             eventOpts  = {scope: me, delegate: '.neo-event'};
 
-        me.owner.addDomListeners([
+        me.#domListeners = [
             {'drag:cancel': me.onEventBarDragCancel,    ...barOpts},
             {'drag:cancel': me.onColumnDragCancel, ...columnOpts},
             {'drag:cancel': me.onEventDragCancel,  ...eventOpts},
@@ -66,25 +79,9 @@ class DragDrop extends Base {
             {'drag:start' : me.onEventBarDragStart,     ...barOpts},
             {'drag:start' : me.onColumnDragStart,  ...columnOpts},
             {'drag:start' : me.onEventDragStart,   ...eventOpts}
-        ]);
-    }
+        ];
 
-    /**
-     * @summary Destroys the week view's EventDragZone and clears `owner.eventDragZone` when the plugin destroys.
-     * @param {...*} args
-     */
-    destroy(...args) {
-        let me      = this,
-            {owner} = me;
-
-        owner?.eventDragZone?.un('dragCancel', me.onZoneDragCancel, me);
-        owner?.eventDragZone?.destroy();
-
-        if (owner) {
-            owner.eventDragZone = null
-        }
-
-        super.destroy(...args)
+        me.owner.addDomListeners(me.#domListeners)
     }
 
     /**
@@ -98,6 +95,46 @@ class DragDrop extends Base {
         data.target = data.path[0];
 
         return data;
+    }
+
+    /**
+     * @summary Tears down active drag state, provisional records, `owner.eventDragZone`, and DOM listeners when the plugin destroys.
+     * @param {...*} args
+     */
+    destroy(...args) {
+        let me              = this,
+            {owner}         = me,
+            ownerAlive      = Boolean(owner && !owner.isDestroying && !owner.isDestroyed),
+            record          = me[newRecordSymbol],
+            resizablePlugin = ownerAlive ? owner.getPlugin(me.resizablePluginType) : null,
+            wasResizing     = me.isEventResizing;
+
+        if (record) {
+            delete me[newRecordSymbol];
+
+            if (ownerAlive) {
+                owner.eventStore?.remove(record)
+            }
+        }
+
+        if (ownerAlive && resizablePlugin && (record || wasResizing || resizablePlugin.isDragging)) {
+            resizablePlugin.onDragEnd()
+        }
+
+        owner?.eventDragZone?.un('dragCancel', me.onZoneDragCancel, me);
+        owner?.eventDragZone?.destroy();
+
+        if (owner) {
+            owner.eventDragZone = null
+        }
+
+        if (ownerAlive && me.#domListeners) {
+            owner.removeDomListeners(me.#domListeners)
+        }
+
+        me.#domListeners = null;
+
+        super.destroy(...args)
     }
 
     /**
@@ -210,7 +247,7 @@ class DragDrop extends Base {
 
             owner.getPlugin(me.resizablePluginType)?.onDragEnd(data);
 
-            if (owner.eventDragZone && (!data?.dragZoneId || Neo.get(data.dragZoneId) !== owner.eventDragZone)) {
+            if (owner.eventDragZone?.eventRecord === record && (!data?.dragZoneId || Neo.get(data.dragZoneId) !== owner.eventDragZone)) {
                 owner.eventDragZone.dragEnd({...data, cancelled: true})
             }
 
@@ -219,6 +256,7 @@ class DragDrop extends Base {
     }
 
     /**
+     * @summary Completes a column drag-to-create gesture, restoring event opacity and ending any active drag zone and resizable plugin.
      * @param {Object} data
      */
     onColumnDragEnd(data) {
@@ -235,8 +273,19 @@ class DragDrop extends Base {
                 id   : owner.getEventId(record.id),
                 style: {opacity: 1}
             }).then(() => {
-                owner.eventDragZone.dragEnd();
-                owner.getPlugin(me.resizablePluginType).onDragEnd(data)
+                if (me.isDestroyed || owner.isDestroyed) {
+                    return
+                }
+
+                if (owner.eventDragZone?.eventRecord === record) {
+                    owner.eventDragZone.dragEnd()
+                }
+
+                owner.getPlugin(me.resizablePluginType)?.onDragEnd(data)
+            }).catch(e => {
+                if (e !== Neo.isDestroyed) {
+                    throw e
+                }
             })
         }
     }
@@ -253,73 +302,97 @@ class DragDrop extends Base {
     }
 
     /**
+     * @summary Creates a provisional event at the dragged column slot and starts its resize-drag zone after mount.
      * @param {Object} data
      */
     async onColumnDragStart(data) {
         let me = this;
 
         if (me.isActiveCalendar() && me.isTopLevelColumn(data.targetPath)) {
-            let {owner}         = me,
-                axisStartTime   = owner.timeAxis.getTime(owner.startTime),
-                {calendarStore} = owner,
-                columnRect      = data.path[0].rect,
-                intervalSize    = 15,
-                intervals       = (owner.timeAxis.getTime(owner.endTime) - axisStartTime) * 60 / intervalSize,
-                intervalHeight  = columnRect.height / intervals,
-                position        = Math.min(columnRect.height, data.clientY - columnRect.top),
-                currentInterval = Math.floor(position / intervalHeight),
-                [year, month, day] = VDomUtil.find(owner.vdom, data.path[0].id).vdom.flag.split('-').map(Number),
-                startDate = new Date(year, month - 1, day),
-                dragElement, endDate, eventDragZone, eventId, record;
+            try {
+                let {owner}    = me,
+                    columnVdom = VDomUtil.find(owner.vdom, data.path[0].id)?.vdom;
 
-            me.isDragging = true;
+                if (!columnVdom?.flag) {
+                    return
+                }
 
-            startDate.setHours(axisStartTime);
-            startDate.setMinutes(Math.min(currentInterval * intervalSize, intervals * intervalSize - owner.minimumEventDuration));
+                let axisStartTime      = owner.timeAxis.getTime(owner.startTime),
+                    {calendarStore}    = owner,
+                    columnRect         = data.path[0].rect,
+                    intervalSize       = 15,
+                    intervals          = (owner.timeAxis.getTime(owner.endTime) - axisStartTime) * 60 / intervalSize,
+                    intervalHeight     = columnRect.height / intervals,
+                    position           = Math.min(columnRect.height, data.clientY - columnRect.top),
+                    currentInterval    = Math.floor(position / intervalHeight),
+                    [year, month, day] = columnVdom.flag.split('-').map(Number),
+                    startDate          = new Date(year, month - 1, day),
+                    dragElement, endDate, eventDragZone, eventId, record;
 
-            endDate = DateUtil.clone(startDate);
+                me.isDragging = true;
 
-            endDate.setMinutes(endDate.getMinutes() + owner.minimumEventDuration);
+                startDate.setHours(axisStartTime);
+                startDate.setMinutes(Math.min(currentInterval * intervalSize, intervals * intervalSize - owner.minimumEventDuration));
 
-            // 24:00 fix
-            endDate.getHours() === 0 && endDate.getMinutes() === 0 && endDate.setMinutes(endDate.getMinutes() - 1);
+                endDate = DateUtil.clone(startDate);
 
-            record = owner.eventStore.add({
-                calendarId: me.getTargetCalendar()[calendarStore.keyProperty],
-                endDate,
-                startDate,
-                title     : 'New Event'
-            }, true)[0];
+                endDate.setMinutes(endDate.getMinutes() + owner.minimumEventDuration);
 
-            // we need to cache a reference to make the record accessible for onColumnDragEnd()
-            me[newRecordSymbol] = record;
+                // 24:00 fix
+                endDate.getHours() === 0 && endDate.getMinutes() === 0 && endDate.setMinutes(endDate.getMinutes() - 1);
 
-            // wait until the new event got mounted
-            await me.timeout(50);
+                record = owner.eventStore.add({
+                    calendarId: me.getTargetCalendar()[calendarStore.keyProperty],
+                    endDate,
+                    startDate,
+                    title     : 'New Event'
+                }, true)[0];
 
-            if (!me.isDragging || me[newRecordSymbol] !== record) {
-                return
+                // we need to cache a reference to make the record accessible for onColumnDragEnd()
+                me[newRecordSymbol] = record;
+
+                // wait until the new event got mounted
+                await me.timeout(50);
+
+                if (!me.isDragging || me[newRecordSymbol] !== record) {
+                    return
+                }
+
+                eventId     = owner.getEventId(record.id);
+                dragElement = VDomUtil.find(owner.vdom, eventId)?.vdom;
+
+                if (!dragElement) {
+                    me.onColumnDragCancel();
+                    return
+                }
+
+                eventDragZone = me.getEventDragZone({
+                    dragElement,
+                    enableResizingAcrossOppositeEdge: true,
+                    eventRecord                     : record,
+                    proxyParentId                   : data.path[0].id
+                });
+
+                owner.getPlugin(me.resizablePluginType)?.onDragStart(data);
+                await eventDragZone.dragStart(data);
+
+                if (!me.isDragging || me[newRecordSymbol] !== record) {
+                    return
+                }
+
+                await me.timeout(50);
+
+                if (me.isDragging && me[newRecordSymbol] === record) {
+                    await Neo.applyDeltas(me.windowId, {
+                        id   : eventId,
+                        style: {opacity: 0}
+                    })
+                }
+            } catch (e) {
+                if (e !== Neo.isDestroyed) {
+                    throw e
+                }
             }
-
-            eventId     = owner.getEventId(record.id);
-            dragElement = VDomUtil.find(owner.vdom, eventId).vdom;
-
-            eventDragZone = me.getEventDragZone({
-                dragElement,
-                enableResizingAcrossOppositeEdge: true,
-                eventRecord                     : record,
-                proxyParentId                   : data.path[0].id
-            });
-
-            owner.getPlugin(me.resizablePluginType).onDragStart(data);
-            await eventDragZone.dragStart(data);
-
-            await me.timeout(50);
-
-            me.isDragging && Neo.applyDeltas(me.windowId, {
-                id   : eventId,
-                style: {opacity: 0}
-            })
         }
     }
 
@@ -372,7 +445,7 @@ class DragDrop extends Base {
     }
 
     /**
-     * @summary Starts dragging an all-day bar inside its lanes container when dragging is enabled.
+     * @summary Starts dragging an all-day bar inside its lanes container when dragging is enabled and its VDOM node exists.
      * @param {Object} data
      */
     onEventBarDragStart(data) {
@@ -381,7 +454,11 @@ class DragDrop extends Base {
             dragElement, eventDragZone;
 
         if (owner.enableDrag) {
-            dragElement = VDomUtil.find(owner.vdom, data.path[0].id).vdom;
+            dragElement = VDomUtil.find(owner.vdom, data.path[0].id)?.vdom;
+
+            if (!dragElement) {
+                return
+            }
 
             eventDragZone = me.getEventDragZone({
                 dragElement,
@@ -421,7 +498,7 @@ class DragDrop extends Base {
     }
 
     /**
-     * @summary Commits a move or a resize of an event, unless the drag comes from a part of a split event.
+     * @summary Commits a move or a resize of an event when an active drag zone exists, ignoring parts of a split event.
      * @param {Object} data
      */
     onEventDragEnd(data) {
@@ -429,12 +506,12 @@ class DragDrop extends Base {
             {owner}         = me,
             {eventDragZone} = owner;
 
-        if (owner.enableDrag && !me.isSplitPart(data)) {
+        if (owner.enableDrag && eventDragZone && me.isDragging && !me.isSplitPart(data)) {
             eventDragZone.dragEnd();
 
             if (!me.isTopLevelEvent(data)) {
                 data = me.adjustResizeEvent(data);
-                owner.getPlugin(me.resizablePluginType).onDragEnd(data)
+                owner.getPlugin(me.resizablePluginType)?.onDragEnd(data)
             } else {
                 eventDragZone.removeBodyCursorCls()
             }
@@ -452,17 +529,17 @@ class DragDrop extends Base {
         let me      = this,
             {owner} = me;
 
-        if (owner.enableDrag && !me.isSplitPart(data)) {
+        if (owner.enableDrag && me.isDragging && !me.isSplitPart(data)) {
             if (!me.isTopLevelEvent(data)) {
                 data = me.adjustResizeEvent(data)
             }
 
-            owner.eventDragZone.dragMove(data)
+            owner.eventDragZone?.dragMove(data)
         }
     }
 
     /**
-     * @summary Starts a move or a resize of an event, unless the drag comes from a part of a split event.
+     * @summary Starts a move or a resize of an event when its VDOM node exists, ignoring parts of a split event.
      * @param {Object} data
      */
     onEventDragStart(data) {
@@ -478,10 +555,14 @@ class DragDrop extends Base {
                 data = me.adjustResizeEvent(data)
             }
 
+            dragElement = VDomUtil.find(owner.vdom, data.path[0].id)?.vdom;
+
+            if (!dragElement) {
+                return
+            }
+
             me.isDragging      = true;
             me.isEventResizing = !isTopLevelEvent;
-
-            dragElement = VDomUtil.find(owner.vdom, data.path[0].id).vdom;
 
             eventDragZone = me.getEventDragZone({
                 dragElement,
@@ -493,7 +574,7 @@ class DragDrop extends Base {
             if (isTopLevelEvent) {
                 eventDragZone.addBodyCursorCls()
             } else {
-                owner.getPlugin(me.resizablePluginType).onDragStart(data)
+                owner.getPlugin(me.resizablePluginType)?.onDragStart(data)
             }
 
             eventDragZone.dragStart(data)
