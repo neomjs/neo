@@ -182,8 +182,8 @@ class RowModel extends BaseModel {
      * @protected
      */
     toggleSelectedTreeNode(expand) {
-        let me            = this,
-            gridContainer = me.view?.gridContainer,
+        let me             = this,
+            gridContainer  = me.view?.gridContainer,
             {selectedRows} = me;
 
         if (!gridContainer?.isTreeGrid || selectedRows.length !== 1) {
