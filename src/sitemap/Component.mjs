@@ -11,6 +11,9 @@ import Store           from './Store.mjs';
  * @extends Neo.component.Base
  */
 class Component extends Base {
+    /** @summary The store built by this view and released on replacement or teardown. */
+    #ownedStore = null
+
     /**
      * Valid values for itemHideMode
      * @member {String[]} itemHideModes=['removeDom','visibility']
@@ -93,15 +96,27 @@ class Component extends Base {
     }
 
     /**
+     * @summary Normalizes a store config or class into an owned `Store` instance while preserving borrowed instances.
      * Triggered before the store config gets changed.
-     * @param {Object|Neo.data.Store} value
-     * @param {Object|Neo.data.Store} oldValue
+     * @param {Object|Neo.data.Store} value    Incoming store instance, config, class, or `null`
+     * @param {Object|Neo.data.Store} oldValue Previously assigned store instance or `null`
      * @returns {Neo.data.Store}
      * @protected
      */
     beforeSetStore(value, oldValue) {
-        oldValue?.destroy();
-        return ClassSystemUtil.beforeSetInstance(value, Store)
+        let me    = this,
+            built = Neo.typeOf(value) !== 'NeoInstance',
+            store = ClassSystemUtil.beforeSetInstance(value, Store);
+
+        if (oldValue && oldValue !== store && oldValue === me.#ownedStore && !oldValue.isDestroyed) {
+            oldValue.destroy()
+        }
+
+        if (store !== oldValue) {
+            me.#ownedStore = built ? store : null
+        }
+
+        return store
     }
 
     /**
@@ -170,6 +185,25 @@ class Component extends Base {
         }
 
         me.update()
+    }
+
+    /**
+     * @summary Unsubscribes the store and destroys the store this view built before component teardown.
+     * @param {...*} args
+     */
+    destroy(...args) {
+        let me = this;
+
+        me.store?.un({
+            filter      : 'onStoreFilter',
+            load        : 'onStoreLoad',
+            recordChange: 'onStoreRecordChange',
+            scope       : me
+        });
+        me.#ownedStore?.destroy();
+        me.#ownedStore = null;
+
+        super.destroy(...args)
     }
 
     /**

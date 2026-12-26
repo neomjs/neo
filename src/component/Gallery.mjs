@@ -24,6 +24,8 @@ class Gallery extends Component {
     #pendingInitialSelection = false
     /** @summary Only the latest selection may commit a measured camera turn. */
     #selectionGeneration = 0
+    /** @summary The store built by this view and released on replacement or teardown. */
+    #ownedStore = null
 
     static config = {
         /**
@@ -528,25 +530,35 @@ class Gallery extends Component {
     }
 
     /**
+     * @summary Normalizes a store config or class into an owned `Store` instance while preserving borrowed instances.
      * Triggered before the store config gets changed.
-     * @param {Neo.data.Store|null} value
-     * @param {Neo.data.Store|null} oldValue
+     * @param {Neo.data.Store|Object|null} value    Incoming store instance, config, class, or `null`
+     * @param {Neo.data.Store|null}        oldValue Previously assigned store instance or `null`
      * @returns {Neo.collection.Base|Neo.data.Store}
      * @protected
      */
     beforeSetStore(value, oldValue) {
-        let me = this;
+        let me    = this,
+            built = Neo.typeOf(value) !== 'NeoInstance',
+            store = ClassSystemUtil.beforeSetInstance(value, Store);
 
-        oldValue?.destroy();
+        if (oldValue && oldValue !== store) {
+            oldValue.un({load: me.onStoreLoad, scope: me});
 
-        // No `sort` listener: `Store.onCollectionSort` re-fires a sort as a `load`, and `onStoreLoad`
-        // rebuilds the items in the new order. A second handler could only ever see the corrected order.
-        return ClassSystemUtil.beforeSetInstance(value, Store, {
-            listeners  : {
-                load : me.onStoreLoad,
-                scope: me
+            if (oldValue === me.#ownedStore && !oldValue.isDestroyed) {
+                oldValue.destroy()
             }
-        })
+        }
+
+        if (store !== oldValue) {
+            me.#ownedStore = built ? store : null;
+
+            // No `sort` listener: `Store.onCollectionSort` re-fires a sort as a `load`, and `onStoreLoad`
+            // rebuilds the items in the new order. A second handler could only ever see the corrected order.
+            store?.on({load: me.onStoreLoad, scope: me})
+        }
+
+        return store
     }
 
     /**
@@ -643,11 +655,17 @@ class Gallery extends Component {
     }
 
     /**
-     * @summary Destroys the owned selection model before tearing down the Gallery component.
+     * @summary Destroys the owned selection model and store before tearing down the Gallery component.
      * @param {...*} args
      */
     destroy(...args) {
-        this.selectionModel?.destroy?.();
+        let me = this;
+
+        me.selectionModel?.destroy?.();
+        me.store?.un({load: me.onStoreLoad, scope: me});
+        me.#ownedStore?.destroy();
+        me.#ownedStore = null;
+
         super.destroy(...args)
     }
 
