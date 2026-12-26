@@ -58,7 +58,7 @@ class ThemeSwitcher extends Button {
         target_: null,
         /**
          * Display names keyed by theme ID. Custom entries extend the built-in labels per switcher.
-         * Declare the theme in the workspace's <code>neo-config.json</code> to make it available.
+         * Declare the theme in the workspace's `neo-config.json` to make it available.
          * Themes without a label use a name derived from their ID.
          * @example
          * {module: ThemeSwitcher, themeLabels: {'neo-theme-company-dark': 'Company Dark'}}

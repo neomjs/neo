@@ -169,7 +169,7 @@ class Text extends Field {
         labelCls_: [],
         /**
          * Edge-case config in case we want to render leading content with their own selectors like:
-         * <span class="my-label-id-cls">E10</span> • Firstname
+         * `<span class="my-label-id-cls">E10</span> • Firstname`
          * @member {String|null} labelId_=null
          * @reactive
          */
