@@ -205,8 +205,7 @@ class Window extends Manager {
 
         console.log('Window.onWindowConnect', {windowId, appName, chrome, innerRect, outerRect});
 
-        let registeredItem = me.get(windowId),
-            item           = {
+        let item = {
                 appName,
                 capabilities: nativeRoute?.capabilities || {close: false, focus: false, position: false, resize: false},
                 chrome,
@@ -214,7 +213,8 @@ class Window extends Manager {
                 innerRect,
                 nativeRoute,
                 outerRect
-            };
+            },
+            registeredItem = me.get(windowId);
 
         if (registeredItem) {
             Object.assign(registeredItem, item)
