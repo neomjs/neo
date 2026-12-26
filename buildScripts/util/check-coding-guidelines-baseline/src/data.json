@@ -21,7 +21,7 @@
     "max-positional-params": ["Store.#isWritableRowField","Store.#reads","Store.find","Store.findBy","Store.getCanonicalKey","Store.insert"],
     "method-order": ["Store.#isWritableRowField","Store.#reads","Store.assignInternalId","Store.beforeSetData","Store.createAllItems","Store.destroy","Store.getCanonicalKey","Store.getFilterValues","Store.getInternalId","Store.holdsRecords","Store.isPipelinePushProjectionUncertain","Store.onAllItemsRecordChange","Store.onConstructed","Store.onRecordBaselineChange","Store.readResponse","Store.remoteCreate"],
     "no-private-methods": ["Store.#isWritableRowField","Store.#loadRecords","Store.#notifyAs","Store.#reads","Store.#reapply"],
-    "prefer-me-alias": ["Store.#reapply","Store.construct","Store.createAllItems","Store.findBy","Store.getCanonicalKey","Store.getRow","Store.onAllItemsRecordChange","Store.onRecordBaselineChange","Store.onRecordChange","Store.shouldReapplyFilters","Store.updateKey"]
+    "prefer-me-alias": ["Store.#reapply","Store.construct","Store.findBy","Store.getCanonicalKey","Store.getRow","Store.onAllItemsRecordChange","Store.onRecordBaselineChange","Store.onRecordChange","Store.shouldReapplyFilters","Store.updateKey"]
   },
   "src/data/TreeStore.mjs": {
     "max-positional-params": ["TreeStore.#addChild","TreeStore.splice"],
@@ -41,9 +41,6 @@
     "method-jsdoc": ["Socket.destroy","Socket.onError"],
     "method-order": ["Socket.sendMessage"],
     "prefer-me-alias": ["Socket.onClose","Socket.onOpen"]
-  },
-  "src/data/connection/Xhr.mjs": {
-    "method-order": ["Xhr.getResponse"]
   },
   "src/data/interceptor/Base.mjs": {
     "method-order": ["Base.postParse"]
