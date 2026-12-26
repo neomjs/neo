@@ -7,23 +7,6 @@ import PerspectiveState       from '../../dashboard/dock/projection/PerspectiveS
 import Service                from './Service.mjs';
 
 /**
- * @summary Registers the JSON-RPC method prefixes one DockService instance answers.
- * @param {Object} serviceMap Mutable Client prefix map.
- * @param {DockService} service Owning service instance.
- * @returns {Object} The same map after registration.
- */
-export function registerDockServiceMethods(serviceMap, service) {
-    return Object.assign(serviceMap, {
-        capture_perspective   : service,
-        diff_dock_topology    : service,
-        execute_dock_operation: service,
-        get_dock_topology     : service,
-        list_perspectives     : service,
-        restore_perspective   : service
-    })
-}
-
-/**
  * @summary JSON-RPC service reading, diffing, capturing and restoring dock topologies and their saved perspectives.
  *
  * Handles dock-layout Neural Link requests: topology readout, semantic operation execution and
@@ -46,6 +29,21 @@ export function registerDockServiceMethods(serviceMap, service) {
  * @extends Neo.ai.client.Service
  */
 class DockService extends Service {
+    /**
+     * JSON-RPC method prefixes answered by this service.
+     * @member {String[]} methodPrefixes
+     * @protected
+     * @static
+     */
+    static methodPrefixes = [
+        'capture_perspective',
+        'diff_dock_topology',
+        'execute_dock_operation',
+        'get_dock_topology',
+        'list_perspectives',
+        'restore_perspective'
+    ]
+
     static config = {
         /**
          * @member {String} className='Neo.ai.client.DockService'

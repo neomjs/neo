@@ -1,68 +1,6 @@
 import Base from '../core/Base.mjs';
 
 /**
- * JSON deep-clone of a transaction op's data-only descriptors. The in-heap stack never hands a caller a live
- * reference into its held undo state, and every captured reverse-op is **data-not-code** (a JSON tool-descriptor
- * per the Neural Link capability boundary), so a structural JSON clone is both sufficient *and* the contract
- * guard — a function / class reference smuggled into `forward` / `reverse` would throw here rather than enter the
- * stack.
- * @param {Object} op
- * @returns {Object}
- */
-const cloneOp = op => ({
-    sequenceId       : op.sequenceId,
-    originWriter     : {agentId: op.originWriter.agentId, sessionId: op.originWriter.sessionId},
-    targetSubtreePath: [...op.targetSubtreePath],
-    forward          : JSON.parse(JSON.stringify(op.forward)),
-    reverse          : JSON.parse(JSON.stringify(op.reverse)),
-    label            : op.label
-});
-
-/**
- * Deep-copy a transaction (id + status + a clone of every op), for introspection / undo return values.
- * @param {Object} tx
- * @returns {Object}
- */
-const cloneTx = tx => {
-    const clone = {txId: tx.txId, status: tx.status, ops: tx.ops.map(cloneOp)};
-
-    if (tx.originWriter) {
-        clone.originWriter = {
-            agentId  : tx.originWriter.agentId,
-            sessionId: tx.originWriter.sessionId
-        }
-    }
-
-    if (Number.isFinite(tx.committedAt)) {
-        clone.committedAt = tx.committedAt
-    }
-
-    if (tx.metadata) {
-        clone.metadata = JSON.parse(JSON.stringify(tx.metadata))
-    }
-
-    return clone
-};
-
-/**
- * The stable string key for a writer's undo stack — the `(agentId, sessionId)` writer pair, so two writers never
- * share a stack. This is the **same writer identity `Neo.ai.WriteGuard` keys locks on** — the Bridge stamps the
- * pair per agent connection (the `agent_message` sidecar) — so the lock + undo lifecycles key identically and a
- * disconnect sweep maps straight from the `agent_disconnected` frame. Fails closed (`null`) when either field is
- * missing: no shared / wildcard stack.
- * @param {Object} [id={}] `{agentId, sessionId}` — the Bridge-stamped writer pair
- * @returns {String|null}
- */
-const stackKey = ({agentId, sessionId} = {}) => {
-    // Stricter than a truthy check, mirroring `LockRegistry.normalizeLock` — a non-string id fails closed too, so
-    // the undo-stack key and the write-lock key reject exactly the same way (fail-closed symmetry across both sides).
-    if (typeof agentId !== 'string' || agentId === '' || typeof sessionId !== 'string' || sessionId === '') {
-        return null
-    }
-    return JSON.stringify([agentId, sessionId])
-};
-
-/**
  * @summary In-heap, per-session transaction stack — the **active undo authority** for one App-Worker heap.
  *
  * The stateful counterpart to the Neural Link mutation primitives: where each write-class op mutates the live
@@ -127,7 +65,7 @@ class TransactionService extends Base {
     }
 
     /**
-     * Per-session undo state, keyed by {@link stackKey}. Each value is `{open: Object|null, committed: Object[],
+     * Per-session undo state, keyed by {@link .stackKey}. Each value is `{open: Object|null, committed: Object[],
      * redo: Object[]}`: at most one `open` transaction at a time, the depth-capped `committed` undo stack (newest
      * last), and the `redo` branch ({@link undo} pushes here, {@link redo} pops, a new {@link commit} clears it).
      * In-memory + same-live-session only (the converged design); a disconnect {@link sweep}s the session away.
@@ -135,6 +73,77 @@ class TransactionService extends Base {
      * @protected
      */
     sessions = new Map()
+
+    /**
+     * JSON deep-clone of a transaction op's data-only descriptors. The in-heap stack never hands a caller a live
+     * reference into its held undo state, and every captured reverse-op is **data-not-code** (a JSON tool-descriptor
+     * per the Neural Link capability boundary), so a structural JSON clone is both sufficient *and* the contract
+     * guard — a function / class reference smuggled into `forward` / `reverse` would throw here rather than enter the
+     * stack.
+     * @param {Object} op Captured op descriptor to copy
+     * @returns {Object}
+     * @protected
+     * @static
+     */
+    static cloneOp(op) {
+        return {
+            sequenceId       : op.sequenceId,
+            originWriter     : {agentId: op.originWriter.agentId, sessionId: op.originWriter.sessionId},
+            targetSubtreePath: [...op.targetSubtreePath],
+            forward          : JSON.parse(JSON.stringify(op.forward)),
+            reverse          : JSON.parse(JSON.stringify(op.reverse)),
+            label            : op.label
+        }
+    }
+
+    /**
+     * Deep-copy a transaction (id + status + a clone of every op), for introspection / undo return values.
+     * @param {Object} tx Transaction entry to copy
+     * @returns {Object}
+     * @protected
+     * @static
+     */
+    static cloneTx(tx) {
+        let clone = {txId: tx.txId, status: tx.status, ops: tx.ops.map(TransactionService.cloneOp)};
+
+        if (tx.originWriter) {
+            clone.originWriter = {
+                agentId  : tx.originWriter.agentId,
+                sessionId: tx.originWriter.sessionId
+            }
+        }
+
+        if (Number.isFinite(tx.committedAt)) {
+            clone.committedAt = tx.committedAt
+        }
+
+        if (tx.metadata) {
+            clone.metadata = JSON.parse(JSON.stringify(tx.metadata))
+        }
+
+        return clone
+    }
+
+    /**
+     * The stable string key for a writer's undo stack — the `(agentId, sessionId)` writer pair, so two writers never
+     * share a stack. This is the **same writer identity `Neo.ai.WriteGuard` keys locks on** — the Bridge stamps the
+     * pair per agent connection (the `agent_message` sidecar) — so the lock + undo lifecycles key identically and a
+     * disconnect sweep maps straight from the `agent_disconnected` frame. Fails closed (`null`) when either field is
+     * missing: no shared / wildcard stack.
+     * @param {Object} [id={}] `{agentId, sessionId}` — the Bridge-stamped writer pair
+     * @returns {String|null}
+     * @protected
+     * @static
+     */
+    static stackKey({agentId, sessionId} = {}) {
+        // Stricter than a truthy check, mirroring `LockRegistry.normalizeLock` — a non-string id fails closed too, so
+        // the undo-stack key and the write-lock key reject exactly the same way (fail-closed symmetry across both sides).
+        if (typeof agentId !== 'string' || agentId === '' || typeof sessionId !== 'string' || sessionId === '') {
+            return null
+        }
+
+        return JSON.stringify([agentId, sessionId])
+    }
 
     /**
      * @summary Open a new transaction for a writer's session (`status: 'open'`).
@@ -148,7 +157,7 @@ class TransactionService extends Base {
      * @returns {{ok: Boolean, reason: (String|null)}}
      */
     begin({id, txId, metadata}) {
-        let key = stackKey(id);
+        let key = TransactionService.stackKey(id);
 
         if (!key || typeof txId !== 'string' || txId === '') {
             return {ok: false, reason: 'invalid-session-or-tx'}
@@ -194,7 +203,7 @@ class TransactionService extends Base {
      * @returns {{ok: Boolean, reason: (String|null)}}
      */
     record({id, txId, op}) {
-        let entry = this.sessions.get(stackKey(id) ?? '');
+        let entry = this.sessions.get(TransactionService.stackKey(id) ?? '');
 
         if (!entry?.open || entry.open.txId !== txId) {
             return {ok: false, reason: 'no-open-transaction'}
@@ -243,7 +252,7 @@ class TransactionService extends Base {
             return {ok: false, reason: 'max-op-payload-bytes'}
         }
 
-        entry.open.ops.push(cloneOp(op));
+        entry.open.ops.push(TransactionService.cloneOp(op));
 
         return {ok: true, reason: null}
     }
@@ -259,7 +268,7 @@ class TransactionService extends Base {
      * @returns {{ok: Boolean, reason: (String|null)}}
      */
     commit({id, txId}) {
-        let entry = this.sessions.get(stackKey(id) ?? '');
+        let entry = this.sessions.get(TransactionService.stackKey(id) ?? '');
 
         if (!entry?.open || entry.open.txId !== txId) {
             return {ok: false, reason: 'no-open-transaction'}
@@ -298,7 +307,7 @@ class TransactionService extends Base {
      * @returns {{txId: (String|null), reverseOps: (Object[]|null)}}
      */
     undo({id}) {
-        let entry = this.sessions.get(stackKey(id) ?? '');
+        let entry = this.sessions.get(TransactionService.stackKey(id) ?? '');
 
         if (!entry || entry.committed.length === 0) {
             return {txId: null, reverseOps: null}
@@ -309,7 +318,7 @@ class TransactionService extends Base {
         tx.status = 'undone';
         entry.redo.push(tx); // retain the undone transaction so `redo` can re-apply it (Slice-2)
 
-        return {txId: tx.txId, reverseOps: tx.ops.map(cloneOp).reverse()}
+        return {txId: tx.txId, reverseOps: tx.ops.map(TransactionService.cloneOp).reverse()}
     }
 
     /**
@@ -326,7 +335,7 @@ class TransactionService extends Base {
      * @returns {{txId: (String|null), forwardOps: (Object[]|null)}}
      */
     redo({id}) {
-        let entry = this.sessions.get(stackKey(id) ?? '');
+        let entry = this.sessions.get(TransactionService.stackKey(id) ?? '');
 
         if (!entry || entry.redo.length === 0) {
             return {txId: null, forwardOps: null}
@@ -337,7 +346,7 @@ class TransactionService extends Base {
         tx.status = 'committed';
         entry.committed.push(tx); // restored to the undo stack — undoable again (the undo↔redo cycle)
 
-        return {txId: tx.txId, forwardOps: tx.ops.map(cloneOp)}
+        return {txId: tx.txId, forwardOps: tx.ops.map(TransactionService.cloneOp)}
     }
 
     /**
@@ -350,7 +359,7 @@ class TransactionService extends Base {
      * @returns {{aborted: Boolean}}
      */
     abort({id, txId}) {
-        let entry = this.sessions.get(stackKey(id) ?? '');
+        let entry = this.sessions.get(TransactionService.stackKey(id) ?? '');
 
         if (!entry?.open || entry.open.txId !== txId) {
             return {aborted: false}
@@ -374,7 +383,7 @@ class TransactionService extends Base {
      * @returns {{timedOut: Boolean}}
      */
     timeout({id, txId}) {
-        let entry = this.sessions.get(stackKey(id) ?? '');
+        let entry = this.sessions.get(TransactionService.stackKey(id) ?? '');
 
         if (!entry?.open || entry.open.txId !== txId) {
             return {timedOut: false}
@@ -396,7 +405,7 @@ class TransactionService extends Base {
      * @returns {{swept: Boolean}}
      */
     sweep({id}) {
-        let key = stackKey(id);
+        let key = TransactionService.stackKey(id);
 
         if (!key || !this.sessions.has(key)) {
             return {swept: false}
@@ -419,7 +428,7 @@ class TransactionService extends Base {
      * @returns {String|null}
      */
     openTxId({id}) {
-        return this.sessions.get(stackKey(id) ?? '')?.open?.txId ?? null
+        return this.sessions.get(TransactionService.stackKey(id) ?? '')?.open?.txId ?? null
     }
 
     /**
@@ -430,16 +439,16 @@ class TransactionService extends Base {
      * @returns {{open: (Object|null), committed: Object[]}}
      */
     stackOf({id}) {
-        let entry = this.sessions.get(stackKey(id) ?? '');
+        let entry = this.sessions.get(TransactionService.stackKey(id) ?? '');
 
         if (!entry) {
             return {open: null, committed: [], redo: []}
         }
 
         return {
-            open     : entry.open ? cloneTx(entry.open) : null,
-            committed: entry.committed.map(cloneTx),
-            redo     : entry.redo.map(cloneTx)
+            open     : entry.open ? TransactionService.cloneTx(entry.open) : null,
+            committed: entry.committed.map(TransactionService.cloneTx),
+            redo     : entry.redo.map(TransactionService.cloneTx)
         }
     }
 }

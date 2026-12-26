@@ -1,101 +1,23 @@
 const
-    emptyArray = Object.freeze([]),
-    // Convert edge array values into the [T,R,B,L] form.
-    parseEdgeValue = (e = 0) => {
-        if (!Array.isArray(e)) {
-            e = [e];
-        }
-        switch (e.length) {
-            case 1:
-                e.length = 4;
-                return e.fill(e[0], 1, 4);
-            case 2:// top&bottom, left&right
-                return [e[0], e[1], e[0], e[1]];
-            case 3:// top, left&right, bottom
-                return [e[0], e[1], e[2], e[1]];
-        }
-        return e;
-    },
-    parseEdgeAlign = edgeAlign => {
-        const
-            edgeParts     = edgeAlignRE.exec(edgeAlign),
-            ourEdgeZone   = edgeZone[edgeParts[1]],
-            theirEdgeZone = edgeZone[edgeParts[4]];
-
-        return {
-            ourEdge        : edgeParts[1],
-            ourEdgeOffset  : parseInt(edgeParts[2] || 50),
-            ourEdgeUnit    : edgeParts[3] || '%',
-            ourEdgeZone,
-            theirEdge      : edgeParts[4],
-            theirEdgeOffset: parseInt(edgeParts[5] || 50),
-            theirEdgeUnit  : edgeParts[6] || '%',
-            theirEdgeZone,
-
-            // Aligned to an edge, *outside* of the target.
-            // A normal align as a combo dropdown might request
-            edgeAligned     : (ourEdgeZone & 1) === (theirEdgeZone & 1) && ourEdgeZone !== theirEdgeZone
-        }
-    },
-    // The opposite of parseEdgeAlign, and it has to flip the edges
-    createReversedEdgeAlign = edges => {
-        const
-            ourEdge   = oppositeEdge[edges.ourEdge],
-            theirEdge = oppositeEdge[edges.theirEdge];
-
-        // reconstitute a rule string with the edges flipped to the opposite sides
-        return `${ourEdge}${edges.ourEdgeOffset}${edges.ourEdgeUnit}-${theirEdge}${edges.theirEdgeOffset}${edges.theirEdgeUnit}`
-
-    },
-    getElRect = el => {
-        const r = el instanceof DOMRect ? el : (el?.nodeType === 1 ? el : typeof el === 'string' ? document.getElementById(el) : null)?.getBoundingClientRect();
-
-        // Convert DOMRect into Rectangle
-        return r && new Rectangle(r.x, r.y, r.width, r.height);
-    },
-    /**
-     * @summary Applies the documented final offset while preserving alignment metadata.
-     *
-     * `moveBy()` is intentionally immutable and its clone carries geometric minima only. Alignment
-     * consumers also need the resolved zone/position, so the finishing step transfers those two
-     * semantic fields onto the moved clone. Every successful `alignTo()` return passes through this
-     * helper; otherwise constrained and overlap returns silently skip the same public option.
-     * @param {Rectangle} result
-     * @param {Number[]|undefined} offset
-     * @returns {Rectangle}
-     */
-    finishAlignResult = (result, offset) => {
-        if (!offset) {
-            return result
-        }
-
-        const
-            {position, zone} = result,
-            moved            = result.moveBy(offset);
-
-        moved.position = position;
-        moved.zone     = zone;
-
-        return moved
-    },
+    emptyArray   = Object.freeze([]),
     oppositeEdge = {
         t: 'b',
         r: 'l',
         b: 't',
         l: 'r'
     },
-    edgeZone = {
+    edgeZone      = {
         t: 0,
         r: 1,
         b: 2,
         l: 3
     },
-    zoneNames = ['top', 'right', 'bottom', 'left'],
-    zoneEdges = ['t', 'r', 'b', 'l'],
+    zoneNames     = ['top', 'right', 'bottom', 'left'],
+    zoneEdges     = ['t', 'r', 'b', 'l'],
     zoneDimension = ['width', 'height'],
-    zoneCoord = [0, 1, 0, 1],
-    zeroMargins = [0, 0, 0, 0],
-    edgeAlignRE = /^([trblc])(\d*)(%|px)?-([trblc])(\d*)(%|px)?$/;
+    zoneCoord     = [0, 1, 0, 1],
+    zeroMargins   = [0, 0, 0, 0],
+    edgeAlignRE   = /^([trblc])(\d*)(%|px)?-([trblc])(\d*)(%|px)?$/;
 
 /**
  * @summary A `DOMRect` with tests for overlap and containment, and with copies fitted into bounds or aligned to a
@@ -154,6 +76,20 @@ class Rectangle extends DOMRect {
     }
 
     /**
+     * Reconstitutes an edge-alignment rule string with both edges flipped to their opposite sides.
+     * @param {Object} edges Parsed alignment descriptor from {@link .parseEdgeAlign}
+     * @returns {String}
+     * @protected
+     * @static
+     */
+    static createReversedEdgeAlign(edges) {
+        let ourEdge   = oppositeEdge[edges.ourEdge],
+            theirEdge = oppositeEdge[edges.theirEdge];
+
+        return `${ourEdge}${edges.ourEdgeOffset}${edges.ourEdgeUnit}-${theirEdge}${edges.theirEdgeOffset}${edges.theirEdgeUnit}`
+    }
+
+    /**
      * Checks if rect1 does not have an intersection with rect2
      * !includes() is true for intersections as well
      * @param {Object} rect1
@@ -165,6 +101,100 @@ class Rectangle extends DOMRect {
             || rect1.left   > rect2.right   // rect2 is left of rect1
             || rect1.right  < rect2.left    // rect2 is right of rect1
             || rect1.top    > rect2.bottom; // rect2 is above rect1
+    }
+
+    /**
+     * @summary Applies the documented final offset while preserving alignment metadata.
+     *
+     * `moveBy()` is intentionally immutable and its clone carries geometric minima only. Alignment
+     * consumers also need the resolved zone/position, so the finishing step transfers those two
+     * semantic fields onto the moved clone. Every successful `alignTo()` return passes through this
+     * helper; otherwise constrained and overlap returns silently skip the same public option.
+     * @param {Neo.util.Rectangle} result Positioned rectangle before final offset
+     * @param {Number[]|undefined} offset Optional `[x, y]` vector applied after alignment/constraint
+     * @returns {Neo.util.Rectangle}
+     * @protected
+     * @static
+     */
+    static finishAlignResult(result, offset) {
+        if (!offset) {
+            return result
+        }
+
+        let {position, zone} = result,
+            moved            = result.moveBy(offset);
+
+        moved.position = position;
+        moved.zone     = zone;
+
+        return moved
+    }
+
+    /**
+     * Resolves a DOMRect, HTMLElement, or DOM element id into a {@link Neo.util.Rectangle}.
+     * @param {DOMRect|HTMLElement|Neo.util.Rectangle|String|null|undefined} el Target rect, element, or id
+     * @returns {Neo.util.Rectangle|null|undefined}
+     * @protected
+     * @static
+     */
+    static getElRect(el) {
+        let r = el instanceof DOMRect ? el : (el?.nodeType === 1 ? el : typeof el === 'string' ? document.getElementById(el) : null)?.getBoundingClientRect();
+
+        // Convert DOMRect into Rectangle
+        return r && new Rectangle(r.x, r.y, r.width, r.height)
+    }
+
+    /**
+     * Parses an edge-alignment spec string (e.g. `'t50-b50'`) into edge, offset, unit, and zone metadata.
+     * @param {String} edgeAlign Edge alignment specification string
+     * @returns {Object}
+     * @protected
+     * @static
+     */
+    static parseEdgeAlign(edgeAlign) {
+        let edgeParts     = edgeAlignRE.exec(edgeAlign),
+            ourEdgeZone   = edgeZone[edgeParts[1]],
+            theirEdgeZone = edgeZone[edgeParts[4]];
+
+        return {
+            ourEdge        : edgeParts[1],
+            ourEdgeOffset  : parseInt(edgeParts[2] || 50),
+            ourEdgeUnit    : edgeParts[3] || '%',
+            ourEdgeZone,
+            theirEdge      : edgeParts[4],
+            theirEdgeOffset: parseInt(edgeParts[5] || 50),
+            theirEdgeUnit  : edgeParts[6] || '%',
+            theirEdgeZone,
+
+            // Aligned to an edge, *outside* of the target.
+            // A normal align as a combo dropdown might request
+            edgeAligned: (ourEdgeZone & 1) === (theirEdgeZone & 1) && ourEdgeZone !== theirEdgeZone
+        }
+    }
+
+    /**
+     * Converts shorthand edge values into the canonical `[top, right, bottom, left]` 4-element form.
+     * @param {Number|Number[]} [e=0] Single value or 1–4 element CSS-style edge array
+     * @returns {Number[]}
+     * @protected
+     * @static
+     */
+    static parseEdgeValue(e = 0) {
+        if (!Array.isArray(e)) {
+            e = [e]
+        }
+
+        switch (e.length) {
+            case 1:
+                e.length = 4;
+                return e.fill(e[0], 1, 4);
+            case 2: // top&bottom, left&right
+                return [e[0], e[1], e[0], e[1]];
+            case 3: // top, left&right, bottom
+                return [e[0], e[1], e[2], e[1]]
+        }
+
+        return e
     }
 
     /**
@@ -427,7 +457,7 @@ class Rectangle extends DOMRect {
      * @returns {Rectangle}
      */
     expand(edges) {
-        edges = parseEdgeValue(edges);
+        edges = Rectangle.parseEdgeValue(edges);
 
         return new this.constructor(this.x - edges[3], this.y - edges[0], this.width + edges[1] + edges[3], this.height + edges[0] + edges[2]);
     }
@@ -527,10 +557,10 @@ class Rectangle extends DOMRect {
                 offset,         // Final [x, y] vector to move the result by.
                 matchSize
             }              = align,
-            targetMargin   = align.targetMargin ? parseEdgeValue(align.targetMargin) : zeroMargins,
-            targetRect     = getElRect(target),
-            constrainRect  = getElRect(constrainTo),
-            edges          = parseEdgeAlign(edgeAlign),
+            targetMargin   = align.targetMargin ? Rectangle.parseEdgeValue(align.targetMargin) : zeroMargins,
+            targetRect     = Rectangle.getElRect(target),
+            constrainRect  = Rectangle.getElRect(constrainTo),
+            edges          = Rectangle.parseEdgeAlign(edgeAlign),
             matchDimension = zoneDimension[edges.theirEdgeZone & 1];
 
         let result = me.clone();
@@ -583,7 +613,7 @@ class Rectangle extends DOMRect {
             // They asked to overlap the target, for example t0-t0
             // In these cases, we just return the result
             if (targetRect.intersects(result)) {
-                return finishAlignResult(result, offset);
+                return Rectangle.finishAlignResult(result, offset);
             }
 
             // This is the zone we try to fit into first, the one that was asked for
@@ -603,7 +633,7 @@ class Rectangle extends DOMRect {
                 // The other two zones revert to centered so are easier
                 zonesToTry[1] = {
                     zone     : zone = (zone + 2) % 4,
-                    edgeAlign: createReversedEdgeAlign(edges)
+                    edgeAlign: Rectangle.createReversedEdgeAlign(edges)
                 }
 
                 // Fall back to the other two zones.
@@ -686,7 +716,7 @@ class Rectangle extends DOMRect {
                 if (solution) {
                     solution.zone = zone;
                     solution.position = zoneNames[zone];
-                    return finishAlignResult(solution, offset);
+                    return Rectangle.finishAlignResult(solution, offset);
                 }
 
                 const fitted = result.#fitToBounds(constrainRect, result.minWidth, result.minHeight),
@@ -701,7 +731,7 @@ class Rectangle extends DOMRect {
             }
 
             if (bestFit) {
-                return finishAlignResult(bestFit, offset)
+                return Rectangle.finishAlignResult(bestFit, offset)
             }
             // No side can accommodate the explicit minima. Keep the start of the subject accessible.
             result          = requested.#fitToBounds(constrainRect, requested.minWidth, requested.minHeight);
@@ -709,7 +739,7 @@ class Rectangle extends DOMRect {
             result.position = requested.position
         }
 
-        return finishAlignResult(result, offset);
+        return Rectangle.finishAlignResult(result, offset);
     }
 
     getAnchorPoint(edgeZone, edgeOffset, edgeUnit, margin = emptyArray) {

@@ -2,22 +2,6 @@ import Service      from './Service.mjs';
 import StoreManager from '../../manager/Store.mjs';
 
 /**
- * @summary Registers the JSON-RPC method prefixes one DataService instance answers.
- * @param {Object} serviceMap Mutable Client prefix map.
- * @param {DataService} service Owning service instance.
- * @returns {Object} The same map after registration.
- */
-export function registerDataServiceMethods(serviceMap, service) {
-    return Object.assign(serviceMap, {
-        get_record            : service,
-        inspect_state_provider: service,
-        inspect_store         : service,
-        list_stores           : service,
-        modify_state_provider : service
-    })
-}
-
-/**
  * @summary JSON-RPC service exposing data stores, records and state providers for inspection and modification.
  *
  * Handles data-related Neural Link requests.
@@ -25,6 +9,20 @@ export function registerDataServiceMethods(serviceMap, service) {
  * @extends Neo.ai.client.Service
  */
 class DataService extends Service {
+    /**
+     * JSON-RPC method prefixes answered by this service.
+     * @member {String[]} methodPrefixes
+     * @protected
+     * @static
+     */
+    static methodPrefixes = [
+        'get_record',
+        'inspect_state_provider',
+        'inspect_store',
+        'list_stores',
+        'modify_state_provider'
+    ]
+
     static config = {
         /**
          * @member {String} className='Neo.ai.client.DataService'

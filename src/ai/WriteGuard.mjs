@@ -3,47 +3,6 @@ import {deriveSubtreePath} from './deriveSubtreePath.mjs';
 import LockRegistry        from './LockRegistry.mjs';
 
 /**
- * @summary Defensively copies one held lease, including its nested subtree path.
- * @param {Object} lease
- * @returns {Object}
- */
-function copyLease(lease) {
-    const copy = {
-        agentId    : lease.agentId,
-        sessionId  : lease.sessionId,
-        subtreePath: [...lease.subtreePath]
-    };
-
-    ['token', 'acquiredAt', 'lastTouchAt', 'inFlight'].forEach(field => {
-        if (Object.hasOwn(lease, field)) {
-            copy[field] = lease[field]
-        }
-    });
-
-    return copy
-}
-
-/**
- * @summary Defensively copies an acquisition receipt for an operation owner.
- * @param {Object} lease
- * @param {Boolean} created
- * @param {Boolean} reentrant
- * @returns {Object}
- */
-const copyAcquisition = (lease, created, reentrant) => ({
-    ...copyLease(lease),
-    created,
-    reentrant
-});
-
-/**
- * @summary Defensively copies an observable lease lifecycle receipt.
- * @param {Object} receipt
- * @returns {Object}
- */
-const copyReceipt = receipt => ({...receipt, subtreePath: [...receipt.subtreePath]});
-
-/**
  * @summary The in-heap authoritative layer that holds the live topological-lock state for one App-Worker
  * heap and enforces it on write-class Neural Link operations.
  *
@@ -109,6 +68,58 @@ class WriteGuard extends Base {
     tokenSequence = 0
 
     /**
+     * @summary Defensively copies an acquisition receipt for an operation owner.
+     * @param {Object}  data
+     * @param {Boolean} data.created   Whether this acquisition created a new lease generation
+     * @param {Object}  data.lease     The held lease to copy
+     * @param {Boolean} data.reentrant Whether this acquisition re-entered an existing lease
+     * @returns {Object}
+     * @protected
+     * @static
+     */
+    static copyAcquisition({created, lease, reentrant}) {
+        return {
+            ...WriteGuard.copyLease(lease),
+            created,
+            reentrant
+        }
+    }
+
+    /**
+     * @summary Defensively copies one held lease, including its nested subtree path.
+     * @param {Object} lease Held lease entry to copy
+     * @returns {Object}
+     * @protected
+     * @static
+     */
+    static copyLease(lease) {
+        let copy = {
+            agentId    : lease.agentId,
+            sessionId  : lease.sessionId,
+            subtreePath: [...lease.subtreePath]
+        };
+
+        ['token', 'acquiredAt', 'lastTouchAt', 'inFlight'].forEach(field => {
+            if (Object.hasOwn(lease, field)) {
+                copy[field] = lease[field]
+            }
+        });
+
+        return copy
+    }
+
+    /**
+     * @summary Defensively copies an observable lease lifecycle receipt.
+     * @param {Object} receipt Lifecycle receipt to copy
+     * @returns {Object}
+     * @protected
+     * @static
+     */
+    static copyReceipt(receipt) {
+        return {...receipt, subtreePath: [...receipt.subtreePath]}
+    }
+
+    /**
      * @summary Acquire-and-hold a write lease, returning creation/re-entry provenance and its fenced token.
      *
      * A lazy sweep runs first. Same-writer exact re-entry refreshes `lastTouchAt` and returns the existing
@@ -148,7 +159,7 @@ class WriteGuard extends Base {
         if (!granted) {
             return {
                 granted,
-                conflict   : conflict ? copyLease(conflict) : null,
+                conflict   : conflict ? WriteGuard.copyLease(conflict) : null,
                 errors,
                 created,
                 reentrant,
@@ -180,7 +191,7 @@ class WriteGuard extends Base {
             created,
             reentrant,
             token      : lease.token,
-            acquisition: copyAcquisition(lease, created, reentrant),
+            acquisition: WriteGuard.copyAcquisition({created, lease, reentrant}),
             reclaimed
         }
     }
@@ -338,7 +349,7 @@ class WriteGuard extends Base {
             this.sweepExpired(now)
         }
 
-        return this.locks.map(copyLease)
+        return this.locks.map(WriteGuard.copyLease)
     }
 
     /**
@@ -352,7 +363,7 @@ class WriteGuard extends Base {
             this.sweepExpired(now)
         }
 
-        return this.receiptLog.map(copyReceipt)
+        return this.receiptLog.map(WriteGuard.copyReceipt)
     }
 
     /**
@@ -458,7 +469,7 @@ class WriteGuard extends Base {
      */
     recordReceipt(reason, lease, observedAt, details = {}) {
         let receipt = {
-            ...copyLease(lease),
+            ...WriteGuard.copyLease(lease),
             reason,
             observedAt,
             ...details
@@ -471,7 +482,7 @@ class WriteGuard extends Base {
             // Observability failure must never alter the lock decision.
         }
 
-        return copyReceipt(receipt)
+        return WriteGuard.copyReceipt(receipt)
     }
 }
 

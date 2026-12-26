@@ -12,7 +12,6 @@ import {isDescriptor}                                                    from '.
 import {getStartTheme, isThemeClass, needsThemeScope, THEME_SCOPE_CLASS} from '../util/Theme.mjs';
 
 const
-    addUnits      = value => value == null ? value : isNaN(value) ? value : `${value}px`,
     // A number with a unit made of letters: `%` has no px value without an axis and a containing block
     lengthRE      = /^\d*\.?\d+[a-z]+$/i,
     recordTokenRE = /\{record\.([\w-]+)\}/g;
@@ -58,6 +57,15 @@ class Component extends Abstract {
      * @static
      */
     static hideModes = ['removeDom', 'visibility']
+
+    /**
+     * Normalizes numeric CSS dimension values by appending `'px'`, leaving nullish or unit-bearing values unchanged.
+     * @param {Number|String|null|undefined} value Raw dimension config value
+     * @returns {String|null|undefined}
+     * @protected
+     * @static
+     */
+    static addUnits(value) {return value == null ? value : isNaN(value) ? value : `${value}px`}
 
     static config = {
         /**
@@ -624,7 +632,7 @@ class Component extends Abstract {
 
                     Neo.main.DomAccess.unalign({
                         id      : me.id,
-                        style   : {left: addUnits(left), top: addUnits(top), transform},
+                        style   : {left: Component.addUnits(left), top: Component.addUnits(top), transform},
                         windowId: me.windowId
                     })
                 }
@@ -639,7 +647,7 @@ class Component extends Abstract {
      * @protected
      */
     afterSetHeight(value, oldValue) {
-        this.configuredHeight = addUnits(value);
+        this.configuredHeight = Component.addUnits(value);
         this.changeVdomRootKey('height', value)
     }
 
@@ -742,7 +750,7 @@ class Component extends Abstract {
      * @protected
      */
     afterSetMaxHeight(value, oldValue) {
-        this.configuredMaxHeight = addUnits(value);
+        this.configuredMaxHeight = Component.addUnits(value);
         this.changeVdomRootKey('maxHeight', value)
     }
 
@@ -753,7 +761,7 @@ class Component extends Abstract {
      * @protected
      */
     afterSetMaxWidth(value, oldValue) {
-        this.configuredMaxWidth = addUnits(value);
+        this.configuredMaxWidth = Component.addUnits(value);
         this.changeVdomRootKey('maxWidth', value)
     }
 
@@ -764,7 +772,7 @@ class Component extends Abstract {
      * @protected
      */
     afterSetMinHeight(value, oldValue) {
-        this.configuredMinHeight = addUnits(value);
+        this.configuredMinHeight = Component.addUnits(value);
         this.changeVdomRootKey('minHeight', value)
     }
 
@@ -775,7 +783,7 @@ class Component extends Abstract {
      * @protected
      */
     afterSetMinWidth(value, oldValue) {
-        this.configuredMinWidth = addUnits(value);
+        this.configuredMinWidth = Component.addUnits(value);
         this.changeVdomRootKey('minWidth', value === 0 ? '0px' : value)
     }
 
@@ -1308,7 +1316,7 @@ class Component extends Abstract {
      * @protected
      */
     afterSetWidth(value, oldValue) {
-        this.configuredWidth = addUnits(value);
+        this.configuredWidth = Component.addUnits(value);
         this.changeVdomRootKey('width', value)
     }
 

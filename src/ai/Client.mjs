@@ -1,18 +1,18 @@
-import AgentLight                                              from './AgentLight.mjs';
-import Base                                                    from '../core/Base.mjs';
-import ClassSystemUtil                                         from '../util/ClassSystem.mjs';
-import ComponentService,   {registerComponentServiceMethods}   from './client/ComponentService.mjs';
-import DataService,        {registerDataServiceMethods}        from './client/DataService.mjs';
-import DockService,        {registerDockServiceMethods}        from './client/DockService.mjs';
-import InstanceService,    {registerInstanceServiceMethods}    from './client/InstanceService.mjs';
-import InteractionService, {registerInteractionServiceMethods} from './client/InteractionService.mjs';
-import RuntimeService,     {registerRuntimeServiceMethods}     from './client/RuntimeService.mjs';
-import {dispatchServiceMethod}                                 from './client/resolveServiceMethod.mjs';
-import Socket                                                  from '../data/connection/WebSocket.mjs';
-import WindowManager                                           from '../manager/Window.mjs';
-import WriteGuard                                              from './WriteGuard.mjs';
-import TransactionService                                      from './TransactionService.mjs';
-import {parseAgentEnvelope}                                    from './parseAgentEnvelope.mjs';
+import AgentLight              from './AgentLight.mjs';
+import Base                    from '../core/Base.mjs';
+import ClassSystemUtil         from '../util/ClassSystem.mjs';
+import ComponentService        from './client/ComponentService.mjs';
+import DataService             from './client/DataService.mjs';
+import DockService             from './client/DockService.mjs';
+import InstanceService         from './client/InstanceService.mjs';
+import InteractionService      from './client/InteractionService.mjs';
+import RuntimeService          from './client/RuntimeService.mjs';
+import {dispatchServiceMethod} from './client/resolveServiceMethod.mjs';
+import Socket                  from '../data/connection/WebSocket.mjs';
+import WindowManager           from '../manager/Window.mjs';
+import WriteGuard              from './WriteGuard.mjs';
+import TransactionService      from './TransactionService.mjs';
+import {parseAgentEnvelope}    from './parseAgentEnvelope.mjs';
 
 /**
  * @summary Hosts the Neural Link API in the App Worker: a registry of six services behind one JSON-RPC dispatcher, plus an optional WebSocket transport to the Neural Link MCP Server.
@@ -87,7 +87,7 @@ class Client extends Base {
      */
     #workerListeners = null
     /**
-     * JSON-RPC method prefix → service instance, filled by each service's `register*ServiceMethods` at
+     * JSON-RPC method prefix → service instance, filled by each service's `registerMethods` at
      * construction; insertion order is the prefix precedence.
      * @member {Object} serviceMap
      * @protected
@@ -172,12 +172,12 @@ class Client extends Base {
         // Registration order is prefix precedence: the first registered prefix a method starts with wins.
         me.serviceMap = {};
 
-        registerComponentServiceMethods(me.serviceMap, component);
-        registerDockServiceMethods(me.serviceMap, dock);
-        registerInstanceServiceMethods(me.serviceMap, instance);
-        registerDataServiceMethods(me.serviceMap, data);
-        registerRuntimeServiceMethods(me.serviceMap, runtime);
-        registerInteractionServiceMethods(me.serviceMap, interaction);
+        ComponentService.registerMethods(me.serviceMap, component);
+        DockService.registerMethods(me.serviceMap, dock);
+        InstanceService.registerMethods(me.serviceMap, instance);
+        DataService.registerMethods(me.serviceMap, data);
+        RuntimeService.registerMethods(me.serviceMap, runtime);
+        InteractionService.registerMethods(me.serviceMap, interaction);
 
         me.#workerListeners = {
             appRegistered   : me.onAppRegistered,
