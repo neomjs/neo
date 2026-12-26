@@ -43,7 +43,7 @@ This proxy provides a unified, deeply reactive view of data across the entire St
 
 *   **Functional Components (`createVdom`):** Functional components take this a step further. Their entire `createVdom(config)` method is wrapped in a single `Effect`. Any state provider data accessed during the rendering of the VDOM automatically becomes a dependency. When the state changes, the entire VDOM is re-calculated and diffed seamlessly.
 
-*   **Formulas (`formulas` config):** These are effect-based computed properties within a State Provider hierarchy. Each formula function is wrapped in a "lazy" `Effect`. When the formula accesses data (e.g., `data.a + data.b`), the `Effect` tracks `data.a` and `data.b` as dependencies across the provider chain. If any dependency changes, the `Effect` re-runs the formula and writes its computed result via `setData()`, updating the closest provider that owns the formula key (or the declaring provider when no ancestor declares it), which then triggers any dependent component bindings.
+*   **Formulas (`formulas` config):** These are effect-based computed properties within a State Provider hierarchy. Each formula function is wrapped in a "lazy" `Effect`. When the formula accesses data (e.g., `data.a + data.b`), the `Effect` tracks `data.a` and `data.b` as dependencies across the provider chain. If any dependency changes, the `Effect` re-runs the formula and writes its computed result to the closest provider that owns the formula key (or the declaring provider when no ancestor declares it), which then triggers any dependent component bindings.
 
 This effects-based system significantly reduces boilerplate, eliminating the need for manual event firing and listening. It handles dependency tracking and cross-instance updates automatically.
 
@@ -380,10 +380,12 @@ This example demonstrates how formulas automatically react to changes in their d
 
 In large nested component trees, Rule of Thumb 3 says to keep state as low in the tree as possible so subviews stay decoupled and root providers stay lean. Yet top-level shell chrome (such as a status indicator, dirty-state badge, or aggregate summary) frequently depends on a value derived from both ancestor state and deeply nested subview state.
 
-Because `Neo.state.Provider` treats `data` declarations as the single ownership rule across the hierarchy, formula outputs intentionally write through `setData()` (closest-owner resolution) — the same rule used by `setState()` and two-way bindings:
+Because `Neo.state.Provider` treats `data` declarations as the single ownership rule across the hierarchy, a formula intentionally writes to the closest provider that declares its key, an object result as a whole:
 
 *   **Project upward to an ancestor owner:** Declare the output key in the ancestor provider's `data` (for example, `statusSummary: 'idle'` on a Viewport provider) and **omit** that key from the child provider's `data`. The child keeps all of its internal state private at its own level while its formula reads both ancestor and child properties and updates the ancestor's key reactively — no imperative `onDataPropertyChange` glue and no hoisting private child inputs up to the root.
-*   **Shadow locally on the child:** Declare the output key in the child provider's `data` (or use a key no ancestor declares). `setData()` matches the child's own config first, so the formula writes locally without mutating any ancestor.
+*   **Shadow locally on the child:** Declare the output key in the child provider's `data` (or use a key no ancestor declares). The child's own declaration comes first, so the formula writes locally without mutating any ancestor.
+
+The ancestor has to declare the key before the child's formula runs for the first time. Otherwise the child creates the key for itself and stays its owner. An ancestor keeps the last projected value when the child is destroyed, and two children projecting the same key overwrite each other. Give each projected key one child, and reset the key where that child gets removed.
 
 ```javascript readonly
 // Ancestor (e.g. Viewport) owns the public shell summary slot:
