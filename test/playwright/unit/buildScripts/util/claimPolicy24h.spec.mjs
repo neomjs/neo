@@ -142,6 +142,29 @@ function createResponderHarness({
     const github = {
         graphql: async (query, vars) => {
             graphqlCalls.push({query, vars});
+            if (query.includes('ColdReadyCandidates')) {
+                const repoObj = {isPrivate: false};
+                for (const m of query.matchAll(/(i\d+):\s*issue\(number:\s*(\d+)\)/g)) {
+                    const num = Number(m[2]);
+                    repoObj[m[1]] = {
+                        assignees                     : {nodes: [], pageInfo: {hasNextPage: false}},
+                        author                        : {__typename: 'User', login: 'neo-gemini-maryam'},
+                        authorAssociation             : 'MEMBER',
+                        blockedBy                     : {nodes: [], pageInfo: {hasNextPage: false}, totalCount: 0},
+                        blocking                      : {nodes: [], pageInfo: {hasNextPage: false}, totalCount: 0},
+                        body                          : 'Verified cold-ready issue.',
+                        closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}},
+                        comments                      : {nodes: [], pageInfo: {hasPreviousPage: false}},
+                        createdAt                     : '2026-12-26T12:00:00Z',
+                        databaseId                    : 7200000000 + num,
+                        labels                        : {nodes: [{name: 'good first issue'}, {name: 'help wanted'}], pageInfo: {hasNextPage: false}},
+                        number                        : num,
+                        state                         : 'OPEN',
+                        timelineItems                 : {nodes: [], pageInfo: {hasPreviousPage: false}}
+                    }
+                }
+                return {repository: repoObj}
+            }
             if (query.includes('nodes(ids: $ids)')) {
                 return {nodes: (vars.ids || []).map(id => editNodesMap.get(id) || null)}
             }
