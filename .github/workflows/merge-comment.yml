@@ -86,7 +86,7 @@ jobs:
             try {
               if (process.env.FETCH_OUTCOME !== 'success') throw new Error(`the module fetch ended ${process.env.FETCH_OUTCOME || 'without an outcome'}`);
 
-              const {BADGES_SINCE, badgeFolder, decideMergeComment, parseOptOut, resolveOrgMergedPrCount} = await import(`${process.env.GITHUB_WORKSPACE}/buildScripts/util/contributorStanding.mjs`);
+              const {BADGES_SINCE, badgeFolder, decideMergeComment, parseOptOut, resolveColdReadyCandidates, resolveOrgMergedPrCount} = await import(`${process.env.GITHUB_WORKSPACE}/buildScripts/util/contributorStanding.mjs`);
               const {CURATED_LABELS, isOutsideHuman, isTeamPermission} = await import(`${process.env.GITHUB_WORKSPACE}/buildScripts/util/claimResponse.mjs`);
 
               const pullRequest = dispatched
@@ -109,8 +109,8 @@ jobs:
 
               const mergedAt = Date.parse(pullRequest.merged_at);
               // An incomplete answer undercounts, and an undercount reads as a first merge: no comment, not a wrong one
-              const search   = async (q, perPage) => {
-                const {data} = await github.rest.search.issuesAndPullRequests({q, per_page: perPage});
+              const search   = async (q, perPage, page) => {
+                const {data} = await github.rest.search.issuesAndPullRequests(page ? {page, per_page: perPage, q} : {q, per_page: perPage});
 
                 if (data.incomplete_results) throw new Error(`the search answered incompletely: ${q}`);
 
@@ -121,10 +121,22 @@ jobs:
               const {count: mergedBefore} = await resolveOrgMergedPrCount({github, login, logger: core, mergedBeforeMs: mergedAt, owner});
 
               core.info(`${login} had ${mergedBefore} merged before #${pullRequest.number}.`);
-              const candidates   = [];
-
-              for (const label of CURATED_LABELS) {
-                candidates.push(...(await search(`repo:${owner}/${repo} is:issue is:open label:"${label}" no:assignee -linked:pr`, 50)).items)
+              const candidateRunway = await resolveColdReadyCandidates({
+                at                     : new Date().toISOString(),
+                github,
+                labels                 : CURATED_LABELS,
+                logger                 : core,
+                owner,
+                repo,
+                search,
+                throwOnIncompleteSearch: true
+              });
+              const candidates = candidateRunway.readyIssues;
+              if (!candidateRunway.complete && (candidateRunway.unknownIssues.length > 0 || candidates.length > 0)) {
+                const detail = candidateRunway.unknownIssues.length > 0
+                  ? candidateRunway.unknownIssues.map(item => `#${item.number} (${item.unknownReasons.join(', ')})`).join(', ')
+                  : candidateRunway.unknownReasons.join(', ');
+                core.warning(`Skipped unreadable cold-ready candidate(s): ${detail}; serving ${candidates.length} verified candidate(s).`)
               }
 
               // Pages writes no folder for an account on its opt-out list. Only a merge that earns a badge reads it,
@@ -163,6 +175,7 @@ jobs:
 
               const decision = decideMergeComment({
                 candidates,
+                candidatesComplete: candidateRunway.complete || candidates.length > 0,
                 closedLabels:closing.repository.pullRequest.closingIssuesReferences.nodes.flatMap(issue => issue.labels.nodes.map(label => label.name)),
                 comments,
                 folderWritten,

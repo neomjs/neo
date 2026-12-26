@@ -730,7 +730,34 @@ test.describe('buildScripts/util/contributorStanding', () => {
                 calls = {contents: [], inFlight: 0, info: [], orgScans: [], peakSearches: 0, permissions: [], posted: [], queries: [], repoScans: [], summary: [], warnings: []};
 
             const github = {
-                graphql : async () => ({repository: {pullRequest: {closingIssuesReferences: {nodes: [{labels: {nodes: [{name: 'grid'}]}}]}}}}),
+                graphql : async query => {
+                    if (typeof query === 'string' && query.includes('ColdReadyCandidates')) {
+                        const byNumber = new Map(CANDIDATES.map(item => [item.number, item]));
+                        const repoObj  = {isPrivate: false};
+                        for (const m of query.matchAll(/(i\d+):\s*issue\(number:\s*(\d+)\)/g)) {
+                            const num  = Number(m[2]);
+                            const item = byNumber.get(num);
+                            repoObj[m[1]] = item ? {
+                                assignees                     : {nodes: [], pageInfo: {hasNextPage: false}},
+                                author                        : {__typename: 'User', login: 'neo-gemini-maryam'},
+                                authorAssociation             : 'MEMBER',
+                                blockedBy                     : {nodes: [], pageInfo: {hasNextPage: false}, totalCount: 0},
+                                blocking                      : {nodes: [], pageInfo: {hasNextPage: false}, totalCount: 0},
+                                body                          : 'Verified cold-ready issue.',
+                                closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}},
+                                comments                      : {nodes: [], pageInfo: {hasPreviousPage: false}},
+                                createdAt                     : '2026-11-10T10:00:00Z',
+                                databaseId                    : 7100000000 + num,
+                                labels                        : {nodes: item.labels, pageInfo: {hasNextPage: false}},
+                                number                        : num,
+                                state                         : 'OPEN',
+                                timelineItems                 : {nodes: [], pageInfo: {hasPreviousPage: false}}
+                            } : null
+                        }
+                        return {repository: repoObj}
+                    }
+                    return {repository: {pullRequest: {closingIssuesReferences: {nodes: [{labels: {nodes: [{name: 'grid'}]}}]}}}}
+                },
                 paginate: async (fn, args) => {
                     if (fn === github.rest.issues.listComments) return comments;
                     if (fn === github.rest.repos.listForOrg) { calls.orgScans.push(args); return listForOrg(args) }
@@ -872,8 +899,8 @@ test.describe('buildScripts/util/contributorStanding', () => {
 
             expect(calls.queries).toEqual([
                 'org:neomjs is:public is:pr is:merged author:Outside-Dev merged:<2026-11-14T10:00:00Z',
-                'repo:neomjs/neo-agent-institution is:issue is:open label:"good first issue" no:assignee -linked:pr',
-                'repo:neomjs/neo-agent-institution is:issue is:open label:"help wanted" no:assignee -linked:pr'
+                'repo:neomjs/neo-agent-institution is:issue is:open label:"good first issue" no:assignee',
+                'repo:neomjs/neo-agent-institution is:issue is:open label:"help wanted" no:assignee'
             ]);
             expect(calls.contents).toEqual(['neomjs/pages@main:badges/optout.json', 'neomjs/pages@main:badges/outside-dev-4242']);
             expect(calls.posted).toHaveLength(1);
@@ -933,8 +960,8 @@ test.describe('buildScripts/util/contributorStanding', () => {
 
             expect(calls.queries).toEqual([
                 'org:neomjs is:public is:pr is:merged author:Outside-Dev merged:<2026-11-14T10:00:00Z',
-                'repo:neomjs/neo is:issue is:open label:"good first issue" no:assignee -linked:pr',
-                'repo:neomjs/neo is:issue is:open label:"help wanted" no:assignee -linked:pr'
+                'repo:neomjs/neo is:issue is:open label:"good first issue" no:assignee',
+                'repo:neomjs/neo is:issue is:open label:"help wanted" no:assignee'
             ]);
             // A plus sign reaches the search as a space: an offset of `+00:00` became the search term `00:00`
             expect(calls.queries.filter(query => query.includes('+'))).toEqual([]);

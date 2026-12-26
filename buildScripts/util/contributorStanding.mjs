@@ -16,10 +16,23 @@
  * changes its `name`; a new rung adds an entry and its art. Each reader checks out exactly this file and
  * `claimResponse.mjs`, so this module imports nothing else.
  *
- * Everything here is a pure function of data the workflow fetched, so the words are unit-tested without GitHub.
+ * Canonical cold-ready contributor runway contract (consumed by `.github/workflows/claim-responder.yml`,
+ * `.github/workflows/merge-comment.yml`, and Brain Fleet open-work reads):
+ * {@link COLD_READY_CONTRACT_VERSION}, {@link COLD_READY_EVIDENCE_SHELF}, {@link COLD_READY_EXCLUDED_CONTEXT_LABELS},
+ * {@link COLD_READY_MEANINGFUL_CANDIDATE_CHECKS}, {@link COLD_READY_RUNWAY_POLICY}, {@link detectProseBlockers},
+ * {@link deduplicateCuratedIssues}, {@link normalizeGraphqlColdReadyIssue}, {@link evaluateColdReadyIssue},
+ * {@link evaluateColdReadyRunway}, {@link evaluateRunwayObservation}, {@link buildColdReadyCandidatesQuery},
+ * {@link buildColdReadyReferenceStatesQuery}, and {@link resolveColdReadyCandidates}. Claim-state authority remains
+ * solely in `claimResponse.mjs`.
+ *
+ * Everything here is pure (except the explicit Octokit read helpers {@link resolveOrgMergedPrCount} and
+ * {@link resolveColdReadyCandidates}), so the rules are unit-tested without GitHub.
  */
 
-import {CURATED_LABELS, isOutsideHuman, pickAlternatives} from './claimResponse.mjs';
+import {
+    CLAIM_24H_SINCE, CURATED_LABELS, REPO_PATTERN, curatedLabel, earlierClaim, effectiveClaimTimestamp,
+    evaluateClaimState, isClaim, isOutsideHuman, isPositiveInt, lower, parseStrictIsoMs, pickAlternatives
+} from './claimResponse.mjs';
 
 /**
  * The rungs of standing, lowest first. A contributor holds the highest rung whose `merges` their count reaches.
@@ -68,24 +81,978 @@ export const INVITATIONS = Object.freeze({
  */
 export const PORTFOLIO_INVITATION = '**Show your work, if you like:** `npx neo-app@latest --template portfolio` starts a portfolio site of your own that publishes on GitHub Pages. [The tutorial](https://neomjs.com/learn/tutorials/Portfolio) walks through it.';
 
-const
-    BADGE_ROOT      = 'https://neomjs.com/badges',
-    ENGINE_PATHS    = Object.freeze(['src/', 'apps/', 'examples/', 'resources/css/']),
-    ENGINE_REPO     = 'https://github.com/neomjs/neo',
-    GENERIC_LABELS  = new Set([...CURATED_LABELS, 'ai', 'bug', 'documentation', 'enhancement']),
-    HEADS_UP_PREFIX = '<!-- contributor-heads-up:',
-    ISO_TIMESTAMP   = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?(Z|([+-])(\d{2}):(\d{2}))$/,
-    MARKER_PREFIX   = '<!-- merge-comment:',
-    RETURNING_AT    = RUNGS.find(entry => entry.slug === 'returning').merges;
+/**
+ * Stable contract version for the canonical cold-ready contributor runway projection consumed by Engine workflows
+ * (`claim-responder.yml`, `merge-comment.yml`) and Brain Fleet open-work reads.
+ * @member {Number} COLD_READY_CONTRACT_VERSION
+ */
+export const COLD_READY_CONTRACT_VERSION = 1;
 
 /**
- * @summary An issue's label names, whether the REST shape carries strings or `{name}` objects.
+ * Single public non-claimable evidence capture shelf for verified Engine defects observed while intake is red.
+ * @member {Object} COLD_READY_EVIDENCE_SHELF
+ */
+export const COLD_READY_EVIDENCE_SHELF = Object.freeze({number: 24968, repository: 'neomjs/neo', url: 'https://github.com/neomjs/neo/issues/24968'});
+
+/**
+ * Labels indicating private, security-sensitive, or release-critical context that exclude an issue from the cold-ready
+ * contributor runway.
+ * @member {String[]} COLD_READY_EXCLUDED_CONTEXT_LABELS
+ */
+export const COLD_READY_EXCLUDED_CONTEXT_LABELS = Object.freeze(['private', 'confidential', 'security', 'release', 'release-blocker', 'release-critical']);
+
+/**
+ * Verification checks required when promoting a finding from the evidence shelf into the non-red contributor runway.
+ * @member {String[]} COLD_READY_MEANINGFUL_CANDIDATE_CHECKS
+ */
+export const COLD_READY_MEANINGFUL_CANDIDATE_CHECKS = Object.freeze([
+    'verified-repro-or-source-witness', 'no-open-blocker-or-wire-native-blocked-by',
+    'both-curated-labels-on-promotion', 'explicit-domain-reviewer-contact', 'no-placeholder-or-mechanical-split'
+]);
+
+/**
+ * Canonical thresholds governing the coupled contributor runway, repository stock backpressure, runner pressure hold,
+ * and post-deployment invalid-start escalation falsifier.
+ * @member {Object} COLD_READY_RUNWAY_POLICY
+ */
+export const COLD_READY_RUNWAY_POLICY = Object.freeze({
+    evidenceShelf: COLD_READY_EVIDENCE_SHELF, invalidStartEscalationRatio: 0.2, lowWaterThreshold: 3,
+    maxOpenIssues: 50, maxOpenPullRequests: 25, maxRunnerMedianMinutes: 30, targetMax: 5, targetMin: 3
+});
+
+/**
+ * @typedef {Object} ColdReadyEvidenceShelf
+ * @property {Number} number     Public evidence-capture issue number.
+ * @property {String} repository Containing repository `owner/name`.
+ * @property {String} url        Public GitHub issue URL.
+ */
+
+/**
+ * @typedef {Object} ColdReadyProseBlocker
+ * @property {Number}      number     Referenced issue or pull request number.
+ * @property {String}      phrase     Matched textual dependency phrase from the issue body.
+ * @property {String}      ref        Normalized reference (`#N` for same repository or `owner/repo#N` cross-repo).
+ * @property {String|null} repository Normalized `owner/name` repository slug, or `null` when unavailable.
+ */
+
+/**
+ * @typedef {Object} ColdReadyActiveClaim
+ * @property {String}                                                      claimant    GitHub login of the active claimant.
+ * @property {Number|String}                                               commentId   Claim comment identifier.
+ * @property {String}                                                      effectiveAt Effective ISO-8601 claim timestamp (honoring edit history).
+ * @property {'24h'|'3d-grandfathered'|'team'}                             policy      Claim policy governing the hold.
+ * @property {String}                                                      reason      Claim state reason code from `claimResponse.mjs`.
+ * @property {'active'|'extended'|'protected-pr'|'review-response-active'} status      Active claim status holding the issue.
+ */
+
+/**
+ * @typedef {Object} ColdReadyIssueVerdict
+ * @property {ColdReadyActiveClaim|null}   activeClaim              Active valid claim holding the issue, or `null`.
+ * @property {Number}                      contractVersion          Contract schema version (`COLD_READY_CONTRACT_VERSION`).
+ * @property {String[]}                    curatedLabels            Curated labels present on the issue.
+ * @property {Boolean}                     hasBothCuratedLabels     True when the issue carries every curated label.
+ * @property {Number|String|null}          id                       GitHub issue database or node identifier, or `null`.
+ * @property {String[]}                    labels                   Normalized label names present on the issue.
+ * @property {Boolean}                     needsNativeBlockerRepair True when unwired prose blocker(s) remain open or unverified.
+ * @property {Number|null}                 number                   Issue number, or `null` for malformed input.
+ * @property {Number[]}                    openBlockerNumbers       Open native `blockedBy` issue numbers.
+ * @property {Number[]}                    openLinkedPrNumbers      Open upstream implementing PR numbers linked to the issue.
+ * @property {ColdReadyProseBlocker[]}     proseBlockers            Textual blocker references detected in the issue body.
+ * @property {Boolean}                     ready                    True iff `status === 'ready'` (all 6 clauses verified).
+ * @property {String[]}                    reasons                  Exclusion reasons (`'excluded'`), unknown reasons (`'unknown'`), or `[]` (`'ready'`).
+ * @property {String|null}                 repository               Normalized `owner/name` repository slug, or `null`.
+ * @property {'ready'|'excluded'|'unknown'} status                  Three-valued Kleene verdict for the issue.
+ * @property {String[]}                    unknownReasons           Missing, truncated, or malformed evidence reason codes for this issue.
+ */
+
+/**
+ * @typedef {Object} ColdReadyProseBlockerRepair
+ * @property {Number|null}             number        Candidate issue number needing native `blockedBy` wiring.
+ * @property {ColdReadyProseBlocker[]} proseBlockers Detected textual blocker references on the issue.
+ */
+
+/**
+ * @typedef {Object} ColdReadyDeduplicationSummary
+ * @property {Number} distinctCount  Distinct issues after deduplicating overlapping label queries.
+ * @property {Number} duplicateCount Duplicate entries collapsed across overlapping label queries.
+ * @property {Number} rawCount       Total raw issue entries seen before deduplication.
+ */
+
+/**
+ * @typedef {Object} ColdReadyStockGuard
+ * @property {Number}                       headroomIssues            Remaining open-issue headroom below `maxOpenIssues` (`0` when `'red'` or `'unknown'`).
+ * @property {Number}                       maxOpenIssues             Configured open-issue ceiling.
+ * @property {Number}                       maxOpenPullRequests       Configured open-PR ceiling.
+ * @property {Number|null}                  openIssues                Observed open issues count, or `null` when unknown.
+ * @property {Number|null}                  openPullRequests          Observed open pull requests count, or `null` when unknown.
+ * @property {Number|null}                  projectedOpenIssues       Projected open issues after planned additions, or `null` when unknown.
+ * @property {Number|null}                  projectedOpenPullRequests Projected open PRs after planned additions, or `null` when unknown.
+ * @property {String[]}                     redReasons                Ceiling or telemetry reason codes.
+ * @property {'non-red'|'red'|'unknown'}    state                     Repository stock backpressure state.
+ */
+
+/**
+ * @typedef {Object} ColdReadyRunnerGuard
+ * @property {Number}                                      [jobMinutes]     Optional aggregate CI job minutes when supplied.
+ * @property {Number}                                      maxMedianMinutes Configured CI median ceiling in minutes.
+ * @property {Number|null}                                 medianMinutes    Observed CI median minutes, or `null` when not evaluated or unknown.
+ * @property {String[]}                                    reasons          Runner pressure or telemetry reason codes.
+ * @property {Number}                                      [sampleSize]     Optional CI run sample size when supplied.
+ * @property {'not-evaluated'|'non-red'|'red'|'unknown'}   state            CI runner pressure guard state.
+ * @property {Number}                                      [supersededRuns] Optional superseded CI run count when supplied.
+ * @property {String}                                      [window]         Optional telemetry window descriptor when supplied.
+ */
+
+/**
+ * @typedef {Object} ColdReadyRunwayAdvice
+ * @property {'none'|'refill-from-evidence-shelf'|'drain'|'hold'}                        action                           Recommended runway action.
+ * @property {Boolean|null}                                                              belowLowWater                    True when `readyCount < lowWaterThreshold`, `false` at/above, or `null` when unknown.
+ * @property {Boolean}                                                                   capacityAllowsRefill             True only when runway is complete and stock/runner guards are non-red.
+ * @property {ColdReadyEvidenceShelf|null}                                               captureShelfOnRed                Evidence shelf destination when stock is red, otherwise `null`.
+ * @property {ColdReadyEvidenceShelf|null}                                               evidenceShelf                    Configured evidence shelf coordinate.
+ * @property {Boolean}                                                                   evidenceShelfFirst               True when non-red low-water refill should promote from the evidence shelf first.
+ * @property {Boolean}                                                                   isQuota                          Always `false` (healthy runway band, never a quota).
+ * @property {Boolean|null}                                                              lowWater                         True on actionable non-red low-water, `false` otherwise, or `null` when unknown.
+ * @property {Number}                                                                    lowWaterThreshold                Configured low-water threshold.
+ * @property {String[]}                                                                  meaningfulCandidateChecks        Required verification checks before promoting a candidate.
+ * @property {Boolean}                                                                   needsRefill                      True when non-red low-water calls for shelf-first refill.
+ * @property {Boolean}                                                                   promoteOnlyThroughExplicitTriage Always `true`.
+ * @property {String[]}                                                                  reasons                          Machine-readable explanation codes for `signal`.
+ * @property {{max: Number, min: Number}}                                                recommendedRefillRange           Capped refill range respecting stock headroom.
+ * @property {'healthy'|'low-water'|'drain-red'|'hold-runner-pressure'|'hold-unknown'}   signal                           Top-level runway posture signal.
+ * @property {Number}                                                                    targetMax                        Upper end of the healthy runway band.
+ * @property {Number}                                                                    targetMin                        Lower end of the healthy runway band.
+ */
+
+/**
+ * @typedef {Object} ColdReadyRunwayResult
+ * @property {Boolean}                       complete            True iff pagination, enrichment, and every candidate's clause evidence were complete.
+ * @property {Number}                        contractVersion     Contract schema version (`COLD_READY_CONTRACT_VERSION`).
+ * @property {ColdReadyDeduplicationSummary} deduplication       Raw vs deduplicated candidate counts across label queries.
+ * @property {ColdReadyIssueVerdict[]}       excludedIssues      Candidates provably failing at least one of the 6 clauses, sorted by ascending issue number.
+ * @property {Number}                        mutationsPerformed  Always `0` (strictly read-only).
+ * @property {String}                        observedAt          ISO-8601 UTC evaluation timestamp.
+ * @property {ColdReadyProseBlockerRepair[]} proseBlockerRepairs Candidates with open or unverified prose-only blockers needing native `blockedBy` wiring.
+ * @property {Number|null}                   readyCount          Exact cold-ready count when `complete === true`, or `null` when `complete === false`.
+ * @property {ColdReadyIssueVerdict[]}       readyIssues         Individually verified cold-ready issue verdicts, sorted by ascending issue number.
+ * @property {Number[]}                      readyNumbers        Individually verified cold-ready issue numbers matching `readyIssues`.
+ * @property {String|null}                   repository          Normalized `owner/name` repository slug, or `null`.
+ * @property {ColdReadyRunnerGuard}          runner              CI runner pressure guard evaluation.
+ * @property {ColdReadyRunwayAdvice}         runway              Actionable runway posture signal and shelf-first refill advice.
+ * @property {'complete'|'unknown'}          state               Top-level read state (`'complete'` iff `complete === true`).
+ * @property {ColdReadyStockGuard}           stock               Repository open-issue and open-PR backpressure evaluation.
+ * @property {ColdReadyIssueVerdict[]}       unknownIssues       Candidates with missing, truncated, or malformed evidence (excluded from `readyIssues`), sorted by ascending issue number.
+ * @property {String[]}                      unknownReasons      Deduplicated top-level and per-issue unknown/incompleteness reason codes.
+ * @property {Number}                        verifiedReadyCount  Count of individually verified ready issues (`readyIssues.length`), available even when `complete === false`.
+ */
+
+const
+    BADGE_ROOT              = 'https://neomjs.com/badges',
+    ENGINE_PATHS            = Object.freeze(['src/', 'apps/', 'examples/', 'resources/css/']),
+    ENGINE_REPO             = 'https://github.com/neomjs/neo',
+    GENERIC_LABELS          = new Set([...CURATED_LABELS, 'ai', 'bug', 'documentation', 'enhancement']),
+    HEADS_UP_PREFIX         = '<!-- contributor-heads-up:',
+    MARKER_PREFIX           = '<!-- merge-comment:',
+    RELEASE_CONTEXT_LABELS  = new Set(['release', 'release-blocker', 'release-critical']),
+    RETURNING_AT            = RUNGS.find(entry => entry.slug === 'returning').merges,
+    PROSE_REF_FRAGMENT      = String.raw`(?:[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100})?#[1-9]\d*|https?:\/\/github\.com\/[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}\/(?:issues|pull)\/[1-9]\d*`,
+    PROSE_DIRECT_BLOCKER_RE = new RegExp(String.raw`(?<![A-Za-z0-9_])(?:\*{1,2}|_{1,2})?(?:(?:blocked\s+(?:by|on)|depends?\s+on|depending\s+on|waiting\s+(?:on|for)|waits?\s+(?:on|for))(?:(?:\*{1,2}|_{1,2})?\s*:\s*(?:\*{1,2}|_{1,2})?\s*|(?:\*{1,2}|_{1,2})?\s+)|pre-?requisites?(?:\*{1,2}|_{1,2})?\s*:\s*(?:\*{1,2}|_{1,2})?\s*)(?:\*{1,2}|_{1,2})?(?:(?:issues?|prs?|pull\s+requests?)\s+)?((?:${PROSE_REF_FRAGMENT})(?:\s*(?:,|and|&)\s*(?:\*{1,2}|_{1,2})?(?:${PROSE_REF_FRAGMENT}))*)`, 'gi'),
+    PROSE_WAIT_BLOCKER_RE   = new RegExp(String.raw`(?<![A-Za-z0-9_])(?:\*{1,2}|_{1,2})?(?:once|after|when|until|requires?|needs?)(?:\*{1,2}|_{1,2})?\s+(?:(?:issues?|prs?|pull\s+requests?)\s+)?(?:\*{1,2}|_{1,2})?(${PROSE_REF_FRAGMENT})(?:\*{1,2}|_{1,2})?\s+(?:is\s+(?:merged|closed|landed|completed|done|resolved)|has\s+(?:merged|landed|closed)|merges|lands|closes|to\s+(?:merge|land|close|be\s+(?:merged|closed|completed))|(?:merged|closed|landed)\s+first)\b`, 'gi'),
+    PROSE_REF_EXTRACT_RE    = /(?:([A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100})#([1-9]\d*)|#([1-9]\d*)|https?:\/\/github\.com\/([A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100})\/(?:issues|pull)\/([1-9]\d*))/gi,
+    PROSE_NEGATED_PREFIX_RE = /(?<![A-Za-z0-9])(?:not(?:\s+been)?|no\s+longer|never|without|(?:is|are|was|were|do|does|did|has|have|had|wo|ca|should|would|could)n['’]t(?:\s+be(?:en)?)?)(?:\s+(?:currently|actually|really|directly))?\s+$/i;
+
+/**
+ * @summary An issue's label names, whether REST strings, `{name}` objects, or GraphQL `{nodes}` connections.
  * @param {Object} issue
  * @returns {String[]}
  * @private
  */
 function labelNames(issue) {
-    return (issue?.labels || []).map(label => typeof label === 'string' ? label : label.name)
+    const raw = Array.isArray(issue?.labels) ? issue.labels : Array.isArray(issue?.labels?.nodes) ? issue.labels.nodes : [];
+    return raw.map(l => typeof l === 'string' ? l : l?.name).filter(n => typeof n === 'string' && n.length > 0)
+}
+
+/** @summary Strips fenced code, blockquotes, HTML comments, and inline code spans before scanning prose. */
+function stripProseIgnoredMarkdown(body = '') {
+    return String(body).replace(/```[\s\S]*?```/g, '\n').replace(/~~~[\s\S]*?~~~/g, '\n')
+        .replace(/<!--[\s\S]*?-->/g, ' ').replace(/`[^`\n]*`/g, ' ')
+        .split('\n').filter(line => !line.trimStart().startsWith('>')).join('\n')
+}
+
+/** @summary Normalizes an `owner/name` repository string or `{nameWithOwner}` object, or `null`. */
+function normalizeRepoSlug(repo) {
+    const value = typeof repo === 'string' ? repo.trim() : typeof repo?.nameWithOwner === 'string' ? repo.nameWithOwner.trim() : '';
+    return REPO_PATTERN.test(value) ? value : null
+}
+
+/** @summary Builds a case-insensitive issue reference key (`repo#N` or `#N`). */
+function issueRefKey(repository, number) {
+    return repository ? `${lower(repository)}#${number}` : `#${number}`
+}
+
+/** @summary Looks up an optional external state (`open`, `closed`, `merged`) for a referenced issue/PR. */
+function lookupReferenceState(referenceStates, repository, number) {
+    if (!referenceStates || typeof referenceStates !== 'object') return null;
+    const entries = referenceStates instanceof Map ? [...referenceStates.entries()] : Object.entries(referenceStates);
+    for (const key of [...(repository ? [issueRefKey(repository, number)] : []), `#${number}`, String(number)]) {
+        const hit = entries.find(([k]) => lower(String(k)) === key);
+        if (typeof hit?.[1] === 'string' && hit[1].trim()) return lower(hit[1].trim())
+    }
+    return null
+}
+
+/**
+ * @summary Detects explicit prose-only blocking dependency references in an issue body (such as
+ * `Ready for a contributor once <ref> is merged`, `blocked by <ref>`, `depends on <ref>`), ignoring quoted lines,
+ * fenced/inline code, HTML comments, negated phrases, self-references, and plain past-tense precedent mentions.
+ * @param {String} [body=''] Issue markdown body
+ * @param {Object} [options]
+ * @param {Number|null} [options.excludeNumber=null] Issue's own number to ignore self-references
+ * @param {String|null} [options.repository=null] Default `owner/name` for bare `#N` references
+ * @returns {ColdReadyProseBlocker[]}
+ */
+export function detectProseBlockers(body = '', {excludeNumber = null, repository = null} = {}) {
+    if (typeof body !== 'string' || !body.trim()) return [];
+    const defaultRepo = normalizeRepoSlug(repository), stripped = stripProseIgnoredMarkdown(body), found = [], seen = new Set();
+
+    for (const pattern of [PROSE_DIRECT_BLOCKER_RE, PROSE_WAIT_BLOCKER_RE]) {
+        pattern.lastIndex = 0;
+        for (const match of stripped.matchAll(pattern)) {
+            if (!/^(?:\*{1,2}|_{1,2})?until\b/i.test(match[0]) && PROSE_NEGATED_PREFIX_RE.test(stripped.slice(Math.max(0, match.index - 36), match.index))) continue;
+            PROSE_REF_EXTRACT_RE.lastIndex = 0;
+            for (const refMatch of match[1].matchAll(PROSE_REF_EXTRACT_RE)) {
+                const refRepo = normalizeRepoSlug(refMatch[1] || refMatch[4]) || defaultRepo, refNumber = Number(refMatch[2] || refMatch[3] || refMatch[5]);
+                if (!isPositiveInt(refNumber)) continue;
+                if (excludeNumber && refNumber === excludeNumber && (!defaultRepo || !refRepo || lower(refRepo) === lower(defaultRepo))) continue;
+                const key = issueRefKey(refRepo, refNumber);
+                if (!seen.has(key)) {
+                    seen.add(key);
+                    found.push({
+                        number    : refNumber,
+                        phrase    : match[0].trim(),
+                        ref       : refRepo && defaultRepo && lower(refRepo) !== lower(defaultRepo) ? `${refRepo}#${refNumber}` : `#${refNumber}`,
+                        repository: refRepo
+                    })
+                }
+            }
+        }
+    }
+    return found
+}
+
+/** @summary Unwraps a REST array or GraphQL `{nodes, pageInfo, totalCount}` connection while tracking truncation. */
+function unwrapConnection(raw, {checkPrevious = false, checkTotal = false} = {}) {
+    if (raw === undefined) return {incomplete: false, items: null, present: false};
+    if (Array.isArray(raw)) return {incomplete: false, items: raw, present: true};
+    if (raw && typeof raw === 'object' && Array.isArray(raw.nodes)) {
+        const incomplete = raw.pageInfo?.hasNextPage === true || (checkPrevious && raw.pageInfo?.hasPreviousPage === true) ||
+            (checkTotal && Number.isSafeInteger(raw.totalCount) && raw.totalCount > raw.nodes.length);
+        return {incomplete, items: raw.nodes, present: true}
+    }
+    return {incomplete: true, items: null, present: true}
+}
+
+/** @summary Merges duplicate issue records across overlapping label queries while preserving labels and incomplete flags. */
+function mergeCuratedIssueRecords(existing, incoming) {
+    const merged = {...existing};
+    for (const [k, v] of Object.entries(incoming)) {
+        if (k !== 'labels' && v !== undefined && (merged[k] === undefined || merged[k] === null)) merged[k] = v
+    }
+    merged.labels = [...new Set([...labelNames(existing), ...labelNames(incoming)])].map(name => ({name}));
+    for (const f of ['labelsIncomplete', 'assigneesIncomplete', 'blockedByIncomplete', 'blockingIncomplete', 'linkedPrsIncomplete', 'commentsIncomplete', 'eventsIncomplete']) {
+        if (existing[f] === true || incoming[f] === true) merged[f] = true
+    }
+    return merged
+}
+
+/**
+ * @summary Deduplicates issue records across overlapping label queries (`good first issue` OR `help wanted`) while
+ * validating pagination and read completeness so truncated or failed pages preserve `unknown`.
+ * @param {Array<Object>|Object} input Array of issues, array of paginated query/page envelopes, or a single envelope
+ * @param {Object} [options]
+ * @param {Boolean} [options.complete] Explicit completeness flag (`false` preserves `unknown`)
+ * @param {Boolean} [options.incomplete=false] Explicit incompleteness flag
+ * @param {*} [options.readError=null] Optional read failure error/message
+ * @param {String|null} [options.repository=null] Default `owner/name` for deduplication keys
+ * @param {Boolean} [options.truncated=false] Explicit truncation flag
+ * @returns {{complete: Boolean, distinctCount: Number, duplicateCount: Number, issues: Object[], rawCount: Number, unknownReasons: String[]}}
+ */
+export function deduplicateCuratedIssues(input, {complete, incomplete = false, readError = null, repository = null, truncated = false} = {}) {
+    const defaultRepo = normalizeRepoSlug(repository), unknownReasons = new Set(), byKey = new Map();
+    let   rawCount    = 0, duplicateCount = 0;
+
+    if (readError != null) unknownReasons.add('read-failure');
+    if (complete === false || incomplete === true) unknownReasons.add('incomplete-results');
+    if (truncated === true) unknownReasons.add('pagination-truncated');
+
+    const ingestItem = item => {
+        if (!item || typeof item !== 'object') { unknownReasons.add('malformed-issue'); return }
+        rawCount++;
+        const key = isPositiveInt(item.number) ? issueRefKey(normalizeRepoSlug(item.repository) || defaultRepo, item.number) : `invalid-${rawCount}`;
+        if (byKey.has(key)) { duplicateCount++; byKey.set(key, mergeCuratedIssueRecords(byKey.get(key), item)) }
+        else byKey.set(key, item)
+    };
+
+    const ingestEnvelope = env => {
+        if (!env || typeof env !== 'object') { unknownReasons.add('incomplete-results'); return }
+        if (env.error != null) unknownReasons.add('read-failure');
+        if (env.incomplete_results === true || env.incomplete === true || env.complete === false) unknownReasons.add('incomplete-results');
+        if (env.truncated === true || env.pageInfo?.hasNextPage === true) unknownReasons.add('pagination-truncated');
+        const items = Array.isArray(env.items) ? env.items : Array.isArray(env.nodes) ? env.nodes : null;
+        if (!items) { if (env.error == null) unknownReasons.add('incomplete-results'); return }
+        const expected = Number.isSafeInteger(env.total_count) ? env.total_count : Number.isSafeInteger(env.totalCount) ? env.totalCount : null;
+        if (expected !== null && expected > items.length) unknownReasons.add('pagination-truncated');
+        for (const item of items) ingestItem(item)
+    };
+
+    const isEnvelope = e => Boolean(e && typeof e === 'object' && !isPositiveInt(e.number) && (
+        Array.isArray(e.items) || Array.isArray(e.nodes) || e.pageInfo !== undefined || e.incomplete_results !== undefined ||
+        e.error !== undefined || e.truncated !== undefined || e.complete !== undefined || e.total_count !== undefined || e.totalCount !== undefined
+    ));
+
+    if (Array.isArray(input)) {
+        for (const entry of input) isEnvelope(entry) ? ingestEnvelope(entry) : ingestItem(entry)
+    } else if (input && typeof input === 'object') {
+        if (Array.isArray(input.pages)) { for (const page of input.pages) ingestEnvelope(page) }
+        else ingestEnvelope(input)
+    } else if (input !== undefined && input !== null) {
+        unknownReasons.add('incomplete-results')
+    }
+
+    const issues = [...byKey.values()];
+    return {complete: unknownReasons.size === 0, distinctCount: issues.length, duplicateCount, issues, rawCount, unknownReasons: [...unknownReasons]}
+}
+
+/**
+ * @summary Normalizes a GitHub GraphQL issue node (including `Bot` login normalization such as `github-actions` ->
+ * `github-actions[bot]`) into the canonical issue shape consumed by {@link evaluateColdReadyIssue} and
+ * `claimResponse.mjs`.
+ * @param {Object} node GraphQL `Issue` node
+ * @param {Object} [options]
+ * @param {Boolean} [options.repoIsPrivate=false] Whether the containing repository is private
+ * @param {String|null} [options.repository=null] `owner/name`
+ * @returns {Object|null}
+ */
+export function normalizeGraphqlColdReadyIssue(node, {repoIsPrivate = false, repository = null} = {}) {
+    if (!node || typeof node !== 'object') return null;
+
+    const
+        repoSlug      = normalizeRepoSlug(node.repository) || normalizeRepoSlug(repository),
+        labelsConn    = unwrapConnection(node.labels),
+        assigneesConn = unwrapConnection(node.assignees),
+        blockedConn   = unwrapConnection(node.blockedBy, {checkTotal: true}),
+        blockingConn  = node.blocking === undefined ? {incomplete: false, items: [], present: false} : unwrapConnection(node.blocking, {checkTotal: true}),
+        linkedPrConn  = unwrapConnection(node.closedByPullRequestsReferences),
+        commentsConn  = unwrapConnection(node.comments, {checkPrevious: true}),
+        timelineConn  = unwrapConnection(node.timelineItems, {checkPrevious: true}),
+        toActor       = actor => {
+            if (!actor || typeof actor !== 'object') return null;
+            const isBot = actor.__typename === 'Bot';
+            const login = isBot && typeof actor.login === 'string' && actor.login && !actor.login.endsWith('[bot]') ? `${actor.login}[bot]` : actor.login;
+            return {...(isPositiveInt(actor.databaseId) ? {id: actor.databaseId} : {}), login, type: isBot ? 'Bot' : (actor.__typename || 'User')}
+        };
+
+    return {
+        assignees          : assigneesConn.items ? assigneesConn.items.filter(Boolean).map(a => toActor(a) || a) : undefined,
+        assigneesIncomplete: assigneesConn.incomplete,
+        author_association : node.authorAssociation,
+        blockedBy          : blockedConn.items,
+        blockedByIncomplete: blockedConn.incomplete,
+        ...(blockingConn.present ? {blocking: blockingConn.items, blockingIncomplete: blockingConn.incomplete} : {}),
+        body               : typeof node.body === 'string' ? node.body : '',
+        comments           : commentsConn.items ? commentsConn.items.filter(Boolean).map(c => ({
+            author_association: c.authorAssociation, body: c.body, created_at: c.createdAt,
+            ...(c.userContentEdits?.pageInfo?.hasPreviousPage === true ? {editsIncomplete: true} : {}),
+            id: c.databaseId ?? c.id, updated_at: c.updatedAt, user: toActor(c.author),
+            ...(Array.isArray(c.userContentEdits?.nodes) ? {userContentEdits: c.userContentEdits.nodes} : {})
+        })) : undefined,
+        commentsIncomplete : commentsConn.incomplete,
+        created_at         : node.createdAt,
+        events             : timelineConn.items ? timelineConn.items.filter(Boolean).flatMap(ev =>
+            ev.__typename === 'ReopenedEvent' ? [{created_at: ev.createdAt, event: 'reopened'}]
+                : ev.__typename === 'AssignedEvent' ? [{assignee: ev.assignee, created_at: ev.createdAt, event: 'assigned'}]
+                : ev.__typename === 'UnassignedEvent' ? [{assignee: ev.assignee, created_at: ev.createdAt, event: 'unassigned'}] : []
+        ) : undefined,
+        eventsIncomplete   : timelineConn.incomplete,
+        id                 : node.databaseId ?? node.id ?? null,
+        isPrivate          : Boolean(node.isPrivate || node.repository?.isPrivate || repoIsPrivate),
+        labels             : labelsConn.items ? labelsConn.items.map(l => typeof l === 'string' ? {name: l} : {name: l?.name}) : undefined,
+        labelsIncomplete   : labelsConn.incomplete,
+        linkedPrsIncomplete: linkedPrConn.incomplete,
+        number             : node.number,
+        // Explicit `null` entries in `closedByPullRequestsReferences` are redacted private cross-repo PRs.
+        openPullRequests   : linkedPrConn.items ? linkedPrConn.items.filter(pr => pr !== null).map(pr => ({
+            author: pr.author?.login, ...(typeof pr.author?.__typename === 'string' ? {authorType: pr.author.__typename} : {}),
+            number: pr.number, repository: normalizeRepoSlug(pr.repository) ?? pr.repository?.nameWithOwner ?? pr.repository, state: pr.state
+        })) : undefined,
+        repository         : repoSlug,
+        state              : typeof node.state === 'string' ? lower(node.state) : undefined,
+        user               : toActor(node.author)
+    }
+}
+
+/** @summary Delegates active-claim evaluation to the canonical `claimResponse.mjs` functions. */
+function inspectLiveClaim({atIso, atMs, comments, events, issue, labels, openPullRequests, policySince, repository}) {
+    for (const c of comments) {
+        if (!c || typeof c !== 'object' || !Number.isFinite(Date.parse(c.created_at))) return {active: null, reason: 'incomplete-claim-history', unknown: true};
+        if (isOutsideHuman(c) && isClaim(c.body) && effectiveClaimTimestamp(c).status === 'unknown') return {active: null, reason: 'incomplete-edit-history', unknown: true}
+    }
+    const normalizedIssue = {...issue, assignees: [], labels: labels.map(name => ({name}))},
+          liveComment     = earlierClaim({claimant: '', comment: {created_at: atIso, id: Number.MAX_SAFE_INTEGER}, comments, events, issue: normalizedIssue, openPullRequests, policySince, repository});
+    if (!liveComment) return {active: null, reason: null, unknown: false};
+
+    const state = evaluateClaimState({at: atMs, claimant: liveComment.user.login, comments, events, issue: normalizedIssue, openPullRequests, policySince, repository});
+    if (state.status === 'unknown') return {active: null, reason: state.reason || 'incomplete-claim-history', unknown: true};
+    if (['active', 'extended', 'protected-pr', 'review-response-active'].includes(state.status)) {
+        return {
+            active : {claimant: liveComment.user.login, commentId: state.commentId ?? liveComment.id, effectiveAt: state.effectiveAt ?? liveComment.created_at, policy: state.policy, reason: state.reason, status: state.status},
+            reason : null,
+            unknown: false
+        }
+    }
+    return {active: null, reason: null, unknown: false}
+}
+
+/**
+ * @summary Canonical 6-clause cold-ready predicate for a single curated issue. Reuses the canonical
+ * `claimResponse.mjs` claim state machine directly without duplicating claim lifecycle logic.
+ *
+ * Uses three-valued Kleene conjunction: any provably false clause yields `status: 'excluded'`; when no clause is
+ * false but required evidence is missing, truncated, or malformed (`requireCompleteEvidence: true`), yields
+ * `status: 'unknown'` and `ready: false` (never counting unknown as ready).
+ *
+ * @param {Object} issue REST or normalized GraphQL issue payload
+ * @param {Object} [options]
+ * @param {String|Number} [options.at] Evaluation timestamp (ISO string or epoch ms; defaults to current UTC time)
+ * @param {Object|null} [options.evidenceShelf=COLD_READY_EVIDENCE_SHELF] Evidence-only shelf coordinate
+ * @param {String[]} [options.excludedContextLabels=COLD_READY_EXCLUDED_CONTEXT_LABELS] Excluded context labels
+ * @param {String|null} [options.policySince=CLAIM_24H_SINCE] 24-hour claim activation timestamp forwarded to `claimResponse.mjs`
+ * @param {Set<String>|String[]} [options.privateRepositories] Optional set/list of private `owner/name` repositories
+ * @param {Map|Object} [options.referenceStates] Optional map of referenced issue/PR state (`open`, `closed`, `merged`)
+ * @param {String} [options.repository=''] Base repository `owner/name`
+ * @param {Boolean} [options.requireCompleteEvidence=true] Fail closed to `unknown` when clause evidence is omitted
+ * @returns {ColdReadyIssueVerdict}
+ */
+export function evaluateColdReadyIssue(issue, {
+    at, evidenceShelf = COLD_READY_EVIDENCE_SHELF, excludedContextLabels = COLD_READY_EXCLUDED_CONTEXT_LABELS,
+    policySince = CLAIM_24H_SINCE, privateRepositories, referenceStates, repository = '', requireCompleteEvidence = true
+} = {}) {
+    const atMs = at === undefined ? Date.now() : (typeof at === 'number' ? at : Date.parse(at));
+    if (!Number.isFinite(atMs)) throw new TypeError(`Invalid cold-ready evaluation timestamp: ${at}`);
+
+    const atIso      = new Date(atMs).toISOString(),
+          baseRepo   = normalizeRepoSlug(issue?.repository) || normalizeRepoSlug(repository),
+          privateSet = new Set(Array.isArray(privateRepositories) || privateRepositories instanceof Set ? [...privateRepositories].map(lower) : []);
+
+    if (!issue || typeof issue !== 'object' || !isPositiveInt(issue.number)) {
+        return {
+            activeClaim: null, contractVersion: COLD_READY_CONTRACT_VERSION, curatedLabels: [], hasBothCuratedLabels: false,
+            id: null, labels: [], needsNativeBlockerRepair: false, number: null, openBlockerNumbers: [], openLinkedPrNumbers: [],
+            proseBlockers: [], ready: false, reasons: ['malformed-issue'], repository: baseRepo, status: 'unknown', unknownReasons: ['malformed-issue']
+        }
+    }
+
+    const excludedReasons = new Set(), unknownReasons = new Set(), openLinkedPrNumbers = [], openBlockerNumbers = [];
+    let   activeClaim     = null;
+
+    // Clause 1: open non-PR issue
+    if (issue.pull_request || issue.__typename === 'PullRequest') excludedReasons.add('pull-request');
+    else if (issue.state === undefined) { if (requireCompleteEvidence) unknownReasons.add('incomplete-issue-state') }
+    else {
+        const st = typeof issue.state === 'string' ? lower(issue.state) : '';
+        if (st === 'closed') excludedReasons.add('closed');
+        else if (st !== 'open') unknownReasons.add('incomplete-issue-state')
+    }
+
+    // Clause 2: curated label (`good first issue` OR `help wanted`)
+    const labelsConn = unwrapConnection(issue.labels),
+          labels     = labelsConn.items ? labelsConn.items.map(l => typeof l === 'string' ? l : l?.name).filter(n => typeof n === 'string' && n.length > 0) : [],
+          curatedHit = CURATED_LABELS.filter(name => labels.includes(name));
+    if (issue.labelsIncomplete === true || labelsConn.incomplete || (!labelsConn.present && requireCompleteEvidence)) unknownReasons.add('incomplete-labels');
+    else if (!curatedLabel({labels})) excludedReasons.add('not-curated');
+
+    // Clause 3: unassigned (`assignees == []`)
+    const assigneesConn = unwrapConnection(issue.assignees);
+    if (issue.assigneesIncomplete === true || assigneesConn.incomplete) unknownReasons.add('incomplete-assignees');
+    else if (!assigneesConn.present) { if (issue.assignee != null) excludedReasons.add('assigned'); else if (requireCompleteEvidence) unknownReasons.add('incomplete-assignees') }
+    else if (assigneesConn.items.length > 0 || issue.assignee != null) excludedReasons.add('assigned');
+
+    // Clause 4: zero OPEN linked implementing PRs targeting the base repository
+    const rawLinkedPrs = issue.openPullRequests !== undefined ? issue.openPullRequests : issue.linkedPullRequests !== undefined ? issue.linkedPullRequests : issue.closedByPullRequestsReferences,
+          linkedPrConn = unwrapConnection(rawLinkedPrs),
+          upstreamOpen = [];
+    if (issue.linkedPrsIncomplete === true || linkedPrConn.incomplete) unknownReasons.add('incomplete-linked-prs');
+    else if (!linkedPrConn.present) { if (requireCompleteEvidence) unknownReasons.add('incomplete-linked-prs') }
+    else {
+        for (const pr of linkedPrConn.items) {
+            if (pr === null) continue;
+            if (!pr || typeof pr !== 'object' || !isPositiveInt(pr.number)) { unknownReasons.add('malformed-linked-pr'); continue }
+            const prState = pr.state === undefined && issue.openPullRequests !== undefined ? 'OPEN' : String(pr.state || '').toUpperCase(),
+                  prRepo  = normalizeRepoSlug(pr.repository);
+            if (!['OPEN', 'CLOSED', 'MERGED'].includes(prState)) { unknownReasons.add('malformed-linked-pr'); continue }
+            if (prState !== 'OPEN') continue;
+            if (baseRepo && !prRepo) { unknownReasons.add('incomplete-linked-prs'); continue }
+            if (!baseRepo || !prRepo || lower(prRepo) === lower(baseRepo)) {
+                upstreamOpen.push({...pr, repository: prRepo || baseRepo, state: 'OPEN'});
+                if (!openLinkedPrNumbers.includes(pr.number)) openLinkedPrNumbers.push(pr.number);
+                excludedReasons.add('open-linked-pr')
+            }
+        }
+    }
+
+    // Clause 5: zero OPEN native blockedBy + prose-only blocker detection
+    const blockedConn = unwrapConnection(issue.blockedBy !== undefined ? issue.blockedBy : issue.blocked_by, {checkTotal: true}),
+          nativeMap   = new Map();
+    if (issue.blockedByIncomplete === true || blockedConn.incomplete) unknownReasons.add('incomplete-blockers');
+    else if (!blockedConn.present) { if (requireCompleteEvidence) unknownReasons.add('incomplete-blockers') }
+    else {
+        for (const b of blockedConn.items) {
+            if (b === null || b?.isPrivate === true || b?.repository?.isPrivate === true) { excludedReasons.add('private-context'); continue }
+            if (!b || typeof b !== 'object') { unknownReasons.add('incomplete-blockers'); continue }
+            const bRepo = normalizeRepoSlug(b.repository) || baseRepo, bState = typeof b.state === 'string' ? lower(b.state) : '';
+            if (bRepo && privateSet.has(lower(bRepo))) excludedReasons.add('private-context');
+            if (isPositiveInt(b.number)) nativeMap.set(issueRefKey(bRepo, b.number), bState);
+            if (bState === 'open') { excludedReasons.add('native-open-blocker'); if (isPositiveInt(b.number) && !openBlockerNumbers.includes(b.number)) openBlockerNumbers.push(b.number) }
+            else if (bState !== 'closed') unknownReasons.add('incomplete-blockers')
+        }
+    }
+
+    const proseBlockers = detectProseBlockers(issue.body, {excludeNumber: issue.number, repository: baseRepo}), proseUnwired = [];
+    for (const ref of proseBlockers) {
+        if (ref.repository && privateSet.has(lower(ref.repository))) excludedReasons.add('private-context');
+        const nativeState = nativeMap.get(issueRefKey(ref.repository || baseRepo, ref.number));
+        if (nativeState === 'closed' || nativeState === 'open') continue;
+        const refState = lookupReferenceState(referenceStates, ref.repository || baseRepo, ref.number);
+        if (refState === 'closed' || refState === 'merged') continue;
+        proseUnwired.push(ref);
+        excludedReasons.add(refState === 'open' ? 'prose-open-blocker' : 'prose-unverified-blocker')
+    }
+
+    // Clause 6b: no private or release-critical context (and never the evidence-only shelf)
+    if (evidenceShelf && issue.number === evidenceShelf.number && (!baseRepo || lower(baseRepo) === lower(evidenceShelf.repository))) excludedReasons.add('evidence-shelf');
+    if (issue.isPrivate === true || issue.privateContext === true || issue.repository?.isPrivate === true || (baseRepo && privateSet.has(lower(baseRepo)))) excludedReasons.add('private-context');
+    if (issue.releaseCritical === true || issue.releaseBlocker === true) excludedReasons.add('release-critical-context');
+
+    const excludedSet = new Set((excludedContextLabels || []).map(lower));
+    const checkContextLabels = names => {
+        for (const name of names) {
+            const nl = lower(name);
+            if (excludedSet.has(nl)) excludedReasons.add(RELEASE_CONTEXT_LABELS.has(nl) ? 'release-critical-context' : 'private-context')
+        }
+    };
+    checkContextLabels(labels);
+
+    const blockingConn = unwrapConnection(issue.blocking, {checkTotal: true});
+    if (issue.blockingIncomplete === true || blockingConn.incomplete) unknownReasons.add('incomplete-context');
+    else if (blockingConn.present) {
+        for (const t of blockingConn.items) {
+            if (t === null || t?.isPrivate === true || t?.repository?.isPrivate === true) { excludedReasons.add('private-context'); continue }
+            const tRepo = normalizeRepoSlug(t?.repository);
+            if (tRepo && privateSet.has(lower(tRepo))) excludedReasons.add('private-context');
+            checkContextLabels(labelNames(t))
+        }
+    }
+
+    // Clause 6a: no live valid claim (reuses the canonical `claimResponse.mjs` state machine directly)
+    const commentsConn = unwrapConnection(issue.comments, {checkPrevious: true}), eventsConn = unwrapConnection(issue.events, {checkPrevious: true});
+    if (issue.commentsIncomplete === true || issue.eventsIncomplete === true || commentsConn.incomplete || eventsConn.incomplete) {
+        unknownReasons.add('incomplete-claim-history')
+    } else if ((!commentsConn.present || !eventsConn.present) && requireCompleteEvidence) {
+        unknownReasons.add('incomplete-claim-history')
+    } else if (commentsConn.present) {
+        const claimCheck = inspectLiveClaim({atIso, atMs, comments: commentsConn.items, events: eventsConn.items || [], issue, labels, openPullRequests: upstreamOpen, policySince, repository: baseRepo || ''});
+        if (claimCheck.unknown) unknownReasons.add(claimCheck.reason);
+        else if (claimCheck.active) { activeClaim = claimCheck.active; excludedReasons.add('active-claim') }
+    }
+
+    const excluded = [...excludedReasons], unknown = [...unknownReasons], status = excluded.length > 0 ? 'excluded' : unknown.length > 0 ? 'unknown' : 'ready';
+    return {
+        activeClaim, contractVersion: COLD_READY_CONTRACT_VERSION, curatedLabels: curatedHit,
+        hasBothCuratedLabels: CURATED_LABELS.every(name => labels.includes(name)),
+        id: issue.id ?? issue.databaseId ?? null, labels, needsNativeBlockerRepair: proseUnwired.length > 0,
+        number: issue.number, openBlockerNumbers, openLinkedPrNumbers, proseBlockers,
+        ready: status === 'ready', reasons: status === 'excluded' ? excluded : status === 'unknown' ? unknown : [],
+        repository: baseRepo, status, unknownReasons: unknown
+    }
+}
+
+/** @summary Evaluates repository stock ceilings (`>50` projected open issues or `>25` open PRs), failing closed on unknown/stale data. */
+function evaluateRunwayStockGuard(stock, {maxOpenIssues, maxOpenPullRequests}) {
+    const unknown = {headroomIssues: 0, maxOpenIssues, maxOpenPullRequests, openIssues: null, openPullRequests: null, projectedOpenIssues: null, projectedOpenPullRequests: null, redReasons: ['stock-telemetry-unavailable'], state: 'unknown'};
+    if (!stock || typeof stock !== 'object' || Array.isArray(stock) || stock.error != null || stock.stale === true || stock.incomplete === true) return unknown;
+
+    const openIssues = stock.openIssues, openPullRequests = stock.openPullRequests,
+          planIssues = stock.plannedNewIssues === undefined ? 1 : stock.plannedNewIssues,
+          planPrs    = stock.plannedNewPullRequests === undefined ? 0 : stock.plannedNewPullRequests,
+          okInt      = n => Number.isInteger(n) && n >= 0;
+    if (!okInt(openIssues) || !okInt(openPullRequests) || !okInt(planIssues) || !okInt(planPrs)) return unknown;
+
+    const projectedOpenIssues = openIssues + planIssues, projectedOpenPullRequests = openPullRequests + planPrs, redReasons = [];
+    if (openIssues > maxOpenIssues) redReasons.push('issues-ceiling-exceeded');
+    else if (projectedOpenIssues > maxOpenIssues) redReasons.push('projected-issues-ceiling-exceeded');
+    if (openPullRequests > maxOpenPullRequests) redReasons.push('prs-ceiling-exceeded');
+    else if (projectedOpenPullRequests > maxOpenPullRequests) redReasons.push('projected-prs-ceiling-exceeded');
+
+    const isRed = redReasons.length > 0;
+    return {headroomIssues: isRed ? 0 : Math.max(0, maxOpenIssues - openIssues), maxOpenIssues, maxOpenPullRequests, openIssues, openPullRequests, projectedOpenIssues, projectedOpenPullRequests, redReasons, state: isRed ? 'red' : 'non-red'}
+}
+
+/** @summary Evaluates recent full-Engine CI median time-to-green pressure (`>30 min`), failing closed on explicit unknown/stale telemetry. */
+function evaluateRunwayRunnerGuard(runner, {maxRunnerMedianMinutes: maxMedianMinutes}) {
+    if (runner === undefined) return {maxMedianMinutes, medianMinutes: null, reasons: [], state: 'not-evaluated'};
+    if (!runner || typeof runner !== 'object' || Array.isArray(runner) || runner.error != null || runner.stale === true || runner.incomplete === true ||
+        typeof runner.medianMinutes !== 'number' || !Number.isFinite(runner.medianMinutes) || runner.medianMinutes < 0) {
+        return {maxMedianMinutes, medianMinutes: null, reasons: ['runner-telemetry-unavailable'], state: 'unknown'}
+    }
+    const isRed = runner.medianMinutes > maxMedianMinutes;
+    return {
+        ...(Number.isInteger(runner.sampleSize) && runner.sampleSize >= 0 ? {sampleSize: runner.sampleSize} : {}),
+        ...(typeof runner.window === 'string' && runner.window ? {window: runner.window} : {}),
+        ...(Number.isInteger(runner.supersededRuns) && runner.supersededRuns >= 0 ? {supersededRuns: runner.supersededRuns} : {}),
+        ...(typeof runner.jobMinutes === 'number' && Number.isFinite(runner.jobMinutes) ? {jobMinutes: runner.jobMinutes} : {}),
+        maxMedianMinutes, medianMinutes: runner.medianMinutes, reasons: isRed ? ['runner-median-exceeded'] : [], state: isRed ? 'red' : 'non-red'
+    }
+}
+
+/**
+ * @summary Computes the canonical, pure, read-only cold-ready contributor runway projection for Engine workflows and
+ * Brain Fleet open-work reads.
+ * @param {Object} [options]
+ * @param {String|Number} [options.at] Evaluation timestamp (ISO string or epoch ms)
+ * @param {Boolean} [options.complete] Explicit top-level read completeness flag
+ * @param {Boolean} [options.incomplete=false] Explicit top-level read incompleteness flag
+ * @param {Object[]} [options.issues] Flat issue array (alternative to `pages`)
+ * @param {Object[]} [options.pages] Paginated query/page envelopes across label queries
+ * @param {Object} [options.policy=COLD_READY_RUNWAY_POLICY] Runway & backpressure thresholds
+ * @param {String|null} [options.policySince=CLAIM_24H_SINCE] 24-hour claim activation timestamp
+ * @param {Set<String>|String[]} [options.privateRepositories] Optional private repository slugs
+ * @param {*} [options.readError=null] Top-level read error
+ * @param {Map|Object} [options.referenceStates] Verified open/closed/merged states for prose blocker targets
+ * @param {String} [options.repository='neomjs/neo'] Target `owner/name`
+ * @param {Boolean} [options.requireCompleteEvidence=true] Fail closed to `unknown` on omitted clause evidence
+ * @param {Object} [options.runner] Optional CI runner median time-to-green telemetry
+ * @param {Object} [options.stock] Separate open-issue and open-PR counts (`{openIssues, openPullRequests}`)
+ * @param {Boolean} [options.truncated=false] Explicit top-level pagination truncation flag
+ * @param {String[]} [options.unknownReasons] Additional upstream unknown reasons to preserve
+ * @returns {ColdReadyRunwayResult} Stable contract version 1 cold-ready runway projection
+ */
+export function evaluateColdReadyRunway({
+    at, complete, incomplete = false, issues, pages, policy = COLD_READY_RUNWAY_POLICY, policySince = CLAIM_24H_SINCE,
+    privateRepositories, readError = null, referenceStates, repository = 'neomjs/neo', requireCompleteEvidence = true,
+    runner, stock, truncated = false, unknownReasons = []
+} = {}) {
+    const atMs = at === undefined ? Date.now() : (typeof at === 'number' ? at : Date.parse(at));
+    if (!Number.isFinite(atMs)) throw new TypeError(`Invalid cold-ready evaluation timestamp: ${at}`);
+
+    const observedAt = new Date(atMs).toISOString(),
+          cfg        = {...COLD_READY_RUNWAY_POLICY, ...(policy || {})},
+          repoSlug   = normalizeRepoSlug(repository),
+          dedup      = deduplicateCuratedIssues(pages !== undefined ? pages : (issues ?? []), {complete, incomplete, readError, repository: repoSlug, truncated}),
+          allUnknown = new Set([...dedup.unknownReasons, ...(Array.isArray(unknownReasons) ? unknownReasons : [])]),
+          ready      = [], excluded = [], unknown = [], repairs = [];
+
+    for (const item of dedup.issues) {
+        const ev = evaluateColdReadyIssue(item, {at: observedAt, evidenceShelf: cfg.evidenceShelf, policySince, privateRepositories, referenceStates, repository: repoSlug || '', requireCompleteEvidence});
+        if (ev.needsNativeBlockerRepair) repairs.push({number: ev.number, proseBlockers: ev.proseBlockers});
+        if (ev.status === 'ready') ready.push(ev);
+        else if (ev.status === 'excluded') excluded.push(ev);
+        else { unknown.push(ev); ev.unknownReasons.forEach(r => allUnknown.add(r)) }
+    }
+
+    ready.sort((a, b) => a.number - b.number);
+    excluded.sort((a, b) => (a.number ?? 0) - (b.number ?? 0));
+    unknown.sort((a, b) => (a.number ?? 0) - (b.number ?? 0));
+
+    const isComplete    = dedup.complete && unknown.length === 0 && allUnknown.size === 0,
+          readyCount    = isComplete ? ready.length : null,
+          stockGuard    = evaluateRunwayStockGuard(stock, cfg),
+          runnerGuard   = evaluateRunwayRunnerGuard(runner, cfg),
+          belowLowWater = isComplete ? readyCount < cfg.lowWaterThreshold : null,
+          baseRunway    = {
+              action: 'hold', belowLowWater, capacityAllowsRefill: false, captureShelfOnRed: null, evidenceShelf: cfg.evidenceShelf,
+              evidenceShelfFirst: false, isQuota: false, lowWater: false, lowWaterThreshold: cfg.lowWaterThreshold,
+              meaningfulCandidateChecks: COLD_READY_MEANINGFUL_CANDIDATE_CHECKS, needsRefill: false,
+              promoteOnlyThroughExplicitTriage: true, reasons: [], recommendedRefillRange: {max: 0, min: 0},
+              signal: 'hold-unknown', targetMax: cfg.targetMax, targetMin: cfg.targetMin
+          };
+
+    let runway;
+    if (!isComplete || stockGuard.state === 'unknown' || runnerGuard.state === 'unknown') {
+        runway = {
+            ...baseRunway,
+            action           : stockGuard.state === 'red' ? 'drain' : 'hold',
+            captureShelfOnRed: stockGuard.state === 'red' ? cfg.evidenceShelf : null,
+            lowWater         : null,
+            reasons          : [...new Set([...allUnknown, ...(stockGuard.state !== 'non-red' ? stockGuard.redReasons : []), ...(runnerGuard.state === 'unknown' ? runnerGuard.reasons : [])])],
+            signal           : 'hold-unknown'
+        }
+    } else if (stockGuard.state === 'red') {
+        runway = {...baseRunway, action: 'drain', captureShelfOnRed: cfg.evidenceShelf, reasons: [...stockGuard.redReasons], signal: 'drain-red'}
+    } else if (runnerGuard.state === 'red') {
+        runway = {...baseRunway, action: 'hold', reasons: [...runnerGuard.reasons], signal: 'hold-runner-pressure'}
+    } else if (belowLowWater) {
+        runway = {
+            ...baseRunway,
+            action                : 'refill-from-evidence-shelf',
+            capacityAllowsRefill  : true,
+            evidenceShelfFirst    : true,
+            lowWater              : true,
+            needsRefill           : true,
+            reasons               : ['below-low-water-non-red'],
+            recommendedRefillRange: {max: Math.min(stockGuard.headroomIssues, Math.max(0, cfg.targetMax - readyCount)), min: Math.min(stockGuard.headroomIssues, Math.max(0, cfg.targetMin - readyCount))},
+            signal                : 'low-water'
+        }
+    } else {
+        runway = {...baseRunway, action: 'none', capacityAllowsRefill: true, reasons: ['runway-sufficient'], signal: 'healthy'}
+    }
+
+    return {
+        complete: isComplete, contractVersion: COLD_READY_CONTRACT_VERSION,
+        deduplication: {distinctCount: dedup.distinctCount, duplicateCount: dedup.duplicateCount, rawCount: dedup.rawCount},
+        excludedIssues: excluded, mutationsPerformed: 0, observedAt, proseBlockerRepairs: repairs,
+        readyCount, readyIssues: ready, readyNumbers: ready.map(e => e.number), repository: repoSlug,
+        runner: runnerGuard, runway, state: isComplete ? 'complete' : 'unknown', stock: stockGuard,
+        unknownIssues: unknown, unknownReasons: [...allUnknown], verifiedReadyCount: ready.length
+    }
+}
+
+/**
+ * @summary Evaluates post-deployment runway health against the observation falsifiers (`>20%` invalid starts or
+ * increased contributor response wait trigger adjustment; incomplete or invalid telemetry returns `unknown` and never
+ * fabricates success).
+ * @param {Object} [options]
+ * @param {Number|null} [options.baselineResponseWaitMinutes=null] Comparable baseline response wait in minutes
+ * @param {Number|null} [options.currentResponseWaitMinutes=null] Post-deployment response wait in minutes
+ * @param {Boolean} [options.incomplete=false] True when observation data is incomplete or unverified
+ * @param {Number} options.invalidStartCount Blocked, duplicate, or unclear-repro cold starts
+ * @param {Number} [options.maxInvalidStartRatio=COLD_READY_RUNWAY_POLICY.invalidStartEscalationRatio] Escalation ceiling
+ * @param {Number} options.promotedCount Total promoted cold-ready issues in the observation window
+ * @returns {Object}
+ */
+export function evaluateRunwayObservation({
+    baselineResponseWaitMinutes = null, currentResponseWaitMinutes = null, incomplete = false,
+    invalidStartCount, maxInvalidStartRatio = COLD_READY_RUNWAY_POLICY.invalidStartEscalationRatio, promotedCount
+} = {}) {
+    const validInt  = n => Number.isInteger(n) && n >= 0,
+          validWait = n => n === null || (typeof n === 'number' && Number.isFinite(n) && n >= 0),
+          bothWaits = baselineResponseWaitMinutes !== null && currentResponseWaitMinutes !== null;
+
+    if (incomplete === true || !validInt(promotedCount) || !validInt(invalidStartCount) || invalidStartCount > promotedCount ||
+        !validWait(baselineResponseWaitMinutes) || !validWait(currentResponseWaitMinutes) ||
+        (baselineResponseWaitMinutes === null) !== (currentResponseWaitMinutes === null) ||
+        typeof maxInvalidStartRatio !== 'number' || !Number.isFinite(maxInvalidStartRatio) || maxInvalidStartRatio < 0) {
+        return {
+            adjust: null, baselineResponseWaitMinutes: validWait(baselineResponseWaitMinutes) ? baselineResponseWaitMinutes : null,
+            contractVersion: COLD_READY_CONTRACT_VERSION, currentResponseWaitMinutes: validWait(currentResponseWaitMinutes) ? currentResponseWaitMinutes : null,
+            invalidStartCount: validInt(invalidStartCount) ? invalidStartCount : null, invalidStartRateExceeded: null,
+            invalidStartRatio: null, maxInvalidStartRatio, promotedCount: validInt(promotedCount) ? promotedCount : null,
+            reasons: ['incomplete-observation'], responseWaitIncreased: null, status: 'unknown'
+        }
+    }
+
+    const invalidStartRatio        = promotedCount > 0 ? invalidStartCount / promotedCount : null,
+          invalidStartRateExceeded = invalidStartRatio !== null ? invalidStartRatio > maxInvalidStartRatio : false,
+          responseWaitIncreased    = bothWaits ? currentResponseWaitMinutes > baselineResponseWaitMinutes : null,
+          reasons                  = [...(invalidStartRateExceeded ? ['invalid-start-rate-exceeded'] : []), ...(responseWaitIncreased === true ? ['response-wait-increased'] : [])],
+          adjust                   = reasons.length > 0;
+
+    return {
+        adjust, baselineResponseWaitMinutes, contractVersion: COLD_READY_CONTRACT_VERSION, currentResponseWaitMinutes,
+        invalidStartCount, invalidStartRateExceeded, invalidStartRatio, maxInvalidStartRatio, promotedCount,
+        reasons, responseWaitIncreased, status: adjust ? 'adjust' : promotedCount === 0 ? 'insufficient-sample' : 'ok'
+    }
+}
+
+/**
+ * @summary Builds a batched GraphQL query fetching all fields required to verify the 6-clause cold-ready predicate
+ * for up to `numbers.length` candidate issues in one request.
+ * @param {Number[]} numbers Positive issue numbers
+ * @returns {String}
+ */
+export function buildColdReadyCandidatesQuery(numbers) {
+    const selections = numbers.map((num, idx) => {
+        if (!isPositiveInt(num)) throw new TypeError(`Invalid candidate issue number: ${num}`);
+        return `i${idx}: issue(number: ${num}) { databaseId number state body createdAt authorAssociation author { __typename login } ` +
+            'labels(first: 50) { pageInfo { hasNextPage } nodes { name } } ' +
+            'assignees(first: 20) { pageInfo { hasNextPage } nodes { __typename login ... on User { databaseId } } } ' +
+            'blockedBy(first: 20) { totalCount pageInfo { hasNextPage } nodes { number state repository { nameWithOwner isPrivate } } } ' +
+            'blocking(first: 10) { totalCount pageInfo { hasNextPage } nodes { number state repository { nameWithOwner isPrivate } labels(first: 20) { nodes { name } } } } ' +
+            'closedByPullRequestsReferences(first: 50, includeClosedPrs: false) { pageInfo { hasNextPage } nodes { number state repository { nameWithOwner } author { __typename login } } } ' +
+            'comments(last: 50) { pageInfo { hasPreviousPage } nodes { databaseId body createdAt updatedAt authorAssociation author { __typename login ... on User { databaseId } } userContentEdits(last: 20) { pageInfo { hasPreviousPage } nodes { editedAt diff } } } } ' +
+            'timelineItems(last: 50, itemTypes: [REOPENED_EVENT, ASSIGNED_EVENT, UNASSIGNED_EVENT]) { pageInfo { hasPreviousPage } nodes { __typename ... on ReopenedEvent { createdAt } ... on AssignedEvent { createdAt assignee { ... on User { login } } } ... on UnassignedEvent { createdAt assignee { ... on User { login } } } } } }'
+    });
+    return `query ColdReadyCandidates($owner: String!, $repo: String!) { repository(owner: $owner, name: $repo) { isPrivate ${selections.join(' ')} } }`
+}
+
+/**
+ * @summary Builds a batched GraphQL query resolving the live `OPEN`, `CLOSED`, or `MERGED` state of referenced issue
+ * or pull request numbers extracted from textual blocker phrases.
+ * @param {Number[]} numbers Positive issue or pull request numbers
+ * @returns {String}
+ */
+export function buildColdReadyReferenceStatesQuery(numbers) {
+    const selections = numbers.map((num, idx) => {
+        if (!isPositiveInt(num)) throw new TypeError(`Invalid blocker reference number: ${num}`);
+        return `ref_${idx}: issueOrPullRequest(number: ${num}) { __typename ... on Issue { state } ... on PullRequest { state } }`
+    });
+    return `query ColdReadyReferenceStates($owner: String!, $repo: String!) { repository(owner: $owner, name: $repo) { isPrivate ${selections.join(' ')} } }`
+}
+
+/**
+ * @summary Read-only GitHub collector shared by Engine workflows (`claim-responder.yml` `findCandidates`,
+ * `merge-comment.yml`) and Brain consumers: paginates curated label queries completely, deduplicates issue IDs,
+ * batch-enriches every candidate via GraphQL, resolves referenced textual blocker states in batched `issueOrPullRequest`
+ * queries, and evaluates all 6 clauses through {@link evaluateColdReadyRunway}.
+ * Performs zero mutations and preserves `unknown` on truncation or read failure.
+ * @param {Object} options
+ * @param {String|Number} [options.at] Evaluation timestamp
+ * @param {Number} [options.batchSize=20] GraphQL batch size per query
+ * @param {Object} options.github Octokit REST + GraphQL client
+ * @param {String[]} [options.labels=CURATED_LABELS] Curated labels to query sequentially
+ * @param {Object|null} [options.logger=null] Optional logger supporting `.warning(msg)`
+ * @param {Number} [options.maxSearchPages=10] Maximum search pages per label
+ * @param {String} options.owner Repository owner
+ * @param {Number} [options.perPage=50] Search items per page
+ * @param {String|null} [options.policySince=CLAIM_24H_SINCE] 24-hour claim activation timestamp
+ * @param {Set<String>|String[]} [options.privateRepositories] Optional private repository slugs
+ * @param {Map|Object} [options.referenceStates] Optional verified states for prose blocker targets
+ * @param {String} options.repo Repository name
+ * @param {Object} [options.runner] Optional runner pressure telemetry
+ * @param {Function|null} [options.search=null] Optional custom search runner `(q, perPage, page) => Promise<searchData>`
+ * @param {Object} [options.stock] Optional repository stock counts
+ * @param {Boolean} [options.throwOnIncompleteSearch=false] Rethrow search errors/incompleteness (for `merge-comment.yml`)
+ * @returns {Promise<ColdReadyRunwayResult>} Result of {@link evaluateColdReadyRunway}
+ */
+export async function resolveColdReadyCandidates({
+    at, batchSize = 20, github, labels = CURATED_LABELS, logger = null, maxSearchPages = 10, owner, perPage = 50,
+    policySince = CLAIM_24H_SINCE, privateRepositories, referenceStates, repo, runner, search = null, stock,
+    throwOnIncompleteSearch = false
+} = {}) {
+    const repository = `${owner}/${repo}`, searchPages = [], labelList = Array.isArray(labels) && labels.length > 0 ? labels : CURATED_LABELS,
+          failRunway = extra => evaluateColdReadyRunway({at, complete: false, issues: [], policySince, privateRepositories, referenceStates, repository, runner, stock, ...extra});
+
+    for (const label of labelList) {
+        const q = `repo:${owner}/${repo} is:issue is:open label:"${label}" no:assignee`, labelItems = [];
+        let   expectedTotal = null, truncated = false;
+
+        for (let page = 1; page <= maxSearchPages; page++) {
+            let data;
+            try {
+                data = typeof search === 'function'
+                    ? (page === 1 ? await search(q, perPage) : await search(q, perPage, page))
+                    : (await github.rest.search.issuesAndPullRequests(page === 1 ? {per_page: perPage, q} : {page, per_page: perPage, q}))?.data
+            } catch (error) {
+                if (throwOnIncompleteSearch) throw error;
+                logger?.warning?.(`Could not list alternative issues: ${error.message}`);
+                return failRunway({readError: error})
+            }
+
+            if (!data || typeof data !== 'object' || !Array.isArray(data.items) || data.incomplete_results === true) {
+                if (throwOnIncompleteSearch) throw new Error(`the search answered incompletely: ${q}`);
+                logger?.warning?.(`Could not list alternative issues: incomplete search results for "${label}"`);
+                return failRunway({unknownReasons: ['incomplete-results']})
+            }
+
+            labelItems.push(...data.items);
+            if (Number.isSafeInteger(data.total_count)) {
+                expectedTotal = data.total_count;
+                if (labelItems.length >= data.total_count) break;
+                if (data.items.length === 0 || page >= maxSearchPages) { truncated = true; break }
+            } else {
+                if (data.items.length < perPage) break;
+                if (page >= maxSearchPages) { truncated = true; break }
+            }
+        }
+        searchPages.push({items: labelItems, label, ...(expectedTotal !== null ? {total_count: expectedTotal} : {}), truncated})
+    }
+
+    const dedup = deduplicateCuratedIssues(searchPages, {repository});
+    if (!dedup.complete) {
+        logger?.warning?.(`Cold-ready candidate search incomplete (${dedup.unknownReasons.join(', ')}).`);
+        return failRunway({unknownReasons: dedup.unknownReasons})
+    }
+    if (dedup.issues.length === 0) {
+        return evaluateColdReadyRunway({at, complete: true, issues: [], policySince, privateRepositories, referenceStates, repository, runner, stock})
+    }
+    if (typeof github?.graphql !== 'function') {
+        logger?.warning?.('Could not verify cold-ready candidate readiness: GraphQL client unavailable.');
+        return failRunway({unknownReasons: ['read-failure']})
+    }
+
+    const enriched = [], enrichUnknowns = new Set(), chunkSize = Math.max(1, Number(batchSize) || 20);
+    for (let offset = 0; offset < dedup.issues.length; offset += chunkSize) {
+        const numbers = dedup.issues.slice(offset, offset + chunkSize).map(item => item.number);
+        let   res;
+        try {
+            res = await github.graphql(buildColdReadyCandidatesQuery(numbers), {owner, repo})
+        } catch (error) {
+            logger?.warning?.(`Could not verify cold-ready candidates via GraphQL: ${error.message}`);
+            return failRunway({readError: error})
+        }
+        const repoData = res?.repository;
+        if (!repoData || typeof repoData !== 'object') { enrichUnknowns.add('incomplete-results'); break }
+        for (let idx = 0; idx < numbers.length; idx++) {
+            const node = repoData[`i${idx}`];
+            if (!node || typeof node !== 'object' || node.number !== numbers[idx]) { enrichUnknowns.add('incomplete-results'); continue }
+            enriched.push(normalizeGraphqlColdReadyIssue(node, {repoIsPrivate: repoData.isPrivate === true, repository}))
+        }
+    }
+
+    const mergedRefStates      = referenceStates instanceof Map
+              ? new Map(referenceStates)
+              : referenceStates && typeof referenceStates === 'object' ? new Map(Object.entries(referenceStates)) : new Map(),
+          resolvedPrivateRepos = new Set(Array.isArray(privateRepositories) || privateRepositories instanceof Set ? [...privateRepositories].map(lower) : []),
+          pendingRefsByRepo    = new Map();
+
+    for (const item of enriched) {
+        if (!item || typeof item.body !== 'string') continue;
+        const itemRepo  = normalizeRepoSlug(item.repository) || repository,
+              nativeSet = new Set(
+                  (Array.isArray(item.blockedBy) ? item.blockedBy : [])
+                      .filter(b => b && isPositiveInt(b.number) && ['open', 'closed'].includes(lower(b.state)))
+                      .map(b => issueRefKey(normalizeRepoSlug(b.repository) || itemRepo, b.number))
+              );
+        for (const ref of detectProseBlockers(item.body, {excludeNumber: item.number, repository: itemRepo})) {
+            const targetRepo = ref.repository || itemRepo;
+            if (!targetRepo) continue;
+            const key = issueRefKey(targetRepo, ref.number);
+            if (nativeSet.has(key) || lookupReferenceState(mergedRefStates, targetRepo, ref.number) !== null) continue;
+            const repoKey = lower(targetRepo);
+            if (!pendingRefsByRepo.has(repoKey)) pendingRefsByRepo.set(repoKey, {numbers: new Set(), repository: targetRepo});
+            pendingRefsByRepo.get(repoKey).numbers.add(ref.number)
+        }
+    }
+
+    const refChunkSize = Math.max(chunkSize, 50);
+    for (const {numbers: refSet, repository: targetRepo} of pendingRefsByRepo.values()) {
+        const [refOwner, refRepo] = targetRepo.split('/'),
+              refNumbers          = [...refSet].sort((a, b) => a - b);
+        for (let offset = 0; offset < refNumbers.length; offset += refChunkSize) {
+            const batch = refNumbers.slice(offset, offset + refChunkSize);
+            let   refRes;
+            try {
+                refRes = await github.graphql(buildColdReadyReferenceStatesQuery(batch), {owner: refOwner, repo: refRepo})
+            } catch (error) {
+                logger?.warning?.(`Could not resolve prose blocker references for ${targetRepo} via GraphQL: ${error.message}`);
+                break
+            }
+            const refRepoData = refRes?.repository;
+            if (!refRepoData || typeof refRepoData !== 'object') continue;
+            if (refRepoData.isPrivate === true) { resolvedPrivateRepos.add(lower(targetRepo)); continue }
+            for (let idx = 0; idx < batch.length; idx++) {
+                const node = refRepoData[`ref_${idx}`],
+                      st   = typeof node?.state === 'string' ? node.state.toUpperCase() : '';
+                if (['OPEN', 'CLOSED', 'MERGED'].includes(st)) mergedRefStates.set(issueRefKey(targetRepo, batch[idx]), st)
+            }
+        }
+    }
+
+    const projection = evaluateColdReadyRunway({
+        at, complete: enrichUnknowns.size === 0, issues: enriched, policySince,
+        privateRepositories: resolvedPrivateRepos, referenceStates: mergedRefStates,
+        repository, requireCompleteEvidence: true, runner, stock, unknownReasons: [...enrichUnknowns]
+    });
+    return {...projection, deduplication: {distinctCount: dedup.distinctCount, duplicateCount: dedup.duplicateCount, rawCount: dedup.rawCount}}
 }
 
 /**
@@ -363,69 +1330,6 @@ export function mergePageUrl(login, id, repository, number) {
 }
 
 /**
- * @summary Parses an explicit ISO-8601 timestamp with timezone (`Z` or `±HH:MM`, optional 1-3 fractional digits) or a
- * finite epoch millisecond number, rejecting ambiguous locale dates and impossible calendar rollovers (such as
- * `2026-02-30`).
- * @param {String|Number|null|undefined} value
- * @returns {Number} Epoch milliseconds, or `NaN` when invalid
- * @private
- */
-function parseTimestampMs(value) {
-    if (typeof value === 'number') {
-        return Number.isFinite(value) ? value : NaN
-    }
-
-    if (typeof value !== 'string') {
-        return NaN
-    }
-
-    const match = ISO_TIMESTAMP.exec(value);
-
-    if (!match) {
-        return NaN
-    }
-
-    const
-        year   = Number(match[1]),
-        month  = Number(match[2]),
-        day    = Number(match[3]),
-        hour   = Number(match[4]),
-        minute = Number(match[5]),
-        second = Number(match[6]),
-        ms     = match[7] ? Number(match[7].padEnd(3, '0')) : 0;
-
-    if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59 || second > 59) {
-        return NaN
-    }
-
-    let offsetMs = 0;
-
-    if (match[8] !== 'Z') {
-        const
-            offsetHours   = Number(match[10]),
-            offsetMinutes = Number(match[11]);
-
-        if (offsetHours > 23 || offsetMinutes > 59) {
-            return NaN
-        }
-
-        offsetMs = (match[9] === '+' ? -1 : 1) * (offsetHours * 60 + offsetMinutes) * 60000
-    }
-
-    const utcDate = new Date(Date.UTC(year, month - 1, day, hour, minute, second, ms));
-
-    if (
-        utcDate.getUTCFullYear() !== year ||
-        utcDate.getUTCMonth() !== month - 1 ||
-        utcDate.getUTCDate() !== day
-    ) {
-        return NaN
-    }
-
-    return utcDate.getTime() + offsetMs
-}
-
-/**
  * @summary Reports whether a merge timestamp qualifies for a merge page under `since`. Accepts only explicit ISO-8601
  * timestamps with timezone (`Z` or `±HH:MM`) or finite epoch milliseconds (rejecting calendar rollovers and ambiguous
  * non-ISO dates). Returns `false` while `since` is `null` or `mergedAt` is absent/invalid; throws on an invalid
@@ -437,18 +1341,10 @@ function parseTimestampMs(value) {
  * @throws {TypeError} When `since` is non-null and not a valid ISO-8601 timestamp with timezone or finite epoch ms
  */
 export function hasMergePage(mergedAt, since = MERGE_PAGES_SINCE) {
-    if (since === null) {
-        return false
-    }
-
-    const sinceMs = parseTimestampMs(since);
-
-    if (!Number.isFinite(sinceMs)) {
-        throw new TypeError(`since must be null, a valid ISO-8601 timestamp with timezone, or finite epoch ms, got ${since}`)
-    }
-
-    const mergedMs = parseTimestampMs(mergedAt);
-
+    if (since === null) return false;
+    const sinceMs = parseStrictIsoMs(since);
+    if (!Number.isFinite(sinceMs)) throw new TypeError(`since must be null, a valid ISO-8601 timestamp with timezone, or finite epoch ms, got ${since}`);
+    const mergedMs = parseStrictIsoMs(mergedAt);
     return Number.isFinite(mergedMs) && mergedMs >= sinceMs
 }
 
@@ -469,20 +1365,29 @@ export function parseOptOut(text) {
 }
 
 /**
- * @summary Up to two open curated issues to suggest after a merge. An issue that shares a label with the merged work
- * comes first, and that label is its reason; the curated, type and `ai` labels say nothing about the work and never
- * count. The order is rotated by `seed`, so two contributors merged in the same hour are not sent to one issue.
+ * @summary Up to two cold-ready open curated issues to suggest after a merge, filtered and deduplicated through the
+ * canonical {@link evaluateColdReadyRunway} predicate. An issue that shares a domain label with the merged work comes
+ * first, and that label is its reason; curated, type, and `ai` labels never count. The order is rotated by `seed`, so
+ * two contributors merged in the same hour are not sent to one issue.
  * @param {Object} options
+ * @param {String|Number} [options.at] Evaluation timestamp for claim freshness
+ * @param {Object[]} [options.candidates=[]] Curated candidate issues: `number`, `labels`, plus optional full cold-ready fields
  * @param {String[]} [options.closedLabels=[]] The labels of the issues the pull request closed
- * @param {Object[]} [options.candidates=[]] Open, unassigned curated issues: `number`, `labels`
+ * @param {String|null} [options.policySince=CLAIM_24H_SINCE] 24-hour claim activation timestamp
+ * @param {Map|Object} [options.referenceStates] Verified open/closed/merged states for prose blocker targets
+ * @param {String} [options.repository=''] Target `owner/name`
+ * @param {Boolean} [options.requireCompleteEvidence=false] Fail closed on omitted deep fields (true for full checks)
  * @param {String} [options.seed=''] The author's login
  * @returns {{number: Number, reason: String|null}[]}
  */
-export function nextIssues({closedLabels = [], candidates = [], seed = ''}) {
-    const
-        shared  = new Set(closedLabels.filter(label => !GENERIC_LABELS.has(label))),
-        reasons = new Map(candidates.map(issue => [issue.number, labelNames(issue).find(label => shared.has(label)) || null])),
-        rotated = pickAlternatives({candidates: [...reasons.keys()], seed, count: reasons.size});
+export function nextIssues({
+    at, candidates = [], closedLabels = [], policySince = CLAIM_24H_SINCE, referenceStates, repository = '',
+    requireCompleteEvidence = false, seed = ''
+}) {
+    const projection = evaluateColdReadyRunway({at, issues: candidates, policySince, referenceStates, repository, requireCompleteEvidence}),
+          shared     = new Set(closedLabels.filter(label => !GENERIC_LABELS.has(label))),
+          reasons    = new Map(projection.readyIssues.map(issue => [issue.number, issue.labels.find(label => shared.has(label)) || null])),
+          rotated    = pickAlternatives({candidates: [...reasons.keys()], count: reasons.size, seed});
 
     return [...rotated.filter(number => reasons.get(number)), ...rotated.filter(number => !reasons.get(number))]
         .slice(0, 2)
@@ -558,6 +1463,25 @@ function eligibleBadgeUrl(pullRequest, badgesSince, optOut) {
 }
 
 /**
+ * @summary Extracts `owner/repo` from a GitHub repository URL, or empty string when malformed.
+ * @param {String} repoUrl
+ * @returns {String}
+ * @private
+ */
+function repositorySlug(repoUrl) {
+    if (typeof repoUrl !== 'string' || !repoUrl.trim()) return '';
+
+    try {
+        const parsed = new URL(repoUrl);
+        if (parsed.search || parsed.hash) return '';
+        const segments = parsed.pathname.replace(/\/+$/, '').split('/').filter(Boolean);
+        return segments.length === 2 ? `${segments[0]}/${segments[1]}` : ''
+    } catch {
+        return ''
+    }
+}
+
+/**
  * @summary Extracts the plain repository name segment from a GitHub repository URL (`https://github.com/<owner>/<repo>`),
  * returning null for malformed URLs, extra path segments, queries or fragments.
  * @param {String} repoUrl
@@ -565,23 +1489,9 @@ function eligibleBadgeUrl(pullRequest, badgesSince, optOut) {
  * @private
  */
 function repositoryName(repoUrl) {
-    if (typeof repoUrl !== 'string' || !repoUrl.trim()) {
-        return null
-    }
+    const slug = repositorySlug(repoUrl);
 
-    try {
-        const parsed = new URL(repoUrl);
-
-        if (parsed.search || parsed.hash) {
-            return null
-        }
-
-        const segments = parsed.pathname.replace(/\/+$/, '').split('/').filter(Boolean);
-
-        return segments.length === 2 ? segments[1] : null
-    } catch {
-        return null
-    }
+    return slug ? slug.split('/')[1] : null
 }
 
 /**
@@ -707,10 +1617,15 @@ function renderEngineNextWithoutIssues() {
  * `user.id`, `user.type`
  * @param {Number} options.mergedBefore The author's merged pull requests before this one
  * @param {Object[]} [options.comments=[]] The pull request's comments
+ * @param {String|Number} [options.at] Evaluation timestamp for candidate cold-ready claim freshness
  * @param {Object[]} [options.candidates=[]] See {@link nextIssues}
+ * @param {Boolean} [options.candidatesComplete=true] False when candidate discovery was incomplete/unknown (omits next line rather than falsely reporting 0 issues)
  * @param {String[]} [options.closedLabels=[]] See {@link nextIssues}
  * @param {String[]} [options.paths=[]] The files the pull request changed
+ * @param {String|null} [options.policySince=CLAIM_24H_SINCE] 24-hour claim activation timestamp
+ * @param {Map|Object} [options.referenceStates] Verified open/closed/merged states for prose blocker targets
  * @param {String} options.repoUrl e.g. `https://github.com/neomjs/neo`, which also picks the {@link invitation}
+ * @param {Boolean} [options.requireCompleteEvidence=false] Fail closed on omitted candidate evidence
  * @param {String|null} [options.badgesSince=BADGES_SINCE]
  * @param {String|null} [options.mergePagesSince=MERGE_PAGES_SINCE]
  * @param {Boolean} [options.folderWritten=false] Whether the workflow found the account's badge folder on Pages main
@@ -719,35 +1634,29 @@ function renderEngineNextWithoutIssues() {
  * @returns {{body: String}|null}
  * @throws {TypeError} When `mergedBefore` is not a count, so the workflow warns instead of posting a wrong standing
  */
-export function decideMergeComment({pullRequest, mergedBefore, comments = [], candidates = [], closedLabels = [], paths = [], repoUrl, badgesSince = BADGES_SINCE, mergePagesSince = MERGE_PAGES_SINCE, optOut = null, folderWritten = false}) {
-    if (!pullRequest?.merged || !isOutsideHuman(pullRequest)) {
-        return null
-    }
+export function decideMergeComment({
+    at, badgesSince = BADGES_SINCE, candidates = [], candidatesComplete = true, closedLabels = [], comments = [],
+    folderWritten = false, mergedBefore, mergePagesSince = MERGE_PAGES_SINCE, optOut = null, paths = [],
+    policySince = CLAIM_24H_SINCE, pullRequest, referenceStates, repoUrl, requireCompleteEvidence = false
+}) {
+    if (!pullRequest?.merged || !isOutsideHuman(pullRequest)) return null;
 
     const marker = mergeMarker(pullRequest.number);
 
     // Under a heads-up, a later dispatch would thank for a merge its author was already told of
-    if ([marker, headsUpMarker(pullRequest.number)].some(either => botMarked(comments, either).length > 0)) {
-        return null
-    }
+    if ([marker, headsUpMarker(pullRequest.number)].some(either => botMarked(comments, either).length > 0)) return null;
+    if (!Number.isInteger(mergedBefore) || mergedBefore < 0) throw new TypeError(`mergedBefore must be a count, got ${mergedBefore}`);
 
-    if (!Number.isInteger(mergedBefore) || mergedBefore < 0) {
-        throw new TypeError(`mergedBefore must be a count, got ${mergedBefore}`)
-    }
-
-    const
-        count        = mergedBefore + 1,
-        atRung       = RUNGS.some(entry => entry.merges === count),
-        suggested    = nextIssues({closedLabels, candidates, seed: pullRequest.user.login}),
-        standingLine = renderStanding(count) + (count === RETURNING_AT
-            ? ' You can now hold two curated claims at once in this repository.' : ''),
-        nextLine      = suggested.length > 0
-            ? renderNext(suggested, repoUrl)
-            : repoUrl === ENGINE_REPO ? renderEngineNextWithoutIssues() : null,
-        badgeUrl      = eligibleBadgeUrl(pullRequest, badgesSince, optOut),
-        writtenUrl    = folderWritten === true ? badgeUrl : null,
-        mergePageHref = eligibleMergePageUrl(pullRequest, badgeUrl, mergePagesSince, repoUrl),
-        mergePageLine = mergePageHref ? renderMergePage(mergePageHref) : null;
+    const count        = mergedBefore + 1,
+          atRung       = RUNGS.some(entry => entry.merges === count),
+          evalAt       = at ?? (Number.isFinite(parseStrictIsoMs(pullRequest.merged_at)) ? pullRequest.merged_at : new Date().toISOString()),
+          suggested    = candidatesComplete === false ? [] : nextIssues({at: evalAt, candidates, closedLabels, policySince, referenceStates, repository: repositorySlug(repoUrl), requireCompleteEvidence, seed: pullRequest.user.login}),
+          standingLine = renderStanding(count) + (count === RETURNING_AT ? ' You can now hold two curated claims at once in this repository.' : ''),
+          nextLine     = candidatesComplete === false ? null : suggested.length > 0 ? renderNext(suggested, repoUrl) : repoUrl === ENGINE_REPO ? renderEngineNextWithoutIssues() : null,
+        badgeUrl       = eligibleBadgeUrl(pullRequest, badgesSince, optOut),
+        writtenUrl     = folderWritten === true ? badgeUrl : null,
+        mergePageHref  = eligibleMergePageUrl(pullRequest, badgeUrl, mergePagesSince, repoUrl),
+        mergePageLine  = mergePageHref ? renderMergePage(mergePageHref) : null;
 
     const paragraphs = atRung ? [
         count === 1
