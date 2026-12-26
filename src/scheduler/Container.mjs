@@ -144,11 +144,6 @@ class Container extends GridContainer {
          */
         ntype: 'scheduler',
         /**
-         * @member {String[]} baseCls=['neo-scheduler','neo-grid-container']
-         * @protected
-         */
-        baseCls: ['neo-scheduler', 'neo-grid-container'],
-        /**
          * Optional extra CSS class(es) added to each `.neo-timeline-bar` node.
          * @member {String|String[]|null} barCls_=null
          * @reactive
@@ -177,6 +172,11 @@ class Container extends GridContainer {
          * @reactive
          */
         barRenderer_: null,
+        /**
+         * @member {String[]} baseCls=['neo-scheduler','neo-grid-container']
+         * @protected
+         */
+        baseCls: ['neo-scheduler', 'neo-grid-container'],
         /**
          * Horizontal overscan buffer in pixels on each side of the visible center viewport.
          * @member {Number} bufferPx_=400
@@ -434,11 +434,13 @@ class Container extends GridContainer {
     afterSetAppName(value, oldValue) {
         super.afterSetAppName(value, oldValue);
 
-        if (value && this.eventDragZone) {
-            this.eventDragZone.appName = value
+        let me = this;
+
+        if (value && me.eventDragZone) {
+            me.eventDragZone.appName = value
         }
-        if (value && this.eventEditor) {
-            this.eventEditor.appName = value
+        if (value && me.eventEditor) {
+            me.eventEditor.appName = value
         }
     }
 
@@ -471,15 +473,22 @@ class Container extends GridContainer {
      * @protected
      */
     afterSetEditable(value, oldValue) {
-        this.keyboardNavigation?.closeEditMenu();
-        if (!value && this.eventEditor && !this.eventEditor.hidden) {
-            this.eventEditor.hide()
+        let me = this;
+
+        me.keyboardNavigation?.closeEditMenu();
+        if (!value && me.eventEditor && !me.eventEditor.hidden) {
+            me.eventEditor.hide()
         }
 
-        this.timelineColumn?.refreshMountedRows()
+        me.timelineColumn?.refreshMountedRows()
     }
 
-    /** @summary Relays a replacement store before releasing the previous owned store. */
+    /**
+     * @summary Relays a replacement store before releasing the previous owned store.
+     * @param {Neo.timeline.store.Events|Object|null} value
+     * @param {Neo.timeline.store.Events|Object|null} oldValue
+     * @protected
+     */
     afterSetEventStore(value, oldValue) {
         this.relayTimelineConfig('eventStore', value, oldValue);
         if (oldValue && oldValue !== value && this.#ownedStores.has(oldValue)) oldValue.destroy()
@@ -506,6 +515,20 @@ class Container extends GridContainer {
     }
 
     /**
+     * @summary Rebuilds the grid columns when `resourceColumns` changes at runtime.
+     * @param {Object[]} value
+     * @param {Object[]} oldValue
+     * @protected
+     */
+    afterSetResourceColumns(value, oldValue) {
+        let me = this;
+
+        if (oldValue !== undefined && me.configsApplied && me._columns) {
+            me.createColumns(null, me._columns)
+        }
+    }
+
+    /**
      * @summary Keeps the floating editor in its owner's theme unless the editor declares its own.
      * @param {String|null} value
      * @param {String|null} oldValue
@@ -514,28 +537,23 @@ class Container extends GridContainer {
     afterSetTheme(value, oldValue) {
         super.afterSetTheme(value, oldValue);
 
-        let editor = this.eventEditor;
-        if (this.#editorInheritsTheme && editor && !editor.isDestroyed) {
-            editor.theme = this.getTheme()
-        }
-    }
+        let me     = this,
+            editor = me.eventEditor;
 
-    /** @summary Relays a replacement axis before releasing the previous owned axis. */
-    afterSetTimeAxis(value, oldValue) {
-        this.relayTimelineConfig('timeAxis', value, oldValue);
-        if (oldValue && oldValue !== value && this.#ownedAxes.has(oldValue)) oldValue.destroy()
+        if (me.#editorInheritsTheme && editor && !editor.isDestroyed) {
+            editor.theme = me.getTheme()
+        }
     }
 
     /**
-     * @summary Rebuilds the grid columns when `resourceColumns` changes at runtime.
-     * @param {Object[]} value
-     * @param {Object[]} oldValue
+     * @summary Relays a replacement axis before releasing the previous owned axis.
+     * @param {Neo.timeline.TimeAxis|Object|null} value
+     * @param {Neo.timeline.TimeAxis|Object|null} oldValue
      * @protected
      */
-    afterSetResourceColumns(value, oldValue) {
-        if (oldValue !== undefined && this.configsApplied && this._columns) {
-            this.createColumns(null, this._columns)
-        }
+    afterSetTimeAxis(value, oldValue) {
+        this.relayTimelineConfig('timeAxis', value, oldValue);
+        if (oldValue && oldValue !== value && this.#ownedAxes.has(oldValue)) oldValue.destroy()
     }
 
     /**
@@ -547,12 +565,14 @@ class Container extends GridContainer {
     afterSetWindowId(value, oldValue) {
         super.afterSetWindowId(value, oldValue);
 
-        this.keyboardNavigation?.closeEditMenu(true);
-        if (this.eventDragZone) {
-            this.eventDragZone.windowId = value
+        let me = this;
+
+        me.keyboardNavigation?.closeEditMenu(true);
+        if (me.eventDragZone) {
+            me.eventDragZone.windowId = value
         }
-        if (this.eventEditor) {
-            this.eventEditor.windowId = value
+        if (me.eventEditor) {
+            me.eventEditor.windowId = value
         }
     }
 
@@ -605,44 +625,6 @@ class Container extends GridContainer {
     }
 
     /**
-     * @summary Relays a container-level timeline config change to {@link #timelineColumn}, its header component, and/or {@link #eventDragZone}.
-     * @description Consults {@link Neo.scheduler.Container.timelineRelays} for `configName`, forwarding `value` to
-     * `timelineColumn`, `timelineColumn.headerComponent`, and `eventDragZone`, and refreshing mounted rows when `refreshRows` is set.
-     * @param {String} configName
-     * @param {*} value
-     * @param {*} oldValue
-     * @protected
-     */
-    relayTimelineConfig(configName, value, oldValue) {
-        let
-            descriptor = this.constructor.timelineRelays?.[configName],
-            column     = this.timelineColumn;
-
-        if (!descriptor || (!descriptor.always && oldValue === undefined)) {
-            return
-        }
-
-        if (descriptor.column && column) {
-            let colProp  = typeof descriptor.column === 'string' ? descriptor.column : configName,
-                colValue = configName === 'eventStore' ? this.getTimelineColumnStore() : value;
-            if (!descriptor.always || column[colProp] !== colValue) {
-                column[colProp] = colValue
-            }
-            if (descriptor.header && column.headerComponent) {
-                let headerProp = typeof descriptor.header === 'string' ? descriptor.header : configName;
-                column.headerComponent[headerProp] = value
-            }
-            if (descriptor.refreshRows) {
-                column.refreshMountedRows()
-            }
-        }
-
-        if (descriptor.dragZone && this.eventDragZone) {
-            this.eventDragZone[descriptor.dragZone] = configName === 'eventStore' ? this.getTimelineRecordStore() : value
-        }
-    }
-
-    /**
      * @summary Coerces `eventStore` config objects into a {@link Neo.timeline.store.Events} instance.
      * @param {Neo.timeline.store.Events|Object|null} value
      * @returns {Neo.timeline.store.Events|null}
@@ -671,48 +653,6 @@ class Container extends GridContainer {
         if (axis !== value) this.#ownedAxes.add(axis);
         return axis
     }
-
-    /**
-     * @summary Returns the descriptors for the locked resource columns.
-     * @returns {Object[]}
-     * @protected
-     */
-    getTimelineLockedColumns() { return this.resourceColumns }
-
-    /**
-     * @summary Returns the timeline column class used by this family.
-     * @returns {Function}
-     * @protected
-     */
-    getTimelineColumnClass() { return TimelineColumn }
-
-    /**
-     * @summary Returns the store whose records the timeline edits.
-     * @returns {Neo.data.Store|null}
-     * @protected
-     */
-    getTimelineRecordStore() { return this.eventStore }
-
-    /**
-     * @summary Returns the gesture zone class used by this family.
-     * @returns {Function}
-     * @protected
-     */
-    getEventDragZoneClass() { return SchedulerEventDragZone }
-
-    /**
-     * @summary Returns the family defaults used when creating its gesture zone.
-     * @returns {Object}
-     * @protected
-     */
-    getEventDragZoneDefaults() { return {useProxy: true, moveInMainThread: false} }
-
-    /**
-     * @summary Returns the event store projected by the timeline column.
-     * @returns {Neo.data.Store|null}
-     * @protected
-     */
-    getTimelineColumnStore() { return this.eventStore }
 
     /**
      * @summary Assembles the locked and timeline column descriptors.
@@ -802,46 +742,6 @@ class Container extends GridContainer {
     }
 
     /**
-     * @summary Builds the combined resource + timeline column collection and caches {@link #timelineColumn}.
-     * @param {Object[]|null} columns
-     * @param {Neo.collection.Base|Object[]} [oldColumns=this._columns]
-     * @returns {Neo.collection.Base}
-     */
-    createColumns(columns, oldColumns=this._columns) {
-        let
-            me         = this,
-            built      = me.buildSchedulerColumns(columns),
-            collection = super.createColumns(built, oldColumns);
-
-        me.timelineColumn = collection?.get(me.timelineDataField) ||
-            collection?.items?.find(col => col instanceof TimelineColumn) || null;
-
-        return collection
-    }
-
-    /**
-     * @summary Destroys {@link #eventEditor} and {@link #eventDragZone} before tearing down the grid container.
-     * @param {...any} args
-     */
-    destroy(...args) {
-        let axis = this.timeAxis, store = this.eventStore;
-        this.keyboardNavigation?.destroy();
-        this.keyboardNavigation = null;
-        this.eventEditor?.destroy();
-        this.eventEditor    = null;
-        this.eventDragZone?.destroy();
-        this.setSilent({
-            eventDragZone    : null,
-            keyboardMoveQueue: null,
-            timelineColumn   : null
-        });
-
-        super.destroy(...args);
-        if (axis && this.#ownedAxes.has(axis)) axis.destroy();
-        if (store && this.#ownedStores.has(store)) store.destroy()
-    }
-
-    /**
      * @summary Commits an editor or drag gesture through the scheduler's single writer. The editor holds what the person
      * typed, so its range below {@link #getMinimumDurationMs} is refused where a gesture would be clamped.
      * @param {Neo.data.Model} record Current event record.
@@ -870,27 +770,64 @@ class Container extends GridContainer {
     }
 
     /**
-     * @summary Returns the container's shared {@link Neo.timeline.EventEditor} instance, creating it lazily on first access.
-     * @returns {Neo.timeline.EventEditor}
+     * @summary Configures the floating preview for a bar gesture.
+     * @param {Neo.timeline.draggable.EventDragZone} zone Gesture zone.
+     * @param {Object} barNode Dragged bar VDOM.
+     * @param {Neo.data.Model} record Dragged record.
+     * @protected
      */
-    ensureEventEditor() {
-        let me = this;
-
-        if (!me.eventEditor || me.eventEditor.isDestroyed) {
-            let config = {...me.getDefaultEditorConfig(), ...me.editorConfig};
-            me.eventEditor = Neo.create({
-                module  : EventEditor,
-                appName : me.appName,
-                id      : `${me.id}__event-editor`,
-                owner   : me,
-                theme   : me.getTheme(),
-                windowId: me.windowId,
-                ...config
-            });
-            me.#editorInheritsTheme = !Object.hasOwn(config, 'theme')
+    configureEventDragPreview(zone, barNode, record) {
+        let barClasses = Array.isArray(barNode.cls) ? barNode.cls : String(barNode.cls || '').split(/\s+/);
+        zone.dragProxyConfig = {
+            ...zone.dragProxyConfig,
+            vdom: {
+                cls : ['neo-scheduler-drag-preview', ...barClasses.filter(cls => cls.startsWith('neo-scheduler-bar-'))],
+                text: String(record[this.titleField] ?? '')
+            }
         }
+    }
 
-        return me.eventEditor
+    /**
+     * @summary Builds the combined resource + timeline column collection and caches {@link #timelineColumn}.
+     * @param {Object[]|null} columns
+     * @param {Neo.collection.Base|Object[]} [oldColumns=this._columns]
+     * @returns {Neo.collection.Base}
+     */
+    createColumns(columns, oldColumns=this._columns) {
+        let
+            me         = this,
+            built      = me.buildSchedulerColumns(columns),
+            collection = super.createColumns(built, oldColumns);
+
+        me.timelineColumn = collection?.get(me.timelineDataField) ||
+            collection?.items?.find(col => col instanceof TimelineColumn) || null;
+
+        return collection
+    }
+
+    /**
+     * @summary Destroys {@link #eventEditor} and {@link #eventDragZone} before tearing down the grid container.
+     * @param {...any} args
+     */
+    destroy(...args) {
+        let me    = this,
+            axis  = me.timeAxis,
+            store = me.eventStore;
+
+        me.keyboardNavigation?.destroy();
+        me.keyboardNavigation = null;
+        me.eventEditor?.destroy();
+        me.eventEditor        = null;
+        me.eventDragZone?.destroy();
+        me.setSilent({
+            eventDragZone    : null,
+            keyboardMoveQueue: null,
+            timelineColumn   : null
+        });
+
+        super.destroy(...args);
+        if (axis && me.#ownedAxes.has(axis)) axis.destroy();
+        if (store && me.#ownedStores.has(store)) store.destroy()
     }
 
     /**
@@ -927,6 +864,30 @@ class Container extends GridContainer {
         }
 
         return me.eventDragZone
+    }
+
+    /**
+     * @summary Returns the container's shared {@link Neo.timeline.EventEditor} instance, creating it lazily on first access.
+     * @returns {Neo.timeline.EventEditor}
+     */
+    ensureEventEditor() {
+        let me = this;
+
+        if (!me.eventEditor || me.eventEditor.isDestroyed) {
+            let config = {...me.getDefaultEditorConfig(), ...me.editorConfig};
+            me.eventEditor = Neo.create({
+                module  : EventEditor,
+                appName : me.appName,
+                id      : `${me.id}__event-editor`,
+                owner   : me,
+                theme   : me.getTheme(),
+                windowId: me.windowId,
+                ...config
+            });
+            me.#editorInheritsTheme = !Object.hasOwn(config, 'theme')
+        }
+
+        return me.eventEditor
     }
 
     /**
@@ -993,6 +954,15 @@ class Container extends GridContainer {
     }
 
     /**
+     * @summary Returns gesture context when a bar gesture is enabled for this family.
+     * @param {Neo.timeline.draggable.EventDragZone} zone Gesture zone.
+     * @param {Object[]} path Pointer path.
+     * @returns {Object|null}
+     * @protected
+     */
+    getBarDragContext(zone, path) { return this.barDraggable ? {} : null }
+
+    /**
      * @summary Resolves the horizontal track origin in viewport pixels for a timeline bar or empty-track gesture.
      * @param {Object}              [data={}]
      * @param {Object|null}         [data.barNode=null]   Dragged bar VDOM node, if dragging an existing bar
@@ -1052,6 +1022,20 @@ class Container extends GridContainer {
     }
 
     /**
+     * @summary Returns the gesture zone class used by this family.
+     * @returns {Function}
+     * @protected
+     */
+    getEventDragZoneClass() { return SchedulerEventDragZone }
+
+    /**
+     * @summary Returns the family defaults used when creating its gesture zone.
+     * @returns {Object}
+     * @protected
+     */
+    getEventDragZoneDefaults() { return {useProxy: true, moveInMainThread: false} }
+
+    /**
      * @summary The shortest an event may last: {@link #minimumDuration}, else the axis' `snapMinutes`, else 15 minutes.
      * @returns {Number} Milliseconds
      */
@@ -1067,13 +1051,17 @@ class Container extends GridContainer {
      * @returns {Neo.data.Model[]}
      */
     getResourceEvents(resourceId, start=null, end=null) {
-        let {eventStore: store, timeAxis: axis} = this;
+        let me                                  = this,
+            {eventStore: store, timeAxis: axis} = me;
+
         if (!store) return [];
         if (typeof store.getResourceEvents === 'function') {
             return store.getResourceEvents(resourceId, start, end)
         }
 
-        let from = start ?? axis?.start, to = end ?? axis?.end;
+        let from = start ?? axis?.start,
+            to   = end   ?? axis?.end;
+
         if (from == null || to == null) return [];
 
         if (resourceId != null && typeof store.getRangeRecords === 'function' &&
@@ -1081,22 +1069,21 @@ class Container extends GridContainer {
             return store.getRangeRecords(from, to, resourceId)
         }
 
-        if (this.startDateField === 'startDate' && this.endDateField === 'endDate' && resourceId != null) {
+        if (me.startDateField === 'startDate' && me.endDateField === 'endDate' && resourceId != null) {
             return typeof store.getRangeRecords === 'function'
                 ? store.getRangeRecords(from, to, resourceId)
                 : EventStore.getRangeRecords(store, from, to, resourceId)
         }
 
-        let
-            fromMs = new Date(from).getTime(),
+        let fromMs = new Date(from).getTime(),
             toMs   = new Date(to).getTime(),
             result = [];
 
         for (let i = 0; i < store.getCount(); i++) {
             let record = store.getAt(i);
             if (record && EventStore.sameResourceId(record.resourceId, resourceId) &&
-                EventStore.intersectsRange(new Date(record[this.startDateField]).getTime(),
-                    new Date(record[this.endDateField]).getTime(), fromMs, toMs)) {
+                EventStore.intersectsRange(new Date(record[me.startDateField]).getTime(),
+                    new Date(record[me.endDateField]).getTime(), fromMs, toMs)) {
                 result.push(record)
             }
         }
@@ -1104,35 +1091,32 @@ class Container extends GridContainer {
     }
 
     /**
-     * @summary Normalizes single-object `{record|key|eventId, ...changes, meta}` arguments into
-     * `{eventIdOrRecord, changes, meta}` for {@link #moveEvent} and subclass overrides.
-     * @param {Neo.data.Model|Object|String|Number} eventIdOrRecord
-     * @param {Object} [changes={}]
-     * @param {Object} [meta={}]
-     * @param {Number} [argCount=arguments.length]
-     * @returns {{eventIdOrRecord: *, changes: Object, meta: Object}}
+     * @summary Returns the timeline column class used by this family.
+     * @returns {Function}
      * @protected
      */
-    normalizeMoveEventArgs(eventIdOrRecord, changes={}, meta={}, argCount=arguments.length, idField='eventId') {
-        if (
-            argCount === 1 &&
-            eventIdOrRecord &&
-            typeof eventIdOrRecord === 'object' &&
-            !eventIdOrRecord.isModel &&
-            (
-                eventIdOrRecord.record  !== undefined ||
-                eventIdOrRecord.key     !== undefined ||
-                eventIdOrRecord[idField] !== undefined
-            )
-        ) {
-            let {record: optRecord, key, [idField]: id, meta: optMeta, ...rest} = eventIdOrRecord;
-            eventIdOrRecord = optRecord ?? key ?? id;
-            changes         = rest;
-            meta            = optMeta || {}
-        }
+    getTimelineColumnClass() { return TimelineColumn }
 
-        return {eventIdOrRecord, changes, meta}
-    }
+    /**
+     * @summary Returns the event store projected by the timeline column.
+     * @returns {Neo.data.Store|null}
+     * @protected
+     */
+    getTimelineColumnStore() { return this.eventStore }
+
+    /**
+     * @summary Returns the descriptors for the locked resource columns.
+     * @returns {Object[]}
+     * @protected
+     */
+    getTimelineLockedColumns() { return this.resourceColumns }
+
+    /**
+     * @summary Returns the store whose records the timeline edits.
+     * @returns {Neo.data.Store|null}
+     * @protected
+     */
+    getTimelineRecordStore() { return this.eventStore }
 
     /**
      * @summary Single writer for rescheduling, reassigning, or editing an event record (`drag`, `resize`, `keyboard`,
@@ -1322,6 +1306,37 @@ class Container extends GridContainer {
     }
 
     /**
+     * @summary Normalizes single-object `{record|key|eventId, ...changes, meta}` arguments into
+     * `{eventIdOrRecord, changes, meta}` for {@link #moveEvent} and subclass overrides.
+     * @param {Neo.data.Model|Object|String|Number} eventIdOrRecord
+     * @param {Object} [changes={}]
+     * @param {Object} [meta={}]
+     * @param {Number} [argCount=arguments.length]
+     * @returns {{eventIdOrRecord: *, changes: Object, meta: Object}}
+     * @protected
+     */
+    normalizeMoveEventArgs(eventIdOrRecord, changes={}, meta={}, argCount=arguments.length, idField='eventId') {
+        if (
+            argCount === 1 &&
+            eventIdOrRecord &&
+            typeof eventIdOrRecord === 'object' &&
+            !eventIdOrRecord.isModel &&
+            (
+                eventIdOrRecord.record  !== undefined ||
+                eventIdOrRecord.key     !== undefined ||
+                eventIdOrRecord[idField] !== undefined
+            )
+        ) {
+            let {record: optRecord, key, [idField]: id, meta: optMeta, ...rest} = eventIdOrRecord;
+            eventIdOrRecord = optRecord ?? key ?? id;
+            changes         = rest;
+            meta            = optMeta || {}
+        }
+
+        return {eventIdOrRecord, changes, meta}
+    }
+
+    /**
      * @summary Opens the shared {@link #eventEditor} when a `.neo-timeline-bar` is double-clicked and {@link #editable} is `true`.
      * @param {Object} [data={}]
      * @returns {Neo.timeline.EventEditor|null}
@@ -1343,33 +1358,6 @@ class Container extends GridContainer {
         }
 
         return me.openEventEditor(eventId, barNode?.id || data.target?.id || null)
-    }
-
-    /**
-     * @summary Returns gesture context when a bar gesture is enabled for this family.
-     * @param {Neo.timeline.draggable.EventDragZone} zone Gesture zone.
-     * @param {Object[]} path Pointer path.
-     * @returns {Object|null}
-     * @protected
-     */
-    getBarDragContext(zone, path) { return this.barDraggable ? {} : null }
-
-    /**
-     * @summary Configures the floating preview for a bar gesture.
-     * @param {Neo.timeline.draggable.EventDragZone} zone Gesture zone.
-     * @param {Object} barNode Dragged bar VDOM.
-     * @param {Neo.data.Model} record Dragged record.
-     * @protected
-     */
-    configureEventDragPreview(zone, barNode, record) {
-        let barClasses = Array.isArray(barNode.cls) ? barNode.cls : String(barNode.cls || '').split(/\s+/);
-        zone.dragProxyConfig = {
-            ...zone.dragProxyConfig,
-            vdom: {
-                cls : ['neo-scheduler-drag-preview', ...barClasses.filter(cls => cls.startsWith('neo-scheduler-bar-'))],
-                text: String(record[this.titleField] ?? '')
-            }
-        }
     }
 
     /**
@@ -1587,13 +1575,15 @@ class Container extends GridContainer {
      * @protected
      */
     onSchedulerKeyDown(data={}) {
-        if (data.key === 'Escape' && (this.eventDragZone?.initialSnapshot || this.eventDragZone?.isDragStarting)) {
-            this.eventDragZone.onDragCancel(data)
+        let me = this;
+
+        if (data.key === 'Escape' && (me.eventDragZone?.initialSnapshot || me.eventDragZone?.isDragStarting)) {
+            me.eventDragZone.onDragCancel(data)
         } else if (data.key === 'Enter' && !data.altKey && !data.ctrlKey && !data.metaKey && !data.shiftKey &&
-            data.path?.[0]?.id === this.view.id) {
-            return this.keyboardNavigation.enter(this.view.id)
-        } else if (data.path?.[0]?.id === this.view.id) {
-            this.keyboardNavigation.cancelPending()
+            data.path?.[0]?.id === me.view.id) {
+            return me.keyboardNavigation.enter(me.view.id)
+        } else if (data.path?.[0]?.id === me.view.id) {
+            me.keyboardNavigation.cancelPending()
         }
     }
 
@@ -1628,6 +1618,44 @@ class Container extends GridContainer {
         let resolvedBarId = barId || me.findBarId(record.id);
 
         return me.ensureEventEditor().openForRecord(record, resolvedBarId)
+    }
+
+    /**
+     * @summary Relays a container-level timeline config change to {@link #timelineColumn}, its header component, and/or {@link #eventDragZone}.
+     * @description Consults {@link Neo.scheduler.Container.timelineRelays} for `configName`, forwarding `value` to
+     * `timelineColumn`, `timelineColumn.headerComponent`, and `eventDragZone`, and refreshing mounted rows when `refreshRows` is set.
+     * @param {String} configName
+     * @param {*} value
+     * @param {*} oldValue
+     * @protected
+     */
+    relayTimelineConfig(configName, value, oldValue) {
+        let me         = this,
+            descriptor = me.constructor.timelineRelays?.[configName],
+            column     = me.timelineColumn;
+
+        if (!descriptor || (!descriptor.always && oldValue === undefined)) {
+            return
+        }
+
+        if (descriptor.column && column) {
+            let colProp  = typeof descriptor.column === 'string' ? descriptor.column : configName,
+                colValue = configName === 'eventStore' ? me.getTimelineColumnStore() : value;
+            if (!descriptor.always || column[colProp] !== colValue) {
+                column[colProp] = colValue
+            }
+            if (descriptor.header && column.headerComponent) {
+                let headerProp = typeof descriptor.header === 'string' ? descriptor.header : configName;
+                column.headerComponent[headerProp] = value
+            }
+            if (descriptor.refreshRows) {
+                column.refreshMountedRows()
+            }
+        }
+
+        if (descriptor.dragZone && me.eventDragZone) {
+            me.eventDragZone[descriptor.dragZone] = configName === 'eventStore' ? me.getTimelineRecordStore() : value
+        }
     }
 
     /**
