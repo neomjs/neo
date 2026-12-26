@@ -34,10 +34,23 @@ class MainContainerController extends Controller {
     }
 
     /**
-     * @summary Preserves the attempted URL and explains that it has no reference match.
+     * @summary Preserves the attempted URL and explains that it has no reference match, beside the list of all classes.
+     * An address which arrives while the list loads takes over.
+     * @returns {Promise<void>}
      */
-    onNoRouteFound() {
-        this.component.showMissing()
+    async onNoRouteFound() {
+        let {component} = this,
+            request     = ++component.pendingRoute;
+
+        try {
+            await component.ensureCatalog()
+        } catch {
+            // Without the list, the reader still has to learn that the address is unknown
+        }
+
+        if (request === component.pendingRoute) {
+            component.showMissing()
+        }
     }
 
     /**
