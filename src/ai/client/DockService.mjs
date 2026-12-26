@@ -62,6 +62,32 @@ class DockService extends Service {
     static operations = Operations.operations
 
     /**
+     * @summary The names a holder's `activePerspective` accepts, through the same facade the
+     * persistence libraries take. A holder without it declares nothing.
+     * @param {Neo.component.Base} holder The resolved dock-document holder
+     * @returns {String[]}
+     */
+    static declaredPerspectives(holder) {
+        return holder.declaredPerspectives?.() ?? []
+    }
+
+    /**
+     * @summary Returns plain topology summaries without exposing held records.
+     * @param {Object|null} collection
+     * @returns {Object[]}
+     * @static
+     */
+    static listTopologies(collection) {
+        return Object.entries(collection?.topologies || {}).map(([layoutId, topology]) => ({
+            layoutId,
+            perspectiveName: topology?.perspectiveName ?? null,
+            revision       : topology?.revision ?? null,
+            schema         : topology?.schema ?? null,
+            title          : topology?.title ?? null
+        }))
+    }
+
+    /**
      * @summary Resolves one topology by product name first, then technical layout id.
      * @param {Object|null} collection A `neo.dock.topologyCollection.v1` candidate.
      * @param {String} name
@@ -84,22 +110,6 @@ class DockService extends Service {
         return Object.hasOwn(topologies, name)
             ? {layoutId: name, topology: topologies[name]}
             : null
-    }
-
-    /**
-     * @summary Returns plain topology summaries without exposing held records.
-     * @param {Object|null} collection
-     * @returns {Object[]}
-     * @static
-     */
-    static listTopologies(collection) {
-        return Object.entries(collection?.topologies || {}).map(([layoutId, topology]) => ({
-            layoutId,
-            perspectiveName: topology?.perspectiveName ?? null,
-            revision       : topology?.revision ?? null,
-            schema         : topology?.schema ?? null,
-            title          : topology?.title ?? null
-        }))
     }
 
     /**
@@ -167,93 +177,6 @@ class DockService extends Service {
 
         holder.topologyCollection = created.collection;
         return {saved: true, collision: null, errors: []}
-    }
-
-    /**
-     * Resolves a live dock-document holder — a component that carries a `dockZoneDocument`,
-     * exposes `getDockZoneDocument()` (the canonical workspace shape), or provides its own
-     * `applyDockZoneOperation` override. v1 deliberately requires the holder's
-     * own component id (agents locate it via `find_instances` / `get_component_tree` first);
-     * no parent-chain guessing, so a wrong id fails loudly instead of resolving surprisingly.
-     * @param {String} componentId The dock workspace / holder component id
-     * @returns {Neo.component.Base} The holder
-     */
-    resolveHolder(componentId) {
-        let component = Neo.getComponent(componentId);
-
-        if (!component) {
-            throw new Error(`Component not found: ${componentId}`)
-        }
-
-        if (
-            !component.dockZoneDocument &&
-            typeof component.getDockZoneDocument !== 'function' &&
-            typeof component.applyDockZoneOperation !== 'function'
-        ) {
-            throw new Error(
-                `Component ${componentId} holds no dock document: expected a component carrying ` +
-                '`dockZoneDocument`, `getDockZoneDocument()` or `applyDockZoneOperation` ' +
-                '(the dock workspace container)'
-            )
-        }
-
-        return component
-    }
-
-    /**
-     * @summary The names a holder's `activePerspective` accepts, through the same facade the
-     * persistence libraries take. A holder without it declares nothing.
-     * @param {Neo.component.Base} holder The resolved dock-document holder
-     * @returns {String[]}
-     */
-    static declaredPerspectives(holder) {
-        return holder.declaredPerspectives?.() ?? []
-    }
-
-    /**
-     * Reads the holder's current dock document through the v1 holder contract:
-     * `getDockZoneDocument()` (the canonical workspace accessor — read-path twin of the
-     * `applyDockZoneOperation` write seam) first, then the plain `dockZoneDocument` field.
-     * Keeps the topology readable BEFORE any operation has run on holders that own their
-     * document state internally (e.g. the `examples/dashboard/dock` MainContainer's `dockModel`).
-     * @param {Neo.component.Base} holder The resolved dock-document holder
-     * @returns {Object|null} The current dockZone.v1 document
-     */
-    readDocument(holder) {
-        return holder.getDockZoneDocument?.() ?? holder.dockZoneDocument ?? null
-    }
-
-    /**
-     * Serializes the holder's current dockZone.v1 document — the layout topology in the exact
-     * JSON-first shape the persistence wrapper stores (no live references by contract).
-     * @param {Object} params
-     * @param {String} params.componentId The dock workspace / holder component id
-     * @returns {Object} `{document, operations}` — the topology plus the executable vocabulary
-     */
-    async getDockTopology({componentId}) {
-        let holder = this.resolveHolder(componentId);
-
-        return {
-            document  : this.readDocument(holder),
-            operations: DockService.operations
-        }
-    }
-
-    /**
-     * Computes a semantic, snapshot-stable diff between a supplied before-document and the
-     * holder's current live dock document.
-     * @param {Object} params
-     * @param {String} params.componentId     The dock workspace / holder component id
-     * @param {Object} params.beforeDocument  The earlier dockZone.v1 document to compare against
-     * @param {Number} [params.sizeEpsilon]   Optional tolerance on both split size fractions and
-     * edge-zone extents — one knob for both, since they are the same quantity under the same
-     * document contract. Tightening it for splits tightens it for rails.
-     * @returns {Object} The {@link Neo.dashboard.dock.model.TopologyDiff#diffDockDocuments} result
-     */
-    async diffDockTopology({componentId, beforeDocument, sizeEpsilon}) {
-        let holder = this.resolveHolder(componentId);
-
-        return DockTopologyDiff.diffDockDocuments(beforeDocument, this.readDocument(holder), {sizeEpsilon})
     }
 
     /**
@@ -369,6 +292,136 @@ class DockService extends Service {
     }
 
     /**
+     * Computes a semantic, snapshot-stable diff between a supplied before-document and the
+     * holder's current live dock document.
+     * @param {Object} params
+     * @param {String} params.componentId     The dock workspace / holder component id
+     * @param {Object} params.beforeDocument  The earlier dockZone.v1 document to compare against
+     * @param {Number} [params.sizeEpsilon]   Optional tolerance on both split size fractions and
+     * edge-zone extents — one knob for both, since they are the same quantity under the same
+     * document contract. Tightening it for splits tightens it for rails.
+     * @returns {Object} The {@link Neo.dashboard.dock.model.TopologyDiff#diffDockDocuments} result
+     */
+    async diffDockTopology({componentId, beforeDocument, sizeEpsilon}) {
+        let holder = this.resolveHolder(componentId);
+
+        return DockTopologyDiff.diffDockDocuments(beforeDocument, this.readDocument(holder), {sizeEpsilon})
+    }
+
+    /**
+     * Applies one semantic dock operation to the holder's document through the landed commit
+     * path and returns the post-operation state, so agents can verify without a second call.
+     * @param {Object} params
+     * @param {String} params.componentId The dock workspace / holder component id
+     * @param {Object} params.descriptor  `{operation, ...}` — the `Operations.applyOperation()` shape
+     * @param {Object|null} [context] The Bridge-stamped agent writer pair (2nd dispatch arg); null/undefined = legacy.
+     * @returns {Object} `{applied, errors, document}` — `applied: false` carries the executor's errors
+     */
+    async executeDockOperation({componentId, descriptor}, context) {
+        let me        = this,
+            operation = descriptor?.operation;
+
+        if (!operation || !DockService.operations.includes(operation)) {
+            throw new Error(
+                `Unknown dock operation: ${operation}. ` +
+                `The dockZone.v1 vocabulary is: ${DockService.operations.join(', ')}`
+            )
+        }
+
+        let holder = me.resolveHolder(componentId);
+        let result;
+
+        if (holder.topologyGroupId && holder.workspaceSet) {
+            let manager      = Neo.manager.Transaction, groupId = holder.topologyGroupId;
+            let workspaceKey = manager.participantKeys(groupId)
+                .find(key => manager.getParticipant(groupId, key)?.componentId === componentId);
+            if (!workspaceKey) return {applied: false, errors: ['dock participant not registered']};
+            try {
+                if (context && me.client?.transactionService?.openTxId({id: context})) {
+                    throw new Error('mixed-dock-non-dock-batch')
+                }
+                let owner = me.transactionOwner(context), batch = manager.findBatch(owner);
+                if (batch) {
+                    if (batch.groupId !== groupId) throw new Error('cross-group-batch');
+                    manager.stageBatch({groupId, owner, changes: [{workspaceKey, input: {operations: [descriptor]}}],
+                        descriptor: {workspaceKey, operations: [descriptor]}});
+                    return {applied: false, staged: true, groupId, transactionId: batch.id, errors: []}
+                }
+                let run = () => holder.workspaceSet.commit(workspaceKey, [descriptor], {
+                    provenance: context ? {agentId: context.agentId, sessionId: context.sessionId} : {origin: 'human'}
+                });
+                let transaction = context
+                    ? await me.client.services.instance.withGroupWrite(groupId, context, run)
+                    : await run();
+                return {applied: true, document: me.readDocument(holder), errors: [], groupId,
+                    transactionId: transaction.transactionId}
+            } catch (error) {
+                return {applied: false, document: me.readDocument(holder), errors: [error.message]}
+            }
+        }
+
+        try {
+            if (typeof holder.applyDockZoneOperation === 'function') {
+                result = holder.applyDockZoneOperation(descriptor, me) || null
+            } else {
+                result = Operations.applyOperation(me.readDocument(holder), descriptor)
+            }
+        } catch (e) {
+            // the reducer contract assumes a well-formed document; a malformed holder document
+            // (or a throwing holder override) surfaces as structured errors, never a raw RPC crash
+            return {
+                applied : false,
+                document: me.readDocument(holder),
+                errors  : [`Dock operation failed before commit: ${e.message}`]
+            }
+        }
+
+        if (!result) {
+            return {
+                applied : false,
+                document: me.readDocument(holder),
+                errors  : ['The holder\'s applyDockZoneOperation() returned no result.']
+            }
+        }
+
+        if (!result.errors?.length && result.document) {
+            // Holders exposing `getDockZoneDocument()` own their document state internally and
+            // sync it inside `onDockZoneDocumentChange` (e.g. MainContainer advances `dockModel`
+            // there); writing `dockZoneDocument` onto them would create a stray divergent field.
+            if (typeof holder.getDockZoneDocument !== 'function') {
+                holder.dockZoneDocument = result.document
+            }
+
+            if (typeof holder.onDockZoneDocumentChange === 'function') {
+                holder.onDockZoneDocumentChange({descriptor, document: result.document, source: me})
+            }
+
+        }
+
+        return {
+            applied : !result.errors?.length,
+            document: result.document || me.readDocument(holder),
+            errors  : result.errors || []
+        }
+    }
+
+    /**
+     * Serializes the holder's current dockZone.v1 document — the layout topology in the exact
+     * JSON-first shape the persistence wrapper stores (no live references by contract).
+     * @param {Object} params
+     * @param {String} params.componentId The dock workspace / holder component id
+     * @returns {Object} `{document, operations}` — the topology plus the executable vocabulary
+     */
+    async getDockTopology({componentId}) {
+        let holder = this.resolveHolder(componentId);
+
+        return {
+            document  : this.readDocument(holder),
+            operations: DockService.operations
+        }
+    }
+
+    /**
      * Lists the holder's declared perspectives beside its stored single-workspace perspectives and
      * keyed topologies, never combining the three. The key is the discriminator: `declared` names are
      * the values `activePerspective` accepts and have no record to summarize, so they come with the
@@ -426,6 +479,92 @@ class DockService extends Service {
     }
 
     /**
+     * Reads the holder's current dock document through the v1 holder contract:
+     * `getDockZoneDocument()` (the canonical workspace accessor — read-path twin of the
+     * `applyDockZoneOperation` write seam) first, then the plain `dockZoneDocument` field.
+     * Keeps the topology readable BEFORE any operation has run on holders that own their
+     * document state internally (e.g. the `examples/dashboard/dock` MainContainer's `dockModel`).
+     * @param {Neo.component.Base} holder The resolved dock-document holder
+     * @returns {Object|null} The current dockZone.v1 document
+     */
+    readDocument(holder) {
+        return holder.getDockZoneDocument?.() ?? holder.dockZoneDocument ?? null
+    }
+
+    /**
+     * Resolves a live dock-document holder — a component that carries a `dockZoneDocument`,
+     * exposes `getDockZoneDocument()` (the canonical workspace shape), or provides its own
+     * `applyDockZoneOperation` override. v1 deliberately requires the holder's
+     * own component id (agents locate it via `find_instances` / `get_component_tree` first);
+     * no parent-chain guessing, so a wrong id fails loudly instead of resolving surprisingly.
+     * @param {String} componentId The dock workspace / holder component id
+     * @returns {Neo.component.Base} The holder
+     */
+    resolveHolder(componentId) {
+        let component = Neo.getComponent(componentId);
+
+        if (!component) {
+            throw new Error(`Component not found: ${componentId}`)
+        }
+
+        if (
+            !component.dockZoneDocument &&
+            typeof component.getDockZoneDocument !== 'function' &&
+            typeof component.applyDockZoneOperation !== 'function'
+        ) {
+            throw new Error(
+                `Component ${componentId} holds no dock document: expected a component carrying ` +
+                '`dockZoneDocument`, `getDockZoneDocument()` or `applyDockZoneOperation` ' +
+                '(the dock workspace container)'
+            )
+        }
+
+        return component
+    }
+
+    /**
+     * @summary Selects a declared perspective through the holder's accepted `activePerspective`
+     * write — the path the UI takes, so the carried identity and provenance are identical — or
+     * re-applies its baseline when it is already selected, and reports the settled request. Under a
+     * Group a remote caller is fenced against the live document owners first and an open batch refuses.
+     * @param {Object} config
+     * @param {Neo.dashboard.dock.Workspace} config.holder The resolved declaring workspace
+     * @param {String} config.name The declared perspective name
+     * @param {Object} [context] Current Neural Link caller, when invoked remotely.
+     * @returns {Promise<Object>} `{switched, source, schema, captureScope, errors, document}`
+     * @protected
+     */
+    async restoreDeclaredPerspective({holder, name}, context) {
+        let me      = this,
+            verdict = errors => ({
+                captureScope: 'window',
+                document    : me.readDocument(holder),
+                errors,
+                schema      : null,
+                source      : 'declared',
+                switched    : !errors.length
+            });
+
+        let select = () => {
+            if (holder.activePerspective === name) return holder.resetPerspective();
+            holder.activePerspective = name;
+            return holder.perspectiveSelection.pending
+        };
+
+        try {
+            if (context && holder.topologyGroupId) {
+                if (Neo.manager.Transaction.findBatch(me.transactionOwner(context))) {
+                    return verdict(['perspective restore requires a completed batch'])
+                }
+                return verdict((await me.client.services.instance.withGroupWrite(holder.topologyGroupId, context, select)).errors)
+            }
+            return verdict((await select()).errors)
+        } catch (error) {
+            return verdict([error.message])
+        }
+    }
+
+    /**
      * Restores a name after read-only lookup across the declared list and the separate layout and
      * topology collections. A name present in more than one is ambiguous and fails closed. A declared
      * name takes the holder's accepted `activePerspective` write; `layout.v1` prefers the holder's
@@ -439,7 +578,8 @@ class DockService extends Service {
      * adds `source: 'declared'`. Topology adds `{workspaces, restored, unrestored, displaced}`.
      */
     async restorePerspective({componentId, name}, context) {
-        let   holder            = this.resolveHolder(componentId),
+        let   me                = this,
+              holder            = me.resolveHolder(componentId),
               store             = holder.perspectiveStore,
               collection        = holder.topologyCollection,
               declared          = DockService.declaredPerspectives(holder).includes(name),
@@ -449,7 +589,7 @@ class DockService extends Service {
         if (!hasLayoutReader && !hasTopologyReader && !declared) {
             return {
                 captureScope: null,
-                document    : this.readDocument(holder),
+                document    : me.readDocument(holder),
                 errors      : [
                     `Component ${componentId} declares no perspective named "${name}" and exposes no perspective store ` +
                     'with a read-only getPerspective() seam and no topology collection — schema must be inspected before state moves'
@@ -466,7 +606,7 @@ class DockService extends Service {
         if (sources.length > 1) {
             return {
                 captureScope: null,
-                document    : this.readDocument(holder),
+                document    : me.readDocument(holder),
                 errors      : [`perspective name "${name}" is ambiguous across ${sources.join(' and ')}`],
                 schema      : null,
                 switched    : false
@@ -474,17 +614,17 @@ class DockService extends Service {
         }
 
         if (declared) {
-            return this.restoreDeclaredPerspective({holder, name}, context)
+            return me.restoreDeclaredPerspective({holder, name}, context)
         }
 
         if (topologyEntry) {
-            return this.restoreTopologyPerspective({collection, holder, name, record: topologyEntry.topology}, context)
+            return me.restoreTopologyPerspective({collection, holder, name, record: topologyEntry.topology}, context)
         }
 
         if (!layoutEntry) {
             return {
                 captureScope: null,
-                document    : this.readDocument(holder),
+                document    : me.readDocument(holder),
                 errors      : [`no perspective named "${name}"`],
                 schema      : null,
                 switched    : false
@@ -494,7 +634,7 @@ class DockService extends Service {
         if (layoutEntry.layout?.schema !== Persistence.LAYOUT_SCHEMA) {
             return {
                 captureScope: null,
-                document    : this.readDocument(holder),
+                document    : me.readDocument(holder),
                 errors      : [`perspective "${name}" is not a ${Persistence.LAYOUT_SCHEMA} record`],
                 schema      : layoutEntry.layout?.schema ?? null,
                 switched    : false
@@ -505,16 +645,16 @@ class DockService extends Service {
             let restored = Persistence.restoreSavedLayout(layoutEntry.layout);
             let selected = PerspectiveLibrary.selectSavedLayout(store.collection, layoutEntry.layoutId);
             let errors   = [...restored.errors, ...selected.errors];
-            if (!errors.length && Neo.manager.Transaction.findBatch(this.transactionOwner(context))) {
+            if (!errors.length && Neo.manager.Transaction.findBatch(me.transactionOwner(context))) {
                 errors.push('perspective restore requires a completed batch')
             }
-            if (errors.length) return {captureScope: 'window', document: this.readDocument(holder),
+            if (errors.length) return {captureScope: 'window', document: me.readDocument(holder),
                 errors, schema: Persistence.LAYOUT_SCHEMA, switched: false};
 
-            let result = await this.executeDockOperation({componentId,
+            let result = await me.executeDockOperation({componentId,
                 descriptor: {operation: 'applyDocument', document: restored.document}}, context);
             if (result.applied) store.collection = selected.collection;
-            return {captureScope: 'window', document: this.readDocument(holder),
+            return {captureScope: 'window', document: me.readDocument(holder),
                 errors: result.errors, schema: Persistence.LAYOUT_SCHEMA, switched: result.applied}
         }
 
@@ -524,7 +664,7 @@ class DockService extends Service {
 
             return {
                 captureScope: 'window',
-                document    : this.readDocument(holder),
+                document    : me.readDocument(holder),
                 errors      : verdict.errors,
                 schema      : Persistence.LAYOUT_SCHEMA,
                 switched    : verdict.switched
@@ -534,7 +674,7 @@ class DockService extends Service {
         if (typeof store.loadPerspective !== 'function') {
             return {
                 captureScope: 'window',
-                document    : this.readDocument(holder),
+                document    : me.readDocument(holder),
                 errors      : [`Component ${componentId}'s perspective store exposes no loadPerspective() seam`],
                 schema      : Persistence.LAYOUT_SCHEMA,
                 switched    : false
@@ -544,7 +684,7 @@ class DockService extends Service {
         let {document, errors} = store.loadPerspective(name);
 
         if (errors.length) {
-            return {captureScope: 'window', document: this.readDocument(holder), errors, schema: Persistence.LAYOUT_SCHEMA, switched: false}
+            return {captureScope: 'window', document: me.readDocument(holder), errors, schema: Persistence.LAYOUT_SCHEMA, switched: false}
         }
 
         // the same commit semantics executeDockOperation uses for plain holders
@@ -553,51 +693,10 @@ class DockService extends Service {
         }
 
         if (typeof holder.onDockZoneDocumentChange === 'function') {
-            await holder.onDockZoneDocumentChange({descriptor: {name, operation: 'restorePerspective'}, document, source: this})
+            await holder.onDockZoneDocumentChange({descriptor: {name, operation: 'restorePerspective'}, document, source: me})
         }
 
         return {captureScope: 'window', document, errors: [], schema: Persistence.LAYOUT_SCHEMA, switched: true}
-    }
-
-    /**
-     * @summary Selects a declared perspective through the holder's accepted `activePerspective`
-     * write — the path the UI takes, so the carried identity and provenance are identical — or
-     * re-applies its baseline when it is already selected, and reports the settled request. Under a
-     * Group a remote caller is fenced against the live document owners first and an open batch refuses.
-     * @param {Object} config
-     * @param {Neo.dashboard.dock.Workspace} config.holder The resolved declaring workspace
-     * @param {String} config.name The declared perspective name
-     * @param {Object} [context] Current Neural Link caller, when invoked remotely.
-     * @returns {Promise<Object>} `{switched, source, schema, captureScope, errors, document}`
-     * @protected
-     */
-    async restoreDeclaredPerspective({holder, name}, context) {
-        let verdict = errors => ({
-            captureScope: 'window',
-            document    : this.readDocument(holder),
-            errors,
-            schema      : null,
-            source      : 'declared',
-            switched    : !errors.length
-        });
-
-        let select = () => {
-            if (holder.activePerspective === name) return holder.resetPerspective();
-            holder.activePerspective = name;
-            return holder.perspectiveSelection.pending
-        };
-
-        try {
-            if (context && holder.topologyGroupId) {
-                if (Neo.manager.Transaction.findBatch(this.transactionOwner(context))) {
-                    return verdict(['perspective restore requires a completed batch'])
-                }
-                return verdict((await this.client.services.instance.withGroupWrite(holder.topologyGroupId, context, select)).errors)
-            }
-            return verdict((await select()).errors)
-        } catch (error) {
-            return verdict([error.message])
-        }
     }
 
     /**
@@ -614,12 +713,13 @@ class DockService extends Service {
      * @protected
      */
     async restoreTopologyPerspective({collection, holder, name, record}, context) {
-        let missing = ['getDockTopologyWorkspaces', 'commitDockTopologyWorkspaces']
-            .filter(seam => typeof holder[seam] !== 'function');
+        let me      = this,
+            missing = ['getDockTopologyWorkspaces', 'commitDockTopologyWorkspaces']
+                .filter(seam => typeof holder[seam] !== 'function');
 
         let refusal = (errors, reconcileResult = null) => ({
             displaced    : reconcileResult?.displaced    ?? [],
-            document     : this.readDocument(holder),
+            document     : me.readDocument(holder),
             errors,
             restored     : reconcileResult?.restored     ?? [],
             schema       : Persistence.TOPOLOGY_SCHEMA,
@@ -655,17 +755,17 @@ class DockService extends Service {
 
         let run = () => holder.commitDockTopologyWorkspaces(result.workspaces, {
             name,
-            operation: 'restorePerspective',
+            operation : 'restorePerspective',
             provenance: context ? {agentId: context.agentId, sessionId: context.sessionId} : {origin: 'human'}
         });
         let commit;
         try {
-            if (context && (this.client?.transactionService?.openTxId({id: context}) ||
-                Neo.manager.Transaction.findBatch(this.transactionOwner(context)))) {
+            if (context && (me.client?.transactionService?.openTxId({id: context}) ||
+                Neo.manager.Transaction.findBatch(me.transactionOwner(context)))) {
                 return refusal(['perspective restore requires a completed batch'], result)
             }
             commit = context && holder.topologyGroupId
-                ? await this.client.services.instance.withGroupWrite(holder.topologyGroupId, context, run)
+                ? await me.client.services.instance.withGroupWrite(holder.topologyGroupId, context, run)
                 : await run()
         } catch (error) {
             return refusal([error.message], result)
@@ -679,7 +779,7 @@ class DockService extends Service {
 
         return {
             displaced    : result.displaced,
-            document     : this.readDocument(holder),
+            document     : me.readDocument(holder),
             errors       : [],
             restored     : result.restored,
             schema       : Persistence.TOPOLOGY_SCHEMA,
@@ -687,102 +787,6 @@ class DockService extends Service {
             unmatchedLive: result.unmatchedLive,
             unrestored   : result.unrestored,
             workspaces   : result.workspaces
-        }
-    }
-
-    /**
-     * Applies one semantic dock operation to the holder's document through the landed commit
-     * path and returns the post-operation state, so agents can verify without a second call.
-     * @param {Object} params
-     * @param {String} params.componentId The dock workspace / holder component id
-     * @param {Object} params.descriptor  `{operation, ...}` — the `Operations.applyOperation()` shape
-     * @param {Object|null} [context] The Bridge-stamped agent writer pair (2nd dispatch arg); null/undefined = legacy.
-     * @returns {Object} `{applied, errors, document}` — `applied: false` carries the executor's errors
-     */
-    async executeDockOperation({componentId, descriptor}, context) {
-        let operation = descriptor?.operation;
-
-        if (!operation || !DockService.operations.includes(operation)) {
-            throw new Error(
-                `Unknown dock operation: ${operation}. ` +
-                `The dockZone.v1 vocabulary is: ${DockService.operations.join(', ')}`
-            )
-        }
-
-        let holder = this.resolveHolder(componentId);
-        let result;
-
-        if (holder.topologyGroupId && holder.workspaceSet) {
-            let manager      = Neo.manager.Transaction, groupId = holder.topologyGroupId;
-            let workspaceKey = manager.participantKeys(groupId)
-                .find(key => manager.getParticipant(groupId, key)?.componentId === componentId);
-            if (!workspaceKey) return {applied: false, errors: ['dock participant not registered']};
-            try {
-                if (context && this.client?.transactionService?.openTxId({id: context})) {
-                    throw new Error('mixed-dock-non-dock-batch')
-                }
-                let owner = this.transactionOwner(context), batch = manager.findBatch(owner);
-                if (batch) {
-                    if (batch.groupId !== groupId) throw new Error('cross-group-batch');
-                    manager.stageBatch({groupId, owner, changes: [{workspaceKey, input: {operations: [descriptor]}}],
-                        descriptor: {workspaceKey, operations: [descriptor]}});
-                    return {applied: false, staged: true, groupId, transactionId: batch.id, errors: []}
-                }
-                let run = () => holder.workspaceSet.commit(workspaceKey, [descriptor], {
-                    provenance: context ? {agentId: context.agentId, sessionId: context.sessionId} : {origin: 'human'}
-                });
-                let transaction = context
-                    ? await this.client.services.instance.withGroupWrite(groupId, context, run)
-                    : await run();
-                return {applied: true, document: this.readDocument(holder), errors: [], groupId,
-                    transactionId: transaction.transactionId}
-            } catch (error) {
-                return {applied: false, document: this.readDocument(holder), errors: [error.message]}
-            }
-        }
-
-        try {
-            if (typeof holder.applyDockZoneOperation === 'function') {
-                result = holder.applyDockZoneOperation(descriptor, this) || null
-            } else {
-                result = Operations.applyOperation(this.readDocument(holder), descriptor)
-            }
-        } catch (e) {
-            // the reducer contract assumes a well-formed document; a malformed holder document
-            // (or a throwing holder override) surfaces as structured errors, never a raw RPC crash
-            return {
-                applied : false,
-                document: this.readDocument(holder),
-                errors  : [`Dock operation failed before commit: ${e.message}`]
-            }
-        }
-
-        if (!result) {
-            return {
-                applied : false,
-                document: this.readDocument(holder),
-                errors  : ['The holder\'s applyDockZoneOperation() returned no result.']
-            }
-        }
-
-        if (!result.errors?.length && result.document) {
-            // Holders exposing `getDockZoneDocument()` own their document state internally and
-            // sync it inside `onDockZoneDocumentChange` (e.g. MainContainer advances `dockModel`
-            // there); writing `dockZoneDocument` onto them would create a stray divergent field.
-            if (typeof holder.getDockZoneDocument !== 'function') {
-                holder.dockZoneDocument = result.document
-            }
-
-            if (typeof holder.onDockZoneDocumentChange === 'function') {
-                holder.onDockZoneDocumentChange({descriptor, document: result.document, source: this})
-            }
-
-        }
-
-        return {
-            applied : !result.errors?.length,
-            document: result.document || this.readDocument(holder),
-            errors  : result.errors || []
         }
     }
 }
