@@ -18,7 +18,7 @@ import * as core                                                                
 import Sorter                                                                          from '../../../../../../../src/collection/Sorter.mjs';
 import Example                                                                         from '../../../../../../../apps/portal/model/Example.mjs';
 import ExampleCatalog                                                                  from '../../../../../../../apps/portal/connection/ExampleCatalog.mjs';
-import {exampleReleaseLine, newestReleaseLine, whatsNewFamily, withWhatsNewMembership} from '../../../../../../../src/util/ExampleLink.mjs';
+import {exampleReleaseLine, releaseLines, whatsNewFamily, withWhatsNewMembership} from '../../../../../../../src/util/ExampleLink.mjs';
 import ExampleGroup                                                                    from '../../../../../../../apps/portal/model/ExampleGroup.mjs';
 import ExamplesList                                                                    from '../../../../../../../apps/portal/view/examples/List.mjs';
 import ExamplesStore                                                                   from '../../../../../../../apps/portal/store/Examples.mjs';
@@ -637,14 +637,20 @@ test.describe('Portal examples overview and group pages', () => {
 
         // the published address of the 3 Dec preview keeps opening the group
         await view.getController().onExamplesRoute({itemId: 'new-in-preview-01'});
-        expect(openCard(view)).toBe(whatsNewFamily)
+        expect(openCard(view)).toBe(whatsNewFamily);
+
+        // the alias keeps the raw page query: the old address with a device filter opens the group and keeps the filter
+        await view.getController().onExamplesRoute({itemId: 'new-in-preview-01'}, {search: 'env=phone'});
+        expect(openCard(view)).toBe(whatsNewFamily);
+        expect(view.environmentFilter).toBe('phone');
+        expect(view.getController().environmentFilterSource).toBe('url')
     });
 
     test("the search index publishes the derived members of the What's new group from the shared rule", async () => {
         const options = {examplesDir: path.join(repoRoot, EXAMPLES_DIR),
                 familyDefinitions: ExamplesMainContainer.config.familyDefinitions},
               group     = async () => (await getPublishedExampleFamilies(options)).find(item => item.family === whatsNewFamily),
-              line      = newestReleaseLine(rawCatalog),
+              line      = releaseLines(rawCatalog).at(-1),
               published = await group();
 
         expect(published).toBeTruthy();

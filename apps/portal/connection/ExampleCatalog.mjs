@@ -1,6 +1,6 @@
 import Xhr                                                               from '../../../src/data/connection/Xhr.mjs';
 import {orderCatalog}                                                    from './catalogRecords.mjs';
-import {compareReleaseLines, exampleReleaseLine, withWhatsNewMembership} from '../../../src/util/ExampleLink.mjs';
+import {exampleReleaseLine, releaseLines, withWhatsNewMembership}        from '../../../src/util/ExampleLink.mjs';
 
 /**
  * @summary Reads the examples catalog from its folder for the catalog Store's pipeline: `url` names `index.json`,
@@ -33,11 +33,11 @@ class ExampleCatalog extends Xhr {
      */
     static order(records) {
         let ordered = orderCatalog(records),
-              lines = [...new Set(ordered.map(record => exampleReleaseLine(record.since)).filter(Boolean))];
+              lines = releaseLines(ordered);
 
         if (!lines.length) return ordered;
 
-        let newest   = lines.sort(compareReleaseLines).at(-1),
+        let newest   = lines.at(-1),
               before = lines.at(-2),
               tier   = record => record.featured ? 0
                   : !record.since || exampleReleaseLine(record.since) === newest ? 1
@@ -45,6 +45,17 @@ class ExampleCatalog extends Xhr {
                   : 3;
 
         return [...ordered].sort((a, b) => tier(a) - tier(b))
+    }
+
+    /**
+     * @summary Puts the catalog's records into display order and derives the members of the "What's new"
+     * group from the shared release-line rule. The one step every catalog read shares, so the Store load
+     * cannot drift from the build's view of the published catalog.
+     * @param {Object[]} records
+     * @returns {Object[]} A new array
+     */
+    static published(records) {
+        return withWhatsNewMembership(this.order(records))
     }
 
     /**
@@ -62,7 +73,7 @@ class ExampleCatalog extends Xhr {
               {json}         = await super.read({headers, url: index}),
               groupResponses = await Promise.all(json.map(group => super.read({headers, url: `${folder}${group}.json`})));
 
-        return {json: withWhatsNewMembership(this.constructor.order(groupResponses.flatMap(group => group.json)))}
+        return {json: this.constructor.published(groupResponses.flatMap(group => group.json))}
     }
 }
 

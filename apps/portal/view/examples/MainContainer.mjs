@@ -74,6 +74,14 @@ class MainContainer extends Container {
          */
         environmentFilter_: 'all',
         /**
+         * Published example-group addresses that keep opening their current group page, keyed by the old
+         * address. The release page of 3 Dec published `/examples/new-in-preview-01`, so it keeps working.
+         * @member {Object<String, String>} exampleFamilyRouteAliases
+         */
+        exampleFamilyRouteAliases: {
+            '/examples/new-in-preview-01': '/examples/new'
+        },
+        /**
          * The ordered source of the example groups: id (`family`), band (`null` for groups above the bands),
          * title, route, icon, sentence and optional `tileHeading`. Every value is a literal:
          * `buildScripts/docs/seo/seoJson.mjs` reads this list from the source.

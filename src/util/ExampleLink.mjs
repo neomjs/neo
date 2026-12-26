@@ -64,15 +64,6 @@ export function getExampleHref(record, mode, {baseUrl='https://neomjs.com/', the
 export const whatsNewFamily = 'new';
 
 /**
- * @summary Published example-group addresses that keep opening their current group page, keyed by the old
- * address. The release page of 3 Dec published `/examples/new-in-preview-01`, so it keeps working.
- * @type {Object<String, String>}
- */
-export const exampleFamilyRouteAliases = {
-    '/examples/new-in-preview-01': '/examples/new'
-};
-
-/**
  * @summary The release line a `since` version belongs to: its major and minor numbers, so `14.3.1` joins
  * `14.3.0` and `14.10.0` ranks above `14.9.0`. A missing or unparsable version has no line.
  * @param {String|null|undefined} version
@@ -106,15 +97,15 @@ export function compareReleaseLines(a, b) {
 }
 
 /**
- * @summary The newest release line a catalog carries, or `null` when no record carries a parsable `since`.
- * One rule for the display order, the "What's new" group and the search-index build.
+ * @summary The release lines a catalog carries, ordered lowest to highest by number.
+ * One shared rule: the display order, the "What's new" group and the search-index build read the
+ * same lines, so a record cannot be new on the page and stale in the search index.
  * @param {Object[]} records
- * @returns {String|null}
+ * @returns {String[]}
  */
-export function newestReleaseLine(records) {
-    let lines = (records || []).map(record => exampleReleaseLine(record?.since)).filter(Boolean);
-
-    return lines.length ? lines.sort(compareReleaseLines).at(-1) : null
+export function releaseLines(records) {
+    return [...new Set((records || []).map(record => exampleReleaseLine(record?.since)).filter(Boolean))]
+        .sort(compareReleaseLines)
 }
 
 /**
@@ -126,7 +117,8 @@ export function newestReleaseLine(records) {
  * @returns {Object[]} A new array when a member derives, the given one otherwise
  */
 export function withWhatsNewMembership(records) {
-    const line = newestReleaseLine(records);
+    const lines = releaseLines(records),
+          line  = lines.at(-1) ?? null;
 
     return line ? records.map(record =>
         (!record.since || exampleReleaseLine(record.since) === line) && !record.alsoIn?.includes(whatsNewFamily)
