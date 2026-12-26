@@ -16,13 +16,13 @@
  * changes its `name`; a new rung adds an entry and its art. Each reader checks out exactly this file and
  * `claimResponse.mjs`, so this module imports nothing else.
  *
- * Canonical cold-ready contributor runway contract (`neomjs/neo#24979`, consumed by `.github/workflows/claim-responder.yml`,
- * `.github/workflows/merge-comment.yml`, and Brain Fleet open-work reads in `neomjs/neo-agent-brain#2580`):
+ * Canonical cold-ready contributor runway contract (consumed by `.github/workflows/claim-responder.yml`,
+ * `.github/workflows/merge-comment.yml`, and Brain Fleet open-work reads):
  * {@link COLD_READY_CONTRACT_VERSION}, {@link COLD_READY_EVIDENCE_SHELF}, {@link COLD_READY_EXCLUDED_CONTEXT_LABELS},
  * {@link COLD_READY_MEANINGFUL_CANDIDATE_CHECKS}, {@link COLD_READY_RUNWAY_POLICY}, {@link detectProseBlockers},
  * {@link deduplicateCuratedIssues}, {@link normalizeGraphqlColdReadyIssue}, {@link evaluateColdReadyIssue},
  * {@link evaluateColdReadyRunway}, {@link evaluateRunwayObservation}, {@link buildColdReadyCandidatesQuery}, and
- * {@link resolveColdReadyCandidates}. Claim-state authority remains solely in `claimResponse.mjs` (`#24978`).
+ * {@link resolveColdReadyCandidates}. Claim-state authority remains solely in `claimResponse.mjs`.
  *
  * Everything here is pure (except the explicit Octokit read helpers {@link resolveOrgMergedPrCount} and
  * {@link resolveColdReadyCandidates}), so the rules are unit-tested without GitHub.
@@ -82,14 +82,13 @@ export const PORTFOLIO_INVITATION = '**Show your work, if you like:** `npx neo-a
 
 /**
  * Stable contract version for the canonical cold-ready contributor runway projection consumed by Engine workflows
- * (`claim-responder.yml`, `merge-comment.yml`) and Brain Fleet open-work reads (`neomjs/neo-agent-brain#2580`).
+ * (`claim-responder.yml`, `merge-comment.yml`) and Brain Fleet open-work reads.
  * @member {Number} COLD_READY_CONTRACT_VERSION
  */
 export const COLD_READY_CONTRACT_VERSION = 1;
 
 /**
- * Single public non-claimable evidence capture shelf for verified Engine defects observed while intake is red
- * (`neomjs/neo#24968`, ADR `neomjs/neo-agent-brain#adr:capacity-aware-runway-reviewer-routing-and-fair-claims`).
+ * Single public non-claimable evidence capture shelf for verified Engine defects observed while intake is red.
  * @member {Object} COLD_READY_EVIDENCE_SHELF
  */
 export const COLD_READY_EVIDENCE_SHELF = Object.freeze({number: 24968, repository: 'neomjs/neo', url: 'https://github.com/neomjs/neo/issues/24968'});
@@ -112,7 +111,7 @@ export const COLD_READY_MEANINGFUL_CANDIDATE_CHECKS = Object.freeze([
 
 /**
  * Canonical thresholds governing the coupled contributor runway, repository stock backpressure, runner pressure hold,
- * and post-deployment invalid-start escalation falsifier (`neomjs/neo#24979`).
+ * and post-deployment invalid-start escalation falsifier.
  * @member {Object} COLD_READY_RUNWAY_POLICY
  */
 export const COLD_READY_RUNWAY_POLICY = Object.freeze({
@@ -177,7 +176,7 @@ function lookupReferenceState(referenceStates, repository, number) {
 
 /**
  * @summary Detects explicit prose-only blocking dependency references in an issue body (such as
- * `Ready for a contributor once #24710 is merged`, `blocked by #123`, `depends on #123`), ignoring quoted lines,
+ * `Ready for a contributor once <ref> is merged`, `blocked by <ref>`, `depends on <ref>`), ignoring quoted lines,
  * fenced/inline code, HTML comments, negated phrases, self-references, and plain past-tense precedent mentions.
  * @param {String} [body=''] Issue markdown body
  * @param {Object} [options]
@@ -299,8 +298,8 @@ export function deduplicateCuratedIssues(input, {complete, incomplete = false, r
 
 /**
  * @summary Normalizes a GitHub GraphQL issue node (including `Bot` login normalization such as `github-actions` ->
- * `github-actions[bot]`) into the canonical issue shape consumed by {@link evaluateColdReadyIssue} and `#24978`'s
- * `claimResponse.mjs` state machine.
+ * `github-actions[bot]`) into the canonical issue shape consumed by {@link evaluateColdReadyIssue} and
+ * `claimResponse.mjs`.
  * @param {Object} node GraphQL `Issue` node
  * @param {Object} [options]
  * @param {Boolean} [options.repoIsPrivate=false] Whether the containing repository is private
@@ -365,7 +364,7 @@ export function normalizeGraphqlColdReadyIssue(node, {repoIsPrivate = false, rep
     }
 }
 
-/** @summary Delegates active-claim evaluation to `#24978`'s canonical `claimResponse.mjs` functions. */
+/** @summary Delegates active-claim evaluation to the canonical `claimResponse.mjs` functions. */
 function inspectLiveClaim({atIso, atMs, comments, events, issue, labels, openPullRequests, policySince, repository}) {
     for (const c of comments) {
         if (!c || typeof c !== 'object' || !Number.isFinite(Date.parse(c.created_at))) return {active: null, reason: 'incomplete-claim-history', unknown: true};
@@ -388,8 +387,7 @@ function inspectLiveClaim({atIso, atMs, comments, events, issue, labels, openPul
 }
 
 /**
- * @summary Canonical 6-clause cold-ready predicate for a single curated issue (`neomjs/neo#24979`, ADR
- * `neomjs/neo-agent-brain#adr:capacity-aware-runway-reviewer-routing-and-fair-claims`). Reuses `#24978`'s
+ * @summary Canonical 6-clause cold-ready predicate for a single curated issue. Reuses the canonical
  * `claimResponse.mjs` claim state machine directly without duplicating claim lifecycle logic.
  *
  * Uses three-valued Kleene conjunction: any provably false clause yields `status: 'excluded'`; when no clause is
@@ -475,7 +473,7 @@ export function evaluateColdReadyIssue(issue, {
         }
     }
 
-    // Clause 5: zero OPEN native blockedBy + prose-only blocker detection (`#24738` specimen)
+    // Clause 5: zero OPEN native blockedBy + prose-only blocker detection
     const blockedConn = unwrapConnection(issue.blockedBy !== undefined ? issue.blockedBy : issue.blocked_by, {checkTotal: true}),
           nativeMap   = new Map();
     if (issue.blockedByIncomplete === true || blockedConn.incomplete) unknownReasons.add('incomplete-blockers');
@@ -528,7 +526,7 @@ export function evaluateColdReadyIssue(issue, {
         }
     }
 
-    // Clause 6a: no live valid claim (reuses `#24978`'s canonical `claimResponse.mjs` state machine directly)
+    // Clause 6a: no live valid claim (reuses the canonical `claimResponse.mjs` state machine directly)
     const commentsConn = unwrapConnection(issue.comments, {checkPrevious: true}), eventsConn = unwrapConnection(issue.events, {checkPrevious: true});
     if (issue.commentsIncomplete === true || issue.eventsIncomplete === true || commentsConn.incomplete || eventsConn.incomplete) {
         unknownReasons.add('incomplete-claim-history')
@@ -591,7 +589,7 @@ function evaluateRunwayRunnerGuard(runner, {maxRunnerMedianMinutes: maxMedianMin
 
 /**
  * @summary Computes the canonical, pure, read-only cold-ready contributor runway projection for Engine workflows and
- * Brain Fleet open-work reads (`neomjs/neo#24979`, `neomjs/neo-agent-brain#2580`).
+ * Brain Fleet open-work reads.
  * @param {Object} [options]
  * @param {String|Number} [options.at] Evaluation timestamp (ISO string or epoch ms)
  * @param {Boolean} [options.complete] Explicit top-level read completeness flag
@@ -692,7 +690,7 @@ export function evaluateColdReadyRunway({
 }
 
 /**
- * @summary Evaluates post-deployment runway health against the ADR 0043 Slice B falsifiers (`>20%` invalid starts or
+ * @summary Evaluates post-deployment runway health against the observation falsifiers (`>20%` invalid starts or
  * increased contributor response wait trigger adjustment; incomplete or invalid telemetry returns `unknown` and never
  * fabricates success).
  * @param {Object} [options]

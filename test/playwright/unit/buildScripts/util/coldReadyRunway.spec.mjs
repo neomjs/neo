@@ -118,7 +118,7 @@ function graphqlColdNode({
 }
 
 /**
- * Verbatim relevant body of neomjs/neo#24738 (contains both past-tense `#24704` precedent and prose-only `#24710` blocker).
+ * Specimen issue body containing both a past-tense precedent mention and a prose-only merge dependency.
  */
 const BODY_24738 = [
     '## Context',
@@ -309,7 +309,7 @@ test.describe('cold-ready contributor runway (#24979 / ADR 0043 slice B)', () =>
                     association: 'CONTRIBUTOR', id: 8064300360, userId: 49409904
                 });
 
-            // 1. After @2300031984 was refused (11:05Z), #24757 MUST remain cold-ready
+            // 1. After the first claimant was refused at capacity (11:05Z), the issue MUST remain cold-ready
             const afterDenial = evaluateColdReadyIssue(coldIssue({
                 comments: [deniedClaim, botRefusal],
                 number  : 24757
@@ -347,7 +347,7 @@ test.describe('cold-ready contributor runway (#24979 / ADR 0043 slice B)', () =>
             const afterDenialGql = evaluateColdReadyIssue(gqlNormalized, {at: '2026-12-25T11:05:00Z', repository: REPO_FULL});
             expect(afterDenialGql.ready).toBe(true);
 
-            // 2. Once @tadatrolai posts a live valid claim (11:08:30Z, before bot assignment), #24757 is excluded
+            // 2. Once a later contributor posts a live valid claim (11:08:30Z, before bot assignment), the issue is excluded
             const afterValidClaim = evaluateColdReadyIssue(coldIssue({
                 comments: [deniedClaim, botRefusal, tadaClaim],
                 number  : 24757
@@ -359,14 +359,14 @@ test.describe('cold-ready contributor runway (#24979 / ADR 0043 slice B)', () =>
         });
 
         test('retains #24738 specimen: prose-only blocker excludes until wired/merged without false-positive on #24704', () => {
-            // detectProseBlockers must match `#24710` ("once #24710 is merged") and NOT `#24704` ("after #24704.")
+            // detectProseBlockers must match the wait-dependency phrase and ignore the past-tense precedent phrase
             const detected = detectProseBlockers(BODY_24738, {excludeNumber: 24738, repository: REPO_FULL});
             expect(detected.map(entry => entry.number)).toEqual([24710]);
 
             // Quoted and fenced-code dependency phrases are ignored
             expect(detectProseBlockers('> blocked by #999\n```\ndepends on #888\n```\n`waiting on #777`', {excludeNumber: 24738, repository: REPO_FULL})).toEqual([]);
 
-            // 1. At Dec 25 11:25 CET: native blockedBy is empty and #24710 is still open -> excluded, flagged for native repair
+            // 1. When native blockedBy is empty and the prose dependency is still open -> excluded, flagged for native repair
             const proseOpen = evaluateColdReadyIssue(coldIssue({
                 blockedBy: [],
                 body     : BODY_24738,
@@ -404,7 +404,7 @@ test.describe('cold-ready contributor runway (#24979 / ADR 0043 slice B)', () =>
             expect(nativeWiredOpen.reasons).toContain('native-open-blocker');
             expect(nativeWiredOpen.needsNativeBlockerRepair).toBe(false);
 
-            // 4. After #24710 merges (either native CLOSED blocker OR verified referenceStates MERGED) -> cold-ready!
+            // 4. After the dependency merges (either native CLOSED blocker OR verified referenceStates MERGED) -> cold-ready!
             const afterNativeClosed = evaluateColdReadyIssue(coldIssue({
                 blockedBy: [{number: 24710, repository: REPO_FULL, state: 'CLOSED'}],
                 body     : BODY_24738,
@@ -816,7 +816,7 @@ test.describe('cold-ready contributor runway (#24979 / ADR 0043 slice B)', () =>
                 }),
                 assignedOne  = coldIssue({assignees: [{login: 'alice'}], labels: [{name: 'good first issue'}], number: 25701});
 
-            // 1. #24738 alone -> never recommended; falls back honestly to empty Engine prompt
+            // 1. Prose-blocked issue alone -> never recommended; falls back honestly to empty Engine prompt
             const onlyBlocked = decideMergeComment({
                 at          : POST_CUT_AT,
                 candidates  : [blocked24738, assignedOne],
@@ -829,7 +829,7 @@ test.describe('cold-ready contributor runway (#24979 / ADR 0043 slice B)', () =>
             expect(onlyBlocked.body).not.toContain('#25701');
             expect(onlyBlocked.body).toContain('No unclaimed curated Engine issues were found.');
 
-            // 2. Duplicate #24757 across both label queries + #24738 -> suggests #24757 once, omits #24738
+            // 2. Duplicate ready candidate across both label queries + prose-blocked candidate -> suggests the ready candidate once, omits the blocked one
             const mixed = decideMergeComment({
                 at          : POST_CUT_AT,
                 candidates  : [blocked24738, ready24757, {...ready24757}, assignedOne],
@@ -930,7 +930,7 @@ test.describe('cold-ready contributor runway (#24979 / ADR 0043 slice B)', () =>
                             issuesAndPullRequests: async ({page, q}) => {
                                 if (q.startsWith('org:')) return {data: {incomplete_results: false, items: [], total_count: 1}};
                                 searchPages.push({page: page ?? 1, q});
-                                // Simulate 2-page pagination for `help wanted` returning both #24738 and duplicate #24757
+                                // Simulate 2-page pagination for `help wanted` returning both the blocked candidate and the duplicate ready candidate
                                 if (q.includes('help wanted')) {
                                     return page === 2
                                         ? {data: {incomplete_results: false, items: [{number: 24757}], total_count: 2}}
@@ -956,7 +956,7 @@ test.describe('cold-ready contributor runway (#24979 / ADR 0043 slice B)', () =>
                 return {posted, searchPages, warns}
             };
 
-            // 1. Multi-page search completes, deduplicates #24757, excludes #24738, and recommends #24757
+            // 1. Multi-page search completes, deduplicates the ready candidate, excludes the blocked one, and recommends the ready candidate
             const ok = await runScenario();
             expect(ok.searchPages.filter(p => p.q.includes('help wanted')).map(p => p.page)).toEqual([1, 2]);
             expect(ok.posted).toHaveLength(1);
