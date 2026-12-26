@@ -42,9 +42,6 @@
     "method-order": ["Socket.sendMessage"],
     "prefer-me-alias": ["Socket.onClose","Socket.onOpen"]
   },
-  "src/data/connection/Xhr.mjs": {
-    "method-order": ["Xhr.getResponse"]
-  },
   "src/data/interceptor/Base.mjs": {
     "method-order": ["Base.postParse"]
   },

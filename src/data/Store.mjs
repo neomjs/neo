@@ -1479,7 +1479,7 @@ class Store extends Collection {
                     params.url = opts.url;
 
                     if (!pipeline.connection) {
-                        let ConnectionXhr = (await import('./connection/Xhr.mjs')).default;
+                        let ConnectionXhr = (await me.trap(import('./connection/Xhr.mjs'))).default;
                         pipeline.connection = {
                             module: ConnectionXhr,
                             url   : opts.url
@@ -1487,7 +1487,7 @@ class Store extends Collection {
                     }
                 }
 
-                let response = await pipeline.read(params);
+                let response = await me.trap(pipeline.read(params));
                 release();
                 if (me.isDestroyed) throw Neo.isDestroyed;
 

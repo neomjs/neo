@@ -28,9 +28,10 @@ class Xhr extends Base {
          */
         defaultHeaders: null,
         /**
-         * @member {Object} requests={}
+         * Active in-flight requests keyed by generated request id; initialized per instance in {@link #construct}.
+         * @member {Object|null} requests=null
          */
-        requests: {},
+        requests: null,
         /**
          * @member {Object} scope=null
          */
@@ -43,16 +44,34 @@ class Xhr extends Base {
     }
 
     /**
-     * @summary GETs the connection's `url` with the read params composed into its query by `appendParams()`.
-     * Two read params are not query params: `url` replaces the connection's URL for this read, and `headers` are
-     * sent as request headers over `defaultHeaders`.
-     * @param {Object} [params={}]
-     * @param {Object} [params.headers] Request headers for this read
-     * @param {String} [params.url] The URL to read instead of the connection's
-     * @returns {Promise<any>}
+     * @summary Ensures each connection instance owns an isolated in-flight request map.
+     * @param {Object} [config] Configuration object for the connection instance
      */
-    async read({headers, url, ...query}={}) {
-        return this.promiseJson({headers, params: query, url: url || this.url})
+    construct(config) {
+        super.construct({
+            ...config,
+            requests: config?.requests || {}
+        })
+    }
+
+    /**
+     * @summary Aborts all in-flight `XMLHttpRequest`s owned by this connection and tears down the instance.
+     * Clears `requests` before aborting so synchronous `abort` events cannot re-enter callbacks during teardown.
+     * @param {...*} args Arguments forwarded to `super.destroy()`
+     */
+    destroy(...args) {
+        let me       = this,
+            requests = me.requests;
+
+        me.requests = {};
+
+        if (requests) {
+            Object.values(requests).forEach(request => {
+                request?.xhr?.abort?.()
+            })
+        }
+
+        super.destroy(...args)
     }
 
     /**
@@ -75,44 +94,52 @@ class Xhr extends Base {
     }
 
     /**
-     * @param {Object} e
+     * @summary Handles native `abort`, `error`, and `timeout` events for active requests, ignoring post-destroy events.
+     * @param {Object} e Native XMLHttpRequest progress event
      */
     onError(e) {
         let me      = this,
             id      = e.currentTarget.neoId,
-            request = me.requests[id],
-            cb      = request.callback;
+            request = me.requests?.[id];
 
-        cb?.apply(request.scope || me, [me.getResponse(e), false]);
+        if (!request) return;
 
-        Object.entries(request).forEach(([key, value]) => {
-            request[key] = null;
+        let {callback, scope} = request;
+
+        delete me.requests[id];
+
+        Object.keys(request).forEach(key => {
+            request[key] = null
         });
 
-        delete me.requests[id]
+        callback?.apply(scope || me, [me.getResponse(e), false])
     }
 
     /**
      * @summary Calls the request back with its response, as a success only for an answer the server accepted.
      * A status outside 200–299 is a failure, as the Fetch connection rejects it. A `file://` read reports status 0
      * on its `load` event, so status 0 with a body is a success; a failed network request fires `error` instead.
-     * @param {Object} e
+     * Late events after teardown are ignored silently.
+     * @param {Object} e Native XMLHttpRequest load event
      */
     onLoad(e) {
-        let me                 = this,
-            id                 = e.currentTarget.neoId,
-            request            = me.requests[id],
-            cb                 = request.callback,
+        let me      = this,
+            id      = e.currentTarget.neoId,
+            request = me.requests?.[id];
+
+        if (!request) return;
+
+        let {callback, scope}  = request,
             {response, status} = e.target,
             success            = (status >= 200 && status < 300) || (status === 0 && Boolean(response));
 
-        cb?.apply(request.scope || me, [me.getResponse(e), success]);
+        delete me.requests[id];
 
-        Object.entries(request).forEach(([key, value]) => {
+        Object.keys(request).forEach(key => {
             request[key] = null
         });
 
-        delete me.requests[id]
+        callback?.apply(scope || me, [me.getResponse(e), success])
     }
 
     /**
@@ -133,7 +160,9 @@ class Xhr extends Base {
     promiseJson(opts) {
         let me = this;
 
-        return new Promise((resolve, reject) => {
+        if (me.isDestroyed) return Promise.reject(Neo.isDestroyed);
+
+        return me.trap(new Promise((resolve, reject) => {
             me.request(opts, (data, success) => {
                 if (success) {
                     try {
@@ -152,7 +181,7 @@ class Xhr extends Base {
                     reject(data)
                 }
             })
-        })
+        }))
     }
 
     /**
@@ -163,7 +192,9 @@ class Xhr extends Base {
     promiseRequest(opts) {
         let me = this;
 
-        return new Promise((resolve, reject) => {
+        if (me.isDestroyed) return Promise.reject(Neo.isDestroyed);
+
+        return me.trap(new Promise((resolve, reject) => {
             me.request(opts, (data, success) => {
                 if (success) {
                     resolve(data)
@@ -171,7 +202,20 @@ class Xhr extends Base {
                     reject(data)
                 }
             })
-        })
+        }))
+    }
+
+    /**
+     * @summary GETs the connection's `url` with the read params composed into its query by `appendParams()`.
+     * Two read params are not query params: `url` replaces the connection's URL for this read, and `headers` are
+     * sent as request headers over `defaultHeaders`.
+     * @param {Object} [params={}]
+     * @param {Object} [params.headers] Request headers for this read
+     * @param {String} [params.url] The URL to read instead of the connection's
+     * @returns {Promise<any>}
+     */
+    async read({headers, url, ...query}={}) {
+        return this.promiseJson({headers, params: query, url: url || this.url})
     }
 
     /**
@@ -188,12 +232,15 @@ class Xhr extends Base {
      * @param {Object} opts.scope
      * @param {String} opts.url
      * @param {Function} [callback=opts.callback] Completion handler supplied by the promise helpers
-     * @returns {XMLHttpRequest}
+     * @returns {XMLHttpRequest|null}
      * @protected
      */
     request(opts, callback=opts.callback) {
-        let me      = this,
-            headers = new Headers(me.defaultHeaders ?? undefined),
+        let me = this;
+
+        if (me.isDestroyed) return null;
+
+        let headers = new Headers(me.defaultHeaders ?? undefined),
             id      = Neo.getId('xhr-request'),
             method  = opts.method || 'GET',
             xhr     = new XMLHttpRequest(),

@@ -314,6 +314,100 @@ test.describe('Neo.data.Store and TreeStore teardown invariants (#24956)', () =>
             expect(connection.isDestroyed).toBe(true);
             expect(Neo.get(pipeline.id)).toBeNull()
         });
+
+        test('destroying a url-backed Store mid-load aborts the XHR, rejects load() with Neo.isDestroyed, and ignores late load events', async () => {
+            const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'XMLHttpRequest'),
+                  nativeXhrs = [],
+                  sent       = deferred();
+
+            globalThis.XMLHttpRequest = class PendingXhr {
+                aborted   = false
+                listeners = {}
+
+                constructor() {
+                    nativeXhrs.push(this)
+                }
+
+                abort() {
+                    this.aborted = true;
+                    this.deliver('abort', {status: 0, response: ''})
+                }
+
+                addEventListener(type, fn) {
+                    this.listeners[type] = fn
+                }
+
+                deliver(event, fields) {
+                    Object.assign(this, {readyState: 4, statusText: '', ...fields});
+                    this.listeners[event]?.({currentTarget: this, target: this, type: event})
+                }
+
+                getAllResponseHeaders() {
+                    return ''
+                }
+
+                open() {}
+                setRequestHeader() {}
+
+                send() {
+                    sent.resolve(this)
+                }
+            };
+
+            try {
+                const store = track(Neo.create(Store, {model: TeardownModel, url: '/docs/mid-flight.json'}));
+
+                await store.urlPipelinePromise;
+
+                const loading  = store.load(),
+                      rejected = expect(loading).rejects.toBe(Neo.isDestroyed);
+
+                await sent.promise;
+                expect(nativeXhrs).toHaveLength(1);
+
+                store.destroy();
+                await rejected;
+
+                expect(nativeXhrs[0].aborted).toBe(true);
+                expect(() => {
+                    nativeXhrs[0].deliver('load', {status: 200, response: JSON.stringify([{id: '1', name: 'Late'}])})
+                }).not.toThrow()
+            } finally {
+                descriptor ? Object.defineProperty(globalThis, 'XMLHttpRequest', descriptor) : delete globalThis.XMLHttpRequest
+            }
+        });
+
+        test('destroying a Store with a borrowed Pipeline mid-load rejects with Neo.isDestroyed and unsubscribes data/progress immediately', async () => {
+            const inFlight = deferred(),
+                  borrowed = track(Neo.create(TrackedPipeline));
+
+            borrowed.read = () => inFlight.promise;
+
+            const store    = track(Neo.create(Store, {model: TeardownModel, pipeline: borrowed})),
+                  progress = [];
+
+            store.on('progress', data => progress.push(data));
+
+            const loading  = store.load(),
+                  rejected = expect(loading).rejects.toBe(Neo.isDestroyed);
+
+            expect(borrowed.toJSON().listeners.data).toHaveLength(1);
+            expect(borrowed.toJSON().listeners.progress).toHaveLength(1);
+
+            store.destroy();
+            await rejected;
+
+            expect(borrowed.isDestroyed).not.toBe(true);
+            expect(borrowed.toJSON().listeners.data).toBeUndefined();
+            expect(borrowed.toJSON().listeners.progress).toBeUndefined();
+
+            borrowed.fire('progress', {loaded: 10, total: 20});
+            borrowed.fire('data', [{id: '1', name: 'Late'}]);
+            expect(progress).toEqual([]);
+
+            inFlight.resolve([{id: '1', name: 'Late'}]);
+            await inFlight.promise
+        });
     });
 
     test.describe('2. Store#createAllItems() strips pipeline and url (no duplicate Pipeline)', () => {
