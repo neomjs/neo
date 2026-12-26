@@ -59,16 +59,16 @@ class ValuePicker extends Buffered {
          */
         maxMatchingOptions_: 1000,
         /**
+         * @member {String} role='listbox'
+         * @reactive
+         */
+        role: 'listbox',
+        /**
          * Case-insensitive literal substring; does not change the selection.
          * @member {String} searchValue_=''
          * @reactive
          */
         searchValue_: '',
-        /**
-         * @member {String} role='listbox'
-         * @reactive
-         */
-        role: 'listbox',
         /**
          * Host-written option keys. Array or Set input; toggles only report a proposed next set.
          * @member {Array} selection_=[]
@@ -157,8 +157,9 @@ class ValuePicker extends Buffered {
      * @param {Object} config
      */
     construct(config) {
+        let me = this;
         super.construct(config);
-        this.addDomListeners({neonavigate: this.onOptionNavigate, scope: this})
+        me.addDomListeners({neonavigate: me.onOptionNavigate, scope: me})
     }
 
     /**
@@ -168,11 +169,12 @@ class ValuePicker extends Buffered {
      * @protected
      */
     afterSetFocusIndex(value, oldValue) {
+        let me = this;
         if (value === null) {
-            ++this.#focusSerial;
-            this.#focusPending = false;
-            this.#focusedKey = null
-        } else this.updateItemFocus(value)
+            ++me.#focusSerial;
+            me.#focusPending = false;
+            me.#focusedKey = null
+        } else me.updateItemFocus(value)
     }
 
     /**
@@ -196,17 +198,6 @@ class ValuePicker extends Buffered {
     }
 
     /**
-     * @summary Projects external checks without emitting a toggle.
-     * @param {Array} value
-     * @param {Array} oldValue
-     * @protected
-     */
-    afterSetSelection(value, oldValue) {
-        this.#selectedKeys = new Set(value);
-        this.isConstructed && this.refreshOptions()
-    }
-
-    /**
      * Inherited single-selection configs have no authority over this projection.
      * @param {Number|null} value
      * @param {Number|null} oldValue
@@ -215,18 +206,31 @@ class ValuePicker extends Buffered {
     afterSetSelectedIndex(value, oldValue) {}
 
     /**
+     * @summary Projects external checks without emitting a toggle.
+     * @param {Array} value
+     * @param {Array} oldValue
+     * @protected
+     */
+    afterSetSelection(value, oldValue) {
+        let me = this;
+        me.#selectedKeys = new Set(value);
+        me.isConstructed && me.refreshOptions()
+    }
+
+    /**
      * @summary Rebinds options and invalidates the old focus generation.
      * @param {Neo.data.Store} value
      * @param {Neo.data.Store} oldValue
      * @protected
      */
     afterSetStore(value, oldValue) {
-        ++this.#refreshGeneration;
-        this.#refreshQueued = false;
-        this.#focusedKey = null;
-        ++this.#focusSerial;
+        let me = this;
+        ++me.#refreshGeneration;
+        me.#refreshQueued = false;
+        me.#focusedKey = null;
+        ++me.#focusSerial;
         super.afterSetStore(value, oldValue);
-        this.isConstructed && this.refreshOptions()
+        me.isConstructed && me.refreshOptions()
     }
 
     /**
@@ -315,27 +319,28 @@ class ValuePicker extends Buffered {
      * @returns {Promise<*>}
      */
     createItems(silent=false) {
-        if (this.isDestroyed) return Promise.resolve();
-        let focus  = this.captureItemFocusState(), serial = this.#focusSerial;
+        let me = this;
+        if (me.isDestroyed) return Promise.resolve();
+        let focus  = me.captureItemFocusState(), serial = me.#focusSerial;
         let result = super.createItems(true);
-        if (!this.store) return result;
-        let root         = this.getVdomRoot(), footerId = this.id + '__refine',
+        if (!me.store) return result;
+        let root         = me.getVdomRoot(), footerId = me.id + '__refine',
             descriptions = String(root['aria-describedby'] || '').split(/\s+/).filter(id => id && id !== footerId);
-        if (this.#overflowing) {
+        if (me.#overflowing) {
             descriptions.push(footerId);
             root.cn.push({
                 id   : footerId, tag: 'li', role: 'presentation', cls: ['neo-value-picker-refine'],
-                style: {height: this.itemHeight + 'px'},
-                cn   : [{vtype: 'text', text: this.#matchingCount.toLocaleString() + ' values match, narrow the search'}]
+                style: {height: me.itemHeight + 'px'},
+                cn   : [{vtype: 'text', text: me.#matchingCount.toLocaleString() + ' values match, narrow the search'}]
             })
         }
         if (descriptions.length) root['aria-describedby'] = descriptions.join(' ');
         else delete root['aria-describedby'];
         if (silent) return result;
-        return this.promiseUpdate().then(data => {
-            if (!this.isDestroyed && serial === this.#focusSerial) {
-                this.restoreItemFocus(focus);
-                this.fire('createItems')
+        return me.promiseUpdate().then(data => {
+            if (!me.isDestroyed && serial === me.#focusSerial) {
+                me.restoreItemFocus(focus);
+                me.fire('createItems')
             }
             return data
         })
@@ -348,14 +353,29 @@ class ValuePicker extends Buffered {
      * @protected
      */
     createPooledItem(item) {
-        let node    = super.createPooledItem(item), selected = this.#selectedKeys.has(this.store.getKey(item.record)),
+        let me = this, node    = super.createPooledItem(item), selected = me.#selectedKeys.has(me.store.getKey(item.record)),
               count = item.record.count ?? 0;
 
         selected && node.cls.push('neo-selected');
         node.role = 'option';
-        node['aria-label'] = this.getOptionLabel(item.record) + ', ' + count + (count === 1 ? ' match' : ' matches');
+        node['aria-label'] = me.getOptionLabel(item.record) + ', ' + count + (count === 1 ? ' match' : ' matches');
         node['aria-selected'] = selected;
         return node
+    }
+
+    /**
+     * @summary Releases consumer state while leaving the host's options Store alive.
+     * @param {Array} args
+     */
+    destroy(...args) {
+        let me = this;
+        ++me.#refreshGeneration;
+        me.#refreshQueued = false;
+        ++me.#focusSerial;
+        if (me.store) {
+            me.releaseOptionsFilter(me.store)
+        }
+        super.destroy(...args)
     }
 
     /**
@@ -365,7 +385,8 @@ class ValuePicker extends Buffered {
      * @protected
      */
     getMaxScrollTop(count=this.store?.getCount() || 0) {
-        return Math.max(0, (count + Number(this.#overflowing)) * this.itemHeight - this.viewportHeight)
+        let me = this;
+        return Math.max(0, (count + Number(me.#overflowing)) * me.itemHeight - me.viewportHeight)
     }
 
     /**
@@ -403,11 +424,11 @@ class ValuePicker extends Buffered {
      * @param {Object} data
      */
     onItemClick(node, data) {
-        let key = this.store.getCanonicalKey(node.data?.recordId ?? this.getItemRecordId(node.id));
-        this.#focusedKey = key;
-        this.#focusPending = false;
-        ++this.#focusSerial;
-        this.toggleOption(key)
+        let me = this, key = me.store.getCanonicalKey(node.data?.recordId ?? me.getItemRecordId(node.id));
+        me.#focusedKey = key;
+        me.#focusPending = false;
+        ++me.#focusSerial;
+        me.toggleOption(key)
     }
 
     /**
@@ -415,19 +436,19 @@ class ValuePicker extends Buffered {
      * @param {Object} data
      */
     onOptionKeyDown(data) {
-        let store = this.store, count = store?.getCount() || 0;
+        let me = this, store = me.store, count = store?.getCount() || 0;
         if (!count) return;
-        let record = store.get(this.#focusedKey), current = record ? store.indexOf(record) : -1;
+        let record = store.get(me.#focusedKey), current = record ? store.indexOf(record) : -1;
         let next;
         switch (data.key) {
             case 'ArrowDown': case 'Down': next = current < 0 ? 0 : Math.min(count - 1, current + 1); break;
             case 'ArrowUp': case 'Up': next = current < 0 ? 0 : Math.max(0, current - 1); break;
             case 'Home': next = 0; break;
             case 'End': next = count - 1; break;
-            case ' ': case 'Space': case 'Enter': this.toggleOption(this.#focusedKey); return;
+            case ' ': case 'Space': case 'Enter': me.toggleOption(me.#focusedKey); return;
             default: return
         }
-        this.focusIndex = next
+        me.focusIndex = next
     }
 
     /**
@@ -435,15 +456,37 @@ class ValuePicker extends Buffered {
      * @param {Object} data
      */
     onOptionNavigate(data) {
-        let key    = this.store.getCanonicalKey(data.activeRecordId ?? this.getItemRecordId(data.activeItem || '')),
-            record = this.store.get(key);
-        if (data.activeItem && this.getItemRecordId(data.activeItem) !== key) return;
-        if (this.#focusPending && key !== this.#focusedKey) return;
+        let me = this, key    = me.store.getCanonicalKey(data.activeRecordId ?? me.getItemRecordId(data.activeItem || '')),
+            record = me.store.get(key);
+        if (data.activeItem && me.getItemRecordId(data.activeItem) !== key) return;
+        if (me.#focusPending && key !== me.#focusedKey) return;
         if (record) {
-            this.#focusPending = false;
-            this.#focusedKey = key;
-            this._focusIndex = this.store.indexOf(record);
-            this.fire('itemNavigate', {...data, record})
+            me.#focusPending = false;
+            me.#focusedKey = key;
+            me._focusIndex = me.store.indexOf(record);
+            me.fire('itemNavigate', {...data, record})
+        }
+    }
+
+    /**
+     * A logical key jump owns its pending scroll effect; captures from earlier jumps cannot
+     * move the pool back before its target focus lands.
+     * @param {Object} data
+     */
+    onScrollCapture(data) {
+        if (!this.#focusPending) super.onScrollCapture(data)
+    }
+
+    /**
+     * @summary Renders externally driven membership changes after the options predicate is settled.
+     * @returns {*|undefined}
+     * @protected
+     */
+    onStoreFilter() {
+        let me = this;
+        if (!me.#refreshing) {
+            if (!me.store.filters.includes(me.#optionsFilter)) me.refreshOptions();
+            else return super.onStoreFilter()
         }
     }
 
@@ -452,15 +495,8 @@ class ValuePicker extends Buffered {
      * @protected
      */
     onStoreLoad() {
-        if (!this.isDestroyed && this.isConstructed) this.refreshOptions()
-    }
-
-    /** @summary Renders externally driven membership changes after the options predicate is settled. */
-    onStoreFilter() {
-        if (!this.#refreshing) {
-            if (!this.store.filters.includes(this.#optionsFilter)) this.refreshOptions();
-            else return super.onStoreFilter()
-        }
+        let me = this;
+        if (!me.isDestroyed && me.isConstructed) me.refreshOptions()
     }
 
     /**
@@ -478,31 +514,15 @@ class ValuePicker extends Buffered {
      * @protected
      */
     queueOptionsRefresh() {
-        if (this.#refreshQueued) return;
-        this.#refreshQueued = true;
-        let generation = this.#refreshGeneration;
+        let me = this;
+        if (me.#refreshQueued) return;
+        me.#refreshQueued = true;
+        let generation = me.#refreshGeneration;
         queueMicrotask(() => {
-            if (generation !== this.#refreshGeneration || this.isDestroyed) return;
-            this.#refreshQueued = false;
-            this.refreshOptions()
+            if (generation !== me.#refreshGeneration || me.isDestroyed) return;
+            me.#refreshQueued = false;
+            me.refreshOptions()
         })
-    }
-
-    /**
-     * A logical key jump owns its pending scroll effect; captures from earlier jumps cannot
-     * move the pool back before its target focus lands.
-     * @param {Object} data
-     */
-    onScrollCapture(data) {
-        if (!this.#focusPending) super.onScrollCapture(data)
-    }
-
-    /**
-     * @summary Defers intermediate scroll effects to the latest logical focus request.
-     * @protected
-     */
-    syncDomScrollTop() {
-        if (!this.#focusPending) super.syncDomScrollTop()
     }
 
     /**
@@ -554,16 +574,17 @@ class ValuePicker extends Buffered {
      * @protected
      */
     releaseOptionsFilter(store) {
-        if (store.filters.includes(this.#optionsFilter)) {
-            let wasRefreshing = this.#refreshing;
-            this.#refreshing = true;
+        let me = this;
+        if (store.filters.includes(me.#optionsFilter)) {
+            let wasRefreshing = me.#refreshing;
+            me.#refreshing = true;
             try {
-                store.filters = store.filters.filter(filter => filter !== this.#optionsFilter)
+                store.filters = store.filters.filter(filter => filter !== me.#optionsFilter)
             } finally {
-                this.#refreshing = wasRefreshing
+                me.#refreshing = wasRefreshing
             }
         }
-        this.#optionsFilter = null
+        me.#optionsFilter = null
     }
 
     /**
@@ -572,11 +593,20 @@ class ValuePicker extends Buffered {
      * @protected
      */
     restoreItemFocus(state) {
-        if (!this.#focusPending && state && state.recordId === this.#focusedKey) {
+        let me = this;
+        if (!me.#focusPending && state && state.recordId === me.#focusedKey) {
             super.restoreItemFocus(state);
-            let record = Neo.isNumber(this.focusIndex) ? this.store.getAt(this.focusIndex) : this.focusIndex;
-            this.#focusedKey = record ? this.store.getKey(record) : null
+            let record = Neo.isNumber(me.focusIndex) ? me.store.getAt(me.focusIndex) : me.focusIndex;
+            me.#focusedKey = record ? me.store.getKey(record) : null
         }
+    }
+
+    /**
+     * @summary Defers intermediate scroll effects to the latest logical focus request.
+     * @protected
+     */
+    syncDomScrollTop() {
+        if (!this.#focusPending) super.syncDomScrollTop()
     }
 
     /**
@@ -584,9 +614,9 @@ class ValuePicker extends Buffered {
      * @param {*} key
      */
     toggleOption(key) {
-        let record = this.store?.get(key);
-        if (!record || record[this.disabledField]) return;
-        let selected = this.#selectedKeys.has(key), selection = this.selection.slice();
+        let me = this, record = me.store?.get(key);
+        if (!record || record[me.disabledField]) return;
+        let selected = me.#selectedKeys.has(key), selection = me.selection.slice();
         if (selected) selection.splice(selection.indexOf(key), 1);
         else selection.push(key);
         /**
@@ -595,7 +625,7 @@ class ValuePicker extends Buffered {
          * @param {Array} removed Keys requested for removal.
          * @param {Array} selection Proposed next selection; the host must echo it.
          */
-        this.fire('selectionChange', {added: selected ? [] : [key], removed: selected ? [key] : [], selection})
+        me.fire('selectionChange', {added: selected ? [] : [key], removed: selected ? [key] : [], selection})
     }
 
     /**
@@ -604,49 +634,35 @@ class ValuePicker extends Buffered {
      * @returns {Promise<void>}
      */
     async updateItemFocus(value) {
-        let store  = this.store, index = Neo.isNumber(value) ? value : store?.indexOf(value), record = store?.getAt(index),
-            serial = ++this.#focusSerial;
-        this.#focusPending = false;
+        let me = this, store  = me.store, index = Neo.isNumber(value) ? value : store?.indexOf(value), record = store?.getAt(index),
+            serial = ++me.#focusSerial;
+        me.#focusPending = false;
         if (!record) {
-            this.#focusedKey = null;
-            this._focusIndex = null;
+            me.#focusedKey = null;
+            me._focusIndex = null;
             return
         }
-        this.#focusedKey = store.getKey(record);
-        this.#focusPending = true;
+        me.#focusedKey = store.getKey(record);
+        me.#focusPending = true;
         try {
-            if (!this.scrollToIndex(index)) return;
-            await this.promiseUpdate();
-            if (this.isDestroyed || serial !== this.#focusSerial || this.store !== store || store.get(this.#focusedKey) !== record) return;
-            this._focusIndex = store.indexOf(record);
-            if (this.mounted) await Neo.main.DomAccess.scrollTo({
-                direction: 'top', id: this.id, value: this.scrollTop, windowId: this.windowId
+            if (!me.scrollToIndex(index)) return;
+            await me.promiseUpdate();
+            if (me.isDestroyed || serial !== me.#focusSerial || me.store !== store || store.get(me.#focusedKey) !== record) return;
+            me._focusIndex = store.indexOf(record);
+            if (me.mounted) await Neo.main.DomAccess.scrollTo({
+                direction: 'top', id: me.id, value: me.scrollTop, windowId: me.windowId
             });
-            if (this.isDestroyed || serial !== this.#focusSerial || this.store !== store) return;
-            let slot = this.recordSlotMap.get(this.toRecordMapKey(this.#focusedKey));
-            if (slot !== undefined && this.mounted) await Neo.main.addon.Navigator.navigateTo({
-                data  : this.navigator, fromTarget: this.id,
-                target: this.getSlotId(slot), windowId: this.windowId
+            if (me.isDestroyed || serial !== me.#focusSerial || me.store !== store) return;
+            let slot = me.recordSlotMap.get(me.toRecordMapKey(me.#focusedKey));
+            if (slot !== undefined && me.mounted) await Neo.main.addon.Navigator.navigateTo({
+                data  : me.navigator, fromTarget: me.id,
+                target: me.getSlotId(slot), windowId: me.windowId
             })
         } catch (error) {
             if (error !== Neo.isDestroyed) throw error
         } finally {
-            if (serial === this.#focusSerial) this.#focusPending = false
+            if (serial === me.#focusSerial) me.#focusPending = false
         }
-    }
-
-    /**
-     * @summary Releases consumer state while leaving the host's options Store alive.
-     * @param {Array} args
-     */
-    destroy(...args) {
-        ++this.#refreshGeneration;
-        this.#refreshQueued = false;
-        ++this.#focusSerial;
-        if (this.store) {
-            this.releaseOptionsFilter(this.store)
-        }
-        super.destroy(...args)
     }
 }
 

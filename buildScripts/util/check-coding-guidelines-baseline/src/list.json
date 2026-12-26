@@ -1,28 +1,15 @@
 {
   "src/list/Base.mjs": {
-    "max-positional-params": ["List.createItem","List.createItemContent"],
-    "method-order": ["List.getHeaderlessIndex","List.getInteractiveItemIndex","List.getItemRecordId"],
-    "prefer-me-alias": ["List.afterSetDisableSelection","List.afterSetSelectionModel","List.getItemRecordId","List.getRecordId","List.hasCheckedField"],
-    "static-config-order": ["List.itemsFocusable","List.useHeaders_"]
+    "max-positional-params": ["List.createItem","List.createItemContent"]
   },
   "src/list/Buffered.mjs": {
-    "max-positional-params": ["Buffered.assignPoolSlots","Buffered.createItemContent","Buffered.getPooledComponent"],
-    "method-order": ["Buffered.assignPoolSlots","Buffered.calculateMountedRange","Buffered.captureItemFocusState","Buffered.createItemContent","Buffered.getItemId","Buffered.getMaxScrollTop","Buffered.onResize","Buffered.syncAvailableRows"],
-    "prefer-me-alias": ["Buffered.afterSetItemHeight","Buffered.getItemRecordId","Buffered.getMaxScrollTop","Buffered.getVdomChild","Buffered.onStoreFilter","Buffered.onStoreLoad","Buffered.syncAvailableRows"]
+    "max-positional-params": ["Buffered.assignPoolSlots","Buffered.createItemContent","Buffered.getPooledComponent"]
   },
   "src/list/ValuePicker.mjs": {
-    "max-positional-params": ["ValuePicker.createItemContent"],
-    "method-jsdoc": ["ValuePicker.onStoreFilter"],
-    "method-order": ["ValuePicker.afterSetSelectedIndex","ValuePicker.destroy","ValuePicker.onScrollCapture","ValuePicker.onStoreFilter","ValuePicker.refreshOptions"],
-    "prefer-me-alias": ["ValuePicker.afterSetFocusIndex","ValuePicker.afterSetSelection","ValuePicker.afterSetStore","ValuePicker.construct","ValuePicker.createItems","ValuePicker.createPooledItem","ValuePicker.destroy","ValuePicker.getMaxScrollTop","ValuePicker.onItemClick","ValuePicker.onOptionKeyDown","ValuePicker.onOptionNavigate","ValuePicker.onStoreFilter","ValuePicker.onStoreLoad","ValuePicker.queueOptionsRefresh","ValuePicker.releaseOptionsFilter","ValuePicker.restoreItemFocus","ValuePicker.toggleOption","ValuePicker.updateItemFocus"],
-    "static-config-order": ["ValuePicker.role"]
+    "max-positional-params": ["ValuePicker.createItemContent"]
   },
   "src/list/plugin/Animate.mjs": {
-    "max-positional-params": ["Animate.createItem","Animate.getItemIndex"],
-    "method-jsdoc": ["Animate.endIndexedMotion","Animate.syncMotionOwner"],
-    "method-order": ["Animate.adjustCreateItem","Animate.afterSetMeasureItemHeight","Animate.afterSetMinItemWidth","Animate.beginIndexedMotion","Animate.connectMotion","Animate.disconnectMotion","Animate.getItemIndex","Animate.getMotionMeta","Animate.getOwnerRules"],
-    "prefer-me-alias": ["Animate.endIndexedMotion","Animate.syncMotionOwner"],
-    "static-config-order": ["Animate.measuredRowHeight"]
+    "max-positional-params": ["Animate.createItem","Animate.getItemIndex"]
   },
   "src/list/plugin/ItemEditing.mjs": {
     "method-order": ["ItemEditing.#endEdit"],
