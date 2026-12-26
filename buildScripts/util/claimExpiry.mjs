@@ -155,9 +155,10 @@ export function renderExpiryNotice({claimant, marker, policy = '24h', reason = '
 }
 
 /**
- * @summary Selects the oldest eligible, substantive, ready-for-review, same-scope competing pull request after an
- * unprotected claim expires or is withdrawn. Never selects unrelated, blocked, draft, zero-diff, team, or over-cap
- * pull requests, and returns explicit `unknown` whenever event/PR history or required eligibility inputs are incomplete.
+ * @summary Selects the oldest eligible, substantive, ready-for-review, linked competing pull request after an
+ * unprotected claim expires or is withdrawn. Never selects unlinked, blocked (conflicting or failing checks), draft,
+ * zero-diff, bot, team, or over-cap pull requests, and returns explicit `unknown` whenever event/PR history or
+ * required eligibility inputs are incomplete.
  * @param {Object} options
  * @param {String|Number} options.at Evaluation timestamp (ISO string or epoch ms)
  * @param {Map|Object} [options.claimLimits] Optional map of login -> allowed curated claim limit (`1` or `2`)
@@ -187,8 +188,8 @@ export function selectCompetingPrCandidate({
 
     for (const pr of openPullRequests) {
         if (!pr || lower(pr.repository) !== repoLower || (pr.state && pr.state !== 'OPEN')) continue;
-        const author = pr.author ?? pr.user?.login;
-        if (!author || pr.user?.type === 'Bot') {
+        const author = pr.author;
+        if (!author || pr.authorType === 'Bot') {
             rejected.push({number: pr.number, reason: 'bot-or-missing-author'});
             continue
         }
@@ -201,8 +202,7 @@ export function selectCompetingPrCandidate({
             return {candidate: null, eligible: [], reason: 'incomplete-pr-history', rejected, status: 'unknown'}
         }
 
-        const createdRaw = pr.createdAt ?? pr.created_at,
-              createdMs  = Date.parse(createdRaw);
+        const createdMs = Date.parse(pr.createdAt);
         if (!Number.isFinite(createdMs)) {
             return {candidate: null, eligible: [], reason: 'incomplete-pr-timestamps', rejected, status: 'unknown'}
         }
@@ -225,7 +225,7 @@ export function selectCompetingPrCandidate({
         }
 
         const evalPr = evaluatePullRequestQualification(pr, {
-            atMs, claimantLogin: author, deadlineMs: Infinity, issueNumber: issue?.number, repository
+            atMs, claimantLogin: author, deadlineMs: Infinity, issueNumber: issue?.number, rejectBlocked: true, repository
         });
         if (evalPr.unknown) {
             return {candidate: null, eligible: [], reason: evalPr.reason || 'incomplete-pr-history', rejected, status: 'unknown'}
@@ -248,7 +248,7 @@ export function selectCompetingPrCandidate({
             }
         }
 
-        const sortId = pr.databaseId ?? pr.id ?? pr.number;
+        const sortId = pr.databaseId ?? pr.number;
         eligible.push({...pr, author, createdMs, sortId})
     }
 

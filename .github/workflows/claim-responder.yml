@@ -46,9 +46,11 @@ on:
   workflow_call:
 
 permissions:
+  checks: read         # pull request check-run rollup state for competing-PR blocked detection
   contents: read       # the four rule modules, read at job.workflow_sha through the contents API
   issues: write        # auto-assignment and release notices on curated issues
   pull-requests: write # overlap and residual-scope notices on pull requests
+  statuses: read       # commit status rollup state for competing-PR blocked detection
 
 jobs:
   respond:
@@ -144,10 +146,14 @@ jobs:
                 repository: pr.repository?.nameWithOwner,
                 state     : pr.state
               };
+              if (typeof pr.author?.__typename === 'string') mapped.authorType = pr.author.__typename;
               if (Number.isSafeInteger(pr.databaseId) && pr.databaseId > 0) mapped.databaseId = pr.databaseId;
               if (typeof pr.createdAt === 'string') mapped.createdAt = pr.createdAt;
               if (typeof pr.updatedAt === 'string') mapped.updatedAt = pr.updatedAt;
               if (typeof pr.isDraft === 'boolean') mapped.isDraft = pr.isDraft;
+              if (typeof pr.mergeable === 'string') mapped.mergeable = pr.mergeable;
+              if (typeof pr.mergeStateStatus === 'string') mapped.mergeStateStatus = pr.mergeStateStatus;
+              if (typeof pr.statusCheckRollup?.state === 'string') mapped.statusCheckRollup = {state: pr.statusCheckRollup.state};
               if (typeof pr.body === 'string') mapped.body = pr.body;
               if (Number.isFinite(pr.changedFiles)) mapped.changedFiles = pr.changedFiles;
               if (Number.isFinite(pr.additions)) mapped.additions = pr.additions;
@@ -186,13 +192,16 @@ jobs:
                             state
                             merged
                             isDraft
+                            mergeable
+                            mergeStateStatus
+                            statusCheckRollup { state }
                             createdAt
                             updatedAt
                             body
                             changedFiles
                             additions
                             deletions
-                            author { login ... on User { databaseId } }
+                            author { __typename login ... on User { databaseId } }
                             repository { nameWithOwner }
                             userContentEdits(last: 20) {
                               pageInfo { hasPreviousPage }

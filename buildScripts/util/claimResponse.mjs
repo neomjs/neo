@@ -465,8 +465,8 @@ function earliestContiguousRevisionMs(edits, body, createdMs, updatedMs, predica
     if (edits.length < 1) return {editId: null, ms: createdMs};
     const revisions = edits.map(entry => ({
         editId: isPositiveInt(entry?.id) ? entry.id : null,
-        ms    : Date.parse(entry?.editedAt ?? entry?.edited_at ?? entry?.createdAt ?? entry?.created_at),
-        text  : entry?.diff ?? entry?.body ?? ''
+        ms    : Date.parse(entry?.editedAt),
+        text  : entry?.diff ?? ''
     }));
     if (revisions.some(rev => !Number.isFinite(rev.ms))) return null;
     revisions.sort((a, b) => a.ms - b.ms || (a.editId || 0) - (b.editId || 0));
@@ -540,22 +540,39 @@ export function parseFiniteExtension(comments = [], {afterMs = -Infinity, atMs =
 
 /** @summary True when `pr` is a minimal `{number, author, repository}` stub carrying no rich qualification fields. */
 function isMinimalPrStub(pr) {
-    return pr.createdAt === undefined && pr.created_at === undefined && pr.isDraft === undefined && pr.draft === undefined &&
+    return pr.createdAt === undefined && pr.isDraft === undefined && pr.mergeable === undefined &&
+        pr.mergeStateStatus === undefined && pr.statusCheckRollup === undefined &&
         pr.changedFiles === undefined && pr.additions === undefined && pr.deletions === undefined &&
-        pr.substantive === undefined && pr.placeholder === undefined && !Array.isArray(pr.reviews) &&
-        !Array.isArray(pr.commits) && !Array.isArray(pr.timelineItems) && !Array.isArray(pr.userContentEdits)
+        !Array.isArray(pr.reviews) && !Array.isArray(pr.commits) &&
+        !Array.isArray(pr.timelineItems) && !Array.isArray(pr.userContentEdits)
+}
+
+/**
+ * @summary Whether a linked pull request is blocked by a merge conflict with its base branch (`mergeable: CONFLICTING`
+ * or `mergeStateStatus: DIRTY`) or failing commit/check status (`statusCheckRollup.state: FAILURE` or `ERROR`).
+ * Pending checks and branch-protection review waits (`mergeStateStatus: BLOCKED` without failing checks) are not
+ * treated as blocked.
+ * @param {Object} pr Linked pull request mapped from GraphQL
+ * @returns {Boolean}
+ */
+export function isPullRequestBlocked(pr) {
+    const mergeable        = String(pr?.mergeable || '').toUpperCase(),
+          mergeStateStatus = String(pr?.mergeStateStatus || '').toUpperCase(),
+          checkState       = String(pr?.statusCheckRollup?.state || '').toUpperCase();
+
+    return mergeable === 'CONFLICTING' ||
+        mergeStateStatus === 'DIRTY' ||
+        checkState === 'FAILURE' ||
+        checkState === 'ERROR'
 }
 
 /** @summary Resolves the earliest contiguous timestamp at which `pr` linked `issueNumber`, via body edits or sidebar events. */
 function effectivePrLinkMs(pr, {atMs, createdAtMs, issueNumber, repository, timeline}) {
-    const explicit = Date.parse(pr.linkedAt ?? pr.linked_at);
-    if (Number.isFinite(explicit)) return explicit;
-
     let   bodyLinkedMs = NaN;
     const linksIssue   = text => closeTargets(text, repository).includes(issueNumber);
     if (typeof pr.body === 'string' && isPositiveInt(issueNumber) && linksIssue(pr.body)) {
         if (Array.isArray(pr.userContentEdits) && pr.userContentEdits.length > 0) {
-            const found = earliestContiguousRevisionMs(pr.userContentEdits, pr.body, createdAtMs, Date.parse(pr.updatedAt ?? pr.updated_at), linksIssue);
+            const found = earliestContiguousRevisionMs(pr.userContentEdits, pr.body, createdAtMs, Date.parse(pr.updatedAt), linksIssue);
             if (!found) return NaN;
             bodyLinkedMs = found.ms
         } else {
@@ -565,75 +582,71 @@ function effectivePrLinkMs(pr, {atMs, createdAtMs, issueNumber, repository, time
 
     let sidebarLinkedMs = NaN;
     for (const ev of timeline) {
-        const type = ev.__typename || ev.event, target = ev.subject?.number ?? ev.issueNumber, ms = Date.parse(ev.created_at);
-        if (!['ConnectedEvent', 'connected', 'DisconnectedEvent', 'disconnected'].includes(type)) continue;
+        const type = ev.__typename, target = ev.subject?.number, ms = Date.parse(ev.created_at);
+        if (type !== 'ConnectedEvent' && type !== 'DisconnectedEvent') continue;
         if ((isPositiveInt(issueNumber) && isPositiveInt(target) && target !== issueNumber) || !Number.isFinite(ms) || ms > atMs) continue;
-        sidebarLinkedMs = (type === 'ConnectedEvent' || type === 'connected') ? ms : NaN
+        sidebarLinkedMs = type === 'ConnectedEvent' ? ms : NaN
     }
 
     const candidates = [bodyLinkedMs, sidebarLinkedMs].filter(Number.isFinite);
     if (candidates.length > 0) return Math.min(...candidates);
-    return (typeof pr.body === 'string' && isPositiveInt(issueNumber) && pr.sameScope !== true) ? null : createdAtMs
+    return (typeof pr.body === 'string' && isPositiveInt(issueNumber)) ? null : createdAtMs
 }
 
 /** @summary True when a commit entry changes at least one file (rejects empty/no-op commits and non-author merge syncs). */
 function isSubstantiveAuthorCommit(entry, prAuthorLower) {
     const c = entry?.commit ?? entry;
-    if (!c || c.noOp === true || c.empty === true || c.substantive === false) return false;
-    const authorLogin = lower(c.author?.user?.login ?? c.author?.login ?? c.authorLogin);
-    if (authorLogin && prAuthorLower && authorLogin !== prAuthorLower && (c.parents?.totalCount ?? c.parentCount ?? 1) >= 2) return false;
-    const files = c.changedFilesIfAvailable ?? c.changedFiles ?? c.filesChanged, adds = c.additions, dels = c.deletions;
+    if (!c) return false;
+    const authorLogin = lower(c.author?.user?.login);
+    if (authorLogin && prAuthorLower && authorLogin !== prAuthorLower && (c.parents?.totalCount ?? 1) >= 2) return false;
+    const files = c.changedFilesIfAvailable, adds = c.additions, dels = c.deletions;
     if (files === 0 || (adds === 0 && dels === 0)) return false;
-    return (Number.isFinite(files) && files > 0) || (Number.isFinite(adds) && adds > 0) || (Number.isFinite(dels) && dels > 0) ||
-        (files === undefined && adds === undefined && dels === undefined && c.substantive === true)
+    return (Number.isFinite(files) && files > 0) || (Number.isFinite(adds) && adds > 0) || (Number.isFinite(dels) && dels > 0)
 }
 
 /**
- * @summary Evaluates whether an open upstream PR qualifies as a timely, substantive, ready-for-review, same-scope
- * delivery and tracks its post-`CHANGES_REQUESTED` 24-hour author response clock.
- * @param {Object} pr Open pull request descriptor
+ * @summary Evaluates whether an open upstream PR qualifies as a timely, substantive, ready-for-review, linked
+ * delivery and tracks its post-`CHANGES_REQUESTED` 24-hour author response clock (team reviews only).
+ * @param {Object} pr Open pull request descriptor mapped by `claim-responder.yml`
  * @param {Object} options
  * @param {Number} options.atMs Evaluation timestamp in epoch ms
  * @param {String} [options.claimantLogin] PR/claimant login
  * @param {Number} [options.deadlineMs=Infinity] Initial delivery deadline in epoch ms
  * @param {Number|null} [options.extensionUntilMs=null] Explicit finite extension deadline in epoch ms
  * @param {Number} [options.issueNumber] Target issue number
+ * @param {Boolean} [options.rejectBlocked=false] Reject PRs with base conflicts or failing checks (competing-PR fallback)
  * @param {String} options.repository `owner/name`
  * @returns {Object}
  */
-export function evaluatePullRequestQualification(pr, {atMs, claimantLogin, deadlineMs = Infinity, extensionUntilMs = null, issueNumber, repository}) {
+export function evaluatePullRequestQualification(pr, {atMs, claimantLogin, deadlineMs = Infinity, extensionUntilMs = null, issueNumber, rejectBlocked = false, repository}) {
     if (!pr || lower(pr.repository) !== lower(repository) || (pr.state && pr.state !== 'OPEN')) return {qualified: false, reason: 'not-open-upstream'};
     if (pr.historyIncomplete === true) return {qualified: false, reason: 'incomplete-pr-history', unknown: true};
-    if (pr.unrelated === true || pr.scopeMatch === false) return {qualified: false, reason: 'unrelated-scope'};
-    if (pr.blocked === true) return {qualified: false, reason: 'blocked-pr'};
-    if (pr.ineligible === true) return {qualified: false, reason: 'ineligible-pr'};
+    if (rejectBlocked && isPullRequestBlocked(pr)) return {qualified: false, reason: 'blocked-pr'};
     if (isMinimalPrStub(pr)) return {qualified: true, reason: 'minimal-open-pr', status: 'protected-pr'};
 
-    if (pr.substantive === false || pr.placeholder === true || (Number.isFinite(pr.changedFiles) && pr.changedFiles < 1) ||
+    if ((Number.isFinite(pr.changedFiles) && pr.changedFiles < 1) ||
         (Number.isFinite(pr.additions) && Number.isFinite(pr.deletions) && (pr.additions + pr.deletions) < 1)) {
         return {qualified: false, reason: 'not-substantive'}
     }
 
-    const createdRaw = pr.createdAt ?? pr.created_at, createdAtMs = createdRaw === undefined ? NaN : Date.parse(createdRaw);
-    if (createdRaw !== undefined && !Number.isFinite(createdAtMs)) return {qualified: false, reason: 'incomplete-pr-history', unknown: true};
+    const createdAtMs = pr.createdAt === undefined ? NaN : Date.parse(pr.createdAt);
+    if (pr.createdAt !== undefined && !Number.isFinite(createdAtMs)) return {qualified: false, reason: 'incomplete-pr-history', unknown: true};
 
-    const timeline = sortByCreation((pr.timelineItems || []).map(ev => ({...ev, created_at: ev.createdAt ?? ev.created_at})))
+    const timeline = sortByCreation((pr.timelineItems || []).map(ev => ({...ev, created_at: ev.createdAt})))
         .filter(ev => Date.parse(ev.created_at) <= atMs);
-    const isDraftEv = ev => ['ConvertToDraftEvent', 'convert_to_draft'].includes(ev.__typename || ev.event),
-          isReadyEv = ev => ['ReadyForReviewEvent', 'ready_for_review'].includes(ev.__typename || ev.event),
+    const isDraftEv = ev => ev.__typename === 'ConvertToDraftEvent',
+          isReadyEv = ev => ev.__typename === 'ReadyForReviewEvent',
           draftTr   = timeline.filter(ev => isDraftEv(ev) || isReadyEv(ev)),
-          isDraft   = draftTr.length > 0 ? isDraftEv(draftTr.at(-1)) : Boolean(pr.isDraft ?? pr.draft),
+          isDraft   = draftTr.length > 0 ? isDraftEv(draftTr.at(-1)) : Boolean(pr.isDraft),
           readyEvs  = draftTr.filter(isReadyEv),
-          expReady  = Date.parse(pr.readyAt ?? pr.ready_at),
-          readyAtMs = Number.isFinite(expReady) ? expReady : (readyEvs.length > 0 ? Date.parse(readyEvs.at(-1).created_at) : createdAtMs),
+          readyAtMs = readyEvs.length > 0 ? Date.parse(readyEvs.at(-1).created_at) : createdAtMs,
           linkedMs  = effectivePrLinkMs(pr, {atMs, createdAtMs, issueNumber, repository, timeline});
 
     if (linkedMs === null) return {qualified: false, reason: 'unlinked-pr'};
-    if (Number.isNaN(linkedMs) && (pr.userContentEdits?.length > 0 || pr.linkedAt !== undefined)) return {qualified: false, reason: 'incomplete-pr-history', unknown: true};
+    if (Number.isNaN(linkedMs) && pr.userContentEdits?.length > 0) return {qualified: false, reason: 'incomplete-pr-history', unknown: true};
 
     const effectiveDeadlineMs = Math.max(deadlineMs, extensionUntilMs ?? -Infinity),
-          firstReadyMs        = Number.isFinite(expReady) ? expReady
-              : (readyEvs.length > 0 ? Date.parse(readyEvs[0].created_at) : (!Boolean(pr.isDraft ?? pr.draft) || draftTr.some(isDraftEv) ? createdAtMs : NaN)),
+          firstReadyMs        = readyEvs.length > 0 ? Date.parse(readyEvs[0].created_at) : (!Boolean(pr.isDraft) || draftTr.some(isDraftEv) ? createdAtMs : NaN),
           qTimes              = [createdAtMs, isDraft ? firstReadyMs : readyAtMs, linkedMs].filter(Number.isFinite),
           qualifiedAtMs       = qTimes.length > 0 ? Math.max(...qTimes) : NaN;
 
@@ -644,9 +657,12 @@ export function evaluatePullRequestQualification(pr, {atMs, claimantLogin, deadl
 
     const prAuthorLower = lower(pr.author ?? claimantLogin), latestByRev = new Map();
     const sortedReviews = [...(pr.reviews || [])].map(r => ({
-        author: lower(r.author?.login ?? r.user?.login ?? r.author), id: r.databaseId ?? r.id ?? 0,
-        ms    : Date.parse(r.submittedAt ?? r.submitted_at ?? r.created_at), state: String(r.state || '').toUpperCase()
-    })).filter(r => Number.isFinite(r.ms) && r.ms <= atMs && r.author !== prAuthorLower)
+        association: String(r.authorAssociation || '').toUpperCase(),
+        author     : lower(r.author?.login),
+        id         : r.databaseId ?? 0,
+        ms         : Date.parse(r.submittedAt),
+        state      : String(r.state || '').toUpperCase()
+    })).filter(r => Number.isFinite(r.ms) && r.ms <= atMs && r.author !== prAuthorLower && TEAM_ASSOCIATIONS.includes(r.association))
         .sort((a, b) => a.ms - b.ms || a.id - b.id);
 
     for (const r of sortedReviews) {
@@ -662,7 +678,7 @@ export function evaluatePullRequestQualification(pr, {atMs, claimantLogin, deadl
     const rcMs             = Math.max(...activeRcs.map(r => r.ms));
     let   reviewDeadlineMs = Math.max(rcMs + REVIEW_WINDOW_MS, extensionUntilMs ?? -Infinity), lastPushMs = null;
     const substantiveMs    = (pr.commits || []).filter(entry => isSubstantiveAuthorCommit(entry, prAuthorLower))
-        .map(entry => { const c = entry?.commit ?? entry; return Date.parse(c.pushedDate ?? c.pushed_date ?? c.committedDate ?? c.committed_date ?? c.date) })
+        .map(entry => { const c = entry?.commit ?? entry; return Date.parse(c.pushedDate ?? c.committedDate) })
         .filter(ms => Number.isFinite(ms) && ms > rcMs && ms <= atMs).sort((a, b) => a - b);
 
     for (const commitMs of substantiveMs) {
@@ -672,14 +688,12 @@ export function evaluatePullRequestQualification(pr, {atMs, claimantLogin, deadl
     }
 
     if (lastPushMs !== null) {
-        const ciFailedMs = Date.parse(pr.ciFailedAt ?? pr.ci_failed_at);
-        if (!isDraft && !(Number.isFinite(ciFailedMs) && ciFailedMs > lastPushMs && ciFailedMs <= atMs)) {
+        if (!isDraft) {
             return {qualified: true, reason: 'review-response-submitted', renewedAt: new Date(lastPushMs).toISOString(), status: 'protected-pr'}
         }
-        const activeDeadlineMs = Math.max(reviewDeadlineMs, Number.isFinite(ciFailedMs) && ciFailedMs <= atMs ? ciFailedMs + REVIEW_WINDOW_MS : -Infinity, extensionUntilMs ?? -Infinity);
-        return atMs <= activeDeadlineMs
-            ? {deadlineMs: activeDeadlineMs, qualified: true, reason: 'review-response-renewed', renewedAt: new Date(lastPushMs).toISOString(), status: 'review-response-active'}
-            : {deadlineMs: activeDeadlineMs, qualified: false, reason: 'review-response-expired', status: 'review-response-expired'}
+        return atMs <= reviewDeadlineMs
+            ? {deadlineMs: reviewDeadlineMs, qualified: true, reason: 'review-response-renewed', renewedAt: new Date(lastPushMs).toISOString(), status: 'review-response-active'}
+            : {deadlineMs: reviewDeadlineMs, qualified: false, reason: 'review-response-expired', status: 'review-response-expired'}
     }
 
     return atMs <= reviewDeadlineMs
@@ -1065,7 +1079,7 @@ export function holders({claimant, comment, comments = [], events = [], issue, o
 
     for (const pullRequest of openPullRequests) {
         if (lower(pullRequest.repository) !== lower(repository) || lower(pullRequest.author) === self) continue;
-        const prCreatedMs = Date.parse(pullRequest.createdAt ?? pullRequest.created_at),
+        const prCreatedMs = Date.parse(pullRequest.createdAt),
               isLegacyPr  = Number.isFinite(prCreatedMs) ? prCreatedMs < policySinceMs : atMs < policySinceMs;
 
         if (!isLegacyPr && self && Number.isFinite(prCreatedMs) && Number.isFinite(atMs) && prCreatedMs > atMs) continue;

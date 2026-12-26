@@ -19,6 +19,7 @@ import {
     evaluatePullRequestQualification,
     holders,
     isExplicitSlashClaim,
+    isPullRequestBlocked,
     latestReopenEpochMs,
     parseFiniteExtension,
     replyMarker,
@@ -65,25 +66,30 @@ const curatedIssue = (overrides = {}) => ({
 });
 
 const substantivePr = ({
-    additions        = 87,
-    author           = 'tadatrolai',
-    body             = 'Resolves #24949',
-    changedFiles     = 2,
-    commits          = [],
-    createdAt        = '2026-12-27T20:17:16Z',
-    databaseId       = 6053259667,
-    deletions        = 22,
-    isDraft          = false,
-    number           = 24952,
-    repository       = REPO_FULL,
-    reviews          = [],
-    timelineItems    = [],
+    additions         = 87,
+    author            = 'tadatrolai',
+    authorType        = 'User',
+    body              = 'Resolves #24949',
+    changedFiles      = 2,
+    commits           = [],
+    createdAt         = '2026-12-27T20:17:16Z',
+    databaseId        = 6053259667,
+    deletions         = 22,
+    isDraft           = false,
+    mergeStateStatus  = 'CLEAN',
+    mergeable         = 'MERGEABLE',
+    number            = 24952,
+    repository        = REPO_FULL,
+    reviews           = [],
+    statusCheckRollup = {state: 'SUCCESS'},
+    timelineItems     = [],
     updatedAt,
-    userContentEdits = [],
+    userContentEdits  = [],
     ...extra
 } = {}) => ({
     additions,
     author,
+    authorType,
     body,
     changedFiles,
     commits,
@@ -91,10 +97,13 @@ const substantivePr = ({
     databaseId,
     deletions,
     isDraft,
+    mergeStateStatus,
+    mergeable,
     number,
     repository,
     reviews,
     state            : 'OPEN',
+    statusCheckRollup,
     timelineItems,
     ...(updatedAt ? {updatedAt} : {}),
     userContentEdits,
@@ -655,7 +664,7 @@ test.describe('fair 24-hour contributor claim policy (#24978 / ADR 0043 slice E)
                     {commit: {additions: 0, author: {user: {login: 'alice'}}, changedFilesIfAvailable: 0, committedDate: addMs(rcAt, 14 * HOUR_MS), deletions: 0, oid: 'empty1', parents: {totalCount: 1}, pushedDate: null}},
                     {commit: {additions: 500, author: {user: {login: 'neo-fable-mnemosyne'}}, changedFilesIfAvailable: 20, committedDate: addMs(rcAt, 16 * HOUR_MS), deletions: 100, oid: 'merge1', parents: {totalCount: 2}, pushedDate: null}}
                 ],
-                reviews: [{author: {login: 'neo-opus-ada'}, databaseId: 10, state: 'CHANGES_REQUESTED', submittedAt: rcAt}]
+                reviews: [{author: {login: 'neo-opus-ada'}, authorAssociation: 'MEMBER', databaseId: 10, state: 'CHANGES_REQUESTED', submittedAt: rcAt}]
             });
 
             // Within exact 24h of CHANGES_REQUESTED: still active
@@ -675,7 +684,7 @@ test.describe('fair 24-hour contributor claim policy (#24978 / ADR 0043 slice E)
                 commits: [
                     {commit: {additions: 24, author: {user: {login: 'alice'}}, changedFilesIfAvailable: 2, committedDate: fixPushAt, deletions: 6, oid: 'fix1', parents: {totalCount: 1}, pushedDate: null}}
                 ],
-                reviews: [{author: {login: 'neo-opus-ada'}, databaseId: 10, state: 'CHANGES_REQUESTED', submittedAt: rcAt}]
+                reviews: [{author: {login: 'neo-opus-ada'}, authorAssociation: 'MEMBER', databaseId: 10, state: 'CHANGES_REQUESTED', submittedAt: rcAt}]
             });
             expect(evaluateClaimState({
                 at: addMs(rcAt, 60 * HOUR_MS), claimant: 'alice', comments: [claimCmt], events: [assignEv], issue, openPullRequests: [fixedPr], repository: REPO_FULL
@@ -687,8 +696,8 @@ test.describe('fair 24-hour contributor claim policy (#24978 / ADR 0043 slice E)
                 ...basePr,
                 commits: fixedPr.commits,
                 reviews: [
-                    {author: {login: 'neo-opus-ada'}, databaseId: 11, state: 'CHANGES_REQUESTED', submittedAt: rc2At},
-                    {author: {login: 'neo-opus-ada'}, databaseId: 10, state: 'CHANGES_REQUESTED', submittedAt: rcAt}
+                    {author: {login: 'neo-opus-ada'}, authorAssociation: 'MEMBER', databaseId: 11, state: 'CHANGES_REQUESTED', submittedAt: rc2At},
+                    {author: {login: 'neo-opus-ada'}, authorAssociation: 'MEMBER', databaseId: 10, state: 'CHANGES_REQUESTED', submittedAt: rcAt}
                 ] // intentionally out of order!
             });
             expect(evaluateClaimState({
@@ -705,7 +714,7 @@ test.describe('fair 24-hour contributor claim policy (#24978 / ADR 0043 slice E)
                     {commit: {additions: 10, author: {user: {login: 'alice'}}, changedFilesIfAvailable: 1, committedDate: addMs(rcAt, 20 * HOUR_MS), deletions: 2, oid: 'wip1', parents: {totalCount: 1}}}
                 ],
                 isDraft      : true,
-                reviews      : [{author: {login: 'neo-opus-ada'}, databaseId: 10, state: 'CHANGES_REQUESTED', submittedAt: rcAt}],
+                reviews      : [{author: {login: 'neo-opus-ada'}, authorAssociation: 'MEMBER', databaseId: 10, state: 'CHANGES_REQUESTED', submittedAt: rcAt}],
                 timelineItems: [{__typename: 'ConvertToDraftEvent', createdAt: addMs(rcAt, 2 * HOUR_MS)}]
             });
             expect(evaluateClaimState({
@@ -753,6 +762,52 @@ test.describe('fair 24-hour contributor claim policy (#24978 / ADR 0043 slice E)
                 at: addMs(extUntil, 1), claimant: 'alice', comments: [claimCmt, validMaint], events: [assignEv], issue, repository: REPO_FULL
             }).status).toBe('expired')
         });
+
+        test("only a maintainer's review starts the response clock, never a rival's or a stranger's", () => {
+            const createdAt = '2026-12-27T20:17:16Z', still = authorAssociation => evaluatePullRequestQualification(substantivePr({
+                createdAt,
+                reviews: [{author: {login: 'someone'}, authorAssociation, databaseId: 10, state: 'CHANGES_REQUESTED', submittedAt: addMs(createdAt, HOUR_MS)}]
+            }), {atMs: Date.parse(createdAt) + 48 * HOUR_MS, issueNumber: 24949, repository: REPO_FULL}).qualified;
+
+            expect(['MEMBER', 'OWNER', 'COLLABORATOR'].map(still)).toEqual([false, false, false]);
+            expect(['NONE', 'CONTRIBUTOR', 'FIRST_TIME_CONTRIBUTOR'].map(still)).toEqual([true, true, true]);
+
+            // End-to-end row-4 guard: rival submits CHANGES_REQUESTED on Alice's timely PR -> Alice stays protected & rival never steals custody
+            const
+                alicePr = substantivePr({
+                    author   : 'alice',
+                    createdAt: addMs(claimAt, 2 * HOUR_MS),
+                    number   : 25090,
+                    reviews  : [{author: {login: 'rival'}, authorAssociation: 'NONE', databaseId: 99, state: 'CHANGES_REQUESTED', submittedAt: addMs(claimAt, 3 * HOUR_MS)}]
+                }),
+                rivalPr = substantivePr({author: 'rival', createdAt: addMs(claimAt, 4 * HOUR_MS), number: 25091}),
+                sweep   = decideScheduledExpiry({
+                    claimLimits     : {rival: 1},
+                    comments        : [claimCmt],
+                    events          : [assignEv],
+                    heldByAuthorMap : {rival: []},
+                    issue,
+                    now             : addMs(claimAt, 48 * HOUR_MS),
+                    openPullRequests: [alicePr, rivalPr],
+                    permissions     : {alice: 'read', rival: 'read'},
+                    repoUrl         : REPO_URL
+                });
+
+            expect(sweep.releases).toEqual([]);
+            expect(sweep.fallback).toBeUndefined();
+
+            // Active claimant's own timely PR stays protected through CI failures or base conflicts while waiting for review
+            const conflictedOwnPr = substantivePr({
+                author           : 'alice',
+                createdAt        : addMs(claimAt, 2 * HOUR_MS),
+                mergeStateStatus : 'DIRTY',
+                mergeable        : 'CONFLICTING',
+                statusCheckRollup: {state: 'FAILURE'}
+            });
+            expect(evaluateClaimState({
+                at: addMs(claimAt, 48 * HOUR_MS), claimant: 'alice', comments: [claimCmt], events: [assignEv], issue, openPullRequests: [conflictedOwnPr], repository: REPO_FULL
+            }).status).toBe('protected-pr')
+        })
     });
 
     test.describe('AC-3: post-expiry / withdrawal competing-PR fallback coordination (custody only, oldest first, no auto-merge/close)', () => {
@@ -764,17 +819,27 @@ test.describe('fair 24-hour contributor claim policy (#24978 / ADR 0043 slice E)
             assignEv  = {assignee: {login: 'alice'}, created_at: assignAt, event: 'assigned'},
             issue     = curatedIssue({assignees: [{id: 81, login: 'alice'}], number: 24949});
 
-        test('selects oldest eligible high-value same-scope PR only after unprotected expiry; rejects unrelated, blocked, draft, placeholder, team, and over-cap PRs', () => {
+        test('selects oldest eligible high-value linked PR only after unprotected expiry; rejects unlinked, conflicting, failing-CI, draft, empty, bot, team, and over-cap PRs', () => {
             const
-                unrelatedOld = substantivePr({author: 'u1', createdAt: '2026-12-27T11:00:00Z', databaseId: 100, number: 25101, scopeMatch: false}),
-                blockedOld   = substantivePr({author: 'u2', blocked: true, createdAt: '2026-12-27T11:05:00Z', databaseId: 101, number: 25102}),
-                draftOld     = substantivePr({author: 'u3', createdAt: '2026-12-27T11:10:00Z', databaseId: 102, isDraft: true, number: 25103}),
-                emptyOld     = substantivePr({additions: 0, author: 'u4', changedFiles: 0, createdAt: '2026-12-27T11:15:00Z', databaseId: 103, deletions: 0, number: 25104}),
-                cappedOld    = substantivePr({author: 'u5', createdAt: '2026-12-27T11:20:00Z', databaseId: 104, number: 25105}),
-                teamOld      = substantivePr({author: 'maint', createdAt: '2026-12-27T11:25:00Z', databaseId: 105, number: 25106}),
-                tieWinner    = substantivePr({author: 'bob', createdAt: '2026-12-27T12:00:00Z', databaseId: 200, number: 25107}),
-                tieLoser     = substantivePr({author: 'carol', createdAt: '2026-12-27T12:00:00Z', databaseId: 201, number: 25108}),
-                newerPr      = substantivePr({author: 'dan', createdAt: '2026-12-27T13:00:00Z', databaseId: 202, number: 25109});
+                unlinkedOld = substantivePr({author: 'u1', body: 'Resolves #99999', createdAt: '2026-12-27T11:00:00Z', databaseId: 100, number: 25101}),
+                conflictOld = substantivePr({author: 'u2', createdAt: '2026-12-27T11:05:00Z', databaseId: 101, mergeStateStatus: 'DIRTY', mergeable: 'CONFLICTING', number: 25102}),
+                failedCiOld = substantivePr({author: 'u2b', createdAt: '2026-12-27T11:06:00Z', databaseId: 1011, mergeStateStatus: 'BLOCKED', mergeable: 'MERGEABLE', number: 25112, statusCheckRollup: {state: 'FAILURE'}}),
+                errorCiOld  = substantivePr({author: 'u2c', createdAt: '2026-12-27T11:07:00Z', databaseId: 1012, number: 25113, statusCheckRollup: {state: 'ERROR'}}),
+                botOld      = substantivePr({author: 'dependabot[bot]', authorType: 'Bot', createdAt: '2026-12-27T11:08:00Z', databaseId: 1013, number: 25114}),
+                draftOld    = substantivePr({author: 'u3', createdAt: '2026-12-27T11:10:00Z', databaseId: 102, isDraft: true, number: 25103}),
+                emptyOld    = substantivePr({additions: 0, author: 'u4', changedFiles: 0, createdAt: '2026-12-27T11:15:00Z', databaseId: 103, deletions: 0, number: 25104}),
+                cappedOld   = substantivePr({author: 'u5', createdAt: '2026-12-27T11:20:00Z', databaseId: 104, number: 25105}),
+                teamOld     = substantivePr({author: 'maint', createdAt: '2026-12-27T11:25:00Z', databaseId: 105, number: 25106}),
+                // Branch-protection review wait (`mergeStateStatus: BLOCKED` with passing checks) and `PENDING` CI are NOT blocked
+                tieWinner   = substantivePr({author: 'bob', createdAt: '2026-12-27T12:00:00Z', databaseId: 200, mergeStateStatus: 'BLOCKED', mergeable: 'MERGEABLE', number: 25107, statusCheckRollup: {state: 'SUCCESS'}}),
+                tieLoser    = substantivePr({author: 'carol', createdAt: '2026-12-27T12:00:00Z', databaseId: 201, mergeStateStatus: 'BLOCKED', mergeable: 'MERGEABLE', number: 25108, statusCheckRollup: {state: 'PENDING'}}),
+                newerPr     = substantivePr({author: 'dan', createdAt: '2026-12-27T13:00:00Z', databaseId: 202, number: 25109});
+
+            expect(isPullRequestBlocked(conflictOld)).toBe(true);
+            expect(isPullRequestBlocked(failedCiOld)).toBe(true);
+            expect(isPullRequestBlocked(errorCiOld)).toBe(true);
+            expect(isPullRequestBlocked(tieWinner)).toBe(false);
+            expect(isPullRequestBlocked(tieLoser)).toBe(false);
 
             const selection = selectCompetingPrCandidate({
                 at              : expiredAt,
@@ -782,8 +847,8 @@ test.describe('fair 24-hour contributor claim policy (#24978 / ADR 0043 slice E)
                 excludeLogins   : ['alice'],
                 heldByAuthorMap : {bob: [], carol: [], dan: [], u5: [24001]},
                 issue,
-                openPullRequests: [newerPr, tieLoser, teamOld, cappedOld, emptyOld, draftOld, blockedOld, unrelatedOld, tieWinner], // shuffled!
-                permissions     : {bob: 'read', carol: 'none', dan: 'triage', maint: 'write', u1: 'read', u2: 'read', u3: 'read', u4: 'read', u5: 'read'},
+                openPullRequests: [newerPr, tieLoser, teamOld, cappedOld, emptyOld, draftOld, botOld, errorCiOld, failedCiOld, conflictOld, unlinkedOld, tieWinner], // shuffled!
+                permissions     : {bob: 'read', carol: 'none', dan: 'triage', maint: 'write', u1: 'read', u2: 'read', u2b: 'read', u2c: 'read', u3: 'read', u4: 'read', u5: 'read'},
                 repository      : REPO_FULL
             });
 
@@ -791,6 +856,17 @@ test.describe('fair 24-hour contributor claim policy (#24978 / ADR 0043 slice E)
             expect(selection.candidate.number).toBe(25107);
             expect(selection.candidate.author).toBe('bob');
             expect(selection.eligible.map(pr => pr.number)).toEqual([25107, 25108, 25109]);
+            expect(selection.rejected).toEqual(expect.arrayContaining([
+                {number: 25101, reason: 'unlinked-pr'},
+                {number: 25102, reason: 'blocked-pr'},
+                {number: 25112, reason: 'blocked-pr'},
+                {number: 25113, reason: 'blocked-pr'},
+                {number: 25114, reason: 'bot-or-missing-author'},
+                {number: 25103, reason: 'draft-pr'},
+                {number: 25104, reason: 'not-substantive'},
+                {number: 25105, reason: 'claim-cap-exceeded'},
+                {number: 25106, reason: 'team-permission'}
+            ]));
 
             // Incomplete PR history yields explicit 'unknown' with zero candidate
             const unknownSel = selectCompetingPrCandidate({
@@ -882,20 +958,28 @@ test.describe('fair 24-hour contributor claim policy (#24978 / ADR 0043 slice E)
 
         test('workflow replay executes post-withdrawal competing-PR custody transfer with zero auto-merge or auto-close', async () => {
             const
-                withdrawCmt = comment('alice', '2026-12-27T14:00:00Z', '/unclaim', {id: 8202, userId: 81}),
-                bobPrNode   = {
-                    additions       : 42, author: {databaseId: 82, login: 'bob'}, body: 'Resolves #24949', changedFiles: 2,
-                    commits         : {nodes: [], pageInfo: {hasPreviousPage: false}}, createdAt: '2026-12-27T12:00:00Z',
-                    databaseId      : 7001, deletions: 4, isDraft: false, merged: false, number: 25107,
+                withdrawCmt    = comment('alice', '2026-12-27T14:00:00Z', '/unclaim', {id: 8202, userId: 81}),
+                conflictPrNode = {
+                    additions       : 42, author: {__typename: 'User', databaseId: 80, login: 'conflicted-older'}, body: 'Resolves #24949', changedFiles: 2,
+                    commits         : {nodes: [], pageInfo: {hasPreviousPage: false}}, createdAt: '2026-12-27T11:00:00Z',
+                    databaseId      : 7000, deletions: 4, isDraft: false, mergeStateStatus: 'DIRTY', mergeable: 'CONFLICTING', merged: false, number: 25106,
                     repository      : {nameWithOwner: REPO_FULL}, reviews: {nodes: [], pageInfo: {hasPreviousPage: false}},
-                    state           : 'OPEN', timelineItems: {nodes: [], pageInfo: {hasPreviousPage: false}},
+                    state           : 'OPEN', statusCheckRollup: {state: 'SUCCESS'}, timelineItems: {nodes: [], pageInfo: {hasPreviousPage: false}},
                     userContentEdits: {nodes: [], pageInfo: {hasPreviousPage: false}}
                 },
-                harness     = createResponderHarness({
-                    commentsMap     : new Map([[24949, [claimCmt, withdrawCmt]], [25107, []]]),
+                bobPrNode      = {
+                    additions       : 42, author: {__typename: 'User', databaseId: 82, login: 'bob'}, body: 'Resolves #24949', changedFiles: 2,
+                    commits         : {nodes: [], pageInfo: {hasPreviousPage: false}}, createdAt: '2026-12-27T12:00:00Z',
+                    databaseId      : 7001, deletions: 4, isDraft: false, mergeStateStatus: 'CLEAN', mergeable: 'MERGEABLE', merged: false, number: 25107,
+                    repository      : {nameWithOwner: REPO_FULL}, reviews: {nodes: [], pageInfo: {hasPreviousPage: false}},
+                    state           : 'OPEN', statusCheckRollup: {state: 'SUCCESS'}, timelineItems: {nodes: [], pageInfo: {hasPreviousPage: false}},
+                    userContentEdits: {nodes: [], pageInfo: {hasPreviousPage: false}}
+                },
+                harness        = createResponderHarness({
+                    commentsMap     : new Map([[24949, [claimCmt, withdrawCmt]], [25106, []], [25107, []]]),
                     eventsMap       : new Map([[24949, [assignEv]]]),
                     issuesMap       : new Map([[24949, curatedIssue({assignees: [{id: 81, login: 'alice'}], number: 24949})]]),
-                    linkedPrNodesMap: new Map([[24949, [bobPrNode]]]),
+                    linkedPrNodesMap: new Map([[24949, [conflictPrNode, bobPrNode]]]),
                     permissionByUser: () => 'read'
                 });
 
@@ -909,36 +993,44 @@ test.describe('fair 24-hour contributor claim policy (#24978 / ADR 0043 slice E)
             expect(harness.created.some(c => c.issue_number === 25107 && c.body.includes('Custody grants review priority only'))).toBe(true)
         });
 
-        test('workflow replay executes scheduled post-expiry competing-PR custody transfer cleanly and respects standing cap', async () => {
+        test('workflow replay executes scheduled post-expiry competing-PR custody transfer cleanly and respects standing cap and failed checks', async () => {
             const
-                oldClaimAt   = new Date(Date.now() - (LEGACY_CLAIM_WINDOW_DAYS + 2) * 24 * HOUR_MS).toISOString(),
-                oldAssignAt  = addMs(oldClaimAt, 10_000),
-                oldClaim     = comment('alice', oldClaimAt, '/claim', {id: 8301, userId: 81}),
-                oldAssign    = {assignee: {login: 'alice'}, created_at: oldAssignAt, event: 'assigned'},
-                cappedPrNode = {
-                    additions       : 40, author: {databaseId: 82, login: 'capped-older'}, body: 'Resolves #24949', changedFiles: 2,
+                oldClaimAt    = new Date(Date.now() - (LEGACY_CLAIM_WINDOW_DAYS + 2) * 24 * HOUR_MS).toISOString(),
+                oldAssignAt   = addMs(oldClaimAt, 10_000),
+                oldClaim      = comment('alice', oldClaimAt, '/claim', {id: 8301, userId: 81}),
+                oldAssign     = {assignee: {login: 'alice'}, created_at: oldAssignAt, event: 'assigned'},
+                failingCiNode = {
+                    additions       : 30, author: {__typename: 'User', databaseId: 81, login: 'failing-ci-oldest'}, body: 'Resolves #24949', changedFiles: 2,
+                    commits         : {nodes: [], pageInfo: {hasPreviousPage: false}}, createdAt: addMs(oldClaimAt, HOUR_MS),
+                    databaseId      : 7100, deletions: 2, isDraft: false, mergeStateStatus: 'BLOCKED', mergeable: 'MERGEABLE', merged: false, number: 25200,
+                    repository      : {nameWithOwner: REPO_FULL}, reviews: {nodes: [], pageInfo: {hasPreviousPage: false}},
+                    state           : 'OPEN', statusCheckRollup: {state: 'FAILURE'}, timelineItems: {nodes: [], pageInfo: {hasPreviousPage: false}},
+                    userContentEdits: {nodes: [], pageInfo: {hasPreviousPage: false}}
+                },
+                cappedPrNode  = {
+                    additions       : 40, author: {__typename: 'User', databaseId: 82, login: 'capped-older'}, body: 'Resolves #24949', changedFiles: 2,
                     commits         : {nodes: [], pageInfo: {hasPreviousPage: false}}, createdAt: addMs(oldClaimAt, 2 * HOUR_MS),
-                    databaseId      : 7101, deletions: 4, isDraft: false, merged: false, number: 25201,
+                    databaseId      : 7101, deletions: 4, isDraft: false, mergeStateStatus: 'CLEAN', mergeable: 'MERGEABLE', merged: false, number: 25201,
                     repository      : {nameWithOwner: REPO_FULL}, reviews: {nodes: [], pageInfo: {hasPreviousPage: false}},
-                    state           : 'OPEN', timelineItems: {nodes: [], pageInfo: {hasPreviousPage: false}},
+                    state           : 'OPEN', statusCheckRollup: {state: 'SUCCESS'}, timelineItems: {nodes: [], pageInfo: {hasPreviousPage: false}},
                     userContentEdits: {nodes: [], pageInfo: {hasPreviousPage: false}}
                 },
-                winnerPrNode = {
-                    additions       : 55, author: {databaseId: 83, login: 'eligible-next'}, body: 'Resolves #24949', changedFiles: 3,
+                winnerPrNode  = {
+                    additions       : 55, author: {__typename: 'User', databaseId: 83, login: 'eligible-next'}, body: 'Resolves #24949', changedFiles: 3,
                     commits         : {nodes: [], pageInfo: {hasPreviousPage: false}}, createdAt: addMs(oldClaimAt, 3 * HOUR_MS),
-                    databaseId      : 7102, deletions: 5, isDraft: false, merged: false, number: 25202,
+                    databaseId      : 7102, deletions: 5, isDraft: false, mergeStateStatus: 'BLOCKED', mergeable: 'MERGEABLE', merged: false, number: 25202,
                     repository      : {nameWithOwner: REPO_FULL}, reviews: {nodes: [], pageInfo: {hasPreviousPage: false}},
-                    state           : 'OPEN', timelineItems: {nodes: [], pageInfo: {hasPreviousPage: false}},
+                    state           : 'OPEN', statusCheckRollup: {state: 'SUCCESS'}, timelineItems: {nodes: [], pageInfo: {hasPreviousPage: false}},
                     userContentEdits: {nodes: [], pageInfo: {hasPreviousPage: false}}
                 },
-                harness      = createResponderHarness({
+                harness       = createResponderHarness({
                     assignedRepoItems: ({assignee}) => assignee === 'capped-older'
                         ? [curatedIssue({number: 24001})]
                         : [],
-                    commentsMap      : new Map([[24949, [oldClaim]], [25201, []], [25202, []]]),
+                    commentsMap      : new Map([[24949, [oldClaim]], [25200, []], [25201, []], [25202, []]]),
                     eventsMap        : new Map([[24949, [oldAssign]]]),
                     issuesMap        : new Map([[24949, curatedIssue({assignees: [{id: 81, login: 'alice'}], number: 24949})]]),
-                    linkedPrNodesMap : new Map([[24949, [cappedPrNode, winnerPrNode]]]),
+                    linkedPrNodesMap : new Map([[24949, [failingCiNode, cappedPrNode, winnerPrNode]]]),
                     mergedCountByUser: () => 1,
                     permissionByUser : () => 'read'
                 });
@@ -951,6 +1043,102 @@ test.describe('fair 24-hour contributor claim policy (#24978 / ADR 0043 slice E)
             expect(harness.prUpdates).toEqual([]);
             expect(harness.created.some(c => c.issue_number === 24949 && c.body.includes('#25202'))).toBe(true);
             expect(harness.created.some(c => c.issue_number === 25202 && c.body.includes('Custody grants review priority only'))).toBe(true)
+        });
+
+        test('schema parity: every PR field read by claimResponse and claimExpiry has a live GraphQL + mapLinkedPrNode producer in claim-responder.yml', () => {
+            const
+                raw          = fs.readFileSync(WORKFLOW_PATH, 'utf8'),
+                workflow     = yaml.load(raw),
+                script       = raw.split('script: |\n')[1].split('\n').map(line => line.slice(12)).join('\n'),
+                mapMatch     = script.match(/const mapLinkedPrNode = pr => \{[\s\S]*?\n\};/),
+                graphqlMatch = script.match(/closedByPullRequestsReferences\([\s\S]*?`/),
+                responseSrc  = fs.readFileSync(path.resolve(process.cwd(), 'buildScripts/util/claimResponse.mjs'), 'utf8'),
+                expirySrc    = fs.readFileSync(path.resolve(process.cwd(), 'buildScripts/util/claimExpiry.mjs'), 'utf8');
+
+            expect(workflow.permissions).toMatchObject({
+                checks         : 'read',
+                contents       : 'read',
+                issues         : 'write',
+                'pull-requests': 'write',
+                statuses       : 'read'
+            });
+            expect(mapMatch).toBeTruthy();
+            expect(graphqlMatch).toBeTruthy();
+
+            // Run the live workflow normalizer against a complete GraphQL node to obtain the exact produced schema keys
+            const mapLinkedPrNode = new Function(`${mapMatch[0]}\nreturn mapLinkedPrNode`)();
+            const produced        = mapLinkedPrNode({
+                additions       : 10,
+                author          : {__typename: 'User', databaseId: 42, login: 'alice'},
+                body            : 'Resolves #24949',
+                changedFiles    : 2,
+                commits         : {nodes: [{commit: {additions: 10, author: {user: {login: 'alice'}}, changedFilesIfAvailable: 2, committedDate: '2026-12-27T12:00:00Z', deletions: 1, oid: 'abc', parents: {totalCount: 1}, pushedDate: '2026-12-27T12:00:00Z'}}], pageInfo: {hasPreviousPage: true}},
+                createdAt       : '2026-12-27T11:00:00Z',
+                databaseId      : 7001,
+                deletions       : 1,
+                isDraft         : false,
+                mergeStateStatus: 'CLEAN',
+                mergeable       : 'MERGEABLE',
+                merged          : false,
+                number          : 25107,
+                repository      : {nameWithOwner: REPO_FULL},
+                reviews         : {nodes: [{author: {login: 'neo-opus-ada'}, authorAssociation: 'MEMBER', databaseId: 10, state: 'CHANGES_REQUESTED', submittedAt: '2026-12-27T11:30:00Z'}], pageInfo: {hasPreviousPage: false}},
+                state           : 'OPEN',
+                statusCheckRollup: {state: 'SUCCESS'},
+                timelineItems   : {nodes: [{__typename: 'ReadyForReviewEvent', createdAt: '2026-12-27T11:10:00Z'}], pageInfo: {hasPreviousPage: false}},
+                updatedAt       : '2026-12-27T12:00:00Z',
+                userContentEdits: {nodes: [{diff: 'Resolves #24949', editedAt: '2026-12-27T11:00:00Z'}], pageInfo: {hasPreviousPage: false}}
+            });
+            const producedKeys = new Set(Object.keys(produced));
+
+            // Extract every `pr.<field>` read across the PR qualification and competing-PR selection functions
+            const extractFn = (src, name) => {
+                const start = src.indexOf(`function ${name}(`);
+                expect(start, `missing function ${name}`).toBeGreaterThan(-1);
+                let depth = 0, opened = false;
+                for (let i = start; i < src.length; i++) {
+                    if (src[i] === '{') { depth++; opened = true }
+                    else if (src[i] === '}') { depth--; if (opened && depth === 0) return src.slice(start, i + 1) }
+                }
+                throw new Error(`unterminated function ${name}`)
+            };
+
+            const prBodies = [
+                extractFn(responseSrc, 'isMinimalPrStub'),
+                extractFn(responseSrc, 'isPullRequestBlocked'),
+                extractFn(responseSrc, 'effectivePrLinkMs'),
+                extractFn(responseSrc, 'evaluatePullRequestQualification'),
+                extractFn(expirySrc,   'selectCompetingPrCandidate')
+            ].join('\n');
+
+            const readPrFields = new Set([...prBodies.matchAll(/\bpr\??\.([A-Za-z_]\w*)/g)].map(m => m[1]));
+            const orphanFields = [...readPrFields].filter(field => !producedKeys.has(field));
+            expect(orphanFields).toEqual([]);
+
+            // Ensure every GraphQL field required for PR, review, commit, timeline, edit, and blocked checks is selected in the query
+            const gql = graphqlMatch[0];
+            for (const required of [
+                'databaseId', 'number', 'state', 'merged', 'isDraft',
+                'mergeable', 'mergeStateStatus', 'statusCheckRollup { state }',
+                'createdAt', 'updatedAt', 'body', 'changedFiles', 'additions', 'deletions',
+                'author { __typename login ... on User { databaseId } }',
+                'repository { nameWithOwner }',
+                'nodes { editedAt diff }',
+                'nodes { databaseId state submittedAt authorAssociation author { login } }',
+                'committedDate', 'pushedDate', 'changedFilesIfAvailable', 'parents(first: 2) { totalCount }'
+            ]) {
+                expect(gql).toContain(required)
+            }
+
+            // Ensure all retired unproduced fixture flags are completely absent from PR and commit evaluation
+            const commitBody = extractFn(responseSrc, 'isSubstantiveAuthorCommit');
+            const retiredPr  = ['blocked', 'unrelated', 'scopeMatch', 'placeholder', 'substantive', 'sameScope', 'readyAt', 'ready_at', 'linkedAt', 'linked_at', 'ciFailedAt', 'ci_failed_at', 'ineligible'];
+            for (const flag of retiredPr) {
+                expect(prBodies).not.toMatch(new RegExp(`\\bpr\\??\\.${flag}\\b`))
+            }
+            for (const flag of ['noOp', 'empty', 'substantive', 'authorLogin', 'parentCount', 'filesChanged']) {
+                expect(commitBody).not.toMatch(new RegExp(`\\bc\\??\\.${flag}\\b`))
+            }
         });
     });
 
