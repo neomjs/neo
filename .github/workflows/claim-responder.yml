@@ -356,7 +356,13 @@ jobs:
                 owner,
                 repo
               });
-              return runway.complete ? runway.readyNumbers : []
+              if (!runway.complete && (runway.unknownIssues.length > 0 || runway.readyNumbers.length > 0)) {
+                const detail = runway.unknownIssues.length > 0
+                  ? runway.unknownIssues.map(item => `#${item.number} (${item.unknownReasons.join(', ')})`).join(', ')
+                  : runway.unknownReasons.join(', ');
+                core.warning(`Skipped unreadable cold-ready candidate(s): ${detail}; serving ${runway.readyNumbers.length} verified candidate(s).`)
+              }
+              return runway.readyNumbers
             };
 
             const readClaimLimit = async login => {

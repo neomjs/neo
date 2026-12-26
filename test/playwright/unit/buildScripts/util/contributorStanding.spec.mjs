@@ -899,8 +899,8 @@ test.describe('buildScripts/util/contributorStanding', () => {
 
             expect(calls.queries).toEqual([
                 'org:neomjs is:public is:pr is:merged author:Outside-Dev merged:<2026-11-14T10:00:00Z',
-                'repo:neomjs/neo-agent-institution is:issue is:open label:"good first issue" no:assignee -linked:pr',
-                'repo:neomjs/neo-agent-institution is:issue is:open label:"help wanted" no:assignee -linked:pr'
+                'repo:neomjs/neo-agent-institution is:issue is:open label:"good first issue" no:assignee',
+                'repo:neomjs/neo-agent-institution is:issue is:open label:"help wanted" no:assignee'
             ]);
             expect(calls.contents).toEqual(['neomjs/pages@main:badges/optout.json', 'neomjs/pages@main:badges/outside-dev-4242']);
             expect(calls.posted).toHaveLength(1);
@@ -960,8 +960,8 @@ test.describe('buildScripts/util/contributorStanding', () => {
 
             expect(calls.queries).toEqual([
                 'org:neomjs is:public is:pr is:merged author:Outside-Dev merged:<2026-11-14T10:00:00Z',
-                'repo:neomjs/neo is:issue is:open label:"good first issue" no:assignee -linked:pr',
-                'repo:neomjs/neo is:issue is:open label:"help wanted" no:assignee -linked:pr'
+                'repo:neomjs/neo is:issue is:open label:"good first issue" no:assignee',
+                'repo:neomjs/neo is:issue is:open label:"help wanted" no:assignee'
             ]);
             // A plus sign reaches the search as a space: an offset of `+00:00` became the search term `00:00`
             expect(calls.queries.filter(query => query.includes('+'))).toEqual([]);

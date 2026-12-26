@@ -21,8 +21,9 @@
  * {@link COLD_READY_CONTRACT_VERSION}, {@link COLD_READY_EVIDENCE_SHELF}, {@link COLD_READY_EXCLUDED_CONTEXT_LABELS},
  * {@link COLD_READY_MEANINGFUL_CANDIDATE_CHECKS}, {@link COLD_READY_RUNWAY_POLICY}, {@link detectProseBlockers},
  * {@link deduplicateCuratedIssues}, {@link normalizeGraphqlColdReadyIssue}, {@link evaluateColdReadyIssue},
- * {@link evaluateColdReadyRunway}, {@link evaluateRunwayObservation}, {@link buildColdReadyCandidatesQuery}, and
- * {@link resolveColdReadyCandidates}. Claim-state authority remains solely in `claimResponse.mjs`.
+ * {@link evaluateColdReadyRunway}, {@link evaluateRunwayObservation}, {@link buildColdReadyCandidatesQuery},
+ * {@link buildColdReadyReferenceStatesQuery}, and {@link resolveColdReadyCandidates}. Claim-state authority remains
+ * solely in `claimResponse.mjs`.
  *
  * Everything here is pure (except the explicit Octokit read helpers {@link resolveOrgMergedPrCount} and
  * {@link resolveColdReadyCandidates}), so the rules are unit-tested without GitHub.
@@ -119,6 +120,132 @@ export const COLD_READY_RUNWAY_POLICY = Object.freeze({
     maxOpenIssues: 50, maxOpenPullRequests: 25, maxRunnerMedianMinutes: 30, targetMax: 5, targetMin: 3
 });
 
+/**
+ * @typedef {Object} ColdReadyEvidenceShelf
+ * @property {Number} number     Public evidence-capture issue number.
+ * @property {String} repository Containing repository `owner/name`.
+ * @property {String} url        Public GitHub issue URL.
+ */
+
+/**
+ * @typedef {Object} ColdReadyProseBlocker
+ * @property {Number}      number     Referenced issue or pull request number.
+ * @property {String}      phrase     Matched textual dependency phrase from the issue body.
+ * @property {String}      ref        Normalized reference (`#N` for same repository or `owner/repo#N` cross-repo).
+ * @property {String|null} repository Normalized `owner/name` repository slug, or `null` when unavailable.
+ */
+
+/**
+ * @typedef {Object} ColdReadyActiveClaim
+ * @property {String}                                                      claimant    GitHub login of the active claimant.
+ * @property {Number|String}                                               commentId   Claim comment identifier.
+ * @property {String}                                                      effectiveAt Effective ISO-8601 claim timestamp (honoring edit history).
+ * @property {'24h'|'3d-grandfathered'|'team'}                             policy      Claim policy governing the hold.
+ * @property {String}                                                      reason      Claim state reason code from `claimResponse.mjs`.
+ * @property {'active'|'extended'|'protected-pr'|'review-response-active'} status      Active claim status holding the issue.
+ */
+
+/**
+ * @typedef {Object} ColdReadyIssueVerdict
+ * @property {ColdReadyActiveClaim|null}   activeClaim              Active valid claim holding the issue, or `null`.
+ * @property {Number}                      contractVersion          Contract schema version (`COLD_READY_CONTRACT_VERSION`).
+ * @property {String[]}                    curatedLabels            Curated labels present on the issue.
+ * @property {Boolean}                     hasBothCuratedLabels     True when the issue carries every curated label.
+ * @property {Number|String|null}          id                       GitHub issue database or node identifier, or `null`.
+ * @property {String[]}                    labels                   Normalized label names present on the issue.
+ * @property {Boolean}                     needsNativeBlockerRepair True when unwired prose blocker(s) remain open or unverified.
+ * @property {Number|null}                 number                   Issue number, or `null` for malformed input.
+ * @property {Number[]}                    openBlockerNumbers       Open native `blockedBy` issue numbers.
+ * @property {Number[]}                    openLinkedPrNumbers      Open upstream implementing PR numbers linked to the issue.
+ * @property {ColdReadyProseBlocker[]}     proseBlockers            Textual blocker references detected in the issue body.
+ * @property {Boolean}                     ready                    True iff `status === 'ready'` (all 6 clauses verified).
+ * @property {String[]}                    reasons                  Exclusion reasons (`'excluded'`), unknown reasons (`'unknown'`), or `[]` (`'ready'`).
+ * @property {String|null}                 repository               Normalized `owner/name` repository slug, or `null`.
+ * @property {'ready'|'excluded'|'unknown'} status                  Three-valued Kleene verdict for the issue.
+ * @property {String[]}                    unknownReasons           Missing, truncated, or malformed evidence reason codes for this issue.
+ */
+
+/**
+ * @typedef {Object} ColdReadyProseBlockerRepair
+ * @property {Number|null}             number        Candidate issue number needing native `blockedBy` wiring.
+ * @property {ColdReadyProseBlocker[]} proseBlockers Detected textual blocker references on the issue.
+ */
+
+/**
+ * @typedef {Object} ColdReadyDeduplicationSummary
+ * @property {Number} distinctCount  Distinct issues after deduplicating overlapping label queries.
+ * @property {Number} duplicateCount Duplicate entries collapsed across overlapping label queries.
+ * @property {Number} rawCount       Total raw issue entries seen before deduplication.
+ */
+
+/**
+ * @typedef {Object} ColdReadyStockGuard
+ * @property {Number}                       headroomIssues            Remaining open-issue headroom below `maxOpenIssues` (`0` when `'red'` or `'unknown'`).
+ * @property {Number}                       maxOpenIssues             Configured open-issue ceiling.
+ * @property {Number}                       maxOpenPullRequests       Configured open-PR ceiling.
+ * @property {Number|null}                  openIssues                Observed open issues count, or `null` when unknown.
+ * @property {Number|null}                  openPullRequests          Observed open pull requests count, or `null` when unknown.
+ * @property {Number|null}                  projectedOpenIssues       Projected open issues after planned additions, or `null` when unknown.
+ * @property {Number|null}                  projectedOpenPullRequests Projected open PRs after planned additions, or `null` when unknown.
+ * @property {String[]}                     redReasons                Ceiling or telemetry reason codes.
+ * @property {'non-red'|'red'|'unknown'}    state                     Repository stock backpressure state.
+ */
+
+/**
+ * @typedef {Object} ColdReadyRunnerGuard
+ * @property {Number}                                      [jobMinutes]     Optional aggregate CI job minutes when supplied.
+ * @property {Number}                                      maxMedianMinutes Configured CI median ceiling in minutes.
+ * @property {Number|null}                                 medianMinutes    Observed CI median minutes, or `null` when not evaluated or unknown.
+ * @property {String[]}                                    reasons          Runner pressure or telemetry reason codes.
+ * @property {Number}                                      [sampleSize]     Optional CI run sample size when supplied.
+ * @property {'not-evaluated'|'non-red'|'red'|'unknown'}   state            CI runner pressure guard state.
+ * @property {Number}                                      [supersededRuns] Optional superseded CI run count when supplied.
+ * @property {String}                                      [window]         Optional telemetry window descriptor when supplied.
+ */
+
+/**
+ * @typedef {Object} ColdReadyRunwayAdvice
+ * @property {'none'|'refill-from-evidence-shelf'|'drain'|'hold'}                        action                           Recommended runway action.
+ * @property {Boolean|null}                                                              belowLowWater                    True when `readyCount < lowWaterThreshold`, `false` at/above, or `null` when unknown.
+ * @property {Boolean}                                                                   capacityAllowsRefill             True only when runway is complete and stock/runner guards are non-red.
+ * @property {ColdReadyEvidenceShelf|null}                                               captureShelfOnRed                Evidence shelf destination when stock is red, otherwise `null`.
+ * @property {ColdReadyEvidenceShelf|null}                                               evidenceShelf                    Configured evidence shelf coordinate.
+ * @property {Boolean}                                                                   evidenceShelfFirst               True when non-red low-water refill should promote from the evidence shelf first.
+ * @property {Boolean}                                                                   isQuota                          Always `false` (healthy runway band, never a quota).
+ * @property {Boolean|null}                                                              lowWater                         True on actionable non-red low-water, `false` otherwise, or `null` when unknown.
+ * @property {Number}                                                                    lowWaterThreshold                Configured low-water threshold.
+ * @property {String[]}                                                                  meaningfulCandidateChecks        Required verification checks before promoting a candidate.
+ * @property {Boolean}                                                                   needsRefill                      True when non-red low-water calls for shelf-first refill.
+ * @property {Boolean}                                                                   promoteOnlyThroughExplicitTriage Always `true`.
+ * @property {String[]}                                                                  reasons                          Machine-readable explanation codes for `signal`.
+ * @property {{max: Number, min: Number}}                                                recommendedRefillRange           Capped refill range respecting stock headroom.
+ * @property {'healthy'|'low-water'|'drain-red'|'hold-runner-pressure'|'hold-unknown'}   signal                           Top-level runway posture signal.
+ * @property {Number}                                                                    targetMax                        Upper end of the healthy runway band.
+ * @property {Number}                                                                    targetMin                        Lower end of the healthy runway band.
+ */
+
+/**
+ * @typedef {Object} ColdReadyRunwayResult
+ * @property {Boolean}                       complete            True iff pagination, enrichment, and every candidate's clause evidence were complete.
+ * @property {Number}                        contractVersion     Contract schema version (`COLD_READY_CONTRACT_VERSION`).
+ * @property {ColdReadyDeduplicationSummary} deduplication       Raw vs deduplicated candidate counts across label queries.
+ * @property {ColdReadyIssueVerdict[]}       excludedIssues      Candidates provably failing at least one of the 6 clauses, sorted by ascending issue number.
+ * @property {Number}                        mutationsPerformed  Always `0` (strictly read-only).
+ * @property {String}                        observedAt          ISO-8601 UTC evaluation timestamp.
+ * @property {ColdReadyProseBlockerRepair[]} proseBlockerRepairs Candidates with open or unverified prose-only blockers needing native `blockedBy` wiring.
+ * @property {Number|null}                   readyCount          Exact cold-ready count when `complete === true`, or `null` when `complete === false`.
+ * @property {ColdReadyIssueVerdict[]}       readyIssues         Individually verified cold-ready issue verdicts, sorted by ascending issue number.
+ * @property {Number[]}                      readyNumbers        Individually verified cold-ready issue numbers matching `readyIssues`.
+ * @property {String|null}                   repository          Normalized `owner/name` repository slug, or `null`.
+ * @property {ColdReadyRunnerGuard}          runner              CI runner pressure guard evaluation.
+ * @property {ColdReadyRunwayAdvice}         runway              Actionable runway posture signal and shelf-first refill advice.
+ * @property {'complete'|'unknown'}          state               Top-level read state (`'complete'` iff `complete === true`).
+ * @property {ColdReadyStockGuard}           stock               Repository open-issue and open-PR backpressure evaluation.
+ * @property {ColdReadyIssueVerdict[]}       unknownIssues       Candidates with missing, truncated, or malformed evidence (excluded from `readyIssues`), sorted by ascending issue number.
+ * @property {String[]}                      unknownReasons      Deduplicated top-level and per-issue unknown/incompleteness reason codes.
+ * @property {Number}                        verifiedReadyCount  Count of individually verified ready issues (`readyIssues.length`), available even when `complete === false`.
+ */
+
 const
     BADGE_ROOT              = 'https://neomjs.com/badges',
     ENGINE_PATHS            = Object.freeze(['src/', 'apps/', 'examples/', 'resources/css/']),
@@ -129,10 +256,10 @@ const
     RELEASE_CONTEXT_LABELS  = new Set(['release', 'release-blocker', 'release-critical']),
     RETURNING_AT            = RUNGS.find(entry => entry.slug === 'returning').merges,
     PROSE_REF_FRAGMENT      = String.raw`(?:[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100})?#[1-9]\d*|https?:\/\/github\.com\/[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}\/(?:issues|pull)\/[1-9]\d*`,
-    PROSE_DIRECT_BLOCKER_RE = new RegExp(String.raw`\b(?:blocked\s+(?:by|on)|depends?\s+on|depending\s+on|waiting\s+(?:on|for)|waits?\s+(?:on|for)|pre-?requisite\s*:)\s+(?:(?:issues?|prs?|pull\s+requests?)\s+)?((?:${PROSE_REF_FRAGMENT})(?:\s*(?:,|and|&)\s*(?:${PROSE_REF_FRAGMENT}))*)`, 'gi'),
-    PROSE_WAIT_BLOCKER_RE   = new RegExp(String.raw`\b(?:once|after|when|until|requires?|needs?)\s+(?:(?:issues?|prs?|pull\s+requests?)\s+)?(${PROSE_REF_FRAGMENT})\s+(?:is\s+(?:merged|closed|landed|completed|done|resolved)|has\s+(?:merged|landed|closed)|merges|lands|closes|to\s+(?:merge|land|close|be\s+(?:merged|closed|completed))|(?:merged|closed|landed)\s+first)\b`, 'gi'),
+    PROSE_DIRECT_BLOCKER_RE = new RegExp(String.raw`(?<![A-Za-z0-9_])(?:\*{1,2}|_{1,2})?(?:(?:blocked\s+(?:by|on)|depends?\s+on|depending\s+on|waiting\s+(?:on|for)|waits?\s+(?:on|for))(?:(?:\*{1,2}|_{1,2})?\s*:\s*(?:\*{1,2}|_{1,2})?\s*|(?:\*{1,2}|_{1,2})?\s+)|pre-?requisites?(?:\*{1,2}|_{1,2})?\s*:\s*(?:\*{1,2}|_{1,2})?\s*)(?:\*{1,2}|_{1,2})?(?:(?:issues?|prs?|pull\s+requests?)\s+)?((?:${PROSE_REF_FRAGMENT})(?:\s*(?:,|and|&)\s*(?:\*{1,2}|_{1,2})?(?:${PROSE_REF_FRAGMENT}))*)`, 'gi'),
+    PROSE_WAIT_BLOCKER_RE   = new RegExp(String.raw`(?<![A-Za-z0-9_])(?:\*{1,2}|_{1,2})?(?:once|after|when|until|requires?|needs?)(?:\*{1,2}|_{1,2})?\s+(?:(?:issues?|prs?|pull\s+requests?)\s+)?(?:\*{1,2}|_{1,2})?(${PROSE_REF_FRAGMENT})(?:\*{1,2}|_{1,2})?\s+(?:is\s+(?:merged|closed|landed|completed|done|resolved)|has\s+(?:merged|landed|closed)|merges|lands|closes|to\s+(?:merge|land|close|be\s+(?:merged|closed|completed))|(?:merged|closed|landed)\s+first)\b`, 'gi'),
     PROSE_REF_EXTRACT_RE    = /(?:([A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100})#([1-9]\d*)|#([1-9]\d*)|https?:\/\/github\.com\/([A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100})\/(?:issues|pull)\/([1-9]\d*))/gi,
-    PROSE_NEGATED_PREFIX_RE = /\b(?:not|no\s+longer)\s+$/i;
+    PROSE_NEGATED_PREFIX_RE = /(?<![A-Za-z0-9])(?:not(?:\s+been)?|no\s+longer|never|without|(?:is|are|was|were|do|does|did|has|have|had|wo|ca|should|would|could)n['’]t(?:\s+be(?:en)?)?)(?:\s+(?:currently|actually|really|directly))?\s+$/i;
 
 /**
  * @summary An issue's label names, whether REST strings, `{name}` objects, or GraphQL `{nodes}` connections.
@@ -182,7 +309,7 @@ function lookupReferenceState(referenceStates, repository, number) {
  * @param {Object} [options]
  * @param {Number|null} [options.excludeNumber=null] Issue's own number to ignore self-references
  * @param {String|null} [options.repository=null] Default `owner/name` for bare `#N` references
- * @returns {{number: Number, phrase: String, ref: String, repository: String|null}[]}
+ * @returns {ColdReadyProseBlocker[]}
  */
 export function detectProseBlockers(body = '', {excludeNumber = null, repository = null} = {}) {
     if (typeof body !== 'string' || !body.trim()) return [];
@@ -191,7 +318,7 @@ export function detectProseBlockers(body = '', {excludeNumber = null, repository
     for (const pattern of [PROSE_DIRECT_BLOCKER_RE, PROSE_WAIT_BLOCKER_RE]) {
         pattern.lastIndex = 0;
         for (const match of stripped.matchAll(pattern)) {
-            if (PROSE_NEGATED_PREFIX_RE.test(stripped.slice(Math.max(0, match.index - 24), match.index))) continue;
+            if (!/^(?:\*{1,2}|_{1,2})?until\b/i.test(match[0]) && PROSE_NEGATED_PREFIX_RE.test(stripped.slice(Math.max(0, match.index - 36), match.index))) continue;
             PROSE_REF_EXTRACT_RE.lastIndex = 0;
             for (const refMatch of match[1].matchAll(PROSE_REF_EXTRACT_RE)) {
                 const refRepo = normalizeRepoSlug(refMatch[1] || refMatch[4]) || defaultRepo, refNumber = Number(refMatch[2] || refMatch[3] || refMatch[5]);
@@ -404,7 +531,7 @@ function inspectLiveClaim({atIso, atMs, comments, events, issue, labels, openPul
  * @param {Map|Object} [options.referenceStates] Optional map of referenced issue/PR state (`open`, `closed`, `merged`)
  * @param {String} [options.repository=''] Base repository `owner/name`
  * @param {Boolean} [options.requireCompleteEvidence=true] Fail closed to `unknown` when clause evidence is omitted
- * @returns {Object}
+ * @returns {ColdReadyIssueVerdict}
  */
 export function evaluateColdReadyIssue(issue, {
     at, evidenceShelf = COLD_READY_EVIDENCE_SHELF, excludedContextLabels = COLD_READY_EXCLUDED_CONTEXT_LABELS,
@@ -607,7 +734,7 @@ function evaluateRunwayRunnerGuard(runner, {maxRunnerMedianMinutes: maxMedianMin
  * @param {Object} [options.stock] Separate open-issue and open-PR counts (`{openIssues, openPullRequests}`)
  * @param {Boolean} [options.truncated=false] Explicit top-level pagination truncation flag
  * @param {String[]} [options.unknownReasons] Additional upstream unknown reasons to preserve
- * @returns {Object} Stable contract version 1 cold-ready runway projection
+ * @returns {ColdReadyRunwayResult} Stable contract version 1 cold-ready runway projection
  */
 export function evaluateColdReadyRunway({
     at, complete, incomplete = false, issues, pages, policy = COLD_READY_RUNWAY_POLICY, policySince = CLAIM_24H_SINCE,
@@ -758,9 +885,24 @@ export function buildColdReadyCandidatesQuery(numbers) {
 }
 
 /**
+ * @summary Builds a batched GraphQL query resolving the live `OPEN`, `CLOSED`, or `MERGED` state of referenced issue
+ * or pull request numbers extracted from textual blocker phrases.
+ * @param {Number[]} numbers Positive issue or pull request numbers
+ * @returns {String}
+ */
+export function buildColdReadyReferenceStatesQuery(numbers) {
+    const selections = numbers.map((num, idx) => {
+        if (!isPositiveInt(num)) throw new TypeError(`Invalid blocker reference number: ${num}`);
+        return `ref_${idx}: issueOrPullRequest(number: ${num}) { __typename ... on Issue { state } ... on PullRequest { state } }`
+    });
+    return `query ColdReadyReferenceStates($owner: String!, $repo: String!) { repository(owner: $owner, name: $repo) { isPrivate ${selections.join(' ')} } }`
+}
+
+/**
  * @summary Read-only GitHub collector shared by Engine workflows (`claim-responder.yml` `findCandidates`,
  * `merge-comment.yml`) and Brain consumers: paginates curated label queries completely, deduplicates issue IDs,
- * batch-enriches every candidate via GraphQL, and evaluates all 6 clauses through {@link evaluateColdReadyRunway}.
+ * batch-enriches every candidate via GraphQL, resolves referenced textual blocker states in batched `issueOrPullRequest`
+ * queries, and evaluates all 6 clauses through {@link evaluateColdReadyRunway}.
  * Performs zero mutations and preserves `unknown` on truncation or read failure.
  * @param {Object} options
  * @param {String|Number} [options.at] Evaluation timestamp
@@ -772,23 +914,25 @@ export function buildColdReadyCandidatesQuery(numbers) {
  * @param {String} options.owner Repository owner
  * @param {Number} [options.perPage=50] Search items per page
  * @param {String|null} [options.policySince=CLAIM_24H_SINCE] 24-hour claim activation timestamp
+ * @param {Set<String>|String[]} [options.privateRepositories] Optional private repository slugs
  * @param {Map|Object} [options.referenceStates] Optional verified states for prose blocker targets
  * @param {String} options.repo Repository name
  * @param {Object} [options.runner] Optional runner pressure telemetry
  * @param {Function|null} [options.search=null] Optional custom search runner `(q, perPage, page) => Promise<searchData>`
  * @param {Object} [options.stock] Optional repository stock counts
  * @param {Boolean} [options.throwOnIncompleteSearch=false] Rethrow search errors/incompleteness (for `merge-comment.yml`)
- * @returns {Promise<Object>} Result of {@link evaluateColdReadyRunway}
+ * @returns {Promise<ColdReadyRunwayResult>} Result of {@link evaluateColdReadyRunway}
  */
 export async function resolveColdReadyCandidates({
     at, batchSize = 20, github, labels = CURATED_LABELS, logger = null, maxSearchPages = 10, owner, perPage = 50,
-    policySince = CLAIM_24H_SINCE, referenceStates, repo, runner, search = null, stock, throwOnIncompleteSearch = false
+    policySince = CLAIM_24H_SINCE, privateRepositories, referenceStates, repo, runner, search = null, stock,
+    throwOnIncompleteSearch = false
 } = {}) {
     const repository = `${owner}/${repo}`, searchPages = [], labelList = Array.isArray(labels) && labels.length > 0 ? labels : CURATED_LABELS,
-          failRunway = extra => evaluateColdReadyRunway({at, complete: false, issues: [], policySince, referenceStates, repository, runner, stock, ...extra});
+          failRunway = extra => evaluateColdReadyRunway({at, complete: false, issues: [], policySince, privateRepositories, referenceStates, repository, runner, stock, ...extra});
 
     for (const label of labelList) {
-        const q = `repo:${owner}/${repo} is:issue is:open label:"${label}" no:assignee -linked:pr`, labelItems = [];
+        const q = `repo:${owner}/${repo} is:issue is:open label:"${label}" no:assignee`, labelItems = [];
         let   expectedTotal = null, truncated = false;
 
         for (let page = 1; page <= maxSearchPages; page++) {
@@ -828,7 +972,7 @@ export async function resolveColdReadyCandidates({
         return failRunway({unknownReasons: dedup.unknownReasons})
     }
     if (dedup.issues.length === 0) {
-        return evaluateColdReadyRunway({at, complete: true, issues: [], policySince, referenceStates, repository, runner, stock})
+        return evaluateColdReadyRunway({at, complete: true, issues: [], policySince, privateRepositories, referenceStates, repository, runner, stock})
     }
     if (typeof github?.graphql !== 'function') {
         logger?.warning?.('Could not verify cold-ready candidate readiness: GraphQL client unavailable.');
@@ -854,8 +998,58 @@ export async function resolveColdReadyCandidates({
         }
     }
 
+    const mergedRefStates      = referenceStates instanceof Map
+              ? new Map(referenceStates)
+              : referenceStates && typeof referenceStates === 'object' ? new Map(Object.entries(referenceStates)) : new Map(),
+          resolvedPrivateRepos = new Set(Array.isArray(privateRepositories) || privateRepositories instanceof Set ? [...privateRepositories].map(lower) : []),
+          pendingRefsByRepo    = new Map();
+
+    for (const item of enriched) {
+        if (!item || typeof item.body !== 'string') continue;
+        const itemRepo  = normalizeRepoSlug(item.repository) || repository,
+              nativeSet = new Set(
+                  (Array.isArray(item.blockedBy) ? item.blockedBy : [])
+                      .filter(b => b && isPositiveInt(b.number) && ['open', 'closed'].includes(lower(b.state)))
+                      .map(b => issueRefKey(normalizeRepoSlug(b.repository) || itemRepo, b.number))
+              );
+        for (const ref of detectProseBlockers(item.body, {excludeNumber: item.number, repository: itemRepo})) {
+            const targetRepo = ref.repository || itemRepo;
+            if (!targetRepo) continue;
+            const key = issueRefKey(targetRepo, ref.number);
+            if (nativeSet.has(key) || lookupReferenceState(mergedRefStates, targetRepo, ref.number) !== null) continue;
+            const repoKey = lower(targetRepo);
+            if (!pendingRefsByRepo.has(repoKey)) pendingRefsByRepo.set(repoKey, {numbers: new Set(), repository: targetRepo});
+            pendingRefsByRepo.get(repoKey).numbers.add(ref.number)
+        }
+    }
+
+    const refChunkSize = Math.max(chunkSize, 50);
+    for (const {numbers: refSet, repository: targetRepo} of pendingRefsByRepo.values()) {
+        const [refOwner, refRepo] = targetRepo.split('/'),
+              refNumbers          = [...refSet].sort((a, b) => a - b);
+        for (let offset = 0; offset < refNumbers.length; offset += refChunkSize) {
+            const batch = refNumbers.slice(offset, offset + refChunkSize);
+            let   refRes;
+            try {
+                refRes = await github.graphql(buildColdReadyReferenceStatesQuery(batch), {owner: refOwner, repo: refRepo})
+            } catch (error) {
+                logger?.warning?.(`Could not resolve prose blocker references for ${targetRepo} via GraphQL: ${error.message}`);
+                break
+            }
+            const refRepoData = refRes?.repository;
+            if (!refRepoData || typeof refRepoData !== 'object') continue;
+            if (refRepoData.isPrivate === true) { resolvedPrivateRepos.add(lower(targetRepo)); continue }
+            for (let idx = 0; idx < batch.length; idx++) {
+                const node = refRepoData[`ref_${idx}`],
+                      st   = typeof node?.state === 'string' ? node.state.toUpperCase() : '';
+                if (['OPEN', 'CLOSED', 'MERGED'].includes(st)) mergedRefStates.set(issueRefKey(targetRepo, batch[idx]), st)
+            }
+        }
+    }
+
     const projection = evaluateColdReadyRunway({
-        at, complete: enrichUnknowns.size === 0, issues: enriched, policySince, referenceStates,
+        at, complete: enrichUnknowns.size === 0, issues: enriched, policySince,
+        privateRepositories: resolvedPrivateRepos, referenceStates: mergedRefStates,
         repository, requireCompleteEvidence: true, runner, stock, unknownReasons: [...enrichUnknowns]
     });
     return {...projection, deduplication: {distinctCount: dedup.distinctCount, duplicateCount: dedup.duplicateCount, rawCount: dedup.rawCount}}

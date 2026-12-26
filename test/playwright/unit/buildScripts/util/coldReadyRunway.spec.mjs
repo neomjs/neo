@@ -8,6 +8,7 @@ import {
     COLD_READY_EXCLUDED_CONTEXT_LABELS,
     COLD_READY_MEANINGFUL_CANDIDATE_CHECKS,
     COLD_READY_RUNWAY_POLICY,
+    buildColdReadyReferenceStatesQuery,
     deduplicateCuratedIssues,
     decideMergeComment,
     detectProseBlockers,
@@ -422,6 +423,30 @@ test.describe('cold-ready contributor runway (#24979 / ADR 0043 slice B)', () =>
             expect(afterRefMerged.ready).toBe(true)
         });
 
+        test('detectProseBlockers handles colon/markdown blocker wordings and skips negated forms', () => {
+            const nums = body => detectProseBlockers(body, {excludeNumber: 99999, repository: REPO_FULL}).map(entry => entry.number);
+
+            // Colon and markdown-emphasized blocker wordings are detected
+            expect(nums('Blocked by: #12')).toEqual([12]);
+            expect(nums('**Blocked by** #12')).toEqual([12]);
+            expect(nums('**Blocked by:** #12')).toEqual([12]);
+            expect(nums('**Blocked by**: #12')).toEqual([12]);
+            expect(nums('__Blocked by__ #12')).toEqual([12]);
+            expect(nums('Depends on: #12 and #13')).toEqual([12, 13]);
+            expect(nums('Start once #24801 is merged.')).toEqual([24801]);
+            expect(nums('Not until #24801 is merged.')).toEqual([24801]);
+
+            // Negated forms are never falsely detected as blockers
+            expect(nums("This isn't blocked by #12")).toEqual([]);
+            expect(nums('This isn\u2019t blocked by #12')).toEqual([]);
+            expect(nums('This is not blocked by #12')).toEqual([]);
+            expect(nums('This is no longer blocked by #12')).toEqual([]);
+            expect(nums("This isn't **blocked by** #12")).toEqual([]);
+            expect(nums("Doesn't depend on #12")).toEqual([]);
+            expect(nums('Does not require #12 to be merged')).toEqual([]);
+            expect(nums('Unblocked by #12')).toEqual([])
+        });
+
         test('preserves unknown on pagination truncation, incomplete metadata, and read failures (never counts unknown as ready)', () => {
             const validOne = coldIssue({number: 25401});
 
@@ -605,16 +630,54 @@ test.describe('cold-ready contributor runway (#24979 / ADR 0043 slice B)', () =>
             }
         });
 
-        test('resolveColdReadyCandidates performs zero mutations/creations and handles pagination + read failures cleanly', async () => {
-            const writeAttempted = [];
-            const github         = {
-                graphql: async () => ({
-                    repository: {
-                        i0       : graphqlColdNode({labels: ['good first issue', 'help wanted'], number: 25601}),
-                        i1       : graphqlColdNode({body: BODY_24738, labels: ['help wanted'], number: 24738}),
-                        isPrivate: false
+        test('resolveColdReadyCandidates performs zero mutations, omits -linked:pr so closed-PR issues stay ready, and resolves prose blockers in one batched query', async () => {
+            const
+                writeAttempted = [],
+                searchQueries  = [],
+                graphqlQueries = [];
+
+            const nodesByNumber = new Map([
+                [25601, graphqlColdNode({labels: ['good first issue', 'help wanted'], number: 25601})],
+                [25602, graphqlColdNode({
+                    labels   : ['good first issue'],
+                    linkedPrs: [{author: {__typename: 'User', login: 'former-dev'}, number: 25901, repository: {nameWithOwner: REPO_FULL}, state: 'CLOSED'}],
+                    number   : 25602
+                })],
+                [25603, graphqlColdNode({body: 'Start once #24801 is merged.', labels: ['help wanted'], number: 25603})],
+                [25604, graphqlColdNode({body: 'Blocked by: #24802', labels: ['help wanted'], number: 25604})],
+                [25605, graphqlColdNode({body: '**Blocked by** #24803', labels: ['help wanted'], number: 25605})],
+                [25606, graphqlColdNode({body: 'Blocked by: #24804', labels: ['help wanted'], number: 25606})],
+                [25607, graphqlColdNode({body: "This isn't blocked by #24803", labels: ['help wanted'], number: 25607})],
+                [24738, graphqlColdNode({body: BODY_24738, labels: ['help wanted'], number: 24738})]
+            ]);
+
+            const refStatesByNumber = new Map([
+                [24710, {__typename: 'PullRequest', state: 'OPEN'}],
+                [24801, {__typename: 'PullRequest', state: 'MERGED'}],
+                [24802, {__typename: 'Issue', state: 'CLOSED'}],
+                [24803, {__typename: 'Issue', state: 'OPEN'}],
+                [24804, null]
+            ]);
+
+            const github = {
+                graphql: async (query, vars) => {
+                    graphqlQueries.push({query, vars});
+                    if (query.includes('ColdReadyCandidates')) {
+                        const repoObj = {isPrivate: false};
+                        for (const m of query.matchAll(/(i\d+):\s*issue\(number:\s*(\d+)\)/g)) {
+                            repoObj[m[1]] = nodesByNumber.get(Number(m[2])) ?? null
+                        }
+                        return {repository: repoObj}
                     }
-                }),
+                    if (query.includes('ColdReadyReferenceStates')) {
+                        const repoObj = {isPrivate: false};
+                        for (const m of query.matchAll(/(ref_\d+):\s*issueOrPullRequest\(number:\s*(\d+)\)/g)) {
+                            repoObj[m[1]] = refStatesByNumber.get(Number(m[2])) ?? null
+                        }
+                        return {repository: repoObj}
+                    }
+                    throw new Error(`Unexpected GraphQL query: ${query}`)
+                },
                 rest: {
                     issues: {
                         addAssignees : async () => { writeAttempted.push('addAssignees') },
@@ -625,15 +688,18 @@ test.describe('cold-ready contributor runway (#24979 / ADR 0043 slice B)', () =>
                         create: async () => { writeAttempted.push('pulls.create') }
                     },
                     search: {
-                        issuesAndPullRequests: async ({q}) => ({
-                            data: {
-                                incomplete_results: false,
-                                items             : q.includes('good first issue')
-                                    ? [{number: 25601}]
-                                    : [{number: 25601}, {number: 24738}],
-                                total_count       : q.includes('good first issue') ? 1 : 2
+                        issuesAndPullRequests: async ({q}) => {
+                            searchQueries.push(q);
+                            return {
+                                data: {
+                                    incomplete_results: false,
+                                    items             : q.includes('good first issue')
+                                        ? [{number: 25601}, {number: 25602}]
+                                        : [{number: 25601}, {number: 25603}, {number: 25604}, {number: 25605}, {number: 25606}, {number: 25607}, {number: 24738}],
+                                    total_count       : q.includes('good first issue') ? 2 : 7
+                                }
                             }
-                        })
+                        }
                     }
                 }
             };
@@ -646,12 +712,30 @@ test.describe('cold-ready contributor runway (#24979 / ADR 0043 slice B)', () =>
                 stock: {openIssues: 40, openPullRequests: 12}
             });
 
+            // Search queries omit -linked:pr so Clause 4 alone decides open vs closed linked PRs
+            expect(searchQueries).toEqual([
+                'repo:neomjs/neo is:issue is:open label:"good first issue" no:assignee',
+                'repo:neomjs/neo is:issue is:open label:"help wanted" no:assignee'
+            ]);
+            expect(searchQueries.join(' ')).not.toContain('linked');
+
+            // One batched ColdReadyReferenceStates query resolves every referenced blocker number
+            const refQueries = graphqlQueries.filter(entry => entry.query.includes('ColdReadyReferenceStates'));
+            expect(refQueries).toHaveLength(1);
+            expect(refQueries[0].query).toBe(buildColdReadyReferenceStatesQuery([24710, 24801, 24802, 24803, 24804]));
+
             expect(writeAttempted).toEqual([]);
             expect(result.mutationsPerformed).toBe(0);
             expect(result.complete).toBe(true);
-            expect(result.readyNumbers).toEqual([25601]);
-            expect(result.excludedIssues.map(e => e.number)).toEqual([24738]);
-            expect(result.deduplication).toEqual({distinctCount: 2, duplicateCount: 1, rawCount: 3});
+            // Admitted: 25601 (clean), 25602 (closed PR only), 25603 (merged PR blocker), 25604 (closed issue blocker), 25607 (negated blocker)
+            expect(result.readyNumbers).toEqual([25601, 25602, 25603, 25604, 25607]);
+            // Excluded: 24738 (open PR blocker), 25605 (open issue blocker), 25606 (null/missing ref fails closed)
+            expect(result.excludedIssues.map(e => [e.number, e.reasons])).toEqual([
+                [24738, ['prose-open-blocker']],
+                [25605, ['prose-open-blocker']],
+                [25606, ['prose-unverified-blocker']]
+            ]);
+            expect(result.deduplication).toEqual({distinctCount: 8, duplicateCount: 1, rawCount: 9});
 
             // Truncated second page returns unknown (never ready)
             const truncated = await resolveColdReadyCandidates({
@@ -970,6 +1054,161 @@ test.describe('cold-ready contributor runway (#24979 / ADR 0043 slice B)', () =>
             expect(failed.posted[0].body).not.toContain('No unclaimed curated Engine issues were found.');
             expect(failed.posted[0].body).not.toContain('#24757');
             expect(failed.warns.some(w => w.includes('GraphQL outage'))).toBe(true)
+        });
+
+        test('3 verified free tickets + 1 unreadable ticket (51+ comments) serves the 3 verified tickets and logs the unreadable ticket in both workflows', async () => {
+            const
+                claimRaw   = fs.readFileSync(CLAIM_WORKFLOW, 'utf8'),
+                mergeRaw   = fs.readFileSync(MERGE_WORKFLOW, 'utf8'),
+                claimRun   = new (Object.getPrototypeOf(async function () {}).constructor)('github', 'context', 'core', claimRaw.split('script: |\n')[1].split('\n').map(line => line.slice(12)).join('\n')),
+                mergeRun   = new (Object.getPrototypeOf(async function () {}).constructor)('github', 'context', 'core', mergeRaw.split('script: |\n')[1].split('\n').map(line => line.slice(12)).join('\n')),
+                nodesByNum = new Map([
+                    [25801, graphqlColdNode({labels: ['good first issue', 'core'], number: 25801})],
+                    [25802, graphqlColdNode({labels: ['good first issue', 'grid'], number: 25802})],
+                    [25803, graphqlColdNode({labels: ['good first issue', 'help wanted'], number: 25803})],
+                    [25899, graphqlColdNode({commentsHasPrev: true, labels: ['good first issue', 'help wanted'], number: 25899})]
+                ]),
+                makeGraphql = fallback => async query => {
+                    if (query.includes('ColdReadyCandidates')) {
+                        const repoObj = {isPrivate: false};
+                        for (const m of query.matchAll(/(i\d+):\s*issue\(number:\s*(\d+)\)/g)) {
+                            repoObj[m[1]] = nodesByNum.get(Number(m[2])) ?? null
+                        }
+                        return {repository: repoObj}
+                    }
+                    return fallback()
+                };
+
+            // 1. Direct collector: returns complete: false, the 3 verified readyNumbers, and the unreadable ticket in unknownIssues
+            const direct = await resolveColdReadyCandidates({
+                at    : POST_CUT_AT,
+                github: {
+                    graphql: makeGraphql(() => ({})),
+                    rest   : {
+                        search: {
+                            issuesAndPullRequests: async () => ({
+                                data: {incomplete_results: false, items: [25801, 25802, 25803, 25899].map(number => ({number})), total_count: 4}
+                            })
+                        }
+                    }
+                },
+                labels: ['good first issue'],
+                owner : 'neomjs',
+                repo  : 'neo'
+            });
+            expect(direct.complete).toBe(false);
+            expect(direct.readyCount).toBeNull();
+            expect(direct.verifiedReadyCount).toBe(3);
+            expect(direct.readyNumbers).toEqual([25801, 25802, 25803]);
+            expect(direct.unknownIssues.map(u => [u.number, u.unknownReasons])).toEqual([[25899, ['incomplete-claim-history']]]);
+
+            const prevW = process.env.GITHUB_WORKSPACE, prevF = process.env.FETCH_OUTCOME;
+            process.env.GITHUB_WORKSPACE = process.cwd();
+            process.env.FETCH_OUTCOME    = 'success';
+            try {
+                // 2. claim-responder.yml: logs the unreadable ticket once, excludes it, and serves all 3 verified alternatives
+                const
+                    claimPosted = [],
+                    claimWarns  = [],
+                    slashClaim  = issueComment('newcomer', POST_CUT_AT, '/claim', {id: 9510, userId: 4510}),
+                    targetIssue = {
+                        assignees         : [],
+                        author_association: 'MEMBER',
+                        body              : 'Internal task.',
+                        created_at        : '2026-12-26T10:00:00Z',
+                        labels            : [{name: 'ai'}, {name: 'enhancement'}],
+                        number            : 24463,
+                        state             : 'open',
+                        user              : {id: 100, login: 'neo-opus-ada', type: 'User'}
+                    };
+
+                const claimGithub = {
+                    graphql : makeGraphql(() => ({repository: {issue: {closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}}}}})),
+                    paginate: async fn => fn === claimGithub.rest.issues.listComments ? [slashClaim] : [],
+                    rest    : {
+                        issues: {
+                            createComment: async args => { claimPosted.push(args); return {data: {}} },
+                            get          : async () => ({data: targetIssue}),
+                            listComments : Symbol('listComments'),
+                            listEvents   : Symbol('listEvents'),
+                            listForRepo  : Symbol('listForRepo')
+                        },
+                        repos : {getCollaboratorPermissionLevel: async () => ({data: {permission: 'none'}})},
+                        search: {
+                            issuesAndPullRequests: async () => ({
+                                data: {incomplete_results: false, items: [25801, 25802, 25803, 25899].map(number => ({number})), total_count: 4}
+                            })
+                        }
+                    }
+                };
+
+                await claimRun(claimGithub, {eventName: 'issue_comment', payload: {action: 'created', comment: slashClaim, issue: {number: 24463}}, repo: {owner: 'neomjs', repo: 'neo'}}, {
+                    info   : () => {},
+                    warning: msg => claimWarns.push(msg)
+                });
+
+                expect(claimWarns).toHaveLength(1);
+                expect(claimWarns[0]).toContain('#25899');
+                expect(claimWarns[0]).toContain('incomplete-claim-history');
+                expect(claimPosted).toHaveLength(1);
+                expect(claimPosted[0].body).toContain('#25801');
+                expect(claimPosted[0].body).toContain('#25802');
+                expect(claimPosted[0].body).toContain('#25803');
+                expect(claimPosted[0].body).not.toContain('#25899');
+
+                // 3. merge-comment.yml: logs the unreadable ticket once, excludes it, and recommends from the 3 verified tickets
+                const
+                    mergePosted = [],
+                    mergeWarns  = [],
+                    summary     = {addCodeBlock() { return summary }, addHeading() { return summary }, async write() { return summary }},
+                    mergedPr    = {
+                        author_association: 'CONTRIBUTOR',
+                        merged            : true,
+                        merged_at         : POST_CUT_AT,
+                        number            : 25850,
+                        user              : {id: 4242, login: 'Outside-Dev', type: 'User'}
+                    };
+
+                const mergeGithub = {
+                    graphql : makeGraphql(() => ({repository: {pullRequest: {closingIssuesReferences: {nodes: [{labels: {nodes: [{name: 'core'}]}}]}}}})),
+                    paginate: async () => [],
+                    rest    : {
+                        issues: {createComment: async args => { mergePosted.push(args); return {data: {}} }, listComments: Symbol('lc')},
+                        pulls : {listFiles: async () => ({data: [{filename: 'src/grid/Body.mjs'}]})},
+                        repos : {
+                            getCollaboratorPermissionLevel: async () => ({data: {permission: 'read'}}),
+                            getContent                    : async ({path: file}) => {
+                                if (file === 'badges/optout.json') return {data: {content: Buffer.from('[]').toString('base64')}};
+                                throw Object.assign(new Error('404'), {status: 404})
+                            }
+                        },
+                        search: {
+                            issuesAndPullRequests: async ({q}) => {
+                                if (q.startsWith('org:')) return {data: {incomplete_results: false, items: [], total_count: 1}};
+                                return {data: {incomplete_results: false, items: [25801, 25802, 25803, 25899].map(number => ({number})), total_count: 4}}
+                            }
+                        }
+                    }
+                };
+
+                await mergeRun(mergeGithub, {eventName: 'pull_request_target', payload: {pull_request: mergedPr}, repo: {owner: 'neomjs', repo: 'neo'}}, {
+                    info   : () => {},
+                    summary,
+                    warning: msg => mergeWarns.push(msg)
+                });
+
+                expect(mergeWarns).toHaveLength(1);
+                expect(mergeWarns[0]).toContain('#25899');
+                expect(mergeWarns[0]).toContain('incomplete-claim-history');
+                expect(mergePosted).toHaveLength(1);
+                expect(mergePosted[0].body).toContain('**Next, if you want one:**');
+                expect(mergePosted[0].body).toContain('#25801 (also `core`)');
+                expect(mergePosted[0].body).not.toContain('#25899');
+                expect(mergePosted[0].body).not.toContain('No unclaimed curated Engine issues were found.')
+            } finally {
+                if (prevW === undefined) delete process.env.GITHUB_WORKSPACE; else process.env.GITHUB_WORKSPACE = prevW;
+                if (prevF === undefined) delete process.env.FETCH_OUTCOME; else process.env.FETCH_OUTCOME = prevF
+            }
         });
     });
 

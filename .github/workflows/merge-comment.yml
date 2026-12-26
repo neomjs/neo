@@ -132,6 +132,12 @@ jobs:
                 throwOnIncompleteSearch: true
               });
               const candidates = candidateRunway.readyIssues;
+              if (!candidateRunway.complete && (candidateRunway.unknownIssues.length > 0 || candidates.length > 0)) {
+                const detail = candidateRunway.unknownIssues.length > 0
+                  ? candidateRunway.unknownIssues.map(item => `#${item.number} (${item.unknownReasons.join(', ')})`).join(', ')
+                  : candidateRunway.unknownReasons.join(', ');
+                core.warning(`Skipped unreadable cold-ready candidate(s): ${detail}; serving ${candidates.length} verified candidate(s).`)
+              }
 
               // Pages writes no folder for an account on its opt-out list. Only a merge that earns a badge reads it,
               // and a list that cannot be read offers no badge, with a warning
@@ -169,7 +175,7 @@ jobs:
 
               const decision = decideMergeComment({
                 candidates,
-                candidatesComplete: candidateRunway.complete,
+                candidatesComplete: candidateRunway.complete || candidates.length > 0,
                 closedLabels:closing.repository.pullRequest.closingIssuesReferences.nodes.flatMap(issue => issue.labels.nodes.map(label => label.name)),
                 comments,
                 folderWritten,
