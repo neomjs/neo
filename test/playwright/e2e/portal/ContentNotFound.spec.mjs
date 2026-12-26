@@ -1,3 +1,4 @@
+import fs             from 'node:fs';
 import {expect, test} from '../../fixtures.mjs';
 
 /**
@@ -53,10 +54,12 @@ test.describe('content route not found', () => {
 
     test('the releases view shows the not-found state for an unknown release id', async ({page}) => {
         const content   = page.locator(CONTENT),
+              releases  = new URL('../../../../apps/portal/resources/data/releases.json', import.meta.url),
+              known     = JSON.parse(fs.readFileSync(releases, 'utf8')).find(entry => entry.path),
               unknownId = '99.99.99',
               startLink = content.getByRole('link', {name: /start page/i});
 
-        await page.goto('/news/releases/14.2.0');
+        await page.goto(`/news/releases/${known.id}`);
         await expect(content.locator('h1')).toContainText('Release Notes');
 
         await page.evaluate(route => Neo.Main.setRoute({value: route}), `/news/releases/${unknownId}`);

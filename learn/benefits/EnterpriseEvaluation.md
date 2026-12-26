@@ -24,7 +24,7 @@ This page is for the person who has to answer for the choice: the architect in f
 | Is it accessible? | ARIA roles and keyboard navigation are in the source; no third-party audit is published | "Is It Accessible?" below |
 | Where do we get help? | In public: the issue tracker, Discussions and Discord | the [issues](https://github.com/neomjs/neo/issues) |
 
-Every figure on this page was read on 22 December 2026, on the `dev` branch at commit `8bd4b92287`. The last section, "The Receipts", lists the command behind each one.
+Every figure on this page was read on 22 December 2026, on the `dev` branch at commit `8bd4b92287`, and what it says about releases on 26 December, with version 14.3.0. The last section, "The Receipts", lists the command behind each one.
 
 ## What Exactly Would We Be Adopting?
 
@@ -98,13 +98,13 @@ The same happened to this page before anyone else read it. The request for it sa
 
 ## How Often Does It Change, and What Does an Upgrade Cost?
 
-The engine released 20 times in 2026: the 11.18 to 11.24 line in January, version 12 in February, version 13 in June (with 13.1 to 13.4 between July and November), and version 14 since 23 November, with 14.1.0 on 1 December and 14.2.0 on 8 December.
+The engine released 21 times in 2026: the 11.18 to 11.24 line in January, version 12 in February, version 13 in June (with 13.1 to 13.4 between July and November), and version 14 since 23 November, with 14.1.0 on 1 December, 14.2.0 on 8 December and 14.3.0 on 26 December.
 
-Each release has notes, and the notes are written for the person who upgrades. The 14.2 notes carry a section named "Upgrading from 14.1.0". It states first that standard workspaces upgrade without entry-point changes, lists the behavioural and structural updates to check in a two-column table ("What your workspace uses" and "Change to check"), and includes a collapsible migration table for the 19 method signatures that changed between 14.1.0 and 14.2.
+Each release has notes, and the notes are written for the person who upgrades. The 14.3 notes carry a section named "Upgrading from 14.2.0". It says first what to do and what stays as it is, then lists the 24 changes that can break an app in a two-column table ("What your workspace uses" and "Change to check"), and folds away the changes you may notice without having to act.
 
 There is no long-term-support branch. A fix ships in the next release of the current line; 13.3.1 followed 13.3.0 within three days, and 14.1.0 and 14.2.0 followed 14.0.0 a week apart. For a regulated or slow-moving application that means: pin an exact version, read the upgrade section of each release, and move on your own schedule. Because the development mode needs no build step, an upgrade is a version change followed by your own test run.
 
-**Check it:** the [releases](https://github.com/neomjs/neo/releases), and the [14.2 notes](https://github.com/neomjs/neo/blob/dev/.github/RELEASE_NOTES/v14.2.0.md).
+**Check it:** the [releases](https://github.com/neomjs/neo/releases), and the [14.3 notes](https://neomjs.com/news/releases/14.3.0).
 
 ## Which Browsers?
 
@@ -197,11 +197,11 @@ A page that answers every question with a yes has not been honest with you. Thes
 
 ## The Receipts
 
-All figures come from the `dev` commit and date named at the top. Run any of them again; the numbers move, and that is the point of giving you the command.
+All figures come from the `dev` commit and the dates named at the top. Run any of them again; the numbers move, and that is the point of giving you the command.
 
 | Figure | Where it comes from |
 |---|---|
-| MIT, version 14.2.0, no dependencies | `npm view neo.mjs version license dependencies` |
+| MIT, version 14.3.0, no dependencies | `npm view neo.mjs version license dependencies` |
 | 32 development dependencies | `devDependencies` in `package.json` |
 | No third-party import in the source | search 1 below, which finds only comments and strings |
 | External hosts: eight addons and four helpers | search 2 below, reading the hits that are not comments |

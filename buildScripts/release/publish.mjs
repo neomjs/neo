@@ -93,9 +93,10 @@ function useVersion(phase, version) {
 }
 
 /**
- * @summary Removes every note older than the version being released from `.github/RELEASE_NOTES`, so the
- * release commit carries only the notes not yet released. The version comparison is the whole trigger: the
- * corpus copy is the content sync's and the Pages pin's to deliver, and this script never reads it.
+ * @summary Removes every note older than the version being released from `.github/RELEASE_NOTES`, and its
+ * pictures, so the release commit carries only the notes not yet released. The version comparison is the whole
+ * trigger: the corpus copy is the content sync's and the Pages pin's to deliver, and this script never reads it.
+ * A note links its pictures by commit, so that copy keeps them.
  * @param {String} version The version being released.
  */
 function dropReleasedNotes(version) {
@@ -105,7 +106,8 @@ function dropReleasedNotes(version) {
         const noteVersion = /^v(.+)\.md$/.exec(file)?.[1];
 
         if (noteVersion && semver.valid(noteVersion) && semver.lt(noteVersion, version)) {
-            fs.removeSync(path.join(dir, file))
+            fs.removeSync(path.join(dir, file));
+            fs.removeSync(path.join(root, 'resources/images/release-notes', `v${noteVersion}`))
         }
     }
 }
