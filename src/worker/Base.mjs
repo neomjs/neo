@@ -203,8 +203,8 @@ class Worker extends Base {
             // Idempotent, because some workers already name themselves inside their own message
             // text (`Data.mjs:237`, `Canvas.mjs:92`). Prefixing unconditionally would render those
             // as "Data Worker: Data Worker: …"; rewriting those four call sites is not this change.
-            const prefix = me.className.split('.').pop() + ' Worker: ',
-                  value  = message.startsWith(prefix) ? message : prefix + message;
+            let prefix  = me.className.split('.').pop() + ' Worker: ',
+                  value = message.startsWith(prefix) ? message : prefix + message;
 
             // Addressed per window, so the deprecated unrouted `main` destination is never used.
             // A window that closed between the error and this call rejects with NEO_DEAD_PORT,
@@ -232,16 +232,16 @@ class Worker extends Base {
     interceptConsole() {
         let me = this;
 
-        const types = ['log', 'warn', 'error', 'info'];
+        let types = ['log', 'warn', 'error', 'info'];
 
         types.forEach(type => {
-            const original = console[type];
+            let original = console[type];
 
             console[type] = (...args) => {
                 original.apply(console, args);
 
                 // Use the Client singleton if available (lazy check)
-                const client  = Neo.ai?.Client,
+                let client    = Neo.ai?.Client,
                       isError = type === 'error',
                       // Not merely "is an error" — "will actually be mirrored", so a configuration
                       // that can never use the string does not build it.
@@ -265,7 +265,7 @@ class Worker extends Base {
 
                 if (client) {
                     try {
-                        const logEntry = {
+                        let logEntry = {
                             type,
                             message,
                             timestamp: Date.now(),
@@ -288,15 +288,15 @@ class Worker extends Base {
         });
 
         // Intercept unhandled errors
-        const originalOnError = globalThis.onerror;
+        let originalOnError = globalThis.onerror;
 
         globalThis.onerror = (msg, url, lineNo, columnNo, error) => {
-            const client = Neo.ai?.Client;
+            let client = Neo.ai?.Client;
 
             me.forwardErrorToMainThread(error?.stack || msg);
 
             if (client) {
-                const logEntry = {
+                let logEntry = {
                     type     : 'error',
                     message  : msg,
                     timestamp: Date.now(),
@@ -501,7 +501,7 @@ class Worker extends Base {
      * @returns {Boolean} True when the entry was live and removed
      */
     removePort(portEntry) {
-        const
+        let
             me    = this,
             index = me.ports.indexOf(portEntry);
 
@@ -514,7 +514,7 @@ class Worker extends Base {
         portEntry.port.close?.();
 
         if (portEntry.windowId) {
-            const {departedWindowIds} = me;
+            let {departedWindowIds} = me;
 
             departedWindowIds.delete(portEntry.windowId);
             departedWindowIds.add(portEntry.windowId);
@@ -523,7 +523,7 @@ class Worker extends Base {
 
         // A channel request has no port of its own, yet its reply still routes through the window it renders for,
         // so that window's last port settles it too
-        const windowGone = portEntry.windowId && !me.ports.some(entry => entry.windowId === portEntry.windowId);
+        let windowGone = portEntry.windowId && !me.ports.some(entry => entry.windowId === portEntry.windowId);
 
         Object.entries(me.promises).forEach(([id, promise]) => {
             if (promise.portEntry === portEntry || (windowGone && !promise.portEntry && promise.windowId === portEntry.windowId)) {
@@ -616,7 +616,7 @@ class Worker extends Base {
      * @protected
      */
     onReply({replyId, reject, data}) {
-        const promise = this.promises[replyId];
+        let promise = this.promises[replyId];
 
         if (promise) {
             delete this.promises[replyId];
@@ -710,7 +710,7 @@ class Worker extends Base {
      * @protected
      */
     onUnhandledRejection(event) {
-        const {reason} = event;
+        let {reason} = event;
 
         if (this.isDeparture(reason)) {
             this.settledDepartureCount++;
@@ -841,7 +841,7 @@ class Worker extends Base {
      * @param {Object} config The partial or full Neo.config object with changes to apply.
      */
     setGlobalConfig(config) {
-        const
+        let
             me        = this,
             {Manager} = Neo.worker; // Remote access proxy object
 

@@ -154,7 +154,7 @@ class Canvas extends Base {
             return
         }
 
-        const {departedWindowIds} = this;
+        let {departedWindowIds} = this;
 
         departedWindowIds.delete(windowId);
         departedWindowIds.add(windowId);
@@ -248,7 +248,7 @@ class Canvas extends Base {
 
         let me = this;
 
-        for (const [nodeId, byWindow] of Object.entries(me.canvasWindowMap)) {
+        for (let [nodeId, byWindow] of Object.entries(me.canvasWindowMap)) {
             if (byWindow && Object.hasOwn(byWindow, windowId)) {
                 me.unregisterCanvas({nodeId, windowId})
             }

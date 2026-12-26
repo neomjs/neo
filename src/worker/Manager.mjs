@@ -330,7 +330,7 @@ class Manager extends Base {
 
             if (ssrData && key === 'app') {
                 Object.assign(workerConfig, {
-                    cssMap : ssrData.cssMap,
+                    cssMap: ssrData.cssMap,
                     useSSR: true,
                     vnode : ssrData.vnode
                 });
@@ -373,7 +373,7 @@ class Manager extends Base {
         }
 
         // A worker's own motion clock cannot read CSS synchronously, so the preference reaches it live
-        const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+        let reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
         NeoConfig.prefersReducedMotion = reducedMotion.matches;
         reducedMotion.addEventListener('change', ({matches}) => me.setNeoConfig({broadcast: true, config: {prefersReducedMotion: matches}}));
@@ -405,7 +405,7 @@ class Manager extends Base {
             return navigator.serviceWorker?.controller || this.serviceWorker
         }
 
-        const item = this.workers[name];
+        let item = this.workers[name];
 
         if (item) {
             return name instanceof Worker ? name : item.worker
@@ -441,12 +441,12 @@ class Manager extends Base {
      *                                  If false, constructs a new success reply (App worker path).
      */
     handleDomUpdate(data, deltas, replyDest, forward=false) {
-        const me = this, payload = forward ? data.data : data;
+        let me = this, payload = forward ? data.data : data;
 
         if (deltas?.length > 0 || Object.keys(payload.meta || {}).length > 0) {
             me.promiseForwardMessage(data).then(msgData => {
-                const payloadData = forward ? msgData?.data : msgData,
-                      reply       = forward ? msgData : {action: 'reply', replyId: msgData.id, success: true};
+                let payloadData = forward ? msgData?.data : msgData,
+                      reply     = forward ? msgData : {action: 'reply', replyId: msgData.id, success: true};
 
                 if (!forward && payloadData?.skippedInserts > 0) {
                     reply.data = {inserted: false, skippedInserts: payloadData.skippedInserts}
@@ -560,7 +560,7 @@ class Manager extends Base {
             transfer = null,
             promise;
 
-        const {action, destination: dest, replyId} = data;
+        let {action, destination: dest, replyId} = data;
 
         me.fire('message:'+action, data);
 
@@ -599,7 +599,7 @@ class Manager extends Base {
                         if (payload.autoMount) {
                             // Parent-less automounts previously appended via an undefined childNodes
                             // index. Keep append semantics while making the wire field explicit.
-                            const index = payload.parentIndex ?? Number.MAX_SAFE_INTEGER;
+                            let index = payload.parentIndex ?? Number.MAX_SAFE_INTEGER;
 
                             deltas = [{
                                 action   : 'insertNode',
@@ -633,7 +633,7 @@ class Manager extends Base {
             me.promiseMessage(dest, data, transfer).then(response => {
                 me.sendMessage(response.destination, response)
             }).catch(err => {
-                const
+                let
                     reason  = err?.data ?? err,
                     message = reason?.error?.message || reason?.error || reason?.message ||
                         'Worker message forwarding failed',
@@ -708,7 +708,7 @@ class Manager extends Base {
      */
     readTopologyIdentity() {
         try {
-            const {generationToken, groupId, workspaceKey} = JSON.parse(window.sessionStorage?.getItem(this.topologyIdentityStorageKey) || 'null') || {};
+            let {generationToken, groupId, workspaceKey} = JSON.parse(window.sessionStorage?.getItem(this.topologyIdentityStorageKey) || 'null') || {};
 
             return groupId && workspaceKey && generationToken ? {generationToken, groupId, workspaceKey} : {}
         } catch {
@@ -729,7 +729,7 @@ class Manager extends Base {
      * @protected
      */
     refuseForeignDomUpdate(data, dest, windowId) {
-        const error = {
+        let error = {
             code   : 'NEO_DEAD_PORT',
             message: `A DOM update for window ${windowId} reached window ${this.windowId}`,
             name   : 'PortDisconnectedError',
@@ -770,7 +770,7 @@ class Manager extends Base {
      * @param {String} message Logged when the reload starts
      */
     reloadOnce(message) {
-        const
+        let
             key        = 'neoVersionReload',
             lastReload = parseInt(sessionStorage.getItem(key) || '0'),
             now        = Date.now();
