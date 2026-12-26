@@ -123,6 +123,9 @@ function renderExamples(reader, record) {
         [{of}]    = examples,
         [stage]   = article.items,
         popout    = stage?.getPlugin?.('popout'),
+        sharing   = stage?.getExperimentRecipe?.(),
+        status    = sharing?.unsupported ? 'Some changed settings cannot be shared.' : stage?.experimentStatus || '',
+        liveText  = status === 'Shared configuration restored.' ? 'Shared' : of ? `Live: ${of.replace(/^Neo\./, '')}` : 'Live',
         linkText  = ({title}, index) => index === 0 && stage || examples.length === 1 && !of ? 'Open example' :
             of ? `Open ${borrowedExampleName(of)}` : title,
         navigation = {
@@ -151,8 +154,21 @@ function renderExamples(reader, record) {
             cn          : [{
                 cls: ['stage-bar'],
                 cn : [
-                    {tag: 'span', cls: ['stage-live'], text: of ? `Live: ${of.replace(/^Neo\./, '')}` : 'Live'},
+                    {tag: 'span', cls: ['stage-live'], text: liveText},
                     {tag: 'button', 'aria-label': 'Reset the example', cls: ['stage-button', 'stage-reset'], text: 'Reset', type: 'button'},
+                    ...(sharing?.recipe ? [{
+                        tag         : 'button',
+                        'aria-label': 'Copy experiment link',
+                        cls         : ['stage-button', 'stage-copy-experiment'],
+                        text        : status === 'Experiment link copied.' ? 'Copied' : status === 'The experiment link could not be copied.' ? 'Retry copy' : 'Copy link',
+                        title       : 'Copy the changed inspector settings only',
+                        type        : 'button'
+                    }] : sharing?.unsupported || status === 'This shared configuration could not be fully restored.' ? [{
+                        tag  : 'span',
+                        cls  : ['stage-button'],
+                        text : sharing?.unsupported ? 'Cannot share' : 'Link invalid',
+                        title: status
+                    }] : []),
                     ...(popout ? [renderPopoutButton(popout)] : []),
                     navigation
                 ]
@@ -160,7 +176,8 @@ function renderExamples(reader, record) {
             article.getVdomItemsRoot(),
             ...(stage.configs.length ? [renderExampleCode(reader, stage)] : []),
             ...(stage.eventList      ? [{componentId: stage.eventList.id}] : [])]
-        }]
+        },
+        {tag: 'p', role: 'status', cls: ['route-status', 'stage-experiment-status'], text: status}]
     }] : [navigation]
 }
 
