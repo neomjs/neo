@@ -988,6 +988,7 @@ test.describe('Portal examples overview and group pages', () => {
             expect(overview.down({reference: 'overview-action-workstation'}).ui).toBe('primary');
             expect(overview.down({reference: 'overview-action-workstation'}).iconCls).toBe('fa fa-play');
             expect(overview.down({reference: 'overview-action-workstation'}).iconPosition).toBe('start');
+            expect(overview.down({reference: 'overview-action-gravity-desk'})).toMatchObject({hidden: false, ui: 'tertiary'});
 
             // Switching to phone-ready updates Overview, GroupPage stores, GroupIndex counts, and Storage
             controller.onSelectEnvironment({component: {environmentValue: 'phone'}});
@@ -1001,6 +1002,7 @@ test.describe('Portal examples overview and group pages', () => {
             expect(overview.down({reference: 'overview-action-gallery-book'}).iconCls).toBe('fa fa-play');
             expect(overview.down({reference: 'overview-action-gallery-book'}).iconPosition).toBe('start');
             expect(overview.down({reference: 'overview-action-workstation'}).hidden).toBe(true);
+            expect(overview.down({reference: 'overview-action-gravity-desk'})).toMatchObject({hidden: false, ui: 'tertiary'});
             expect(overview.down({reference: 'overview-intro'}).vdom.cn[0].text)
                 .toBe(`${phone.length} phone-ready examples in ${phoneGroups.length} groups`);
             expect(overview.getList().store.items.map(r => r.id))
@@ -1183,7 +1185,7 @@ const {records: rawCatalog} = await readExampleCatalog(path.join(repoRoot, EXAMP
       modes                 = ['devmode', 'dist_dev', 'dist_esm', 'dist_prod'],
       // the 12 Start here demonstrations placed first in featured catalog order
       startHereIds = [
-          'workstation', 'gallery-book', 'overprint', 'mended-year', 'neon-optics', 'gravity-desk',
+          'workstation', 'gallery-book', 'overprint', 'neon-optics', 'gravity-desk', 'mended-year',
           'grid-big-data', 'scheduler-basic', 'gantt-basic', 'board-basic', 'calendar', 'webdesktop'
       ],
       componentExampleIds = [

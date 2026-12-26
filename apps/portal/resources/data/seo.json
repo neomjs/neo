@@ -1228,7 +1228,7 @@
     },
     "/examples/canvas": {
         "title": "JavaScript Canvas & WebGL Demos — Drawn in a Web Worker | Neo.mjs",
-        "description": "Explore 17 live JavaScript canvas and WebGL examples: See every bug of one year as a crack in a bowl, mended with gold.",
+        "description": "Explore 17 live JavaScript canvas and WebGL examples: Bend a beam of light through prisms on an optical bench.",
         "schemaType": "CollectionPage",
         "lastmod": "2026-12-26"
     },

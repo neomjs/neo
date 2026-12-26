@@ -1,28 +1,5 @@
 [
     {
-        "id": "mended-year",
-        "family": "canvas",
-        "order": 22,
-        "component": "Canvas Worker",
-        "name": "The Mended Year",
-        "environments": ["Desktop", "Mobile"],
-        "feature": "See every bug of one year as a crack in a bowl, mended with gold",
-        "lookFor": "Turn the bowl with your hand, or drag along the year. Click a crack to read what broke and how long it took, or search for a word and press Enter.",
-        "keywords": ["kintsugi", "bowl", "bugs", "github", "timeline", "webgl", "3d", "data visualization", "canvas-worker", "offscreencanvas"],
-        "launchThemes": ["neo-theme-vega-light", "neo-theme-vega-dark"],
-        "featured": true,
-        "image": "devmode/mended-year-14.jpg",
-        "hasLightCover": true,
-        "sourceUrl": "examples/worker/mendedYear",
-        "urls": {
-            "devmode": "examples/worker/mendedYear/index.html",
-            "dist_dev": "dist/development/examples/worker/mendedYear/index.html",
-            "dist_esm": "dist/esm/examples/worker/mendedYear/index.html",
-            "dist_prod": "dist/production/examples/worker/mendedYear/index.html"
-        },
-        "hiddenIn": []
-    },
-    {
         "id": "neon-optics",
         "family": "canvas",
         "order": 40,
@@ -91,6 +68,29 @@
             "dist_dev": "dist/development/examples/worker/gravityDesk/index.html",
             "dist_esm": "dist/esm/examples/worker/gravityDesk/index.html",
             "dist_prod": "dist/production/examples/worker/gravityDesk/index.html"
+        },
+        "hiddenIn": []
+    },
+    {
+        "id": "mended-year",
+        "family": "canvas",
+        "order": 42,
+        "component": "Canvas Worker",
+        "name": "The Mended Year",
+        "environments": ["Desktop", "Mobile"],
+        "feature": "See every bug of one year as a crack in a bowl, mended with gold",
+        "lookFor": "Turn the bowl with your hand, or drag along the year. Click a crack to read what broke and how long it took, or search for a word and press Enter.",
+        "keywords": ["kintsugi", "bowl", "bugs", "github", "timeline", "webgl", "3d", "data visualization", "canvas-worker", "offscreencanvas"],
+        "launchThemes": ["neo-theme-vega-light", "neo-theme-vega-dark"],
+        "featured": true,
+        "image": "devmode/mended-year-14.jpg",
+        "hasLightCover": true,
+        "sourceUrl": "examples/worker/mendedYear",
+        "urls": {
+            "devmode": "examples/worker/mendedYear/index.html",
+            "dist_dev": "dist/development/examples/worker/mendedYear/index.html",
+            "dist_esm": "dist/esm/examples/worker/mendedYear/index.html",
+            "dist_prod": "dist/production/examples/worker/mendedYear/index.html"
         },
         "hiddenIn": []
     },
