@@ -1,9 +1,12 @@
 import TreeModel from './TreeModel.mjs';
-import NeoArray  from "../util/Array.mjs";
 
 /**
- * @summary Selection model of {@link Neo.tree.Accordion}: the arrow keys move the selection, and ArrowRight opens a
- * closed group.
+ * @summary Selection model of {@link Neo.tree.Accordion}: Left and Right act on the focused row, not the selected
+ * one, and move focus and selection together whenever they move to another row. Up and Down stay with the
+ * Main-thread Navigator, which moves focus only. Right opens a closed folder (leaving selection untouched), moves
+ * into the first child of an open folder, or advances to the next sibling / next ancestor sibling (firing
+ * `selectPostLastItem` past the last item). Left closes an open, collapsible folder (leaving selection untouched),
+ * or moves to the previous sibling first and then the parent (firing `selectPreFirstItem` before the first item).
  *
  * {@link Neo.tree.Accordion} creates it by default. `Escape` clears the selection.
  * @class Neo.selection.TreeAccordionModel
@@ -151,21 +154,23 @@ class TreeAccordionModel extends TreeModel {
     }
 
     /**
-     * Collapse folder or select previous
+     * @summary Closes the focused open, collapsible folder (leaving selection untouched), or moves to the previous
+     * sibling first and then the parent, firing `selectPreFirstItem` before the first item. Moving to another row
+     * moves focus and selection together.
      * @param {Object} data
      */
     onKeyDownLeft(data) {
         let me     = this,
             {view} = me,
-            itemId = me.getSelection()[0],
-            record;
+            record = me.getNavigationRecord(data),
+            itemId;
 
-        if (!itemId) {
-            me.selectRoot();
+        if (!record) {
+            me.selectRoot(data);
             return
         }
 
-        record = view.store.get(view.getItemRecordId(itemId));
+        itemId = view.getItemId(record[view.getKeyProperty()]);
 
         if (record.isLeaf || record.collapsed || !view.rootParentsAreCollapsible) {
             me.onNavKey(data, -1)
@@ -175,21 +180,23 @@ class TreeAccordionModel extends TreeModel {
     }
 
     /**
-     * Open folder or select next
+     * @summary Opens the focused closed folder (leaving selection untouched), moves into the first child of an open
+     * folder, or advances to the next sibling / next ancestor sibling, firing `selectPostLastItem` past the last
+     * item. Moving to another row moves focus and selection together.
      * @param {Object} data
      */
     onKeyDownRight(data) {
         let me     = this,
             {view} = me,
-            itemId = me.getSelection()[0],
-            record;
+            record = me.getNavigationRecord(data),
+            itemId;
 
-        if (!itemId) {
-            me.selectRoot();
+        if (!record) {
+            me.selectRoot(data);
             return
         }
 
-        record = view.store.get(view.getItemRecordId(itemId));
+        itemId = view.getItemId(record[view.getKeyProperty()]);
 
         if (record.isLeaf || !record.collapsed) {
             me.onNavKey(data, 1)
@@ -205,20 +212,17 @@ class TreeAccordionModel extends TreeModel {
     onKeyDownUp(data) {}
 
     /**
-     * Handles 'up' and 'down' keys
+     * @summary Moves to the next or previous accordion row from the focused record.
      * @param {Object} data
      * @param {Number} step
      */
     onNavKey(data, step) {
         let me     = this,
             {view} = me,
-            item   = me.getSelection()[0],
-            newRecord, record, recordId;
+            record = me.getNavigationRecord(data),
+            newRecord;
 
-        if (item) {
-            recordId = view.getItemRecordId(item);
-            record   = view.store.get(recordId);
-
+        if (record) {
             if (step === 1) {
                 if (!record.isLeaf && !record.collapsed) {
                     // find first child
@@ -253,37 +257,45 @@ class TreeAccordionModel extends TreeModel {
                 }
             }
         } else {
-            me.selectRoot()
+            me.selectRoot(data)
         }
 
         if (newRecord) {
-            let itemId = view.getItemId(newRecord[me.view.getKeyProperty()]);
-
-            me.selectAndScrollIntoView(itemId)
+            me.selectAndScrollIntoView(view.getItemId(newRecord[view.getKeyProperty()]), data)
         }
     }
 
     /**
-     * Select an item and scroll the tree to show the item in the center
+     * @summary Selects an item, moves focus to it and scrolls the tree to show it in the center.
      * @param {String} itemId
+     * @param {Object} [data] Native key event, when available
      */
-    selectAndScrollIntoView(itemId) {
-        this.select(itemId);
+    selectAndScrollIntoView(itemId, data) {
+        let me     = this,
+            {view} = me,
+            record = view.store.get(view.getItemRecordId(itemId));
+
+        if (data && record) {
+            me.selectRecord(record, data)
+        } else {
+            me.select(itemId)
+        }
 
         Neo.main.DomAccess.scrollIntoView({
             id      : itemId,
             block   : 'center',
-            windowId: this.view.windowId
+            windowId: view.windowId
         })
     }
 
     /**
-     * Select the root item of the tree
+     * @summary Selects the first root item of the tree.
+     * @param {Object} [data] Native key event, when available
      */
-    selectRoot() {
+    selectRoot(data) {
         let {view}  = this,
             {store} = view,
-            record, rootItemId;
+            rootItemId;
 
         for (let i = 0; i < store.count; i++) {
             let record = store.getAt(i);
@@ -294,24 +306,19 @@ class TreeAccordionModel extends TreeModel {
             }
         }
 
-        this.selectAndScrollIntoView(rootItemId)
+        rootItemId && this.selectAndScrollIntoView(rootItemId, data)
     }
 
     /**
-     * Return the parent record if any
+     * @summary Opens or closes a folder through the tree's `toggleFolder()` so its VDOM, `aria-expanded` and record
+     * state stay in sync.
      * @param {Object} record
-     * @param {String} itemId
+     * @param {String} itemId Retained for callers of the existing signature
      * @param {Boolean} collapse
+     * @returns {Boolean|Promise<Boolean>|undefined} Whether the folder open state changed
      */
     toggleCollapsed(record, itemId, collapse) {
-        let item  = this.view.getVdomChild(itemId),
-            clsFn = collapse ? 'remove' : 'add';
-
-        NeoArray[clsFn](item.cls, 'neo-folder-open');
-        item['aria-expanded'] = !collapse;
-        this.view.update();
-
-        record.collapsed = collapse
+        return this.view.toggleFolder?.(record, !collapse)
     }
 }
 
