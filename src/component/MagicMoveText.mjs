@@ -243,7 +243,8 @@ class MagicMoveText extends Component {
             ResizeObserver = await Neo.currentWorker?.getAddon('ResizeObserver', windowId);
 
         // A destroyed component never registers: the addon may resolve after destroy() ran.
-        if (!ResizeObserver || (mounted && (me.isDestroyed || me.isDestroying))) {
+        // An unmount racing the addon resolution must not register either.
+        if (!ResizeObserver || (mounted && (me.isDestroyed || me.isDestroying || !me.mounted))) {
             return
         }
 
@@ -376,14 +377,17 @@ class MagicMoveText extends Component {
             }
 
             me.isRetrying = false
-        } else {
+        } else if (oldValue !== undefined) {
             // Clearing the text ('' or null) must remove the rendered characters as well,
-            // or the previous string's spans stay in the DOM forever.
+            // or the previous string's spans stay in the DOM forever. The initial
+            // construction pass (oldValue === undefined) has no rendered state to clear.
+            me.isTransitioning = false;
             me.setSilent({
                 chars        : [],
                 charsVdom    : [],
                 previousChars: []
             });
+            me.removeMeasureElements();
             me.visualWrapper.cn = [];
 
             me.update()
@@ -495,6 +499,13 @@ class MagicMoveText extends Component {
         let me                               = this,
             {measureElement, measureWrapper} = me,
             parentRect, rects, rootRect;
+
+        // A prior measurement cycle dropped the measurement spans (removeMeasureElements());
+        // rebuild them from me.chars so a later onResize() re-measures the live positions
+        // instead of bailing out on the rects.length !== chars.length race guard below.
+        if (!measureElement.cn.length && me.chars.length) {
+            me.chars.forEach(char => measureElement.cn.push({tag: 'span', text: char.name}))
+        }
 
         measureWrapper.style = {
             height: me.contentHeight + 'px',

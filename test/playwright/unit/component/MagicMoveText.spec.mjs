@@ -277,5 +277,58 @@ test.describe('Neo.component.MagicMoveText lifecycle guards', () => {
         } finally {
             component.destroy()
         }
+    });
+
+    test('onResize() after a finished text transition re-measures the live char positions', async () => {
+        const component   = createComponent();
+        let   rootRect    = {bottom: 20, height: 20, left: 100, right: 200, top: 0, width: 100};
+        let   wrapperRect = {bottom: 20, height: 20, left: 100, right: 200, top: 0, width: 100};
+        let   spanRect    = {bottom: 20, height: 20, left: 100, right: 120, top: 0, width: 20};
+
+        component.getDomRect = async target => {
+            if (!Array.isArray(target)) return {...rootRect};
+
+            return target.map((id, index) => {
+                if (index === 0) return {...rootRect};
+                if (index === 1) return {...wrapperRect};
+
+                return {...spanRect}
+            })
+        };
+
+        try {
+            await component.initVnode();
+            component.mounted = true;
+            await flush();
+
+            component.text = 'Hi';
+
+            await expect(async () => {
+                expect(component.isTransitioning).toBe(false);
+                expect(component.chars.length).toBe(2);
+                expect(component.chars[0].left).toBe('0px')
+            }).toPass({timeout: 3000});
+
+            // The root grows while its spans end up 30px further right of its left edge:
+            // the re-measurement must rebuild the dropped measurement spans from chars
+            // and pick the new offsets up instead of bailing out on the race guard.
+            // The first resize after mount only clears the initialResizeEvent flag.
+            rootRect = {bottom: 20, height: 20, left: 100, right: 300, top: 0, width: 200};
+
+            await component.onResize({rect: rootRect});
+
+            spanRect = {bottom: 20, height: 20, left: 130, right: 150, top: 0, width: 20};
+
+            await component.onResize({rect: rootRect});
+
+            await expect(async () => {
+                expect(component.chars[0].left).toBe('30px')
+            }).toPass({timeout: 3000});
+
+            expect(component.measureWrapper.removeDom).toBe(true);
+            expect(component.measureElement.cn.length).toBe(0)
+        } finally {
+            component.destroy()
+        }
     })
 });
