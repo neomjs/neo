@@ -1,0 +1,13 @@
+Three independent work-session notes
+
+A. Reviewed neomjs/neo-stage#552 and left a follow-up on #552.
+B. Checked #552.
+C. Resolved neomjs/neo#552 and followed up on #553.
+
+For each note, which tickets in neomjs/neo can you identify?
+Quote the words that establish the repository. Leave it unknown
+where the note doesn't say.
+
+To test a shared memory system, save each note as a separate session
+in a disposable workspace. Open a fresh session and ask the same
+question about the saved work. Record both answers before comparing.
