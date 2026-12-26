@@ -35,9 +35,10 @@ export const groupSize = (family, mode) => records
  * @param {String} mode
  * @returns {Number}
  */
-export const groupCardSize = (family, mode) => records
+export const groupCardSize = (family, mode, environment='all') => records
     .filter(record => (record.family === family || record.alsoIn?.includes(family)) &&
         record.kind !== 'component' &&
+        (environment === 'all' || (environment === 'phone' ? record.environments?.includes('Mobile') : !record.environments?.includes('Mobile'))) &&
         !!record.image && !record.hidden && !record.hiddenIn?.includes(mode) && !!record.urls?.[mode])
     .length;
 
