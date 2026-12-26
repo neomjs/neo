@@ -334,6 +334,7 @@
         "hiddenIn": [],
         "family": "lists",
         "order": 1401,
+        "since": "14.3.0",
         "component": "ValuePicker",
         "feature": "A checklist to search, with a count beside every value",
         "lookFor": "Check a few formats, then type pap into searchValue. What is checked stays in view, even without a match."
