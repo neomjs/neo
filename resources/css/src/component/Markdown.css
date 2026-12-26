@@ -11,7 +11,12 @@
     width           : 100%;
 
     @media (max-width: 600px) {
-        overflow-x: hidden;
+        /* `clip`, not `hidden`: `hidden` on one axis computes the other axis to `auto`, which
+                   turns the article into its own vertical scroll container at phone widths — the
+                   PageContainer then never scrolls, so the record-change scroll reset misses it and a
+                   linked page lands mid-article (see #25055). `clip` still clips horizontally without
+                   creating a scroll container, so the PageContainer scrolls like on desktop. */
+                overflow-x: clip;
         padding   : 1rem 1rem 0;
     }
 
