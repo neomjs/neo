@@ -155,8 +155,8 @@ class Gesture extends Base {
             this.#nodes.set(id, owners)
         }
 
-        const families = new Set(events.map(name => name.split(':')[0])),
-              previous = owners.get(componentId);
+        let families = new Set(events.map(name => name.split(':')[0])),
+            previous = owners.get(componentId);
 
         if (previous && previous.registrationId === registrationId) {
             if (!families.has('tap')) {
@@ -187,8 +187,8 @@ class Gesture extends Base {
      * @returns {Boolean}
      */
     unregister({componentId, id, registrationId}) {
-        const owners = this.#nodes.get(id),
-              owner  = owners?.get(componentId);
+        let owners = this.#nodes.get(id),
+            owner  = owners?.get(componentId);
 
         if (owner && owner.registrationId === registrationId) {
             this.revoke(owner);
@@ -234,7 +234,7 @@ class Gesture extends Base {
      * @returns {Boolean} Whether the phase belonged to the current claim and was sent.
      */
     publish(claim, eventName, data={}) {
-        const [family, phase] = eventName.split(':');
+        let [family, phase] = eventName.split(':');
 
         if ((!claim.live && phase !== 'cancel') || family !== claim.family) {
             return false
@@ -274,7 +274,7 @@ class Gesture extends Base {
             gestureId = ++this.#nextGestureId
         }
 
-        const {componentId, id, registrationId} = claim.owner;
+        let {componentId, id, registrationId} = claim.owner;
 
         DomEvents.sendMessageToApp({
             ...claim.frame,
@@ -298,18 +298,18 @@ class Gesture extends Base {
             return
         }
 
-        const doc       = this.#document,
-              signal    = (this.#listeners = new AbortController()).signal,
-              options   = {...passive, signal},
-              onPointer = this.onPointer.bind(this),
-              onTouch   = this.onTouch.bind(this);
+        let doc       = this.#document,
+            signal    = (this.#listeners = new AbortController()).signal,
+            options   = {...passive, signal},
+            onPointer = this.onPointer.bind(this),
+            onTouch   = this.onTouch.bind(this);
 
         pointerEvents.forEach(name => doc.addEventListener(name, onPointer, options));
         // touchmove can cancel, so an owned pair stays the recognizer's (see onTouch)
         touchEvents.forEach(name => doc.addEventListener(name, onTouch, name === 'touchmove' ? {...options, passive: false} : options));
 
         if (doc.defaultView.GestureEvent) {
-            const onWebKitGesture = this.onWebKitGesture.bind(this);
+            let onWebKitGesture = this.onWebKitGesture.bind(this);
 
             webKitGestureEvents.forEach(name => doc.addEventListener(name, onWebKitGesture, {capture: true, signal}))
         }
@@ -373,19 +373,19 @@ class Gesture extends Base {
      * @protected
      */
     syncPanScrollRegistration(id) {
-        const owners  = this.#nodes.get(id),
-              optedIn = owners && [...owners.values()].some(owner =>
-                  owner.families.has('pan') && owner.gestureOptions?.pan?.atScrollStart);
+        let owners  = this.#nodes.get(id),
+            optedIn = owners && [...owners.values()].some(owner =>
+                owner.families.has('pan') && owner.gestureOptions?.pan?.atScrollStart);
 
         if (optedIn) {
             this.updatePanScrollNode(id, DomAccess.getElement(id, this.#document));
 
             if (!this.#panScrollListener) {
-                const {signal} = this.#panScrollListener = new AbortController();
+                let {signal} = this.#panScrollListener = new AbortController();
 
                 this.#document.addEventListener('scroll', event => {
-                    const node = event.target,
-                          key  = DomAccess.getNodeId(node);
+                    let node = event.target,
+                        key  = DomAccess.getNodeId(node);
 
                     if (this.#panScrollNodes.has(key)) {
                         this.updatePanScrollNode(key, node);
@@ -417,13 +417,13 @@ class Gesture extends Base {
      * @protected
      */
     updatePanScrollNode(id, node) {
-        const me       = this,
-              previous = me.#panScrollNodes.get(id);
+        let me       = this,
+            previous = me.#panScrollNodes.get(id);
 
         if (previous?.node !== node) {
             me.releasePanScrollNode(previous);
 
-            const listener = node && !me.#document.defaultView.CSS?.supports('touch-action', 'pan-x pan-down pinch-zoom')
+            let listener = node && !me.#document.defaultView.CSS?.supports('touch-action', 'pan-x pan-down pinch-zoom')
                 ? new AbortController() : null;
 
             listener && node.addEventListener('touchmove', event => me.onPanScrollTouchMove(event), {
@@ -445,7 +445,7 @@ class Gesture extends Base {
      * @protected
      */
     releasePanScrollNode(entry) {
-        const sequence = this.#touchSequences.get(true);
+        let sequence = this.#touchSequences.get(true);
 
         if (entry?.node && sequence?.nativeScrollPull?.node === entry.node) {
             this.finishNativeScrollPull(sequence)
@@ -463,7 +463,7 @@ class Gesture extends Base {
      * @protected
      */
     hasNestedScrollHost(path, host) {
-        const {defaultView} = this.#document;
+        let {defaultView} = this.#document;
 
         return path.slice(0, path.indexOf(host)).some(node => node.nodeType === 1 && node.scrollHeight > node.clientHeight &&
             /^(auto|overlay|scroll)$/.test(defaultView.getComputedStyle(node).overflowY))
@@ -476,11 +476,11 @@ class Gesture extends Base {
      * @protected
      */
     onPanScrollTouchMove(event) {
-        const me       = this,
-              sequence = me.#touchSequences.get(event.isTrusted),
-              claim    = sequence?.claims.get('pan'),
-              pull     = claim?.scrollPull,
-              point    = event.touches[0];
+        let me       = this,
+            sequence = me.#touchSequences.get(event.isTrusted),
+            claim    = sequence?.claims.get('pan'),
+            pull     = claim?.scrollPull,
+            point    = event.touches[0];
 
         if (!pull || claim.node !== event.currentTarget) return;
 
@@ -491,8 +491,8 @@ class Gesture extends Base {
         }
 
         if (!pull.owned) {
-            const dx = point.clientX - pull.x,
-                  dy = point.clientY - pull.y;
+            let dx = point.clientX - pull.x,
+                dy = point.clientY - pull.y;
 
             if (!dx && !dy) return;
 
@@ -530,13 +530,13 @@ class Gesture extends Base {
      * @protected
      */
     observeNativeScrollPull(sequence, node) {
-        const pull = sequence?.nativeScrollPull;
+        let pull = sequence?.nativeScrollPull;
 
         if (pull && pull.node === node) {
-            const distance = Math.max(0, -node.scrollTop);
+            let distance = Math.max(0, -node.scrollTop);
 
             if (distance !== pull.distance) {
-                const phase = pull.started ? 'move' : 'start';
+                let phase = pull.started ? 'move' : 'start';
 
                 pull.started = true;
                 pull.distance = distance;
@@ -553,7 +553,7 @@ class Gesture extends Base {
      * @protected
      */
     onWebKitGesture(event) {
-        const sequence = this.#touchSequences.get(event.isTrusted);
+        let sequence = this.#touchSequences.get(event.isTrusted);
 
         if (this.ownsPair(sequence)) {
             event.cancelable && event.type !== 'gestureend' && event.preventDefault();
@@ -568,7 +568,7 @@ class Gesture extends Base {
      * @protected
      */
     finishNativeScrollPull(sequence, phase='cancel') {
-        const pull = sequence.nativeScrollPull;
+        let pull = sequence.nativeScrollPull;
 
         sequence.nativeScrollPull = null;
         pull?.started && this.publishNativeScrollPull(pull, phase)
@@ -581,7 +581,7 @@ class Gesture extends Base {
      * @protected
      */
     publishNativeScrollPull({owner, distance}, phase) {
-        const {componentId, id, registrationId} = owner;
+        let {componentId, id, registrationId} = owner;
 
         DomEvents.sendMessageToApp({type: 'nativeScrollPull', gestureOwner: {componentId, id, registrationId}, phase, distance})
     }
@@ -594,7 +594,7 @@ class Gesture extends Base {
      */
     ownsPair(sequence) {
         return !!sequence && ['pinch', 'rotate'].some(family => {
-            const claim = sequence.claims.get(family);
+            let claim = sequence.claims.get(family);
             return claim?.live && claim.ids.size >= 2
         })
     }
@@ -605,8 +605,8 @@ class Gesture extends Base {
      * @protected
      */
     onTouch(event) {
-        const me                                         = this,
-              {changedTouches, isTrusted, touches, type} = event;
+        let me                                         = this,
+            {changedTouches, isTrusted, touches, type} = event;
         let sequence = me.#touchSequences.get(isTrusted);
 
         // On a fresh start all active contacts are new. A detached start target can keep its
@@ -620,7 +620,7 @@ class Gesture extends Base {
             sequence = me.createSequence(event, 'touch');
 
             if (sequence.claims.has('press') || sequence.claims.has('tap')) {
-                const first = event.changedTouches[0];
+                let first = event.changedTouches[0];
 
                 sequence.sourcePointer = [...me.#touchPointers.values()].find(pointer => pointer.target === first.target &&
                     Math.abs(pointer.clientX - first.clientX) <= 1 && Math.abs(pointer.clientY - first.clientY) <= 1)
@@ -633,14 +633,14 @@ class Gesture extends Base {
             return
         }
 
-        const kind = type.substring(5);
+        let kind = type.substring(5);
 
         if (sequence.heldCancel) {
             me.resolveHeldCancel(sequence, kind === 'end' && !touches.length && event.timeStamp <= sequence.heldCancel.timeStamp)
         }
 
-        const pan  = sequence.claims.get('pan'),
-              pull = sequence.nativeScrollPull;
+        let pan  = sequence.claims.get('pan'),
+            pull = sequence.nativeScrollPull;
 
         if (kind === 'start' && pan?.scrollPull && touches.length > 1) {
             me.cancelClaim(pan, undefined, event.timeStamp)
@@ -652,7 +652,7 @@ class Gesture extends Base {
             } else if (kind === 'move') {
                 me.observeNativeScrollPull(sequence, pull.node)
             } else if (!touches.length) {
-                const released = kind === 'end' && [...changedTouches].some(contact => contact.identifier === pull.identifier);
+                let released = kind === 'end' && [...changedTouches].some(contact => contact.identifier === pull.identifier);
                 me.finishNativeScrollPull(sequence, released ? 'end' : 'cancel')
             }
         }
@@ -681,7 +681,7 @@ class Gesture extends Base {
      * @protected
      */
     onPointer(event) {
-        const {pointerId, pointerType, type} = event;
+        let {pointerId, pointerType, type} = event;
 
         if (type === 'pointerdown') {
             this.#releasedPressMenus.delete(pointerId)
@@ -695,7 +695,7 @@ class Gesture extends Base {
             if (type === 'pointerdown') {
                 this.#touchPointers.set(pointerId, event)
             } else if (type === 'pointercancel' && this.#touchPointers.delete(pointerId)) {
-                const sequence = this.#touchSequences.get(true);
+                let sequence = this.#touchSequences.get(true);
 
                 // An uncancelable TouchEvent is also possible on an eligible horizontal stroke, so pointer
                 // cancellation decides ownership; Touch still owns the physical cohort's lifetime.
@@ -725,8 +725,8 @@ class Gesture extends Base {
             return
         }
 
-        const point = {identifier: pointerId, clientX: event.clientX, clientY: event.clientY, target: event.target},
-              kind  = ({pointerdown: 'start', pointermove: 'move', pointerup: 'end'})[type] || 'cancel';
+        let point = {identifier: pointerId, clientX: event.clientX, clientY: event.clientY, target: event.target},
+            kind  = ({pointerdown: 'start', pointermove: 'move', pointerup: 'end'})[type] || 'cancel';
 
         this.sample(sequence, kind, kind === 'start' || kind === 'move' ? [point] : [], [point], event.timeStamp);
 
@@ -784,14 +784,14 @@ class Gesture extends Base {
      * @protected
      */
     onDragStart(event) {
-        const pointer = event.detail?.originalEvent;
+        let pointer = event.detail?.originalEvent;
         if (!pointer) return;
 
-        const sequence = this.getSequences().find(candidate => candidate.sourcePointer === pointer);
+        let sequence = this.getSequences().find(candidate => candidate.sourcePointer === pointer);
         if (!sequence) return;
 
         for (const family of ['tap', 'press']) {
-            const claim = sequence.claims.get(family);
+            let claim = sequence.claims.get(family);
 
             if (claim) {
                 this.cancelClaim(claim, undefined, event.timeStamp)
@@ -810,8 +810,8 @@ class Gesture extends Base {
         if (!event.pointerType || event.pointerType === 'mouse' || !event.cancelable) return;
 
         for (const sequence of this.getSequences()) {
-            const claim   = sequence.claims.get('press'),
-                  pointer = sequence.sourcePointer;
+            let claim   = sequence.claims.get('press'),
+                pointer = sequence.sourcePointer;
 
             if (claim?.live && claim.node.isConnected && sequence.trusted === event.isTrusted && pointer &&
                 pointer.pointerId === event.pointerId && pointer.pointerType === event.pointerType && claim.node.contains(event.target)) {
@@ -826,7 +826,7 @@ class Gesture extends Base {
             }
         }
 
-        const released = this.#releasedPressMenus.get(event.pointerId);
+        let released = this.#releasedPressMenus.get(event.pointerId);
 
         if (released?.pointerType === event.pointerType &&
             released.trusted === event.isTrusted && released.node.isConnected && event.timeStamp <= released.expires &&
@@ -843,10 +843,10 @@ class Gesture extends Base {
      * @protected
      */
     retainPressMenu(claim) {
-        const {node, owner, sequence: {sourcePointer, trusted}} = claim;
+        let {node, owner, sequence: {sourcePointer, trusted}} = claim;
 
         if (!claim.menuHandled && sourcePointer && sourcePointer.pointerType !== 'mouse') {
-            const now = this.#document.defaultView.performance.now();
+            let now = this.#document.defaultView.performance.now();
 
             for (const [pointerId, menu] of this.#releasedPressMenus) {
                 if (menu.expires < now) this.#releasedPressMenus.delete(pointerId)
@@ -870,31 +870,31 @@ class Gesture extends Base {
      * @protected
      */
     createSequence(event, pointerType, pointerId) {
-        const me       = this,
-              path     = event.composedPath(),
-              sequence = {claims: new Map(), elapsed: 0, pointerId, pointerType, startedAt: event.timeStamp, trusted: event.isTrusted};
+        let me       = this,
+            path     = event.composedPath(),
+            sequence = {claims: new Map(), elapsed: 0, pointerId, pointerType, startedAt: event.timeStamp, trusted: event.isTrusted};
 
         for (const node of path) {
-            const id = node === me.#document.body ? 'document.body' : DomAccess.getNodeId(node);
+            let id = node === me.#document.body ? 'document.body' : DomAccess.getNodeId(node);
 
             for (const owner of me.#nodes.get(id)?.values() ?? []) {
                 for (const family of owner.families) {
-                    const atScrollStart = family === 'pan' && owner.gestureOptions?.pan?.atScrollStart,
-                          fallback      = atScrollStart && me.#panScrollNodes.get(id)?.listener,
-                          fallbackTouch = fallback && pointerType === 'touch' && event.touches.length === 1 &&
-                              !me.hasNestedScrollHost(path, node),
-                          eligible      = !atScrollStart || (pointerType === 'touch' && node.scrollTop <= 0 &&
-                              (fallback ? fallbackTouch : node.hasAttribute(panScrollStartAttribute)));
+                    let atScrollStart = family === 'pan' && owner.gestureOptions?.pan?.atScrollStart,
+                        fallback      = atScrollStart && me.#panScrollNodes.get(id)?.listener,
+                        fallbackTouch = fallback && pointerType === 'touch' && event.touches.length === 1 &&
+                            !me.hasNestedScrollHost(path, node),
+                        eligible      = !atScrollStart || (pointerType === 'touch' && node.scrollTop <= 0 &&
+                            (fallback ? fallbackTouch : node.hasAttribute(panScrollStartAttribute)));
 
                     if (fallbackTouch && event.isTrusted && node.scrollTop >= 0 && !sequence.nativeScrollPull && !sequence.claims.has('pan')) {
                         sequence.nativeScrollPull = {node, owner, identifier: event.changedTouches[0].identifier, distance: 0, started: false}
                     }
 
                     if (!sequence.claims.has(family) && eligible) {
-                        const claim = {family, gestureId: null, ids: new Map(), live: true, nextId: 0, node, owner, sequence};
+                        let claim = {family, gestureId: null, ids: new Map(), live: true, nextId: 0, node, owner, sequence};
 
                         if (fallback) {
-                            const {identifier, clientX, clientY} = event.changedTouches[0];
+                            let {identifier, clientX, clientY} = event.changedTouches[0];
                             claim.scrollPull = {id: identifier, x: clientX, y: clientY, owned: false}
                         }
 
@@ -925,30 +925,30 @@ class Gesture extends Base {
     sample(sequence, kind, active, changed, timeStamp, onlyClaim) {
         sequence.elapsed = Math.max(sequence.elapsed, timeStamp - sequence.startedAt);
 
-        const rects = new Map();
+        let rects = new Map();
 
         for (const claim of onlyClaim ? [onlyClaim] : sequence.claims.values()) {
             if (kind === 'move' && claim.scrollPull && !onlyClaim) continue;
 
-            const {ids, node} = claim;
+            let {ids, node} = claim;
 
             if (!node.isConnected) {
                 this.cancelClaim(claim);
                 continue
             }
 
-            const changedIds = [],
-                  release    = kind === 'end' ? [] : null;
+            let changedIds = [],
+                release    = kind === 'end' ? [] : null;
 
             for (const contact of changed) {
-                const {identifier, target} = contact;
+                let {identifier, target} = contact;
 
                 if (kind === 'start' && !ids.has(identifier) && node.contains(target)) {
                     ids.set(identifier, claim.nextId++)
                 }
 
                 if (ids.has(identifier)) {
-                    const id = ids.get(identifier);
+                    let id = ids.get(identifier);
 
                     changedIds.push(id);
                     release?.push({id, x: contact.clientX, y: contact.clientY});
@@ -972,8 +972,8 @@ class Gesture extends Base {
                 rects.set(node, node.getBoundingClientRect())
             }
 
-            const {left, top} = rects.get(node),
-                  contacts    = [];
+            let {left, top} = rects.get(node),
+                contacts    = [];
 
             for (const point of active) {
                 if (ids.has(point.identifier)) {
@@ -981,7 +981,7 @@ class Gesture extends Base {
                 }
             }
 
-            const lifted = release?.map(({id, x, y}) => ({id, x: x - left, y: y - top}));
+            let lifted = release?.map(({id, x, y}) => ({id, x: x - left, y: y - top}));
 
             claim.frame = {changed: changedIds, contacts, elapsed: sequence.elapsed, pointerType: sequence.pointerType, trusted: sequence.trusted};
             this.#tapPress.track(claim, kind, lifted);
@@ -1084,7 +1084,7 @@ class Gesture extends Base {
      * @protected
      */
     observeDetachment() {
-        const doc = this.#document;
+        let doc = this.#document;
 
         if (!this.#observer && doc.defaultView.MutationObserver) {
             this.#observer = new doc.defaultView.MutationObserver(() => {
@@ -1105,7 +1105,7 @@ class Gesture extends Base {
      * @protected
      */
     syncObserver() {
-        const sequences = this.getSequences();
+        let sequences = this.getSequences();
 
         for (const sequence of sequences) {
             if (!sequence.claims.size) {
@@ -1136,7 +1136,7 @@ class Gesture extends Base {
      * @protected
      */
     releaseCapture(sequence) {
-        const {capture, pointerId} = sequence;
+        let {capture, pointerId} = sequence;
 
         sequence.capture = null;
 

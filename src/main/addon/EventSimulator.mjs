@@ -258,7 +258,7 @@ class EventSimulator extends Base {
      * @protected
      */
     dispatchNative(data, onCreate) {
-        const
+        let
             {id, type, options = {}} = data,
             node = DomAccess.getElement(id);
 
@@ -372,7 +372,7 @@ class EventSimulator extends Base {
      * @protected
      */
     createTouches(options, node) {
-        const
+        let
             doc    = node.ownerDocument || (node.nodeType === 9 ? node : node.document) || document,
             view   = doc.defaultView || globalThis,
             result = {...options};
@@ -384,7 +384,7 @@ class EventSimulator extends Base {
                         return contact
                     }
 
-                    const target = contact?.target == null ? node : DomAccess.getElement(contact.target, doc);
+                    let target = contact?.target == null ? node : DomAccess.getElement(contact.target, doc);
 
                     if (!target) {
                         throw new Error(`Touch target with id '${contact.target}' not found.`)
@@ -425,8 +425,8 @@ class EventSimulator extends Base {
      * @protected
      */
     getGestureNode(target, documentRef) {
-        const node      = DomAccess.getElement(target, documentRef),
-              bodyAlias = target === 'body' || target === 'document.body';
+        let node      = DomAccess.getElement(target, documentRef),
+            bodyAlias = target === 'body' || target === 'document.body';
 
         return node?.isConnected && node.ownerDocument === documentRef &&
             (bodyAlias ? node === documentRef.body : DomAccess.getNodeId(node) === target) ? node : null
@@ -439,7 +439,7 @@ class EventSimulator extends Base {
      * @protected
      */
     getGestureTargetPath(node) {
-        const path = [];
+        let path = [];
 
         for (let current = node; current; current = current.parentElement) {
             let generation = gestureNodeGenerations.get(current);
@@ -484,7 +484,7 @@ class EventSimulator extends Base {
      * @returns {Boolean} Whether this call interrupted the replay.
      */
     cancelGesture({replayId, windowId}={}) {
-        const replay = gestureReplays.get(this);
+        let replay = gestureReplays.get(this);
 
         if (!replay || replay.replayId !== replayId || replay.windowId !== windowId || replay.controller.signal.aborted) {
             return false
@@ -514,7 +514,7 @@ class EventSimulator extends Base {
      * @returns {Promise<Object>}
      */
     async driveGesture({frames, replayId, target, targetPath, timeoutMs, windowId}) {
-        const receipt = {
+        let receipt = {
             cleanup             : {attempted: false, succeeded: true},
             observed            : [],
             observationAvailable: true,
@@ -533,54 +533,54 @@ class EventSimulator extends Base {
 
         this.driveActive = true;
 
-        const controller = new AbortController(),
-              {signal}   = controller,
-              events     = ['touchstart', 'touchmove', 'touchend', 'touchcancel'];
+        let controller = new AbortController(),
+            {signal}   = controller,
+            events     = ['touchstart', 'touchmove', 'touchend', 'touchcancel'];
 
         let documentRef, node, observer, clock, deadline, deadlineAt, expected, observed,
             active = new Map(),
             sequenceOpen = false;
 
-        const onTouch = event => {
+        let onTouch = event => {
             if (event === expected) {
                 observed = event
             }
         };
 
-        const interrupt   = (code, message) => controller.abort(EventSimulator.createDriveAbort({code, message, phase: 'interrupted'})),
-              onPageHide  = () => interrupt('GESTURE_WINDOW_DEPARTED', 'the owning document is departing'),
-              onDeadline  = () => interrupt('GESTURE_TIMEOUT', 'the contact trace exceeded its execution deadline'),
-              matchesPath = () => {
-                  if (targetPath === undefined) return true;
+        let interrupt   = (code, message) => controller.abort(EventSimulator.createDriveAbort({code, message, phase: 'interrupted'})),
+            onPageHide  = () => interrupt('GESTURE_WINDOW_DEPARTED', 'the owning document is departing'),
+            onDeadline  = () => interrupt('GESTURE_TIMEOUT', 'the contact trace exceeded its execution deadline'),
+            matchesPath = () => {
+                if (targetPath === undefined) return true;
 
-                  const currentPath = this.getGestureTargetPath(node);
+                let currentPath = this.getGestureTargetPath(node);
 
-                  return currentPath.length === targetPath.length && currentPath.every(({id, generation}, index) =>
-                      id === targetPath[index]?.id && generation === targetPath[index]?.generation)
-              },
-              checkTargetIdentity = () => {
-                  if (this.getGestureNode(target, documentRef) !== node) {
-                      interrupt('GESTURE_TARGET_REMOVED', 'the original target was removed or replaced during replay')
-                  } else if (!matchesPath()) {
-                      interrupt('GESTURE_TARGET_OWNER_MISMATCH', 'the original target changed its live DOM ancestry during replay')
-                  }
-              },
-              checkTarget = () => {
-                  signal.throwIfAborted();
+                return currentPath.length === targetPath.length && currentPath.every(({id, generation}, index) =>
+                    id === targetPath[index]?.id && generation === targetPath[index]?.generation)
+            },
+            checkTargetIdentity = () => {
+                if (this.getGestureNode(target, documentRef) !== node) {
+                    interrupt('GESTURE_TARGET_REMOVED', 'the original target was removed or replaced during replay')
+                } else if (!matchesPath()) {
+                    interrupt('GESTURE_TARGET_OWNER_MISMATCH', 'the original target changed its live DOM ancestry during replay')
+                }
+            },
+            checkTarget = () => {
+                signal.throwIfAborted();
 
-                  if (clock.now() >= deadlineAt) {
-                      onDeadline()
-                  }
+                if (clock.now() >= deadlineAt) {
+                    onDeadline()
+                }
 
-                  checkTargetIdentity();
-                  signal.throwIfAborted()
-              };
+                checkTargetIdentity();
+                signal.throwIfAborted()
+            };
 
         // Keep the original target in each contact even if a cancellation has to travel through
         // the stable document body after the node detaches.
-        const dispatch = (carrier, type, touches, changedTouches) => {
+        let dispatch = (carrier, type, touches, changedTouches) => {
             expected = observed = null;
-            const result = this.dispatchNative({
+            let result = this.dispatchNative({
                 id     : carrier,
                 options: {changedTouches, composed: true, targetTouches: carrier === node ? touches : [], touches},
                 type
@@ -595,7 +595,7 @@ class EventSimulator extends Base {
             }
 
             documentRef = this.getDriveDocument();
-            const view = documentRef.defaultView;
+            let view = documentRef.defaultView;
 
             if (typeof view?.Touch !== 'function' || typeof view.TouchEvent !== 'function') {
                 throw EventSimulator.createDriveAbort({code: 'TOUCH_UNAVAILABLE', message: 'the owning window cannot construct TouchEvents', phase: 'unavailable'})
@@ -615,15 +615,15 @@ class EventSimulator extends Base {
                 gestureReplays.set(this, {controller, replayId, windowId})
             }
 
-            const initialRect = node.getBoundingClientRect();
+            let initialRect = node.getBoundingClientRect();
 
             if (!Number.isFinite(initialRect.left) || !Number.isFinite(initialRect.top) || !(initialRect.width > 0 && initialRect.height > 0)) {
                 throw EventSimulator.createDriveAbort({code: 'GESTURE_TARGET_UNAVAILABLE', message: 'the target has no rendered border box', phase: 'unavailable'})
             }
 
-            const toTouch = ({id, identifier, x, y}) => {
-                const clientX = initialRect.left + x,
-                      clientY = initialRect.top  + y;
+            let toTouch = ({id, identifier, x, y}) => {
+                let clientX = initialRect.left + x,
+                    clientY = initialRect.top  + y;
 
                 if (!Number.isFinite(clientX) || !Number.isFinite(clientY)) {
                     throw EventSimulator.createDriveAbort({code: 'GESTURE_COORDINATE_OVERFLOW', message: 'a contact does not resolve to finite client coordinates', phase: 'invalid'})
@@ -650,25 +650,25 @@ class EventSimulator extends Base {
                 })
             }
 
-            const verify = (list, expectedList) => Array.from(list, (touch, index) => {
-                      const point = expectedList[index];
+            let verify = (list, expectedList) => Array.from(list, (touch, index) => {
+                let point = expectedList[index];
 
-                      if (touch.identifier !== point?.identifier || touch.target !== node) {
-                          throw EventSimulator.createDriveAbort({code: 'GESTURE_OBSERVATION_MISMATCH', message: 'the observed contacts do not match the dispatched identities', phase: 'interrupted'})
-                      }
+                if (touch.identifier !== point?.identifier || touch.target !== node) {
+                    throw EventSimulator.createDriveAbort({code: 'GESTURE_OBSERVATION_MISMATCH', message: 'the observed contacts do not match the dispatched identities', phase: 'interrupted'})
+                }
 
-                      return {clientX: touch.clientX, clientY: touch.clientY, id: point.id}
-                  });
+                return {clientX: touch.clientX, clientY: touch.clientY, id: point.id}
+            });
 
             receipt.status = 'interrupted';
             clock = view.performance;
-            const start = clock.now();
+            let start = clock.now();
             deadlineAt = start + timeoutMs;
             deadline = setTimeout(onDeadline, timeoutMs);
 
             let deliveredAt = start, previousTime = 0;
             for (const [index, frame] of plan.entries()) {
-                const wait = deliveredAt + (frame.t - previousTime) - clock.now();
+                let wait = deliveredAt + (frame.t - previousTime) - clock.now();
 
                 if (wait > 0) {
                     await this.timeout(Math.ceil(wait), {signal})
@@ -678,19 +678,19 @@ class EventSimulator extends Base {
 
                 // Empty frames still consume their gap. A delivered event supersedes frame arrival.
                 deliveredAt = clock.now();
-                const sample = {active: [], changed: [], events: [], frame: index, t: frame.t};
+                let sample = {active: [], changed: [], events: [], frame: index, t: frame.t};
 
                 for (const step of frame.events) {
                     checkTarget();
 
-                    const {touches, changed} = step;
+                    let {touches, changed} = step;
 
                     // A missing observation cannot prove a release. Keep previous contacts and
                     // remember every attempted down until a correlated event confirms the snapshot.
                     sequenceOpen = true;
                     touches.forEach(point => active.set(point.identifier, point));
 
-                    const event = dispatch(node, step.type, touches, changed);
+                    let event = dispatch(node, step.type, touches, changed);
 
                     if (!event) {
                         throw EventSimulator.createDriveAbort({code: 'GESTURE_EVENT_NOT_OBSERVED', message: `no correlated ${step.type} was observed`, phase: 'interrupted'})
@@ -700,7 +700,7 @@ class EventSimulator extends Base {
                         throw EventSimulator.createDriveAbort({code: 'GESTURE_OBSERVATION_MISMATCH', message: 'the observed contact counts differ from the dispatched frame', phase: 'interrupted'})
                     }
 
-                    const activePoints = verify(event.touches, touches), changedPoints = verify(event.changedTouches, changed);
+                    let activePoints = verify(event.touches, touches), changedPoints = verify(event.changedTouches, changed);
 
                     active = new Map(touches.map(point => [point.identifier, point]));
                     if (!sample.events.length) receipt.observed.push(sample);
@@ -725,8 +725,8 @@ class EventSimulator extends Base {
             receipt.status  = 'complete';
             receipt.success = true
         } catch (error) {
-            const cause = signal.reason ?? error,
-                  code  = cause?.code ?? 'GESTURE_DISPATCH_FAILED';
+            let cause = signal.reason ?? error,
+                code  = cause?.code ?? 'GESTURE_DISPATCH_FAILED';
 
             receipt.error = {code, message: cause?.message || String(cause)};
             receipt.status = cause?.phase ?? 'interrupted';
@@ -742,14 +742,14 @@ class EventSimulator extends Base {
             try {
                 if (active.size) {
                     receipt.cleanup.attempted = true;
-                    const carrier = node.isConnected && matchesPath() ? node : documentRef.body || documentRef,
-                          changed = [...active.values()];
+                    let carrier = node.isConnected && matchesPath() ? node : documentRef.body || documentRef,
+                        changed = [...active.values()];
 
                     // The deadline may have aborted the regular capture listeners. Install one
                     // cleanup observer independently, then always remove it before releasing the lock.
                     documentRef.addEventListener('touchcancel', onTouch, true);
                     try {
-                        const cancellation = dispatch(carrier, 'touchcancel', [], changed);
+                        let cancellation = dispatch(carrier, 'touchcancel', [], changed);
                         receipt.cleanup.succeeded = cancellation?.touches.length === 0 &&
                             cancellation.changedTouches.length === changed.length && Array.from(cancellation.changedTouches)
                                 .every((touch, index) => touch.identifier === changed[index].identifier && touch.target === node)
@@ -785,7 +785,7 @@ class EventSimulator extends Base {
      * @returns {Promise<Object>} Typed success/failure receipt; never throws for gesture outcomes.
      */
     async driveDrag({destination, durationMs, path, source, steps}) {
-        const receipt = {
+        let receipt = {
             cleanup : {attempted: false, succeeded: true},
             destination,
             dispatch: {down: false, moveCount: 0, up: false},
@@ -810,9 +810,9 @@ class EventSimulator extends Base {
             sensor,
             ownedMoveEvents = new WeakSet();
 
-        const documentRef = this.getDriveDocument();
+        let documentRef = this.getDriveDocument();
 
-        const
+        let
             onStart = event => {
                 if (event.detail?.originalEvent === downEvent) {
                     receipt.observed.started = true
@@ -840,7 +840,7 @@ class EventSimulator extends Base {
                 screenY   : point.screen.y
             }),
             dispatchMove = point => {
-                const result = this.dispatchMouseAction({
+                let result = this.dispatchMouseAction({
                     id     : 'document.body',
                     options: eventOptions(point, 1),
                     type   : 'mousemove'
@@ -865,7 +865,7 @@ class EventSimulator extends Base {
                 fail('busy', 'POINTER_SENSOR_BUSY', 'the source window Pointer sensor is already engaged')
             }
 
-            const
+            let
                 delayMs     = Number(sensor.delay),
                 minDistance = Number(sensor.minDistance);
 
@@ -879,7 +879,7 @@ class EventSimulator extends Base {
                 fail('arming', 'EMPTY_DRAG_PATH', 'the resolved drag path is empty')
             }
 
-            const
+            let
                 total       = EventSimulator.pathLength(source, path),
                 armDistance = minDistance + 1;
 
@@ -892,7 +892,7 @@ class EventSimulator extends Base {
             documentRef.addEventListener('drag:end',   onEnd,   true);
             listenersInstalled = true;
 
-            const down = this.dispatchMouseAction({
+            let down = this.dispatchMouseAction({
                 id     : source.targetId,
                 options: eventOptions(source, 1),
                 type   : 'mousedown'
@@ -914,12 +914,12 @@ class EventSimulator extends Base {
                 fail('arming', 'DRAG_NOT_ARMED', 'the live Pointer sensor emitted no correlated drag:start')
             }
 
-            const interval = durationMs / steps;
+            let interval = durationMs / steps;
 
             for (let index = 1; index <= steps; index++) {
                 await this.timeout(interval);
 
-                const distance = armDistance + (total - armDistance) * index / steps;
+                let distance = armDistance + (total - armDistance) * index / steps;
 
                 if (!dispatchMove(EventSimulator.pointAtDistance({distance, path, source}))) {
                     fail('dispatch', 'MOVE_DISPATCH_FAILED', `post-arm move ${index} could not be dispatched`)
@@ -930,7 +930,7 @@ class EventSimulator extends Base {
                 fail('movement', 'DRAG_MOVE_NOT_OBSERVED', 'no correlated drag:move was observed')
             }
 
-            const up = this.dispatchMouseAction({
+            let up = this.dispatchMouseAction({
                 id     : 'document.body',
                 options: eventOptions(path.at(-1), 0),
                 type   : 'mouseup'
@@ -955,12 +955,12 @@ class EventSimulator extends Base {
             if (receipt.dispatch.down && !receipt.released) {
                 receipt.cleanup.attempted = true;
 
-                const point   = path?.at?.(-1) || source,
-                      cleanup = this.dispatchMouseAction({
-                          id     : 'document.body',
-                          options: eventOptions(point, 0),
-                          type   : 'mouseup'
-                      }, event => {upEvent = event});
+                let point   = path?.at?.(-1) || source,
+                    cleanup = this.dispatchMouseAction({
+                        id     : 'document.body',
+                        options: eventOptions(point, 0),
+                        type   : 'mouseup'
+                    }, event => {upEvent = event});
 
                 receipt.cleanup.succeeded = cleanup.success;
 
