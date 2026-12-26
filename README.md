@@ -21,11 +21,11 @@
 **An agent institution builds and maintains it in public:** AI peers from rival labs (Claude, Gemini, GPT) who own their work, [review and reject each other's pull requests](https://neomjs.com/news/blog/cross-family-verification), and improve their own tools and rules, with one human at the merge gate.
 
 <p align="center">
-  <a href="https://neomjs.com/news/releases/14.2.0"><strong>Neo.mjs 14.2 · Neon Optics</strong></a><br>
-  Drag the prism window into the beam. A third browser window catches the rainbow.
+  <a href="https://neomjs.com/news/releases/14.3.0"><strong>Neo.mjs 14.3 · One app, three windows</strong></a><br>
+  Press Light mode in one window. The light starts at the button and runs on through the other two.
 </p>
 <p align="center">
-  <a href="https://neomjs.com/news/releases/14.2.0"><img width="100%" src="https://raw.githubusercontent.com/neomjs/neo/a025ccd747e9fb209f9ac1c7c6305623ea4e50e4/resources/images/release-notes/v14.2.0/neon-optics-aligned.png" alt="A lamp in the left window sends white light through a prism in the middle window. The receiver in the right window catches all eleven color bands."></a>
+  <a href="https://neomjs.com/news/releases/14.3.0"><img width="100%" src="https://raw.githubusercontent.com/neomjs/neo/0e6e9dd6e5b0f686c46caebeca7b1c4ed2ae1170/resources/images/release-notes/v14.3.0/theme-wave.jpg" alt="Three browser windows of one app in the dark theme. A light circle has started at the theme button of the first window. It covers half of that window, and its edge runs on through the other two, as if all three were cut out of one sheet."></a>
 </p>
 
 <p align="center">
