@@ -67,6 +67,8 @@ class Popover extends Plugin {
         popovertargetCls: 'neo-popover-target'
     }
 
+    #domListeners = null
+
     /**
      * @param {Object} config
      */
@@ -90,38 +92,50 @@ class Popover extends Plugin {
     addListeners() {
         let me = this;
 
-        me.owner.addDomListeners([
+        me.#domListeners = [
             {mouseover: me.onTargetMouseOver, scope: me},
             {mouseout : me.onTargetMouseOut,  scope: me}
-        ])
+        ];
+
+        me.owner.addDomListeners(me.#domListeners)
     }
 
     /**
      * Create the popover and add it to the parent component of the owner. CSS anchor positioning places it against
      * the anchor its owner names ({@link #getAnchorName}), on the side its align class picks.
+     * A no-op when the owner has no parent yet (deferred to {@link #onOwnerMounted}) or the popover already exists.
+     * @returns {Boolean} true when the sibling popover got created
      * @protected
      */
     addPopover() {
-        let me      = this,
-            parent  = Neo.get(me.owner.parentId),
-            popover = {
-                module: Container,
-                id    : me.popoverId,
+        let me     = this,
+            parent = Neo.get(me.owner.parentId);
 
-                baseCls: [me.popoverBaseCls],
-                cls    : [me.align],
+        // Plugin.Base#construct() fires onOwnerMounted() during super.construct() when the owner is
+        // already mounted, before Popover#construct() initialized popoverId: creating the sibling
+        // then would mint a ghost container with a "--undefined" anchor that destroy() cannot track.
+        if (!me.popoverId || !parent || Neo.getComponent(me.popoverId)) {
+            return false
+        }
 
-                layout: 'base',
-                items : me.items || [],
-                style : {positionAnchor: me.getAnchorName()},
+        parent.add({
+            module: Container,
+            id    : me.popoverId,
 
-                vdom: {
-                    // Possible Values are auto, manual.
-                    popover: 'auto'
-                }
-            };
+            baseCls: [me.popoverBaseCls],
+            cls    : [me.align],
 
-        parent.add(popover)
+            layout: 'base',
+            items : me.items || [],
+            style : {positionAnchor: me.getAnchorName()},
+
+            vdom: {
+                // Possible Values are auto, manual.
+                popover: 'auto'
+            }
+        });
+
+        return true
     }
 
     /**
@@ -153,6 +167,52 @@ class Popover extends Plugin {
     }
 
     /**
+     * Symmetric teardown of {@link #construct}: removes the sibling popover Container, detaches the owner's DOM
+     * listeners and restores the owner's target class, `popovertarget` vdom attribute and `anchor-name` style.
+     * @param {Array} args
+     */
+    destroy(...args) {
+        let me      = this,
+            owner   = me.owner,
+            popover = Neo.getComponent(me.popoverId),
+            parent;
+
+        if (popover && !popover.isDestroying && !popover.isDestroyed) {
+            parent = Neo.get(popover.parentId);
+
+            if (parent && !parent.isDestroying && !parent.isDestroyed) {
+                parent.remove(popover, true)
+            } else {
+                popover.destroy()
+            }
+        }
+
+        if (owner && !owner.isDestroying && !owner.isDestroyed) {
+            if (me.#domListeners) {
+                owner.removeDomListeners(me.#domListeners);
+                me.#domListeners = null
+            }
+
+            owner.removeCls(me.popovertargetCls);
+
+            if (owner.vdom.popovertarget === me.popoverId) {
+                delete owner.vdom.popovertarget
+            }
+
+            if (owner.style?.anchorName === me.getAnchorName()) {
+                let style = {...owner.style};
+
+                delete style.anchorName;
+                owner.style = style
+            }
+
+            owner.update()
+        }
+
+        super.destroy(...args)
+    }
+
+    /**
      * The CSS anchor name the owner carries and the popover is positioned against
      * @returns {String}
      */
@@ -161,12 +221,24 @@ class Popover extends Plugin {
     }
 
     /**
+     * Creates the sibling popover once the owner is mounted and has a parent, when construct() could not.
+     * @protected
+     */
+    onOwnerMounted() {
+        this.addPopover()
+    }
+
+    /**
      * @summary Forwards the owner's `windowId` when hiding the popover on mouseout.
      * @param {Object} data
      * @protected
      */
     onTargetMouseOut(data) {
-        Neo.main.addon.Popover.hide({id: data.component.id, windowId: this.windowId})
+        let me = this;
+
+        if (me.isDestroying || me.isDestroyed || !data?.component?.id) return;
+
+        Neo.main.addon.Popover.hide({id: data.component.id, windowId: me.windowId})
     }
 
     /**
@@ -175,7 +247,11 @@ class Popover extends Plugin {
      * @protected
      */
     onTargetMouseOver(data) {
-        Neo.main.addon.Popover.show({id: data.component.id, windowId: this.windowId})
+        let me = this;
+
+        if (me.isDestroying || me.isDestroyed || !data?.component?.id) return;
+
+        Neo.main.addon.Popover.show({id: data.component.id, windowId: me.windowId})
     }
 
     /**

@@ -120,7 +120,6 @@
     "prefer-me-alias": ["OpenStreetMaps.renderMarker"]
   },
   "src/main/addon/Popover.mjs": {
-    "method-jsdoc": ["Popover.getPopover"],
     "method-order": ["Popover.getPopover"],
     "no-method-const": ["Popover.getPopover"]
   },
