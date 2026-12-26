@@ -18,9 +18,9 @@ import {expect, test} from '../../fixtures.mjs';
  * (H1 at 85px) so the fix cannot trade the phone case for the desktop one.
  */
 
-const SOURCE_ROUTE = '/learn/UsingTheseTopics',
-      TARGET_ROUTE = '/learn/tutorials/Portfolio',
-      TARGET_TITLE = 'Build and Publish a Portfolio',
+const SOURCE_ROUTE  = '/learn/UsingTheseTopics',
+      TARGET_ROUTE  = '/learn/tutorials/Portfolio',
+      TARGET_TITLE  = 'Build and Publish a Portfolio',
       SECTION_ROUTE = '/learn/guides/uibuildingblocks/DockLayoutsAdoption#decision-3--policies-live-in-the-model-not-in-your-ui',
       SECTION_TITLE = 'Decision 3 — policies live in the model, not in your UI';
 
