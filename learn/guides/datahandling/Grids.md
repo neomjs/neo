@@ -281,6 +281,8 @@ The `examples/grid/nestedRecordFields` example provides a live demonstration of 
 
 ### Grouped Column Headers
 
+<!-- neo-api: Neo.grid.Container/config/columns -->
+
 An entry of `columns` that holds its own `columns` array is a header group. Its `text` labels one header cell that spans its columns, in a row above the column headers. Groups and ungrouped columns go in the same array, and each region shows them in the order you declare them.
 
 ```javascript live-preview

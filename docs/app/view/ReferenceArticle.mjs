@@ -20,6 +20,13 @@ class ReferenceArticle extends Container {
          */
         additionalThemeFiles: ['Docs.view.ExampleStage', 'Neo.layout.Fit'],
         /**
+         * @member {Object[]} domListeners
+         */
+        domListeners: [{
+            click   : 'onOpenGuide',
+            delegate: '.practice-guide'
+        }],
+        /**
          * @member {Object|null} layout=null
          */
         layout: null
@@ -28,6 +35,24 @@ class ReferenceArticle extends Container {
     #positions = new Map()
     #visit     = null
     stageBody  = {cls: ['stage-body', 'docs-live'], cn: []}
+
+    /**
+     * @summary Return focus to the activated guide link when the Portal remounts this visit.
+     * @param {Boolean} value
+     * @param {Boolean} oldValue
+     * @protected
+     */
+    afterSetMounted(value, oldValue) {
+        super.afterSetMounted(value, oldValue);
+
+        let me    = this,
+            visit = me.#visit;
+
+        if (value && visit?.guideId && !me.isDestroyed) {
+            me.focus({id: visit.guideId, preventScroll: true});
+            delete visit.guideId
+        }
+    }
 
     /**
      * @summary Notifies the owning reader whenever a vnode update settles on the article subtree.
@@ -94,6 +119,17 @@ class ReferenceArticle extends Container {
      */
     getVdomItemsRoot() {
         return this.stageBody
+    }
+
+    /**
+     * @summary Only following a guide in this window creates a return destination.
+     * @param {Object} data
+     * @protected
+     */
+    onOpenGuide({altKey, ctrlKey, metaKey, shiftKey, target}) {
+        if (this.#visit && !target.target && !altKey && !ctrlKey && !metaKey && !shiftKey) {
+            this.#visit.guideId = target.id
+        }
     }
 
     /**

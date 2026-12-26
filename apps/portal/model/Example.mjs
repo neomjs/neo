@@ -1,5 +1,5 @@
-import Model               from '../../../src/data/Model.mjs';
-import {resolveStartTheme} from '../../../src/util/Theme.mjs';
+import Model                              from '../../../src/data/Model.mjs';
+import {getExampleHref, publishesExample} from '../../../src/util/ExampleLink.mjs';
 
 /**
  * @summary A canonical example identity, caption and explicit destinations for each build mode.
@@ -153,33 +153,8 @@ class Example extends Model {
      * @param {String|null} [options.theme=null] The theme the opened example starts in, e.g. 'neo-theme-neo-dark'
      * @returns {String|null} null when the mode cannot open the record
      */
-    static href(record, mode, {baseUrl='https://neomjs.com/', theme=null}={}) {
-        let url = record.urls?.[mode];
-
-        if (!url) {
-            return null
-        }
-
-        let external          = url.startsWith('http'),
-              target          = external ? url : baseUrl + url,
-              {launchThemes}  = record,
-              hasLaunchThemes = Array.isArray(launchThemes) && launchThemes.length > 0;
-
-        if (!theme || (external && !hasLaunchThemes)) {
-            return target
-        }
-
-        let hashStart     = target.includes('#') ? target.indexOf('#') : target.length,
-              path        = target.slice(0, hashStart),
-              queryStart  = path.includes('?') ? path.indexOf('?') : path.length,
-              params      = new URLSearchParams(path.slice(queryStart)),
-              launchTheme = hasLaunchThemes
-                  ? resolveStartTheme({themes: launchThemes, url: {search: new URLSearchParams({theme})}})
-                  : theme;
-
-        params.set('theme', launchTheme);
-
-        return `${path.slice(0, queryStart)}?${params}${target.slice(hashStart)}`
+    static href(record, mode, options) {
+        return getExampleHref(record, mode, options)
     }
 
     /**
@@ -231,15 +206,13 @@ class Example extends Model {
     /**
      * @summary Whether a record publishes a card in a build mode: it names a cover, and the mode can open it.
      *
-     * The one rule the group stores, the tab publication and `Portal.view.examples.List` read. A build script cannot
-     * import this class, so `buildScripts/docs/seo/seoJson.mjs` applies the same rule for `dist_prod`, and a spec
-     * holds both to one result.
+     * The group stores, tab publication, Docs generator and SEO build share this predicate.
      * @param {Object} record A catalog record or its raw row
      * @param {String} mode A build mode id, e.g. 'dist_prod'
      * @returns {Boolean}
      */
     static publishes(record, mode) {
-        return !!record.image && !record.hidden && !record.hiddenIn?.includes(mode) && !!record.urls?.[mode]
+        return publishesExample(record, mode)
     }
 
     /**

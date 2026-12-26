@@ -283,6 +283,7 @@
     },
     {
         "id": "grid-server-side",
+        "teaches": ["Neo.data.Store/config/pageSize"],
         "image": "devmode/grid-server-side-14.jpg",
         "hasLightCover": true,
         "name": "Grid Server-side Paging",
@@ -309,6 +310,7 @@
     },
     {
         "id": "grid-header-groups",
+        "teaches": ["Neo.grid.Container/config/columns"],
         "image": "devmode/grid-header-groups-14.jpg",
         "hasLightCover": true,
         "name": "Grouped Grid Headers",
