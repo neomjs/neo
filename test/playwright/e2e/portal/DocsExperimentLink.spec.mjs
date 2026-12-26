@@ -97,38 +97,40 @@ test.describe('shareable Docs live example', () => {
         })
     }
 
-    test('a second component and an unsupported text change use the native controls', async ({context, page, browser}) => {
-        await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-        await page.setViewportSize({width: 390, height: 844});
-        await page.goto('/docs/Neo.button.Base');
-        const field = page.getByRole('spinbutton', {name: 'width', exact: true}),
-              share = page.getByRole('button', {name: 'Copy experiment link'});
+    for (const size of sizes) {
+        test(`a second component at ${size.width}px and an unsupported text change use the native controls`, async ({context, page, browser}) => {
+            await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+            await page.setViewportSize(size);
+            await page.goto('/docs/Neo.button.Base');
+            const field = page.getByRole('spinbutton', {name: 'width', exact: true}),
+                  share = page.getByRole('button', {name: 'Copy experiment link'});
 
-        await field.fill('200');
-        await expect(page.locator('.class-stage .neo-button').first()).toHaveCSS('width', '200px');
-        await page.getByRole('checkbox', {name: 'disabled', exact: true}).check();
-        await page.getByRole('combobox', {name: 'badgePosition', exact: true}).selectOption({label: 'bottom-start'});
-        await expect(page.locator('.stage-code mark')).toContainText('disabled');
-        await expect(page.locator('.stage-code mark')).toContainText('bottom-start');
-        await share.click();
-        await expect(page.locator('.stage-experiment-status')).toHaveText('Experiment link copied.');
-        await expect(share).toHaveText('Copied');
-        const link  = await page.evaluate(() => navigator.clipboard.readText());
-        const fresh = await browser.newContext({viewport: {width: 390, height: 844}});
+            await field.fill('200');
+            await expect(page.locator('.class-stage .neo-button').first()).toHaveCSS('width', '200px');
+            await page.getByRole('checkbox', {name: 'disabled', exact: true}).check();
+            await page.getByRole('combobox', {name: 'badgePosition', exact: true}).selectOption({label: 'bottom-start'});
+            await expect(page.locator('.stage-code mark')).toContainText('disabled');
+            await expect(page.locator('.stage-code mark')).toContainText('bottom-start');
+            await share.click();
+            await expect(page.locator('.stage-experiment-status')).toHaveText('Experiment link copied.');
+            await expect(share).toHaveText('Copied');
+            const link  = await page.evaluate(() => navigator.clipboard.readText());
+            const fresh = await browser.newContext({viewport: size});
 
-        try {
-            const recipient = await fresh.newPage();
-            await recipient.goto(link);
-            await expect(recipient.locator('.class-stage .neo-button').first()).toHaveCSS('width', '200px');
-            await expect(recipient.getByRole('checkbox', {name: 'disabled', exact: true})).toBeChecked();
-            await expect(recipient.getByRole('combobox', {name: 'badgePosition', exact: true}).locator('option:checked')).toHaveText('bottom-start')
-        } finally {
-            await fresh.close()
-        }
+            try {
+                const recipient = await fresh.newPage();
+                await recipient.goto(link);
+                await expect(recipient.locator('.class-stage .neo-button').first()).toHaveCSS('width', '200px');
+                await expect(recipient.getByRole('checkbox', {name: 'disabled', exact: true})).toBeChecked();
+                await expect(recipient.getByRole('combobox', {name: 'badgePosition', exact: true}).locator('option:checked')).toHaveText('bottom-start')
+            } finally {
+                await fresh.close()
+            }
 
-        await page.getByRole('textbox', {name: 'text', exact: true}).fill('not part of a public recipe');
-        await expect(page.locator('.stage-experiment-status')).toHaveText('Some changed settings cannot be shared.');
-        await expect(page.getByText('Cannot share', {exact: true})).toBeVisible();
-        await expect(share).toHaveCount(0)
-    });
+            await page.getByRole('textbox', {name: 'text', exact: true}).fill('not part of a public recipe');
+            await expect(page.locator('.stage-experiment-status')).toHaveText('Some changed settings cannot be shared.');
+            await expect(page.getByText('Cannot share', {exact: true})).toBeVisible();
+            await expect(share).toHaveCount(0)
+        });
+    }
 });
