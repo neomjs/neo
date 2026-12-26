@@ -150,18 +150,49 @@ test.describe('Neo.examples.component.hopfFibration', () => {
               n0 = HopfMath.fiberBasisNorth(b0),
               n1 = HopfMath.fiberBasisNorth(b1);
 
-        expect(Math.hypot(n1.A.w - n0.A.w, n1.A.x - n0.A.x, n1.A.y - n0.A.y, n1.A.z - n0.A.z)).toBeLessThan(1e-14)
+        expect(Math.hypot(n1.A.w - n0.A.w, n1.A.x - n0.A.x, n1.A.y - n0.A.y, n1.A.z - n0.A.z)).toBeLessThan(1e-14);
+
+        // Explicit North / South chart overlap transition equivalence:
+        // South chart (As, Bs) shifted by phaseShift = -φ reproduces North chart (An, Bn) to < 1e-14
+        for (const {phi, theta} of [
+            {phi: 0.65,  theta: 108 * DEG},
+            {phi: -2.15, theta: 142 * DEG},
+            {phi: 2.85,  theta: 165 * DEG}
+        ]) {
+            const b     = HopfMath.sphericalToPoint({phi, theta}),
+                  north = HopfMath.fiberBasisNorth(b),
+                  south = HopfMath.fiberBasis(b);
+
+            expect(south.chart).toBe('south');
+
+            for (const t of [0, 0.73, 2.18, 4.91]) {
+                const ts = t + south.phaseShift,
+                      pn = {
+                          w: north.A.w * Math.cos(t) + north.B.w * Math.sin(t),
+                          x: north.A.x * Math.cos(t) + north.B.x * Math.sin(t),
+                          y: north.A.y * Math.cos(t) + north.B.y * Math.sin(t),
+                          z: north.A.z * Math.cos(t) + north.B.z * Math.sin(t)
+                      },
+                      ps = {
+                          w: south.A.w * Math.cos(ts) + south.B.w * Math.sin(ts),
+                          x: south.A.x * Math.cos(ts) + south.B.x * Math.sin(ts),
+                          y: south.A.y * Math.cos(ts) + south.B.y * Math.sin(ts),
+                          z: south.A.z * Math.cos(ts) + south.B.z * Math.sin(ts)
+                      };
+
+                expect(Math.hypot(ps.w - pn.w, ps.x - pn.x, ps.y - pn.y, ps.z - pn.z)).toBeLessThan(1e-14)
+            }
+        }
     });
 
     test('2. Exact Villarceau tori, cancellation-free stereographic geometry, and smooth m = 1 arc-length pole limit', () => {
-        // Exact Villarceau torus surface equation (sqrt(X²+Y²) - R)² + Z² = r² with R = sec(θ/2), r = tan(θ/2)
-        for (const thetaDeg of [24, 52, 90, 126, 152]) {
-            const theta  = thetaDeg * DEG,
-                  {R, r} = HopfMath.villarceauTorusRadii(theta);
+        // Exact Villarceau ring torus containment (R = sec(θ/2), r = tan(θ/2), ρ = R, plane tilt β = θ/2) up to θ = 0.99π
+        for (const theta of [24 * DEG, 52 * DEG, 90 * DEG, 126 * DEG, 152 * DEG, 0.99 * Math.PI]) {
+            const {R, r} = HopfMath.villarceauTorusRadii(theta);
 
-            expect(Math.abs(R * R - r * r - 1)).toBeLessThan(1e-13);
+            expect(Math.abs(R * R - r * r - 1)).toBeLessThan(1e-12);
 
-            if (thetaDeg === 90) {
+            if (Math.abs(theta - Math.PI * 0.5) < 1e-15) {
                 expect(R).toBeCloseTo(Math.SQRT2, 14);
                 expect(r).toBeCloseTo(1, 14)
             }
@@ -169,16 +200,20 @@ test.describe('Neo.examples.component.hopfFibration', () => {
             for (const phi of [0, 1.1, 2.7, 4.9]) {
                 const b       = HopfMath.sphericalToPoint({phi, theta}),
                       {A, B}  = HopfMath.fiberBasis(b),
-                      sampled = HopfMath.sampleFiber({A, B, rClip: 12, samples: 48});
+                      sampled = HopfMath.sampleFiber({A, B, rClip: R + r + 5, samples: 48}),
+                      planeN  = Quaternion.vec3Normalize(Quaternion.vec3Cross(sampled.geom.e1, sampled.geom.e2)),
+                      tilt    = Math.acos(Math.min(1, Math.abs(planeN.z)));
 
+                expect(sampled.closed).toBe(true);
                 expect(Math.abs(sampled.geom.radius - R)).toBeLessThan(1e-12);
                 expect(Math.abs(Quaternion.vec3Norm(sampled.geom.center) - r)).toBeLessThan(1e-12);
+                expect(Math.abs(tilt - theta * 0.5)).toBeLessThan(1e-12);
 
                 for (const pt of sampled.points) {
-                    const rho   = Math.hypot(pt.x, pt.y),
-                          torus = (rho - R) * (rho - R) + pt.z * pt.z - r * r;
+                    const rho      = Math.hypot(pt.x, pt.y),
+                          surfDist = Math.hypot(rho - R, pt.z) - r;
 
-                    expect(Math.abs(torus)).toBeLessThan(1e-11)
+                    expect(Math.abs(surfDist)).toBeLessThan(1e-12)
                 }
             }
         }
@@ -188,6 +223,20 @@ test.describe('Neo.examples.component.hopfFibration', () => {
         expect(Math.abs(HopfMath.asinc(0.9999e-4) - HopfMath.asinc(1.0001e-4))).toBeLessThan(1e-11);
         expect(HopfMath.sinc(0)).toBe(1);
         expect(HopfMath.asinc(0)).toBe(1);
+
+        // Unified γ(ℓ) unit speed ‖γ'(ℓ)‖ = 1 via 4th-order central difference across closed, near-pole, and exact-pole fibers
+        const unitSpeedAt = (geom, l) => {
+            const h  = 1e-4,
+                  p1 = HopfMath.evalArcPoint({geom, l: l + h}),
+                  m1 = HopfMath.evalArcPoint({geom, l: l - h}),
+                  p2 = HopfMath.evalArcPoint({geom, l: l + 2 * h}),
+                  m2 = HopfMath.evalArcPoint({geom, l: l - 2 * h}),
+                  dx = (-p2.x + 8 * p1.x - 8 * m1.x + m2.x) / (12 * h),
+                  dy = (-p2.y + 8 * p1.y - 8 * m1.y + m2.y) / (12 * h),
+                  dz = (-p2.z + 8 * p1.z - 8 * m1.z + m2.z) / (12 * h);
+
+            return Math.hypot(dx, dy, dz)
+        };
 
         // Exact South pole fiber (m = 1, c = 0): straight line along z-axis, clipped exactly to R_clip
         const southBasis = HopfMath.fiberBasis({x: 0, y: 0, z: -1}),
@@ -209,13 +258,51 @@ test.describe('Neo.examples.component.hopfFibration', () => {
         expect(Math.abs(Math.hypot(firstPt.x, firstPt.y, firstPt.z) - HopfMath.R_CLIP)).toBeLessThan(1e-12);
         expect(Math.abs(Math.hypot(lastPt.x, lastPt.y, lastPt.z) - HopfMath.R_CLIP)).toBeLessThan(1e-12);
 
-        // Near-pole fiber smoothly agrees with exact R_clip sphere clipping without cancellation NaN
-        const nearSouth = HopfMath.fiberBasis(HopfMath.sphericalToPoint({phi: 0.3, theta: 179.999 * DEG})),
-              nearCurve = HopfMath.sampleFiber({A: nearSouth.A, B: nearSouth.B, rClip: HopfMath.R_CLIP, samples: 32}),
-              endPt     = nearCurve.points[nearCurve.points.length - 1];
+        // Exact m = 1 - 1e-14 fiber: cancellation-free c = hypot(e1), exact inverse-stereographic containment,
+        // exact R_clip sphere clipping, unit speed, and smooth C^∞ limit to m = 1 (zero NaNs)
+        const halfGap     = Math.acos(1 - 1e-14),
+              bNearPole   = {x: Math.sin(2 * halfGap), y: 0, z: -Math.cos(2 * halfGap)},
+              nearPoleBas = HopfMath.fiberBasis(bNearPole),
+              nearPoleCur = HopfMath.sampleFiber({A: nearPoleBas.A, B: nearPoleBas.B, rClip: HopfMath.R_CLIP, samples: 36}),
+              nearEnd     = nearPoleCur.points[nearPoleCur.points.length - 1];
 
-        expect(nearCurve.closed).toBe(false);
-        expect(Math.abs(Math.hypot(endPt.x, endPt.y, endPt.z) - HopfMath.R_CLIP)).toBeLessThan(1e-10)
+        expect(nearPoleCur.closed).toBe(false);
+        expect(Math.abs(nearPoleCur.geom.m - (1 - 1e-14))).toBeLessThan(1e-15);
+        expect(Math.abs(nearPoleCur.geom.c - Math.sin(halfGap))).toBeLessThan(1e-14);
+        expect(Math.abs(Math.hypot(nearEnd.x, nearEnd.y, nearEnd.z) - HopfMath.R_CLIP)).toBeLessThan(1e-11);
+
+        for (const pt of nearPoleCur.points) {
+            expect(Number.isFinite(pt.x) && Number.isFinite(pt.y) && Number.isFinite(pt.z)).toBe(true);
+
+            // Inverse stereographic projection lifts γ(ℓ) back onto the exact S³ fiber π⁻¹(bNearPole)
+            const r2  = pt.x * pt.x + pt.y * pt.y + pt.z * pt.z,
+                  inv = 1 / (r2 + 1),
+                  pS3 = {w: 2 * pt.x * inv, x: 2 * pt.y * inv, y: 2 * pt.z * inv, z: (r2 - 1) * inv},
+                  img = HopfMath.hopfMap(pS3);
+
+            expect(Math.hypot(img.x - bNearPole.x, img.y - bNearPole.y, img.z - bNearPole.z)).toBeLessThan(1e-12)
+        }
+
+        // Ultra-near pole fiber (c = 1e-13, m = cos(1e-13) = 1 in float64) converges to the exact m = 1 pole line to < 1e-11
+        const tinyGap  = 1e-13,
+              tinyBas  = HopfMath.fiberBasis({x: Math.sin(2 * tinyGap), y: 0, z: -Math.cos(2 * tinyGap)}),
+              tinyGeom = HopfMath.fiberGeometry({A: tinyBas.A, B: tinyBas.B, rClip: HopfMath.R_CLIP}),
+              clGeom   = HopfMath.fiberGeometry({A: HopfMath.fiberBasis({x: 1, y: 0, z: 0}).A, B: HopfMath.fiberBasis({x: 1, y: 0, z: 0}).B, rClip: HopfMath.R_CLIP});
+
+        expect(Math.abs(tinyGeom.lMax - southCurve.geom.lMax)).toBeLessThan(1e-11);
+
+        for (const l of [-4.5, -1.2, 0, 1.8, 5.4]) {
+            const pTiny  = HopfMath.evalArcPoint({geom: tinyGeom, l}),
+                  pSouth = HopfMath.evalArcPoint({geom: southCurve.geom, l});
+
+            expect(Math.hypot(pTiny.x - pSouth.x, pTiny.y - pSouth.y, pTiny.z - pSouth.z)).toBeLessThan(1e-11);
+            expect(Math.abs(unitSpeedAt(southCurve.geom, l) - 1)).toBeLessThan(1e-11);
+            expect(Math.abs(unitSpeedAt(nearPoleCur.geom, l) - 1)).toBeLessThan(1e-11)
+        }
+
+        for (const l of [-1.8, 0, 1.3]) {
+            expect(Math.abs(unitSpeedAt(clGeom, l) - 1)).toBeLessThan(1e-11)
+        }
     });
 
     test('3. SO(4) isoclinic Clifford eversion (ψ = π/4 Dupin cyclide, ψ = π/2 inside-out) and right-isoclinic M(qR) equivariance', () => {
@@ -314,7 +401,22 @@ test.describe('Neo.examples.component.hopfFibration', () => {
               f2 = HopfMath.rotateFiber({basis: HopfMath.fiberBasis({x: 1, y: 0, z: 0}), qL}),
               lk = HopfMath.gaussLinkingNumber({basis1: f1, basis2: f2});
 
-        expect(Math.abs(lk - 1)).toBeLessThan(1e-10)
+        expect(Math.abs(lk - 1)).toBeLessThan(1e-10);
+
+        // Exact S³ / Fubini-Study fiber geodesic distance ½ arccos(b₁ · b₂) matches direct S³ inner-product distance (< 1e-14)
+        for (const [b1, b2] of pairs) {
+            const dGeo   = HopfMath.fiberGeodesicDistance(b1, b2),
+                  dot    = Math.max(-1, Math.min(1, Quaternion.vec3Dot(Quaternion.vec3Normalize(b1), Quaternion.vec3Normalize(b2)))),
+                  exact  = 0.5 * Math.acos(dot),
+                  bas1   = HopfMath.fiberBasis(b1),
+                  bas2   = HopfMath.fiberBasis(b2),
+                  a1a2   = bas1.A.w * bas2.A.w + bas1.A.x * bas2.A.x + bas1.A.y * bas2.A.y + bas1.A.z * bas2.A.z,
+                  a1b2   = bas1.A.w * bas2.B.w + bas1.A.x * bas2.B.x + bas1.A.y * bas2.B.y + bas1.A.z * bas2.B.z,
+                  s3Dist = Math.acos(Math.min(1, Math.hypot(a1a2, a1b2)));
+
+            expect(Math.abs(dGeo - exact)).toBeLessThan(1e-14);
+            expect(Math.abs(dGeo - s3Dist)).toBeLessThan(1e-14)
+        }
     });
 
     test('5. All 6 presets synthesize cleanly and Loxodrome centers trace exact log-spiral ‖C(s)‖ = e^{-as}', () => {
@@ -343,7 +445,7 @@ test.describe('Neo.examples.component.hopfFibration', () => {
                   geom = HopfMath.fiberGeometry({A: bas.A, B: bas.B, rClip: 40});
 
             expect(geom.center).not.toBeNull();
-            expect(Math.abs(Quaternion.vec3Norm(geom.center) - Math.exp(-a * s))).toBeLessThan(1e-12)
+            expect(Math.abs(Quaternion.vec3Norm(geom.center) - Math.exp(-a * s))).toBeLessThan(1e-13)
         }
     });
 
@@ -448,6 +550,39 @@ test.describe('Neo.examples.component.hopfFibration', () => {
             Renderer.updateMouseState({buttons: 1, x: sView.cx - 25, y: sView.cy + 15});
             Renderer.updateMouseState({button: 0, buttons: 0, up: true, x: sView.cx - 25, y: sView.cy + 15});
             expect(Math.abs(Renderer.linkingNumber - 1)).toBeLessThan(1e-10);
+
+            // Bi-directional hover state transition across Left S² dot (SpherePlateDraw.hitTestFiberDot)
+            // and Right R³ segment (BundlePlateDraw.hitTestFiberSegment), cleared on pointer leave
+            Renderer.render();
+            const movedDot = SpherePlateDraw.projectPoint({b: Renderer.sampledFibers[0].b, mR: Renderer.baseMatrix, view: sView});
+
+            expect(SpherePlateDraw.hitTestFiberDot({plate: Renderer.plates.sphere, state: Renderer, x: movedDot.x, y: movedDot.y})?.fiber.id)
+                .toBe(Renderer.sampledFibers[0].id);
+
+            Renderer.updateMouseState({buttons: 0, x: movedDot.x, y: movedDot.y});
+            expect(Renderer.hoverPlate).toBe('sphere');
+            expect(Renderer.hoverFiberId).toBe(Renderer.sampledFibers[0].id);
+            expect(Renderer.getTelemetry().activeInfo?.id).toBe(Renderer.sampledFibers[0].id);
+
+            const sampleSeg = Renderer.screenSegments.find(s =>
+                s.x0 >= bPlate.x + 2 && s.x0 <= bPlate.x + bPlate.w - 2 &&
+                s.y0 >= bPlate.y + 32 && s.y0 <= bPlate.y + bPlate.h - 2
+            );
+
+            expect(sampleSeg).toBeDefined();
+            const segMidX = (sampleSeg.x0 + sampleSeg.x1) * 0.5,
+                  segMidY = (sampleSeg.y0 + sampleSeg.y1) * 0.5,
+                  hitId   = BundlePlateDraw.hitTestFiberSegment({segments: Renderer.screenSegments, x: segMidX, y: segMidY});
+
+            expect(hitId).not.toBeNull();
+            Renderer.updateMouseState({buttons: 0, x: segMidX, y: segMidY});
+            expect(Renderer.hoverPlate).toBe('bundle');
+            expect(Renderer.hoverFiberId).toBe(hitId);
+            expect(Renderer.getTelemetry().activeInfo?.id).toBe(hitId);
+
+            Renderer.updateMouseState({leave: true});
+            expect(Renderer.hoverPlate).toBeNull();
+            expect(Renderer.hoverFiberId).toBeNull();
 
             // Portrait layout uses 'pinch zoom' header copy and <= 48 char mobile legend
             Renderer.updateSize({devicePixelRatio: 2, height: 844, width: 390});

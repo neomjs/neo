@@ -557,6 +557,24 @@ class HopfMath extends Quaternion {
     }
 
     /**
+     * @summary Computes the exact `S³` / Fubini-Study geodesic distance `½ arccos(b₁ · b₂) ∈ [0, π/2]`
+     * between two Hopf fibers `π⁻¹(b₁)` and `π⁻¹(b₂)` using the cancellation-free half-chord formula
+     * `atan2(‖u₁ − u₂‖, ‖u₁ + u₂‖)`.
+     * @param {{x: Number, y: Number, z: Number}} b1 First base point on `S²`.
+     * @param {{x: Number, y: Number, z: Number}} b2 Second base point on `S²`.
+     * @returns {Number} Geodesic distance in radians within `[0, π/2]`.
+     */
+    static fiberGeodesicDistance(b1, b2) {
+        let me    = this,
+            u1    = me.vec3Normalize(b1),
+            u2    = me.vec3Normalize(b2),
+            minus = Math.hypot(u1.x - u2.x, u1.y - u2.y, u1.z - u2.z),
+            plus  = Math.hypot(u1.x + u2.x, u1.y + u2.y, u1.z + u2.z);
+
+        return Math.atan2(minus, plus)
+    }
+
+    /**
      * @summary Extracts cancellation-free stereographic circle/line parameters from an orthonormal great-circle
      * basis `(A, B)` in `S³`. Computes `c = hypot(e₁x, e₁y, e₁z)` directly rather than `√(1 − m²)`.
      * @param {Object} data         Fiber basis and clipping radius.
