@@ -15,6 +15,7 @@ import createReleaseIndex                                           from '../doc
 import {extractFrontmatterDateOnly, getChangedGitPaths, getGitPath} from '../docs/seo/gitLastmod.mjs';
 import {getSeoJson}                                                 from '../docs/seo/seoJson.mjs';
 import {getEngineReleaseNotesRoot}                                  from '../util/contentRoot.mjs';
+import {EXAMPLES_DIR, stampExampleCatalog}                          from '../util/exampleCatalog.mjs';
 import {stampReleaseSeoSources}                                     from './releaseNoteFrontmatter.mjs';
 import {getReleaseBookProblems}                                     from './releaseBook.mjs';
 
@@ -107,6 +108,8 @@ if (insideNeo) {
     const seoJsonPath = path.join(root, 'apps/portal/resources/data/seo.json');
 
     if (releaseNotePath) {
+        await stampExampleCatalog(path.join(root, EXAMPLES_DIR), packageJson.version);
+
         const notePath = getGitPath(releaseNotePath, root),
               seoPath  = getGitPath(seoJsonPath, root),
               sources  = [...getChangedGitPaths(root, true)].filter(file => file !== seoPath &&
