@@ -1,67 +1,6 @@
-import Base       from '../../core/Base.mjs';
-import Collection from '../../collection/Base.mjs';
+import Base           from '../../core/Base.mjs';
+import Collection     from '../../collection/Base.mjs';
 import {generateUUID} from '../../util/UUID.mjs';
-
-/**
- * Whether a value is plain data: JSON-shaped primitives, arrays and prototype-less or `Object` objects,
- * nested to any depth, without a cycle. Functions, symbols, bigints, class instances, `Date`, `Map` and
- * friends are not — a history row is data that serializes, never code or live state.
- * @param {*} value
- * @param {Set} path The objects on the way down, to refuse a cycle
- * @returns {Boolean}
- */
-function isPlainData(value, path=new Set()) {
-    if (value === null || value === undefined) {
-        return true
-    }
-
-    const type = typeof value;
-
-    if (type === 'string' || type === 'number' || type === 'boolean') {
-        return true
-    }
-
-    if (type !== 'object' || path.has(value)) {
-        return false
-    }
-
-    const proto = Object.getPrototypeOf(value);
-
-    if (!Array.isArray(value) && proto !== Object.prototype && proto !== null) {
-        return false
-    }
-
-    path.add(value);
-
-    const plain = Object.values(value).every(item => isPlainData(item, path));
-
-    path.delete(value);
-
-    return plain
-}
-
-/**
- * Whether a value can bound a history: a finite positive integer.
- * @param {*} value
- * @returns {Boolean}
- */
-function isValidDepth(value) {
-    return Number.isInteger(value) && value >= 1
-}
-
-/**
- * Freezes a plain-data graph in place.
- * @param {*} value
- * @returns {*} The same value
- */
-function deepFreeze(value) {
-    if (value && typeof value === 'object' && !Object.isFrozen(value)) {
-        Object.freeze(value);
-        Object.values(value).forEach(deepFreeze)
-    }
-
-    return value
-}
 
 /**
  * @summary One Group's bounded, append-only transaction history and its cursor — frozen plain rows in an
@@ -132,6 +71,73 @@ class History extends Base {
     sequence = 0
 
     /**
+     * Freezes a plain-data graph in place.
+     * @param {*} value Value or object graph to freeze recursively
+     * @returns {*} The same value
+     * @protected
+     * @static
+     */
+    static deepFreeze(value) {
+        if (value && typeof value === 'object' && !Object.isFrozen(value)) {
+            Object.freeze(value);
+            Object.values(value).forEach(History.deepFreeze)
+        }
+
+        return value
+    }
+
+    /**
+     * Whether a value is plain data: JSON-shaped primitives, arrays and prototype-less or `Object` objects,
+     * nested to any depth, without a cycle. Functions, symbols, bigints, class instances, `Date`, `Map` and
+     * friends are not — a history row is data that serializes, never code or live state.
+     * @param {*}   value Candidate value to inspect
+     * @param {Set} [path=new Set()] The objects on the way down, to refuse a cycle
+     * @returns {Boolean}
+     * @protected
+     * @static
+     */
+    static isPlainData(value, path=new Set()) {
+        if (value === null || value === undefined) {
+            return true
+        }
+
+        let type = typeof value;
+
+        if (type === 'string' || type === 'number' || type === 'boolean') {
+            return true
+        }
+
+        if (type !== 'object' || path.has(value)) {
+            return false
+        }
+
+        let proto = Object.getPrototypeOf(value);
+
+        if (!Array.isArray(value) && proto !== Object.prototype && proto !== null) {
+            return false
+        }
+
+        path.add(value);
+
+        let plain = Object.values(value).every(item => History.isPlainData(item, path));
+
+        path.delete(value);
+
+        return plain
+    }
+
+    /**
+     * Whether a value can bound a history: a finite positive integer.
+     * @param {*} value Candidate depth bound
+     * @returns {Boolean}
+     * @protected
+     * @static
+     */
+    static isValidDepth(value) {
+        return Number.isInteger(value) && value >= 1
+    }
+
+    /**
      * @member {Boolean} canRedo
      */
     get canRedo() {
@@ -186,7 +192,7 @@ class History extends Base {
 
         // The copy is the last refusal: a value that reads as plain data can still not be cloned (a Proxy,
         // a platform object), and only the clone can tell — so it runs before anything is committed.
-        const row = deepFreeze(me.copy({
+        const row = History.deepFreeze(me.copy({
             ...descriptor,
             id        : descriptor.id ?? generateUUID(),
             recordedAt: Date.now(),
@@ -219,11 +225,11 @@ class History extends Base {
     assertRow(descriptor) {
         let me = this;
 
-        if (!isValidDepth(me.depth)) {
+        if (!History.isValidDepth(me.depth)) {
             throw new RangeError(`${me.className}: depth must be a positive integer, got ${me.depth}`)
         }
 
-        if (!descriptor || typeof descriptor !== 'object' || Array.isArray(descriptor) || !isPlainData(descriptor)) {
+        if (!descriptor || typeof descriptor !== 'object' || Array.isArray(descriptor) || !History.isPlainData(descriptor)) {
             throw new TypeError(`${me.className}: a row must be a plain-data object without cycles`)
         }
 
@@ -242,7 +248,7 @@ class History extends Base {
      * @protected
      */
     beforeSetDepth(value, oldValue) {
-        if (!isValidDepth(value)) {
+        if (!History.isValidDepth(value)) {
             Neo.logError(`${this.className}: depth must be a positive integer, got ${value} — keeping ${oldValue}`);
 
             return oldValue
@@ -277,7 +283,7 @@ class History extends Base {
      * @param {Object} config
      */
     construct(config) {
-        if (config && 'depth' in config && !isValidDepth(config.depth)) {
+        if (config && 'depth' in config && !History.isValidDepth(config.depth)) {
             throw new RangeError(`${this.className}: depth must be a positive integer, got ${config.depth}`)
         }
 

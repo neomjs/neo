@@ -2,31 +2,6 @@ import Service             from './Service.mjs';
 import {deriveSubtreePath} from '../deriveSubtreePath.mjs';
 
 /**
- * @summary Registers the JSON-RPC method prefixes one InstanceService instance answers.
- * @param {Object} serviceMap Mutable Client prefix map.
- * @param {InstanceService} service Owning service instance.
- * @returns {Object} The same map after registration.
- */
-export function registerInstanceServiceMethods(serviceMap, service) {
-    return Object.assign(serviceMap, {
-        call_method            : service,
-        create_instance        : service,
-        destroy_instance       : service,
-        find_instances         : service,
-        get_instance_properties: service,
-        set_instance_properties: service,
-        undo                   : service,
-        redo                   : service,
-        replay_transaction     : service,
-        save_transaction       : service,
-        abort_transaction      : service,
-        begin_transaction      : service,
-        commit_transaction     : service,
-        list_transactions      : service
-    })
-}
-
-/**
  * @summary JSON-RPC service creating JSON-addressable Neo instances and replaying undo/redo records across dock and non-dock sessions.
  *
  * Handles generic instance-related Neural Link requests.
@@ -34,6 +9,29 @@ export function registerInstanceServiceMethods(serviceMap, service) {
  * @extends Neo.ai.client.Service
  */
 class InstanceService extends Service {
+    /**
+     * JSON-RPC method prefixes answered by this service.
+     * @member {String[]} methodPrefixes
+     * @protected
+     * @static
+     */
+    static methodPrefixes = [
+        'call_method',
+        'create_instance',
+        'destroy_instance',
+        'find_instances',
+        'get_instance_properties',
+        'set_instance_properties',
+        'undo',
+        'redo',
+        'replay_transaction',
+        'save_transaction',
+        'abort_transaction',
+        'begin_transaction',
+        'commit_transaction',
+        'list_transactions'
+    ]
+
     static config = {
         /**
          * @member {String} className='Neo.ai.client.InstanceService'

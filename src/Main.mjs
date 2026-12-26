@@ -10,66 +10,6 @@ import DomEvents                  from './main/DomEvents.mjs';
 import Observable                 from './core/Observable.mjs';
 import WorkerManager              from './worker/Manager.mjs';
 
-let nativeWindowRoute;
-
-/**
- * @summary Consumes the opener's one-time exact-window capability once per target document.
- * @description The token is useful only while the opener still owns a matching pending `WindowProxy`. It is
- * removed on the first attempt, then the admitted route is cached inside this exact target realm so geometry
- * observation and the shared-worker connect handshake can read the same authority in either order. A reload
- * creates a new realm and loses the cache. An opener that opted into renewal can stage a fresh token for
- * the same physical window and original URL. Cross-origin or independently opened windows remain unaddressable.
- * @param {Window} win
- * @returns {Object|null} The worker-private native route, including its opener name for a renewable admission.
- */
-const resolveNativeWindowRoute = win => {
-    if (nativeWindowRoute !== undefined) {
-        return nativeWindowRoute
-    }
-
-    nativeWindowRoute = null;
-
-    try {
-        const
-            opener     = win?.opener,
-            openerMain = opener?.Neo?.Main,
-            storageKey = openerMain?.nativeRouteStorageKey,
-            token      = storageKey && win.sessionStorage?.getItem(storageKey);
-
-        if (!opener || opener.closed || !openerMain || !token) {
-            return nativeWindowRoute
-        }
-
-        win.sessionStorage.removeItem(storageKey);
-
-        const route = openerMain.consumeNativeWindowRoute({
-            targetWindowId: WorkerManager.windowId,
-            token,
-            win
-        });
-
-        if (route) {
-            nativeWindowRoute = route;
-
-            win.addEventListener('pagehide', () => {
-                nativeWindowRoute = null;
-
-                try {
-                    openerMain.releaseNativeWindowRoute({...route, win})
-                } catch {
-                    // The opener may have closed or crossed origin first; its route is unreachable either way.
-                }
-            }, {once: true})
-        }
-
-        return nativeWindowRoute
-    } catch {
-        // Cross-origin opener/sessionStorage access is expected to fail closed. The window stays visible in
-        // topology but intentionally exposes no native control route.
-        return nativeWindowRoute
-    }
-};
-
 /**
  * @summary Applies the workers' DOM updates in the main thread and does the window work they ask for.
  *
@@ -231,6 +171,13 @@ class Main extends core.Base {
     /** @member {Object|null} #blockedOpen One opt-in launch awaiting browser approval. */
     #blockedOpen = null
     /**
+     * Cached one-time exact-window capability consumed from the opener for this target realm.
+     * `undefined` until first resolution; `null` when unavailable or after `pagehide`.
+     * @member {Object|null|undefined} #nativeWindowRoute
+     * @private
+     */
+    #nativeWindowRoute = undefined
+    /**
      * @member {Map} #nativeWindowRoutes
      * @private
      */
@@ -390,7 +337,7 @@ class Main extends core.Base {
             innerWidth     : win.innerWidth,
             mozInnerScreenX: win.mozInnerScreenX, // Firefox specific
             mozInnerScreenY: win.mozInnerScreenY, // Firefox specific
-            nativeRoute    : resolveNativeWindowRoute(win),
+            nativeRoute    : this.resolveNativeWindowRoute(win),
             nativeEffect   : win.neoNativeGeometryEffects?.at(-1) ?? null,
             outerHeight    : win.outerHeight,
             outerWidth     : win.outerWidth,
@@ -867,6 +814,66 @@ class Main extends core.Base {
     requestDevSourceReload() {
         return WorkerManager.appNames.length > 0 &&
             Neo.worker.App?.requestDevReload?.({windowId: WorkerManager.windowId})
+    }
+
+    /**
+     * @summary Consumes the opener's one-time exact-window capability once per target document.
+     * @description The token is useful only while the opener still owns a matching pending `WindowProxy`. It is
+     * removed on the first attempt, then the admitted route is cached inside this exact target realm so geometry
+     * observation and the shared-worker connect handshake can read the same authority in either order. A reload
+     * creates a new realm and loses the cache. An opener that opted into renewal can stage a fresh token for
+     * the same physical window and original URL. Cross-origin or independently opened windows remain unaddressable.
+     * @param {Window} win Target document window
+     * @returns {Object|null} The worker-private native route, including its opener name for a renewable admission.
+     * @protected
+     */
+    resolveNativeWindowRoute(win) {
+        let me = this;
+
+        if (me.#nativeWindowRoute !== undefined) {
+            return me.#nativeWindowRoute
+        }
+
+        me.#nativeWindowRoute = null;
+
+        try {
+            let opener     = win?.opener,
+                openerMain = opener?.Neo?.Main,
+                storageKey = openerMain?.nativeRouteStorageKey,
+                token      = storageKey && win.sessionStorage?.getItem(storageKey);
+
+            if (!opener || opener.closed || !openerMain || !token) {
+                return me.#nativeWindowRoute
+            }
+
+            win.sessionStorage.removeItem(storageKey);
+
+            let route = openerMain.consumeNativeWindowRoute({
+                targetWindowId: WorkerManager.windowId,
+                token,
+                win
+            });
+
+            if (route) {
+                me.#nativeWindowRoute = route;
+
+                win.addEventListener('pagehide', () => {
+                    me.#nativeWindowRoute = null;
+
+                    try {
+                        openerMain.releaseNativeWindowRoute({...route, win})
+                    } catch {
+                        // The opener may have closed or crossed origin first; its route is unreachable either way.
+                    }
+                }, {once: true})
+            }
+
+            return me.#nativeWindowRoute
+        } catch {
+            // Cross-origin opener/sessionStorage access is expected to fail closed. The window stays visible in
+            // topology but intentionally exposes no native control route.
+            return me.#nativeWindowRoute
+        }
     }
 
     /**

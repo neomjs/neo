@@ -5,10 +5,8 @@ import Rectangle  from '../util/Rectangle.mjs';
 import StringUtil from '../util/String.mjs';
 
 const
-    doPreventDefault = e => e.preventDefault(),
-    filterTabbable   = e => !e.classList.contains('neo-focus-trap') && DomUtils.isTabbable(e) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP,
     // A number with a unit made of letters: `%` has no px value without an axis and a containing block
-    lengthRE         = /^\d*\.?\d+[a-z]+$/i,
+    lengthRE = /^\d*\.?\d+[a-z]+$/i,
 
     capturePassive = {
         capture: true,
@@ -35,14 +33,7 @@ const
         Alt    : 1,
         Meta   : 1,
         Control: 1
-    },
-    /**
-     * @summary Identifies the JSON-safe viewport Rectangle accepted by floating alignment.
-     * @param {*} value
-     * @returns {Boolean}
-     */
-    isSerializedRectangle = value => Boolean(value) && !value.nodeType &&
-        ['x', 'y', 'width', 'height'].every(key => Number.isFinite(value[key]));
+    };
 
 /**
  * @summary Main-thread singleton providing remote DOM access, geometry reads, focus control, and floating alignment.
@@ -140,6 +131,33 @@ class DomAccess extends Base {
     modalScope = null
 
     /**
+     * TreeWalker node filter accepting tabbable elements outside focus-trap sentinels.
+     * @param {HTMLElement} node Candidate DOM element
+     * @returns {Number}
+     * @protected
+     * @static
+     */
+    static filterTabbable(node) {return !node.classList.contains('neo-focus-trap') && DomUtils.isTabbable(node) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP}
+
+    /**
+     * @summary Identifies the JSON-safe viewport Rectangle accepted by floating alignment.
+     * @param {*} value Candidate alignment target
+     * @returns {Boolean}
+     * @protected
+     * @static
+     */
+    static isSerializedRectangle(value) {return Boolean(value) && !value.nodeType &&
+        ['x', 'y', 'width', 'height'].every(key => Number.isFinite(value[key]))}
+
+    /**
+     * Cancels the default browser action for a DOM event listener.
+     * @param {Event} event Native DOM event
+     * @protected
+     * @static
+     */
+    static preventDefault(event) {event.preventDefault()}
+
+    /**
      * @param {Object} config
      */
     construct(config) {
@@ -163,7 +181,7 @@ class DomAccess extends Base {
         if (!me._modalMask) {
             me._modalMask = document.createElement('div');
             me._modalMask.className = 'neo-dialog-modal-mask';
-            me._modalMask.addEventListener('mousedown', doPreventDefault, {capture : true})
+            me._modalMask.addEventListener('mousedown', DomAccess.preventDefault, {capture : true})
         }
 
         return me._modalMask
@@ -255,7 +273,7 @@ class DomAccess extends Base {
             align          = {...data},
             lastAlign      = me._aligns?.get(data.id),
             targetIsObject = typeof data.target === 'object' && !data.target?.nodeType,
-            targetIsRect   = isSerializedRectangle(data.target);
+            targetIsRect   = DomAccess.isSerializedRectangle(data.target);
 
         // The previous zone class is NOT dropped here. Removing it before the zone search knows the
         // new result means every resync passes through a classless frame, even when the zone is
@@ -1804,7 +1822,7 @@ class DomAccess extends Base {
         if (trap) {
             if (!subject.$treeWalker) {
                 subject.$treeWalker = document.createTreeWalker(subject, NodeFilter.SHOW_ELEMENT, {
-                    acceptNode: filterTabbable
+                    acceptNode: DomAccess.filterTabbable
                 });
                 topFocusTrap = subject.$topFocusTrap = document.createElement('div');
                 bottomFocusTrap = subject.$bottomFocusTrap = document.createElement('div');

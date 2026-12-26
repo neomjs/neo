@@ -7,6 +7,14 @@ import {admitWrite} from '../admitWrite.mjs';
  * @extends Neo.core.Base
  */
 class Service extends Base {
+    /**
+     * JSON-RPC method prefixes answered by this service class.
+     * @member {String[]} methodPrefixes=[]
+     * @protected
+     * @static
+     */
+    static methodPrefixes = []
+
     static config = {
         /**
          * @member {String} className='Neo.ai.client.Service'
@@ -18,6 +26,23 @@ class Service extends Base {
          * @protected
          */
         client: null
+    }
+
+    /**
+     * @summary Registers the JSON-RPC method prefixes one service instance answers onto a Client prefix map.
+     * Keeping the mapping executable on the service class gives the Client one registration path and unit
+     * tests a side-effect-free route witness without importing the Client singleton.
+     * @param {Object}                serviceMap Mutable Client prefix map.
+     * @param {Neo.ai.client.Service} service    Owning service instance.
+     * @returns {Object} The same map after registration.
+     * @static
+     */
+    static registerMethods(serviceMap, service) {
+        this.methodPrefixes.forEach(prefix => {
+            serviceMap[prefix] = service
+        });
+
+        return serviceMap
     }
 
     /**

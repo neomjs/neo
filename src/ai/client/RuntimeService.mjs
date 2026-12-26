@@ -4,34 +4,6 @@ import Service         from './Service.mjs';
 import WindowManager   from '../../manager/Window.mjs';
 
 /**
- * @summary Registers the JSON-RPC method prefixes one RuntimeService instance answers.
- * @param {Object} serviceMap Mutable Client prefix map.
- * @param {RuntimeService} service Owning service instance.
- * @returns {Object} The same map after registration.
- */
-export function registerRuntimeServiceMethods(serviceMap, service) {
-    return Object.assign(serviceMap, {
-        check_namespace      : service,
-        close_window         : service,
-        focus_window         : service,
-        get_dom_event        : service,
-        get_drag             : service,
-        get_method_source    : service,
-        get_namespace_tree   : service,
-        get_neo_config       : service,
-        get_route            : service,
-        get_window           : service,
-        inspect_class        : service,
-        open_component_window: service,
-        patch_code           : service,
-        position_window      : service,
-        reload_page          : service,
-        set_neo_config       : service,
-        set_route            : service
-    })
-}
-
-/**
  * @summary JSON-RPC service inspecting the running engine: namespaces, DOM events, drag state, routes and windows.
  *
  * Handles runtime environment related Neural Link requests.
@@ -39,6 +11,32 @@ export function registerRuntimeServiceMethods(serviceMap, service) {
  * @extends Neo.ai.client.Service
  */
 class RuntimeService extends Service {
+    /**
+     * JSON-RPC method prefixes answered by this service.
+     * @member {String[]} methodPrefixes
+     * @protected
+     * @static
+     */
+    static methodPrefixes = [
+        'check_namespace',
+        'close_window',
+        'focus_window',
+        'get_dom_event',
+        'get_drag',
+        'get_method_source',
+        'get_namespace_tree',
+        'get_neo_config',
+        'get_route',
+        'get_window',
+        'inspect_class',
+        'open_component_window',
+        'patch_code',
+        'position_window',
+        'reload_page',
+        'set_neo_config',
+        'set_route'
+    ]
+
     static config = {
         /**
          * @member {String} className='Neo.ai.client.RuntimeService'

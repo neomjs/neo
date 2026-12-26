@@ -2,14 +2,10 @@ import Base      from './Base.mjs';
 import DomAccess from '../DomAccess.mjs';
 
 /**
- * Internal typed abort. The atomic input drivers convert it to a structured failure receipt.
+ * Unforgeable brand tagging internal abort errors produced by {@link Neo.main.addon.EventSimulator.createDriveAbort}.
+ * @type {Symbol}
  */
-class DriveAbort extends Error {
-    constructor(phase, code, message) {
-        super(message);
-        Object.assign(this, {code, phase})
-    }
-}
+const driveAbortSymbol = Symbol('driveAbort');
 
 /**
  * The pointer event the platform fires ahead of the compatibility mouse event of a press, a move and
@@ -32,78 +28,6 @@ const gestureNodeGenerations = new WeakMap(),
       gestureReplays         = new WeakMap();
 
 let nextGestureNodeGeneration = 0;
-
-/**
- * @param {{x:Number,y:Number}} a
- * @param {{x:Number,y:Number}} b
- * @returns {Number}
- */
-function pointDistance(a, b) {
-    return Math.hypot(b.x - a.x, b.y - a.y)
-}
-
-/**
- * @param {{screen:Object,sourceEventClient:Object}} from
- * @param {{screen:Object,sourceEventClient:Object}} to
- * @param {Number} ratio
- * @returns {{screen:Object,sourceEventClient:Object}}
- */
-function interpolatePoint(from, to, ratio) {
-    const interpolate = (a, b) => a + (b - a) * ratio;
-
-    return {
-        screen: {
-            x: interpolate(from.screen.x, to.screen.x),
-            y: interpolate(from.screen.y, to.screen.y)
-        },
-        sourceEventClient: {
-            x: interpolate(from.sourceEventClient.x, to.sourceEventClient.x),
-            y: interpolate(from.sourceEventClient.y, to.sourceEventClient.y)
-        }
-    }
-}
-
-/**
- * @summary Samples one resolved polyline at a physical distance from its source.
- * @param {Object} source
- * @param {Object[]} path
- * @param {Number} distance
- * @returns {Object}
- */
-function pointAtDistance(source, path, distance) {
-    let prior     = source,
-        traversed = 0;
-
-    for (const point of path) {
-        const segment = pointDistance(prior.sourceEventClient, point.sourceEventClient);
-
-        if (traversed + segment >= distance) {
-            return interpolatePoint(prior, point, segment === 0 ? 1 : (distance - traversed) / segment)
-        }
-
-        traversed += segment;
-        prior      = point
-    }
-
-    return path.at(-1)
-}
-
-/**
- * @param {Object} source
- * @param {Object[]} path
- * @returns {Number}
- */
-function pathLength(source, path) {
-    let prior = source,
-        total = 0;
-
-    path.forEach(point => {
-        total += pointDistance(prior.sourceEventClient, point.sourceEventClient);
-        prior  = point
-    });
-
-    return total
-}
 
 /**
  * @summary Main thread addon to simulate native DOM events, used by Neural Link for advanced E2E testing and automation.
@@ -154,6 +78,115 @@ class EventSimulator extends Base {
      * @protected
      */
     syntheticPointerId = 2_147_483_647
+
+    /**
+     * @summary Builds an internal typed abort error converted to a structured failure receipt by the input drivers.
+     * @param {Object} data
+     * @param {String} data.code    Machine-readable abort code
+     * @param {String} data.message Human-readable abort description
+     * @param {String} data.phase   Stage or status associated with the abort
+     * @returns {Error}
+     * @protected
+     * @static
+     */
+    static createDriveAbort({code, message, phase}) {
+        let error = new Error(message);
+
+        error.code              = code;
+        error.phase             = phase;
+        error[driveAbortSymbol] = true;
+
+        return error
+    }
+
+    /**
+     * @summary Linearly interpolates screen and source-client coordinates between two resolved points.
+     * @param {Object} data
+     * @param {{screen:Object,sourceEventClient:Object}} data.from  Start point
+     * @param {Number}                                   data.ratio Normalized interpolation factor in `[0, 1]`
+     * @param {{screen:Object,sourceEventClient:Object}} data.to    End point
+     * @returns {{screen:Object,sourceEventClient:Object}}
+     * @protected
+     * @static
+     */
+    static interpolatePoint({from, ratio, to}) {
+        let interpolate = (a, b) => a + (b - a) * ratio;
+
+        return {
+            screen: {
+                x: interpolate(from.screen.x, to.screen.x),
+                y: interpolate(from.screen.y, to.screen.y)
+            },
+            sourceEventClient: {
+                x: interpolate(from.sourceEventClient.x, to.sourceEventClient.x),
+                y: interpolate(from.sourceEventClient.y, to.sourceEventClient.y)
+            }
+        }
+    }
+
+    /**
+     * @summary Computes the cumulative Euclidean length of a resolved drag polyline.
+     * @param {Object}   source Starting resolved point
+     * @param {Object[]} path   Subsequent resolved waypoints and destination
+     * @returns {Number}
+     * @protected
+     * @static
+     */
+    static pathLength(source, path) {
+        let prior = source,
+            total = 0;
+
+        path.forEach(point => {
+            total += EventSimulator.pointDistance(prior.sourceEventClient, point.sourceEventClient);
+            prior  = point
+        });
+
+        return total
+    }
+
+    /**
+     * @summary Samples one resolved polyline at a physical distance from its source.
+     * @param {Object}   data
+     * @param {Number}   data.distance Distance along the polyline from `source`
+     * @param {Object[]} data.path     Ordered resolved waypoints and destination
+     * @param {Object}   data.source   Starting resolved point
+     * @returns {Object}
+     * @protected
+     * @static
+     */
+    static pointAtDistance({distance, path, source}) {
+        let prior     = source,
+            traversed = 0;
+
+        for (const point of path) {
+            let segment = EventSimulator.pointDistance(prior.sourceEventClient, point.sourceEventClient);
+
+            if (traversed + segment >= distance) {
+                return EventSimulator.interpolatePoint({
+                    from : prior,
+                    ratio: segment === 0 ? 1 : (distance - traversed) / segment,
+                    to   : point
+                })
+            }
+
+            traversed += segment;
+            prior      = point
+        }
+
+        return path.at(-1)
+    }
+
+    /**
+     * @summary Computes Euclidean distance between two 2D points.
+     * @param {{x:Number,y:Number}} a First point
+     * @param {{x:Number,y:Number}} b Second point
+     * @returns {Number}
+     * @protected
+     * @static
+     */
+    static pointDistance(a, b) {
+        return Math.hypot(b.x - a.x, b.y - a.y)
+    }
 
     /**
      * @summary Dispatches a native DOM event on a target element.
@@ -457,7 +490,11 @@ class EventSimulator extends Base {
             return false
         }
 
-        replay.controller.abort(new DriveAbort('interrupted', 'GESTURE_WRITER_DEPARTED', 'the replay writer disconnected'));
+        replay.controller.abort(EventSimulator.createDriveAbort({
+            code   : 'GESTURE_WRITER_DEPARTED',
+            message: 'the replay writer disconnected',
+            phase  : 'interrupted'
+        }));
         return true
     }
 
@@ -510,7 +547,7 @@ class EventSimulator extends Base {
             }
         };
 
-        const interrupt   = (code, message) => controller.abort(new DriveAbort('interrupted', code, message)),
+        const interrupt   = (code, message) => controller.abort(EventSimulator.createDriveAbort({code, message, phase: 'interrupted'})),
               onPageHide  = () => interrupt('GESTURE_WINDOW_DEPARTED', 'the owning document is departing'),
               onDeadline  = () => interrupt('GESTURE_TIMEOUT', 'the contact trace exceeded its execution deadline'),
               matchesPath = () => {
@@ -554,25 +591,25 @@ class EventSimulator extends Base {
 
         try {
             if (windowId !== Neo.worker.Manager?.windowId) {
-                throw new DriveAbort('unavailable', 'GESTURE_WINDOW_MISMATCH', 'the request did not reach its named Main window')
+                throw EventSimulator.createDriveAbort({code: 'GESTURE_WINDOW_MISMATCH', message: 'the request did not reach its named Main window', phase: 'unavailable'})
             }
 
             documentRef = this.getDriveDocument();
             const view = documentRef.defaultView;
 
             if (typeof view?.Touch !== 'function' || typeof view.TouchEvent !== 'function') {
-                throw new DriveAbort('unavailable', 'TOUCH_UNAVAILABLE', 'the owning window cannot construct TouchEvents')
+                throw EventSimulator.createDriveAbort({code: 'TOUCH_UNAVAILABLE', message: 'the owning window cannot construct TouchEvents', phase: 'unavailable'})
             }
 
             node = this.getGestureNode(target, documentRef);
 
             if (!node) {
-                throw new DriveAbort('unavailable', 'GESTURE_TARGET_UNAVAILABLE', 'the target is not live in the owning document')
+                throw EventSimulator.createDriveAbort({code: 'GESTURE_TARGET_UNAVAILABLE', message: 'the target is not live in the owning document', phase: 'unavailable'})
             }
 
             if (replayId !== undefined || targetPath !== undefined) {
                 if (typeof replayId !== 'string' || !replayId || !Array.isArray(targetPath) || !matchesPath()) {
-                    throw new DriveAbort('unavailable', 'GESTURE_TARGET_OWNER_MISMATCH', 'the target no longer matches the admitted DOM ancestry')
+                    throw EventSimulator.createDriveAbort({code: 'GESTURE_TARGET_OWNER_MISMATCH', message: 'the target no longer matches the admitted DOM ancestry', phase: 'unavailable'})
                 }
 
                 gestureReplays.set(this, {controller, replayId, windowId})
@@ -581,7 +618,7 @@ class EventSimulator extends Base {
             const initialRect = node.getBoundingClientRect();
 
             if (!Number.isFinite(initialRect.left) || !Number.isFinite(initialRect.top) || !(initialRect.width > 0 && initialRect.height > 0)) {
-                throw new DriveAbort('unavailable', 'GESTURE_TARGET_UNAVAILABLE', 'the target has no rendered border box')
+                throw EventSimulator.createDriveAbort({code: 'GESTURE_TARGET_UNAVAILABLE', message: 'the target has no rendered border box', phase: 'unavailable'})
             }
 
             const toTouch = ({id, identifier, x, y}) => {
@@ -589,7 +626,7 @@ class EventSimulator extends Base {
                       clientY = initialRect.top  + y;
 
                 if (!Number.isFinite(clientX) || !Number.isFinite(clientY)) {
-                    throw new DriveAbort('invalid', 'GESTURE_COORDINATE_OVERFLOW', 'a contact does not resolve to finite client coordinates')
+                    throw EventSimulator.createDriveAbort({code: 'GESTURE_COORDINATE_OVERFLOW', message: 'a contact does not resolve to finite client coordinates', phase: 'invalid'})
                 }
 
                 return {clientX, clientY, id, identifier, target: node}
@@ -617,7 +654,7 @@ class EventSimulator extends Base {
                       const point = expectedList[index];
 
                       if (touch.identifier !== point?.identifier || touch.target !== node) {
-                          throw new DriveAbort('interrupted', 'GESTURE_OBSERVATION_MISMATCH', 'the observed contacts do not match the dispatched identities')
+                          throw EventSimulator.createDriveAbort({code: 'GESTURE_OBSERVATION_MISMATCH', message: 'the observed contacts do not match the dispatched identities', phase: 'interrupted'})
                       }
 
                       return {clientX: touch.clientX, clientY: touch.clientY, id: point.id}
@@ -656,11 +693,11 @@ class EventSimulator extends Base {
                     const event = dispatch(node, step.type, touches, changed);
 
                     if (!event) {
-                        throw new DriveAbort('interrupted', 'GESTURE_EVENT_NOT_OBSERVED', `no correlated ${step.type} was observed`)
+                        throw EventSimulator.createDriveAbort({code: 'GESTURE_EVENT_NOT_OBSERVED', message: `no correlated ${step.type} was observed`, phase: 'interrupted'})
                     }
 
                     if (event.touches.length !== touches.length || event.changedTouches.length !== changed.length) {
-                        throw new DriveAbort('interrupted', 'GESTURE_OBSERVATION_MISMATCH', 'the observed contact counts differ from the dispatched frame')
+                        throw EventSimulator.createDriveAbort({code: 'GESTURE_OBSERVATION_MISMATCH', message: 'the observed contact counts differ from the dispatched frame', phase: 'interrupted'})
                     }
 
                     const activePoints = verify(event.touches, touches), changedPoints = verify(event.changedTouches, changed);
@@ -814,7 +851,7 @@ class EventSimulator extends Base {
                 return result.success
             },
             fail = (phase, code, message) => {
-                throw new DriveAbort(phase, code, message)
+                throw EventSimulator.createDriveAbort({code, message, phase})
             };
 
         try {
@@ -843,7 +880,7 @@ class EventSimulator extends Base {
             }
 
             const
-                total       = pathLength(source, path),
+                total       = EventSimulator.pathLength(source, path),
                 armDistance = minDistance + 1;
 
             if (total < armDistance) {
@@ -869,7 +906,7 @@ class EventSimulator extends Base {
 
             await this.timeout(delayMs);
 
-            if (!dispatchMove(pointAtDistance(source, path, armDistance))) {
+            if (!dispatchMove(EventSimulator.pointAtDistance({distance: armDistance, path, source}))) {
                 fail('dispatch', 'ARMING_MOVE_DISPATCH_FAILED', 'the threshold-crossing move could not be dispatched')
             }
 
@@ -884,7 +921,7 @@ class EventSimulator extends Base {
 
                 const distance = armDistance + (total - armDistance) * index / steps;
 
-                if (!dispatchMove(pointAtDistance(source, path, distance))) {
+                if (!dispatchMove(EventSimulator.pointAtDistance({distance, path, source}))) {
                     fail('dispatch', 'MOVE_DISPATCH_FAILED', `post-arm move ${index} could not be dispatched`)
                 }
             }
@@ -912,8 +949,8 @@ class EventSimulator extends Base {
             receipt.phase   = 'complete';
             receipt.success = true
         } catch (error) {
-            abort = error instanceof DriveAbort ? error :
-                new DriveAbort('dispatch', 'DRIVE_DRAG_FAILED', error?.message || String(error))
+            abort = error?.[driveAbortSymbol] ? error :
+                EventSimulator.createDriveAbort({code: 'DRIVE_DRAG_FAILED', message: error?.message || String(error), phase: 'dispatch'})
         } finally {
             if (receipt.dispatch.down && !receipt.released) {
                 receipt.cleanup.attempted = true;
@@ -928,7 +965,7 @@ class EventSimulator extends Base {
                 receipt.cleanup.succeeded = cleanup.success;
 
                 if (!cleanup.success) {
-                    abort = new DriveAbort('cleanup', 'CLEANUP_RELEASE_FAILED', 'best-effort pointerup cleanup failed')
+                    abort = EventSimulator.createDriveAbort({code: 'CLEANUP_RELEASE_FAILED', message: 'best-effort pointerup cleanup failed', phase: 'cleanup'})
                 }
             }
 

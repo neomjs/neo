@@ -2,72 +2,6 @@ import Base                                       from '../../core/Base.mjs';
 import {evaluateExpectations, validateTourScript} from './tourScript.mjs';
 
 /**
- * @summary True only for plain JSON-object-shaped values.
- * @param {*} value
- * @returns {Boolean}
- */
-function isPlainObject(value) {
-    if (value === null || typeof value !== 'object') return false;
-
-    const proto = Object.getPrototypeOf(value);
-
-    return proto === Object.prototype || proto === null
-}
-
-/**
- * @summary Validates the settlement receipt returned by an injected cross-window host.
- * Rejected steps may omit document/witness data; successful steps must prove both document
- * outcomes plus the surviving component identity and target-document mount lifecycle.
- * @param {*} result
- * @returns {String[]} validation errors
- */
-function validateCrossWindowResult(result) {
-    const errors = [];
-
-    if (!isPlainObject(result)) {
-        return ['cross-window executor returned a non-object receipt']
-    }
-
-    if (typeof result.applied !== 'boolean') {
-        errors.push('cross-window receipt.applied must be a Boolean')
-    }
-
-    if (!Array.isArray(result.errors) || result.errors.some(error => typeof error !== 'string')) {
-        errors.push('cross-window receipt.errors must be an array of strings')
-    }
-
-    if (result.applied === true) {
-        if (result.errors?.length) {
-            errors.push('cross-window receipt cannot be applied with non-empty errors')
-        }
-
-        if (!isPlainObject(result.sourceDocument)) {
-            errors.push('cross-window applied receipt requires a plain sourceDocument')
-        }
-
-        if (!isPlainObject(result.targetDocument)) {
-            errors.push('cross-window applied receipt requires a plain targetDocument')
-        }
-
-        if (!isPlainObject(result.witness)) {
-            errors.push('cross-window applied receipt requires witness {instanceId, mountCount}')
-        } else {
-            if (typeof result.witness.instanceId !== 'string' || result.witness.instanceId.length < 1) {
-                errors.push('cross-window witness.instanceId must be a non-empty string')
-            }
-
-            if (!Number.isInteger(result.witness.mountCount) || result.witness.mountCount < 0) {
-                errors.push('cross-window witness.mountCount must be a non-negative integer')
-            }
-        }
-    } else if (result.applied === false && result.errors?.length < 1) {
-        errors.push('cross-window rejected receipt requires at least one error')
-    }
-
-    return errors
-}
-
-/**
  * @summary Executes `neo.tour.script.v1` scripts against a live dock workspace with
  * deterministic operation ordering — the player behind demo tours, e2e replays and video takes.
  *
@@ -223,6 +157,76 @@ class TourRunner extends Base {
      */
     get running() {
         return this.#running
+    }
+
+    /**
+     * @summary True only for plain JSON-object-shaped values.
+     * @param {*} value Candidate value to inspect
+     * @returns {Boolean}
+     * @protected
+     * @static
+     */
+    static isPlainObject(value) {
+        if (value === null || typeof value !== 'object') return false;
+
+        let proto = Object.getPrototypeOf(value);
+
+        return proto === Object.prototype || proto === null
+    }
+
+    /**
+     * @summary Validates the settlement receipt returned by an injected cross-window host.
+     * Rejected steps may omit document/witness data; successful steps must prove both document
+     * outcomes plus the surviving component identity and target-document mount lifecycle.
+     * @param {*} result Settlement receipt returned by the cross-window executor
+     * @returns {String[]} validation errors
+     * @protected
+     * @static
+     */
+    static validateCrossWindowResult(result) {
+        let errors = [];
+
+        if (!TourRunner.isPlainObject(result)) {
+            return ['cross-window executor returned a non-object receipt']
+        }
+
+        if (typeof result.applied !== 'boolean') {
+            errors.push('cross-window receipt.applied must be a Boolean')
+        }
+
+        if (!Array.isArray(result.errors) || result.errors.some(error => typeof error !== 'string')) {
+            errors.push('cross-window receipt.errors must be an array of strings')
+        }
+
+        if (result.applied === true) {
+            if (result.errors?.length) {
+                errors.push('cross-window receipt cannot be applied with non-empty errors')
+            }
+
+            if (!TourRunner.isPlainObject(result.sourceDocument)) {
+                errors.push('cross-window applied receipt requires a plain sourceDocument')
+            }
+
+            if (!TourRunner.isPlainObject(result.targetDocument)) {
+                errors.push('cross-window applied receipt requires a plain targetDocument')
+            }
+
+            if (!TourRunner.isPlainObject(result.witness)) {
+                errors.push('cross-window applied receipt requires witness {instanceId, mountCount}')
+            } else {
+                if (typeof result.witness.instanceId !== 'string' || result.witness.instanceId.length < 1) {
+                    errors.push('cross-window witness.instanceId must be a non-empty string')
+                }
+
+                if (!Number.isInteger(result.witness.mountCount) || result.witness.mountCount < 0) {
+                    errors.push('cross-window witness.mountCount must be a non-negative integer')
+                }
+            }
+        } else if (result.applied === false && result.errors?.length < 1) {
+            errors.push('cross-window rejected receipt requires at least one error')
+        }
+
+        return errors
     }
 
     /**
@@ -453,7 +457,7 @@ class TourRunner extends Base {
                         ])
                     }
 
-                    let receiptErrors = validateCrossWindowResult(result);
+                    let receiptErrors = me.constructor.validateCrossWindowResult(result);
 
                     if (receiptErrors.length > 0) {
                         return me.#abort(receiptErrors.map(error => `${sceneId}[${stepIndex}] ${error}`))

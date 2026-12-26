@@ -10,46 +10,6 @@ const
     minStepDurationMs = 16;
 
 /**
- * @param {String} phase
- * @param {String} code
- * @param {String} message
- * @param {Object|null} source
- * @param {Object|null} destination
- * @returns {Object}
- */
-function driveFailure(phase, code, message, source=null, destination=null) {
-    return {
-        cleanup : {attempted: false, succeeded: true},
-        destination,
-        dispatch: {down: false, moveCount: 0, up: false},
-        error   : {code, message},
-        observed: {ended: false, moveCount: 0, started: false},
-        phase,
-        released: false,
-        sensor  : null,
-        source,
-        success : false
-    }
-}
-
-/**
- * @summary Registers the JSON-RPC method prefixes owned by one InteractionService instance.
- * Keeping the mapping executable here gives the Client one registration path and unit tests one
- * side-effect-free route witness; importing the Client singleton solely to inspect its map would
- * open a real transport in every test worker.
- * @param {Object} serviceMap Mutable Client prefix map.
- * @param {InteractionService} service Owning service instance.
- * @returns {Object} The same map after registration.
- */
-export function registerInteractionServiceMethods(serviceMap, service) {
-    return Object.assign(serviceMap, {
-        drive_drag    : service,
-        drive_gesture : service,
-        simulate_event: service
-    })
-}
-
-/**
  * @summary JSON-RPC service simulating real pointer, keyboard and drag interactions through an app's windows.
  *
  * Service for handling interaction simulation commands.
@@ -58,12 +18,51 @@ export function registerInteractionServiceMethods(serviceMap, service) {
  * @extends Neo.ai.client.Service
  */
 class InteractionService extends Service {
+    /**
+     * JSON-RPC method prefixes answered by this service.
+     * @member {String[]} methodPrefixes
+     * @protected
+     * @static
+     */
+    static methodPrefixes = [
+        'drive_drag',
+        'drive_gesture',
+        'simulate_event'
+    ]
+
     static config = {
         /**
          * @member {String} className='Neo.ai.client.InteractionService'
          * @protected
          */
         className: 'Neo.ai.client.InteractionService'
+    }
+
+    /**
+     * @summary Builds a structured failure receipt for {@link #driveDrag}.
+     * @param {Object}      data
+     * @param {String}      data.code               Machine-readable failure code
+     * @param {Object|null} [data.destination=null] Resolved destination point, when available
+     * @param {String}      data.message            Human-readable failure description
+     * @param {String}      data.phase              Stage at which the drag failed
+     * @param {Object|null} [data.source=null]      Resolved source point, when available
+     * @returns {Object}
+     * @protected
+     * @static
+     */
+    static createDriveFailure({code, destination=null, message, phase, source=null}) {
+        return {
+            cleanup : {attempted: false, succeeded: true},
+            destination,
+            dispatch: {down: false, moveCount: 0, up: false},
+            error   : {code, message},
+            observed: {ended: false, moveCount: 0, started: false},
+            phase,
+            released: false,
+            sensor  : null,
+            source,
+            success : false
+        }
     }
 
     /** @member {Map<String,Set>} #gestureReplays Outstanding replays by their attributed writer. */
@@ -369,15 +368,21 @@ class InteractionService extends Service {
             });
 
             return Neo.isObject(outcome) ? outcome :
-                driveFailure('dispatch', 'INVALID_DRIVE_RESPONSE', 'source Main returned no structured drive receipt', resolvedSource, resolvedDestination)
+                InteractionService.createDriveFailure({
+                    code       : 'INVALID_DRIVE_RESPONSE',
+                    destination: resolvedDestination,
+                    message    : 'source Main returned no structured drive receipt',
+                    phase      : 'dispatch',
+                    source     : resolvedSource
+                })
         } catch (error) {
-            return driveFailure(
-                executionStarted ? 'dispatch' : 'resolution',
-                executionStarted ? 'DRIVE_RPC_FAILED' : 'DRIVE_RESOLUTION_FAILED',
-                error?.message || String(error),
-                resolvedSource,
-                resolvedDestination
-            )
+            return InteractionService.createDriveFailure({
+                code       : executionStarted ? 'DRIVE_RPC_FAILED' : 'DRIVE_RESOLUTION_FAILED',
+                destination: resolvedDestination,
+                message    : error?.message || String(error),
+                phase      : executionStarted ? 'dispatch' : 'resolution',
+                source     : resolvedSource
+            })
         }
     }
 

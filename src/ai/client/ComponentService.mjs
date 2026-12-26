@@ -4,28 +4,6 @@ import VdomUtil                from '../../util/VDom.mjs';
 import {loadThemeHookManifest} from '../../util/Theme.mjs';
 
 /**
- * @summary Registers the JSON-RPC method prefixes one ComponentService instance answers.
- * @param {Object} serviceMap Mutable Client prefix map.
- * @param {ComponentService} service Owning service instance.
- * @returns {Object} The same map after registration.
- */
-export function registerComponentServiceMethods(serviceMap, service) {
-    return Object.assign(serviceMap, {
-        get_component      : service,
-        get_computed_styles: service,
-        get_dom_rect       : service,
-        get_vdom           : service,
-        get_vdom_vnode     : service,
-        get_vnode          : service,
-        highlight_component: service,
-        observe_motion     : service,
-        query_component    : service,
-        query_vdom         : service,
-        verify_component   : service
-    })
-}
-
-/**
  * @summary JSON-RPC service exposing component inspection: computed styles, DOM rects, component, VDOM and VNode trees, and motion or consistency checks.
  *
  * Handles component-related Neural Link requests.
@@ -33,6 +11,26 @@ export function registerComponentServiceMethods(serviceMap, service) {
  * @extends Neo.ai.client.Service
  */
 class ComponentService extends Service {
+    /**
+     * JSON-RPC method prefixes answered by this service.
+     * @member {String[]} methodPrefixes
+     * @protected
+     * @static
+     */
+    static methodPrefixes = [
+        'get_component',
+        'get_computed_styles',
+        'get_dom_rect',
+        'get_vdom',
+        'get_vdom_vnode',
+        'get_vnode',
+        'highlight_component',
+        'observe_motion',
+        'query_component',
+        'query_vdom',
+        'verify_component'
+    ]
+
     static config = {
         /**
          * @member {String} className='Neo.ai.client.ComponentService'

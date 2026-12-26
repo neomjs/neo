@@ -16,21 +16,6 @@ import VDomUtil           from '../../util/VDom.mjs';
 const CSS_FLEX_BASIS = /^(?:auto|content|0|\+?(?:\d+\.?\d*|\.\d+)(?:%|px|em|rem|ex|ch|cap|ic|lh|rlh|vw|vh|vi|vb|vmin|vmax|cm|mm|q|in|pt|pc))$/;
 
 /**
- * @summary Reads a `flex` token that must be a non-negative number — the grow and shrink positions.
- *
- * CSS rejects a negative grow or shrink, and a rejected token invalidates the **whole declaration**,
- * so such an item is not flexible at all rather than flexible by its leading number.
- * @param {String} token
- * @returns {Number|null} The value, or `null` when the token cannot hold that position.
- * @private
- */
-function toFlexFactor(token) {
-    const factor = Number(token);
-
-    return Number.isFinite(factor) && factor >= 0 ? factor : null
-}
-
-/**
  * @summary Sorts the widgets of a dashboard by dragging them, also into another window or into a popup.
  *
  * {@link Neo.dashboard.Container} creates it. Zones with the same `sortGroup` exchange widgets between windows which
@@ -73,6 +58,22 @@ class DashboardSortZone extends SortZone {
      * @protected
      */
     isRemoteDragging = false
+
+    /**
+     * @summary Reads a `flex` token that must be a non-negative number — the grow and shrink positions.
+     *
+     * CSS rejects a negative grow or shrink, and a rejected token invalidates the **whole declaration**,
+     * so such an item is not flexible at all rather than flexible by its leading number.
+     * @param {String} token Candidate CSS flex grow or shrink token
+     * @returns {Number|null} The value, or `null` when the token cannot hold that position.
+     * @protected
+     * @static
+     */
+    static toFlexFactor(token) {
+        let factor = Number(token);
+
+        return Number.isFinite(factor) && factor >= 0 ? factor : null
+    }
 
     /**
      * @param {Object} config
@@ -328,7 +329,7 @@ class DashboardSortZone extends SortZone {
             return null
         }
 
-        let grow = toFlexFactor(tokens[0]);
+        let grow = DashboardSortZone.toFlexFactor(tokens[0]);
 
         // A lone token that is not a factor must be a basis, and CSS grows a lone basis by 1.
         if (grow === null) {
@@ -340,11 +341,11 @@ class DashboardSortZone extends SortZone {
         // `1 1 none` leave the item not flexible; reading grow off token 0 and trusting the rest
         // would invent weight 1 for all four. Validating position 0 alone was the same defect this
         // method exists to remove, one position further along.
-        if (tokens.length === 3 && (toFlexFactor(tokens[1]) === null || !CSS_FLEX_BASIS.test(tokens[2]))) {
+        if (tokens.length === 3 && (DashboardSortZone.toFlexFactor(tokens[1]) === null || !CSS_FLEX_BASIS.test(tokens[2]))) {
             return null
         }
 
-        if (tokens.length === 2 && toFlexFactor(tokens[1]) === null && !CSS_FLEX_BASIS.test(tokens[1])) {
+        if (tokens.length === 2 && DashboardSortZone.toFlexFactor(tokens[1]) === null && !CSS_FLEX_BASIS.test(tokens[1])) {
             return null
         }
 

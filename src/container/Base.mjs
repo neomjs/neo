@@ -10,8 +10,6 @@ import NeoArray       from '../util/Array.mjs';
 import VDomUpdate     from '../manager/VDomUpdate.mjs';
 import {isDescriptor} from '../core/ConfigSymbols.mjs';
 
-const byWeight = ({ weight : lhs = 0 }, { weight : rhs = 0 }) => lhs - rhs;
-
 /**
  * @summary Base container primitive managing child component lifecycles, layouts, theme inheritance, and region elevation.
  *
@@ -368,6 +366,20 @@ class Container extends Component {
     }
 
     /**
+     * Comparator ordering keyed container items by their numeric `weight` property.
+     * @param {Object} a            First item config
+     * @param {Number} [a.weight=0] First item weight
+     * @param {Object} b            Second item config
+     * @param {Number} [b.weight=0] Second item weight
+     * @returns {Number}
+     * @protected
+     * @static
+     */
+    static byWeight({weight: lhs=0}, {weight: rhs=0}) {
+        return lhs - rhs
+    }
+
+    /**
      * Convert items object to an array for onward storage as _items
      * @param {Object|Object[]} value
      * @param {Object|Object[]} oldValue
@@ -388,7 +400,7 @@ class Container extends Component {
             }
 
             if (hasWeight) {
-                result.sort(byWeight)
+                result.sort(Container.byWeight)
             }
 
             value = result
