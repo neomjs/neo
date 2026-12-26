@@ -109,12 +109,6 @@ class DragDrop extends Base {
             resizablePlugin = ownerAlive ? owner.getPlugin(me.resizablePluginType) : null,
             wasResizing     = me.isEventResizing;
 
-        me.set({
-            isBarDragging  : false,
-            isDragging     : false,
-            isEventResizing: false
-        });
-
         if (record) {
             delete me[newRecordSymbol];
 
@@ -253,7 +247,7 @@ class DragDrop extends Base {
 
             owner.getPlugin(me.resizablePluginType)?.onDragEnd(data);
 
-            if (owner.eventDragZone && (!data?.dragZoneId || Neo.get(data.dragZoneId) !== owner.eventDragZone)) {
+            if (owner.eventDragZone?.eventRecord === record && (!data?.dragZoneId || Neo.get(data.dragZoneId) !== owner.eventDragZone)) {
                 owner.eventDragZone.dragEnd({...data, cancelled: true})
             }
 
@@ -288,7 +282,11 @@ class DragDrop extends Base {
                 }
 
                 owner.getPlugin(me.resizablePluginType)?.onDragEnd(data)
-            }).catch(Neo.emptyFn)
+            }).catch(e => {
+                if (e !== Neo.isDestroyed) {
+                    throw e
+                }
+            })
         }
     }
 
@@ -356,7 +354,7 @@ class DragDrop extends Base {
                 // wait until the new event got mounted
                 await me.timeout(50);
 
-                if (me.isDestroyed || owner.isDestroyed || !me.isDragging || me[newRecordSymbol] !== record) {
+                if (!me.isDragging || me[newRecordSymbol] !== record) {
                     return
                 }
 
@@ -364,8 +362,7 @@ class DragDrop extends Base {
                 dragElement = VDomUtil.find(owner.vdom, eventId)?.vdom;
 
                 if (!dragElement) {
-                    me.isDragging = false;
-                    delete me[newRecordSymbol];
+                    me.onColumnDragCancel();
                     return
                 }
 
@@ -379,17 +376,17 @@ class DragDrop extends Base {
                 owner.getPlugin(me.resizablePluginType)?.onDragStart(data);
                 await eventDragZone.dragStart(data);
 
-                if (me.isDestroyed || owner.isDestroyed || !me.isDragging || me[newRecordSymbol] !== record) {
+                if (!me.isDragging || me[newRecordSymbol] !== record) {
                     return
                 }
 
                 await me.timeout(50);
 
-                if (!me.isDestroyed && !owner.isDestroyed && me.isDragging && me[newRecordSymbol] === record) {
-                    Neo.applyDeltas(me.windowId, {
+                if (me.isDragging && me[newRecordSymbol] === record) {
+                    await Neo.applyDeltas(me.windowId, {
                         id   : eventId,
                         style: {opacity: 0}
-                    })?.catch?.(Neo.emptyFn)
+                    })
                 }
             } catch (e) {
                 if (e !== Neo.isDestroyed) {
@@ -509,7 +506,7 @@ class DragDrop extends Base {
             {owner}         = me,
             {eventDragZone} = owner;
 
-        if (owner.enableDrag && eventDragZone && !me.isSplitPart(data)) {
+        if (owner.enableDrag && eventDragZone && me.isDragging && !me.isSplitPart(data)) {
             eventDragZone.dragEnd();
 
             if (!me.isTopLevelEvent(data)) {
@@ -532,7 +529,7 @@ class DragDrop extends Base {
         let me      = this,
             {owner} = me;
 
-        if (owner.enableDrag && !me.isSplitPart(data)) {
+        if (owner.enableDrag && me.isDragging && !me.isSplitPart(data)) {
             if (!me.isTopLevelEvent(data)) {
                 data = me.adjustResizeEvent(data)
             }
@@ -569,7 +566,7 @@ class DragDrop extends Base {
 
             eventDragZone = me.getEventDragZone({
                 dragElement,
-                enableResizingAcrossOppositeEdge: modelData?.events?.enableResizingAcrossOppositeEdge ?? true,
+                enableResizingAcrossOppositeEdge: modelData.events.enableResizingAcrossOppositeEdge,
                 eventRecord                     : owner.eventStore.get(dragElement.flag),
                 proxyParentId                   : data.path[1].id
             });

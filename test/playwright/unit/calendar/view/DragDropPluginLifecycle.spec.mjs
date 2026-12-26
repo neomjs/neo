@@ -352,7 +352,25 @@ test.describe('Calendar week and month DragDrop plugin lifecycle safety', () => 
             expect(dragZone.isDestroyed).toBe(true);
             expect(component.eventDragZone).toBeNull();
             expect(component.getPlugin('calendar-month-dragdrop')).toBeNull();
-            expect(unhandledRejections).toEqual([])
+            expect(unhandledRejections).toEqual([]);
+
+            // Also verify month DragDrop#destroy() skips owner.removeDomListeners when owner itself is destroying
+            const dyingFixture = await createMonthFixture();
+            let   removeCalls  = 0;
+
+            dyingFixture.component.removeDomListeners = () => {
+                removeCalls++
+            };
+
+            try {
+                dyingFixture.component.destroy();
+                expect(removeCalls).toBe(0);
+                expect(dyingFixture.plugin.isDestroyed).toBe(true)
+            } finally {
+                !dyingFixture.component.isDestroyed && dyingFixture.component.destroy();
+                dyingFixture.calendarStore.destroy();
+                dyingFixture.eventStore.destroy()
+            }
         } finally {
             component.destroy();
             calendarStore.destroy();
@@ -534,14 +552,14 @@ test.describe('Calendar week and month DragDrop plugin lifecycle safety', () => 
             expect(resizableDragEndCalls).toBe(0);
             expect(unhandledRejections).toEqual([]);
 
-            // Also verify a rejected Neo.applyDeltas inside onColumnDragEnd produces no unhandled rejection
+            // Also verify a Neo.isDestroyed rejection inside onColumnDragEnd produces no unhandled rejection
             const secondFixture = await createWeekFixture({includeResizable: false}),
                   secondWait    = createDeferred();
 
             try {
                 secondFixture.plugin.timeout = () => secondWait.promise;
                 Neo.applyDeltas              = (windowId, delta) => !Array.isArray(delta) && delta?.style?.opacity === 1
-                    ? Promise.reject(new Error('delta failed'))
+                    ? Promise.reject(Neo.isDestroyed)
                     : Promise.resolve();
 
                 const col2  = secondFixture.component.getColumnContainer().cn.find(col => col.flag === '2026-05-13'),
@@ -718,6 +736,7 @@ test.describe('Calendar week and month DragDrop plugin lifecycle safety', () => 
 
             expect(component.eventDragZone).toBeNull();
             expect(plugin.isDragging).toBe(false);
+            expect(eventStore.getCount()).toBe(0);
 
             // Works cleanly without EventResizable plugin installed when VDOM node is present
             plugin.timeout = () => Promise.resolve();
@@ -816,6 +835,22 @@ test.describe('Calendar week and month DragDrop plugin lifecycle safety', () => 
             expect(week.plugin.isDragging).toBe(false);
             expect(week.plugin.isEventResizing).toBe(false);
             expect(week.component.eventDragZone).toBeNull();
+
+            // Even when a prior drag left a live eventDragZone behind, move/end of a refused start must not touch it
+            const staleZoneCalls = [];
+            week.component.eventDragZone = {
+                destroy() {},
+                dragEnd            : () => staleZoneCalls.push('dragEnd'),
+                dragMove           : () => staleZoneCalls.push('dragMove'),
+                removeBodyCursorCls: () => staleZoneCalls.push('removeBodyCursorCls'),
+                un() {}
+            };
+
+            expect(() => week.plugin.onEventDragStart(missingEventData)).not.toThrow();
+            expect(() => week.plugin.onEventDragMove(missingEventData)).not.toThrow();
+            expect(() => week.plugin.onEventDragEnd(missingEventData)).not.toThrow();
+            expect(staleZoneCalls).toEqual([]);
+            week.component.eventDragZone = null;
 
             const missingBarData = {
                 clientX   : 40,

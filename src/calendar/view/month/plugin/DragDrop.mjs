@@ -70,8 +70,6 @@ class DragDrop extends Base {
             {owner}    = me,
             ownerAlive = Boolean(owner && !owner.isDestroying && !owner.isDestroyed);
 
-        me.isDragging = false;
-
         owner?.eventDragZone?.un('dragCancel', me.onZoneDragCancel, me);
         owner?.eventDragZone?.destroy();
 
