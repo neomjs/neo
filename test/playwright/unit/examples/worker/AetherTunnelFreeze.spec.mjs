@@ -118,17 +118,17 @@ test.describe('examples/worker/aetherTunnel — freeze-proof accounting and Port
         }
     });
 
-    test('Portal multi-window catalog and SEO metadata register Aether Tunnel with valid URLs and MainThreadBlocker', () => {
-        const multiWindow = JSON.parse(fs.readFileSync(path.join(repoRoot, 'apps/portal/resources/data/examples/multi-window.json'), 'utf8')),
-              seo         = JSON.parse(fs.readFileSync(path.join(repoRoot, 'apps/portal/resources/data/seo.json'), 'utf8')),
-              neoCfg      = JSON.parse(fs.readFileSync(path.join(repoRoot, 'examples/worker/aetherTunnel/neo-config.json'), 'utf8')),
-              entry       = multiWindow.find(item => item.id === 'aether-tunnel');
+    test('Portal canvas catalog and SEO metadata register Aether Tunnel with valid URLs and MainThreadBlocker', () => {
+        const canvas = JSON.parse(fs.readFileSync(path.join(repoRoot, 'apps/portal/resources/data/examples/canvas.json'), 'utf8')),
+              seo    = JSON.parse(fs.readFileSync(path.join(repoRoot, 'apps/portal/resources/data/seo.json'), 'utf8')),
+              neoCfg = JSON.parse(fs.readFileSync(path.join(repoRoot, 'examples/worker/aetherTunnel/neo-config.json'), 'utf8')),
+              entry  = canvas.find(item => item.id === 'aether-tunnel');
 
         expect(entry).toBeDefined();
         expect(entry).toMatchObject({
-            alsoIn       : ['platform', 'charts'],
+            alsoIn       : ['multi-window', 'platform'],
             environments : ['Desktop', 'Mobile'],
-            family       : 'multi-window',
+            family       : 'canvas',
             featured     : false,
             hasLightCover: true,
             name         : 'Aether Tunnel',

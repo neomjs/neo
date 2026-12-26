@@ -153,8 +153,8 @@ test.describe('Portal examples section', () => {
             })).toEqual({
                 linesValid: true,
                 text      : isPhone
-                    ? 'Turn the pages of Gallery Book or explore GitHub contributors in DevIndex.'
-                    : 'Move a Workstation panel between windows, turn through ten theme pairs in Gallery Book, or explore GitHub contributor rankings in DevIndex.'
+                    ? 'Turn the pages of Gallery Book or launch planets in Gravity Desk.'
+                    : 'Move a Workstation panel between windows, turn through ten theme pairs in Gallery Book, or launch planets in Gravity Desk.'
             });
 
             if (isPhone) {

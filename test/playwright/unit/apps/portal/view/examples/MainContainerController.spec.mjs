@@ -294,7 +294,7 @@ test.describe('Portal examples overview and group pages', () => {
         expect(overview.down({reference: 'overview-action-gallery-book'}).url).toBe('https://neomjs.com/dist/esm/examples/component/galleryBook/index.html?edition=engine-14-3')
     });
 
-    test('the hoisted group index links unbanded Apps plus every band with its count, and marks the open destination', async () => {
+    test('the hoisted group index links the groups above the bands plus every band with its count, and marks the open destination', async () => {
         const view  = createView(),
               index = view.getGroupIndex(),
               mobIx = view.getOverview().down({reference: 'overview-group-index'}),
@@ -988,6 +988,7 @@ test.describe('Portal examples overview and group pages', () => {
             expect(overview.down({reference: 'overview-action-workstation'}).ui).toBe('primary');
             expect(overview.down({reference: 'overview-action-workstation'}).iconCls).toBe('fa fa-play');
             expect(overview.down({reference: 'overview-action-workstation'}).iconPosition).toBe('start');
+            expect(overview.down({reference: 'overview-action-gravity-desk'})).toMatchObject({hidden: false, ui: 'tertiary'});
 
             // Switching to phone-ready updates Overview, GroupPage stores, GroupIndex counts, and Storage
             controller.onSelectEnvironment({component: {environmentValue: 'phone'}});
@@ -1001,6 +1002,7 @@ test.describe('Portal examples overview and group pages', () => {
             expect(overview.down({reference: 'overview-action-gallery-book'}).iconCls).toBe('fa fa-play');
             expect(overview.down({reference: 'overview-action-gallery-book'}).iconPosition).toBe('start');
             expect(overview.down({reference: 'overview-action-workstation'}).hidden).toBe(true);
+            expect(overview.down({reference: 'overview-action-gravity-desk'})).toMatchObject({hidden: false, ui: 'tertiary'});
             expect(overview.down({reference: 'overview-intro'}).vdom.cn[0].text)
                 .toBe(`${phone.length} phone-ready examples in ${phoneGroups.length} groups`);
             expect(overview.getList().store.items.map(r => r.id))
@@ -1183,8 +1185,8 @@ const {records: rawCatalog} = await readExampleCatalog(path.join(repoRoot, EXAMP
       modes                 = ['devmode', 'dist_dev', 'dist_esm', 'dist_prod'],
       // the 12 Start here demonstrations placed first in featured catalog order
       startHereIds = [
-          'workstation', 'gallery-book', 'devindex', 'neon-optics', 'marbling-room', 'grid-big-data',
-          'scheduler-basic', 'gantt-basic', 'board-basic', 'calendar', 'webdesktop', 'seed-library'
+          'workstation', 'gallery-book', 'overprint', 'neon-optics', 'gravity-desk', 'mended-year',
+          'grid-big-data', 'scheduler-basic', 'gantt-basic', 'board-basic', 'calendar', 'webdesktop'
       ],
       componentExampleIds = [
           'carousel', 'chip', 'circle', 'clock', 'magic-move-text',
@@ -1195,11 +1197,12 @@ const {records: rawCatalog} = await readExampleCatalog(path.join(repoRoot, EXAMP
       // every group: each has a card or tile a production build opens on this catalog, in definition order
       publishedRoutes = [
           ...(catalog.some(record => record.alsoIn?.includes(editionFamily)) ? ['/examples/' + editionFamily] : []),
-          '/examples/apps', '/examples/grid', '/examples/tree', '/examples/lists', '/examples/charts',
+          '/examples/apps', '/examples/canvas', '/examples/multi-window',
+          '/examples/grid', '/examples/tree', '/examples/lists', '/examples/charts',
           '/examples/calendar', '/examples/scheduler', '/examples/gantt', '/examples/board',
           '/examples/dashboard', '/examples/tabs', '/examples/layouts', '/examples/dialogs',
           '/examples/forms', '/examples/buttons', '/examples/components',
-          '/examples/multi-window', '/examples/platform', '/examples/state', '/examples/functional', '/examples/drag-drop'
+          '/examples/platform', '/examples/state', '/examples/functional', '/examples/drag-drop'
       ],
       // [home count, count from other groups] per published group in a production build, in definition order, from the
       // records by the view's rule. A group's records live in its own file, whose diff says which group gained what, so
@@ -1349,6 +1352,7 @@ test.describe('Portal examples canonical catalog', () => {
         const groups = ExamplesMainContainer.config.familyDefinitions.map(definition => definition.family),
               moved  = {
                   apps        : ['webdesktop', 'devindex', 'covid-dashboard', 'portal'],
+                  canvas      : ['offscreen-canvas'],
                   components  : ['liquid-glass'],
                   dashboard   : ['dock-choreography', 'dock-layouts', 'dock-cross-window', 'dock-tear-out'],
                   dialogs     : ['dialog-drag-drop'],
@@ -1356,7 +1360,6 @@ test.describe('Portal examples canonical catalog', () => {
                   'grid-table': ['timeline-basic'],
                   layouts     : ['layout-form'],
                   lists       : ['helix', 'covid-helix', 'covid-gallery', 'gallery'],
-                  platform    : ['offscreen-canvas'],
                   scheduler   : ['scheduler-basic'],
                   state       : ['state-provider'],
                   tabs        : ['tab-container']
@@ -1364,7 +1367,8 @@ test.describe('Portal examples canonical catalog', () => {
 
         expect(groups[0]).toBe(editionFamily);
         expect(new Set(ExamplesMainContainer.config.familyDefinitions.map(definition => definition.band).filter(Boolean)).size).toBe(5);
-        expect(ExamplesMainContainer.config.familyDefinitions.find(definition => definition.family === 'apps').band).toBeNull();
+        expect(ExamplesMainContainer.config.familyDefinitions.filter(definition => !definition.band).map(definition => definition.family))
+            .toEqual([editionFamily, 'apps', 'canvas', 'multi-window']);
         expect(ExamplesMainContainer.config.familyDefinitions.find(definition => definition.family === 'forms').tileHeading).toBe('Field types');
 
         catalog.forEach(record => {
@@ -1436,18 +1440,16 @@ test.describe('Portal examples canonical catalog', () => {
                   .map(record => record.id);
 
         const apps = [
-            'workstation', 'devindex', 'webdesktop', 'seed-library', 'pattern-room', 'copper-signal-desk', 'umbra',
-            'middle-watch', 'note-g', 'daybook', 'campanile-studio', 'proof-desk', 'shared-covid'
+            'workstation', 'overprint', 'webdesktop', 'seed-library', 'pattern-room', 'copper-signal-desk', 'umbra',
+            'middle-watch', 'note-g', 'daybook', 'campanile-studio', 'proof-desk', 'devindex', 'shared-covid'
         ];
 
         expect(cards('apps').filter(id => apps.includes(id))).toEqual(apps);
 
         const multiWindow = [
-            'workstation', 'neon-optics', 'webdesktop', 'resonance-table', 'aether-tunnel', 'last-connection',
-            'glass-house', 'umbra', 'proof-desk'
+            'workstation', 'neon-optics', 'gravity-desk', 'webdesktop', 'resonance-table', 'aether-tunnel',
+            'last-connection', 'glass-house', 'umbra', 'proof-desk'
         ];
-
-        if (catalog.some(record => record.id === 'gravity-desk')) multiWindow.splice(3, 0, 'gravity-desk');
 
         expect(cards('multi-window').filter(id => multiWindow.includes(id))).toEqual(multiWindow);
         // the overview keeps its featured cards in authored order
@@ -1611,9 +1613,9 @@ test.describe('Portal examples canonical catalog', () => {
         }
 
         expect(catalogStore.get('gravity-desk')).toMatchObject({
-            alsoIn       : ['platform', 'charts'],
+            alsoIn       : ['multi-window', 'platform'],
             environments : ['Desktop', 'Mobile'],
-            family       : 'multi-window',
+            family       : 'canvas',
             name         : 'Gravity Desk',
             sharedWorkers: true,
             sourceUrl    : 'examples/worker/gravityDesk',
@@ -1889,7 +1891,7 @@ test.describe('Portal examples canonical catalog', () => {
 
         view.getStateProvider().setData({size: 'x-small'});
         expect(overview.compactLead).toBe(true);
-        expect(intro.vdom.cn[1].text).toBe('Turn the pages of Gallery Book or explore GitHub contributors in DevIndex.');
+        expect(intro.vdom.cn[1].text).toBe('Turn the pages of Gallery Book or launch planets in Gravity Desk.');
 
         view.getStateProvider().setData({size: 'large'});
         expect(overview.compactLead).toBe(false);

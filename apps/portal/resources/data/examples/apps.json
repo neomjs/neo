@@ -1,30 +1,26 @@
 [
     {
-        "id": "devindex",
+        "id": "overprint",
         "family": "apps",
-        "alsoIn": ["grid-table"],
-        "order": 30,
-        "since": "14.0.0",
+        "order": 21,
+        "component": "Theme",
+        "name": "Overprint",
+        "environments": ["Desktop", "Mobile"],
+        "feature": "Print a record sleeve with two inks",
+        "lookFor": "Choose an ink pair and move Registration to shift one plate against the other. Press Vinyl for the label, and export either one as an SVG.",
+        "keywords": ["record sleeve", "print", "two inks", "halftone", "svg", "export", "design tool", "theme", "Overprint"],
+        "launchThemes": ["neo-theme-overprint-light", "neo-theme-overprint-dark"],
         "featured": true,
-        "environments": [
-            "Desktop",
-            "Mobile"
-        ],
-        "image": "devmode/devindex-14.jpg",
+        "image": "devmode/overprint-14.jpg",
         "hasLightCover": true,
-        "launchThemes": ["neo-theme-neo-light", "neo-theme-neo-dark"],
-        "name": "DevIndex",
-        "sourceUrl": "https://github.com/neomjs/devindex",
+        "sourceUrl": "examples/theme/overprint",
         "urls": {
-            "devmode": "https://neomjs.com/devindex/apps/devindex/",
-            "dist_dev": "https://neomjs.com/devindex/dist/development/apps/devindex/",
-            "dist_esm": "https://neomjs.com/devindex/dist/esm/apps/devindex/",
-            "dist_prod": "https://neomjs.com/devindex/dist/production/apps/devindex/"
+            "devmode": "examples/theme/overprint/index.html",
+            "dist_dev": "dist/development/examples/theme/overprint/index.html",
+            "dist_esm": "dist/esm/examples/theme/overprint/index.html",
+            "dist_prod": "dist/production/examples/theme/overprint/index.html"
         },
-        "hiddenIn": [],
-        "feature": "Explore GitHub contributor rankings in a buffered grid",
-        "lookFor": "Open Search, filter the contributor grid by username, and compare ranks and contribution totals.",
-        "scope": "Loads a published GitHub contributor dataset rather than querying GitHub live."
+        "hiddenIn": []
     },
     {
         "id": "webdesktop",
@@ -66,11 +62,38 @@
         "hiddenIn": []
     },
     {
+        "id": "devindex",
+        "family": "apps",
+        "alsoIn": ["grid-table"],
+        "order": 112,
+        "since": "14.0.0",
+        "featured": false,
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
+        "image": "devmode/devindex-14.jpg",
+        "hasLightCover": true,
+        "launchThemes": ["neo-theme-neo-light", "neo-theme-neo-dark"],
+        "name": "DevIndex",
+        "sourceUrl": "https://github.com/neomjs/devindex",
+        "urls": {
+            "devmode": "https://neomjs.com/devindex/apps/devindex/",
+            "dist_dev": "https://neomjs.com/devindex/dist/development/apps/devindex/",
+            "dist_esm": "https://neomjs.com/devindex/dist/esm/apps/devindex/",
+            "dist_prod": "https://neomjs.com/devindex/dist/production/apps/devindex/"
+        },
+        "hiddenIn": [],
+        "feature": "Explore GitHub contributor rankings in a buffered grid",
+        "lookFor": "Open Search, filter the contributor grid by username, and compare ranks and contribution totals.",
+        "scope": "Loads a published GitHub contributor dataset rather than querying GitHub live."
+    },
+    {
         "id": "seed-library",
         "family": "apps",
         "order": 120,
         "since": "14.2.0",
-        "featured": true,
+        "featured": false,
         "component": "Theme",
         "name": "Seed Library",
         "environments": ["Desktop", "Mobile"],
@@ -435,29 +458,6 @@
             "dist_dev": "dist/development/examples/theme/proofDesk/index.html",
             "dist_esm": "dist/esm/examples/theme/proofDesk/index.html",
             "dist_prod": "dist/production/examples/theme/proofDesk/index.html"
-        },
-        "hiddenIn": []
-    },
-    {
-        "id": "overprint",
-        "family": "apps",
-        "order": 1354,
-        "alsoIn": ["components"],
-        "component": "Theme",
-        "name": "Overprint",
-        "environments": ["Desktop", "Mobile"],
-        "feature": "Print a record sleeve with two inks",
-        "lookFor": "Choose an ink pair and move Registration to shift one plate against the other. Press Vinyl for the label, and export either one as an SVG.",
-        "keywords": ["record sleeve", "print", "two inks", "halftone", "svg", "export", "design tool", "theme", "Overprint"],
-        "launchThemes": ["neo-theme-overprint-light", "neo-theme-overprint-dark"],
-        "image": "devmode/overprint-14.jpg",
-        "hasLightCover": true,
-        "sourceUrl": "examples/theme/overprint",
-        "urls": {
-            "devmode": "examples/theme/overprint/index.html",
-            "dist_dev": "dist/development/examples/theme/overprint/index.html",
-            "dist_esm": "dist/esm/examples/theme/overprint/index.html",
-            "dist_prod": "dist/production/examples/theme/overprint/index.html"
         },
         "hiddenIn": []
     }

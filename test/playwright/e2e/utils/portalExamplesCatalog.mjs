@@ -51,11 +51,12 @@ export const PORTAL    = '/apps/portal/index.html',
              THEME     = '?theme=neo-theme-neo-dark',
              GROUPS    = [
                  ...(groupSize(editionFamily, 'dist_prod') ? ['New in Preview 01'] : []),
-                 'Apps', 'Grid & Table', 'Trees', 'Lists & Galleries', 'Charts, Canvas & Maps',
+                 'Apps', 'Canvas & WebGL', 'Multi-Window',
+                 'Grid & Table', 'Trees', 'Lists & Galleries', 'Charts & Maps',
                  'Calendar', 'Scheduler', 'Gantt', 'Task Board',
                  'Dashboard & Docking', 'Tabs', 'Containers & Layouts', 'Dialogs & Overlays',
                  'Forms & Fields', 'Buttons, Menus & Toolbars', 'More components',
-                 'Multi-Window', 'Workers & Platform', 'State & Data', 'Functional Components', 'Drag & Drop'
+                 'Workers & Platform', 'State & Data', 'Functional Components', 'Drag & Drop'
              ];
 
 // A Workstation link names the Portal's theme; Workstation's index.html maps that scheme onto Blue Slate before boot

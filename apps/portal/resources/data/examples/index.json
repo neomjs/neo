@@ -1,5 +1,7 @@
 [
     "apps",
+    "canvas",
+    "multi-window",
     "grid-table",
     "tree",
     "lists",
@@ -15,7 +17,6 @@
     "forms",
     "buttons",
     "components",
-    "multi-window",
     "platform",
     "state",
     "functional"
