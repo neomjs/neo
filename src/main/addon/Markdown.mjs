@@ -8,7 +8,7 @@ import DomAccess from '../DomAccess.mjs';
  * A markdown mixin to convert markdown to html by using showdown.js
  * https://github.com/showdownjs/showdown
  * script tag with the markdown lib has to be added before the Main.mjs script tag in the index.html
- * <script src="https://cdn.jsdelivr.net/npm/showdown@1.9.1/dist/showdown.min.js"></script>
+ * `<script src="https://cdn.jsdelivr.net/npm/showdown@1.9.1/dist/showdown.min.js"></script>`
  * @class Neo.main.addon.Markdown
  * @extends Neo.main.addon.Base
  */

@@ -88,7 +88,7 @@ class DocumentHead extends Base {
     }
 
     /**
-     * Finds a specific <meta> or <link> tag in the document head and returns its attributes.
+     * Finds a specific `<meta>` or `<link>` tag in the document head and returns its attributes.
      * @param {Object} config A configuration object to identify the tag.
      * @returns {Object|null} An object containing all attributes of the found tag, or null if not found.
      */
@@ -193,7 +193,7 @@ class DocumentHead extends Base {
     }
 
     /**
-     * Creates or updates a <meta> or <link> tag in the document head.
+     * Creates or updates a `<meta>` or `<link>` tag in the document head.
      * It finds an existing tag based on the same 'name', 'property' (for meta), or 'rel' (for link),
      * updates its attributes, or creates a new tag if one does not exist. This method is designed
      * to be efficient by modifying existing tags in place rather than removing and re-adding them.
