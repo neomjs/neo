@@ -35,7 +35,7 @@ test.describe('Portal examples section', () => {
 
         const releaseBook = page.locator(`${FEATURED} .neo-list-item`).first().getByRole('link', {name: 'Gallery Book', exact: true}),
               action      = page.locator('.portal-examples-whats-new-link'),
-              count       = groupCardSize(whatsNewFamily, 'dist_prod');
+              count       = groupCardSize(whatsNewFamily, 'dist_prod', 'phone');
 
         await expect(releaseBook).toBeVisible();
 
