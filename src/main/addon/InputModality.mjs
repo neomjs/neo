@@ -63,7 +63,7 @@ class InputModality extends Base {
     construct(config) {
         super.construct(config);
 
-        const documentRef = this.documentRef = globalThis.document;
+        let documentRef = this.documentRef = globalThis.document;
 
         if (documentRef?.documentElement) {
             documentRef.addEventListener('pointerdown', this.onPointerDown, this.listenerOptions);
@@ -77,7 +77,7 @@ class InputModality extends Base {
      * @returns {void}
      */
     destroy() {
-        const {attributeName, documentRef, listenerOptions} = this;
+        let {attributeName, documentRef, listenerOptions} = this;
 
         if (documentRef?.documentElement) {
             documentRef.removeEventListener('pointerdown', this.onPointerDown, listenerOptions);
@@ -97,7 +97,7 @@ class InputModality extends Base {
      * @returns {String|null}
      */
     getModality(data) {
-        const root = this.documentRef?.documentElement;
+        let root = this.documentRef?.documentElement;
 
         return root?.getAttribute(this.attributeName) || null
     }
@@ -130,7 +130,7 @@ class InputModality extends Base {
      * @returns {Boolean} Whether a marker was written.
      */
     setModality({modality} = {}) {
-        const root = this.documentRef?.documentElement;
+        let root = this.documentRef?.documentElement;
 
         if (!root || (modality !== 'keyboard' && modality !== 'pointer')) {
             return false

@@ -235,7 +235,7 @@ class GoogleMaps extends Base {
         }
 
         await new Promise((resolve, reject) => {
-            const cleanup = () => {delete globalThis[readyCallbackName]};
+            let cleanup = () => {delete globalThis[readyCallbackName]};
 
             globalThis[readyCallbackName] = () => {
                 cleanup();

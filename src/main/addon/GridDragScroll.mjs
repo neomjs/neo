@@ -212,17 +212,17 @@ class GridDragScroll extends Base {
                 me.removeTargetListeners(me.activeDrag)
             }
 
-            const {history, id, registration} = me.activeDrag,
-                  cutoff                      = Date.now() - 100,
-                  relevantMoves               = history.filter(item => item.time > cutoff),
-                  oldest                      = relevantMoves[0],
-                  newest                      = relevantMoves.at(-1);
+            let {history, id, registration} = me.activeDrag,
+                cutoff                      = Date.now() - 100,
+                relevantMoves               = history.filter(item => item.time > cutoff),
+                oldest                      = relevantMoves[0],
+                newest                      = relevantMoves.at(-1);
 
             // Multiple moves can land in the same millisecond; only elapsed time yields a release velocity.
             if (newest && newest.time > oldest.time) {
-                const dt = newest.time - oldest.time,
-                      vX = (newest.x - oldest.x) / dt * 16, // px per frame (approx 16ms)
-                      vY = (newest.y - oldest.y) / dt * 16;
+                let dt = newest.time - oldest.time,
+                    vX = (newest.x - oldest.x) / dt * 16, // px per frame (approx 16ms)
+                    vY = (newest.y - oldest.y) / dt * 16;
 
                 // Simple exponential decay friction
                 // 0.95 feels like a good balance between "slippery" and "controlled"

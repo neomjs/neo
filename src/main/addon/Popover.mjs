@@ -81,8 +81,8 @@ class Popover extends Base {
      * @returns {HTMLElement|null} null when the parent, its `popovertarget` attribute or the popover element is missing
      */
     getPopover(parentId) {
-        const parent    = DomAccess.getElement(parentId),
-              popoverId = parent?.getAttribute('popovertarget');
+        let parent    = DomAccess.getElement(parentId),
+            popoverId = parent?.getAttribute('popovertarget');
 
         return popoverId ? DomAccess.getElement(popoverId) : null
     }

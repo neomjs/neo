@@ -367,7 +367,7 @@ class Stylesheet extends Base {
         for (const rule of cssRules) {
             if (rule.style && (!selectorPattern || selectorPattern.test(rule.selectorText))) {
                 if (rule.style.getPropertyValue(key) !== '') {
-                    const themeClasses = rule.selectorText
+                    let themeClasses = rule.selectorText
                         ? [...new Set([...rule.selectorText.matchAll(/\.(neo-theme-[a-zA-Z0-9_-]+)/g)].map(m => m[1]).filter(isThemeClass))]
                         : [];
 
@@ -380,7 +380,7 @@ class Stylesheet extends Base {
             }
 
             if (rule.cssRules?.length) {
-                const nested = this.findCssVariableRule(rule.cssRules, selectorPattern, key, rule);
+                let nested = this.findCssVariableRule(rule.cssRules, selectorPattern, key, rule);
 
                 if (nested) {
                     if (nested.single !== false) {
@@ -402,13 +402,13 @@ class Stylesheet extends Base {
      * @protected
      */
     resolveThemeFolders(themes=Neo.config.themes) {
-        const folders  = new Set(),
-              themeMap = this.themeMap || {};
+        let folders  = new Set(),
+            themeMap = this.themeMap || {};
 
         for (const theme of themes || []) {
             if (!theme) continue;
 
-            const mapped = themeMap[theme];
+            let mapped = themeMap[theme];
 
             if (Array.isArray(mapped) && mapped.length > 0) {
                 mapped.forEach(folder => folders.add(folder))
@@ -509,25 +509,25 @@ class Stylesheet extends Base {
             key = '--' + key
         }
 
-        const escapedTheme    = theme ? theme.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : null,
-              selectorPattern = escapedTheme ? new RegExp(`\\.${escapedTheme}(?![a-zA-Z0-9_-])`) : null;
+        let escapedTheme    = theme ? theme.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : null,
+            selectorPattern = escapedTheme ? new RegExp(`\\.${escapedTheme}(?![a-zA-Z0-9_-])`) : null;
 
         for (const sheet of document.styleSheets) {
             if (!sheet.href || !folders.some(folder => sheet.href.includes(`/css/${folder}/`))) {
                 continue
             }
 
-            const match = this.findCssVariableRule(sheet.cssRules, selectorPattern, key, sheet);
+            let match = this.findCssVariableRule(sheet.cssRules, selectorPattern, key, sheet);
 
             if (match) {
                 if (match.single === false && theme) {
-                    const exactSelector = `.${theme}`,
-                          siblings      = match.container.cssRules;
+                    let exactSelector = `.${theme}`,
+                        siblings      = match.container.cssRules;
 
                     let targetRule = null;
 
                     for (let i = siblings.length - 1; i >= 0; i--) {
-                        const candidate = siblings[i];
+                        let candidate = siblings[i];
 
                         if (candidate === match.rule) break;
 
@@ -538,11 +538,11 @@ class Stylesheet extends Base {
                     }
 
                     if (!targetRule && typeof match.container.insertRule === 'function') {
-                        const prioritySuffix = data.priority === 'important' ? ' !important' : '',
-                              index          = match.container.insertRule(
-                                  `${exactSelector} { ${key}: ${data.value}${prioritySuffix}; }`,
-                                  siblings.length
-                              );
+                        let prioritySuffix = data.priority === 'important' ? ' !important' : '',
+                            index          = match.container.insertRule(
+                                `${exactSelector} { ${key}: ${data.value}${prioritySuffix}; }`,
+                                siblings.length
+                            );
 
                         targetRule = siblings[index];
 

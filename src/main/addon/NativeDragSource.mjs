@@ -186,7 +186,7 @@ class NativeDragSource extends Base {
         Object.entries(types).forEach(([type, template]) => {
             dataTransfer.setData(type, template.replace(templateToken, (match, isRecord, name) => {
                 if (isRecord) {
-                    const value = record?.[name];
+                    let value = record?.[name];
 
                     return value === undefined || value === null ? '' : String(value)
                 }
@@ -231,7 +231,7 @@ class NativeDragSource extends Base {
         // from the DOM mid-drag, and a lift that outlived its drag would keep the reveal shield down.
         document.body.classList.remove(nativeDragCls);
 
-        const source = this.sourceOf(event);
+        let source = this.sourceOf(event);
 
         if (source) {
             /*
@@ -241,7 +241,7 @@ class NativeDragSource extends Base {
                 must fill the payload. What stays conditional is DOM restoration: only an attribute
                 this addon ADDED is removed on terminal.
             */
-            const addedAttribute = !source.node.draggable;
+            let addedAttribute = !source.node.draggable;
 
             addedAttribute && (source.node.draggable = true);
 
@@ -275,7 +275,7 @@ class NativeDragSource extends Base {
             return null
         }
 
-        const key = node.getAttribute?.('data-record-id')
+        let key = node.getAttribute?.('data-record-id')
             ?? node.closest?.('[data-record-id]')?.getAttribute?.('data-record-id');
 
         return key && Object.hasOwn(records, key) ? records[key] : null
@@ -290,7 +290,7 @@ class NativeDragSource extends Base {
      */
     sourceOf(event) {
         for (const registration of this.sources.values()) {
-            const node = event.target?.closest?.(registration.delegate);
+            let node = event.target?.closest?.(registration.delegate);
 
             /*
                 Owner resolution goes through `DomAccess.getElement()` — the authority for BOTH DOM

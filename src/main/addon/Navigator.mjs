@@ -59,7 +59,7 @@ class Navigator extends Base {
         }
         // It operates through a listener, so needs an event firing into it.
         else {
-            const
+            let
                 rect    = el.getBoundingClientRect(),
                 clientX = rect.x + (rect.width / 2),
                 clientY = rect.y + (rect.height / 2);
@@ -292,18 +292,18 @@ class Navigator extends Base {
             return
         }
 
-        const me = this;
+        let me = this;
 
         let {key, target}                         = keyEvent,
             {nextKey, previousKey, subject, wrap} = data,
             newActiveElement;
 
-        const firstItem = (!nextKey || !previousKey) && key.startsWith('Arrow')
+        let firstItem = (!nextKey || !previousKey) && key.startsWith('Arrow')
             ? subject.querySelector(data.selector)
             : null;
 
         if (firstItem) {
-            const
+            let
                 containerStyle = getComputedStyle(subject),
                 itemStyle      = getComputedStyle(firstItem),
                 horizontal     = containerStyle.display === 'flex' && containerStyle.flexDirection === 'row'
@@ -340,7 +340,7 @@ class Navigator extends Base {
             case 'Enter':
                 if (data.activeItem && !enterActivatedTags[target.tagName]) {
                     if (data.clickSelector) {
-                        const clickTarget = data.activeItem.querySelector(data.clickSelector);
+                        let clickTarget = data.activeItem.querySelector(data.clickSelector);
 
                         if (clickTarget) {
                             keyEvent.preventDefault();
@@ -363,7 +363,7 @@ class Navigator extends Base {
      * @param {Object} data
      */
     navigateMouseDownHandler(e, data) {
-        const target = e.target.closest(data.selector);
+        let target = e.target.closest(data.selector);
 
         // If there is a focusable under the mouse, it will take focus, and we respond to that in navigateFocusInHandler.
         // If not, we have to programmatically activate on click, but we must not draw focus away from
@@ -396,7 +396,7 @@ class Navigator extends Base {
         this.fixItemFocusability(data);
 
         if (data.activeItem && !data.subject.contains(data.activeItem)) {
-            const allItems = data.subject.querySelectorAll(data.selector);
+            let allItems = data.subject.querySelectorAll(data.selector);
 
             if (data.keepFocusIndex && allItems.length) {
                 this.navigateTo({
@@ -457,7 +457,7 @@ class Navigator extends Base {
 
         // Find a focusable element which may be the item, or inside the item to draw focus to.
         // For example a Chip list in which .neo-list-items contain focusable Chips.
-        const focusTarget = DomUtils.query(target, DomUtils.isFocusable);
+        let focusTarget = DomUtils.query(target, DomUtils.isFocusable);
 
         // If the item contains a focusable, we focus it and then react in navigateFocusInHandler
         if (focusTarget) {
@@ -488,7 +488,7 @@ class Navigator extends Base {
      * @protected
      */
     isActiveTarget(target) {
-        const activeElement = target?.ownerDocument?.activeElement;
+        let activeElement = target?.ownerDocument?.activeElement;
 
         return Boolean(target && (target === activeElement || target.contains?.(activeElement)))
     }
@@ -501,7 +501,7 @@ class Navigator extends Base {
         let activeItem = data.activeItem && DomAccess.getElement(data.activeItem.id) || null;
 
         if (!activeItem && ('activeIndex' in data)) {
-            const allItems = data.subject.querySelectorAll(data.selector);
+            let allItems = data.subject.querySelectorAll(data.selector);
 
             activeItem = allItems[Math.max(Math.min(data.activeIndex, allItems.length - 1), 0)]
         }
@@ -514,7 +514,7 @@ class Navigator extends Base {
      * @param {Object} data
      */
     setActiveItem(newActiveElement, data) {
-        const allItems = newActiveElement == null ? null : Array.from(data.subject.querySelectorAll(data.selector));
+        let allItems = newActiveElement == null ? null : Array.from(data.subject.querySelectorAll(data.selector));
 
         // Can navigate by index. This is useful if the active item is deleted.
         // We can navigate to the same index and preserve UI stability.
@@ -620,7 +620,7 @@ class Navigator extends Base {
      * @param {Boolean} [data.scrollIntoView=true] False when the worker owns logical scrolling.
      */
     subscribe(data) {
-        const
+        let
             me          = this,
             subject     = DomAccess.getElement(data.id),
             eventSource = data.eventSource ? DomAccess.getElement(data.eventSource) : subject;
@@ -670,10 +670,10 @@ class Navigator extends Base {
      * @param {String} config.id The subscribed subject's ID.
      */
     unsubscribe({id}) {
-        const data = this.subscriptions.get(id);
+        let data = this.subscriptions.get(id);
 
         if (data) {
-            const {subject} = data;
+            let {subject} = data;
 
             this.subscriptions.delete(id);
             this.setActiveItem(null, data);

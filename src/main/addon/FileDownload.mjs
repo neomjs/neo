@@ -43,8 +43,8 @@ class FileDownload extends Base {
      * @returns {Boolean} true once the browser has the download
      */
     saveText({content, fileName, mimeType='text/plain'}) {
-        const url    = URL.createObjectURL(new Blob([content], {type: mimeType})),
-              anchor = document.createElement('a');
+        let url    = URL.createObjectURL(new Blob([content], {type: mimeType})),
+            anchor = document.createElement('a');
 
         anchor.download      = fileName;
         anchor.href          = url;
