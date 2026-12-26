@@ -1,6 +1,6 @@
-import fs          from 'node:fs';
-import {expect}    from '../../fixtures.mjs';
-import {decodePng} from './pngPixels.mjs';
+import fs                                       from 'node:fs';
+import {expect}                                 from '../../fixtures.mjs';
+import {decodePng}                              from './pngPixels.mjs';
 import {whatsNewFamily, withWhatsNewMembership} from '../../../../src/util/ExampleLink.mjs';
 
 /**

@@ -1,9 +1,9 @@
-import Button          from '../../../../src/button/Base.mjs';
-import Container       from '../../../../src/container/Base.mjs';
-import Example         from '../../model/Example.mjs';
-import GroupIndex      from './GroupIndex.mjs';
-import List            from './List.mjs';
-import StringUtil      from '../../../../src/util/String.mjs';
+import Button           from '../../../../src/button/Base.mjs';
+import Container        from '../../../../src/container/Base.mjs';
+import Example          from '../../model/Example.mjs';
+import GroupIndex       from './GroupIndex.mjs';
+import List             from './List.mjs';
+import StringUtil       from '../../../../src/util/String.mjs';
 import {whatsNewFamily} from '../../../../src/util/ExampleLink.mjs';
 
 /**

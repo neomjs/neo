@@ -81,7 +81,7 @@ export const exampleFamilyRouteAliases = {
 export function exampleReleaseLine(version) {
     if (typeof version !== 'string') return null;
 
-    let parts = version.split('.'),
+    let parts   = version.split('.'),
           major = parseInt(parts[0], 10),
           minor = parseInt(parts[1], 10);
 
@@ -95,7 +95,7 @@ export function exampleReleaseLine(version) {
  * @returns {Number} A negative number when `a` ranks below `b`, a positive one when it ranks above, `0` on a tie
  */
 export function compareReleaseLines(a, b) {
-    let left  = a.split('.').map(part => parseInt(part, 10) || 0),
+    let left    = a.split('.').map(part => parseInt(part, 10) || 0),
           right = b.split('.').map(part => parseInt(part, 10) || 0);
 
     for (let index = 0; index < Math.max(left.length, right.length); index++) {
