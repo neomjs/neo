@@ -60,7 +60,7 @@ class SpherePlateDraw extends Base {
         me.drawBaseCurves({back: false, ctx, mR, palette, state, view});
         me.drawActivePaintStroke({ctx, mR, palette, state, view});
         me.drawPoleGlyphs({ctx, mR, palette, view});
-        me.drawPoleTransitCue({ctx, mR, palette, state, view});
+        me.drawPoleTransitCue({ctx, mR, palette, plate, state, view});
         me.drawFiberDots({back: false, ctx, mR, palette, state, view});
 
         ctx.strokeStyle = palette.globeRim;
@@ -470,17 +470,19 @@ class SpherePlateDraw extends Base {
     }
 
     /**
-     * @summary Marks the exact 4D stereographic pole preimage `π(q̄_L · k · q̄_R)` on `S²` whenever `ψ ≠ 0°`
-     * so `S²` visibly tracks which base point transits infinity during 4D isoclinic flow.
+     * @summary Marks the exact 4D stereographic pole preimage `π(q̄_L · k · q̄_R)` on `S²` with a crisp `∞` badge
+     * and draws a compact frosted `∞ pole transit` legend pill whenever `ψ ≠ 0°` so first-time visitors immediately
+     * connect the white-ringed base dots with the stereographic pole-transit ray.
      * @param {Object} data         Cue draw payload.
      * @param {Object} data.ctx     Canvas 2D context.
      * @param {Array}  data.mR      Right-isoclinic `SO(3)` rotation matrix.
      * @param {Object} data.palette Resolved color palette.
+     * @param {Object} data.plate   Left plate bounds `{x, y, w, h}`.
      * @param {Object} data.state   Renderer state.
      * @param {Object} data.view    Orthographic globe geometry.
      * @protected
      */
-    static drawPoleTransitCue({ctx, mR, palette, state, view}) {
+    static drawPoleTransitCue({ctx, mR, palette, plate, state, view}) {
         if (Math.abs(state.psiDeg) < 1) {
             return
         }
@@ -491,27 +493,87 @@ class SpherePlateDraw extends Base {
             front = p.depth >= 0;
 
         ctx.save();
-        ctx.globalAlpha = front ? 0.92 : 0.48;
+        ctx.globalAlpha = front ? 0.96 : 0.56;
         ctx.strokeStyle = palette.highlight;
-        ctx.lineWidth   = 1.6;
+        ctx.lineWidth   = 1.8;
         ctx.setLineDash(front ? [] : [3, 2.5]);
         ctx.beginPath();
-        ctx.arc(p.x, p.y, 7.5, 0, Math.PI * 2);
+        ctx.arc(p.x, p.y, 7.8, 0, Math.PI * 2);
         ctx.stroke();
         ctx.setLineDash([]);
 
-        let offX = p.x >= view.cx ? 12 : -12;
+        // Crisp ∞ micro-pill beside the pole-transit preimage on S²
+        let pillW = 20,
+            pillH = 16,
+            rawX  = p.x >= view.cx ? p.x + 10 : p.x - 10 - pillW,
+            rawY  = p.y - pillH * 0.5 - 6,
+            bx    = Math.max(plate.x + 8, Math.min(plate.x + plate.w - pillW - 8, rawX)),
+            by    = Math.max(plate.y + 32, Math.min(plate.y + plate.h - pillH - 8, rawY));
 
-        PlateDraw.drawHaloText({
-            align: offX > 0 ? 'left' : 'right',
-            color: palette.highlight,
-            ctx,
-            font : '700 10.5px ui-monospace, SFMono-Regular, Menlo, monospace',
-            halo : palette.halo,
-            text : '∞',
-            x    : p.x + offX,
-            y    : p.y - 10
-        });
+        ctx.globalAlpha = 1;
+        ctx.beginPath();
+
+        if (typeof ctx.roundRect === 'function') {
+            ctx.roundRect(bx, by, pillW, pillH, 999)
+        } else {
+            ctx.rect(bx, by, pillW, pillH)
+        }
+
+        ctx.fillStyle   = palette.calloutBg;
+        ctx.fill();
+        ctx.strokeStyle = palette.highlight;
+        ctx.lineWidth   = 1.1;
+        ctx.stroke();
+
+        ctx.fillStyle    = palette.highlight;
+        ctx.font         = '700 11px ui-monospace, SFMono-Regular, Menlo, monospace';
+        ctx.textAlign    = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('∞', bx + pillW * 0.5, by + pillH * 0.5 + 0.5);
+
+        // Compact frosted bottom-left legend pill explaining white-ringed pole-transit dots
+        if (plate.w >= 210 && plate.h >= 140) {
+            let label = '∞ pole transit',
+                padX  = 10,
+                dotSp = 14,
+                boxH  = 21,
+                font  = '600 9.5px ui-monospace, SFMono-Regular, Menlo, monospace';
+
+            ctx.font = font;
+
+            let textW = typeof ctx.measureText === 'function' ? ctx.measureText(label).width : label.length * 5.8,
+                boxW  = Math.min(plate.w - 20, textW + padX * 2 + dotSp),
+                lx    = plate.x + 10,
+                ly    = plate.y + plate.h - boxH - 9;
+
+            ctx.beginPath();
+
+            if (typeof ctx.roundRect === 'function') {
+                ctx.roundRect(lx, ly, boxW, boxH, 999)
+            } else {
+                ctx.rect(lx, ly, boxW, boxH)
+            }
+
+            ctx.fillStyle   = palette.calloutBg;
+            ctx.fill();
+            ctx.strokeStyle = palette.calloutBorder;
+            ctx.lineWidth   = 1.1;
+            ctx.stroke();
+
+            ctx.fillStyle   = palette.fiberA;
+            ctx.strokeStyle = palette.highlight;
+            ctx.lineWidth   = 1.6;
+            ctx.beginPath();
+            ctx.arc(lx + padX + 3.5, ly + boxH * 0.5, 3.6, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.fillStyle    = palette.titleInk;
+            ctx.textAlign    = 'left';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(label, lx + padX + dotSp, ly + boxH * 0.5 + 0.5)
+        }
+
         ctx.restore()
     }
 

@@ -26,19 +26,24 @@ class BundlePlateDraw extends Base {
     }
 
     /**
-     * @summary Builds the perspective camera metrics `{basis, cx, cy, focal}` centered in the safe plot box below the header.
+     * @summary Builds the perspective camera metrics `{basis, cx, cy, focal}` centered in the safe plot box below
+     * the header, applying smooth adaptive pull-back during 4D `ψ` eversion (`|sin(2ψ)|`) so Dupin cyclides sit
+     * comfortably composed inside the `R³` plate.
      * @param {Object} data       Camera metric inputs.
      * @param {Object} data.plate Right plate bounds `{x, y, w, h}`.
      * @param {Object} data.state Renderer state.
-     * @returns {{basis: Object, cx: Number, cy: Number, focal: Number, plotH: Number, plotY: Number}}
+     * @returns {{basis: Object, cx: Number, cy: Number, effDist: Number, focal: Number, plotH: Number, plotY: Number}}
      */
     static bundleCamera({plate, state}) {
-        let plotY  = plate.y + 34,
-            plotH  = Math.max(80, plate.h - 46),
-            innerW = Math.max(80, plate.w - 20),
-            focal  = Math.min(innerW, plotH) * 0.90,
-            basis  = Quaternion.cameraBasis({
-                dist : state.cameraDist,
+        let plotY    = plate.y + 34,
+            plotH    = Math.max(80, plate.h - 46),
+            innerW   = Math.max(80, plate.w - 20),
+            focal    = Math.min(innerW, plotH) * 0.90,
+            psiRad   = (state.psiDeg || 0) * Math.PI / 180,
+            eversion = Math.abs(Math.sin(2 * psiRad)),
+            effDist  = state.cameraDist * (1 + 0.24 * eversion),
+            basis    = Quaternion.cameraBasis({
+                dist : effDist,
                 pitch: state.cameraPitch,
                 yaw  : state.cameraYaw
             });
@@ -47,6 +52,7 @@ class BundlePlateDraw extends Base {
             basis,
             cx: plate.x + plate.w * 0.5,
             cy: plotY + plotH * 0.47,
+            effDist,
             focal,
             plotH,
             plotY
@@ -64,22 +70,29 @@ class BundlePlateDraw extends Base {
      * @protected
      */
     static collectSegments({cam, palette, plate, state}) {
-        let {basis, cx, cy, focal, plotH, plotY} = cam,
-            segments                             = [],
-            hitSegments                          = [],
-            linkAnchors                          = [],
-            lightDir                             = Quaternion.vec3Normalize({
+        let {basis, cx, cy, effDist, focal, plotH, plotY} = cam,
+            isDark                                        = state.theme !== 'light',
+            segments                                      = [],
+            hitSegments                                   = [],
+            linkAnchors                                   = [],
+            lightDir                                      = Quaternion.vec3Normalize({
                 x: basis.right.x * 0.45 + basis.up.x * 0.65 - basis.forward.x * 0.62,
                 y: basis.right.y * 0.45 + basis.up.y * 0.65 - basis.forward.y * 0.62,
                 z: basis.right.z * 0.45 + basis.up.z * 0.65 - basis.forward.z * 0.62
             }),
-            margin  = 110,
-            minX    = plate.x - margin,
-            maxX    = plate.x + plate.w + margin,
-            minY    = plotY - margin,
-            maxY    = plate.y + plate.h + margin,
-            fogNear = Math.max(0.5, state.cameraDist - 3.2),
-            fogSpan = 9.2;
+            margin   = 110,
+            minX     = plate.x - margin,
+            maxX     = plate.x + plate.w + margin,
+            minY     = plotY - margin,
+            maxY     = plate.y + plate.h + margin,
+            clipTop  = plate.y + 31,
+            clipBot  = plate.y + plate.h - 1,
+            clipL    = plate.x + 1,
+            clipR    = plate.x + plate.w - 1,
+            edgeFade = Math.max(26, Math.min(plate.w, plate.h) * 0.16),
+            fogNear  = Math.max(0.5, (effDist ?? state.cameraDist) - 3.2),
+            fogSpan  = 9.2,
+            fogMin   = isDark ? 0.36 : 0.58;
 
         if (state.options.showTorus && state.torusMesh) {
             for (let pIdx = 0; pIdx < state.torusMesh.length; pIdx++) {
@@ -176,8 +189,19 @@ class BundlePlateDraw extends Base {
                     if (prA && prB) {
                         if (!(prA.sx < minX && prB.sx < minX) && !(prA.sx > maxX && prB.sx > maxX) &&
                             !(prA.sy < minY && prB.sy < minY) && !(prA.sy > maxY && prB.sy > maxY)) {
-                            let depth = (prA.depth + prB.depth) * 0.5,
-                                alpha = Math.min(pA.alpha, pB.alpha);
+                            let depth         = (prA.depth + prB.depth) * 0.5,
+                                isPoleTransit = !f.closed,
+                                alpha         = Math.min(pA.alpha, pB.alpha);
+
+                            // Soft 2D radial border fade for unbounded pole-transit rays heading toward stereographic infinity
+                            if (isPoleTransit && alpha > 0.015) {
+                                let midX = (prA.sx + prB.sx) * 0.5,
+                                    midY = (prA.sy + prB.sy) * 0.5,
+                                    dMin = Math.min(midX - clipL, clipR - midX, midY - clipTop, clipBot - midY),
+                                    u    = Math.max(0, Math.min(1, (dMin - 3) / edgeFade));
+
+                                alpha *= u * u * (3 - 2 * u)
+                            }
 
                             if (alpha > 0.015) {
                                 let mid   = {x: (pA.x + pB.x) * 0.5, y: (pA.y + pB.y) * 0.5, z: (pA.z + pB.z) * 0.5},
@@ -197,10 +221,11 @@ class BundlePlateDraw extends Base {
                                         z: lightDir.z + viewV.z
                                     }),
                                     spec  = Math.pow(Math.max(0, Quaternion.vec3Dot(normV, halfV)), 12),
-                                    fog   = Math.max(0.36, Math.min(1, 1 - (depth - fogNear) / fogSpan)),
-                                    taper = Math.min(pA.taper ?? 1, pB.taper ?? 1),
+                                    fog   = Math.max(isPoleTransit ? 0.78 : fogMin, Math.min(1, 1 - (depth - fogNear) / fogSpan)),
+                                    taper = isPoleTransit ? Math.max(0.64, Math.min(pA.taper ?? 1, pB.taper ?? 1)) : Math.min(pA.taper ?? 1, pB.taper ?? 1),
                                     sc    = (prA.scale + prB.scale) * 0.5,
-                                    width = Math.max(1.1, Math.min(10.5, f.weight * taper * sc * 0.036 * (isHover ? 1.35 : 1)));
+                                    rawW  = f.weight * taper * sc * 0.036 * (isHover ? 1.35 : 1),
+                                    width = Math.max(isPoleTransit ? 2.6 : 1.1, Math.min(10.5, isPoleTransit ? rawW * 1.18 : rawW));
 
                                 segments.push({
                                     alpha  : alpha * (dimmed ? 0.34 : 1),
@@ -211,6 +236,7 @@ class BundlePlateDraw extends Base {
                                     g      : rgb.g,
                                     hover  : isHover,
                                     isLink : f.isLink,
+                                    isPoleTransit,
                                     isTorus: false,
                                     r      : rgb.r,
                                     spec,
@@ -259,14 +285,14 @@ class BundlePlateDraw extends Base {
         let me      = this,
             cam     = me.bundleCamera({plate, state}),
             isDark  = state.theme !== 'light',
-            hint    = state.plates?.stacked ? 'Drag to orbit · pinch zoom' : 'Drag to orbit · wheel zoom',
+            narrow  = plate.w < 480,
             subText = state.flow4d
-                ? '4D isoclinic flow'
+                ? (narrow ? '4D flow' : '4D isoclinic flow')
                 : state.spin3d
-                    ? '3D orbit spin'
-                    : plate.w >= 310
-                        ? hint
-                        : '';
+                    ? (narrow ? '3D spin' : '3D orbit spin')
+                    : narrow
+                        ? ''
+                        : 'Drag to orbit · wheel zoom';
 
         PlateDraw.drawPlateFrame({ctx, palette, plate, subtitle: subText, title: 'R³ Stereographic Bundle · σ(S³)'});
 
@@ -313,35 +339,47 @@ class BundlePlateDraw extends Base {
         }
 
         ctx.save();
-        ctx.font = '500 10px ui-monospace, SFMono-Regular, Menlo, monospace';
+        ctx.font = '600 10.5px ui-monospace, SFMono-Regular, Menlo, monospace';
 
-        let padX = 11,
-            boxH = 22,
-            boxW = Math.min(plate.w - 24, label.length * 6.2 + padX * 2),
-            bx   = plate.x + 12,
-            by   = plate.y + plate.h - boxH - 10;
+        let dotGap = 13,
+            padX   = 11,
+            boxH   = 24,
+            textW  = typeof ctx.measureText === 'function' ? ctx.measureText(label).width : label.length * 6.4,
+            boxW   = Math.min(plate.w - 24, textW + padX * 2 + dotGap),
+            bx     = plate.x + 12,
+            by     = plate.y + plate.h - boxH - 10,
+            pill   = () => {
+                ctx.beginPath();
 
-        ctx.beginPath();
+                if (typeof ctx.roundRect === 'function') {
+                    ctx.roundRect(bx, by, boxW, boxH, 999)
+                } else {
+                    ctx.rect(bx, by, boxW, boxH)
+                }
+            };
 
-        if (typeof ctx.roundRect === 'function') {
-            ctx.roundRect(bx, by, boxW, boxH, 999)
-        } else {
-            ctx.rect(bx, by, boxW, boxH)
-        }
+        pill();
+        ctx.strokeStyle = palette.halo;
+        ctx.lineWidth   = 3;
+        ctx.stroke();
 
+        pill();
         ctx.fillStyle = palette.calloutBg;
         ctx.fill();
 
-        ctx.globalAlpha = 0.65;
         ctx.strokeStyle = palette.calloutBorder;
-        ctx.lineWidth   = 1;
+        ctx.lineWidth   = 1.2;
         ctx.stroke();
 
-        ctx.globalAlpha  = 1;
+        ctx.fillStyle = palette.fiberA;
+        ctx.beginPath();
+        ctx.arc(bx + padX + 3, by + boxH * 0.5, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+
         ctx.fillStyle    = palette.titleInk;
         ctx.textAlign    = 'left';
         ctx.textBaseline = 'middle';
-        ctx.fillText(label, bx + padX, by + boxH * 0.5 + 0.5);
+        ctx.fillText(label, bx + padX + dotGap, by + boxH * 0.5 + 0.5);
         ctx.restore()
     }
 
@@ -491,9 +529,9 @@ class BundlePlateDraw extends Base {
 
             if (seg.isTorus) {
                 ctx.lineCap     = 'round';
-                ctx.globalAlpha = seg.alpha * 0.44;
+                ctx.globalAlpha = seg.alpha * (isDark ? 0.50 : 0.64);
                 ctx.strokeStyle = palette.torusStroke;
-                ctx.lineWidth   = 0.85;
+                ctx.lineWidth   = isDark ? 0.85 : 1.05;
                 ctx.beginPath();
                 ctx.moveTo(seg.x0, seg.y0);
                 ctx.lineTo(seg.x1, seg.y1);
@@ -505,13 +543,29 @@ class BundlePlateDraw extends Base {
                 dy    = seg.y1 - seg.y0,
                 len   = Math.hypot(dx, dy),
                 w     = seg.width,
-                lit   = isDark ? (0.48 + 0.62 * seg.diff) : (0.56 + 0.46 * seg.diff),
+                lit   = isDark ? (0.48 + 0.62 * seg.diff) : (0.52 + 0.48 * seg.diff),
                 fog   = seg.fog,
                 coreR = bgRgb.r + (seg.r * lit - bgRgb.r) * fog,
                 coreG = bgRgb.g + (seg.g * lit - bgRgb.g) * fog,
                 coreB = bgRgb.b + (seg.b * lit - bgRgb.b) * fog;
 
-            if (seg.hover) {
+            if (seg.isPoleTransit) {
+                let lift = isDark ? 0.24 : 0.08;
+
+                coreR = isDark ? coreR * (1 - lift) + specRgb.r * lift : seg.r * 0.92;
+                coreG = isDark ? coreG * (1 - lift) + specRgb.g * lift : seg.g * 0.92;
+                coreB = isDark ? coreB * (1 - lift) + specRgb.b * lift : seg.b * 0.92;
+
+                // Luminous accent outer glow so unbounded pole-transit rays read as unmistakable landmarks
+                ctx.lineCap     = 'round';
+                ctx.globalAlpha = seg.alpha * (isDark ? 0.34 : 0.24);
+                ctx.strokeStyle = PlateDraw.rgbaString({a: 1, b: seg.b, g: seg.g, r: seg.r});
+                ctx.lineWidth   = w * 2.5;
+                ctx.beginPath();
+                ctx.moveTo(seg.x0, seg.y0);
+                ctx.lineTo(seg.x1, seg.y1);
+                ctx.stroke()
+            } else if (seg.hover) {
                 coreR = coreR * 0.72 + specRgb.r * 0.28;
                 coreG = coreG * 0.72 + specRgb.g * 0.28;
                 coreB = coreB * 0.72 + specRgb.b * 0.28
@@ -549,9 +603,11 @@ class BundlePlateDraw extends Base {
             ctx.stroke();
 
             // 3. Offset translucent specular glass ridge toward top-left key light
-            let ox     = -w * 0.16,
-                oy     = -w * 0.16,
-                sAlpha = seg.alpha * fog * Math.min(0.82, 0.18 + seg.spec * 0.70 + (seg.hover ? 0.26 : 0));
+            let ox     = seg.isPoleTransit ? 0 : -w * 0.16,
+                oy     = seg.isPoleTransit ? 0 : -w * 0.16,
+                sAlpha = seg.isPoleTransit
+                    ? seg.alpha * (isDark ? 0.78 : 0.62)
+                    : seg.alpha * fog * Math.min(0.82, 0.18 + seg.spec * 0.70 + (seg.hover ? 0.26 : 0));
 
             if (sAlpha > 0.04) {
                 ctx.globalAlpha = sAlpha;

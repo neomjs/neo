@@ -41,16 +41,23 @@ class ControlsContainer extends Container {
                 module: Container,
                 cls   : ['neo-hopf-fibration-slider-group', 'neo-hf-axis-psi'],
                 layout: 'base',
+                vdom  : {
+                    cn   : [],
+                    title: '4D left-isoclinic flow angle ψ (0°–180°): everts Clifford tori through stereographic infinity'
+                },
 
                 items: [{
                     module: Component,
                     bind  : {text: 'psiLabel'},
                     cls   : ['neo-hopf-fibration-slider-label'],
-                    tag   : 'span'
+                    vdom  : {
+                        tag  : 'span',
+                        title: '4D left-isoclinic flow angle ψ (0°–180°): everts Clifford tori through stereographic infinity'
+                    }
                 }, {
                     module   : Slider,
                     angleKey : 'psiDeg',
-                    ariaLabel: '4D isoclinic flow angle psi in degrees',
+                    ariaLabel: '4D isoclinic flow angle psi (0 to 180 degrees): everts Clifford tori through infinity',
                     bind     : {value: 'psiDeg'},
                     cls      : ['neo-hopf-fibration-slider'],
                     listeners: {change: 'onAngleSliderChange', drag: 'onAngleSliderDrag'},
@@ -69,16 +76,23 @@ class ControlsContainer extends Container {
                 },
                 cls   : ['neo-hopf-fibration-slider-group', 'neo-hf-axis-theta'],
                 layout: 'base',
+                vdom  : {
+                    cn   : [],
+                    title: 'Base sphere colatitude θ (18°–156°): shifts Villarceau torus latitude rings on S²'
+                },
 
                 items: [{
                     module: Component,
                     bind  : {text: 'thetaLabel'},
                     cls   : ['neo-hopf-fibration-slider-label'],
-                    tag   : 'span'
+                    vdom  : {
+                        tag  : 'span',
+                        title: 'Base sphere colatitude θ (18°–156°): shifts Villarceau torus latitude rings on S²'
+                    }
                 }, {
                     module   : Slider,
                     angleKey : 'thetaDeg',
-                    ariaLabel: 'Base sphere colatitude theta in degrees',
+                    ariaLabel: 'Base sphere colatitude theta (18 to 156 degrees): shifts latitude rings on S2',
                     bind     : {disabled: 'thetaDisabled', value: 'thetaDeg'},
                     cls      : ['neo-hopf-fibration-slider'],
                     listeners: {change: 'onAngleSliderChange', drag: 'onAngleSliderDrag'},
@@ -103,6 +117,10 @@ class ControlsContainer extends Container {
                 listeners: {change: 'onPresetChange'},
                 reference: 'preset-switcher'
             }, {
+                module: Component,
+                cls   : ['neo-hopf-fibration-divider'],
+                tag   : 'span'
+            }, {
                 module   : Button,
                 bind     : {pressed: 'spin3d'},
                 cls      : ['neo-hopf-fibration-toggle'],
@@ -121,7 +139,7 @@ class ControlsContainer extends Container {
             }, {
                 module   : Button,
                 bind     : {pressed: 'showTorus'},
-                cls      : ['neo-hopf-fibration-toggle-torus'],
+                cls      : ['neo-hopf-fibration-toggle'],
                 handler  : 'onToggleTorus',
                 reference: 'toggle-torus',
                 text     : 'Torus',
@@ -140,12 +158,14 @@ class ControlsContainer extends Container {
                 tag   : 'span'
             }, {
                 module   : Button,
+                cls      : ['neo-hopf-fibration-action-btn'],
                 handler  : 'onClearPainted',
                 reference: 'clear-painted',
                 text     : 'Clear',
                 ui       : 'secondary'
             }, {
                 module   : Button,
+                cls      : ['neo-hopf-fibration-action-btn'],
                 handler  : 'onResetClick',
                 reference: 'reset-preset',
                 text     : 'Reset',

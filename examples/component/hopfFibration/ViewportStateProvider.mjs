@@ -49,9 +49,9 @@ class ViewportStateProvider extends StateProvider {
                     ? `${item.summary} · +${paintedCount} painted S²`
                     : item.summary
             },
-            psiLabel     : data => `ψ ${Math.round(Number(data.psiDeg))}°`,
+            psiLabel     : data => `ψ 4D ${Math.round(Number(data.psiDeg))}°`,
             thetaDisabled: data => data.preset === 'hopfLink',
-            thetaLabel   : data => `θ ${Math.round(Number(data.thetaDeg))}°`
+            thetaLabel   : data => `θ lat ${Math.round(Number(data.thetaDeg))}°`
         }
     }
 }

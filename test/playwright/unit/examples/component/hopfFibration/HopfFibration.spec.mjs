@@ -524,19 +524,30 @@ test.describe('Neo.examples.component.hopfFibration', () => {
             expect(Renderer.sampledFibers.every(f => f.closed)).toBe(true);
 
             Renderer.setAngles({psiDeg: 45});
-            const cam45      = BundlePlateDraw.bundleCamera({plate: Renderer.plates.bundle, state: Renderer}),
+            const cam0       = BundlePlateDraw.bundleCamera({plate: Renderer.plates.bundle, state: {...Renderer, psiDeg: 0}}),
+                  cam45      = BundlePlateDraw.bundleCamera({plate: Renderer.plates.bundle, state: Renderer}),
                   {segments} = BundlePlateDraw.collectSegments({cam: cam45, palette: Renderer.getColors(), plate: Renderer.plates.bundle, state: Renderer}),
                   torusLens  = segments.filter(s => s.isTorus).map(s => Math.hypot(s.x1 - s.x0, s.y1 - s.y0));
 
+            expect(cam45.effDist).toBeGreaterThan(cam0.effDist * 1.2);
+            expect(segments.some(s => s.isPoleTransit)).toBe(true);
             expect(Math.max(0, ...torusLens)).toBeLessThan(95);
             expect(Renderer.sampledFibers.some(f => !f.closed && f.geom.lMax >= HopfMath.R_CLIP_OPEN - 1e-6)).toBe(true);
+
+            // S² renders the '∞ pole transit' legend pill during ψ = 45° eversion
+            const eversionStub = createStubContext(1200, 800);
+            Renderer.context = eversionStub.ctx;
+            Renderer.render();
+            expect(eversionStub.texts.some(t => t.text === '∞ pole transit')).toBe(true);
+            expect(eversionStub.texts.some(t => t.text.includes('Dupin cyclide · pole transit'))).toBe(true);
+            Renderer.context = desktop.ctx;
             Renderer.setAngles({psiDeg: 0});
 
             // Hopf Link defaults showTorus=false, places BOTH F₁ & F₂ on the front hemisphere of S² (depth > 0.25),
             // drags F₁/F₂ preserving lk = +1, and syncs desktop/mobile legends
             Renderer.setPreset({preset: 'hopfLink'});
             expect(Renderer.options.showTorus).toBe(false);
-            expect(PlateDraw.getLegendLines(1200, 'hopfLink')[0]).toContain('Drag F₁ / F₂');
+            expect(PlateDraw.getLegendLines(1200, 'hopfLink')[0]).toContain('drag F₁ / F₂');
 
             const link0  = Renderer.sampledFibers[0],
                   link1  = Renderer.sampledFibers[1],
@@ -584,7 +595,7 @@ test.describe('Neo.examples.component.hopfFibration', () => {
             expect(Renderer.hoverPlate).toBeNull();
             expect(Renderer.hoverFiberId).toBeNull();
 
-            // Portrait layout uses 'pinch zoom' header copy and <= 48 char mobile legend
+            // Portrait layout omits redundant narrow R³ header hint (zero title collision) and keeps <= 48 char mobile legend
             Renderer.updateSize({devicePixelRatio: 2, height: 844, width: 390});
             expect(Renderer.plates.stacked).toBe(true);
             const portraitLegend = PlateDraw.getLegendLines(390, Renderer.presetId);
@@ -598,6 +609,7 @@ test.describe('Neo.examples.component.hopfFibration', () => {
             Renderer.render();
             expect(portrait.texts.map(t => t.text)).toContain(portraitLegend[0]);
             expect(portrait.texts.some(t => t.text.includes('pinch zoom'))).toBe(true);
+            expect(portrait.texts.some(t => t.text === 'Drag to orbit · pinch zoom')).toBe(false);
             expect(portrait.texts.map(t => t.text)).toContain('F₁');
             expect(portrait.texts.map(t => t.text)).toContain('F₂')
         } finally {
@@ -620,12 +632,12 @@ test.describe('Neo.examples.component.hopfFibration', () => {
         // StateProvider formulas keep header subtitle conceptual and disable θ slider strictly on Hopf Link
         const spOnly = Neo.create(ViewportStateProvider);
 
-        expect(spOnly.getData('psiLabel')).toBe('ψ 0°');
-        expect(spOnly.getData('thetaLabel')).toBe('θ 90°');
+        expect(spOnly.getData('psiLabel')).toBe('ψ 4D 0°');
+        expect(spOnly.getData('thetaLabel')).toBe('θ lat 90°');
         expect(spOnly.getData('thetaDisabled')).toBe(false);
         spOnly.setData({psiDeg: 45, thetaDeg: 112});
-        expect(spOnly.getData('psiLabel')).toBe('ψ 45°');
-        expect(spOnly.getData('thetaLabel')).toBe('θ 112°');
+        expect(spOnly.getData('psiLabel')).toBe('ψ 4D 45°');
+        expect(spOnly.getData('thetaLabel')).toBe('θ lat 112°');
         expect(spOnly.getData('presetSummary')).toContain('3 nested Hopf tori');
         expect(spOnly.getData('presetSummary')).not.toContain('ψ=45°');
         spOnly.setData('preset', 'hopfLink');
@@ -667,9 +679,13 @@ test.describe('Neo.examples.component.hopfFibration', () => {
 
             const thetaSlider = viewport.getReference('slider-theta');
 
-            // Clifford at ψ=0° shows accurate mid-torus R/r and keeps θ slider enabled
+            // Clifford at ψ=0° shows accurate mid-torus R/r, renders orphan-free flex telemetry items, and keeps θ slider enabled
+            const telemetryBar = viewport.getReference('telemetry');
+
             expect(sp.getData('telemetryText')).toContain('mid\u00a0torus\u00a0R=1.41');
             expect(sp.getData('telemetryText')).toContain('r=1.00');
+            expect(telemetryBar.vdom.cn.length).toBeGreaterThanOrEqual(4);
+            expect(telemetryBar.vdom.cn.every(item => !item.text.startsWith('·'))).toBe(true);
             expect(thetaSlider.disabled).toBe(false);
 
             // Flower (non-torus preset) omits R= and r=
@@ -689,13 +705,14 @@ test.describe('Neo.examples.component.hopfFibration', () => {
             expect(sp.getData('telemetryText')).not.toContain('R=');
             expect(sp.getData('telemetryText')).not.toContain('r=');
 
-            // Clifford at ψ=45° re-enables θ slider, omits Euclidean torus R/r (deformed Dupin cyclide!), and reports pole-transit
+            // Clifford at ψ=45° re-enables θ slider, omits Euclidean torus R/r (deformed Dupin cyclide!), and reports unhyphenated 'pole transit'
             controller.onPresetChange({value: 'cliffordTori'});
             await flush();
             expect(thetaSlider.disabled).toBe(false);
             controller.onAngleSliderChange({component: {angleKey: 'psiDeg'}, value: 45});
             await flush();
-            expect(sp.getData('telemetryText')).toContain('pole-transit');
+            expect(sp.getData('telemetryText')).toContain('pole transit');
+            expect(sp.getData('telemetryText')).not.toContain('pole-transit');
             expect(sp.getData('telemetryText')).not.toContain('R=');
             expect(sp.getData('telemetryText')).not.toContain('r=');
 

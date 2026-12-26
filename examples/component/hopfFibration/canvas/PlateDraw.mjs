@@ -20,55 +20,55 @@ class PlateDraw extends Base {
     static colors = {
         dark: {
             background    : '#090d14',
-            calloutBg     : 'rgba(15, 21, 32, 0.90)',
-            calloutBorder : '#4d6682',
-            equatorStroke : 'rgba(255, 198, 92, 0.72)',
-            fiberA        : '#48d8ff',
-            fiberB        : '#4ee6a6',
-            fiberC        : '#ffc152',
-            fiberD        : '#ff6f84',
-            fiberE        : '#a58bff',
-            fiberSpec     : 'rgba(244, 249, 255, 0.84)',
+            calloutBg     : 'rgba(15, 22, 34, 0.94)',
+            calloutBorder : '#5a7899',
+            equatorStroke : 'rgba(255, 198, 92, 0.76)',
+            fiberA        : '#62dfff',
+            fiberB        : '#52e8ab',
+            fiberC        : '#ffc459',
+            fiberD        : '#ff7287',
+            fiberE        : '#aa92ff',
+            fiberSpec     : 'rgba(244, 249, 255, 0.86)',
             globeFill     : '#162234',
-            globeRim      : '#5d7c9e',
-            graticuleBack : 'rgba(130, 160, 194, 0.16)',
-            graticuleFront: 'rgba(154, 186, 222, 0.36)',
+            globeRim      : '#6485a8',
+            graticuleBack : 'rgba(130, 160, 194, 0.17)',
+            graticuleFront: 'rgba(160, 192, 228, 0.39)',
             halo          : 'rgba(11, 16, 25, 0.92)',
             highlight     : '#ffffff',
             paintStroke   : '#ffcf66',
             plateFill     : '#0f1520',
             plateStroke   : '#28384d',
-            poleNorth     : '#48d8ff',
+            poleNorth     : '#62dfff',
             poleSouth     : '#ff7d8e',
-            subtitleInk   : '#9eb4cc',
+            subtitleInk   : '#bfd2e6',
             titleInk      : '#edf3fa',
-            torusStroke   : 'rgba(94, 174, 224, 0.28)'
+            torusStroke   : 'rgba(114, 190, 238, 0.36)'
         },
         light: {
             background    : '#f3efe6',
-            calloutBg     : 'rgba(251, 249, 243, 0.92)',
-            calloutBorder : '#5b6976',
-            equatorStroke : 'rgba(176, 102, 12, 0.76)',
-            fiberA        : '#004e94',
-            fiberB        : '#0b7a53',
-            fiberC        : '#9c5200',
-            fiberD        : '#b81d38',
-            fiberE        : '#5c3d9e',
-            fiberSpec     : 'rgba(255, 253, 248, 0.88)',
+            calloutBg     : 'rgba(252, 250, 245, 0.95)',
+            calloutBorder : '#4c5b69',
+            equatorStroke : 'rgba(176, 102, 12, 0.80)',
+            fiberA        : '#004286',
+            fiberB        : '#076b47',
+            fiberC        : '#8f4700',
+            fiberD        : '#a6142e',
+            fiberE        : '#4f3091',
+            fiberSpec     : 'rgba(255, 253, 248, 0.90)',
             globeFill     : '#f4f0e7',
             globeRim      : '#4c5b69',
-            graticuleBack : 'rgba(64, 78, 92, 0.15)',
-            graticuleFront: 'rgba(56, 70, 84, 0.34)',
+            graticuleBack : 'rgba(64, 78, 92, 0.16)',
+            graticuleFront: 'rgba(56, 70, 84, 0.36)',
             halo          : 'rgba(251, 249, 243, 0.94)',
             highlight     : '#111820',
-            paintStroke   : '#9c5200',
+            paintStroke   : '#8f4700',
             plateFill     : '#fbf9f3',
             plateStroke   : '#c2bcb0',
-            poleNorth     : '#004e94',
-            poleSouth     : '#a81832',
-            subtitleInk   : '#3b4956',
-            titleInk      : '#161f29',
-            torusStroke   : 'rgba(48, 86, 122, 0.28)'
+            poleNorth     : '#004286',
+            poleSouth     : '#a6142e',
+            subtitleInk   : '#33414e',
+            titleInk      : '#141d27',
+            torusStroke   : 'rgba(42, 78, 124, 0.44)'
         }
     }
 
@@ -148,8 +148,8 @@ class PlateDraw extends Base {
      */
     static computePlates(width, height) {
         let stacked = width < 760,
-            padTop  = 12,
-            padBot  = 24,
+            padTop  = stacked ? 10 : 12,
+            padBot  = stacked ? 30 : 26,
             padSide = stacked ? 10 : 18,
             availW  = Math.max(120, width - padSide * 2),
             availH  = Math.max(180, height - padTop - padBot);
@@ -221,10 +221,10 @@ class PlateDraw extends Base {
         ctx.textAlign = 'center';
 
         if (lines.length === 1) {
-            ctx.fillText(lines[0], width * 0.5, height - 9)
+            ctx.fillText(lines[0], width * 0.5, height - (width < 760 ? 12 : 10))
         } else {
-            ctx.fillText(lines[0], width * 0.5, height - 20);
-            ctx.fillText(lines[1], width * 0.5, height - 7)
+            ctx.fillText(lines[0], width * 0.5, height - 22);
+            ctx.fillText(lines[1], width * 0.5, height - 9)
         }
 
         ctx.restore()
@@ -273,13 +273,13 @@ class PlateDraw extends Base {
 
         if (width >= 760) {
             return [isLink
-                ? 'Drag R³ to orbit · Wheel zoom · Drag F₁ / F₂ on S² · Space 4D flow · 1–6 presets · R reset'
-                : 'Drag R³ to orbit · Wheel zoom · Drag S² to rotate or paint · Space 4D flow · 1–6 presets · R reset']
+                ? 'Drag R³ to orbit · wheel zoom · drag F₁ / F₂ on S² · Space 4D flow · 1–6 presets · R reset'
+                : 'Drag R³ to orbit · wheel zoom · drag S² to rotate or paint · Space 4D flow · 1–6 presets · R reset']
         }
 
         return [isLink
-            ? 'Drag 3D bundle · Pinch zoom · Drag F₁ / F₂'
-            : 'Drag 3D bundle · Pinch zoom · Drag or tap S²']
+            ? 'Drag 3D bundle · pinch zoom · drag F₁ / F₂'
+            : 'Drag 3D bundle · pinch zoom · drag or tap S²']
     }
 
     /**

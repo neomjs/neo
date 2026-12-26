@@ -115,10 +115,16 @@ class Viewport extends BaseViewport {
                 telemetry: {
                     module     : Component,
                     [mergeFrom]: 'telemetryConfig',
-                    bind       : {text: 'telemetryText'},
                     cls        : ['neo-hopf-fibration-telemetry'],
                     reference  : 'telemetry',
-                    weight     : 20
+                    vdom       : {
+                        cn: [{
+                            cls : ['neo-hopf-fibration-telemetry-item'],
+                            tag : 'span',
+                            text: 'Initializing CanvasWorker Hopf Fibration (S³ → S²)...'
+                        }]
+                    },
+                    weight: 20
                 },
                 announcer: {
                     module   : Component,

@@ -46,15 +46,15 @@ class ViewportController extends ComponentController {
     }
 
     /**
-     * @summary Formats a CanvasWorker telemetry snapshot into a concise mathematical status line.
+     * @summary Builds discrete mathematical telemetry segments for orphan-free flex-wrap rendering.
      * @param {Object} data Telemetry snapshot emitted by `HopfCanvas`.
-     * @returns {String}
+     * @returns {String[]}
      * @protected
      */
-    formatTelemetry(data) {
+    buildTelemetryParts(data) {
         let openCount   = Math.max(0, data.fiberCount - data.closedCount),
             countDetail = openCount > 0
-                ? `${data.closedCount} closed ·\u00a0${openCount} pole-transit`
+                ? `${data.closedCount} closed ·\u00a0${openCount} pole transit`
                 : `${data.closedCount} closed`,
             isTorusPreset = data.presetId === 'cliffordTori' || data.presetId === 'villarceauRibbon',
             isZeroPsi     = Math.abs(data.psiDeg) < 0.5,
@@ -89,7 +89,17 @@ class ViewportController extends ComponentController {
             parts.push(`hover θ=${data.activeInfo.thetaDeg.toFixed(1)}° φ=${data.activeInfo.phiDeg.toFixed(1)}° ${radTxt}`)
         }
 
-        return parts.join(' ·\u00a0')
+        return parts
+    }
+
+    /**
+     * @summary Formats a CanvasWorker telemetry snapshot into a concise mathematical status line.
+     * @param {Object} data Telemetry snapshot emitted by `HopfCanvas`.
+     * @returns {String}
+     * @protected
+     */
+    formatTelemetry(data) {
+        return this.buildTelemetryParts(data).join(' ·\u00a0')
     }
 
     /**
@@ -193,14 +203,15 @@ class ViewportController extends ComponentController {
     }
 
     /**
-     * @summary Updates telemetry text and synchronizes worker-mutated angles/painted count back into StateProvider.
+     * @summary Updates telemetry text, orphan-free flex-wrap segments, and worker-mutated angles/painted count.
      * @param {Object} data           Telemetry event payload.
      * @param {Object} data.telemetry Snapshot from `HopfCanvas`.
      */
     onTelemetry({telemetry}) {
         let me      = this,
             sp      = me.getStateProvider(),
-            updates = {telemetryText: me.formatTelemetry(telemetry)};
+            parts   = me.buildTelemetryParts(telemetry),
+            updates = {telemetryText: parts.join(' ·\u00a0')};
 
         if (Number.isFinite(telemetry.psiDeg) && Math.abs(sp.getData('psiDeg') - telemetry.psiDeg) >= 0.05) {
             updates.psiDeg = telemetry.psiDeg
@@ -220,7 +231,8 @@ class ViewportController extends ComponentController {
             }
         }
 
-        sp.setData(updates)
+        sp.setData(updates);
+        me.syncTelemetryItems(parts)
     }
 
     /**
@@ -273,6 +285,25 @@ class ViewportController extends ComponentController {
             announcementText: `Ghost Clifford torus ${showTorus ? 'shown' : 'hidden'}.`,
             showTorus
         })
+    }
+
+    /**
+     * @summary Updates the telemetry bar's flex-wrapped `<span>` children so line wraps never start with a leading middot.
+     * @param {String[]} parts Discrete telemetry phrases.
+     * @protected
+     */
+    syncTelemetryItems(parts) {
+        let bar = this.getReference('telemetry');
+
+        if (bar) {
+            bar.vdom.cn = parts.map((text, index) => ({
+                cls: ['neo-hopf-fibration-telemetry-item'],
+                id : `${bar.id}__seg-${index}`,
+                tag: 'span',
+                text
+            }));
+            bar.update()
+        }
     }
 }
 
