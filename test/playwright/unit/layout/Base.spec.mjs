@@ -11,6 +11,7 @@ import Neo            from '../../../../src/Neo.mjs';
 import * as core      from '../../../../src/core/_export.mjs';
 import Container      from '../../../../src/container/Base.mjs';
 import LayoutBase     from '../../../../src/layout/Base.mjs';
+import StateProvider  from '../../../../src/state/Provider.mjs';
 
 import '../../../../src/manager/Instance.mjs';
 
@@ -88,5 +89,47 @@ test.describe('Neo.layout.Base', () => {
 
         await expect(layout.setSilent({containerCls: 'neo-detached-silent'})).resolves.toBeUndefined();
         expect(layout.containerCls).toBe('neo-detached-silent')
+    })
+
+    test.describe('with a bind', () => {
+        test.beforeEach(() => {
+            instance = Neo.create(Container, {
+                appName,
+                items        : [{ntype: 'component'}, {ntype: 'component'}],
+                layout       : {ntype: 'card', bind: {activeIndex: data => data.page}},
+                stateProvider: {data: {page: 0}}
+            })
+        });
+
+        test('goes with its container', () => {
+            const {items, layout: bound} = instance;
+
+            instance.destroy();
+
+            expect(instance.isDestroyed).toBe(true);
+            expect(bound   .isDestroyed).toBe(true);
+            expect(items.every(item => item.isDestroyed)).toBe(true);
+
+            instance = null
+        });
+
+        test('no longer follows the data once the container has another layout', async () => {
+            const bound = instance.layout,
+                  seen  = [];
+
+            bound.afterSetActiveIndex = value => seen.push(value);
+
+            instance.getStateProvider().setData({page: 1});
+            await instance.timeout(20);
+            expect(seen).toEqual([1]);
+
+            instance.layout = {ntype: 'vbox'};
+            expect(bound.isDestroyed).toBe(true);
+
+            instance.getStateProvider().setData({page: 0});
+            await instance.timeout(20);
+            expect(seen).toEqual([1]);
+            expect(instance.layout.ntype).toBe('layout-vbox')
+        })
     })
 });
