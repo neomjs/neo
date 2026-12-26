@@ -7,8 +7,8 @@ import StringUtil      from '../../../../src/util/String.mjs';
 import {editionFamily} from '../../connection/catalogRecords.mjs';
 
 /**
- * @summary The front door of the examples section at `/examples`: what the section holds and how much, the action that
- * tests its first claim, the `"Start here"` featured live demonstrations with a 2×2 lead card, and on phones the banded
+ * @summary The front door of the examples section at `/examples`: what the section holds and how much, a link to each
+ * demo its lead names, the `"Start here"` featured live demonstrations with a 2×2 lead card, and on phones the banded
  * index beneath the cards.
  *
  * Every number follows the groups store (`Portal.store.ExampleGroups`): the headline counts the home records of the
@@ -24,13 +24,14 @@ class Overview extends Container {
          */
         className: 'Portal.view.examples.Overview',
         /**
-         * The action that tests the headline's first claim, and the one beside it: a catalog record each, opened in the
-         * selected build.
+         * One link for each demo that `lead` names: a catalog record, opened in the selected build. The first that shows
+         * is the primary one.
          * @member {Object[]} actions
          */
         actions: [
-            {record: 'workstation',  text: 'Open Workstation',   iconCls: 'fa fa-play',        iconPosition: 'start', ui: 'primary'},
-            {record: 'gallery-book', text: 'Open Gallery Book', iconCls: 'fa fa-arrow-right', iconPosition: 'end',   ui: 'tertiary'}
+            {record: 'workstation',  text: 'Open Workstation'},
+            {record: 'gallery-book', text: 'Open Gallery Book'},
+            {record: 'gravity-desk', text: 'Open Gravity Desk'}
         ],
         /**
          * @member {Object} bind
@@ -102,13 +103,13 @@ class Overview extends Container {
          * What the section offers and why it runs as it does, under the headline.
          * @member {String} lead
          */
-        lead: 'Move a Workstation panel between windows, turn through ten theme pairs in Gallery Book, or explore GitHub contributor rankings in DevIndex.',
+        lead: 'Move a Workstation panel between windows, turn through ten theme pairs in Gallery Book, or launch planets in Gravity Desk.',
         /**
          * Concise single-sentence lead shown on phone viewports (`size: 'x-small'`, `<= 640 px`) so the first featured
          * card starts by the middle of the first screen.
          * @member {String} phoneLead
          */
-        phoneLead: 'Turn the pages of Gallery Book or explore GitHub contributors in DevIndex.'
+        phoneLead: 'Turn the pages of Gallery Book or launch planets in Gravity Desk.'
     }
 
     /**
@@ -178,11 +179,12 @@ class Overview extends Container {
                 cls   : ['portal-examples-overview-actions'],
                 flex  : 'none',
                 layout: {ntype: 'hbox', align: 'center', wrap: 'wrap'},
-                items : me.actions.map(({record, soloText, ...action}) => ({
+                items : me.actions.map(({record, text}, index) => ({
                     module   : Button,
-                    ...action,
+                    ...me.getActionStyle(index === 0),
                     flex     : 'none',
                     reference: 'overview-action-' + record,
+                    text,
                     urlTarget: '_blank'
                 }))
             }]
@@ -271,6 +273,17 @@ class Overview extends Container {
     }
 
     /**
+     * @summary How an action looks: the first that shows is the primary one, the others stand behind it as text links.
+     * @param {Boolean} isFirst
+     * @returns {Object}
+     */
+    getActionStyle(isFirst) {
+        return isFirst
+            ? {iconCls: 'fa fa-play',        iconPosition: 'start', ui: 'primary'}
+            : {iconCls: 'fa fa-arrow-right', iconPosition: 'end',   ui: 'tertiary'}
+    }
+
+    /**
      * @returns {Portal.view.examples.List}
      */
     getList() {
@@ -340,9 +353,8 @@ class Overview extends Container {
     }
 
     /**
-     * @summary Points each action at its record in the selected build, opened in the Portal's theme, hides an
-     * action whose record does not publish or match the active device filter, and promotes a sole visible action
-     * to primary styling with its `soloText`.
+     * @summary Points each action at its record in the selected build, opened in the Portal's theme, and hides an
+     * action whose record does not publish or match the active device filter.
      */
     updateActions() {
         let me                = this,
@@ -350,23 +362,19 @@ class Overview extends Container {
             catalogMode       = provider.getData('catalogMode'),
             environmentFilter = provider.getData('environmentFilter') || me.environmentFilter || 'all',
             catalog           = provider.getStore('catalog'),
-            entries           = me.actions.map(action => {
-                let item    = catalog.get(action.record),
-                    visible = Boolean(item && Example.publishes(item, catalogMode) && Example.matchesEnvironment(item, environmentFilter));
+            hasFirst          = false;
 
-                return {action, item, visible}
-            }),
-            isSolo            = entries.filter(entry => entry.visible).length === 1;
+        me.actions.forEach(({record}) => {
+            let item    = catalog.get(record),
+                visible = Boolean(item && Example.publishes(item, catalogMode) && Example.matchesEnvironment(item, environmentFilter));
 
-        entries.forEach(({action, item, visible}) => {
-            me.down({reference: 'overview-action-' + action.record}).set({
-                hidden      : !visible,
-                iconCls     : isSolo ? 'fa fa-play'                   : action.iconCls,
-                iconPosition: isSolo ? 'start'                        : action.iconPosition,
-                text        : isSolo ? action.soloText || action.text : action.text,
-                ui          : isSolo ? 'primary'                      : action.ui,
-                url         : item   ? Example.href(item, catalogMode, {theme: me.exampleTheme}) : null
-            })
+            me.down({reference: 'overview-action-' + record}).set({
+                ...me.getActionStyle(visible && !hasFirst),
+                hidden: !visible,
+                url   : item ? Example.href(item, catalogMode, {theme: me.exampleTheme}) : null
+            });
+
+            hasFirst ||= visible
         });
 
         me.syncEditionLink()
