@@ -332,5 +332,27 @@
             "dist_prod": "dist/production/examples/worker/mendedYear/index.html"
         },
         "hiddenIn": []
+    },
+    {
+        "id": "hopf-fibration",
+        "family": "charts",
+        "order": 520,
+        "alsoIn": ["platform"],
+        "component": "Canvas Worker",
+        "name": "Hopf Fibration",
+        "environments": ["Desktop", "Mobile"],
+        "feature": "Weave linked Villarceau circles on nested tori and turn them inside out in 4D",
+        "lookFor": "Press 4D Flow to evert the Clifford torus through infinity, switch to Paint S² to draw fibers on the base sphere, or drag F₁ and F₂ in Hopf Link.",
+        "keywords": ["hopf", "hopf fibration", "villarceau", "clifford torus", "s3", "s2", "4d", "quaternion", "stereographic", "linking number", "topology", "geometry", "mathematics", "canvas-worker", "offscreencanvas"],
+        "image": "devmode/hopf-fibration-14.jpg",
+        "hasLightCover": true,
+        "sourceUrl": "examples/component/hopfFibration",
+        "urls": {
+            "devmode": "examples/component/hopfFibration/index.html",
+            "dist_dev": "dist/development/examples/component/hopfFibration/index.html",
+            "dist_esm": "dist/esm/examples/component/hopfFibration/index.html",
+            "dist_prod": "dist/production/examples/component/hopfFibration/index.html"
+        },
+        "hiddenIn": []
     }
 ]
