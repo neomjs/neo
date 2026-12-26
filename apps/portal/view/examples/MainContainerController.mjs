@@ -1,7 +1,7 @@
-import Component                   from '../../../../src/controller/Component.mjs';
-import Example                     from '../../model/Example.mjs';
-import HashHistory                 from '../../../../src/util/HashHistory.mjs';
-import StringUtil                  from '../../../../src/util/String.mjs';
+import Component   from '../../../../src/controller/Component.mjs';
+import Example     from '../../model/Example.mjs';
+import HashHistory from '../../../../src/util/HashHistory.mjs';
+import StringUtil  from '../../../../src/util/String.mjs';
 
 /**
  * @summary Routes the overview and the group pages, publishes the groups of the selected build, and shares one build

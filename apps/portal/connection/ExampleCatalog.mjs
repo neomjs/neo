@@ -1,6 +1,6 @@
-import Xhr                                                               from '../../../src/data/connection/Xhr.mjs';
-import {orderCatalog}                                                    from './catalogRecords.mjs';
-import {exampleReleaseLine, releaseLines, withWhatsNewMembership}        from '../../../src/util/ExampleLink.mjs';
+import Xhr                                                        from '../../../src/data/connection/Xhr.mjs';
+import {orderCatalog}                                             from './catalogRecords.mjs';
+import {exampleReleaseLine, releaseLines, withWhatsNewMembership} from '../../../src/util/ExampleLink.mjs';
 
 /**
  * @summary Reads the examples catalog from its folder for the catalog Store's pipeline: `url` names `index.json`,
