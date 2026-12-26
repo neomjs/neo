@@ -352,6 +352,42 @@ test.describe('Neo.state.Provider reactivity tracking leaks (#24747)', () => {
         }
     });
 
+    test('an object result belongs as a whole to the closest provider declaring the formula key', () => {
+        const parentProvider = Neo.create(StateProvider, {
+            data: {
+                base     : 10,
+                empty    : {count: 1},
+                local    : {count: 1},
+                projected: {count: 1}
+            }
+        });
+
+        const childProvider = Neo.create(StateProvider, {
+            data    : {empty: null, local: {label: ''}},
+            formulas: {
+                empty    : data => ({count: data.base}),
+                local    : data => ({count: data.base * 2, label: 'child'}),
+                projected: data => ({count: data.base * 3, label: 'child'})
+            },
+            parent: parentProvider
+        });
+
+        try {
+            expect(childProvider.getDataConfig('empty').get()).toEqual({count: 10});
+            expect(childProvider.getDataConfig('local').get()).toEqual({count: 20, label: 'child'});
+
+            for (const key of ['empty', 'local']) {
+                expect(parentProvider.getDataConfig(key).get(), 'the ancestor keeps its own object').toEqual({count: 1})
+            }
+
+            expect(childProvider.getDataConfig('projected'), 'no local child shadow is created').toBeNull();
+            expect(parentProvider.getDataConfig('projected').get()).toEqual({count: 30, label: 'child'})
+        } finally {
+            childProvider.destroy();
+            parentProvider.destroy()
+        }
+    });
+
     test('post-construction dynamic formulas run immediately, support chains, and clean up replaced formulas', () => {
         let oldFormulaRuns = 0;
 
