@@ -737,6 +737,42 @@ test.describe('Neo.state.Provider object lifecycle, null bubbling & empty object
         }
     });
 
+    test('a binding clears its config once the value has left the state, and leaves the component alone before it arrives (#24917)', () => {
+        const component = Neo.create(LifecycleMockComponent, {
+            bind: {
+                city    : data => data.user?.address?.city,
+                user    : 'later',
+                userName: {key: 'user.name', twoWay: true}
+            },
+            city         : 'no city yet',
+            user         : 'not loaded',
+            stateProvider: {data: {user: null}},
+            userName     : 'nobody yet'
+        });
+
+        const
+            provider = component.getStateProvider(),
+            shown    = () => [component.userName, component.city, component.user];
+
+        try {
+            expect(shown(), 'before the first value the component keeps its own').toEqual(['nobody yet', 'no city yet', 'not loaded']);
+
+            for (const [gone, name] of [[null, 'Alice'], [{}, 'Bob']]) {
+                provider.setData('user', {address: {city: 'Berlin'}, name});
+                expect(shown()).toEqual([name, 'Berlin', 'not loaded']);
+
+                provider.setData('user', gone);
+                expect(shown(), `after ${JSON.stringify(gone)}`).toEqual([null, null, 'not loaded']);
+                expect(proxyToObject(provider.getData('user')), 'the two-way binding writes nothing back').toEqual(gone)
+            }
+
+            component.userName = 'Carol';
+            expect(provider.getData('user.name'), 'the two-way binding still writes what a user enters').toBe('Carol')
+        } finally {
+            component.destroy()
+        }
+    });
+
     test('a list, date, and instance stay what they are when something is written below them', () => {
         const instance   = Neo.create(StateProvider),
               list       = ['a', 'b'],

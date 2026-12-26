@@ -509,6 +509,9 @@ class Provider extends Base {
     /**
      * Creates a new binding for a component's config to a data property.
      * This now uses the Effect-based reactivity system.
+     *
+     * As long as the value is `undefined`, the component keeps its own. A binding which has written a value
+     * writes `null` once it becomes `undefined`, so nothing stays on the screen that has left the state.
      * @param {String} componentId
      * @param {String} configKey The component config to bind (e.g., 'text').
      * @param {String|Function} formatter The function that computes the value.
@@ -517,7 +520,8 @@ class Provider extends Base {
         let
             me        = this,
             mapKey    = `${componentId}-${configKey}`,
-            oldEffect = me.#bindingEffects.get(mapKey);
+            oldEffect = me.#bindingEffects.get(mapKey),
+            hasValue  = false;
 
         if (oldEffect) {
             me.#bindingCleanups.get(mapKey)?.();
@@ -532,6 +536,13 @@ class Provider extends Base {
                 let
                     hierarchicalData = me.getHierarchyData(),
                     newValue         = Neo.isFunction(formatter) ? formatter.call(me, hierarchicalData) : hierarchicalData[formatter];
+
+                // A config ignores undefined
+                if (hasValue && newValue === undefined) {
+                    newValue = null
+                }
+
+                hasValue = newValue !== undefined;
 
                 // The formatter's reads are this effect's dependencies; the writes below are not.
                 // A config's afterSet hooks read other configs of the component on the way to the
