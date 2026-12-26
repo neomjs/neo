@@ -498,5 +498,37 @@ test.describe('Neo.board.Container', () => {
             VDomUpdate.postUpdateQueueMap.remove(done.id);
             VDomUpdate.promiseCallbackMap.delete(board.id)
         }
-    })
+    });
+
+    for (const autoInitRecords of [true, false]) {
+        test(`normalizes missing order on canonical records and supports indexed moveCard (autoInitRecords: ${autoInitRecords})`, () => {
+            store = Neo.create(Store, {
+                keyProperty: 'id',
+                model      : CardModel,
+                autoInitRecords,
+                data       : [
+                    {id: 'a', title: 'A', status: 'open'},
+                    {id: 'b', title: 'B', status: 'open'},
+                    {id: 'c', title: 'C', status: 'open'},
+                    {id: 'd', title: 'D', status: 'done'},
+                    {id: 'e', title: 'E', status: 'done'}
+                ]
+            });
+            board = createBoard({store, columns: [{status: 'open'}, {status: 'done'}]});
+
+            expect(board.getColumnRecords('open').map(record => [record.id, record.order])).toEqual([
+                ['a', 1000],
+                ['b', 2000],
+                ['c', 3000]
+            ]);
+
+            board.moveCard({key: 'd', status: 'open', index: 0});
+            expect(keys(board.getColumn('open'))).toEqual(['d', 'a', 'b', 'c']);
+            expect(Number.isFinite(store.get('d').order)).toBe(true);
+
+            board.moveCard({key: 'e', status: 'open', index: 1});
+            expect(keys(board.getColumn('open'))).toEqual(['d', 'e', 'a', 'b', 'c']);
+            expect(Number.isFinite(store.get('e').order)).toBe(true)
+        })
+    }
 });

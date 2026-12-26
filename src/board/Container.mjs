@@ -1169,7 +1169,7 @@ class Board extends Container {
         }
 
         let population = store.allItems || store;
-        population.items.forEach(record => {
+        me.#adopt(population).forEach(record => {
             if (!Number.isFinite(record[orderField])) {
                 let key = me.getColumnId(record[statusField], laneField ? record[laneField] : null);
 
