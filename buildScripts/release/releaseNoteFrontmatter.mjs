@@ -111,13 +111,14 @@ export function readReleaseSeoStamp(content) {
 }
 
 /**
- * @summary Verifies that every Markdown-linked GitHub contributor profile also has a bare `@handle` mention.
+ * @summary Verifies that outside contributors linked by `@handle` have a bare `@handle` mention, and that team members linked by name do not.
  *
  * GitHub's Release Contributors widget (`mentions_count`) only extracts bare `@username` mentions from the
- * release body and ignores Markdown links of the form `[@username](https://github.com/username)`. Checking
- * before `publish.mjs` commits prevents releases from silently dropping credited contributors.
+ * release body and ignores Markdown links. Contributors are linked as `[@username](https://github.com/username)`
+ * and need a bare `@handle`; team members are linked by name as `[Name](https://github.com/username)` and must
+ * not have a bare `@handle` or GitHub lists them among the contributors.
  * @param {String} content Authored or stamped release note markdown
- * @returns {String[]} Actionable problems; empty when every linked contributor has a bare mention
+ * @returns {String[]} Actionable problems; empty when every mention follows the convention
  */
 export function getReleaseMentionProblems(content) {
     const
@@ -127,17 +128,25 @@ export function getReleaseMentionProblems(content) {
             .replace(/(^|\n)[ \t]*(`{3,}|~{3,})[^\n]*\n[\s\S]*?\n[ \t]*\2[ \t]*(?=\n|$)/g, '$1')
             .replace(/(`+)(?:(?!\1)[^\n])*\1/g, ''),
         linkedHandles = new Map(),
-        linkPattern   = /\[@([A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?)\]\(https:\/\/github\.com\/([A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?)\/?\)/gi;
+        namedHandles  = new Map(),
+        linkPattern   = /\[([^\]]+)\]\(https:\/\/github\.com\/([A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?)\/?\)/gi;
 
     for (const match of withoutCode.matchAll(linkPattern)) {
-        const [, labelHandle, urlHandle] = match;
+        const
+            [, label, urlHandle] = match,
+            lower                = urlHandle.toLowerCase();
 
-        if (labelHandle.toLowerCase() === urlHandle.toLowerCase() && !linkedHandles.has(labelHandle.toLowerCase())) {
-            linkedHandles.set(labelHandle.toLowerCase(), labelHandle)
+        if (label.toLowerCase() === `@${lower}`) {
+            if (!linkedHandles.has(lower)) {
+                linkedHandles.set(lower, label.slice(1))
+            }
+            namedHandles.delete(lower)
+        } else if (!linkedHandles.has(lower) && !namedHandles.has(lower)) {
+            namedHandles.set(lower, urlHandle)
         }
     }
 
-    if (!linkedHandles.size) return [];
+    if (!linkedHandles.size && !namedHandles.size) return [];
 
     // Strip Markdown links and bare URLs so only true bare @mentions remain
     const
@@ -149,12 +158,24 @@ export function getReleaseMentionProblems(content) {
         bareHandles.add(match[1].toLowerCase())
     }
 
-    const missing = [...linkedHandles.entries()]
-        .filter(([lower]) => !bareHandles.has(lower))
-        .map(([, handle]) => `@${handle}`)
-        .sort((a, b) => a.localeCompare(b, undefined, {sensitivity: 'base'}));
+    const
+        problems = [],
+        missing  = [...linkedHandles.entries()]
+            .filter(([lower]) => !bareHandles.has(lower))
+            .map(([, handle]) => `@${handle}`)
+            .sort((a, b) => a.localeCompare(b, undefined, {sensitivity: 'base'})),
+        teamBare = [...namedHandles.entries()]
+            .filter(([lower]) => bareHandles.has(lower))
+            .map(([, handle]) => `@${handle}`)
+            .sort((a, b) => a.localeCompare(b, undefined, {sensitivity: 'base'}));
 
-    if (!missing.length) return [];
+    if (missing.length) {
+        problems.push(`Linked GitHub profile(s) lack a bare @handle mention (GitHub Release Contributors ignores [@handle](url) links): ${missing.join(', ')}`)
+    }
 
-    return [`Linked GitHub profile(s) lack a bare @handle mention (GitHub Release Contributors ignores [@handle](url) links): ${missing.join(', ')}`]
+    if (teamBare.length) {
+        problems.push(`Linked by name, so one of the team, but their bare @handle puts them among the contributors on GitHub: ${teamBare.join(', ')}`)
+    }
+
+    return problems
 }
