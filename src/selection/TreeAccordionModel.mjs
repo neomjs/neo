@@ -1,12 +1,12 @@
 import TreeModel from './TreeModel.mjs';
-import NeoArray  from "../util/Array.mjs";
 
 /**
- * @summary Selection model of {@link Neo.tree.Accordion}: arrow keys operate on the focused row, not the
- * selected one. Up and Down stay with the Main-thread Navigator, which moves focus. Left and Right act on the
- * focused row: Right opens a closed folder or moves into the first visible child of an open one; Left closes an
- * open, collapsible folder or moves to the parent of a leaf or collapsed folder. When Left or Right moves to
- * another row, focus and selection land on that row together.
+ * @summary Selection model of {@link Neo.tree.Accordion}: Left and Right act on the focused row, not the selected
+ * one, and move focus and selection together whenever they move to another row. Up and Down stay with the
+ * Main-thread Navigator, which moves focus only. Right opens a closed folder (leaving selection untouched), moves
+ * into the first child of an open folder, or advances to the next sibling / next ancestor sibling (firing
+ * `selectPostLastItem` past the last item). Left closes an open, collapsible folder (leaving selection untouched),
+ * or moves to the previous sibling first and then the parent (firing `selectPreFirstItem` before the first item).
  *
  * {@link Neo.tree.Accordion} creates it by default. `Escape` clears the selection.
  * @class Neo.selection.TreeAccordionModel
@@ -154,7 +154,9 @@ class TreeAccordionModel extends TreeModel {
     }
 
     /**
-     * @summary Collapses the focused open folder, or moves to the parent / previous visible row.
+     * @summary Closes the focused open, collapsible folder (leaving selection untouched), or moves to the previous
+     * sibling first and then the parent, firing `selectPreFirstItem` before the first item. Moving to another row
+     * moves focus and selection together.
      * @param {Object} data
      */
     onKeyDownLeft(data) {
@@ -178,7 +180,9 @@ class TreeAccordionModel extends TreeModel {
     }
 
     /**
-     * @summary Opens the focused closed folder, or moves to the first visible child / next visible row.
+     * @summary Opens the focused closed folder (leaving selection untouched), moves into the first child of an open
+     * folder, or advances to the next sibling / next ancestor sibling, firing `selectPostLastItem` past the last
+     * item. Moving to another row moves focus and selection together.
      * @param {Object} data
      */
     onKeyDownRight(data) {
@@ -306,20 +310,15 @@ class TreeAccordionModel extends TreeModel {
     }
 
     /**
-     * Return the parent record if any
+     * @summary Opens or closes a folder through the tree's `toggleFolder()` so its VDOM, `aria-expanded` and record
+     * state stay in sync.
      * @param {Object} record
-     * @param {String} itemId
+     * @param {String} itemId Retained for callers of the existing signature
      * @param {Boolean} collapse
+     * @returns {Boolean|Promise<Boolean>|undefined} Whether the folder open state changed
      */
     toggleCollapsed(record, itemId, collapse) {
-        let item  = this.view.getVdomChild(itemId),
-            clsFn = collapse ? 'remove' : 'add';
-
-        NeoArray[clsFn](item.cls, 'neo-folder-open');
-        item['aria-expanded'] = !collapse;
-        this.view.update();
-
-        record.collapsed = collapse
+        return this.view.toggleFolder?.(record, !collapse)
     }
 }
 
