@@ -658,7 +658,9 @@ test.describe('Portal examples section', () => {
         await expect(page.locator(`${PAGE} .portal-examples-kind-heading`)).toHaveText(['Demonstrations', 'Components']);
         const cards = page.locator(`${CARDS} .neo-list-item .neo-title`);
         await expect(cards).toHaveCount((await readList(app, 'components')).properties.store.count);
-        await expect(cards.first()).toHaveText('Slider workbench');
+        // Release stamps can promote any demonstration; the kind boundary must not depend on which card leads.
+        await expect(cards.filter({hasText: /^Slider workbench$/})).toBeVisible();
+        await expect(cards.filter({hasText: /^Theme Variables Explorer$/})).toBeVisible();
         await expect(page.locator(CARDS).getByRole('link', {name: 'Campanile Studio', exact: true})).toBeVisible();
         // the Store behind the tiles holds the count to show, so a new tile changes only the unit spec's table
         await expect(tiles.first()).toBeVisible();

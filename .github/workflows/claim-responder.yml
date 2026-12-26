@@ -331,10 +331,46 @@ jobs:
               })
             };
 
+            let standingModulePromise = null, standingModuleWarned = false;
+            const loadStandingModule = async () => {
+              if (!standingModulePromise) {
+                standingModulePromise = import(`${process.env.GITHUB_WORKSPACE}/buildScripts/util/contributorStanding.mjs`).catch(error => {
+                  if (!standingModuleWarned) {
+                    standingModuleWarned = true;
+                    core.warning(`Could not load contributor standing module: ${error.message}`)
+                  }
+                  return null
+                })
+              }
+              return standingModulePromise
+            };
+
+            const findCandidates = async label => {
+              const mod = await loadStandingModule();
+              if (!mod || typeof mod.resolveColdReadyCandidates !== 'function') return [];
+              const runway = await mod.resolveColdReadyCandidates({
+                at    : new Date().toISOString(),
+                github,
+                labels: label ? [label] : CURATED_LABELS,
+                logger: core,
+                owner,
+                repo
+              });
+              if (!runway.complete && (runway.unknownIssues.length > 0 || runway.readyNumbers.length > 0)) {
+                const detail = runway.unknownIssues.length > 0
+                  ? runway.unknownIssues.map(item => `#${item.number} (${item.unknownReasons.join(', ')})`).join(', ')
+                  : runway.unknownReasons.join(', ');
+                core.warning(`Skipped unreadable cold-ready candidate(s): ${detail}; serving ${runway.readyNumbers.length} verified candidate(s).`)
+              }
+              return runway.readyNumbers
+            };
+
             const readClaimLimit = async login => {
               let claimLimit = 1;
+              const mod = await loadStandingModule();
+              if (!mod) return claimLimit;
               try {
-                const {claimLimit: limitForStanding, resolveOrgMergedPrCount} = await import(`${process.env.GITHUB_WORKSPACE}/buildScripts/util/contributorStanding.mjs`);
+                const {claimLimit: limitForStanding, resolveOrgMergedPrCount} = mod;
                 if (typeof limitForStanding !== 'function' || typeof resolveOrgMergedPrCount !== 'function') {
                   throw new Error('claim limit export unavailable')
                 }
@@ -694,14 +730,6 @@ jobs:
                 return !isTeamPermission(data?.permission)
               };
 
-              const findCandidates = async label => github.rest.search.issuesAndPullRequests({
-                q       : `repo:${owner}/${repo} is:issue is:open label:"${label}" no:assignee -linked:pr`,
-                per_page: 50
-              }).then(({data}) => data.items.map(item => item.number)).catch(error => {
-                core.warning(`Could not list alternative issues: ${error.message}`);
-                return []
-              });
-
               if (action === 'closed') {
                 try {
                   const targets = closeTargets(pullRequest.body, repoFull);
@@ -990,15 +1018,18 @@ jobs:
               }
 
               let welcomeBack = eventIssue.author_association === 'CONTRIBUTOR';
-              try {
-                const {resolveOrgMergedPrCount, standing} = await import(`${process.env.GITHUB_WORKSPACE}/buildScripts/util/contributorStanding.mjs`);
-                if (typeof standing !== 'function' || typeof resolveOrgMergedPrCount !== 'function') {
-                  throw new Error('standing export unavailable')
+              const issueStandingMod = await loadStandingModule();
+              if (issueStandingMod) {
+                try {
+                  const {resolveOrgMergedPrCount, standing} = issueStandingMod;
+                  if (typeof standing !== 'function' || typeof resolveOrgMergedPrCount !== 'function') {
+                    throw new Error('standing export unavailable')
+                  }
+                  const {count} = await resolveOrgMergedPrCount({github, login: eventIssue.user.login, logger: core, owner, requireExplicitComplete: true});
+                  welcomeBack = standing(count).rung !== null
+                } catch (error) {
+                  core.warning(`Could not resolve contributor standing; using ${welcomeBack ? 'repository contributor' : 'first-time'} greeting: ${error.message}`)
                 }
-                const {count} = await resolveOrgMergedPrCount({github, login: eventIssue.user.login, logger: core, owner, requireExplicitComplete: true});
-                welcomeBack = standing(count).rung !== null
-              } catch (error) {
-                core.warning(`Could not resolve contributor standing; using ${welcomeBack ? 'repository contributor' : 'first-time'} greeting: ${error.message}`)
               }
 
               const [{data: issue}, comments] = await Promise.all([
@@ -1164,13 +1195,7 @@ jobs:
             if (externalUncurated) {
               const [comments, candidates] = await Promise.all([
                 github.paginate(github.rest.issues.listComments, {owner, repo, issue_number: issue.number, per_page: 100}),
-                github.rest.search.issuesAndPullRequests({
-                  q       : `repo:${owner}/${repo} is:issue is:open label:"${CURATED_LABELS[0]}" no:assignee -linked:pr`,
-                  per_page: 50
-                }).then(({data}) => data.items.map(item => item.number)).catch(error => {
-                  core.warning(`Could not list alternative issues: ${error.message}`);
-                  return []
-                })
+                findCandidates(CURATED_LABELS[0])
               ]);
               const decision = decideClaim({
                 candidates,
@@ -1191,18 +1216,21 @@ jobs:
             // Count the contributor's public merged PRs once. Failure leaves the existing one-claim rule and
             // falls back to `author_association === 'CONTRIBUTOR'` for the greeting.
             let claimLimit = 1, welcomeBack = comment.author_association === 'CONTRIBUTOR';
-            try {
-              const {claimLimit: limitForStanding, resolveOrgMergedPrCount, standing} = await import(`${process.env.GITHUB_WORKSPACE}/buildScripts/util/contributorStanding.mjs`);
-              if (typeof limitForStanding !== 'function' || typeof standing !== 'function' || typeof resolveOrgMergedPrCount !== 'function') {
-                throw new Error('claim limit export unavailable')
+            const commentStandingMod = await loadStandingModule();
+            if (commentStandingMod) {
+              try {
+                const {claimLimit: limitForStanding, resolveOrgMergedPrCount, standing} = commentStandingMod;
+                if (typeof limitForStanding !== 'function' || typeof standing !== 'function' || typeof resolveOrgMergedPrCount !== 'function') {
+                  throw new Error('claim limit export unavailable')
+                }
+                const {count}  = await resolveOrgMergedPrCount({github, login: comment.user.login, logger: core, owner, requireExplicitComplete: true});
+                const resolved = limitForStanding(count);
+                if (![1, 2].includes(resolved)) throw new Error('claim limit is invalid');
+                claimLimit  = resolved;
+                welcomeBack = standing(count).rung !== null
+              } catch (error) {
+                core.warning(`Could not resolve contributor standing; using one-claim limit: ${error.message}`)
               }
-              const {count}  = await resolveOrgMergedPrCount({github, login: comment.user.login, logger: core, owner, requireExplicitComplete: true});
-              const resolved = limitForStanding(count);
-              if (![1, 2].includes(resolved)) throw new Error('claim limit is invalid');
-              claimLimit  = resolved;
-              welcomeBack = standing(count).rung !== null
-            } catch (error) {
-              core.warning(`Could not resolve contributor standing; using one-claim limit: ${error.message}`)
             }
 
             const [rawComments, events, linkedNodes] = await Promise.all([
@@ -1220,13 +1248,7 @@ jobs:
 
             const [candidates, assignedIssues] = label
               ? await Promise.all([
-                  github.rest.search.issuesAndPullRequests({
-                    q       : `repo:${owner}/${repo} is:issue is:open label:"${label}" no:assignee -linked:pr`,
-                    per_page: 50
-                  }).then(({data}) => data.items.map(item => item.number)).catch(error => {
-                    core.warning(`Could not list alternative issues: ${error.message}`);
-                    return []
-                  }),
+                  findCandidates(label),
                   github.paginate(github.rest.issues.listForRepo, {
                     assignee: comment.user.login,
                     owner,

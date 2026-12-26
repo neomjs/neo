@@ -192,6 +192,7 @@
         "hiddenIn": [],
         "family": "buttons",
         "order": 1357,
+        "since": "14.3.0",
         "component": "Segmented",
         "feature": "One choice out of a few, side by side",
         "lookFor": "Move with the arrow keys and choose with Space. They pass over the disabled month."

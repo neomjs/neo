@@ -119,6 +119,7 @@
         "id": "tidewatch-bridge",
         "family": "multi-window",
         "order": 151,
+        "since": "14.3.0",
         "alsoIn": ["scheduler", "gantt", "board"],
         "component": "Dock Workspace & Shared State",
         "name": "Tidewatch Dispatch Bridge",

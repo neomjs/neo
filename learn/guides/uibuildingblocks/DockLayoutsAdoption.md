@@ -478,8 +478,9 @@ and filing it updates the reloaded page. Four things are yours to get right:
   be worse than a new one.
 - **Set again what you derive from the window.** The workspace comes back with the configs of the page it left, and
   the reloaded window may have another size. Such a config has to be reactive, since its panes exist already.
-- **Keep the state of your panes on the workspace.** A state provider or a controller on your viewport goes with the
-  page, and a popped-out pane that reads from it stands still from that moment on. The
+- **Keep the state of your panes on the workspace.** A controller on your viewport goes with the page, and so does a
+  state provider there: a popped-out pane that reads from it shows the last values until the reloaded page has taken
+  the workspace in, and then those of the new provider, which starts over. The
   [planning desk](https://github.com/neomjs/neo/blob/dev/examples/dashboard/planning/Workspace.mjs) puts its state
   provider on the workspace class instead: after a reload, picking a task on the board still marks it in the Gantt on
   the other screen.

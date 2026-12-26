@@ -163,7 +163,9 @@ class History extends Base {
      * @member {Object|null} current
      */
     get current() {
-        return this.cursor > -1 ? this.getAt(this.cursor) : null
+        let me = this;
+
+        return me.cursor > -1 ? me.getAt(me.cursor) : null
     }
 
     /**
@@ -172,7 +174,9 @@ class History extends Base {
      * @member {Object[]} rows
      */
     get rows() {
-        return this.#rows ? this.#rows.getRange(0, this.#rows.count) : []
+        let me = this;
+
+        return me.#rows ? me.#rows.getRange(0, me.#rows.count) : []
     }
 
     /**
@@ -192,7 +196,7 @@ class History extends Base {
 
         // The copy is the last refusal: a value that reads as plain data can still not be cloned (a Proxy,
         // a platform object), and only the clone can tell — so it runs before anything is committed.
-        const row = History.deepFreeze(me.copy({
+        let row = History.deepFreeze(me.copy({
             ...descriptor,
             id        : descriptor.id ?? generateUUID(),
             recordedAt: Date.now(),
@@ -262,16 +266,18 @@ class History extends Base {
      * @returns {Object} Frozen opaque checkpoint, usable once by this live History only.
      */
     captureState() {
-        if (!this.#rows || this.isDestroying) {
-            throw new TypeError(`${this.className}: cannot checkpoint a retired history`)
+        let me = this;
+
+        if (!me.#rows || me.isDestroying) {
+            throw new TypeError(`${me.className}: cannot checkpoint a retired history`)
         }
 
-        const checkpoint = Object.freeze({});
+        let checkpoint = Object.freeze({});
 
-        this.#checkpoints.set(checkpoint, Object.freeze({
-            cursor  : this.cursor,
-            rows    : Object.freeze(this.rows),
-            sequence: this.sequence
+        me.#checkpoints.set(checkpoint, Object.freeze({
+            cursor  : me.cursor,
+            rows    : Object.freeze(me.rows),
+            sequence: me.sequence
         }));
 
         return checkpoint
@@ -310,9 +316,11 @@ class History extends Base {
      * @summary Releases the owned Collection and invalidates issued checkpoints.
      */
     destroy() {
-        this.#rows?.destroy();
-        this.#rows = null;
-        this.#checkpoints = new WeakMap();
+        let me = this;
+
+        me.#rows?.destroy();
+        me.#rows        = null;
+        me.#checkpoints = new WeakMap();
 
         super.destroy()
     }
@@ -386,12 +394,12 @@ class History extends Base {
      * @param {Object} checkpoint The unmodified token returned by this History's captureState().
      */
     restoreState(checkpoint) {
-        const
-            rows  = this.#rows,
-            state = this.#checkpoints.get(checkpoint);
+        let me    = this,
+            rows  = me.#rows,
+            state = me.#checkpoints.get(checkpoint);
 
-        if (!rows || this.isDestroying || !state) {
-            throw new TypeError(`${this.className}: checkpoint must belong to this live history`)
+        if (!rows || me.isDestroying || !state) {
+            throw new TypeError(`${me.className}: checkpoint must belong to this live history`)
         }
 
         rows.startUpdate(true);
@@ -399,13 +407,13 @@ class History extends Base {
         try {
             rows.splice(0, rows.getRange().length);
             rows.add(state.rows);
-            this.cursor = state.cursor;
-            this.sequence = state.sequence
+            me.cursor   = state.cursor;
+            me.sequence = state.sequence
         } finally {
             rows.endUpdate(true)
         }
 
-        this.#checkpoints.delete(checkpoint)
+        me.#checkpoints.delete(checkpoint)
     }
 
     /**
@@ -437,7 +445,7 @@ class History extends Base {
             return null
         }
 
-        const row = me.getAt(me.cursor);
+        let row = me.getAt(me.cursor);
 
         me.cursor--;
 
