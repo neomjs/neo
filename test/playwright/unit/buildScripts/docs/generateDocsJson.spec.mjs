@@ -1,5 +1,6 @@
 import {test, expect}            from '@playwright/test';
 import {execFileSync, spawnSync} from 'node:child_process';
+import {createHash}              from 'node:crypto';
 import fs                        from 'node:fs';
 import os                        from 'node:os';
 import path                      from 'node:path';
@@ -75,6 +76,75 @@ test.describe('Docs generated source paths', () => {
             }
         })
     }
+
+    test('a workspace publishes the installed lesson atomically and a broken declaration preserves the last build', () => {
+        const engine = 'node_modules/neo.mjs/',
+              guide  = engine + 'learn/guides/Records.md',
+              write  = (file, value) => {
+                  const target = path.join(tempDir, file);
+                  fs.mkdirSync(path.dirname(target), {recursive: true});
+                  fs.writeFileSync(target, typeof value === 'string' ? value : JSON.stringify(value))
+              },
+              read   = name => fs.readFileSync(path.join(tempDir, 'docs/output', name), 'utf8'),
+              run    = () => spawnSync(process.execPath, [generator], {cwd: tempDir, encoding: 'utf8', timeout: 30000});
+
+        write('package.json', {name: 'reader', version: '0.1.0'});
+        write('buildScripts/myApps.json', {apps: []});
+        write('learn/tree.json', 'not the installed tree');
+        write(engine + 'package.json', {name: 'neo.mjs', version: '14.4.0'});
+        write(engine + 'src/data/Store.mjs', '/** @class Neo.data.Store */\nexport default class Store {\n' +
+            '    static config = {className: "Neo.data.Store", pageSize: 0}\n}\n');
+        write(engine + 'learn/tree.json', {data: [{id: 'guides/Records', name: 'Records'}]});
+        write(engine + 'apps/portal/resources/data/examples/index.json', []);
+        write(guide, '## Server pages\n\n<!-- neo-api: Neo.data.Store/config/pageSize -->\n');
+
+        const first = run();
+        expect(first.status, first.stderr).toBe(0);
+        const index      = read('index.json'),
+              data       = read('practice.json'),
+              {practice} = JSON.parse(index);
+
+        expect(practice).toMatchObject({practiceSchemaVersion: 1, packageVersion: '14.4.0'});
+        expect(practice.digest).toBe(createHash('sha256').update(data).digest('hex'));
+        expect(JSON.parse(data).entries['Neo.data.Store/config/pageSize'].guides[0].anchor).toBe('server-pages');
+
+        const tree      = engine + 'learn/tree.json',
+              redirects = (route, hidden = false) => write(tree, {data: [
+                  {id: 'ApiDocs', route: '/docs'},
+                  {id: 'guides/Old', route: '/learn/guides/Next'},
+                  {id: 'guides/Next', route},
+                  {id: 'guides/Records', name: 'Records', hidden}
+              ]});
+
+        redirects('/learn/guides/Records#server-pages');
+        expect(run().status).toBe(0);
+        expect(read('practice.json')).toBe(data);
+        const valid = read('index.json');
+
+        for (const [target, hidden = false] of [
+            ['/learn/guides/Old'], ['/docs'], ['https://outside.invalid/'], ['/learn/guides/Absent'],
+            ['/learn/guides/Records#missing'], ['/learn/guides/Records', true]
+        ]) {
+            redirects(target, hidden);
+            const invalid = run();
+            expect(invalid.status, target).not.toBe(0);
+            expect(invalid.stderr, target).toContain('guides/Old');
+            expect(read('index.json')).toBe(valid)
+        }
+
+        write(tree, {data: [{id: 'guides/Records', name: 'Records'}]});
+        write(guide, '## Wrong\n\n<!-- neo-api: Neo.data.Store/config/renamed -->\n');
+        const failed = run();
+        expect(failed.status).not.toBe(0);
+        expect(failed.stderr).toContain('guides/Records#wrong');
+        expect(read('index.json')).toBe(valid);
+        expect(read('practice.json')).toBe(data);
+
+        write(guide, '## No declared lessons\n');
+        expect(run().status).toBe(0);
+        expect(JSON.parse(read('index.json'))).not.toHaveProperty('practice');
+        expect(fs.existsSync(path.join(tempDir, 'docs/output/practice.json'))).toBe(false)
+    });
 
     test('prints actionable Option E migration guidance including docs/neo-config.json delta when a consumer workspace contains copied docs/app/store/Api.mjs', () => {
         const root  = path.join(tempDir, 'stale-consumer'),

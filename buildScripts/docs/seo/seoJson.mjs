@@ -6,6 +6,7 @@ import semver                                                  from 'semver';
 import {readReleaseSeoStamp}                                   from '../../release/releaseNoteFrontmatter.mjs';
 import {EXAMPLES_DIR, readExampleCatalog}                      from '../../util/exampleCatalog.mjs';
 import {editionFamily, editionResource, withEditionMembership} from '../../../apps/portal/connection/catalogRecords.mjs';
+import {publishesExample}                                      from '../../../src/util/ExampleLink.mjs';
 import {
     FRONTMATTER_BLOCK_PATTERN, chunkArray, extractFrontmatterDateOnly, formatLastmodDate, getChangedGitPaths,
     getChangedLastmod, getGitLastModifiedBatch, getGitLastmodDateMap, getGitPath, hasReliableGitHistory,
@@ -648,7 +649,7 @@ export async function getPublishedExampleFamilies(options={}) {
               })
           ]),
           records = withEditionMembership(catalog.records, edition)
-              .filter(record => record?.image && !record.hidden && !record.hiddenIn?.includes('dist_prod') && record.urls?.dist_prod);
+              .filter(record => publishesExample(record, 'dist_prod'));
 
     return definitions
         .filter(definition => definition?.family && definition?.route)
@@ -809,12 +810,13 @@ export async function collectExampleRoutes(root=ROOT_DIR) {
 /**
  * @summary Reads `tree.json` and resolves every content leaf (`isLeaf !== false && !node.route`)
  * to its `learn/<id>.md` file on disk, failing closed when a leaf markdown file is missing.
- * Redirect leaves carrying an explicit `node.route` (e.g. `ApiDocs -> /docs`) are intentionally skipped.
+ * Redirect leaves have no Markdown file. Only consumers validating redirects request them.
  * @param {Object} [options={}]
+ * @param {Boolean} [options.includeRedirects=false] Include route leaves with a null file path.
  * @param {String} [options.learnDir]
  * @param {String} [options.root=ROOT_DIR]
  * @param {String} [options.treeFilePath]
- * @returns {Promise<Array<{filePath: String, hidden: Boolean, id: String, name: (String|undefined), node: Object}>>}
+ * @returns {Promise<Array<{filePath: (String|null), hidden: Boolean, id: String, name: (String|undefined), node: Object}>>}
  */
 export async function resolveLearnTreeLeaves(options={}) {
     const {
@@ -825,13 +827,13 @@ export async function resolveLearnTreeLeaves(options={}) {
 
     const tree  = await fs.readJSON(treeFilePath);
     const nodes = (Array.isArray(tree) ? tree : Array.isArray(tree?.data) ? tree.data : [])
-        .filter(node => node?.id && node.isLeaf !== false && !node.route);
+        .filter(node => node?.id && node.isLeaf !== false && (!node.route || options.includeRedirects));
     const leaves = [];
 
     for (const node of nodes) {
-        const filePath = path.join(learnDir, `${node.id}.md`);
+        const filePath = node.route ? null : path.join(learnDir, `${node.id}.md`);
 
-        if (!(await fs.pathExists(filePath))) {
+        if (filePath && !(await fs.pathExists(filePath))) {
             throw new Error(`Learn tree leaf "${node.id}" has no markdown file at "${filePath}".`);
         }
 

@@ -1,4 +1,5 @@
 import {architecture}           from './illustrations.mjs';
+import {renderPractice}         from './practiceLinks.mjs';
 import {referenceLandingTopics} from './referenceLandingTopics.mjs';
 import {
     hasBlockMarkdown,
@@ -306,6 +307,7 @@ function renderClassIntro(reader, record) {
             ]
         },
         ...renderDeprecationNotice(reader, record.deprecated),
+        ...renderPractice(reader, record),
         ...(summary.length ? [{cls: ['summary', 'md-prose'], cn: summary}] : []),
         ...(live && more.length ? [{
             tag: 'details',
@@ -702,6 +704,7 @@ export function renderMember(reader) {
         parameters    = member.kind === 'method' ? member.params ?? member.payload : member.payload,
         defaultState  = member.default?.state,
         sourceNode    = sourceLinkNode(reader, {line: member.source?.line, member, record: currentClass, sourcePath: member.source?.path}),
+        practice      = renderPractice(reader, currentClass, member),
         memberExample = classExamples(currentClass)[0],
         payload       = parameters || [];
 
@@ -712,6 +715,7 @@ export function renderMember(reader) {
         ...(member.deprecated ? [{tag: 'span', cls: ['badge', 'badge-deprecated', 'member-deprecated'], text: 'deprecated'}] : []),
         ...renderDeprecationNotice(reader, member.deprecated),
         ...(member.description ? [{cls: ['summary', 'md-prose'], cn: renderMarkdown(reader, member.description)}] : []),
+        ...practice,
         {tag: 'dl', cls: ['facts'], cn: [
             ...(member.signature ? [{tag: 'dt', text: 'Signature'}, {tag: 'dd', cn: [{tag: 'code', text: member.signature}]}] : []),
             ...(type ? [{tag: 'dt', text: 'Type'}, {tag: 'dd', cls: ['reference-type'], cn: [renderType(reader, type, member.typeReferences)]}] : []),
@@ -764,6 +768,9 @@ export function renderMember(reader) {
             ...(memberExample ? [{
                 tag: 'a',
                 ...reader.exampleLink(memberExample.path),
+                target: '_blank',
+                rel   : 'noopener noreferrer',
+                ...(practice.length && {text: 'Class example'}),
                 ...(memberExample.of && {text: `Open ${borrowedExampleName(memberExample.of)}`})
             }] : [])
         ]}

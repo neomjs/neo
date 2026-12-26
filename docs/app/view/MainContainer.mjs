@@ -4,14 +4,15 @@ import Container                 from '../../../src/container/Base.mjs';
 import Splitter                  from '../../../src/component/Splitter.mjs';
 import {getThemeNamespace,
         getThemeSheetPath,
-        loadThemeHookManifest}           from '../../../src/util/Theme.mjs';
-import VNodeUtil                         from '../../../src/util/VNode.mjs';
-import MainContainerController           from './MainContainerController.mjs';
-import NavigationList                    from './NavigationList.mjs';
-import ReferenceArticle                  from './ReferenceArticle.mjs';
-import ReferenceToolbar                  from './ReferenceToolbar.mjs';
-import {foldClassMembers}                from '../../../src/util/MemberFold.mjs';
-import {experimentHref, experimentParam} from './experimentRecipe.mjs';
+        loadThemeHookManifest}   from '../../../src/util/Theme.mjs';
+import VNodeUtil                             from '../../../src/util/VNode.mjs';
+import MainContainerController               from './MainContainerController.mjs';
+import NavigationList                        from './NavigationList.mjs';
+import ReferenceArticle                      from './ReferenceArticle.mjs';
+import ReferenceToolbar                      from './ReferenceToolbar.mjs';
+import {foldClassMembers}                    from '../../../src/util/MemberFold.mjs';
+import {experimentHref, experimentParam}     from './experimentRecipe.mjs';
+import {fetchPractice, practiceDeclarations} from './practiceLinks.mjs';
 import {
     SCHEMA_VERSION,
     assignIds,
@@ -231,6 +232,7 @@ class MainContainer extends Container {
     memberFilter = ''
     memberFilterFromInput = false
     pendingRoute = 0
+    practiceEntries = null
     query = ''
     searchEntries = null
     searchRevealRequest = 0
@@ -258,6 +260,21 @@ class MainContainer extends Container {
                 me.focusRenderedHeading(focusRequest)
             }
         }
+    }
+
+    /**
+     * @summary Refresh the theme carried by a lesson link without replacing the mounted example.
+     * @param {String|null} value
+     * @param {String|null} oldValue
+     * @protected
+     */
+    afterSetTheme(value, oldValue) {
+        super.afterSetTheme(value, oldValue);
+
+        let me  = this,
+            key = me.currentMember ? me.currentMember.practiceKey : me.currentClass?.id;
+
+        if (key && me.practiceEntries?.[key]) me.renderReference()
     }
 
     /**
@@ -476,7 +493,8 @@ class MainContainer extends Container {
             shardMap.set(id, shard)
         }));
 
-        let targetShard = shardMap.get(classId),
+        let declaration = practiceDeclarations(me.catalog?.practice),
+            targetShard = shardMap.get(classId),
             chain       = chainIds.map(id => shardMap.get(id)).filter(Boolean),
             folded      = foldClassMembers({
                 chain,
@@ -485,7 +503,8 @@ class MainContainer extends Container {
                 resolveClass: id => shardMap.get(id),
                 stampExtra  : (member, shard) => ({
                     declaringIsEngineSource: shard.isEngineSource,
-                    declaringSourceRevision: shard.sourceRevision
+                    declaringSourceRevision: shard.sourceRevision,
+                    ...(declaration ? {practiceKey: declaration(member, shard)} : {})
                 })
             });
 
@@ -524,6 +543,33 @@ class MainContainer extends Container {
         }
 
         return me.loaded.get(path)
+    }
+
+    /**
+     * @summary Load lessons once per index after rendering the article. Ignore a late
+     * response when navigation, teardown or an index replacement has intervened.
+     * @param {String} key Declaring API
+     * @param {Number} request Active route generation
+     * @returns {Promise<void>}
+     * @protected
+     */
+    async loadPractice(key, request) {
+        let me      = this,
+            binding = me.catalog?.practice;
+
+        if (me.practiceEntries || !key || !Array.isArray(binding?.keys) || !binding.keys.includes(key)) return;
+
+        if (!me.loaded.has(binding)) {
+            me.loaded.set(binding, fetchPractice(me.referenceOutputBase, binding))
+        }
+
+        let entries = await me.loaded.get(binding);
+        if (me.isDestroyed || me.pendingRoute !== request || me.catalog?.practice !== binding) return;
+
+        if (entries) {
+            me.practiceEntries = entries;
+            me.renderReference()
+        }
     }
 
     /**
@@ -945,6 +991,7 @@ class MainContainer extends Container {
 
             if (me.catalog !== catalog) {
                 let classes = catalog.classes || [];
+                me.practiceEntries = null;
                 me.set({
                     catalog,
                     catalogClasses: new Map(classes.map(entry => [entry.id, entry]))
@@ -987,6 +1034,10 @@ class MainContainer extends Container {
         }
 
         me.renderReference(historyKey);
+
+        if (me.catalog?.practice && !me.error && me.currentClass) {
+            me.loadPractice(me.currentMember ? me.currentMember.practiceKey : me.currentClass.id, request)
+        }
 
         if (focusAfterOpen && !me.error && me.currentClass) {
             if (!me.mounted) {

@@ -282,12 +282,13 @@ export async function generateClassHierarchy({
  * @param {String}   [options.engineRoot]          Optional explicit Engine root override.
  * @param {Object}   [options.env=process.env]     Environment map for staged source-revision provenance.
  * @param {Function|Object|null} [options.extraFiles=null] Optional extra files (`{[relPath]: string}` or async factory `({rawClasses, resolvedFiles}) => ({...})`) staged atomically alongside the manifest.
+ * @param {Boolean} [options.includePractice=false] Validate lessons only for a complete reference build.
  * @param {Boolean}  [options.insideNeo]           Whether `cwd` is the Engine repository itself.
  * @param {Number}   [options.maxOutputBytes]      Maximum permitted total output size in bytes (defaults to `MAX_OUTPUT_BYTES`).
  * @param {String}   [options.outputDir]           Target directory (defaults to `<cwd>/docs/output`).
  * @param {Object}   [options.sourceRevision]      Optional pre-resolved revision binding (tests/overrides).
  * @param {Object}   [options.themeHooksManifest]  Optional pre-loaded theme hooks manifest.
- * @returns {Promise<{index: Object, classesDir: String, outputDir: String, fileCount: Number, classCount: Number, sourceRevision: Object, totalBytes: Number}>}
+ * @returns {Promise<{index: Object, classesDir: String, outputDir: String, fileCount: Number, classCount: Number, practiceOmissions: String[], sourceRevision: Object, totalBytes: Number}>}
  */
 export async function buildReferencePreview({
     cwd                = process.cwd(),
@@ -297,6 +298,7 @@ export async function buildReferencePreview({
     engineRoot         = null,
     env                = process.env,
     extraFiles         = null,
+    includePractice    = false,
     insideNeo          = null,
     maxOutputBytes     = MAX_OUTPUT_BYTES,
     outputDir          = null,
@@ -315,7 +317,9 @@ export async function buildReferencePreview({
         appNames, cwd, excludePattern, files: globs, isEngine
     });
 
+    // The lightweight tag checker also imports this module, before a workspace adds its build tools.
     const catalog        = resolveClassCatalog(rawClasses),
+          practice       = includePractice ? await (await import('./practice.mjs')).buildPractice(resolvedRoot, catalog) : null,
           revision       = sourceRevision || resolveSourceRevision({cwd, engineRoot: resolvedRoot, env, insideNeo: isEngine}),
           coveredFiles   = revision.source === 'git-checkout' ? null : new Set(collectEngineSourceFiles(resolvedRoot)),
           themeHooks     = themeHooksManifest ?? loadLocalThemeHooks(cwd, resolvedRoot),
@@ -472,6 +476,12 @@ export async function buildReferencePreview({
             schemaVersion: SCHEMA_VERSION
         };
 
+        if (practice) {
+            indexPayload.practice = practice.binding;
+            totalBytes += practice.bytes;
+            stagedFiles.push({json: practice.data, relPath: 'practice.json'})
+        }
+
         stageJsonWrite('index.json', indexPayload);
         stageJsonWrite('search.json', searchPayload);
 
@@ -511,14 +521,15 @@ export async function buildReferencePreview({
 
         return {
             catalog,
-            classCount    : sortedIds.length,
-            classesDir    : path.join(targetDir, 'classes'),
-            fileCount     : sortedIds.length + 2,
-            index         : indexPayload,
-            outputDir     : targetDir,
+            classCount       : sortedIds.length,
+            classesDir       : path.join(targetDir, 'classes'),
+            fileCount        : stagedFiles.length,
+            index            : indexPayload,
+            outputDir        : targetDir,
+            practiceOmissions: practice?.omitted || [],
             rawClasses,
             resolvedFiles,
-            sourceRevision: revision,
+            sourceRevision   : revision,
             totalBytes
         }
     } catch (error) {
