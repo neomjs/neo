@@ -95,7 +95,7 @@ test.describe('Neo.plugin.Base windowId propagation', () => {
         }
     });
 
-    test('AC-1: Popover deletes onOwnerMounted, loads theme files on late windowId, and forwards windowId to addon show/hide', () => {
+    test('AC-1: Popover defines onOwnerMounted, loads theme files on late windowId, and forwards windowId to addon show/hide', () => {
         const themeCalls   = [],
               popoverCalls = [];
 

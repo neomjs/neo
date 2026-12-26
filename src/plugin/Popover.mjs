@@ -111,7 +111,10 @@ class Popover extends Plugin {
         let me     = this,
             parent = Neo.get(me.owner.parentId);
 
-        if (!parent || Neo.getComponent(me.popoverId)) {
+        // Plugin.Base#construct() fires onOwnerMounted() during super.construct() when the owner is
+        // already mounted, before Popover#construct() initialized popoverId: creating the sibling
+        // then would mint a ghost container with a "--undefined" anchor that destroy() cannot track.
+        if (!me.popoverId || !parent || Neo.getComponent(me.popoverId)) {
             return false
         }
 

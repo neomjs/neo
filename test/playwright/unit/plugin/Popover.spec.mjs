@@ -65,14 +65,14 @@ test.describe('Neo.plugin.Popover teardown and detached-owner safety', () => {
         expect(siblingPopover(plugin)?.id).toBe(plugin.popoverId);
         expect(host.items.some(item => item.id === plugin.popoverId)).toBe(true);
 
-        const removedListeners = [];
+        // the real DomEvents#removeDomListeners() path: the plugin-owned descriptors leave the owner
+        const pluginListenerCount = () => button.domListeners.filter(listener => listener.scope === plugin).length;
 
-        button.removeDomListeners = descriptors => removedListeners.push(descriptors);
+        expect(pluginListenerCount()).toBe(2);
 
         plugin.destroy();
 
-        expect(removedListeners).toHaveLength(1);
-        expect(removedListeners[0].map(descriptor => Object.keys(descriptor)[0])).toEqual(['mouseover', 'mouseout']);
+        expect(pluginListenerCount()).toBe(0);
         expect(siblingPopover(plugin)).toBeFalsy();
         expect(host.items.some(item => item.id === plugin.popoverId)).toBe(false);
         expect(button.cls.includes(plugin.popovertargetCls)).toBe(false);
@@ -152,7 +152,16 @@ test.describe('Neo.plugin.Popover teardown and detached-owner safety', () => {
                       hidePopover  : () => elementCalls.push('hide'),
                       showPopover  : () => elementCalls.push('show'),
                       togglePopover: () => elementCalls.push('toggle')
+                  },
+                  'popover-addon-orphan': {
+                      nodeType    : 1,
+                      getAttribute: () => null
+                  },
+                  'popover-addon-host-ghost': {
+                      nodeType    : 1,
+                      getAttribute: name => name === 'popovertarget' ? 'popover-addon-ghost-el' : null
                   }
+                  // 'popover-addon-ghost-el' is deliberately absent: the attribute names a popover that left the DOM
               },
               originalDocument = globalThis.document;
 
@@ -180,10 +189,21 @@ test.describe('Neo.plugin.Popover teardown and detached-owner safety', () => {
             const {default: PopoverAddon} = await import('../../../../src/main/addon/Popover.mjs');
             const addon                   = Object.create(PopoverAddon.prototype);
 
-            // missing parent, missing popovertarget attribute and missing popover element all return false
+            // missing parent: no element carries the id, getPopover() returns null directly
+            expect(addon.getPopover('does-not-exist')).toBeNull();
             expect(addon.hide({id: 'does-not-exist'})).toBe(false);
             expect(addon.show({id: null})).toBe(false);
             expect(addon.toggle({id: 'does-not-exist'})).toBe(false);
+
+            // missing popovertarget attribute: the parent element is there, but names no popover
+            expect(addon.getPopover('popover-addon-orphan')).toBeNull();
+            expect(addon.show({id: 'popover-addon-orphan'})).toBe(false);
+
+            // missing popover element: the attribute names a popover that is not in the DOM
+            expect(addon.getPopover('popover-addon-host-ghost')).toBeNull();
+            expect(addon.hide({id: 'popover-addon-host-ghost'})).toBe(false);
+            expect(addon.toggle({id: 'popover-addon-host-ghost'})).toBe(false);
+
             expect(elementCalls).toEqual([]);
 
             expect(addon.show({id: 'popover-addon-host'})).toBe(true);
@@ -200,5 +220,35 @@ test.describe('Neo.plugin.Popover teardown and detached-owner safety', () => {
                 globalThis.document = originalDocument
             }
         }
+    });
+
+    test('AC-5: attaching Popover to an already-mounted owner creates the sibling once and no ghost survives destroy', () => {
+        const host   = Neo.create(Container, {appName, items: []}),
+              button = Neo.create(Button, {appName, text: 'Late attach'});
+
+        host.add(button);
+        button.mounted = true;
+
+        // the dynamic attach runs onOwnerMounted() inside plugin.Base#construct(), before
+        // Popover#construct() initialized popoverId: the sibling creation must defer until
+        // construct() finishes instead of minting a ghost container with a "--undefined" anchor
+        button.plugins = [{module: Popover, items: [{html: 'Hi'}]}];
+
+        const plugin       = button.getPlugin('popover'),
+              siblingCount = () => host.items.filter(item => item !== button).length,
+              anchorGhosts = () => host.items.filter(item => item.style?.positionAnchor === '--undefined');
+
+        expect(siblingCount()).toBe(1);
+        expect(siblingPopover(plugin)?.id).toBe(plugin.popoverId);
+        expect(host.items.find(item => item !== button).style.positionAnchor).toBe(plugin.getAnchorName());
+        expect(anchorGhosts()).toHaveLength(0);
+
+        plugin.destroy();
+
+        expect(siblingCount()).toBe(0);
+        expect(siblingPopover(plugin)).toBeFalsy();
+        expect(anchorGhosts()).toHaveLength(0);
+
+        host.destroy()
     })
 });
