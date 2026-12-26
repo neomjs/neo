@@ -347,6 +347,45 @@ test.describe('An Xhr read accepts a 2xx answer and rejects an HTTP error status
 
             nativeXhrs[1].deliver('load', {status: 200, response: JSON.stringify(rows)});
             expect(await readB).toMatchObject({resolved: {json: rows, status: 200}})
+        });
+
+        test('shared {requests: {}} config option isolates sibling registries on destroy while keeping same-owner abort', async () => {
+            const options = {requests: {}},
+                  connA   = Neo.create(Xhr, {...options}),
+                  connB   = Neo.create(Xhr, {...options});
+
+            connections.push(connA, connB);
+
+            expect(connA.requests).not.toBe(options.requests);
+            expect(connB.requests).not.toBe(options.requests);
+            expect(connA.requests).not.toBe(connB.requests);
+
+            const readB = settle(connB.promiseJson({url: '/docs/b.json'}));
+
+            expect(nativeXhrs).toHaveLength(1);
+
+            connA.destroy();
+
+            expect(nativeXhrs[0].aborted).toBe(false);
+
+            nativeXhrs[0].deliver('load', {status: 200, response: JSON.stringify(rows)});
+            expect(await readB).toMatchObject({resolved: {json: rows, status: 200}});
+            expect(connB.requests).toEqual({});
+            expect(options.requests).toEqual({});
+
+            // Same-owner teardown still aborts B's own held request and suppresses late native events
+            const readB2 = settle(connB.promiseJson({url: '/docs/b-2.json'}));
+
+            expect(nativeXhrs).toHaveLength(2);
+
+            connB.destroy();
+
+            expect(nativeXhrs[1].aborted).toBe(true);
+            expect(await readB2).toEqual({rejected: Neo.isDestroyed});
+            expect(() => {
+                nativeXhrs[1].deliver('load', {status: 200, response: JSON.stringify(rows)});
+                nativeXhrs[1].deliver('error', {status: 0, response: ''})
+            }).not.toThrow()
         })
     })
 });

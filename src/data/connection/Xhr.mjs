@@ -45,12 +45,14 @@ class Xhr extends Base {
 
     /**
      * @summary Ensures each connection instance owns an isolated in-flight request map.
+     * Any caller-supplied `requests` reference is replaced with a fresh object so shared config objects cannot
+     * cross-abort sibling connections.
      * @param {Object} [config] Configuration object for the connection instance
      */
     construct(config) {
         super.construct({
             ...config,
-            requests: config?.requests || {}
+            requests: {}
         })
     }
 

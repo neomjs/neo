@@ -62,6 +62,20 @@ class TrackedPipeline extends Pipeline {
 }
 TrackedPipeline = Neo.setupClass(TrackedPipeline);
 
+class SyncProgressPipeline extends Pipeline {
+    static config = {
+        className: 'Test.Unit.Data.StoreTeardown.SyncProgressPipeline'
+    }
+
+    pendingRead = null
+
+    read(params) {
+        this.fire('progress', {loaded: 1, total: 2});
+        return this.pendingRead.promise
+    }
+}
+SyncProgressPipeline = Neo.setupClass(SyncProgressPipeline);
+
 class StaticUrlStore extends Store {
     static config = {
         className: 'Test.Unit.Data.StoreTeardown.StaticUrlStore',
@@ -407,6 +421,89 @@ test.describe('Neo.data.Store and TreeStore teardown invariants (#24956)', () =>
 
             inFlight.resolve([{id: '1', name: 'Late'}]);
             await inFlight.promise
+        });
+
+        test('destroying a Store during synchronous pipeline.read() progress settles with Neo.isDestroyed, detaches listeners, and swallows late read rejections', async () => {
+            const inFlight    = deferred(),
+                  borrowed    = track(Neo.create(SyncProgressPipeline)),
+                  store       = track(Neo.create(Store, {model: TeardownModel, pipeline: borrowed})),
+                  progress    = [],
+                  unhandled   = [],
+                  onUnhandled = reason => unhandled.push(reason);
+
+            let listenersAfterDestroy;
+
+            borrowed.pendingRead = inFlight;
+
+            store.on('progress', data => {
+                progress.push({loaded: data.loaded, total: data.total});
+                store.destroy();
+                listenersAfterDestroy = borrowed.toJSON().listeners
+            });
+
+            process.on('unhandledRejection', onUnhandled);
+
+            try {
+                let settled = null;
+
+                store.load().then(
+                    resolved => {settled = {resolved}},
+                    rejected => {settled = {rejected}}
+                );
+
+                // Must settle on the next turn without waiting for the deferred readPromise
+                await new Promise(resolve => setTimeout(resolve, 0));
+
+                expect(settled).toEqual({rejected: Neo.isDestroyed});
+                expect(progress).toEqual([{loaded: 1, total: 2}]);
+                expect(borrowed.isDestroyed).not.toBe(true);
+                expect(listenersAfterDestroy.data).toBeUndefined();
+                expect(listenersAfterDestroy.progress).toBeUndefined();
+                expect(borrowed.toJSON().listeners.data).toBeUndefined();
+                expect(borrowed.toJSON().listeners.progress).toBeUndefined();
+
+                // Rejecting the deferred read later must produce neither a late transport error nor an unhandled rejection
+                inFlight.reject(new Error('late transport failure'));
+                await new Promise(resolve => setTimeout(resolve, 0));
+
+                expect(unhandled).toEqual([]);
+
+                borrowed.fire('progress', {loaded: 2, total: 2});
+                borrowed.fire('data', [{id: '1', name: 'Late'}]);
+                expect(progress).toHaveLength(1)
+            } finally {
+                process.off('unhandledRejection', onUnhandled)
+            }
+        });
+
+        test('normal synchronous pipeline.read() progress notifications still fire when Store stays alive', async () => {
+            const inFlight = deferred(),
+                  borrowed = track(Neo.create(SyncProgressPipeline)),
+                  store    = track(Neo.create(Store, {model: TeardownModel, pipeline: borrowed})),
+                  progress = [];
+
+            borrowed.pendingRead = inFlight;
+            store.on('progress', data => progress.push({loaded: data.loaded, total: data.total}));
+
+            const loading = store.load();
+
+            expect(progress).toEqual([{loaded: 1, total: 2}]);
+            expect(store.isLoading).toBe(true);
+            expect(borrowed.toJSON().listeners.data).toHaveLength(1);
+            expect(borrowed.toJSON().listeners.progress).toHaveLength(1);
+
+            borrowed.fire('progress', {loaded: 2, total: 2});
+            expect(progress).toEqual([{loaded: 1, total: 2}, {loaded: 2, total: 2}]);
+
+            inFlight.resolve([{id: '1', name: 'Ready'}]);
+            const items = await loading;
+
+            expect(items).toHaveLength(1);
+            expect(store.get('1').name).toBe('Ready');
+            expect(store.isLoaded).toBe(true);
+            expect(store.isLoading).toBe(false);
+            expect(borrowed.toJSON().listeners.data).toBeUndefined();
+            expect(borrowed.toJSON().listeners.progress).toBeUndefined()
         });
     });
 

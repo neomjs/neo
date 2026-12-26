@@ -1434,6 +1434,8 @@ class Store extends Collection {
                 me.clear();
             }
 
+            if (me.isDestroyed) throw Neo.isDestroyed;
+
             me.isLoading = true;
 
             let receivedData = false;
@@ -1461,17 +1463,21 @@ class Store extends Collection {
             };
 
             // Subscription ids keep removal local to this read even when concurrent handlers share names.
-            let   subscriptions = [
-                      ['data', pipeline.on('data', onData)],
-                      ['progress', pipeline.on('progress', onProgress)]
-                  ],
-                  release = () => {
-                      for (const [event, id] of subscriptions.splice(0)) {
-                          if (!pipeline.isDestroyed) pipeline.un(event, id)
-                      }
-                      me.#streamingReads.delete(onData);
-                      if (!me.isDestroyed) me.isStreaming = me.#streamingReads.size > 0
-                  };
+            let releaseId     = Symbol(),
+                subscriptions = [
+                    ['data', pipeline.on('data', onData)],
+                    ['progress', pipeline.on('progress', onProgress)]
+                ],
+                release       = () => {
+                    me.unregisterAsync(releaseId);
+                    for (const [event, id] of subscriptions.splice(0)) {
+                        if (!pipeline.isDestroyed) pipeline.un(event, id)
+                    }
+                    me.#streamingReads.delete(onData);
+                    if (!me.isDestroyed && !me.isDestroying) me.isStreaming = me.#streamingReads.size > 0
+                };
+
+            me.registerAsync(releaseId, release);
 
             try {
                 // params.url can override pipeline/connection url
@@ -1487,7 +1493,14 @@ class Store extends Collection {
                     }
                 }
 
-                let response = await me.trap(pipeline.read(params));
+                let readPromise = pipeline.read(params);
+
+                if (me.isDestroyed) {
+                    readPromise?.then?.(null, () => {});
+                    throw Neo.isDestroyed
+                }
+
+                let response = await me.trap(readPromise);
                 release();
                 if (me.isDestroyed) throw Neo.isDestroyed;
 
@@ -1518,7 +1531,7 @@ class Store extends Collection {
                 }
             } catch (e) {
                 if (!me.isDestroyed) me.isLoading = false;
-                throw e;
+                throw me.isDestroyed ? Neo.isDestroyed : e
             } finally {
                 release();
             }
