@@ -1,7 +1,8 @@
-import Component     from '../../../src/component/Base.mjs';
-import Container     from '../../../src/container/Base.mjs';
-import ExampleEvents from './ExampleEvents.mjs';
-import Popout        from '../../../src/plugin/Popout.mjs';
+import Component                            from '../../../src/component/Base.mjs';
+import Container                            from '../../../src/container/Base.mjs';
+import ExampleEvents                        from './ExampleEvents.mjs';
+import Popout                               from '../../../src/plugin/Popout.mjs';
+import {decodeExperiment, encodeExperiment} from './experimentRecipe.mjs';
 
 /**
  * @summary Shows the component of an example on a class page, without the workbench or the page around it.
@@ -43,6 +44,16 @@ class ExampleStage extends Container {
          */
         example: null,
         /**
+         * True only for a public Engine class with its own example.
+         * @member {Boolean} experimentEnabled=false
+         */
+        experimentEnabled: false,
+        /**
+         * An explicitly shared, untrusted recipe, restored only after the control values have bound.
+         * @member {String|null} experimentRecipe=null
+         */
+        experimentRecipe: null,
+        /**
          * @member {Object|String|null} layout='fit'
          * @reactive
          */
@@ -70,6 +81,16 @@ class ExampleStage extends Container {
      * @member {Docs.view.ExampleEvents|null} eventList=null
      */
     eventList = null
+    /**
+     * The result of restoring an incoming recipe, or an explicit clipboard action.
+     * @member {String} experimentStatus=''
+     */
+    experimentStatus = ''
+    /**
+     * The exact live recipe to which the last experiment status belongs.
+     * @member {String|null} experimentStatusRecipe=null
+     */
+    experimentStatusRecipe = null
 
     /**
      * Triggered after the showProtected config got changed
@@ -128,6 +149,21 @@ class ExampleStage extends Container {
     }
 
     /**
+     * @summary Builds a portable recipe for this exact public Engine example, without inspecting its runtime data.
+     * @returns {Object} `{recipe, unsupported}`
+     */
+    getExperimentRecipe() {
+        let me = this;
+
+        if (!me.experimentEnabled || !me.controls || !me.classId?.startsWith('Neo.') || me.example?.module !== me.classId) return {recipe: null};
+
+        let {entries, unsupported} = me.controls.getExperimentChanges(),
+            recipe                 = !unsupported && encodeExperiment(me.classId, me.example.path, entries);
+
+        return {recipe: recipe || null, unsupported: unsupported || entries.length > 0 && !recipe}
+    }
+
+    /**
      * @summary Loads the example. A page which the visitor leaves meanwhile destroys the stage first.
      * @protected
      */
@@ -169,6 +205,17 @@ class ExampleStage extends Container {
                     parent   : me.parent,
                     workbench
                 })
+            }
+
+            if (me.experimentRecipe !== null) {
+                let entries = decodeExperiment(me.experimentRecipe, me.classId, example.path);
+
+                me.experimentStatus = me.experimentEnabled && me.classId?.startsWith('Neo.') && example.module === me.classId &&
+                    entries && me.controls?.restoreExperiment(entries)
+                    ? 'Shared configuration restored.'
+                    : 'This shared configuration could not be fully restored.';
+
+                me.experimentStatusRecipe = me.getExperimentRecipe().recipe
             }
 
             if (me.eventList) {

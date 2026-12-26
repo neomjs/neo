@@ -133,6 +133,9 @@ test.describe('API reference config fields', () => {
         await slider.scrollIntoViewIfNeeded();
         // What the component fires at its start is in the list by now. Later it would count as touched
         await expect(stage.locator('.events-list .event-name').first()).toHaveText('mounted');
+        // The first valid change reveals the share action; measure subsequent slider updates.
+        await slider.press('ArrowRight');
+        await expect(page.getByRole('button', {name: 'Copy experiment link'})).toBeVisible();
         await page.evaluate(() => {
             window.touched = new Set();
 

@@ -114,7 +114,7 @@ class Markdown extends Component {
          */
         replaceTicketIds: false,
         /**
-         * True to wrap the rendered frontmatter table in a collapsible <details> tag.
+         * True to wrap the rendered frontmatter table in a collapsible `<details>` tag.
          * This keeps the metadata accessible but unobtrusive, collapsed by default.
          * @member {Boolean} useFrontmatterDetails=true
          */

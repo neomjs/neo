@@ -11,6 +11,7 @@ import NavigationList                        from './NavigationList.mjs';
 import ReferenceArticle                      from './ReferenceArticle.mjs';
 import ReferenceToolbar                      from './ReferenceToolbar.mjs';
 import {foldClassMembers}                    from '../../../src/util/MemberFold.mjs';
+import {experimentHref, experimentParam}     from './experimentRecipe.mjs';
 import {fetchPractice, practiceDeclarations} from './practiceLinks.mjs';
 import {
     SCHEMA_VERSION,
@@ -83,6 +84,9 @@ class MainContainer extends Container {
         }, {
             click   : 'onCopyCodeBlock',
             delegate: '.md-code-copy'
+        }, {
+            click   : 'onCopyExperiment',
+            delegate: '.stage-copy-experiment'
         }, {
             delegate: '.member-filter-input',
             input   : 'onMemberFilterInput'
@@ -218,6 +222,10 @@ class MainContainer extends Container {
     currentClass = null
     currentMember = null
     error = ''
+    /** @member {String|null} experimentRecipe=null */
+    experimentRecipe = null
+    /** @member {String} experimentSearch='' */
+    experimentSearch = ''
     focusSelection = null
     headingFocusOnMount = null
     loaded = new Map()
@@ -724,9 +732,48 @@ class MainContainer extends Container {
     }
 
     /**
+     * @summary Copies only the explicit configuration recipe, not an application session or the current URL wholesale.
+     * @returns {Promise<void>}
+     */
+    async onCopyExperiment() {
+        let me      = this,
+            [stage] = me.article.items,
+            recipe  = stage?.getExperimentRecipe().recipe,
+            base    = Neo.windowConfigs?.[me.windowId]?.url?.href;
+
+        if (!recipe || !base || me.currentMember) return;
+
+        let link = experimentHref(base, me.classHref(me.currentClass.id), me.experimentSearch, recipe),
+            copied;
+
+        try {
+            copied = await Neo.main.DomAccess.writeClipboardText({text: link, windowId: me.windowId})
+        } catch {
+            copied = false
+        }
+
+        if (me.isDestroyed || stage !== me.article.items[0]) return;
+
+        let currentRecipe = stage.getExperimentRecipe().recipe;
+
+        stage.experimentStatus       = copied
+            ? (currentRecipe === recipe ? 'Experiment link copied.' : 'Previous configuration copied.')
+            : 'The experiment link could not be copied.';
+        stage.experimentStatusRecipe = currentRecipe;
+        me.renderReference()
+    }
+
+    /**
      * @summary Shows the fields, the code and the marks for the component as it is now.
      */
     onExampleChange() {
+        let [stage] = this.article.items;
+
+        if (stage?.experimentStatus && stage.experimentStatusRecipe !== stage.getExperimentRecipe().recipe) {
+            stage.experimentStatus       = '';
+            stage.experimentStatusRecipe = null
+        }
+
         this.renderReference()
     }
 
@@ -755,11 +802,11 @@ class MainContainer extends Container {
      * @summary Runs the example anew, which also undoes what a visitor did inside its component.
      */
     onResetExample() {
-        let {article}                                                                 = this,
-            [{classId, configs, documentedEvents, example, showProtected, windowUrl}] = article.items;
+        let {article}                                                                                    = this,
+            [{classId, configs, documentedEvents, example, experimentEnabled, showProtected, windowUrl}] = article.items;
 
         article.clearExample();
-        article.showExample(example, {classId, configs, documentedEvents, showProtected, windowUrl});
+        article.showExample(example, {classId, configs, documentedEvents, experimentEnabled, showProtected, windowUrl});
         this.renderReference()
     }
 
@@ -908,17 +955,24 @@ class MainContainer extends Container {
      * @summary Loads the selected reference from `docs/output/`, preserving filters within one class
      * and the URL on missing or unsupported manifests. A JSDoc link does not name the kind of its member:
      * `member` stands for any kind, and `static` for the static member of a name that an instance may share.
-     * @param {Object} [route={}] Route selection (`{classId, kind, memberId, search, historyKey}`), with the member as
+     * @param {Object} [route={}] Route selection (`{classId, kind, memberId, search, recipe, historyKey}`), with the member as
      * `memberHref()` writes it into the address.
      * @returns {Promise<void>}
      */
-    async openMember({classId = null, kind = null, memberId = null, search = '', historyKey = null}={}) {
+    async openMember({classId = null, kind = null, memberId = null, search = '', recipe, historyKey = null}={}) {
         let me             = this,
             focusAfterOpen = me.focusSelection === me.classHref(classId) + (memberId ? `/${kind}/${memberId}` : ''),
             request        = ++me.pendingRoute,
             base           = me.referenceOutputBase;
 
         if (kind === 'member') kind = null;
+
+        let recipes = new URLSearchParams(search).getAll(experimentParam);
+
+        me.experimentSearch = search;
+        me.experimentRecipe = memberId ? null : recipe !== undefined ? recipe : recipes.length === 1 ? recipes[0] : recipes.length ? '' : null;
+
+        if (me.experimentRecipe?.length > 1536) me.experimentRecipe = '';
 
         me.resetCopyFeedback();
         me.set({error: '', focusSelection: null});
@@ -1155,7 +1209,7 @@ class MainContainer extends Container {
         let me                                     = this,
             {article, currentClass, currentMember} = me,
             route                                  = [currentClass?.id, currentMember && routeKind(currentMember), currentMember?.name],
-            changed                                = article.enterPage([...route, me.error].join('/'), historyKey),
+            changed                                = article.enterPage(JSON.stringify([...route, me.error, me.experimentRecipe]), historyKey),
             page                                   = me.error || !me.catalog ? 'message' : currentMember ? 'member' : currentClass ? 'class' : 'landing',
             status                                 = !me.error && currentClass ? currentClass.id + ', ' + (currentMember
                 ? kindLabel(currentMember) + ' ' + currentMember.name
@@ -1170,10 +1224,12 @@ class MainContainer extends Container {
                 article.showExample(example, {
                     classId         : currentClass.ancestors?.includes('Neo.component.Abstract') ? currentClass.id : null,
                     // The rows describe this class, so they have no place for the controls of another one
-                    configs         : example?.module === currentClass.id && example.configs || [],
-                    documentedEvents: me.documentedEvents(currentClass),
-                    showProtected   : me.showProtected,
-                    windowUrl       : me.exampleWindowUrl
+                    configs          : example?.module === currentClass.id && example.configs || [],
+                    documentedEvents : me.documentedEvents(currentClass),
+                    experimentEnabled: currentClass.isEngineSource === true && example?.module === currentClass.id,
+                    experimentRecipe : me.experimentRecipe,
+                    showProtected    : me.showProtected,
+                    windowUrl        : me.exampleWindowUrl
                 })
             }
 
