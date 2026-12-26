@@ -22,7 +22,7 @@ The other repositories ride these lines: [neomjs/neo-agent-skills](https://githu
 
 ## Next: Engine 14.4 (candidate)
 
-**Find Neo, try its proof, and keep the result.** The next release should make the Engine's existing capabilities discoverable outside our own Portal and give a new developer a coherent route from a shared class/example to a working, saved application. Protect one first rock before expanding the scope; contribution volume is not adoption. [Planning and evidence: D#25042](https://github.com/orgs/neomjs/discussions/25042). The next milestone link and its exact cornerstone assignments are pending the anchored scope decision; the full work-set will live there, not here.
+**Find Neo, try its proof, and keep the result.** The next release should make the Engine's existing capabilities discoverable outside our own Portal and give a new developer a coherent route from a shared class/example to a working, saved application. Protect one first rock before expanding the scope; contribution volume is not adoption. [Planning and evidence: D#25042](https://github.com/orgs/neomjs/discussions/25042). The [v14.4 milestone](https://github.com/neomjs/neo/milestone/18) is reserved for the next scope; exact cornerstone membership is pending the anchored decision and will live there, not here.
 
 ### Cornerstones
 
