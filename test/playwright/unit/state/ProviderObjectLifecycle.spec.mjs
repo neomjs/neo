@@ -30,6 +30,14 @@ class LifecycleMockComponent extends Component {
         user_    : null,
         userName_: null
     }
+
+    beforeSetCity(value, oldValue) {
+        if (value === 'Atlantis') {
+            throw new Error('unknown city')
+        }
+
+        return value
+    }
 }
 LifecycleMockComponent = Neo.setupClass(LifecycleMockComponent);
 
@@ -768,6 +776,28 @@ test.describe('Neo.state.Provider object lifecycle, null bubbling & empty object
 
             component.userName = 'Carol';
             expect(provider.getData('user.name'), 'the two-way binding still writes what a user enters').toBe('Carol')
+        } finally {
+            component.destroy()
+        }
+    });
+
+    test('a first value that the component refuses does not cost it its own (#24917)', () => {
+        const component = Neo.create(LifecycleMockComponent, {
+            bind         : {city: 'user.city'},
+            city         : 'no city yet',
+            stateProvider: {data: {user: null}}
+        });
+
+        const provider = component.getStateProvider();
+
+        try {
+            expect(() => provider.setData('user', {city: 'Atlantis'})).toThrow('unknown city');
+            provider.setData('user', null);
+            expect(component.city, 'nothing was ever shown, so there is nothing to clear').toBe('no city yet');
+
+            provider.setData('user', {city: 'Berlin'});
+            provider.setData('user', null);
+            expect(component.city).toBeNull()
         } finally {
             component.destroy()
         }

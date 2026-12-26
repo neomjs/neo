@@ -537,13 +537,6 @@ class Provider extends Base {
                     hierarchicalData = me.getHierarchyData(),
                     newValue         = Neo.isFunction(formatter) ? formatter.call(me, hierarchicalData) : hierarchicalData[formatter];
 
-                // A config ignores undefined
-                if (hasValue && newValue === undefined) {
-                    newValue = null
-                }
-
-                hasValue = newValue !== undefined;
-
                 // The formatter's reads are this effect's dependencies; the writes below are not.
                 // A config's afterSet hooks read other configs of the component on the way to the
                 // DOM, and tracking those would re-run the formatter on every unrelated write.
@@ -551,7 +544,9 @@ class Provider extends Base {
 
                 try {
                     component._skipTwoWayPush = configKey;
-                    component[configKey] = newValue
+                    // A config ignores undefined, so what has left the state is cleared with null
+                    component[configKey] = hasValue && newValue === undefined ? null : newValue;
+                    hasValue ||= newValue !== undefined
                 } finally {
                     delete component._skipTwoWayPush;
                     EffectManager.resumeTracking()
