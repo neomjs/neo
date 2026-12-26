@@ -85,13 +85,18 @@ class VNode extends Base {
      * @param {Object|String} opts Either an object containing vdom node attributes or a string based id
      * @param {Number} [index] Internal flag, do not use it
      * @param {Object} [parentNode] Internal flag, do not use it
-     * @returns {Object}
+     * @returns {Object|null} Null when no node matches
      *     {Number} index
      *     {String} parentId
      *     {Object} vnode
      */
     static find(vnode, opts, index, parentNode) {
         vnode = VNode.getVnode(vnode);
+
+        // A component has no vnode before its first render, nor on its way into another window
+        if (!vnode) {
+            return null
+        }
 
         index = index || 0;
         opts  = typeof opts !== 'string' ? opts : {id: opts};

@@ -66,4 +66,21 @@ test.describe('Neo.util.VNode', () => {
             live.destroy()
         }
     });
+
+    test('find steps over a component on its way into another window, and finds what stands behind it', () => {
+        const moving = Neo.create(Component, {id: 'vnode-util-moving'}),
+              behind = {id: 'vnode-util-behind', childNodes: []},
+              tree   = {id: 'vnode-util-tree', childNodes: [{componentId: 'vnode-util-moving'}, behind]};
+
+        try {
+            // It has left one document and is not drawn in the next one yet
+            expect(moving.vnode).toBeFalsy();
+
+            expect(VNode.find(tree, 'vnode-util-behind')).toEqual({index: 1, parentNode: tree, vnode: behind});
+            expect(VNode.find(tree, 'vnode-util-absent')).toBeNull();
+            expect(() => VNode.find({id: 'vnode-util-broken', childNodes: [{componentId: 'vnode-util-gone'}]}, 'vnode-util-behind'), 'a reference to nothing is still a fault').toThrow('Component not found for id: vnode-util-gone')
+        } finally {
+            moving.destroy()
+        }
+    });
 });
