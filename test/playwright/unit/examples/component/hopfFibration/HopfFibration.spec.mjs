@@ -611,7 +611,65 @@ test.describe('Neo.examples.component.hopfFibration', () => {
             expect(portrait.texts.some(t => t.text.includes('pinch zoom'))).toBe(true);
             expect(portrait.texts.some(t => t.text === 'Drag to orbit · pinch zoom')).toBe(false);
             expect(portrait.texts.map(t => t.text)).toContain('F₁');
-            expect(portrait.texts.map(t => t.text)).toContain('F₂')
+            expect(portrait.texts.map(t => t.text)).toContain('F₂');
+
+            // PlateDraw.parseColor parses CSS Color 4 oklch/oklab alongside srgb/rgb/hex without sky-blue fallback
+            const okGreen = PlateDraw.parseColor('oklch(0.79 0.14 150)'),
+                  okAmber = PlateDraw.parseColor('oklch(79% 0.14 70deg / 0.9)'),
+                  okCoral = PlateDraw.parseColor('oklch(0.79 0.11 0.4537856rad)'),
+                  okTurn  = PlateDraw.parseColor('oklch(0.79 0.14 0.4166667turn)'),
+                  okNone  = PlateDraw.parseColor('oklch(0.5 0 none)'),
+                  okLabG  = PlateDraw.parseColor('oklab(0.79 -0.12124 0.07)'),
+                  srgbCol = PlateDraw.parseColor('color(srgb 0.25 0.5 0.75)'),
+                  rgbCol  = PlateDraw.parseColor('rgba(114, 212, 138, 0.85)'),
+                  hexCol  = PlateDraw.parseColor('#72d48a');
+
+            // Exact neo-theme-neo-dark success (#72d48a), warning (#f3a949), danger (#f99e95) channel targets
+            expect(Math.abs(okGreen.r - 114)).toBeLessThanOrEqual(2);
+            expect(Math.abs(okGreen.g - 212)).toBeLessThanOrEqual(2);
+            expect(Math.abs(okGreen.b - 138)).toBeLessThanOrEqual(2);
+            expect(okGreen.g).toBeGreaterThan(okGreen.r + 60);
+
+            expect(Math.abs(okAmber.r - 243)).toBeLessThanOrEqual(2);
+            expect(Math.abs(okAmber.g - 169)).toBeLessThanOrEqual(2);
+            expect(Math.abs(okAmber.b - 73)).toBeLessThanOrEqual(2);
+            expect(okAmber.r).toBeGreaterThan(okAmber.b + 120);
+
+            expect(Math.abs(okCoral.r - 249)).toBeLessThanOrEqual(2);
+            expect(Math.abs(okCoral.g - 158)).toBeLessThanOrEqual(2);
+            expect(Math.abs(okCoral.b - 149)).toBeLessThanOrEqual(2);
+            expect(okCoral.r).toBeGreaterThan(okCoral.b + 70);
+
+            expect(Math.abs(okTurn.r - okGreen.r)).toBeLessThanOrEqual(1);
+            expect(Math.abs(okTurn.g - okGreen.g)).toBeLessThanOrEqual(1);
+            expect(Math.abs(okTurn.b - okGreen.b)).toBeLessThanOrEqual(1);
+            expect(Math.abs(okNone.r - okNone.g)).toBeLessThanOrEqual(1);
+            expect(Math.abs(okNone.g - okNone.b)).toBeLessThanOrEqual(1);
+            expect(Math.abs(okLabG.r - okGreen.r)).toBeLessThanOrEqual(1);
+            expect(Math.abs(okLabG.g - okGreen.g)).toBeLessThanOrEqual(1);
+            expect(Math.abs(okLabG.b - okGreen.b)).toBeLessThanOrEqual(1);
+            expect(srgbCol).toEqual({b: 191, g: 128, r: 64});
+            expect(rgbCol).toEqual({b: 138, g: 212, r: 114});
+            expect(hexCol).toEqual({b: 138, g: 212, r: 114});
+
+            // PlateDraw.sampleRamp produces distinct multi-hue RGB stops when fed neo-theme-neo-dark oklch tokens
+            const okPalette = {
+                fiberA: 'color(srgb 0.62 0.82 0.96)',
+                fiberB: 'oklch(0.79 0.14 150)',
+                fiberC: 'oklch(0.79 0.14 70)',
+                fiberD: 'oklch(0.79 0.11 26)',
+                fiberE: 'color(srgb 0.72 0.61 0.82)'
+            };
+
+            const s0 = PlateDraw.sampleRamp({palette: okPalette, t: 0.0}),
+                  s1 = PlateDraw.sampleRamp({palette: okPalette, t: 0.2}),
+                  s2 = PlateDraw.sampleRamp({palette: okPalette, t: 0.4}),
+                  s3 = PlateDraw.sampleRamp({palette: okPalette, t: 0.6});
+
+            expect(s0.b).toBeGreaterThan(s0.r + 50);
+            expect(s1.g).toBeGreaterThan(s1.r + 60);
+            expect(s2.r).toBeGreaterThan(s2.b + 120);
+            expect(s3.r).toBeGreaterThan(s3.g + 60)
         } finally {
             globalThis.requestAnimationFrame = origRaf;
             Renderer.clearGraph()

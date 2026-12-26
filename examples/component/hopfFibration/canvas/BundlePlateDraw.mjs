@@ -223,9 +223,9 @@ class BundlePlateDraw extends Base {
                                     spec  = Math.pow(Math.max(0, Quaternion.vec3Dot(normV, halfV)), 12),
                                     fog   = Math.max(isPoleTransit ? 0.78 : fogMin, Math.min(1, 1 - (depth - fogNear) / fogSpan)),
                                     taper = isPoleTransit ? Math.max(0.64, Math.min(pA.taper ?? 1, pB.taper ?? 1)) : Math.min(pA.taper ?? 1, pB.taper ?? 1),
-                                    sc    = (prA.scale + prB.scale) * 0.5,
+                                    sc    = isPoleTransit ? focal / Math.max(2.0, depth) : (prA.scale + prB.scale) * 0.5,
                                     rawW  = f.weight * taper * sc * 0.036 * (isHover ? 1.35 : 1),
-                                    width = Math.max(isPoleTransit ? 2.6 : 1.1, Math.min(10.5, isPoleTransit ? rawW * 1.18 : rawW));
+                                    width = Math.max(isPoleTransit ? 2.6 : 1.1, Math.min(isPoleTransit ? 5.2 : 10.5, isPoleTransit ? rawW * 1.18 : rawW));
 
                                 segments.push({
                                     alpha  : alpha * (dimmed ? 0.34 : 1),

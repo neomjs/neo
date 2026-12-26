@@ -307,7 +307,36 @@ class PlateDraw extends Base {
     }
 
     /**
-     * @summary Parses hex (`#rgb`, `#rrggbb`), `rgb(...)`/`rgba(...)`, or `color(srgb ...)` strings to `{r, g, b}`.
+     * @summary Converts OKLab `(l, a, b)` coordinates into clamped 8-bit sRGB channels using the
+     * CSS Color 4 / Björn Ottosson OKLab → LMS → linear sRGB → sRGB gamma transform.
+     * @param {Object} data   OKLab coordinates.
+     * @param {Number} data.a Green–red chromaticity axis.
+     * @param {Number} data.b Blue–yellow chromaticity axis.
+     * @param {Number} data.l Perceptual lightness in `[0, 1]`.
+     * @returns {{b: Number, g: Number, r: Number}}
+     */
+    static oklabToRgb({a, b, l}) {
+        let l1     = l + 0.3963377774 * a + 0.2158037573 * b,
+            m1     = l - 0.1055613458 * a - 0.0638541728 * b,
+            s1     = l - 0.0894841775 * a - 1.2914855480 * b,
+            lc     = l1 * l1 * l1,
+            mc     = m1 * m1 * m1,
+            sc     = s1 * s1 * s1,
+            rl     = 4.0767416621 * lc - 3.3077115913 * mc + 0.2309699292 * sc,
+            gl     = -1.2684380046 * lc + 2.6097574011 * mc - 0.3413193965 * sc,
+            bl     = -0.0041960863 * lc - 0.7034186147 * mc + 1.7076147010 * sc,
+            encode = v => {
+                let c = Math.max(0, Math.min(1, v));
+
+                return Math.round((c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055) * 255)
+            };
+
+        return {b: encode(bl), g: encode(gl), r: encode(rl)}
+    }
+
+    /**
+     * @summary Parses hex (`#rgb`, `#rrggbb`), `rgb(...)`/`rgba(...)`, `color(srgb ...)`, `oklch(...)`,
+     * or `oklab(...)` CSS Color 4 strings into 8-bit `{r, g, b}` channels.
      * @param {String} color CSS color string.
      * @returns {{b: Number, g: Number, r: Number}}
      */
@@ -336,6 +365,46 @@ class PlateDraw extends Base {
                     r: parseInt(hex.slice(0, 2), 16)
                 }
             }
+        }
+
+        let oklch = /^oklch\(\s*([0-9.eE+-]+%?)\s+([0-9.eE+-]+%?)\s+([0-9.eE+-]+(?:deg|rad|grad|turn)?|none)/i.exec(str);
+
+        if (oklch) {
+            let lRaw = oklch[1],
+                cRaw = oklch[2],
+                hRaw = oklch[3].toLowerCase(),
+                l    = Math.max(0, Math.min(1, lRaw.endsWith('%') ? parseFloat(lRaw) / 100 : Number(lRaw))),
+                c    = Math.max(0, cRaw.endsWith('%') ? parseFloat(cRaw) * 0.004 : Number(cRaw)),
+                hRad = 0;
+
+            if (hRaw !== 'none') {
+                let hVal = parseFloat(hRaw);
+
+                if (hRaw.endsWith('rad')) {
+                    hRad = hVal
+                } else if (hRaw.endsWith('turn')) {
+                    hRad = hVal * Math.PI * 2
+                } else if (hRaw.endsWith('grad')) {
+                    hRad = hVal * (Math.PI / 200)
+                } else {
+                    hRad = hVal * DEG
+                }
+            }
+
+            return this.oklabToRgb({a: c * Math.cos(hRad), b: c * Math.sin(hRad), l})
+        }
+
+        let oklab = /^oklab\(\s*([0-9.eE+-]+%?)\s+([0-9.eE+-]+%?)\s+([0-9.eE+-]+%?)/i.exec(str);
+
+        if (oklab) {
+            let lRaw = oklab[1],
+                aRaw = oklab[2],
+                bRaw = oklab[3],
+                l    = Math.max(0, Math.min(1, lRaw.endsWith('%') ? parseFloat(lRaw) / 100 : Number(lRaw))),
+                a    = aRaw.endsWith('%') ? parseFloat(aRaw) * 0.004 : Number(aRaw),
+                b    = bRaw.endsWith('%') ? parseFloat(bRaw) * 0.004 : Number(bRaw);
+
+            return this.oklabToRgb({a, b, l})
         }
 
         let srgb = /^color\(\s*srgb\s+([0-9.eE+-]+)\s+([0-9.eE+-]+)\s+([0-9.eE+-]+)/i.exec(str);
