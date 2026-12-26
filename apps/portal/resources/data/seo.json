@@ -1222,15 +1222,27 @@
     },
     "/examples/apps": {
         "title": "JavaScript Web App Examples — Full Apps on Worker Threads | Neo.mjs",
-        "description": "Explore 22 live JavaScript web app examples: A living-data workspace whose panes can leave the browser window.",
+        "description": "Explore 22 live JavaScript web app examples: A living-data workspace whose panes can leave the browser window; Print a record sleeve with two inks.",
         "schemaType": "CollectionPage",
         "lastmod": "2026-12-26"
     },
-    "/examples/grid": {
-        "title": "JavaScript Data Grid Examples — 100k Rows in a Web Worker | Neo.mjs",
-        "description": "Explore 25 live JavaScript data grid examples: Explore GitHub contributor rankings in a buffered grid.",
+    "/examples/canvas": {
+        "title": "JavaScript Canvas & WebGL Demos — Drawn in a Web Worker | Neo.mjs",
+        "description": "Explore 17 live JavaScript canvas and WebGL examples: See every bug of one year as a crack in a bowl, mended with gold.",
+        "schemaType": "CollectionPage",
+        "lastmod": "2026-12-26"
+    },
+    "/examples/multi-window": {
+        "title": "Multi-Window JavaScript App Examples — SharedWorker State | Neo.mjs",
+        "description": "Explore 24 live multi-window JavaScript app examples: A living-data workspace whose panes can leave the browser window.",
         "schemaType": "CollectionPage",
         "lastmod": "2026-11-30"
+    },
+    "/examples/grid": {
+        "title": "JavaScript Data Grid Examples — 100k Rows in a Web Worker | Neo.mjs",
+        "description": "Explore 25 live JavaScript data grid examples: Opens at 20,000 × 50 and scales to 100,000 × 200, row-buffered, data in a Web Worker.",
+        "schemaType": "CollectionPage",
+        "lastmod": "2026-12-26"
     },
     "/examples/tree": {
         "title": "JavaScript Trees — Tree Grids, Lists & Accordions | Neo.mjs",
@@ -1245,10 +1257,10 @@
         "lastmod": "2026-11-30"
     },
     "/examples/charts": {
-        "title": "JavaScript Charts, Canvas & Maps — OffscreenCanvas Demos | Neo.mjs",
-        "description": "Explore 21 live JavaScript chart and canvas examples: Bend a beam of light through prisms on an optical bench.",
+        "title": "JavaScript Charts & Maps — Sparklines, Graphs & Diagrams | Neo.mjs",
+        "description": "Explore 7 live JavaScript chart and map examples: Soundings along a coastal survey transect; Draw geodesics on a hyperbolic disk.",
         "schemaType": "CollectionPage",
-        "lastmod": "2026-11-30"
+        "lastmod": "2026-12-26"
     },
     "/examples/calendar": {
         "title": "MIT JavaScript Calendar — Day, Week, Month & Year Views | Neo.mjs",
@@ -1312,21 +1324,15 @@
     },
     "/examples/components": {
         "title": "JavaScript UI Component Examples — Off the Main Thread | Neo.mjs",
-        "description": "Explore 20 live JavaScript UI component examples: A compact chip combines an icon, editable text and an optional close action.",
+        "description": "Explore 19 live JavaScript UI component examples: A compact chip combines an icon, editable text and an optional close action.",
         "schemaType": "CollectionPage",
-        "lastmod": "2026-11-30"
-    },
-    "/examples/multi-window": {
-        "title": "Multi-Window JavaScript App Examples — SharedWorker State | Neo.mjs",
-        "description": "Explore 24 live multi-window JavaScript app examples: A living-data workspace whose panes can leave the browser window.",
-        "schemaType": "CollectionPage",
-        "lastmod": "2026-11-30"
+        "lastmod": "2026-12-26"
     },
     "/examples/platform": {
         "title": "JavaScript Web Worker Examples — Workers & Platform | Neo.mjs",
-        "description": "Explore 18 live JavaScript web worker examples: Bend a beam of light through prisms on an optical bench.",
+        "description": "Explore 8 live JavaScript web worker examples: Bend a beam of light through prisms on an optical bench.",
         "schemaType": "CollectionPage",
-        "lastmod": "2026-11-30"
+        "lastmod": "2026-12-26"
     },
     "/examples/state": {
         "title": "JavaScript State Management Examples — Reactive Stores | Neo.mjs",
@@ -1617,6 +1623,12 @@
         "description": "Image items on a 3D helix that you reshape live. Scroll over the helix, then change Radius and Perspective in Helix Controls.",
         "schemaType": "WebPage",
         "lastmod": "2026-11-30"
+    },
+    "/examples/component/hopfFibration/index.html": {
+        "title": "Hopf Fibration · S³ → S² Stereographic Atlas — Live Demo | Neo.mjs",
+        "description": "Weave linked Villarceau circles on nested tori and turn them inside out in 4D. Press 4D Flow to evert the Clifford torus through infinity, switch to Paint...",
+        "schemaType": "WebPage",
+        "lastmod": "2026-12-26"
     },
     "/examples/component/hyperbolicPants/index.html": {
         "title": "Hyperbolic Pair of Pants · Mirzakhani–McShane Atlas | Neo.mjs",

@@ -67,11 +67,13 @@ The engine is complete and batteries-included: `514` classes across `44` namespa
 What ships in the box, each group with live examples:
 
 - **[Apps](https://neomjs.com/examples/apps)** — complete applications: a web desktop, a live-price grid, an email client, and the neomjs.com website itself
-- **Data views** — [Grid & Table](https://neomjs.com/examples/grid) (up to [`100,000` rows](https://neomjs.com/examples/grid/bigData/) × `200` columns, tree grids, locked columns, header groups, cell editing), [Trees](https://neomjs.com/examples/tree), [Lists & Galleries](https://neomjs.com/examples/lists), [Charts, Canvas & Maps](https://neomjs.com/examples/charts)
+- **Canvas & WebGL** — [prisms](https://neomjs.com/examples/worker/neonOptics/), [colliding suns](https://neomjs.com/examples/worker/gravityDesk/), [a mended bowl](https://neomjs.com/examples/worker/mendedYear/) and [fractals](https://neomjs.com/examples/component/juliaAtlas/), drawn in a worker
+- **[Multi-Window](https://neomjs.com/examples/multi-window)** — one app across several browser windows, on shared state
+- **Data views** — [Grid & Table](https://neomjs.com/examples/grid) (up to [`100,000` rows](https://neomjs.com/examples/grid/bigData/) × `200` columns, tree grids, locked columns, header groups, cell editing), [Trees](https://neomjs.com/examples/tree), [Lists & Galleries](https://neomjs.com/examples/lists), [Charts & Maps](https://neomjs.com/examples/charts)
 - **Planning** — [Calendar](https://neomjs.com/examples/calendar), [Scheduler](https://neomjs.com/examples/scheduler), [Gantt](https://neomjs.com/examples/gantt), [Task Board](https://neomjs.com/examples/board)
 - **Layout** — [Dashboard & Docking](https://neomjs.com/examples/dashboard) (a `42`-class multi-window dock system), [Tabs](https://neomjs.com/examples/tabs), [Containers & Layouts](https://neomjs.com/examples/layouts) (`8` layouts), [Dialogs & Overlays](https://neomjs.com/examples/dialogs)
 - **Components** — [Forms & Fields](https://neomjs.com/examples/forms) (`26` field types with nested forms), [Buttons, Menus & Toolbars](https://neomjs.com/examples/buttons), [more components](https://neomjs.com/examples/components)
-- **Platform** — [Multi-Window](https://neomjs.com/examples/multi-window), [Workers & Platform](https://neomjs.com/examples/platform) (`40` main-thread addons), [State & Data](https://neomjs.com/examples/state) (data stores, state providers, routing), [Functional Components](https://neomjs.com/examples/functional), [Drag & Drop](https://neomjs.com/examples/drag-drop)
+- **Platform** — [Workers & Platform](https://neomjs.com/examples/platform) (`40` main-thread addons), [State & Data](https://neomjs.com/examples/state) (data stores, state providers, routing), [Functional Components](https://neomjs.com/examples/functional), [Drag & Drop](https://neomjs.com/examples/drag-drop)
 
 ### Quickstart
 

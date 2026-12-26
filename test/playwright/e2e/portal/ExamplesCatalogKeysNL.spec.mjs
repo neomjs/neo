@@ -206,21 +206,22 @@ test.describe('Portal examples search, selection and row navigation', () => {
               cards    = page.locator(`${CARDS} .neo-list-item`),
               card0    = cards.nth(0),
               card1    = cards.nth(1),
-              card3    = cards.nth(3);
+              card3    = cards.nth(3),
+              devIndex = cards.filter({has: page.getByRole('link', {name: 'DevIndex', exact: true})});
 
         await app.setProperties(gridList.id, {baseUrl: `${baseURL}/`});
         await app.callMethod(gridList.id, 'createItems');
-        await expect(card0.locator('.neo-title')).toHaveText('DevIndex');
-        await expect(card0.locator('.portal-example-open-cue')).toHaveAttribute('href', /^https:\/\/neomjs\.com\/devindex\//);
-        await expect(card1.locator('.portal-example-open-cue')).toHaveAttribute('href', new RegExp(`^${baseURL}/.*/examples/grid/bigData/index\\.html`));
+        await expect(card0.locator('.neo-title')).toHaveText('Data Grid: 100k Rows & 200 Columns');
+        await expect(card0.locator('.portal-example-open-cue')).toHaveAttribute('href', new RegExp(`^${baseURL}/.*/examples/grid/bigData/index\\.html`));
+        await expect(devIndex.locator('.portal-example-open-cue')).toHaveAttribute('href', /^https:\/\/neomjs\.com\/devindex\//);
 
         await expect(card0.locator('.preview-image')).toHaveCSS('background-position', '0% 0%');
         await expect(card1.locator('.preview-image')).toHaveCSS('background-position', '0% 0%');
 
         // AC-4: zero browser lists anywhere; DevIndex shows Desktop · Mobile without Multi-window
         await expect(page.locator(CARDS).filter({hasText: 'Chrome, Edge, Firefox, Safari'})).toHaveCount(0);
-        await expect(card0.locator('.portal-example-mobile')).toHaveText('Desktop · Mobile');
-        await expect(card0.locator('.neo-multi-window')).toHaveCount(0);
+        await expect(devIndex.locator('.portal-example-mobile')).toHaveText('Desktop · Mobile');
+        await expect(devIndex.locator('.neo-multi-window')).toHaveCount(0);
 
         // AC-1: the pointer light and the persistent selection ring combine independently.
         await page.mouse.move(0, 0);

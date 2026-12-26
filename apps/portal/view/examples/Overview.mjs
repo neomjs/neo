@@ -102,13 +102,13 @@ class Overview extends Container {
          * What the section offers and why it runs as it does, under the headline.
          * @member {String} lead
          */
-        lead: 'Move a Workstation panel between windows, turn through ten theme pairs in Gallery Book, or explore GitHub contributor rankings in DevIndex.',
+        lead: 'Move a Workstation panel between windows, turn through ten theme pairs in Gallery Book, or launch planets in Gravity Desk.',
         /**
          * Concise single-sentence lead shown on phone viewports (`size: 'x-small'`, `<= 640 px`) so the first featured
          * card starts by the middle of the first screen.
          * @member {String} phoneLead
          */
-        phoneLead: 'Turn the pages of Gallery Book or explore GitHub contributors in DevIndex.'
+        phoneLead: 'Turn the pages of Gallery Book or launch planets in Gravity Desk.'
     }
 
     /**
