@@ -98,17 +98,6 @@ class Layout extends Base {
     }
 
     /**
-     *
-     */
-    destroy() {
-        let me = this;
-
-        me.bind && me.getStateProvider()?.removeBindings(me.id);
-
-        super.destroy()
-    }
-
-    /**
      * Returns the container stateProvider or its closest parent stateProvider
      * @param {String} [ntype]
      * @returns {Neo.state.Provider|null}
