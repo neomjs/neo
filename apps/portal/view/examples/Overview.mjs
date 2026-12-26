@@ -1,10 +1,10 @@
-import Button          from '../../../../src/button/Base.mjs';
-import Container       from '../../../../src/container/Base.mjs';
-import Example         from '../../model/Example.mjs';
-import GroupIndex      from './GroupIndex.mjs';
-import List            from './List.mjs';
-import StringUtil      from '../../../../src/util/String.mjs';
-import {editionFamily} from '../../connection/catalogRecords.mjs';
+import Button           from '../../../../src/button/Base.mjs';
+import Container        from '../../../../src/container/Base.mjs';
+import Example          from '../../model/Example.mjs';
+import GroupIndex       from './GroupIndex.mjs';
+import List             from './List.mjs';
+import StringUtil       from '../../../../src/util/String.mjs';
+import {whatsNewFamily} from '../../../../src/util/ExampleLink.mjs';
 
 /**
  * @summary The front door of the examples section at `/examples`: what the section holds and how much, the action that
@@ -140,14 +140,14 @@ class Overview extends Container {
     }
 
     /**
-     * @summary Recomputes the native edition URL when the overview moves to another router window.
+     * @summary Recomputes the native "What's new" URL when the overview moves to another router window.
      * @param {Number|String|null} value
      * @param {Number|String|null} oldValue
      * @protected
      */
     afterSetWindowId(value, oldValue) {
         super.afterSetWindowId(value, oldValue);
-        if (value != null && oldValue != null && value !== oldValue) this.syncEditionLink()
+        if (value != null && oldValue != null && value !== oldValue) this.syncWhatsNewLink()
     }
 
     /**
@@ -199,7 +199,7 @@ class Overview extends Container {
                 vdom     : {tag: 'h2', cn: [
                     {tag: 'span',  text: 'Start here'},
                     {tag: 'small', text: 'featured live demonstrations'},
-                    {tag: 'a', cls: ['portal-examples-edition-link'], removeDom: true}
+                    {tag: 'a', cls: ['portal-examples-whats-new-link'], removeDom: true}
                 ]}
             }, ...(me.environmentControl ? [{
                 ...me.environmentControl,
@@ -319,12 +319,12 @@ class Overview extends Container {
     }
 
     /**
-     * @summary Keeps the edition's group link in step with the published examples and active device filter.
+     * @summary Keeps the "What's new" group link in step with the published examples and active device filter.
      */
-    syncEditionLink() {
+    syncWhatsNewLink() {
         let me      = this,
             heading = me.down({reference: 'start-heading'}),
-            group   = me.groupStore?.get(editionFamily),
+            group   = me.groupStore?.get(whatsNewFamily),
             preview;
 
         if (!heading) return;
@@ -369,7 +369,7 @@ class Overview extends Container {
             })
         });
 
-        me.syncEditionLink()
+        me.syncWhatsNewLink()
     }
 }
 

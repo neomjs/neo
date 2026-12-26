@@ -145,11 +145,6 @@
         "count": 1
     },
     {
-        "file": "apps/portal/connection/catalogRecords.mjs",
-        "name": "withEditionMembership",
-        "count": 1
-    },
-    {
         "file": "apps/portal/Util.mjs",
         "name": "getGitHubUrl",
         "count": 1

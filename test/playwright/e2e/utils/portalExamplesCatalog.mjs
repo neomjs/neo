@@ -1,7 +1,9 @@
-import fs                                                      from 'node:fs';
-import {expect}                                                from '../../fixtures.mjs';
-import {decodePng}                                             from './pngPixels.mjs';
-import {editionFamily, editionResource, withEditionMembership} from '../../../../apps/portal/connection/catalogRecords.mjs';
+import fs                                       from 'node:fs';
+import {expect}                                 from '../../fixtures.mjs';
+import {decodePng}                              from './pngPixels.mjs';
+import {whatsNewFamily, withWhatsNewMembership} from '../../../../src/util/ExampleLink.mjs';
+
+export {whatsNewFamily};
 
 /**
  * @module e2e/utils/portalExamplesCatalog
@@ -11,10 +13,8 @@ import {editionFamily, editionResource, withEditionMembership} from '../../../..
 
 export const CATALOG = new URL('../../../../apps/portal/resources/data/examples/', import.meta.url);
 
-const editionPath = new URL('../../../../resources/' + editionResource, import.meta.url),
-      edition     = fs.existsSync(editionPath) ? JSON.parse(fs.readFileSync(editionPath, 'utf8')) : null,
-      records     = withEditionMembership(JSON.parse(fs.readFileSync(new URL('index.json', CATALOG), 'utf8'))
-          .flatMap(group => JSON.parse(fs.readFileSync(new URL(group + '.json', CATALOG), 'utf8'))), edition);
+const records = withWhatsNewMembership(JSON.parse(fs.readFileSync(new URL('index.json', CATALOG), 'utf8'))
+          .flatMap(group => JSON.parse(fs.readFileSync(new URL(group + '.json', CATALOG), 'utf8'))));
 
 /**
  * @summary Counts the records a group's page lists in a build mode, its own and the ones it borrows through
@@ -25,6 +25,20 @@ const editionPath = new URL('../../../../resources/' + editionResource, import.m
  */
 export const groupSize = (family, mode) => records
     .filter(record => (record.family === family || record.alsoIn?.includes(family)) &&
+        !!record.image && !record.hidden && !record.hiddenIn?.includes(mode) && !!record.urls?.[mode])
+    .length;
+
+/**
+ * @summary Counts the card records (kind other than `component`) a group's page lists in a build mode, its own
+ * and the ones it borrows through `alsoIn`, by the rule `Portal.model.Example.publishes` applies.
+ * @param {String} family
+ * @param {String} mode
+ * @returns {Number}
+ */
+export const groupCardSize = (family, mode, environment='all') => records
+    .filter(record => (record.family === family || record.alsoIn?.includes(family)) &&
+        record.kind !== 'component' &&
+        (environment === 'all' || (environment === 'phone' ? record.environments?.includes('Mobile') : !record.environments?.includes('Mobile'))) &&
         !!record.image && !record.hidden && !record.hiddenIn?.includes(mode) && !!record.urls?.[mode])
     .length;
 
@@ -50,7 +64,7 @@ export const PORTAL    = '/apps/portal/index.html',
              // The Portal boots on Neo Dark here, and every local launch link names the Portal's theme
              THEME     = '?theme=neo-theme-neo-dark',
              GROUPS    = [
-                 ...(groupSize(editionFamily, 'dist_prod') ? ['New in Preview 01'] : []),
+                 ...(groupSize(whatsNewFamily, 'dist_prod') ? ["What's new"] : []),
                  'Apps', 'Grid & Table', 'Trees', 'Lists & Galleries', 'Charts, Canvas & Maps',
                  'Calendar', 'Scheduler', 'Gantt', 'Task Board',
                  'Dashboard & Docking', 'Tabs', 'Containers & Layouts', 'Dialogs & Overlays',

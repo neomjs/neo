@@ -228,9 +228,9 @@ test.describe('Portal pathname routing (un-mocked spaRoot + SharedWorker, Neural
     test('canonicalizes /apps/portal/ and /apps/portal/index.html#/examples/grid via 307 + hash upgrade, reloads depth-4 routes, and separates catalog routes from /examples/tree/', async ({page, neuralLink}) => {
         await page.setViewportSize({width: 1440, height: 900});
 
-        // The edition page is an app route alongside the original catalog groups.
-        expect(GROUP_ROUTES).toContain('/examples/new-in-preview-01');
-        for (const groupRoute of GROUP_ROUTES) {
+        // The alias of the published group address stays a managed app route alongside the original catalog groups.
+        expect(GROUP_ROUTES).toContain('/examples/new');
+        for (const groupRoute of [...GROUP_ROUTES, '/examples/new-in-preview-01']) {
             const response = await page.request.get(groupRoute, {maxRedirects: 0});
             expect(response.status(), groupRoute).toBe(200);
             expect(await response.text(), groupRoute).toContain('<base href="/apps/portal/">')

@@ -1,5 +1,6 @@
-import Xhr                                                    from '../../../src/data/connection/Xhr.mjs';
-import {editionResource, orderCatalog, withEditionMembership} from './catalogRecords.mjs';
+import Xhr                                                               from '../../../src/data/connection/Xhr.mjs';
+import {orderCatalog}                                                    from './catalogRecords.mjs';
+import {compareReleaseLines, exampleReleaseLine, withWhatsNewMembership} from '../../../src/util/ExampleLink.mjs';
 
 /**
  * @summary Reads the examples catalog from its folder for the catalog Store's pipeline: `url` names `index.json`,
@@ -23,56 +24,45 @@ class ExampleCatalog extends Xhr {
 
     /**
      * @summary Puts records into display order. Authored order comes first through `orderCatalog`. Featured
-     * records then lead. A record without `since` shares the newest release tier. The release before it comes
-     * next and the rest close the list. Versions compare by number. A catalog without any `since` keeps
+     * records then lead. A record without `since` shares the newest release tier. The release line before it comes
+     * next and the rest close the list. Release lines compare by number, so `14.10.0` ranks above `14.9.0`, and a
+     * patch release joins its line: `14.3.1` shares the tier of `14.3.0`. A catalog without any `since` keeps
      * authored order. The Node catalog reader keeps authored order alone.
      * @param {Object[]} records
      * @returns {Object[]} A new array
      */
     static order(records) {
-        let ordered    = orderCatalog(records),
-              versions = [...new Set(ordered.map(record => record.since).filter(Boolean))];
+        let ordered = orderCatalog(records),
+              lines = [...new Set(ordered.map(record => exampleReleaseLine(record.since)).filter(Boolean))];
 
-        if (!versions.length) return ordered;
+        if (!lines.length) return ordered;
 
-        let parts     = version => version.split('.').map(part => parseInt(part, 10) || 0),
-              compare = (a, b) => {
-                  let left = parts(a), right = parts(b);
-
-                  for (let index = 0; index < Math.max(left.length, right.length); index++) {
-                      if ((left[index] || 0) !== (right[index] || 0)) return (left[index] || 0) - (right[index] || 0)
-                  }
-
-                  return 0
-              },
-              newest  = versions.sort(compare).at(-1),
-              before  = versions.at(-2),
-              tier    = record => record.featured ? 0
-                  : !record.since || record.since === newest ? 1
-                  : record.since === before ? 2
+        let newest   = lines.sort(compareReleaseLines).at(-1),
+              before = lines.at(-2),
+              tier   = record => record.featured ? 0
+                  : !record.since || exampleReleaseLine(record.since) === newest ? 1
+                  : exampleReleaseLine(record.since) === before ? 2
                   : 3;
 
         return [...ordered].sort((a, b) => tier(a) - tier(b))
     }
 
     /**
-     * @summary Reads the indexed group files and optional edition together. The edition lends matching catalog
-     * records to its group. The core catalog still loads if that optional resource is unavailable.
+     * @summary Reads the indexed group files. The records of the newest release line, and the records no release
+     * holds yet, lend themselves to the "What's new" group on the way out, so the group follows each release by
+     * itself.
      * @param {Object} [params={}]
      * @param {Object} [params.headers] Request headers
      * @param {String} [params.url] The index to read instead of the connection's `url`
      * @returns {Promise<{json: Object[]}>} The catalog's records as `json`, the body `Neo.data.Store#readResponse()` reads
      */
     async read({headers, url}={}) {
-        let index               = url || this.url,
-              folder            = index.slice(0, index.lastIndexOf('/') + 1),
-              {json}            = await super.read({headers, url: index}),
-              [groups, edition] = await Promise.all([
-                  Promise.all(json.map(group => super.read({headers, url: `${folder}${group}.json`}))),
-                  super.read({headers, url: Neo.config.resourcesPath + editionResource}).catch(() => null)
-              ]);
+        let index            = url || this.url,
+              folder         = index.slice(0, index.lastIndexOf('/') + 1),
+              {json}         = await super.read({headers, url: index}),
+              groupResponses = await Promise.all(json.map(group => super.read({headers, url: `${folder}${group}.json`})));
 
-        return {json: withEditionMembership(this.constructor.order(groups.flatMap(group => group.json)), edition?.json)}
+        return {json: withWhatsNewMembership(this.constructor.order(groupResponses.flatMap(group => group.json)))}
     }
 }
 

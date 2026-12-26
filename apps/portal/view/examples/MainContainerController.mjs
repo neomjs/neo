@@ -1,7 +1,8 @@
-import Component   from '../../../../src/controller/Component.mjs';
-import Example     from '../../model/Example.mjs';
-import HashHistory from '../../../../src/util/HashHistory.mjs';
-import StringUtil  from '../../../../src/util/String.mjs';
+import Component                   from '../../../../src/controller/Component.mjs';
+import Example                     from '../../model/Example.mjs';
+import HashHistory                 from '../../../../src/util/HashHistory.mjs';
+import StringUtil                  from '../../../../src/util/String.mjs';
+import {exampleFamilyRouteAliases} from '../../../../src/util/ExampleLink.mjs';
 
 /**
  * @summary Routes the overview and the group pages, publishes the groups of the selected build, and shares one build
@@ -89,8 +90,8 @@ class MainContainerController extends Component {
         terms = Example.tokenizeSearchText(view.findQuery);
 
         if (terms.length > 0) {
-            let groupTitles  = Object.fromEntries(view.familyDefinitions.map(definition => [definition.family, definition.title])),
-                published    = view.getCatalogStore().items.filter(record =>
+            let groupTitles = Object.fromEntries(view.familyDefinitions.map(definition => [definition.family, definition.title])),
+                published   = view.getCatalogStore().items.filter(record =>
                     Example.publishes(record, view.catalogMode) && Example.matchesEnvironment(record, value)
                 ),
                 totalMatches = published.filter(record => Example.matchesQuery(record, terms, groupTitles)).length,
@@ -326,7 +327,8 @@ class MainContainerController extends Component {
             envParam   = search.get('env'),
             shareMode  = findQuery === null ? null : view.buildModes.find(mode => mode.id === search.get('catalogMode')),
             mode       = shareMode || legacyMode || (findQuery !== null ? view.buildModes[0] : null),
-            route      = !legacyMode && params.itemId ? '/examples/' + params.itemId : null,
+            // A published group address keeps opening its current group page; the alias maps it to the live route.
+            route      = !legacyMode && params.itemId ? exampleFamilyRouteAliases['/examples/' + params.itemId] || '/examples/' + params.itemId : null,
             nextData   = {findQuery: findQuery ?? '', ...(mode ? {catalogMode: mode.id} : {})},
             fromIndex, indexPosition;
 
@@ -519,14 +521,14 @@ class MainContainerController extends Component {
      * the device filter leaves out, which the page names. Runs on each catalog load, build and filter selection.
      */
     publishGroups() {
-        let me                                                    = this,
-            view                                                  = me.component,
-            {catalogMode, environmentFilter, familyDefinitions}   = view,
-            stage                                                 = view.getStage(),
-            published                                             = view.getCatalogStore().items.filter(record => Example.publishes(record, catalogMode)),
-            filtered                                              = published.filter(record => Example.matchesEnvironment(record, environmentFilter)),
-            groupStore                                            = view.getGroupStore(),
-            groups                                                = [];
+        let me                                                  = this,
+            view                                                = me.component,
+            {catalogMode, environmentFilter, familyDefinitions} = view,
+            stage                                               = view.getStage(),
+            published                                           = view.getCatalogStore().items.filter(record => Example.publishes(record, catalogMode)),
+            filtered                                            = published.filter(record => Example.matchesEnvironment(record, environmentFilter)),
+            groupStore                                          = view.getGroupStore(),
+            groups                                              = [];
 
         familyDefinitions.forEach(definition => {
             let {family}       = definition,
