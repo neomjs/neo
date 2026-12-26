@@ -1,11 +1,11 @@
 /**
- * @file test/playwright/e2e/examples/component/hopfFibration/HopfFibration.spec.mjs
+ * @file test/playwright/e2e/component/HopfFibration.spec.mjs
  * @summary Mobile responsive layout regression guard for the Hopf Fibration (`S³ → S²`) showcase at
  * `390×844`, verifying zero horizontal viewport overflow, flush header/actions right-edge alignment for
  * every `.neo-button`, and zero `.neo-button-text` clipping in both dark and light themes.
  */
 
-import {expect, test} from '../../../../fixtures.mjs';
+import {expect, test} from '../../fixtures.mjs';
 
 const ROUTE = '/examples/component/hopfFibration/index.html';
 
