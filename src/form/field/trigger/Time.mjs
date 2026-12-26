@@ -50,6 +50,7 @@ class Time extends Picker {
     }
 
     /**
+     * @summary Creates the clock after super.construct so construct-time config hooks can guard on it
      * @param {Object} config
      */
     construct(config) {
@@ -64,8 +65,9 @@ class Time extends Picker {
             parentId: me.id,
             showDisc: false,
             size    : null,
+            time    : me.value,
             windowId: me.windowId,
-            ...me.clockConfig
+            ...(me.clockConfig || {})
         });
 
         me.vdom.cn = [me.clock.createVdomReference()];
@@ -82,7 +84,7 @@ class Time extends Picker {
         super.afterSetAppName(value, oldValue);
 
         if (value) {
-            this.clock.appName = value
+            this.clock && (this.clock.appName = value)
         }
     }
 
@@ -104,7 +106,7 @@ class Time extends Picker {
      */
     afterSetValue(value, oldValue) {
         if (value) {
-            this.clock.time = value
+            this.clock && (this.clock.time = value)
         }
     }
 
@@ -118,7 +120,7 @@ class Time extends Picker {
         super.afterSetWindowId(value, oldValue);
 
         if (value) {
-            this.clock.windowId = value
+            this.clock && (this.clock.windowId = value)
         }
     }
 
