@@ -140,6 +140,12 @@
         grid-row        : 2;
         justify-content : flex-start;
         min-inline-size : 0;
+
+        > .neo-button {
+            --neo-button-margin: 0;
+
+            margin: 0;
+        }
     }
 
     .neo-hopf-fibration-divider {
@@ -195,11 +201,14 @@
     }
 
     .neo-hopf-fibration-theme-switcher {
+        --neo-button-margin: 0;
+
         align-self  : center;
         flex        : 0 0 auto;
         grid-column : 3;
         grid-row    : 1;
         justify-self: end;
+        margin      : 0;
     }
 
     .neo-hopf-fibration-telemetry {
@@ -390,18 +399,21 @@
             gap                  : 5px;
             grid-column          : auto;
             grid-row             : auto;
-            grid-template-columns: repeat(12, 1fr);
+            grid-template-columns: repeat(12, minmax(0, 1fr));
             inline-size          : 100%;
 
             > .neo-button {
                 --neo-button-height        : 32px;
+                --neo-button-margin        : 0;
                 --neo-button-min-width     : 0;
-                --neo-button-padding       : 4px 6px;
-                --neo-button-text-font-size: 11.5px;
+                --neo-button-padding       : 4px 3px;
+                --neo-button-text-font-size: 11px;
 
+                box-sizing     : border-box;
                 inline-size    : 100%;
+                margin         : 0;
                 min-inline-size: 0;
-                padding        : 4px 6px;
+                padding        : 4px 3px;
             }
         }
 
@@ -411,6 +423,12 @@
 
         .neo-hopf-fibration-toggle {
             grid-column: span 3;
+
+            &.pressed .neo-button-text::before {
+                height           : 5px;
+                margin-inline-end: 4px;
+                width            : 5px;
+            }
         }
 
         .neo-hopf-fibration-action-btn {
@@ -422,14 +440,16 @@
         .neo-hopf-fibration-segmented {
             display              : grid;
             grid-column          : 1 / -1;
-            grid-template-columns: repeat(3, 1fr);
+            grid-template-columns: repeat(3, minmax(0, 1fr));
             inline-size          : 100%;
 
             > .neo-button {
                 --neo-button-height        : 30px;
+                --neo-button-margin        : 0;
                 --neo-button-padding       : 3px 4px;
                 --neo-button-text-font-size: 11.5px;
 
+                margin : 0;
                 padding: 3px 4px;
             }
         }
