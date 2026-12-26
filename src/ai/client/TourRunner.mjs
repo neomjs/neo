@@ -116,6 +116,12 @@ class TourRunner extends Base {
          */
         reducedMotion: null,
         /**
+         * The `neo.tour.script.v1` script to execute. Validated fail-closed at
+         * {@link #start} time against the resolved operation vocabulary.
+         * @member {Object|null} script=null
+         */
+        script: null,
+        /**
          * Optional host-owned settlement boundary. Called after runner-owned work succeeds and
          * before `stepSettled` / the next beat, with the JSON-safe settlement payload. The runner
          * neither interprets nor logs the returned value; it only awaits the promise so external
@@ -124,13 +130,7 @@ class TourRunner extends Base {
          * a progress boundary downstream of this callback, or a later beat creates a dependency cycle.
          * @member {Function|null} stepSettlement=null
          */
-        stepSettlement: null,
-        /**
-         * The `neo.tour.script.v1` script to execute. Validated fail-closed at
-         * {@link #start} time against the resolved operation vocabulary.
-         * @member {Object|null} script=null
-         */
-        script: null
+        stepSettlement: null
     }
 
     /**
@@ -230,17 +230,6 @@ class TourRunner extends Base {
     }
 
     /**
-     * Triggered before the mode config gets changed. Validates against {@link .modes}.
-     * @param {String} value
-     * @param {String} oldValue
-     * @returns {String}
-     * @protected
-     */
-    beforeSetMode(value, oldValue) {
-        return this.beforeSetEnumValue(value, oldValue, 'mode')
-    }
-
-    /**
      * Aborts the current run with a structured result: logs the failure entry, fires
      * `error`, and returns the shape `start()` resolves with.
      * @param {String[]} errors
@@ -253,6 +242,17 @@ class TourRunner extends Base {
         me.fire('error', {errors, log: me.log});
 
         return {completed: false, errors, log: me.log}
+    }
+
+    /**
+     * Triggered before the mode config gets changed. Validates against {@link .modes}.
+     * @param {String} value
+     * @param {String} oldValue
+     * @returns {String}
+     * @protected
+     */
+    beforeSetMode(value, oldValue) {
+        return this.beforeSetEnumValue(value, oldValue, 'mode')
     }
 
     /**
@@ -300,58 +300,6 @@ class TourRunner extends Base {
         }
 
         return {errors, operations}
-    }
-
-    /**
-     * Executes the configured script from the first scene. Resolves with a structured
-     * result in every outcome — assertion failures and rejected operations abort the run
-     * and surface as `errors` (mirroring the executor's structured-errors contract),
-     * never as raw throws. Only misuse throws: calling `start()` while already running.
-     *
-     * @example
-     * const runner = Neo.create(TourRunner, {
-     *     componentId: 'dock-workspace-1',
-     *     dockService: Neo.ai.client.DockService,  // the app-side NL seam
-     *     mode       : 'spec',
-     *     script     : demoATourScript
-     * });
-     *
-     * const {completed, log} = await runner.start();
-     *
-     * @returns {Promise<Object>} `{completed, errors, log}`
-     */
-    async start() {
-        let me = this;
-
-        if (me.#running) {
-            throw new Error('TourRunner.start(): a tour is already running on this instance')
-        }
-
-        let {errors: preflightErrors} = me.#preflight();
-
-        if (preflightErrors.length > 0) {
-            me.log = [];
-            return me.#abort(preflightErrors)
-        }
-
-        me.#running = true;
-        me.log      = [];
-
-        let log = me.log;
-
-        try {
-            return await me.#run()
-        } catch (e) {
-            if (e === Neo.isDestroyed) {
-                // destroy() rejected a pending pause via the registered-async contract —
-                // the tour ends quietly with an honest partial log
-                return {completed: false, errors: ['TourRunner destroyed mid-tour'], log}
-            }
-
-            throw e
-        } finally {
-            me.#running = false
-        }
     }
 
     /**
@@ -552,6 +500,58 @@ class TourRunner extends Base {
         me.fire('complete', result);
 
         return result
+    }
+
+    /**
+     * Executes the configured script from the first scene. Resolves with a structured
+     * result in every outcome — assertion failures and rejected operations abort the run
+     * and surface as `errors` (mirroring the executor's structured-errors contract),
+     * never as raw throws. Only misuse throws: calling `start()` while already running.
+     *
+     * @example
+     * const runner = Neo.create(TourRunner, {
+     *     componentId: 'dock-workspace-1',
+     *     dockService: Neo.ai.client.DockService,  // the app-side NL seam
+     *     mode       : 'spec',
+     *     script     : demoATourScript
+     * });
+     *
+     * const {completed, log} = await runner.start();
+     *
+     * @returns {Promise<Object>} `{completed, errors, log}`
+     */
+    async start() {
+        let me = this;
+
+        if (me.#running) {
+            throw new Error('TourRunner.start(): a tour is already running on this instance')
+        }
+
+        let {errors: preflightErrors} = me.#preflight();
+
+        if (preflightErrors.length > 0) {
+            me.log = [];
+            return me.#abort(preflightErrors)
+        }
+
+        me.#running = true;
+        me.log      = [];
+
+        let log = me.log;
+
+        try {
+            return await me.#run()
+        } catch (e) {
+            if (e === Neo.isDestroyed) {
+                // destroy() rejected a pending pause via the registered-async contract —
+                // the tour ends quietly with an honest partial log
+                return {completed: false, errors: ['TourRunner destroyed mid-tour'], log}
+            }
+
+            throw e
+        } finally {
+            me.#running = false
+        }
     }
 }
 

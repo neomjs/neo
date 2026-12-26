@@ -68,6 +68,102 @@ class RuntimeService extends Service {
     }
 
     /**
+     * Closes a topology-known popup through the main thread that owns its native handle, then waits for the
+     * App Worker topology to observe the terminal disconnect.
+     * @param {Object} params
+     * @param {String} params.windowId
+     * @returns {Promise<Object>}
+     */
+    async closeWindow({windowId} = {}) {
+        let me          = this,
+            windowEntry = me.#getKnownWindow(windowId);
+
+        if (!windowEntry) {
+            return {success: false, error: `Unknown windowId '${windowId}'.`}
+        }
+
+        // This runtime dispatches AS the route's owner rather than asserting it owns the window, so it
+        // asserts no owner and passes ownerWindowId straight through to Main.
+        let {route} = WindowManager.resolveNativeRoute({capability: 'close', route: windowEntry.nativeRoute});
+
+        if (!route) {
+            return {
+                success    : false,
+                unsupported: true,
+                error      : `Window '${windowId}' cannot be closed by this runtime.`
+            }
+        }
+
+        let accepted = await Neo.Main.windowNativeClose({
+            nativeHandleKey: route.nativeHandleKey,
+            targetWindowId : route.targetWindowId,
+            windowId       : route.ownerWindowId
+        });
+
+        if (accepted !== true) {
+            return {
+                success: false,
+                stale  : true,
+                error  : `Window '${windowId}' no longer has a live native close handle.`
+            }
+        }
+
+        for (let attempt = 0; attempt < me.closeWindowPollAttempts; attempt++) {
+            if (!me.#getKnownWindow(windowId)) {
+                return {success: true, windowId}
+            }
+
+            await me.timeout(me.closeWindowPollDelay)
+        }
+
+        return {
+            success : false,
+            timedOut: true,
+            error   : `Window '${windowId}' accepted close but remained in topology.`
+        }
+    }
+
+    /**
+     * Focuses a known browser popup through the main thread that owns its native handle.
+     * @param {Object} params
+     * @param {String} params.windowId
+     * @returns {Promise<Object>}
+     */
+    async focusWindow({windowId} = {}) {
+        let windowEntry = this.#getKnownWindow(windowId);
+
+        if (!windowEntry) {
+            return {success: false, error: `Unknown windowId '${windowId}'.`}
+        }
+
+        let {route} = WindowManager.resolveNativeRoute({capability: 'focus', route: windowEntry.nativeRoute});
+
+        if (!route) {
+            return {
+                success    : false,
+                unsupported: true,
+                error      : `Window '${windowId}' cannot be focused by this runtime.`
+            }
+        }
+
+        let focused = await Neo.Main.windowNativeFocus({
+            nativeHandleKey: route.nativeHandleKey,
+            targetWindowId : route.targetWindowId,
+            windowId       : route.ownerWindowId
+        });
+
+        if (focused !== true) {
+            return {
+                success: false,
+                blocked: true,
+                error  : `Window '${windowId}' did not accept focus.`
+            }
+        }
+
+        return {success: true, windowId}
+    }
+
+    /**
      * @param {Object} params
      * @param {String} params.componentId
      * @returns {Object}
@@ -158,6 +254,14 @@ class RuntimeService extends Service {
         }
 
         return result
+    }
+
+    /**
+     * @param {String} windowId
+     * @returns {Object|null}
+     */
+    #getKnownWindow(windowId) {
+        return windowId ? Neo.manager?.Window?.get(windowId) || null : null
     }
 
     /**
@@ -256,188 +360,6 @@ class RuntimeService extends Service {
         }
 
         return {windows: []};
-    }
-
-    /**
-     * Opens a dashboard widget in a browser popup through the live dashboard primitive.
-     * @param {Object} params
-     * @param {String} params.componentId
-     * @param {String} [params.dashboardId]
-     * @param {Object} [params.rect]
-     * @returns {Promise<Object>}
-     */
-    async openComponentWindow({componentId, dashboardId, rect} = {}) {
-        let component = Neo.getComponent(componentId);
-
-        if (!component) {
-            return {success: false, error: `Unknown componentId '${componentId}'.`}
-        }
-
-        let dashboard = this.#resolveDashboardHost(component, dashboardId);
-
-        if (!dashboard) {
-            return {
-                success: false,
-                error  : dashboardId ?
-                    `Component '${dashboardId}' cannot open dashboard popups.` :
-                    `Component '${componentId}' is not inside a dashboard host that can open popups.`
-            }
-        }
-
-        let popupData = await dashboard.openWidgetInPopup(component, await this.#normalizePopupRect(component, rect));
-
-        if (!popupData) {
-            return {
-                success: false,
-                error  : `Dashboard '${dashboard.id}' did not open a popup for component '${componentId}'.`
-            }
-        }
-
-        return {
-            success    : true,
-            componentId,
-            dashboardId: dashboard.id,
-            ...popupData
-        }
-    }
-
-    /**
-     * Closes a topology-known popup through the main thread that owns its native handle, then waits for the
-     * App Worker topology to observe the terminal disconnect.
-     * @param {Object} params
-     * @param {String} params.windowId
-     * @returns {Promise<Object>}
-     */
-    async closeWindow({windowId} = {}) {
-        let windowEntry = this.#getKnownWindow(windowId);
-
-        if (!windowEntry) {
-            return {success: false, error: `Unknown windowId '${windowId}'.`}
-        }
-
-        // This runtime dispatches AS the route's owner rather than asserting it owns the window, so it
-        // asserts no owner and passes ownerWindowId straight through to Main.
-        let {route} = WindowManager.resolveNativeRoute({capability: 'close', route: windowEntry.nativeRoute});
-
-        if (!route) {
-            return {
-                success    : false,
-                unsupported: true,
-                error      : `Window '${windowId}' cannot be closed by this runtime.`
-            }
-        }
-
-        let accepted = await Neo.Main.windowNativeClose({
-            nativeHandleKey: route.nativeHandleKey,
-            targetWindowId : route.targetWindowId,
-            windowId       : route.ownerWindowId
-        });
-
-        if (accepted !== true) {
-            return {
-                success: false,
-                stale  : true,
-                error  : `Window '${windowId}' no longer has a live native close handle.`
-            }
-        }
-
-        for (let attempt = 0; attempt < this.closeWindowPollAttempts; attempt++) {
-            if (!this.#getKnownWindow(windowId)) {
-                return {success: true, windowId}
-            }
-
-            await this.timeout(this.closeWindowPollDelay)
-        }
-
-        return {
-            success : false,
-            timedOut: true,
-            error   : `Window '${windowId}' accepted close but remained in topology.`
-        }
-    }
-
-    /**
-     * Moves a known browser popup through the main thread that owns its native handle.
-     * @param {Object} params
-     * @param {String} params.windowId
-     * @param {Number} params.x
-     * @param {Number} params.y
-     * @returns {Promise<Object>}
-     */
-    async positionWindow({windowId, x, y} = {}) {
-        let windowEntry = this.#getKnownWindow(windowId);
-
-        if (!windowEntry) {
-            return {success: false, error: `Unknown windowId '${windowId}'.`}
-        }
-
-        let {route} = WindowManager.resolveNativeRoute({capability: 'position', route: windowEntry.nativeRoute});
-
-        if (!route) {
-            return {
-                success    : false,
-                unsupported: true,
-                error      : `Window '${windowId}' cannot be positioned by this runtime.`
-            }
-        }
-
-        let positioned = await Neo.Main.windowNativeMoveTo({
-            nativeHandleKey: route.nativeHandleKey,
-            targetWindowId : route.targetWindowId,
-            windowId       : route.ownerWindowId,
-            x,
-            y
-        });
-
-        if (positioned !== true) {
-            return {
-                success: false,
-                blocked: true,
-                error  : `Window '${windowId}' did not reach the requested position.`
-            }
-        }
-
-        return {success: true, windowId, x, y}
-    }
-
-    /**
-     * Focuses a known browser popup through the main thread that owns its native handle.
-     * @param {Object} params
-     * @param {String} params.windowId
-     * @returns {Promise<Object>}
-     */
-    async focusWindow({windowId} = {}) {
-        let windowEntry = this.#getKnownWindow(windowId);
-
-        if (!windowEntry) {
-            return {success: false, error: `Unknown windowId '${windowId}'.`}
-        }
-
-        let {route} = WindowManager.resolveNativeRoute({capability: 'focus', route: windowEntry.nativeRoute});
-
-        if (!route) {
-            return {
-                success    : false,
-                unsupported: true,
-                error      : `Window '${windowId}' cannot be focused by this runtime.`
-            }
-        }
-
-        let focused = await Neo.Main.windowNativeFocus({
-            nativeHandleKey: route.nativeHandleKey,
-            targetWindowId : route.targetWindowId,
-            windowId       : route.ownerWindowId
-        });
-
-        if (focused !== true) {
-            return {
-                success: false,
-                blocked: true,
-                error  : `Window '${windowId}' did not accept focus.`
-            }
-        }
-
-        return {success: true, windowId}
     }
 
     /**
@@ -579,6 +501,77 @@ class RuntimeService extends Service {
     }
 
     /**
+     * @param {Neo.component.Base} component
+     * @param {Object} [rect]
+     * @returns {Promise<Object>}
+     */
+    async #normalizePopupRect(component, rect) {
+        let source = rect;
+
+        if (!source && typeof component.getDomRect === 'function') {
+            source = await component.getDomRect(component.id)
+        }
+
+        source ||= {};
+
+        let
+            width  = Number(source.width  ?? 480),
+            height = Number(source.height ?? 320),
+            x      = Number(source.x ?? source.left ?? 0),
+            y      = Number(source.y ?? source.top  ?? 0);
+
+        return {
+            height: Number.isFinite(height) ? Math.max(1, height) : 320,
+            width : Number.isFinite(width)  ? Math.max(1, width)  : 480,
+            x     : Number.isFinite(x)      ? x                  : 0,
+            y     : Number.isFinite(y)      ? y                  : 0
+        }
+    }
+
+    /**
+     * Opens a dashboard widget in a browser popup through the live dashboard primitive.
+     * @param {Object} params
+     * @param {String} params.componentId
+     * @param {String} [params.dashboardId]
+     * @param {Object} [params.rect]
+     * @returns {Promise<Object>}
+     */
+    async openComponentWindow({componentId, dashboardId, rect} = {}) {
+        let component = Neo.getComponent(componentId);
+
+        if (!component) {
+            return {success: false, error: `Unknown componentId '${componentId}'.`}
+        }
+
+        let dashboard = this.#resolveDashboardHost(component, dashboardId);
+
+        if (!dashboard) {
+            return {
+                success: false,
+                error  : dashboardId ?
+                    `Component '${dashboardId}' cannot open dashboard popups.` :
+                    `Component '${componentId}' is not inside a dashboard host that can open popups.`
+            }
+        }
+
+        let popupData = await dashboard.openWidgetInPopup(component, await this.#normalizePopupRect(component, rect));
+
+        if (!popupData) {
+            return {
+                success: false,
+                error  : `Dashboard '${dashboard.id}' did not open a popup for component '${componentId}'.`
+            }
+        }
+
+        return {
+            success    : true,
+            componentId,
+            dashboardId: dashboard.id,
+            ...popupData
+        }
+    }
+
+    /**
      * Replaces a method implementation on a class prototype at runtime.
      * RESTRICTED: Requires Neo.config.enableHotPatching = true.
      *
@@ -647,46 +640,56 @@ class RuntimeService extends Service {
     }
 
     /**
+     * Moves a known browser popup through the main thread that owns its native handle.
+     * @param {Object} params
+     * @param {String} params.windowId
+     * @param {Number} params.x
+     * @param {Number} params.y
+     * @returns {Promise<Object>}
+     */
+    async positionWindow({windowId, x, y} = {}) {
+        let windowEntry = this.#getKnownWindow(windowId);
+
+        if (!windowEntry) {
+            return {success: false, error: `Unknown windowId '${windowId}'.`}
+        }
+
+        let {route} = WindowManager.resolveNativeRoute({capability: 'position', route: windowEntry.nativeRoute});
+
+        if (!route) {
+            return {
+                success    : false,
+                unsupported: true,
+                error      : `Window '${windowId}' cannot be positioned by this runtime.`
+            }
+        }
+
+        let positioned = await Neo.Main.windowNativeMoveTo({
+            nativeHandleKey: route.nativeHandleKey,
+            targetWindowId : route.targetWindowId,
+            windowId       : route.ownerWindowId,
+            x,
+            y
+        });
+
+        if (positioned !== true) {
+            return {
+                success: false,
+                blocked: true,
+                error  : `Window '${windowId}' did not reach the requested position.`
+            }
+        }
+
+        return {success: true, windowId, x, y}
+    }
+
+    /**
      * @param {Object} params
      * @returns {Object}
      */
     reloadPage(params) {
         Neo.Main.reloadWindow();
         return {status: 'reloading'};
-    }
-
-    /**
-     * @param {Object} params
-     * @param {Object} params.config
-     * @returns {Object}
-     */
-    setNeoConfig({config}) {
-        Neo.setGlobalConfig(config);
-        return {status: 'ok'}
-    }
-
-    /**
-     * @summary Navigates `windowId` to a route (`'#...'` / `'...'` in `'hash'` mode, or `'/path?query#fragment'` in `'pathname'` mode).
-     * @param {Object} params
-     * @param {String} params.hash Route value or pathname (e.g. `'/learn'`).
-     * @param {String} [params.windowId]
-     * @returns {Object}
-     */
-    setRoute({hash, windowId}) {
-        Neo.Main.setRoute({
-            value: hash,
-            windowId
-        });
-
-        return {status: 'ok', hash}
-    }
-
-    /**
-     * @param {String} windowId
-     * @returns {Object|null}
-     */
-    #getKnownWindow(windowId) {
-        return windowId ? Neo.manager?.Window?.get(windowId) || null : null
     }
 
     /**
@@ -715,31 +718,29 @@ class RuntimeService extends Service {
     }
 
     /**
-     * @param {Neo.component.Base} component
-     * @param {Object} [rect]
-     * @returns {Promise<Object>}
+     * @param {Object} params
+     * @param {Object} params.config
+     * @returns {Object}
      */
-    async #normalizePopupRect(component, rect) {
-        let source = rect;
+    setNeoConfig({config}) {
+        Neo.setGlobalConfig(config);
+        return {status: 'ok'}
+    }
 
-        if (!source && typeof component.getDomRect === 'function') {
-            source = await component.getDomRect(component.id)
-        }
+    /**
+     * @summary Navigates `windowId` to a route (`'#...'` / `'...'` in `'hash'` mode, or `'/path?query#fragment'` in `'pathname'` mode).
+     * @param {Object} params
+     * @param {String} params.hash Route value or pathname (e.g. `'/learn'`).
+     * @param {String} [params.windowId]
+     * @returns {Object}
+     */
+    setRoute({hash, windowId}) {
+        Neo.Main.setRoute({
+            value: hash,
+            windowId
+        });
 
-        source ||= {};
-
-        let
-            width  = Number(source.width  ?? 480),
-            height = Number(source.height ?? 320),
-            x      = Number(source.x ?? source.left ?? 0),
-            y      = Number(source.y ?? source.top  ?? 0);
-
-        return {
-            height: Number.isFinite(height) ? Math.max(1, height) : 320,
-            width : Number.isFinite(width)  ? Math.max(1, width)  : 480,
-            x     : Number.isFinite(x)      ? x                  : 0,
-            y     : Number.isFinite(y)      ? y                  : 0
-        }
+        return {status: 'ok', hash}
     }
 
     /**

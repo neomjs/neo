@@ -53,17 +53,6 @@ class Service extends Base {
     undoSequence = 0
 
     /**
-     * @summary Encodes the attributed caller for pending batches, never for a history cursor.
-     * @param {Object|null} context
-     * @returns {String|null}
-     */
-    transactionOwner(context) {
-        return typeof context?.agentId === 'string' && context.agentId &&
-            typeof context?.sessionId === 'string' && context.sessionId
-            ? JSON.stringify([context.agentId, context.sessionId]) : null
-    }
-
-    /**
      * @summary Refuses a mixed batch before dispatch can perform its first foreign-domain effect.
      * @param {String} method
      * @param {Object} params
@@ -114,17 +103,6 @@ class Service extends Base {
     }
 
     /**
-     * @summary End a successful write operation while retaining its held lease.
-     * @param {Object|null} acquisition Fenced receipt returned by {@link assertWritable}.
-     * @protected
-     */
-    finishWritable(acquisition) {
-        if (acquisition) {
-            this.client?.writeGuard?.endWrite(acquisition)
-        }
-    }
-
-    /**
      * @summary End a failed write with phase-aware release/retain semantics and an observable receipt.
      * @param {Object|null} acquisition Fenced receipt returned by {@link assertWritable}.
      * @param {Error|String} error The operation failure.
@@ -134,6 +112,17 @@ class Service extends Base {
     failWritable(acquisition, error, mutationDisposition) {
         if (acquisition) {
             this.client?.writeGuard?.endWrite(acquisition, {failed: true, mutationDisposition, error})
+        }
+    }
+
+    /**
+     * @summary End a successful write operation while retaining its held lease.
+     * @param {Object|null} acquisition Fenced receipt returned by {@link assertWritable}.
+     * @protected
+     */
+    finishWritable(acquisition) {
+        if (acquisition) {
+            this.client?.writeGuard?.endWrite(acquisition)
         }
     }
 
@@ -216,6 +205,17 @@ class Service extends Base {
         }
 
         return value
+    }
+
+    /**
+     * @summary Encodes the attributed caller for pending batches, never for a history cursor.
+     * @param {Object|null} context
+     * @returns {String|null}
+     */
+    transactionOwner(context) {
+        return typeof context?.agentId === 'string' && context.agentId &&
+            typeof context?.sessionId === 'string' && context.sessionId
+            ? JSON.stringify([context.agentId, context.sessionId]) : null
     }
 }
 

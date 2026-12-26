@@ -41,16 +41,10 @@ class TransactionService extends Base {
          */
         className: 'Neo.ai.TransactionService',
         /**
-         * Max committed transactions retained per session; the oldest is evicted (and no longer undoable) past
-         * this depth — a bound on heap growth (the converged density cap).
-         * @member {Number} maxStackDepth=50
+         * Max length of an op's user-facing display `label` — a bound on the label/source string.
+         * @member {Number} maxLabelChars=200
          */
-        maxStackDepth: 50,
-        /**
-         * Max reverse-ops a single transaction may hold (a bound on a runaway batch; Slice-1 is typically 1).
-         * @member {Number} maxOpsPerTransaction=100
-         */
-        maxOpsPerTransaction: 100,
+        maxLabelChars: 200,
         /**
          * Max serialized byte size of a single op descriptor (each of `forward` / `reverse`) — a descriptor larger
          * than this is rejected (fail-closed: better to drop reversibility for one giant op than blow the heap budget).
@@ -58,10 +52,16 @@ class TransactionService extends Base {
          */
         maxOpPayloadBytes: 65536,
         /**
-         * Max length of an op's user-facing display `label` — a bound on the label/source string.
-         * @member {Number} maxLabelChars=200
+         * Max reverse-ops a single transaction may hold (a bound on a runaway batch; Slice-1 is typically 1).
+         * @member {Number} maxOpsPerTransaction=100
          */
-        maxLabelChars: 200
+        maxOpsPerTransaction: 100,
+        /**
+         * Max committed transactions retained per session; the oldest is evicted (and no longer undoable) past
+         * this depth — a bound on heap growth (the converged density cap).
+         * @member {Number} maxStackDepth=50
+         */
+        maxStackDepth: 50
     }
 
     /**
@@ -146,6 +146,28 @@ class TransactionService extends Base {
     }
 
     /**
+     * @summary Abort the session's open transaction (`open → aborted`) — the failure / teardown path.
+     * A no-op when no transaction is open or the `txId` does not match (idempotent). An aborted transaction is
+     * dropped, never undoable, and leaves no reverse record.
+     * @param {Object} params
+     * @param {Object} params.id  `{agentId, sessionId}` — the Bridge-stamped writer pair
+     * @param {String} params.txId
+     * @returns {{aborted: Boolean}}
+     */
+    abort({id, txId}) {
+        let entry = this.sessions.get(TransactionService.stackKey(id) ?? '');
+
+        if (!entry?.open || entry.open.txId !== txId) {
+            return {aborted: false}
+        }
+
+        entry.open.status = 'aborted';
+        entry.open        = null;
+
+        return {aborted: true}
+    }
+
+    /**
      * @summary Open a new transaction for a writer's session (`status: 'open'`).
      * Slice-1 holds at most one open transaction per session: opening a new one while a prior is still open
      * marks the stale one `aborted` (a write that never committed / a teardown gap) so a leaked open transaction
@@ -190,74 +212,6 @@ class TransactionService extends Base {
     }
 
     /**
-     * @summary Record a reverse-op into the session's open transaction — the capture step.
-     * The caller invokes this only **after** the forward write is enforcement-granted (so a denied write leaves no
-     * reverse record). Fails closed (returns `{ok:false}`, never throws) on: no open transaction; a `txId` mismatch;
-     * a malformed op (any of `sequenceId` / `originWriter.{agentId,sessionId}` / `targetSubtreePath` / `forward` /
-     * `reverse` / `label` missing or mistyped); a non-serializable `forward` or `reverse` (the data-not-code guard);
-     * the per-transaction op cap; an over-long `label`; or an oversized op payload.
-     * @param {Object} params
-     * @param {Object} params.id  `{agentId, sessionId}` — the Bridge-stamped writer pair
-     * @param {String} params.txId
-     * @param {Object} params.op  `{sequenceId, originWriter:{agentId,sessionId}, targetSubtreePath:String[], forward, reverse, label}`
-     * @returns {{ok: Boolean, reason: (String|null)}}
-     */
-    record({id, txId, op}) {
-        let entry = this.sessions.get(TransactionService.stackKey(id) ?? '');
-
-        if (!entry?.open || entry.open.txId !== txId) {
-            return {ok: false, reason: 'no-open-transaction'}
-        }
-
-        if (!op || typeof op !== 'object') {
-            return {ok: false, reason: 'malformed-op'}
-        }
-
-        let {sequenceId, originWriter, targetSubtreePath, forward, reverse, label} = op;
-
-        // Every required reverse-record field must be present + well-typed — a malformed descriptor fails closed
-        // here, never stored half-formed and never reached by cloneOp / undo downstream.
-        if (typeof sequenceId !== 'string' || sequenceId === ''                               ||
-            !originWriter ||
-            typeof originWriter.agentId   !== 'string' || originWriter.agentId   === ''        ||
-            typeof originWriter.sessionId !== 'string' || originWriter.sessionId === ''        ||
-            !Array.isArray(targetSubtreePath) || targetSubtreePath.length === 0                ||
-            !targetSubtreePath.every(segment => typeof segment === 'string' && segment !== '') ||
-            forward === undefined || reverse === undefined                                     ||
-            typeof label !== 'string' || label === '') {
-            return {ok: false, reason: 'malformed-op'}
-        }
-
-        if (entry.open.ops.length >= this.maxOpsPerTransaction) {
-            return {ok: false, reason: 'max-ops-per-transaction'}
-        }
-
-        if (label.length > this.maxLabelChars) {
-            return {ok: false, reason: 'max-label-length'}
-        }
-
-        // BOTH `forward` and `reverse` must be JSON-serializable (the data-not-code guard) + within the payload
-        // bound. A function / cycle / oversized descriptor fails closed — it must never enter the stack OR escape as
-        // an uncaught exception from a downstream `cloneOp`.
-        let forwardJson, reverseJson;
-
-        try {
-            forwardJson = JSON.stringify(forward);
-            reverseJson = JSON.stringify(reverse)
-        } catch (e) {
-            return {ok: false, reason: 'op-not-serializable'}
-        }
-
-        if (forwardJson.length > this.maxOpPayloadBytes || reverseJson.length > this.maxOpPayloadBytes) {
-            return {ok: false, reason: 'max-op-payload-bytes'}
-        }
-
-        entry.open.ops.push(TransactionService.cloneOp(op));
-
-        return {ok: true, reason: null}
-    }
-
-    /**
      * @summary Commit the session's open transaction — `open → committed`.
      * The committed transaction joins the undo stack (newest last); if that pushes the stack past
      * {@link maxStackDepth}, the **oldest** committed transaction is evicted (no longer undoable). A commit with no
@@ -297,28 +251,87 @@ class TransactionService extends Base {
     }
 
     /**
-     * @summary Undo the most-recent committed transaction for the writer — `committed → undone` (single-level).
-     * Marks the transaction `undone` and returns its reverse-ops **in reverse capture order** (last-in mutation
-     * undone first), for the caller to re-dispatch as validated tool calls — re-enforced as the *current*
-     * requester, with the enforcement `subtreePath` re-derived on the live tree (NOT the stored audit path). Does
-     * not itself mutate the tree or the lock table. Returns `reverseOps: null` when there is nothing to undo.
+     * @summary The id of the session's currently-open transaction, or `null` — a clone-free open-batch probe.
+     * The hot-path counterpart to {@link stackOf}: the capture hook ({@link Neo.ai.client.InstanceService#recordUndo})
+     * consults this on **every** mutation to route an op into an agent-opened named batch (`begin_transaction`) vs.
+     * auto-wrapping it as its own single-op transaction — and `stackOf` deep-copies the entire stack, the wrong cost
+     * for a per-mutation check (within an N-mutation batch the open tx grows, so probing it via `stackOf` is O(N²)).
+     * Fail-closed: an incomplete identity / unknown session → `null`.
      * @param {Object} params
      * @param {Object} params.id  `{agentId, sessionId}` — the Bridge-stamped writer pair
-     * @returns {{txId: (String|null), reverseOps: (Object[]|null)}}
+     * @returns {String|null}
      */
-    undo({id}) {
-        let entry = this.sessions.get(TransactionService.stackKey(id) ?? '');
+    openTxId({id}) {
+        return this.sessions.get(TransactionService.stackKey(id) ?? '')?.open?.txId ?? null
+    }
 
-        if (!entry || entry.committed.length === 0) {
-            return {txId: null, reverseOps: null}
+    /**
+     * @summary Record a reverse-op into the session's open transaction — the capture step.
+     * The caller invokes this only **after** the forward write is enforcement-granted (so a denied write leaves no
+     * reverse record). Fails closed (returns `{ok:false}`, never throws) on: no open transaction; a `txId` mismatch;
+     * a malformed op (any of `sequenceId` / `originWriter.{agentId,sessionId}` / `targetSubtreePath` / `forward` /
+     * `reverse` / `label` missing or mistyped); a non-serializable `forward` or `reverse` (the data-not-code guard);
+     * the per-transaction op cap; an over-long `label`; or an oversized op payload.
+     * @param {Object} params
+     * @param {Object} params.id  `{agentId, sessionId}` — the Bridge-stamped writer pair
+     * @param {String} params.txId
+     * @param {Object} params.op  `{sequenceId, originWriter:{agentId,sessionId}, targetSubtreePath:String[], forward, reverse, label}`
+     * @returns {{ok: Boolean, reason: (String|null)}}
+     */
+    record({id, txId, op}) {
+        let me    = this,
+            entry = me.sessions.get(TransactionService.stackKey(id) ?? '');
+
+        if (!entry?.open || entry.open.txId !== txId) {
+            return {ok: false, reason: 'no-open-transaction'}
         }
 
-        let tx = entry.committed.pop();
+        if (!op || typeof op !== 'object') {
+            return {ok: false, reason: 'malformed-op'}
+        }
 
-        tx.status = 'undone';
-        entry.redo.push(tx); // retain the undone transaction so `redo` can re-apply it (Slice-2)
+        let {sequenceId, originWriter, targetSubtreePath, forward, reverse, label} = op;
 
-        return {txId: tx.txId, reverseOps: tx.ops.map(TransactionService.cloneOp).reverse()}
+        // Every required reverse-record field must be present + well-typed — a malformed descriptor fails closed
+        // here, never stored half-formed and never reached by cloneOp / undo downstream.
+        if (typeof sequenceId !== 'string' || sequenceId === ''                               ||
+            !originWriter ||
+            typeof originWriter.agentId   !== 'string' || originWriter.agentId   === ''        ||
+            typeof originWriter.sessionId !== 'string' || originWriter.sessionId === ''        ||
+            !Array.isArray(targetSubtreePath) || targetSubtreePath.length === 0                ||
+            !targetSubtreePath.every(segment => typeof segment === 'string' && segment !== '') ||
+            forward === undefined || reverse === undefined                                     ||
+            typeof label !== 'string' || label === '') {
+            return {ok: false, reason: 'malformed-op'}
+        }
+
+        if (entry.open.ops.length >= me.maxOpsPerTransaction) {
+            return {ok: false, reason: 'max-ops-per-transaction'}
+        }
+
+        if (label.length > me.maxLabelChars) {
+            return {ok: false, reason: 'max-label-length'}
+        }
+
+        // BOTH `forward` and `reverse` must be JSON-serializable (the data-not-code guard) + within the payload
+        // bound. A function / cycle / oversized descriptor fails closed — it must never enter the stack OR escape as
+        // an uncaught exception from a downstream `cloneOp`.
+        let forwardJson, reverseJson;
+
+        try {
+            forwardJson = JSON.stringify(forward);
+            reverseJson = JSON.stringify(reverse)
+        } catch (e) {
+            return {ok: false, reason: 'op-not-serializable'}
+        }
+
+        if (forwardJson.length > me.maxOpPayloadBytes || reverseJson.length > me.maxOpPayloadBytes) {
+            return {ok: false, reason: 'max-op-payload-bytes'}
+        }
+
+        entry.open.ops.push(TransactionService.cloneOp(op));
+
+        return {ok: true, reason: null}
     }
 
     /**
@@ -350,25 +363,45 @@ class TransactionService extends Base {
     }
 
     /**
-     * @summary Abort the session's open transaction (`open → aborted`) — the failure / teardown path.
-     * A no-op when no transaction is open or the `txId` does not match (idempotent). An aborted transaction is
-     * dropped, never undoable, and leaves no reverse record.
+     * @summary A deep snapshot of a session's undo state (introspection / testing).
+     * Every returned transaction + op is a copy, so a caller cannot mutate the live stack through the result.
      * @param {Object} params
      * @param {Object} params.id  `{agentId, sessionId}` — the Bridge-stamped writer pair
-     * @param {String} params.txId
-     * @returns {{aborted: Boolean}}
+     * @returns {{open: (Object|null), committed: Object[]}}
      */
-    abort({id, txId}) {
+    stackOf({id}) {
         let entry = this.sessions.get(TransactionService.stackKey(id) ?? '');
 
-        if (!entry?.open || entry.open.txId !== txId) {
-            return {aborted: false}
+        if (!entry) {
+            return {open: null, committed: [], redo: []}
         }
 
-        entry.open.status = 'aborted';
-        entry.open        = null;
+        return {
+            open     : entry.open ? TransactionService.cloneTx(entry.open) : null,
+            committed: entry.committed.map(TransactionService.cloneTx),
+            redo     : entry.redo.map(TransactionService.cloneTx)
+        }
+    }
 
-        return {aborted: true}
+    /**
+     * @summary Sweep a writer's entire undo state on disconnect / worker-restart — aborts any open transaction and
+     * retires the session's stack. The transaction-side counterpart to `WriteGuard.releaseAgent` (the caller runs
+     * both on an `agent_disconnected` frame, so the lock + transaction lifecycles cannot diverge silently). Fails
+     * closed on an incomplete identity (sweeps nothing — never clears the whole table).
+     * @param {Object} params
+     * @param {Object} params.id  `{agentId, sessionId}` — the Bridge-stamped writer pair
+     * @returns {{swept: Boolean}}
+     */
+    sweep({id}) {
+        let key = TransactionService.stackKey(id);
+
+        if (!key || !this.sessions.has(key)) {
+            return {swept: false}
+        }
+
+        this.sessions.delete(key);
+
+        return {swept: true}
     }
 
     /**
@@ -396,60 +429,28 @@ class TransactionService extends Base {
     }
 
     /**
-     * @summary Sweep a writer's entire undo state on disconnect / worker-restart — aborts any open transaction and
-     * retires the session's stack. The transaction-side counterpart to `WriteGuard.releaseAgent` (the caller runs
-     * both on an `agent_disconnected` frame, so the lock + transaction lifecycles cannot diverge silently). Fails
-     * closed on an incomplete identity (sweeps nothing — never clears the whole table).
+     * @summary Undo the most-recent committed transaction for the writer — `committed → undone` (single-level).
+     * Marks the transaction `undone` and returns its reverse-ops **in reverse capture order** (last-in mutation
+     * undone first), for the caller to re-dispatch as validated tool calls — re-enforced as the *current*
+     * requester, with the enforcement `subtreePath` re-derived on the live tree (NOT the stored audit path). Does
+     * not itself mutate the tree or the lock table. Returns `reverseOps: null` when there is nothing to undo.
      * @param {Object} params
      * @param {Object} params.id  `{agentId, sessionId}` — the Bridge-stamped writer pair
-     * @returns {{swept: Boolean}}
+     * @returns {{txId: (String|null), reverseOps: (Object[]|null)}}
      */
-    sweep({id}) {
-        let key = TransactionService.stackKey(id);
-
-        if (!key || !this.sessions.has(key)) {
-            return {swept: false}
-        }
-
-        this.sessions.delete(key);
-
-        return {swept: true}
-    }
-
-    /**
-     * @summary The id of the session's currently-open transaction, or `null` — a clone-free open-batch probe.
-     * The hot-path counterpart to {@link stackOf}: the capture hook ({@link Neo.ai.client.InstanceService#recordUndo})
-     * consults this on **every** mutation to route an op into an agent-opened named batch (`begin_transaction`) vs.
-     * auto-wrapping it as its own single-op transaction — and `stackOf` deep-copies the entire stack, the wrong cost
-     * for a per-mutation check (within an N-mutation batch the open tx grows, so probing it via `stackOf` is O(N²)).
-     * Fail-closed: an incomplete identity / unknown session → `null`.
-     * @param {Object} params
-     * @param {Object} params.id  `{agentId, sessionId}` — the Bridge-stamped writer pair
-     * @returns {String|null}
-     */
-    openTxId({id}) {
-        return this.sessions.get(TransactionService.stackKey(id) ?? '')?.open?.txId ?? null
-    }
-
-    /**
-     * @summary A deep snapshot of a session's undo state (introspection / testing).
-     * Every returned transaction + op is a copy, so a caller cannot mutate the live stack through the result.
-     * @param {Object} params
-     * @param {Object} params.id  `{agentId, sessionId}` — the Bridge-stamped writer pair
-     * @returns {{open: (Object|null), committed: Object[]}}
-     */
-    stackOf({id}) {
+    undo({id}) {
         let entry = this.sessions.get(TransactionService.stackKey(id) ?? '');
 
-        if (!entry) {
-            return {open: null, committed: [], redo: []}
+        if (!entry || entry.committed.length === 0) {
+            return {txId: null, reverseOps: null}
         }
 
-        return {
-            open     : entry.open ? TransactionService.cloneTx(entry.open) : null,
-            committed: entry.committed.map(TransactionService.cloneTx),
-            redo     : entry.redo.map(TransactionService.cloneTx)
-        }
+        let tx = entry.committed.pop();
+
+        tx.status = 'undone';
+        entry.redo.push(tx); // retain the undone transaction so `redo` can re-apply it (Slice-2)
+
+        return {txId: tx.txId, reverseOps: tx.ops.map(TransactionService.cloneOp).reverse()}
     }
 }
 
