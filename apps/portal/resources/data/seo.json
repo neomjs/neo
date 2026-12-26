@@ -1211,7 +1211,7 @@
     },
     "/news/releases/14.3.0": {
         "title": "Neo.mjs v14.3.0 Release Notes",
-        "description": "The API reference of Neo.mjs 14.3 runs: change a setting on a class page, see the component follow, and pull it out into a window of its own.",
+        "description": "In the new API reference of Neo.mjs 14.3, classes run on their own pages: change a setting, watch what happens, and move the component into a window.",
         "schemaType": "TechArticle",
         "lastmod": "2026-12-26"
     },
