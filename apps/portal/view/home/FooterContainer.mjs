@@ -136,7 +136,7 @@ class FooterContainer extends Container {
             items : [{
                 module: Component,
                 cls   : ['neo-version'],
-                text  : `© ${new Date().getFullYear()} Neo.mjs • v14.2.0 • MIT License`
+                text  : `© ${new Date().getFullYear()} Neo.mjs • v14.3.0 • MIT License`
             }]
         }],
         /**
