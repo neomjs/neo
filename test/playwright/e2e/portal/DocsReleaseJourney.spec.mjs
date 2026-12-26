@@ -26,6 +26,47 @@ test.describe('Docs release-gate developer journey', () => {
     test.beforeAll(ensureDocsOutput);
 
     for (const host of HOSTS) {
+        test(`${host.name} · Back keeps columns in place when the live rowHeight field returns`, async ({page, neuralLink}) => {
+            await page.setViewportSize({width: 390, height: 844});
+            await page.goto(host.base + 'Neo.grid.Container');
+
+            const app     = await neuralLink.connectToApp(host.name),
+                  article = page.locator('.docs-shell .reference-content'),
+                  columns = article.locator('.member-card-name', {hasText: /^columns$/}),
+                  settle  = async () => {
+                      await expect(article.locator('.class-stage .neo-grid-row').first()).toBeAttached();
+                      await expect(article.locator('[id$="/config/rowHeight"] .neo-numberfield')).toBeAttached();
+                      await page.evaluate(async () => {
+                          await document.fonts.ready;
+                          await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+                      })
+                  },
+                  position = () => columns.evaluate(link => ({
+                      offset: link.closest('.reference-content').scrollTop,
+                      y     : link.getBoundingClientRect().top
+                  }));
+
+            await settle();
+            await columns.evaluate(link => link.scrollIntoView({block: 'center'}));
+            await expect(columns).toBeInViewport();
+            const initial = await position(),
+                  id      = await article.getAttribute('id'),
+                  saved   = async () => (await app.getComponent(id, ['vdom.scrollTop']))['vdom.scrollTop'];
+
+            expect(initial.offset).toBeGreaterThan(0);
+            await expect.poll(saved).toBe(initial.offset);
+
+            for (let visit = 0; visit < 3; visit++) {
+                if (visit === 1) await page.goForward();
+                else await columns.click();
+                await expect(article.locator('h1')).toHaveText('columns');
+                await page.goBack();
+                await settle();
+                await expect.poll(position).toEqual(initial);
+                await expect.poll(saved).toBe(initial.offset)
+            }
+        });
+
         for (const viewport of VIEWPORTS) {
             test(`${host.name} · ${viewport.name} remembers two reading positions on the same class`, async ({page}) => {
                 await page.setViewportSize(viewport.size);

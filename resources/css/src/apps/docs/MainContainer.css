@@ -1284,6 +1284,12 @@
 
         .member-card-control { align-self: start; min-height: 32px; }
 
+        /* Reserve the field, its borders and two 5px margins before the demo loads. Otherwise browser
+           anchoring adds the row's growth to the restored scroll offset on each Back. */
+        .member-card-control:not(.is-switch, .is-slider) {
+            min-height: calc(var(--neo-textfield-input-height) + 2 * var(--neo-textfield-border-width) + 10px);
+        }
+
         .member-card-control.is-switch { justify-self: end; }
 
         .member-card-control.is-slider {
