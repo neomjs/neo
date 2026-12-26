@@ -11,8 +11,10 @@ test.describe('TabContainer#insert with an array (Neural Link)', () => {
         test(`shows ${activate ? 'the last inserted card' : 'the card that was active'} when activateInsertedTabs is ${activate}`, async ({page, neuralLink}) => {
             await page.goto('/examples/tab/container/index.html');
 
-            const app     = await neuralLink.connectToApp('Neo.examples.tab.container'),
-                  pressed = page.locator('.neo-tab-header-button.pressed');
+            const app      = await neuralLink.connectToApp('Neo.examples.tab.container'),
+                  expected = [activate ? 'D' : 'Home'],
+                  pressed  = page.locator('.neo-tab-header-button.pressed'),
+                  selected = page.locator('.neo-tab-header-button[aria-selected="true"]');
 
             await expect(pressed).toHaveText('Home');
 
@@ -22,7 +24,9 @@ test.describe('TabContainer#insert with an array (Neural Link)', () => {
             await app.setProperties(id, {activateInsertedTabs: activate});
             await app.callMethod(id, 'insert', [0, [card('C'), card('D')]]);
 
-            await expect(pressed).toHaveText(activate ? 'D' : 'Home');
+            await expect(page.getByRole('tab', {name: /^[CD]$/})).toHaveText(['C', 'D']);
+            await expect(pressed).toHaveText(expected);
+            await expect(selected).toHaveText(expected);
             await expect(shown).toHaveCount(1);
             await expect(shown).toContainText(activate ? 'Card D' : 'Home');
             await expect.poll(async () => (await app.getComponent(id, ['activeIndex'])).activeIndex)
