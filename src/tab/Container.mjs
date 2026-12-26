@@ -153,6 +153,12 @@ class Container extends BaseContainer {
     }
 
     /**
+     * The button of the tab inserted last, which becomes active once it has mounted.
+     * @member {String|null} insertedTabId=null
+     * @protected
+     */
+    insertedTabId = null
+    /**
      * What {@link #updateTabPanels} gave each card (`role`, `labelledBy`), so that
      * {@link #unlinkTabPanel} withdraws exactly that. An equal value is not proof of ownership:
      * a card may have brought a `tabpanel` role itself.
@@ -565,13 +571,12 @@ class Container extends BaseContainer {
 
     /**
      * @summary Inserts one or more tab items at a clamped index, shifting `activeIndex` to keep the active card stable.
-     * @param {Number}          index           The index at which to insert the new item(s).
-     * @param {Object|Object[]} item            The configuration object for a new tab or an array of such objects.
-     * @param {Boolean}         [silent=false]  Set to true to prevent `updateTabButtons` from being called.
-     * @param {Boolean}         [activate=true] Set to false to skip the deferred activation of the inserted tab.
+     * @param {Number}          index          The index at which to insert the new item(s).
+     * @param {Object|Object[]} item           The configuration object for a new tab or an array of such objects.
+     * @param {Boolean}         [silent=false] Set to true to prevent `updateTabButtons` from being called.
      * @returns {Neo.component.Base|Neo.component.Base[]} The newly created component(s).
      */
-    insert(index, item, silent=false, activate=true) {
+    insert(index, item, silent=false) {
         let me            = this,
             cardContainer = me.getCardContainer(),
             tabBar        = me.getTabBar(),
@@ -586,8 +591,7 @@ class Container extends BaseContainer {
 
             for (; i < len; i++) {
                 prevLen = cardContainer.items.length;
-                // only the last inserted tab may claim the deferred activation, or the final mount order decides the active tab
-                returnArray.push(me.insert(insertIndex, item[i], true, i === len - 1));
+                returnArray.push(me.insert(insertIndex, item[i], true));
                 insertIndex += cardContainer.items.length - prevLen
             }
 
@@ -608,7 +612,8 @@ class Container extends BaseContainer {
                     superItem = cardContainer.items[i];
 
                     if (me.activateInsertedTabs) {
-                        me.activeIndex = i
+                        me.insertedTabId = null;
+                        me.activeIndex   = i
                     }
 
                     break
@@ -641,7 +646,8 @@ class Container extends BaseContainer {
                 if (me.activateInsertedTabs) {
                     if (!me.vnode) {
                         me.activeIndex = insertIndex
-                    } else if (activate) {
+                    } else {
+                        me.insertedTabId = tab.id;
                         tab.on('mounted', me.onTabButtonMounted, me, {once: true})
                     }
                 }
@@ -764,40 +770,27 @@ class Container extends BaseContainer {
     }
 
     /**
-     * @summary Activates an inserted tab after its button and eager card mount, or activates lazy configs directly.
+     * @summary Activates the tab inserted last after its button and eager card mount, or activates lazy configs directly.
+     * Tabs inserted together mount in any order, so an earlier one must not take over.
      * @param {String} buttonId The ID of the mounted button.
      * @protected
      */
     onTabButtonMounted(buttonId) {
         let me            = this,
             cardContainer = me.getCardContainer(),
-            i             = 0,
-            tabButtons    = me.getTabButtons(),
-            len           = tabButtons.length,
-            index         = -1,
-            card;
+            card          = cardContainer.items[me.getTabButtons().findIndex(({id}) => id === buttonId)],
+            activate      = () => {
+                let index = cardContainer.items.indexOf(card);
 
-        for (; i < len; i++) {
-            if (tabButtons[i].id === buttonId) {
-                index = i;
-                break
-            }
-        }
+                if (index > -1 && buttonId === me.insertedTabId) {
+                    me.activeIndex = index
+                }
+            };
 
-        if (index > -1) {
-            card = cardContainer.items[index];
-
-            if (me.vnode && card instanceof Neo.component.Base && !card.mounted) {
-                card.on('mounted', () => {
-                    let currentIndex = cardContainer.items.indexOf(card);
-
-                    if (currentIndex > -1) {
-                        me.activeIndex = currentIndex
-                    }
-                }, me, {once: true})
-            } else {
-                me.activeIndex = index
-            }
+        if (me.vnode && card instanceof Neo.component.Base && !card.mounted) {
+            card.on('mounted', activate, me, {once: true})
+        } else {
+            activate()
         }
     }
 
