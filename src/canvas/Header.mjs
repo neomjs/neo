@@ -141,12 +141,21 @@ class Header extends Base {
     waveBuffers = {bgA: null, bgB: null, fgA: null, fgB: null, helix: null}
 
     /**
-     * Clears the graph state and stops the render loop.
+     * @summary Clears the graph state and stops the render loop.
+     * A `data` payload whose `canvasId` or `windowId` does not match the owned graph is a no-op.
+     * @param {Object} [data]
+     * @param {String} [data.canvasId]
+     * @param {String} [data.windowId]
      */
-    clearGraph() {
+    clearGraph(data) {
         let me = this;
+
+        if (!me.matchesGraph(data)) {
+            return
+        }
+
         me.cancelFrame();
-        super.clearGraph();
+        super.clearGraph(data);
         me.set({
             activeId   : null,
             hoverId    : null,
@@ -172,10 +181,7 @@ class Header extends Base {
      * @protected
      */
     cancelFrame() {
-        if (this.animationId != null) {
-            hasRaf ? cancelAnimationFrame(this.animationId) : clearTimeout(this.animationId);
-            this.animationId = null
-        }
+        super.cancelFrame();
         this.lastFrameTime = 0
     }
 
