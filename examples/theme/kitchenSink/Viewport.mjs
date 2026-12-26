@@ -12,6 +12,7 @@ import ThemeSwitcher                                                            
 import Controller                                                                                                                                                         from './ViewportController.mjs';
 import BoardCard                                                                                                                                                          from './card/Board.mjs';
 import ButtonCard                                                                                                                                                         from './card/Button.mjs';
+import ButtonTonesCard                                                                                                                                                    from './card/ButtonTones.mjs';
 import CalendarCard                                                                                                                                                       from './card/Calendar.mjs';
 import CodeCard                                                                                                                                                           from './card/Code.mjs';
 import ContainerCard                                                                                                                                                      from './card/Container.mjs';
@@ -196,6 +197,7 @@ class KitchenSinkViewport extends Viewport {
             items    : [
                 {module: BoardCard},
                 {module: ButtonCard},
+                {module: ButtonTonesCard},
                 {module: CalendarCard},
                 {module: CodeCard},
                 {module: ProgressProcessCard},

@@ -61,7 +61,7 @@ class ViewportController extends ComponentController {
 
         me.store = Neo.create(KpiStore, {
             data: KPIS.map((kpi, index) => {
-                const feed    = createFeed(kpi, index),
+                let feed      = createFeed(kpi, index),
                       history = Array.from({length: HISTORY}, () => feed.next());
 
                 me.feeds[kpi.id] = feed;
@@ -77,7 +77,7 @@ class ViewportController extends ComponentController {
             })
         });
 
-        const dashboard = me.getReference('dashboard');
+        let dashboard = me.getReference('dashboard');
 
         dashboard.items.forEach(tile => {
             tile.dashboard = dashboard;
@@ -95,7 +95,7 @@ class ViewportController extends ComponentController {
         let me = this;
 
         me.store.forEach(record => {
-            const value = me.feeds[record.id].next();
+            let value = me.feeds[record.id].next();
 
             record.set({
                 history: [...record.history.slice(1), value],

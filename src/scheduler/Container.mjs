@@ -1,7 +1,9 @@
+import Catalog                from '../localization/Catalog.mjs';
 import ClassSystemUtil        from '../util/ClassSystem.mjs';
 import EventEditor            from '../timeline/EventEditor.mjs';
 import EventStore             from '../timeline/store/Events.mjs';
 import GridContainer          from '../grid/Container.mjs';
+import KeyboardNavigation     from '../timeline/KeyboardNavigation.mjs';
 import SchedulerEventDragZone from './EventDragZone.mjs';
 import TimeAxis               from '../timeline/TimeAxis.mjs';
 import TimelineColumn         from '../timeline/Column.mjs';
@@ -15,7 +17,7 @@ const MS_PER_MINUTE = 60_000;
  *
  * 1. **Records as the truth:** Resources live in `store` (`Neo.data.Store`) and events live in `eventStore`
  *    ({@link Neo.timeline.store.Events}). Every event mutation — pointer drag move, start/end handle resize,
- *    keyboard rescheduling (`ArrowLeft` / `ArrowRight` / `Shift+ArrowLeft` / `Shift+ArrowRight`), or programmatic /
+ *    explicit keyboard rescheduling (`Ctrl+ArrowLeft/Right`, `Ctrl+Shift+ArrowLeft/Right`), or programmatic /
  *    Neural Link invocation — commits through the single writer {@link #moveEvent}, which validates and clamps
  *    `[startDate, endDate]`, applies one reactive `record.set(updates)` + `eventStore.doSort()`, and fires
  *    `eventChange`.
@@ -37,6 +39,33 @@ const MS_PER_MINUTE = 60_000;
  * @see Neo.timeline.store.Events
  */
 class Container extends GridContainer {
+    static i18n = {
+        'neo.scheduler.keyboard.entry': {
+            context: 'Keyboard instructions for entering a timeline from grid row selection',
+            default: 'Use arrow keys to select a row, Enter to enter its timeline. Escape returns here.'
+        },
+        'neo.scheduler.keyboard.bar': {
+            context: 'Keyboard instructions for a non-editable timeline bar',
+            default: 'Arrow keys navigate bookings. Escape returns to row navigation.'
+        },
+        'neo.scheduler.keyboard.move': {
+            context: 'Keyboard instructions for explicitly moving a timeline bar without a dialog',
+            default: 'If available, Control+Left or Right moves immediately.'
+        },
+        'neo.scheduler.keyboard.resize': {
+            context: 'Keyboard instruction for explicitly resizing a timeline bar',
+            default: 'If available, Control+Shift+Left or Right resizes immediately.'
+        },
+        'neo.scheduler.keyboard.edit': {
+            context: 'Keyboard instructions for explicitly editing and moving a timeline bar',
+            default: 'Enter or Space opens the editor.'
+        },
+        'neo.scheduler.keyboard.menu': {
+            context: 'Keyboard instruction for the snap edit command menu',
+            default: 'Enter or Space opens scheduling commands.'
+        }
+    }
+
     /**
      * Built-in zoom scale presets consumed by {@link #zoomTo}.
      * @member {Object} zoomPresets
@@ -132,6 +161,11 @@ class Container extends GridContainer {
          */
         barDraggable_: true,
         /**
+         * Config overrides or a replacement module for the optional snap-edit command menu.
+         * @member {Object|null} barEditMenuConfig=null
+         */
+        barEditMenuConfig: null,
+        /**
          * Vertical padding percentage (`0..45`) left above and below packed bars inside a row cell.
          * @member {Number} barMarginPct_=8
          * @reactive
@@ -184,6 +218,22 @@ class Container extends GridContainer {
          * @reactive
          */
         eventStore_: null,
+        /**
+         * Enables explicit keyboard move and resize commands. Null follows editable (the safe default).
+         * A pointer-editable application with its own editor may explicitly opt into the keyboard commands.
+         * @member {Boolean|null} keyboardEditable_=null
+         * @reactive
+         */
+        keyboardEditable_: null,
+        /**
+         * Config overrides or a replacement module for the logical timeline navigation owner.
+         * @member {Object|null} keyboardNavigationConfig=null
+         */
+        keyboardNavigationConfig: null,
+        /**
+         * @member {Boolean} localized=true
+         */
+        localized: true,
         /**
          * Optional formatter `(tick, timeAxis) => String` forwarded to `TimeAxisHeader`.
          * @member {Function|null} majorFormatter_=null
@@ -344,6 +394,9 @@ class Container extends GridContainer {
     /** Event stores constructed from this container's config. */
     #ownedStores = new WeakSet()
 
+    /** @member {Neo.timeline.KeyboardNavigation|null} keyboardNavigation=null */
+    keyboardNavigation = null
+
     /**
      * @summary Installs the Scheduler's bar editing, drag and keyboard handlers.
      * @param {Object} config
@@ -351,7 +404,12 @@ class Container extends GridContainer {
     construct(config) {
         super.construct(config);
 
-        const me = this;
+        let me = this;
+
+        me.keyboardNavigation = Neo.create({module: KeyboardNavigation, owner: me, ...me.keyboardNavigationConfig});
+        let root = me.view.getVdomRoot();
+        root.tabIndex = 0;
+        root['aria-description'] = me.t('neo.scheduler.keyboard.entry');
 
         me.addDomListeners([
             {dblclick    : me.onBarDoubleClick, delegate: '.neo-timeline-bar', scope: me},
@@ -391,13 +449,18 @@ class Container extends GridContainer {
      * @protected
      */
     afterSetBarDraggable(value, oldValue) {
-        if (oldValue !== undefined && this.isConstructed) {
+        let me = this;
+
+        if (oldValue !== undefined && me.isConstructed) {
             if (value) {
-                this.ensureEventDragZone()
-            } else if (this.eventDragZone) {
-                this.eventDragZone.destroy();
-                this.eventDragZone = null
+                me.ensureEventDragZone()
+            } else {
+                me.eventDragZone?.destroy();
+                me.eventDragZone = null;
+                me.keyboardNavigation?.closeEditMenu()
             }
+
+            me.timelineColumn?.refreshMountedRows()
         }
     }
 
@@ -408,15 +471,27 @@ class Container extends GridContainer {
      * @protected
      */
     afterSetEditable(value, oldValue) {
+        this.keyboardNavigation?.closeEditMenu();
         if (!value && this.eventEditor && !this.eventEditor.hidden) {
             this.eventEditor.hide()
         }
+
+        this.timelineColumn?.refreshMountedRows()
     }
 
     /** @summary Relays a replacement store before releasing the previous owned store. */
     afterSetEventStore(value, oldValue) {
         this.relayTimelineConfig('eventStore', value, oldValue);
         if (oldValue && oldValue !== value && this.#ownedStores.has(oldValue)) oldValue.destroy()
+    }
+
+    /**
+     * @summary Refreshes keyboard affordances when the focused bar edit policy changes.
+     * @protected
+     */
+    afterSetKeyboardEditable() {
+        this.keyboardNavigation?.closeEditMenu();
+        this.timelineColumn?.refreshMountedRows()
     }
 
     /**
@@ -427,7 +502,7 @@ class Container extends GridContainer {
      */
     afterSetMounted(value, oldValue) {
         super.afterSetMounted(value, oldValue);
-        value && this.syncRtlDirection()
+        value ? this.syncRtlDirection() : this.keyboardNavigation?.closeEditMenu()
     }
 
     /**
@@ -439,7 +514,7 @@ class Container extends GridContainer {
     afterSetTheme(value, oldValue) {
         super.afterSetTheme(value, oldValue);
 
-        const editor = this.eventEditor;
+        let editor = this.eventEditor;
         if (this.#editorInheritsTheme && editor && !editor.isDestroyed) {
             editor.theme = this.getTheme()
         }
@@ -472,6 +547,7 @@ class Container extends GridContainer {
     afterSetWindowId(value, oldValue) {
         super.afterSetWindowId(value, oldValue);
 
+        this.keyboardNavigation?.closeEditMenu(true);
         if (this.eventDragZone) {
             this.eventDragZone.windowId = value
         }
@@ -496,7 +572,7 @@ class Container extends GridContainer {
             record = me.resolveEventRecord(eventId),
             deltaMs, direction, endMs, rtlSign, startMs, stepMinutes;
 
-        if (!record || !axis) {
+        if (!me.canKeyboardStep(record) || !axis) {
             return null
         }
 
@@ -538,7 +614,7 @@ class Container extends GridContainer {
      * @protected
      */
     relayTimelineConfig(configName, value, oldValue) {
-        const
+        let
             descriptor = this.constructor.timelineRelays?.[configName],
             column     = this.timelineColumn;
 
@@ -547,13 +623,13 @@ class Container extends GridContainer {
         }
 
         if (descriptor.column && column) {
-            const colProp  = typeof descriptor.column === 'string' ? descriptor.column : configName;
-            const colValue = configName === 'eventStore' ? this.getTimelineColumnStore() : value;
+            let colProp  = typeof descriptor.column === 'string' ? descriptor.column : configName,
+                colValue = configName === 'eventStore' ? this.getTimelineColumnStore() : value;
             if (!descriptor.always || column[colProp] !== colValue) {
                 column[colProp] = colValue
             }
             if (descriptor.header && column.headerComponent) {
-                const headerProp = typeof descriptor.header === 'string' ? descriptor.header : configName;
+                let headerProp = typeof descriptor.header === 'string' ? descriptor.header : configName;
                 column.headerComponent[headerProp] = value
             }
             if (descriptor.refreshRows) {
@@ -576,7 +652,7 @@ class Container extends GridContainer {
         if (!value) {
             return null
         }
-        const store = ClassSystemUtil.beforeSetInstance(value, EventStore);
+        let store = ClassSystemUtil.beforeSetInstance(value, EventStore);
         if (store !== value) this.#ownedStores.add(store);
         return store
     }
@@ -591,7 +667,7 @@ class Container extends GridContainer {
         if (!value) {
             return null
         }
-        const axis = ClassSystemUtil.beforeSetInstance(value, TimeAxis);
+        let axis = ClassSystemUtil.beforeSetInstance(value, TimeAxis);
         if (axis !== value) this.#ownedAxes.add(axis);
         return axis
     }
@@ -645,7 +721,7 @@ class Container extends GridContainer {
      * @protected
      */
     buildSchedulerColumns(extraColumns=null) {
-        const
+        let
             me              = this,
             lockedColumns   = me.getTimelineLockedColumns(),
             resourceColumns = Array.isArray(lockedColumns) ? lockedColumns : [],
@@ -690,6 +766,7 @@ class Container extends GridContainer {
             majorFormatter    : me.majorFormatter,
             majorTickStep     : me.majorTickStep,
             majorTickUnit     : me.majorTickUnit,
+            managedKeyboard   : true,
             minBarWidthPx     : me.minBarWidthPx,
             minorFormatter    : me.minorFormatter,
             percentDoneField  : me.percentDoneField,
@@ -708,13 +785,30 @@ class Container extends GridContainer {
     }
 
     /**
+     * @summary Reports whether the owner permits explicit keyboard move or resize commands.
+     * @returns {Boolean}
+     */
+    canKeyboardEdit() {
+        return this.keyboardEditable ?? this.editable
+    }
+
+    /**
+     * @summary Reports whether an existing record may be moved by an explicit keyboard command.
+     * @param {Neo.data.Model|null} record
+     * @returns {Boolean}
+     */
+    canKeyboardStep(record) {
+        return Boolean(record && this.barDraggable && this.canKeyboardEdit())
+    }
+
+    /**
      * @summary Builds the combined resource + timeline column collection and caches {@link #timelineColumn}.
      * @param {Object[]|null} columns
      * @param {Neo.collection.Base|Object[]} [oldColumns=this._columns]
      * @returns {Neo.collection.Base}
      */
     createColumns(columns, oldColumns=this._columns) {
-        const
+        let
             me         = this,
             built      = me.buildSchedulerColumns(columns),
             collection = super.createColumns(built, oldColumns);
@@ -730,7 +824,9 @@ class Container extends GridContainer {
      * @param {...any} args
      */
     destroy(...args) {
-        const axis = this.timeAxis, store = this.eventStore;
+        let axis = this.timeAxis, store = this.eventStore;
+        this.keyboardNavigation?.destroy();
+        this.keyboardNavigation = null;
         this.eventEditor?.destroy();
         this.eventEditor    = null;
         this.eventDragZone?.destroy();
@@ -757,10 +853,10 @@ class Container extends GridContainer {
     commitTimelineEdit(record, changes, meta={}) {
         if (!changes || typeof changes !== 'object' || Array.isArray(changes)) return false;
 
-        const me = this;
+        let me = this;
 
         if (meta.source === 'editor') {
-            const
+            let
                 start   = changes[me.startDateField] ?? changes.startDate ?? record[me.startDateField],
                 end     = changes[me.endDateField]   ?? changes.endDate   ?? record[me.endDateField],
                 minutes = me.getMinimumDurationMs() / MS_PER_MINUTE;
@@ -778,10 +874,10 @@ class Container extends GridContainer {
      * @returns {Neo.timeline.EventEditor}
      */
     ensureEventEditor() {
-        const me = this;
+        let me = this;
 
         if (!me.eventEditor || me.eventEditor.isDestroyed) {
-            const config = {...me.getDefaultEditorConfig(), ...me.editorConfig};
+            let config = {...me.getDefaultEditorConfig(), ...me.editorConfig};
             me.eventEditor = Neo.create({
                 module  : EventEditor,
                 appName : me.appName,
@@ -802,7 +898,7 @@ class Container extends GridContainer {
      * @returns {Neo.scheduler.EventDragZone}
      */
     ensureEventDragZone() {
-        const me = this;
+        let me = this;
 
         if (!me.eventDragZone || me.eventDragZone.isDestroyed) {
             me.eventDragZone = Neo.create({
@@ -845,7 +941,7 @@ class Container extends GridContainer {
             trackNode  = null;
 
         for (const node of path) {
-            const cls = Array.isArray(node?.cls)
+            let cls = Array.isArray(node?.cls)
                 ? node.cls
                 : typeof node?.cls === 'string'
                     ? node.cls.split(/\s+/)
@@ -882,12 +978,12 @@ class Container extends GridContainer {
             return null
         }
 
-        const
+        let
             column = this.timelineColumn,
             rows   = this.body?.items || [];
 
         for (const row of rows) {
-            const barId = column?.getBarNodeId?.(row?.vdom, eventId);
+            let barId = row?.record && column?.getBarNodeId?.(row.vdom, eventId);
             if (barId) {
                 return barId
             }
@@ -951,8 +1047,7 @@ class Container extends GridContainer {
      */
     getDefaultEditorConfig() {
         return {
-            showResourceField: Boolean(this.eventStore),
-            title            : 'Edit event'
+            showResourceField: Boolean(this.eventStore)
         }
     }
 
@@ -972,13 +1067,13 @@ class Container extends GridContainer {
      * @returns {Neo.data.Model[]}
      */
     getResourceEvents(resourceId, start=null, end=null) {
-        const {eventStore: store, timeAxis: axis} = this;
+        let {eventStore: store, timeAxis: axis} = this;
         if (!store) return [];
         if (typeof store.getResourceEvents === 'function') {
             return store.getResourceEvents(resourceId, start, end)
         }
 
-        const from = start ?? axis?.start, to = end ?? axis?.end;
+        let from = start ?? axis?.start, to = end ?? axis?.end;
         if (from == null || to == null) return [];
 
         if (resourceId != null && typeof store.getRangeRecords === 'function' &&
@@ -992,13 +1087,13 @@ class Container extends GridContainer {
                 : EventStore.getRangeRecords(store, from, to, resourceId)
         }
 
-        const
+        let
             fromMs = new Date(from).getTime(),
             toMs   = new Date(to).getTime(),
             result = [];
 
         for (let i = 0; i < store.getCount(); i++) {
-            const record = store.getAt(i);
+            let record = store.getAt(i);
             if (record && EventStore.sameResourceId(record.resourceId, resourceId) &&
                 EventStore.intersectsRange(new Date(record[this.startDateField]).getTime(),
                     new Date(record[this.endDateField]).getTime(), fromMs, toMs)) {
@@ -1030,7 +1125,7 @@ class Container extends GridContainer {
                 eventIdOrRecord[idField] !== undefined
             )
         ) {
-            const {record: optRecord, key, [idField]: id, meta: optMeta, ...rest} = eventIdOrRecord;
+            let {record: optRecord, key, [idField]: id, meta: optMeta, ...rest} = eventIdOrRecord;
             eventIdOrRecord = optRecord ?? key ?? id;
             changes         = rest;
             meta            = optMeta || {}
@@ -1064,7 +1159,7 @@ class Container extends GridContainer {
     moveEvent(eventIdOrRecord, changes={}, meta={}) {
         ({eventIdOrRecord, changes, meta} = this.normalizeMoveEventArgs(eventIdOrRecord, changes, meta, arguments.length));
 
-        const
+        let
             me     = this,
             record = me.resolveEventRecord(eventIdOrRecord);
 
@@ -1072,7 +1167,7 @@ class Container extends GridContainer {
             return null
         }
 
-        const
+        let
             axis       = me.timeAxis,
             startField = me.startDateField   || 'startDate',
             endField   = me.endDateField     || 'endDate',
@@ -1108,11 +1203,11 @@ class Container extends GridContainer {
             return null
         }
 
-        const minMs = me.getMinimumDurationMs();
+        let minMs = me.getMinimumDurationMs();
 
         if (hasStartInput || hasEndInput) {
             if (axis && meta.clamp !== false) {
-                const
+                let
                     axisStartMs = axis.start.getTime(),
                     axisEndMs   = axis.end.getTime(),
                     durationMs  = Math.max(minMs, endMs - startMs);
@@ -1132,7 +1227,7 @@ class Container extends GridContainer {
             }
         }
 
-        const
+        let
             nextStart     = new Date(startMs),
             nextEnd       = new Date(endMs),
             nextResource  = changes.resourceId !== undefined ? changes.resourceId : prevResource,
@@ -1154,12 +1249,12 @@ class Container extends GridContainer {
             updates.resourceId = nextResource
         }
 
-        const
+        let
             rawPctInput   = changes.percentDone !== undefined ? changes.percentDone : changes[pctField] !== undefined ? changes[pctField] : rawFields.percentDone !== undefined ? rawFields.percentDone : rawFields[pctField],
             rawTitleInput = changes.title       !== undefined ? changes.title       : changes[titleField] !== undefined ? changes[titleField] : rawFields.title !== undefined ? rawFields.title : rawFields[titleField];
 
         if (rawPctInput !== undefined) {
-            const
+            let
                 prevPct    = record[pctField] ?? 0,
                 clampedPct = rawPctInput === null ? 0 : Math.min(100, Math.max(0, Number(rawPctInput) || 0));
 
@@ -1169,7 +1264,7 @@ class Container extends GridContainer {
         }
 
         if (rawTitleInput !== undefined) {
-            const prevTitle = record[titleField];
+            let prevTitle = record[titleField];
             if (rawTitleInput !== prevTitle) {
                 updates[titleField] = rawTitleInput
             }
@@ -1196,9 +1291,9 @@ class Container extends GridContainer {
             return null
         }
 
-        const previous = {};
+        let previous = {};
         for (const key of Object.keys(updates)) {
-            const val = record[key];
+            let val = record[key];
             previous[key] = val instanceof Date ? new Date(val.getTime()) : val
         }
 
@@ -1208,7 +1303,7 @@ class Container extends GridContainer {
             me.eventStore.doSort()
         }
 
-        const action = meta.action || (meta.resizeEdge ? 'resize' : 'move');
+        let action = meta.action || (meta.resizeEdge ? 'resize' : 'move');
 
         me.fire('eventChange', {
             action,
@@ -1233,13 +1328,13 @@ class Container extends GridContainer {
      * @protected
      */
     onBarDoubleClick(data={}) {
-        const me = this;
+        let me = this;
 
         if (!me.editable) {
             return null
         }
 
-        const
+        let
             {barNode, resizeEdge} = me.extractBarTarget(data.path || data.targetPath || []),
             eventId               = barNode?.data?.eventId ?? data.target?.data?.eventId;
 
@@ -1267,7 +1362,7 @@ class Container extends GridContainer {
      * @protected
      */
     configureEventDragPreview(zone, barNode, record) {
-        const barClasses = Array.isArray(barNode.cls) ? barNode.cls : String(barNode.cls || '').split(/\s+/);
+        let barClasses = Array.isArray(barNode.cls) ? barNode.cls : String(barNode.cls || '').split(/\s+/);
         zone.dragProxyConfig = {
             ...zone.dragProxyConfig,
             vdom: {
@@ -1397,70 +1492,93 @@ class Container extends GridContainer {
     }
 
     /**
-     * @summary Keyboard handler for focused `.neo-timeline-bar` elements:
-     * - `Enter` opens the shared {@link #eventEditor} when {@link #editable} is `true`;
-     * - `Escape` aborts an active drag gesture;
-     * - `ArrowLeft` / `ArrowRight` shifts `[startDate, endDate]` by `±snapMinutes`;
-     * - `Shift+ArrowLeft` / `Shift+ArrowRight` resizes `endDate` by `±snapMinutes`.
+     * @summary Plain arrows navigate; Enter/Space opens the cancellable editor; Escape leaves bar focus.
+     * Control+Left/Right immediately moves the focused booking, Control+Shift+Left/Right resizes it.
+     * These explicit commit shortcuts remain distinct from the draft editor and never apply to a read-only timeline.
      * @param {Object} data
      * @returns {Neo.timeline.EventEditor|Promise|Object|null|undefined}
      * @protected
      */
     onBarKeyDown(data={}) {
-        const
-            me   = this,
-            key  = data.key,
-            axis = me.timeAxis;
+        let me    = this,
+            {key} = data;
 
         if (key === 'Escape' && (me.eventDragZone?.initialSnapshot || me.eventDragZone?.isDragStarting)) {
             me.eventDragZone.onDragCancel(data);
             return
         }
 
-        if (key === 'Enter') {
-            if (!me.editable) {
-                return null
+        let path      = data.path || data.targetPath || [],
+            {barNode} = me.extractBarTarget(path);
+
+        // A custom bar renderer may contain a native control: its keyboard actions belong to that control,
+        // not to the scheduler. Programmatic compatibility calls without a path are handled by their own gates.
+        if ((barNode && path[0]?.id !== barNode.id) || data.altKey || data.metaKey) return;
+
+        if (data.ctrlKey && (key === 'ArrowLeft' || key === 'ArrowRight')) {
+            if (barNode?.data?.keyboardStep !== 'true') return null;
+
+            let eventId  = barNode?.data?.eventId,
+                record   = me.resolveEventRecord(eventId),
+                shiftKey = Boolean(data.shiftKey),
+                run;
+
+            if (!me.canKeyboardStep(record) || !me.timeAxis) return null;
+
+            if (me.mounted && me.windowId && Neo.main?.DomAccess?.getComputedStyle) {
+                run = () => !me.isDestroyed && me.syncRtlDirection().then(isRtl => (
+                    !me.isDestroyed && me.resolveEventRecord(eventId) === record
+                        ? me.applyBarKeyStep({eventId, isRtl, key, shiftKey})
+                        : null
+                ));
+
+                me.keyboardMoveQueue = (me.keyboardMoveQueue || Promise.resolve()).then(run, run);
+                return me.keyboardMoveQueue
             }
 
-            const
-                {barNode} = me.extractBarTarget(data.path || data.targetPath || []),
-                eventId   = barNode?.data?.eventId ?? data.target?.data?.eventId;
-
-            if (eventId === undefined || eventId === null) {
-                return null
-            }
-
-            return me.openEventEditor(eventId, barNode?.id || data.target?.id || null)
+            return me.applyBarKeyStep({
+                eventId,
+                isRtl: me.vdom?.dir ? me.vdom.dir === 'rtl' : me.isRtlDirection,
+                key,
+                shiftKey
+            })
         }
 
-        if (key !== 'ArrowLeft' && key !== 'ArrowRight') {
+        if (data.ctrlKey || data.shiftKey) return;
+
+        if (key === 'Escape') {
+            me.keyboardNavigation.leave();
             return
         }
 
-        let {barNode} = me.extractBarTarget(data.path || data.targetPath || []),
-            eventId   = barNode?.data?.eventId,
-            shiftKey  = Boolean(data.shiftKey),
-            run;
+        if (key === 'Enter' || key === ' ') {
+            if (!me.editable) return me.keyboardNavigation?.openEditMenu(data) ?? null;
 
-        if (eventId === undefined || eventId === null || !axis || !me.resolveEventRecord(eventId)) {
-            return
+            let eventId = barNode?.data?.eventId ?? data.target?.data?.eventId;
+
+            return eventId != null ? me.openEventEditor(eventId, barNode?.id || data.target?.id || null) : null
         }
 
-        if (me.mounted && me.windowId && Neo.main?.DomAccess?.getComputedStyle) {
-            run = () => !me.isDestroyed && me.syncRtlDirection().then(isRtl => (
-                me.isDestroyed ? null : me.applyBarKeyStep({eventId, isRtl, key, shiftKey})
-            ));
-
-            me.keyboardMoveQueue = (me.keyboardMoveQueue || Promise.resolve()).then(run, run);
-            return me.keyboardMoveQueue
+        if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(key)) {
+            return me.keyboardNavigation.navigate(data)
         }
+    }
 
-        return me.applyBarKeyStep({
-            eventId,
-            isRtl: me.vdom?.dir ? me.vdom.dir === 'rtl' : me.isRtlDirection,
-            key,
-            shiftKey
-        })
+    /**
+     * @summary Refreshes translated timeline keyboard descriptions after a locale change.
+     * @param {Object} payload
+     */
+    onLocaleChange(payload) {
+        super.onLocaleChange(payload);
+
+        let me = this;
+
+        if (me.keyboardNavigation && me.view) {
+            me.keyboardNavigation.closeEditMenu();
+            me.view.getVdomRoot()['aria-description'] = me.t('neo.scheduler.keyboard.entry');
+            me.view.update();
+            me.timelineColumn?.refreshMountedRows()
+        }
     }
 
     /**
@@ -1471,6 +1589,11 @@ class Container extends GridContainer {
     onSchedulerKeyDown(data={}) {
         if (data.key === 'Escape' && (this.eventDragZone?.initialSnapshot || this.eventDragZone?.isDragStarting)) {
             this.eventDragZone.onDragCancel(data)
+        } else if (data.key === 'Enter' && !data.altKey && !data.ctrlKey && !data.metaKey && !data.shiftKey &&
+            data.path?.[0]?.id === this.view.id) {
+            return this.keyboardNavigation.enter(this.view.id)
+        } else if (data.path?.[0]?.id === this.view.id) {
+            this.keyboardNavigation.cancelPending()
         }
     }
 
@@ -1491,18 +1614,18 @@ class Container extends GridContainer {
      * @returns {Neo.timeline.EventEditor|null}
      */
     openEventEditor(eventIdOrRecord, barId=null) {
-        const me = this;
+        let me = this;
 
         if (!me.editable) {
             return null
         }
 
-        const record = me.resolveEventRecord(eventIdOrRecord);
+        let record = me.resolveEventRecord(eventIdOrRecord);
         if (!record) {
             return null
         }
 
-        const resolvedBarId = barId || me.findBarId(record.id);
+        let resolvedBarId = barId || me.findBarId(record.id);
 
         return me.ensureEventEditor().openForRecord(record, resolvedBarId)
     }
@@ -1513,13 +1636,13 @@ class Container extends GridContainer {
      * @returns {Neo.data.Model|null}
      */
     resolveEventRecord(eventIdOrRecord) {
-        const store = this.getTimelineRecordStore();
+        let store = this.getTimelineRecordStore();
         if (!store || eventIdOrRecord === null || eventIdOrRecord === undefined) {
             return null
         }
 
         if (typeof eventIdOrRecord === 'object') {
-            const key = eventIdOrRecord[store.keyProperty || 'id'];
+            let key = eventIdOrRecord[store.keyProperty || 'id'];
             if (key === null || key === undefined) {
                 return null
             }
@@ -1611,7 +1734,7 @@ class Container extends GridContainer {
      * @returns {Neo.timeline.TimeAxis|null}
      */
     zoomTo(presetOrConfig) {
-        const
+        let
             me     = this,
             axis   = me.timeAxis,
             config = typeof presetOrConfig === 'string'
@@ -1622,9 +1745,9 @@ class Container extends GridContainer {
             return axis
         }
 
-        const {majorTickStep, majorTickUnit, ...axisConfig} = config;
+        let {majorTickStep, majorTickUnit, ...axisConfig} = config;
 
-        const
+        let
             {timelineColumn} = me,
             position         = me.mounted && timelineColumn && me.body.columnPositions?.get(timelineColumn.dataField),
             // The visible timeline's start edge on the axis, 0 while the timeline's start is in view
@@ -1655,4 +1778,22 @@ for (const configName of Object.keys(Container.timelineRelays)) {
     }
 }
 
+/**
+ * Fires after an event got new times, another resource or other field values: by a drag, a resize, a key, the event
+ * editor or code.
+ * @event eventChange
+ * @param {Object}             data
+ * @param {String}             data.action       `'move'` or `'resize'`, or the one a `moveEvent()` call names
+ * @param {String}             data.changeSource `'drag'`, `'resize'`, `'keyboard'`, `'editor'` or `'api'`
+ * @param {Object}             data.changes      The new values by field name
+ * @param {Date}               data.endDate
+ * @param {Object}             data.previous     The old values of the same fields
+ * @param {Neo.data.Record}    data.record       The event's record
+ * @param {'start'|'end'|null} data.resizeEdge   The edge a resize moved
+ * @param {String|Number}      data.resourceId
+ * @param {Date}               data.startDate
+ * @param {Object}             data.updates      The same object as `changes`
+ */
+
+Catalog.registerDefaults(Container.i18n, 'Neo.scheduler.Container');
 export default Neo.setupClass(Container);

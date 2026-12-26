@@ -15,6 +15,7 @@ import TagApi                  from '../api/Tag.mjs';
 import UserApi                 from '../api/User.mjs';
 
 /**
+ * @summary Swaps the RealWorld2 views by hash route and performs their API calls.
  * @class RealWorld2.view.MainContainerController
  * @extends Neo.controller.Component
  */
@@ -41,7 +42,7 @@ class MainContainerController extends ComponentController {
     onConstructed() {
         super.onConstructed();
 
-        const me = this;
+        let me = this;
 
         UserApi.on('ready', me.getCurrentUser, me);
 
@@ -200,7 +201,7 @@ class MainContainerController extends ComponentController {
      */
     getTags(target=this.getReference('home')) {
         TagApi.get().then(data => {
-            const
+            let
                 tags     = data.json.tags,
                 tagField = target?.getReference?.('tags'),
                 tagList  = target?.getTagList?.();

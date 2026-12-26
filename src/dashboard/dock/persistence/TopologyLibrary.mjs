@@ -34,18 +34,18 @@ class TopologyLibrary extends Base {
     static createIndexedDBAdapter(key) {
         if (typeof key !== 'string' || !key.trim()) throw new Error('topology storage requires a root key');
 
-        const transact = (mode, value) => new Promise((resolve, reject) => {
-            const request = indexedDB.open('neo-dock-topologies', 1);
+        let transact = (mode, value) => new Promise((resolve, reject) => {
+            let request = indexedDB.open('neo-dock-topologies', 1);
 
             request.onupgradeneeded = () => request.result.createObjectStore('collections');
             request.onerror = () => reject(request.error);
             request.onsuccess = () => {
-                const database = request.result;
+                let database = request.result;
                 let transaction;
 
                 try {
                     transaction = database.transaction('collections', mode);
-                    const store     = transaction.objectStore('collections'),
+                    let   store     = transaction.objectStore('collections'),
                           operation = mode === 'readonly' ? store.get(key) : store.put(value, key);
 
                     transaction.oncomplete = () => {
@@ -120,10 +120,10 @@ class TopologyLibrary extends Base {
      */
     attachGroup({manager, groupId, capture, dispose, retryDelayMs=1000}) {
         if (this.#attachment || this.isDestroyed || !Number.isFinite(retryDelayMs) || retryDelayMs < 1) return false;
-        const group = manager.get(groupId);
+        let group = manager.get(groupId);
         if (!group || typeof capture !== 'function' || typeof dispose !== 'function' || !manager.retainGroup(groupId, this)) return false;
 
-        const listener = {
+        let listener = {
             commit: data => {
                 if (data.groupId === groupId) this.persistCurrent()
             },
@@ -159,13 +159,13 @@ class TopologyLibrary extends Base {
      * @returns {Promise<Object>} The persistence receipt; capture failure preserves the held library.
      */
     async persistCurrent() {
-        const attachment = this.#attachment;
+        let attachment = this.#attachment;
         if (!attachment || this.isDestroyed) return {persisted: false, current: false, errors: ['no live Group attachment']};
 
         try {
-            const {topology, errors} = attachment.capture();
+            let {topology, errors} = attachment.capture();
             if (errors.length) return this.#refuse(errors);
-            const saved = this.save(topology, {activate: true, replace: true});
+            let saved = this.save(topology, {activate: true, replace: true});
             if (saved.errors.length) return this.#refuse(saved.errors);
             this.#refusal = null;
             return {...await this.persist(), topology}
@@ -182,7 +182,7 @@ class TopologyLibrary extends Base {
      * @private
      */
     #refuse(errors) {
-        const key = errors.join('\n');
+        let key = errors.join('\n');
         this.lastErrors = errors;
         if (key !== this.#refusal) {
             this.#refusal = key;
@@ -199,21 +199,21 @@ class TopologyLibrary extends Base {
      */
     retireIfHeadless() {
         if (this.#retirement) return this.#retirement;
-        const attachment = this.#attachment;
+        let attachment = this.#attachment;
         if (!attachment || this.isDestroyed) return Promise.resolve(false);
 
-        const {group, groupId, manager} = attachment,
+        let   {group, groupId, manager} = attachment,
               live                      = () => !this.isDestroyed && this.#attachment === attachment && manager.get(groupId) === group;
 
         this.#retirement = (async () => {
-            const queue = group.queue;
+            let queue = group.queue;
             await queue;
             if (!live() || group.bindings.size || group.queue !== queue) return false;
 
-            const result = await this.persistCurrent();
+            let result = await this.persistCurrent();
             if (!live() || group.bindings.size) return false;
 
-            const latest    = attachment.capture(),
+            let   latest    = attachment.capture(),
                   unchanged = !latest.errors.length && JSON.stringify(latest.topology) === JSON.stringify(result.topology);
 
             group.persistenceState = result.persisted && result.current && unchanged && !this.dirty ? 'headless-clean' : 'headless-dirty';
@@ -245,7 +245,7 @@ class TopologyLibrary extends Base {
      */
     destroy() {
         this.#clearRetry();
-        const attachment = this.#attachment;
+        let attachment = this.#attachment;
         this.#attachment = null;
         if (attachment) {
             attachment.manager.un(attachment.listener);
@@ -278,7 +278,7 @@ class TopologyLibrary extends Base {
      * @protected
      */
     beforeSetCollection(value, oldValue) {
-        const errors = value == null ? [] : Persistence.validateTopologyCollection(value);
+        let errors = value == null ? [] : Persistence.validateTopologyCollection(value);
 
         this.lastErrors = errors;
 
@@ -311,12 +311,12 @@ class TopologyLibrary extends Base {
      * @returns {{collection: Object|null, topology: Object|null, version: Number, errors: String[]}}
      */
     prepareSelection(layoutId) {
-        const collection = this.collection,
+        let   collection = this.collection,
               version    = this.#version;
 
         if (collection && layoutId !== undefined) collection.activeLayoutId = layoutId;
 
-        const {topology, errors} = Persistence.restoreActiveTopology(collection);
+        let {topology, errors} = Persistence.restoreActiveTopology(collection);
 
         return {collection: errors.length ? null : collection, topology, version, errors}
     }
@@ -327,7 +327,7 @@ class TopologyLibrary extends Base {
      * @returns {{topology: Object|null, errors: String[]}}
      */
     resolve(layoutId) {
-        const {topology, errors} = this.prepareSelection(layoutId);
+        let {topology, errors} = this.prepareSelection(layoutId);
 
         return {topology, errors}
     }
@@ -340,7 +340,7 @@ class TopologyLibrary extends Base {
      * @returns {{adopted: Boolean, version: Number, errors: String[]}}
      */
     adoptCollection(collection, {expectedVersion} = {}) {
-        const errors = this.isDestroyed
+        let errors = this.isDestroyed
             ? ['topology library is destroyed']
             : expectedVersion !== undefined && expectedVersion !== this.#version
                 ? ['topology collection changed after preparation']
@@ -365,14 +365,14 @@ class TopologyLibrary extends Base {
      * @returns {{saved: Boolean, layoutId: String|null, collision: Object|null, errors: String[]}}
      */
     save(topology, {replace = false, activate = false} = {}) {
-        const result = Persistence.restoreTopology(topology);
+        let result = Persistence.restoreTopology(topology);
 
         if (result.errors.length) {
             this.lastErrors = result.errors;
             return {saved: false, layoutId: null, collision: null, errors: result.errors}
         }
 
-        const record    = result.topology,
+        let   record    = result.topology,
               layoutId  = record.layoutId,
               candidate = this.collection ?? Persistence.createTopologyCollection([], {activeLayoutId: null}).collection,
               reserved  = Persistence.reservedNameErrors([layoutId, record.perspectiveName], this.declaredPerspectives);
@@ -383,7 +383,7 @@ class TopologyLibrary extends Base {
         }
 
         if (Object.hasOwn(candidate.topologies, layoutId) && replace !== true) {
-            const errors = [`topology "${layoutId}" already exists; replacement must be explicit`];
+            let errors = [`topology "${layoutId}" already exists; replacement must be explicit`];
 
             this.lastErrors = errors;
             return {saved: false, layoutId, collision: {layoutId, title: candidate.topologies[layoutId].title}, errors}
@@ -392,7 +392,7 @@ class TopologyLibrary extends Base {
         candidate.topologies[layoutId] = record;
         if (activate === true) candidate.activeLayoutId = layoutId;
 
-        const {adopted, errors} = this.adoptCollection(candidate);
+        let {adopted, errors} = this.adoptCollection(candidate);
 
         return {saved: adopted, layoutId, collision: null, errors}
     }
@@ -404,7 +404,7 @@ class TopologyLibrary extends Base {
      * @private
      */
     #enqueue(operation) {
-        const result = this.#ioQueue.then(operation);
+        let result = this.#ioQueue.then(operation);
 
         this.#ioQueue = result.then(() => {}, () => {});
         return result
@@ -416,14 +416,14 @@ class TopologyLibrary extends Base {
      * @returns {Promise<{hydrated: Boolean, errors: String[]}>}
      */
     async hydrate() {
-        const version = this.#version,
+        let   version = this.#version,
               adapter = this.persistenceAdapter;
 
         if (typeof adapter?.read !== 'function') {
             return {hydrated: false, errors: ['no persistence adapter with a read() seam is configured']}
         }
 
-        const read = adapter.read.bind(adapter);
+        let read = adapter.read.bind(adapter);
 
         return this.#enqueue(async () => {
             if (this.isDestroyed) return {hydrated: false, errors: ['topology library is destroyed']};
@@ -432,14 +432,14 @@ class TopologyLibrary extends Base {
             try {
                 payload = await read()
             } catch (error) {
-                const errors = [error?.message || 'the persistence adapter rejected the read'];
+                let errors = [error?.message || 'the persistence adapter rejected the read'];
                 if (!this.isDestroyed) this.lastErrors = errors;
                 return {hydrated: false, errors}
             }
 
             if (payload == null) return {hydrated: false, errors: []};
 
-            const {adopted, errors} = this.adoptCollection(payload, {expectedVersion: version});
+            let {adopted, errors} = this.adoptCollection(payload, {expectedVersion: version});
 
             if (adopted) this.#persistedVersion = this.#version;
             return {hydrated: adopted, errors}
@@ -452,7 +452,7 @@ class TopologyLibrary extends Base {
      * @returns {Promise<{persisted: Boolean, current: Boolean, version: Number, errors: String[]}>}
      */
     async persist() {
-        const version = this.#version,
+        let   version = this.#version,
               adapter = this.persistenceAdapter,
               errors  = this.isDestroyed
                   ? ['topology library is destroyed']
@@ -465,7 +465,7 @@ class TopologyLibrary extends Base {
             return {persisted: false, current: false, version, errors}
         }
 
-        const snapshot = WorkspaceDocument.clone(this._collection),
+        let   snapshot = WorkspaceDocument.clone(this._collection),
               write    = adapter.write.bind(adapter);
 
         return this.#enqueue(async () => {
@@ -474,7 +474,7 @@ class TopologyLibrary extends Base {
             try {
                 await write(snapshot)
             } catch (error) {
-                const errors = [error?.message || 'the persistence adapter rejected the write'];
+                let errors = [error?.message || 'the persistence adapter rejected the write'];
                 if (!this.isDestroyed) this.lastErrors = errors;
                 return {persisted: false, current: false, version, errors}
             }

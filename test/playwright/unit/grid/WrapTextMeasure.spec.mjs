@@ -329,6 +329,17 @@ test.describe('Grid wrapText measurement', () => {
         expect([...renderedTexts(grid).entries()].filter(([id, {record}]) => record.id >= 100 && record.id < 105)
             .every(([id]) => measuredIds.has(id))).toBe(true);
 
+        // Wait for the scroll's measurements (including any recycled top-buffer rows) to settle
+        await expect.poll(() => {
+            let seen = new Set(reads.flat());
+
+            return !view.isRowUpdatePending() &&
+                [...renderedTexts(grid).keys()].every(id => seen.has(id)) &&
+                grid.body.items.filter(row => row.record).every(row =>
+                    view.rowGeometry.heightAt(row.rowIndex) === expectedHeight(row.record))
+        }).toBe(true);
+        await view.promiseUpdate();
+
         // A geometry-only refresh renders no new text: nothing to read
         reads.length = 0;
         view.setRowHeights(new Map([[view.getRecordId(store.getAt(199)), 300]]));

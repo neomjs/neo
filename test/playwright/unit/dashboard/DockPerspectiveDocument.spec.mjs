@@ -63,7 +63,7 @@ test.describe('Neo.dashboard.dock.Workspace#getPerspectiveDocument', () => {
             const result = workspace.applyTearOutOperation({operation: 'detachItem', itemId});
 
             expect(result.errors).toEqual([]);
-            workspace.onDockZoneDocumentChange(result.document)
+            workspace.onDockZoneDocumentChange({document: result.document})
         },
         comeHome = async itemId => {
             const recorded = workspace.getPerspectiveDocument();
@@ -141,7 +141,7 @@ test.describe('Neo.dashboard.dock.Workspace#getPerspectiveDocument', () => {
         const moved = Neo.clone(workspace.dockModel, true);
 
         moved.nodes['editor-tabs'].items.push('preview');
-        workspace.onDockZoneDocumentChange(moved);
+        workspace.onDockZoneDocumentChange({document: moved});
 
         expect(workspace.tearOutHandlers.peekPlacement('preview'), 'the old home is still recorded').toMatchObject({tabsNodeId: 'side-tabs'});
         expect(workspace.getPerspectiveDocument()).toBe(workspace.dockModel)
@@ -154,7 +154,7 @@ test.describe('Neo.dashboard.dock.Workspace#getPerspectiveDocument', () => {
         // the pane left the catalog while it was away: nothing can seat it, under any home
         const {preview, ...items} = workspace.dockModel.items;
 
-        workspace.onDockZoneDocumentChange({...workspace.dockModel, items});
+        workspace.onDockZoneDocumentChange({document: {...workspace.dockModel, items}});
 
         expect(workspace.getPerspectiveDocument()).toBe(workspace.dockModel)
     });

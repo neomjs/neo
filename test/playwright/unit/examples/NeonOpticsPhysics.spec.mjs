@@ -1,21 +1,19 @@
+import {setup} from '../../setup.mjs';
+
+setup({appConfig: {name: 'NeonOpticsPhysicsTest'}});
+
 import {expect, test} from '@playwright/test';
-import {
-    SPECTRAL_BANDS,
-    cauchyIndex,
-    evalGrinField,
-    getRotateHandle,
-    hitTestElement,
-    measureWindowCapture,
-    traceBench
-} from '../../../../examples/worker/neonOptics/physics.mjs';
-import {PRESETS, createElementTemplate, getPreset} from '../../../../examples/worker/neonOptics/presets.mjs';
-import {decodeBenchHash, encodeBenchHash}          from '../../../../examples/worker/neonOptics/urlCodec.mjs';
+import Neo            from '../../../../src/Neo.mjs';
+import * as core      from '../../../../src/core/_export.mjs';
+import BenchCodec     from '../../../../examples/worker/neonOptics/BenchCodec.mjs';
+import OpticsPhysics  from '../../../../examples/worker/neonOptics/OpticsPhysics.mjs';
+import Presets        from '../../../../examples/worker/neonOptics/Presets.mjs';
 
 test.describe('Neon Optics deterministic optical physics and URL codec', () => {
     test('Snell\'s law refracts a monochromatic ray to exact theoretical interior and exit angles', () => {
         const
             nGlass = 1.50,
-            res    = traceBench([
+            res    = OpticsPhysics.traceBench([
                 {id: 'b', kind: 'emitter', x: 100, y: 310, angle: 0, size: 0, rays: 1, spread: 0, mode: 'laser', wavelength: 550, active: true},
                 {id: 'p', kind: 'prism',   x: 360, y: 310, angle: 0, size: 180, apexAngle: 60, n0: nGlass, dispersion: 0, active: true}
             ]);
@@ -59,26 +57,26 @@ test.describe('Neon Optics deterministic optical physics and URL codec', () => {
 
     test('Cauchy dispersion bends violet strictly more than red whenever dispersion > 0', () => {
         const
-            violet = cauchyIndex(1.66, 0.036, 0.410),
-            green  = cauchyIndex(1.66, 0.036, 0.550),
-            red    = cauchyIndex(1.66, 0.036, 0.670);
+            violet = OpticsPhysics.cauchyIndex({n0: 1.66, dispersion: 0.036, lambdaUm: 0.410}),
+            green  = OpticsPhysics.cauchyIndex({n0: 1.66, dispersion: 0.036, lambdaUm: 0.550}),
+            red    = OpticsPhysics.cauchyIndex({n0: 1.66, dispersion: 0.036, lambdaUm: 0.670});
 
         expect(green).toBeCloseTo(1.66, 6);
         expect(violet).toBeGreaterThan(green);
         expect(green).toBeGreaterThan(red);
 
         // Single white ray through a tilted prism must exit at strictly distinct angles for 410 nm vs 670 nm
-        const single = traceBench([
+        const single = OpticsPhysics.traceBench([
             {id: 'b', kind: 'emitter', x: 80, y: 310, angle: 0, size: 10, rays: 1, spread: 0, mode: 'white', active: true},
             {id: 'p', kind: 'prism',   x: 360, y: 310, angle: 24, size: 160, apexAngle: 60, n0: 1.66, dispersion: 0.042, active: true}
         ]);
 
-        expect(single.stats.refractions).toBeGreaterThanOrEqual(2 * SPECTRAL_BANDS.length);
+        expect(single.stats.refractions).toBeGreaterThanOrEqual(2 * OpticsPhysics.SPECTRAL_BANDS.length);
 
         // Extract final exit segment angles for violet (band 0) and red (band 10)
         const
-            violetRgb = SPECTRAL_BANDS[0].rgb,
-            redRgb    = SPECTRAL_BANDS[SPECTRAL_BANDS.length - 1].rgb;
+            violetRgb = OpticsPhysics.SPECTRAL_BANDS[0].rgb,
+            redRgb    = OpticsPhysics.SPECTRAL_BANDS[OpticsPhysics.SPECTRAL_BANDS.length - 1].rgb;
 
         let violetBest = null,
             redBest    = null;
@@ -114,7 +112,7 @@ test.describe('Neon Optics deterministic optical physics and URL codec', () => {
     });
 
     test('Total Internal Reflection fires inside a high-index prism at steep incidence', () => {
-        const res = traceBench([
+        const res = OpticsPhysics.traceBench([
             {id: 'b', kind: 'emitter', x: 100, y: 310, angle: 12, size: 12, rays: 3, spread: 0, mode: 'laser', wavelength: 510, active: true},
             {id: 'p', kind: 'prism',   x: 340, y: 310, angle: -24, size: 170, apexAngle: 60, n0: 2.42, dispersion: 0.06, active: true}
         ]);
@@ -124,7 +122,7 @@ test.describe('Neon Optics deterministic optical physics and URL codec', () => {
     });
 
     test('Concave mirror reflects parallel rays inward toward a focal caustic', () => {
-        const res = traceBench([
+        const res = OpticsPhysics.traceBench([
             {id: 'b', kind: 'emitter', x: 80, y: 310, angle: 0, size: 220, rays: 9, spread: 0, mode: 'laser', wavelength: 485, active: true},
             {id: 'm', kind: 'mirror',  x: 800, y: 310, angle: 180, size: 360, curvature: 0.0038, active: true}
         ]);
@@ -153,8 +151,8 @@ test.describe('Neon Optics deterministic optical physics and URL codec', () => {
         const well = {id: 'w', kind: 'well', x: 450, y: 310, size: 160, strength: 1.1, dispersion: 0.02, active: true};
 
         const
-            centerField = evalGrinField(well, 450, 310, 0.55),
-            outerField  = evalGrinField(well, 650, 310, 0.55);
+            centerField = OpticsPhysics.evalGrinField({well, x: 450, y: 310, lambdaUm: 0.55}),
+            outerField  = OpticsPhysics.evalGrinField({well, x: 650, y: 310, lambdaUm: 0.55});
 
         expect(centerField.inside).toBe(true);
         expect(centerField.n).toBeCloseTo(2.1, 4);
@@ -162,7 +160,7 @@ test.describe('Neon Optics deterministic optical physics and URL codec', () => {
         expect(outerField.n).toBe(1);
 
         // An upper off-axis horizontal ray (y = 240 < 310) must deflect downward (+y) toward the well center
-        const res = traceBench([
+        const res = OpticsPhysics.traceBench([
             {id: 'b', kind: 'emitter', x: 80, y: 240, angle: 0, size: 0, rays: 1, spread: 0, mode: 'laser', wavelength: 535, active: true},
             well
         ]);
@@ -177,12 +175,12 @@ test.describe('Neon Optics deterministic optical physics and URL codec', () => {
     });
 
     test('all six curated presets trace cleanly with positive spectral power and non-empty geometry', () => {
-        expect(PRESETS.length).toBe(6);
+        expect(Presets.presets.length).toBe(6);
 
-        for (const preset of PRESETS) {
+        for (const preset of Presets.presets) {
             const
-                loaded = getPreset(preset.id),
-                res    = traceBench(loaded.elements),
+                loaded = Presets.getPreset(preset.id),
+                res    = OpticsPhysics.traceBench(loaded.elements),
                 totalP = res.spectrum.reduce((sum, b) => sum + b.power, 0);
 
             expect(res.segmentCount, `preset ${preset.id}`).toBeGreaterThan(30);
@@ -193,25 +191,25 @@ test.describe('Neon Optics deterministic optical physics and URL codec', () => {
 
     test('hitTestElement detects bodies and selected element rotation handle accurately', () => {
         const
-            preset = getPreset('chromatic-prism'),
+            preset = Presets.getPreset('chromatic-prism'),
             prism  = preset.elements.find(e => e.kind === 'prism'),
-            handle = getRotateHandle(prism);
+            handle = OpticsPhysics.getRotateHandle(prism);
 
-        expect(hitTestElement(preset.elements, prism.x, prism.y, prism.id)).toEqual({id: prism.id, part: 'body'});
-        expect(hitTestElement(preset.elements, handle.x, handle.y, prism.id)).toEqual({id: prism.id, part: 'rotate'});
-        expect(hitTestElement(preset.elements, 15, 15, prism.id)).toBeNull()
+        expect(OpticsPhysics.hitTestElement({elements: preset.elements, x: prism.x, y: prism.y, selectedId: prism.id})).toEqual({id: prism.id, part: 'body'});
+        expect(OpticsPhysics.hitTestElement({elements: preset.elements, x: handle.x, y: handle.y, selectedId: prism.id})).toEqual({id: prism.id, part: 'rotate'});
+        expect(OpticsPhysics.hitTestElement({elements: preset.elements, x: 15, y: 15, selectedId: prism.id})).toBeNull()
     });
 
     test('URL hash codec round-trips edited circuits and rejects malformed hashes cleanly', () => {
         const
-            preset = getPreset('geodesic-well'),
-            added  = createElementTemplate('prism', 7),
+            preset = Presets.getPreset('geodesic-well'),
+            added  = Presets.createElementTemplate('prism', 7),
             list   = [...preset.elements, added],
-            hash   = encodeBenchHash({presetId: 'geodesic-well', elements: list});
+            hash   = BenchCodec.encode({presetId: 'geodesic-well', elements: list});
 
         expect(hash.startsWith('#bench=')).toBe(true);
 
-        const decoded = decodeBenchHash(hash);
+        const decoded = BenchCodec.decode(hash);
         expect(decoded).not.toBeNull();
         expect(decoded.presetId).toBe('geodesic-well');
         expect(decoded.elements.length).toBe(list.length);
@@ -221,9 +219,9 @@ test.describe('Neon Optics deterministic optical physics and URL codec', () => {
             n0  : added.n0
         });
 
-        expect(decodeBenchHash('')).toBeNull();
-        expect(decodeBenchHash('#other=123')).toBeNull();
-        expect(decodeBenchHash('#bench=!!!not-valid-base64!!!')).toBeNull()
+        expect(BenchCodec.decode('')).toBeNull();
+        expect(BenchCodec.decode('#other=123')).toBeNull();
+        expect(BenchCodec.decode('#bench=!!!not-valid-base64!!!')).toBeNull()
     });
 
     test('Across the Desk custom bounds and receiver detect full 11-band capture and go dark when prism moves away', () => {
@@ -234,12 +232,12 @@ test.describe('Neon Optics deterministic optical physics and URL codec', () => {
             rec    = {id: 'rec', kind: 'receiver', x: 1060, y: 605, angle: 0, size: 220, active: true};
 
         // Aligned 3-window chain across wide desktop gaps catches all 11 bands on Receiver
-        const aligned = traceBench([lamp, prism, rec], {bounds});
+        const aligned = OpticsPhysics.traceBench([lamp, prism, rec], {bounds});
         expect(aligned.receivers.rec.capturedBands).toBe(11);
         expect(aligned.receivers.rec.totalPower).toBeGreaterThan(1);
 
         // Exact pixel entry at Prism window's left bezel matches horizontal Lamp height (y = 400)
-        const prismCap = measureWindowCapture(aligned, {x: 440, y: 220, width: 360, height: 360});
+        const prismCap = OpticsPhysics.measureWindowCapture({traced: aligned, viewRect: {x: 440, y: 220, width: 360, height: 360}});
         expect(prismCap.beamsInWindow).toBeGreaterThan(0);
         const leftEntries = prismCap.entryPoints.filter(p => p.edge === 'left');
         expect(leftEntries.length).toBeGreaterThanOrEqual(7);
@@ -248,7 +246,7 @@ test.describe('Neon Optics deterministic optical physics and URL codec', () => {
         }
 
         // Pull Prism up out of the white beam: Receiver (placed in the dispersed fan) goes completely dark
-        const missed = traceBench([lamp, {...prism, y: 80}, rec], {bounds});
+        const missed = OpticsPhysics.traceBench([lamp, {...prism, y: 80}, rec], {bounds});
         expect(missed.receivers.rec.capturedBands).toBe(0);
         expect(missed.receivers.rec.totalPower).toBe(0)
     });
@@ -259,8 +257,8 @@ test.describe('Neon Optics deterministic optical physics and URL codec', () => {
             lampWin = {x: 60, y: 220, width: 380, height: 360},
             lamp    = {id: 'lamp', kind: 'emitter', x: 166, y: 400, angle: 0, size: 24, rays: 5, spread: 0, mode: 'white', active: true},
             mirror  = {id: 'mir', kind: 'mirror', x: 640, y: 400, angle: 180, size: 200, curvature: 0.0012, active: true},
-            traced  = traceBench([lamp, mirror], {bounds}),
-            lampCap = measureWindowCapture(traced, lampWin);
+            traced  = OpticsPhysics.traceBench([lamp, mirror], {bounds}),
+            lampCap = OpticsPhysics.measureWindowCapture({traced, viewRect: lampWin});
 
         expect(traced.stats.reflections).toBeGreaterThanOrEqual(5);
         expect(lampCap.leftwardBeams, 'reflected rays re-enter Window 1 across the desktop gap').toBeGreaterThan(0)
@@ -269,9 +267,9 @@ test.describe('Neon Optics deterministic optical physics and URL codec', () => {
     test('traceBench preserves exact default 1000x620 bounds, clips custom minX/minY walls, and pins exact receiver telemetry through maxBounces', () => {
         // 1. Default traceBench(els) deep-equals explicit {bounds: {0, 0, 1000, 620}}
         const
-            preset    = getPreset('chromatic-prism').elements,
-            implicitB = traceBench(preset),
-            explicitB = traceBench(preset, {bounds: {minX: 0, minY: 0, maxX: 1000, maxY: 620}});
+            preset    = Presets.getPreset('chromatic-prism').elements,
+            implicitB = OpticsPhysics.traceBench(preset),
+            explicitB = OpticsPhysics.traceBench(preset, {bounds: {minX: 0, minY: 0, maxX: 1000, maxY: 620}});
 
         expect(implicitB.segmentCount).toBe(explicitB.segmentCount);
         expect([...implicitB.segments]).toEqual([...explicitB.segments]);
@@ -281,8 +279,8 @@ test.describe('Neon Optics deterministic optical physics and URL codec', () => {
         // 2. Left-going and upward lasers terminate cleanly at custom minX and minY boundaries
         const
             customBounds = {minX: -350, minY: -250, maxX: 900, maxY: 800},
-            leftTrace    = traceBench([{id: 'l', kind: 'emitter', x: 100, y: 200, angle: 180, size: 0, rays: 1, spread: 0, mode: 'laser', wavelength: 550, active: true}], {bounds: customBounds}),
-            upTrace      = traceBench([{id: 'u', kind: 'emitter', x: 100, y: 200, angle: -90, size: 0, rays: 1, spread: 0, mode: 'laser', wavelength: 550, active: true}], {bounds: customBounds});
+            leftTrace    = OpticsPhysics.traceBench([{id: 'l', kind: 'emitter', x: 100, y: 200, angle: 180, size: 0, rays: 1, spread: 0, mode: 'laser', wavelength: 550, active: true}], {bounds: customBounds}),
+            upTrace      = OpticsPhysics.traceBench([{id: 'u', kind: 'emitter', x: 100, y: 200, angle: -90, size: 0, rays: 1, spread: 0, mode: 'laser', wavelength: 550, active: true}], {bounds: customBounds});
 
         expect(leftTrace.segmentCount).toBe(1);
         expect(leftTrace.segments[2]).toBeCloseTo(-350, 4);
@@ -294,9 +292,9 @@ test.describe('Neon Optics deterministic optical physics and URL codec', () => {
 
         // 3. Single monochromatic laser into a perpendicular receiver reports exact power, hitCount, band, and impact position
         const
-            bandIdx       = SPECTRAL_BANDS.findIndex(b => b.wavelength === 535),
+            bandIdx       = OpticsPhysics.SPECTRAL_BANDS.findIndex(b => b.wavelength === 535),
             expectedPower = 0.92 * (6 / 4),
-            direct        = traceBench([
+            direct        = OpticsPhysics.traceBench([
                 {id: 'l', kind: 'emitter',  x: 100, y: 310, angle: 0, size: 0,   rays: 1, spread: 0, mode: 'laser', wavelength: 535, active: true},
                 {id: 'r', kind: 'receiver', x: 500, y: 310, angle: 0, size: 200, active: true}
             ]);
@@ -311,7 +309,7 @@ test.describe('Neon Optics deterministic optical physics and URL codec', () => {
         expect(direct.receivers.r.hits[0].u).toBeCloseTo(0.5, 3);
 
         // 4. Receiver absorbs and counts a ray arriving on its final allowed bounce (depth === maxBounces)
-        const finalBounce = traceBench([
+        const finalBounce = OpticsPhysics.traceBench([
             {id: 'l', kind: 'emitter',  x: 100, y: 310, angle: 0,   size: 0,   rays: 1, spread: 0, mode: 'laser', wavelength: 535, active: true},
             {id: 'm', kind: 'mirror',   x: 400, y: 310, angle: 135, size: 160, curvature: 0, active: true},
             {id: 'r', kind: 'receiver', x: 400, y: 500, angle: 90,  size: 200, active: true}
@@ -321,5 +319,44 @@ test.describe('Neon Optics deterministic optical physics and URL codec', () => {
         expect(finalBounce.receivers.r.totalPower).toBeCloseTo(expectedPower * 0.94, 6);
         expect(finalBounce.receivers.r.hits[0].x).toBeCloseTo(400, 3);
         expect(finalBounce.receivers.r.hits[0].y).toBeCloseTo(500, 3)
+    });
+
+    test('Neo.setupClass subclasses of OpticsPhysics, Presets, and BenchCodec customize behavior through static dispatch', () => {
+        class HighIndexPhysics extends OpticsPhysics {
+            static config = {
+                className: 'Neo.test.HighIndexPhysics'
+            }
+
+            static cauchyIndex() {
+                return 2.8
+            }
+        }
+
+        const CustomPhysics = Neo.setupClass(HighIndexPhysics);
+        const scene         = [
+            {id: 'b', kind: 'emitter', x: 100, y: 310, angle: 0, size: 0, rays: 1, spread: 0, mode: 'laser', wavelength: 550, active: true},
+            {id: 'p', kind: 'prism',   x: 360, y: 310, angle: 0, size: 180, apexAngle: 60, n0: 1.50, dispersion: 0, active: true}
+        ];
+
+        const baseTrace   = OpticsPhysics.traceBench(scene);
+        const customTrace = CustomPhysics.traceBench(scene);
+
+        expect(baseTrace.stats.tirEvents).toBe(0);
+        expect(customTrace.stats.tirEvents).toBeGreaterThan(0);
+
+        class CustomCodec extends BenchCodec {
+            static prefix = 'custom='
+
+            static config = {
+                className: 'Neo.test.CustomCodec'
+            }
+        }
+
+        const AltCodec = Neo.setupClass(CustomCodec);
+        const encoded  = AltCodec.encode({presetId: 'chromatic-prism', elements: Presets.getPreset('chromatic-prism').elements});
+
+        expect(encoded.startsWith('#custom=')).toBe(true);
+        expect(AltCodec.decode(encoded)?.presetId).toBe('chromatic-prism');
+        expect(BenchCodec.decode(encoded)).toBeNull()
     })
 });

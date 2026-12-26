@@ -7,7 +7,7 @@ import {isDescriptor} from '../core/ConfigSymbols.mjs';
 const releaseClickMs = 400;
 
 /**
- * @summary The default button component for the Neo.mjs framework.
+ * @summary A button with text, an icon and a badge, which runs a handler, opens a menu or a URL, or changes the route.
  *
  * This class extends `Neo.component.Base` and offers comprehensive configurations for
  * text, icons, badges, sizes, and event handling. It supports advanced features like
@@ -48,6 +48,13 @@ class Button extends Component {
      * @static
      */
     static sizes = [null, 'small', 'medium', 'large']
+    /**
+     * Valid values for tone
+     * @member {Array} tones=[null,'danger','warning','success','info']
+     * @protected
+     * @static
+     */
+    static tones = [null, 'danger', 'warning', 'success', 'info']
 
     static config = {
         /**
@@ -74,11 +81,13 @@ class Button extends Component {
          */
         ariaLabel_: null,
         /**
+         * The corner of the button where the badge stands
          * @member {'bottom-end'|'bottom-start'|'top-end'|'top-start'} badgePosition_='top-end'
          * @reactive
          */
         badgePosition_: 'top-end',
         /**
+         * The text of the badge. Without one, the button has no badge.
          * @member {String|null} badgeText_=null
          * @reactive
          */
@@ -88,7 +97,7 @@ class Button extends Component {
          */
         baseCls: ['neo-button'],
         /**
-         * true calls Neo.Main.editRoute() on click instead of rendering an anchor tag
+         * `true` calls `Neo.Main.editRoute()` on click instead of rendering an anchor tag
          * @member {Boolean} editRoute=false
          */
         editRoute: false,
@@ -143,6 +152,14 @@ class Button extends Component {
          */
         iconPosition_: 'start',
         /**
+         * When true on a subclass with its own `ntype`, mirrors `ui` onto `neo-button-<ui>` while `tone` is active so
+         * toned appearances reuse the generic button skin without altering untoned fallback styling. Self-painted
+         * subclasses leave this false.
+         * @member {Boolean} mapToneUiCls=false
+         * @protected
+         */
+        mapToneUiCls: false,
+        /**
          * An array representing the configuration of the menu items.
          *
          * Or a configuration object which adds custom configuration to the menu to be
@@ -191,6 +208,13 @@ class Button extends Component {
          * @reactive
          */
         text: null,
+        /**
+         * Semantic status tone painted over whichever `ui` appearance is active: `'danger'`, `'warning'`,
+         * `'success'`, `'info'`, or `null` for the untoned `ui` surface.
+         * @member {'danger'|'warning'|'success'|'info'|null} tone_=null
+         * @reactive
+         */
+        tone_: null,
         /**
          * The button's surface role: `null` is the neutral bordered control for toolbars, headers and layouts;
          * `'primary'` is the filled call to action for free-floating placements such as the Portal hero (while the
@@ -245,6 +269,13 @@ class Button extends Component {
         return this.getVdomRoot().cn[0]
     }
     /**
+     * Tracks the mirrored `neo-button-<ui>` class currently stamped by {@link #syncToneUiCls}, or `null` when none
+     * is active, so clearing `tone` removes only what the mapping added.
+     * @member {String|null} mappedToneUiCls=null
+     * @protected
+     */
+    mappedToneUiCls = null
+    /**
      * Settles once the `menu` config's list exists: its module loads on demand, so a click can arrive first.
      * Every `menu` change replaces it, and only the latest one builds a list; a cleared menu sets it to `null`.
      * @member {Promise|null} menuListReady=null
@@ -264,17 +295,17 @@ class Button extends Component {
      */
     #repeatListeners = null
     /**
+     * Aborts the ripple cleanup wait of the latest click. Null while no ripple runs.
+     * @member {AbortController|null} #rippleController=null
+     * @private
+     */
+    #rippleController = null
+    /**
      * Time in ms for the ripple effect when clicking on the button.
      * Only active if useRippleEffect is set to true.
      * @member {Number} rippleEffectDuration=400
      */
     rippleEffectDuration = 400
-    /**
-     * Internal flag to store the last setTimeout() id for ripple effect remove node callbacks
-     * @member {Number} #rippleTimeoutId=null
-     * @private
-     */
-    #rippleTimeoutId = null
     /**
      * @member {Object} rippleWrapper
      */
@@ -369,7 +400,7 @@ class Button extends Component {
     }
 
     /**
-     * Mirrors the framework-generic disabled state onto an effective native button root.
+     * Mirrors the disabled state, which every component has, onto an effective native button root.
      * The parent hook keeps toggling the `neo-disabled` class, which remains the sole styling
      * authority: projecting the attribute activates the UA `button:disabled` cascade, so
      * `button/Base.css` pins the one axis the class does not declare (`color`), and the
@@ -490,8 +521,6 @@ class Button extends Component {
                     retired = me.menuList;
 
                 if (retired) {
-                    // A store the replacement shares stays alive: only the retired list goes
-                    retired.store === list.store && (retired.autoDestroyStore = false);
                     retired.destroy(true, false)
                 }
 
@@ -615,6 +644,30 @@ class Button extends Component {
         if (menuList) {
             menuList.theme = value
         }
+    }
+
+    /**
+     * @summary Updates the button's orthogonal semantic tone class (`neo-tone-<tone>`) and reconciles opted-in subclass UI skinning.
+     * @param {String|null} value    The new value of the tone config.
+     * @param {String|null} oldValue The old value of the tone config.
+     * @protected
+     */
+    afterSetTone(value, oldValue) {
+        let me = this;
+
+        me.removeAddCls(oldValue ? `neo-tone-${oldValue}` : [], value ? `neo-tone-${value}` : []);
+        me.syncToneUiCls()
+    }
+
+    /**
+     * @summary Updates the component UI class and reconciles opted-in subclass button skinning when `tone` is active.
+     * @param {String|null} value    The new value of the ui config.
+     * @param {String|null} oldValue The old value of the ui config.
+     * @protected
+     */
+    afterSetUi(value, oldValue) {
+        super.afterSetUi(value, oldValue);
+        this.syncToneUiCls()
     }
 
     /**
@@ -761,6 +814,17 @@ class Button extends Component {
     }
 
     /**
+     * @summary Validates the `tone` config against `static tones`.
+     * @param {String|null} value    The new value of the tone config.
+     * @param {String|null} oldValue The old value of the tone config.
+     * @returns {String|null}
+     * @protected
+     */
+    beforeSetTone(value, oldValue) {
+        return this.beforeSetEnumValue(value, oldValue, 'tone')
+    }
+
+    /**
      * Runs the configured handler, scoped to `handlerScope` or the button.
      * @param {Object} data The event data the handler receives
      * @protected
@@ -770,6 +834,18 @@ class Button extends Component {
 
         me.bindCallback(me.handler, 'handler', me.handlerScope || me);
         me.handler?.(data)
+    }
+
+    /**
+     * @summary True only while a ripple can still land on a visible mounted button.
+     * @returns {Boolean}
+     * @protected
+     */
+    canShowRipple() {
+        let me = this;
+
+        return !me.isDestroyed && !me.isDestroying && me.isVisible && !me.vdom?.removeDom &&
+            !me.getParents().some(parent => parent.vdom?.removeDom)
     }
 
     /**
@@ -816,6 +892,11 @@ class Button extends Component {
         }
 
         me.callHandler(data);
+
+        // The handler can hide or destroy the button. Nothing after it may touch a gone button.
+        if (me.isDestroyed || me.isDestroying) {
+            return
+        }
 
         me.menu            && me.menuListReady && me.toggleMenu();
         me.route           && me.changeRoute(); // only relevant for editRoute=true
@@ -887,40 +968,74 @@ class Button extends Component {
      * @param {Object} data The click event data object used to calculate the ripple position.
      */
     async showRipple(data) {
-        let me                   = this,
-            buttonRect           = data.path[0].rect,
-            diameter             = Math.max(buttonRect.height, buttonRect.width),
+        let me         = this,
+            buttonRect = data?.path?.[0]?.rect;
+
+        if (!buttonRect || !me.canShowRipple()) {
+            return
+        }
+
+        let diameter             = Math.max(buttonRect.height, buttonRect.width),
             radius               = diameter / 2,
             rippleEffectDuration = me.rippleEffectDuration,
             {rippleWrapper}      = me,
-            rippleEl             = rippleWrapper.cn[0],
-            rippleTimeoutId;
+            rippleEl             = rippleWrapper?.cn?.[0];
 
-        rippleEl.style = Object.assign(rippleEl.style || {}, {
-            animation: 'none',
-            height   : `${diameter}px`,
-            left     : `${data.clientX - buttonRect.left - radius}px`,
-            top      : `${data.clientY - buttonRect.top  - radius}px`,
-            width    : `${diameter}px`
-        });
+        if (!rippleEl) {
+            return
+        }
 
-        delete rippleWrapper.removeDom;
-        me.update();
+        let controller = new AbortController(),
+            {signal}   = controller;
 
-        await me.timeout(1);
+        // A newer click aborts the cleanup wait of the ripple before it. That wait then
+        // ends without removing the node the newer ripple still plays on.
+        me.#rippleController?.abort();
+        me.#rippleController = controller;
 
-        rippleEl.style.animation = `ripple ${rippleEffectDuration}ms linear`;
-        me.update();
+        try {
+            rippleEl.style = Object.assign(rippleEl.style || {}, {
+                animation: 'none',
+                height   : `${diameter}px`,
+                left     : `${data.clientX - buttonRect.left - radius}px`,
+                top      : `${data.clientY - buttonRect.top  - radius}px`,
+                width    : `${diameter}px`
+            });
 
-        me.#rippleTimeoutId = rippleTimeoutId = setTimeout(() => {
-            // we do not want to break animations when clicking multiple times
-            if (me.#rippleTimeoutId === rippleTimeoutId) {
-                me.#rippleTimeoutId = null;
+            delete rippleWrapper.removeDom;
+            me.update();
 
-                rippleWrapper.removeDom = true;
-                me.update()
+            await me.timeout(1);
+
+            if (signal.aborted) {
+                return
             }
-        }, rippleEffectDuration)
+
+            if (!me.canShowRipple()) {
+                if (!me.isDestroyed && !me.isDestroying) {
+                    rippleWrapper.removeDom = true
+                }
+
+                return
+            }
+
+            rippleEl.style.animation = `ripple ${rippleEffectDuration}ms linear`;
+            me.update();
+
+            await me.timeout(rippleEffectDuration, {signal});
+
+            rippleWrapper.removeDom = true;
+            me.update()
+        } catch (error) {
+            // An abort or destroy ends the ripple. Any other error propagates.
+            if (!signal.aborted && error !== Neo.isDestroyed) {
+                throw error
+            }
+        } finally {
+            if (me.#rippleController === controller) {
+                me.#rippleController = null
+            }
+        }
     }
 
     /**
@@ -965,6 +1080,21 @@ class Button extends Component {
             vdomRoot.disabled = true
         } else {
             delete vdomRoot.disabled
+        }
+    }
+
+    /**
+     * @summary Reconciles the mirrored `neo-button-<ui>` class for opted-in subclasses while `tone` is active.
+     * @protected
+     */
+    syncToneUiCls() {
+        let me   = this,
+            next = me.mapToneUiCls && me.ntype !== 'button' && me.tone && me.ui ? `neo-button-${me.ui}` : null,
+            prev = me.mappedToneUiCls;
+
+        if (next !== prev) {
+            me.mappedToneUiCls = next;
+            me.removeAddCls(prev ? [prev] : [], next ? [next] : [])
         }
     }
 

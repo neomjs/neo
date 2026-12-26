@@ -263,7 +263,7 @@ test('profiling selects a known carrier through real RMA and App receivers witho
         target.appPipelineId = source.id;
         source.maxRemoteRetries = 1;
         source.on('telemetry', record => metrics.push(record));
-        source.on('push', data => pushes.push(data));
+        source.on('push', (...args) => pushes.push(args));
         const result = {result: 'business result', telemetry: 'business metadata', data: [{id: 7}]};
         const calls = [];
         connection.read = async params => {calls.push(params); return result};
@@ -342,10 +342,8 @@ test('profiling selects a known carrier through real RMA and App receivers witho
 
         const beforePush = metrics.length;
         target.telemetry = true;
-        await target.onConnectionPush({id: 8, status: 'updated'});
-        assert.equal(pushes.length, 1);
-        assert.equal(pushes[0].id, 8);
-        assert.equal(pushes[0].result, undefined);
+        await target.onConnectionPush({id: 8, source: 'NASDAQ', status: 'updated'});
+        assert.deepEqual(pushes, [[{id: 8, source: 'NASDAQ', status: 'updated'}, source.id]]);
         assert.equal(metrics.length, beforePush + 1);
         assert.equal(metrics.at(-1).operation, 'push');
         assert.equal(new Set(metrics.map(record => record.id)).size, metrics.length);

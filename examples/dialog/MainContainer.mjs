@@ -109,7 +109,8 @@ class MainContainer extends Viewport {
     #landingOpened = false;
 
     /**
-     * @summary Opens the first editor after its real focus-return target has mounted.
+     * @summary Opens the first editor after its real focus-return target has mounted. Inside another page, the visitor
+     * opens it.
      * @param {Boolean} value
      * @param {Boolean} oldValue
      * @protected
@@ -117,10 +118,10 @@ class MainContainer extends Viewport {
     afterSetMounted(value, oldValue) {
         super.afterSetMounted(value, oldValue);
 
-        if (value && !this.#landingOpened) {
+        if (value && this.ownsBodySurface && !this.#landingOpened) {
             this.#landingOpened = true;
 
-            const opener = this.getReference('editorOpener');
+            let opener = this.getReference('editorOpener');
 
             opener.mountedPromise.then(() => {
                 if (!this.isDestroyed && this.mounted && !this.dialog) {
@@ -151,7 +152,7 @@ class MainContainer extends Viewport {
     createDialog(data) {
         if (this.dialog) return;
 
-        const list   = this.getReference('contactList'),
+        let list     = this.getReference('contactList'),
               itemId = list.selectionModel?.items[0],
               record = (itemId && list.store.get(list.getItemRecordId(itemId))) || list.store.getAt(0);
 

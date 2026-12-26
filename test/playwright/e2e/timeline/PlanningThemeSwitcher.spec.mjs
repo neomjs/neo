@@ -87,7 +87,7 @@ test.describe('Planning & Timeline ThemeSwitcher', () => {
                 viewportId = await page.locator('.neo-viewport').first().getAttribute('id');
 
             await switcher.click();
-            await expect(menu.getByRole('menuitemradio')).toHaveCount(Object.keys(themes).length);
+            await expect.poll(() => menu.getByRole('menuitemradio').count()).toBeGreaterThanOrEqual(Object.keys(themes).length);
             await page.keyboard.press('Escape');
             await expect(menu).toBeHidden();
 
@@ -133,8 +133,10 @@ test.describe('Planning & Timeline ThemeSwitcher', () => {
 
                     const barOverflow = bar.scrollWidth - bar.clientWidth,
                           buttons     = [...bar.querySelectorAll('.neo-button')].filter(b => b.offsetParent !== null).map(b => {
-                              const r   = b.getBoundingClientRect(),
-                                    hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('.neo-button') === b;
+                              // A disabled button has pointer-events: none, so the point falls through to its own ancestor when nothing covers it
+                              const r     = b.getBoundingClientRect(),
+                                    under = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2),
+                                    hit   = under?.closest('.neo-button') === b || (b.matches('.neo-disabled') && !!under?.contains(b));
                               return {
                                   hit,
                                   inBounds: r.left >= -0.5 && r.right <= vw + 0.5,

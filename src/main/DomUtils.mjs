@@ -12,6 +12,9 @@ const focusableTags = {
 };
 
 /**
+ * @summary Static DOM helpers for main thread code: find elements, check focusability and build reveal animations.
+ *
+ * {@link Neo.main.DomAccess} and {@link Neo.main.addon.Navigator} use it.
  * @class Neo.main.DomUtils
  * @extends Neo.core.Base
  * @singleton
@@ -37,6 +40,26 @@ class DomUtils extends Base {
          * @protected
          */
         className: 'Neo.main.DomUtils'
+    }
+
+    /**
+     * @summary Runs both snapshot layers of a `createRevealAnimation()` payload in this document's view transition.
+     * @param {Object}      data
+     * @param {Animation[]} data.effects   Takes each effect as it starts, so the caller can cancel them, also when one fails
+     * @param {Object}      data.reveal    The payload
+     * @param {Number}      [data.startAt] The `Date.now()` moment at which the reveal begins. By default it begins now
+     */
+    static animateReveal({effects, reveal, startAt}) {
+        for (let layer of [reveal.oldLayer, reveal]) {
+            effects.push(document.documentElement.animate(layer.keyframes, layer.options))
+        }
+
+        if (startAt) {
+            // `startTime`, not `currentTime`: that one only counts from this window's next frame
+            let startTime = performance.now() + startAt - Date.now();
+
+            effects.forEach(effect => effect.startTime = startTime)
+        }
     }
 
     /**
@@ -146,6 +169,8 @@ class DomUtils extends Base {
      * @param {Number} [reveal.duration=500]
      * @param {String} [reveal.easing='ease-in']
      * @param {String} [reveal.edge] An entering edge instead of an origin; it wins over `x` and `y`
+     * @param {Number} [reveal.radius] The circle's radius at its end, in px of the viewport. By default it reaches the
+     * viewport's farthest corner. Windows that draw parts of one circle need the same radius
      * @param {Number} [reveal.x] Viewport x coordinate to grow the new state from
      * @param {Number} [reveal.y] Viewport y coordinate to grow the new state from
      * @param {Number} [width=globalThis.innerWidth]
@@ -168,7 +193,7 @@ class DomUtils extends Base {
 
         // The circle has to reach whichever corner is farthest from the origin — no more, or the
         // tail of the animation plays outside the viewport where nothing can see it.
-        const distance = Math.max(
+        const distance = reveal.radius ?? Math.max(
                   Math.hypot(reveal.x,         reveal.y),
                   Math.hypot(width - reveal.x, reveal.y),
                   Math.hypot(reveal.x,         height - reveal.y),
@@ -203,27 +228,59 @@ class DomUtils extends Base {
         }
     }
 
-    static isFocusable(e) {
+    /**
+     * @summary Returns true when `e` is connected, visible, enabled, non-inert, and focusable.
+     * @param {HTMLElement} e
+     * @param {HTMLElement} [root] Optional subtree boundary limiting which `[inert]` ancestors count.
+     * @returns {Boolean}
+     */
+    static isFocusable(e, root) {
         // May be used as a scopeless callback, so use "DomUtils", not "this"
-        return DomUtils.isTabbable(e) || Number(e.getAttribute('tabIndex')) < 0
-    }
+        if (!e?.isConnected || e.disabled || DomUtils.isInert(e, root) || e.matches?.(':disabled')) {
+            return false
+        }
 
-    static isTabbable(e) {
-        const
-            { nodeName } = e,
-            style        = getComputedStyle(e),
-            tabIndex     = e.getAttribute('tabIndex');
+        let {nodeName} = e,
+            style      = getComputedStyle(e),
+            tabIndex   = e.getAttribute('tabIndex');
 
-        // Hidden elements are not tabbable.
-        // Negative tabIndex also means not tabbable (Though still focusable)
-        if (!e.isConnected || !e.offsetParent || style.getPropertyValue('visibility') === 'hidden' || Number(tabIndex) < 0) {
+        if (style.display === 'none' || style.getPropertyValue('visibility') === 'hidden' || (!e.offsetParent && (style.position !== 'fixed' || e.getClientRects?.().length === 0))) {
             return false
         }
 
         return focusableTags[nodeName] ||
             ((nodeName === 'A' || nodeName === 'LINK') && !!e.href) ||
-            (tabIndex != null && Number(tabIndex) >= 0) ||
+            (tabIndex != null && tabIndex.trim() !== '' && !Number.isNaN(Number(tabIndex))) ||
             e.contentEditable === 'true'
+    }
+
+    /**
+     * @summary Returns true when `e` is inert itself or sits inside an `[inert]` ancestor subtree.
+     * @param {HTMLElement} e
+     * @param {HTMLElement} [root] Optional subtree boundary limiting which `[inert]` ancestors count.
+     * @returns {Boolean}
+     */
+    static isInert(e, root) {
+        let host = e?.closest?.('[inert]') ?? (e?.inert ? e : null);
+
+        return Boolean(host && (!root || root.contains(host)))
+    }
+
+    /**
+     * @summary Returns true when `e` can receive keyboard focus via the sequential Tab order.
+     * @param {HTMLElement} e
+     * @param {HTMLElement} [root] Optional subtree boundary limiting which `[inert]` ancestors count.
+     * @returns {Boolean}
+     */
+    static isTabbable(e, root) {
+        let tabIndex = e?.getAttribute?.('tabIndex');
+
+        // Negative tabIndex is focusable programmatically, but excluded from sequential Tab order.
+        if (tabIndex != null && Number(tabIndex) < 0) {
+            return false
+        }
+
+        return DomUtils.isFocusable(e, root)
     }
 
     /**
@@ -234,7 +291,7 @@ class DomUtils extends Base {
      * @returns {HTMLElement} The first matching element
      */
     static query(el, filterFn) {
-        return [el, ...el.querySelectorAll('*')].find(filterFn);
+        return [el, ...el.querySelectorAll('*')].find(node => filterFn(node))
     }
 
     /**
@@ -245,7 +302,7 @@ class DomUtils extends Base {
      * @returns {HTMLElement[]} An array of matching elements
      */
     static queryAll(el, filterFn) {
-        return [el, ...el.querySelectorAll('*')].filter(filterFn)
+        return [el, ...el.querySelectorAll('*')].filter(node => filterFn(node))
     }
 }
 

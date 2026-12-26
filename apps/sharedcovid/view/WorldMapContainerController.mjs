@@ -1,6 +1,8 @@
 import ComponentController from '../../../src/controller/Component.mjs';
 
 /**
+ * @summary Controller for the SharedCovid world map container: changes the heat rule and series, debouncing map updates.
+ *
  * @class SharedCovid.view.WorldMapContainerController
  * @extends Neo.controller.Component
  */
@@ -44,7 +46,7 @@ class WorldMapContainerController extends ComponentController {
      * @param {Object} data
      */
     onHeatRuleFieldChange(data) {
-        const me = this;
+        let me = this;
 
         clearTimeout(me.heatRuleChangeTimeout);
 

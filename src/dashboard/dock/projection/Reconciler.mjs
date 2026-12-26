@@ -50,12 +50,12 @@ class Reconciler extends Base {
      * @static
      */
     static async settleFlight(flight, name, cycle) {
-        const endWait = cycle?.beginWait(name);
+        let endWait = cycle?.beginWait(name);
 
         cycle?.stamp(`${name}Started`);
 
         try {
-            const result = await flight;
+            let result = await flight;
 
             cycle?.stamp(name);
             return result
@@ -76,7 +76,7 @@ class Reconciler extends Base {
      * @static
      */
     static liveShell(host, shellIndex) {
-        const shell = host?.items?.[shellIndex] || null;
+        let shell = host?.items?.[shellIndex] || null;
 
         return shell?.cls?.includes(retiringShellCls) ? (host.items[shellIndex + 1] || shell) : shell
     }
@@ -104,7 +104,7 @@ class Reconciler extends Base {
      * @static
      */
     static configDerivedClasses(tab) {
-        const classes = [];
+        let classes = [];
 
         // component.Base#afterSetUi
         tab.ui && classes.push(`neo-${tab.ntype}-${tab.ui}`);
@@ -123,9 +123,9 @@ class Reconciler extends Base {
      * @static
      */
     static collectProjectedRails(root) {
-        const rails = new Map();
+        let rails = new Map();
 
-        const visit = component => {
+        let visit = component => {
             if (!component || component.isDestroyed || component.dockNodeType === 'tabs') return;
 
             if (component.dockNodeType === 'edge-rail') {
@@ -148,9 +148,9 @@ class Reconciler extends Base {
      * @static
      */
     static collectProjectedTabs(root) {
-        const tabs = new Map();
+        let tabs = new Map();
 
-        const visit = component => {
+        let visit = component => {
             if (!component || component.isDestroyed) return;
 
             if (component.dockNodeType === 'tabs') {
@@ -179,15 +179,15 @@ class Reconciler extends Base {
      * @static
      */
     static collectProjectionTopology(root) {
-        const nodes = new Map();
-        let   valid = true;
+        let nodes = new Map();
+        let valid = true;
 
-        const visit = (node, parentNodeId=null) => {
+        let visit = (node, parentNodeId=null) => {
             if (!valid || !node || node.isDestroyed) return;
 
             let ownerNodeId = parentNodeId;
 
-            const structural = projectionNodeTypes.has(node.dockNodeType);
+            let structural = projectionNodeTypes.has(node.dockNodeType);
 
             if (structural) {
                 if (!node.dockNodeId || nodes.has(node.dockNodeId)
@@ -248,14 +248,14 @@ class Reconciler extends Base {
         placeholders,
         {preserveItemIds=[], reconcileItems=false, resolveItem=null, prepareItem=null}={}
     ) {
-        const
+        let
             currentNodes = this.collectProjectionTopology(oldShell),
             nextNodes    = this.collectProjectionTopology(nextConfig);
 
         if (!currentNodes || !nextNodes || !currentNodes.size || currentNodes.size !== nextNodes.size) return null;
 
         for (const [nodeId, current] of currentNodes) {
-            const
+            let
                 next                 = nextNodes.get(nodeId),
                 currentLayoutNtype   = String(current.node.layout?.ntype || '').replace(/^layout-/, ''),
                 projectedLayoutNtype = String(next?.node.layout?.ntype || '').replace(/^layout-/, '');
@@ -269,7 +269,7 @@ class Reconciler extends Base {
             }
 
             if (current.type === 'tabs') {
-                const
+                let
                     currentItems = current.node.getTabBar()?.sortZoneConfig?.dockItemIds || [],
                     nextItems    = next.node.headerToolbar?.sortZoneConfig?.dockItemIds || [];
 
@@ -282,7 +282,7 @@ class Reconciler extends Base {
             // A rail's edge is part of its identity and never moves in place; its membership is an
             // item delta, admitted on the same terms as a tab node's items.
             if (current.type === 'edge-rail') {
-                const
+                let
                     currentItemIds = (current.node.railItems || []).map(item => item.dockItemId),
                     nextItemIds    = (next.node.railItems    || []).map(item => item.dockItemId);
 
@@ -293,13 +293,13 @@ class Reconciler extends Base {
             }
         }
 
-        const
+        let
             currentTabs = this.collectProjectedTabs(oldShell),
             geometry    = [],
             plans       = new Map();
 
         nextNodes.forEach((next, nodeId) => {
-            const
+            let
                 current    = currentNodes.get(nodeId).node,
                 dimensions = {};
 
@@ -338,7 +338,7 @@ class Reconciler extends Base {
             }
         });
 
-        const commitAncestors = new Set(),
+        let   commitAncestors = new Set(),
               commitBars      = new Set();
 
         if (reconcileItems) {
@@ -387,7 +387,7 @@ class Reconciler extends Base {
         if (config?.constructor !== Object) return config;
 
         if (config.dockNodeType === 'tabs') {
-            const
+            let
                 nodeId       = config.dockNodeId,
                 currentTab   = currentTabs.get(nodeId) || null,
                 desiredItems = [...(config.headerToolbar?.sortZoneConfig?.dockItemIds || [])],
@@ -412,12 +412,12 @@ class Reconciler extends Base {
         }
 
         if (config.dockNodeType === 'edge-rail') {
-            const
+            let
                 rail      = currentRails?.get(config.dockNodeId),
                 memberIds = items => (items || []).map(item => item.dockItemId).join('\0');
 
             if (rail && railPlans && rail.edge === config.edge && memberIds(rail.railItems) === memberIds(config.railItems)) {
-                const placeholder = this.createStagingPlaceholder(config);
+                let placeholder = this.createStagingPlaceholder(config);
 
                 railPlans.set(config.dockNodeId, {config, placeholder, rail});
 
@@ -507,12 +507,12 @@ class Reconciler extends Base {
         signal=null,
         waitForOverflowProjection=null
     }) {
-        const
+        let
             oldShell          = host?.items?.[shellIndex] || null,
             initialProjection = !oldShell,
             settle            = (flight, name) => this.settleFlight(flight, name, cycle);
 
-        const stableProjection = oldShell && (geometryOnly || retainTopology)
+        let stableProjection = oldShell && (geometryOnly || retainTopology)
             ? this.reconcileStableTopology(oldShell, nextConfig, placeholders, {
                 preserveItemIds,
                 prepareItem,
@@ -546,7 +546,7 @@ class Reconciler extends Base {
             host.update();
             await settle(host.promiseUpdate(), 'reconcileHost');
 
-            const overflowPlugins = [...new Set([...stableProjection.plans.values()]
+            let overflowPlugins = [...new Set([...stableProjection.plans.values()]
                 .map(plan => plan.tab?.getTabBar()?.getPlugin('tab-overflow'))
                 .filter(Boolean))];
 
@@ -564,7 +564,7 @@ class Reconciler extends Base {
             return {...stableProjection, landedInPlace: true, overflowPlugins}
         }
 
-        const
+        let
             currentTabs    = this.collectProjectedTabs(oldShell),
             currentRails   = this.collectProjectedRails(oldShell),
             plans          = new Map(),
@@ -578,7 +578,7 @@ class Reconciler extends Base {
             if (!plan.tab) return;
 
             plan.desiredItems.forEach(itemId => {
-                const placeholder = placeholders.get(itemId);
+                let placeholder = placeholders.get(itemId);
 
                 if (placeholder && !placeholder.parent) {
                     placeholder.destroy();
@@ -618,7 +618,7 @@ class Reconciler extends Base {
             throw error
         }
 
-        const commitAncestors = new Set(),
+        let   commitAncestors = new Set(),
               commitBars      = new Set();
 
         // With an outgoing shell, phases 2-4 are the window in which the host holds TWO shells. A
@@ -690,7 +690,7 @@ class Reconciler extends Base {
 
             retainedRoot = oldShell === nextShell;
 
-            const outgoing = oldShell && !retainedRoot && host.indexOf(oldShell) > -1 ? oldShell : null;
+            let outgoing = oldShell && !retainedRoot && host.indexOf(oldShell) > -1 ? oldShell : null;
 
             if (!retainedRoot) {
                 outgoing?.setSilent({
@@ -736,7 +736,7 @@ class Reconciler extends Base {
 
         await settle(this.restoreHeldReveals(carriedHolds, currentRails, nextShell), 'reconcileReveals');
 
-        const overflowPlugins = [...new Set([...plans.values()]
+        let overflowPlugins = [...new Set([...plans.values()]
             .map(plan => plan.tab?.getTabBar()?.getPlugin('tab-overflow'))
             .filter(Boolean))];
 
@@ -776,7 +776,7 @@ class Reconciler extends Base {
      * @static
      */
     static async settleFailedInitialProjection({destroyShell=false, host, nextShell, shellIndex=0}) {
-        const failedShell = nextShell || host.items?.[shellIndex] || null;
+        let failedShell = nextShell || host.items?.[shellIndex] || null;
 
         try {
             if (failedShell && !failedShell.isDestroyed && host.indexOf(failedShell) > -1) {
@@ -846,7 +846,7 @@ class Reconciler extends Base {
         // A retained root never staged a second shell, so the host was never in the two-shell window.
         if (retainedRoot) return 'retained-root';
 
-        const nested   = Boolean(oldShell) && host.indexOf(oldShell) < 0,
+        let   nested   = Boolean(oldShell) && host.indexOf(oldShell) < 0,
               staged   = swapped || nested,
               survivor = staged ? nextShell : oldShell,
               casualty = staged ? (nested ? null : oldShell) : nextShell;
@@ -913,10 +913,10 @@ class Reconciler extends Base {
     static async restoreHeldReveals(carriedHolds, currentRails, nextShell) {
         if (!carriedHolds.size) return;
 
-        const nextRails = this.collectProjectedRails(nextShell);
+        let nextRails = this.collectProjectedRails(nextShell);
 
         for (const [nodeId, itemId] of carriedHolds) {
-            const outgoing = currentRails.get(nodeId);
+            let outgoing = currentRails.get(nodeId);
 
             outgoing.isDestroyed || await outgoing.releaseRevealPane(itemId);
             nextRails.get(nodeId)?.reveal(itemId)
@@ -938,12 +938,12 @@ class Reconciler extends Base {
      * @static
      */
     static settleHeldReveals(currentRails, railPlans, nextConfig) {
-        const
+        let
             carriedHolds = new Map(),
             nextRails    = this.collectRailConfigs(nextConfig);
 
         currentRails.forEach((rail, nodeId) => {
-            const
+            let
                 machine = rail.revealMachine,
                 itemId  = machine?.state === 'revealed-held' ? machine.revealedItemId : null;
 
@@ -968,7 +968,7 @@ class Reconciler extends Base {
      */
     static moveRetainedRails(railPlans) {
         railPlans.forEach(({config, placeholder, rail}, nodeId) => {
-            const
+            let
                 sourceParent = rail.parent,
                 targetParent = placeholder.parent,
                 sourceIndex  = sourceParent?.indexOf(rail) ?? -1,
@@ -998,7 +998,7 @@ class Reconciler extends Base {
      */
     static moveRetainedTabChrome(plans) {
         plans.forEach((plan, nodeId) => {
-            const
+            let
                 tab          = plan.tab,
                 placeholder  = plan.placeholder,
                 sourceParent = tab?.parent,
@@ -1012,7 +1012,7 @@ class Reconciler extends Base {
                 throw new Error(`Dock projection could not stage surviving tab chrome "${nodeId}"`)
             }
 
-            const overflow = tab.getTabBar()?.getPlugin('tab-overflow');
+            let overflow = tab.getTabBar()?.getPlugin('tab-overflow');
 
             // A floating overflow control is aligned outside the dock host. Its target toolbar briefly
             // leaves the main-thread DOM during native reparenting, and the align layer hides the control.
@@ -1077,7 +1077,7 @@ class Reconciler extends Base {
         commitAncestors=new Set(),
         prepareItem=null
     ) {
-        const
+        let
             nextTabs       = this.collectProjectedTabs(nextShell),
             allTabs        = new Set([...currentTabs.values(), ...nextTabs.values()]),
             desiredItemIds = new Set([...plans.values()].flatMap(plan => plan.desiredItems)),
@@ -1090,7 +1090,7 @@ class Reconciler extends Base {
         }
 
         currentTabs.forEach((tab, nodeId) => {
-            const
+            let
                 bar     = tab.getTabBar(),
                 body    = tab.getCardContainer(),
                 itemIds = [...(bar.sortZoneConfig?.dockItemIds || [])];
@@ -1101,11 +1101,11 @@ class Reconciler extends Base {
             // only when its live pane is provably elsewhere; the plans below pair that pane anew.
             if (itemIds.length > body.items.length && bar.getTabButtons().length === itemIds.length) {
                 for (let index = itemIds.length - 1; index >= 0; index--) {
-                    const itemId = itemIds[index];
+                    let itemId = itemIds[index];
 
                     if (body.items.some(pane => pane?.dockItemId === itemId)) continue;
 
-                    const resolved = resolveItem(itemId);
+                    let resolved = resolveItem(itemId);
 
                     if (
                         !body.items.includes(resolved)
@@ -1126,10 +1126,10 @@ class Reconciler extends Base {
             // order. A pane naming its own item therefore answers for itself, and an unstamped
             // one answers by position only while the lengths agree. Every other id asks the
             // resolver instead of binding to a SIBLING's pane, which strands both of them.
-            const paired = itemIds.length === body.items.length;
+            let paired = itemIds.length === body.items.length;
 
             itemIds.forEach((itemId, index) => {
-                const pane = body.items[index];
+                let pane = body.items[index];
 
                 if (pane && (pane.dockItemId ? pane.dockItemId === itemId : paired)) {
                     liveItems.set(itemId, pane)
@@ -1137,7 +1137,7 @@ class Reconciler extends Base {
             })
         });
 
-        const resolve = itemId => {
+        let resolve = itemId => {
             if (!resolvedItems.has(itemId)) {
                 resolvedItems.set(itemId, liveItems.get(itemId) || resolveItem(itemId) || null)
             }
@@ -1153,11 +1153,11 @@ class Reconciler extends Base {
             }
         });
 
-        const findItemState = pane => {
+        let findItemState = pane => {
             for (const tab of allTabs) {
                 if (tab.isDestroyed) continue;
 
-                const
+                let
                     body  = tab.getCardContainer(),
                     index = body?.items.indexOf(pane) ?? -1;
 
@@ -1176,7 +1176,7 @@ class Reconciler extends Base {
         };
 
         plans.forEach((plan, nodeId) => {
-            const
+            let
                 targetTab  = plan.tab,
                 targetBar  = targetTab.getTabBar(),
                 targetBody = targetTab.getCardContainer();
@@ -1186,7 +1186,7 @@ class Reconciler extends Base {
             }
 
             plan.desiredItems.forEach((itemId, targetIndex) => {
-                const
+                let
                     placeholder = placeholders.get(itemId);
                 let pane = resolve(itemId), stagedButton = null;
 
@@ -1197,7 +1197,7 @@ class Reconciler extends Base {
                 if (prepareItem) {
                     // Preparation follows identity resolution: a cache hit and a resolver fallback
                     // receive the same projection metadata without trusting a stale positional pair.
-                    const prepared = prepareItem(pane, itemId, {
+                    let prepared = prepareItem(pane, itemId, {
                         nodeId,
                         stackHandle: plan.sortConfig.dockGroupNodeId === nodeId
                             && targetIndex === plan.activeIndex
@@ -1209,7 +1209,7 @@ class Reconciler extends Base {
                 }
 
                 if (placeholder?.parent) {
-                    const placeholderIndex = targetBody.indexOf(placeholder);
+                    let placeholderIndex = targetBody.indexOf(placeholder);
 
                     if (placeholder.parent !== targetBody || placeholderIndex < 0) {
                         throw new Error(`Dock projection placed item "${itemId}" into the wrong tab body`)
@@ -1225,18 +1225,18 @@ class Reconciler extends Base {
                     placeholders.delete(itemId)
                 }
 
-                const state = findItemState(pane);
+                let state = findItemState(pane);
 
                 if (!state) {
                     if (pane.parent && pane.parent.windowId === targetBody.windowId) {
-                        const sourceParents = [pane.parent, ...pane.parent.getParents()],
+                        let   sourceParents = [pane.parent, ...pane.parent.getParents()],
                               ancestor      = [targetBody, ...targetBody.getParents()]
                                   .find(parent => sourceParents.includes(parent));
 
                         ancestor && commitAncestors.add(ancestor)
                     }
 
-                    const
+                    let
                         inserted     = targetBody.insert(targetIndex, pane, true),
                         buttonConfig = targetTab.getTabButtonConfig(inserted.header, targetIndex);
 
@@ -1296,14 +1296,14 @@ class Reconciler extends Base {
         // exact, then remove each pair in descending index order so sibling positions stay valid.
         // Preserved panes lose only their obsolete button; ordinary retirements destroy both.
         // Items desired anywhere in the next projection are excluded because their pair moved above.
-        const retirementsByBody = new Map();
+        let retirementsByBody = new Map();
 
         [...liveItems]
             .filter(([itemId]) => !desiredItemIds.has(itemId))
             .map(([itemId, pane]) => ({itemId, pane, state: findItemState(pane)}))
             .filter(retirement => retirement.state)
             .forEach(retirement => {
-                const bodyRetirements = retirementsByBody.get(retirement.state.body) || [];
+                let bodyRetirements = retirementsByBody.get(retirement.state.body) || [];
 
                 bodyRetirements.push(retirement);
                 retirementsByBody.set(retirement.state.body, bodyRetirements)
@@ -1315,7 +1315,7 @@ class Reconciler extends Base {
                     throw new Error(`Dock projection could not retire item "${itemId}" without its tab button`)
                 }
 
-                const destroyPane = pane instanceof Neo.core.Base
+                let destroyPane = pane instanceof Neo.core.Base
                     && (!preservedItems.has(itemId) || pane?.ntype === 'dock-vessel-placeholder');
 
                 state.body.removeAt(state.index, destroyPane, true);
@@ -1328,7 +1328,7 @@ class Reconciler extends Base {
         });
 
         plans.forEach((plan, nodeId) => {
-            const
+            let
                 tab                 = plan.tab,
                 bar                 = tab.getTabBar(),
                 body                = tab.getCardContainer(),
@@ -1357,7 +1357,7 @@ class Reconciler extends Base {
             });
 
             plan.desiredItems.forEach((itemId, index) => {
-                const
+                let
                     pane   = resolve(itemId),
                     button = bar.getTabButtons()[index],
                     header = tab.getTabButtonConfig(pane?.header, index);

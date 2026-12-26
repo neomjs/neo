@@ -8,6 +8,8 @@ import Table                    from './country/Table.mjs';
 import TableContainerController from './TableContainerController.mjs';
 
 /**
+ * @summary Container of the SharedCovid table view: country table plus the historical data panel of the selected country.
+ *
  * @class SharedCovid.view.TableContainer
  * @extends Neo.container.Base
  */
@@ -150,7 +152,7 @@ class TableContainer extends Container {
     construct(config) {
         super.construct(config);
 
-        const me = this;
+        let me = this;
 
         me.historicalDataTable = Neo.create({
             module   : HistoricalDataTable,

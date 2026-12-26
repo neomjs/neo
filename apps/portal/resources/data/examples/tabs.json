@@ -4,6 +4,7 @@
         "kind": "component",
         "family": "tabs",
         "order": 190,
+        "since": "14.0.0",
         "feature": "Tab buttons whose text, icon, color and badge change live",
         "lookFor": "Type a new Tab 1 text and a badgeText, then pick another badgePosition.",
         "keywords": [
@@ -16,6 +17,10 @@
         "image": "devmode/tiles/tab-container-14.jpg",
         "hasLightCover": true,
         "name": "Tab container",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/tab/container",
         "urls": {
             "devmode": "examples/tab/container/index.html",
@@ -30,6 +35,7 @@
         "name": "Browser-Style Tabs",
         "family": "tabs",
         "order": 200,
+        "since": "14.0.0",
         "environments": ["Desktop", "Mobile"],
         "alsoIn": ["drag-drop"],
         "component": "Tab container",

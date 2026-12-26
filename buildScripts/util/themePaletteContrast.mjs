@@ -49,9 +49,13 @@ export const CONTRAST_PAIRS = Object.freeze([
     [TEXT + 'brand',           BACKGROUND + 'brand-subtle',    4.5],
     ['--neo-palette-white',    BACKGROUND + 'brand',           4.5],
     ...STATUSES.flatMap(status => [
-        [TEXT + status,        CANVAS,                         4.5],
-        [TEXT + status,        BACKGROUND + status + '-subtle', 4.5],
-        [BORDER + status,      CANVAS,                         3]
+        [TEXT + status,          CANVAS,                         4.5],
+        [TEXT + status,          BACKGROUND + 'surface-raised',  4.5],
+        [TEXT + status,          BACKGROUND + status + '-subtle', 4.5],
+        [TEXT + 'on-' + status,  BACKGROUND + status,            4.5],
+        [TEXT + 'on-' + status,  BACKGROUND + status + '-hover', 4.5],
+        [TEXT + 'on-' + status,  BACKGROUND + status + '-active', 4.5],
+        [BORDER + status,        CANVAS,                         3]
     ]),
     [BORDER + 'accent',        CANVAS,                         3],
     [BORDER + 'accent-hover',  CANVAS,                         3],

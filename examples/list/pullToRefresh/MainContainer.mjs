@@ -91,7 +91,7 @@ class MainContainer extends Viewport {
     onConstructed() {
         super.onConstructed();
 
-        const plugin = this.getRefreshPlugin();
+        let plugin = this.getRefreshPlugin();
 
         this.observeConfig(plugin, 'distance', () => this.syncIndicator());
         this.observeConfig(plugin, 'refreshing', () => this.syncIndicator())
@@ -125,24 +125,24 @@ class MainContainer extends Viewport {
 
     /** @summary Reads the latest field notes and replaces the feed's records. */
     async loadNotes() {
-        const response = await fetch(notesUrl, {cache: 'no-store'});
+        let response = await fetch(notesUrl, {cache: 'no-store'});
 
         if (!response.ok) {
             throw new Error(`Field notes returned ${response.status}`)
         }
 
-        const notes = await response.json();
+        let notes = await response.json();
 
         if (!this.isDestroyed) {
             this.getReference('feed').store.setData(notes);
-            const count = ++this.refreshCount;
+            let count = ++this.refreshCount;
             this.getReference('count').text = `Refreshed ${count} ${count === 1 ? 'time' : 'times'}`
         }
     }
 
     /** @summary Paints bounded finger travel without moving the scroll host. */
     syncIndicator() {
-        const {distance, refreshing, threshold} = this.getRefreshPlugin();
+        let {distance, refreshing, threshold} = this.getRefreshPlugin();
 
         this.getReference('indicator').set({
             hidden: distance === 0,

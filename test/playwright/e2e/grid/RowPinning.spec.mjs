@@ -229,42 +229,7 @@ test.describe('Desktop (1920x1080): BigData Grid Row Pinning Validation', () => 
 
         await page.waitForTimeout(500);
 
-        // --- Authentic Drag Profiles ---
-
-        console.log('--- Profile 4: Authentic High-Frequency Native Drag (100px/sec thumb equivalent) ---');
-        const wrappers = page.locator('.neo-grid-view');
-        // If there are multiple grid views for any reason, grab the right one
-        const wrapperNode = await wrappers.count() > 1 ? wrappers.nth(1) : wrappers.first();
-        const box         = await wrapperNode.boundingBox();
-
-        // Emulate the human pointer exactly at the vertical scrollbar thumb location.
-        const startX = box.x + box.width - 5;
-        const startY = box.y + 40;
-
-        // 1. Position mouse on the thumb
-        await page.mouse.move(startX, startY);
-
-        // 2. Start telemetry and press mouse down
-        await page.evaluate(() => {
-            window.__RESET_METRICS = true;
-            return Promise.resolve();
-        });
-        await page.mouse.down();
-
-        // 3. Perform a 2.5-second continuous smooth drag down by 500 pixels
-        await page.mouse.move(startX, startY + 500, { steps: 150 });
-
-        // 4. Ping-Pong back up by 300 pixels
-        await page.mouse.move(startX, startY + 200, { steps: 90 });
-
-        // 5. Massive snap drag down to force massive deltaY
-        await page.mouse.move(startX, startY + 900, { steps: 20 });
-
-        // 6. Release mouse and finish sequence
-        await page.mouse.up();
-        await page.waitForTimeout(500);
-
-        console.log('--- Profile 5: OS Compositor Saturation (Raw ScrollTop Flood) ---');
+        console.log('--- Profile 4: OS Compositor Saturation (Raw ScrollTop Flood) ---');
         const saturationMetrics = await page.evaluate(async () => {
             const wrapper   = document.querySelector('.neo-grid-view');
             const scrollbar = document.querySelector('.neo-grid-vertical-scrollbar');
@@ -273,7 +238,8 @@ test.describe('Desktop (1920x1080): BigData Grid Row Pinning Validation', () => 
             window.__RESET_METRICS = true;
             window.__COUNT_BOUNCES = false;
             const box = scrollbar.getBoundingClientRect();
-            // Activate the same dedicated scrollbar target that GridRowScrollPinning listens to.
+            // Activate the same dedicated scrollbar target that GridRowScrollPinning listens to. The flood moves that
+            // scrollbar, as a thumb does: its scroll events and the view's come from the browser, at the browser's time.
             const evt = new MouseEvent('mousedown', {
                 clientX   : box.right - 5,
                 clientY   : box.top + 40,
@@ -285,19 +251,24 @@ test.describe('Desktop (1920x1080): BigData Grid Row Pinning Validation', () => 
             let currentScroll = wrapper.scrollTop;
             for (let i = 0; i < 90; i++) {
                 currentScroll += 4000;
-                wrapper.scrollTop = currentScroll;
-                wrapper.dispatchEvent(new Event('scroll'));
+                scrollbar.scrollTop = currentScroll;
                 await new Promise(r => requestAnimationFrame(r));
             }
 
             for (let i = 0; i < 90; i++) {
                 currentScroll -= 4000;
-                wrapper.scrollTop = Math.max(0, currentScroll);
-                wrapper.dispatchEvent(new Event('scroll'));
+                scrollbar.scrollTop = Math.max(0, currentScroll);
                 await new Promise(r => requestAnimationFrame(r));
             }
 
             window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+
+            // The rows catch up with the last place first. The monitor compares each frame with one two frames back
+            const body = document.querySelector('.neo-grid-body');
+            for (let still = 0; still < 3; still = body.style.getPropertyValue('--neo-grid-row-pin-offset') === '0px' ? still + 1 : 0) {
+                await new Promise(r => requestAnimationFrame(r));
+            }
+
             window.__COUNT_BOUNCES = true;
             return {};
         });

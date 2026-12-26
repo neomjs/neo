@@ -1,8 +1,7 @@
 import Base from './Base.mjs';
 
 /**
- * Basic helper class to create template DOM nodes and apply them to a target node via cloning.
- * See: https://github.com/neomjs/neo/blob/dev/apps/krausest/view/TableComponent.mjs
+ * @summary Helper class to create template DOM nodes and apply them to a target node via cloning.
  * @class Neo.main.addon.CloneNode
  * @extends Neo.main.addon.Base
  */

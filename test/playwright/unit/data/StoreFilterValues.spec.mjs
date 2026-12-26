@@ -239,7 +239,7 @@ test.describe('Store column filter contract', () => {
         const store = await makeStore({data: [{id: 1, category: 'blue'}]});
         store.filters = [{property: 'category', operator: 'typedIncluded', value: ['blue'], ownerRole: 'header-picker'},
             {property: 'category', operator: 'like', value: 'bl'}];
-        const list    = create(List, {store, autoDestroyStore: false, displayField: 'category', highlightFilterValue: true});
+        const list    = create(List, {store, displayField: 'category', highlightFilterValue: true});
         const content = list.createItemContent(store.get(1), 0);
         expect(content).toBe('<span class="neo-highlight-search">bl</span>ue');
         expect(store.getFilter('category', 'header-picker').value).toEqual(['blue'])
@@ -428,6 +428,13 @@ test.describe('Store column filter contract', () => {
         const tree = create(TreeStore, {data: [{id: 1, name: 'a', isLeaf: true}]});
         await tree.ready();
         expect(tree.getFilterValues('name')).toEqual({refused: true, reason: 'tree-population'})
+    });
+
+    test('faceting refuses a population with nonresident rows', async () => {
+        const store = await makeStore();
+        store.count = 10;
+
+        expect(store.getFilterValues('category')).toEqual({refused: true, reason: 'incomplete-population'})
     });
 
     test('a raw null in a Date field counts as its own value, a raw date string still refuses (#20660)', async () => {

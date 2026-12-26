@@ -1,13 +1,11 @@
-import fs                                                                from 'fs-extra';
-import path                                                              from 'path';
-import webpack                                                           from 'webpack';
-import {spawnSync}                                                       from 'child_process';
-import {copyDistAppAssets, copyDistExampleFavicon, excludedResourcesFor} from '../../util/distAppAssets.mjs';
-import workerContextRebasePlugin                                         from '../workerContextRebasePlugin.mjs';
-import {rewritePathnameConfig, rewritePathnameHtml}                      from '../../util/esmDistTransforms.mjs';
+import fs                                                                    from 'fs-extra';
+import path                                                                  from 'path';
+import webpack                                                               from 'webpack';
+import {copyDistAppAssets, copyDistExampleFavicon, copyDistResources}        from '../../util/distAppAssets.mjs';
+import workerContextRebasePlugin                                             from '../workerContextRebasePlugin.mjs';
+import {preserveDocsExampleMode, rewritePathnameConfig, rewritePathnameHtml} from '../../util/esmDistTransforms.mjs';
 
 const cwd                   = process.cwd(),
-      cpOpts                = {env: process.env, cwd: cwd, stdio: 'inherit', shell: true},
       requireJson           = path => JSON.parse(fs.readFileSync((path))),
       packageJson           = requireJson(path.resolve(cwd, 'package.json')),
       neoPath               = packageJson.name.includes('neo.mjs') ? './' : './node_modules/neo.mjs/',
@@ -35,19 +33,6 @@ export default env => {
     fs.mkdirpSync(path.resolve(cwd, buildTarget.folder, 'src/'));
     fs.copySync(inputPath, outputPath);
 
-    const copyResources = resourcesPath => {
-        let inputPath  = path.resolve(cwd, resourcesPath),
-            outputPath = path.resolve(cwd, buildTarget.folder, resourcesPath),
-            excluded   = excludedResourcesFor(resourcesPath),
-            excludeArg = excluded.length ? ` -x ${excluded.join(',')}` : '',
-            childProcess;
-
-        if (fs.existsSync(inputPath)) {
-            childProcess = spawnSync('node', [`${neoPath}/buildScripts/util/copyFolder.mjs -s ${inputPath} -t ${outputPath}${excludeArg}`], cpOpts);
-            childProcess.status && process.exit(childProcess.status);
-        }
-    };
-
     const createStartingPoint = (key, folder) => {
         let basePath       = '',
             workerBasePath = '',
@@ -65,7 +50,7 @@ export default env => {
         // `key` carries the real on-disk casing — `parseFolder` reads it from the filesystem — and
         // the reads below use `lAppName` too, not just the writes. Folding an app folder to lower
         // case therefore makes the build read a path that does not exist on a case-sensitive
-        // filesystem, and splits the output from `copyResources`, which uses the true casing. Only
+        // filesystem, and splits the output from `copyDistResources`, which uses the true casing. Only
         // the synthetic `Docs` key needs the fold, since its source folder is `docs/`.
         lAppName = folder === '' ? key.toLowerCase() : key;
         fs.mkdirpSync(path.resolve(cwd, buildTarget.folder, folder, lAppName));
@@ -76,6 +61,7 @@ export default env => {
 
         content = requireJson(inputPath);
         const appConfig = content, outputDirectory = path.join(buildTarget.folder, folder, lAppName);
+        preserveDocsExampleMode(appConfig);
         rewritePathnameConfig(appConfig, outputDirectory);
 
         // Strip parent-dir (`..`) path segments — complete by construction (no substring-replace
@@ -137,11 +123,11 @@ export default env => {
     parseFolder(apps, path.join(cwd, 'apps'), 0, '');
 
     apps.forEach(key => {
-        copyResources(path.join('apps', key, '/resources'));
+        copyDistResources(cwd, buildTarget.folder, path.join('apps', key, '/resources'));
         createStartingPoint(key.substr(1), 'apps');
     });
 
-    if (fs.existsSync(path.join(cwd, 'docs/app'))) {
+    if (fs.existsSync(path.join(cwd, 'docs/neo-config.json'))) {
         createStartingPoint('Docs', '');
     }
 
@@ -153,7 +139,7 @@ export default env => {
         parseFolder(examples, examplesPath, 0, '');
 
         examples.forEach(key => {
-            copyResources(path.join('examples', key, '/resources'));
+            copyDistResources(cwd, buildTarget.folder, path.join('examples', key, '/resources'));
             createStartingPoint(key.substr(1), 'examples');
         });
     }

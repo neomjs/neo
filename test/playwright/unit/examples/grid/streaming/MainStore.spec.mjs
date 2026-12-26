@@ -12,8 +12,8 @@ import '../../../../../../src/manager/Instance.mjs';
 import VdomHelper    from '../../../../../../src/vdom/Helper.mjs';
 import FooterToolbar from '../../../../../../examples/grid/streaming/FooterToolbar.mjs';
 import MainStore     from '../../../../../../examples/grid/streaming/MainStore.mjs';
-import {
-    SEED, TOTAL_ROWS, buildSettlementLine
+import StreamConnection, {
+    SEED, TOTAL_ROWS
 }                            from '../../../../../../examples/grid/streaming/StreamConnection.mjs';
 import {createSeededRandom}  from '../../../../../../src/util/Random.mjs';
 
@@ -72,9 +72,9 @@ test.describe('Neo.examples.grid.streaming.MainStore & FooterToolbar', () => {
         const
             randomA = createSeededRandom(SEED),
             randomB = createSeededRandom(SEED),
-            rowA0   = JSON.parse(buildSettlementLine(0, randomA)),
-            rowA1   = JSON.parse(buildSettlementLine(1, randomA)),
-            rowB0   = JSON.parse(buildSettlementLine(0, randomB));
+            rowA0   = JSON.parse(StreamConnection.buildSettlementLine(0, randomA)),
+            rowA1   = JSON.parse(StreamConnection.buildSettlementLine(1, randomA)),
+            rowB0   = JSON.parse(StreamConnection.buildSettlementLine(0, randomB));
 
         expect(rowA0).toEqual(rowB0);
         expect(rowA0.id).toBe(1);

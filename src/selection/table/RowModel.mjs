@@ -1,6 +1,8 @@
 import BaseModel from './BaseModel.mjs';
 
 /**
+ * @summary Row selection model for Neo.table.Body.
+ *
  * Row selection model for `Neo.table.Body`. When {@link #modifierClickEvents} is `true`, modifier clicks fire
  * `altSelect` > `ctrlSelect` > `metaSelect` > `shiftSelect` on `view` with `{data, record}` instead of toggling.
  * @class Neo.selection.table.RowModel
@@ -47,14 +49,33 @@ class RowModel extends BaseModel {
     }
 
     /**
-     * @param args
+     * Resolves a rendered row id and checks that its index still belongs to that row.
+     * @param {String} rowId
+     * @returns {Neo.data.Record|null}
+     * @protected
      */
-    destroy(...args) {
-        let me = this;
+    getRenderedRowRecord(rowId) {
+        let {view} = this,
+            record = view.getRecordByRowId(rowId);
 
-        me.view.parent.un('rowClick', me.onRowClick, me);
+        return record && view.getRowId(record) === rowId ? record : null
+    }
 
-        super.destroy(...args)
+    /**
+     * @summary Resolves a row id to its record so the select event carries the record itself.
+     * @param {Object|Number|String} item
+     * @returns {Object|Number|String}
+     */
+    getSelectionRecord(item) {
+        if (!Neo.isObject(item)) {
+            let record = this.view?.getRecord?.(item);
+
+            if (record) {
+                return record
+            }
+        }
+
+        return super.getSelectionRecord(item)
     }
 
     /**
@@ -77,17 +98,23 @@ class RowModel extends BaseModel {
     onNavKeyRow(step) {
         let me           = this,
             {view}       = me,
-            {store}      = view,
-            countRecords = store.getCount(),
+            store        = view?.store,
+            countRecords = store?.getCount() ?? 0,
             currentIndex = 0,
             newIndex, record, rowId;
 
+        // An empty store has no row to move to: the modulo below would be NaN and store.getAt(0) undefined
+        if (countRecords < 1) {
+            return
+        }
+
         if (me.hasSelection()) {
-            record       = me.getRowRecord(me.items[0]);
+            rowId        = me.items[0];
+            record       = me.getRowRecord(rowId) ?? me.getRenderedRowRecord(rowId);
             currentIndex = store.indexOf(record)
         }
 
-        newIndex = (currentIndex + step) % countRecords;
+        newIndex = currentIndex < 0 ? 0 : (currentIndex + step) % countRecords;
 
         while (newIndex < 0) {
             newIndex += countRecords
@@ -95,14 +122,17 @@ class RowModel extends BaseModel {
 
         record = store.getAt(newIndex);
 
+        if (!record) {
+            return
+        }
+
         if (me.hasAnnotations(record)) {
             me.updateAnnotations(record)
         } else {
             rowId = view.getRowId(record);
 
             if (rowId) {
-                me.select(rowId);
-                view.fire('select', {record})
+                me.select(rowId)
             }
         }
     }
@@ -136,9 +166,10 @@ class RowModel extends BaseModel {
 
                 isSelected = me.isSelected(id);
 
-                !isSelected && view.onDeselect?.(record);
-
-                view.fire(isSelected ? 'select' : 'deselect', {record})
+                if (!isSelected) {
+                    view.onDeselect?.(record);
+                    view.fire('deselect', {record})
+                }
             }
         }
     }
@@ -158,10 +189,13 @@ class RowModel extends BaseModel {
     }
 
     /**
-     *
+     * @summary Detaches the table container's `rowClick` listener and key bindings before delegating to `Model#unregister`.
      */
     unregister() {
-        let {id, view} = this;
+        let me         = this,
+            {id, view} = me;
+
+        view.parent?.un('rowClick', me.onRowClick, me);
 
         view.keys?.removeKeys([
             {fn: 'onKeyDownDown', key: 'Down', scope: id},
@@ -187,7 +221,7 @@ class RowModel extends BaseModel {
             } else {
                 me.items.forEach(rowId => {
                     // We can use setSilent(), since the last change will trigger a view update
-                    view.getRecordByRowId(rowId).setSilent({[annotationsField]: false})
+                    me.getRenderedRowRecord(rowId)?.setSilent({[annotationsField]: false})
                 });
 
                 record[annotationsField] = true

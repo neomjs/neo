@@ -301,24 +301,13 @@ class CellEditing extends Plugin {
     }
 
     /**
-     * The body rendering a column: locked columns live in their own bodies.
-     * @param {Neo.grid.column.Base} column
-     * @returns {Neo.grid.Body|null}
-     * @protected
-     */
-    getBody(column) {
-        let {owner} = this;
-
-        return (column.locked === 'start' ? owner.bodyStart : column.locked === 'end' ? owner.bodyEnd : owner.body) || null
-    }
-
-    /**
+     * @summary Resolves the session's record while the Grid has a store.
      * @param {Object} session
      * @returns {Neo.data.Model|null}
      * @protected
      */
     getRecord({recordId}) {
-        return this.owner.store.get(recordId)
+        return this.owner.store?.get(recordId) ?? null
     }
 
     /**
@@ -329,7 +318,7 @@ class CellEditing extends Plugin {
      * @protected
      */
     getRow(record, column) {
-        let row = this.getBody(column)?.getRow(record);
+        let row = column.getBody()?.getRow(record);
 
         return row?.record === record ? row : null
     }
@@ -408,7 +397,7 @@ class CellEditing extends Plugin {
             return true
         }
 
-        body  = me.getBody(column);
+        body  = column.getBody();
         index = body.columnPositions.indexOf(session.dataField);
 
         return index >= body.mountedColumns[0] && index <= body.mountedColumns[1]
@@ -835,6 +824,8 @@ class CellEditing extends Plugin {
      * Edits a cell: a valid draft of another cell is committed first, and the editor is embodied, then focused once
      * it mounts. Activating the cell already being edited only returns focus to its editor.
      *
+     * The record holds what {@link #completeEdit} writes: the field's submit value. A field whose selection
+     * key differs from that value needs to know which one it is receiving when the edit opens.
      * Enter in the editor is the grid's commit, so a picker editor starts with
      * {@link Neo.form.field.Picker#showPickerOnEnter} off: its own Enter would open a picker for the edit it ends.
      * @param {Object} record
@@ -868,15 +859,16 @@ class CellEditing extends Plugin {
         }
 
         editor = Neo.create({
-            module                  : TextField,
-            focusReturnPreventScroll: true,
-            showPickerOnEnter       : false,
+            module                   : TextField,
+            focusReturnPreventScroll : true,
+            initialValueIsSubmitValue: true,
+            showPickerOnEnter        : false,
             ...column.editor,
             appName  : owner.appName,
             cls      : NeoArray.union(column.editor?.cls || [], ['neo-grid-editor']),
             hideLabel: true,
             // The Row embedding the editor takes it over as its parent; until one does, its body stands in
-            parentId: (row || me.getBody(column)).id,
+            parentId: (row || column.getBody()).id,
             theme   : (row || owner).theme,
             value   : record.get(dataField),
             windowId: owner.windowId

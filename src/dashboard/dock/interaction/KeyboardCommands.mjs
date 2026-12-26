@@ -1,5 +1,6 @@
+import Base from '../../../core/Base.mjs';
+
 /**
- * @module Neo.dashboard.dock.interaction.KeyboardCommands
  * @summary The keyboard command surface for the multi-window docking choreography — the a11y
  * parity path, and the always-works acquisition fallback (a keystroke IS a user activation, so
  * the command path acquires popups by definition where a platform's boundary-acquisition fails).
@@ -28,301 +29,342 @@
  *   silent focus limbo between two windows.
  * - **Announcements derive from outcome terminals, never from keystrokes** — what is announced
  *   can never diverge from what the model actually committed.
+ * @class Neo.dashboard.dock.interaction.KeyboardCommands
+ * @extends Neo.core.Base
  */
+class KeyboardCommands extends Base {
+    static config = {
+        /**
+         * @member {String} className='Neo.dashboard.dock.interaction.KeyboardCommands'
+         * @protected
+         */
+        className: 'Neo.dashboard.dock.interaction.KeyboardCommands',
+        /**
+         * Host announcement seam. Receives the outcome object with a complete default message.
+         * @member {Function|null} announce=null
+         */
+        announce: null,
+        /**
+         * Host model seam. Called exactly once per admitted detach command.
+         * @member {Function|null} applyOperation=null
+         */
+        applyOperation: null,
+        /**
+         * Host vessel retirement seam for a refused detach commit.
+         * @member {Function|null} closeVessel=null
+         */
+        closeVessel: null,
+        /**
+         * Host transfer seam. Called exactly once per cycle commit and awaited to settlement.
+         * @member {Function|null} commitTransfer=null
+         */
+        commitTransfer: null,
+        /**
+         * Host target enumeration seam. Returns legal targets in stable order.
+         * @member {Function|null} enumerateTargets=null
+         */
+        enumerateTargets: null,
+        /**
+         * Host focus seam for the detached vessel window. Answers a Boolean.
+         * @member {Function|null} focusVessel=null
+         */
+        focusVessel: null,
+        /**
+         * Host focus seam for the target workspace after a committed transfer.
+         * @member {Function|null} focusWorkspace=null
+         */
+        focusWorkspace: null,
+        /**
+         * Host affordance seam. Renders the current cycle candidate or clears it with null.
+         * @member {Function|null} highlightTarget=null
+         */
+        highlightTarget: null,
+        /**
+         * Host view sync seam. Receives the committed post detach document.
+         * @member {Function|null} onDocumentChange=null
+         */
+        onDocumentChange: null,
+        /**
+         * Host vessel acquisition seam. Resolves falsy when admission is refused.
+         * @member {Function|null} openVessel=null
+         */
+        openVessel: null
+    }
 
-/**
- * @summary Creates the keyboard command set a dock composition threads into its key handlers,
- * closed over the host's seams. One command set serves one workspace composition. The detach
- * command is discrete and awaited (no slot); the transfer commands form a short EXPLICIT cycle
- * (start → next/prev → commit|cancel) over one cycle slot — the host routes arrow/Enter/Escape
- * to the cycle commands ONLY while a cycle is active, so outside a cycle those keys keep their
- * ordinary meaning.
- * @param {Object} seams
- * @param {Function} seams.announce Host announcement seam: `({command, itemId, terminal, focusTransferred, message}) => void` —
- *     renders to the composition's `aria-live` region. The `message` is a complete default
- *     sentence; hosts localize by composing their own seam.
- * @param {Function} seams.applyOperation Host model seam: `({operation, itemId}) => {document, errors}` —
- *     the workspace's pure reducer (`applyDockZoneOperation`). Called exactly once per admitted command.
- * @param {Function} seams.closeVessel Host vessel retirement: `({itemId, windowName}) => void|Promise` —
- *     closes the OS window a refused commit leaves behind. Never called for a committed detach.
- * @param {Function} seams.commitTransfer Host transfer seam:
- *     `({itemId, target: {workspaceId, tabsId}}) => {errors: String[]}|Promise<{errors: String[]}>` —
- *     the host runs `Operations.transferItem` (commit-or-neither document pair) and lands the
- *     pair through its workspace set's both-or-neither adoption. Called exactly once per commit
- *     and AWAITED to settlement — a rejection or a malformed result is treated as a refusal.
- * @param {Function} seams.enumerateTargets Host target enumeration: `({itemId}) => Object[]` —
- *     `[{workspaceId, tabsId, label}]` in a STABLE order (the workspace set's registry order),
- *     excluding the item's current tabs. Empty = no legal targets (announced, fail-closed).
- * @param {Function} seams.focusVessel Host focus seam: `({itemId, windowName}) => Boolean|Promise<Boolean>` —
- *     transfers focus into the vessel window; answers `false` when the platform declines (never throws).
- * @param {Function} seams.focusWorkspace Host workspace-focus seam: `({workspaceId}) => Boolean|Promise<Boolean>` —
- *     transfers focus to the window rendering `workspaceId` after a committed transfer; the same
- *     Boolean-admission discipline as `focusVessel`.
- * @param {Function} seams.highlightTarget Host affordance seam: `(target|null) => void` — renders the
- *     current cycle candidate through the shared drag-affordance consumer (`null` clears). The
- *     highlight must pair hue with a non-color carrier — the seam owner's WCAG 1.4.1 duty.
- * @param {Function} seams.onDocumentChange Host view-sync seam: `(document, operation) => void` —
- *     receives the committed post-detach document (the adapter's `moveTo` listener seam shape).
- * @param {Function} seams.openVessel Host vessel acquisition:
- *     `({itemId, proxyRect, sortZone}) => Promise<{popupHeight, popupWidth, windowName}|null>` —
- *     the SAME seam shape the pointer path injects; the keyboard path passes `proxyRect: null` and
- *     `sortZone: null`, so one host implementation serves both paths without branching.
- * @returns {Object} `{cycleCancel, cycleCommit, cycleNext, cyclePrev, cycleStart, detachItem, getActiveCycle}`
- */
-export function createDockKeyboardCommands({
-    announce,
-    applyOperation,
-    closeVessel,
-    commitTransfer,
-    enumerateTargets,
-    focusVessel,
-    focusWorkspace,
-    highlightTarget,
-    onDocumentChange,
-    openVessel
-}) {
-    // The single cycle slot: {itemId, label, candidates, index, instructions} while a target
-    // cycle is active, else null — one keyboard drives at most one transfer cycle per composition.
-    let activeCycle = null;
+    /**
+     * The single cycle slot while a target cycle is active, else null. One keyboard drives at
+     * most one transfer cycle per composition.
+     * @member {Object|null} activeCycle=null
+     */
+    activeCycle = null
 
-    const announceCandidate = () => {
-        const
-            {candidates, index, instructions, label} = activeCycle,
+    /**
+     * @summary Highlights and announces the current cycle candidate.
+     * @protected
+     */
+    announceCandidate() {
+        let me = this;
+
+        let
+            {candidates, index, instructions, label} = me.activeCycle,
             target                                   = candidates[index];
 
-        highlightTarget(target);
-        announce({
+        me.highlightTarget(target);
+        me.announce({
             command         : 'transfer',
             focusTransferred: false,
-            itemId          : activeCycle.itemId,
+            itemId          : me.activeCycle.itemId,
             message         : `Target ${index + 1} of ${candidates.length}: ${target.label}. `
                 + (instructions || `Arrow keys cycle, Enter moves ${label}, Escape cancels.`),
             terminal        : 'HOVERING_CLAIM'
         })
-    };
+    }
 
-    return {
-        /**
-         * @summary Detach a focused dock item to its own OS popup window — the discrete command
-         * twin of the pointer tear-out: admission-first, exactly-once commit, focus transfer,
-         * every terminal announced.
-         * @param {Object} data
-         * @param {String} data.itemId The focused dock item's durable id.
-         * @param {String} [data.itemLabel] Human label for announcements; falls back to the id.
-         * @returns {Promise<{terminal: String, itemId: String, focusTransferred: Boolean, windowName: (String|undefined)}>} `windowName` only on a committed detach.
-         */
-        async detachItem({itemId, itemLabel}) {
-            const label = itemLabel ?? itemId;
+    /**
+     * @summary Cancel the cycle: zero model mutation, the highlight cleared, the cancellation
+     * announced — the outcome machine's CANCELLED terminal, keyboard leg.
+     * @returns {Object|undefined} The outcome, or `undefined` outside an active cycle.
+     */
+    cycleCancel() {
+        let me = this;
 
-            // admission-first, fail-closed: the host performs the platform work (URL, geometry,
-            // Boolean windowOpen) — falsy means blocked/refused, and the command degrades IN PLACE
-            const vessel = await openVessel({itemId, proxyRect: null, sortZone: null});
+        if (!me.activeCycle) return;
 
-            if (!vessel) {
-                announce({
-                    command         : 'detach',
-                    focusTransferred: false,
-                    itemId,
-                    message         : `Detach unavailable: the popup window was not admitted. ${label} stays docked.`,
-                    terminal        : 'REJECTED'
-                });
-                return {focusTransferred: false, itemId, terminal: 'REJECTED'}
-            }
+        let {itemId, label} = me.activeCycle;
 
-            const operation = {operation: 'detachItem', itemId};
-            let   result;
+        me.activeCycle = null;
+        me.highlightTarget(null);
 
-            try {
-                result = applyOperation(operation)
-            } catch (error) {
-                // a throwing reducer is a host bug, but it must land on the refusal path — an
-                // uncaught throw here would skip the retirement and orphan the vessel
-                result = {document: null, errors: [`detachItem threw: ${error?.message || error}`]}
-            }
+        me.announce({
+            command         : 'transfer',
+            focusTransferred: false,
+            itemId,
+            message         : `Move cancelled. ${label} stays where it is.`,
+            terminal        : 'CANCELLED'
+        });
 
-            if (!result || result.errors?.length || !result.document) {
-                // retirement carries the ITEM identity, not just the window's: the host's vessel
-                // bookkeeping (e.g. connect-race entries) is keyed by itemId, and a retirement
-                // that names only the window leaves that entry stale
-                closeVessel({itemId, ...vessel});
-                announce({
-                    command         : 'detach',
-                    focusTransferred: false,
-                    itemId,
-                    message         : `Detach rejected by the workspace. ${label} stays docked.`,
-                    terminal        : 'REJECTED'
-                });
-                return {focusTransferred: false, itemId, terminal: 'REJECTED'}
-            }
+        return {itemId, terminal: 'CANCELLED'}
+    }
 
-            // the model committed — the vessel owns the item now; sync the view BEFORE the focus
-            // hop so the arriving window already renders the committed truth
-            onDocumentChange(result.document, operation);
+    /**
+     * @summary Commit the transfer to the current candidate — exactly one `commitTransfer`
+     * (the host's commit-or-neither pair adoption), AWAITED TO SETTLEMENT: hosts commit
+     * async document pairs, and success may only be announced (and focus moved) after the
+     * pair actually landed. Returned errors, a rejection/throw, or a missing/malformed
+     * result all land on the REJECTED path — an unproven commit is a refused one. The
+     * highlight clears either way; the terminal says which.
+     * @returns {Promise<Object|undefined>} The outcome, or `undefined` outside an active cycle.
+     */
+    async cycleCommit() {
+        let me = this;
 
-            // focus-transfer denial is a TERMINAL, not an exception: Boolean admission, announced
-            const focusTransferred = !!(await focusVessel(vessel));
+        if (!me.activeCycle) return;
 
-            announce({
-                command: 'detach',
-                focusTransferred,
-                itemId,
-                message: focusTransferred
-                    ? `${label} detached to its own window. Focus moved with it.`
-                    : `${label} detached to its own window. Focus stayed here: the platform declined the transfer.`,
-                terminal: 'COMMITTED_TARGET'
-            });
+        let
+            {itemId, label} = me.activeCycle,
+            target          = me.activeCycle.candidates[me.activeCycle.index];
 
-            return {focusTransferred, itemId, terminal: 'COMMITTED_TARGET', windowName: vessel.windowName}
-        },
+        me.activeCycle = null;
+        me.highlightTarget(null);
 
-        /**
-         * @summary Begin the target cycle for a transfer (or the return home — the same command
-         * aimed at the main workspace): enumerate the legal targets, highlight the first, and
-         * announce the cycle grammar. No targets = fail-closed AND announced.
-         * @param {Object} data
-         * @param {String} data.itemId The focused dock item's durable id.
-         * @param {String} [data.itemLabel] Human label for announcements; falls back to the id.
-         * @param {String} [data.instructions] Host-owned key-grammar sentence appended to every
-         *     candidate announcement — the HOST binds the keys, so the host states them; the
-         *     default names the bare-key grammar.
-         * @returns {Object|null} `{terminal: 'HOVERING_CLAIM', candidates: Number}` or a REJECTED outcome.
-         */
-        cycleStart({instructions, itemId, itemLabel}) {
-            const
-                label      = itemLabel ?? itemId,
-                candidates = enumerateTargets({itemId}) || [];
+        let result;
 
-            if (!candidates.length) {
-                announce({
-                    command         : 'transfer',
-                    focusTransferred: false,
-                    itemId,
-                    message         : `No transfer targets available. ${label} stays where it is.`,
-                    terminal        : 'REJECTED'
-                });
-                return {candidates: 0, itemId, terminal: 'REJECTED'}
-            }
+        try {
+            // AWAITED to settlement: the first real host commits an async document pair —
+            // announcing success before it settles would green-light a commit the workspace
+            // may still refuse (a rejection/throw lands on the refusal path)
+            result = await me.commitTransfer({itemId, target: {tabsId: target.tabsId, workspaceId: target.workspaceId}})
+        } catch (error) {
+            result = {errors: [`commitTransfer threw: ${error?.message || error}`]}
+        }
 
-            activeCycle = {candidates, index: 0, instructions, itemId, label};
-            announceCandidate();
+        // shape validation IS the fail-close: a host answering undefined/null/non-object has
+        // not proven a settled commit, and an unproven commit is a refused one
+        if (!result || !Array.isArray(result.errors)) {
+            result = {errors: ['commitTransfer answered without a settled result shape']}
+        }
 
-            return {candidates: candidates.length, itemId, terminal: 'HOVERING_CLAIM'}
-        },
-
-        /**
-         * @summary Advance the cycle to the next candidate (wrap-around). The host routes arrow
-         * keys here ONLY while a cycle is active — outside one, this is a guarded no-op.
-         */
-        cycleNext() {
-            if (!activeCycle) return;
-
-            activeCycle.index = (activeCycle.index + 1) % activeCycle.candidates.length;
-            announceCandidate()
-        },
-
-        /**
-         * @summary Step the cycle to the previous candidate (wrap-around). Guarded like {@link #cycleNext}.
-         */
-        cyclePrev() {
-            if (!activeCycle) return;
-
-            activeCycle.index = (activeCycle.index - 1 + activeCycle.candidates.length) % activeCycle.candidates.length;
-            announceCandidate()
-        },
-
-        /**
-         * @summary Commit the transfer to the current candidate — exactly one `commitTransfer`
-         * (the host's commit-or-neither pair adoption), AWAITED TO SETTLEMENT: hosts commit
-         * async document pairs, and success may only be announced (and focus moved) after the
-         * pair actually landed. Returned errors, a rejection/throw, or a missing/malformed
-         * result all land on the REJECTED path — an unproven commit is a refused one. The
-         * highlight clears either way; the terminal says which.
-         * @returns {Promise<Object|undefined>} The outcome, or `undefined` outside an active cycle.
-         */
-        async cycleCommit() {
-            if (!activeCycle) return;
-
-            const
-                {itemId, label} = activeCycle,
-                target          = activeCycle.candidates[activeCycle.index];
-
-            activeCycle = null;
-            highlightTarget(null);
-
-            let result;
-
-            try {
-                // AWAITED to settlement: the first real host commits an async document pair —
-                // announcing success before it settles would green-light a commit the workspace
-                // may still refuse (a rejection/throw lands on the refusal path)
-                result = await commitTransfer({itemId, target: {tabsId: target.tabsId, workspaceId: target.workspaceId}})
-            } catch (error) {
-                result = {errors: [`commitTransfer threw: ${error?.message || error}`]}
-            }
-
-            // shape validation IS the fail-close: a host answering undefined/null/non-object has
-            // not proven a settled commit, and an unproven commit is a refused one
-            if (!result || !Array.isArray(result.errors)) {
-                result = {errors: ['commitTransfer answered without a settled result shape']}
-            }
-
-            if (result.errors.length) {
-                announce({
-                    command         : 'transfer',
-                    focusTransferred: false,
-                    itemId,
-                    message         : `Move rejected by the workspace. ${label} stays where it is.`,
-                    terminal        : 'REJECTED'
-                });
-                return {focusTransferred: false, itemId, terminal: 'REJECTED'}
-            }
-
-            const focusTransferred = !!(await focusWorkspace({workspaceId: target.workspaceId}));
-
-            announce({
-                command: 'transfer',
-                focusTransferred,
-                itemId,
-                message: focusTransferred
-                    ? `${label} moved to ${target.label}. Focus moved with it.`
-                    : `${label} moved to ${target.label}. Focus stayed here: the platform declined the transfer.`,
-                terminal: 'COMMITTED_TARGET'
-            });
-
-            return {focusTransferred, itemId, target, terminal: 'COMMITTED_TARGET'}
-        },
-
-        /**
-         * @summary Cancel the cycle: zero model mutation, the highlight cleared, the cancellation
-         * announced — the outcome machine's CANCELLED terminal, keyboard leg.
-         * @returns {Object|undefined} The outcome, or `undefined` outside an active cycle.
-         */
-        cycleCancel() {
-            if (!activeCycle) return;
-
-            const {itemId, label} = activeCycle;
-
-            activeCycle = null;
-            highlightTarget(null);
-
-            announce({
+        if (result.errors.length) {
+            me.announce({
                 command         : 'transfer',
                 focusTransferred: false,
                 itemId,
-                message         : `Move cancelled. ${label} stays where it is.`,
-                terminal        : 'CANCELLED'
+                message         : `Move rejected by the workspace. ${label} stays where it is.`,
+                terminal        : 'REJECTED'
             });
-
-            return {itemId, terminal: 'CANCELLED'}
-        },
-
-        /**
-         * @summary The active cycle's read-only state — `{itemId, index, count}` or `null`. The
-         * host's key-routing gate: route arrows/Enter/Escape to the cycle ONLY while non-null.
-         * @returns {Object|null}
-         */
-        getActiveCycle() {
-            return activeCycle && {count: activeCycle.candidates.length, index: activeCycle.index, itemId: activeCycle.itemId}
+            return {focusTransferred: false, itemId, terminal: 'REJECTED'}
         }
+
+        let focusTransferred = !!(await me.focusWorkspace({workspaceId: target.workspaceId}));
+
+        me.announce({
+            command: 'transfer',
+            focusTransferred,
+            itemId,
+            message: focusTransferred
+                ? `${label} moved to ${target.label}. Focus moved with it.`
+                : `${label} moved to ${target.label}. Focus stayed here: the platform declined the transfer.`,
+            terminal: 'COMMITTED_TARGET'
+        });
+
+        return {focusTransferred, itemId, target, terminal: 'COMMITTED_TARGET'}
+    }
+
+    /**
+     * @summary Advance the cycle to the next candidate (wrap-around). The host routes arrow
+     * keys here ONLY while a cycle is active — outside one, this is a guarded no-op.
+     */
+    cycleNext() {
+        let me = this;
+
+        if (!me.activeCycle) return;
+
+        me.activeCycle.index = (me.activeCycle.index + 1) % me.activeCycle.candidates.length;
+        me.announceCandidate()
+    }
+
+    /**
+     * @summary Step the cycle to the previous candidate (wrap-around). Guarded like {@link #cycleNext}.
+     */
+    cyclePrev() {
+        let me = this;
+
+        if (!me.activeCycle) return;
+
+        me.activeCycle.index = (me.activeCycle.index - 1 + me.activeCycle.candidates.length) % me.activeCycle.candidates.length;
+        me.announceCandidate()
+    }
+
+    /**
+     * @summary Begin the target cycle for a transfer (or the return home — the same command
+     * aimed at the main workspace): enumerate the legal targets, highlight the first, and
+     * announce the cycle grammar. No targets = fail-closed AND announced.
+     * @param {Object} data
+     * @param {String} data.itemId The focused dock item's durable id.
+     * @param {String} [data.itemLabel] Human label for announcements; falls back to the id.
+     * @param {String} [data.instructions] Host-owned key-grammar sentence appended to every
+     *     candidate announcement — the HOST binds the keys, so the host states them; the
+     *     default names the bare-key grammar.
+     * @returns {Object|null} `{terminal: 'HOVERING_CLAIM', candidates: Number}` or a REJECTED outcome.
+     */
+    cycleStart({instructions, itemId, itemLabel}) {
+        let me = this;
+
+        let
+            label      = itemLabel ?? itemId,
+            candidates = me.enumerateTargets({itemId}) || [];
+
+        if (!candidates.length) {
+            me.announce({
+                command         : 'transfer',
+                focusTransferred: false,
+                itemId,
+                message         : `No transfer targets available. ${label} stays where it is.`,
+                terminal        : 'REJECTED'
+            });
+            return {candidates: 0, itemId, terminal: 'REJECTED'}
+        }
+
+        me.activeCycle = {candidates, index: 0, instructions, itemId, label};
+        me.announceCandidate();
+
+        return {candidates: candidates.length, itemId, terminal: 'HOVERING_CLAIM'}
+    }
+
+    /**
+     * @summary Clears the active cycle and destroys the command set.
+     * @param {...*} args
+     */
+    destroy(...args) {
+        this.activeCycle = null;
+        super.destroy(...args)
+    }
+
+    /**
+     * @summary Detach a focused dock item to its own OS popup window — the discrete command
+     * twin of the pointer tear-out: admission-first, exactly-once commit, focus transfer,
+     * every terminal announced.
+     * @param {Object} data
+     * @param {String} data.itemId The focused dock item's durable id.
+     * @param {String} [data.itemLabel] Human label for announcements; falls back to the id.
+     * @returns {Promise<{terminal: String, itemId: String, focusTransferred: Boolean, windowName: (String|undefined)}>} `windowName` only on a committed detach.
+     */
+    async detachItem({itemId, itemLabel}) {
+        let me = this;
+
+        let label = itemLabel ?? itemId;
+
+        // admission-first, fail-closed: the host performs the platform work (URL, geometry,
+        // Boolean windowOpen) — falsy means blocked/refused, and the command degrades IN PLACE
+        let vessel = await me.openVessel({itemId, proxyRect: null, sortZone: null});
+
+        if (!vessel) {
+            me.announce({
+                command         : 'detach',
+                focusTransferred: false,
+                itemId,
+                message         : `Detach unavailable: the popup window was not admitted. ${label} stays docked.`,
+                terminal        : 'REJECTED'
+            });
+            return {focusTransferred: false, itemId, terminal: 'REJECTED'}
+        }
+
+        let operation = {operation: 'detachItem', itemId};
+        let   result;
+
+        try {
+            result = me.applyOperation(operation)
+        } catch (error) {
+            // a throwing reducer is a host bug, but it must land on the refusal path — an
+            // uncaught throw here would skip the retirement and orphan the vessel
+            result = {document: null, errors: [`detachItem threw: ${error?.message || error}`]}
+        }
+
+        if (!result || result.errors?.length || !result.document) {
+            // retirement carries the ITEM identity, not just the window's: the host's vessel
+            // bookkeeping (e.g. connect-race entries) is keyed by itemId, and a retirement
+            // that names only the window leaves that entry stale
+            me.closeVessel({itemId, ...vessel});
+            me.announce({
+                command         : 'detach',
+                focusTransferred: false,
+                itemId,
+                message         : `Detach rejected by the workspace. ${label} stays docked.`,
+                terminal        : 'REJECTED'
+            });
+            return {focusTransferred: false, itemId, terminal: 'REJECTED'}
+        }
+
+        // the model committed — the vessel owns the item now; sync the view BEFORE the focus
+        // hop so the arriving window already renders the committed truth
+        me.onDocumentChange(result.document, operation);
+
+        // focus-transfer denial is a TERMINAL, not an exception: Boolean admission, announced
+        let focusTransferred = !!(await me.focusVessel(vessel));
+
+        me.announce({
+            command: 'detach',
+            focusTransferred,
+            itemId,
+            message: focusTransferred
+                ? `${label} detached to its own window. Focus moved with it.`
+                : `${label} detached to its own window. Focus stayed here: the platform declined the transfer.`,
+            terminal: 'COMMITTED_TARGET'
+        });
+
+        return {focusTransferred, itemId, terminal: 'COMMITTED_TARGET', windowName: vessel.windowName}
+    }
+
+    /**
+     * @summary The active cycle's read-only state — `{itemId, index, count}` or `null`. The
+     * host's key-routing gate: route arrows/Enter/Escape to the cycle ONLY while non-null.
+     * @returns {Object|null}
+     */
+    getActiveCycle() {
+        let me = this;
+
+        return me.activeCycle && {count: me.activeCycle.candidates.length, index: me.activeCycle.index, itemId: me.activeCycle.itemId}
     }
 }
+
+export default Neo.setupClass(KeyboardCommands);

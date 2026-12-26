@@ -152,7 +152,7 @@ test.describe('Neo.dashboard.dock.Workspace back-to-back commits', () => {
             return result
         };
 
-        workspace.onDockZoneDocumentChange(retireTerminal(createDocument()));
+        workspace.onDockZoneDocumentChange({document: retireTerminal(createDocument())});
 
         await settleRefreshTail(workspace);
 

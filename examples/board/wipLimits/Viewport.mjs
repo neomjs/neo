@@ -57,7 +57,6 @@ class WipLimitsViewport extends Viewport {
                 module: Component,
                 cls   : ['workshop-brand'],
                 vdom  : {
-                    tag: 'div',
                     cn : [
                         {tag: 'span', cls: ['workshop-title'],    text: 'Precision repair workshop'},
                         {tag: 'span', cls: ['workshop-subtitle'], text: '16 active benches & instruments · WIP flow control'}
@@ -69,7 +68,6 @@ class WipLimitsViewport extends Viewport {
                 reference: 'overloadPill',
                 role     : 'status',
                 vdom     : {
-                    tag          : 'div',
                     'aria-live'  : 'polite',
                     'aria-atomic': 'true',
                     cn           : [
@@ -89,12 +87,11 @@ class WipLimitsViewport extends Viewport {
                 module   : Component,
                 cls      : ['workshop-stage-strip'],
                 reference: 'stageStrip',
-                vdom     : {tag: 'div', cn: []}
+                vdom     : {cn: []}
             }, '->', {
                 module: Component,
                 cls   : ['workshop-hint'],
                 vdom  : {
-                    tag: 'div',
                     cn : [{
                         tag : 'span',
                         text: 'Drag a repair to rebalance stages, or step a stage limit up and down.'
@@ -152,7 +149,7 @@ class WipLimitsViewport extends Viewport {
     onConstructed() {
         super.onConstructed();
 
-        const
+        let
             me    = this,
             board = me.getReference('board'),
             store = me.getStateProvider().getStore('repairs');
@@ -176,7 +173,7 @@ class WipLimitsViewport extends Viewport {
      * @summary Synchronizes the sub-toolbar stage chips and top overload indicator with live column counts and limits.
      */
     syncStageSummary() {
-        const
+        let
             me           = this,
             board        = me.getReference('board'),
             stageStrip   = me.getReference('stageStrip'),
@@ -186,12 +183,12 @@ class WipLimitsViewport extends Viewport {
             return
         }
 
-        const
+        let
             columns       = board.getColumns(),
             exceededNames = [];
 
         stageStrip.vdom.cn = columns.map(col => {
-            const
+            let
                 {count, status, wipLimit} = col,
                 title                     = col.title ?? status,
                 exceeded                  = wipLimit != null && count > wipLimit,
@@ -231,7 +228,7 @@ class WipLimitsViewport extends Viewport {
         });
         stageStrip.update();
 
-        const hasOverload = exceededNames.length > 0;
+        let hasOverload = exceededNames.length > 0;
 
         overloadPill.toggleCls('is-clear', !hasOverload);
         overloadPill.vdom.cn[0].text = hasOverload ? '▲' : '✓';

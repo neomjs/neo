@@ -150,6 +150,26 @@ class GroupPage extends Container {
             vdom     : {tabIndex: -1},
             text     : me.group.tileHeading || 'Components'
         }, {
+            module   : Container,
+            cls      : ['portal-examples-hidden-tiles'],
+            flex     : 'none',
+            hidden   : true,
+            layout   : {ntype: 'hbox', align: 'center', wrap: 'wrap'},
+            reference: 'hidden-tiles',
+            items    : [{
+                ntype    : 'component',
+                flex     : 'none',
+                reference: 'hidden-tiles-text',
+                tag      : 'p'
+            }, {
+                module : Button,
+                flex   : 'none',
+                handler: 'onShowAllEnvironments',
+                iconCls: 'fa fa-layer-group',
+                text   : 'Show all',
+                ui     : 'ghost'
+            }]
+        }, {
             module        : List,
             bind          : {catalogMode: data => data.catalogMode, exampleTheme: data => data.theme},
             flex          : 'none',
@@ -217,11 +237,15 @@ class GroupPage extends Container {
     }
 
     /**
-     * @summary Writes the group's title, count and sentence into the heading.
+     * @summary Writes the group's title, count and sentence into the heading, and heads the page's sections.
+     *
+     * The sentence describes the whole group, so it rests while the device filter hides some of its tiles. The tile
+     * section then names them beside the Show all action.
      */
     updateHeading() {
         let me                = this,
             {group}           = me,
+            {hiddenTileCount} = group,
             heading           = me.down({reference: 'group-heading'}),
             emptyState        = me.down({reference: 'group-empty'}),
             [title, line]     = heading.vdom.cn,
@@ -230,7 +254,7 @@ class GroupPage extends Container {
             both, name;
 
         title.text = group.title;
-        line.text  = [ExampleGroup.countLabel(group), group.sentence].filter(Boolean).join(' · ');
+        line.text  = [ExampleGroup.countLabel(group), !hiddenTileCount && group.sentence].filter(Boolean).join(' · ');
         heading.update();
 
         if (total === 0) {
@@ -249,18 +273,25 @@ class GroupPage extends Container {
 
             me.down({reference: 'cards-heading'}).hidden = true;
             me.down({reference: 'tiles-heading'}).hidden = true;
+            me.down({reference: 'hidden-tiles'}).hidden  = true;
             return
         }
 
         emptyState && (emptyState.hidden = true);
 
-        // Each kind gets its heading only when the page shows both
-        both = group.tileCount > 0 && total > group.tileCount;
+        // Each kind gets its heading only when the page shows both, or names the tiles the filter hides
+        both = total > group.tileCount && group.tileCount + hiddenTileCount > 0;
         name = group.tileHeading || 'Components';
 
         me.down({reference: 'cards-heading'}).hidden = !both;
-        me.down({reference: 'tiles-heading'}).set({hidden: !both, text: name});
-        me.down({reference: 'jump-tiles'}).text = 'Jump to ' + name
+        me.down({reference: 'tiles-heading'}).set({hidden: !both && !hiddenTileCount, text: name});
+        me.down({reference: 'jump-tiles'}).text = 'Jump to ' + name;
+
+        if (hiddenTileCount) {
+            me.down({reference: 'hidden-tiles-text'}).text = ExampleGroup.hiddenTilesLabel(group, environmentFilter)
+        }
+
+        me.down({reference: 'hidden-tiles'}).hidden = !hiddenTileCount
     }
 }
 

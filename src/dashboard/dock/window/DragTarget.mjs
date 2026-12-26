@@ -2,6 +2,8 @@ import Base            from '../../../core/Base.mjs';
 import DragCoordinator from '../../../manager/DragCoordinator.mjs';
 
 /**
+ * @summary The receiving-window contract implementation for cross-window dock drags.
+ *
  * @class Neo.dashboard.dock.window.DragTarget
  * @extends Neo.core.Base
  *
@@ -335,7 +337,7 @@ class DragTarget extends Base {
             return Promise.resolve(me.currentDragPayload === payload ? me.currentPreview : null)
         }
 
-        const promise = ready.then(previewable => {
+        let promise = ready.then(previewable => {
             if (previewable !== true || me.isDestroyed || me.currentDragPayload !== payload) return null;
 
             if (!me.currentPreview) {
@@ -381,13 +383,13 @@ class DragTarget extends Base {
      * @returns {Boolean|Promise<Boolean>}
      */
     async awaitRemoteDragEmbodiment(draggedItem) {
-        const
+        let
             payload = this.currentDragPayload,
             current = payload?.embodyProxy === true && payload.draggedItem === draggedItem;
 
         if (!current) return false;
 
-        const settled = await (this.awaitDragEmbodiment?.(payload) ?? false);
+        let settled = await (this.awaitDragEmbodiment?.(payload) ?? false);
 
         return settled === true &&
             !this.isDestroyed &&
@@ -454,7 +456,7 @@ class DragTarget extends Base {
         }
 
         try {
-            const operation = preview ? me.previewToOperation?.(preview) : null;
+            let operation = preview ? me.previewToOperation?.(preview) : null;
 
             if (operation) {
                 result = me.commitOperation?.(operation, draggedItem) ?? null
@@ -468,8 +470,8 @@ class DragTarget extends Base {
             throw error
         }
 
-        const settle = committed => {
-            const
+        let settle = committed => {
+            let
                 current  = me.currentDragPayload === payload && !me.isDestroyed,
                 orphaned = committed && !me.isDestroyed && !me.currentDragPayload && me.#unrestoredPayloads.has(payload);
 

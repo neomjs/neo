@@ -7,6 +7,10 @@ import Rectangle from '../../util/Rectangle.mjs';
 let nextGestureId = 0;
 
 /**
+ * @summary Turns pointer gestures into drag events in the main thread and sends them to the App worker.
+ *
+ * It is in `mainThreadAddons` by default, and {@link Neo.draggable.DragZone} needs it. With `moveInMainThread` it moves
+ * the drag proxy itself, and during a window drag it moves the popup window.
  * @class Neo.main.addon.DragDrop
  * @extends Neo.main.addon.Base
  */
@@ -327,6 +331,54 @@ class DragDrop extends Base {
     }
 
     /**
+     * @summary Where the drag proxy belongs for a pointer position, clamped to the boundary. It reads no proxy element,
+     * so a drop that comes before the proxy is in the DOM has its position too.
+     * @param {Object} data
+     * @param {Number} data.clientX
+     * @param {Number} data.clientY
+     * @param {Number|null} [data.resizedSize=null]
+     * @param {Boolean} [data.resizeLocally=false]
+     * @returns {{left: Number, top: Number}}
+     * @protected
+     */
+    getProxyPosition({clientX, clientY, resizedSize=null, resizeLocally=false}) {
+        let me        = this,
+            proxyRect = me.dragProxyRect,
+            rect      = me.boundaryContainerRect,
+            left      = clientX - (me.offsetX || 0),
+            top       = clientY - (me.offsetY || 0);
+
+        if (resizeLocally && Number.isFinite(resizedSize) && me.dragResize?.state) {
+            let resizeState = me.dragResize.state,
+                resizeDelta = resizeState.resizeNext
+                    ? resizeState.startSize - resizedSize
+                    : resizedSize - resizeState.startSize;
+
+            if (resizeState.axis === 'width') {
+                left = resizeState.startCoordinate + resizeDelta - me.offsetX
+            } else if (resizeState.axis === 'height') {
+                top = resizeState.startCoordinate + resizeDelta - me.offsetY
+            }
+        }
+
+        if (rect && !me.allowOverdrag && proxyRect) {
+            if (left < rect.left) {
+                left = rect.left
+            } else if (left > rect.right - proxyRect.width) {
+                left = rect.right - proxyRect.width
+            }
+
+            if (top < rect.top) {
+                top = rect.top
+            } else if (top > rect.bottom - proxyRect.height) {
+                top = rect.bottom - proxyRect.height
+            }
+        }
+
+        return {left, top}
+    }
+
+    /**
      *
      */
     addGlobalEventListeners() {
@@ -372,6 +424,7 @@ class DragDrop extends Base {
     /**
      * @summary Forwards the sensor's terminal: `pointercancel` routes to `drag:cancel`, while an
      * intentional release emits `drag:end` plus `drop` when the hit-test path lands on a drop zone.
+     * `drag:end` carries the proxy's position after the last move, whether or not the proxy was painted yet.
      * @param {Event} event
      */
     onDragEnd(event) {
@@ -413,11 +466,12 @@ class DragDrop extends Base {
                         resizeTargetId  : resize.targetId,
                         resizeVelocity  : resize.velocity
                     } : {}),
-                    dragZoneId: me.dragZoneId,
+                    dragZoneId   : me.dragZoneId,
                     isDrop,
-                    offsetX   : me.offsetX,
-                    offsetY   : me.offsetY,
-                    type      : 'drag:end'
+                    offsetX      : me.offsetX,
+                    offsetY      : me.offsetY,
+                    proxyPosition: me.getProxyPosition({clientX: me.lastClientX, clientY: me.lastClientY}),
+                    type         : 'drag:end'
                 });
 
                 if (isDrop) {
@@ -544,39 +598,8 @@ class DragDrop extends Base {
      * @protected
      */
     applyProxyPosition(clientX, clientY, resizedSize=null, resizeLocally=false) {
-        let me        = this,
-            proxyRect = me.dragProxyRect,
-            rect      = me.boundaryContainerRect,
-            left      = clientX - (me.offsetX || 0),
-            top       = clientY - (me.offsetY || 0);
-
-        if (resizeLocally && Number.isFinite(resizedSize) && me.dragResize?.state) {
-            const
-                resizeState = me.dragResize.state,
-                resizeDelta = resizeState.resizeNext
-                    ? resizeState.startSize - resizedSize
-                    : resizedSize - resizeState.startSize;
-
-            if (resizeState.axis === 'width') {
-                left = resizeState.startCoordinate + resizeDelta - me.offsetX
-            } else if (resizeState.axis === 'height') {
-                top = resizeState.startCoordinate + resizeDelta - me.offsetY
-            }
-        }
-
-        if (rect && !me.allowOverdrag && proxyRect) {
-            if (left < rect.left) {
-                left = rect.left
-            } else if (left > rect.right - proxyRect.width) {
-                left = rect.right - proxyRect.width
-            }
-
-            if (top < rect.top) {
-                top = rect.top
-            } else if (top > rect.bottom - proxyRect.height) {
-                top = rect.bottom - proxyRect.height
-            }
-        }
+        let me          = this,
+            {left, top} = me.getProxyPosition({clientX, clientY, resizedSize, resizeLocally});
 
         if (me.moveHorizontal) {
             me.dragProxyElement.style.left = `${left}px`
@@ -988,7 +1011,7 @@ class DragDrop extends Base {
      * @param {Number}               [data.gestureId] Apply only to the named source gesture
      * @param {Number}               data.scrollFactorLeft
      * @param {Number}               data.scrollFactorTop
-     * @returns {Object} return the boundaryContainerRect
+     * @returns {Object} `boundaryContainerRect`, and where a fixed proxy's 0,0 lies in client coordinates as `fixedOrigin`
      */
     setConfigs(data) {
         let me                    = this,
@@ -1055,19 +1078,22 @@ class DragDrop extends Base {
         }
 
         return {
-            boundaryContainerRect: me.boundaryContainerRect || null
+            boundaryContainerRect: me.boundaryContainerRect || null,
+            fixedOrigin          : DomAccess.getFixedOrigin()
         }
     }
 
     /**
      * @summary Positions the mounted proxy at the last pointer move. A popup-capable zone needs
-     * that move's measured bounds even when the pointer has already come to rest outside.
+     * that move's measured bounds even when the pointer has already come to rest outside. A proxy which mounts
+     * after its drop stays out: the next gesture would take it for its own.
      * @param {Object} data
      * @param {String} data.id
      * @param {Number} [data.gestureId] Only the matching live gesture can complete its boundary observation.
      */
     setDragProxyElement({id, gestureId}) {
         let me = this;
+        if (me.gestureId == null) return;
         if (gestureId != null && (gestureId !== me.gestureId || me.dragCancelled || me.isWindowDragging)) return;
 
         me.dragProxyElement = document.getElementById(id) || null;

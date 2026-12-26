@@ -10,8 +10,7 @@ import StateProvider from '../../../src/state/Provider.mjs';
 import Viewport      from '../../../src/container/Viewport.mjs';
 import {countries}   from './SimulatedConnection.mjs';
 
-const count = value => value.toLocaleString('en-GB'),
-      money = new Intl.NumberFormat('en-GB', {style: 'currency', currency: 'EUR', maximumFractionDigits: 0});
+const money = new Intl.NumberFormat('en-GB', {style: 'currency', currency: 'EUR', maximumFractionDigits: 0});
 
 /**
  * @summary Demonstrates server-owned paging, sorting and filtering with a visibly simulated server.
@@ -95,7 +94,7 @@ class MainContainer extends Viewport {
             flex     : 'none',
             bind     : {store: 'stores.orders'},
             pageSize : 50,
-            totalText: count => `Total: ${count.toLocaleString('en-GB')} rows`,
+            totalText: count => `Total: ${MainContainer.count(count)} rows`,
             items    : {
                 'nav-button-first': {text: 'First', tooltip: 'First page', cls: ['server-side-page-button'],
                     useRippleEffect: false, vdom: {'aria-label': 'First'}},
@@ -114,10 +113,18 @@ class MainContainer extends Viewport {
         }]
     }
 
+    /**
+     * @param {Number} value
+     * @returns {String}
+     */
+    static count(value) {
+        return value.toLocaleString('en-GB')
+    }
+
     /** @summary Subscribes before the initial read so even the first loading state is observable. */
     onConstructed() {
         super.onConstructed();
-        const me    = this,
+        let me      = this,
               store = me.getReference('grid').store;
 
         store.pipeline.connection.on({request: me.onRequest, scope: me});
@@ -136,7 +143,7 @@ class MainContainer extends Viewport {
      * @param {...*} args
      */
     destroy(...args) {
-        const store = this.getReference('grid')?.store;
+        let store = this.getReference('grid')?.store;
         store?.pipeline?.connection?.un({request: this.onRequest, scope: this});
         store?.un({load: this.onStoreLoad, scope: this});
         super.destroy(...args)
@@ -147,7 +154,7 @@ class MainContainer extends Viewport {
      * @param {Object} data
      */
     onCountryChange({value}) {
-        const store   = this.getReference('grid')?.store,
+        let store     = this.getReference('grid')?.store,
               country = value?.id ?? value;
         if (store) store.filters = country === 'all' ? [] : [{property: 'country', operator: '===', value: country}]
     }
@@ -163,12 +170,12 @@ class MainContainer extends Viewport {
 
     /** @summary Replaces the loading receipt only once the response page has reached the Store. */
     onStoreLoad() {
-        const store   = this.getReference('grid').store,
+        let store     = this.getReference('grid').store,
               request = store.pipeline.connection.lastRequest;
 
         if (request?.duration == null || store.count !== request.returned) return;
         this.setBusy(false);
-        this.getReference('request').text = `${this.describeRequest(request)} · ${request.returned} of ${count(request.totalCount)} rows · ${request.duration} ms`
+        this.getReference('request').text = `${this.describeRequest(request)} · ${request.returned} of ${MainContainer.count(request.totalCount)} rows · ${request.duration} ms`
     }
 
     /**
@@ -177,7 +184,7 @@ class MainContainer extends Viewport {
      * @returns {String}
      */
     describeRequest({number, page, pageSize, filters, sorters}) {
-        const sort   = sorters.map(({property, direction}) => `${property} ${direction.toLowerCase()}`).join(', ') || 'none',
+        let sort     = sorters.map(({property, direction}) => `${property} ${direction.toLowerCase()}`).join(', ') || 'none',
               filter = filters.map(({property, value}) => `${property} = ${value}`).join(', ') || 'none';
         return `Request ${number} · page ${page} · size ${pageSize} · sort: ${sort} · filter: ${filter}`
     }
@@ -187,7 +194,7 @@ class MainContainer extends Viewport {
      * @param {Boolean} busy
      */
     setBusy(busy) {
-        const grid = this.getReference('grid');
+        let grid = this.getReference('grid');
         this[busy ? 'addCls' : 'removeCls']('server-side-busy');
         grid.isLoading = busy ? `Fetching page ${grid.store.currentPage} from the simulated server…` : false;
         this.getReference('paging').disabled = busy
@@ -201,7 +208,7 @@ class MainContainer extends Viewport {
 
     /** @summary Reflects the effective boot theme and the next available theme action. */
     syncThemeButton() {
-        const dark = this.getTheme() === 'neo-theme-neo-dark';
+        let dark = this.getTheme() === 'neo-theme-neo-dark';
         this.getReference('themeButton').set({
             iconCls: dark ? 'fa-solid fa-sun' : 'fa-solid fa-moon',
             text   : dark ? 'Light theme' : 'Dark theme'

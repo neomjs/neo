@@ -51,7 +51,7 @@ class ColumnBody extends Container {
      * @param {Object} data
      */
     onScrollCapture(data) {
-        const column = this.parent;
+        let column = this.parent;
         if (data.target.id === this.id &&
             Number(data.target.data?.boardNavigation ?? column?.navigationGeneration) !== column?.navigationGeneration) return;
         super.onScrollCapture(data);

@@ -3,13 +3,24 @@ const Neo = globalThis.Neo || {};
 Neo.config = Neo.config || {};
 
 /**
- * Config object for the neo.mjs framework which will get passed to all workers
+ * Config object of the Engine, which gets passed to all workers
  * You can change the configs, e.g. inside the index.html of your app
  * @memberOf module:Neo
  * @name config
  * @type Object
  */
 const DefaultConfig = {
+    /**
+     * Shows the person at the screen who acts on the app through the Neural Link: a light in the agent's own color on what
+     * it changes, with its name ({@link Neo.ai.AgentLight}). `true` takes both from the agent's id. An object does the same
+     * and sets a name or a color for the ids it lists:
+     * `{'neo-opus-ada': {color: '#efb146', name: 'Ada'}}`.
+     * @default false
+     * @memberOf! module:Neo
+     * @name config.agentLights
+     * @type Boolean|Object
+     */
+    agentLights: false,
     /**
      * true will apply 'neo-body' to the document.body classList
      * @default true
@@ -62,6 +73,15 @@ const DefaultConfig = {
      * @type String|null
      */
 
+    /**
+     * The app's own configured theme order captured by the App worker (`Neo.worker.App#resolveWindowThemes`) before
+     * any `themeCatalog` expansion widens `themes`, so OS preference and defaults still read only the app's own list.
+     * @default null
+     * @memberOf! module:Neo
+     * @name config.configuredThemes
+     * @type String[]|null
+     */
+    configuredThemes: null,
     /**
      * Set this config to false to disable the component logging using Ctrl-Right-Click
      * @default true
@@ -178,7 +198,7 @@ const DefaultConfig = {
     logVdomUpdateCollisions: false,
     /**
      * Add addons for the main thread
-     * ./src/main/addon/ contains all framework related options.
+     * ./src/main/addon/ contains the addons that come with the Engine.
      * You can also create your own addons within your workspace scope. Make sure to put them inside 'src/main/addon/'
      * and prefix them with 'WS/' inside your neo-config.json file.
      * Example: ['DragDrop', 'Stylesheet', 'WS/MyAddon']
@@ -250,7 +270,9 @@ const DefaultConfig = {
      * Path prefixes or regular-expression strings (starting with `'^'`) excluded from client-side link interception
      * when `Neo.config.routerMode === 'pathname'`. Matched against the path after `Neo.config.routerBasePath` so
      * standalone apps, static asset trees, or server-rendered endpoints under the same origin keep native browser
-     * navigation. Ignored in `'hash'` mode.
+     * navigation. An entry starting with `'!'` names routes instead: a path which matches the rest of it belongs to the
+     * router, whatever the other entries or a file extension say (`'!^/docs/Neo\\.'` inside an ignored `/docs/`).
+     * Ignored in `'hash'` mode.
      * @default []
      * @memberOf! module:Neo
      * @name config.routerIgnorePaths
@@ -269,15 +291,34 @@ const DefaultConfig = {
      */
     routerMode: 'hash',
     /**
-     * The theme the window paints first. `MicroLoader` resolves it before Main runs, from `?theme=`, the stored choice
-     * under `themeStorageKey` and the OS color scheme (`Neo.util.Theme#resolveStartTheme`). Unset, the first of
-     * `themes` paints first.
+     * The theme the window paints first. An app may configure an explicit value; otherwise the App worker resolves it
+     * (`Neo.worker.App#resolveWindowThemes`) in precedence order: `?theme=`, `storedTheme` (read under
+     * `themeStorageKey`), configured `startTheme`, OS color scheme, and the first of `themes`
+     * (`Neo.util.Theme#resolveStartTheme`).
      * @default null
      * @memberOf! module:Neo
      * @name config.startTheme
      * @type String|null
      */
     startTheme: null,
+    /**
+     * Raw theme class value read synchronously on Main by `Neo.worker.Manager#detectFeatures()` from `localStorage`
+     * under `themeStorageKey`, forwarded so the App worker resolves `startTheme` without theme logic on Main.
+     * @default null
+     * @memberOf! module:Neo
+     * @name config.storedTheme
+     * @type String|null
+     */
+    storedTheme: null,
+    /**
+     * When true, the App worker (`Neo.worker.App#resolveWindowThemes`) widens `themes` with every registered theme
+     * from `resources/theme-map.json` while keeping the app's original order in `configuredThemes`.
+     * @default false
+     * @memberOf! module:Neo
+     * @name config.themeCatalog
+     * @type Boolean
+     */
+    themeCatalog: false,
     /**
      * The themes an app offers, in order. The first paints first unless `startTheme` names another.
      * @default ['neo-theme-light','neo-theme-dark','neo-theme-neo-light']
@@ -287,8 +328,9 @@ const DefaultConfig = {
      */
     themes: ['neo-theme-light', 'neo-theme-dark', 'neo-theme-neo-light'],
     /**
-     * The `localStorage` key under which an app keeps its user's theme choice. `MicroLoader` reads it, so a stored
-     * theme paints first. Unset, no stored choice applies.
+     * The `localStorage` key under which an app keeps its user's theme choice. `Neo.worker.Manager#detectFeatures()`
+     * forwards its raw value as `storedTheme`, and the App worker resolves `startTheme` from it. Unset, no stored
+     * choice applies.
      * @default null
      * @memberOf! module:Neo
      * @name config.themeStorageKey
@@ -443,12 +485,12 @@ const DefaultConfig = {
     useVdomWorker: false,
     /**
      * buildScripts/injectPackageVersion.mjs will update this value
-     * @default '14.2.0'
+     * @default '14.3.0'
      * @memberOf! module:Neo
      * @name config.version
      * @type String
      */
-    version: '14.2.0'
+    version: '14.3.0'
 };
 
 Object.assign(DefaultConfig, {
@@ -468,6 +510,18 @@ Object.assign(DefaultConfig, {
      * @type String
      */
     workerBasePath: `${Neo.config.basePath || DefaultConfig.basePath}src/worker/`,
+    /**
+     * Development-only worker generation token. A browser keys a SharedWorker by its script URL, and a built mode
+     * separates worker generations through its `buildId`, which the dev (source) mode has none of: an edited module is
+     * served by the dev server while a shared worker another tab keeps alive still runs the earlier code.
+     * Rotate this value in the app's `neo-config.json` and reload one window to start a fresh worker generation for
+     * that window; a built mode ignores it, because its worker URL stays keyed by `buildId`.
+     * @default null
+     * @memberOf! module:Neo
+     * @name config.workerGeneration
+     * @type String|null
+     */
+    workerGeneration: null,
 });
 
 export default DefaultConfig;

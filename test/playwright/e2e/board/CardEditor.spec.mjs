@@ -88,13 +88,15 @@ test.describe('Board, card editor example: a hiring pipeline edited on the card 
 
         // Cancel and Escape write nothing
         await card('c-02').locator('.neo-board-card-menu-button').click();
-        await expect(editor).toBeVisible();
+        await expect(editor).toHaveAttribute('role', 'dialog');
+        await expect(page.getByRole('dialog', {name: 'Edit candidate'})).toHaveAttribute('aria-modal', 'true');
+        await expect(page.locator('.neo-viewport')).toHaveAttribute('inert', '');
         await editor.getByLabel('Role').fill('Staff data analyst');
         await editor.getByRole('button', {name: 'Cancel'}).click();
         await expect(editor).toBeHidden();
 
         await card('c-02').locator('.neo-board-card-menu-button').click();
-        await expect(editor).toBeVisible();
+        await expect(page.getByRole('dialog', {name: 'Edit candidate'})).toBeVisible();
         await expect(editor.getByLabel('Role'), 'Cancel kept the record\'s value').toHaveValue('Data analyst');
         await page.keyboard.press('Escape');
         await expect(editor).toBeHidden();

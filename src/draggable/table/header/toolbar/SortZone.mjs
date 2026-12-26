@@ -2,6 +2,10 @@ import BaseSortZone from '../../../container/SortZone.mjs';
 import NeoArray     from  '../../../../util/Array.mjs';
 
 /**
+ * @summary Reorders the columns of a table when a header button is dragged sideways.
+ *
+ * {@link Neo.table.header.Toolbar} creates it, as its `dragResortable` is `true` by default. The table body rebuilds
+ * its view data when the drag ends.
  * @class Neo.draggable.table.header.toolbar.SortZone
  * @extends Neo.draggable.container.SortZone
  */
@@ -39,6 +43,14 @@ class SortZone extends BaseSortZone {
     adjustProxyRectToParent(rect, parentRect) {
         rect.x = rect.x - parentRect.x - 1;
         rect.y = rect.y - parentRect.y
+    }
+
+    /**
+     * @summary Prevents header column resorting while a sibling header resize gesture is active.
+     * @returns {Boolean}
+     */
+    isResortable() {
+        return super.isResortable() && !this.owner.cls?.includes('neo-is-resizing')
     }
 
     /**

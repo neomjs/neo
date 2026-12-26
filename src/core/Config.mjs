@@ -171,7 +171,7 @@ class Config {
     /**
      * Sets the internal value of the config property directly, without performing
      * an equality check or notifying subscribers.
-     * This method is intended for internal framework use where direct assignment
+     * This method is intended for internal use by the Engine where direct assignment
      * is necessary (e.g., during initial setup or specific internal optimizations).
      * @param {any} newValue - The new value to set directly.
      */

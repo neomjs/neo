@@ -42,6 +42,7 @@ import Neo            from '../../../../src/Neo.mjs';
 import * as core      from '../../../../src/core/_export.mjs';
 import Instance       from '../../../../src/manager/Instance.mjs';
 import MenuList       from '../../../../src/menu/List.mjs';
+import MenuStore      from '../../../../src/menu/Store.mjs';
 
 /**
  * @summary Creates a root or descendant Menu with DOM-dependent mount work neutralized.
@@ -482,8 +483,8 @@ test.describe('Neo.menu.List pointer rest', () => {
 
     test('a rest pending when its menu is destroyed shows nothing, even from a store that outlives the menu', async () => {
         const
-            {root, parentId} = createMountedRoot({autoDestroyStore: false}),
-            {store}          = root,
+            store            = Neo.create(MenuStore),
+            {root, parentId} = createMountedRoot({store}),
             {showSubMenu}    = MenuList.prototype;
 
         let shown = 0;
@@ -622,5 +623,69 @@ test.describe('Neo.menu.List pointer rest', () => {
         root.hideSubMenu(false);
         root.showSubMenu(parentId, parent, true);
         expect(calls).toEqual([{record: parent, subMenu: submenu}])
+    })
+});
+
+test.describe('Neo.menu.List windowId propagation', () => {
+    let menus;
+
+    test.beforeEach(() => {
+        menus = []
+    });
+
+    test.afterEach(() => {
+        menus.forEach(menu => {
+            !menu.isDestroyed && menu.destroy()
+        })
+    });
+
+    test('showSubMenu propagates windowId to child and nested submenus; null fallback stays clean', () => {
+        const
+            root   = createRoot(menus, [{text: 'More'}], {windowId: 42}),
+            record = root.store.getAt(0),
+            nodeId = root.getItemId(record);
+
+        root.showSubMenu(nodeId, record, false);
+
+        const submenu = root.activeSubMenu;
+
+        expect(submenu.windowId).toBe(42);
+
+        submenu.store.getAt(0).items = [{text: 'Deep leaf'}];
+        submenu.showSubMenu(submenu.getItemId(submenu.store.getAt(0)), submenu.store.getAt(0), false);
+
+        const grandSubMenu = submenu.activeSubMenu;
+
+        expect(grandSubMenu.windowId).toBe(42);
+
+        const
+            nullRoot   = createRoot(menus, [{text: 'Other'}], {windowId: null}),
+            nullRecord = nullRoot.store.getAt(0);
+
+        nullRoot.showSubMenu(nullRoot.getItemId(nullRecord), nullRecord, false);
+
+        expect(nullRoot.activeSubMenu.windowId).toBe(null)
+    });
+
+    test('afterSetWindowId propagates updates to all cached submenus including nested ones', () => {
+        const
+            root   = createRoot(menus, [{text: 'More'}], {windowId: 1}),
+            record = root.store.getAt(0),
+            nodeId = root.getItemId(record);
+
+        root.showSubMenu(nodeId, record, false);
+
+        const submenu = root.activeSubMenu;
+
+        submenu.store.getAt(0).items = [{text: 'Deep leaf'}];
+        submenu.showSubMenu(submenu.getItemId(submenu.store.getAt(0)), submenu.store.getAt(0), false);
+
+        const grandSubMenu = submenu.activeSubMenu;
+
+        root.windowId = 99;
+
+        expect(root.windowId).toBe(99);
+        expect(submenu.windowId).toBe(99);
+        expect(grandSubMenu.windowId).toBe(99)
     })
 });

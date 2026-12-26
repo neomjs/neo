@@ -3,6 +3,10 @@ import Component from '../../../src/component/Base.mjs';
 let moduleLoaded = false;
 
 /**
+ * @summary Wraps the `<mwc-textfield>` element of Material Web Components.
+ *
+ * It needs the {@link Neo.main.addon.Mwc} main thread addon, whose page describes the setup, and it fires `change`.
+ * {@link Neo.form.field.Text} is the engine's own field.
  * @class Neo.component.mwc.TextField
  * @extends Neo.component.Base
  */
@@ -237,5 +241,14 @@ class TextField extends Component {
         return Neo.main.addon.Mwc.reportValidity(this.id)
     }
 }
+
+/**
+ * Fires after every change of `value`, by the user or by code, and once at creation.
+ * @event change
+ * @param {Object}                      data
+ * @param {Neo.component.mwc.TextField} data.component
+ * @param {String|undefined}            data.oldValue  Undefined at creation
+ * @param {String}                      data.value
+ */
 
 export default Neo.setupClass(TextField);

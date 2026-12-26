@@ -106,6 +106,8 @@ function pathLength(source, path) {
 }
 
 /**
+ * @summary Main thread addon to simulate native DOM events, used by Neural Link for advanced E2E testing and automation.
+ *
  * Main Thread Addon to simulate native DOM events.
  * Used by Neural Link for advanced E2E testing and automation.
  *

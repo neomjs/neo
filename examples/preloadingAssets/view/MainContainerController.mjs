@@ -46,7 +46,7 @@ class MainContainerController extends Controller {
 
     /** @summary Starts the visible portrait and connects the tab headers to preloading. */
     onMounted() {
-        const tabs = this.getReference('profiles');
+        let tabs = this.getReference('profiles');
 
         if (!Neo.config.hasTouchEvents) {
             tabs.getTabButtons().forEach((button, index) => {
@@ -67,13 +67,13 @@ class MainContainerController extends Controller {
      * @param {Number} index
      */
     async onProfileIntent(index) {
-        const tabs      = this.getReference('profiles'),
+        let tabs        = this.getReference('profiles'),
               selection = tabs.activeIndex;
 
         if (selection === index || this.#cacheOnly) return;
 
         try {
-            const cache = await caches.open(cacheName),
+            let cache   = await caches.open(cacheName),
                   ready = await cache.match(profiles[index].url) || await this.downloadProfile(index, cache);
 
             if (!this.isDestroyed && tabs.activeIndex === selection && !this.#cacheOnly) {
@@ -90,7 +90,7 @@ class MainContainerController extends Controller {
 
     /** @summary Gives touch and keyboard users the same preloading action as hovering over a tab. */
     onPreloadNextTab() {
-        const {activeIndex} = this.getReference('profiles');
+        let {activeIndex} = this.getReference('profiles');
         this.onProfileIntent((activeIndex + 1) % profiles.length)
     }
 
@@ -102,7 +102,7 @@ class MainContainerController extends Controller {
             ? 'Cache-only mode is on. Open a preloaded tab.'
             : 'Network access is enabled for portraits.';
 
-        const {activeIndex} = this.getReference('profiles');
+        let {activeIndex} = this.getReference('profiles');
         if (!this.#cacheOnly && this.getReference('portrait-' + activeIndex).hidden) {
             this.showProfile(activeIndex)
         }
@@ -115,7 +115,7 @@ class MainContainerController extends Controller {
      * @returns {Promise<Boolean>}
      */
     async downloadProfile(index, cache) {
-        const transfer = this.#transfers[index];
+        let transfer = this.#transfers[index];
 
         if (transfer.pending) return transfer.pending;
         if (this.#cacheOnly || this.isDestroyed) return false;
@@ -124,14 +124,14 @@ class MainContainerController extends Controller {
             // A miss reported to a competing caller can predate a transfer that has already finished.
             if (await cache.match(profiles[index].url)) return true;
 
-            const registered = await this.waitFor(() => Boolean(Neo.ServiceWorker?.preloadAssets), {attempts: 250, delay: 20});
+            let registered = await this.waitFor(() => Boolean(Neo.ServiceWorker?.preloadAssets), {attempts: 250, delay: 20});
 
             if (!registered || this.#cacheOnly || this.isDestroyed) return false;
 
             transfer.fetching = true;
             transfer.generation++;
 
-            const {success} = await Neo.ServiceWorker.preloadAssets({
+            let {success} = await Neo.ServiceWorker.preloadAssets({
                 cacheName,
                 files      : [profiles[index].url],
                 forceReload: true
@@ -157,18 +157,18 @@ class MainContainerController extends Controller {
      * @param {Number} index
      */
     async showProfile(index) {
-        const request         = ++this.#opens,
+        let request           = ++this.#opens,
               profile         = profiles[index],
               readsCurrentTab = () => !this.isDestroyed && request === this.#opens,
               transfer        = this.#transfers[index];
 
-        const {fetching, generation} = transfer;
+        let {fetching, generation} = transfer;
 
         try {
-            const cache     = await caches.open(cacheName);
-            let   response  = await cache.match(profile.url);
+            let cache    = await caches.open(cacheName);
+            let response = await cache.match(profile.url);
             // An overlapping transfer can fill the cache during this asynchronous lookup.
-            const fromCache = Boolean(response) && !fetching && generation === transfer.generation;
+            let fromCache = Boolean(response) && !fetching && generation === transfer.generation;
 
             if (!response && await this.downloadProfile(index, cache)) {
                 response = await cache.match(profile.url)
@@ -184,7 +184,7 @@ class MainContainerController extends Controller {
                 return
             }
 
-            const blob = await response.blob();
+            let blob = await response.blob();
 
             if (readsCurrentTab()) {
                 let url = this.#portraits.get(index);

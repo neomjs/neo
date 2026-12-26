@@ -39,7 +39,7 @@ class CellEditing extends Plugin {
     }
 
     /**
-     * Storing editor instances per column
+     * Storing the latest editor instance per column
      * @member {Object} editors={}
      */
     editors = {}
@@ -48,6 +48,31 @@ class CellEditing extends Plugin {
      * @member {Neo.form.field.Base|null} mountedEditor=null
      */
     mountedEditor = null
+    /**
+     * True while {@link #mountEditor} is transitioning between editors, so a
+     * focusLeave from the previous editor's removal does not unmount the new one.
+     * @member {Boolean} isMounting=false
+     * @protected
+     */
+    isMounting = false
+    /**
+     * Monotonic counter identifying the latest {@link #mountEditor} call
+     * @member {Number} mountToken=0
+     * @protected
+     */
+    mountToken = 0
+    /**
+     * The selection model whose `selectionChange` this plugin listens to
+     * @member {Neo.selection.Model|null} observedSelectionModel=null
+     * @protected
+     */
+    observedSelectionModel = null
+    /**
+     * In-flight {@link #unmountEditor} update promise, if any
+     * @member {Promise<void>|null} unmountPromise=null
+     * @protected
+     */
+    unmountPromise = null
 
     /**
      * @param {Object} config
@@ -57,25 +82,23 @@ class CellEditing extends Plugin {
 
         let me               = this,
             {owner}          = me,
-            {selectionModel} = owner;
+            {selectionModel} = owner.body || {};
 
         owner.on({
-            cellDoubleClick     : me.onCellDoubleClick,
-            focusLeave          : me.onFocusLeave,
-            selectionModelChange: me.onSelectionModelChange,
-            scope               : me
+            cellDoubleClick: me.onCellDoubleClick,
+            focusLeave     : me.onFocusLeave,
+            scope          : me
         });
+
+        // selection.Model#register() fires selectionModelChange on the view it registered, the table body
+        owner.body?.on('selectionModelChange', me.onSelectionModelChange, me);
 
         // Connect an already registered selectionModel instance
         if (Neo.typeOf(selectionModel) === 'NeoInstance') {
             me.onSelectionModelChange({value: selectionModel})
         }
 
-        owner.body.keys.add({
-            Enter: 'onTableKeyDown',
-            Space: 'onTableKeyDown',
-            scope: me
-        })
+        owner.body.keys.add(me.getBodyKeys())
     }
 
     /**
@@ -91,13 +114,13 @@ class CellEditing extends Plugin {
     }
 
     /**
-     * Triggered after the disabled config got changed
+     * @summary Closes an open editor once the plugin gets disabled.
      * @param {Boolean} value
      * @param {Boolean} oldValue
      * @protected
      */
     afterSetDisabled(value, oldValue) {
-        oldValue && this.unmountEditor()
+        value && this.unmountEditor()
     }
 
     /**
@@ -115,10 +138,32 @@ class CellEditing extends Plugin {
     }
 
     /**
-     * @param {args} args
+     * @summary Destroys the cached editors. A table which outlives its plugin also gets its cell back, and loses the
+     * listeners and keys `construct()` added.
+     * @param {Array} args
      */
     destroy(...args) {
-        Object.values(this.editors).forEach(editor => {
+        let me      = this,
+            {owner} = me,
+            {body}  = owner || {};
+
+        // A table being destroyed takes its body and selection model with it, so there is nothing to restore
+        if (owner && !owner.isDestroying && !owner.isDestroyed) {
+            me.unmountEditor();
+
+            owner.un({
+                cellDoubleClick: me.onCellDoubleClick,
+                focusLeave     : me.onFocusLeave,
+                scope          : me
+            });
+
+            body && !body.isDestroyed && body.un('selectionModelChange', me.onSelectionModelChange, me);
+
+            me.observeSelectionModel(null);
+            body?.keys?.removeKeys(me.getBodyKeys())
+        }
+
+        Object.values(me.editors).forEach(editor => {
             editor.destroy(false, true)
         });
 
@@ -126,6 +171,16 @@ class CellEditing extends Plugin {
     }
 
     /**
+     * @summary The keys which open an editor on the selected cell, in the shape `KeyNavigation` stores and removes them.
+     * @returns {Object[]}
+     * @protected
+     */
+    getBodyKeys() {
+        return ['Enter', 'Space'].map(key => ({fn: 'onTableKeyDown', key, scope: this}))
+    }
+
+    /**
+     * @summary Opens a fresh editor on a cell. The record holds what {@link #submitEditor} writes: the field's submit value.
      * @param {Object} record
      * @param {String} dataField
      * @returns {Promise<void>}
@@ -135,33 +190,54 @@ class CellEditing extends Plugin {
             return
         }
 
-        let me                  = this,
-            {appName, windowId} = me,
-            {body}              = me.owner,
-            cellId              = body.getCellId(record, dataField),
-            cellNode            = VdomUtil.find(body.vdom, cellId).vdom,
-            column              = me.owner.headerToolbar.getColumn(dataField),
-            editor              = me.editors[dataField],
-            value               = record[dataField],
-            keys;
+        let me = this;
 
-        if (me.mountedEditor) {
-            await me.unmountEditor();
-            await me.timeout(10)
-        }
-
-        if (!column.editable) {
+        if (me.mountedEditor?.record === record && me.mountedEditor?.dataField === dataField) {
+            me.mountedEditor.focus();
             return
         }
 
-        if (!editor) {
+        let token               = ++me.mountToken,
+            {appName, windowId} = me,
+            {body}              = me.owner,
+            cellId              = body.getCellId(record, dataField),
+            column              = me.owner.headerToolbar.getColumn(dataField),
+            value               = record[dataField],
+            cellNode, editor, keys;
+
+        me.isMounting = true;
+
+        try {
+            if (me.unmountPromise) {
+                await me.unmountPromise
+            }
+
+            if (me.mountedEditor) {
+                await me.unmountEditor();
+                await me.timeout(10)
+            }
+
+            if (me.mountToken !== token || me.isDestroyed || me.disabled || !column?.editable) {
+                return
+            }
+
+            cellNode = VdomUtil.find(body.vdom, cellId)?.vdom;
+
+            if (!cellNode) {
+                return
+            }
+
+            // A field reads a submit value only while it is constructed, so a reused editor would reopen on a store key
+            me.editors[dataField]?.destroy(true, true);
+
             me.editors[dataField] = editor = Neo.create({
-                module   : TextField,
+                module                   : TextField,
                 appName,
-                cls      : me.editorCls,
+                cls                      : me.editorCls,
                 dataField,
-                hideLabel: true,
-                parentId : body.id,
+                hideLabel                : true,
+                initialValueIsSubmitValue: true,
+                parentId                 : body.id,
                 record,
                 value,
                 windowId,
@@ -181,23 +257,44 @@ class CellEditing extends Plugin {
             } else {
                 editor.keys = keys
             }
-        } else {
-            editor.originalConfig.value = value;
-            editor.setSilent({record, value})
+
+            me.mountedEditor = editor;
+
+            cellNode.cn = [editor.createVdomReference()];
+            delete cellNode.html;
+
+            body.updateDepth = -1;
+
+            await body.promiseUpdate();
+
+            await me.timeout(30);
+
+            if (me.mountToken === token && !me.isDestroyed && me.mountedEditor === editor) {
+                editor.focus()
+            }
+        } finally {
+            if (me.mountToken === token) {
+                me.isMounting = false
+            }
+        }
+    }
+
+    /**
+     * @summary Moves the `selectionChange` listener to the given selection model, or only drops it for `null`.
+     * @param {Neo.selection.Model|null} selectionModel
+     * @protected
+     */
+    observeSelectionModel(selectionModel) {
+        let me       = this,
+            previous = me.observedSelectionModel;
+
+        if (previous && !previous.isDestroyed) {
+            previous.un('selectionChange', me.onSelectionChange, me)
         }
 
-        me.mountedEditor = editor;
+        selectionModel?.on('selectionChange', me.onSelectionChange, me);
 
-        cellNode.cn = [editor.createVdomReference()];
-        delete cellNode.html;
-
-        body.updateDepth = -1;
-
-        await body.promiseUpdate();
-
-        await me.timeout(30);
-
-        editor.focus()
+        me.observedSelectionModel = selectionModel
     }
 
     /**
@@ -245,6 +342,11 @@ class CellEditing extends Plugin {
      * @returns {Promise<void>}
      */
     async onEditorKeyTab(event, field) {
+        // A held Tab still reaches an editor that the previous Tab has closed
+        if (field !== this.mountedEditor) {
+            return
+        }
+
         let me           = this,
             {store}      = me.owner,
             oldIndex     = store.indexOf(field.record),
@@ -261,6 +363,10 @@ class CellEditing extends Plugin {
      * @returns {Promise<void>}
      */
     async onFocusLeave(data) {
+        if (this.isMounting) {
+            return
+        }
+
         await this.unmountEditor()
     }
 
@@ -278,9 +384,7 @@ class CellEditing extends Plugin {
     onSelectionModelChange(data) {
         let selectionModel = data.value;
 
-        if (selectionModel.ntype.includes('cell')) {
-            selectionModel.on('selectionChange', this.onSelectionChange, this)
-        }
+        this.observeSelectionModel(selectionModel?.ntype?.includes('cell') ? selectionModel : null)
     }
 
     /**
@@ -307,7 +411,7 @@ class CellEditing extends Plugin {
      */
     selectCell({path}) {
         let me               = this,
-            {selectionModel} = me.owner,
+            {selectionModel} = me.owner.body || {},
             i                = 0,
             len              = path.length,
             cellId;
@@ -347,22 +451,38 @@ class CellEditing extends Plugin {
     }
 
     /**
+     * @summary Closes the open editor and renders its row again. A record the store no longer holds has no row to render.
      * @returns {Promise<void>}
      */
     async unmountEditor() {
-        if (!this.mountedEditor) {
+        let me = this;
+
+        if (!me.mountedEditor) {
             return
         }
 
-        let me       = this,
-            record   = me.mountedEditor.record,
+        let record   = me.mountedEditor.record,
             {body}   = me.owner,
             rowIndex = body.store.indexOf(record);
 
         me.mountedEditor = null;
 
+        if (rowIndex < 0) {
+            return
+        }
+
         body.getVdomRoot().cn[rowIndex] = body.createRow({record, rowIndex});
-        await body.promiseUpdate()
+
+        let promise = body.promiseUpdate();
+        me.unmountPromise = promise;
+
+        try {
+            await promise
+        } finally {
+            if (me.unmountPromise === promise) {
+                me.unmountPromise = null
+            }
+        }
     }
 }
 

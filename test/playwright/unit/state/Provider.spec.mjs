@@ -965,4 +965,46 @@ test.describe('Neo.state.Provider hosted-store lifecycle', () => {
         expect(defaultTypedStore.isDestroyed).toBe(true);
         expect(explicitClassNameStore.isDestroyed).toBe(true);
     });
+
+    test('hasStore checks own and ancestor stores silently and getStore returns null with string id on miss', () => {
+        const
+            parentProvider = Neo.create(StateProvider, {
+                stores: {
+                    parentStore: {
+                        data : [{id: 1}],
+                        model: {fields: [{name: 'id'}]}
+                    }
+                }
+            }),
+            childProvider = Neo.create(StateProvider, {
+                parent: parentProvider,
+                stores: {
+                    childStore: {
+                        data : [{id: 2}],
+                        model: {fields: [{name: 'id'}]}
+                    }
+                }
+            }),
+            originalError = console.error,
+            errorCalls    = [];
+
+        console.error = (...args) => errorCalls.push(args);
+
+        try {
+            expect(childProvider.hasStore('childStore')).toBe(true);
+            expect(childProvider.hasStore('parentStore')).toBe(true);
+            expect(childProvider.hasStore('missingStore')).toBe(false);
+            expect(parentProvider.hasStore('childStore')).toBe(false);
+            expect(errorCalls).toEqual([]);
+
+            expect(childProvider.getStore('missingStore')).toBeNull();
+            expect(errorCalls).toHaveLength(1);
+            expect(errorCalls[0][0]).toBe("store 'missingStore' not found inside this stateProvider or parents.");
+            expect(errorCalls[0][1]).toBe(childProvider.id);
+        } finally {
+            console.error = originalError;
+            childProvider.destroy();
+            parentProvider.destroy()
+        }
+    });
 });

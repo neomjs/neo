@@ -83,9 +83,13 @@ function createOl() {
 
     class View extends Options {
         zoom = this.options.zoom
+
         getCenter()       {return this.center}
         getZoom()         {return this.zoom}
+        getMinZoom()      {return this.options.minZoom}
+        getMaxZoom()      {return this.options.maxZoom}
         setCenter(center) {this.center = center}
+        animate(options)  {this.zoom = options.zoom}
     }
 
     class Map extends Options {
@@ -123,6 +127,7 @@ function createOl() {
         Map,
         View,
         color  : {asArray: color => named[color]},
+        easing : {easeOut: value => value},
         control: {Attribution: class Attribution extends Options {}, FullScreen: class FullScreen extends Options {}, Zoom: class Zoom extends Options {}},
         geom   : {Point: class Point extends Options {}},
         layer  : {Tile: class Tile extends Options {}, Vector: class Vector extends Options {}},
@@ -333,6 +338,27 @@ test.describe('main.addon.OpenStreetMaps markers and messages', () => {
         map.emit('moveend');
 
         expect(messages).toEqual([{id: mapId, path: [{cls: [], id: mapId}], type: 'openStreetMapZoomChange', value: 8}])
+    });
+
+    test('setZoom clamps values to the view maximum', async () => {
+        const map = await createMap({
+            maxZoom: 18,
+            minZoom: 1
+        });
+
+        const result = addon.setZoom({
+            id      : mapId,
+            value   : 19,
+            duration: 0
+        });
+
+        expect(result).toMatchObject({
+            success: true,
+            mapId,
+            zoom   : 18
+        });
+
+        expect(map.getView().getZoom()).toBe(18);
     });
 
     test('hovering a marker shows its title and a pointer cursor on the viewport', async () => {

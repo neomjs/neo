@@ -679,7 +679,7 @@ test.describe('Content-sized rows example', () => {
 
             // A monospace face under the name the cells already ask for: the browser swaps it in when it loads
             await page.addStyleTag({content: `@font-face {font-family: "${family}"; ` +
-                'src: url(/node_modules/katex/dist/fonts/KaTeX_Typewriter-Regular.woff2) format("woff2")}'});
+                'src: url(/resources/fonts/ibm-plex-mono/ibm-plex-mono-latin-400.woff2) format("woff2")}'});
 
             await expect.poll(() => page.evaluate(family => document.fonts.load(`16px "${family}"`)
                 .then(faces => faces.some(face => face.status === 'loaded')), family), {message: 'the font arrived'}).toBe(true);

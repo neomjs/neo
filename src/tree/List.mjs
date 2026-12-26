@@ -43,6 +43,7 @@ class Tree extends Base {
          */
         baseCls: ['neo-tree-list'],
         /**
+         * True clears the selection and keeps items from getting selected, while a click still toggles a folder
          * @member {Boolean} disableSelection=false
          * @reactive
          */
@@ -90,12 +91,12 @@ class Tree extends Base {
          */
         _vdom:
         {cn: [
-            {tag: 'ul', cls: ['neo-list-container', 'neo-list'], tabIndex: -1, cn: []}
+            {tag: 'ul', cls: ['neo-list-container', 'neo-list'], role: 'tree', tabIndex: -1, cn: []}
         ]}
     }
 
     /**
-     * Triggered after the draggable config got changed
+     * @summary Lazily creates the tree's DragZone once `draggable` is enabled and syncs item drag classes on runtime toggles.
      * @param {Boolean} value
      * @param {Boolean} oldValue
      * @protected
@@ -108,6 +109,8 @@ class Tree extends Base {
                 console.error('tree.List can be either draggable or dragResortable, not both.', me.id)
             } else if (!me.dragZone) {
                 import('../draggable/tree/DragZone.mjs').then(module => {
+                    if (me.isDestroying || me.isDestroyed || !me.draggable || me.dragZone) return;
+
                     me.dragZone = Neo.create({
                         module  : module.default,
                         appName : me.appName,
@@ -116,12 +119,16 @@ class Tree extends Base {
                         ...me.dragZoneConfig
                     })
                 })
+            } else {
+                me.dragZone.adjustListItemCls(true)
             }
+        } else if (me.dragZone) {
+            me.dragZone.adjustListItemCls(false)
         }
     }
 
     /**
-     * Triggered after the dragResortable config got changed
+     * @summary Lazily creates the tree's SortZone once `dragResortable` is enabled and syncs item drag classes on runtime toggles.
      * @param {Boolean} value
      * @param {Boolean} oldValue
      * @protected
@@ -134,6 +141,8 @@ class Tree extends Base {
                 console.error('tree.List can be either draggable or dragResortable, not both.', me.id)
             } else if (!me.sortZone) {
                 import('../draggable/tree/SortZone.mjs').then(module => {
+                    if (me.isDestroying || me.isDestroyed || !me.dragResortable || me.sortZone) return;
+
                     me.sortZone = Neo.create({
                         module             : module.default,
                         appName            : me.appName,
@@ -143,7 +152,11 @@ class Tree extends Base {
                         ...me.sortZoneConfig
                     })
                 })
+            } else {
+                me.sortZone.adjustListItemCls(true)
             }
+        } else if (me.sortZone) {
+            me.sortZone.adjustListItemCls(false)
         }
     }
 
@@ -169,9 +182,7 @@ class Tree extends Base {
      */
     beforeSetStore(value, oldValue) {
         if (!value) {
-            value = Neo.create(Collection, {
-                keyProperty: 'id'
-            })
+            value = {module: Collection, keyProperty: 'id'}
         }
 
         return super.beforeSetStore(value, oldValue)
@@ -179,7 +190,7 @@ class Tree extends Base {
 
 
     /**
-     * Collapses all folders
+     * @summary Collapses all folders, skipping records without a rendered item.
      * @param {Boolean} [silent]=false Set silent to true to prevent a vnode update
      */
     collapseAll(silent=false) {
@@ -189,9 +200,9 @@ class Tree extends Base {
 
         me.store.forEach(item => {
             if (!item.isLeaf) {
-                node = me.getVdomChild(me.getItemId(item.id), me.vdom);
+                node = me.getVdomChild(me.getItemId(me.getRecordId(item)), me.vdom);
 
-                if (me.#setFolderOpen(node, false, item)) {
+                if (node && me.#setFolderOpen(node, false, item)) {
                     hasMatch = true
                 }
             }
@@ -251,11 +262,13 @@ class Tree extends Base {
         }
 
         itemVdom = {
-            tag: 'li',
+            tag         : 'li',
             cls,
-            id   : me.getItemId(record[keyProperty]),
-            level: record.level,
-            cn   : [{
+            id          : me.getItemId(record[keyProperty]),
+            level       : record.level,
+            role        : 'treeitem',
+            'aria-level': record.level + 1,
+            cn          : [{
                 tag  : 'span',
                 cls  : contentCls,
                 html : record[me.displayField],
@@ -271,6 +284,11 @@ class Tree extends Base {
             }
         };
 
+        // WAI-ARIA Tree View: only a parent node carries aria-expanded, a leaf leaves it out
+        if (!record.isLeaf) {
+            itemVdom['aria-expanded'] = !record.collapsed
+        }
+
         if (me.itemsFocusable) {
             itemVdom.tabIndex = -1
         }
@@ -284,7 +302,7 @@ class Tree extends Base {
     }
 
     /**
-     * Recursively generates the VDOM tree structure starting from a given parent.
+     * @summary Recursively generates the VDOM tree structure starting from a given parent.
      *
      * This method implements the recursive logic required to turn a flat store into a
      * hierarchical DOM structure.
@@ -319,6 +337,7 @@ class Tree extends Base {
                     cls      : ['neo-list'],
                     cn       : [],
                     removeDom: hidden,
+                    role     : 'group',
                     style    : {
                         paddingLeft: '15px'
                     }
@@ -334,7 +353,7 @@ class Tree extends Base {
 
                 tmpRoot.cn.push(me.createItem(record));
 
-                me.createItemLevel(record.id, tmpRoot, level + 1, record.hidden || hidden || record.collapsed)
+                me.createItemLevel(me.getRecordId(record), tmpRoot, level + 1, record.hidden || hidden || record.collapsed)
             })
         }
 
@@ -361,7 +380,16 @@ class Tree extends Base {
     }
 
     /**
-     * Expands all folders
+     * @summary Destroys the tree's sort zone before delegating list and component teardown.
+     * @param {...*} args
+     */
+    destroy(...args) {
+        this.sortZone?.destroy();
+        super.destroy(...args)
+    }
+
+    /**
+     * @summary Expands all folders, skipping records without a rendered item.
      * @param {Boolean} silent=false Set silent to true to prevent a vnode update
      */
     expandAll(silent=false) {
@@ -371,9 +399,9 @@ class Tree extends Base {
 
         me.store.forEach(item => {
             if (!item.isLeaf) {
-                node = me.getVdomChild(me.getItemId(item.id), me.vdom);
+                node = me.getVdomChild(me.getItemId(me.getRecordId(item)), me.vdom);
 
-                if (me.#setFolderOpen(node, true, item)) {
+                if (node && me.#setFolderOpen(node, true, item)) {
                     hasMatch = true
                 }
             }
@@ -394,7 +422,7 @@ class Tree extends Base {
 
         me.expandParents(itemId);
 
-        const
+        let
             id   = me.getItemId(itemId),
             rect = await me.waitForDomRect({id, attempts: 20, delay: 50});
 
@@ -447,27 +475,32 @@ class Tree extends Base {
             isFiltered = true,
             hasValue   = Boolean(value),
             valueRegEx = hasValue ? new RegExp(StringUtil.escapeRegExp(String(value)), 'gi') : null,
-            childReturnValue, directMatch, itemFiltered, node;
+            childReturnValue, directMatch, html, itemFiltered, node, recordId;
 
         me.store.forEach(item => {
             if (item.parentId === parentId) {
                 directMatch = false;
-                node        = me.getVdomChild(me.getItemId(item.id), me.vdom);
+                recordId    = me.getRecordId(item);
+                node        = me.getVdomChild(me.getItemId(recordId), me.vdom);
+                html        = item[property];
 
                 if (hasValue) {
-                    node.cn[0].html = item[property].replace(valueRegEx, match => {
+                    html = html.replace(valueRegEx, match => {
                         directMatch = true;
                         return `<span class="neo-highlight-search">${match}</span>`
                     })
-                } else {
-                    node.cn[0].html = item[property]
+                }
+
+                if (node) {
+                    node.cn[0].html = html
                 }
 
                 if (item.isLeaf) {
                     childReturnValue = true
                 } else {
-                    childReturnValue = me.filter(property, value, item.id, directMatch || parentMatch);
-                    me.#setFolderOpen(node, !hasValue || directMatch || !childReturnValue, item)
+                    childReturnValue = me.filter(property, value, recordId, directMatch || parentMatch);
+
+                    node && me.#setFolderOpen(node, !hasValue || directMatch || !childReturnValue, item)
                 }
 
                 itemFiltered = hasValue && !(directMatch || parentMatch || !childReturnValue);
@@ -476,7 +509,9 @@ class Tree extends Base {
                     isFiltered = false
                 }
 
-                node.style.display = itemFiltered ? 'none' : 'flex'
+                if (node) {
+                    node.style.display = itemFiltered ? 'none' : 'flex'
+                }
             }
         });
 
@@ -488,8 +523,8 @@ class Tree extends Base {
     }
 
     /**
-     * Updates a folder VDOM node's open state, sticky positioning, and child list visibility, and writes the state
-     * to the folder's record as `collapsed`, so a render from the store keeps it.
+     * Updates a folder VDOM node's open state, `aria-expanded`, sticky positioning, and child list visibility, and
+     * writes the state to the folder's record as `collapsed`, so a render from the store keeps it.
      * @param {Object} node
      * @param {Boolean} isOpen
      * @param {Object|null} record The folder's record
@@ -505,6 +540,7 @@ class Tree extends Base {
         }
 
         NeoArray[isOpen ? 'add' : 'remove'](node.cls, 'neo-folder-open');
+        node['aria-expanded'] = isOpen;
 
         ({parentNode, index} = VDomUtil.find(me.vdom, node.id));
         nextSibling          = parentNode.cn[index + 1];
@@ -713,7 +749,7 @@ class Tree extends Base {
                 y               = 0,
                 stuckCandidates = {};
 
-            const traverse = (node) => {
+            let traverse = (node) => {
                 if (!node.cn) return;
 
                 let lastFolderOpen = true;
@@ -779,6 +815,7 @@ class Tree extends Base {
     }
 
     /**
+     * @summary Re-renders the item of a mutated record. A record without a rendered item is ignored.
      * @param {Object} data
      * @param {Object[]} data.fields Each field object contains the keys: name, oldValue, value
      * @param {Number} data.index
@@ -786,13 +823,70 @@ class Tree extends Base {
      * @param {Object} data.record
      */
     onStoreRecordChange(data) {
-        let me                  = this,
-            {record}            = data,
-            {index, parentNode} = VDomUtil.find(me.vdom, me.getItemId(record.id));
+        let me       = this,
+            {record} = data,
+            found    = VDomUtil.find(me.vdom, me.getItemId(me.getRecordId(record)));
 
-        parentNode.cn[index] = me.createItem(record);
+        if (found?.parentNode) {
+            found.parentNode.cn[found.index] = me.createItem(record);
+            me.update()
+        }
+    }
 
-        me.update()
+    /**
+     * @summary Opens or closes one folder, invoking `onFolderItemClick()` when expanding so lazy-loading
+     * subclasses can load children before opening or cancel expansion by returning `false`.
+     *
+     * Keyboard navigation in `Neo.selection.TreeModel` uses this to expand and collapse folders.
+     * Remains synchronous when `onFolderItemClick()` returns `undefined` or `false`, and returns a
+     * Promise resolving to the change flag when `onFolderItemClick()` returns a thenable.
+     * @param {Object}  record The folder's record
+     * @param {Boolean} isOpen True to expand the folder, false to collapse it
+     * @returns {Boolean|Promise<Boolean>} true if the folder open state changed
+     */
+    toggleFolder(record, isOpen) {
+        let me      = this,
+            vnodeId = record && !record.isLeaf ? me.getItemId(record[me.getKeyProperty()]) : null,
+            node    = vnodeId ? me.getVdomChild(vnodeId) : null,
+            hookResult;
+
+        if (!node || node.cls.includes('neo-folder-open') === Boolean(isOpen)) {
+            return false
+        }
+
+        if (isOpen) {
+            hookResult = me.onFolderItemClick(record, node);
+
+            if (hookResult === false) {
+                return false
+            }
+
+            if (Neo.isFunction(hookResult?.then)) {
+                return hookResult.then(result => {
+                    if (result === false || me.isDestroyed) {
+                        return false
+                    }
+
+                    let freshNode = me.getVdomChild(vnodeId);
+
+                    if (freshNode && me.#setFolderOpen(freshNode, true, record)) {
+                        me.update();
+                        return true
+                    }
+
+                    return false
+                })
+            }
+
+            node = me.getVdomChild(vnodeId)
+        }
+
+        if (node && me.#setFolderOpen(node, Boolean(isOpen), record)) {
+            me.update();
+            return true
+        }
+
+        return false
     }
 }
 

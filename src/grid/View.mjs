@@ -131,8 +131,8 @@ class View extends Base {
         /**
          * The largest scroll extent in px the bodies and the vertical scrollbar take. A mounted view sets it to the
          * browser's cap ({@link Neo.main.DomAccess#getMaxScrollHeight}) less 1%, because Gecko corrupts the layout
-         * values it reports close to its cap. Fixed rows past it scroll in pages, see {@link #pageOffset}.
-         * Content-sized rows stop at it.
+         * values it reports close to its cap. Rows past it scroll in pages (fixed-height and content-sized unless
+         * {@link Neo.grid.RowScroll#allowPaging} is disabled), see {@link #pageOffset}.
          * @member {Number} maxScrollHeight_=Infinity
          * @reactive
          */
@@ -151,7 +151,7 @@ class View extends Base {
             value         : [0, 0]
         },
         /**
-         * True while fixed rows reach past {@link #maxScrollHeight} and scroll in pages, see {@link Neo.grid.RowScroll}
+         * True while rows reach past {@link #maxScrollHeight} and scroll in pages, see {@link Neo.grid.RowScroll}
          * @member {Boolean} paged_=false
          * @protected
          * @reactive
@@ -162,6 +162,11 @@ class View extends Base {
          * @member {Object|null} pluginAnimateRowsConfig=null
          */
         pluginAnimateRowsConfig: null,
+        /**
+         * Optional config object forwarded to {@link Neo.grid.plugin.ContentSizedRows} when {@link #contentSizedRows} turns on.
+         * @member {Object|null} pluginContentSizedRowsConfig=null
+         */
+        pluginContentSizedRowsConfig: null,
         /**
          * View-owned vertical scroll coordinate helper managing logical ↔ physical paging, scroll corrections,
          * epochs, and load resets. Accepts a {@link Neo.grid.RowScroll} class, subclass, config object, or instance.
@@ -405,9 +410,7 @@ class View extends Base {
     get selectedRecords() {
         let {rowSelectionModel} = this;
 
-        if (!rowSelectionModel) {
-            return []
-        }
+        if (!rowSelectionModel || !this.store) return [];
 
         return rowSelectionModel.selectedRows.map(id => rowSelectionModel.getRowRecord(id)).filter(Boolean)
     }
@@ -682,14 +685,17 @@ class View extends Base {
 
     /**
      * @summary Moves the logical scroll offset by a queued scroll correction through {@link #rowScroll}.
+     * Refreshes scroll pages first so {@link Neo.grid.RowScroll#applyCorrection} composes any page-step shift or
+     * unpaged↔paged transition atomically into one physical correction.
      * Narrow protected scroll-correction seam consumed by {@link Neo.grid.plugin.ContentSizedRows} so the plugin
      * never mutates scroll-correction state directly.
-     * @param {Number} correction The distance in px
+     * @param {Number} correction The logical distance in px
      * @protected
      */
     applyScrollCorrection(correction) {
         let me = this;
 
+        me.updateScrollPages();
         me.scrollTop = me.rowScroll.applyCorrection(me.scrollTop, correction)
     }
 
@@ -759,11 +765,16 @@ class View extends Base {
 
         me.fire('storeChange', {oldValue, value});
 
-        // a store that already holds its records fires no load for them
-        if (value?.count) {
-            me.adoptSelectedRecords();
-            me.updateScrollHeight(!me.mounted)
+        if (me.isDestroying || me.gridContainer?.isDestroying || (!oldValue && !value?.count)) return;
+
+        // Neither detaching nor attaching an already populated store fires a load to refresh the row pool.
+        value?.count && me.adoptSelectedRecords();
+
+        if (me.mounted && me.rowPoolSize && (!oldValue || !value) && !value?.isLoading) {
+            return me.onStoreLoad({adoptSelection: false})
         }
+
+        me.updateScrollHeight(!me.mounted)
     }
 
     /**
@@ -856,7 +867,7 @@ class View extends Base {
     createViewData(silent=false, force=false) {
         let me = this;
 
-        if (!me.store || me.store.isLoading || me.availableRows < 1) {
+        if (me.store ? me.store.isLoading || me.availableRows < 1 : !me.rowPoolSize) {
             return
         }
 
@@ -879,7 +890,7 @@ class View extends Base {
         let dirty = me.renderBodies({force, updatePages: true});
 
         if (!silent && (dirty || force || me.#dirtyWindow || me.rowScroll.hasPendingCorrection)) {
-            me.rowScroll.recordRendered(me.scrollTop);
+            me.rowScroll.recordRendered();
             me.flushWindow()
         }
     }
@@ -1202,13 +1213,15 @@ class View extends Base {
     }
 
     /**
-     * @summary Returns the logical scroll extent in px: {@link #getContentHeight} plus one row of scroll room.
+     * @summary Returns the logical scroll extent in px: {@link #getContentHeight} plus one row of scroll room, or 0
+     * without rows.
      * @returns {Number}
      */
     getScrollExtent() {
-        let {rowGeometry, rowHeight} = this;
+        let {rowGeometry, rowHeight} = this,
+            contentHeight            = this.getContentHeight();
 
-        return this.getContentHeight() + (rowGeometry ? rowGeometry.estimate : rowHeight)
+        return contentHeight > 0 ? contentHeight + (rowGeometry ? rowGeometry.estimate : rowHeight) : 0
     }
 
     /**
@@ -1402,11 +1415,11 @@ class View extends Base {
             }
         }
 
-        if (me.availableRows < 1) {
+        if (me.store && me.availableRows < 1) {
             let heightDirty;
 
             if (me.mounted && !postChunkLoad) {
-                me.rowScroll.recordRendered(me.scrollTop)
+                me.rowScroll.recordRendered()
             }
 
             heightDirty = me.updateScrollHeight(!me.mounted);
@@ -1646,24 +1659,24 @@ class View extends Base {
     renderBodies({force=false, updatePages=true}={}) {
         let me          = this,
             {store}     = me,
-            readyBodies = me.bodies.filter(body =>
+            readyBodies = !store ? me.bodies : me.bodies.filter(body =>
                 body._containerWidth > 0 &&
                 body.columnPositions.getCount() > 0 &&
                 body.mountedColumns[1] >= 0
             );
 
-        if (!store || store.isLoading || me.availableRows < 1 || readyBodies.length < 1) {
+        if (readyBodies.length < 1 || (store ? store.isLoading || me.availableRows < 1 : !me.rowPoolSize)) {
             return false
         }
 
         me.updateMountedAndVisibleRows();
-        me.rowScroll.recordRendered(me.scrollTop);
+        me.rowScroll.recordRendered();
 
         let [mountedStart, mountedEnd] = me.mountedRows,
-            countRecords               = store.count,
+            countRecords               = store?.count ?? 0,
             windowSize                 = Math.max(me.availableRows + 2 * me.bufferRowRange, mountedEnd - mountedStart),
             currentPool                = Math.max(0, ...readyBodies.map(body => body.items.length)),
-            poolSize                   = Math.min(windowSize, Math.max(currentPool, countRecords)),
+            poolSize                   = store ? Math.min(windowSize, Math.max(currentPool, countRecords)) : currentPool,
             dirty                      = false;
 
         me.rowPoolSize = poolSize;
@@ -2020,7 +2033,7 @@ class View extends Base {
 
             if (!force && !windowChanged && !columnsChanged && !me.#dirtyWindow && !pageChanged) {
                 if (!me.#deferredViewData) {
-                    me.rowScroll.recordRendered(scrollTop)
+                    me.rowScroll.recordRendered()
                 }
 
                 return
@@ -2036,7 +2049,7 @@ class View extends Base {
 
         let dirty = me.renderBodies({force, updatePages: false});
 
-        me.rowScroll.recordRendered(scrollTop);
+        me.rowScroll.recordRendered();
 
         if (!force && !dirty && !me.#dirtyWindow && !me.rowScroll.hasPendingCorrection) {
             return
@@ -2088,6 +2101,7 @@ class View extends Base {
 
                         plugins.push({
                             module  : module.default,
+                            ...me.pluginContentSizedRowsConfig,
                             disabled: !me.contentSizedRows
                         });
 
@@ -2275,7 +2289,7 @@ class View extends Base {
     updateMountedAndVisibleRows() {
         let me                                                              = this,
             {availableRows, bufferRowRange, rowGeometry, startIndex, store} = me,
-            countRecords                                                    = store.count,
+            countRecords                                                    = store?.count ?? 0,
             windowSize                                                      = availableRows + 2 * bufferRowRange,
             endIndex                                                        = rowGeometry ?
                 Math.min(countRecords, rowGeometry.indexAt(me.scrollTop + me.availableHeight)) :
@@ -2324,11 +2338,11 @@ class View extends Base {
     updateScrollHeight(silent=false, updatePages=true) {
         let me           = this,
             countRecords = me.#initialTotalSize || me.store?.count || 0,
-            dirty        = false,
-            height;
+            dirty        = false;
 
-        if (countRecords > 0 && me.rowHeight > 0) {
-            height = `${Math.min(me.getScrollExtent(), me.maxScrollHeight)}px`;
+        if (me.rowHeight > 0) {
+            // no rows: drop the inline height so the body falls back to CSS `height: 100%`
+            let height = countRecords > 0 ? `${Math.min(me.getScrollExtent(), me.maxScrollHeight)}px` : null;
 
             me.bodies.forEach(body => {
                 if (body.setScrollHeight(height)) {
@@ -2369,15 +2383,57 @@ class View extends Base {
         }
 
         me.paged = rowScroll.syncGeometry({
-            allowPaging: !me.rowGeometry,
-            extent     : me.getScrollExtent(),
-            maxExtent  : me.maxScrollHeight,
-            viewHeight : me.availableHeight
+            extent    : me.getScrollExtent(),
+            maxExtent : me.maxScrollHeight,
+            viewHeight: me.availableHeight
         });
 
         return rowScroll
     }
 }
+
+/**
+ * Fires when a row-geometry-enabled View starts adopting selected records while handling a store load or attaching a
+ * populated store. Carries no data.
+ * @event storeLoad
+ */
+
+/**
+ * Fires after the View binds a new store and unbinds the previous one.
+ * @event storeChange
+ * @param {Object}               data
+ * @param {Neo.data.Store|null}  data.oldValue The previous store
+ * @param {Neo.data.Store|null}  data.value    The new store
+ */
+
+/**
+ * Fires when a row-geometry-enabled View receives its store's filter event, before animation or row rendering.
+ * Carries no data.
+ * @event storeFilter
+ */
+
+/**
+ * Fires when a row-geometry-enabled View receives non-empty record changes, before it updates selection and rows.
+ * @event storeRecordChange
+ * @param {Object}          data
+ * @param {Object[]}        data.fields One `{name, oldValue, value}` entry per changed field
+ * @param {Neo.data.Record} data.record The changed record
+ */
+
+/**
+ * Fires after at least one body adopts a new silent scrolling state.
+ * @event isScrollingChange
+ * @param {Object}  data
+ * @param {Boolean} data.value The scrolling state applied to the bodies
+ */
+
+/**
+ * Fires after `setRowGeometry()` installs or clears the active geometry and synchronizes the scrollbar addons,
+ * before the View re-renders.
+ * @event rowGeometryChange
+ * @param {Object}                    data
+ * @param {Neo.grid.RowGeometry|null} data.rowGeometry The new row geometry
+ */
 
 /**
  * Fires when the visible window reaches the store's last `bufferRowRange` rows — once per entry,
@@ -2390,6 +2446,29 @@ class View extends Base {
  * @param {Number} data.startIndex The visible window's start.
  * @param {Number} data.total      The store's total behind its filters.
  * @returns {Object}
+ */
+
+/**
+ * Fires when a click deselects a row.
+ * @event deselect
+ * @param {Object}          data
+ * @param {Neo.data.Record} data.record
+ */
+
+/**
+ * Fires after a resize or after rows got redrawn, while the rows take their height from their content. Carries no data.
+ * @event rowMeasureRequest
+ * @protected
+ */
+
+/**
+ * Fires when a click or an arrow key selects a row. To hear every change, also one by code, listen to
+ * {@link Neo.selection.Model} and its `selectionChange` instead.
+ * @event select
+ * @param {Object}            data
+ * @param {Neo.data.Record}   [data.record]    The row
+ * @param {Neo.data.Record[]} [data.records]   Set instead of `record` when a cell was selected
+ * @param {String[]}          [data.selection] The ids of the selected cells
  */
 
 export default Neo.setupClass(View);

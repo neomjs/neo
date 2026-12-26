@@ -58,6 +58,7 @@ export const PLAYWRIGHT_DISABLED_FEATURES = [
     'LensOverlay',
     'MediaRouter',
     'PaintHolding',
+    'SuppressFullscreenFromUnfocusedView',
     'ThirdPartyStoragePartitioning',
     'AvoidCorsURLLoaderRestartOnRedirect',
     'TcpPortRandomizationWin',

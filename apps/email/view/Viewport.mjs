@@ -20,7 +20,7 @@ class Viewport extends BaseViewport {
     async onConstructed() {
         super.onConstructed();
 
-        const url = await Neo.Main.getByPath({path: 'document.URL', windowId: this.windowId});
+        let url = await Neo.Main.getByPath({path: 'document.URL', windowId: this.windowId});
 
         if (this.isDestroyed) {
             return

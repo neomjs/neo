@@ -1,6 +1,6 @@
 import BoardContainer   from '../../../src/board/Container.mjs';
 import Button           from '../../../src/button/Base.mjs';
-import {isCardOverdue}  from '../../../src/board/CardItems.mjs';
+import CardItems        from '../../../src/board/CardItems.mjs';
 import Component        from '../../../src/component/Base.mjs';
 import Container        from '../../../src/container/Base.mjs';
 import DateUtil         from '../../../src/util/Date.mjs';
@@ -87,6 +87,8 @@ class DueDatesViewport extends Viewport {
                 module   : Label,
                 cls      : ['due-summary-pill'],
                 reference: 'summary-pill',
+                role     : 'status',
+                vdom     : {'aria-live': 'polite'},
                 text     : '5 overdue · 2 today · 20 cards'
             }, {
                 module: Component,
@@ -127,7 +129,6 @@ class DueDatesViewport extends Viewport {
                 module: Component,
                 cls   : ['due-legend'],
                 vdom  : {
-                    tag         : 'div',
                     'aria-label': 'Deadline states',
                     cn          : [
                         {tag: 'span', cls: ['due-legend-chip', 'is-overdue'], text: '! Overdue'},
@@ -170,6 +171,20 @@ class DueDatesViewport extends Viewport {
     #baselineSnapshot = null
 
     /**
+     * Tracks whether the zero-overdue announcement has already been made.
+     * @member {Boolean} #zeroOverdueAnnounced=false
+     * @private
+     */
+    #zeroOverdueAnnounced = false
+
+    /**
+     * The deadline item's calendar-day snapshot, shared by badges, filters and summary.
+     * @member {Object} #dueDateItem
+     * @private
+     */
+    #dueDateItem = DUE_DATE_ITEM
+
+    /**
      * @summary Applies or clears the store's overdue filter and synchronizes toolbar controls when `lateOnly` changes.
      * @param {Boolean} value
      * @param {Boolean} oldValue
@@ -180,7 +195,7 @@ class DueDatesViewport extends Viewport {
             return
         }
 
-        const
+        let
             me     = this,
             store  = me.#getDeliverablesStore(),
             board  = me.getReference('board'),
@@ -194,10 +209,12 @@ class DueDatesViewport extends Viewport {
             board.toggleCls('is-late-only', Boolean(value))
         }
 
+        me.syncDateReference();
+
         if (store) {
             store.filters = value ? [{
                 fields               : ['dueDate', 'status'],
-                filterBy             : ({item}) => !isCardOverdue(item, DUE_DATE_ITEM),
+                filterBy             : ({item}) => !CardItems.isCardOverdue({item: me.#dueDateItem, record: item}),
                 reapplyOnRecordChange: true
             }] : []
         }
@@ -211,7 +228,7 @@ class DueDatesViewport extends Viewport {
     onConstructed() {
         super.onConstructed();
 
-        const
+        let
             me    = this,
             store = me.#getDeliverablesStore();
 
@@ -232,9 +249,14 @@ class DueDatesViewport extends Viewport {
      * @summary Restores the 20-card relative-to-today dataset and clears the `Late only` filter.
      */
     onResetBoard() {
-        const
-            me    = this,
-            store = me.#getDeliverablesStore();
+        let
+            me               = this,
+            board            = me.getReference('board'),
+            store            = me.#getDeliverablesStore(),
+            resetButton      = me.getReference('reset-button'),
+            lateFilterButton = me.getReference('late-filter-button');
+
+        board?.cardEditor?.cancel();
 
         if (me.lateOnly) {
             me.lateOnly = false
@@ -245,7 +267,10 @@ class DueDatesViewport extends Viewport {
             me.#captureBaseline(store)
         }
 
-        me.syncSummary()
+        me.syncSummary();
+
+        board?.announce('Due dates board reset to its initial state.');
+        lateFilterButton?.focus({restoreFrom: resetButton?.id})
     }
 
     /**
@@ -256,23 +281,58 @@ class DueDatesViewport extends Viewport {
     }
 
     /**
+     * @summary Advances the calendar anchor on the next projection action and refreshes the existing card items.
+     * @description The board updates existing cards only when a summary or filter action observes a changed day.
+     * The filter and summary consume the same snapshot; this does not schedule an autonomous midnight refresh.
+     * @returns {Boolean} Whether the local calendar day changed
+     * @protected
+     */
+    syncDateReference() {
+        let
+            me       = this,
+            board    = me.getReference('board'),
+            todayIso = DateUtil.convertToyyyymmdd(new Date());
+
+        if (me.#dueDateItem.referenceDate === todayIso) {
+            return false
+        }
+
+        me.#dueDateItem = {...DUE_DATE_ITEM, referenceDate: todayIso};
+
+        if (board) {
+            board.cardItems = CARD_ITEMS.map(item => item === DUE_DATE_ITEM ? me.#dueDateItem : item)
+        }
+
+        return true
+    }
+
+    /**
      * @summary Recomputes live overdue and due-today counts across all canonical store records and updates the toolbar.
      */
     syncSummary() {
-        const
-            me         = this,
-            store      = me.#getDeliverablesStore(),
+        let
+            me    = this,
+            store = me.#getDeliverablesStore();
+
+        // A date transition is not a record edit. Recompute the already-active filter once
+        // after moving its shared anchor, then let its normal projection reconcile the cards.
+        if (me.syncDateReference() && me.lateOnly && store) {
+            store.filter()
+        }
+
+        let
             population = store ? (store.allItems || store).items : [],
-            todayIso   = DateUtil.convertToyyyymmdd(new Date()),
+            todayIso   = me.#dueDateItem.referenceDate,
             pill       = me.getReference('summary-pill'),
             toggle     = me.getReference('late-filter-button'),
-            resetBtn   = me.getReference('reset-button');
+            resetBtn   = me.getReference('reset-button'),
+            board      = me.getReference('board');
 
         let overdueCount = 0,
             todayCount   = 0;
 
         for (const record of population) {
-            if (isCardOverdue(record, DUE_DATE_ITEM)) {
+            if (CardItems.isCardOverdue({item: me.#dueDateItem, record})) {
                 overdueCount++
             } else if (record.status !== 'shipped' && String(record.dueDate || '').slice(0, 10) === todayIso) {
                 todayCount++
@@ -285,6 +345,15 @@ class DueDatesViewport extends Viewport {
 
         if (toggle) {
             toggle.text = `Late only (${overdueCount})`
+        }
+
+        if (me.lateOnly && overdueCount === 0) {
+            if (!me.#zeroOverdueAnnounced) {
+                board?.announce('There are no overdue items remaining.');
+                me.#zeroOverdueAnnounced = true
+            }
+        } else {
+            me.#zeroOverdueAnnounced = false
         }
 
         if (resetBtn) {
@@ -307,7 +376,7 @@ class DueDatesViewport extends Viewport {
      * @private
      */
     #captureBaseline(store) {
-        const
+        let
             population = (store.allItems || store).items,
             map        = new Map();
 
@@ -325,7 +394,7 @@ class DueDatesViewport extends Viewport {
      * @private
      */
     #isStoreDirty(population) {
-        const baseline = this.#baselineSnapshot;
+        let baseline = this.#baselineSnapshot;
 
         if (!baseline || baseline.size !== population.length) {
             return false

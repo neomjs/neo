@@ -28,6 +28,11 @@
         display       : flex;
         flex-direction: column;
         gap           : 6px;
+
+        /* A field configured wider than a phone's stage fits its column */
+        > * {
+            max-width: 100%;
+        }
     }
 
     .neo-field-state-caption {
@@ -40,7 +45,15 @@
 
     @media (max-width: 1100px) {
         .neo-field-states {
-            grid-template-columns: max-content;
+            grid-template-columns: minmax(0, max-content);
+        }
+    }
+
+    /* A phone's stage keeps its 280px here instead of growing with the states: the live field fits, the states
+       scroll, and the Inspector keeps its room */
+    @media (max-width: 600px) {
+        .neo-workbench-stage {
+            flex-basis: 0 !important;
         }
     }
 }

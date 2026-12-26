@@ -1,6 +1,10 @@
 import BaseModel from './BaseModel.mjs';
 
 /**
+ * @summary Table selection model for cells: a click toggles a cell, the arrow keys move the selection.
+ *
+ * Set it with `bodyConfig: {selectionModel: CellModel}` on a {@link Neo.table.Container}. The table's default is
+ * {@link Neo.selection.table.RowModel}.
  * @class Neo.selection.table.CellModel
  * @extends Neo.selection.table.BaseModel
  */
@@ -33,14 +37,52 @@ class CellModel extends BaseModel {
     }
 
     /**
-     * @param args
+     * Resolves the next cell against the current store and columns.
+     * @param {Number} step
+     * @param {Boolean} moveRow
+     * @returns {Object|null} the record, data field, and row and column highlights to update
+     * @protected
      */
-    destroy(...args) {
-        let me = this;
+    getNavCell(step, moveRow) {
+        let me           = this,
+            {view}       = me,
+            store        = view?.store,
+            countRecords = store?.getCount() ?? 0,
+            columnIndex, currentCell, dataFields, record, recordIndex, recover;
 
-        me.view.parent.un('cellClick', me.onCellClick, me);
+        if (countRecords < 1) {
+            return null
+        }
 
-        super.destroy(...args)
+        dataFields = me.dataFields;
+
+        if (!dataFields.length) {
+            return null
+        }
+
+        currentCell = me.items[0];
+        record      = currentCell ? me.getRecord(currentCell) : store.getAt(0);
+        columnIndex = currentCell ? dataFields.indexOf(view.getDataField(currentCell)) : 0;
+        recover     = !record || columnIndex < 0;
+
+        if (recover) {
+            record    ||= store.getAt(0);
+            columnIndex = Math.max(0, columnIndex)
+        } else if (moveRow) {
+            recordIndex = (store.indexOf(record) + step) % countRecords;
+            record      = store.getAt(recordIndex < 0 ? recordIndex + countRecords : recordIndex)
+        } else {
+            columnIndex = (columnIndex + step) % dataFields.length;
+            columnIndex < 0 && (columnIndex += dataFields.length)
+        }
+
+        return {
+            columnIndex,
+            record,
+            dataField   : dataFields[columnIndex],
+            updateRow   : moveRow || recover,
+            updateColumn: !moveRow || recover
+        }
     }
 
     /**
@@ -49,12 +91,8 @@ class CellModel extends BaseModel {
      * @returns {Neo.data.Record|null}
      */
     getRecord(logicalId) {
-        let me        = this,
-            {view}    = me,
-            {store}   = view,
-            dataField = view.getDataField(logicalId),
-            // logicalId format: tableId__recordId__dataField
-            recordId  = logicalId.split('__')[1];
+        let {store}  = this.view,
+            recordId = logicalId.split('__')[1];
 
         return store.get(recordId)
     }
@@ -98,52 +136,18 @@ class CellModel extends BaseModel {
      * @param {Number} step
      */
     onNavKeyColumn(step) {
-        let me                 = this,
-            {dataFields, view} = me,
-            {store}            = view,
-            currentColumn, newIndex, record;
+        let cell = this.getNavCell(step, false);
 
-        if (me.hasSelection()) {
-            currentColumn = view.getDataField(me.items[0]);
-            record        = me.getRecord(me.items[0])
-        } else {
-            currentColumn = dataFields[0];
-            record        = store.getAt(0)
-        }
-
-        newIndex = (dataFields.indexOf(currentColumn) + step) % dataFields.length;
-
-        while (newIndex < 0) {
-            newIndex += dataFields.length
-        }
-
-        me.select(view.getCellId(record, dataFields[newIndex]))
+        cell && this.selectNavCell(cell)
     }
 
     /**
      * @param {Number} step
      */
     onNavKeyRow(step) {
-        let me           = this,
-            {view}       = me,
-            {store}      = view,
-            currentIndex = 0,
-            dataField, newIndex;
+        let cell = this.getNavCell(step, true);
 
-        if (me.hasSelection()) {
-            currentIndex = store.indexOf(me.getRecord(me.items[0]));
-            dataField    = view.getDataField(me.items[0])
-        } else {
-            dataField = me.dataFields[0]
-        }
-
-        newIndex = (currentIndex + step) % store.getCount();
-
-        while (newIndex < 0) {
-            newIndex += store.getCount()
-        }
-
-        me.select(view.getCellId(store.getAt(newIndex), dataField))
+        cell && this.selectNavCell(cell)
     }
 
     /**
@@ -165,18 +169,30 @@ class CellModel extends BaseModel {
     }
 
     /**
-     *
+     * Selects the resolved cell. Combined selection models also update their highlights.
+     * @param {Object} cell
+     * @param {Neo.data.Record} cell.record
+     * @param {String} cell.dataField
+     * @protected
+     */
+    selectNavCell({record, dataField}) {
+        this.select(this.view.getCellId(record, dataField))
+    }
+
+    /**
+     * @summary Detaches the table container's `cellClick` listener and key bindings before delegating to `Model#unregister`.
      */
     unregister() {
         let me         = this,
-            {id, view} = me,
-            scope      = id;
+            {id, view} = me;
+
+        view.parent?.un('cellClick', me.onCellClick, me);
 
         view.keys?.removeKeys([
-            {fn: 'onKeyDownDown'  ,key: 'Down'  ,scope},
-            {fn: 'onKeyDownLeft'  ,key: 'Left'  ,scope},
-            {fn: 'onKeyDownRight' ,key: 'Right' ,scope},
-            {fn: 'onKeyDownUp'    ,key: 'Up'    ,scope}
+            {fn: 'onKeyDownDown'  ,key: 'Down'  ,scope: id},
+            {fn: 'onKeyDownLeft'  ,key: 'Left'  ,scope: id},
+            {fn: 'onKeyDownRight' ,key: 'Right' ,scope: id},
+            {fn: 'onKeyDownUp'    ,key: 'Up'    ,scope: id}
         ]);
 
         super.unregister()

@@ -12,11 +12,10 @@ import {isDescriptor}                                                    from '.
 import {getStartTheme, isThemeClass, needsThemeScope, THEME_SCOPE_CLASS} from '../util/Theme.mjs';
 
 const
-    addUnits          = value => value == null ? value : isNaN(value) ? value : `${value}px`,
-    closestController = Symbol.for('closestController'),
+    addUnits      = value => value == null ? value : isNaN(value) ? value : `${value}px`,
     // A number with a unit made of letters: `%` has no px value without an axis and a containing block
-    lengthRE          = /^\d*\.?\d+[a-z]+$/i,
-    recordTokenRE     = /\{record\.([\w-]+)\}/g;
+    lengthRE      = /^\d*\.?\d+[a-z]+$/i,
+    recordTokenRE = /\{record\.([\w-]+)\}/g;
 
 /**
  * @typedef {Object} ComponentReferenceConfig
@@ -28,7 +27,7 @@ const
 /**
  * @typedef {Object|ComponentReferenceConfig} VDomNodeConfig
  * @property {String} [tag='div'] The HTML tag name used to create the node. `fragment` creates a transparent container.
- * @property {String} [id] A stable VNode id. Component code usually lets the framework generate this value.
+ * @property {String} [id] A stable VNode id. Component code usually lets the Engine generate this value.
  * @property {String|String[]} [cls] CSS classes to apply to the node.
  * @property {Object|String} [style] Inline style declaration for the node.
  * @property {String|Number} [html] Raw HTML content. Exclusive with `text` and `cn`.
@@ -45,6 +44,8 @@ const
  */
 
 /**
+ * @summary The base class for all engine components, owning the VDOM root, styling, themes, focus handling and native drag behaviour.
+ *
  * Base class for all Components which have a DOM representation
  * @class Neo.component.Base
  * @extends Neo.component.Abstract
@@ -181,7 +182,8 @@ class Component extends Abstract {
         /**
          * Set to `true` to show a spinner centered in the component.
          * Set to a string to show a message next to a spinner centered in the component.
-         * @member {Boolean|String} isLoading=false
+         * @member {Boolean|String} isLoading_=false
+         * @reactive
          */
         isLoading_: false,
         /**
@@ -252,8 +254,9 @@ class Component extends Abstract {
         /**
          * Make the view Responsive by adding alternative configs.
          * The definition happens via responsiveCfg
-         * @member {Object} responsive=null
+         * @member {Object} responsive_=null
          * @protected
+         * @reactive
          */
         responsive_: null,
         /**
@@ -281,7 +284,8 @@ class Component extends Abstract {
          * Using `delete` or setting `undefined` will revert to the "previous state", which unfortunately
          * includes the very value you are trying to remove if it has leaked into `wrapperStyle`.
          *
-         * @member {Object} style={[isDescriptor]: true, merge: 'shallow', value: null}
+         * @member {Object} style_={[isDescriptor]: true, merge: 'shallow', value: null}
+         * @reactive
          */
         style_: {
             [isDescriptor]: true,
@@ -359,6 +363,7 @@ class Component extends Abstract {
         /**
          * The vdom markup for this component.
          * @member {VDomNodeConfig} _vdom={}
+         * @protected
          */
         _vdom: {}
     }
@@ -565,7 +570,7 @@ class Component extends Abstract {
 
 
     /**
-     * Triggered after the droppable config got changed
+     * @summary Lazily creates the component's DropZone when `droppable` is enabled and destroys it when disabled.
      * @param {Boolean} value
      * @param {Boolean} oldValue
      * @protected
@@ -574,15 +579,16 @@ class Component extends Abstract {
         let me = this;
 
         if (value && !me.dropZone) {
-            import('../draggable/DropZone.mjs').then(module => {
-                me.dropZone = Neo.create({
-                    module  : module.default,
-                    appName : me.appName,
-                    owner   : me,
-                    windowId: me.windowId,
-                    ...me.dropZoneConfig
-                })
+            import('../draggable/DropZone.mjs').then(({default: module}) => {
+                if (me.isDestroying || me.isDestroyed || !me.droppable || me.dropZone) {
+                    return
+                }
+
+                me.dropZone = Neo.create({module, appName: me.appName, owner: me, windowId: me.windowId, ...me.dropZoneConfig})
             })
+        } else if (!value && me.dropZone) {
+            me.dropZone.destroy();
+            me.dropZone = null
         }
     }
 
@@ -614,7 +620,7 @@ class Component extends Abstract {
                 } else {
                     // `align()` wrote a transform and position into the element and registered it for
                     // resyncs. A subject that stays in the document is released by nothing else.
-                    const {left, top, transform} = me.vdom.style || {};
+                    let {left, top, transform} = me.vdom.style || {};
 
                     Neo.main.DomAccess.unalign({
                         id      : me.id,
@@ -644,20 +650,17 @@ class Component extends Abstract {
      * @protected
      */
     afterSetHidden(value, oldValue) {
-        let me    = this,
-            state = value ? 'hide' : 'show';
+        let me        = this,
+            isInitial = oldValue === undefined,
+            state     = value ? 'hide' : 'show';
 
-        if (value && oldValue === undefined && me.hideMode === 'removeDom') {
-            me.vdom.removeDom = true
-        } else if (value || oldValue !== undefined) {
-            me[state]()
+        if (!isInitial || (value && me.hideMode !== 'removeDom')) {
+            me[state]() // fires the event
+        } else {
+            value && (me.vdom.removeDom = true);
+            me.fire(state, {id: me.id})
         }
 
-        if (!value) {
-            me.revertFocus();
-        }
-
-        me.fire(state, {id: me.id});
         me.fire('hiddenChange', {id: me.id, oldValue, value})
     }
 
@@ -723,6 +726,16 @@ class Component extends Abstract {
     }
 
     /**
+     * @summary Registers a navigation that replaces `keys` after construction; `onConstructed()` registers the first.
+     * @param {Neo.util.KeyNavigation|null} value
+     * @param {Neo.util.KeyNavigation|null} oldValue
+     * @protected
+     */
+    afterSetKeys(value, oldValue) {
+        this.isConstructed && value?.register(this)
+    }
+
+    /**
      * Triggered after the maxHeight config got changed
      * @param {Number|String|null} value
      * @param {Number|String|null} oldValue
@@ -756,14 +769,14 @@ class Component extends Abstract {
     }
 
     /**
-     * Triggered after the minWidth config got changed
-     * @param {Number|String|null} value
-     * @param {Number|String|null} oldValue
+     * @summary Applies the minimum width, preserving an explicit zero so flex items can shrink below their content width.
+     * @param {Number|String|null} value    New minimum width, or null to clear it
+     * @param {Number|String|null} oldValue Previous minimum width
      * @protected
      */
     afterSetMinWidth(value, oldValue) {
         this.configuredMinWidth = addUnits(value);
-        this.changeVdomRootKey('minWidth', value)
+        this.changeVdomRootKey('minWidth', value === 0 ? '0px' : value)
     }
 
     /**
@@ -840,7 +853,7 @@ class Component extends Abstract {
             gen  = ++me.nativeDragZoneGeneration,
             send = () => {
                 if (gen === me.nativeDragZoneGeneration && me.nativeDragZone) {
-                    const records = me.buildNativeDragZoneRecords();
+                    let records = me.buildNativeDragZoneRecords();
 
                     me.nativeDragZoneWindowId = me.windowId;
                     Neo.main?.addon?.NativeDragSource?.register({...me.nativeDragZone, ownerId: me.id, windowId: me.windowId, ...(records !== undefined && {records})})
@@ -1065,7 +1078,7 @@ class Component extends Abstract {
         if (this.isConfiguring) {
             this.ownsTheme &&= Boolean(value)
         } else {
-            const release = this.ownsTheme && !value && !this.#applyingParentTheme;
+            let release = this.ownsTheme && !value && !this.#applyingParentTheme;
             this.ownsTheme = Boolean(value) && !this.#applyingParentTheme;
             this.#applyingParentTheme = false;
             if (release) {
@@ -1150,16 +1163,17 @@ class Component extends Abstract {
     /**
      * @summary Loads a pending theme into this component's window and settles its intent, if it is still current. A held
      * write commits once its theme is in: as the container's theme when the container sent it, so the item stays
-     * inheriting. A failed load drops the intent: a held write reports the failure, a {@link #loadTheme} call rejects.
+     * inheriting. A failed load drops the intent: a held write reports the failure unless its window departed, and a
+     * {@link #loadTheme} call rejects.
      * @param {Object} intent The pending intent, see {@link #themeIntent}
      * @returns {Promise<Boolean>} `true` once the theme is in and the intent is still current
      * @protected
      */
     async loadThemeIntent(intent) {
-        let me = this;
+        let me = this, {windowId} = me;
 
         try {
-            await Neo.currentWorker.loadThemeFiles(me.windowId, intent.theme)
+            await Neo.currentWorker.loadThemeFiles(windowId, intent.theme)
         } catch (error) {
             if (me.isDestroyed || me.#themeIntent !== intent) {
                 return false
@@ -1171,7 +1185,7 @@ class Component extends Abstract {
                 throw error
             }
 
-            console.error(`${me.className}: theme '${intent.theme}' failed to load`, {error, id: me.id});
+            Neo.currentWorker?.isDeparture?.(error, windowId) || console.error(`${me.className}: theme '${intent.theme}' failed to load`, {error, id: me.id});
             return false
         }
 
@@ -1252,7 +1266,7 @@ class Component extends Abstract {
             if (Neo.ns('Neo.tooltip.Base')) {
                 me.createTooltip(value)
             } else {
-                const token = me.#tooltipSetupToken = {};
+                let token = me.#tooltipSetupToken = {};
 
                 import('../tooltip/Base.mjs').then(() => {
                     if (!me.isDestroyed && me.#tooltipSetupToken === token && me._tooltip === value) {
@@ -1395,7 +1409,7 @@ class Component extends Abstract {
      * @returns {Promise<void>}
      */
     async alignTo(spec={}) {
-        const
+        let
             me    = this,
             align = {
                 ...me.align,
@@ -1579,21 +1593,6 @@ class Component extends Abstract {
     }
 
     /**
-     * Triggered before the silentVdomUpdate config gets changed.
-     * @param {Boolean} value
-     * @param {Boolean} oldValue
-     * @returns {Number}
-     * @protected
-     */
-    beforeSetSilentVdomUpdate(value, oldValue) {
-        if (value === true) {
-            return Neo.isNumber(oldValue) ? (oldValue + 1) : 1
-        }
-
-        return (Neo.isNumber(oldValue) && oldValue > 0) ? (oldValue - 1) : 0
-    }
-
-    /**
      * Triggered before the updateDepth config gets changed.
      * @param {Number} value
      * @param {Number} oldValue
@@ -1700,14 +1699,14 @@ class Component extends Abstract {
 
         // the main thread holds the registration, so nothing else would retire it with the component
         me.nativeDragZone && me.retireNativeDragZone();
+        me.dropZone?.destroy();
+        me.dropZone = null;
 
         me.controller = null; // triggers destroy()
 
         me.reference && me.getController()?.removeReference(me); // remove own reference from parent controllers
 
-        me.plugins?.forEach(plugin => {
-            plugin.destroy()
-        });
+        me.plugins?.forEach(plugin => plugin.destroy());
 
         // Abstract#destroy takes the component out of its parent's vdom on request, then cancels its render flight
         super.destroy(updateParentVdom, silent);
@@ -1762,7 +1761,7 @@ class Component extends Abstract {
      * @returns {String[]}
      */
     getBaseClass() {
-        const result = [];
+        let result = [];
 
         if (this.floating) {
             result.push('neo-floating')
@@ -1772,29 +1771,12 @@ class Component extends Abstract {
     }
 
     /**
-     * Returns this.controller or the closest parent controller
-     * @param {String} [ntype]
+     * @summary Returns `this.controller` or the closest matching ancestor controller, traversing dynamically on each call.
+     * @param {String} [ntype] Optional controller ntype to match along the ancestor chain
      * @returns {Neo.controller.Component|null}
      */
     getController(ntype) {
-        let me = this,
-            controller;
-
-        if (!ntype) {
-            controller = me[closestController];
-
-            if (controller) {
-                return controller
-            }
-        }
-
-        controller = me.getConfigInstanceByNtype('controller', ntype);
-
-        if (!ntype) {
-            me[closestController] = controller
-        }
-
-        return controller
+        return this.getConfigInstanceByNtype('controller', ntype)
     }
 
     /**
@@ -1962,17 +1944,29 @@ class Component extends Abstract {
     }
 
     /**
+     * @summary Adds the plugins, and the selection model of a component which has one.
+     * @returns {Neo.core.Base[]}
+     * @protected
+     */
+    getThemedParts() {
+        let {plugins, selectionModel} = this;
+
+        return [...super.getThemedParts(), ...plugins || [], ...selectionModel ? [selectionModel] : []]
+    }
+
+    /**
      * Hide the component.
      * hideMode: 'removeDom'  uses vdom removeDom.
      * hideMode: 'visibility' uses css visibility.
      * If hideMode === 'removeDom' you can pass a timeout for custom css class hiding.
+     * An override that does not call this method has to fire `hide` itself.
      * @param {Number} timeout
      */
     hide(timeout) {
         let me = this;
 
         if (me.hideMode !== 'visibility') {
-            let removeFn = function () {
+            let removeFn = () => {
                 if (me.parentId !== 'document.body') {
                     me.vdom.removeDom = true;
                     me.parent.updateDepth = 2;
@@ -1996,7 +1990,9 @@ class Component extends Abstract {
             me.style = style
         }
 
-        me._hidden = true
+        me._hidden = true;
+
+        me.fire('hide', {id: me.id})
     }
 
     /**
@@ -2262,6 +2258,7 @@ class Component extends Abstract {
      * While {@link #domWithheld} is set, the `removeDom` marker stays: the owner holding the DOM back
      * decides presence, and this call only records the consumer's `hidden: false`.
      * A component rooted at `document.body` mounts in one flight at a time, which lands on the latest `hidden`.
+     * An override that does not call this method has to fire `show` itself.
      */
     show() {
         let me = this;
@@ -2288,7 +2285,9 @@ class Component extends Abstract {
             me.style = style
         }
 
-        me._hidden = false
+        me._hidden = false;
+
+        me.fire('show', {id: me.id})
     }
 
     /**
@@ -2318,11 +2317,11 @@ class Component extends Abstract {
             return
         }
 
-        const needsScope = needsThemeScope(node),
-              managed    = this.#inlineThemeScopes?.has(node);
+        let needsScope = needsThemeScope(node),
+            managed    = this.#inlineThemeScopes?.has(node);
 
         if (needsScope || managed) {
-            const cls = typeof node.cls === 'string' ? node.cls.trim().split(/\s+/) : node.cls ?? [];
+            let cls = typeof node.cls === 'string' ? node.cls.trim().split(/\s+/) : node.cls ?? [];
 
             if (needsScope && !cls.includes(THEME_SCOPE_CLASS)) {
                 (this.#inlineThemeScopes ??= new WeakSet()).add(node);
@@ -2423,7 +2422,7 @@ class Component extends Abstract {
     /**
      * In case you are sure a DOMRect exists, use getDomRect()
      * Otherwise you can wait for it using this method.
-     * @example:
+     * @example
      *     await this.initVnode(true);
      *     await this.waitForDomRect();
      * @param {Object}          opts
@@ -2458,33 +2457,41 @@ class Component extends Abstract {
 }
 
 /**
- * manager.Focus fires the event after focusEnter, focusLeave or focusMove
- * @event focusChange
- * @param {Object} data
- * @param {Object[]} [data.path] dom element ids upwards
- * @param {Object[]} [data.oldPath] dom element ids upwards
+ * Fires when a drag ends on the component. It takes `droppable: true`, and a drag zone whose `dropZoneIdentifier` names
+ * the component. While such a drag moves in and out, `drop:enter` and `drop:leave` fire with the same data.
+ * @event drop
+ * @param {Object} data             The `data` of the drag zone, a subclass can add to it
+ * @param {Object} data.dragElement The vdom of the dragged element
+ * @param {String} data.dragZoneId
  */
 
 /**
- * manager.Focus fires the event when the component id is included inside the dom id path
- * @event focusEnter
- * @param {Object} data
- * @param {Object[]} data.path dom element ids upwards
+ * Fires when the `hidden` config changes, and once at creation. The methods `hide()` and `show()` do not fire it.
+ * @event hiddenChange
+ * @param {Object}            data
+ * @param {String}            data.id       The id of the component
+ * @param {Boolean|undefined} data.oldValue Undefined at creation
+ * @param {Boolean}           data.value
  */
 
 /**
- * manager.Focus fires the event when the component id is not included inside the dom id path
- * @event focusLeave
+ * Fires when the component gets hidden, through the `hidden` config or `hide()`, and at creation if it starts hidden.
+ * @event hide
  * @param {Object} data
- * @param {Object[]} data.oldPath dom element ids upwards
+ * @param {String} data.id The id of the component
  */
 
 /**
- * manager.Focus fires the event when the component id is included inside the dom id path, but the path itself changed
- * @event focusMove
+ * Fires each time the component got mounted, so its DOM node is in the page.
+ * @event mounted
+ * @param {String} id The id of the component
+ */
+
+/**
+ * Fires when the component gets shown, through the `hidden` config or `show()`, and at creation unless it starts hidden.
+ * @event show
  * @param {Object} data
- * @param {Object[]} data.path dom element ids upwards
- * @param {Object[]} data.oldPath dom element ids upwards
+ * @param {String} data.id The id of the component
  */
 
 export default Neo.setupClass(Component);

@@ -10,24 +10,7 @@ import Viewport      from '../../../src/container/Viewport.mjs';
 // The snapshot holds calendar days in UTC; read in the viewer's zone, a day west of Greenwich shows as the one before
 const
     dayFormat   = new Intl.DateTimeFormat('en-US', {month: 'short', day: 'numeric', timeZone: 'UTC'}),
-    rangeFormat = new Intl.DateTimeFormat('en-US', {month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC'}),
-    slug        = value => value.toLowerCase().replace(/\s+/g, '-');
-
-/**
- * Text from the tracker goes out as `text`, never `html`: an issue title can contain markup.
- * @param {String} cls
- * @returns {Function}
- */
-const textRenderer = cls => ({value}) => ({cls: [cls], text: value ?? ''});
-
-/**
- * A chip for a value from a fixed set (type, area or state), so its class and label need no escaping.
- * @param {String} kind
- * @returns {Function}
- */
-const chipRenderer = kind => ({value}) => ({
-    html: `<span class="issues-chip issues-${kind} issues-${kind}-${slug(value)}">${value}</span>`
-});
+    rangeFormat = new Intl.DateTimeFormat('en-US', {month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC'});
 
 /**
  * @summary `neomjs/neo`'s own issues in a grid whose rows fit their text and whose headers filter by value.
@@ -87,6 +70,13 @@ class MainContainer extends Viewport {
                 ui       : 'ghost'
             }]
         }, {
+            module   : Button,
+            flex     : 'none',
+            handler  : 'up.loadSnapshot',
+            hidden   : true,
+            reference: 'retrySnapshot',
+            text     : 'Retry snapshot'
+        }, {
             module              : GridContainer,
             cls                 : ['issues-grid'],
             columnMenu          : true,
@@ -104,20 +94,48 @@ class MainContainer extends Viewport {
             searchToolbar: {},
             store        : MainStore,
             columns      : [
-                {dataField: 'id',      locked: 'start', text: '#',       width: 78,  columnMenu: false, renderer: textRenderer('issues-id')},
-                {dataField: 'title',   locked: 'start', text: 'Title',   width: 270, columnMenu: false, renderer: textRenderer('issues-title'),   wrapText: true},
-                {dataField: 'summary',                  text: 'Summary', flex : 1,   columnMenu: false, renderer: textRenderer('issues-summary'), wrapText: true, minWidth: 320},
-                {dataField: 'type',                     text: 'Type',    width: 110, renderer: chipRenderer('type')},
-                {dataField: 'area',                     text: 'Area',    width: 130, renderer: chipRenderer('area')},
+                {dataField: 'id',      locked: 'start', text: '#',       width: 78,  columnMenu: false, renderer: MainContainer.textRenderer('issues-id')},
+                {dataField: 'title',   locked: 'start', text: 'Title',   width: 270, columnMenu: false, renderer: MainContainer.textRenderer('issues-title'),   wrapText: true},
+                {dataField: 'summary',                  text: 'Summary', flex : 1,   columnMenu: false, renderer: MainContainer.textRenderer('issues-summary'), wrapText: true, minWidth: 320},
+                {dataField: 'type',                     text: 'Type',    width: 110, renderer: MainContainer.chipRenderer('type')},
+                {dataField: 'area',                     text: 'Area',    width: 130, renderer: MainContainer.chipRenderer('area')},
                 {dataField: 'author',                   text: 'Author',  width: 180, renderer: 'up.authorRenderer'},
                 {dataField: 'created',                  text: 'Opened',  width: 96,  columnMenu: false, renderer: ({value}) => ({cls: ['issues-date'], text: value ? dayFormat.format(value) : ''})},
-                {dataField: 'state',   locked: 'end',   text: 'State',   width: 124, renderer: chipRenderer('state')}
+                {dataField: 'state',   locked: 'end',   text: 'State',   width: 124, renderer: MainContainer.chipRenderer('state')}
             ]
         }],
         /**
          * @member {Object} layout={ntype:'vbox',align:'stretch'}
          */
         layout: {ntype: 'vbox', align: 'stretch'}
+    }
+
+    /**
+     * A chip for a value from a fixed set (type, area or state), so its class and label need no escaping.
+     * @param {String} kind
+     * @returns {Function}
+     */
+    static chipRenderer(kind) {
+        return ({value}) => ({
+            html: `<span class="issues-chip issues-${kind} issues-${kind}-${this.slug(value)}">${value}</span>`
+        })
+    }
+
+    /**
+     * @param {String} value
+     * @returns {String}
+     */
+    static slug(value) {
+        return value.toLowerCase().replace(/\s+/g, '-')
+    }
+
+    /**
+     * Text from the tracker goes out as `text`, never `html`: an issue title can contain markup.
+     * @param {String} cls
+     * @returns {Function}
+     */
+    static textRenderer(cls) {
+        return ({value}) => ({cls: [cls], text: value ?? ''})
     }
 
     /**
@@ -142,8 +160,45 @@ class MainContainer extends Viewport {
     }
 
     /**
-     * Wires the subtitle to the store, which loads after construction and filters through the header menus, and
-     * shows the theme button for the theme the example started in.
+     * @summary Reads the public issue snapshot, keeping a failed network read visible and retryable. The example
+     * owns its initial load rather than leaving Store's fire-and-forget autoLoad to reject into the App Worker.
+     * Unexpected errors still propagate; a departed Docs stage has no view left to update.
+     * @returns {Promise<void>}
+     */
+    async loadSnapshot() {
+        let me    = this,
+            store = me.getReference('grid').store;
+
+        if (store.isLoadPending) return;
+
+        let heading = me.getReference('heading'),
+            retry   = me.getReference('retrySnapshot');
+
+        heading.vdom.cn[1].text = 'Loading…';
+        heading.update();
+        retry.hidden = true;
+
+        try {
+            await store.load()
+        } catch (error) {
+            if (me.isDestroyed || error === Neo.isDestroyed) return;
+
+            let {status, type} = error ?? {};
+
+            if (!((status === 0 && ['abort', 'error', 'timeout'].includes(type)) ||
+                  (type === 'load' && status >= 400 && status < 600))) {
+                throw error
+            }
+
+            heading.vdom.cn[1].text = 'Issue snapshot unavailable';
+            heading.update();
+            retry.hidden = false
+        }
+    }
+
+    /**
+     * Owns the initial snapshot load, wires the subtitle to store changes, and shows the theme button for
+     * the theme the example started in.
      */
     onConstructed() {
         super.onConstructed();
@@ -154,7 +209,8 @@ class MainContainer extends Viewport {
         store.on({filter: me.onStoreChange, load: me.onStoreChange, scope: me});
         store.getCount() > 0 && me.onStoreChange();
 
-        me.syncThemeButton()
+        me.syncThemeButton();
+        me.loadSnapshot()
     }
 
     /**

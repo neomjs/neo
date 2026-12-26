@@ -1,6 +1,8 @@
 import Base from './Base.mjs';
 
 /**
+ * @summary A parser that processes newline-delimited JSON incrementally from a readable stream.
+ *
  * @class Neo.data.parser.Stream
  * @extends Neo.data.parser.Base
  *
@@ -92,13 +94,13 @@ class Stream extends Base {
 
         try {
             reader = stream.getReader();
-            const decoder = new TextDecoder();
+            let decoder = new TextDecoder();
 
             let buffer = '',
                 loaded = 0;
 
             while (true) {
-                const {value, done} = await reader.read();
+                let {value, done} = await reader.read();
 
                 if (done) {
                     // Process any remaining buffer
@@ -118,7 +120,7 @@ class Stream extends Base {
                 me.fire('progress', {loaded, total});
 
                 buffer += decoder.decode(value, {stream: true});
-                const lines = buffer.split('\n');
+                let lines = buffer.split('\n');
                 // Keep the last partial line in the buffer
                 buffer = lines.pop();
 
@@ -191,5 +193,20 @@ class Stream extends Base {
         }
     }
 }
+
+/**
+ * Fires for each full chunk and for the final non-empty chunk, after the optional `transformChunk` completes.
+ * The event carries the chunk directly, not an object wrapper.
+ * @event data
+ * @param {*} data The parsed record array, or the replacement returned by `transformChunk`
+ */
+
+/**
+ * Fires after each read receives bytes from the stream.
+ * @event progress
+ * @param {Object} data
+ * @param {Number} data.loaded The bytes received so far
+ * @param {Number} data.total  The expected byte count, 0 when the response does not provide one
+ */
 
 export default Neo.setupClass(Stream);

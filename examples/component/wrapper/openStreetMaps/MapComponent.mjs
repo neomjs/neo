@@ -1,5 +1,5 @@
 import OpenStreetMapsComponent from '../../../../src/component/wrapper/OpenStreetMaps.mjs';
-import MarkerDialog        from './MarkerDialog.mjs';
+import MarkerDialog            from './MarkerDialog.mjs';
 
 /**
  * @class Neo.examples.component.wrapper.OpenStreetMaps.MapComponent
@@ -76,13 +76,42 @@ class MapComponent extends OpenStreetMapsComponent {
     }
 
     /**
-     * Ajax request to get the Marker Data
+     * Ajax request to get the Marker Data.
+     * Fires `dataLoad` with `status` 'loaded', 'empty' or 'failed'. A failed request, a non-OK status,
+     * invalid JSON or a missing results array never creates markers.
+     * @returns {Promise<void>}
      */
-    fetchData() {
-        fetch('../../../../examples/component/wrapper/openStreetMaps/earthquakes.json')
-            .then(response => response.json())
-            .catch(err => console.log("Can't access  + url, err"))
-            .then(data => this.createMarkersAndAddToMarkerStore(data))
+    async fetchData() {
+        let me = this,
+            results;
+
+        try {
+            let response = await fetch('../../../../examples/component/wrapper/openStreetMaps/earthquakes.json');
+
+            if (!response.ok) {
+                throw new Error(`HTTP ${response.status}`)
+            }
+
+            results = (await response.json())?.results;
+
+            if (!Array.isArray(results)) {
+                throw new Error('Missing results array')
+            }
+        } catch (error) {
+            if (!me.isDestroyed && !me.isDestroying) {
+                console.warn('Earthquake data could not be loaded:', error);
+                me.fire('dataLoad', {component: me, error, status: 'failed'})
+            }
+
+            return
+        }
+
+        if (me.isDestroyed || me.isDestroying) {
+            return
+        }
+
+        me.createMarkersAndAddToMarkerStore({results});
+        me.fire('dataLoad', {component: me, count: results.length, status: results.length ? 'loaded' : 'empty'})
     }
 
     /**
@@ -92,7 +121,7 @@ class MapComponent extends OpenStreetMapsComponent {
     createMarkersAndAddToMarkerStore(data) {
         let date, icon;
 
-        const markers = data.results.map(record => {
+        let markers = data.results.map(record => {
             date = new Date(record.timestamp).toLocaleDateString('default', {
                 day   : 'numeric',
                 hour  : 'numeric',
@@ -160,9 +189,9 @@ class MapComponent extends OpenStreetMapsComponent {
         me.disabled = true;
 
         me.dialog = Neo.create(MarkerDialog, {
-            appName             : me.appName,
-            boundaryContainerId : me.id,
-            domEvent            : data.domEvent,
+            appName            : me.appName,
+            boundaryContainerId: me.id,
+            domEvent           : data.domEvent,
             record,
 
             listeners: {

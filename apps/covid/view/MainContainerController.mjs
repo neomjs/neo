@@ -3,6 +3,8 @@ import NeoArray            from '../../../src/util/Array.mjs';
 import Util                from '../Util.mjs';
 
 /**
+ * @summary Top-level controller of the covid demo app: loads the API data, drives the tabs and syncs the URL hash with the selected country.
+ *
  * @class Covid.view.MainContainerController
  * @extends Neo.controller.Component
  */
@@ -246,9 +248,9 @@ class MainContainerController extends ComponentController {
      * @param {Object} data
      */
     onCountryFieldChange(data) {
-        let component  = data.component,
-            store      = component.store,
-            value      = data.value,
+        let component = data.component,
+            store     = component.store,
+            value     = data.value,
             record;
 
         if (store.getCount() > 0) {
@@ -432,7 +434,7 @@ class MainContainerController extends ComponentController {
     static selectMapboxGlCountry(view, record) {
         // https://github.com/neomjs/neo/issues/490
         // there are missing iso2&3 values on natural earth vector
-        const map = {
+        let map = {
             FRA    : ['match', ['get', 'NAME'], ['France'], true, false],
             NOR    : ['match', ['get', 'NAME'], ['Norway'], true, false],
             default: ['match', ['get', 'ISO_A3'], [record.countryInfo.iso3], true, false]

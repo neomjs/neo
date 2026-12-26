@@ -255,4 +255,12 @@ class PullToRefresh extends Base {
     }
 }
 
+/**
+ * Fires on the list, not on the plugin, when a pull got released far enough or `refresh()` was called. Nothing fires
+ * while a refresh runs.
+ * @event refresh
+ * @param {Object}   data
+ * @param {Function} data.waitUntil Call it right away with a promise; the plugin counts as refreshing until it settles
+ */
+
 export default Neo.setupClass(PullToRefresh);

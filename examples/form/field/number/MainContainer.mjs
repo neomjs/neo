@@ -119,6 +119,12 @@ class MainContainer extends StatesViewport {
             labelText: 'useSpinButtons',
             listeners: {change: me.onConfigChange.bind(me, 'useSpinButtons')}
         }, {
+            module   : CheckBox,
+            checked  : me.exampleComponent.wrapValue,
+            style    : {marginTop: '10px'},
+            labelText: 'wrapValue',
+            listeners: {change: me.onConfigChange.bind(me, 'wrapValue')}
+        }, {
             module   : NumberField,
             labelText: 'width',
             listeners: {change: me.onConfigChange.bind(me, 'width')},

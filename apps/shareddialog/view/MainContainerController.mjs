@@ -6,6 +6,8 @@ import NeoArray            from '../../../src/util/Array.mjs';
 import Rectangle           from '../../../src/util/Rectangle.mjs';
 
 /**
+ * @summary Controller of the shared-dialogs demo's main window: creates dialogs and moves them between connected windows on drag.
+ *
  * @class SharedDialog.view.MainContainerController
  * @extends Neo.controller.Component
  */
@@ -181,7 +183,7 @@ class MainContainerController extends ComponentController {
     }
 
     /**
-     * @return {Neo.button.Base}
+     * @returns {Neo.button.Base}
      */
     getOpenDockedWindowButton() {
         return this.component.down({iconCls: 'far fa-window-restore'})
@@ -196,7 +198,7 @@ class MainContainerController extends ComponentController {
 
     /**
      * @param {String} side
-     * @return {String}
+     * @returns {String}
      */
     getOppositeSide(side) {
         return {
@@ -211,7 +213,7 @@ class MainContainerController extends ComponentController {
      * @param {Object} proxyRect
      * @param {String} side
      * @param {Boolean} [fullyIncludeIntoWindow=false]
-     * @return {{left: String, top: String}}
+     * @returns {{left: String, top: String}}
      */
     getProxyPosition(proxyRect, side, fullyIncludeIntoWindow=false) {
         let me                                      = this,
@@ -241,7 +243,7 @@ class MainContainerController extends ComponentController {
     }
 
     /**
-     * @return {Boolean}
+     * @returns {Boolean}
      */
     hasDockedWindow() {
         return this.connectedApps.includes(this.dockedWindowAppName)
@@ -393,10 +395,10 @@ class MainContainerController extends ComponentController {
      */
     onDragEnd(data) {
         if (this.hasDockedWindow()) {
-            let me        = this,
+            let me                            = this,
                 {dialog, dragStartWindowRect} = me,
-                proxyRect = Rectangle.moveTo(me.dialogRect, data.clientX - data.offsetX, data.clientY - data.offsetY),
-                side      = me.dockedWindowSide;
+                proxyRect                     = Rectangle.moveTo(me.dialogRect, data.clientX - data.offsetX, data.clientY - data.offsetY),
+                side                          = me.dockedWindowSide;
 
             if (dialog.appName === me.dockedWindowAppName) {
                 side = me.getOppositeSide(me.dockedWindowSide)
@@ -417,10 +419,10 @@ class MainContainerController extends ComponentController {
      */
     onDragMove(data) {
         if (this.hasDockedWindow()) {
-            let me        = this,
+            let me                                                                     = this,
                 {dialogRect, dragStartWindowRect, dockedWindowAppName, dockedWindowId} = me,
-                proxyRect = Rectangle.moveTo(dialogRect, data.clientX - data.offsetX, data.clientY - data.offsetY),
-                side      = me.dockedWindowSide,
+                proxyRect                                                              = Rectangle.moveTo(dialogRect, data.clientX - data.offsetX, data.clientY - data.offsetY),
+                side                                                                   = me.dockedWindowSide,
                 proxyPosition, vdom;
 
             // in case we trigger the drag:start inside the docked window,
@@ -446,21 +448,20 @@ class MainContainerController extends ComponentController {
                     });
 
                     me.dockedWindowProxy = Neo.create({
-                        module          : DragProxyComponent,
-                        appName         : dockedWindowAppName,
-                        cls             : ['neo-dialog', 'neo-panel', 'neo-container'],
-                        moveInMainThread: false,
-                        vdom            : vdom,
-                        windowId        : dockedWindowId
-                    });
+                        module : DragProxyComponent,
+                        appName: dockedWindowAppName,
+                        cls    : ['neo-dialog', 'neo-panel', 'neo-container'],
 
-                    // The other window has most likely not loaded The dialog JS module yet,
-                    // but the drag proxy is using some CSS rules of it.
-                    // todo: a new helper method to parse an existing instance based on its cmp tree for theme files
-                    Neo.currentWorker.insertThemeFiles(dockedWindowId, Neo.dialog.Base.prototype);
-                    Neo.currentWorker.insertThemeFiles(dockedWindowId, Neo.form.field.Text.prototype);
-                    Neo.currentWorker.insertThemeFiles(dockedWindowId, Neo.form.field.trigger.Clear.prototype);
-                    Neo.currentWorker.insertThemeFiles(dockedWindowId, Neo.draggable.DragProxyComponent.prototype)
+                        // The proxy is a copy of the dialog's markup, and the other window may have shown no dialog yet
+                        additionalThemeFiles: [
+                            'Neo.container.Panel', 'Neo.dialog.Base',
+                            'Neo.form.field.Text', 'Neo.form.field.trigger.Base', 'Neo.form.field.trigger.Clear'
+                        ],
+
+                        moveInMainThread: false,
+                        vdom,
+                        windowId        : dockedWindowId
+                    })
                 } else {
                     me.updateDockedWindowProxyStyle({
                         ...proxyPosition,
@@ -527,9 +528,9 @@ class MainContainerController extends ComponentController {
         let {windowId} = this;
 
         Neo.Main.getWindowData({windowId}).then(data => {
-            let me     = this,
-                dock   = me.dockedWindowSide,
-                size   = me.dockedWindowSize,
+            let me   = this,
+                dock = me.dockedWindowSide,
+                size = me.dockedWindowSize,
                 height, left, top, width;
 
             switch (dock) {
@@ -629,8 +630,8 @@ class MainContainerController extends ComponentController {
         let {currentTheme, previousTheme} = this;
 
         Neo.main.DomAccess.setBodyCls({
-            add    : [currentTheme],
-            remove : previousTheme ? [previousTheme]: [],
+            add   : [currentTheme],
+            remove: previousTheme ? [previousTheme]: [],
             windowId
         })
     }

@@ -1,7 +1,11 @@
 import FunctionalBase from '../../functional/component/Base.mjs';
 import NeoArray       from '../../util/Array.mjs';
+import StringUtil     from '../../util/String.mjs';
 
 /**
+ * @summary A button written as a functional component: it runs a handler, opens a menu or changes the route.
+ *
+ * It takes `text`, `iconCls` and `badgeText`. Unlike {@link Neo.button.Base} it has no `size`, `tone` or `ui` configs.
  * @class Neo.functional.button.Base
  * @extends Neo.functional.component.Base
  */
@@ -47,11 +51,13 @@ class Button extends FunctionalBase {
          */
         ariaCurrent_: null,
         /**
+         * The corner of the button where the badge stands
          * @member {'bottom-end'|'bottom-start'|'top-end'|'top-start'} badgePosition_='top-end'
          * @reactive
          */
         badgePosition_: 'top-end',
         /**
+         * The text of the badge. Without one, the button has no badge.
          * @member {String|null} badgeText_=null
          * @reactive
          */
@@ -75,16 +81,19 @@ class Button extends FunctionalBase {
          */
         handlerScope: null,
         /**
+         * The CSS class to use for an icon, e.g. 'fa fa-home'. Without one, the button has no icon.
          * @member {String[]|null} [iconCls_=null]
          * @reactive
          */
         iconCls_: null,
         /**
+         * The color to use for the icon, e.g. '#ff0000', or `null` for the color of the theme
          * @member {String|null} iconColor_=null
          * @reactive
          */
         iconColor_: null,
         /**
+         * The side of the text on which the icon stands, in case `iconCls` has a value
          * @member {'bottom'|'end'|'start'|'top'} iconPosition_='start'
          * @reactive
          */
@@ -108,6 +117,8 @@ class Button extends FunctionalBase {
          */
         ripples_: [],
         /**
+         * Use route for internal navigation and url for external links. Do not use both on the same instance.
+         * With `editRoute: false`, the button is a link to this route.
          * @member {String|null} route_=null
          * @reactive
          */
@@ -118,11 +129,13 @@ class Button extends FunctionalBase {
          */
         tag: 'button',
         /**
+         * The text displayed on the button, or `null` for a button without text
          * @member {String|null} text_=null
          * @reactive
          */
         text_: null,
         /**
+         * The button is a link to this address [optional]
          * @member {String|null} url_=null
          * @reactive
          */
@@ -133,6 +146,7 @@ class Button extends FunctionalBase {
          */
         urlTarget_: '_blank',
         /**
+         * True adds an expanding circle on click
          * @member {Boolean} useRippleEffect_=true
          * @reactive
          */
@@ -140,6 +154,8 @@ class Button extends FunctionalBase {
     }
 
     /**
+     * Time in ms for the ripple effect when clicking on the button.
+     * Only active if useRippleEffect is set to true.
      * @member {Number} rippleEffectDuration=400
      */
     rippleEffectDuration = 400
@@ -171,24 +187,24 @@ class Button extends FunctionalBase {
      * @returns {Object}
      */
     createVdom(config, data) {
-        const me = this,
-              {
-                  ariaCurrent, badgePosition, badgeText, cls, editRoute, iconCls, iconColor, iconPosition,
-                  pressed, ripples, route, style, tag, text, url, urlTarget, useRippleEffect
-              }  = config;
+        let me = this,
+            {
+                ariaCurrent, badgePosition, badgeText, cls, editRoute, iconCls, iconColor, iconPosition,
+                pressed, ripples, route, style, tag, text, url, urlTarget, useRippleEffect
+            }  = config;
 
-        const vdomCls = [...me.baseCls, ...cls || []];
+        let vdomCls = [...me.baseCls, ...cls || []];
         NeoArray.toggle(vdomCls, 'no-text', !text);
         NeoArray.toggle(vdomCls, 'pressed', pressed);
         vdomCls.push('icon-' + iconPosition);
 
-        const link     = !editRoute && route || url;
-        const finalTag = link ? 'a' : tag;
-        const vdom     = {
+        let link     = !editRoute && route ? StringUtil.toRouteHref(route, me.windowId) : url,
+            finalTag = link ? 'a' : tag,
+            vdom     = {
             tag   : finalTag,
             cls   : vdomCls,
             style,
-            href  : link ? (link.startsWith('#') ? link : '#' + link) : null,
+            href  : link || null,
             target: url ? urlTarget : null,
             type  : finalTag === 'button' ? 'button' : null,
             cn    : [
@@ -252,10 +268,10 @@ class Button extends FunctionalBase {
         me.route && me.changeRoute();
 
         if (me.useRippleEffect) {
-            const buttonRect = data.path[0].rect;
-            const diameter   = Math.max(buttonRect.height, buttonRect.width);
-            const radius     = diameter / 2;
-            const rippleId   = Neo.getId('ripple');
+            let buttonRect = data.path[0].rect,
+                diameter   = Math.max(buttonRect.height, buttonRect.width),
+                radius     = diameter / 2,
+                rippleId   = Neo.getId('ripple');
 
             // Add a new ripple to the state
             me.ripples = [...me.ripples, {
@@ -283,7 +299,7 @@ class Button extends FunctionalBase {
      * @protected
      */
     afterSetMenu(value, oldValue) {
-        const me = this;
+        let me = this;
 
         if (value) {
             // Ensure menuList is destroyed before creating a new one
@@ -291,23 +307,23 @@ class Button extends FunctionalBase {
             me.menuList = null;
 
             import('../../menu/List.mjs').then(module => {
-                const isArray                    = Array.isArray(value),
-                      items                      = isArray ? value : value.items,
-                      menuConfig                 = isArray ? {} : value,
-                      stateProvider              = me.getStateProvider(),
-                      {appName, theme, windowId} = me,
+                let isArray                    = Array.isArray(value),
+                    items                      = isArray ? value : value.items,
+                    menuConfig                 = isArray ? {} : value,
+                    stateProvider              = me.getStateProvider(),
+                    {appName, theme, windowId} = me,
 
-                      config                     = Neo.merge({
-                          module         : module.default,
-                          align          : {edgeAlign: 't0-b0', target: me.id},
-                          appName,
-                          displayField   : 'text',
-                          floating       : true,
-                          hidden         : true,
-                          parentComponent: me,
-                          theme,
-                          windowId
-                      }, menuConfig);
+                    config                     = Neo.merge({
+                        module         : module.default,
+                        align          : {edgeAlign: 't0-b0', target: me.id},
+                        appName,
+                        displayField   : 'text',
+                        floating       : true,
+                        hidden         : true,
+                        parentComponent: me,
+                        theme,
+                        windowId
+                    }, menuConfig);
 
                 if (items) {
                     config.items = items
@@ -386,7 +402,7 @@ class Button extends FunctionalBase {
      * @protected
      */
     changeRoute() {
-        const me = this;
+        let me = this;
         me.editRoute && Neo.Main.editRoute(me.route)
     }
 
@@ -394,7 +410,7 @@ class Button extends FunctionalBase {
      * @param args
      */
     destroy(...args) {
-        const me = this;
+        let me = this;
 
         clearTimeout(me.rippleCleanupTimeout);
         me.menuList?.destroy(true, false);
@@ -405,8 +421,8 @@ class Button extends FunctionalBase {
      *
      */
     async toggleMenu() {
-        const me       = this;
-        let {menuList} = me,
+        let me         = this,
+            {menuList} = me,
             hidden     = !menuList?.hidden;
 
         if (menuList) {

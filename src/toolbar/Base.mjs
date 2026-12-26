@@ -7,6 +7,12 @@ import NeoArray       from '../util/Array.mjs';
 import {isDescriptor} from '../core/ConfigSymbols.mjs';
 
 /**
+ * @summary A bar of buttons and other components, in a row or a column.
+ *
+ * Items are buttons unless their config says otherwise; the string `'->'` pushes what follows to the end.
+ * {@link #dock} names the edge the bar sits on. {@link #actions} adds a group of named buttons at the end: a click on
+ * one fires `action` with its name.
+ *
  * @class Neo.toolbar.Base
  * @extends Neo.container.Base
  */
@@ -1060,7 +1066,9 @@ class Toolbar extends Container {
     }
 
     /**
-     * Cleans up focus-subject hover DOM listeners before destroying the toolbar.
+     * Cleans up focus-subject hover DOM listeners and ends the Navigator subscription before
+     * destroying the toolbar: `component.Base#destroy` does not unmount, so the subscription
+     * would outlive the destroyed component otherwise.
      * @param {...*} args
      */
     destroy(...args) {
@@ -1072,6 +1080,8 @@ class Toolbar extends Container {
                 {mouseleave: me.onFocusSubjectMouseLeave, scope: me}
             ])
         }
+
+        me.navigator && me.syncKeyboardNavigation(false);
 
         me.focusSubject          = null;
         me.contextualRevealHolds = null;
@@ -1089,5 +1099,41 @@ class Toolbar extends Container {
         }
     }
 }
+
+/**
+ * Fires when one of the {@link #actions} gets clicked. An action with its own `handler` calls that instead.
+ * @event action
+ * @param {Object}             data
+ * @param {String}             data.action    The name of the action
+ * @param {Neo.component.Base} data.component The clicked button
+ * @param {Neo.toolbar.Base}   data.scope     This toolbar
+ */
+
+/**
+ * Fires when the actions may need more or less room than before.
+ * @event actionGeometryChange
+ * @param {Object}             data
+ * @param {String}             [data.action]     The name of the action that changed its size
+ * @param {Neo.component.Base} [data.component]  Its button
+ * @param {Boolean}            [data.contextual] True when actions appeared or disappeared with the focus or the pointer
+ * @protected
+ */
+
+/**
+ * Fires after actions were added, removed or replaced.
+ * @event actionsChange
+ * @param {Object}               data
+ * @param {Neo.component.Base[]} data.actions All action buttons
+ * @protected
+ */
+
+/**
+ * Fires when the button of an action was hidden or shown.
+ * @event actionVisibilityChange
+ * @param {Object}             data
+ * @param {String}             data.action    The name of the action
+ * @param {Neo.component.Base} data.component Its button
+ * @protected
+ */
 
 export default Neo.setupClass(Toolbar);

@@ -1,6 +1,8 @@
 import ComponentController from '../../../src/controller/Component.mjs';
 
 /**
+ * @summary Controller for the SharedCovid gallery container: handles the collapse, order and sort controls plus the translation and row-count range sliders.
+ *
  * @class SharedCovid.view.GalleryContainerController
  * @extends Neo.controller.Component
  */
@@ -36,7 +38,7 @@ class GalleryContainerController extends ComponentController {
      * {Object} data
      */
     onCollapseButtonClick(data) {
-        const panel  = this.getReference('controls-panel'),
+        let panel    = this.getReference('controls-panel'),
               expand = panel.width === 40;
 
         panel.width = expand ? 250 : 40;
@@ -48,7 +50,7 @@ class GalleryContainerController extends ComponentController {
      * @param {Object} data
      */
     onOrderButtonClick(data) {
-        const gallery    = this.gallery,
+        let gallery      = this.gallery,
               orderByRow = !gallery.orderByRow;
 
         data.component.text = orderByRow === true ? 'Order By Column' : 'Order by Row';
@@ -67,9 +69,9 @@ class GalleryContainerController extends ComponentController {
      * @param {String} id
      */
     onRangefieldMounted(id) {
-        const field = Neo.getComponent(id);
+        let field = Neo.getComponent(id);
 
-        this.gallery.on('change' + Neo.capitalize(field.name), function(value) {
+        this.gallery.on('change' + Neo.capitalize(field.name), (value) => {
             value = Math.min(Math.max(value, field.minValue), field.maxValue);
             field.value = value;
         });

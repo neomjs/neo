@@ -5,6 +5,12 @@ import NeoArray         from '../util/Array.mjs';
 import {isDescriptor}   from '../core/ConfigSymbols.mjs';
 
 /**
+ * @summary A container that reads, fills, validates and resets all fields inside it, at any depth.
+ *
+ * {@link #getSubmitValues} returns one object with the values by field `name`; a name such as `address.city` creates a
+ * nested object. {@link #setValues} takes the same shape, {@link #validate} shows what is wrong, {@link #setErrors}
+ * adds the errors of a server. Fields inside lazy cards get loaded first, so these methods return promises.
+ *
  * @class Neo.form.Container
  * @extends Neo.container.Base
  */
@@ -369,7 +375,11 @@ class Container extends BaseContainer {
     }
 
     /**
-     * Set field configs by field name or field id
+     * @summary Sets field configs by field path, name, or id.
+     *
+     * A `value` for a checkbox or radio only changes its `checked` state. For a checkbox group, a list
+     * value checks exactly the listed boxes, mirroring what {@link #getSubmitValues} returns. Fields
+     * that `configs` does not name keep their state.
      * @param {Object} configs={}
      * @param {Boolean} suspendEvents=false
      */
@@ -403,9 +413,7 @@ class Container extends BaseContainer {
                             fieldConfigs.checked = field.value === value
                         } else if (isCheckBox) {
                             if (Neo.typeOf(value) === 'Array') {
-                                if (value.includes(field.value)) {
-                                    fieldConfigs.checked = true
-                                }
+                                fieldConfigs.checked = value.includes(field.value)
                             } else {
                                 fieldConfigs.checked = field.value === value
                             }
@@ -565,5 +573,37 @@ class Container extends BaseContainer {
         return isValid
     }
 }
+
+/**
+ * Fires when the value of any field inside the form changed, by the user or by code.
+ * @event fieldChange
+ * @param {Object}              data
+ * @param {Neo.form.field.Base} data.component    The field
+ * @param {Array}               [data.groupValue] All checked values of its group, for check boxes and radios
+ * @param {*}                   data.oldValue
+ * @param {*}                   data.value
+ */
+
+/**
+ * Fires when the focus leaves any field inside the form. When it moves on to another component, `oldPath` holds the
+ * nodes it is in now and `relatedTarget` the node which lost it.
+ * @event fieldFocusLeave
+ * @param {Object}              data
+ * @param {Neo.form.field.Base} data.component       The field
+ * @param {Array}               [data.groupValue]    All checked values of its group, for check boxes and radios
+ * @param {Object[]}            data.oldPath         The DOM nodes the focus was in, from the inside out
+ * @param {Object}              [data.relatedTarget] The node which got the focus, if any
+ * @param {*}                   data.value           The value the field submits
+ */
+
+/**
+ * Fires when the user changed any field inside the form. A change by code fires only `fieldChange`.
+ * @event fieldUserChange
+ * @param {Object}              data
+ * @param {Neo.form.field.Base} data.component    The field
+ * @param {Array}               [data.groupValue] All checked values of its group, for check boxes and radios
+ * @param {*}                   data.oldValue
+ * @param {*}                   data.value
+ */
 
 export default Neo.setupClass(Container);

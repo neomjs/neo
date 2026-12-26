@@ -7,6 +7,7 @@ import LayoutHbox     from '../layout/HBox.mjs';
 import LayoutVBox     from '../layout/VBox.mjs';
 import Logger         from '../util/Logger.mjs';
 import NeoArray       from '../util/Array.mjs';
+import VDomUpdate     from '../manager/VDomUpdate.mjs';
 import {isDescriptor} from '../core/ConfigSymbols.mjs';
 
 const byWeight = ({ weight : lhs = 0 }, { weight : rhs = 0 }) => lhs - rhs;
@@ -56,7 +57,7 @@ class Container extends Component {
         /**
          * An array or an object of config objects|instances|modules for each child component
          * @member {Object[]} items_=[]
-         * @example
+         * @example <caption>As a keyed object map</caption>
          * import Button      from '../button/Base.mjs';
          * import Toolbar     from '../toolbar/Base.mjs';
          *
@@ -77,9 +78,7 @@ class Container extends Component {
          *         }
          *     }
          * });
-         *
-         * or
-         * @example
+         * @example <caption>As an array of instances, configs, or modules</caption>
          * import Button      from '../button/Base.mjs';
          * import MyRedButton from 'myapp/MyRedButton.mjs';
          * import Toolbar     from '../toolbar/Base.mjs';
@@ -218,7 +217,7 @@ class Container extends Component {
         if (oldValue !== undefined) {
             super.afterSetMounted(value, oldValue);
 
-            const vdomDisabledInTest = Neo.config.unitTestMode && !Neo.config.allowVdomUpdatesInTests;
+            let vdomDisabledInTest = Neo.config.unitTestMode && !Neo.config.allowVdomUpdatesInTests;
 
             for (let i = 0, {items} = this, {length} = items; i < length; i++) {
                 if (!items[i].vdom.removeDom && (!value || vdomDisabledInTest || Boolean(items[i].vnode))) {
@@ -272,9 +271,8 @@ class Container extends Component {
     }
 
     /**
-     * Triggered after the dragResortable config got changed. The hook awaits the sort-zone module,
-     * so a container created and destroyed inside that await (a short-lived projection, a unit
-     * harness tearing down) resumes here with no parent left: a destroyed container creates no zone.
+     * @summary Lazily creates the container's sort zone when `dragResortable` is enabled and updates item drag classes on runtime toggles.
+     * The hook awaits the sort-zone module, so a container destroyed or toggled off during that await creates no zone.
      * @param {Boolean} value
      * @param {Boolean} oldValue
      * @protected
@@ -295,7 +293,7 @@ class Container extends Component {
                 module = module.default
             }
 
-            if (me.isDestroyed || me.sortZone) {
+            if (me.isDestroyed || me.isDestroying || !me.dragResortable || me.sortZone) {
                 return
             }
 
@@ -306,6 +304,8 @@ class Container extends Component {
                 owner              : me,
                 windowId           : me.windowId
             }, me.sortZoneConfig))
+        } else if (me.sortZone) {
+            me.sortZone.adjustItemCls(Boolean(value))
         }
     }
 
@@ -447,9 +447,9 @@ class Container extends Component {
                 // A prebuilt instance can carry a copy of its owner's theme (e.g. grid.View).
                 // On its first adoption, an equal owner/destination theme keeps the legacy inheritance.
                 // A theme it holds for want of a window is its choice, as a painted one is.
-                const theme         = item.heldTheme || item.theme,
-                      inheritsTheme = item.applyParentTheme && item.ownsTheme != null ? !item.ownsTheme :
-                          !theme || theme === (parent || me).theme;
+                let theme         = item.heldTheme || item.theme,
+                    inheritsTheme = item.applyParentTheme && item.ownsTheme != null ? !item.ownsTheme :
+                        !theme || theme === (parent || me).theme;
 
                 if (parent && parent !== me) {
                     if (removeFromPreviousParent) {
@@ -466,8 +466,14 @@ class Container extends Component {
                     // Convenience logic, especially for moving components into different browser windows:
                     // A component might rely on references & handler methods inside the previous controller realm
                     // todo: We need ?. until functional.component.Base supports controllers
-                    if (!item.controller && !me.getController() && parent.getController?.()) {
-                        item.controller = {parent: parent.getController()}
+                    let controller = !me.getController() && parent.getController?.();
+
+                    if (controller) {
+                        if (!item.controller) {
+                            item.controller = {parent: controller}
+                        } else {
+                            item.controller.parent ??= controller
+                        }
                     }
                 }
 
@@ -509,7 +515,7 @@ class Container extends Component {
                     // The item config's own theme first — the precedence every other item config key
                     // has — then itemDefaults, the class default, the parent. A nested theme is how
                     // a light scope lives inside a dark host, and the shared tooltip reads it.
-                    const declaredTheme = item.theme || defaults.theme || module.config.theme;
+                    let declaredTheme = item.theme || defaults.theme || module.config.theme;
                     config.ownsTheme = Boolean(declaredTheme);
                     item.theme       = declaredTheme || me.theme
                 }
@@ -615,14 +621,26 @@ class Container extends Component {
     }
 
     /**
-     * Destroys all components inside this.items before the super() call.
+     * @summary Destroys the container's sort zone (deferring while drag-end is active), layout, and child items before delegating component teardown.
      * @param {Boolean} [updateParentVdom=false] true to remove the component from the parent vdom => real dom
      * @param {Boolean} [silent=false] true to update the vdom silently (useful for destroying multiple child items in a row)
      */
     destroy(updateParentVdom=false, silent=false) {
-        this.layout?.destroy();
+        let me = this;
 
-        this.items?.forEach(item => {
+        if (me.sortZone) {
+            if (me.sortZone.dragEndActive) {
+                me.sortZone.destroyOnDragEnd = true
+            } else {
+                me.sortZone.destroy()
+            }
+
+            me.sortZone = null
+        }
+
+        me.layout?.destroy();
+
+        me.items?.forEach(item => {
             item.destroy?.(false, true)
         });
 
@@ -634,7 +652,7 @@ class Container extends Component {
      * @returns {String[]}
      */
     getBaseClass() {
-        const result = super.getBaseClass();
+        let result = super.getBaseClass();
 
         if (this.raised) {
             result.push('neo-raised')
@@ -672,6 +690,17 @@ class Container extends Component {
         }
 
         return null
+    }
+
+    /**
+     * @summary Adds the layout.
+     * @returns {Neo.core.Base[]}
+     * @protected
+     */
+    getThemedParts() {
+        let {layout} = this;
+
+        return [...super.getThemedParts(), ...layout ? [layout] : []]
     }
 
     /**
@@ -714,7 +743,9 @@ class Container extends Component {
      * 1. The item is silently removed from its old parent (without triggering a DOM removal).
      * 2. The item is inserted into this container.
      * 3. The lowest common ancestor of both parents updates, with this container at full depth whatever its last
-     *    update left it at, so the payload carries the item and sends an `insertNode` delta.
+     *    update left it at, so the payload carries both places and sends a `moveNode` delta. For an array it is the
+     *    lowest common ancestor of all their parents. No update of one parent alone gets ahead of it
+     *    ({@link Neo.manager.VDomUpdate#splitsMove}).
      * 4. The `DeltaUpdates` system detects the existing DOM node and moves it physically, preserving
      *    DOM state such as focus, input values, and iframe content.
      *
@@ -726,15 +757,15 @@ class Container extends Component {
      *
      * @param {Number} index
      * @param {Array|Object|Neo.component.Base} item
-     * @param {Boolean} [silent=false]
+     * @param {Boolean} [silent=false] True leaves the update to the caller. After a move, that is one of a common ancestor.
      * @param {Boolean} [removeFromPreviousParent=true]
      * @returns {Neo.component.Base|Neo.component.Base[]}
      */
     insert(index, item, silent=false, removeFromPreviousParent=true) {
         let me      = this,
             {items} = me,
-            lca     = null,
-            i, itemParent, itemType, len, oldParent, parentsA, parentsB, parked, returnArray, vdom;
+            isMove  = false,
+            carrier, holders, i, itemParent, itemType, len, parked, returnArray, vdom;
 
         if (Array.isArray(item)) {
             i           = 0;
@@ -758,17 +789,12 @@ class Container extends Component {
                 }
 
                 if (itemParent && itemParent !== me && removeFromPreviousParent) {
-                    oldParent = itemParent;
+                    holders = [itemParent, ...itemParent.getParents()];
 
-                    if (oldParent.windowId === me.windowId) {
-                        parentsA = [me,        ...me.getParents()];
-                        parentsB = [oldParent, ...oldParent.getParents()];
-
-                        lca = parentsA.find(p => parentsB.includes(p))
-                    }
-
-                    if (lca) {
-                        oldParent.remove(item, false, true, true);
+                    if (itemParent.windowId === me.windowId && [me, ...me.getParents()].some(parent => holders.includes(parent))) {
+                        isMove = true;
+                        VDomUpdate.registerMove(item.id, holders);
+                        itemParent.remove(item, false, true, true);
                         removeFromPreviousParent = false;
 
                         // The move flushes at the lowest common ancestor, where this container can still be a root of
@@ -824,10 +850,11 @@ class Container extends Component {
             }
         }
 
-        if (!silent) {
-            (lca || me).updateDepth = -1; // pass the full vdom tree to honor new nested component trees
+        if (isMove || !silent) {
+            carrier             = VDomUpdate.getMoveCarrier(me);
+            carrier.updateDepth = -1; // pass the full vdom tree to honor new nested component trees
 
-            (lca || me).promiseUpdate().then(() => {
+            silent || carrier.promiseUpdate().then(() => {
                 me.fire('insert', {index, item})
             })
         }
@@ -891,7 +918,7 @@ class Container extends Component {
                 if (Neo.isArray(ctorItems)) {
                     me.items = Neo.clone(config.items, true, true)
                 } else {
-                    me.items = Neo.merge(Neo.clone(ctorItems), config.items)
+                    me.items = Neo.merge(Neo.clone(ctorItems, true, true), Neo.clone(config.items, true, true))
                 }
             } else {
                 me._items = Neo.clone(config.items, true, true)
@@ -1116,7 +1143,7 @@ class Container extends Component {
             itemCount     : me.items?.length || 0,
             itemDefaults  : me.itemDefaults,
             items         : me.items?.map(item => {
-                const itemType = Neo.typeOf(item);
+                let itemType = Neo.typeOf(item);
 
                 if (itemType === 'NeoInstance') {
                     return item.id
@@ -1138,5 +1165,36 @@ class Container extends Component {
         }
     }
 }
+
+/**
+ * Fires when a card layout loaded the module of a lazy item and put the new instance in its place.
+ * @event cardLoaded
+ * @param {Object}             data
+ * @param {Neo.component.Base} data.item The new instance
+ */
+
+/**
+ * Fires after items were added or inserted and drawn. A silent insert does not fire it.
+ * @event insert
+ * @param {Object}                                  data
+ * @param {Number}                                  data.index The index of the first new item
+ * @param {Neo.component.Base|Neo.component.Base[]} data.item  An array when an array was added
+ */
+
+/**
+ * Fires once, after the container created the items of its config.
+ * @event itemsCreated
+ * @param {Object}               data
+ * @param {String}               data.id    The id of the container
+ * @param {Neo.component.Base[]} data.items
+ */
+
+/**
+ * Fires after an item was taken out, and before it gets destroyed. A silent removal does not fire it.
+ * @event remove
+ * @param {Object}             data
+ * @param {Number}             data.index The index the item had
+ * @param {Neo.component.Base} data.item
+ */
 
 export default Neo.setupClass(Container);

@@ -110,6 +110,136 @@ test.describe('grid.header.Toolbar & grid.Container passSizeToBody retention (#2
         grid.destroy()
     });
 
+    test('Toolbar#passSizeToBody skips while a column or group drag owns columnPositions and resumes once the drag ends', async () => {
+        const store = Neo.create(Store, {
+            keyProperty: 'id',
+            model      : {
+                fields: [
+                    {name: 'id',  type: 'Integer'},
+                    {name: 'apr', type: 'Integer'},
+                    {name: 'jul', type: 'Integer'},
+                    {name: 'dec', type: 'Integer'}
+                ]
+            },
+            data: [{id: 1, apr: 1, jul: 2, dec: 3}]
+        });
+        const grid = Neo.create(GridContainer, {
+            appName,
+            store,
+            columns: [
+                {text: 'Q2', columns: [{dataField: 'apr', text: 'Apr', width: 150}]},
+                {text: 'Q3', columns: [{dataField: 'jul', text: 'Jul', width: 150}]},
+                {text: 'Q4', columns: [{dataField: 'dec', text: 'Dec', flex: 1, minWidth: 150}]}
+            ]
+        });
+        const toolbar      = grid.headerToolbar,
+              body         = grid.body,
+              origGroupRow = grid.headerWrapper.groupRow;
+
+        let measureCalls = 0,
+            projectCalls = 0,
+            refreshCalls = 0;
+
+        body.items          = [{}];
+        body.refreshColumns = () => {refreshCalls++};
+        toolbar.getLayoutRect = async () => {
+            measureCalls++;
+            return [
+                {height: 32, width: 150, x: 0,   y: 0},
+                {height: 32, width: 150, x: 150, y: 0},
+                {height: 32, width: 300, x: 300, y: 0}
+            ]
+        };
+
+        await toolbar.passSizeToBody(true);
+        measureCalls = 0;
+
+        grid.headerWrapper.groupRow = {project: () => {projectCalls++}};
+
+        // Simulate SortZone#onDragStart + switchUnit: jul slid ahead of apr and is hidden while dragged
+        toolbar.sortZone = {
+            destroy() {},
+            itemRects: [
+                {left: 0,   width: 150, x: 0},
+                {left: 150, width: 150, x: 150},
+                {left: 300, width: 300, x: 300}
+            ]
+        };
+
+        const aprPos = body.columnPositions.get('apr'),
+              julPos = body.columnPositions.get('jul');
+
+        aprPos.x      = 150;
+        julPos.x      = 0;
+        julPos.hidden = true;
+        body.columnPositions.move(1, 0);
+
+        // 1. A resize delivery landing mid-drag must bail before measuring and preserve live columnPositions
+        await toolbar.passSizeToBody(false, false);
+
+        expect(body.columnPositions.getAt(0).dataField).toBe('jul');
+        expect(body.columnPositions.get('jul').hidden).toBe(true);
+        expect(body.columnPositions.get('apr').x).toBe(150);
+        expect(measureCalls).toBe(0);
+        expect(projectCalls).toBe(0);
+        expect(refreshCalls).toBe(0);
+
+        // With fixed widths only, nothing is measured: the pre-measurement guard is the sole protection
+        toolbar.items[2].set({flex: 'none', width: 300});
+        await toolbar.passSizeToBody(false, false);
+
+        expect(body.columnPositions.getAt(0).dataField).toBe('jul');
+        expect(body.columnPositions.get('jul').hidden).toBe(true);
+        expect(body.columnPositions.get('apr').x).toBe(150);
+        expect(measureCalls).toBe(0);
+        expect(projectCalls).toBe(0);
+        expect(refreshCalls).toBe(0);
+        toolbar.items[2].set({flex: 1, width: null});
+
+        // 2. An in-flight measurement started before drag-start must bail if a drag begins before getLayoutRect resolves
+        toolbar.sortZone.itemRects = null;
+        let releaseInFlight;
+        toolbar.getLayoutRect = () => new Promise(resolve => {
+            releaseInFlight = () => resolve([
+                {height: 32, width: 150, x: 0,   y: 0},
+                {height: 32, width: 150, x: 150, y: 0},
+                {height: 32, width: 320, x: 300, y: 0}
+            ])
+        });
+
+        const inFlight = toolbar.passSizeToBody(false, false);
+        await Promise.resolve();
+
+        // Drag starts while the layout read is in flight
+        toolbar.sortZone.itemRects = [{left: 0, width: 150, x: 0}];
+        releaseInFlight();
+        await inFlight;
+
+        expect(body.columnPositions.getAt(0).dataField).toBe('jul');
+        expect(body.columnPositions.get('jul').hidden).toBe(true);
+        expect(body.columnPositions.get('apr').x).toBe(150);
+        expect(projectCalls).toBe(0);
+        expect(refreshCalls).toBe(0);
+
+        // 3. Once the drag ends (itemRects cleared), passSizeToBody resumes and measures the new flex width
+        toolbar.sortZone.itemRects = null;
+        toolbar.getLayoutRect = async () => [
+            {height: 32, width: 150, x: 0,   y: 0},
+            {height: 32, width: 150, x: 150, y: 0},
+            {height: 32, width: 320, x: 300, y: 0}
+        ];
+
+        await toolbar.passSizeToBody(false, false);
+
+        expect(body.columnPositions.get('dec').width).toBe(320);
+        expect(projectCalls).toBe(1);
+        expect(refreshCalls).toBe(1);
+
+        grid.headerWrapper.groupRow = origGroupRow;
+        body.items = [];
+        grid.destroy()
+    });
+
     test('Toolbar#passSizeToBody preserves pending forced repaint when a later ordinary resize supersedes its measurement', async () => {
         const grid    = createGrid(),
               toolbar = grid.headerToolbar,

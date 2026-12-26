@@ -20,13 +20,15 @@ const
     plainTextFieldTypes  = new Set(['auto', 'boolean', 'float', 'int', 'integer', 'number', 'string']);
 
 /**
+ * @summary The central data management class of the engine: loading, filtering, sorting and syncing records with a backend.
+ *
  * @class Neo.data.Store
  * @extends Neo.collection.Base
  * @mixes Neo.core.Observable
  *
  * @summary A powerful, observable collection that manages a set of data records.
  *
- * Neo.data.Store is the central data management class in the framework. It handles the lifecycle of
+ * Neo.data.Store is the central data management class of the Engine. It handles the lifecycle of
  * data records, including loading, filtering, sorting, and synchronization with backend APIs.
  *
  * ### Record Instantiation Strategies: Eager vs. Lazy ("Turbo Mode")
@@ -93,6 +95,11 @@ class Store extends Collection {
      * @private
      */
     #batchRecords = null;
+    /**
+     * @member {Function|null} #historySeal=null The seal of the history row being replayed, until {@link #writeRows} takes it.
+     * @private
+     */
+    #historySeal = null;
     /**
      * @member {Number} #rowBatchDepth=0 The {@link #updateRows} batches running, a nested one included.
      * @private
@@ -184,6 +191,14 @@ class Store extends Collection {
          * @reactive
          */
         data_: null,
+        /**
+         * The undo and redo history of this store's field edits. An object creates the store's own
+         * `Neo.data.StoreHistory` from it, and an instance becomes the store's own; `null` records nothing.
+         * The app imports `src/data/StoreHistory.mjs`, or passes it as the object's `module`: the store never does.
+         * @member {Object|Neo.data.StoreHistory|null} history_=null
+         * @reactive
+         */
+        history_: null,
         /**
          * The initial chunk size for adding large datasets. Set to 0 to disable chunking.
          * @member {Number} initialChunkSize=0
@@ -352,7 +367,7 @@ class Store extends Collection {
             threshold = me.initialChunkSize;
 
         if (init) {
-            const prepared = me.prepareAddedItems(items);
+            let prepared = me.prepareAddedItems(items);
 
             me.isLoaded = true;
             super.add(prepared);
@@ -363,7 +378,7 @@ class Store extends Collection {
         }
 
         if (threshold > 0 && items.length > threshold) {
-            const total = me.count + items.length,
+            let   total = me.count + items.length,
                   chunk = items.splice(0, threshold);
 
             me.chunkingTotal = total;
@@ -455,6 +470,16 @@ class Store extends Collection {
     }
 
     /**
+     * @summary Retires the replaced history with its rows.
+     * @param {Neo.data.StoreHistory|null} value
+     * @param {Neo.data.StoreHistory|null} oldValue
+     * @protected
+     */
+    afterSetHistory(value, oldValue) {
+        oldValue?.destroy()
+    }
+
+    /**
      * @param value
      * @param oldValue
      * @protected
@@ -513,12 +538,12 @@ class Store extends Collection {
      * @protected
      */
     afterSetSourceId(value, oldValue) {
-        const me = this;
+        let me = this;
 
         oldValue && Neo.get(oldValue)?.un('load', me.onSourceLoad, me);
         super.afterSetSourceId(value, oldValue);
 
-        const source = me.getSource();
+        let source = me.getSource();
 
         if (source instanceof Store) {
             me.isLoaded = source.isLoaded;
@@ -554,7 +579,7 @@ class Store extends Collection {
      * @private
      */
     #notifyAs(continuation, fn) {
-        const me = this, previous = me.#appendNotification;
+        let me = this, previous = me.#appendNotification;
 
         me.#appendNotification = continuation;
 
@@ -651,6 +676,24 @@ class Store extends Collection {
     }
 
     /**
+     * @summary Creates the store's own history from an object and binds it to this store.
+     * The class is named, not imported: `src/manager/transaction/` stays out of every app that never records history.
+     * @param {Object|Neo.data.StoreHistory|null} value
+     * @param {Object|Neo.data.StoreHistory|null} oldValue
+     * @protected
+     * @returns {Neo.data.StoreHistory|null}
+     */
+    beforeSetHistory(value, oldValue) {
+        value = value && ClassSystemUtil.beforeSetInstance(value, 'Neo.data.StoreHistory');
+
+        if (value) {
+            value.store = this
+        }
+
+        return value || null
+    }
+
+    /**
      * @summary Creates the Model from a class or config and borrows a passed instance; releases only a Model it created.
      * Records keep reading the Model that created them, so a replaced Model is released, never destroyed.
      * @param {Neo.data.Model|Object} value
@@ -679,7 +722,7 @@ class Store extends Collection {
         let me = this;
 
         if (!me.autoInitRecords && me.model?.hasComplexFields && me.sorters.length > 0) {
-            const
+            let
                 sortProperties = me.sorters.map(s => s.property),
                 len            = sortProperties.length;
 
@@ -687,7 +730,7 @@ class Store extends Collection {
                 // Ensure item is not already a Record (mixed mode safety)
                 if (!RecordFactory.isRecord(item)) {
                     for (let i = 0; i < len; i++) {
-                        const property = sortProperties[i];
+                        let property = sortProperties[i];
 
                         // Only resolve if the property is missing on the raw object
                         if (!Object.hasOwn(item, property)) {
@@ -702,14 +745,15 @@ class Store extends Collection {
     }
 
     /**
-     * @summary Detaches the owned unfiltered projection's edit forwarding, retires the Store, then releases a Model it
-     * created. Records can outlive the Store and still read that Model, so it is released, never destroyed; a passed
-     * Model instance stays its owner's.
+     * @summary Detaches the owned unfiltered projection's edit forwarding, retires the Store and its history, then
+     * releases a Model it created. Records can outlive the Store and still read that Model, so it is released, never
+     * destroyed; a passed Model instance stays its owner's.
      */
     destroy() {
         let me    = this,
             model = me.#ownsModel ? me.model : null;
 
+        me.history?.destroy();
         me.getSource()?.un('load', me.onSourceLoad, me);
         me.allItems?.un('recordChange', me.onAllItemsRecordChange, me);
         me.allItems?.un('recordBaselineChange', me.onRecordBaselineChange, me);
@@ -766,7 +810,9 @@ class Store extends Collection {
         config.autoLoad = false;
         // Membership is copied and mirrored by Collection; replaying initial data here creates a second population.
         config.data = null;
-        const allItems = super.createAllItems(config);
+        // The projection's edits reach this store's own history, and a passed history instance is not shared with it.
+        config.history = null;
+        let allItems = super.createAllItems(config);
         allItems.on('recordChange', this.onAllItemsRecordChange, this);
         allItems.on('recordBaselineChange', this.onRecordBaselineChange, this);
         return allItems
@@ -826,7 +872,7 @@ class Store extends Collection {
         let me = this;
 
         if (!me.autoInitRecords && me.model?.hasComplexFields && me.filters.length > 0) {
-            const
+            let
                 activeFilters    = me.filters.filter(f => f.effective),
                 filterProperties = activeFilters.flatMap(f => f.fields || (f.property === null ? [] : [f.property])),
                 len              = filterProperties.length;
@@ -838,12 +884,12 @@ class Store extends Collection {
                 // we will hydrate both if they exist, or just the active one.
                 // Safest bet: Hydrate the source that filter() will use.
                 // Collection.filter uses: items = me.allItems?._items || me._items
-                const itemsToHydrate = me.allItems ? me.allItems._items : me._items;
+                let itemsToHydrate = me.allItems ? me.allItems._items : me._items;
 
                 itemsToHydrate.forEach(item => {
                     if (!RecordFactory.isRecord(item)) {
                         for (let i = 0; i < len; i++) {
-                            const property = filterProperties[i];
+                            let property = filterProperties[i];
 
                             if (!Object.hasOwn(item, property)) {
                                 me.resolveField(item, property)
@@ -884,7 +930,7 @@ class Store extends Collection {
      * @returns {Array}
      */
     findBy(fn, scope=this, start=0, end=this.count) {
-        const result = super.findBy(fn, scope, start, end);
+        let result = super.findBy(fn, scope, start, end);
         return result.map(item => this.get(this.getKey(item)));
     }
 
@@ -945,6 +991,19 @@ class Store extends Collection {
     }
 
     /**
+     * @summary Returns the already-resident record at `index` without triggering remote loads or constructing placeholders.
+     *
+     * On a base in-memory store every record in `items` is resident, so this delegates to {@link #getAt}. Subclasses
+     * backed by block-loaded or sparse remote populations override this method to return only resident records (or
+     * `undefined` when unloaded) so speculative consumers such as ahead-of-viewport measurement never issue fetches.
+     * @param {Number} index Zero-based record index to inspect
+     * @returns {Object|undefined}
+     */
+    getResidentAt(index) {
+        return this.getAt(index)
+    }
+
+    /**
      * @summary The row this store holds under a key, as it holds it: raw in Turbo Mode until something hydrates it,
      * which this lookup never does. A flat store answers from its unfiltered population (`allItems`), a filtered-out
      * row included; a subclass that holds rows elsewhere answers from there. A raw-key miss falls back to
@@ -954,7 +1013,7 @@ class Store extends Collection {
      * @protected
      */
     getRow(key) {
-        const {map} = this.allItems || this;
+        let {map} = this.allItems || this;
         return map.get(map.has(key) ? key : this.getCanonicalKey(key))
     }
 
@@ -973,7 +1032,7 @@ class Store extends Collection {
      */
     getFilterValues(property, excludeFilter=null) {
         // A filter's read set is its declared fields, else its property; callbacks without fields read nothing checked.
-        const me       = this, items = me.allItems?._items || me._items,
+        let me         = this, items = me.allItems?._items || me._items,
             properties = new Set([property, ...me.filters.filter(filter => !filter.disabled && filter !== excludeFilter)
                 .flatMap(filter => filter.fields || (filter.filterBy || filter.property === null ? [] : [filter.property]))]);
 
@@ -983,7 +1042,7 @@ class Store extends Collection {
         if (me.isPipelinePushProjectionUncertain()) {
             return {refused: true, reason: 'remote-projection'}
         }
-        if (me.isLoading || me.isStreaming || (me.pipeline && !me.isLoaded)) {
+        if (me.isPopulationIncomplete()) {
             return {refused: true, reason: 'incomplete-population'}
         }
         if (!me.model?.getField(property)) return {refused: true, reason: 'unknown-field'};
@@ -994,7 +1053,7 @@ class Store extends Collection {
                     return {refused: true, reason: 'raw-complex-fields'}
                 }
                 for (const name of properties) {
-                    const field = me.model.getField(name), value = item[name], type = field?.type?.toLowerCase();
+                    let field = me.model.getField(name), value = item[name], type = field?.type?.toLowerCase();
                     if (!field || !Object.hasOwn(item, name) || (value === undefined && Object.hasOwn(field, 'defaultValue')) ||
                         (type === 'date' && value !== null && !(value instanceof Date)) ||
                         (value && ((type === 'string' || type === 'html') && typeof value !== 'string' ||
@@ -1005,7 +1064,7 @@ class Store extends Collection {
                     }
                 }
             }
-            const value = item[property];
+            let value = item[property];
             try {
                 Filter.getValueKey(value)
             } catch (error) {
@@ -1013,9 +1072,9 @@ class Store extends Collection {
             }
         }
 
-        const buckets = new Map();
+        let buckets = new Map();
         for (const item of me.getFilteredItems(excludeFilter)) {
-            const value = item[property], key = Filter.getValueKey(value), bucket = buckets.get(key);
+            let value = item[property], key = Filter.getValueKey(value), bucket = buckets.get(key);
             if (bucket) bucket.count++;
             else buckets.set(key, {key, value: value instanceof Date ? new Date(value) : value, count: 1})
         }
@@ -1031,14 +1090,14 @@ class Store extends Collection {
      * @returns {String|null} 'remote-projection', 'unknown-field' or 'unsupported-field'
      */
     getSearchRefusal(fields, fieldText=null) {
-        const me = this;
+        let me = this;
 
         if (me.remoteFilter || me.isPipelinePushProjectionUncertain()) {
             return 'remote-projection'
         }
 
         for (const name of fields) {
-            const field = me.model?.getField(name);
+            let field = me.model?.getField(name);
 
             if (!field) {
                 return 'unknown-field'
@@ -1146,7 +1205,8 @@ class Store extends Collection {
 
     /**
      * @summary Lazily instantiates a raw data object into a `Neo.data.Record` instance of its model (`modelOf()`)
-     * and heals internal maps.
+     * and heals internal maps. A row `allItems` hydrated first keeps that record instead of gaining a second one; its
+     * edits reach this store through {@link #onAllItemsRecordChange}.
      * @param {Object} item The raw data object or Record
      * @param {Number} [index] Optional index in the items array (for performance)
      * @returns {Neo.data.Record|Object|null} The hydrated Record (or original item if already a record or null)
@@ -1156,10 +1216,11 @@ class Store extends Collection {
         let me = this;
 
         if (item && !RecordFactory.isRecord(item)) {
-            const
+            let
                 rawKey         = me.getKey(item),
                 rawPropertyKey = item[me.getKeyProperty()],
-                record         = RecordFactory.createRecord(me.modelOf(item), item),
+                projected      = me.allItems && me.getRow(rawKey),
+                record         = RecordFactory.isRecord(projected) ? projected : RecordFactory.createRecord(me.modelOf(item), item),
                 pk             = me.getKey(record),
                 internalKey    = (me.trackInternalId || me.allItems?.trackInternalId) ? me.getInternalKey(record) : null,
                 healCollection = (collection, itemIndex) => {
@@ -1275,7 +1336,7 @@ class Store extends Collection {
      * @protected
      */
     async load(opts={}) {
-        const me = this;
+        let me = this;
 
         ++me.#pendingLoads;
         me.isLoadPending = true;
@@ -1317,7 +1378,7 @@ class Store extends Collection {
             params.sorters = me.exportSorters()
         }
 
-        const pipeline = me.pipeline;
+        let pipeline = me.pipeline;
 
         if (pipeline) {
             if (me.items.length > 0 && !append) {
@@ -1328,7 +1389,7 @@ class Store extends Collection {
 
             let receivedData = false;
 
-            const onData = (data) => {
+            let onData = (data) => {
                 if (me.isDestroyed) return;
 
                 if (data != null && (!Array.isArray(data) || data.length > 0)) {
@@ -1346,12 +1407,12 @@ class Store extends Collection {
                 }
             };
 
-            const onProgress = (data) => {
+            let onProgress = (data) => {
                 if (!me.isDestroyed) me.fire('progress', data);
             };
 
             // Subscription ids keep removal local to this read even when concurrent handlers share names.
-            const subscriptions = [
+            let   subscriptions = [
                       ['data', pipeline.on('data', onData)],
                       ['progress', pipeline.on('progress', onProgress)]
                   ],
@@ -1369,7 +1430,7 @@ class Store extends Collection {
                     params.url = opts.url;
 
                     if (!pipeline.connection) {
-                        const ConnectionXhr = (await import('./connection/Xhr.mjs')).default;
+                        let ConnectionXhr = (await import('./connection/Xhr.mjs')).default;
                         pipeline.connection = {
                             module: ConnectionXhr,
                             url   : opts.url
@@ -1377,7 +1438,7 @@ class Store extends Collection {
                     }
                 }
 
-                const response = await pipeline.read(params);
+                let response = await pipeline.read(params);
                 release();
                 if (me.isDestroyed) throw Neo.isDestroyed;
 
@@ -1390,9 +1451,11 @@ class Store extends Collection {
                         me.addLoadedItems(items, append);
                     }
 
-                    me.totalCount = totalCount || me.count;
-                    me.isLoaded   = true;
-                    me.isLoading  = false; // Ensure it's false at the end
+                    me.set({
+                        isLoaded  : true,
+                        isLoading : false, // Ensure it's false at the end
+                        totalCount: totalCount || me.count
+                    });
                     me.fire('load', {
                         isLoading    : false,
                         items        : me.items,
@@ -1425,11 +1488,11 @@ class Store extends Collection {
             if (!service) {
                 console.error('Api is not defined', this)
             } else {
-                const response = await me.trap(service[fn](params));
+                let response = await me.trap(service[fn](params));
 
                 if (response.success) {
                     me.totalCount = response.totalCount;
-                    const items = Neo.ns(me.responseRoot, false, response);
+                    let items = Neo.ns(me.responseRoot, false, response);
 
                     if (append) {
                         items && me.addLoadedItems(items, true);
@@ -1450,9 +1513,9 @@ class Store extends Collection {
             try {
                 // Fallback for non-browser based envs like nodejs
                 if (globalThis.process?.release) {
-                    const { readFile } = await import(/* webpackIgnore: true */ 'fs/promises');
-                    const content      = await me.trap(readFile(opts.url, 'utf-8'));
-                    let   data         = {json: JSON.parse(content)};
+                    let { readFile } = await import(/* webpackIgnore: true */ 'fs/promises');
+                    let content      = await me.trap(readFile(opts.url, 'utf-8'));
+                    let data         = {json: JSON.parse(content)};
 
                     if (data) {
                         me.data = Neo.ns(me.responseRoot, false, data.json) || data.json // fires the load event
@@ -1502,7 +1565,7 @@ class Store extends Collection {
         let me = this;
 
         if (me.isConstructed && !me.isLoading) {
-            const isFirstChunk = opts.addedItems && me.count === opts.addedItems.length;
+            let isFirstChunk = opts.addedItems && me.count === opts.addedItems.length;
 
             me.fire('load', {
                 isLoading    : !!me.isStreaming,
@@ -1549,7 +1612,7 @@ class Store extends Collection {
      * @protected
      */
     onSourceLoad(...args) {
-        const me     = this,
+        let   me     = this,
               source = args.at(-1);
 
         if (me.isLoaded || source !== me.getSource()) return;
@@ -1572,8 +1635,7 @@ class Store extends Collection {
 
         let me = this;
 
-        if (!me.allItems && !me.hasNtype('tree-store') && me.filters.some(filter => !filter.disabled &&
-            (filter.filterBy || !filter.includeEmptyValues || !Neo.isEmpty(filter.value)))) me.filter(true);
+        if (!me.allItems && !me.hasNtype('tree-store') && me.filters.some(filter => filter.effective)) me.filter(true);
 
         if (me.data) {
             me.afterSetData(me.data)
@@ -1615,6 +1677,18 @@ class Store extends Collection {
         let me = this;
 
         return me.remoteFilter || me.remoteSort || me.pageSize > 0
+    }
+
+    /**
+     * @summary Returns true when the current projection is still loading or has rows outside `items`.
+     * A loaded remote page can be complete even when the remote `totalCount` is larger.
+     * @returns {Boolean}
+     * @protected
+     */
+    isPopulationIncomplete() {
+        let me = this;
+
+        return me.isLoading || me.isStreaming || !!(me.pipeline && !me.isLoaded) || me.count > (me._items?.length ?? 0)
     }
 
     /**
@@ -1774,16 +1848,35 @@ class Store extends Collection {
             this.#keyChanges.set(data.record, data);
             return
         }
-        const isBatch  = data.prepared === true && !!this.#batchRecords?.has(data.record),
+        let   isBatch  = data.prepared === true && !!this.#batchRecords?.has(data.record),
               refilter = !isBatch && !this.#sortingRecordChange && this.shouldReapplyFilters(data.record),
-              resort   = !isBatch && this.shouldReapplySorters(data);
+              resort   = !isBatch && this.shouldReapplySorters(data),
+              history  = data.prepared === true ? null : this.history,
+              opens    = history && !history.admitting;
 
-        this.#reapply(refilter, resort);
+        // An ordinary write records its row before any observer, the filter and sort pass below included, and the
+        // history's observers hear of it once this publication is over. A prepared change belongs to the owner that
+        // adopted it: this store's batch records in writeRows(), any other in its own seal.
+        opens && history.admit();
 
-        const event = isBatch ? {...data, isBatch} : {...data};
+        try {
+            history?.recordEdits([{changes: data.fields, key: this.getKey(data.record)}])
+        } catch (error) {
+            // the write stands and still publishes; only its undo step is lost
+            opens && history.revert();
+            Neo.logError(error)
+        }
 
-        Object.defineProperty(event, 'index', {enumerable: true, get: () => this.indexOf(data.record)});
-        this.fire('recordChange', event)
+        try {
+            this.#reapply(refilter, resort);
+
+            let event = isBatch ? {...data, isBatch} : {...data};
+
+            Object.defineProperty(event, 'index', {enumerable: true, get: () => this.indexOf(data.record)});
+            this.fire('recordChange', event)
+        } finally {
+            opens && history.deliver()
+        }
     }
 
     /**
@@ -1824,8 +1917,8 @@ class Store extends Collection {
     shouldReapplyFilters(record, fields) {
         return !this.isDestroyed && !this.isPipelinePushProjectionUncertain() && !this.isLoading && !this.isStreaming &&
             (!record || (this.allItems || this).map.get(this.getKey(record)) === record) &&
-            this.filters.some(filter => filter.reapplyOnRecordChange && !filter.disabled && (!fields || this.#reads(filter, fields)) &&
-                (filter.filterBy || !filter.includeEmptyValues || !Neo.isEmpty(filter.value)))
+            this.filters.some(filter => filter.reapplyOnRecordChange && (!fields || this.#reads(filter, fields)) &&
+                filter.effective)
     }
 
     /**
@@ -1837,14 +1930,14 @@ class Store extends Collection {
      * @protected
      */
     shouldReapplySorters({fields, model=this.model, record}) {
-        const me = this;
+        let me = this;
         if (me.isDestroyed || me.#sortingRecordChange || !me.autoSort || me.isLoading || me.isStreaming ||
             me.isPipelinePushProjectionUncertain()) return false;
 
         if (!me.sorters.some(sorter => sorter.reapplyOnRecordChange && (!fields || me.#reads(sorter, fields, model)))) return false;
 
         // a filtered flat store sorts only the rows its filters keep; any other store every row it holds
-        const key = me.getKey(record);
+        let key = me.getKey(record);
         return (me.allItems ? me.map.get(key) : me.getRow(key)) === record
     }
 
@@ -1860,7 +1953,7 @@ class Store extends Collection {
      * @private
      */
     #reads(rule, fields, model=this.model) {
-        const read = rule.fields || (rule.filterBy || rule.sortBy ? null : [rule.property]);
+        let read = rule.fields || (rule.filterBy || rule.sortBy ? null : [rule.property]);
         return !read || read.some(name => !!model.getField(name)?.virtual || typeof name === 'string' &&
             fields.some(({name: changed}) => changed === name || name.startsWith(changed + '.') || changed.startsWith(name + '.')))
     }
@@ -1883,20 +1976,20 @@ class Store extends Collection {
     }
 
     /**
-     * @summary Commits flat and subclass key maps before opted-in projection changes publish their final index.
-     * Non-opted-in updates retain the existing key writer's behavior.
+     * @summary Commits flat and subclass key maps before publishing record or key notifications.
+     *
+     * Wraps {@link #updateKeyMaps} in a key transaction so base Collection maps and subclass structural/filter maps
+     * settle before `recordChange`, opted-in filter/sort reapplication, and `updateKey` publish.
      * @param {Object} item
      * @param {String|Number} newKey
      */
     updateKey(item, newKey) {
-        const oldKey = this.getKey(item);
-        if (oldKey === newKey ||
-            !(this.shouldReapplyFilters(item) && !this.hasNtype('tree-store') ||
-              this.shouldReapplySorters({record: item}))) {
-            return this.updateKeyMaps(item, newKey)
-        }
+        let oldKey = this.getKey(item);
+        if (oldKey === newKey) return this.updateKeyMaps(item, newKey);
 
-        let change, result;
+        let reapplyFilters = !this.hasNtype('tree-store') && this.shouldReapplyFilters(item),
+            reapplySorters = this.shouldReapplySorters({record: item}),
+            change, result;
         this.#keyChanges.set(item, null);
         this[updatingIndexSymbol]++;
         try {
@@ -1908,9 +2001,9 @@ class Store extends Collection {
         }
 
         if (change) this.onRecordChange(change);
-        else if (this.shouldReapplyFilters(item)) this.filter();
-        else if (this.shouldReapplySorters({record: item})) this.doSort();
-        if (this[updatingIndexSymbol] === 0) this.fire('updateKey', {item, newKey, oldKey, scope: this});
+        else if (reapplyFilters && this.shouldReapplyFilters(item)) this.filter();
+        else if (reapplySorters && this.shouldReapplySorters({record: item})) this.doSort();
+        if (!this.isDestroyed && this[updatingIndexSymbol] === 0) this.fire('updateKey', {item, newKey, oldKey, scope: this});
         return result
     }
 
@@ -1945,13 +2038,13 @@ class Store extends Collection {
      * @returns {{errors: Error[], missing: Array}} The result of {@link #updateRows}.
      */
     updateRecords(records) {
-        const me          = this,
+        let   me          = this,
               keyProperty = me.getKeyProperty(),
               {model}     = me;
 
-        function collect(data, values, prefix='') {
+        let collect = (data, values, prefix='') => {
             for (const [name, value] of Object.entries(data)) {
-                const path  = prefix + name,
+                let   path  = prefix + name,
                       field = model.getField(path);
 
                 if (me.#isWritableRowField(path, field, keyProperty)) {
@@ -1963,7 +2056,7 @@ class Store extends Collection {
         }
 
         return me.updateRows(records.map(record => {
-            const values = {};
+            let values = {};
 
             collect(record, values);
             return {key: record[keyProperty], values}
@@ -2022,7 +2115,7 @@ class Store extends Collection {
             }
 
             for (const name in values) {
-                const field = model.getField(name);
+                let field = model.getField(name);
 
                 if (!me.#isWritableRowField(name, field, keyProperty)) {
                     throw new TypeError(`Expected a declared, non-key, non-calculated field: ${name}`)
@@ -2036,31 +2129,62 @@ class Store extends Collection {
         }
 
         if (rows.size) {
-            let fields;
+            // a recorded batch reaches the history's observers after its whole publication, rowsChange included
+            let history = me.history,
+                opens   = history && !me.#historySeal && !history.admitting,
+                written = false,
+                fields;
 
             rows = [...rows.values()];
-            me.#rowBatchDepth++;
+            opens && history.admit();
 
             try {
-                errors = me.writeRows(rows);
+                me.#rowBatchDepth++;
 
-                // every field written, also to the rows writeRows() added, and the calculated ones, which may read them
-                fields = [...new Set([...rows.flatMap(({values}) => Object.keys(values)), ...model.calculatedFieldsMap.keys()])];
+                try {
+                    errors  = me.writeRows(rows);
+                    written = true;
 
-                const changed = fields.map(name => ({name}));
+                    // every field written, also to the rows writeRows() added, and the calculated ones, which may read them
+                    fields = [...new Set([...rows.flatMap(({values}) => Object.keys(values)), ...model.calculatedFieldsMap.keys()])];
 
-                me.#reapply(
-                    me.shouldReapplyFilters(null, changed),
-                    rows.some(({item}) => me.shouldReapplySorters({fields: changed, model, record: item}))
-                )
+                    let changed = fields.map(name => ({name}));
+
+                    me.#reapply(
+                        me.shouldReapplyFilters(null, changed),
+                        rows.some(({item}) => me.shouldReapplySorters({fields: changed, model, record: item}))
+                    )
+                } finally {
+                    me.#rowBatchDepth--
+                }
+
+                me.fire('rowsChange', {fields, keys: rows.map(row => row.key)})
             } finally {
-                me.#rowBatchDepth--
+                opens && (written ? history.deliver() : history.revert())
             }
-
-            me.fire('rowsChange', {fields, keys: rows.map(row => row.key)})
         }
 
         return {errors, missing}
+    }
+
+    /**
+     * @summary Writes changes as one {@link #updateRows} batch whose adoption seal calls `seal` first, before any raw
+     * row is written: how {@link #history} replays a row.
+     * @param {Object[]} changes As {@link #updateRows} takes them
+     * @param {Function} seal    The history's seal
+     * @returns {{errors: Error[], missing: Array}}
+     * @protected
+     */
+    updateRowsSealed(changes, seal) {
+        let me = this;
+
+        me.#historySeal = seal;
+
+        try {
+            return me.updateRows(changes)
+        } finally {
+            me.#historySeal = null
+        }
     }
 
     /**
@@ -2071,6 +2195,8 @@ class Store extends Collection {
      * rewrites besides them, such as a group that sums them, it appends to `rows` as `{item, key, values}` once
      * `super.writeRows()` returned: the batch's `rowsChange` then reports it after them, and the batch's filters and
      * sorters check its fields too.
+     * With a `history`, the seal's first call records the rows `super.writeRows()` gets as one step, or is the seal of
+     * the replayed row: a row appended afterwards is derived again by a replay.
      * @param {Object[]} rows One per row: `{item, key, values}`, the item being the raw row or the record
      * @returns {Error[]} The errors subscribers threw while the records published
      * @protected
@@ -2078,16 +2204,30 @@ class Store extends Collection {
     writeRows(rows) {
         let me       = this,
             {model}  = me,
+            history  = me.history,
+            owner    = me.#historySeal,
             previous = me.#batchRecords,
             records  = [],
-            raw      = [];
+            raw      = [],
+            before;
+
+        me.#historySeal = null;
 
         rows.forEach(row => (RecordFactory.isRecord(row.item) ? records : raw).push(row));
+
+        // the values the rows hold before anything is written; a replay records nothing, its row has them
+        if (history && !owner) {
+            before = rows.map(({item, values}) => history.readValues(item, Object.keys(values)))
+        }
 
         me.#batchRecords = new Set(records.map(({item}) => item));
 
         try {
             return RecordFactory.applyPreparedFields(model, records.map(({item, values}) => ({fields: values, record: item})), () => {
+                // The history call comes first: if it throws, no raw row was written. It is the replay's seal, or the
+                // batch's one row, so the cursor is final before the first record notification.
+                owner ? owner() : before && history.recordBatch(rows, before);
+
                 raw.forEach(({item, values}) => {
                     // the row's own data again: values derived from the old data derive anew
                     RecordFactory.restoreOwnValues(item);
@@ -2461,6 +2601,59 @@ class Store extends Collection {
  * @event recordBaselineChange
  * @param {Neo.data.Record} record The current record.
  * @param {Boolean} valueChanged Whether the reset also published ordinary value changes.
+ */
+
+/**
+ * Fires when the items are ready to use: after a load, new `data`, each chunk of a stream, an added or removed item and
+ * a sort. A filter fires `filter` instead.
+ * @event load
+ * @param {Object}      data
+ * @param {Object[]}    data.items           The visible items: records, or raw rows while `autoInitRecords` is false
+ * @param {Boolean}     [data.isLoading]     True while more chunks of a stream follow
+ * @param {Boolean}     [data.isMutation]    True when `data`, `add()`, `insert()` or `remove()` changed the items
+ * @param {Boolean}     [data.isSort]        True when only the order changed
+ * @param {Boolean}     [data.postChunkLoad] True when this continues an earlier `load`; a grid keeps its scroll place
+ * @param {Number|null} [data.total]         All items to expect, when known
+ */
+
+/**
+ * Fires when the backend refused `remoteCreate()`, `remoteDestroy()` or `remoteUpdate()`. The store stays as it was,
+ * and the promise of the method rejects as well.
+ * @event mutationFailed
+ * @param {Object}                      data
+ * @param {'create'|'destroy'|'update'} data.action
+ * @param {Object}                      [data.data]   The values of a create or an update
+ * @param {Neo.data.Record}             [data.record] The record of a destroy or an update
+ * @param {Object}                      data.response The answer of the backend
+ */
+
+/**
+ * Fires for each piece of a streamed response.
+ * @event progress
+ * @param {Object} data
+ * @param {Number} data.loaded The bytes received so far
+ * @param {Number} data.total  The bytes to expect, 0 when the server does not say
+ */
+
+/**
+ * Fires after one or more fields of a record changed. Changes of one `record.set()` arrive together.
+ * @event recordChange
+ * @param {Object}          data
+ * @param {Object[]}        data.fields    One `{name, oldValue, value}` for each changed field
+ * @param {Number}          data.index     The index of the record, -1 when a filter hides it
+ * @param {Boolean}         [data.isBatch] True for a record inside an `updateRows()` batch
+ * @param {Neo.data.Model}  data.model
+ * @param {Neo.data.Record} data.record
+ */
+
+/**
+ * Fires after `updateKey()` gave a record a new key.
+ * @event updateKey
+ * @param {Object}          data
+ * @param {Neo.data.Record} data.item
+ * @param {String|Number}   data.newKey
+ * @param {String|Number}   data.oldKey
+ * @param {Neo.data.Store}  data.scope This store
  */
 
 export default Neo.setupClass(Store);

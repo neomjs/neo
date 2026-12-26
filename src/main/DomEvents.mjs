@@ -70,6 +70,10 @@ const
     preventDefaultKeys        = {};
 
 /**
+ * @summary Listens for DOM events in the main thread and sends them to the App worker.
+ *
+ * It reports route changes too. App worker code can call `Neo.main.DomEvents.registerPreventDefaultKeys()` and
+ * `registerPreventDefaultTargets()` to cancel browser defaults.
  * @class Neo.main.DomEvents
  * @extends Neo.core.Base
  * @mixes Neo.core.Observable
@@ -465,36 +469,44 @@ class DomEvents extends Base {
      * @returns {Object|null} null without a route
      */
     getRouteConfig(windowId) {
-        let me         = this,
-            hashString = me.getRoute();
+        let hashString = this.getRoute();
 
-        if (!hashString) {
-            return null
-        }
+        return hashString ? this.getRouteEntry(hashString, windowId) : null
+    }
+
+    /**
+     * @summary Builds the route payload at boot and on navigation. When available, `historyKey`
+     * carries `navigation.currentEntry.key` to distinguish visits to the same URL without writing `history.state`.
+     * @param {String} hashString
+     * @param {Number|String} windowId
+     * @returns {Object}
+     * @protected
+     */
+    getRouteEntry(hashString, windowId) {
+        let me         = this,
+            historyKey = globalThis.window?.navigation?.currentEntry?.key,
+            entry      = {hashString, ...(historyKey ? {historyKey} : {}), windowId};
 
         if (Neo.config.routerMode !== 'pathname') {
-            const search = me.getHashEntrySearch();
+            let search = me.getHashEntrySearch();
 
             return {
+                ...entry,
                 hash: me.parseHash(hashString),
-                hashString,
-                ...(search ? {search} : {}),
-                windowId
+                ...(search ? {search} : {})
             }
         }
 
-        const
-            fragment = location.hash?.length > 1 ? location.hash.substring(1) : undefined,
+        let fragment = location.hash?.length > 1 ? location.hash.substring(1) : undefined,
             search   = location.search?.startsWith('?') ? location.search.substring(1) : (location.search || ''),
             query    = parseQueryParams(search);
 
         return {
+            ...entry,
             ...(fragment ? {fragment} : {}),
             hash: me.parseQueryValues(query),
-            hashString,
             query,
-            search,
-            windowId
+            search
         }
     }
 
@@ -935,10 +947,14 @@ class DomEvents extends Base {
             // When the target is `document.body`, callers register against `'document.body'` because body often has no id.
             const preventId = target === document.body ? (target.id || 'document.body') : target.id;
 
-            const regionKeys = !isInput && !target.isContentEditable && !event.altKey && !event.ctrlKey &&
-                !event.metaKey && !event.shiftKey && target.closest?.('[data-neo-worker-keys]')?.dataset?.neoWorkerKeys;
+            const keyRegion          = target.closest?.('[data-neo-worker-keys]'),
+                  ownsGridNavigation = keyRegion?.dataset?.neoOwnsGridNavigation === 'true',
+                  nestedNativeAction = ownsGridNavigation && target !== keyRegion && target.closest?.('button,a[href]') &&
+                    (event.key === ' ' || event.key === 'Enter'),
+                  regionKeys = !nestedNativeAction && !isInput && !target.isContentEditable && !event.altKey && !event.ctrlKey &&
+                !event.metaKey && !event.shiftKey && keyRegion?.dataset?.neoWorkerKeys;
 
-            if (preventDefaultKeys[preventId]?.includes(event.key) || regionKeys && regionKeys.split(' ').includes(event.key)) {
+            if (preventDefaultKeys[preventId]?.includes(event.key) || regionKeys && regionKeys.split(' ').includes(ownsGridNavigation && event.key === ' ' ? 'Space' : event.key)) {
                 event.preventDefault()
             }
 
@@ -1444,8 +1460,7 @@ class DomEvents extends Base {
             hashString = me.getRoute();
 
         if (Neo.config.routerMode === 'pathname') {
-            const
-                currentFragment = location.hash?.length > 1 ? location.hash.substring(1) : '',
+            let currentFragment = location.hash?.length > 1 ? location.hash.substring(1) : '',
                 fragment        = currentFragment || undefined,
                 routeKey        = me.getRouteKey();
 
@@ -1467,38 +1482,12 @@ class DomEvents extends Base {
             }
 
             me.#lastRoute    = routeKey;
-            me.#lastFragment = currentFragment;
-
-            const
-                search = location.search?.startsWith('?') ? location.search.substring(1) : (location.search || ''),
-                query  = parseQueryParams(search);
-
-            Manager.sendMessage('app', {
-                action: 'hashChange',
-                data  : {
-                    appNames: Manager.appNames,
-                    ...(fragment ? {fragment} : {}),
-                    hash    : me.parseQueryValues(query),
-                    hashString,
-                    query,
-                    search,
-                    windowId: Manager.windowId
-                }
-            });
-            return
+            me.#lastFragment = currentFragment
         }
-
-        const search = me.getHashEntrySearch();
 
         Manager.sendMessage('app', {
             action: 'hashChange',
-            data  : {
-                appNames: Manager.appNames,
-                hash    : me.parseHash(hashString),
-                hashString,
-                ...(search ? {search} : {}),
-                windowId: Manager.windowId
-            }
+            data  : {appNames: Manager.appNames, ...me.getRouteEntry(hashString, Manager.windowId)}
         })
     }
 
@@ -1626,5 +1615,68 @@ class DomEvents extends Base {
         return true
     }
 }
+
+/**
+ * Fires when the document becomes ready, after the global DOM listeners are registered. Carries no data.
+ * @event domContentLoaded
+ */
+
+/**
+ * Fires when the pointer enters a registered target, after the event is forwarded to the App Worker.
+ * @event mouseEnter
+ * @param {Object} data
+ * @param {Boolean} data.altKey
+ * @param {Number} data.button
+ * @param {Number} data.buttons
+ * @param {Number} data.clientX
+ * @param {Number} data.clientY
+ * @param {Boolean} data.ctrlKey
+ * @param {Number} data.detail
+ * @param {String|null} data.fromElementId The previous element id, or null
+ * @param {Boolean} data.metaKey
+ * @param {Number} data.offsetX
+ * @param {Number} data.offsetY
+ * @param {Number} data.pageX
+ * @param {Number} data.pageY
+ * @param {Object[]} data.path The composed event path
+ * @param {String} [data.pointerType] The pointer type for a PointerEvent
+ * @param {Object} [data.relatedTarget] The related event target, when present
+ * @param {Number} data.screenX
+ * @param {Number} data.screenY
+ * @param {Boolean} data.shiftKey
+ * @param {Object} data.target The event target data
+ * @param {Number} data.timeStamp
+ * @param {String|null} data.toElementId The entered element id, or null
+ * @param {String} data.type The native event type
+ */
+
+/**
+ * Fires when the pointer leaves a registered target, after the event is forwarded to the App Worker.
+ * @event mouseLeave
+ * @param {Object} data
+ * @param {Boolean} data.altKey
+ * @param {Number} data.button
+ * @param {Number} data.buttons
+ * @param {Number} data.clientX
+ * @param {Number} data.clientY
+ * @param {Boolean} data.ctrlKey
+ * @param {Number} data.detail
+ * @param {String|null} data.fromElementId The exited element id, or null
+ * @param {Boolean} data.metaKey
+ * @param {Number} data.offsetX
+ * @param {Number} data.offsetY
+ * @param {Number} data.pageX
+ * @param {Number} data.pageY
+ * @param {Object[]} data.path The composed event path
+ * @param {String} [data.pointerType] The pointer type for a PointerEvent
+ * @param {Object} [data.relatedTarget] The related event target, when present
+ * @param {Number} data.screenX
+ * @param {Number} data.screenY
+ * @param {Boolean} data.shiftKey
+ * @param {Object} data.target The event target data
+ * @param {Number} data.timeStamp
+ * @param {String|null} data.toElementId The next element id, or null
+ * @param {String} data.type The native event type
+ */
 
 export default Neo.setupClass(DomEvents);

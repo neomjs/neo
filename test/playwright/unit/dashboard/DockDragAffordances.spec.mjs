@@ -84,7 +84,7 @@ test.describe('Neo.dashboard.dock.interaction.DragAffordances', () => {
                 applyDockZoneOperation(descriptor) {
                     return Operations.applyOperation(this.dockModel, descriptor)
                 },
-                onDockZoneDocumentChange(document) {
+                onDockZoneDocumentChange({document}) {
                     this.dockModel = document;
                     committed.push(document)
                 }

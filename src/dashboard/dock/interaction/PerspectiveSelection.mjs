@@ -374,10 +374,14 @@ class PerspectiveSelection extends Base {
                     }
                 }))
             } else {
-                pending = host.onDockZoneDocumentChange(document, {
-                    operation: 'restorePerspective', workspaceKey: key,
-                    before   : me.committedName, after: name
-                }, host);
+                pending = host.onDockZoneDocumentChange({
+                    descriptor: {
+                        operation: 'restorePerspective', workspaceKey: key,
+                        before   : me.committedName, after: name
+                    },
+                    document,
+                    source    : host
+                });
                 me.#directName = name
             }
         } catch (error) { pending = Promise.reject(error) }

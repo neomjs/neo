@@ -1,9 +1,6 @@
 import {minify} from 'html-minifier-terser';
 
-const
-    regexBlankAfterColon  = /: /g,
-    regexBlankAfterComma  = /, /g,
-    regexIndexNodeModules = /node_modules/g;
+const regexIndexNodeModules = /node_modules/g;
 
 export async function minifyHtml(content) {
     const minifiedContent = await minify(content, {
@@ -20,7 +17,5 @@ export async function minifyHtml(content) {
     });
 
     return minifiedContent
-        .replace(regexBlankAfterColon,  ':')
-        .replace(regexBlankAfterComma,  ',')
         .replace(regexIndexNodeModules, '../../node_modules')
 }

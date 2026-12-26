@@ -1,10 +1,18 @@
-import DockWorkspace     from '../../../src/dashboard/dock/Workspace.mjs';
-import GridContainer     from './GridContainer.mjs';
-import Instrument        from './Instrument.mjs';
-import Operations        from '../../../src/dashboard/dock/model/Operations.mjs';
-import PerspectiveBar    from './PerspectiveBar.mjs';
-import Tape              from './Tape.mjs';
-import WorkspaceDocument from '../../../src/dashboard/dock/model/WorkspaceDocument.mjs';
+import Component              from '../../../src/component/Base.mjs';
+import {isDescriptor}         from '../../../src/core/ConfigSymbols.mjs';
+import DockWorkspace          from '../../../src/dashboard/dock/Workspace.mjs';
+import GridContainer          from './GridContainer.mjs';
+import Instrument             from './Instrument.mjs';
+import Label                  from '../../../src/component/Label.mjs';
+import Operations             from '../../../src/dashboard/dock/model/Operations.mjs';
+import PerspectiveBar         from './PerspectiveBar.mjs';
+import SearchField            from '../../../src/form/field/Search.mjs';
+import Tape                   from './Tape.mjs';
+import ThemeSwitcher          from '../../../src/button/ThemeSwitcher.mjs';
+import Toolbar                from '../../../src/toolbar/Base.mjs';
+import WorkspaceController    from './WorkspaceController.mjs';
+import WorkspaceDocument      from '../../../src/dashboard/dock/model/WorkspaceDocument.mjs';
+import WorkspaceStateProvider from './WorkspaceStateProvider.mjs';
 
 /**
  * @summary Arranges the watchlist, price chart and tape around the same live instrument in either trading perspective.
@@ -21,12 +29,57 @@ class Workspace extends DockWorkspace {
         cls                       : ['finance-workspace'],
         /** @member {Boolean} compact Compact opening composition and toolbar labels. */
         compact                   : false,
-        /** @member {Number} dockShellIndex=1 The perspective toolbar precedes the dock. */
-        dockShellIndex            : 1,
+        /** @member {Neo.controller.Component} controller=WorkspaceController */
+        controller                : WorkspaceController,
+        /** @member {Number} dockShellIndex=2 The desk controls and the perspective toolbar precede the dock. */
+        dockShellIndex            : 2,
         /** @member {Boolean} enableDockTearOutLifecycle=true */
         enableDockTearOutLifecycle: true,
         /** @member {Number} flex=1 */
         flex                      : 1,
+        /** @member {Object} marketToolbar The desk controls above the perspectives and the dock. */
+        marketToolbar: {
+            [isDescriptor]: true,
+            merge         : 'deep',
+            value         : {
+                module: Toolbar,
+                cls   : ['finance-toolbar'],
+                flex  : 'none',
+                items : [{
+                    module: Component,
+                    cls   : ['finance-masthead'],
+                    html  : '<h1>Market Desk</h1><p>Nasdaq-100 · Simulated quotes</p>'
+                }, {
+                    module              : SearchField,
+                    ariaLabel           : 'Filter watchlist',
+                    cls                 : ['finance-search'],
+                    clearToOriginalValue: false,
+                    listeners           : {change: 'onSearchChange'},
+                    placeholderText     : 'Symbol, company or sector',
+                    reference           : 'search-field'
+                }, {
+                    module   : Label,
+                    bind     : {text: data => data.statusText},
+                    cls      : ['finance-status'],
+                    reference: 'status-label'
+                }, {
+                    bind     : {disabled: data => data.feedRunning},
+                    handler  : 'onStartButtonClick',
+                    iconCls  : 'fa fa-play',
+                    reference: 'start-button',
+                    text     : 'Start'
+                }, {
+                    bind     : {disabled: data => !data.feedRunning},
+                    handler  : 'onStopButtonClick',
+                    iconCls  : 'fa fa-pause',
+                    reference: 'stop-button',
+                    text     : 'Stop'
+                }, {
+                    module  : ThemeSwitcher,
+                    showText: false
+                }]
+            }
+        },
         /** @member {Object} panes The three resident tools stay available in every arrangement. */
         panes: {
             watchlist : {module: GridContainer, cls: ['finance-grid'], header: {text: 'Watchlist'}, closable: false},
@@ -43,7 +96,9 @@ class Workspace extends DockWorkspace {
                 {id: 'research-price', items: ['instrument']}, {id: 'research-sidebar', orientation: 'vertical', sizes: [0.48, 0.52],
                     children: [{id: 'research-list', items: ['watchlist']}, {id: 'research-prints', items: ['tape']}]}
             ]}}
-        }
+        },
+        /** @member {Neo.state.Provider} stateProvider=WorkspaceStateProvider The market every pane reads, in any window. */
+        stateProvider: WorkspaceStateProvider
     }
 
     /**
@@ -63,22 +118,28 @@ class Workspace extends DockWorkspace {
     }
 
     /**
-     * @summary Mounts the desk's perspective controls above the dock's projected shell.
+     * @summary Mounts the desk's controls above the dock's projected shell.
      * @protected
      */
     onAfterConstructed() {
         super.onAfterConstructed();
-        this.add({module: PerspectiveBar, reference: 'perspectiveBar', workspace: this})
+        let me = this;
+
+        me.add([
+            Neo.clone(me.marketToolbar, true, true),
+            {module: PerspectiveBar, reference: 'perspectiveBar', workspace: me}
+        ])
     }
 
     /**
      * @summary Changes the home of each detached pane with the perspective while its live instance stays in its window.
-     * @param {Object}                  document
-     * @param {Object|null}             [descriptor=null]
-     * @param {Neo.component.Base|null} [source=null]
+     * @param {Object}                  [data={}]
+     * @param {Object|null}             [data.descriptor=null]
+     * @param {Object|null}             [data.document=null]
+     * @param {Neo.component.Base|null} [data.source=null]
      * @returns {Promise}
      */
-    onDockZoneDocumentChange(document, descriptor=null, source=null) {
+    onDockZoneDocumentChange({descriptor=null, document=null, source=null}={}) {
         let me = this;
 
         if (descriptor?.operation === 'restorePerspective' || descriptor?.declaredPerspective) {
@@ -100,7 +161,7 @@ class Workspace extends DockWorkspace {
             homes.forEach((home, id) => me.tearOutHandlers.recordPlacement(id, home))
         }
 
-        return super.onDockZoneDocumentChange(document, descriptor, source)
+        return super.onDockZoneDocumentChange({descriptor, document, source})
     }
 
     /**
@@ -129,7 +190,7 @@ class Workspace extends DockWorkspace {
 
         if (!this.getPaneDeclaration(id) || Neo.typeOf(pane) === 'NeoInstance') return pane;
 
-        let market = this.stateProvider.getParent();
+        let market = this.stateProvider;
         return {...pane, market, stateProvider: {parent: market}}
     }
 

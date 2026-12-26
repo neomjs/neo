@@ -25,7 +25,7 @@ const settle = promise => promise.then(resolved => ({resolved}), rejected => ({r
  * `Pipeline#read` and connection `read()`. Only the native `XMLHttpRequest` is stubbed.
  */
 test.describe('An Xhr read accepts a 2xx answer and rejects an HTTP error status', () => {
-    let answer, descriptor, stores, xhr;
+    let answer, descriptor, outgoing, stores, xhr;
 
     /**
      * @param {Object} [config]
@@ -50,6 +50,7 @@ test.describe('An Xhr read accepts a 2xx answer and rejects an HTTP error status
 
     test.beforeEach(() => {
         descriptor = Object.getOwnPropertyDescriptor(globalThis, 'XMLHttpRequest');
+        outgoing   = {headers: {}};
         stores     = [];
 
         respond(200, rows);
@@ -68,19 +69,37 @@ test.describe('An Xhr read accepts a 2xx answer and rejects an HTTP error status
                 return ''
             }
 
-            /** @summary Opening has no network effect in this fixture. */
-            open() {}
+            /**
+             * @summary Records the request method, URL and asynchronous mode.
+             * @param {String} method
+             * @param {String} url
+             * @param {Boolean} async
+             */
+            open(method, url, async) {
+                outgoing.open = [method, url, async]
+            }
 
-            /** @summary Header setup has no network effect in this fixture. */
-            setRequestHeader() {}
+            /**
+             * @summary Records an outgoing request header.
+             * @param {String} name
+             * @param {String} value
+             */
+            setRequestHeader(name, value) {
+                outgoing.headers[name] = value
+            }
 
-            /** @summary Delivers the current status and body through the current native event. */
-            send() {
+            /**
+             * @summary Records the outgoing body and delivers the configured response.
+             * @param {Object|String} body
+             */
+            send(body) {
+                outgoing.body = body;
+
                 const {event, ...fields} = answer;
 
                 queueMicrotask(() => {
                     Object.assign(this, {readyState: 4, statusText: '', ...fields});
-                    this.listeners[event]({currentTarget: this, target: this})
+                    this.listeners[event]({currentTarget: this, target: this, type: event})
                 })
             }
         };
@@ -94,6 +113,24 @@ test.describe('An Xhr read accepts a 2xx answer and rejects an HTTP error status
 
         descriptor ? Object.defineProperty(globalThis, 'XMLHttpRequest', descriptor) : delete globalThis.XMLHttpRequest
     });
+
+    for (const helper of ['promiseJson', 'promiseRequest']) {
+        test(`${helper}() sends inherited options and settles`, async () => {
+            const url  = 'https://example.test/change',
+                  opts = Object.assign(Object.create({
+                      headers: {'X-Mode': 'inherited'},
+                      method : 'POST',
+                      url
+                  }), {data: 'item=1'});
+
+            const result = await xhr[helper](opts);
+
+            expect(outgoing.open).toEqual(['POST', url, true]);
+            expect(outgoing.headers['x-mode']).toBe('inherited');
+            expect(outgoing.body).toBe('item=1');
+            expect(result.status).toBe(200)
+        })
+    }
 
     for (const status of [400, 404, 500]) {
         test(`promiseJson() rejects a ${status} with its status and its parsed body`, async () => {
@@ -133,6 +170,14 @@ test.describe('An Xhr read accepts a 2xx answer and rejects an HTTP error status
         }
     });
 
+    test('an empty 2xx answer resolves with null as its json', async () => {
+        for (const status of [200, 201, 204]) {
+            respond(status);
+
+            expect(await settle(xhr.promiseJson({url: '/api/rows'}))).toMatchObject({resolved: {json: null, status}})
+        }
+    });
+
     test('a url store loads the rows of a 200', async () => {
         const store = create({url: '/api/rows'});
 
@@ -164,6 +209,26 @@ test.describe('An Xhr read accepts a 2xx answer and rejects an HTTP error status
         respond(0, '', 'error');
 
         expect(await settle(xhr.promiseJson({url: '/api/rows'}))).toMatchObject({rejected: {status: 0}})
+    });
+
+    test('a request that runs out of time rejects with the reason, and is no longer open', async () => {
+        respond(0, '', 'timeout');
+
+        for (const helper of ['promiseJson', 'promiseRequest']) {
+            expect(await settle(xhr[helper]({url: '/api/rows'}))).toMatchObject({rejected: {status: 0, type: 'timeout'}})
+        }
+
+        expect(xhr.requests).toEqual({})
+    });
+
+    test('a store whose read runs out of time rejects, and stops loading', async () => {
+        respond(0, '', 'timeout');
+
+        const store = create({url: '/api/rows'});
+
+        expect(await settle(store.load())).toMatchObject({rejected: {status: 0, type: 'timeout'}});
+        expect(store.isLoading).toBe(false);
+        expect(store.isLoaded).toBe(false)
     });
 
     test('promiseRequest() rejects an HTTP error status with its status and body, and resolves a 2xx', async () => {

@@ -3,6 +3,7 @@ import ReleasesStore       from '../../../store/Releases.mjs';
 import StateProvider       from '../../../../../src/state/Provider.mjs';
 
 /**
+ * @summary State provider holding the stores of the release view and its current, previous and next page.
  * @class Portal.view.news.release.MainContainerStateProvider
  * @extends Neo.state.Provider
  */
@@ -95,8 +96,8 @@ class MainContainerStateProvider extends StateProvider {
 
                 me.setData({previousPageRecord});
 
-                // the logic assumes that the tree store is sorted
-                for (i=index+1; i < countPages; i++) {
+                // the logic assumes that the tree store is sorted. Without a current page (index -1), there is no next page.
+                for (i=index+1; index >= 0 && i < countPages; i++) {
                     record = store.getAt(i);
 
                     if (record.isLeaf && !me.recordIsHidden(record, store)) {

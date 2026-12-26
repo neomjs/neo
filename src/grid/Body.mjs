@@ -1137,13 +1137,24 @@ class GridBody extends Component {
 
     /**
      * @summary Updates this body's scroll height VDOM attribute without flushing.
-     * @param {String} height Height CSS string (e.g. `'3200px'`).
+     * @param {String|null} height Height CSS string (e.g. `'3200px'`), or null to drop it so CSS `height: 100%` applies.
      * @returns {Boolean} True when `vdom.height` changed.
      * @protected
      */
     setScrollHeight(height) {
-        if (this.vdom.height !== height) {
-            this.vdom.height = height;
+        let {vdom} = this;
+
+        if (height == null) {
+            if (vdom.height === undefined) {
+                return false
+            }
+
+            delete vdom.height;
+            return true
+        }
+
+        if (vdom.height !== height) {
+            vdom.height = height;
             return true
         }
 
@@ -1297,5 +1308,20 @@ class GridBody extends Component {
         }
     }
 }
+
+/**
+ * Fires after the body's `isScrolling` config changes.
+ * @event isScrollingChange
+ * @param {Object}  data
+ * @param {Boolean} data.value The new scrolling state
+ */
+
+/**
+ * Fires after a live column resize updates cell widths and positions in this body.
+ * @event cellPositionsChange
+ * @param {Object} data
+ * @param {String} data.dataField The data field of the resized column
+ * @param {Number} data.width     The new column width in pixels
+ */
 
 export default Neo.setupClass(GridBody);

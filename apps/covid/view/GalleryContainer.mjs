@@ -6,6 +6,8 @@ import Panel                      from '../../../src/container/Panel.mjs';
 import RangeField                 from '../../../src/form/field/Range.mjs';
 
 /**
+ * @summary Container hosting the country gallery view of the covid demo app together with its controller.
+ *
  * @class Covid.view.GalleryContainer
  * @extends Neo.container.Base
  */
@@ -59,7 +61,7 @@ class GalleryContainer extends Container {
             },
 
             headers: [{
-                dock: 'top',
+                dock : 'top',
                 items: [{
                     ntype  : 'button',
                     handler: 'onCollapseButtonClick',
@@ -197,7 +199,7 @@ class GalleryContainer extends Container {
     construct(config) {
         super.construct(config);
 
-        const me = this;
+        let me = this;
 
         me.gallery = Neo.create({
             module   : Gallery,

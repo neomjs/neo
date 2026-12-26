@@ -2,6 +2,12 @@ import CoreBase   from '../../core/Base.mjs';
 import Observable from '../../core/Observable.mjs';
 
 /**
+ * @summary The parent of the data connections, which deliver the raw data that a {@link Neo.data.Pipeline} processes.
+ *
+ * {@link Neo.data.connection.Fetch}, {@link Neo.data.connection.Xhr}, {@link Neo.data.connection.Rpc},
+ * {@link Neo.data.connection.Stream} and {@link Neo.data.connection.WebSocket} extend it. `read()` throws unless a
+ * subclass implements it. In a pipeline it runs in the App worker, or in the Data worker with
+ * `workerExecution: 'data'`.
  * @class Neo.data.connection.Base
  * @extends Neo.core.Base
  * @mixes Neo.core.Observable
@@ -87,16 +93,26 @@ class Base extends CoreBase {
     }
 
     /**
+     * @summary Parses the text of a JSON body. An empty body, as of a 204, is `null`.
+     * @param {String} text
+     * @returns {*}
+     * @throws {SyntaxError} The text is no JSON
+     */
+    parseJson(text) {
+        return text === '' ? null : JSON.parse(text)
+    }
+
+    /**
      * @summary Resolves workspace-relative data URLs against the realm's registered document base.
      * Package-hosted workers sit at a different depth from the page. Only that layout uses the
      * effective document base; Engine/dist workers and pages inside the package keep worker-relative
      * URLs. The base belongs to the realm's registration owner. Use an absolute URL for another base.
      * @param {String} url
-     * @param {Boolean} [insideNeo=false] True retains a framework-scoped worker-relative URL.
+     * @param {Boolean} [insideNeo=false] True keeps a worker-relative URL inside the Neo package.
      * @returns {String} The resolved workspace URL, or the original URL outside that layout.
      */
     resolveUrl(url, insideNeo=false) {
-        const base = Neo.config.url?.base,
+        let   base = Neo.config.url?.base,
               href = globalThis.location?.href;
 
         if (insideNeo || !base || !href || typeof url !== 'string' ||
@@ -104,7 +120,7 @@ class Base extends CoreBase {
             return url
         }
 
-        const packagePath = '/node_modules/neo.mjs/';
+        let packagePath = '/node_modules/neo.mjs/';
 
         return new URL(href).pathname.includes(packagePath) && !new URL(base).pathname.includes(packagePath)
             ? new URL(url, base).href

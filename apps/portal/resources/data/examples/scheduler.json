@@ -16,6 +16,7 @@
         "family": "scheduler",
         "environments": ["Desktop", "Mobile"],
         "order": 70,
+        "since": "14.0.0",
         "component": "Scheduler",
         "feature": "Resource bookings on an editable timeline",
         "lookFor": "Move a booking to another studio or time. Reload after it saves to see the same booking in its new slot.",
@@ -44,6 +45,7 @@
         "family": "scheduler",
         "environments": ["Desktop", "Mobile"],
         "order": 1040,
+        "since": "14.0.0",
         "component": "Scheduler",
         "feature": "300 people and 15,600 seeded bookings across a 52-week timeline",
         "lookFor": "Scroll down through 300 people, then sideways through the year: buffered rows and viewport-clipped bars keep the DOM compact.",
@@ -71,6 +73,7 @@
         "family": "scheduler",
         "environments": ["Desktop", "Mobile"],
         "order": 1060,
+        "since": "14.0.0",
         "alsoIn": ["drag-drop"],
         "component": "Scheduler",
         "feature": "Bookings that move between resources, stretch, and snap to a grid you choose",
@@ -91,6 +94,7 @@
         "family": "scheduler",
         "environments": ["Desktop", "Mobile"],
         "order": 1070,
+        "since": "14.0.0",
         "component": "Scheduler",
         "feature": "Non-working days and dates shaded across the timeline and its header",
         "lookFor": "Switch the working week to Sunday to Thursday: the shaded days move. Find the holiday in the second week."
@@ -110,6 +114,7 @@
         "family": "scheduler",
         "environments": ["Desktop", "Mobile"],
         "order": 1080,
+        "since": "14.0.0",
         "component": "Scheduler",
         "feature": "Progress inside each bar, and a renderer that colours by status and adds a second line",
         "lookFor": "Find the late jobs by colour and glyph. Switch to plain bars and back to see what the renderer adds."
@@ -129,6 +134,7 @@
         "family": "scheduler",
         "environments": ["Desktop", "Mobile"],
         "order": 1090,
+        "since": "14.0.0",
         "component": "Scheduler",
         "feature": "A booking's editor: title, room, start and end, with a minimum length",
         "lookFor": "The editor opens on Root canal in Surgery. Shorten the appointment to less than 30 minutes and try to save."
@@ -148,6 +154,7 @@
         "family": "scheduler",
         "environments": ["Desktop", "Mobile"],
         "order": 1100,
+        "since": "14.0.0",
         "component": "Scheduler",
         "feature": "Three zoom levels over the same bookings, each with its own time axis and snap",
         "lookFor": "Switch from Hours to Week and back: the axis changes its units and the sessions keep their place."
@@ -167,6 +174,7 @@
         "family": "scheduler",
         "environments": ["Desktop", "Mobile"],
         "order": 1110,
+        "since": "14.0.0",
         "component": "Scheduler",
         "feature": "Four locked resource columns: name, skill, region and booked hours, each sortable",
         "lookFor": "Sort by booked hours to find who has room. Scroll the timeline: the columns stay."
@@ -186,6 +194,7 @@
         "family": "scheduler",
         "environments": ["Desktop", "Mobile"],
         "order": 1120,
+        "since": "14.0.0",
         "component": "Scheduler",
         "feature": "The same shifts read in Berlin, New York or Tokyo time",
         "lookFor": "Switch the zone: every shift moves on the axis and the day boundary moves with it. The stored times do not change."
@@ -205,6 +214,7 @@
         "family": "scheduler",
         "environments": ["Desktop", "Mobile"],
         "order": 1130,
+        "since": "14.0.0",
         "component": "Scheduler",
         "feature": "Flights arrive, slip and leave on a simulated feed while you scroll and drag",
         "lookFor": "Watch a delayed flight slide along its gate. Scroll, or drag a flight, while the feed runs. Then pause it."
@@ -215,6 +225,7 @@
         "family": "scheduler",
         "environments": ["Desktop", "Mobile"],
         "order": 1250,
+        "since": "14.0.0",
         "alsoIn": ["gantt", "board"],
         "component": "Scheduler, Gantt and Task Board",
         "feature": "Book a telescope to catch a dip in starlight.",
@@ -235,6 +246,7 @@
         "id": "last-connection",
         "family": "scheduler",
         "order": 1251,
+        "since": "14.2.0",
         "alsoIn": ["multi-window"],
         "name": "Last Connection",
         "environments": ["Desktop", "Mobile"],

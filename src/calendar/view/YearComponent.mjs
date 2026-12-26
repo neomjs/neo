@@ -251,9 +251,8 @@ class YearComponent extends Component {
             }
         ]);
 
-        if (me.calendarStore.getCount() > 0 && me.eventStore.getCount() > 0) {
-            me.createMonths(true) // silent update
-        }
+        // The months do not depend on the stores, only the marks on their days do
+        me.createMonths(true); // silent update
 
         me.updateHeaderYear()
     }
@@ -414,6 +413,44 @@ class YearComponent extends Component {
     }
 
     /**
+     * Triggered after the showDisabledDays config got changed
+     * @param {Boolean} value
+     * @param {Boolean} oldValue
+     * @protected
+     */
+    afterSetShowDisabledDays(value, oldValue) {
+        // Provider bindings can fire before mounted/store-gated `createMonths` builds the 12 month subtrees
+        if (oldValue !== undefined && this.#monthsRendered) {
+            let me   = this,
+                year = me.currentDate.getFullYear(),
+                i    = 0,
+                cell, date, itemCn, j, k, len;
+
+            for (; i < 12; i++) { // months
+                itemCn = me.vdom.cn[0].cn[1].cn[i].cn;
+                len    = itemCn.length;
+                // The date of the first day cell, the same way createMonthContent() starts the grid
+                date   = new Date(year, i, 1 - DateUtil.getFirstDayOffset(new Date(year, i, 1), me.weekStartDay));
+
+                for (j=2; j < len; j++) { // weeks, after the month name and the day names row
+                    for (k=1; k < 8; k++) { // days
+                        cell = itemCn[j].cn[k];
+
+                        // Only the neighbouring months' days change: no day of the month and no tab stop is touched
+                        if (cell.cls.includes('neo-disabled')) {
+                            cell.cn[0].text = value ? date.getDate() : ''
+                        }
+
+                        date.setDate(date.getDate() + 1)
+                    }
+                }
+            }
+
+            me.update()
+        }
+    }
+
+    /**
      * Triggered after the showWeekends config got changed
      * @param {Boolean} value
      * @param {Boolean} oldValue
@@ -563,6 +600,8 @@ class YearComponent extends Component {
     }
 
     /**
+     * @summary Switches the displayed year, sliding to the new month grids or rebuilding them in place when
+     * animations are off.
      * @param {Number} increment
      */
     changeYear(increment) {
@@ -570,7 +609,8 @@ class YearComponent extends Component {
             scrollFromTop, vdom, y;
 
         if (!me.useAnimations) {
-            // me.recreateContent(increment); // todo
+            me.updateHeaderYear();
+            me.createMonths()
         } else {
             if (!me.isUpdating) {
                 me.isUpdating = true;
@@ -652,25 +692,26 @@ class YearComponent extends Component {
     }
 
     /**
+     * @summary Adds the day rows of one month to its vdom, marking the currentDate day as selected.
      * @param {Object} containerEl
      * @param {Date} currentDate
      * @returns {Object} vdom
      */
     createMonthContent(containerEl, currentDate) {
-        let me             = this,
+        let me                          = this,
             {calendarStore, eventStore} = me,
-            currentDay     = currentDate.getDate(),
-            currentMonth   = currentDate.getMonth(),
-            currentYear    = currentDate.getFullYear(),
-            date           = DateUtil.clone(currentDate),
-            valueDate      = me.currentDate, // cloned
-            valueMonth     = valueDate.getMonth(),
-            valueYear      = valueDate.getFullYear(),
-            daysInMonth    = DateUtil.getDaysInMonth(currentDate),
-            firstDayOffset = DateUtil.getFirstDayOffset(currentDate, me.weekStartDay),
-            columns        = 7,
-            i              = 0,
-            weekDate       = DateUtil.clone(currentDate),
+            currentMonth                = currentDate.getMonth(),
+            currentYear                 = currentDate.getFullYear(),
+            date                        = DateUtil.clone(currentDate),
+            valueDate                   = me.currentDate, // cloned
+            valueDay                    = valueDate.getDate(),
+            valueMonth                  = valueDate.getMonth(),
+            valueYear                   = valueDate.getFullYear(),
+            daysInMonth                 = DateUtil.getDaysInMonth(currentDate),
+            firstDayOffset              = DateUtil.getFirstDayOffset(currentDate, me.weekStartDay),
+            columns                     = 7,
+            i                           = 0,
+            weekDate                    = DateUtil.clone(currentDate),
             cellId, config, configCls, dateDay, day, dayRecords, hasContent, j, row, rows;
 
         rows = (daysInMonth + firstDayOffset) / 7 > 5 ? 6 : 5;
@@ -725,15 +766,15 @@ class YearComponent extends Component {
                     config.cn[0].cls.push('neo-today')
                 }
 
-                if (valueYear === currentYear && valueMonth === currentMonth && day === currentDay) {
+                if (valueYear === currentYear && valueMonth === currentMonth && day === valueDay) {
                     configCls.push('neo-selected')
                 }
 
                 if (!config.removeDom) {
-                    // getDayRecords() holds the events inside the day, so the all-day events running across it join
-                    // them: a vacation marks each of its days. A single-day all-day event is in both and counts once.
+                    // getDayRecords() holds the day's own events and those running over midnight, so the bars across the
+                    // day join them: a vacation marks each of its days. A single-day all-day event counts once.
                     dayRecords = [...new Set([...eventStore.getDayRecords(date), ...eventStore.getAllDayRecords(date, date)])];
-                    dayRecords = dayRecords.filter(record => calendarStore.get(record.calendarId).active);
+                    dayRecords = dayRecords.filter(record => calendarStore.get(record.calendarId)?.active);
 
                          if (dayRecords.length >= me.eventIndicatorHigh)   {configCls.push('neo-events-high');}
                     else if (dayRecords.length >= me.eventIndicatorMedium) {configCls.push('neo-events-medium');}
@@ -763,7 +804,7 @@ class YearComponent extends Component {
         if (!me.mounted) {
             me.needsEventUpdate = true
         } else {
-            let currentDate    = me.currentDate, // cloned
+            let currentDate = me.currentDate, // cloned
                 {vdom}         = me,
                 monthContainer = containerEl || vdom.cn[0].cn[1],
                 i              = 0,
@@ -972,12 +1013,10 @@ class YearComponent extends Component {
      * @param {Object} data
      */
     onNavButtonClick(data) {
-        let me            = this,
-            {currentDate} = me; // cloned
+        let me   = this,
+            step = data.path[0].cls.includes('neo-next-button') ? 12 : -12;
 
-        currentDate.setFullYear(currentDate.getFullYear() + (data.path[0].cls.includes('neo-next-button') ? 1 : -1));
-
-        me.getStateProvider().setData({currentDate})
+        me.getStateProvider().setData({currentDate: DateUtil.shiftMonth({date: me.currentDate, step})})
     }
 
     /**
@@ -1010,12 +1049,10 @@ class YearComponent extends Component {
      */
     onWheel(data) {
         if (Math.abs(data.deltaY) > Math.abs(data.deltaX)) {
-            let me            = this,
-                {currentDate} = me; // cloned
+            let me   = this,
+                step = data.deltaY > 0 ? 12 : -12;
 
-            currentDate.setFullYear(currentDate.getFullYear() + (data.deltaY > 0 ? 1 : -1));
-
-            me.getStateProvider().setData({currentDate})
+            me.getStateProvider().setData({currentDate: DateUtil.shiftMonth({date: me.currentDate, step})})
         }
     }
 
@@ -1119,7 +1156,7 @@ class YearComponent extends Component {
         me.intlFormat_day = new Intl.DateTimeFormat(me.locale, {weekday: value});
 
         if (oldValue !== undefined && this.#monthsRendered) {
-            let date   = me.currentDate, // cloned
+            let date = me.currentDate, // cloned
                 {vdom} = me,
                 i      = 1,
                 day, j, node;

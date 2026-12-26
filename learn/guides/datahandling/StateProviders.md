@@ -30,7 +30,7 @@ At the heart of the reactivity is the `Neo.core.Effect` class. An `Effect` encap
 
 ### 2. The Hierarchical Data Proxy
 
-When you access data within a State Provider (e.g., in a `bind` configuration or a `formula`), you are not interacting with a plain JavaScript object. You are interacting with a special `Proxy` created by `Neo.state.createHierarchicalDataProxy`.
+When you access data within a State Provider (e.g., in a `bind` configuration or a `formula`), you are not interacting with a plain JavaScript object. You are interacting with a special `Proxy` created by `Neo.state.HierarchicalDataProxy`.
 
 This proxy provides a unified, deeply reactive view of data across the entire State Provider hierarchy (the current provider and all its parents).
 
@@ -43,22 +43,27 @@ This proxy provides a unified, deeply reactive view of data across the entire St
 
 *   **Functional Components (`createVdom`):** Functional components take this a step further. Their entire `createVdom(config)` method is wrapped in a single `Effect`. Any state provider data accessed during the rendering of the VDOM automatically becomes a dependency. When the state changes, the entire VDOM is re-calculated and diffed seamlessly.
 
-*   **Formulas (`formulas` config):** These are effect-based computed properties within the State Provider itself. Each formula function is wrapped in a "lazy" `Effect`. When the formula accesses data (e.g., `data.a + data.b`), the `Effect` tracks `data.a` and `data.b` as dependencies. If either changes, the `Effect` re-runs the formula, and its computed result is automatically updated in the State Provider's data, which can then trigger component bindings.
+*   **Formulas (`formulas` config):** These are effect-based computed properties within a State Provider hierarchy. Each formula function is wrapped in a "lazy" `Effect`. When the formula accesses data (e.g., `data.a + data.b`), the `Effect` tracks `data.a` and `data.b` as dependencies across the provider chain. If any dependency changes, the `Effect` re-runs the formula and writes its computed result via `setData()`, updating the closest provider that owns the formula key (or the declaring provider when no ancestor declares it), which then triggers any dependent component bindings.
 
 This effects-based system significantly reduces boilerplate, eliminating the need for manual event firing and listening. It handles dependency tracking and cross-instance updates automatically.
 
 ## Inline State Providers
+
+> **Standalone workspace note:** `Neo.state.Provider` is loaded on demand. Whenever you declare an inline `stateProvider` object in your own workspace, import `StateProvider` and pass `module: StateProvider` inside `stateProvider`. The live previews below use `'../state/Provider.mjs'`; in an `npx neo-app` workspace view (for example `apps/my-app/view/MainView.mjs`), import from `'../../../node_modules/neo.mjs/src/state/Provider.mjs'` (adjusted to your file's depth).
+
 ### Direct Bindings
 ```javascript live-preview
-import Button    from '../button/Base.mjs';
-import Container from '../container/Base.mjs';
-import Label     from '../component/Label.mjs';
+import Button        from '../button/Base.mjs';
+import Container     from '../container/Base.mjs';
+import Label         from '../component/Label.mjs';
+import StateProvider from '../state/Provider.mjs';
 
 class MainView extends Container {
     static config = {
         className: 'Guides.vm1.MainView',
         stateProvider: {
-            data: {
+            module: StateProvider,
+            data  : {
                 hello: 'Hello',
                 world: 'world!'
             }
@@ -98,15 +103,17 @@ We can easily bind 1:1 to specific data props using the following syntax:</br>
 
 ### Bindings with multiple data props
 ```javascript live-preview
-import Button    from '../button/Base.mjs';
-import Container from '../container/Base.mjs';
-import Label     from '../component/Label.mjs';
+import Button        from '../button/Base.mjs';
+import Container     from '../container/Base.mjs';
+import Label         from '../component/Label.mjs';
+import StateProvider from '../state/Provider.mjs';
 
 class MainView extends Container {
     static config = {
         className: 'Guides.vm2.MainView',
         stateProvider: {
-            data: {
+            module: StateProvider,
+            data  : {
                 hello: 'Hello',
                 world: 'world!'
             }
@@ -168,15 +175,17 @@ data.component equals to the Button instance itself. Since the Button instance d
 
 ### Nested Inline State Providers
 ```javascript live-preview
-import Button    from '../button/Base.mjs';
-import Container from '../container/Base.mjs';
-import Label     from '../component/Label.mjs';
+import Button        from '../button/Base.mjs';
+import Container     from '../container/Base.mjs';
+import Label         from '../component/Label.mjs';
+import StateProvider from '../state/Provider.mjs';
 
 class MainView extends Container {
     static config = {
         className: 'Guides.vm3.MainView',
         stateProvider: {
-            data: {
+            module: StateProvider,
+            data  : {
                 hello: 'Hello'
             }
         },
@@ -184,7 +193,8 @@ class MainView extends Container {
         items : [{
             module: Container,
             stateProvider: {
-                data: {
+                module: StateProvider,
+                data  : {
                     world: 'world!'
                 }
             },
@@ -244,15 +254,17 @@ Hint: Modify the example code (Button handler) to try it out right away!
 
 ### Nested Data Properties
 ```javascript live-preview
-import Button    from '../button/Base.mjs';
-import Container from '../container/Base.mjs';
-import Label     from '../component/Label.mjs';
+import Button        from '../button/Base.mjs';
+import Container     from '../container/Base.mjs';
+import Label         from '../component/Label.mjs';
+import StateProvider from '../state/Provider.mjs';
 
 class MainView extends Container {
     static config = {
         className: 'Guides.vm4.MainView',
         stateProvider: {
-            data: {
+            module: StateProvider,
+            data  : {
                 user: {
                     firstname: 'Tobias',
                     lastname : 'Uhlig'
@@ -308,15 +320,17 @@ Or we can directly pass the object containing the change(s):</br>
 ### Formulas in Action
 
 ```javascript live-preview
-import Button    from '../button/Base.mjs';
-import Container from '../container/Base.mjs';
-import Label     from '../component/Label.mjs';
+import Button        from '../button/Base.mjs';
+import Container     from '../container/Base.mjs';
+import Label         from '../component/Label.mjs';
+import StateProvider from '../state/Provider.mjs';
 
 class MainView extends Container {
     static config = {
         className: 'Guides.vmFormula.MainView',
         stateProvider: {
-            data: {
+            module: StateProvider,
+            data  : {
                 price   : 10,
                 quantity: 2
             },
@@ -362,14 +376,50 @@ This example demonstrates how formulas automatically react to changes in their d
   `Total` and `Discounted Total` labels update automatically, showcasing the
   effect-based reactivity of formulas.
 
+#### Hierarchical Formulas: Local Shadow vs. Ancestor Projection
+
+In large nested component trees, Rule of Thumb 3 says to keep state as low in the tree as possible so subviews stay decoupled and root providers stay lean. Yet top-level shell chrome (such as a status indicator, dirty-state badge, or aggregate summary) frequently depends on a value derived from both ancestor state and deeply nested subview state.
+
+Because `Neo.state.Provider` treats `data` declarations as the single ownership rule across the hierarchy, formula outputs intentionally write through `setData()` (closest-owner resolution) — the same rule used by `setState()` and two-way bindings:
+
+*   **Project upward to an ancestor owner:** Declare the output key in the ancestor provider's `data` (for example, `statusSummary: 'idle'` on a Viewport provider) and **omit** that key from the child provider's `data`. The child keeps all of its internal state private at its own level while its formula reads both ancestor and child properties and updates the ancestor's key reactively — no imperative `onDataPropertyChange` glue and no hoisting private child inputs up to the root.
+*   **Shadow locally on the child:** Declare the output key in the child provider's `data` (or use a key no ancestor declares). `setData()` matches the child's own config first, so the formula writes locally without mutating any ancestor.
+
+```javascript readonly
+// Ancestor (e.g. Viewport) owns the public shell summary slot:
+stateProvider: {
+    module: StateProvider,
+    data  : {
+        baseRate     : 10,
+        statusSummary: 'idle'
+    }
+}
+
+// Nested subview keeps its private inputs local:
+// - `statusSummary` is omitted from child `data` → formula projects upward to the Viewport owner.
+// - `localTotal` is declared in child `data` → formula stays local (even if an ancestor also has `localTotal`).
+stateProvider: {
+    module  : StateProvider,
+    data    : {
+        localTotal: 0,
+        multiplier: 2
+    },
+    formulas: {
+        localTotal   : data => data.baseRate * data.multiplier,
+        statusSummary: data => `active (${data.baseRate * data.multiplier})`
+    }
+}
+```
+
 ### Dialog connecting to a Container
 
 ```javascript live-preview
-import Controller from '../controller/Component.mjs';
-import Dialog     from '../dialog/Base.mjs';
-import Panel      from '../container/Panel.mjs';
-import TextField  from '../form/field/Text.mjs';
-import Viewport   from '../container/Viewport.mjs';
+import Controller    from '../controller/Component.mjs';
+import Dialog        from '../dialog/Base.mjs';
+import Panel         from '../container/Panel.mjs';
+import StateProvider from '../state/Provider.mjs';
+import TextField     from '../form/field/Text.mjs';
+import Viewport      from '../container/Viewport.mjs';
 
 class EditUserDialogController extends Controller {
     static config = {
@@ -425,6 +475,7 @@ class MainContainerController extends Controller {
                 modal          : true,
 
                 stateProvider: {
+                    module: StateProvider,
                     parent: me.getStateProvider()
                 }
             })
@@ -440,7 +491,8 @@ class MainView extends Viewport {
         className : 'Guides.vm5.MainView',
         controller: MainContainerController,
         stateProvider: {
-            data: {
+            module: StateProvider,
+            data  : {
                 user: {
                     firstname: 'Tobias',
                     lastname : 'Uhlig'
@@ -474,6 +526,7 @@ class MainView extends Viewport {
 
             items: [{
                 ntype: 'label',
+                style: {whiteSpace: 'normal'},
                 text : 'Click the edit user button to edit the user data inside the state provider of this container.'
             }]
         }]

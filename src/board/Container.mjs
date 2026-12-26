@@ -1,6 +1,6 @@
 import Card            from './Card.mjs';
 import CardEditor      from './CardEditor.mjs';
-import {getTitleField} from './CardItems.mjs';
+import CardItems       from './CardItems.mjs';
 import ClassSystemUtil from '../util/ClassSystem.mjs';
 import Column          from './Column.mjs';
 import ColumnSortZone  from './ColumnSortZone.mjs';
@@ -49,6 +49,7 @@ class Board extends Container {
         /**
          * Accessible label applied to the board root (`role="group"`)
          * @member {String} ariaLabel_='Kanban board'
+         * @reactive
          */
         ariaLabel_: 'Kanban board',
         /**
@@ -64,6 +65,7 @@ class Board extends Container {
         /**
          * The items every card renders, in order: `{type, field}` per item ({@link Neo.board.CardItems})
          * @member {Object[]} cardItems_
+         * @reactive
          */
         cardItems_: [{type: 'title'}, {type: 'tags'}, {type: 'progress'}, {type: 'dueDate'}, {type: 'avatars'}],
         /**
@@ -91,17 +93,20 @@ class Board extends Container {
          * the filtered column and lane, including offscreen cards. Only finite numbers contribute.
          * An optional `formatter(total)` returns display text, for example a currency amount.
          * @member {Object|null} columnSummary_=null
+         * @reactive
          */
         columnSummary_: null,
         /**
          * Column configs `{status, title, wipLimit, collapsed, color, locked}` in display order.
          * Null derives one column per distinct status value of the store, in first-seen order.
          * @member {Object[]|null} columns_=null
+         * @reactive
          */
         columns_: null,
         /**
          * Unlocked columns reorder horizontally by dragging their header through {@link #columnSortZone}
          * @member {Boolean} columnsResortable_=true
+         * @reactive
          */
         columnsResortable_: true,
         /**
@@ -117,11 +122,13 @@ class Board extends Container {
         /**
          * The header title of the `value: null` lane row when records lack a `laneField` value
          * @member {String} emptyLaneTitle_='Unassigned'
+         * @reactive
          */
         emptyLaneTitle_: 'Unassigned',
         /**
          * The record field that names a card's swimlane; `null` = single-row board, non-null = one {@link Neo.board.LaneRow} per lane value
          * @member {String|null} laneField_=null
+         * @reactive
          */
         laneField_: null,
         /**
@@ -135,6 +142,7 @@ class Board extends Container {
          * When explicit `lanes` are provided, any store records whose `laneField` value is not listed still render in
          * derived rows after the explicit ones (and `null`/missing in the {@link #emptyLaneTitle} row).
          * @member {Object[]|null} lanes_=null
+         * @reactive
          */
         lanes_: null,
         /**
@@ -153,6 +161,7 @@ class Board extends Container {
         /**
          * Record-key-backed selection and keyboard navigation model ({@link Neo.board.SelectionModel})
          * @member {Neo.board.SelectionModel|Object|null} selectionModel_={ntype:'selection-board'}
+         * @reactive
          */
         selectionModel_: {ntype: 'selection-board'},
         /**
@@ -168,6 +177,7 @@ class Board extends Container {
         /**
          * The one store of cards
          * @member {Neo.data.Store|Object|null} store_=null
+         * @reactive
          */
         store_: null
     }
@@ -264,7 +274,7 @@ class Board extends Container {
      */
     afterSetEmptyLaneTitle(value, oldValue) {
         if (oldValue !== undefined && this.laneField) {
-            const emptyLane = this.getLane(null);
+            let emptyLane = this.getLane(null);
 
             if (emptyLane && (!emptyLane.title || emptyLane.title === oldValue)) {
                 emptyLane.title = value
@@ -302,7 +312,7 @@ class Board extends Container {
         if (oldValue !== undefined && me.isProjectable) {
             value?.forEach(cfg => {
                 if (Object.hasOwn(cfg, 'collapsed')) {
-                    const laneRow = me.getLane(cfg.value ?? null);
+                    let laneRow = me.getLane(cfg.value ?? null);
                     if (laneRow) {
                         laneRow.collapsed = Boolean(cfg.collapsed)
                     }
@@ -450,7 +460,7 @@ class Board extends Container {
         if (!value) {
             return null
         }
-        const store = ClassSystemUtil.beforeSetInstance(value, Store);
+        let store = ClassSystemUtil.beforeSetInstance(value, Store);
         if (store !== value) this.#ownedStores.add(store);
         return store
     }
@@ -698,7 +708,7 @@ class Board extends Container {
      * @returns {Neo.board.Card|null}
      */
     getCard(recordOrKey) {
-        const key = recordOrKey !== null && typeof recordOrKey === 'object' ? this.getKey(recordOrKey) : recordOrKey;
+        let key = recordOrKey !== null && typeof recordOrKey === 'object' ? this.getKey(recordOrKey) : recordOrKey;
         return this.retainedCards.has(key) ? null : this.cardMap.get(key) || null
     }
 
@@ -734,7 +744,7 @@ class Board extends Container {
      * @returns {Neo.board.Column|null}
      */
     getColumn(status, lane=null) {
-        const normalizedLane = this.laneField ? (lane ?? null) : null;
+        let normalizedLane = this.laneField ? (lane ?? null) : null;
 
         if (this.laneField) {
             return this.getLane(normalizedLane)?.getColumn(status) || null
@@ -750,7 +760,7 @@ class Board extends Container {
      * @returns {Neo.board.Column[]}
      */
     getColumns() {
-        const columns = [];
+        let columns = [];
 
         this.items.forEach(item => {
             if (item instanceof Column) {
@@ -779,7 +789,7 @@ class Board extends Container {
         seen = new Map();
 
         me.#adopt(store).forEach(record => {
-            const status = record[statusField];
+            let status = record[statusField];
 
             if (status != null && !seen.has(status)) {
                 seen.set(status, {status})
@@ -796,7 +806,7 @@ class Board extends Container {
      * @returns {String}
      */
     getColumnId(status, lane=null) {
-        const {slug} = Board;
+        let {slug} = Board;
         return `${this.id}__col__${slug(status)}${lane != null ? `__${slug(lane)}` : ''}`
     }
 
@@ -818,10 +828,10 @@ class Board extends Container {
      * @private
      */
     #projectionRecords() {
-        const populations = new Map();
+        let populations = new Map();
 
         return (status, lane) => {
-            const column = this.getColumn(status, lane);
+            let column = this.getColumn(status, lane);
             if (!column) return this.getColumnRecords(status, lane);
 
             if (!populations.has(column)) {
@@ -841,8 +851,8 @@ class Board extends Container {
      * @private
      */
     #recordsForColumn(population, status, lane) {
-        const me      = this, {laneField, orderField, statusField} = me;
-        const records = me.#adopt(population).filter(record =>
+        let me      = this, {laneField, orderField, statusField} = me;
+        let records = me.#adopt(population).filter(record =>
             record[statusField] === status && (!laneField || (record[laneField] ?? null) === (lane ?? null))
         );
 
@@ -860,7 +870,7 @@ class Board extends Container {
      * @private
      */
     #adopt(population) {
-        const {store} = this;
+        let {store} = this;
         return population ? population.items.map((row, index) => store.hydrateRecord(row, population === store ? index : undefined)) : []
     }
 
@@ -902,7 +912,7 @@ class Board extends Container {
         }
 
         lanes?.forEach(cfg => {
-            const value = cfg.value ?? null;
+            let value = cfg.value ?? null;
 
             if (!seen.has(value)) {
                 seen.add(value);
@@ -915,7 +925,7 @@ class Board extends Container {
         });
 
         me.#adopt(store).forEach(record => {
-            const value = record[laneField] ?? null;
+            let value = record[laneField] ?? null;
 
             if (value === null) {
                 hasEmpty = true
@@ -978,7 +988,7 @@ class Board extends Container {
      * @protected
      */
     getSourceRecord(key) {
-        const store = this.store;
+        let store = this.store;
         return store?.hydrateRecord((store.allItems || store).get(key)) ?? null
     }
 
@@ -1039,12 +1049,12 @@ class Board extends Container {
             position = slice.findIndex(item => me.getKey(item) === afterId);
             position > -1 && position++
         } else if (index != null && index >= 0 && visible.length) {
-            const boundary = Math.min(index, visible.length);
+            let boundary = Math.min(index, visible.length);
             position = boundary < visible.length ? slice.indexOf(visible[boundary]) : slice.indexOf(visible.at(-1)) + 1
         }
 
         position = position == null || position < 0 ? slice.length : Math.min(position, slice.length);
-        const prevOrder = record[orderField];
+        let prevOrder = record[orderField];
         order     = me.getMoveOrder(slice, position);
 
         if (order === null) {
@@ -1056,7 +1066,7 @@ class Board extends Container {
         changes = {...fields, [statusField]: status, [orderField]: order};
         laneField && (changes[laneField] = lane);
 
-        const previous = {};
+        let previous = {};
         for (const fieldKey of Object.keys(changes)) {
             previous[fieldKey] = fieldKey === orderField ? prevOrder : record[fieldKey]
         }
@@ -1064,10 +1074,10 @@ class Board extends Container {
         record.set(changes);
         rebalanced && !me.isNormalizing && me.project();
 
-        const
+        let
             to           = me.getCardPosition(record),
             targetColumn = me.getColumn(to.status, to.lane),
-            titleField   = getTitleField(me.cardItems),
+            titleField   = CardItems.getTitleField(me.cardItems),
             title        = record[titleField] ?? me.getKey(record),
             columnTitle  = targetColumn?.title ?? targetColumn?.status ?? status,
             totalCount   = targetColumn?.count ?? me.getColumnRecords(to.status, to.lane).length;
@@ -1097,11 +1107,11 @@ class Board extends Container {
 
         currentConfigs = me.columns
             ? me.columns.map(cfg => {
-                const col = me.getColumn(cfg.status, cfg.laneValue ?? null);
+                let col = me.getColumn(cfg.status, cfg.laneValue ?? null);
                 return col ? {...cfg, collapsed: col.collapsed, locked: col.locked} : {...cfg}
             })
             : me.getColumnConfigs().map(cfg => {
-                const col = me.getColumn(cfg.status, cfg.laneValue ?? null);
+                let col = me.getColumn(cfg.status, cfg.laneValue ?? null);
                 return col ? {
                     collapsed: col.collapsed,
                     color    : col.color,
@@ -1158,10 +1168,10 @@ class Board extends Container {
             return
         }
 
-        const population = store.allItems || store;
+        let population = store.allItems || store;
         population.items.forEach(record => {
             if (!Number.isFinite(record[orderField])) {
-                const key = me.getColumnId(record[statusField], laneField ? record[laneField] : null);
+                let key = me.getColumnId(record[statusField], laneField ? record[laneField] : null);
 
                 if (!groups.has(key)) {
                     groups.set(key, [])
@@ -1179,7 +1189,7 @@ class Board extends Container {
 
         try {
             groups.forEach(records => {
-                const
+                let
                     first = records[0],
                     base  = me.#recordsForColumn(population, first[statusField], laneField ? first[laneField] : null)
                         .map(record => record[orderField])
@@ -1255,7 +1265,7 @@ class Board extends Container {
             // Derived columns or lanes: a status or lane seen for the first time gets its column/row in first-seen order
             if (isVisible && !target && status != null) {
                 if (laneField) {
-                    const
+                    let
                         added      = me.getLane(lane) ? null : me.insert(me.items.length, me.createLaneConfig({
                             title: lane ?? me.emptyLaneTitle,
                             value: lane
@@ -1271,7 +1281,7 @@ class Board extends Container {
                 }
             }
 
-            const projection = {recordsFor: me.#projectionRecords()};
+            let projection = {recordsFor: me.#projectionRecords()};
 
             isVisible && target && me.reconcileColumn(target, projection);
             from   && from   !== target && me.reconcileColumn(from, projection);
@@ -1315,7 +1325,7 @@ class Board extends Container {
             });
 
             me.getLaneConfigs().forEach((laneCfg, index) => {
-                const
+                let
                     laneValue = laneCfg.value ?? null,
                     id        = me.getLaneId(laneValue);
 
@@ -1326,7 +1336,7 @@ class Board extends Container {
                 if (laneRow) {
                     laneRow.title = laneCfg.title ?? (laneValue != null ? String(laneValue) : me.emptyLaneTitle);
 
-                    const current = me.items.indexOf(laneRow);
+                    let current = me.items.indexOf(laneRow);
                     current !== index && me.moveTo(current, index)
                 } else {
                     laneRow = me.insert(index, me.createLaneConfig(laneCfg))
@@ -1351,7 +1361,7 @@ class Board extends Container {
             });
 
             colConfigs.forEach((config, index) => {
-                const
+                let
                     lane   = config.laneValue ?? null,
                     id     = me.getColumnId(config.status, lane),
                     column = me.getColumn(config.status, lane);
@@ -1369,7 +1379,7 @@ class Board extends Container {
                             .filter(key => Object.hasOwn(config, key)).map(key => [key, config[key]]))
                     });
 
-                    const current = me.items.indexOf(column);
+                    let current = me.items.indexOf(column);
                     current !== index && me.moveTo(current, index)
                 } else {
                     me.insert(index, me.createColumnConfig(config))
@@ -1410,7 +1420,7 @@ class Board extends Container {
         }
 
         colConfigs.forEach((config, index) => {
-            const
+            let
                 id     = me.getColumnId(config.status, laneValue),
                 column = laneRow.getColumn(config.status);
 
@@ -1427,7 +1437,7 @@ class Board extends Container {
                         .filter(key => Object.hasOwn(config, key)).map(key => [key, config[key]]))
                 });
 
-                const current = container.items.indexOf(column);
+                let current = container.items.indexOf(column);
                 current !== index && container.moveTo(current, index)
             } else {
                 container.insert(index, me.createColumnConfig({...config, laneValue}))
@@ -1511,7 +1521,7 @@ class Board extends Container {
             retired     = [];
 
         me.cardMap.forEach((card, key) => {
-            const {record} = card;
+            let {record} = card;
 
             if (me.getSourceRecord(key) !== record) {
                 retired.push(key)
@@ -1530,7 +1540,7 @@ class Board extends Container {
         me.retireCards(retired);
 
         [...body.items].forEach(card => {
-            const key = me.getKey(card.record);
+            let key = me.getKey(card.record);
 
             if (!keys.has(key)) {
                 if (!me.getSourceRecord(key)) {
@@ -1545,14 +1555,14 @@ class Board extends Container {
             }
         });
 
-        const rovingKey                = me.selectionModel?.getRovingTabKey(recordsFor) ?? null,
+        let rovingKey                  = me.selectionModel?.getRovingTabKey(recordsFor) ?? null,
               {heldIndex, windowStart} = column,
               // A held card the window leaves renders beside it, before or after its cards
               held                     = heldIndex > -1 ? records[heldIndex] : null,
               lead                     = held && heldIndex < windowStart ? 1 : 0;
 
         desired.forEach((record, index) => {
-            const key  = me.getKey(record),
+            let key    = me.getKey(record),
                   card = me.cardMap.get(key) || me.createCard(record);
 
             me.retainedCards.delete(key);
@@ -1562,7 +1572,7 @@ class Board extends Container {
             me.selectionModel?.annotateCard(card, rovingKey, true);
 
             if (card.parent === body) {
-                const current = body.items.indexOf(card);
+                let current = body.items.indexOf(card);
                 current !== index && body.moveTo(current, index)
             } else {
                 body.insert(index, card)
@@ -1571,7 +1581,7 @@ class Board extends Container {
 
         column.count = records.length;
         !windowOnly && me.columnSummary && column.syncSummary();
-        const laneRow = column.parent?.parent;
+        let laneRow = column.parent?.parent;
         laneRow instanceof LaneRow && laneRow.updateCount();
         me.selectionModel?.syncAnnotations(true, recordsFor);
         me.trimRetainedCards(column, column.retentionLimit);
@@ -1588,12 +1598,12 @@ class Board extends Container {
      */
     retireCards(keys) {
         if (!keys.length) return;
-        const me = this, retired = {}, parents = new Set();
+        let me = this, retired = {}, parents = new Set();
 
         keys.forEach(key => {
-            const card = me.cardMap.get(key);
+            let card = me.cardMap.get(key);
             if (!card) return;
-            const {id, parent, vnode} = card;
+            let {id, parent, vnode} = card;
 
             retired[id] = vnode;
             me.cardMap.delete(key);
@@ -1607,7 +1617,7 @@ class Board extends Container {
         });
 
         me.getColumns().forEach(column => {
-            const body = column.body;
+            let body = column.body;
             if (body && VNodeUtil.unlinkRetiredReferences(body.vnode, retired)) parents.add(body)
         });
         parents.forEach(parent => !parent.isDestroyed && parent.update())
@@ -1619,11 +1629,11 @@ class Board extends Container {
      * @param {Number} limit Maximum retained card count.
      */
     trimRetainedCards(column, limit) {
-        const me = this, keys = [];
+        let me = this, keys = [];
 
         me.retainedCards.forEach((owner, key) => {
             if (owner !== column) return;
-            const card   = me.cardMap.get(key),
+            let card     = me.cardMap.get(key),
                   record = card?.record,
                   target = record && me.getColumn(record[me.statusField], me.laneField ? record[me.laneField] : null);
 
@@ -1635,9 +1645,9 @@ class Board extends Container {
             }
         });
 
-        const retired = [];
+        let retired = [];
         keys.slice(0, Math.max(0, keys.length - limit)).forEach(key => {
-            const card = me.cardMap.get(key);
+            let card = me.cardMap.get(key);
             me.retainedCards.delete(key);
             if (card && !card.parent) retired.push(key)
         });
@@ -1658,7 +1668,7 @@ class Board extends Container {
      * @returns {String}
      */
     static slug(value) {
-        const
+        let
             type = typeof value,
             text = String(value).replace(/[^A-Za-z0-9-]/g, char => `_${char.charCodeAt(0).toString(16)}_`);
 
@@ -1674,5 +1684,52 @@ class Board extends Container {
         return Number.isFinite(value) ? value : Number.POSITIVE_INFINITY
     }
 }
+
+/**
+ * Fires when a double click, a key or `activateCard()` opens a card, before the card editor shows.
+ * @event cardActivate
+ * @param {Object}              data
+ * @param {Neo.board.Card|null} data.card   Null when the card is not drawn at the moment
+ * @param {Neo.data.Record}     data.record
+ */
+
+/**
+ * Fires after `moveCard()` changed a record: by a drag, a key or code. A drag of several cards fires it for each one.
+ * @event cardMove
+ * @param {Object}          data
+ * @param {String}          data.action   Always `'move'`
+ * @param {Object}          data.changes  The new values by field name: status, order, and the lane when there are lanes
+ * @param {Object}          data.from     The old place as `{index, lane, status}`
+ * @param {Object}          data.previous The old values of the fields in `changes`
+ * @param {Neo.data.Record} data.record
+ * @param {Object}          data.to       The new place as `{index, lane, status}`; `index` is -1 for a hidden card
+ */
+
+/**
+ * Fires once after several selected cards were dragged together, after the `cardMove` of each card.
+ * @event cardsMove
+ * @param {Object}            data
+ * @param {String|null}       data.laneValue The lane they landed in, null without lanes
+ * @param {Neo.data.Record[]} data.records   The moved records in board order
+ * @param {String}            data.status    The status of the column they landed in
+ */
+
+/**
+ * Fires after `moveColumn()` gave a column a new place.
+ * @event columnMove
+ * @param {Object}      data
+ * @param {Number}      data.fromIndex
+ * @param {String|null} data.laneValue The lane of the column, null without lanes
+ * @param {String}      data.status    The status the column stands for
+ * @param {Number}      data.toIndex
+ */
+
+/**
+ * Fires when cards get selected or deselected. The board's selection model fires the same event.
+ * @event selectionChange
+ * @param {Object}            data
+ * @param {Neo.data.Record[]} data.records   The records of all selected cards
+ * @param {Array}             data.selection Their keys
+ */
 
 export default Neo.setupClass(Board);

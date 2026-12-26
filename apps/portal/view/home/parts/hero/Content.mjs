@@ -1,6 +1,6 @@
-import BaseContainer     from '../../../../../../src/container/Base.mjs';
-import Button            from '../../../../../../src/button/Base.mjs';
-import MagicMoveText     from '../../../../../../src/component/MagicMoveText.mjs';
+import BaseContainer from '../../../../../../src/container/Base.mjs';
+import Button        from '../../../../../../src/button/Base.mjs';
+import MagicMoveText from '../../../../../../src/component/MagicMoveText.mjs';
 
 /**
  * @summary Hero foreground container holding the category headline, the value proposition and two controls: Get started,
@@ -44,12 +44,12 @@ class Content extends BaseContainer {
                 text: 'Neo.mjs'
             }]
         }, {
-            module   : MagicMoveText,
-            autoCycle: false,
-            cls      : ['neo-h2'],
-            colorMove: '#3E63DD',
-            flex     : 'none',
-            reference: 'magic-move',
+            module       : MagicMoveText,
+            autoCycle    : false,
+            cls          : ['neo-h2'],
+            colorMove    : '#3E63DD',
+            flex         : 'none',
+            reference    : 'magic-move',
             renderSeoList: true,
 
             // What the institution's peers do, then what they inhabit
@@ -134,7 +134,7 @@ class Content extends BaseContainer {
             me.initialHoldPending = false;
 
             if (me.initialHoldDelay > 0) {
-                const controller = me.#initialHoldController = new AbortController();
+                let controller = me.#initialHoldController = new AbortController();
 
                 magicMove.cycleText();
 
@@ -178,7 +178,7 @@ class Content extends BaseContainer {
      * keyboard visitor's next Tab stays on that screen.
      */
     onScrollToAudience() {
-        const home = this.up('portal-home-maincontainer');
+        let home = this.up('portal-home-maincontainer');
 
         home?.scrollToPart('home-audience-doors');
         home?.getItem('home-audience-doors')?.focusHeader()

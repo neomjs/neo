@@ -97,4 +97,51 @@ test.describe('Neo.form.field.Number', () => {
         await spinDown.click({ force: true });
         await expect(input).toHaveValue('1');
     });
+
+    test('should stop both spin buttons at their bounds when wrapValue is false', async ({page}) => {
+        const numberField = page.locator(`#${componentId}`),
+              input       = numberField.locator('input'),
+              spinDown    = numberField.locator('.neo-spin-button.neo-down'),
+              spinUp      = numberField.locator('.neo-spin-button.neo-up'),
+              readValue   = () => page.evaluate(id => Neo.worker.App.getConfigs({id, keys: 'value'}), componentId);
+
+        await page.evaluate(id => Neo.worker.App.setConfigs({id, maxValue: 1, wrapValue: false}), componentId);
+
+        await spinUp.click();
+        await expect(input).toHaveValue('1');
+        await spinUp.click();
+        expect(await readValue()).toBe(1);
+        await expect(input).toHaveValue('1');
+
+        await spinDown.click();
+        await expect(input).toHaveValue('0');
+        await spinDown.click();
+        expect(await readValue()).toBe(0);
+        await expect(input).toHaveValue('0');
+    });
+
+    test('the spin buttons keep working when they change their place, go and come back', async ({page}) => {
+        const numberField = page.locator(`#${componentId}`),
+              input       = numberField.locator('input'),
+              triggers    = numberField.locator('.neo-field-trigger:not(.neo-trigger-clear)'),
+              setConfigs  = configs => page.evaluate(configs => Neo.worker.App.setConfigs(configs), {id: componentId, ...configs});
+
+        await setConfigs({triggerPosition: 'sides'});
+        await expect(triggers).toHaveCount(2);
+        await triggers.last().click();
+        await expect(input).toHaveValue('1');
+
+        await setConfigs({triggerPosition: 'right'});
+        await expect(triggers).toHaveCount(1);
+        await numberField.locator('.neo-spin-button.neo-up').click();
+        await expect(input).toHaveValue('2');
+
+        await setConfigs({useSpinButtons: false});
+        await expect(triggers).toHaveCount(0);
+
+        await setConfigs({triggerPosition: 'sides', useSpinButtons: true});
+        await expect(triggers).toHaveCount(2);
+        await triggers.first().click();
+        await expect(input).toHaveValue('1');
+    });
 });

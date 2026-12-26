@@ -173,7 +173,8 @@ test.describe('dock maximize as a declinable plugin', () => {
         const escape = workspace.keys.keys.find(entry => entry.key === 'Escape');
 
         expect(escape, 'Escape is bound on the owner\'s key navigation').toMatchObject({fn: 'onEscape', scope: plugin.id});
-        expect(workspace.keys.component, 'the navigation created by the plugin registered itself').toBe(workspace)
+        expect(workspace.keys.component, 'the navigation created by the plugin registered itself').toBe(workspace);
+        expect(workspace.domListeners.filter(listener => listener.keydown), 'and only once').toHaveLength(1)
     });
 
     test('a workspace that declines maximize has no plugin, no toggle and no key binding', () => {
@@ -215,7 +216,7 @@ test.describe('dock maximize as a declinable plugin', () => {
             seen.push({descriptor: data.descriptor, stillOutgoing: workspace.dockModel === before})
         });
 
-        workspace.onDockZoneDocumentChange(document, descriptor, workspace);
+        workspace.onDockZoneDocumentChange({descriptor, document, source: workspace});
 
         expect(seen, 'fired once, with the descriptor, while the outgoing document is still committed')
             .toEqual([{descriptor, stillOutgoing: true}]);
@@ -244,7 +245,7 @@ test.describe('dock maximize as a declinable plugin', () => {
             // Isolate the pre-projection state decision from DOM measurement and animation.
             plugin._maximizedNodeId = 'main-tabs';
             workspace.refreshDockView = async () => {};
-            await workspace.onDockZoneDocumentChange(result.document, descriptor, workspace);
+            await workspace.onDockZoneDocumentChange({descriptor, document: result.document, source: workspace});
 
             expect(workspace.dockModel.items.created).toEqual(descriptor.item);
             expect(plugin.maximizedNodeId).toBe(expected)
@@ -410,7 +411,7 @@ test.describe('dock maximize as a declinable plugin', () => {
         plugin._maximizedNodeId   = 'main-tabs';
         plugin.syncDockProjection = async () => {};
         tabsOf('main-tabs').cls   = [...tabsOf('main-tabs').cls, 'neo-dock-maximized'];
-        workspace.onDockZoneDocumentChange(result.document, descriptor, workspace);
+        workspace.onDockZoneDocumentChange({descriptor, document: result.document, source: workspace});
         await workspace.refreshPromise;
 
         return {plugin, shell}
@@ -506,6 +507,7 @@ test.describe('dock maximize as a declinable plugin', () => {
               zone   = bar.sortZone = {
                   allowOverdrag      : true,
                   boundaryContainerId: workspace.id,
+                  destroy() {},
                   enableCrossZoneDrag: true,
                   enableProxyToPopup : true,
                   id                 : 'test-dock-tab-sortzone',

@@ -683,6 +683,30 @@ test.describe('Neo.main.DomEvents', () => {
         expect(Neo.config.routerIgnorePaths).toEqual([])
     });
 
+    for (const mode of ['hash', 'pathname']) {
+        test(`${mode} forwards the browser entry key at boot and on navigation without writing history`, () => {
+            const prefix = mode === 'hash' ? '/#' : '';
+
+            withRouter({mode, url: prefix + '/learn/Intro'}, ({calls, go, owner, window}) => {
+                const payloads = [];
+
+                Neo.worker.Manager.sendMessage = (dest, msg) => payloads.push(msg.data);
+                expect(owner.getRouteConfig(7)).not.toHaveProperty('historyKey');
+                window.navigation = {currentEntry: {key: 'first'}};
+                expect(owner.getRouteConfig(7).historyKey).toBe('first');
+
+                for (const [path, key] of [['/docs', 'second'], ['/learn/Intro', 'first'], ['/docs', 'third']]) {
+                    window.navigation.currentEntry = {key};
+                    go(prefix + path);
+                    owner.sendRoute()
+                }
+
+                expect(payloads.map(entry => entry.historyKey)).toEqual(['second', 'first', 'third']);
+                expect(calls).toEqual([])
+            })
+        })
+    }
+
     test('hash mode keeps the route in location.hash and forwards every hash change, as before', () => {
         withRouter({mode: 'hash', url: '/#/learn/Intro'}, ({calls, location, owner, sent, window}) => {
             expect(owner.getRouteConfig(7)).toMatchObject({hashString: '/learn/Intro', windowId: 7});
@@ -739,7 +763,8 @@ test.describe('Neo.main.DomEvents', () => {
         const ignore = [
             '^/(?:dist|raw|resources)(?:/|$)',
             '^/examples/[^/]+/.+',
-            '^/docs/'
+            '^/docs/',
+            '!^/docs/Neo\\.'
         ];
 
         withRouter({ignore, mode: 'pathname', url: '/learn'}, ({calls, location, owner, sent}) => {
@@ -827,7 +852,13 @@ test.describe('Neo.main.DomEvents', () => {
             // '/docs' (without trailing slash) IS Portal's API Docs SPA route, not ignored '^/docs/'
             expect(clickAnchor('/docs')).toBe(true);
             expect(sent.at(-1)).toBe('/docs');
-            expect(calls).toHaveLength(callCountBeforeHash + 1)
+            expect(calls).toHaveLength(callCountBeforeHash + 1);
+
+            // Below it, a class the config names is a route, also one which ends like a file. A real file is none
+            expect(clickAnchor('/docs/Neo.util.Css?inherited=0#own')).toBe(true);
+            expect(calls.at(-1)).toEqual(['push', '/docs/Neo.util.Css?inherited=0#own']);
+            expect(sent.at(-1)).toBe('/docs/Neo.util.Css');
+            expect(clickAnchor('/docs/output/classes/Neo.util.Css.json')).toBe(false)
         });
 
         withRouter({mode: 'pathname', origin: 'https://app.example.test', url: '/'}, ({calls, owner, sent}) => {

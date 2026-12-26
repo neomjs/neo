@@ -1221,6 +1221,9 @@ myGrid.getPlugin('grid-cell-editing').disabled = true;
 
 ### Accessibility
 
+For the full statement of roles, keyboard support and known boundaries, see
+[Grid Accessibility](./GridAccessibility.md).
+
 While a grid edits, the cells of its columns that cannot be edited carry `aria-readonly="true"`, and the editable ones
 carry nothing. The marks follow the configuration: a column turned non-editable at runtime is read-only in every
 rendered row, and a disabled or destroyed plugin leaves no cell read-only.

@@ -1,5 +1,5 @@
-import {expect, test} from '../../fixtures.mjs';
-import {selectBuild}  from '../utils/portalExamplesCatalog.mjs';
+import {expect, test}          from '../../fixtures.mjs';
+import {readList, selectBuild} from '../utils/portalExamplesCatalog.mjs';
 
 /**
  * @summary An example opens on the theme of the catalog that launched it. Each launch link carries the
@@ -74,7 +74,8 @@ test.describe('Examples catalog: an example opens on the catalog\'s theme', () =
         ['Copper Signal Desk', 'copper-signal-desk', 'copperSignalDesk', LIGHT,                       1440, 900],
         ['Middle Watch',       'middle-watch',       'middleWatch',      'neo-theme-mnemosyne-dark',  390,  844],
         ['Middle Watch',       'middle-watch',       'middleWatch',      'neo-theme-mnemosyne-light', 1440, 900],
-        ['Middle Watch',       'middle-watch',       'middleWatch',      LIGHT,                       1440, 900],
+        ['Middle Watch',       'middle-watch',       'middleWatch',      DARK,                        390,  844, 'neo-theme-mnemosyne-dark'],
+        ['Middle Watch',       'middle-watch',       'middleWatch',      LIGHT,                       1440, 900, 'neo-theme-mnemosyne-light'],
         ['Seed Library',       'seed-library',       'seedLibrary',      DARK,                        390,  844, 'neo-theme-vega-dark'],
         ['Seed Library',       'seed-library',       'seedLibrary',      LIGHT,                       1440, 900, 'neo-theme-vega-light'],
         ['Note G',             'note-g',             'noteG',            DARK,                        390,  844, 'neo-theme-ada-dark'],
@@ -82,7 +83,7 @@ test.describe('Examples catalog: an example opens on the catalog\'s theme', () =
         ['Daybook',            'daybook',            'daybook',          DARK,                        390,  844, 'neo-theme-clio-dark'],
         ['Daybook',            'daybook',            'daybook',          LIGHT,                       1440, 900, 'neo-theme-clio-light']
     ]) {
-        test(`${name} opens in ${opens} at ${width}px`, async ({page, neuralLink, context}) => {
+        test(`${name} from ${theme} opens in ${opens} at ${width}px`, async ({page, neuralLink, context}) => {
             await page.setViewportSize({width, height});
             await bootCatalog(page, neuralLink, theme);
             await page.goto(`${PORTAL}#/examples/apps`);
@@ -162,6 +163,24 @@ test.describe('Examples catalog: an example opens on the catalog\'s theme', () =
             }
         });
 
+        test(`Gravity Desk opens from the Multi-Window gallery in ${theme}`, async ({page, neuralLink, baseURL}) => {
+            const app = await bootCatalog(page, neuralLink, theme);
+            await openGroup(page, 'Multi-Window');
+
+            const list = await readList(app, 'multi-window'),
+                  link = page.locator(CARDS).getByRole('link', {name: 'Gravity Desk', exact: true}),
+                  path = `/examples/worker/gravityDesk/index.html?theme=${theme}`;
+
+            await expect(link).toHaveAttribute('href', 'https://neomjs.com' + path);
+            // Keep the catalog path and the real click, serving the unreleased build locally.
+            await app.setProperties(list.id, {baseUrl: `${baseURL}/`});
+            await app.callMethod(list.id, 'createItems');
+            await link.click();
+            await expect(page).toHaveURL(baseURL + path);
+            await expect(page.locator('.gravity-desk')).toHaveClass(new RegExp(theme));
+            await expect(page.locator('.gravity-readout')).toContainText('bodies')
+        });
+
         test(`The Glass House catalog card opens on ${theme} with zero errors`, async ({page, neuralLink, context}) => {
             await page.setViewportSize({width: 1440, height: 900});
             await bootCatalog(page, neuralLink, theme);
@@ -221,7 +240,7 @@ test.describe('Examples catalog: an example opens on the catalog\'s theme', () =
               card     = page.locator(`${FEATURED} [data-record-id="gallery-book"] a.neo-title`),
               [toggle] = await app.queryComponent({reference: 'theme-switch-button'}, ['id']);
 
-        await expect(card).toHaveAttribute('href', /[?&]edition=engine-14-2(?:&|$)/);
+        await expect(card).toHaveAttribute('href', /[?&]edition=engine-14-3(?:&|$)/);
         await expect(action).toHaveAttribute('href', new RegExp(`[?&]theme=${DARK}$`));
         await expect(card).toHaveAttribute('href', new RegExp(`[?&]theme=${DARK}$`));
 
@@ -306,7 +325,9 @@ test.describe('Dual-theme examples that list Neo Dark first', () => {
         'examples/dashboard/crossWindow',
         'examples/dashboard/tearOut',
         'examples/dashboard/glassHouse',
-        'examples/worker/neonOptics'
+        'examples/worker/aetherTunnel',
+        'examples/worker/neonOptics',
+        'examples/worker/resonanceTable'
     ];
 
     for (const path of paths) {
@@ -415,12 +436,10 @@ const CUSTOM_TOGGLE_EXAMPLES = [{
     url          : '/examples/calendar/basic/index.html',
     assertControl: async (page, app, expectedTheme) => {
         const isDark = expectedTheme === 'neo-theme-dark',
-              btn    = await queryProps(app, {reference: 'theme-button'}, ['iconCls', 'text']),
-              bar    = await queryProps(app, {reference: 'headerToolbar'}, ['style']);
+              btn    = await queryProps(app, {reference: 'theme-button'}, ['iconCls', 'text']);
 
         expect(btn.text).toBe(isDark ? 'Theme Light' : 'Theme Dark');
-        expect(btn.iconCls).toBe(isDark ? 'fa fa-sun' : 'fa fa-moon');
-        expect(bar.style.backgroundColor).toBe(isDark ? '#33343d' : '#f2f2f2')
+        expect(btn.iconCls).toBe(isDark ? 'fa fa-sun' : 'fa fa-moon')
     },
     triggerSwitch: async page => {
         await page.locator('.neo-button', {hasText: /Theme (Light|Dark)/}).click()

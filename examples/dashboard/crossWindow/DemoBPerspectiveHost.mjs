@@ -54,7 +54,7 @@ class DemoBPerspectiveHost extends Base {
         }
 
         if (scope === 'topology') {
-            const topologies = {
+            let topologies = {
                     ...me.topologyCollection.topologies,
                     [created.topology.layoutId]: created.topology
                 },
@@ -143,7 +143,7 @@ class DemoBPerspectiveHost extends Base {
             return {errors: [], loaded: true, report: preview.report}
         }
 
-        const result = await me.dockService.restorePerspective({componentId: me.id, name});
+        let result = await me.dockService.restorePerspective({componentId: me.id, name});
         return {errors: result.errors, loaded: result.switched}
     }
 

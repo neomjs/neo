@@ -56,8 +56,8 @@ class TaskStore extends BaseTaskStore {
      */
     static buildSeedTasks() {
         return SEED_TASKS.map(([id, parentId, isLeaf, milestone, title, compactTitle, shortLabel, startDay, endDay, percentDone, role]) => {
-            const startMs = Date.parse(`${startDay}T00:00:00Z`),
-                  endMs   = Date.parse(`${endDay}T00:00:00Z`);
+            let startMs = Date.parse(`${startDay}T00:00:00Z`),
+                  endMs = Date.parse(`${endDay}T00:00:00Z`);
 
             return {
                 id,

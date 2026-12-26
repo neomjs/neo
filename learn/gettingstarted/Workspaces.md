@@ -58,7 +58,7 @@ This script runs `bundle-parse5` and `bundle-marked` along with `bundle-mermaid`
 
 If `node_modules/neo.mjs` links to a local Neo.mjs checkout instead of a published package, set that checkout up the way the engine's contributors do ([Set up the engine from a clone](https://github.com/neomjs/neo/blob/dev/CONTRIBUTING.md#set-up-the-engine-from-a-clone)): `npm i` installs its toolchain, and `npm run bundle-browser-deps` writes the bundles into its `dist/`. Its `npm i` alone creates no bundles, because `dist/` is not in Git. The package does not repeat the nested installation for a linked checkout.
 
-For information about shipping SCSS files with an independently maintained component package, see [Styling and Theming in Neo.mjs](../guides/uibuildingblocks/StylingAndTheming.md#8-theming-in-a-workspace).
+For information about shipping plain CSS files with an independently maintained component package, see [Styling and Theming in Neo.mjs](../guides/uibuildingblocks/StylingAndTheming.md#8-theming-in-a-workspace).
 
 ### Adding a language to grid search
 
@@ -122,6 +122,12 @@ server whose doc root is the workspace.
 
 If you drill down into the `apps` directory you'll see your applications.
 A workspace created with `npx neo-app --docs` also has a `docs` directory with the Neo.mjs API docs.
+
+Refresh on save is opt-in. To try it, run `npm run server-start -- --auto-refresh` (verified with Engine 14.3).
+Once the development themes are built, a theme CSS save refreshes the styles in place. If several windows share one
+App SharedWorker, a source save shows a notice instead of reloading; close every window using that worker and reopen
+the app to load it. The
+[build reference](https://github.com/neomjs/neo/blob/dev/buildScripts/README.md#live-reload-in-development) has the details.
 
 For `'pathname'` routing and `spaRoot` / `--no-spa-root` options on `npm run server-start`, see [Local Serving in the Routing tutorial](../tutorials/Routing.md#local-serving-fileservermjs-and-hosting-boundary).
 

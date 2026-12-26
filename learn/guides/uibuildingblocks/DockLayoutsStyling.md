@@ -83,9 +83,9 @@ The chrome a dock composes is not all dock chrome, though. The inline header is 
 the overflow menu is a menu list and the tooltip is the shared tooltip, and each of those families keeps its own theme
 sheet. Some already declare at zero weight and some still declare at `:root .neo-theme-*`. A projection written at that
 same weight only ties, and the tie goes to whichever sheet the browser saw last.
-[Styling and Theming](StylingAndTheming.md#engine-value-sheets-declare-at-where-weight) explains the policy and how to ask
-the tree which families have moved. For one that has not, give your rule more weight than the theme's rather than hoping
-for a load order.
+See [Styling and Theming](StylingAndTheming.md#cascade-layers-decide-who-wins) for how cascade layers affect overrides,
+and ask the tree which families have moved. For one that has not, give your rule more weight than the theme's rather
+than hoping for a load order.
 
 ## A token reaches only the elements that inherit it
 

@@ -12,10 +12,10 @@ import {
 
 const hookPath     = fileURLToPath(new URL('../../../../.claude/hooks/helperCallGuardHook.mjs', import.meta.url)),
       templatePath = fileURLToPath(new URL('../../../../.claude/settings.template.json', import.meta.url)),
-      ask          = {
+      refusal      = {
           hookSpecificOutput: {
               hookEventName           : 'PreToolUse',
-              permissionDecision      : 'ask',
+              permissionDecision      : 'deny',
               permissionDecisionReason: HELPER_CALL_GUARD_MESSAGE
           }
       },
@@ -44,7 +44,7 @@ test.describe('helperCallGuardHook — Claude PreToolUse helper eligibility', ()
         }
     });
 
-    test('asks for omitted, foreign and nonstring agent types or models without granting an allow decision', () => {
+    test('refuses omitted, foreign and nonstring agent types or models and never asks or allows', () => {
         const inputs = [
             undefined,
             null,
@@ -58,6 +58,7 @@ test.describe('helperCallGuardHook — Claude PreToolUse helper eligibility', ()
             {subagent_type: 'general-purpose', model: 'opus'},
             {subagent_type: 'General-purpose', model: 'haiku'},
             {subagent_type: 'Plan', model: 'sonnet'},
+            {subagent_type: 'web-fetch', model: 'haiku'},
             {subagent_type: 'explore', model: 'haiku'},
             {subagent_type: 'Explore ', model: 'haiku'},
             {subagent_type: 'Explore', model: 'opus'},
@@ -74,11 +75,12 @@ test.describe('helperCallGuardHook — Claude PreToolUse helper eligibility', ()
         expect(HELPER_CALL_GUARD_MESSAGE).toContain('general-purpose');
         expect(HELPER_CALL_GUARD_MESSAGE).toContain('haiku');
         expect(HELPER_CALL_GUARD_MESSAGE).toContain('sonnet');
+        expect(HELPER_CALL_GUARD_MESSAGE).toMatch(/web pages, use "general-purpose"/);
 
         for (const tool_name of ['Agent', 'Task']) {
             for (const tool_input of inputs) {
                 expect(decideHelperCallGuard({tool_name, tool_input}), JSON.stringify({tool_name, tool_input}))
-                    .toEqual(ask)
+                    .toEqual(refusal)
             }
         }
     });
@@ -124,13 +126,13 @@ test.describe('helperCallGuardHook — Claude PreToolUse helper eligibility', ()
         expect(unrelated.stderr).toBe('')
     });
 
-    test('the CLI emits the ask permission envelope for both helper tools outside the eligible pair', () => {
+    test('the CLI emits the refusal envelope for both helper tools outside the eligible pair', () => {
         for (const tool_name of ['Agent', 'Task']) {
             for (const tool_input of [{subagent_type: 'general-purpose'}, {subagent_type: 'Plan', model: 'sonnet'}]) {
                 const result = runHook(JSON.stringify({tool_name, tool_input}));
 
                 expect(result.status).toBe(0);
-                expect(JSON.parse(result.stdout)).toEqual(ask);
+                expect(JSON.parse(result.stdout)).toEqual(refusal);
                 expect(result.stderr).toBe('')
             }
         }
@@ -160,7 +162,7 @@ test.describe('helperCallGuardHook — Claude PreToolUse helper eligibility', ()
         expect(new Set(errors.map(result => result.stderr.trim())).size).toBe(1)
     });
 
-    test('a symlinked consumer installation still executes the ask and malformed-input paths', () => {
+    test('a symlinked consumer installation still executes the refusal and malformed-input paths', () => {
         const root = mkdtempSync(path.join(os.tmpdir(), 'helper-guard-link-')),
               link = path.join(root, 'node_modules', 'neo.mjs');
 
@@ -178,7 +180,7 @@ test.describe('helperCallGuardHook — Claude PreToolUse helper eligibility', ()
                       malformed = spawnSync(process.execPath, args, {encoding: 'utf8', input: '{broken'});
 
                 expect(decision.status).toBe(0);
-                expect(JSON.parse(decision.stdout)).toEqual(ask);
+                expect(JSON.parse(decision.stdout)).toEqual(refusal);
                 expect(malformed.status).toBe(2);
                 expect(malformed.stdout).toBe('');
                 expect(malformed.stderr).toContain('tool call blocked');

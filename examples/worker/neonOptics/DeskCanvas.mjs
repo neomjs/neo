@@ -1,5 +1,5 @@
-import SharedCanvas     from '../../../src/app/SharedCanvas.mjs';
-import {hitTestElement} from './physics.mjs';
+import OpticsPhysics from './OpticsPhysics.mjs';
+import SharedCanvas  from '../../../src/app/SharedCanvas.mjs';
 
 /**
  * @summary App Worker host for one window's `OffscreenCanvas` inside Neon Optics "Across the Desk".
@@ -116,7 +116,7 @@ class DeskCanvas extends SharedCanvas {
             return
         }
 
-        hit = hitTestElement([el], pt.x, pt.y, el.id);
+        hit = OpticsPhysics.hitTestElement({elements: [el], selectedId: el.id, x: pt.x, y: pt.y});
 
         if (!hit) {
             return

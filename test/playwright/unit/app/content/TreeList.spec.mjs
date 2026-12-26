@@ -161,6 +161,49 @@ test.describe('Neo.app.content.TreeList lazy child loading', () => {
     })
 });
 
+test.describe('Neo.app.content.TreeList currentPageRecord selection (#24493)', () => {
+    test('clearing currentPageRecord removes the selection, and a valid record selects again', async () => {
+        const store = Neo.create(ContentStore, {
+            id  : 'app-content-tree-list-selection-store',
+            data: [
+                {id: 'Glossary', name: 'Glossary', parentId: null},
+                {id: 'Intro',    name: 'Intro',    parentId: null}
+            ]
+        });
+
+        const tree = Neo.create(TreeList, {
+            appName                   : 'AppContentTreeListLazyLoadTest',
+            id                        : 'app-content-tree-list-selection',
+            showCollapseExpandAllIcons: false,
+            store
+        });
+
+        const getCls = id => tree.getVdomChild(tree.getItemId(id)).cls;
+
+        try {
+            await tree.initVnode();
+
+            tree.currentPageRecord = store.get('Glossary');
+
+            expect(tree.selectionModel.getSelection()).toEqual([tree.getItemId('Glossary')]);
+            expect(getCls('Glossary')).toContain('neo-selected');
+
+            tree.currentPageRecord = null;
+
+            expect(tree.selectionModel.hasSelection()).toBe(false);
+            expect(getCls('Glossary')).not.toContain('neo-selected');
+
+            tree.currentPageRecord = store.get('Intro');
+
+            expect(tree.selectionModel.getSelection()).toEqual([tree.getItemId('Intro')]);
+            expect(getCls('Intro')).toContain('neo-selected')
+        } finally {
+            tree.destroy();
+            store.destroy()
+        }
+    })
+});
+
 test.describe('Portal tickets chunked tree adoption', () => {
     test('uses the chunked tickets index and renders chunk folders as ticket ranges', () => {
         const store = Neo.create(TicketsStore, {
@@ -361,7 +404,7 @@ test.describe('Portal learn API Docs link routing (#5574)', () => {
         }
     });
 
-    test('Retained Decisions in learn/tree.json shows all 11 substantive Engine ADRs and hides the 5 moved redirect stubs (#20526)', async () => {
+    test('Retained Decisions in learn/tree.json shows all 14 substantive Engine ADRs and hides the 5 moved redirect stubs (#20526)', async () => {
         const treeData            = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), 'learn/tree.json'), 'utf8')).data,
               usingTheseTopics    = fs.readFileSync(path.resolve(process.cwd(), 'learn/UsingTheseTopics.md'), 'utf8'),
               visibleEngineLeaves = treeData.filter(node => node.isLeaf !== false && !node.hidden),
@@ -383,9 +426,12 @@ test.describe('Portal learn API Docs link routing (#5574)', () => {
             'agentos/decisions/0029-docking-design',
             'agentos/decisions/0031-target-architecture-composition',
             'agentos/decisions/0043-vdom-diff-placement',
+            'agentos/decisions/0044-design-system',
             'agentos/decisions/0045-touch-gesture-events',
             'agentos/decisions/0046-neo-native-localization',
-            'agentos/decisions/0047-grid-ownership'
+            'agentos/decisions/0047-grid-ownership',
+            'agentos/decisions/0048-grid-scroll-landing-frame',
+            'agentos/decisions/0049-native-docs-parser-and-cutover'
         ]);
 
         expect(hidden).toEqual([

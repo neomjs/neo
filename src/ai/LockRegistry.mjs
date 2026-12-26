@@ -52,7 +52,7 @@ class LockRegistry extends Base {
             return null
         }
 
-        const {agentId, sessionId, subtreePath} = lock;
+        let {agentId, sessionId, subtreePath} = lock;
 
         if (typeof agentId   !== 'string' || agentId   === '') {return null}
         if (typeof sessionId !== 'string' || sessionId === '') {return null}
@@ -92,7 +92,7 @@ class LockRegistry extends Base {
      * @returns {Boolean}
      */
     static pathsOverlap(a, b) {
-        const min = Math.min(a.length, b.length);
+        let min = Math.min(a.length, b.length);
 
         for (let i = 0; i < min; i++) {
             if (a[i] !== b[i]) {
@@ -132,7 +132,7 @@ class LockRegistry extends Base {
      * @returns {{lockTable: Object[], granted: Boolean, conflict: Object|null, errors: String[], created: Boolean, reentrant: Boolean, acquiredLock: Object|null}}
      */
     static acquire(lockTable, lock) {
-        const table = Array.isArray(lockTable) ? lockTable : [],
+        let   table = Array.isArray(lockTable) ? lockTable : [],
               norm  = LockRegistry.normalizeLock(lock);
 
         if (!norm) {
@@ -147,7 +147,7 @@ class LockRegistry extends Base {
             }
         }
 
-        const conflict = LockRegistry.findConflict(table, norm);
+        let conflict = LockRegistry.findConflict(table, norm);
 
         if (conflict) {
             return {
@@ -161,7 +161,7 @@ class LockRegistry extends Base {
             }
         }
 
-        const
+        let
             key      = LockRegistry.lockKey(norm),
             existing = table.find(held => LockRegistry.lockKey(held) === key);
 
@@ -198,14 +198,14 @@ class LockRegistry extends Base {
      * @returns {{lockTable: Object[]}}
      */
     static release(lockTable, lock) {
-        const table = Array.isArray(lockTable) ? lockTable : [],
+        let   table = Array.isArray(lockTable) ? lockTable : [],
               norm  = LockRegistry.normalizeLock(lock);
 
         if (!norm) {
             return {lockTable: table}
         }
 
-        const key = LockRegistry.lockKey(norm);
+        let key = LockRegistry.lockKey(norm);
 
         return {lockTable: table.filter(held => LockRegistry.lockKey(held) !== key)}
     }
@@ -221,14 +221,14 @@ class LockRegistry extends Base {
      * @returns {{lockTable: Object[], released: Number}}
      */
     static releaseAll(lockTable, selector = {}) {
-        const table                = Array.isArray(lockTable) ? lockTable : [],
+        let   table                = Array.isArray(lockTable) ? lockTable : [],
               {agentId, sessionId} = selector;
 
         if (agentId === undefined && sessionId === undefined) {
             return {lockTable: table, released: 0}
         }
 
-        const kept = table.filter(held => !(
+        let kept = table.filter(held => !(
             (agentId   === undefined || held.agentId   === agentId) &&
             (sessionId === undefined || held.sessionId === sessionId)
         ));

@@ -28,11 +28,14 @@ test.describe('Portal examples section', () => {
     test('a phone opens the release Gallery Book, visits Working Light and restores Preview 01 cards on reload', async ({page}) => {
         await page.setViewportSize({width: 390, height: 844});
         await page.goto(`${PORTAL}#/examples`);
-        await expect(page.locator(`${FEATURED} .neo-list-item`).first()).toBeVisible();
+        // Wait for the phone viewport's async environment filter to settle and drop Desktop-only Workstation before pressing Enter.
+        await expect(page.getByRole('button', {name: 'Show: Phone-ready', exact: true})).toBeVisible();
 
-        const releaseBook = page.locator(FEATURED).getByRole('link', {name: 'Gallery Book', exact: true}),
+        const releaseBook = page.locator(`${FEATURED} .neo-list-item`).first().getByRole('link', {name: 'Gallery Book', exact: true}),
               action      = page.locator('.portal-examples-edition-link'),
               count       = groupSize('new-in-preview-01', 'dist_prod');
+
+        await expect(releaseBook).toBeVisible();
 
         await expect(page.locator('header.portal-examples-overview-intro > :first-child, .portal-examples-overview-intro header > :first-child')).toHaveRole('heading');
 
@@ -44,8 +47,8 @@ test.describe('Portal examples section', () => {
             }})
         });
         const [reader] = await Promise.all([page.waitForEvent('popup'), releaseBook.press('Enter')]);
-        await expect(reader.locator('.neo-gallery-book').getByRole('heading', {name: 'Neo.mjs 14.2', exact: true})).toBeVisible();
-        await expect(reader.locator('.neo-gallery-book-example-subtitle')).toContainText('Application engine for front-end runtime');
+        await expect(reader.locator('.neo-gallery-book').getByRole('heading', {name: 'Neo.mjs 14.3', exact: true})).toBeVisible();
+        await expect(reader.locator('.neo-gallery-book-example-subtitle')).toContainText('Live Docs & Worker Physics');
         await reader.getByRole('navigation', {name: 'Editions'}).getByRole('link', {name: 'Working Light'}).click();
         await expect(reader.locator('.neo-gallery-book').getByRole('heading', {name: 'Working Light', exact: true})).toBeVisible();
         await reader.close();
@@ -192,6 +195,7 @@ test.describe('Portal examples section', () => {
         await expect(page.locator(SIDEBAR)).toBeVisible();
         await expect(counts).toHaveCount(GROUPS.length);
         await expect(note).toHaveText(/^\d+ examples in all\. Some appear in more than one group\.$/);
+        await expect(featuredCards).not.toHaveCount(0);
 
         const published      = Number((await note.textContent()).split(' ')[0]),
               curatedCount   = await featuredCards.count(),
@@ -323,20 +327,36 @@ test.describe('Portal examples section', () => {
             await page.goto(`${PORTAL}#/examples`);
             await neuralLink.connectToApp('Portal');
 
-            const button = page.locator(`${CRUMB} .portal-examples-group-button`),
-                  find   = page.locator(`${CRUMB} .portal-examples-find-field`);
+            const button     = page.locator(`${CRUMB} .portal-examples-group-button`),
+                  btnText    = button.locator('.neo-button-text'),
+                  find       = page.locator(`${CRUMB} .portal-examples-find-field`),
+                  overview   = page.locator('.portal-examples-overview'),
+                  actions    = overview.locator('.portal-examples-overview-actions'),
+                  heroAction = actions.locator('> :last-child');
 
             await expect(button).toHaveText(`All ${GROUPS.length} groups`);
-            await expect(find).toBeVisible();
+            await expect(btnText, 'group button label (.neo-button-text) must be mounted').toBeVisible();
+            await expect(find, 'find field (.portal-examples-find-field) must be mounted').toBeVisible();
+            await expect(overview, 'examples overview (.portal-examples-overview) must be mounted').toBeVisible();
+            await expect(actions, 'overview actions (.portal-examples-overview-actions) must be mounted').toBeVisible();
+            await expect(heroAction, 'overview hero action (workstation action or last overview action) must be mounted').toBeVisible();
 
             const geometry = await page.locator(CRUMB).evaluate((crumb, width) => {
                 const btn      = crumb.querySelector('.portal-examples-group-button'),
-                      btnText  = btn.querySelector('.neo-button-text'),
+                      btnText  = btn?.querySelector('.neo-button-text'),
                       findNode = crumb.querySelector('.portal-examples-find-field'),
                       overview = document.querySelector('.portal-examples-overview'),
-                      actions  = overview.querySelector('.portal-examples-overview-actions'),
-                      wsLink   = overview.querySelector('[data-ref="overview-action-workstation"]') || actions.lastElementChild,
-                      btnRect  = btn.getBoundingClientRect(),
+                      actions  = overview?.querySelector('.portal-examples-overview-actions'),
+                      wsLink   = overview?.querySelector('[data-ref="overview-action-workstation"]') || actions?.lastElementChild;
+
+                if (!btn)      throw new Error('Missing required element: .portal-examples-group-button');
+                if (!btnText)  throw new Error('Missing required element: .portal-examples-group-button .neo-button-text');
+                if (!findNode) throw new Error('Missing required element: .portal-examples-find-field');
+                if (!overview) throw new Error('Missing required element: .portal-examples-overview');
+                if (!actions)  throw new Error('Missing required element: .portal-examples-overview-actions');
+                if (!wsLink)   throw new Error('Missing required element: overview hero action (workstation action or last overview action)');
+
+                const btnRect  = btn.getBoundingClientRect(),
                       findRect = findNode.getBoundingClientRect(),
                       wsRect   = wsLink.getBoundingClientRect();
 
@@ -408,8 +428,8 @@ test.describe('Portal examples section', () => {
         // Two cards beside the lead set its bottom; one card or none leave its second row to the lead
         for (const [group, companions] of [['Forms & Fields', 2], ['Containers & Layouts', 1], ['Tabs', 0]]) {
             await openGroup(page, group);
-            const cards = await expectCardLayout(page.locator(CARDS), 1440),
-                  lead  = cards[0],
+            const cards  = await expectCardLayout(page.locator(CARDS), 1440),
+                  lead   = cards[0],
                   beside = cards.slice(1).filter(card =>
                       card.left >= lead.left + lead.width - 1.5 && card.top < lead.bottom - 1.5);
 
@@ -857,6 +877,70 @@ test.describe('Portal examples section', () => {
                 .toHaveText('Show: All')
         } finally {
             await phoneContext.close()
+        }
+    });
+
+    test('first paint on a phone viewport never flashes desktop-only controls, including a second tab in a desktop session (#24265)', async ({baseURL, browser}) => {
+        const flashObserver = () => {
+            window.__desktopControlsFlashed = false;
+
+            const check = () => {
+                if (
+                    document.querySelector('.portal-examples-environment-group') ||
+                    document.querySelector('[data-ref="overview-action-workstation"]')
+                ) {
+                    window.__desktopControlsFlashed = true
+                }
+            };
+
+            new MutationObserver(check).observe(document, {childList: true, subtree: true});
+            check()
+        };
+
+        // 1. Standalone 390x844 phone load never flashes desktop controls before first actionable frame
+        const phoneContext = await browser.newContext({baseURL, viewport: {width: 390, height: 844}});
+
+        try {
+            const phonePage = await phoneContext.newPage();
+
+            await phonePage.addInitScript(flashObserver);
+            await phonePage.goto(`${PORTAL}#/examples`);
+
+            const phoneOverview = phonePage.locator('.portal-examples-overview:visible');
+
+            await expect(phoneOverview.locator('.portal-examples-environment-menu-button')).toHaveText('Show: Phone-ready');
+            await expect(phoneOverview.getByRole('link', {name: 'Open Gallery Book'})).toBeVisible();
+            await expect(phoneOverview.locator('.portal-examples-environment-group')).toHaveCount(0);
+            await expect(phoneOverview.locator('[data-ref="overview-action-workstation"]')).toHaveCount(0);
+            expect(await phonePage.evaluate(() => window.__desktopControlsFlashed)).toBe(false)
+        } finally {
+            await phoneContext.close()
+        }
+
+        // 2. Desktop 1440x900 tab followed by an opposite-width 390x844 second tab in the same SharedWorker context
+        const sharedContext = await browser.newContext({baseURL, viewport: {width: 1440, height: 900}});
+
+        try {
+            const desktopPage = await sharedContext.newPage();
+
+            await desktopPage.goto(`${PORTAL}#/examples`);
+            await expect(desktopPage.locator('.portal-examples-overview:visible .portal-examples-environment-group')).toBeVisible();
+            await expect(desktopPage.locator('.portal-examples-overview:visible [data-ref="overview-action-workstation"]')).toBeVisible();
+
+            const secondPhonePage = await sharedContext.newPage();
+
+            await secondPhonePage.setViewportSize({width: 390, height: 844});
+            await secondPhonePage.addInitScript(flashObserver);
+            await secondPhonePage.goto(`${PORTAL}#/examples`);
+
+            const secondOverview = secondPhonePage.locator('.portal-examples-overview:visible');
+
+            await expect(secondOverview.locator('.portal-examples-environment-menu-button')).toHaveText('Show: Phone-ready');
+            await expect(secondOverview.locator('.portal-examples-environment-group')).toHaveCount(0);
+            await expect(secondOverview.locator('[data-ref="overview-action-workstation"]')).toHaveCount(0);
+            expect(await secondPhonePage.evaluate(() => window.__desktopControlsFlashed)).toBe(false)
+        } finally {
+            await sharedContext.close()
         }
     });
 });

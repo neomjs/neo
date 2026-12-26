@@ -12,6 +12,9 @@ import {resolveCallback} from '../util/Function.mjs';
 const eventMapSymbol = Symbol('eventMap');
 
 /**
+ * @summary Mixin that gives a class events: `on()`, `un()`, `fire()` and the `listeners` config.
+ *
+ * A class gets it with `static observable = true` or through `mixins`. Components, collections and stores have it.
  * @class Neo.core.Observable
  * @extends Neo.core.Base
  */
@@ -29,7 +32,7 @@ class Observable extends Base {
         ntype: 'mixin-observable',
         /**
          * A declarative way to assign event listeners to an instance upon creation.
-         * The framework processes this config and calls `on()` to populate the
+         * The Engine processes this config and calls `on()` to populate the
          * internal event registry. This config should not be manipulated directly after
          * instantiation; use `on()` and `un()` instead.
          * @member {Object|null} listeners_
@@ -176,7 +179,7 @@ class Observable extends Base {
 
     /**
      * This hook is the bridge between the declarative `listeners_` config and the
-     * imperative `on()`/`un()` methods. It's called automatically by the framework
+     * imperative `on()`/`un()` methods. It's called automatically by the Engine
      * whenever the `listeners` config property is changed.
      * @param {Object} value The new listeners object
      * @param {Object} oldValue The old listeners object
@@ -227,7 +230,7 @@ class Observable extends Base {
      */
     callback(fn, scope=this, args) {
         if (fn) {
-            const handler = resolveCallback(fn, scope);
+            let handler = resolveCallback(fn, scope);
             handler.fn.apply(handler.scope, args)
         }
     }
@@ -247,7 +250,9 @@ class Observable extends Base {
     }
 
     /**
-     * @param name
+     * @summary Calls every listener of an event with the values that follow the name.
+     * When the only value is an object, it also gets `source`: the id of the instance that fired.
+     * @param {String} name
      */
     fire(name) {
         let me        = this,
@@ -265,7 +270,7 @@ class Observable extends Base {
 
                 // Resolve function name on the scope (or me), or, if it starts with 'up.'
                 // look in the ownership hierarchy from me.
-                const cb = resolveCallback(handler.fn, handler.scope || me);
+                let cb = resolveCallback(handler.fn, handler.scope || me);
 
                 // remove the listener if the scope has no id or has been destroyed
                 if (cb.scope && (!cb.scope.id || cb.scope.isDestroyed)) {
@@ -309,6 +314,8 @@ class Observable extends Base {
      * @summary Remove listeners by id, handler, or object-valued listener specs.
      *
      * Function selectors match by identity; explicit String selectors can match handler names.
+     * A String `eventId` is matched against the listener ids first, then against handler names within `scope`.
+     * Removing a listener which does not exist is a no-op.
      *
      * There are different syntax's how you can use this method.
      * Using the eventId:
@@ -319,6 +326,10 @@ class Observable extends Base {
      * ```
      * this.removeListener('change', this.onChange, this);
      * ```
+     * Passing the name of the handler method:
+     * ```
+     * this.removeListener('change', 'onChange', this);
+     * ```
      * Passing an object:
      * ```
      * me.field.un({
@@ -327,9 +338,9 @@ class Observable extends Base {
      *     scope                     : me
      * });
      * ```
-     * @param {Object|String} name
-     * @param {Function|String} [eventId]
-     * @param {Neo.core.Base} [scope]
+     * @param {Object|String}   name      The event name, or an object with event names as keys
+     * @param {Function|String} [eventId] The listener id, the handler method or its name
+     * @param {Object}          [scope]   The scope the handler was registered with
      */
     removeListener(name, eventId, scope) {
         let me = this,
@@ -354,7 +365,7 @@ class Observable extends Base {
             }
 
             Object.entries(name).forEach(([key, value]) => {
-                const
+                let
                     valueObject = Neo.isObject(value),
                     fn          = valueObject ? value.fn : value,
                     entryScope  = valueObject && Object.hasOwn(value, 'scope') ? value.scope : scope;
@@ -379,25 +390,27 @@ class Observable extends Base {
                 }
             })
         } else if (Neo.isString(eventId)) {
-            listeners = me[eventMapSymbol][name];
-            match     = false;
+            listeners = me[eventMapSymbol][name] || [];
+            match     = listeners.findIndex(eventConfig => eventConfig.id === eventId);
 
-            listeners.forEach((eventConfig, idx) => {
-                if (eventConfig.id === eventId) {
-                    return match = idx
-                }
-            });
+            if (match < 0) {
+                // not a listener id => a handler name, which only counts along with its scope
+                match = listeners.findIndex(eventConfig =>
+                    (eventConfig.fn === eventId || eventConfig.fn?.name === eventId) && eventConfig.scope === scope
+                )
+            }
 
-            if (match !== false) {
+            if (match > -1) {
                 listeners.splice(match, 1)
             }
         }
     }
 
     /**
-     * Alias for removeListener
-     * @param {Object|String} name
-     * @param {String} [eventId]
+     * @summary Alias for removeListener.
+     * @param {Object|String}   name      The event name, or an object with event names as keys
+     * @param {Function|String} [eventId] The listener id, the handler method or its name
+     * @param {Object}          [scope]   The scope the handler was registered with
      */
     un(...args) {
         this.removeListener(...args);

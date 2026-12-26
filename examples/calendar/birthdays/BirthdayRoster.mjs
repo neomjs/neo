@@ -10,7 +10,6 @@ const shortDate = new Intl.DateTimeFormat('en-US', {month: 'short', day: 'numeri
 class BirthdayRoster extends List {
     static config = {
         className       : 'Neo.examples.calendar.birthdays.BirthdayRoster',
-        autoDestroyStore: false,
         cls             : ['birthday-roster'],
         disableSelection: true,
         itemsFocusable  : false
@@ -22,8 +21,8 @@ class BirthdayRoster extends List {
      * @returns {Object[]}
      */
     createItemContent(record) {
-        const {id, name, month, day, kind} = record;
-        const date                         = month ? shortDate.format(Date.UTC(2000, month - 1, day)) : 'Date open';
+        let {id, name, month, day, kind} = record;
+        let date                         = month ? shortDate.format(Date.UTC(2000, month - 1, day)) : 'Date open';
         return [{
             tag: 'button', type: 'button', cls: ['birthday-person'], data: {kind, person: id},
             cn : [

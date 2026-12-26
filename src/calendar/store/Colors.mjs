@@ -2,6 +2,10 @@ import Color from '../model/Color.mjs';
 import Store from '../../../src/data/Store.mjs';
 
 /**
+ * @summary Holds the six colors a calendar can take: red, pink, orange, yellow, green and blue.
+ *
+ * The color picker of the calendar edit form lists them. `data` in
+ * {@link Neo.calendar.view.MainContainer#colorStoreConfig} replaces them, and a new name needs its own theme styles.
  * @class Neo.calendar.store.Colors
  * @extends Neo.data.Store
  */

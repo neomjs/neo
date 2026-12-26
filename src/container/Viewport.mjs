@@ -1,6 +1,11 @@
 import Container from './Base.mjs';
 
 /**
+ * @summary The outermost container of an app, which mounts itself on the page.
+ *
+ * Use it as the `mainView` of your app. On `document.body` it also sets the class `neo-body-viewport` and its
+ * {@link #theme}, so the page around it matches. {@link #monitorSize} makes it fire `resize`.
+ *
  * @class Neo.container.Viewport
  * @extends Neo.container.Base
  */
@@ -117,8 +122,8 @@ class Viewport extends Container {
     /**
      * @summary Mirrors this viewport's theme onto `document.body`, so both surfaces name one theme.
      *
-     * `main.addon.Stylesheet#construct` stamps the theme the window paints first onto the body once, on the main
-     * thread, before any worker runs — and nothing in the theme path rewrites it afterwards. A root viewport
+     * `worker.App#initWindowThemes` sends the resolved start theme to `main.addon.Stylesheet#setThemeMap`, which
+     * stamps it onto the body once — and nothing else in the theme path rewrites it afterwards. A root viewport
      * (`parentId === 'document.body'`) that owns `neo-body-viewport` owns this class too; the alternative is
      * a second publisher per app, which is what `apps/shareddialog` had to become as the only `setBodyCls` caller in `src/`.
      *
@@ -176,5 +181,13 @@ class Viewport extends Container {
         this.fire('resize', data)
     }
 }
+
+/**
+ * Fires when the viewport gets a new size. Needs {@link #monitorSize}.
+ * @event resize
+ * @param {Object} data
+ * @param {Object} data.contentRect The size without padding and border
+ * @param {Object} data.rect        The outer box
+ */
 
 export default Neo.setupClass(Viewport);

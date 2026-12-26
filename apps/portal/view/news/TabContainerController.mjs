@@ -1,6 +1,7 @@
 import Controller from '../../../../src/controller/Component.mjs';
 
 /**
+ * @summary Controller mapping the news routes to the active tab of the portal news view.
  * @class Portal.view.news.TabContainerController
  * @extends Neo.controller.Component
  */
@@ -55,13 +56,6 @@ class TabContainerController extends Controller {
      */
     onBlogRoute(data) {
         this.activateRoute('/news/blog')
-    }
-
-    /**
-     * @param {Object[]} records
-     */
-    onBlogPostStoreLoad(records) {
-        this.getStateProvider().setData({blogPostCount: records.length})
     }
 
     /**

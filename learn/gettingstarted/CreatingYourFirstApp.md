@@ -1,6 +1,6 @@
 # Creating Your First App
 
-This tutorial takes you from an empty folder to a running Neo.mjs app you have changed yourself. It takes one terminal command and two small files.
+This tutorial takes you from an empty folder to a running Neo.mjs app you have changed yourself. It takes one terminal command and three small files.
 
 The result is a typical starting point for a business app. A tabbed view loads in the browser, and you add your own component beside it. The architecture underneath stays the same as you grow it into a dashboard, a data grid with 100,000 rows or a multi-window workspace. Your components, their state and their logic run in an App Worker, off the browser's main thread. The main thread keeps the DOM, events and browser work, so your application code does not compete with them for the same thread.
 
@@ -38,6 +38,8 @@ npm run server-start
 ```
 
 For `'pathname'` routing and `spaRoot` / `--no-spa-root` options on `npm run server-start`, see [Local Serving in the Routing tutorial](../tutorials/Routing.md#local-serving-fileservermjs-and-hosting-boundary).
+
+To preview the production build of your app, run `npm run build-all` once, then open `http://localhost:8080/dist/production/apps/dashboard/` (use the port the server printed). See [Building and Previewing Distribution Builds](./Setup.md#building-and-previewing-distribution-builds) for the details.
 
 **Note:** you can create additional apps inside the same workspace later by running, again from the `ecommerce/` folder,
 
@@ -78,11 +80,12 @@ The engine itself is not copied into your workspace. Your apps import it from `n
 
 ```bash readonly
 dashboard/
-  app.mjs            # Entry point that bootstraps the app
-  index.html         # Main HTML file that loads the app
-  neo-config.json    # Configuration for the app (name, paths, theme, etc.)
-  view/              # Folder for your UI components
-    Viewport.mjs     # Root view (main container of the app)
+  app.mjs                      # Entry point that bootstraps the app
+  index.html                   # Main HTML file that loads the app
+  neo-config.json              # Configuration for the app (name, paths, theme, etc.)
+  view/                        # Folder for your UI components
+    Viewport.mjs               # Root view (main container of the app)
+    ViewportController.mjs     # Logic for the root view, such as click handlers
 ```
 
 ## Example: add a custom component
@@ -112,16 +115,18 @@ This component is a **container** that holds a single **button**. Its `className
 Now open `Viewport.mjs` and import the new component. Add it to the `items` array after the `TabContainer`, and change the viewport's layout from `fit` to `vbox`:
 
 ```javascript readonly
-import BaseViewport from '../../../node_modules/neo.mjs/src/container/Viewport.mjs';
-import Component    from '../../../node_modules/neo.mjs/src/component/Base.mjs';
-import TabContainer from '../../../node_modules/neo.mjs/src/tab/Container.mjs';
-import MyButton     from './MyButton.mjs';
+import BaseViewport       from '../../../node_modules/neo.mjs/src/container/Viewport.mjs';
+import Component          from '../../../node_modules/neo.mjs/src/component/Base.mjs';
+import TabContainer       from '../../../node_modules/neo.mjs/src/tab/Container.mjs';
+import MyButton           from './MyButton.mjs';
+import ViewportController from './ViewportController.mjs';
 
 class Viewport extends BaseViewport {
     static config = {
-        className: 'dashboard.view.Viewport',
-        layout   : {ntype: 'vbox', align: 'start'},
-        items    : [{
+        className : 'dashboard.view.Viewport',
+        controller: ViewportController,
+        layout    : {ntype: 'vbox', align: 'start'},
+        items     : [{
             module: TabContainer,
             height: 300,
             width : 500,
@@ -157,6 +162,38 @@ export default Neo.setupClass(Viewport);
 
 Reload the page, and your button appears below the tabs.
 
+### Handle the click
+
+The button does nothing yet. In `MyButton.mjs`, give it a `handler`:
+
+```javascript readonly
+items: [{
+    module : Button,
+    handler: 'onButtonClick',
+    text   : 'Button'
+}]
+```
+
+Then add a method with that name to the generated `ViewportController.mjs`:
+
+```javascript readonly
+import Component from '../../../node_modules/neo.mjs/src/controller/Component.mjs';
+
+class ViewportController extends Component {
+    static config = {
+        className: 'dashboard.view.ViewportController'
+    }
+
+    onButtonClick(data) {
+        data.component.text = 'Clicked!'
+    }
+}
+
+export default Neo.setupClass(ViewportController);
+```
+
+Reload the page and click the button. Its text changes to `Clicked!`, which the default theme shows in capitals.
+
 ### How It Works
 
 Neo.mjs views are built from components. Some are **containers** (they hold other components), and some are **regular components** (like buttons or tabs). `Viewport` is a container (`extends BaseViewport`), and it declares its child components in the `items: []` array.
@@ -172,5 +209,7 @@ In this example, the `Viewport` has two children:
 The layout change matters. A `fit` layout gives its whole area to one child, which suits the generated viewport with its single tab container. With two children, a `vbox` layout stacks them vertically, and `align: 'start'` keeps each at its own width.
 
 The view is a declarative description: classes, configs and nested `items`. Neo builds the components from it in the App Worker and sends the resulting DOM to the main thread. The same description is easy for a coding agent to read and write, which is why the `AGENTS.md` route above works.
+
+Need your app to work on a phone too? See [Responsive App Shells](../guides/uibuildingblocks/ResponsiveAppShells.md).
 
 Ready to publish a live personal site you can share? Continue with [Build and Publish a Portfolio](../tutorials/Portfolio.md) to scaffold the portfolio starter and deploy it to GitHub Pages.

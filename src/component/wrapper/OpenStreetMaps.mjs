@@ -3,6 +3,10 @@ import ClassSystemUtil from '../../util/ClassSystem.mjs';
 import Store           from '../../data/Store.mjs';
 
 /**
+ * @summary Shows an OpenStreetMap map with markers from a `markerStore`, without an API key.
+ *
+ * It needs the `OpenStreetMaps` main thread addon, which draws with OpenLayers. `center`, `zoom`, `markerClick` and
+ * `zoomChange` work as in {@link Neo.component.wrapper.GoogleMaps}.
  * @class Neo.component.wrapper.OpenStreetMaps
  * @extends Neo.component.Base
  */
@@ -378,5 +382,23 @@ class OpenStreetMaps extends Base {
         })
     }
 }
+
+/**
+ * Fires after a click on a marker, after the hook `onMarkerClick()` ran.
+ * @event markerClick
+ * @param {Object}               data
+ * @param {Object}               data.data        The data of the click event
+ * @param {Number|String}        data.data.id     The id of the marker
+ * @param {Neo.data.Record|null} data.data.record Its record in `markerStore`
+ * @param {String}               data.id          The id of the map component
+ */
+
+/**
+ * Fires when `zoom` changes once the map exists: by code, or by the user zooming the map. Not at creation.
+ * @event zoomChange
+ * @param {Object} data
+ * @param {String} data.id    The id of the map component
+ * @param {Number} data.value
+ */
 
 export default Neo.setupClass(OpenStreetMaps);

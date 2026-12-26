@@ -756,9 +756,7 @@ async function buildMain(workspace, mode, arm) {
           configPath        = path.join(workspace, `node_modules/neo.mjs/buildScripts/webpack/${mode}/webpack.config.main.mjs`),
           {default: config} = await import(`${pathToFileURL(configPath).href}?arm=${arm}`);
 
-    // Post-build copies are orthogonal to context resolution and require optional asset packages.
-    config.plugins = config.plugins.filter(plugin => plugin.constructor?.name !== 'WebpackHookPlugin');
-    config.output  = {...config.output, path: path.join(workspace, 'dist', mode, `main-${arm}`)};
+    config.output = {...config.output, path: path.join(workspace, 'dist', mode, `main-${arm}`)};
 
     const stats = await new Promise((resolve, reject) => {
         webpack(config, (err, result) => err ? reject(err) : resolve(result))

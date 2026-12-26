@@ -315,6 +315,8 @@ test('choosing a deposited line is an act, so the latest landing returns to ink'
           landed = page.locator('.seed-library-landed');
 
     await page.getByRole('button', {name: 'Next returned slip'}).click();
+    await expect(page.locator('.seed-library-slip-title')).toHaveText('Returned: Lazy Housewife');
+    await expect.poll(() => failingFields(page)).toEqual(['germination', 'drawer']);
     await field('Germination').fill('92');
     await field('Drawer').fill('B-04');
     await expect.poll(() => failingFields(page)).toEqual([]);
@@ -357,6 +359,7 @@ test('every mend keeps its seam in the ledger, and the last returned slip lands 
     ]) {
         await page.getByRole('button', {name: 'Next returned slip'}).click();
         await expect(title).toHaveText(`Returned: ${slip}`);
+        await expect.poll(() => failingFields(page)).toEqual(Object.keys(mend).map(name => name.toLowerCase()));
 
         for (const [name, value] of Object.entries(mend)) {
             await field(name).fill(value)
@@ -586,6 +589,7 @@ test.describe('at phone width', () => {
 
         await page.getByRole('button', {name: 'Next returned slip'}).tap();
         await expect(page.locator('.seed-library-slip-title')).toHaveText('Returned: Lazy Housewife');
+        await expect.poll(() => failingFields(page)).toEqual(['germination', 'drawer']);
         await field('Germination').tap();
         await field('Germination').fill('92');
         await field('Drawer').tap();

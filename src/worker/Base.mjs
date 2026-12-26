@@ -6,7 +6,7 @@ import Message               from './Message.mjs';
 import RemoteMethodAccess    from './mixin/RemoteMethodAccess.mjs';
 
 /**
- * The abstract base class for e.g. the App, Data & VDom worker
+ * @summary The abstract base class for e.g. the App, Data & VDom worker.
  * @class Neo.worker.Base
  * @extends Neo.core.Base
  * @mixes Neo.core.Observable
@@ -732,7 +732,7 @@ class Worker extends Base {
     promiseMessage(dest, opts, transfer) {
         let me = this;
 
-        return new Promise(function(resolve, reject) {
+        return new Promise((resolve, reject) => {
             let message = me.sendMessage(dest, opts, transfer),
                 msgId   = message?.id;
 
@@ -741,7 +741,7 @@ class Worker extends Base {
                 // Typed, so consumers can discriminate expected teardown from real failures
                 // (see draggable.DragZone#destroyDragProxy); the message carries the routing
                 // context because envelope forwarding may preserve only the string.
-                const remote = opts.remoteClassName ? ` ${opts.remoteClassName}.${opts.remoteMethod}` : '';
+                let remote = opts.remoteClassName ? ` ${opts.remoteClassName}.${opts.remoteMethod}` : '';
 
                 reject(Object.assign(
                     new Error(`worker.Base#promiseMessage: no live port for destination "${dest}" (${opts.action}${remote}) — a window closed?`),
@@ -879,5 +879,35 @@ class Worker extends Base {
         }
     }
 }
+
+/**
+ * Fires in a SharedWorker when a window has connected its app. Listen on `Neo.currentWorker`.
+ * @event connect
+ * @param {Object} data
+ * @param {String} data.appName
+ * @param {Object} [data.windowData] The window's size, position, screen and `hidden` state, App Worker only
+ * @param {String} data.windowId
+ */
+
+/**
+ * Fires in a SharedWorker for each window which connects, the first one included, before `connect`. Listen on
+ * `Neo.currentWorker`. Carries no data.
+ * @event connected
+ * @protected
+ */
+
+/**
+ * Fires in a SharedWorker when a window was closed or reloaded. Listen on `Neo.currentWorker`.
+ * @event disconnect
+ * @param {Object} data
+ * @param {String} data.appName
+ * @param {String} data.windowId
+ */
+
+/**
+ * Fires after `Neo.config` took a change made at runtime.
+ * @event neoConfigChange
+ * @param {Object} data The changed keys of `Neo.config` with their new values
+ */
 
 export default Neo.setupClass(Worker);

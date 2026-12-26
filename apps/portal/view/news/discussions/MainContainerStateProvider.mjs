@@ -3,6 +3,7 @@ import TimelineSectionsStore from '../../../store/TimelineSections.mjs';
 import StateProvider         from '../../../../../src/state/Provider.mjs';
 
 /**
+ * @summary State provider holding the stores of the discussions view and its current, previous and next page.
  * @class Portal.view.news.discussions.MainContainerStateProvider
  * @extends Neo.state.Provider
  */
@@ -94,7 +95,8 @@ class MainContainerStateProvider extends StateProvider {
 
                 me.setData({previousPageRecord});
 
-                for (i=index+1; i < countPages; i++) {
+                // Without a current page (index -1), there is no next page.
+                for (i=index+1; index >= 0 && i < countPages; i++) {
                     record = store.getAt(i);
 
                     if (record.isLeaf && !me.recordIsHidden(record, store)) {

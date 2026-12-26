@@ -11,7 +11,6 @@ import {keyName, rewriteModule, visitNodes} from '../../../../buildScripts/util/
 
 const root = fileURLToPath(new URL('../../../../', import.meta.url)),
     cases  = [
-        ['docs/app/view/MainContainerController.mjs', 'onExamplesListLeafClick', 'docs/examples.json:path', ['record.path', 'path']],
         ['src/container/Base.mjs', 'loadItems', 'loadItems:modules', ['modulePath']],
         ['src/worker/App.mjs', 'createNeoInstance', 'createNeoInstance:importPath', ['config.importPath']],
         ['src/worker/App.mjs', 'loadModule', 'App.loadModule:path', ['path']],
@@ -66,7 +65,7 @@ test.describe('pinned native reference readers (#5086)', () => {
         })
     }
 
-    test('exposes exactly six argument offsets across the five inspected carrier adapters', () => {
+    test('exposes exactly four argument offsets across the four inspected carrier adapters', () => {
         const recognized = [];
         for (const relative of [...new Set(cases.map(item => item[0]))]) {
             const file     = path.join(root, relative), code = fs.readFileSync(file, 'utf8'),
@@ -77,8 +76,8 @@ test.describe('pinned native reference readers (#5086)', () => {
             recognized.push(...adapters.values())
         }
         expect(recognized.sort()).toEqual([
-            'App.loadModule:path', 'createNeoInstance:importPath', 'docs/examples.json:path',
-            'docs/examples.json:path', 'loadItems:modules', 'neo-config.json:appPath'
+            'App.loadModule:path', 'createNeoInstance:importPath',
+            'loadItems:modules', 'neo-config.json:appPath'
         ].sort())
     });
 
@@ -92,11 +91,11 @@ test.describe('pinned native reference readers (#5086)', () => {
         expect([...recognized.keys()].some(start => start >= code.length)).toBe(false)
     });
 
-    test('uses engineRoot for installed readers and workspace root for the Docs reader', () => {
+    test('uses engineRoot for installed readers', () => {
         const workspace = path.resolve('native-reader-workspace'), engineRoot = path.join(workspace, 'node_modules/neo.mjs');
         for (const [relative, name, carrier] of cases) {
             const code     = fs.readFileSync(path.join(root, relative), 'utf8'),
-                file       = path.join(relative.startsWith('docs/') ? workspace : engineRoot, relative),
+                file       = path.join(engineRoot, relative),
                 recognized = nativeReferenceSites({code, file, root: workspace, engineRoot, mapPath: value => value});
             for (const reference of inspectMethod(code, name).imports) expect(recognized.get(reference.start)).toBe(carrier)
         }

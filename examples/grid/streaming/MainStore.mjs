@@ -68,7 +68,7 @@ class MainStore extends Store {
      * @returns {Promise<*>}
      */
     load(opts) {
-        const promise = super.load(opts);
+        let promise = super.load(opts);
         this.#activeLoad = promise;
 
         return promise.finally(() => {
@@ -83,7 +83,7 @@ class MainStore extends Store {
      * @returns {Promise<*>}
      */
     async reloadStream() {
-        const me = this;
+        let me = this;
 
         if (me.isStreaming || me.isLoading) {
             me.pipeline?.connection?.abort?.();

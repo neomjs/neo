@@ -3,6 +3,7 @@
         "id": "todo-list",
         "family": "state",
         "order": 200,
+        "since": "14.0.0",
         "component": "List",
         "environments": ["Desktop", "Mobile"],
         "feature": "The todo list to compare: add, check off, filter and count, kept in the browser's storage across a reload.",
@@ -24,6 +25,7 @@
         "id": "state-provider",
         "family": "state",
         "order": 210,
+        "since": "14.0.0",
         "alsoIn": [
             "multi-window"
         ],
@@ -61,6 +63,7 @@
         "id": "data-pipeline",
         "family": "state",
         "order": 230,
+        "since": "14.0.0",
         "environments": ["Desktop", "Mobile"],
         "feature": "A data pipeline turns up to a million orders into a report, on the data worker or on the app worker",
         "lookFor": "Press \"Run on the app worker\": the pulse stops, and the bar shows how long the app stood still. The run on the data worker, which the page starts itself, shows no such pause.",

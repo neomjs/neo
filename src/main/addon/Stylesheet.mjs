@@ -1,9 +1,9 @@
-import Base                                             from './Base.mjs';
-import DomAccess                                        from '../DomAccess.mjs';
-import {getStartTheme, getThemeSheetPath, isThemeClass} from '../../util/Theme.mjs';
+import Base                              from './Base.mjs';
+import DomAccess                         from '../DomAccess.mjs';
+import {getThemeSheetPath, isThemeClass} from '../../util/Theme.mjs';
 
 /**
- * Logic to work with stylesheets, e.g. apply & switch Neo based themes
+ * @summary Logic to work with stylesheets, e.g. apply & switch Neo based themes.
  * @class Neo.main.addon.Stylesheet
  * @extends Neo.main.addon.Base
  */
@@ -79,25 +79,18 @@ class Stylesheet extends Base {
     construct(config) {
         super.construct(config);
 
-        let neoConfig  = Neo.config,
-            env        = neoConfig.environment,
-            startTheme = getStartTheme(neoConfig),
+        let neoConfig = Neo.config,
+            env       = neoConfig.environment,
             faPath;
 
-        if (!neoConfig.useSSR) {
-            if (neoConfig.useFontAwesome) {
-                if (env === 'development' || env === 'dist/esm') {
-                    faPath = neoConfig.basePath + 'node_modules/@fortawesome/fontawesome-free/css/all.min.css'
-                } else {
-                    faPath = neoConfig.basePath.substring(6) + 'resources/fontawesome-free/css/all.min.css'
-                }
-
-                DomAccess.loadStylesheet(faPath)
+        if (!neoConfig.useSSR && neoConfig.useFontAwesome) {
+            if (env === 'development' || env === 'dist/esm') {
+                faPath = neoConfig.basePath + 'node_modules/@fortawesome/fontawesome-free/css/all.min.css'
+            } else {
+                faPath = neoConfig.basePath.substring(6) + 'resources/fontawesome-free/css/all.min.css'
             }
 
-            if (startTheme) {
-                document.body.classList.add(startTheme)
-            }
+            DomAccess.loadStylesheet(faPath)
         }
     }
 
@@ -168,11 +161,11 @@ class Stylesheet extends Base {
                 link.id = id
             }
 
-            link.addEventListener('error', function() {
+            link.addEventListener('error', () => {
                 removeOnError && link.remove();
                 reject(new Error(`Stylesheet failed to load: ${url}`))
             })
-            link.addEventListener('load',  function() {resolve()})
+            link.addEventListener('load',  () => {resolve()})
 
             document.head.appendChild(link)
         })
@@ -223,7 +216,8 @@ class Stylesheet extends Base {
      *
      * `document.styleSheets` lists absolute URLs, while theme hrefs are relative (`../../dist/development/css/…`,
      * `../../css/…`), so `href` is resolved before the comparison. A sheet still in flight is not listed yet:
-     * `loadStyleSheet()` joins those.
+     * `loadStyleSheet()` joins those. A sheet whose `<link>` carries `data-neo-canonical-href` with that URL matches
+     * too: the attribute is the dev server's marker for a stylesheet it reloaded.
      * @param {String} href Relative or absolute
      * @returns {Boolean}
      */
@@ -231,7 +225,7 @@ class Stylesheet extends Base {
         let url = new URL(href, document.baseURI).href;
 
         for (const sheet of document.styleSheets) {
-            if (sheet.href === url) {
+            if (sheet.href === url || sheet.ownerNode?.getAttribute?.('data-neo-canonical-href') === url) {
                 return true
             }
         }
@@ -573,20 +567,26 @@ class Stylesheet extends Base {
 
     /**
      * @summary Stores the `class → folders` and `class → faces` sections from `resources/theme-map.json` on this
-     * window's Stylesheet addon, and preloads the faces of the theme the window paints first: `startTheme`, else the
-     * first of `themes`, as `construct()` stamps it on the body.
-     * @param {Object} data
+     * window's Stylesheet addon, stamps the App-worker-resolved `startTheme` onto `document.body` when none is
+     * present yet, and preloads its text faces.
+     * @param {Object}                                 data
      * @param {Object<String,Object<String,String[]>>} [data.fonts]
+     * @param {String|null}                            [data.startTheme]
      * @param {Object<String,String[]>}                data.themes
      */
-    setThemeMap({fonts, themes}) {
-        let me    = this,
-            theme = getStartTheme(Neo.config);
+    setThemeMap({fonts, startTheme, themes}) {
+        let me = this;
 
         me.fontMap  = fonts  || {};
         me.themeMap = themes || {};
 
-        theme && me.preloadFaces(theme)
+        if (startTheme) {
+            if (!Neo.config.useSSR && ![...document.body.classList].some(isThemeClass)) {
+                document.body.classList.add(startTheme)
+            }
+
+            me.preloadFaces(startTheme)
+        }
     }
 
     /**

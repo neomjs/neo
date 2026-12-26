@@ -94,7 +94,7 @@ class PerspectiveBar extends Toolbar {
                 return me.showFeedback('This saved layout is unavailable.')
             }
 
-            await me.workspace.onDockZoneDocumentChange(restored.document, {declaredPerspective: layout.metadata.declaredPerspective});
+            await me.workspace.onDockZoneDocumentChange({descriptor: {declaredPerspective: layout.metadata.declaredPerspective}, document: restored.document});
             me.showFeedback('Layout restored')
         } catch (error) {
             me.showFeedback('Could not restore this layout.')

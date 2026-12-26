@@ -6,11 +6,6 @@ import MainStore     from './MainStore.mjs';
 import {months}      from './MainModel.mjs';
 import Viewport      from '../../../src/container/Viewport.mjs';
 
-// December flexes from the same 150px minimum, so it reads 150px wherever the centre overflows
-const quarter = (text, slice) => ({text, columns: slice.map(month => ({
-    dataField: month, text: month[0].toUpperCase() + month.slice(1), ...(month === 'dec' ? {flex: 1, minWidth: 150} : {width: 150})
-}))});
-
 /**
  * @summary A grid whose columns sit under shared group headers in every region, also the fixture its e2e specs drive.
  *
@@ -71,14 +66,27 @@ class MainContainer extends Viewport {
 
             columns: [
                 {dataField: 'region', locked: 'start', text: 'Region', width: 180},
-                quarter('Q1', months.slice(0, 3)),
-                quarter('Q2', months.slice(3, 6)),
-                quarter('Q3', months.slice(6, 9)),
-                quarter('Q4', months.slice(9)),
+                MainContainer.quarter('Q1', months.slice(0, 3)),
+                MainContainer.quarter('Q2', months.slice(3, 6)),
+                MainContainer.quarter('Q3', months.slice(6, 9)),
+                MainContainer.quarter('Q4', months.slice(9)),
                 {dataField: 'id', text: 'Id', width: 100},
                 {text: 'Year', locked: 'end', columns: [{dataField: 'total', text: 'Total', width: 140}]}
             ]
         }]
+    }
+
+    /**
+     * Builds one quarter's column group over its three months. December flexes from the same 150px minimum,
+     * so it reads 150px wherever the centre overflows.
+     * @param {String} text The group header, e.g. 'Q1'
+     * @param {String[]} slice The quarter's month fields
+     * @returns {Object}
+     */
+    static quarter(text, slice) {
+        return {text, columns: slice.map(month => ({
+            dataField: month, text: month[0].toUpperCase() + month.slice(1), ...(month === 'dec' ? {flex: 1, minWidth: 150} : {width: 150})
+        }))}
     }
 
     /** @summary Reflects the effective boot theme, including a theme selected by the example URL. */
@@ -106,7 +114,7 @@ class MainContainer extends Viewport {
 
     /** @summary Labels the button with the theme its next click will select. */
     syncThemeButton() {
-        const dark = this.getTheme() === 'neo-theme-neo-dark';
+        let dark = this.getTheme() === 'neo-theme-neo-dark';
         this.getReference('themeButton').set({
             iconCls: dark ? 'fa-solid fa-sun' : 'fa-solid fa-moon',
             text   : dark ? 'Light theme' : 'Dark theme'

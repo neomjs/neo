@@ -77,15 +77,25 @@ class Overflow extends Plugin {
     static buttonCaps = new WeakMap()
 
     /**
-     * @summary The parts of a tab button that decide its natural width: its text and its icon.
-     * A cached width measured under another label no longer describes the button.
-     * @param {Object} button A tab button, or any object with `text` / `iconCls`
+     * @summary The parts of a tab button that decide its natural width: its text, its badge, its icon and
+     * its close mark. A cached width measured under another label no longer describes the button.
+     * @param {Object} button A tab button, or any object with `text` / `badgeText` / `iconCls` / `closable`
      * @returns {String}
      * @static
      */
     static labelOf(button) {
-        return `${button.text ?? ''}|${[].concat(button.iconCls ?? []).join(' ')}`
+        return `${button.text ?? ''}|${button.badgeText ?? ''}|${[].concat(button.iconCls ?? []).join(' ')}|${button.closable === true}`
     }
+
+    /**
+     * The tab-button configs {@link Neo.tab.plugin.Overflow.labelOf} reads — `text`, `badgeText`, `iconCls` and
+     * `closable`, whose close mark takes room too. {@link #observeTabButtons} follows each of them on every
+     * tab button.
+     * @member {String[]} labelConfigs
+     * @protected
+     * @static
+     */
+    static labelConfigs = ['badgeText', 'closable', 'iconCls', 'text']
 
     /**
      * The pure overflow decision — active-never-hidden packing with overflow-only control-width reservation.
@@ -247,6 +257,13 @@ class Overflow extends Plugin {
      * @member {Object|null} naturalWidthLabels=null
      */
     naturalWidthLabels = null
+    /**
+     * Subscription cleanups for each observed tab button (`button.id -> () => void`) installed by
+     * {@link #observeTabButtons}, so a tab that leaves the strip releases its label observers while the
+     * plugin lives on. The plugin's own destroy releases every subscription through the config channel.
+     * @member {Map|null} buttonLabelCleanups=null
+     */
+    buttonLabelCleanups = null
     /**
      * Signature of the hidden set the control currently reflects (`index:text:iconCls:route:editRoute` per entry).
      * Projections fire on many no-op events (resize, activation, the render-truth edges), and
@@ -596,9 +613,10 @@ class Overflow extends Plugin {
         });
 
         me.set({
-            appliedCapButtons: null,
-            appliedCaps      : null,
-            appliedHiddenIds : null
+            appliedCapButtons  : null,
+            appliedCaps        : null,
+            appliedHiddenIds   : null,
+            buttonLabelCleanups: null
         });
         me.resolveProjectionIdle();
         me.sortDragZone?.un('dragEnd', me.onSortDragEnd, me);
@@ -793,6 +811,63 @@ class Overflow extends Plugin {
     }
 
     /**
+     * Follows the width-deciding configs of every current tab button with `observeConfig()` — the same seam the
+     * toolbar's own configs are followed with — so a label that changes without a resize, an activation or a
+     * tab-set mutation still starts a recapture pass. Tabs added later are followed by the tab-set change that
+     * inserts them, and a tab that leaves releases its observers here, so a departed button cannot keep starting
+     * passes against a strip it is no longer part of.
+     * @protected
+     */
+    observeTabButtons() {
+        let me      = this,
+            buttons = me.getTabButtons(),
+            current = new Set(buttons.map(button => button.id));
+
+        me.buttonLabelCleanups ??= new Map();
+
+        for (let [buttonId, release] of [...me.buttonLabelCleanups]) {
+            if (!current.has(buttonId)) {
+                release();
+                me.buttonLabelCleanups.delete(buttonId)
+            }
+        }
+
+        buttons.forEach(button => {
+            if (me.buttonLabelCleanups.has(button.id) || Neo.typeOf(button) !== 'NeoInstance') return;
+
+            let releases = Overflow.labelConfigs.map(key =>
+                me.observeConfig(button, key, () => {
+                    if (me.isDestroyed) return;
+
+                    // Config subscribers run before the publisher's afterSet* hook lands the new label on
+                    // the button's vdom: re-resolve in the next microtask so the pass below measures the
+                    // completed change (same timing as the owner theme subscriber in construct).
+                    queueMicrotask(() => {
+                        if (me.isDestroyed || button.isDestroyed) return;
+
+                        // The label's new extent only exists once the button re-rendered: a pass that measures
+                        // earlier caches the old geometry under the new label, and the strip would never
+                        // re-measure the tab again. On a mounted button promiseUpdate parks on a pending
+                        // cycle, so a burst of label sets renders once and every deferred pass measures the
+                        // landed result. A withheld button (mounted: false) parks promiseUpdate on its
+                        // mountedPromise until a pass restores it — waiting there would deadlock the very
+                        // pass that should surface it, so its projection starts directly.
+                        if (!button.mounted) {
+                            me.project(true);
+                            return
+                        }
+
+                        Promise.resolve(button.promiseUpdate?.())
+                            .then(() => !me.isDestroyed && me.project(true))
+                            .catch(() => {})
+                    })
+                }));
+
+            me.buttonLabelCleanups.set(button.id, () => releases.forEach(release => release()))
+        })
+    }
+
+    /**
      * Action geometry changes alter the tab-exclusive extent. The contributed control's own resize
      * is intentionally included: it is how action mode replaces its first zero-width estimate with
      * rendered truth.
@@ -945,6 +1020,7 @@ class Overflow extends Plugin {
         owner.on('actionGeometryChange', me.onActionGeometryChange, me);
         owner.on('actionVisibilityChange', me.onActionVisibilityChange, me);
         me.getTabContainer()?.on('moveTo', me.onTabSetChange, me);
+        me.observeTabButtons();
         me.project(true)
     }
 
@@ -1084,6 +1160,7 @@ class Overflow extends Plugin {
             return
         }
 
+        this.observeTabButtons();
         this.project(true)
     }
 
@@ -1198,7 +1275,10 @@ class Overflow extends Plugin {
 
             // 1. Natural widths — measured once while every button is visible, then cached.
             //    Buttons that measured zero (pre-layout mount) stay uncached so the next extent pass recaptures them.
-            let hasUnmeasured = !me.naturalWidths || buttons.some(button => !(me.naturalWidths[button.id] > 0));
+            //    A cached width is also missing when the button outgrew its cached label: the pass measures it
+            //    again, so an extent-only pass (a resize, an activation) sees a tab that grew on its own too.
+            let hasUnmeasured = !me.naturalWidths || buttons.some(button => !(me.naturalWidths[button.id] > 0)
+                || me.naturalWidthLabels?.[button.id] !== Overflow.labelOf(button));
 
             if (recapture || hasUnmeasured) {
                 // A cached width stays authoritative for a button the split withholds or caps. A reorder
@@ -1859,6 +1939,7 @@ class Overflow extends Plugin {
                 autoInitVnode: false,
                 cls          : ['neo-tab-overflow-control'],
                 floating     : true,
+                focusOnMount : false, // it appears when the strip runs out of room, not because somebody opened it
                 iconCls      : me.getMainAxisConfig().dimension === 'height'
                     ? 'fa fa-ellipsis-vertical'
                     : 'fa fa-ellipsis',

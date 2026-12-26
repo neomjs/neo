@@ -4,6 +4,10 @@ import FormContainer from '../../../form/Container.mjs';
 import TextField     from '../../../form/field/Text.mjs';
 
 /**
+ * @summary A floating form to rename, recolor or delete one calendar.
+ *
+ * Changes go to the {@link #record} at once, without a save button, and the form closes when it loses focus.
+ * {@link Neo.calendar.view.calendars.List} opens it from a calendar's edit icon.
  * @class Neo.calendar.view.calendars.EditContainer
  * @extends Neo.form.Container
  */
@@ -47,6 +51,13 @@ class EditContainer extends FormContainer {
     }
 
     /**
+     * Suppresses record writes from child `change` listeners while populating a record.
+     * @member {Boolean} #isSyncingRecord=false
+     * @private
+     */
+    #isSyncingRecord = false
+
+    /**
      * @param {Object} config
      */
     construct(config) {
@@ -57,36 +68,48 @@ class EditContainer extends FormContainer {
     }
 
     /**
-     * Triggered after the mounted config got changed
+     * @summary Clears any pending unmount timeout and focuses the calendar name field when mounted.
      * @param {Boolean} value
      * @param {Boolean} oldValue
      * @protected
      */
     afterSetMounted(value, oldValue) {
+        let me = this;
+
         super.afterSetMounted(value, oldValue);
 
-        value && this.getField('name').then(field => {
-            field.focus()
-        })
+        if (value) {
+            if (me.unMountTimeoutId) {
+                clearTimeout(me.unMountTimeoutId);
+                me.unMountTimeoutId = null
+            }
+
+            me.down({name: 'name'})?.focus()
+        }
     }
 
     /**
-     * Triggered after the record config got changed
-     * @param {Neo.calendar.model.Calendar} value
-     * @param {Neo.calendar.model.Calendar} oldValue
+     * @summary Creates form items for the first record or synchronously updates existing fields on record switch.
+     * @param {Neo.calendar.model.Calendar|null} value
+     * @param {Neo.calendar.model.Calendar|null} oldValue
      * @protected
      */
     afterSetRecord(value, oldValue) {
         let me = this;
 
-        if (value && oldValue) {
-            me.reset({
-                name: value.name
-            });
+        if (value && oldValue !== undefined) {
+            if (me.items?.length > 0) {
+                me.#isSyncingRecord = true;
 
-            me.colorsList.value = value.color;
-        } else if (value) {
-            me.createItems();
+                try {
+                    me.down({name: 'name'})?.reset(value.name);
+                    me.colorsList && (me.colorsList.value = value.color)
+                } finally {
+                    me.#isSyncingRecord = false
+                }
+            } else {
+                me.createItems()
+            }
         }
     }
 
@@ -110,53 +133,81 @@ class EditContainer extends FormContainer {
     }
 
     /**
-     *
+     * @summary Builds the calendar name field, color picker list, and delete button for the active record.
      */
     createItems() {
         let me       = this,
             {record} = me;
 
         if (record) {
-            me.colorsList = Neo.create({
-                module      : ColorsList,
-                listeners   : {change: me.onColorChange, scope: me},
-                parentId    : me.parentId,
-                value       : record.color,
-                wrapperStyle: {marginTop: '0.2em'},
-                ...me.colorsListConfig
-            });
+            me.#isSyncingRecord = true;
 
-            me.items = [{
-                module              : TextField,
-                clearToOriginalValue: true,
-                flex                : 'none',
-                labelPosition       : 'inline',
-                labelText           : 'Calendar Name',
-                listeners           : {change: me.onNameFieldChange, scope: me},
-                name                : 'name',
-                required            : true,
-                value               : record.name,
-                ...me.nameFieldConfig
-            },
-            me.colorsList, {
-                module : Button,
-                cls    : ['neo-red'],
-                handler: me.onDeleteButtonClick.bind(me),
-                iconCls: 'fas fa-trash-alt',
-                style  : {marginTop: '3em'},
-                text   : 'Delete'
-            }];
+            try {
+                me.colorsList = Neo.create({
+                    module      : ColorsList,
+                    appName     : me.appName,
+                    listeners   : {change: me.onColorChange, scope: me},
+                    parentId    : me.id,
+                    value       : record.color,
+                    windowId    : me.windowId,
+                    wrapperStyle: {marginTop: '0.2em'},
+                    ...me.colorsListConfig
+                });
 
-            super.createItems();
+                me.items = [{
+                    module              : TextField,
+                    clearToOriginalValue: true,
+                    flex                : 'none',
+                    labelPosition       : 'inline',
+                    labelText           : 'Calendar Name',
+                    listeners           : {change: me.onNameFieldChange, scope: me},
+                    name                : 'name',
+                    required            : true,
+                    value               : record.name,
+                    ...me.nameFieldConfig
+                },
+                me.colorsList, {
+                    module : Button,
+                    cls    : ['neo-red'],
+                    handler: me.onDeleteButtonClick.bind(me),
+                    iconCls: 'fas fa-trash-alt',
+                    style  : {marginTop: '3em'},
+                    text   : 'Delete'
+                }];
+
+                super.createItems()
+            } finally {
+                me.#isSyncingRecord = false
+            }
         }
     }
 
     /**
-     * @param {Object} data
-     * @param {Object} data.record
+     * @summary Cancels any pending focus-leave unmount timeout before destroying the container.
+     * @param {...*} args
+     */
+    destroy(...args) {
+        let me = this;
+
+        if (me.unMountTimeoutId) {
+            clearTimeout(me.unMountTimeoutId);
+            me.unMountTimeoutId = null
+        }
+
+        super.destroy(...args)
+    }
+
+    /**
+     * @summary Writes color swatch selections back to the bound calendar record when not syncing.
+     * @param {Object}                   data
+     * @param {Neo.calendar.model.Color} [data.record]
      */
     onColorChange(data) {
-        this.record.color = data.record.name;
+        let me = this;
+
+        if (!me.#isSyncingRecord && me.record && data?.record) {
+            me.record.color = data.record.name
+        }
     }
 
     /**
@@ -172,24 +223,32 @@ class EditContainer extends FormContainer {
     }
 
     /**
+     * @summary Schedules a delayed unmount after focus leaves, replacing any prior pending timer.
      * @param {Object} [data]
      */
     onFocusLeave(data) {
         let me = this;
 
+        if (me.unMountTimeoutId) {
+            clearTimeout(me.unMountTimeoutId)
+        }
+
         // we need a short delay to get record-changes (clicking on another edit icon)
         me.unMountTimeoutId = setTimeout(() => {
             me.unMountTimeoutId = null;
-            me.mounted && me.unmount();
-        }, 200);
+            !me.isDestroyed && me.mounted && me.unmount()
+        }, 200)
     }
 
     /**
+     * @summary Writes non-empty calendar name changes back to the bound record when not syncing.
      * @param {Object} data
      */
     onNameFieldChange(data) {
-        if (!Neo.isEmpty(data.value)) {
-            this.record.name = data.value;
+        let me = this;
+
+        if (!me.#isSyncingRecord && me.record && !Neo.isEmpty(data.value)) {
+            me.record.name = data.value
         }
     }
 }

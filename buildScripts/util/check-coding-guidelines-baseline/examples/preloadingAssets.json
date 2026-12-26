@@ -5,7 +5,6 @@
   "examples/preloadingAssets/view/MainContainerController.mjs": {
     "method-jsdoc": ["MainContainerController.destroy","MainContainerController.onMounted","MainContainerController.onPreloadNextTab","MainContainerController.onToggleCacheOnly"],
     "method-order": ["MainContainerController.downloadProfile","MainContainerController.onPreloadNextTab"],
-    "no-method-const": ["MainContainerController.downloadProfile","MainContainerController.onMounted","MainContainerController.onPreloadNextTab","MainContainerController.onProfileIntent","MainContainerController.onToggleCacheOnly","MainContainerController.showProfile"],
     "prefer-me-alias": ["MainContainerController.downloadProfile","MainContainerController.onMounted","MainContainerController.onProfileIntent","MainContainerController.onToggleCacheOnly","MainContainerController.showProfile"]
   }
 }

@@ -1,9 +1,10 @@
-import Button                          from '../../../src/button/Base.mjs';
-import Component                       from '../../../src/component/Base.mjs';
-import Container                       from '../../../src/container/Base.mjs';
-import GridContainer                   from '../../../src/grid/Container.mjs';
-import MainStore, {createSeededRandom} from './MainStore.mjs';
-import Viewport                        from '../../../src/container/Viewport.mjs';
+import Button               from '../../../src/button/Base.mjs';
+import Component            from '../../../src/component/Base.mjs';
+import Container            from '../../../src/container/Base.mjs';
+import GridContainer        from '../../../src/grid/Container.mjs';
+import MainStore            from './MainStore.mjs';
+import Viewport             from '../../../src/container/Viewport.mjs';
+import {createSeededRandom} from '../../../src/util/Random.mjs';
 
 const TICK_DELTAS = [250, 500, -150, 350, 250, -200, 400];
 
@@ -194,7 +195,7 @@ class MainContainer extends Viewport {
 
     /** @summary Restores initial seeded values, clears active sorters and header sort state, and restarts the deterministic feed. */
     onResetButtonClick() {
-        const store = this.getReference('grid').store;
+        let store = this.getReference('grid').store;
 
         this.stopFeedTimers();
         this.#feedPaused = false;
@@ -270,7 +271,7 @@ class MainContainer extends Viewport {
 
     /** @summary Labels the theme button with the skin its next click will select. */
     syncThemeButton() {
-        const dark = this.getTheme() === 'neo-theme-neo-dark';
+        let dark = this.getTheme() === 'neo-theme-neo-dark';
 
         this.getReference('themeButton').set({
             iconCls: dark ? 'fa-solid fa-sun' : 'fa-solid fa-moon',
@@ -280,13 +281,13 @@ class MainContainer extends Viewport {
 
     /** @summary Advances two visible rows per tick using the seeded PRNG so visitors watch live cell animations immediately. */
     tickFeed() {
-        const
+        let
             store = this.getReference('grid')?.store,
             limit = Math.min(10, store?.getCount?.() || 0);
 
         if (!limit) return;
 
-        const
+        let
             firstIndex  = Math.floor(this.#feedRandom() * limit),
             secondIndex = (firstIndex + 1 + Math.floor(this.#feedRandom() * Math.max(1, limit - 1))) % limit,
             firstDelta  = TICK_DELTAS[Math.floor(this.#feedRandom() * TICK_DELTAS.length)],

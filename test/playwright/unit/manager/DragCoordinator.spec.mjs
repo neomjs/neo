@@ -8,9 +8,10 @@ setup({
     }
 });
 
-import {test, expect} from '@playwright/test';
-import Neo            from '../../../../src/Neo.mjs';
-import * as core      from '../../../../src/core/_export.mjs';
+import {test, expect}  from '@playwright/test';
+import Neo             from '../../../../src/Neo.mjs';
+import * as core       from '../../../../src/core/_export.mjs';
+import InstanceManager from '../../../../src/manager/Instance.mjs';
 
 /**
  * @summary Coordinator teardown hygiene: source retirement follows the gesture's OUTCOME, and no
@@ -633,7 +634,7 @@ test.describe('Neo.manager.DragCoordinator — teardown hygiene (#15248)', () =>
  * zones — the same harness idiom as the teardown-hygiene block above.
  */
 test.describe('Neo.manager.DragCoordinator — the §2.8.1 claim protocol', () => {
-    let DragCoordinator, Rectangle, WindowManager, createGestureClaimArbiter;
+    let DragCoordinator, GestureClaimArbiter, Rectangle, WindowManager;
     let calls;
 
     test.beforeAll(async () => {
@@ -641,7 +642,7 @@ test.describe('Neo.manager.DragCoordinator — the §2.8.1 claim protocol', () =
         Rectangle       = (await import('../../../../src/util/Rectangle.mjs')).default;
         WindowManager   = (await import('../../../../src/manager/Window.mjs')).default;
 
-        ({createGestureClaimArbiter} = await import('../../../../src/manager/GestureClaimArbiter.mjs'))
+        GestureClaimArbiter = (await import('../../../../src/manager/GestureClaimArbiter.mjs')).default
     });
 
     function resetCoordinator() {
@@ -819,6 +820,61 @@ test.describe('Neo.manager.DragCoordinator — the §2.8.1 claim protocol', () =
 
         // gesture terminal: the token is dead
         expect(DragCoordinator.pointerClaimArbiter).toBeNull()
+    });
+
+    test('every terminal destroys its gesture\'s arbiter, so no arbiter instance outlives its gesture', () => {
+        // Neo.create() registers each arbiter with Neo.manager.Instance. Dropping the reference at a
+        // terminal without destroy() would keep one registered instance per gesture for the session.
+        const
+            source = createSource(),
+            popup  = {
+                ...createSource(),
+                windowId           : 'win-popup',
+                getNativeWindowDrag: windowId => windowId === 'win-popup'
+                    ? {draggedItem: {id: 'tab-1'}, embodyNativeHover: true, widgetName: 'tab-1'}
+                    : null
+            };
+
+        registerWindow('win-source', 2000, 0, 400, 400);
+        registerWindow('win-a',      0,    0, 800, 600);
+        registerWindow('win-popup',  100, 100, 300, 200);
+
+        DragCoordinator.register(createZone('workspace-a', 'win-a'));
+        DragCoordinator.register(popup);
+
+        for (const terminal of ['onDragEnd', 'onDragCancel']) {
+            move(source, 300, 300);
+
+            const
+                arbiter = DragCoordinator.pointerClaimArbiter,
+                {id}    = arbiter; // destroy() removes the instance's own entries
+
+            expect(arbiter.className).toBe('Neo.manager.GestureClaimArbiter');
+            expect(InstanceManager.get(id), `${terminal}: registered while the gesture lives`).toBe(arbiter);
+
+            DragCoordinator[terminal]({draggedItem: {id: 'tab-1'}, sourceSortZone: source});
+
+            expect(arbiter.isDestroyed, `${terminal}: destroyed at the terminal`).toBe(true);
+            expect(InstanceManager.get(id), `${terminal}: unregistered at the terminal`).toBeFalsy()
+        }
+
+        try {
+            nativeFrame('win-popup');
+
+            const
+                arbiter = DragCoordinator.nativeClaimArbiters.get('win-popup'),
+                {id}    = arbiter;
+
+            expect(InstanceManager.get(id), 'native: registered while the gesture lives').toBe(arbiter);
+
+            DragCoordinator.endNativeGesture('win-popup');
+
+            expect(arbiter.isDestroyed, 'native: destroyed at the terminal').toBe(true);
+            expect(InstanceManager.get(id), 'native: unregistered at the terminal').toBeFalsy()
+        } finally {
+            DragCoordinator.clearNativeWindowDropCandidate('win-popup');
+            DragCoordinator.endNativeGesture('win-popup')
+        }
     });
 
     test('a NATIVE hover frame carries the dwell clock the commit is scheduled from — the hold is the gesture', () => {
@@ -1046,7 +1102,7 @@ test.describe('Neo.manager.DragCoordinator — the §2.8.1 claim protocol', () =
         // per-claim clock read the boundary orders the zones by iteration and 'workspace-c' wins.
         let tick = 1_000;
 
-        DragCoordinator.pointerClaimArbiter = createGestureClaimArbiter({now: () => tick++});
+        DragCoordinator.pointerClaimArbiter = Neo.create(GestureClaimArbiter, {now: () => tick++});
 
         registerWindow('win-source', 2000, 0, 400, 400);
         registerWindow('win-a',      0,     0, 800, 600);
@@ -2700,8 +2756,8 @@ test.describe('Neo.manager.DragCoordinator — the §2.8.1 claim protocol', () =
         DragCoordinator.nativeWindowDropCandidates.set('win-popup', candidate);
         DragCoordinator.nativeHoverTargets.set('win-popup', zone);
         DragCoordinator.nativeClaimArbiters.set('win-popup', {
-            reset() {
-                order.push('reset')
+            destroy() {
+                order.push('destroy')
             }
         });
 
@@ -2718,7 +2774,7 @@ test.describe('Neo.manager.DragCoordinator — the §2.8.1 claim protocol', () =
                 'embody',
                 'target-settling',
                 'leave',
-                'reset',
+                'destroy',
                 'restore'
             ]);
             expect(order.filter(value => value === 'leave')).toHaveLength(1);

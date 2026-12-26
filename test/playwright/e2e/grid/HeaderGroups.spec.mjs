@@ -332,10 +332,10 @@ test.describe('examples/grid/headerGroups', () => {
         const toolbar = document.querySelector('.neo-dragproxy .neo-grid-header-toolbar'),
               button  = toolbar?.querySelector('.neo-grid-header-button');
 
-        return button && {
+        return (button && {
             offset: Math.round(button.getBoundingClientRect().left - toolbar.getBoundingClientRect().left),
             text  : button.textContent.trim()
-        }
+        }) ?? null
     });
 
     test('after a horizontal scroll, every drag\'s proxy shows its header inside the proxy (#20626)', async ({page}) => {
@@ -731,6 +731,35 @@ test.describe('examples/grid/headerGroups', () => {
         await expect.poll(() => centreHeaders(page)).toEqual(
             ['Jan', 'Feb', 'Mar', 'Jul', 'Aug', 'Sep', 'Apr', 'May', 'Jun', 'Oct', 'Nov', 'Dec', 'Id']
         );
+        await expectRelaidOut(page)
+    });
+
+    test('a resize during a live group drag keeps Q2 aligned over its slid leaves until drop (#24506)', async ({page}) => {
+        const leftOf = text => page.evaluate(label => [...document.querySelectorAll('.neo-grid-header-toolbar .neo-grid-header-button')]
+            .find(button => button.textContent.trim() === label && !button.closest('.neo-dragproxy')).getBoundingClientRect().left, text);
+
+        await showAllHeaders(page);
+
+        const apr = await leftOf('Apr'),
+              q2  = await groupBox(page, 'Q2'),
+              q3  = await groupBox(page, 'Q3');
+
+        await holdGroup(page, 'Q3', q2.x + 10);
+
+        // Both the leaf header and its group cell slide right by Q3's width
+        await expect.poll(async () => Math.abs(await leftOf('Apr') - apr - q3.width)).toBeLessThan(3);
+        await expect.poll(async () => Math.abs((await groupEdges(page)).find(edge => edge.text === 'Q2').left - q2.x - q3.width)).toBeLessThan(3);
+
+        // A buffered ResizeObserver delivery landing mid-drag must not overwrite live columnPositions or snap Q2 back
+        await page.setViewportSize({width: 2560, height: 800});
+        await page.waitForTimeout(500);
+
+        expect(Math.abs(await leftOf('Apr') - apr - q3.width)).toBeLessThan(3);
+        expect(Math.abs((await groupEdges(page)).find(edge => edge.text === 'Q2').left - q2.x - q3.width)).toBeLessThan(3);
+
+        await page.mouse.up();
+
+        await expect.poll(() => groupOrder(page)).toEqual(['Q1', 'Q3', 'Q2', 'Q4', 'Year']);
         await expectRelaidOut(page)
     });
 

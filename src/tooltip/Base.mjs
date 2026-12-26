@@ -23,7 +23,7 @@ let
  * time: the next one enters the DOM once the last one left it. While another one shows or for {@link #warmWindow} ms
  * after one hid, the next target shows its tooltip without {@link #showDelay}, so moving along neighbouring targets
  * stays prompt. The keyboard reaches the same targets: focus on one shows its tooltip, and focus leaving it or Escape
- * hides it.
+ * hides it. So does a drag.
  * @class Neo.tooltip.Base
  * @extends Neo.container.Base
  */
@@ -79,6 +79,11 @@ class Tooltip extends Container {
          */
         floating: true,
         /**
+         * False, since a tooltip describes its target: the focus stays where it is, also when the text holds a link.
+         * @member {Boolean} focusOnMount=false
+         */
+        focusOnMount: false,
+        /**
          * The delay in ms before the tooltip hides once the pointer left its target, or the tooltip, for anywhere
          * else. null leaves only {@link #retargetWindow}, and 0 hides it at once; a hoverable tooltip needs no delay
          * to be reached, since its hit area spans the gap.
@@ -130,6 +135,12 @@ class Tooltip extends Container {
      */
     #delegations = new Map()
     /**
+     * Disposers for the target's first app/window context, until both are admitted.
+     * @member {Function[]} #initialContextCleanups=[]
+     * @private
+     */
+    #initialContextCleanups = []
+    /**
      * DOM id of the currently hovered delegated target (`Neo` component id or raw `[data-neo-tooltip]` VDOM id).
      * Tracked separately from `activeTarget` because `Neo.get()` resolves component instances only.
      * @member {String|null} activeTargetId=null
@@ -159,7 +170,7 @@ class Tooltip extends Container {
 
     /**
      * A tooltip lies outside its targets' component paths, and focus events stop at the focused component
-     * (`Neo.manager.DomEvent#fire`): it hears focus and keys at its window's body.
+     * (`Neo.manager.DomEvent#fire`): it hears drags, focus and keys at its window's body.
      * @param {Object} config
      */
     construct(config) {
@@ -168,10 +179,13 @@ class Tooltip extends Container {
         let me = this;
 
         me.addDomListeners([
-            {focusin : me.onTargetFocusIn,   scope: me, vnodeId: 'document.body'},
-            {focusout: me.onTargetFocusOut,  scope: me, vnodeId: 'document.body'},
-            {keydown : me.onDocumentKeyDown, scope: me, vnodeId: 'document.body'}
-        ])
+            {'drag:start': me.onDocumentDragStart, scope: me, vnodeId: 'document.body'},
+            {focusin     : me.onTargetFocusIn,     scope: me, vnodeId: 'document.body'},
+            {focusout    : me.onTargetFocusOut,    scope: me, vnodeId: 'document.body'},
+            {keydown     : me.onDocumentKeyDown,   scope: me, vnodeId: 'document.body'}
+        ]);
+
+        me.followInitialTargetContext()
     }
 
     /**
@@ -231,12 +245,15 @@ class Tooltip extends Container {
      * @protected
      */
     afterSetComponentId(value, oldValue) {
+        let me = this;
+
         if (oldValue) {
             // todo: remove the component domListeners
         }
 
-        value && this.addDelegationRoot(Neo.getComponent(value));
-        oldValue !== undefined && this.syncLocaleRegistration()
+        value && me.addDelegationRoot(Neo.getComponent(value));
+        if (me.isConstructed) me.followInitialTargetContext();
+        oldValue !== undefined && me.syncLocaleRegistration()
     }
 
     /**
@@ -302,6 +319,17 @@ class Tooltip extends Container {
 
             me.retirement === retirement && !me._hidden && (me.painted = true)
         }
+    }
+
+    /**
+     * @summary Releases pending target-context subscriptions after adoption, retargeting or destruction.
+     * @protected
+     */
+    clearInitialTargetContext() {
+        let me = this;
+
+        me.#initialContextCleanups.forEach(cleanup => cleanup());
+        me.#initialContextCleanups = []
     }
 
     /**
@@ -383,6 +411,7 @@ class Tooltip extends Container {
     destroy(...args) {
         let me = this;
 
+        me.clearInitialTargetContext();
         me.clearTimeout(['dismiss', 'hide', 'show']);
         visible[me.windowId] === me && delete visible[me.windowId];
 
@@ -394,6 +423,38 @@ class Tooltip extends Container {
         }
 
         super.destroy(...args)
+    }
+
+    /**
+     * @summary Follows a preconstructed dedicated tooltip's target until its first real app/window pair is known.
+     * The tooltip is outside the target's tree: adopting the target does not itself propagate these configs.
+     * Already admitted tooltips and window-owned shared singletons retain their existing context.
+     * @protected
+     */
+    followInitialTargetContext() {
+        let me     = this,
+            target = Neo.getComponent(me.componentId);
+
+        me.clearInitialTargetContext();
+        if (!target || me.isShared || (me.appName && me.windowId != null)) return;
+
+        let sync = () => {
+            if (!target.isDestroyed && target.appName && target.windowId != null) {
+                if (me.windowId == null) {
+                    me.set({appName: target.appName, windowId: target.windowId})
+                } else if (!me.appName && me.windowId === target.windowId) {
+                    me.appName = target.appName
+                }
+
+                me.appName && me.windowId != null && me.clearInitialTargetContext()
+            }
+        };
+
+        me.#initialContextCleanups = [
+            me.observeConfig(target, 'appName', sync),
+            me.observeConfig(target, 'windowId', sync)
+        ];
+        sync()
     }
 
     /**
@@ -600,12 +661,14 @@ class Tooltip extends Container {
         // on the alignment's own channel hides the unpainted tooltip first
         me.mounted && !me.painted && Neo.main.DomAccess.setStyle({id: me.id, style: {visibility: 'hidden'}, windowId});
 
-        me._hidden          = true;
-        me.activeTarget     = null;
-        me.activeTargetId   = null;
-        me.activeTargetPath = null;
-        me.painted          = false;
-        me.retirement       = {};
+        me._hidden = true;
+        me.setSilent({
+            activeTarget    : null,
+            activeTargetId  : null,
+            activeTargetPath: null,
+            painted         : false,
+            retirement      : {}
+        });
 
         me.isConstructed && me.syncLocaleAttributes(null, {silent: true});
 
@@ -617,6 +680,8 @@ class Tooltip extends Container {
             leaving[windowId] = held;
             held.then(() => leaving[windowId] === held && delete leaving[windowId])
         }
+
+        me.fire('hide', {id: me.id});
 
         return out
     }
@@ -711,6 +776,17 @@ class Tooltip extends Container {
     }
 
     /**
+     * A drag hides the tooltip that shows or is about to. Under a mouse the target's `mouseleave` does it, which touch
+     * never sends.
+     * @param {Object} data
+     */
+    onDocumentDragStart(data) {
+        let me = this;
+
+        (me.activeTargetId || me.mounted) && me.hide()
+    }
+
+    /**
      * Escape hides the tooltip that shows or is about to, as WCAG 2.1 SC 1.4.13 asks of content that opens on hover or
      * focus
      * @param {Object} data
@@ -722,13 +798,14 @@ class Tooltip extends Container {
     }
 
     /**
-     * Keyboard focus on a target shows its tooltip, as the pointer entering it does
+     * Keyboard focus on a target shows its tooltip, as the pointer entering it does. A focus the App Worker sets for the
+     * pointer (`Neo.main.DomAccess#focus`, `modality: 'pointer'`) shows none: a drag zone focuses what it lifts.
      * @param {Object} data
      */
     onTargetFocusIn(data) {
         let currentTarget = this.getTargetId(data.path);
 
-        currentTarget && this.onDelegateMouseEnter({...data, currentTarget})
+        currentTarget && !data.path[0].cls.includes('neo-focus-pointer') && this.onDelegateMouseEnter({...data, currentTarget})
     }
 
     /**
@@ -896,7 +973,9 @@ class Tooltip extends Container {
                 : me.initVnode(true))
         }
 
-        me._hidden = false
+        me._hidden = false;
+
+        me.fire('show', {id: me.id})
     }
 
     /**
@@ -916,5 +995,36 @@ class Tooltip extends Container {
         }
     }
 }
+
+/**
+ * Fires after `hide()` recorded the hidden intent and started unmounting the tooltip, or while its mount is pending.
+ * @event hide
+ * @param {Object} data
+ * @param {String} data.id The id of the tooltip
+ */
+
+/**
+ * Fires when `show()` starts showing the tooltip, before a pending mount finishes.
+ * @event show
+ * @param {Object} data
+ * @param {String} data.id The id of the tooltip
+ */
+
+/**
+ * Fires when the pointer or the focus leaves the active target, before the tooltip gets hidden.
+ * @event targetOut
+ * @param {Object}                  data
+ * @param {Object}                  data.data   The data of the DOM event
+ * @param {Neo.component.Base|null} data.target
+ */
+
+/**
+ * Fires when the pointer or the keyboard focus enters a new target, before the tooltip is aligned and shown, so a
+ * listener can still set it up. `target` is null when the node is no component.
+ * @event targetOver
+ * @param {Object}                  data
+ * @param {Object}                  data.data   The data of the DOM event
+ * @param {Neo.component.Base|null} data.target
+ */
 
 export default Neo.setupClass(Tooltip);

@@ -199,6 +199,11 @@ test.describe('learn link routing', () => {
         await expect(page.locator(`${CONTENT} h1`, {hasText: 'Adopting in Your App'})).toBeInViewport()
     });
 
+    test('a hidden guide leaf still opens by its URL', async ({page}) => {
+        await page.goto('/learn/guides/specificfeatures/TearOutPortabilityMatrix');
+        await expect(page.locator(`${CONTENT} h1`)).toContainText('The Tear-Out Portability Matrix')
+    });
+
     test('clearing the fragment or opening an unknown section resets the loaded article without fetching it again', async ({page}) => {
         await routeMarkdownOnDedicatedWorker(page);
 

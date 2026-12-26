@@ -1,8 +1,8 @@
 import {expect, test} from '../../fixtures.mjs';
 
 /**
- * An example that sets its own start theme must agree with the one `MicroLoader` resolved before Main ran: Main
- * stamps that theme on the body at once, and a viewport starting in another theme repaints the page a second time.
+ * An example that sets its own start theme must agree with the one the App worker resolves (`resolveWindowThemes`) and
+ * dispatches to Main (`Stylesheet#setThemeMap`): a viewport starting in another theme repaints the page a second time.
  * Two visits used to disagree: a dark OS with Neo Dark listed second, and a link carrying a theme the example does not
  * list (the Portal hands its own theme to every example it opens), which `resolveStartTheme` maps to the listed theme of
  * the same scheme.
@@ -69,8 +69,8 @@ for (const {example, visit, colorScheme, query, theme, folder} of [
     })
 }
 
-// A workspace scaffolded by create-app keeps its own loader, which passes neo-config.json through without a
-// `startTheme` (neomjs/create-app `resources/MicroLoader.mjs`, verbatim). A copied example still honours `?theme=`.
+// A workspace scaffolded by create-app keeps its own minimal loader, which passes neo-config.json through verbatim
+// (neomjs/create-app `resources/MicroLoader.mjs`). A copied example still honours `?theme=` and configured `startTheme`.
 test('gantt/basic under the create-app loader: a Classic Dark link ends on Classic Dark, body and viewport', async ({page}) => {
     await page.route('**/src/MicroLoader.mjs', route => route.fulfill({
         contentType: 'application/javascript',
@@ -89,13 +89,36 @@ test('gantt/basic under the create-app loader: a Classic Dark link ends on Class
     await expect(page.locator('body')).toHaveClass(/\bneo-theme-dark\b/)
 });
 
+test('gantt/basic under the create-app loader: an explicit startTheme in neo-config.json wins over light OS and themes[0]', async ({page}) => {
+    await page.route('**/src/MicroLoader.mjs', route => route.fulfill({
+        contentType: 'application/javascript',
+        body       : [
+            "fetch('./neo-config.json').then(r => r.json()).then(d => {",
+            '    self.Neo = {config: {...d}};',
+            '    import(d.mainPath);',
+            '});'
+        ].join('\n')
+    }));
+
+    await page.route('**/examples/gantt/basic/neo-config.json', async route => {
+        const response = await route.fetch();
+        await route.fulfill({json: {...await response.json(), startTheme: 'neo-theme-neo-dark'}})
+    });
+
+    await page.emulateMedia({colorScheme: 'light'});
+    await page.goto('/examples/gantt/basic/index.html');
+
+    await expect(page.locator('.neo-viewport').first()).toHaveClass(/\bneo-theme-neo-dark\b/);
+    await expect(page.locator('body')).toHaveClass(/\bneo-theme-neo-dark\b/)
+});
+
 // Neo Light first: a dark OS starts them in Neo Dark. Neo Dark first: a Moth Light link starts them in Neo Light.
 for (const {example, visit, colorScheme, query, theme} of [
     {example: 'gantt/basic',           visit: 'a dark-OS visit', colorScheme: 'dark', query: '', theme: 'neo-theme-neo-dark'},
     {example: 'scheduler/eventEditor', visit: 'a dark-OS visit', colorScheme: 'dark', query: '', theme: 'neo-theme-neo-dark'},
     {example: 'toolbar/application',   visit: 'a dark-OS visit', colorScheme: 'dark', query: '', theme: 'neo-theme-neo-dark'},
-    {example: 'gantt/bigData',         visit: 'a link carrying an unlisted Moth Light', colorScheme: 'light', query: '?theme=neo-theme-grace-light', theme: 'neo-theme-neo-light'},
-    {example: 'scheduler/bigData',     visit: 'a link carrying an unlisted Moth Light', colorScheme: 'light', query: '?theme=neo-theme-grace-light', theme: 'neo-theme-neo-light'}
+    {example: 'gantt/bigData',         visit: 'a link carrying an unlisted theme', colorScheme: 'light', query: '?theme=neo-theme-unlisted-light', theme: 'neo-theme-neo-light'},
+    {example: 'scheduler/bigData',     visit: 'a link carrying an unlisted theme', colorScheme: 'light', query: '?theme=neo-theme-unlisted-light', theme: 'neo-theme-neo-light'}
 ]) {
     test(`${example}: ${visit} paints one theme from the first paint on`, async ({page}) => {
         await page.emulateMedia({colorScheme});

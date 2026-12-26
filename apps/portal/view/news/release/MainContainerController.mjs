@@ -2,6 +2,7 @@ import Controller from '../../../../../src/controller/Component.mjs';
 import SeoService from '../../../service/Seo.mjs';
 
 /**
+ * @summary Controller of the release view handling route, scroll and sidenav interactions.
  * @class Portal.view.news.release.MainContainerController
  * @extends Neo.controller.Component
  */
@@ -36,9 +37,9 @@ class MainContainerController extends Controller {
      * @param {Object} data
      */
     onIntersect(data) {
-        let panel    = this.getReference('page-sections-container'),
-            list     = panel.list,
-            record   = list.store.get(parseInt(data.data.recordId));
+        let panel  = this.getReference('page-sections-container'),
+            list   = panel.list,
+            record = list.store.get(parseInt(data.data.recordId));
 
         if (record && !list.isAnimating) {
             list.selectionModel.select(record)
@@ -107,8 +108,9 @@ class MainContainerController extends Controller {
             tree.routePrefix = '/news/releases'
         }
 
-        const select = async () => {
-            const record = store.get(recordId);
+        let select = async () => {
+            let record  = store.get(recordId),
+                content = me.getReference('content');
 
             stateProvider.data.currentPageRecord = record;
 
@@ -119,12 +121,22 @@ class MainContainerController extends Controller {
                     title   : `Neo.mjs v${record.id.replace(/^v/, '')} Release Notes`,
                     windowId: me.windowId
                 })
+            } else {
+                content?.setNotFound(recordId);
+                SeoService.setRouteTitle({
+                    navigationId,
+                    route,
+                    title   : 'Page not found - Neo.mjs',
+                    windowId: me.windowId
+                })
             }
 
-            if (!oldValue?.hashString?.startsWith('/news/releases')) {
-                await tree.expandAndScrollToItem(recordId)
-            } else {
-                tree.expandParents(recordId)
+            if (record) {
+                if (!oldValue?.hashString?.startsWith('/news/releases')) {
+                    await tree.expandAndScrollToItem(recordId)
+                } else {
+                    tree.expandParents(recordId)
+                }
             }
         };
 

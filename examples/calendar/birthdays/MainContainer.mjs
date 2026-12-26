@@ -34,9 +34,9 @@ class MainContainer extends Viewport {
     /** @summary Opens on the founder's birthday and Neo's GA anniversary in the current team year. */
     onConstructed() {
         super.onConstructed();
-        const provider = this.getStateProvider(), store = provider.getStore('occasions');
-        const year     = new Intl.DateTimeFormat('en-US', {year: 'numeric', timeZone: 'Europe/Berlin'}).format(new Date());
-        const opening  = `${year}-11-23`;
+        let provider = this.getStateProvider(), store = provider.getStore('occasions');
+        let year     = new Intl.DateTimeFormat('en-US', {year: 'numeric', timeZone: 'Europe/Berlin'}).format(new Date());
+        let opening  = `${year}-11-23`;
         provider.setData('selection', opening);
         this.add({
             module: Container, cls: ['birthday-page'], layout: {ntype: 'base'},
@@ -82,11 +82,11 @@ class MainContainer extends Viewport {
      * @param {Neo.data.Record} record
      */
     openOccasion(record) {
-        const provider = this.getStateProvider(), picker = this.getReference('picker');
+        let provider = this.getStateProvider(), picker = this.getReference('picker');
         if (record.month == null || record.day == null) {
             provider.setData('selection', record.id)
         } else {
-            const year = Math.max(picker.currentDate.getFullYear(), record.since || 1),
+            let year   = Math.max(picker.currentDate.getFullYear(), record.since || 1),
                   date = DateUtil.convertToyyyymmdd(new Date(year, record.month - 1, record.day, 12));
             picker.value = date;
             provider.setData('selection', date)

@@ -19,6 +19,7 @@ globalThis.document = bootDocument;
 
 import {test, expect} from '@playwright/test';
 import Neo            from '../../../../src/Neo.mjs';
+import ModalScope     from '../../../../src/main/ModalScope.mjs';
 import * as core      from '../../../../src/core/_export.mjs';
 
 const replacedDomAccess = Neo.main?.DomAccess;
@@ -37,7 +38,7 @@ setup({
     neoConfig: {unitTestMode: true, useDomIds: true}
 });
 
-let originalDocument, originalUseDomIds, page;
+let originalDocument, originalMutationObserver, originalGetComputedStyle, originalUseDomIds, page;
 
 const remove = item => {
     const index = page.indexOf(item);
@@ -47,13 +48,21 @@ const remove = item => {
 const pageDocument = {
     addEventListener() {},
     body: {
+        get children() {return page},
         insertBefore(item, reference) {
             remove(item);
             page.splice(page.indexOf(reference), 0, item)
         }
     },
-    contains      : item => page.includes(item),
-    createElement : () => ({addEventListener() {}, className: '', remove() {remove(this)}}),
+    contains     : item => page.includes(item),
+    createElement: () => ({
+        addEventListener() {},
+        className: '',
+        classList: {contains: () => false},
+        dataset  : {},
+        get nextElementSibling() {return page.includes(this) ? page[page.indexOf(this) + 1] : null},
+        remove() {remove(this)}
+    }),
     defaultView   : {getComputedStyle: item => ({getPropertyValue: () => item.display})},
     getElementById: id => page.find(item => item.id === id) || null,
     // the one selector the method queries: '.neo-modal'
@@ -66,7 +75,18 @@ const pageDocument = {
  * @param {String} [options.display='block']
  * @returns {Object} A body child carrying the `neo-modal` class
  */
-const modalNode = (id, {display='block'}={}) => ({display, id, modal: true, ownerDocument: pageDocument});
+const modalNode = (id, {display='block'}={}) => ({
+    display,
+    id,
+    modal    : true,
+    classList: {contains: cls => cls === 'neo-modal'},
+    dataset  : {},
+    get isConnected() {return page.includes(this)},
+    getAttribute(name) {return this[name] ?? (name === 'role' ? 'dialog' : null)},
+    setAttribute(name, value) {this[name] = value},
+    removeAttribute(name) {delete this[name]},
+    ownerDocument: pageDocument
+});
 
 /**
  * @returns {String|null} The id of the node the mask sits in front of, null when it is off the page
@@ -78,18 +98,25 @@ const maskHolder = () => {
 
 test.beforeEach(() => {
     originalDocument  = globalThis.document;
+    originalMutationObserver = globalThis.MutationObserver;
+    originalGetComputedStyle = globalThis.getComputedStyle;
     originalUseDomIds = Neo.config.useDomIds;
     page              = [];
 
     Neo.config.useDomIds  = true;
     globalThis.document   = pageDocument;
+    globalThis.getComputedStyle = item => ({display: item.display});
+    globalThis.MutationObserver = class {disconnect() {} observe() {}};
     DomAccess._modalMask  = null
 });
 
 test.afterEach(() => {
-    DomAccess._modalMask = null;
+    DomAccess.modalScope?.destroy();
+    DomAccess.modalScope = DomAccess._modalMask = null;
     Neo.config.useDomIds = originalUseDomIds;
-    globalThis.document  = originalDocument
+    globalThis.document  = originalDocument;
+    globalThis.MutationObserver = originalMutationObserver;
+    globalThis.getComputedStyle = originalGetComputedStyle
 });
 
 test.describe('Neo.main.DomAccess#syncModalMask', () => {
@@ -99,6 +126,51 @@ test.describe('Neo.main.DomAccess#syncModalMask', () => {
         DomAccess.syncModalMask({id: 'dialog-1', modal: true});
 
         expect(maskHolder()).toBe('dialog-1')
+    });
+
+    test('a configured registered modal scope owns its mask and is destroyed with its main owner', () => {
+        class CustomScope extends ModalScope {
+            static config = {
+                className: 'Test.Unit.Main.ModalMask.CustomScope',
+                witness  : null
+            }
+        }
+
+        class WindowDomAccess extends DomAccess.constructor {
+            static config = {
+                className: 'Test.Unit.Main.ModalMask.WindowDomAccess',
+                singleton: false
+            }
+        }
+
+        Neo.setupClass(CustomScope);
+        Neo.setupClass(WindowDomAccess);
+
+        let owner = Neo.create(WindowDomAccess, {modalScopeConfig: {module: CustomScope, witness: 'custom'}}),
+            modal = modalNode('configured-dialog');
+
+        try {
+            page.push(modal);
+            owner.syncModalMask({id: modal.id, modal: true});
+            expect(owner.modalScope.constructor).toBe(Neo.ns('Test.Unit.Main.ModalMask.CustomScope', false));
+            expect(owner.modalScope.witness).toBe('custom');
+            expect(modal['aria-modal']).toBe('true');
+            expect(page[page.indexOf(owner.modalMask) + 1]).toBe(modal);
+        } finally {
+            owner.destroy()
+        }
+
+        expect(modal['aria-modal']).toBeUndefined();
+        expect(page).toEqual([modal])
+    });
+
+    test('an explicit modal registration holds the mask even before its class is projected', () => {
+        const modal = modalNode('dialog-1');
+        modal.classList = {contains: () => false};
+        page.push(modal);
+        DomAccess.syncModalMask({id: modal.id, modal: true});
+        expect(maskHolder()).toBe(modal.id);
+        expect(modal['aria-modal']).toBe('true')
     });
 
     test('a closing dialog still on the page gives the mask up', () => {

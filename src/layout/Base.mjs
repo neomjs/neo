@@ -2,8 +2,7 @@ import Base     from '../core/Base.mjs';
 import NeoArray from '../util/Array.mjs';
 
 /**
- * The base class for all other layouts.
- * Use it directly in case you want to create a container without a layout.
+ * @summary The base class for all other layouts, usable directly to create a container without a layout.
  * @class Neo.layout.Base
  * @extends Neo.core.Base
  */
@@ -80,22 +79,21 @@ class Layout extends Base {
     applyChildAttributes(item, index) {}
 
     /**
+     * @summary Adds `containerCls` to the bound container's `wrapperCls`, logging and returning early if detached.
      * @param {Boolean} silent=false
      * @protected
      */
     applyRenderAttributes(silent=false) {
         let me                        = this,
-            {container, containerCls} = me,
-            {wrapperCls}              = container;
+            {container, containerCls} = me;
+
+        if (!container) {
+            Neo.logError(me.className + ': applyRenderAttributes -> container not yet created', me.containerId);
+            return
+        }
 
         if (containerCls) {
-            if (!container) {
-                Neo.logError(me.className + ': applyRenderAttributes -> container not yet created', me.containerId)
-            }
-
-            NeoArray.add(wrapperCls, containerCls);
-
-            container[silent ? 'setSilent' :  'set']({wrapperCls})
+            container[silent ? 'setSilent' : 'set']({wrapperCls: NeoArray.add(container.wrapperCls, containerCls)})
         }
     }
 
@@ -141,39 +139,45 @@ class Layout extends Base {
     removeChildAttributes(item, index) {}
 
     /**
+     * @summary Removes `containerCls` from the bound container's `wrapperCls`, logging and returning early if detached.
      * @protected
      */
     removeRenderAttributes() {
         let me                        = this,
-            {container, containerCls} = me,
-            {wrapperCls}              = container;
+            {container, containerCls} = me;
+
+        if (!container) {
+            Neo.logError(me.className + ': removeRenderAttributes -> container not yet created', me.containerId);
+            return
+        }
 
         if (containerCls) {
-            if (!container) {
-                Neo.logError(me.className + ': removeRenderAttributes -> container not yet created', me.containerId)
-            }
-
-            NeoArray.remove(wrapperCls, containerCls);
-
-            container.wrapperCls = wrapperCls
+            container.wrapperCls = NeoArray.remove(container.wrapperCls, containerCls)
         }
     }
 
     /**
-     * Change multiple configs at once, ensuring that all afterSet methods get all new assigned values
-     * @param {Object} values={}
-     * @param {Boolean} silent=false
+     * @summary Applies multiple layout configs inside a balanced container silent-VDOM scope and returns a promise settling with the container's update cycle.
+     * Change multiple configs at once, ensuring that all afterSet methods get all new assigned values.
+     * @param {Object}  [values={}]    Config and field values to apply
+     * @param {Boolean} [silent=false] True suppresses the trailing container VDOM flush
      * @returns {Promise<*>}
      */
     set(values={}, silent=false) {
-        let me          = this,
-            {container} = me;
+        let {container} = this;
+
+        if (!container) {
+            super.set(values);
+            return Promise.resolve()
+        }
 
         container.silentVdomUpdate = true;
 
-        super.set(values);
-
-        container.silentVdomUpdate = false;
+        try {
+            super.set(values)
+        } finally {
+            !container.isDestroyed && (container.silentVdomUpdate = false)
+        }
 
         if (silent || !container.needsVdomUpdate) {
             return Promise.resolve()

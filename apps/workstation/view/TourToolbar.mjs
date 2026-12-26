@@ -20,6 +20,14 @@ class TourToolbar extends Toolbar {
     static config = {
         /** @member {String} className='Workstation.view.TourToolbar' */
         className: 'Workstation.view.TourToolbar',
+        /**
+         * The arrangements the switch offers, in declaration order: one `{iconCls, name, text}` each, as
+         * {@link Workstation.view.Workspace#labelledArrangements} returns them. The workspace sets it once
+         * its perspectives are declared.
+         * @member {Object[]|null} arrangements_=null
+         * @reactive
+         */
+        arrangements_: null,
         /** @member {String[]} cls */
         cls: ['workstation-tourbar'],
         /** @member {String} flex='none' */
@@ -67,30 +75,13 @@ class TourToolbar extends Toolbar {
             reference: 'tour-continue',
             text     : 'Continue'
         }, {
-            // Shown only when the workspace declares both arrangements, the committed one pressed. A
-            // workspace that declares one has nothing to switch to.
-            bind     : {hidden: data => !['shipped', 'planning'].every(name => data.dock.declaredPerspectives.includes(name))},
+            // `afterSetArrangements` fills it: one button per labelled arrangement, the committed one pressed
             cls      : ['workstation-arrangement-switch'],
             hidden   : true,
             layout   : {ntype: 'hbox', align: 'center'},
             ntype    : 'container',
             reference: 'arrangement-switch',
-            role     : 'group',
-            items    : [{
-                bind     : {pressed: data => data.dock.perspective.active === 'shipped'},
-                handler  : 'onShowOperations',
-                iconCls  : 'fa fa-gauge-high',
-                ntype    : 'button',
-                reference: 'arrangement-operations',
-                text     : 'Operations'
-            }, {
-                bind     : {pressed: data => data.dock.perspective.active === 'planning'},
-                handler  : 'onShowPlanning',
-                iconCls  : 'fa fa-calendar-days',
-                ntype    : 'button',
-                reference: 'arrangement-planning',
-                text     : 'Planning'
-            }]
+            role     : 'group'
         }, {
             cls      : ['workstation-theme-button'],
             handler  : 'onToggleWorkspaceTheme',
@@ -99,6 +90,32 @@ class TourToolbar extends Toolbar {
             reference: 'theme-toggle',
             text     : 'Light mode'
         }]
+    }
+
+    /**
+     * @summary Fills the arrangement switch with one button per labelled arrangement. With fewer than two
+     * there is nothing to switch between, so the switch stays out of the DOM and the tab order.
+     * @param {Object[]|null} value
+     * @param {Object[]|null} oldValue
+     * @protected
+     */
+    afterSetArrangements(value, oldValue) {
+        if (!value) return;
+
+        let group = this.getReference('arrangement-switch');
+
+        group.removeAll();
+        group.add(value.map(({iconCls, name, text}) => ({
+            arrangement: name,
+            bind       : {pressed: data => data.dock.perspective.active === name},
+            handler    : 'onSelectArrangement',
+            iconCls,
+            ntype      : 'button',
+            reference  : `arrangement-${name}`,
+            text
+        })));
+
+        group.hidden = value.length < 2
     }
 }
 

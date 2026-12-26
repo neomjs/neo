@@ -3,6 +3,10 @@ import EventDragZone from '../EventDragZone.mjs';
 import VDomUtil      from '../../../../util/VDom.mjs';
 
 /**
+ * @summary Plugin of the month view which makes its events and bars draggable to other days.
+ *
+ * {@link Neo.calendar.view.month.Component} adds it when {@link Neo.calendar.view.month.Component#enableDrag} is true.
+ * It passes the drag events to a {@link Neo.calendar.view.month.EventDragZone}.
  * @class Neo.calendar.view.month.plugin.DragDrop
  * @extends Neo.plugin.Base
  */
@@ -26,18 +30,24 @@ class DragDrop extends Base {
     }
 
     /**
-     * @param {Object} config
+     * @summary Listens for drags of the month view's events and all-day bars, which share the handlers.
+     * @param {Object} config The plugin config, holding the month view as `owner`
      */
     construct(config) {
         super.construct(config);
 
         let me        = this,
-            eventOpts = {delegate: '.neo-event', scope: me};
+            barOpts   = {delegate: '.neo-month-bar', scope: me},
+            eventOpts = {delegate: '.neo-event',     scope: me};
 
         me.owner.addDomListeners([
+            {'drag:cancel': me.onEventDragCancel, ...barOpts},
             {'drag:cancel': me.onEventDragCancel, ...eventOpts},
+            {'drag:end'   : me.onEventDragEnd,    ...barOpts},
             {'drag:end'   : me.onEventDragEnd,    ...eventOpts},
+            {'drag:move'  : me.onEventDragMove,   ...barOpts},
             {'drag:move'  : me.onEventDragMove,   ...eventOpts},
+            {'drag:start' : me.onEventDragStart,  ...barOpts},
             {'drag:start' : me.onEventDragStart,  ...eventOpts}
         ])
     }
@@ -115,7 +125,8 @@ class DragDrop extends Base {
     }
 
     /**
-     * @summary Resets `isDragging` when `EventDragZone#onDragCancel` handles an Escape cancel outside `.neo-event`.
+     * @summary Resets `isDragging` when `EventDragZone#onDragCancel` handles an Escape cancel outside the delegated
+     * nodes.
      */
     onZoneDragCancel() {
         this.isDragging = false

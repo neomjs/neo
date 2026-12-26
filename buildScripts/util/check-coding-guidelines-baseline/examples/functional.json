@@ -1,7 +1,6 @@
 {
   "examples/functional/button/base/MainContainer.mjs": {
-    "missing-config-jsdoc": ["MainContainer.className","MainContainer.configItemLabelWidth","MainContainer.configItemWidth","MainContainer.layout"],
-    "no-method-const": ["MainContainer.createExampleComponent"]
+    "missing-config-jsdoc": ["MainContainer.className","MainContainer.configItemLabelWidth","MainContainer.configItemWidth","MainContainer.layout"]
   },
   "examples/functional/defineComponent/MainContainer.mjs": {
     "class-summary-first": ["MainContainer"],
@@ -11,8 +10,7 @@
   "examples/functional/hostComponent/MainContainer.mjs": {
     "class-summary-first": ["MainContainer"],
     "method-jsdoc": ["MainContainer.createConfigurationComponents"],
-    "missing-config-jsdoc": ["MainContainer.className","MainContainer.configItemLabelWidth","MainContainer.configItemWidth","MainContainer.layout"],
-    "no-method-const": ["MainContainer.createConfigurationComponents"]
+    "missing-config-jsdoc": ["MainContainer.className","MainContainer.configItemLabelWidth","MainContainer.configItemWidth","MainContainer.layout"]
   },
   "examples/functional/nestedComponents/MainContainer.mjs": {
     "method-jsdoc": ["MainContainer.applyValues"],

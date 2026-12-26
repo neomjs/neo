@@ -76,7 +76,7 @@ class DeferredDockWorkspace extends DockWorkspace {
 
         this.dockModel = WorkspaceDocument.clone(bootstrapDocument);
         this.add(this.projectDockModel());
-        this.onDockZoneDocumentChange(WorkspaceDocument.clone(realDocument))
+        this.onDockZoneDocumentChange({document: WorkspaceDocument.clone(realDocument)})
     }
 
     /**

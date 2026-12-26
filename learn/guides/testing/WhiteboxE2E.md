@@ -47,7 +47,7 @@ The engine tier (the `e2e-engine` jobs of `.github/workflows/test.yml`) runs wit
 No CI test job provisions a Brain. The specs that need one run only locally, with `NEO_AGENTOS_RUNTIME_ROOT` set: the Bridge's own sessions, imports of Brain services, and the window specs the off-socket adapter cannot run yet. Run the ones your change reaches before you hand it off. `LOCAL_ONLY` in `e2eCiSelection.mjs` names each one with its reason, and the tier refuses to start while a Neural Link spec is in neither `ADAPTER_ELIGIBLE_SPECS` nor `LOCAL_ONLY`, so a new spec is never silently left out of CI.
 
 The shared scope classifier picks the tier's population:
-- A **`dev` push** runs the tier in **full**, on twenty-six shards.
+- A **`dev` push** runs the tier in **full**, on dynamically planned shards.
 - A **pull request** whose change reaches the E2E impact boundary runs only the specs it can reach. `buildScripts/util/e2eSpecReach.mjs` maps each spec to the app it navigates and that app's static import closure, plus the helpers the spec imports. `selectSpecs` in `e2eCiSelection.mjs` then picks:
   - every spec that reaches a changed file, or whose app fetches it;
   - every changed spec;
@@ -66,14 +66,9 @@ The tier's job summary names what the selection ran and why, spec by spec. A `de
 
 Each shard's test step stops at six minutes.
 
-The shards split the tier by measured time, not by test count. `buildScripts/util/e2eEngineDurations.json` holds each file's seconds, and `e2eCiSelection.mjs` deals the files the table does not list yet first, then gives each measured file, longest first, to the shard with the least time so far. An unlisted file counts as the table's 90th percentile, so a new spec needs no table edit, and a batch of new specs spreads evenly across the shards. A file's time varies from runner to runner, so the table holds each file's costliest of several runs. When the shards' times drift from the table, rebuild it from the logs of at least five green full-matrix runs, `dev` pushes first, one log file per run:
+The shards split the tier by measured time, not by test count. After every green full-matrix `dev` push, the engine tier merges the per-file timings recorded by each shard's Playwright JSON report into a rolling five-run window (keeping each file's slowest recent measurement for runner-variance headroom, carrying forward prior timings if a shard artifact is missing, and pruning deleted specs) and stores the result in the GitHub Actions cache. On the next run, the scope classifier restores that cached table (falling back to the committed `buildScripts/util/e2eEngineDurations.json` baseline when no stored table exists), derives the shard count dynamically from the total planned seconds so every multi-spec shard targets 285 s and stays at or below 300 s (with pull-request selections taking proportionally fewer shards), and pins the matched cache key so every shard restores the exact same split.
 
-```bash
-for id in <run-id> <run-id> <run-id> <run-id> <run-id>; do gh run view "$id" --log > "e2e-$id.log"; done
-node buildScripts/util/e2eCiSelection.mjs --engine-durations e2e-*.log > buildScripts/util/e2eEngineDurations.json
-```
-
-Before committing the table, drop any file the `dev` tree does not hold, such as a spec from an unmerged pull request's run. To read a single run's costs while diagnosing, pipe its log instead: `gh run view <run-id> --log | node buildScripts/util/e2eCiSelection.mjs --engine-durations`. Concatenated logs read as one run, so they sum rather than keep the costliest.
+When a new spec is added, it plans at the table's 90th percentile and is dealt before measured files so new specs spread evenly across shards. The first green full `dev` push that runs the new spec records its measured duration automatically for subsequent runs, with no manual timing commits or shard-count edits.
 
 The coverage summary names every class of spec the tier leaves out, with its owner: the local-only specs, the Workstation specs a hosted runner cannot composite, and each exclusion `e2eCiSelection.mjs` declares.
 

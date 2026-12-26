@@ -1,6 +1,10 @@
 import Base from '../core/Base.mjs';
 
 /**
+ * @summary Compares two styles and returns only the properties which differ.
+ *
+ * A removed property is `null` in the result, and equal styles give `null`. {@link Neo.vdom.Helper} uses it for style
+ * deltas, in the App worker or, with `useVdomWorker`, in the VDom worker.
  * @class Neo.util.Style
  * @extends Neo.core.Base
  */

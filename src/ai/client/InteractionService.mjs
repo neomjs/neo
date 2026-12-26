@@ -50,6 +50,8 @@ export function registerInteractionServiceMethods(serviceMap, service) {
 }
 
 /**
+ * @summary JSON-RPC service simulating real pointer, keyboard and drag interactions through an app's windows.
+ *
  * Service for handling interaction simulation commands.
  *
  * @class Neo.ai.client.InteractionService
@@ -76,7 +78,7 @@ class InteractionService extends Service {
      * @returns {Promise<Array>|null}
      */
     cancelWriterGestures(context) {
-        const flights = this.#gestureReplays.get(this.transactionOwner(context)),
+        let   flights = this.#gestureReplays.get(this.transactionOwner(context)),
               pending = [];
 
         for (const flight of flights ?? []) {
@@ -117,7 +119,7 @@ class InteractionService extends Service {
                 await me.timeout(event.delay)
             }
 
-            const dispatched = await me.dispatch({
+            let dispatched = await me.dispatch({
                 id      : event.targetId,
                 options : event.options,
                 type    : event.type,
@@ -146,7 +148,7 @@ class InteractionService extends Service {
             throw new Error('windowId must be a non-empty string')
         }
 
-        const
+        let
             windowData = await Neo.Main.getWindowData({windowId}),
             geometry   = windowData ? WindowManager.calculateGeometry(windowData) : null;
 
@@ -165,7 +167,7 @@ class InteractionService extends Service {
      * @protected
      */
     async resolveDomRect(targetId, windowId) {
-        const rect = await Neo.main.DomAccess.getBoundingClientRect({id: targetId, windowId});
+        let rect = await Neo.main.DomAccess.getBoundingClientRect({id: targetId, windowId});
 
         if (
             !rect || !Number.isFinite(rect.x) || !Number.isFinite(rect.y) ||
@@ -213,7 +215,7 @@ class InteractionService extends Service {
             throw new Error('target-local clientX/clientY must be finite')
         }
 
-        const
+        let
             targetWindow = windowId === sourceWindow.id ? sourceWindow : await this.resolveWindow(windowId),
             screen       = {
                 x: targetWindow.innerRect.x + clientX,
@@ -244,7 +246,7 @@ class InteractionService extends Service {
             throw new Error('node mode requires non-empty targetId and windowId')
         }
 
-        const
+        let
             normalized = this.normalizeAnchor(anchor),
             rect       = await this.resolveDomRect(targetId, windowId);
 
@@ -275,7 +277,7 @@ class InteractionService extends Service {
             throw new Error('caller-supplied screen coordinates are not accepted; Engine derives them from window geometry')
         }
 
-        const
+        let
             nodeMode  = Object.hasOwn(descriptor, 'targetId'),
             pointMode = Object.hasOwn(descriptor, 'clientX') || Object.hasOwn(descriptor, 'clientY'),
             deltaMode = Object.hasOwn(descriptor, 'deltaX') || Object.hasOwn(descriptor, 'deltaY'),
@@ -341,12 +343,12 @@ class InteractionService extends Service {
                 throw new Error('waypoints must be an array')
             }
 
-            const sourceWindow = await this.resolveWindow(source.windowId);
+            let sourceWindow = await this.resolveWindow(source.windowId);
 
             resolvedSource      = await this.resolveNodePoint(source, sourceWindow);
             resolvedDestination = await this.resolveDescriptor(destination, resolvedSource, sourceWindow, true);
 
-            const resolvedWaypoints = [];
+            let resolvedWaypoints = [];
 
             for (const waypoint of waypoints) {
                 resolvedWaypoints.push(await this.resolveDescriptor(waypoint, resolvedSource, sourceWindow, false))
@@ -357,7 +359,7 @@ class InteractionService extends Service {
 
             executionStarted = true;
 
-            const outcome = await Neo.main.addon.EventSimulator.driveDrag({
+            let outcome = await Neo.main.addon.EventSimulator.driveDrag({
                 destination: resolvedDestination,
                 durationMs,
                 path       : [...resolvedWaypoints, resolvedDestination],
@@ -386,7 +388,7 @@ class InteractionService extends Service {
      * @returns {Promise<Object>} An observed Engine receipt or an explicit provider refusal.
      */
     async driveGesture(request, context) {
-        const provider = request?.provider,
+        let   provider = request?.provider,
               fail     = (status, code, message, observationAvailable=true) => ({
                   error    : {code, message},
                   observed : [],
@@ -412,7 +414,7 @@ class InteractionService extends Service {
             return fail('unavailable', 'BROWSER_PROVIDER_UNAVAILABLE', 'Engine Main has no attached browser-input driver')
         }
 
-        const {target, windowId} = plan,
+        let   {target, windowId} = plan,
               writer             = context == null ? null : this.transactionOwner(context),
               departed           = () => fail('interrupted', 'GESTURE_WRITER_DEPARTED', 'the writer departed before replay began');
 
@@ -456,12 +458,12 @@ class InteractionService extends Service {
             if (flight) {
                 if (flight.departed) return departed();
 
-                const targetPath = await Neo.main.addon.EventSimulator.getGestureTarget({target, windowId});
+                let targetPath = await Neo.main.addon.EventSimulator.getGestureTarget({target, windowId});
 
                 if (flight.departed) return departed();
 
                 // The component registry also resolves managed wrapper IDs in the physical path.
-                const owner = targetPath?.map(({id}) => id && Neo.getComponent(id))
+                let owner = targetPath?.map(({id}) => id && Neo.getComponent(id))
                     .find(component => component?.mounted && component.windowId === windowId);
 
                 if (!owner) {
@@ -479,7 +481,7 @@ class InteractionService extends Service {
             }
 
             dispatched = true;
-            const outcome = await Neo.main.addon.EventSimulator.driveGesture(plan);
+            let outcome = await Neo.main.addon.EventSimulator.driveGesture(plan);
 
             if (!(Neo.isObject(outcome) && outcome.provider === 'engine' && typeof outcome.success === 'boolean' &&
                 Array.isArray(outcome.observed) && Array.isArray(outcome.phases) && Array.isArray(outcome.sequences) &&
@@ -508,7 +510,7 @@ class InteractionService extends Service {
                     if (receipt?.success) {
                         this.finishWritable(acquisition)
                     } else {
-                        const refused = receipt?.observed.length === 0 && ['busy', 'invalid', 'unavailable'].includes(receipt.status);
+                        let refused = receipt?.observed.length === 0 && ['busy', 'invalid', 'unavailable'].includes(receipt.status);
 
                         this.failWritable(acquisition, receipt?.error?.message, refused ? 'pre-mutation' : 'unknown')
                     }

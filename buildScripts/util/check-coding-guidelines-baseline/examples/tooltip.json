@@ -7,7 +7,6 @@
     "static-config-order": ["MainContainer.items"]
   },
   "examples/tooltip/view/MainContainerController.mjs": {
-    "no-method-const": ["MainContainerController.onOpenSecondWindowClick"],
     "prefer-me-alias": ["MainContainerController.onOpenSecondWindowClick"]
   }
 }

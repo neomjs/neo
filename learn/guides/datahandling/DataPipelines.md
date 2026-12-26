@@ -42,6 +42,8 @@ Let's start with the most common scenario: fetching a standard JSON file.
 
 When you define a `url` on a Store, under the hood, Neo.mjs automatically creates a Pipeline using an `Xhr` or `Fetch` connection. However, explicitly defining the pipeline gives you total control.
 
+When you need a plain HTTP call in app code — no Store, no Pipeline — the same transports are available as the ready-made `Neo.Fetch` and `Neo.Xhr` singletons. See [Direct HTTP Requests](#/learn/guides/datahandling/HttpConnections).
+
 ```javascript live-preview
 import Button          from '../../src/button/Base.mjs';
 import Container       from '../../src/container/Base.mjs';
@@ -235,6 +237,24 @@ The true power of the Pipeline architecture shines with real-time data.
 
 If a WebSocket Connection receives an unsolicited "push" from the server (e.g., `{ "id": 4, "status": "offline" }`), the Connection fires a `push` event.
 The Pipeline catches this, passes it through the Parser and Normalizer, and forwards it to the Store.
+
+A Connection of your own fires the event with its id as the second value:
+
+```javascript readonly
+this.fire('push', data, this.id)
+```
+
+When the data is the only value, `fire()` writes that id into it as `source`. A record with a field of this name would
+lose what the server sent.
+
+A `push` listener on a Connection or a Pipeline gets the data and that id. What you pass to `on()` for your own
+listener comes third:
+
+```javascript readonly
+pipeline.on('push', (data, sourceId, own) => update(own.binding, data), undefined, undefined, {binding: 5})
+```
+
+Up to 14.2 it came second, and the id was in `data.source`.
 
 The Store intercepts the `push` event, automatically looks up Record ID #4, and calls `record.set({ status: 'offline' })`. This triggers the surgical reactivity engine, updating **only that specific row** in the Grid, without ever reloading the collection.
 

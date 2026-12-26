@@ -32,13 +32,15 @@ class Accordion extends Panel {
         disableSelection_: false,
         /**
          * Keep track of currently open items
-         * @member {String[]} expandedItems=[]
+         * @member {String[]} expandedItems_=[]
          * @private
+         * @reactive
          */
         expandedItems_: [],
         /**
          * Add zero based numbers, which accordion items you want initially expanded
-         * @member {Number[]} initialOpen=[]
+         * @member {Number[]} initialOpen_=[]
+         * @reactive
          */
         initialOpen_: [],
         /**
@@ -71,7 +73,8 @@ class Accordion extends Panel {
         selectionModel_: null,
         /**
          * Creates a top header
-         * @member {String|null} title=null
+         * @member {String|null} title_=null
+         * @reactive
          */
         title_: null
     }
@@ -259,5 +262,23 @@ class Accordion extends Panel {
         this.selectionModel?.register(this)
     }
 }
+
+/**
+ * Fires when an item gets selected, by the user or by code.
+ * @event select
+ * @param {Object}                        data
+ * @param {Neo.container.AccordionItem[]} data.records   The new items
+ * @param {String[]}                      data.selection The ids of all selected items
+ */
+
+/**
+ * Fires when an arrow key moves on from the last item. Nothing is selected any more by then. Carries no data.
+ * @event selectPostLastItem
+ */
+
+/**
+ * Fires when an arrow key moves back from the first item. Nothing is selected any more by then. Carries no data.
+ * @event selectPreFirstItem
+ */
 
 export default Neo.setupClass(Accordion);

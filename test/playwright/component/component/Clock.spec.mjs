@@ -54,22 +54,29 @@ test.describe('Neo.component.Clock', () => {
         })
     }
 
-    test('a numeric size writes both inline dimensions in pixels', async ({page}) => {
+    test('a numeric size writes the inline width in pixels and keeps a square aspect ratio', async ({page}) => {
         await configure(page, {size: 300});
         const clock = page.locator(`#${componentId}`);
-        await expect.poll(() => clock.evaluate(node => [node.style.width, node.style.height]))
-            .toEqual(['300px', '300px'])
+
+        await expect.poll(() => clock.evaluate(node => [
+            node.style.width,
+            node.style.height,
+            getComputedStyle(node).aspectRatio
+        ])).toEqual(['300px', '', '1 / 1'])
     });
 
     test('a non-numeric size clears previously written inline dimensions', async ({page}) => {
         const clock = page.locator(`#${componentId}`);
+
         await configure(page, {size: 300});
-        await expect.poll(() => clock.evaluate(node => [node.style.width, node.style.height]))
-            .toEqual(['300px', '300px']);
+        await expect.poll(() => clock.evaluate(node => node.style.width)).toBe('300px');
 
         await configure(page, {size: '50%'});
-        await expect.poll(() => clock.evaluate(node => [node.style.width, node.style.height]))
-            .toEqual(['', ''])
+        await expect.poll(() => clock.evaluate(node => [
+            node.style.width,
+            node.style.height,
+            node.style.getPropertyValue('--neo-clock-hand-scale')
+        ])).toEqual(['', '', ''])
     });
 
     test('showDisc removes and restores the rendered disc class', async ({page}) => {
@@ -135,6 +142,88 @@ test.describe('Neo.component.Clock', () => {
         } finally {
             for (const id of extraIds) {
                 await page.evaluate(cid => Neo.worker.App.destroyNeoInstance(cid), id)
+            }
+        }
+    });
+
+    test('clock stays square and its hands scale inside a narrower container', async ({page}) => {
+        let containerId,
+            responsiveClockId;
+
+        try {
+            const containerResult = await page.evaluate(async () => {
+                return Neo.worker.App.createNeoInstance({
+                    importPath: '../container/Base.mjs',
+                    ntype     : 'container',
+                    parentId  : 'component-test-viewport',
+                    height    : 300,
+                    width     : 300
+                });
+            });
+
+            if (!containerResult.success) {
+                throw new Error(`Container creation failed: ${containerResult.error.message}`);
+            }
+            containerId = containerResult.id;
+
+            const clockResult = await page.evaluate(async (parentId) => {
+                return Neo.worker.App.createNeoInstance({
+                    importPath: '../component/Clock.mjs',
+                    ntype     : 'clock',
+                    parentId,
+                    size      : 500,
+                    time      : '10:10'
+                });
+            }, containerId);
+
+            if (!clockResult.success) {
+                throw new Error(`Clock creation failed: ${clockResult.error.message}`);
+            }
+            responsiveClockId = clockResult.id;
+
+            const clock = page.locator(`#${responsiveClockId}`);
+
+            await expect(clock).toBeVisible();
+
+            await expect.poll(() => clock.evaluate(node => {
+                const dial       = node.getBoundingClientRect(),
+                      minute     = node.querySelector('.neo-minutes'),
+                      hour       = node.querySelector('.neo-hours'),
+                      minuteRect = minute.getBoundingClientRect(),
+                      hourRect   = hour.getBoundingClientRect(),
+                      scale      = 20 / 500;
+
+                return {
+                    width         : Math.round(dial.width),
+                    height        : Math.round(dial.height),
+                    minuteFontSize: getComputedStyle(minute).fontSize,
+                    hourFontSize  : getComputedStyle(hour).fontSize,
+                    handsInside   : minuteRect.left >= dial.left &&
+                                    minuteRect.right <= dial.right &&
+                                    minuteRect.top >= dial.top &&
+                                    minuteRect.bottom <= dial.bottom &&
+                                    hourRect.left >= dial.left &&
+                                    hourRect.right <= dial.right &&
+                                    hourRect.top >= dial.top &&
+                                    hourRect.bottom <= dial.bottom,
+                    minuteScaledCorrectly: Math.abs(parseFloat(getComputedStyle(minute).fontSize) - dial.width * scale) < 0.1,
+                    hourScaledCorrectly  : Math.abs(parseFloat(getComputedStyle(hour).fontSize) - dial.width * scale) < 0.1,
+                    scale
+                };
+            })).toMatchObject({
+                width                : 300,
+                height               : 300,
+                handsInside          : true,
+                minuteScaledCorrectly: true,
+                hourScaledCorrectly  : true,
+                scale                : 0.04
+            });
+        } finally {
+            if (responsiveClockId) {
+                await page.evaluate(id => Neo.worker.App.destroyNeoInstance(id), responsiveClockId);
+            }
+            if (containerId) {
+                await page.evaluate(id => Neo.worker.App.destroyNeoInstance(id), containerId);
             }
         }
     });

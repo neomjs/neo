@@ -388,6 +388,7 @@ test.describe('Desktop window tear-out admission and restoration', () => {
 
         expect(view.cls).toContain('neo-desktop-popup-viewport');
         expect(view.additionalThemeFiles).toEqual(['Neo.desktop.AppWindow', 'Neo.desktop.Container']);
+        expect(view.getReference('desktopPopupBody').additionalThemeFiles).toContain(owner.className);
         await expect.poll(() => toolbar.hidden).toBe(false);
         expect(icon.hidden).toBe(false);
         expect(icon.cellIconCls).toEqual(['fas', 'fa-note-sticky']);

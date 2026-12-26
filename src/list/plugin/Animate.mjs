@@ -118,6 +118,16 @@ class Animate extends Base {
          */
         orderByRow_: true,
         /**
+         * Opt-in outer edge margin in px (left, right, and top). Leave `null` to inherit
+         * {@link #itemMargin} for both internal gutters and outer edges (shipped behavior). Set to `0`
+         * (or a small non-negative number for focus-ring clearance) when the owner sits inside a
+         * padded container whose sibling headers/toolbars own the outer rail while `itemMargin`
+         * continues to control internal gutters between items.
+         * @member {Number|null} outerMargin_=null
+         * @reactive
+         */
+        outerMargin_: null,
+        /**
          * @member {DOMRect|null} ownerRect=null
          */
         ownerRect: null,
@@ -177,7 +187,7 @@ class Animate extends Base {
      * @returns {String}
      */
     get ownerSelector() {
-        const id = this.owner.id;
+        let id = this.owner.id;
         return Neo.config.useDomIds === false ? `[data-neo-id="${id}"]` : `#${id}`
     }
 
@@ -202,20 +212,19 @@ class Animate extends Base {
 
         me.adjustCreateItem();
 
-        me.ownerOnStoreLoad         = owner.onStoreLoad        .bind(owner);
-        me.ownerOnStoreRecordChange = owner.onStoreRecordChange.bind(owner);
-        me.ownerLoadHandler         = me.onStoreLoad           .bind(me);
+        me.set({
+            ownerLoadHandler        : me.onStoreLoad           .bind(me),
+            ownerOnStoreLoad        : owner.onStoreLoad        .bind(owner),
+            ownerOnStoreRecordChange: owner.onStoreRecordChange.bind(owner)
+        });
 
         owner.onStoreFilter       = me.onStoreFilter      .bind(me);
         owner.onStoreLoad         = me.ownerLoadHandler;
         owner.onStoreRecordChange = me.onStoreRecordChange.bind(me);
         owner.onStoreSort         = me.onStoreSort        .bind(me);
 
-        const originalMeta = me.ownerGetVdomUpdateMeta = owner.getVdomUpdateMeta;
-        owner.getVdomUpdateMeta = me.motionMetaHandler = () => {
-            const meta = originalMeta?.call(owner);
-            return me.isDestroying || me.isDestroyed ? meta : {...meta, listMotion: me.getMotionMeta()}
-        };
+        me.ownerGetVdomUpdateMeta = owner.getVdomUpdateMeta;
+        owner.getVdomUpdateMeta   = me.motionMetaHandler = me.getOwnerVdomUpdateMeta.bind(me, owner, owner.getVdomUpdateMeta);
         me.observeConfig(owner, 'mounted', () => me.syncMotionOwner());
         me.observeConfig(owner, 'windowId', () => me.syncMotionOwner());
         owner.mounted && me.syncMotionOwner();
@@ -261,13 +270,16 @@ class Animate extends Base {
      * `itemWidth`; fluid mode (`minItemWidth` set while the owner declared no fixed width)
      * derives the column count and writes the fluid per-item width back onto the owner, so every
      * existing width consumer (`createItem`, `getItemPosition`) keeps reading one source.
+     * `outerMargin` (falling back to `itemMargin` when `null`) governs the outer left/right edges
+     * independently of the internal `itemMargin` gutter.
      * @param {DOMRect|Object} rect The owner's measured content rect.
      * @protected
      */
     applyGeometry(rect) {
-        let me                                = this,
-            {itemMargin, minItemWidth, owner} = me,
-            {width}                           = rect;
+        let me                                             = this,
+            {itemMargin, minItemWidth, outerMargin, owner} = me,
+            outer                                          = outerMargin ?? itemMargin,
+            {width}                                        = rect;
 
         me.ownerRect = rect;
 
@@ -276,8 +288,8 @@ class Animate extends Base {
         // `columns: 0`, whose position math (`index % 0`) is NaN, and never to a non-positive
         // width style.
         if (minItemWidth && !me.hasFixedItemWidth) {
-            me.columns      = Math.max(1, Math.floor((width - itemMargin) / (minItemWidth + itemMargin)));
-            owner.itemWidth = Math.max(1, Math.floor((width - (me.columns + 1) * itemMargin) / me.columns))
+            me.columns      = Math.max(1, Math.floor((width - 2 * outer + itemMargin) / (minItemWidth + itemMargin)));
+            owner.itemWidth = Math.max(1, Math.floor((width - 2 * outer - (me.columns - 1) * itemMargin) / me.columns))
         } else {
             me.columns = Math.max(1, Math.floor(width / owner.itemWidth))
         }
@@ -301,6 +313,25 @@ class Animate extends Base {
         }
 
         console.error('list.plugin.Animate: minItemWidth must be null or a positive finite px number', value, this.owner);
+
+        return oldValue ?? null
+    }
+
+    /**
+     * Triggered before the outerMargin config gets changed: accepts `null` (inherit `itemMargin`)
+     * or a non-negative finite number of px (`0` aligns edge items flush with the owner's box).
+     * Invalid values are refused with a console error and the previous value survives.
+     * @param {Number|null} value
+     * @param {Number|null} oldValue
+     * @returns {Number|null}
+     * @protected
+     */
+    beforeSetOuterMargin(value, oldValue) {
+        if (value === null || (Number.isFinite(value) && value >= 0)) {
+            return value
+        }
+
+        console.error('list.plugin.Animate: outerMargin must be null or a non-negative finite px number', value, this.owner);
 
         return oldValue ?? null
     }
@@ -392,6 +423,23 @@ class Animate extends Base {
 
         if (oldValue !== undefined && me.ownerRect) {
             me.repositionItems()
+        }
+    }
+
+    /**
+     * Triggered after the outerMargin config got changed — re-derives the geometry from the last
+     * measured rect, repositions rendered items, and refreshes measured rows when active.
+     * @param {Number|null} value
+     * @param {Number|null} oldValue
+     * @protected
+     */
+    afterSetOuterMargin(value, oldValue) {
+        let me = this;
+
+        if (oldValue !== undefined && me.ownerRect) {
+            me.applyGeometry(me.ownerRect);
+            me.repositionItems();
+            me.measureAfterUpdate()
         }
     }
 
@@ -546,6 +594,50 @@ class Animate extends Base {
     }
 
     /**
+     * @summary Resolves component IDs while index-pooled motion owns the items pool.
+     * @param {Number} index
+     * @returns {String|undefined}
+     * @protected
+     */
+    getIndexedComponentId(index) {
+        let me      = this,
+            {owner} = me;
+
+        return owner.items[index]?.id || me.indexedMotion.getComponentId.call(owner, index)
+    }
+
+    /**
+     * @summary Resolves item DOM IDs from the displayed descriptor map during index-pooled motion.
+     * @param {Neo.data.Model|String|Number} recordOrId
+     * @returns {String|undefined}
+     * @protected
+     */
+    getIndexedItemId(recordOrId) {
+        let me      = this,
+            {owner} = me,
+            state   = me.indexedMotion,
+            key     = recordOrId?.isRecord ? owner.getRecordId(recordOrId) : recordOrId;
+
+        return state.nodes.get(key)?.id || state.getItemId.call(owner, recordOrId)
+    }
+
+    /**
+     * @summary Resolves record IDs from displayed descriptors during index-pooled motion.
+     * @param {String} id
+     * @returns {String|Number|undefined}
+     * @protected
+     */
+    getIndexedItemRecordId(id) {
+        let me      = this,
+            {owner} = me,
+            state   = me.indexedMotion,
+            node    = [...state.nodes.values()].find(item => item.id === id),
+            record  = me.renderedRecords.get(node);
+
+        return record ? owner.store.getKey(record) : state.getItemRecordId.call(owner, id)
+    }
+
+    /**
      * @param {Object} record
      * @param {Number} index
      * @returns {{x: Number, y: Number}}
@@ -553,6 +645,7 @@ class Animate extends Base {
     getItemPosition(record, index) {
         let me     = this,
             margin = me.itemMargin,
+            outer  = me.outerMargin ?? margin,
             owner  = me.owner,
             column, row, rows, x, y;
 
@@ -565,8 +658,8 @@ class Animate extends Base {
             row    = index % rows
         }
 
-        x = column * (margin + owner.itemWidth)      + margin;
-        y = row    * (margin + (me.rowHeight || 0)) + margin;
+        x = outer + column * (margin + owner.itemWidth);
+        y = outer + row    * (margin + (me.rowHeight || 0));
 
         return {x, y}
     }
@@ -673,10 +766,10 @@ class Animate extends Base {
      * @param {Boolean} [data.isMutation] The coarse notification emitted by Store.onCollectionMutate.
      */
     onStoreLoad(data) {
-        const me = this, {owner} = me;
+        let me = this, {owner} = me;
         if (me.isDestroyed || data?.isSort === true) return;
 
-        const nodes = owner.getVdomRoot().cn || [], items = data?.items;
+        let nodes = owner.getVdomRoot().cn || [], items = data?.items;
         if (data?.isMutation && !me.pendingFilter && !me.indexedMotion &&
             nodes.length === items?.length && items.every((record, index) => me.renderedRecords.get(nodes[index]) === record)) {
             return
@@ -697,7 +790,7 @@ class Animate extends Base {
      * @returns {Object}
      */
     getMotionMeta() {
-        const me = this, {owner} = me;
+        let me = this, {owner} = me;
         return {
             token   : me.motionToken,
             duration: me.transitionDuration,
@@ -707,18 +800,32 @@ class Animate extends Base {
     }
 
     /**
+     * @summary Appends live motion metadata to owner VDOM updates while the plugin is active.
+     * @param {Neo.component.Base} owner
+     * @param {Function} [originalMeta]
+     * @returns {Object}
+     * @protected
+     */
+    getOwnerVdomUpdateMeta(owner, originalMeta) {
+        let me   = this,
+            meta = originalMeta?.call(owner);
+
+        return me.isDestroying || me.isDestroyed ? meta : {...meta, listMotion: me.getMotionMeta()}
+    }
+
+    /**
      * @summary Lazily installs the native motion owner for this mounted window.
      * @protected
      */
     async connectMotion() {
-        const me = this;
+        let me = this;
         if (Neo.config.unitTestMode) return;
         me.disconnectMotion();
-        const {owner} = me, windowId = owner.windowId,
-            token     = me.motionToken = `${me.id}:${++me.motionGeneration}`,
-            current   = () => !me.isDestroyed && !owner.isDestroyed && owner.mounted && owner.windowId === windowId && me.motionToken === token;
+        let {owner} = me, windowId = owner.windowId,
+            token   = me.motionToken = `${me.id}:${++me.motionGeneration}`,
+            current = () => !me.isDestroyed && !owner.isDestroyed && owner.mounted && owner.windowId === windowId && me.motionToken === token;
         try {
-            const addon = await Neo.currentWorker.getAddon('ListMotion', windowId);
+            let addon = await Neo.currentWorker.getAddon('ListMotion', windowId);
             if (!current()) return;
             await addon.register({id: owner.id, token, windowId});
             if (!current()) {
@@ -737,7 +844,7 @@ class Animate extends Base {
 
     /** @summary Follows the owner's live render realm, including plugins installed after initial mount. */
     syncMotionOwner() {
-        const {owner} = this;
+        let {owner} = this;
         if (owner.mounted && !owner.isDestroying && !owner.isDestroyed) this.connectMotion();
         else this.disconnectMotion()
     }
@@ -748,7 +855,7 @@ class Animate extends Base {
      * @returns {Promise<void>}
      */
     async disconnectMotion() {
-        const me = this, {motionAddon, motionToken, motionWindowId} = me, worker = Neo.currentWorker;
+        let me = this, {motionAddon, motionToken, motionWindowId} = me, worker = Neo.currentWorker;
         me.motionToken = me.motionAddon = null;
         try {
             await motionAddon?.unregister({id: me.owner.id, token: motionToken, windowId: motionWindowId})
@@ -765,28 +872,28 @@ class Animate extends Base {
      * @param {Array} released Component/id pairs released by sortItems.
      */
     beginIndexedMotion(nodes, released) {
-        const owner = this.owner;
-        if (!this.indexedMotion) {
-            const state = this.indexedMotion = {
+        let me      = this,
+            {owner} = me;
+
+        if (!me.indexedMotion) {
+            me.indexedMotion = {
                 getComponentId : owner.getComponentId,
                 getItemId      : owner.getItemId,
                 getItemRecordId: owner.getItemRecordId,
                 nodes
             };
-            owner.getComponentId = index => owner.items[index]?.id || state.getComponentId.call(owner, index);
-            owner.getItemId = recordOrId => state.nodes.get(recordOrId?.isRecord ? owner.getRecordId(recordOrId) : recordOrId)?.id || state.getItemId.call(owner, recordOrId);
-            owner.getItemRecordId = id => {
-                const node = [...state.nodes.values()].find(node => node.id === id), record = this.renderedRecords.get(node);
-                return record ? owner.store.getKey(record) : state.getItemRecordId.call(owner, id)
-            }
+            owner.getComponentId  = me.getIndexedComponentId.bind(me);
+            owner.getItemId       = me.getIndexedItemId.bind(me);
+            owner.getItemRecordId = me.getIndexedItemRecordId.bind(me)
         }
-        this.indexedMotion.nodes = nodes;
+
+        me.indexedMotion.nodes = nodes;
         released.forEach(([item, id]) => item.setSilent({id}))
     }
 
     /** @summary Restores index addressing and releases ids before the owner's normal rebuild. */
     endIndexedMotion() {
-        const state = this.indexedMotion, owner = this.owner;
+        let state = this.indexedMotion, owner = this.owner;
         if (state) {
             owner.getComponentId = state.getComponentId;
             owner.getItemId = state.getItemId;
@@ -836,7 +943,7 @@ class Animate extends Base {
             vdom                = owner.vdom,
             index, item, map, position;
 
-        const serial = ++me.motionSerial;
+        let serial = ++me.motionSerial;
         me.pendingFilter = true;
 
         if (transitionTimeoutId) {
@@ -869,7 +976,7 @@ class Animate extends Base {
 
         if (intercept) {
             vdom.cn.forEach((node, index) => {
-                const record = me.renderedRecords.get(node);
+                let record = me.renderedRecords.get(node);
 
                 if (record && !data.items.includes(record) && !removedItems.some(obj => obj.record === record)) {
                     removedItems.push({index, record})
@@ -1021,9 +1128,9 @@ class Animate extends Base {
             me.ownerOnStoreLoad(data);
             nodes = new Map(vdom.cn.map(node => [me.renderedRecords.get(node)?.[key], node]))
         } else {
-            const ids = owner.items.map(item => [item, item.id]);
+            let ids = owner.items.map(item => [item, item.id]);
             owner.sortItems(data);
-            const released = ids.filter(([item, id]) => id && !item.id);
+            let released = ids.filter(([item, id]) => id && !item.id);
             if (released.length) me.beginIndexedMotion(nodes, released)
         }
 

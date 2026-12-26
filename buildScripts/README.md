@@ -52,9 +52,20 @@ Tools for generating the API documentation and handling SEO for the portal.
 
 | Script | NPM Command | Description |
 | :--- | :--- | :--- |
-| `generateDocsJson.mjs` | `npm run generate-docs-json` | Parses JSDoc comments across the codebase and generates `docs/output/db.json` for the Docs App. |
+| `generateDocsJson.mjs` | `npm run generate-docs-json` | Parses JSDoc comments across the codebase via the native Acorn pass and emits compact `docs/output/{index.json,search.json,classes/*.json,class-hierarchy.json}`. |
 | `seo/generate.mjs` | N/A | Generates static HTML snapshots for Search Engine Optimization. |
 | `captureExamples.mjs` | `npm run capture-examples` | Captures catalog examples from recorded public-browser recipes and writes cover receipts and a contact sheet. |
+
+#### Upgrading Existing `--docs` Workspaces to v14.3
+
+Fresh `npx neo-app --docs` workspaces inherit `docs/neo-config.json` and `docs/index.html` from the installed Engine automatically without overwriting existing files on reruns. Existing pre-14.3 workspaces upgrading in place should:
+
+1. Replace `docs/app.mjs` with the 2-line Engine import (`import Viewport from '../node_modules/neo.mjs/docs/app/view/Viewport.mjs'; export const onStart = () => Neo.app({mainView: Viewport, name: 'Docs'});`) and delete any copied `docs/app/` folder.
+2. Apply the `docs/neo-config.json` delta (removing retired `HighlightJS` if present):
+   - `"mainThreadAddons": ["DragDrop", "LocalStorage", "Navigator", "ResizeObserver", "Stylesheet"]`
+   - `"themes": ["neo-theme-neo-dark", "neo-theme-neo-light", "neo-theme-light", "neo-theme-dark"]`
+   - `"themeStorageKey": "docsTheme"`
+3. Keep `<script src="../src/MicroLoader.mjs" type="module"></script>` in `docs/index.html` (the minimal 4-line `src/MicroLoader.mjs` works as-is; Engine's App worker resolves `themeStorageKey` and `?theme=`).
 
 Start the normal local development server, then capture one example or every recipe in a family:
 
@@ -71,7 +82,8 @@ published package that middleware-v2 reads it from.
 
 **A cover is the frame a visitor lands on.** A covered record without a recipe is captured from its landing frame:
 a 960×540 viewport at device scale 1⅓ (a 1280×720 JPEG), the whole frame, once the network is idle, a configured theme
-shows on `<body>` or inside it, the app's view has mounted and the DOM has held still for a second. Each is shot twice,
+shows on `<body>` or inside it, the app's view has mounted and the DOM has held still for a second. A simulation never
+holds still: after 15 seconds it is caught in motion, and `report.json` says `isMoving`. Each is shot twice,
 opened with `?theme=` as the catalog in that theme opens it: Neo Dark under the base name (`devmode/<id>-<suffix>.jpg`)
 and Neo Light as its partner (`devmode/<id>-<suffix>-light.jpg`), so a card's cover follows the Portal's theme. A pass
 whose frame opens in the other scheme (an example that ignores `?theme=`) fails: a light frame is no dark cover, and a
@@ -139,6 +151,10 @@ development workflow, which loads native ES modules directly from the file serve
 | `production/` | Configs for the production build (minification, tree-shaking). |
 | `loader/` | Custom loaders for Neo.mjs templates. |
 
+Main writes `DefaultConfig.mjs` and the Font Awesome stylesheet, fonts and license beside the bundle
+before reporting success. Production minifies the config. App Worker copies each app’s resources
+with the same exclusions in both modes. Workspace paths can contain spaces.
+
 ---
 
 ## 7. Utilities (`buildScripts/util/`)
@@ -147,7 +163,8 @@ Internal shared libraries used by the scripts above.
 
 Run `npm run check-coding-guidelines` to check tracked modules under `src`, `apps`, `examples` and
 `docs/app` against the [coding guidelines](../.github/CODING_GUIDELINES.md). Diagnostics identify
-the source location and rule. New findings fail the check. The baseline of existing findings is
+the source location and rule (including narrow anti-dodge guards `no-instance-method-patch` and
+`no-positional-rest-dodge`). New findings fail the check. The baseline of existing findings is
 one JSON shard per area in `util/check-coding-guidelines-baseline/` (for example `src/grid.json`),
 so changes in different areas never edit the same file. Remove repaired findings in the same commit,
 by hand or with `--write-baseline`. When a rebase conflicts on a shard, run `--write-baseline` and
@@ -159,6 +176,7 @@ scanned files to parse, so a syntax error cannot erase known findings.
 - `copyFile.mjs` / `copyFolder.mjs`: File system operations.
 - `measure-esm-vs-bundled.mjs`: Reproducible HTTP/2 and HTTP/3 `dist/esm`, `dist/production`, and `esbuild --splitting` measurement harness.
 - `minifyFile.mjs` / `minifyHtml.mjs`: Terser/HTMLMinifier wrappers.
+- `resolve-sha.mjs`: Resolves a commit id from before the history rewrite of August 2026 (`npm run resolve-sha`, see below).
 - `Sanitizer.mjs`: Input sanitization for CLI prompts.
 - `fileServer.mjs`: The development server `npm run server-start` runs (see below).
 
@@ -294,7 +312,7 @@ In a workspace generated by `neo-app`, run `node node_modules/neo.mjs/buildScrip
 ## `npm run create-app`
 **Script:** `buildScripts/create/app.mjs`
 
-Scaffolds a new Neo.mjs application.
+Scaffolds a new Neo.mjs application. Exits with status 1 and lists colliding paths if any generated output file already exists, without overwriting existing files (unrelated files in `apps/<name>/` do not block generation).
 
 ```bash
 Usage: neo.mjs create-app [options]
@@ -302,6 +320,8 @@ Usage: neo.mjs create-app [options]
 Options:
   -V, --version                   output the version number
   -i, --info                      print environment debug info
+  --agent                         Connect the app to the Neural Link in development
+                                  (writes useAiClient: "development")
   -a, --appName <value>           The name of your application
   -m, --mainThreadAddons <value>  Comma separated list (e.g., DragDrop, MapboxGL).
                                   Defaults to DragDrop, Navigator, Stylesheet
@@ -314,7 +334,7 @@ Options:
 ## `npm run create-app-minimal`
 **Script:** `buildScripts/create/appMinimal.mjs`
 
-Scaffolds a lightweight, single-window Neo.mjs application.
+Scaffolds a lightweight, single-window Neo.mjs application. Exits with status 1 and lists colliding paths if any generated output file already exists, without overwriting existing files (unrelated files in `apps/<name>/` do not block generation).
 
 ```bash
 Usage: neo.mjs create-app [options]
@@ -322,6 +342,8 @@ Usage: neo.mjs create-app [options]
 Options:
   -V, --version                   output the version number
   -i, --info                      print environment debug info
+  --agent                         Connect the app to the Neural Link in development
+                                  (writes useAiClient: "development")
   -a, --appName <value>           The name of your application
   -m, --mainThreadAddons <value>  Comma separated list. Defaults to DragDrop, Navigator, Stylesheet
   -s, --useServiceWorker <value>  "yes", "no"
@@ -404,7 +426,7 @@ At each grade (`50..950`), `create-theme` holds lightness and hue fixed across s
 ## `npm run create-class`
 **Script:** `buildScripts/create/class.mjs`
 
-Generates a new class file extending a core base class.
+Generates a new class file extending a core base class. Exits with status 1 and names the existing class file if it already exists, without overwriting it.
 
 ```bash
 Usage: neo.mjs create-class [options]
@@ -428,7 +450,7 @@ Options:
 ## `npm run create-component`
 **Script:** `buildScripts/create/component.mjs`
 
-Scaffolds a component with CSS, JS, and optional example code.
+Scaffolds a component with CSS, JS, and optional example code. Exits with status 1 and names any colliding class or style sheet files before writing, leaving existing files untouched.
 
 ```bash
 Usage: neo.mjs create-component [options]
@@ -452,6 +474,31 @@ start the server.
 npm run create-component -- --no-preview
 ```
 
+## `npm run resolve-sha`
+**Script:** `buildScripts/util/resolve-sha.mjs`
+
+Resolves a commit id from before the history rewrite of 21 August 2026
+([#17376](https://github.com/neomjs/neo/issues/17376)). Tickets, pull requests, ADRs and release notes written before
+that day cite ids which git answers with `unknown revision`. The commit usually exists under a new id.
+
+```bash
+npm run resolve-sha -- fc40216031
+# fc40216031 -> 96be3ff1deb0275d9dd97aeb216639e22fd2853a (neo)
+
+npm run resolve-sha -- --scan learn/agentos/decisions
+# one line per citation of a pre-rewrite commit below that path, then the counts
+```
+
+- An id is 7 to 40 hex characters. The answer names the repository (`neo` or `pages`), and says when the commit was
+  dropped, when several commits share the prefix, and when the successor is not in the local clone.
+- Resolving exits 1 when an id has no successor. A scan is a report and exits 0. It takes several paths and counts a
+  file once, however many of them reach it.
+- The maps cover that one rewrite. An id they do not know may be a current one, one of the few commits which earlier
+  force pushes discarded from the tip of `dev` (for those there is no map), or no commit at all. The tool cannot tell
+  these apart: its answer says that this rewrite did not replace the id, never that the commit did not exist.
+- The maps come from the comments of that ticket: fetched once, checked against pinned SHA-256 digests, and cached
+  in the temp folder. `NEO_SHA_BRIDGE_DIR` names a folder which already holds the extracted maps.
+
 ## `npm run server-start`
 **Script:** `node ./buildScripts/util/fileServer.mjs --open`
 
@@ -459,18 +506,54 @@ Starts the development server: it serves the working directory as files, the way
 - Opens the browser on the served root. `-- --open <path>` opens a path under it, `-- --no-open` opens nothing.
 - Listens on `--port <n>`, else on `PORT`, and fails if that port is taken. With neither, it listens on
   `8080` or the next free port.
+- Prints the `localhost` URL and, for a phone on the same network, one URL per LAN IPv4 address.
 - Serves `.mjs` and `.wasm` with their MIME types and honors range requests. A directory answers with its
   `index.html`, or else with a listing.
 - Serves the engine's release notes at `/.github/RELEASE_NOTES/` and no other dot-path.
 - Warns at startup, and while theme CSS is requested, when the development themes trail their sources.
 
-## `npm run test`
-**Script:** `playwright test`
+### Live reload in development
 
-Runs the automated test suite using Playwright.
-*   `npm run test`: Runs all tests.
+Run `npm run server-start -- --auto-refresh`. Saving source in `apps/`, `examples/`, `src/`, or the
+configured development app mount reloads a ready single-window app on its current route. Rapid
+source saves share one update once the edits settle.
+
+When multiple windows use the same App SharedWorker, a source save shows a notice and keeps the
+windows open. The guard also holds navigation while a popup is opening or while Neo is starting.
+Styles still refresh during a mixed save. To load the edited source, save your work, close every
+window using that development worker, and reopen the app. A SharedWorker keeps the old modules as
+long as another window holds it.
+
+The server rebuilds watched theme sources in `resources/css/` after a successful initial development
+theme build. Completed updates under `dist/development/css/` also refresh the styles in place, so
+the app keeps its current state. A failed theme build leaves the last good styles applied. If the
+server reports that theme watching is unavailable, build the development themes and restart it.
+
+The plain `server-start` command keeps its usual static behavior. Compiled production and ESM pages
+keep their original HTML when served alongside development apps. Use `--no-auto-refresh` to turn the
+development watcher off explicitly.
+
+## `npm run test`
+**Script:** `playwright test -c test/playwright/playwright.config.mjs`
+
+Runs the aggregate Playwright suite. The default config collects every `*.spec.mjs` under
+`test/playwright/`, with two intentional exclusions:
+
+*   `clipboard/`: opt-in, because the specs mutate the host OS clipboard across Chromium, WebKit,
+    and Firefox (hosted CI installs Chromium only). Run them deliberately with
+    `npm run test-clipboard` (`playwright.config.clipboard.mjs`).
+*   `update-chain/`: opt-in via its own config,
+    `npx playwright test -c test/playwright/playwright.config.update-chain.mjs`. The update-chain
+    goal bar is deliberately red until its Epic legs land, and its `retries: 0` invariant would be
+    defeated by the aggregate runner's retries, so it stays out of the default gate.
+
+Related commands:
+
 *   `npm run test-components`: Runs component-level tests.
+*   `npm run test-e2e`: Runs end-to-end tests.
 *   `npm run test-unit`: Runs unit tests.
+*   `npm run test-unit-tz`: Runs the timezone-discriminating unit tier
+    (`TZ=Pacific/Kiritimati` by default).
 
 ## `npm run watch-themes`
 **Script:** `buildScripts/helpers/watchThemes.mjs`

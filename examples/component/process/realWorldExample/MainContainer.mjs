@@ -48,14 +48,14 @@ class MainContainer extends ConfigurationViewport {
 
     /** @summary Returns the EV trip-evaluation `Neo.container.Base` config with multi-step `Neo.component.Process` forms. @returns {Object} */
     createExampleComponent() {
-        const me            = this,
+        let me              = this,
               onRangeChange = me.onRangeChange.bind(me);
 
         return {
-            module      : Container,
-            maxWidth    : 450,
-            maxHeight   : '100%',
-            style       : {
+            module   : Container,
+            maxWidth : 450,
+            maxHeight: '100%',
+            style    : {
                 overflowY: 'auto',
                 margin   : '0 auto'
             },
@@ -211,10 +211,10 @@ class MainContainer extends ConfigurationViewport {
                     minValue : -20,
                     maxValue : 50
                 }, {
-                    module : Button,
-                    text   : 'Speichern und Auswerten',
-                    ui     : 'secondary',
-                    style  : {
+                    module: Button,
+                    text  : 'Speichern und Auswerten',
+                    ui    : 'secondary',
+                    style : {
                         minHeight   : '50px',
                         marginBottom: '35px'
                     },
@@ -230,7 +230,7 @@ class MainContainer extends ConfigurationViewport {
      * @param {Object} opts
      */
     onConfigChange(config, opts) {
-        const processes = Neo.find({ntype: 'process'});
+        let processes = Neo.find({ntype: 'process'});
 
         processes.forEach(process => {
             process[config] = opts.value
@@ -244,7 +244,7 @@ class MainContainer extends ConfigurationViewport {
         super.onConstructed();
 
         // Wetterdaten von Berlin Tiergarten
-        const me         = this,
+        let me           = this,
               weatherUrl = 'https://api.open-meteo.com/v1/forecast?latitude=52.51239766781255&longitude=13.35733940978727&current_weather=true';
 
         fetch(weatherUrl).then(async response => {
@@ -262,7 +262,7 @@ class MainContainer extends ConfigurationViewport {
      * @param {Object} data
      */
     onRangeChange(data) {
-        const me                      = this,
+        let me                        = this,
               startBattery            = me.down({flag: 'start-battery'}).value,
               endBatteryEl            = me.down({flag: 'end-battery'}),
               endBattery              = endBatteryEl.value,
@@ -272,13 +272,13 @@ class MainContainer extends ConfigurationViewport {
               additionalInformationEl = me.down({flag: 'additional-information'});
 
         if (startKm) {
-            const startProcess = this.down({flag: 'start-process'});
+            let startProcess = this.down({flag: 'start-process'});
 
             startProcess.arrowColor = '#12FE88'
         }
 
         if (endKm) {
-            const startProcess = this.down({flag: 'end-process'});
+            let startProcess = this.down({flag: 'end-process'});
 
             startProcess.arrowColor = '#12FE88'
         }
@@ -292,7 +292,7 @@ class MainContainer extends ConfigurationViewport {
         }
 
         if (startKm && endKm) {
-            const resultEl      = me.down({flag: 'result'}),
+            let resultEl        = me.down({flag: 'result'}),
                   kwpMaxEl      = me.down({flag: 'max-capacity'}),
                   remainKwhEl   = me.down({flag: 'remain-kWh'}),
                   averageKwhEl  = me.down({flag: 'average-kWh'}),
@@ -315,8 +315,8 @@ class MainContainer extends ConfigurationViewport {
      * Shows a toast
      */
     onSaveClick() {
-        const averageKwh = this.down({flag: 'average-kWh'}).value;
-        let msg     = `Du hast einen durchschnittlichen Verbrauch von ${averageKwh} kwh/100km.`,
+        let averageKwh = this.down({flag: 'average-kWh'}).value;
+        let msg        = `Du hast einen durchschnittlichen Verbrauch von ${averageKwh} kwh/100km.`,
             iconCls = 'fa fa-user-tie',
             title   = 'results',
             ui;

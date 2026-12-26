@@ -1,27 +1,27 @@
-import Component                                from '../../component/Base.mjs';
-import Authoring                                from './model/Authoring.mjs';
-import Container                                from '../../container/Base.mjs';
-import NeoArray                                 from '../../util/Array.mjs';
-import {isDescriptor}                           from '../../core/ConfigSymbols.mjs';
-import ClassSystemUtil                          from '../../util/ClassSystem.mjs';
-import HeaderActionPolicy                       from './projection/HeaderActionPolicy.mjs';
-import HeaderActions                            from './plugin/HeaderActions.mjs';
-import LayoutAdapter                            from './projection/LayoutAdapter.mjs';
-import Maximize                                 from './plugin/Maximize.mjs';
-import MotionSignal                             from './projection/MotionSignal.mjs';
-import NativeVesselTransaction                  from './window/NativeVesselTransaction.mjs';
-import PreviewProducer                          from './interaction/PreviewProducer.mjs';
-import PerspectiveSelection                     from './interaction/PerspectiveSelection.mjs';
-import PerspectiveState                         from './projection/PerspectiveState.mjs';
-import ProjectionCycle                          from './projection/Cycle.mjs';
-import Reconciler                               from './projection/Reconciler.mjs';
-import StateProvider                            from '../../state/Provider.mjs';
-import TearOut                                  from './window/TearOut.mjs';
-import {retireParticipation, syncParticipation} from './window/ParticipationLifecycle.mjs';
-import WorkspaceDocument                        from './model/WorkspaceDocument.mjs';
-import Operations                               from './model/Operations.mjs';
-import PreviewContract                          from './model/PreviewContract.mjs';
-import TopologySeams                            from './window/TopologySeams.mjs';
+import Component               from '../../component/Base.mjs';
+import Authoring               from './model/Authoring.mjs';
+import Container               from '../../container/Base.mjs';
+import NeoArray                from '../../util/Array.mjs';
+import {isDescriptor}          from '../../core/ConfigSymbols.mjs';
+import ClassSystemUtil         from '../../util/ClassSystem.mjs';
+import HeaderActionPolicy      from './projection/HeaderActionPolicy.mjs';
+import HeaderActions           from './plugin/HeaderActions.mjs';
+import LayoutAdapter           from './projection/LayoutAdapter.mjs';
+import Maximize                from './plugin/Maximize.mjs';
+import MotionSignal            from './projection/MotionSignal.mjs';
+import NativeVesselTransaction from './window/NativeVesselTransaction.mjs';
+import PreviewProducer         from './interaction/PreviewProducer.mjs';
+import PerspectiveSelection    from './interaction/PerspectiveSelection.mjs';
+import PerspectiveState        from './projection/PerspectiveState.mjs';
+import ProjectionCycle         from './projection/Cycle.mjs';
+import Reconciler              from './projection/Reconciler.mjs';
+import StateProvider           from '../../state/Provider.mjs';
+import TearOut                 from './window/TearOut.mjs';
+import ParticipationLifecycle  from './window/ParticipationLifecycle.mjs';
+import WorkspaceDocument       from './model/WorkspaceDocument.mjs';
+import Operations              from './model/Operations.mjs';
+import PreviewContract         from './model/PreviewContract.mjs';
+import TopologySeams           from './window/TopologySeams.mjs';
 
 // The workspace classes already warned that a torn-out window has no way back (see projectDockModel)
 const unreachableReturnWarned = new Set();
@@ -612,13 +612,12 @@ class Workspace extends Container {
     tearOutHandlers = null
 
     /**
-     * The opener's handle of each bound tear-out vessel, by Group key: `{nativeHandleKey, ownerWindowId}`.
-     * It outlives the vessel's route-less reloads, so a release can still ask whether the window closed
-     * ({@link Neo.dashboard.dock.window.NativeVesselTransaction#holdReleasedVessel}).
-     * @member {Object} vesselHandles={}
+     * Set while this workspace runs without a page, because one of its panes is in another window: the Group slot the
+     * reloaded page comes back to, and whether the page held only this one of its class (see {@link #takeRetained}).
+     * @member {{onlyOne: Boolean, workspaceKey: String}|null} retention=null
      * @protected
      */
-    vesselHandles = {}
+    retention = null
 
     /**
      * Item ids with a `dockReload()` invocation in flight — the single-flight guard: a second
@@ -661,7 +660,7 @@ class Workspace extends Container {
 
     /** @summary Validates runtime intent against the captured declarations. @param {String} value @returns {String} */
     beforeSetActivePerspective(value) {
-        const selection = this.perspectiveSelection;
+        let selection = this.perspectiveSelection;
         if (selection?.initialized) return selection.accept(value);
         if (this.isConstructed && !selection && value !== null) {
             console.error('No declared perspectives are available');
@@ -744,7 +743,7 @@ class Workspace extends Container {
                 applyOperation      : descriptor => this.applyTearOutOperation(descriptor),
                 awaitRefresh        : () => this.refreshPromise,
                 closeVessel         : vessel => this.nativeWindows?.retire(this.id, vessel) ?? false,
-                commitReturn        : document => this.onDockZoneDocumentChange(document),
+                commitReturn        : document => this.onDockZoneDocumentChange({document}),
                 findContainingTabsId: (document, itemId) => WorkspaceDocument.findContainingTabsId(document, itemId),
                 getDocument         : () => this.dockModel,
                 materializePane     : itemId => this.materializeDockPane(itemId),
@@ -762,7 +761,7 @@ class Workspace extends Container {
                 },
                 onPaneReturn: data => this.onDockPaneReturn(data),
                 openVessel  : async request => {
-                    const manager = await this.loadTransactionManager();
+                    let manager = await this.loadTransactionManager();
                     this.resolveTopologyGroup(manager);
                     return this.nativeWindows?.acquire(this.id, request) ?? null
                 },
@@ -842,7 +841,7 @@ class Workspace extends Container {
      * @protected
      */
     onAfterConstructed() {
-        const me = this, errors = [], supplied = me.dockModel !== null;
+        let me = this, errors = [], supplied = me.dockModel !== null;
 
         if (supplied) Authoring.validateDocument(me.dockModel, errors);
         if (errors.length) throw new Error(`dockModel: ${errors.join('; ')}`);
@@ -850,14 +849,14 @@ class Workspace extends Container {
         if (me.perspectives !== null || me.zones !== null || me.panes !== null || me.activePerspective !== null) {
             me.perspectiveSelection = Neo.create(PerspectiveSelection, {workspace: me})
         }
-        const declaration = me.perspectiveSelection?.capture() ?? me.zones, lowered = !supplied && Authoring.isDocument(declaration);
+        let declaration = me.perspectiveSelection?.capture() ?? me.zones, lowered = !supplied && Authoring.isDocument(declaration);
 
         if (me.panes !== null || me.zones !== null || me.perspectives !== null) {
             // A lowered active declaration is the first document itself; the pane catalog still lowers alone.
-            const {document, errors} = Authoring.fromZones(me.panes ?? {}, supplied || lowered ? {type: 'edge-zone'} : declaration ?? {type: 'edge-zone'});
+            let {document, errors} = Authoring.fromZones(me.panes ?? {}, supplied || lowered ? {type: 'edge-zone'} : declaration ?? {type: 'edge-zone'});
             if (errors.length) throw new Error(errors.join('; '));
 
-            const declarations = Neo.clone(me.panes ?? {}, true, true), ids = new Set();
+            let declarations = Neo.clone(me.panes ?? {}, true, true), ids = new Set();
             Object.entries(declarations).forEach(([key, pane]) => {
                 pane.id ||= Neo.getId('dock-pane');
                 if (ids.has(pane.id) || Neo.get(pane.id)) errors.push(`panes.${key}.id: already in use`);
@@ -889,13 +888,13 @@ class Workspace extends Container {
      * @returns {Promise<{document:Object, errors:String[]}>}
      */
     async openPane(itemId, target) {
-        const me = this, item = me.getPaneDeclaration(itemId) && me.declaredPaneItems[itemId];
+        let me = this, item = me.getPaneDeclaration(itemId) && me.declaredPaneItems[itemId];
         if (!item) return {document: me.dockModel, errors: [`unknown declared pane "${itemId}"`]};
 
-        const descriptor = {operation: 'addItem', itemId, item, ...(target === undefined ? {} : {target})},
+        let   descriptor = {operation: 'addItem', itemId, item, ...(target === undefined ? {} : {target})},
               result     = me.applyDockZoneOperation(descriptor);
 
-        if (!result.errors.length) await me.onDockZoneDocumentChange(result.document, descriptor, me);
+        if (!result.errors.length) await me.onDockZoneDocumentChange({descriptor, document: result.document, source: me});
         return result.errors.length ? result : {document: me.dockModel, errors: []}
     }
 
@@ -918,7 +917,7 @@ class Workspace extends Container {
      * @protected
      */
     getPaneDeclaration(itemId) {
-        const declarations = this.paneDeclarations;
+        let declarations = this.paneDeclarations;
         return declarations && Object.hasOwn(declarations, itemId) ? declarations[itemId] : null
     }
 
@@ -932,6 +931,21 @@ class Workspace extends Container {
         Object.entries(this.paneDeclarations || {}).forEach(([itemId, config]) => {
             if (!document?.items?.[itemId]) this.settleDockPane(Neo.get(config.id))
         })
+    }
+
+    /**
+     * @summary Gives a reloaded page the workspace which kept running while one of its panes was in another window.
+     *
+     * A host asks before it creates its workspace: `Workspace.takeRetained(me.windowId) ?? {module: Workspace}`.
+     * Call it on the host's own class; a page with two workspaces of one class also passes the `reference`. The
+     * instance keeps the configs of the page it came from, so a host sets those again which it derives from the window.
+     * A host that does not ask starts afresh: the other window keeps its live pane until it closes.
+     * @param {String} windowId The asking page's window.
+     * @param {String} [reference]
+     * @returns {Neo.dashboard.dock.Workspace|null} `null` on a first load, and after a page none of whose panes was out.
+     */
+    static takeRetained(windowId, reference) {
+        return NativeVesselTransaction.takeRetained({reference, windowId, Workspace: this})
     }
 
     /**
@@ -965,7 +979,7 @@ class Workspace extends Container {
      * @returns {void}
      */
     bindNativeWindowSource(manager=this.transactionManager ?? Neo.manager?.Transaction) {
-        const me = this;
+        let me = this;
         if (!manager || !me.topologyGroupId || me.nativeWindows ||
             !me.tearOutHandlers && (!me.workspaceSet || me.nativeWindowClosePolicy === null)) return;
         me.nativeWindows = manager.getNativeLifecycle(me.topologyGroupId);
@@ -980,40 +994,38 @@ class Workspace extends Container {
                 return !me.isDestroyed && !!Neo.apps[context.windowId]
             },
             bound: async context => {
-                const {connection, itemId, owned} = context;
+                let {connection, itemId, owned} = context;
                 if (owned && !me.tearOutHandlers.reparentAdopted(itemId, connection)) {
                     me.tearOutHandlers.compensateFailedAdoption(itemId, me.nativeWindows.getOwner(me.id, connection.workspaceKey));
                     throw new Error(`Workspace ${me.id}: tear-out pane "${itemId}" could not enter its admitted vessel`)
                 }
-                NativeVesselTransaction.watchVesselHandle(me.vesselHandles, connection);
                 await me.afterTearOutWindowConnect(context)
             },
             ownerChanged  : ({itemId, entry, connection, merge}) => me.afterNativeOwnerChange(itemId, entry, connection, merge),
             unbind        : data => me.onNativeWindowRelease(data),
             bindingExpired: data => me.onNativeWindowRelease({...data, expired: true}),
             released      : async context => {
-                delete me.vesselHandles[context.workspaceKey];
-                const pane = await me.tearOutHandlers.onBindingReleased(context);
+                let pane = await me.tearOutHandlers.onBindingReleased(context);
                 me.afterTearOutWindowDisconnect({...context, pane})
             },
             expired: async context => {
-                const committed = !!context.entry;
+                let committed = !!context.entry;
 
                 // A vessel that never bound has no binding to release, so this is the one route on
                 // which the host was never asked whether it retains the vessel. Ask the same hook
                 // `unbind` routes to — with the slot the lease freed and no window, since none ever
                 // bound — before handing the pane back to the return flow, which for a host that
                 // moved the item into the vessel's own document would settle a live pane.
-                const disposition = await me.onNativeWindowRelease({...context.data, windowId: null, expired: true});
+                let disposition = await me.onNativeWindowRelease({...context.data, windowId: null, expired: true});
                 if (disposition === false || disposition?.retained === true) {
                     me.afterTearOutWindowDisconnect({...context, committed, expired: true, pane: null, recovered: false});
                     return
                 }
 
-                delete me.vesselHandles[context.workspaceKey];
-                const pane = await me.tearOutHandlers.onBindingReleased({...context, committed});
+                let pane = await me.tearOutHandlers.onBindingReleased({...context, committed});
                 me.afterTearOutWindowDisconnect({...context, committed, expired: true, pane})
-            }
+            },
+            leaseEnded: () => NativeVesselTransaction.releaseRetained(me)
         })
     }
 
@@ -1041,11 +1053,7 @@ class Workspace extends Container {
      * @returns {Boolean|Object|Promise<Boolean|Object>} Retention disposition for the native lifecycle.
      */
     onNativeWindowRelease(data) {
-        const {nativeWindows} = this,
-              disposition     = NativeVesselTransaction.releaseWorkspace({workspaceSet: this.workspaceSet, nativeWindows}, data);
-
-        return disposition === true ? NativeVesselTransaction.holdReleasedVessel({handles: this.vesselHandles,
-            nativeWindows, sourceId: this.id, tearOut: this.tearOutHandlers}, data) : disposition
+        return NativeVesselTransaction.releaseWindow(this, data)
     }
 
     /**
@@ -1057,7 +1065,7 @@ class Workspace extends Container {
      * @returns {Object} Seams for WorkspaceSet.register.
      */
     getDockParticipantSeams(bindingKey) {
-        const me = this;
+        let me = this;
         return {
             bindingKey, componentId: me.id,
             getDocument            : () => me.dockModel,
@@ -1069,7 +1077,6 @@ class Workspace extends Container {
                 returnTarget : () => me.nativeWindowReturnTargetKey,
                 windowId     : () => me.windowId,
                 ownerWindowId: () => me.getNativeWindowOwnerWindowId(),
-                route        : () => me.getNativeWindowRoute(),
                 placements   : () => me.getNativeWindowReturnPlacements(),
                 openConfig   : reservation => me.getNativeWindowOpenConfig(reservation),
                 detach       : data => me.onNativeWindowDetached(data),
@@ -1077,9 +1084,6 @@ class Workspace extends Container {
             }
         }
     }
-
-    /** @summary Resolves this render target's opener-minted native route. @returns {Object|null} */
-    getNativeWindowRoute() { return Neo.manager.Window.get(this.windowId)?.nativeRoute ?? null }
 
     /** @summary Resolves the live opener that may embody a retained workspace. @returns {String|null} */
     getNativeWindowOwnerWindowId() { return this.windowId }
@@ -1136,7 +1140,7 @@ class Workspace extends Container {
         let me = this;
 
         if (!me.topologyGroupId && me.windowId) {
-            const groupId = manager?.findByWindow(me.windowId)?.groupId;
+            let groupId = manager?.findByWindow(me.windowId)?.groupId;
 
             groupId && (me.topologyGroupId = groupId)
         }
@@ -1188,11 +1192,10 @@ class Workspace extends Container {
 
         try {
             // The vessel's size rule lives with the Group's placement, which a single-window app never loads.
-            let [hostUrl, winData, {default: Placement}, {default: NativeVesselTransaction}] = await Promise.all([
+            let [hostUrl, winData, {default: Placement}] = await Promise.all([
                     Neo.Main.getByPath({path: 'document.URL', windowId}),
                     Neo.Main.getWindowData({windowId}),
-                    import('./window/Placement.mjs'),
-                    import('./window/NativeVesselTransaction.mjs')
+                    import('./window/Placement.mjs')
                 ]),
                 url = new URL(hostUrl);
 
@@ -1207,7 +1210,7 @@ class Workspace extends Container {
                 top             = Math.round((proxyRect?.y ?? 120) + ((winData?.outerHeight - winData?.innerHeight) || 0) + (winData?.screenTop || 0)),
                 windowName      = me.tearOutWindowName(itemId, topologyIdentity?.workspaceKey);
 
-            const opened = await NativeVesselTransaction.openVessel({
+            let opened = await NativeVesselTransaction.openVessel({
                 nativeCapabilities: {close: true, position: true, resize: true},
                 topologyIdentity,
                 url               : url.href,
@@ -1235,20 +1238,17 @@ class Workspace extends Container {
      * ({@link Neo.dashboard.dock.window.NativeVesselTransaction#closeVessel}) for the vessels this
      * workspace opens by default: identity, route authority and dispatch, with no staged embodiment to
      * settle. A host that stages embodiment or keeps close receipts overrides this and calls the same
-     * routine with its own descriptor. The routine loads on first use, so a single-window app never pays
-     * for it. A refusal is `false`, which retains retry authority.
+     * routine with its own descriptor. A refusal is `false`, which retains retry authority.
      * @param {Object} vessel
      * @returns {Promise<Boolean>}
      * @protected
      */
     async closeTearOutVessel(vessel) {
-        // Resolved before the await, the vessel's expected name included: a close can race teardown, and
-        // `destroy()` deletes the own properties a `tearOutWindowName` override may read.
-        const
-            {id, nativeWindows, windowId}      = this,
-            windowName                         = vessel?.itemId && this.tearOutWindowName(vessel.itemId, vessel.workspaceKey),
-            windowNameFor                      = itemId => itemId === vessel?.itemId ? windowName : null,
-            {default: NativeVesselTransaction} = await import('./window/NativeVesselTransaction.mjs');
+        // The vessel's expected name is resolved now: a close can race teardown, and `destroy()` deletes the own
+        // properties a `tearOutWindowName` override may read.
+        let {id, nativeWindows, windowId} = this,
+            windowName                    = vessel?.itemId && this.tearOutWindowName(vessel.itemId, vessel.workspaceKey),
+            windowNameFor                 = itemId => itemId === vessel?.itemId ? windowName : null;
 
         return NativeVesselTransaction.closeVessel({nativeWindows, ownerWindowId: windowId, sourceId: id, windowNameFor}, vessel)
     }
@@ -1274,7 +1274,7 @@ class Workspace extends Container {
      * @protected
      */
     tearOutKeySuffix(itemId, workspaceKey) {
-        const preferred = this.tearOutWorkspaceKey(itemId);
+        let preferred = this.tearOutWorkspaceKey(itemId);
 
         return workspaceKey?.startsWith(preferred) ? workspaceKey.slice(preferred.length) : ''
     }
@@ -1317,7 +1317,7 @@ class Workspace extends Container {
             itemId   = operation?.itemId;
 
         detached && me.tearOutHandlers.capturePane(itemId);
-        me.onDockZoneDocumentChange(document, operation, me);
+        me.onDockZoneDocumentChange({descriptor: operation, document, source: me});
         detached && me.tearOutHandlers.adoptPane(itemId, vessel, me.nativeWindows.getConnection(me.id, vessel?.workspaceKey))
     }
 
@@ -1360,7 +1360,7 @@ class Workspace extends Container {
     materializeDockPane(itemId) {
         if (this.resolveLivePane(itemId)) return null;
 
-        const nodeId = WorkspaceDocument.findContainingTabsId(this.dockModel, itemId),
+        let   nodeId = WorkspaceDocument.findContainingTabsId(this.dockModel, itemId),
               body   = nodeId && this.getDockHost()?.down({dockNodeId: nodeId, dockNodeType: 'tabs'})?.getCardContainer(),
               index  = body?.items.findIndex(item => !(item instanceof Neo.core.Base) && item?.dockItemId === itemId) ?? -1;
 
@@ -1401,10 +1401,10 @@ class Workspace extends Container {
      * @protected
      */
     resolveLivePane(itemId) {
-        const matches = this.getDockHost()?.down({dockItemId: itemId}, false) || [];
+        let matches = this.getDockHost()?.down({dockItemId: itemId}, false) || [];
 
         return matches.find(component => {
-            const cls = component?.cls || [];
+            let cls = component?.cls || [];
 
             return !cls.includes('neo-button')
                 && !component?.ntype?.endsWith('button')
@@ -1436,7 +1436,7 @@ class Workspace extends Container {
      * @protected
      */
     reportDockAdoptionFailure(data) {
-        const me = this;
+        let me = this;
 
         console.warn(
             `Dock tear-out: "${data.itemId}" could not enter its admitted vessel; the vessel was retired and the pane ${data.reintegrated ? 'returned' : 'was NOT returned'}`,
@@ -1462,7 +1462,7 @@ class Workspace extends Container {
      * @protected
      */
     resolveDockReturnDescriptor(document, itemId, placement) {
-        const target = placement || {
+        let target = placement || {
             tabsNodeId: Object.entries(document?.nodes || {}).find(([, node]) => node.type === 'tabs')?.[0]
         };
 
@@ -1503,7 +1503,7 @@ class Workspace extends Container {
      * @protected
      */
     reparentDockPane(pane, target={}, itemId) {
-        const app        = Neo.apps[target.windowId],
+        let   app        = Neo.apps[target.windowId],
               oldParent  = pane?.parent,
               sourceRoot = oldParent && oldParent.parent?.getCardContainer?.() === oldParent ? oldParent.parent : oldParent;
 
@@ -1714,7 +1714,7 @@ class Workspace extends Container {
      * @param {...*} args
      */
     destroy(...args) {
-        const me = this;
+        let me = this;
         me.retireDockParticipation();
         me.perspectiveSelection?.destroy();
         me.perspectiveSelection = null;
@@ -1837,7 +1837,7 @@ class Workspace extends Container {
      * @returns {Promise<Neo.dashboard.dock.window.Participation|null>}
      */
     syncDockParticipation(options) {
-        return syncParticipation(this, options)
+        return ParticipationLifecycle.syncParticipation(this, options)
     }
 
     /**
@@ -1845,7 +1845,7 @@ class Workspace extends Container {
      * @protected
      */
     retireDockParticipation() {
-        retireParticipation(this)
+        ParticipationLifecycle.retireParticipation(this)
     }
 
     /**
@@ -1894,7 +1894,7 @@ class Workspace extends Container {
      * @returns {Boolean}
      */
     get dockPopOutActionActive() {
-        const me = this;
+        let me = this;
 
         // The capability gates the ENGINE-owned path only. A host that supplies its own
         // `tearOutHandlers` with the lifecycle off has already asserted it can open a vessel — by
@@ -1950,7 +1950,7 @@ class Workspace extends Container {
      * @protected
      */
     forEachDockRail(callback) {
-        const visit = component => {
+        let visit = component => {
             if (!component || component.isDestroyed) return;
 
             if (component.dockNodeType === 'edge-rail') {
@@ -2046,7 +2046,7 @@ class Workspace extends Container {
      * @protected
      */
     async releaseStaleRevealPanes(document) {
-        const pending = [];
+        let pending = [];
 
         this.forEachDockRail(rail => {
             // A rail leave path (the pin escape, a reconciled leaver) starts its release without
@@ -2088,10 +2088,10 @@ class Workspace extends Container {
     afterSetMounted(value, oldValue) {
         super.afterSetMounted(value, oldValue);
 
-        const me = this;
+        let me = this;
 
         if (value && me.departedProjection) {
-            const parked = me.departedProjection;
+            let parked = me.departedProjection;
 
             me.departedProjection = null;
             return me.chainProjection(parked)
@@ -2102,7 +2102,7 @@ class Workspace extends Container {
         }
 
         if (!me.getDockHost()?.items?.[me.dockShellIndex]) {
-            me.onDockZoneDocumentChange(me.dockModel);
+            me.onDockZoneDocumentChange({document: me.dockModel});
             return me.refreshPromise
         }
 
@@ -2165,7 +2165,7 @@ class Workspace extends Container {
         result     = me.applyDockZoneOperation(descriptor);
 
         if (result && !result.errors?.length && result.document) {
-            me.onDockZoneDocumentChange(result.document, descriptor, container)
+            me.onDockZoneDocumentChange({descriptor, document: result.document, source: container})
         } else if (container) {
             let itemIds = container.getTabBar()?.sortZoneConfig?.dockItemIds || [],
                 index   = itemIds.indexOf(committed);
@@ -2214,7 +2214,7 @@ class Workspace extends Container {
         // The engine's own rows live on the header-actions plugin, each gated there on this
         // class's `enableDock*Action` config; an action the plugin does not own — or every action,
         // when a consumer declined the plugin — answers `undefined` and falls through.
-        const handled = this.getPlugin('dock-header-actions')?.onDockHeaderAction({action, dockNodeId, tabContainer});
+        let handled = this.getPlugin('dock-header-actions')?.onDockHeaderAction({action, dockNodeId, tabContainer});
 
         if (handled !== undefined) {
             return handled
@@ -2312,11 +2312,11 @@ class Workspace extends Container {
      * @returns {Object}
      */
     getRefreshOptions(descriptor, source) {
-        const operations = Object.hasOwn(descriptor ?? {}, 'operations') ? descriptor.operations : [descriptor],
+        let   operations = Object.hasOwn(descriptor ?? {}, 'operations') ? descriptor.operations : [descriptor],
               classes    = new Set(Array.isArray(operations)
                   ? operations.map(value => Operations.changeClassFor(value?.operation)) : []);
 
-        const changeClass = classes.size === 1 ? classes.values().next().value : null;
+        let changeClass = classes.size === 1 ? classes.values().next().value : null;
 
         if (changeClass === 'geometry') return {geometryOnly: true};
 
@@ -2402,7 +2402,7 @@ class Workspace extends Container {
             let result = me.applyDockZoneOperation(descriptor);
 
             if (result && !result.errors?.length && result.document) {
-                me.onDockZoneDocumentChange(result.document, descriptor, me)
+                me.onDockZoneDocumentChange({descriptor, document: result.document, source: me})
             }
         }
     }
@@ -2422,26 +2422,33 @@ class Workspace extends Container {
      * refresh's own outcome, so a rejection is the awaiting caller's to observe and the next
      * commit still projects. The one-use `addTab` correlation and the refresh options are captured
      * in THIS closure, so they are consumed by exactly one projection.
-     * @param {Object|null} document The committed dock-zone document; `null` clears the workspace
+     * @param {Object}      [data={}]
+     * @param {Object|null} [data.descriptor=null] The semantic operation that produced `document`.
+     * @param {Object|null} [data.document=null]   The committed dock-zone document; `null` clears the workspace
      *     toward the empty projection.
-     * @param {Object|null} [descriptor=null] The semantic operation that produced `document`.
-     * @param {Object|null} [source=null] The committing surface, when it identifies itself.
+     * @param {Object|null} [data.source=null]     The committing surface, when it identifies itself.
      * @returns {Promise} The scheduled projection's outcome.
      */
-    onDockZoneDocumentChange(document, descriptor=null, source=null) {
-        const me = this, set = me.workspaceSet;
+    onDockZoneDocumentChange({descriptor=null, document=null, source=null}={}) {
+        let me  = this,
+            set = me.workspaceSet;
+
         if (set && me.topologyGroupId && document !== me.dockModel) {
-            const manager      = Neo.manager.Transaction;
-            const workspaceKey = me.workspaceKey ?? set.ids()
-                .find(key => manager.getParticipant(me.topologyGroupId, key)?.componentId === me.id);
+            let workspaceKey = me.workspaceKey ?? set.ids()
+                .find(key => Neo.manager.Transaction.getParticipant(me.topologyGroupId, key)?.componentId === me.id);
+
             if (!workspaceKey) return Promise.reject(new Error('dock participant not registered'));
-            const pending = descriptor?.operation
+
+            let pending = descriptor?.operation
                 ? set.commit(workspaceKey, [descriptor], {provenance: {origin: 'human'}})
                 : set.write({[workspaceKey]: document}, {cause: 'dock', provenance: {origin: 'human'}});
+
             pending.catch(error => Neo.logError(error));
             return pending
         }
-        const projection = me.projectDockZoneDocument(document, descriptor, source, {previousDocument: me.dockModel});
+
+        let projection = me.projectDockZoneDocument(document, descriptor, source, {previousDocument: me.dockModel});
+
         me.dockModel = document;
         return projection
     }
@@ -2457,7 +2464,7 @@ class Workspace extends Container {
      * @returns {Promise} This projection's outcome.
      */
     projectDockCommit(context) {
-        const project = () => this.projectDockZoneDocument(context.snapshot.participants[context.workspaceKey], context.descriptor, this, {
+        let project = () => this.projectDockZoneDocument(context.snapshot.participants[context.workspaceKey], context.descriptor, this, {
             isCurrent         : context.isCurrent,
             perspectiveContext: context,
             preserveItemIds   : context.preserveItemIds,
@@ -2504,7 +2511,7 @@ class Workspace extends Container {
 
         // The cycle's own record (see {@link #projectionCycle}), handed to the refresh beside the options
         // rather than inside them: the options are a consumer-visible contract, the cycle is not.
-        const cycle = me.projectionCycle = ProjectionCycle.replace(me.projectionCycle, me.refreshPromise);
+        let cycle = me.projectionCycle = ProjectionCycle.replace(me.projectionCycle, me.refreshPromise);
 
         // Header truth is written at the commit boundary: every leaf self-diffs, so the bindings
         // whose inputs this commit changed re-evaluate now — a lock reaches its header, its pane and
@@ -2522,7 +2529,7 @@ class Workspace extends Container {
         // recaptures stop waiting on their reads, so this projection never queues behind a read that may not answer.
         me.projectionAbort?.abort();
 
-        const projectionAbort = me.projectionAbort = new AbortController();
+        let projectionAbort = me.projectionAbort = new AbortController();
 
         return me.refreshPromise = cycle.run(tail, me, () => me.refreshDockWorkspace(tabInsertDescriptor, document, refreshOptions, cycle, projectionAbort))
     }
@@ -2582,7 +2589,7 @@ class Workspace extends Container {
             // deeper, and asking what `super` would have contributed keeps the check true as the
             // bundle grows. It also lets the error name what was dropped.
             if (me.enableDockTearOutLifecycle) {
-                const base = Workspace.prototype.getDockProjectionOptions.call(me),
+                let   base = Workspace.prototype.getDockProjectionOptions.call(me),
                       lost = Object.keys(base).filter(key => !(key in options));
 
                 if (lost.length) {
@@ -2695,7 +2702,7 @@ class Workspace extends Container {
      * @protected
      */
     async refreshDockWorkspace(tabInsertDescriptor=null, document=this.dockModel, refreshOptions={}, cycle=null, abort=null) {
-        const
+        let
             me                 = this,
             host               = me.getDockHost(),
             flip               = Neo.main?.addon?.DockFlip,
@@ -2757,7 +2764,7 @@ class Workspace extends Container {
 
         // The reconciler discards a retained tabs node's config whole, so a stand-in for one of its
         // items never enters a parent; only an item inside a NEW tabs node needs one, for button pairing.
-        const
+        let
             currentShell       = host.items?.[me.dockShellIndex],
             retainedTabNodeIds = new Set(currentShell ? Reconciler.collectProjectedTabs(currentShell).keys() : []),
             nextConfig         = me.projectDockModel(tabInsertDescriptor, (reference, item, itemId, nodeId) => {
@@ -2765,7 +2772,7 @@ class Workspace extends Container {
                     return null
                 }
 
-                const placeholder = me.createProjectionPlaceholder(itemId, item, reference);
+                let placeholder = me.createProjectionPlaceholder(itemId, item, reference);
 
                 placeholders.set(itemId, placeholder);
 
@@ -2775,10 +2782,10 @@ class Workspace extends Container {
         // The hook extends the reconciler's SEAMS, never its identity: only the three sanctioned
         // keys are read off its result — a hostile or accidental override cannot displace the
         // class-owned projection identity below.
-        const {onProjectionStaged, retainTopology: forcedRetainTopology, waitForOverflowProjection} =
+        let {onProjectionStaged, retainTopology: forcedRetainTopology, waitForOverflowProjection} =
             me.getReconcileOptions(document, refreshOptions) || {};
 
-        const projection = {
+        let projection = {
             cycle,
             geometryOnly,
             host,
@@ -2912,7 +2919,7 @@ class Workspace extends Container {
      * @protected
      */
     onDockProjectionFailed(error, document, tabInsertDescriptor, refreshOptions={}) {
-        const me = this;
+        let me = this;
 
         // Only the transaction's own typed failure is recoverable this way. Anything else is a bug
         // in the projection inputs and must keep its original loud path.
@@ -2920,7 +2927,7 @@ class Workspace extends Container {
             throw error
         }
 
-        const isRetry  = refreshOptions.isDockProjectionRetry === true,
+        let   isRetry  = refreshOptions.isDockProjectionRetry === true,
               recovery = error.projectionRecovery;
 
         console.warn(
@@ -2949,7 +2956,7 @@ class Workspace extends Container {
      * @protected
      */
     chainProjection({document, refreshOptions, tabInsertDescriptor}) {
-        const me    = this,
+        let   me    = this,
               abort = me.getProjectionAbort(),
               tail  = me.refreshPromise?.catch(() => {}) || Promise.resolve();
 
@@ -2985,7 +2992,7 @@ class Workspace extends Container {
      * @returns {Object|Neo.component.Base}
      */
     resolvePane(itemId, item) {
-        const declaration = this.paneDeclarations && this.getPaneDeclaration(itemId);
+        let declaration = this.paneDeclarations && this.getPaneDeclaration(itemId);
 
         if (declaration) {
             return Neo.get(declaration.id) || Neo.clone(declaration, true, true)
@@ -3007,7 +3014,7 @@ class Workspace extends Container {
      * @protected
      */
     resolveProjectedPane(itemId, item) {
-        const returning = this.tearOutHandlers?.takeReturningPane?.(itemId);
+        let returning = this.tearOutHandlers?.takeReturningPane?.(itemId);
 
         if (returning) {
             if (!returning.isDestroyed) {
@@ -3055,9 +3062,9 @@ class Workspace extends Container {
      * @returns {Object|Neo.component.Base|null}
      */
     resolveFreshPane(itemId, item) {
-        const declaration = this.paneDeclarations && this.getPaneDeclaration(itemId);
+        let declaration = this.paneDeclarations && this.getPaneDeclaration(itemId);
         if (declaration) {
-            const config = Neo.clone(declaration, true, true), live = Neo.get(declaration.id);
+            let config = Neo.clone(declaration, true, true), live = Neo.get(declaration.id);
             config.id = Neo.getId('dock-pane');
             if (Neo.typeOf(config.module) === 'Function' && live) config.module = live.constructor;
             return config
@@ -3102,5 +3109,94 @@ class Workspace extends Container {
         return this.getPlugin('dock-header-actions')?.recreateDockPane(itemId, livePane, options) ?? null
     }
 }
+
+/**
+ * Fires when `activePerspective` changes, not at creation. The new layout can still be on its way. A switch which fails
+ * fires a second time, back to the kept name.
+ * @event activePerspectiveChange
+ * @param {Object} data
+ * @param {String} data.oldValue
+ * @param {String} data.value    The name of a declared perspective
+ */
+
+/**
+ * Fires before a committed document gets projected into the shell, so a listener can release temporary view state. It
+ * also fires for a first projection on mount. A listener can not stop the change.
+ * @event beforeDockZoneDocumentChange
+ * @param {Object}      data
+ * @param {Object|null} data.descriptor       The operation which produced the document
+ * @param {Object|null} data.document         Null clears the workspace to the empty layout
+ * @param {Object|null} data.previousDocument
+ * @param {String}      [data.workspaceKey]   Set for a commit inside a multi window group
+ * @protected
+ */
+
+/**
+ * Fires when a plugin of the workspace fails to sync with a new layout. The refresh goes on with the next plugin.
+ * @event dockCollaboratorSyncFailed
+ * @param {Object}                       data
+ * @param {Neo.dashboard.dock.Workspace} data.component
+ * @param {Error}                        data.error
+ * @param {Neo.plugin.Base}              data.plugin
+ */
+
+/**
+ * Fires for a header button whose action the workspace does not run itself, such as one of your own from
+ * `resolveDockHeaderActions`.
+ * @event dockHeaderAction
+ * @param {Object}            data
+ * @param {String}            data.action       The name of the action
+ * @param {String}            data.dockNodeId   The tabs node of the header
+ * @param {Neo.tab.Container} data.tabContainer
+ */
+
+/**
+ * Fires when a torn out pane comes back: before it moves (`phase: 'before'`) and once that is done (`'after'`). With no
+ * place to go back to, only `'after'` fires. Needs `enableDockTearOutLifecycle`.
+ * @event dockPaneReturn
+ * @param {Object}                       data
+ * @param {Neo.dashboard.dock.Workspace} data.component
+ * @param {Error}                        [data.error]    A rejected projection, only on a failed `'after'`
+ * @param {String[]}                     [data.errors]   Why the document refused the return, only on a failed `'after'`
+ * @param {String}                       data.itemId
+ * @param {Neo.component.Base|null}      data.pane
+ * @param {String}                       data.phase      `'before'` or `'after'`
+ * @param {Boolean}                      [data.returned] Only on `'after'`, true when the return worked
+ */
+
+/**
+ * Fires when a rendering step fails while a document gets projected into the shell. The workspace then tries once more,
+ * unless this was that retry.
+ * @event dockProjectionFailed
+ * @param {Object}                       data
+ * @param {Neo.dashboard.dock.Workspace} data.component
+ * @param {Error}                        data.error
+ * @param {Boolean}                      data.isRetry   True when the failed run was the retry
+ * @param {String}                       data.recovery  `'retained-root'`, `'retired-staged'`, `'completed-swap'`,
+ * `'retired-initial'` or `'unrecoverable'`
+ */
+
+/**
+ * Fires when a rail reveals another auto-hidden item or none, and when the state of the reveal changes.
+ * @event dockRailRevealChange
+ * @param {Object}                              data
+ * @param {String|null}                         data.cause    Why the item before stopped being revealed, such as
+ * `'escape'` or `'tab'`; null when none did
+ * @param {Object}                              data.next     `revealedItemId` and `state`
+ * @param {Object}                              data.previous
+ * @param {Neo.dashboard.dock.interaction.Rail} data.rail
+ * @param {Object|null}                         data.railItem The tab data of the revealed item
+ */
+
+/**
+ * Fires when a torn out pane could not move into its new window, after the attempt to put it back.
+ * @event dockTearOutAdoptionFailed
+ * @param {Object}                       data
+ * @param {Neo.dashboard.dock.Workspace} data.component
+ * @param {Object}                       data.entry        The record of the window
+ * @param {String}                       data.itemId
+ * @param {Neo.component.Base|null}      data.pane
+ * @param {Boolean}                      data.reintegrated True when the pane is back in the layout
+ */
 
 export default Neo.setupClass(Workspace);

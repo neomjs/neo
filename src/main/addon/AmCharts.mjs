@@ -1,9 +1,9 @@
+/* global am4core, am4themes_dark */
 import Base      from './Base.mjs';
 import DomAccess from '../DomAccess.mjs';
 
 /**
- * Helper class to include amCharts into your neo.mjs app
- * https://www.amcharts.com/docs/v4/
+ * @summary Helper class to include amCharts into your neo.mjs app.
  * @class Neo.main.addon.AmCharts
  * @extends Neo.main.addon.Base
  */

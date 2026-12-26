@@ -51,11 +51,17 @@ class GitHubUser extends Component {
     }
 
     /**
+     * @summary Points the avatar at the new user, or hides it when there is none.
+     *
+     * The `<img>` node stays in the VDOM for both cases: grid cells get recycled while scrolling, and a stable
+     * structure avoids layout thrashing.
      * @param {String|null} value
      * @param {String|null} oldValue
+     * @protected
      */
     afterSetAvatarUrl(value, oldValue) {
-        let me = this;
+        let me     = this,
+            avatar = me.vdom.cn[0];
 
         if (value) {
             let urlStr = String(value);
@@ -68,38 +74,47 @@ class GitHubUser extends Component {
                 urlStr = url.toString();
             }
 
-            me.vdom.cn[0].src = urlStr;
-            me.update()
+            avatar.src   = urlStr;
+            avatar.style = null // Remove visibility: hidden
+        } else {
+            delete avatar.src;
+            avatar.style = {visibility: 'hidden'}
         }
+
+        me.update()
     }
 
     /**
+     * @summary Shows the full name, or clears the previous one when there is none.
      * @param {String|null} value
      * @param {String|null} oldValue
+     * @protected
      */
     afterSetFullName(value, oldValue) {
         let me = this;
 
-        if (value) {
-            me.vdom.cn[1].cn[1].text = value;
-            me.update()
-        }
+        me.vdom.cn[1].cn[1].text = value || '';
+        me.update()
     }
 
     /**
+     * @summary Links the username to its GitHub profile, or clears the link and its label when there is none.
      * @param {String|null} value
      * @param {String|null} oldValue
+     * @protected
      */
     afterSetUsername(value, oldValue) {
-        let me = this;
+        let me   = this,
+            link = me.vdom.cn[1].cn[0];
 
         if (value) {
-            let link = me.vdom.cn[1].cn[0];
-
-            link.href = `https://github.com/${value}`;
-            link.text = value;
-            me.update()
+            link.href = `https://github.com/${value}`
+        } else {
+            delete link.href
         }
+
+        link.text = value || '';
+        me.update()
     }
 }
 

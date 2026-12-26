@@ -6,6 +6,7 @@ import ViewportController    from './ViewportController.mjs';
 import ViewportStateProvider from './ViewportStateProvider.mjs';
 
 /**
+ * @summary Hosts the Portal header and the route-controlled content cards.
  * @class Portal.view.Viewport
  * @extends Neo.container.Viewport
  */
@@ -30,11 +31,6 @@ class Viewport extends BaseViewport {
          */
         controller: ViewportController,
         /**
-         * @member {Object} layout={ntype:'vbox',align:'stretch'}
-         * @reactive
-         */
-        layout: {ntype: 'vbox', align: 'stretch'},
-        /**
          * @member {Object[]} items
          */
         items: [{
@@ -55,9 +51,19 @@ class Viewport extends BaseViewport {
                 {module: () => import('./services/Container.mjs')},
                 {module: () => import('./examples/MainContainer.mjs')},
                 {module: () => import('./about/Container.mjs')},
-                {module: () => import('../../../docs/app/view/MainContainer.mjs')}
+                {
+                    module          : () => import('../../../docs/app/view/MainContainer.mjs'),
+                    controller      : null,
+                    exampleWindowUrl: './childapps/preview/index.html',
+                    routePrefix     : '/docs/'
+                }
             ]
         }],
+        /**
+         * @member {Object} layout={ntype:'vbox',align:'stretch'}
+         * @reactive
+         */
+        layout: {ntype: 'vbox', align: 'stretch'},
         /**
          * @member {Boolean} monitorSize=true
          * @reactive
@@ -77,12 +83,23 @@ class Viewport extends BaseViewport {
     }
 
     /**
+     * @summary Seeds `size` from the boot-time viewport measure before the first ResizeObserver
+     * report, so responsive consumers resolve before the first paint, then registers resize listening.
      * @param {Object} config
      */
     construct(config) {
         super.construct(config);
 
         let me = this;
+
+        // The first ResizeObserver report lands after the first paint. Seeding from the boot-time
+        // main-thread measure lets `size` consumers (e.g. the examples environment filter) resolve
+        // the correct responsive state before render. Each window keeps its own measure.
+        let viewportWidth = (Neo.windowConfigs?.[me.windowId] || Neo.config).viewportWidth;
+
+        if (me.size == null && viewportWidth > 0) {
+            me.size = me.getSize(viewportWidth)
+        }
 
         me.on('resize', me.onResize, me)
     }

@@ -1,8 +1,9 @@
-import BaseList  from '../../../../../src/list/Base.mjs';
+import BaseList   from '../../../../../src/list/Base.mjs';
 import BlogMedium from '../../../store/BlogMedium.mjs';
-import VDomUtil  from '../../../../../src/util/VDom.mjs';
+import VDomUtil   from '../../../../../src/util/VDom.mjs';
 
 /**
+ * @summary List view of the portal Medium articles with lazy image rendering on scroll.
  * @class Portal.view.news.medium.List
  * @extends Neo.list.Base
  */
@@ -105,25 +106,12 @@ class List extends BaseList {
     }
 
     /**
-     * @param {Neo.data.Store} value
-     * @param {Neo.data.Store} oldValue
-     */
-    afterSetStore(value, oldValue) {
-        super.afterSetStore(value, oldValue);
-
-        value.on({
-            load : 'onBlogPostStoreLoad',
-            scope: this.getController()
-        })
-    }
-
-    /**
      * @param {Object} record
      */
     createItemContent(record) {
         let {imageBasePath} = this;
 
-        const vdomCn = [
+        let vdomCn = [
             {cls: ['content'], data: {recordId: record.id}, cn: [
                 {cls: ['neo-relative'], cn: [
                     {cls: ['neo-full-size', 'preview-image'], flag: `image-${record.id}`},

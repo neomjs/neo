@@ -4,7 +4,7 @@ import ComponentManager from '../../manager/Component.mjs';
 import NeoArray         from '../../util/Array.mjs';
 
 /**
- * Abstract base class for form fields
+ * @summary Abstract base class for form fields.
  * @class Neo.form.field.Base
  * @extends Neo.component.Base
  */
@@ -112,11 +112,6 @@ class Field extends Component {
      */
     #pendingReferenceParents = new Map()
     /**
-     * An internal cache for formGroups of all parent levels
-     * @member {String|null} formGroupString=null
-     */
-    formGroupString = null
-    /**
      * @summary Compares the current submit value against the baseline stored in `originalConfig.value`.
      * Can get overridden in subclasses.
      * @returns {Boolean}
@@ -127,11 +122,6 @@ class Field extends Component {
 
         return !Neo.isEqual(me.getSubmitValue(), baseline)
     }
-    /**
-     * An internal cache for formGroup(s) and the field name
-     * @member {String|null} path=null
-     */
-    path = null
 
     /**
      * @param {Object} config
@@ -153,19 +143,35 @@ class Field extends Component {
     }
 
     /**
-     * @summary Applies ancestor `form.Container#fieldDefaults` when a pre-constructed field is dynamically
-     * reparented into a container hierarchy inside a form.
-     * @param {String|null} value
-     * @param {String|null} oldValue
+     * @summary Syncs the rendered input `name` attribute when `formGroup` changes after construction.
+     * @param {String|null} value    The new form group name
+     * @param {String|null} oldValue The previous form group name
+     * @protected
+     */
+    afterSetFormGroup(value, oldValue) {
+        oldValue !== undefined && this.syncInputName()
+    }
+
+    /**
+     * @summary Applies ancestor `form.Container#fieldDefaults` and syncs the rendered input `name`
+     * when a field is dynamically reparented or detached.
+     * @param {String|null} value    The new parent component id
+     * @param {String|null} oldValue The previous parent component id
      * @protected
      */
     afterSetParentId(value, oldValue) {
         super.afterSetParentId(value, oldValue);
 
-        if (oldValue !== undefined && value && value !== 'document.body') {
-            this.applyParentFieldDefaults();
-            this.#pendingFieldReferences.size > 0 && this.#flushPendingFieldReferences();
-            this.reference && Field.#notifyPendingReferences()
+        if (oldValue !== undefined) {
+            let me = this;
+
+            if (value && value !== 'document.body') {
+                me.applyParentFieldDefaults();
+                me.#pendingFieldReferences.size > 0 && me.#flushPendingFieldReferences();
+                me.reference && Field.#notifyPendingReferences()
+            }
+
+            me.syncInputName()
         }
     }
 
@@ -246,14 +252,22 @@ class Field extends Component {
     }
 
     /**
-     * Triggered after the name config got changed
-     * @param {String|null} value
-     * @param {String|null} oldValue
+     * @summary Syncs the rendered input `name` attribute when `name` changes.
+     * @param {String|null} value    The new field name
+     * @param {String|null} oldValue The previous field name
      */
     afterSetName(value, oldValue) {
-        let me = this;
+        this.syncInputName()
+    }
 
-        me.renderName && me.changeInputElKey('name', me.renderPath ? me.getPath() : value)
+    /**
+     * @summary Syncs the rendered input `name` attribute when `renderName` changes after construction.
+     * @param {Boolean} value    Whether to render the input `name` attribute
+     * @param {Boolean} oldValue The previous `renderName` state
+     * @protected
+     */
+    afterSetRenderName(value, oldValue) {
+        oldValue !== undefined && this.syncInputName()
     }
 
     /**
@@ -298,31 +312,21 @@ class Field extends Component {
     }
 
     /**
-     * Triggered when accessing the formGroup config
-     * @param {String|null} value
-     * @returns {String|null} parents
+     * @summary Computes the dot-joined `formGroup` chain from ancestors down to this field.
+     * @param {String|null} value This field's own `formGroup` value
+     * @returns {String}
      * @protected
      */
     beforeGetFormGroup(value) {
-        let me    = this,
-            group = [],
-            returnValue;
-
-        if (me.formGroupString) {
-            return me.formGroupString
-        }
+        let group = [];
 
         value && group.push(value);
 
-        ComponentManager.getParents(me).forEach(parent => {
+        ComponentManager.getParents(this).forEach(parent => {
             parent.formGroup && group.unshift(parent.formGroup)
         });
 
-        returnValue = group.join('.');
-
-        me.formGroupString = returnValue;
-
-        return returnValue
+        return group.join('.')
     }
 
     /**
@@ -425,37 +429,24 @@ class Field extends Component {
     }
 
     /**
-     * Returns the combination of the field formGroup(s) & name
+     * @summary Returns the dot-joined `formGroup`(s) and `name`, or `null` when the field has no `name`.
      * @returns {String|null}
      */
     getPath() {
-        let me = this,
-            path;
+        let me     = this,
+            {name} = me,
+            formGroup;
 
         // fields could have formGroups, but no name.
         // returning the namespace can confuse form.Container.adjustTreeLeaves(),
         // since namespaces could be considered as field instances.
-        if (!me.name) {
+        if (!name) {
             return null
         }
 
-        if (!me.path) {
-            path = me.formGroup ? me.formGroup.split('.') : [];
+        formGroup = me.formGroup;
 
-            me.name && path.push(me.name);
-
-            if (path.length < 1) {
-                return null
-            }
-
-            me.path = path.join('.');
-        }
-
-        if (!me.path) {
-            me.path = 'none'
-        }
-
-        return me.path === 'none' ? null: me.path
+        return formGroup ? `${formGroup}.${name}` : name
     }
 
     /**
@@ -563,7 +554,7 @@ class Field extends Component {
      * @private
      */
     #releasePendingParent(parent) {
-        const cleanups = this.#pendingReferenceParents.get(parent);
+        let cleanups = this.#pendingReferenceParents.get(parent);
 
         if (cleanups) {
             this.#pendingReferenceParents.delete(parent);
@@ -607,7 +598,7 @@ class Field extends Component {
             }
         }
 
-        const needed = new Set(parents.slice(0, maxDepth));
+        let needed = new Set(parents.slice(0, maxDepth));
 
         for (const parent of [...me.#pendingReferenceParents.keys()]) {
             !needed.has(parent) && me.#releasePendingParent(parent)
@@ -615,7 +606,7 @@ class Field extends Component {
 
         for (const parent of needed) {
             if (!me.#pendingReferenceParents.has(parent) && !parent.isDestroyed) {
-                const cleanups = [];
+                let cleanups = [];
 
                 if (!parent.isConstructed && Neo.isFunction(parent.on)) {
                     parent.on('itemsCreated', me.#flushPendingFieldReferences, me);
@@ -647,14 +638,14 @@ class Field extends Component {
             return
         }
 
-        const parents = ComponentManager.getParents(me);
+        let parents = ComponentManager.getParents(me);
         me.#syncPendingReferenceObservers(parents);
 
         for (const [configName, entry] of [...me.#pendingFieldReferences.entries()]) {
-            const limit = Math.min(parents.length, entry.maxDepth);
+            let limit = Math.min(parents.length, entry.maxDepth);
 
             for (let i = 0; i < limit; i++) {
-                const target = parents[i].getReference(entry.reference);
+                let target = parents[i].getReference(entry.reference);
 
                 if (target && target !== me) {
                     if (!parents.slice(0, i).some(p => Field.#isCreatingItems(p))) {
@@ -684,10 +675,10 @@ class Field extends Component {
             return value
         }
 
-        const parents = ComponentManager.getParents(me);
+        let parents = ComponentManager.getParents(me);
 
         for (let i = 0; i < parents.length; i++) {
-            const target = parents[i].getReference(value);
+            let target = parents[i].getReference(value);
 
             if (target && target !== me) {
                 if (parents.slice(0, i).some(p => Field.#isCreatingItems(p))) {
@@ -725,6 +716,20 @@ class Field extends Component {
     }
 
     /**
+     * @summary Synchronizes the input element's `name` attribute with `renderName`, `renderPath`, `formGroup`, and `name`.
+     * @protected
+     */
+    syncInputName() {
+        let me      = this,
+            inputEl = me.getInputEl(),
+            name    = me.renderName ? (me.renderPath ? me.getPath() : me.name) : null;
+
+        if (inputEl && (name ? inputEl.name !== name : Object.hasOwn(inputEl, 'name'))) {
+            me.changeInputElKey('name', name)
+        }
+    }
+
+    /**
      * Checks for client-side field errors
      * @param {Boolean} silent=true
      * @returns {Boolean} Returns true in case there are no client-side errors
@@ -753,11 +758,23 @@ class Field extends Component {
 }
 
 /**
- * The change event fires after the value config gets changed
+ * Fires after the value changed, by the user or by code. Each form around the field fires `fieldChange`.
  * @event change
- * @param {*} value
- * @param {*} oldValue
- * @returns {Object}
+ * @param {Object}              data
+ * @param {Neo.form.field.Base} data.component    This field
+ * @param {Array}               [data.groupValue] All checked values of the group, for check boxes and radios
+ * @param {*}                   data.oldValue
+ * @param {*}                   data.value
+ */
+
+/**
+ * Fires after the user changed the value, following `change`. A change by code does not fire it.
+ * @event userChange
+ * @param {Object}              data
+ * @param {Neo.form.field.Base} data.component    This field
+ * @param {Array}               [data.groupValue] All checked values of the group, for check boxes and radios
+ * @param {*}                   data.oldValue
+ * @param {*}                   data.value
  */
 
 export default Neo.setupClass(Field);

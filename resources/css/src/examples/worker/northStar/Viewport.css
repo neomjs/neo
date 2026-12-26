@@ -1,0 +1,355 @@
+.north-star {
+    /* The inks of the picture. The canvas component reads them and sends them to its worker. White is the ink of a star like Vega. By
+       day the page is a printed chart */
+    --north-star-cool  : var(--neo-color-text-info);
+    --north-star-edge  : light-dark(var(--north-star-ink), var(--north-star-ground));
+    --north-star-gold  : light-dark(var(--neo-palette-brand-200), var(--neo-color-border-repaired));
+    --north-star-ground: light-dark(var(--neo-palette-info-100), var(--neo-color-background-canvas));
+    --north-star-ink   : var(--neo-color-text-default);
+    --north-star-leaf  : light-dark(var(--neo-color-text-success), var(--neo-color-border-success));
+    --north-star-line  : color-mix(in oklab, var(--north-star-ink) 78%, var(--north-star-ground));
+    --north-star-muted : var(--neo-color-text-muted);
+    --north-star-warm  : var(--neo-color-text-warning);
+    --north-star-white : light-dark(var(--neo-palette-info-800), color-mix(in oklab, var(--north-star-ink) 60%, var(--neo-color-text-info)));
+
+    background    : var(--north-star-ground);
+    color         : var(--north-star-ink);
+    container-type: size;
+    height        : 100%;
+    overflow      : hidden;
+    position      : relative;
+    width         : 100%;
+
+    /* What stands on the sky lets it through */
+    .neo-container {
+        background: transparent;
+    }
+
+    h1, p {
+        margin: 0;
+    }
+}
+
+.north-star-sky {
+    cursor      : grab;
+    height      : 100%;
+    inset       : 0;
+    position    : absolute;
+    touch-action: none;
+    width       : 100%;
+
+    &:active {
+        cursor: grabbing;
+    }
+}
+
+/* A calm corner: the trails fade under the words */
+.north-star .north-star-header {
+    background           : radial-gradient(530px 100% at 0 0, var(--north-star-ground) 55%, transparent);
+    column-gap           : var(--neo-space-4);
+    display              : grid;
+    grid-template-columns: minmax(0, 310px) auto;
+    inset                : 0 0 auto;
+    justify-content      : space-between;
+    padding              : var(--neo-space-5) var(--neo-space-6) 130px;
+    pointer-events       : none;
+    position             : absolute;
+
+    h1 {
+        font        : 600 28px/1.2 var(--neo-font-family-display);
+        justify-self: start;
+        white-space : nowrap;
+    }
+
+    p {
+        font      : 400 15px/1.5 var(--neo-font-family-sans);
+        margin-top: var(--neo-space-2);
+        text-wrap : pretty;
+    }
+
+    .neo-button {
+        grid-area     : 1 / 2;
+        pointer-events: auto;
+    }
+
+    @container (width < 600px) {
+        padding: var(--neo-space-4) var(--neo-space-4) 60px;
+
+        h1 {
+            font-size: 22px;
+        }
+
+        p {
+            font-size: 14px;
+        }
+
+        .north-star-key {
+            display: none;
+        }
+    }
+
+    @container (height < 700px) {
+        padding-bottom: 60px;
+    }
+
+    /* No years beside the stars, see below */
+    @container (height < 530px) or ((width < 900px) and (height < 700px)) {
+        .north-star-key {
+            display: none;
+        }
+    }
+
+    /* Low, and no room beside the ring */
+    @container (height < 700px) and ((width < 800px) or (aspect-ratio < 3/2)) {
+        p {
+            display: none;
+        }
+    }
+}
+
+/* The words that name a mark of the picture carry it */
+.north-star-green, .north-star-gold {
+    white-space: nowrap;
+
+    &::before {
+        content      : '';
+        display      : inline-block;
+        margin-inline: 2px 5px;
+    }
+}
+
+.north-star-green::before {
+    border        : 2px solid var(--north-star-leaf);
+    border-radius : 50%;
+    height        : 11px;
+    vertical-align: -1px;
+    width         : 11px;
+}
+
+.north-star-gold::before {
+    background    : var(--north-star-gold);
+    box-shadow    : 0 0 0 1px var(--north-star-edge);
+    height        : 3px;
+    vertical-align: middle;
+    width         : 18px;
+}
+
+/* What stands in the middle of the ring and beside a star glows in ground, so the sky fades around the words */
+.north-star-caption, .north-star-name, .north-star-open {
+    text-shadow: 0 0 3px var(--north-star-ground), 0 0 5px var(--north-star-ground), 0 0 8px var(--north-star-ground), 0 0 12px var(--north-star-ground), 0 0 12px var(--north-star-ground);
+}
+
+.north-star .north-star-caption {
+    left          : var(--middle-x);
+    overflow      : visible;
+    pointer-events: none;
+    position      : absolute;
+    text-align    : center;
+    top           : var(--middle-y);
+    transform     : translate(-50%, -50%);
+    width         : calc(var(--unit) * .6);
+}
+
+.north-star-year {
+    font                : 300 clamp(30px, calc(var(--unit) * .085), 72px)/1.1 var(--neo-font-family-display);
+    font-variant-numeric: tabular-nums;
+}
+
+.north-star-north {
+    font: 600 clamp(15px, calc(var(--unit) * .028), 23px)/1.4 var(--neo-font-family-sans);
+}
+
+.north-star-distance {
+    font                : 400 clamp(13px, calc(var(--unit) * .022), 18px)/1.4 var(--neo-font-family-sans);
+    font-variant-numeric: tabular-nums;
+}
+
+/* Hangs below the caption, so the year doesn't jump when there is something to tell. On a small ring it stands below the ring */
+.north-star-note {
+    font     : italic 400 clamp(13px, calc(var(--unit) * .025), 19px)/1.4 var(--neo-font-family-sans);
+    inset    : calc(100% + 22px) 20% auto;
+    position : absolute;
+    text-wrap: balance;
+
+    @container (width < 600px) {
+        font-size: 14px;
+        inset    : calc(50% + var(--unit) * .43 + 52px) calc(50% - min(44cqw, 170px)) auto;
+    }
+
+    @container (height < 530px) or ((width < 900px) and (height < 700px)) {
+        display: none;
+    }
+}
+
+/* Says why the way stays open, below its end and below the circle that will come there */
+.north-star-open {
+    font       : italic 400 14px/1.35 var(--neo-font-family-sans);
+    left       : calc(var(--middle-x) + var(--x) * var(--unit));
+    position   : absolute;
+    text-align : center;
+    top        : calc(var(--middle-y) + (var(--y) + .108) * var(--unit) + 4px);
+    transform  : translateX(-50%);
+    white-space: pre;
+
+    @container (width < 600px) {
+        font-size: 12px;
+    }
+
+    @container (height < 530px) or ((width < 900px) and (height < 700px)) {
+        display: none;
+    }
+}
+
+/* Where the picture lies: its middle, and how long 1 is there. The page writes both from Sky.frameOf() */
+.north-star-ring, .north-star-names {
+    inset         : 0;
+    pointer-events: none;
+    position      : absolute;
+}
+
+/* A name stands beside its star. If the star is inside of the ring, so is the name */
+.north-star-name.neo-button {
+    --north-star-gap   : 16px;
+    --north-star-room-x: 8px;
+    --north-star-room-y: 6px;
+    --north-star-side  : var(--side);
+
+    background    : transparent;
+    border        : 0;
+    height        : auto;
+    left          : calc(var(--middle-x) + var(--x) * var(--unit));
+    min-height    : 0;
+    padding       : var(--north-star-room-y) var(--north-star-room-x);
+    pointer-events: auto;
+    position      : absolute;
+    top           : calc(var(--middle-y) + var(--y) * var(--unit));
+    transform     : translate(
+        calc(-50% + var(--north-star-side) * var(--away-x) * (50% + var(--north-star-gap) - var(--north-star-room-x))),
+        calc(-50% + var(--north-star-side) * var(--away-y) * (50% + var(--north-star-gap) - var(--north-star-room-y)))
+    );
+
+    .neo-button-text {
+        color     : var(--north-star-ink);
+        font      : 400 13px/1.25 var(--neo-font-family-sans);
+        text-align: center;
+
+        > span {
+            display: block;
+        }
+    }
+
+    .north-star-name-star {
+        font-size  : 15px;
+        font-weight: 600;
+    }
+
+    &.pressed .north-star-name-star {
+        color: var(--north-star-leaf);
+    }
+
+    /* In a small ring is no room for a name: all of them stand outside, beyond the pole that comes by */
+    @container (width < 600px) or (height < 620px) or ((height < 700px) and (aspect-ratio < 3/2)) {
+        --north-star-gap   : 14px;
+        --north-star-room-x: 2px;
+        --north-star-room-y: 4.5px;
+        --north-star-side  : 1;
+
+        left: calc(var(--middle-x) + var(--x) * var(--out) * var(--unit));
+        top : calc(var(--middle-y) + var(--y) * var(--out) * var(--unit));
+    }
+
+    /* On a small page they have no years. The one of the star that is north stands in the middle, and who hears the page still gets all */
+    @container (width < 600px) or (height < 530px) or ((width < 900px) and (height < 700px)) {
+        .north-star-name-star {
+            font-size: 12px;
+        }
+
+        .north-star-name-years {
+            clip-path: inset(50%);
+            position : absolute;
+        }
+    }
+}
+
+.north-star .north-star-controls {
+    --neo-button-background-color: var(--neo-color-background-canvas);
+
+    background    : linear-gradient(transparent, var(--north-star-ground) 45%);
+    display       : grid;
+    gap           : var(--neo-space-3);
+    inset         : auto 0 0;
+    padding       : var(--neo-space-8) max(var(--neo-space-6), calc(50% - 560px)) var(--neo-space-5);
+    pointer-events: none;
+    position      : absolute;
+
+    .neo-slider, .neo-button {
+        pointer-events: auto;
+    }
+
+    .neo-slider-mark-dot {
+        background-color: var(--north-star-ink);
+        border-radius   : 50%;
+        height          : 6px;
+        width           : 6px;
+    }
+
+    @container (height < 700px) and (aspect-ratio >= 3/2) {
+        align-items          : center;
+        column-gap           : var(--neo-space-6);
+        grid-template-columns: minmax(0, 1fr) auto;
+        padding              : var(--neo-space-5) var(--neo-space-6) var(--neo-space-3);
+    }
+}
+
+/* The slider, and at its ends where it begins and where it leads */
+.north-star-time {
+    align-items          : center;
+    column-gap           : var(--neo-space-4);
+    display              : grid;
+    font                 : 400 14px/1.4 var(--neo-font-family-sans);
+    font-variant-numeric : tabular-nums;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+
+    @container (width < 600px) {
+        grid-template-columns: auto auto;
+        justify-content      : space-between;
+
+        .neo-slider {
+            grid-area: 1 / 1 / 2 / 3;
+        }
+    }
+
+    @container (height < 700px) and (aspect-ratio >= 3/2) and (width < 1200px) {
+        grid-template-columns: minmax(0, 1fr);
+
+        > span {
+            display: none;
+        }
+    }
+}
+
+.north-star-actions {
+    align-items    : center;
+    display        : flex;
+    flex-wrap      : wrap;
+    gap            : var(--neo-space-2) var(--neo-space-3);
+    justify-content: center;
+}
+
+.north-star-exposure {
+    align-items  : center;
+    column-gap   : var(--neo-space-3);
+    display      : flex;
+    font         : 400 14px/1.4 var(--neo-font-family-sans);
+    margin-inline: var(--neo-space-4) 0;
+
+    @container (width < 600px) {
+        margin-inline: 0;
+    }
+
+    @container (height < 700px) and (aspect-ratio >= 3/2) and (width < 1200px) {
+        > span {
+            display: none;
+        }
+    }
+}

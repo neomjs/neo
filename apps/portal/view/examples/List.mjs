@@ -5,6 +5,7 @@ import NeoArray          from '../../../../src/util/Array.mjs';
 import VDomUtil          from '../../../../src/util/VDom.mjs';
 
 /**
+ * @summary List view rendering the portal example catalog with lead cards and grouped tiles.
  * @class Portal.view.examples.List
  * @extends Neo.list.Base
  */
@@ -247,7 +248,7 @@ class List extends BaseList {
 
     /** @summary Marks a card whose published opening frame and caption can follow the Portal theme. */
     createItem(record, ...args) {
-        const item = super.createItem(record, ...args);
+        let item = super.createItem(record, ...args);
         if (item && record.hasLightCover) item.cls.push('portal-example-paired-cover');
         return item
     }
@@ -375,13 +376,18 @@ class List extends BaseList {
     }
 
     /**
-     * @summary Preserves an example's external or build-specific source destination.
+     * @summary Preserves an example's external or build-specific source destination, omitting the anchor when none is set.
      * @param {Object} record
      * @returns {Object}
      */
     createSourceLink(record) {
-        let sourceUrl = record.sourceUrls?.[this.catalogMode] || record.sourceUrl,
-            vdom      = {
+        let sourceUrl = (record.sourceUrls?.[this.catalogMode] || record.sourceUrl)?.trim();
+
+        if (!sourceUrl) {
+            return {removeDom: true}
+        }
+
+        let vdom = {
             tag         : 'a',
             'aria-label': 'View source on GitHub',
             cls         : ['fab', 'fa-github', 'neo-github-image'],
@@ -404,7 +410,7 @@ class List extends BaseList {
      */
     getBackgroundImageStyle(record) {
         if (!record.image) return {};
-        const path  = `${this.imageBasePath}/${record.image}`,
+        let path    = `${this.imageBasePath}/${record.image}`,
               style = {'--portal-example-cover': `url('${path}')`};
         if (record.hasLightCover) {
             style['--portal-example-cover-light'] = `url('${path.replace(/(\.[^./?#]+)(?=[?#]|$)/, '-light$1')}')`

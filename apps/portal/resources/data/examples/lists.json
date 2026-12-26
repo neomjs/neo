@@ -3,20 +3,21 @@
         "id": "gallery-book",
         "family": "lists",
         "order": 20,
+        "since": "14.2.0",
         "component": "GalleryBook",
         "environments": ["Desktop", "Mobile"],
-        "feature": "An illustrated guide to Neo.mjs 14.2, the application engine for front-end runtime",
-        "lookFor": "Read the same six-night booking in English and Arabic, then jump to a chapter and try the example on the page.",
+        "feature": "An illustrated guide to Neo.mjs 14.3: live docs, multi-window and worker physics",
+        "lookFor": "Run components inside the API Reference, then jump to worker physics, Gantt or Overprint in the pictured theme.",
         "featured": true,
         "image": "devmode/gallery-book-14.jpg",
         "hasLightCover": true,
         "name": "Gallery Book",
         "sourceUrl": "examples/component/galleryBook",
         "urls": {
-            "devmode": "examples/component/galleryBook/index.html?edition=engine-14-2",
-            "dist_dev": "dist/development/examples/component/galleryBook/index.html?edition=engine-14-2",
-            "dist_esm": "dist/esm/examples/component/galleryBook/index.html?edition=engine-14-2",
-            "dist_prod": "dist/production/examples/component/galleryBook/index.html?edition=engine-14-2"
+            "devmode": "examples/component/galleryBook/index.html?edition=engine-14-3",
+            "dist_dev": "dist/development/examples/component/galleryBook/index.html?edition=engine-14-3",
+            "dist_esm": "dist/esm/examples/component/galleryBook/index.html?edition=engine-14-3",
+            "dist_prod": "dist/production/examples/component/galleryBook/index.html?edition=engine-14-3"
         },
         "hiddenIn": []
     },
@@ -24,6 +25,7 @@
         "id": "marbling-room",
         "family": "lists",
         "order": 50,
+        "since": "14.2.0",
         "environments": ["Desktop", "Mobile"],
         "feature": "240 original marbled endpapers in a 3D Gallery and Helix",
         "lookFor": "Select a paper on the wall. The row beneath shows through its raised lower band. Switch to Helix to find the same paper on the coil.",
@@ -44,6 +46,7 @@
         "id": "helix",
         "family": "lists",
         "order": 140,
+        "since": "14.0.0",
         "environments": ["Desktop"],
         "feature": "Image items on a 3D helix that you reshape live",
         "lookFor": "Scroll over the helix, then change Radius and Perspective in Helix Controls.",
@@ -64,6 +67,7 @@
         "id": "covid-helix",
         "family": "lists",
         "order": 250,
+        "since": "14.0.0",
         "environments": ["Desktop"],
         "feature": "217 economies on a 3D helix, each with its flag and six World Bank figures, sorted by the one you pick",
         "lookFor": "Under Sort By, choose Life and watch the countries reorder along the helix.",
@@ -85,6 +89,7 @@
         "id": "covid-gallery",
         "family": "lists",
         "order": 260,
+        "since": "14.0.0",
         "environments": ["Desktop"],
         "feature": "217 economies in a 3D gallery, each with its flag and six World Bank figures, sorted by the one you pick",
         "lookFor": "Under Sort By, choose GDP, then raise Amount Rows in Gallery Controls.",
@@ -106,6 +111,7 @@
         "id": "gallery",
         "family": "lists",
         "order": 270,
+        "since": "14.0.0",
         "environments": ["Desktop"],
         "feature": "Image items in a 3D gallery that you reshape live",
         "lookFor": "Raise Amount Rows in Gallery Controls until the wall fills the window, then press Order by Row.",
@@ -126,6 +132,7 @@
         "id": "list-reorder",
         "family": "lists",
         "order": 280,
+        "since": "14.0.0",
         "alsoIn": ["drag-drop"],
         "environments": ["Desktop", "Mobile"],
         "feature": "A checklist and a wall of portraits, each reordered by drag and drop over its own store",
@@ -147,6 +154,7 @@
         "id": "list-animate",
         "family": "lists",
         "order": 290,
+        "since": "14.0.0",
         "environments": ["Desktop", "Mobile"],
         "feature": "Fifteen portrait cards that sort, filter and search, every move animated",
         "lookFor": "Press Lastname, type an a into Search, then turn on Is online and watch the cards slide into place.",
@@ -169,6 +177,10 @@
         "image": "devmode/tiles/component-carousel-14.jpg",
         "hasLightCover": true,
         "name": "Carousel",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/component/carousel",
         "urls": {
             "devmode": "examples/component/carousel/index.html",
@@ -179,6 +191,7 @@
         "hiddenIn": [],
         "family": "lists",
         "order": 300,
+        "since": "14.0.0",
         "component": "Carousel",
         "feature": "A carousel that advances through portraits on its own",
         "lookFor": "Watch a portrait slide in every four seconds, then change the height and width in the panel."
@@ -199,6 +212,7 @@
         "hiddenIn": [],
         "family": "lists",
         "order": 305,
+        "since": "14.1.0",
         "component": "Carousel, Progress and Toast",
         "feature": "A photo carousel with paging buttons, swipe, and a simulated upload",
         "lookFor": "Page through the photos, add a sample, then dismiss the completion toast."
@@ -209,6 +223,10 @@
         "image": "devmode/tiles/list-base-14.jpg",
         "hasLightCover": true,
         "name": "List",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/list/base",
         "urls": {
             "devmode": "examples/list/base/index.html",
@@ -219,6 +237,7 @@
         "hiddenIn": [],
         "family": "lists",
         "order": 1370,
+        "since": "14.0.0",
         "component": "List",
         "feature": "A list over a store, with selection, dragging and checkboxes as live configs",
         "lookFor": "Select an item, then turn on useCheckBoxes or draggable in the panel."
@@ -229,6 +248,10 @@
         "image": "devmode/tiles/list-chip-14.jpg",
         "hasLightCover": true,
         "name": "Chip list",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/list/chip",
         "urls": {
             "devmode": "examples/list/chip/index.html",
@@ -239,6 +262,7 @@
         "hiddenIn": [],
         "family": "lists",
         "order": 1380,
+        "since": "14.0.0",
         "component": "ChipList",
         "feature": "A list of chips over a store, in a row or stacked",
         "lookFor": "Select a chip, then toggle stacked in the panel."
@@ -249,6 +273,10 @@
         "image": "devmode/tiles/list-color-14.jpg",
         "hasLightCover": true,
         "name": "Color list",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/list/color",
         "urls": {
             "devmode": "examples/list/color/index.html",
@@ -259,6 +287,7 @@
         "hiddenIn": [],
         "family": "lists",
         "order": 1390,
+        "since": "14.0.0",
         "component": "ColorList",
         "feature": "A list of colors over a store",
         "lookFor": "Select a color, then toggle disableSelection in the panel."
@@ -269,6 +298,10 @@
         "image": "devmode/tiles/list-buffered-14.jpg",
         "hasLightCover": true,
         "name": "Buffered list",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/list/buffered",
         "urls": {
             "devmode": "examples/list/buffered/index.html",
@@ -279,14 +312,37 @@
         "hiddenIn": [],
         "family": "lists",
         "order": 1400,
+        "since": "14.0.0",
         "component": "Buffered",
         "feature": "A list of 5,000 records that renders only the rows in view and recycles them as you scroll",
         "lookFor": "Scroll through the records, then raise bufferRowRange or itemHeight in the panel."
     },
     {
+        "id": "value-picker",
+        "kind": "component",
+        "image": "devmode/tiles/list-valuePicker-14.jpg",
+        "hasLightCover": true,
+        "name": "Value picker",
+        "environments": ["Desktop", "Mobile"],
+        "sourceUrl": "examples/list/valuePicker",
+        "urls": {
+            "devmode": "examples/list/valuePicker/index.html",
+            "dist_dev": "dist/development/examples/list/valuePicker/index.html",
+            "dist_esm": "dist/esm/examples/list/valuePicker/index.html",
+            "dist_prod": "dist/production/examples/list/valuePicker/index.html"
+        },
+        "hiddenIn": [],
+        "family": "lists",
+        "order": 1401,
+        "component": "ValuePicker",
+        "feature": "A checklist to search, with a count beside every value",
+        "lookFor": "Check a few formats, then type pap into searchValue. What is checked stays in view, even without a match."
+    },
+    {
         "id": "swipe-actions",
         "family": "lists",
         "order": 1402,
+        "since": "14.1.0",
         "environments": [
             "Desktop",
             "Mobile"
@@ -317,6 +373,7 @@
         "id": "pull-to-refresh",
         "family": "lists",
         "order": 1404,
+        "since": "14.1.0",
         "environments": [
             "Desktop",
             "Mobile"
@@ -347,6 +404,7 @@
         "id": "mobile-search",
         "family": "lists",
         "order": 1406,
+        "since": "14.1.0",
         "environments": [
             "Desktop",
             "Mobile"
@@ -379,6 +437,10 @@
         "image": "devmode/tiles/list-circle-14.jpg",
         "hasLightCover": true,
         "name": "Circle list",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/list/circle",
         "urls": {
             "devmode": "examples/list/circle/index.html",
@@ -389,6 +451,7 @@
         "hiddenIn": [],
         "family": "lists",
         "order": 1410,
+        "since": "14.0.0",
         "component": "CircleList",
         "feature": "Groups as circles in a list, each showing its member count",
         "lookFor": "Switch Sort to DESC, then rename a group in the panel."

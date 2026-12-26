@@ -1,9 +1,3 @@
-/**
- * The class contains utility methods for working with DOMRect Objects
- * @class Neo.util.Rectangle
- * @extends DOMRect
- */
-
 const
     emptyArray = Object.freeze([]),
     // Convert edge array values into the [T,R,B,L] form.
@@ -103,7 +97,16 @@ const
     zeroMargins = [0, 0, 0, 0],
     edgeAlignRE = /^([trblc])(\d*)(%|px)?-([trblc])(\d*)(%|px)?$/;
 
-export default class Rectangle extends DOMRect {
+/**
+ * @summary A `DOMRect` with tests for overlap and containment, and with copies fitted into bounds or aligned to a
+ * target.
+ *
+ * {@link Neo.component.Base#getDomRect} returns it in the App worker, and {@link Neo.main.DomAccess} calls
+ * {@link #alignTo} on it to align elements. It extends `DOMRect`, not {@link Neo.core.Base}, so create one with `new`.
+ * @class Neo.util.Rectangle
+ * @extends DOMRect
+ */
+class Rectangle extends DOMRect {
     static config = {
         /**
          * @member {String} className='Neo.util.Rectangle'
@@ -265,50 +268,53 @@ export default class Rectangle extends DOMRect {
     }
 
     /**
-     * Adjusts a DOMRect object to a new position
-     * @param {Object} rect
-     * @param {Number|null} [x=null]
-     * @param {Number|null} [y=null]
-     * @returns {Object} movedRect
+     * @summary Adjusts a DOMRect object to a new position.
+     * @param {DOMRect|Neo.util.Rectangle|Object} rect A DOMRect instance, a
+     * Neo.util.Rectangle or a plain rect object with x, y, width and height
+     * @param {Number|null} [x=null] Pass null to leave the x axis unchanged
+     * @param {Number|null} [y=null] Pass null to leave the y axis unchanged
+     * @returns {Neo.util.Rectangle} movedRect A new rect with finite x, y, width,
+     * height, top, right, bottom and left values; the source rect is not mutated
      */
     static moveBy(rect, x=null, y=null) {
-        let movedRect = {...rect};
+        // The geometry of a DOMRect lives in prototype getters, not own
+        // properties, so an object spread drops every coordinate (=> NaN
+        // downstream). Read the fields via property access instead and shift
+        // the origin only: left, right, top and bottom derive from x, y,
+        // width and height.
+        const movedRect = Rectangle.clone(rect);
 
         if (Neo.isNumber(x)) {
-            movedRect.left  += x;
-            movedRect.right += x;
-            movedRect.x     += x;
+            movedRect.x += x;
         }
 
         if (Neo.isNumber(y)) {
-            movedRect.bottom += y;
-            movedRect.top    += y;
-            movedRect.y      += y;
+            movedRect.y += y;
         }
 
         return movedRect;
     }
 
     /**
-     * Adjusts a DOMRect object to a new position
-     * @param {Object} rect
-     * @param {Number|null} [x=null]
-     * @param {Number|null} [y=null]
-     * @returns {Object} movedRect
+     * @summary Adjusts a DOMRect object to a new position.
+     * @param {DOMRect|Neo.util.Rectangle|Object} rect A DOMRect instance, a
+     * Neo.util.Rectangle or a plain rect object with x, y, width and height
+     * @param {Number|null} [x=null] Pass null to leave the x axis unchanged
+     * @param {Number|null} [y=null] Pass null to leave the y axis unchanged
+     * @returns {Neo.util.Rectangle} movedRect A new rect with finite x, y, width,
+     * height, top, right, bottom and left values; the source rect is not mutated
      */
     static moveTo(rect, x=null, y=null) {
-        let movedRect = {...rect};
+        // Same spread pitfall as #moveBy: clone via property access and move
+        // the origin; right and bottom re-derive from the preserved width/height.
+        const movedRect = Rectangle.clone(rect);
 
         if (Neo.isNumber(x)) {
-            movedRect.left  = x;
-            movedRect.right = x + movedRect.width;
-            movedRect.x     = x;
+            movedRect.x = x;
         }
 
         if (Neo.isNumber(y)) {
-            movedRect.bottom = y + movedRect.height;
-            movedRect.top    = y;
-            movedRect.y      = y;
+            movedRect.y = y;
         }
 
         return movedRect;
@@ -399,6 +405,21 @@ export default class Rectangle extends DOMRect {
         return x >= me.x && x <= me.right && y >= me.y && y <= me.bottom;
     }
 
+    /**
+     * @summary Measures how far the farthest corner lies from a point: the radius of the circle around that point which
+     * just covers this Rectangle. The point may lie outside.
+     * @param {Number} x
+     * @param {Number} y
+     * @returns {Number}
+     */
+    getReach(x, y) {
+        let me = this;
+
+        return Math.hypot(
+            Math.max(Math.abs(x - me.x), Math.abs(x - me.right)),
+            Math.max(Math.abs(y - me.y), Math.abs(y - me.bottom))
+        )
+    }
 
     /**
      * Returns a clone of this Rectangle expanded according to the edges array.
@@ -750,3 +771,5 @@ export default class Rectangle extends DOMRect {
         return {bottom, height, left, minHeight, minWidth, right, top, width, x, y}
     }
 }
+
+export default Neo.gatekeep(Rectangle, 'Neo.util.Rectangle');

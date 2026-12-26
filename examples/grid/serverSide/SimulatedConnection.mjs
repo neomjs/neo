@@ -29,8 +29,8 @@ class SimulatedConnection extends Connection {
      * @returns {Object[]}
      */
     generateRows() {
-        let   seed      = 21189;
-        const customers = ['Alder Studio', 'Beacon Foods', 'Cedar Works', 'Delta Supply',
+        let seed      = 21189;
+        let customers = ['Alder Studio', 'Beacon Foods', 'Cedar Works', 'Delta Supply',
                            'Elm Partners', 'Fjord Design', 'Grove Retail', 'Harbor Labs',
                            'Atlas Books', 'Birch Cafe', 'Copper Mill', 'Dune Media',
                            'Echo Print', 'Fern Market', 'Granite Co', 'Hazel House',
@@ -40,7 +40,7 @@ class SimulatedConnection extends Connection {
                            'Union Paper', 'Vale Music', 'Willow Home', 'Yarrow Co'];
 
         /** @summary Advances the fixed seed and samples using its full unsigned range, avoiding low-bit cycles. */
-        function draw(length) {
+        let draw = (length) => {
             seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
             return Math.floor(seed / 4294967296 * length)
         }
@@ -61,7 +61,7 @@ class SimulatedConnection extends Connection {
      * @returns {Promise<Object>} A responseRoot-compatible page and the filtered total.
      */
     async read({page = 1, pageSize = 50, filters = [], sorters = []} = {}) {
-        const me      = this,
+        let me        = this,
               started = performance.now(),
               request = {number: ++me.requestCount, page, pageSize,
                   filters: filters.map(filter => ({...filter})), sorters: sorters.map(sorter => ({...sorter}))};
@@ -83,14 +83,14 @@ class SimulatedConnection extends Connection {
 
         rows = rows.slice().sort((a, b) => {
             for (const {property, direction} of sorters) {
-                const order = a[property] < b[property] ? -1 : a[property] > b[property] ? 1 : 0;
+                let order = a[property] < b[property] ? -1 : a[property] > b[property] ? 1 : 0;
                 if (order) return direction === 'DESC' ? -order : order
             }
             return a.id - b.id
         });
 
-        const totalCount = rows.length,
-              data       = rows.slice((page - 1) * pageSize, page * pageSize).map(row => ({...row}));
+        let totalCount = rows.length,
+              data     = rows.slice((page - 1) * pageSize, page * pageSize).map(row => ({...row}));
 
         Object.assign(request, {totalCount, returned: data.length, duration: Math.round(performance.now() - started)});
         me.fire('response', request);

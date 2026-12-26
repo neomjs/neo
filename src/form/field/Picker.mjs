@@ -4,6 +4,8 @@ import PickerTrigger from './trigger/Picker.mjs';
 import Text          from './Text.mjs';
 
 /**
+ * @summary The abstract picker field provides an arrow down trigger which opens a floating container to provide more data selection options.
+ *
  * The abstract picker field provides an arrow down trigger which opens a floating container to provide
  * more data selection options. The field and picker form one focus/pointer interaction island: while
  * visible, one listener on the owning app main view dismisses the picker on outside pointer input even
@@ -133,6 +135,20 @@ class Picker extends Text {
     }
 
     /**
+     * @summary Hides an open floating picker when the field becomes disabled.
+     * @param {Boolean} value    The new disabled state
+     * @param {Boolean} oldValue The previous disabled state
+     * @protected
+     */
+    afterSetDisabled(value, oldValue) {
+        super.afterSetDisabled(value, oldValue);
+
+        if (value && this.pickerIsMounted) {
+            this.hidePicker()
+        }
+    }
+
+    /**
      * Triggered after the mounted config got changed. Unmounting closes an open picker via `hidePicker()`
      * @param {Boolean} value
      * @param {Boolean} oldValue
@@ -151,13 +167,27 @@ class Picker extends Text {
     }
 
     /**
+     * @summary Hides an open floating picker when the field becomes read-only.
+     * @param {Boolean} value    The new read-only state
+     * @param {Boolean} oldValue The previous read-only state
+     * @protected
+     */
+    afterSetReadOnly(value, oldValue) {
+        super.afterSetReadOnly(value, oldValue);
+
+        if (value && this.pickerIsMounted) {
+            this.hidePicker()
+        }
+    }
+
+    /**
      * @summary Synchronizes the field's theme class and propagates runtime theme changes to its floating picker.
      * @param {String|null} value
      * @param {String|null} oldValue
      * @protected
      */
     afterSetTheme(value, oldValue) {
-        const inherited = this.#applyingInheritedTheme;
+        let inherited = this.#applyingInheritedTheme;
 
         this.#applyingInheritedTheme = false;
         super.afterSetTheme(value, oldValue);
@@ -165,7 +195,7 @@ class Picker extends Text {
         if (inherited && this.pickerConfig?.theme) return;
 
         if (oldValue !== undefined && this.pickerConfig?.theme) {
-            const {theme, ...rest} = this.pickerConfig;
+            let {theme, ...rest} = this.pickerConfig;
             this.pickerConfig = rest
         }
 
@@ -181,7 +211,7 @@ class Picker extends Text {
      * @protected
      */
     applyParentTheme(theme, config) {
-        const previous = this.#applyingInheritedTheme;
+        let previous = this.#applyingInheritedTheme;
         this.#applyingInheritedTheme = true;
 
         try {
@@ -201,7 +231,7 @@ class Picker extends Text {
      * @returns {Neo.container.Base}
      */
     createPicker() {
-        const
+        let
             me              = this,
             {pickerWidth}   = me,
             pickerComponent = me.createPickerComponent();
@@ -283,7 +313,7 @@ class Picker extends Text {
      * @protected
      */
     isInteractionPath(path=[]) {
-        const ids = new Set(path.map(item => item.id).filter(Boolean));
+        let ids = new Set(path.map(item => item.id).filter(Boolean));
 
         return ids.has(this.id) || ids.has(this.picker?.id)
     }
@@ -386,7 +416,7 @@ class Picker extends Text {
      * @protected
      */
     onPickerHiddenChange(data) {
-        const visible = !data.value;
+        let visible = !data.value;
 
         this.pickerIsMounted = visible;
         this.syncOutsidePointerListener(visible)
@@ -410,12 +440,18 @@ class Picker extends Text {
     }
 
     /**
-     * @summary Synchronizes the floating picker's theme and mounts it visibly.
+     * @summary Synchronizes the floating picker's theme and mounts it visibly when the field is interactive.
      */
     showPicker() {
-        let picker = this.getPicker();
+        let me = this;
 
-        this.syncPickerTheme();
+        if (me.disabled || me.readOnly) {
+            return
+        }
+
+        let picker = me.getPicker();
+
+        me.syncPickerTheme();
         picker.hidden = false
     }
 
@@ -450,7 +486,7 @@ class Picker extends Text {
         let {picker} = this;
 
         if (picker && !picker.ownsTheme) {
-            const theme = this.resolvePickerTheme();
+            let theme = this.resolvePickerTheme();
 
             if (picker.theme !== theme) {
                 picker.applyParentTheme(theme)
@@ -459,16 +495,17 @@ class Picker extends Text {
     }
 
     /**
-     * @summary Toggles floating picker visibility, syncing its effective theme before opening.
+     * @summary Toggles floating picker visibility, delegating opening to {@link #showPicker} so closing works without allocating a picker.
      */
     togglePicker() {
-        let picker = this.getPicker();
+        let me       = this,
+            {picker} = me;
 
-        if (picker.hidden) {
-            this.syncPickerTheme()
+        if (picker?.hidden === false) {
+            picker.hidden = true
+        } else {
+            me.showPicker()
         }
-
-        picker.hidden = !picker.hidden
     }
 
     /**

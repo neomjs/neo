@@ -61,6 +61,18 @@ class TaskStore extends TreeStore {
      */
     #bookingStore = null
     /**
+     * Task keys collected before `splice()`/`clear()` removes their subtrees so `mutate` listeners can prune only deleted tasks.
+     * @member {Set<String|Number>} #pendingRemovedTaskIds
+     * @private
+     */
+    #pendingRemovedTaskIds = new Set()
+    /**
+     * True once the internal before-`mutate` hook attaches {@link #pendingRemovedTaskIds} to outgoing mutation events.
+     * @member {Boolean} #removeListenerAttached=false
+     * @private
+     */
+    #removeListenerAttached = false
+    /**
      * True while this store writes the phases a rollup planned, so that write starts no further rollup.
      * @member {Boolean} #rollingUp=false
      * @private
@@ -95,6 +107,28 @@ class TaskStore extends TreeStore {
     }
 
     /**
+     * @summary Clears all tasks while recording removed subtree keys for the outgoing `mutate` event.
+     */
+    clear() {
+        let me = this;
+
+        me.ensureRemovedTaskHook();
+        for (let root of me.getChildren()) {
+            let subtree = [];
+            me.collectAllDescendants(root, subtree);
+            for (let node of subtree) {
+                let key = me.getKey(node);
+                if (key != null) me.#pendingRemovedTaskIds.add(key)
+            }
+        }
+        try {
+            super.clear()
+        } finally {
+            if (!me.updating) me.#pendingRemovedTaskIds.clear()
+        }
+    }
+
+    /**
      * @summary Retires the owned booking view and detaches its source listeners.
      */
     destroy() {
@@ -104,7 +138,33 @@ class TaskStore extends TreeStore {
         me.#bookingListeners = null;
         if (me.#bookingStore && !me.#bookingStore.isDestroyed) me.#bookingStore.destroy();
         me.#bookingStore = null;
+        me.#pendingRemovedTaskIds.clear();
         super.destroy()
+    }
+
+    /**
+     * @summary Ends batched updates and discards pending removed-subtree tracking on silent batch end.
+     * @param {Boolean} [endSilentUpdateMode]
+     */
+    endUpdate(endSilentUpdateMode) {
+        try {
+            super.endUpdate(endSilentUpdateMode)
+        } finally {
+            this.#pendingRemovedTaskIds.clear()
+        }
+    }
+
+    /**
+     * @summary Registers a before-`mutate` listener so removed subtree keys accompany `mutate` payloads.
+     * @protected
+     */
+    ensureRemovedTaskHook() {
+        let me = this;
+
+        if (!me.#removeListenerAttached) {
+            me.#removeListenerAttached = true;
+            me.on({mutate: {fn: me.onTaskMutateBefore, order: 'before'}, scope: me})
+        }
     }
 
     /**
@@ -339,6 +399,27 @@ class TaskStore extends TreeStore {
     }
 
     /**
+     * @summary Attaches full removed-subtree keys (including collapsed descendants) to outgoing `mutate` payloads.
+     * @param {Object} data The `mutate` event payload
+     * @protected
+     */
+    onTaskMutateBefore(data) {
+        let me = this;
+
+        if (me.#pendingRemovedTaskIds.size) {
+            let keys = new Set(me.#pendingRemovedTaskIds);
+            me.#pendingRemovedTaskIds.clear();
+            if (Array.isArray(data?.removedItems)) {
+                for (let item of data.removedItems) {
+                    let key = Neo.isObject(item) ? me.getKey(item) : item;
+                    if (key != null) keys.add(key)
+                }
+            }
+            data.removedTaskIds = [...keys]
+        }
+    }
+
+    /**
      * @summary Plans one phase using pending leaf values without mutating records.
      * @param {Object} data
      * @param {Map}    [data.cache=new Map()]   Subtree summaries for this set of staged fields.
@@ -398,6 +479,34 @@ class TaskStore extends TreeStore {
     }
 
     /**
+     * @summary Records task keys for target nodes and their collapsed or expanded subtrees before `TreeStore#splice` clears `#childrenMap`.
+     * @param {Number|null}     index
+     * @param {Number|Object[]} removeCountOrToRemoveArray
+     * @protected
+     */
+    recordRemovedSubtrees(index, removeCountOrToRemoveArray) {
+        let me = this;
+
+        let targets = Array.isArray(removeCountOrToRemoveArray)
+            ? removeCountOrToRemoveArray
+            : (Neo.isNumber(index) && Neo.isNumber(removeCountOrToRemoveArray)
+                ? me._items.slice(index, index + removeCountOrToRemoveArray)
+                : []);
+
+        if (!targets.length) return;
+
+        let removed = [];
+        for (let entry of targets) {
+            let node = me.isItem(entry) ? entry : me.get(entry);
+            node && me.collectAllDescendants(node, removed)
+        }
+        for (let node of removed) {
+            let key = me.getKey(node);
+            if (key != null) me.#pendingRemovedTaskIds.add(key)
+        }
+    }
+
+    /**
      * @summary Updates phases bottom-up, or just a changed task's ancestors, and returns changed receipts.
      * @param {Object} [changed] A changed task, when the hierarchy itself has not changed.
      * @returns {Object[]}
@@ -428,6 +537,17 @@ class TaskStore extends TreeStore {
             prev    = me.#silentSplice,
             result;
 
+        me.ensureRemovedTaskHook();
+        if (removeCountOrToRemoveArray && !silent) {
+            me.recordRemovedSubtrees(index, removeCountOrToRemoveArray);
+            if (toAddArray) {
+                for (let entry of Array.isArray(toAddArray) ? toAddArray : [toAddArray]) {
+                    let key = me.getKey(entry);
+                    if (key != null) me.#pendingRemovedTaskIds.delete(key)
+                }
+            }
+        }
+
         me.#silentSplice = Boolean(silent);
 
         try {
@@ -436,6 +556,7 @@ class TaskStore extends TreeStore {
             me.#silentSplice = prev
         }
 
+        if (!me.updating) me.#pendingRemovedTaskIds.clear();
         if (version === me.#bookingMutationVersion) me.onBookingMutation(silent);
         return result
     }

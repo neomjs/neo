@@ -2,6 +2,11 @@ import Base     from '../core/Base.mjs';
 import NeoArray from '../util/Array.mjs';
 
 /**
+ * @summary Calls a handler when a given key is pressed in a component, as its `keys` config sets it up.
+ *
+ * {@link Neo.component.Base} creates it from `keys`, such as `keys: {Enter: 'onEnter'}`, where a string names a method
+ * of the component. Set `keys` when you create the component, and add more later with {@link #add}. Arrow and space
+ * keys are written `Up`, `Down`, `Left`, `Right` and `Space`.
  * @class Neo.util.KeyNavigation
  * @extends Neo.core.Base
  */
@@ -32,7 +37,14 @@ class KeyNavigation extends Base {
          * @member {Array|null} keys_=null
          * @reactive
          */
-        keys_: null
+        keys_: null,
+        /**
+         * The keydown listener descriptor {@link #register} added to the owner component, kept so
+         * {@link #unregister} can remove the exact matching entry.
+         * @member {Object|null} registeredKeydownListener=null
+         * @protected
+         */
+        registeredKeydownListener: null
     }
 
     add(value) {
@@ -57,7 +69,7 @@ class KeyNavigation extends Base {
     }
 
     /**
-     *
+     * Calls {@link #unregister} before the instance is torn down.
      */
     destroy() {
         this.unregister();
@@ -69,7 +81,8 @@ class KeyNavigation extends Base {
      */
     onKeyDown(data) {
         // Chrome's auto-fill triggers a keydown event carrying no key, so guard on its presence.
-        if (data.key) {
+        // A destroyed instance has no keys left, and a late keydown must not throw.
+        if (data.key && Array.isArray(this.keys)) {
             let me           = this,
                 upperCaseKey = data.key.toUpperCase(),
                 scope;
@@ -77,13 +90,14 @@ class KeyNavigation extends Base {
             upperCaseKey = me.parseUpperCaseKey(upperCaseKey);
 
             me.keys.forEach(key => {
-                scope = Neo.isString(key.scope) ? Neo.get(key.scope) : key.scope;
+                scope = Neo.isString(key.scope) ? Neo.get?.(key.scope) : key.scope;
 
                 if (key.key.toUpperCase() === upperCaseKey) {
                     if (Neo.isFunction(key.fn)) {
                         key.fn.apply(scope, [data, me.component])
                     } else {
-                        scope[key.fn]?.apply(scope, [data, me.component])
+                        // A string scope can resolve to undefined when its instance is gone.
+                        scope?.[key.fn]?.apply(scope, [data, me.component])
                     }
                 }
             })
@@ -149,18 +163,21 @@ class KeyNavigation extends Base {
      * @param {Neo.component.Base} component
      */
     register(component) {
-        let me = this;
+        let me       = this,
+            listener = {
+                keydown: {
+                    bubble: me.keyDownEventBubble,
+                    fn    : me.onKeyDown,
+                    scope : me
+                }
+            };
 
         me.component = component;
         me.keys      = me.parseKeys(me.keys);
 
-        component.addDomListeners({
-            keydown: {
-                bubble: me.keyDownEventBubble,
-                fn    : me.onKeyDown,
-                scope : me
-            }
-        })
+        component.addDomListeners(listener);
+
+        me.registeredKeydownListener = listener
     }
 
     /**
@@ -193,10 +210,19 @@ class KeyNavigation extends Base {
     }
 
     /**
-     *
+     * Removes the keydown listener {@link #register} added to the owner component. Safe to call
+     * repeatedly, and a no-op when nothing was registered or the component cannot remove listeners.
      */
     unregister() {
-        // todo: remove the dom listener from the owner component
+        let me        = this,
+            component = me.component,
+            listener  = me.registeredKeydownListener;
+
+        if (listener && component && !component.isDestroyed) {
+            component.removeDomListeners?.(listener)
+        }
+
+        me.registeredKeydownListener = null
     }
 
     /**

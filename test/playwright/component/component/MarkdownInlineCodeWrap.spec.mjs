@@ -1,6 +1,6 @@
 import {expect, test} from '@playwright/test';
 
-const inlinePath = 'examples/grid/orderReviewDesk/orderData.mjs';
+const inlinePath = 'examples/grid/orderReviewDesk/OrderData.mjs';
 const fencedLine = 'FENCED_LONG_MARKER_'.repeat(30);
 const markdown   = [
     'The sample records come from `' + inlinePath + '`.',

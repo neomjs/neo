@@ -96,7 +96,7 @@ class HeartbeatRow extends Component {
      * @protected
      */
     updateBar() {
-        const
+        let
             me                       = this,
             {mode, run, scale, vdom} = me,
             [head, bar, result]      = vdom.cn,
@@ -113,7 +113,7 @@ class HeartbeatRow extends Component {
         vdom['data-run']    = run ? run.sequence : null;
 
         if (run) {
-            const count = run.pauses.length;
+            let count = run.pauses.length;
 
             bar.cn = [
                 {cls: ['neo-examples-data-pipeline-heartbeat-alive'], style: {width: share(run.duration)}},

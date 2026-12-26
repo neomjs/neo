@@ -6,8 +6,7 @@ import Pipeline from '../data/Pipeline.mjs';
 import Xhr      from '../Xhr.mjs';
 
 /**
- * The Data worker is responsible to handle all the communication to the backend (e.g. Ajax-calls).
- * See the tutorials for further infos.
+ * @summary The Data worker handles all the communication to the backend (e.g. Ajax-calls).
  * @class Neo.worker.Data
  * @extends Neo.worker.Base
  * @singleton
@@ -80,7 +79,7 @@ class Data extends Base {
      * the workspace satisfies them and the include stops narrowing. An explicit base is not widenable
      * by an ancestor's name, and holding that invariant is why this method exists.
      *
-     * This owns only the package-relative half of the contract. When the framework is an installed
+     * This owns only the package-relative half of the contract. When Neo is an installed
      * dependency these roots point inside `node_modules/neo.mjs`, and rebasing them out to the
      * consuming workspace belongs to the worker webpack configs — see
      * `buildScripts/webpack/workerContextRebasePlugin.mjs`. Changing the prefixes here without
@@ -294,10 +293,12 @@ class Data extends Base {
     }
 
     /**
-     * @param {Object} msg
+     * @summary Registers `Neo.config` on the originating SharedWorker port and loads the RPC message manager when configured.
+     * @param {Object} msg          The incoming message object.
+     * @param {Object} [sourcePort] Exact SharedWorker port entry which delivered the message.
      */
-    onRegisterNeoConfig(msg) {
-        super.onRegisterNeoConfig(msg);
+    onRegisterNeoConfig(msg, sourcePort) {
+        super.onRegisterNeoConfig(msg, sourcePort);
 
         Neo.config.remotesApiUrl && import('../manager/rpc/Message.mjs').then(module => {
             this.rpcMessageManagerLoaded = true

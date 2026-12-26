@@ -150,7 +150,7 @@ test.describe('Neo.examples.dashboard.choreography.DemoAWorkspace', () => {
         });
 
         expect(result.errors).toEqual([]);
-        workspace.onDockZoneDocumentChange(result.document);
+        workspace.onDockZoneDocumentChange({document: result.document});
         await workspace.refreshPromise;
 
         const

@@ -128,6 +128,49 @@ test.describe('admitWrite (NL write-enforcement orchestration)', () => {
         expect(admitWrite({context: CTX_B, componentId: 'branch', parentOf: pOf, writeGuard: guard}).admitted).toBe(true);
         expect(guard.heldLocks()).toHaveLength(2)
     });
+
+    test.describe('REAL WriteGuard — a locked component gets another parent', () => {
+        let guard, parents, write;
+
+        test.beforeEach(() => {
+            guard   = Neo.create('Neo.ai.WriteGuard');
+            parents = {leaf: 'mid', mid: 'root', root: 'document.body', popup: 'document.body'};
+            write   = (context, componentId) => admitWrite({context, componentId, parentOf: id => parents[id], writeGuard: guard})
+        });
+
+        test('its lock goes with it', () => {
+            const {acquisition} = write(CTX_A, 'mid');
+
+            parents.mid = 'popup';
+
+            ['mid', 'leaf', 'popup'].forEach(id =>
+                expect(write(CTX_B, id), id).toMatchObject({admitted: false, conflict: {agentId: 'agent-a'}, reason: 'conflict'}));
+
+            expect(write(CTX_A, 'mid').acquisition).toMatchObject({reentrant: true, token: acquisition.token});
+            expect(guard.heldLocks()).toMatchObject([{subtreePath: ['popup', 'mid']}]);
+
+            expect(write(CTX_B, 'root').admitted, 'the parent it left is free').toBe(true)
+        });
+
+        test('a write that runs meanwhile still ends, and its lock can be released', () => {
+            const {acquisition} = write(CTX_A, 'mid');
+
+            guard.beginWrite(acquisition);
+            parents.mid = 'popup';
+            expect(write(CTX_B, 'leaf').admitted).toBe(false);
+
+            expect(guard.endWrite(acquisition)).toEqual({ended: true, released: false, retained: true});
+            expect(guard.releaseWrite(acquisition)).toEqual({released: true, reason: null});
+            expect(write(CTX_B, 'leaf').admitted).toBe(true)
+        });
+
+        test('the lock of a destroyed component no longer blocks its parents', () => {
+            write(CTX_A, 'leaf');
+            delete parents.leaf;
+
+            expect(write(CTX_B, 'mid').admitted).toBe(true)
+        });
+    });
 });
 
 // The service-boundary wiring: a denied write must THROW and NOT mutate the target. Uses a real WriteGuard + a real

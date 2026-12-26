@@ -1,9 +1,9 @@
-import {test, expect}  from '@playwright/test';
-import {execFileSync}  from 'node:child_process';
-import fs              from 'node:fs';
-import os              from 'node:os';
-import path            from 'node:path';
-import {fileURLToPath} from 'node:url';
+import {test, expect}            from '@playwright/test';
+import {execFileSync, spawnSync} from 'node:child_process';
+import fs                        from 'node:fs';
+import os                        from 'node:os';
+import path                      from 'node:path';
+import {fileURLToPath}           from 'node:url';
 
 const
     __filename    = fileURLToPath(import.meta.url),
@@ -88,6 +88,20 @@ test.describe('buildScripts/create/app.mjs & appMinimal.mjs theme discovery (#53
             expect(config.themes).toEqual(['neo-theme-material-light', 'neo-theme-material-dark']);
         });
 
+        test(`${name} writes useAiClient and agentLights only with --agent (#24431, #24746)`, () => {
+            const help = execFileSync('node', [script, '--help'], {cwd: root, encoding: 'utf8'});
+            expect(help).toContain('--agent');
+
+            const base = ['-t', 'none', '-u', 'no', '-s', 'no'];
+            execFileSync('node', [script, '-a', 'AgentApp', '--agent', ...base], {cwd: root, stdio: 'pipe'});
+            execFileSync('node', [script, '-a', 'PlainApp', ...base], {cwd: root, stdio: 'pipe'});
+
+            const read = dir => JSON.parse(fs.readFileSync(path.join(root, `apps/${dir}/neo-config.json`), 'utf8'));
+            expect(read('agentapp')).toMatchObject({agentLights: true, useAiClient: 'development'});
+            expect(read('plainapp')).not.toHaveProperty('agentLights');
+            expect(read('plainapp')).not.toHaveProperty('useAiClient');
+        });
+
         test(`${name} copies the shared highlight styles into an external app`, () => {
             execFileSync('node', [script, '-a', 'DemoApp', '-m', 'HighlightJS,Stylesheet',
                 '-t', 'none', '-u', 'no', '-s', 'no'], {cwd: root, encoding: 'utf8', stdio: 'pipe'});
@@ -100,6 +114,60 @@ test.describe('buildScripts/create/app.mjs & appMinimal.mjs theme discovery (#53
             }
             expect(fs.existsSync(path.join(actual, 'highlight'))).toBe(false);
             expect(fs.existsSync(path.join(root, 'apps/demoapp/resources/images'))).toBe(false);
+        });
+
+        test(`${name} refuses a second run for the same app name without overwriting files (#24093)`, () => {
+            const args = [script, '-a', 'Reports', '-t', 'none', '-u', 'no', '-s', 'no'];
+
+            execFileSync('node', args, {cwd: root, encoding: 'utf8', stdio: 'pipe'});
+
+            const appFile = path.join(root, 'apps/reports/app.mjs'),
+                  edited  = '// custom edit\n' + fs.readFileSync(appFile, 'utf8');
+
+            fs.writeFileSync(appFile, edited);
+
+            const second = spawnSync('node', [script, '-a', 'reports', '-t', 'none', '-u', 'no', '-s', 'no'], {
+                cwd: root, encoding: 'utf8'
+            });
+
+            expect(second.status).toBe(1);
+            expect(second.stderr).toContain('Existing files:');
+            expect(second.stderr).toContain(path.join(root, 'apps/reports/app.mjs'));
+            expect(fs.readFileSync(appFile, 'utf8')).toBe(edited);
+        });
+
+        test(`${name} allows generation when unrelated files exist in apps/<name>/ (#24093)`, () => {
+            const unrelated = path.join(root, 'apps/notesapp/README.md');
+            fs.mkdirSync(path.dirname(unrelated), {recursive: true});
+            fs.writeFileSync(unrelated, '# Notes\n');
+
+            const res = spawnSync('node', [script, '-a', 'NotesApp', '-t', 'none', '-u', 'no', '-s', 'no'], {
+                cwd: root, encoding: 'utf8'
+            });
+
+            expect(res.status, res.stderr).toBe(0);
+            expect(fs.readFileSync(unrelated, 'utf8')).toBe('# Notes\n');
+            expect(fs.existsSync(path.join(root, 'apps/notesapp/app.mjs'))).toBe(true);
+        });
+
+        test(`${name} refuses when only an optional HighlightJS copy target exists and writes nothing (#24093)`, () => {
+            const hlFile     = path.join(root, 'apps/hlapp/resources/lib/highlightjs-custom-dark-theme.css'),
+                  myAppsPath = path.join(root, 'buildScripts/myApps.json'),
+                  myAppsPre  = fs.readFileSync(myAppsPath, 'utf8');
+
+            fs.mkdirSync(path.dirname(hlFile), {recursive: true});
+            fs.writeFileSync(hlFile, '/* custom highlight */\n');
+
+            const res = spawnSync('node', [
+                script, '-a', 'HlApp', '-m', 'HighlightJS,Stylesheet', '-t', 'none', '-u', 'no', '-s', 'no'
+            ], {cwd: root, encoding: 'utf8'});
+
+            expect(res.status).toBe(1);
+            expect(res.stderr).toContain('Existing files:');
+            expect(res.stderr).toContain(hlFile);
+            expect(fs.readFileSync(hlFile, 'utf8')).toBe('/* custom highlight */\n');
+            expect(fs.existsSync(path.join(root, 'apps/hlapp/app.mjs'))).toBe(false);
+            expect(fs.readFileSync(myAppsPath, 'utf8')).toBe(myAppsPre);
         });
     }
 });

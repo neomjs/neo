@@ -9,6 +9,11 @@ const
     regexRouteParam    = /{(\*|\.\.\.)?([^}]+)}/g;
 
 /**
+ * @summary Adds URL routing: `routes` calls a method when the URL of its window matches a pattern.
+ *
+ * Extend {@link Neo.controller.Component} for a view, or use {@link Neo.controller.Application} for the app. A pattern
+ * can hold `{id}` or `{*path}` placeholders, whose values the method gets as its first argument. The `default` key
+ * catches the rest.
  * @class Neo.controller.Base
  * @extends Neo.core.Base
  */
@@ -168,21 +173,21 @@ class Controller extends Base {
             bestMatchParams        = null;
 
         for (let i = 0; i < routeKeys.length; i++) {
-            const key = routeKeys[i];
-            const result = value.hashString.match(handleRoutes[key]);
+            let key    = routeKeys[i],
+                result = value.hashString.match(handleRoutes[key]);
 
             if (result) {
-                const
+                let
                     arrayParamIds    = key.match(regexRouteParam),
                     arrayParamValues = result.splice(1, result.length - 1),
                     paramObject      = {};
 
                 if (arrayParamIds) {
                     for (let j = 0; j < arrayParamIds.length; j++) {
-                        const paramMatch = arrayParamIds[j].match(regexParamNameExtraction);
+                        let paramMatch = arrayParamIds[j].match(regexParamNameExtraction);
 
                         if (paramMatch) {
-                            const paramName = paramMatch[2];
+                            let paramName = paramMatch[2];
                             paramObject[paramName] = arrayParamValues[j];
                         }
                     }
@@ -201,8 +206,8 @@ class Controller extends Base {
         }
 
         if (bestMatch) {
-            const route = routes[bestMatchKey];
-            let handler    = null,
+            let route      = routes[bestMatchKey],
+                handler    = null,
                 preHandler = null;
 
             if (Neo.isString(route)) {
@@ -224,7 +229,7 @@ class Controller extends Base {
                 await me[handler]?.call(me, bestMatchParams, value, oldValue)
             }
         } else {
-            const
+            let
                 hasWindowConfig = Boolean(me.windowId != null && Neo.windowConfigs?.[me.windowId]),
                 windowConfig    = hasWindowConfig ? Neo.windowConfigs[me.windowId] : Neo.config;
 

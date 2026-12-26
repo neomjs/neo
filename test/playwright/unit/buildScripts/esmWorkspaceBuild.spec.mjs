@@ -90,8 +90,8 @@ test.describe('esmodules.mjs — a greenfield workspace build', () => {
      * build succeeded and only reached stderr through the throw path — which made a diagnostic that
      * does NOT fail the build unobservable to a spec, exactly the shape of the warning arm below.
      */
-    const runBuild = cwd => {
-        const {status, stdout, stderr} = spawnSync('node', [buildPath], {cwd, encoding: 'utf8'});
+    const runBuild = (cwd, args=[]) => {
+        const {status, stdout, stderr} = spawnSync('node', [buildPath, ...args], {cwd, encoding: 'utf8'});
 
         return {status, output: `${stdout || ''}${stderr || ''}`}
     };
@@ -513,7 +513,7 @@ test.describe('esmodules.mjs — a greenfield workspace build', () => {
                   source       = (await import(pathToFileURL(path.join(workspace, viewportPath)).href)).default;
             expect(source.widget.engineUrl).toBe(source.engineUrl);
             expect(source.widget.shared).toBe(true);
-            const {status, output} = runBuild(workspace);
+            const {status, output} = runBuild(workspace, ['-v']);
             expect(status, output).toBe(0);
 
             const emitted = (await import(pathToFileURL(path.join(workspace, 'dist/esm', viewportPath)).href)).default;
@@ -724,5 +724,18 @@ test.describe('esmodules.mjs — a greenfield workspace build', () => {
 
         expect(config.basePath).toBe('/mount/');
         expect(config.workerBasePath).toBe('/mount/src/worker/')
+    });
+
+    test('default output prints a compact summary and -v restores per-file Minified lines (#23958)', () => {
+        workspace = createWorkspace({declareExtraRoot: true});
+
+        const compact = runBuild(workspace);
+        expect(compact.status, compact.output).toBe(0);
+        expect(compact.output).not.toContain('Minified JS:');
+        expect(compact.output).toMatch(/dist\/esm: \d+ JS, \d+ JSON, \d+ HTML, \d+ assets emitted/);
+
+        const verbose = spawnSync('node', [buildPath, '-v'], {cwd: workspace, encoding: 'utf8'});
+        expect(verbose.status, verbose.stderr).toBe(0);
+        expect(verbose.stdout).toContain('Minified JS:')
     })
 });

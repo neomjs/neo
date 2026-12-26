@@ -37,11 +37,13 @@ class LaneRow extends Container {
         /**
          * True hides {@link #columnContainer} and keeps {@link #header} with its count badge visible
          * @member {Boolean} collapsed_=false
+         * @reactive
          */
         collapsed_: false,
         /**
          * Total number of cards across all columns in this lane row, updated by the board after column reconciliation
          * @member {Number} count_=0
+         * @reactive
          */
         count_: 0,
         /**
@@ -72,6 +74,7 @@ class LaneRow extends Container {
         /**
          * The header text; defaults to `value`, or `board.emptyLaneTitle` (`'Unassigned'`) when `value` is `null`
          * @member {String|null} title_=null
+         * @reactive
          */
         title_: null,
         /**
@@ -86,7 +89,7 @@ class LaneRow extends Container {
      * @member {Neo.container.Base|null} columnContainer
      */
     get columnContainer() {
-        const item = this.items?.[1];
+        let item = this.items?.[1];
         return item instanceof Container ? item : null
     }
 
@@ -103,7 +106,7 @@ class LaneRow extends Container {
      * @member {Neo.component.Base|null} header
      */
     get header() {
-        const item = this.items?.[0];
+        let item = this.items?.[0];
         return item instanceof Component ? item : null
     }
 
@@ -175,7 +178,7 @@ class LaneRow extends Container {
      * at every scroll position, in open and folded lanes alike.
      */
     createHeaderNodes() {
-        const {header, id} = this;
+        let {header, id} = this;
 
         if (header && !header.vdom.cn?.length) {
             header.vdom.cn = [{
@@ -259,12 +262,23 @@ class LaneRow extends Container {
         title.text = me.title ?? (me.value != null ? String(me.value) : (me.board?.emptyLaneTitle ?? 'Unassigned'));
         badge.text = String(count);
 
+        let laneLabel = title.text || 'lane';
+
         toggle['aria-expanded'] = String(!collapsed);
-        toggle['aria-label']    = collapsed ? 'Expand lane' : 'Collapse lane';
+        toggle['aria-label']    = `${collapsed ? 'Expand' : 'Collapse'} ${laneLabel} lane`;
         toggle.text             = collapsed ? '▸' : '▾';
 
         header.update()
     }
 }
+
+/**
+ * Fires after the lane collapses or expands and its class, columns container and header reflect the new state. Also
+ * fires at construction for an initially collapsed lane.
+ * @event collapse
+ * @param {Object}            data
+ * @param {Boolean}           data.collapsed True when collapsed, false when expanded
+ * @param {Neo.board.LaneRow} data.lane      This lane
+ */
 
 export default Neo.setupClass(LaneRow);

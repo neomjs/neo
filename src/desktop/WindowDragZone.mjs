@@ -26,9 +26,9 @@ class WindowDragZone extends DragZone {
      * @returns {Number}
      */
     static coverage(boundary, x, y, {width, height}, returning=false) {
-        const overlapWidth  = Math.max(0, Math.min(x + width, boundary.right) - Math.max(x, boundary.left)),
-              overlapHeight = Math.max(0, Math.min(y + height, boundary.bottom) - Math.max(y, boundary.top)),
-              maximumArea   = returning
+        let overlapWidth  = Math.max(0, Math.min(x + width, boundary.right) - Math.max(x, boundary.left)),
+            overlapHeight = Math.max(0, Math.min(y + height, boundary.bottom) - Math.max(y, boundary.top)),
+            maximumArea   = returning
                   ? Math.min(width, boundary.right - boundary.left) * Math.min(height, boundary.bottom - boundary.top)
                   : width * height;
         return maximumArea > 0 ? overlapWidth * overlapHeight / maximumArea : 0
@@ -53,7 +53,7 @@ class WindowDragZone extends DragZone {
             viewportWidth = data.path.find(node => node.tagName === 'html')?.clientWidth;
 
         if (me.gesture) me.onDragCancel({});
-        const gesture = me.gesture = {
+        let gesture = me.gesture = {
             abort  : new AbortController(),
             // The desktop's phone layout fills its workspace at this breakpoint (desktop/AppWindow.css).
             clamped: !(viewportWidth > 600),
@@ -74,7 +74,7 @@ class WindowDragZone extends DragZone {
      * @returns {Object}
      */
     getMainThreadConfigs() {
-        const {clamped, id: gestureId, offsetX, offsetY, rect} = this.gesture;
+        let {clamped, id: gestureId, offsetX, offsetY, rect} = this.gesture;
         return {...super.getMainThreadConfigs(), allowOverdrag: !clamped, dragProxyRect: rect, gestureId, offsetX, offsetY}
     }
 
@@ -95,15 +95,15 @@ class WindowDragZone extends DragZone {
         gesture.pendingMove = null;
         super.dragMove(data);
 
-        const x         = data.clientX - gesture.offsetX,
-              y         = data.clientY - gesture.offsetY,
-              previousX = gesture.x,
-              previousY = gesture.y,
-              size      = (gesture.vessel && me.owner.tearOut.currentSize) || gesture.vessel || gesture.rect,
-              returning = Boolean(gesture.opening || gesture.vessel),
-              coverage  = WindowDragZone.coverage,
-              before    = coverage(boundary, previousX, previousY, size, returning),
-              after     = coverage(boundary, x, y, size, returning);
+        let x         = data.clientX - gesture.offsetX,
+            y         = data.clientY - gesture.offsetY,
+            previousX = gesture.x,
+            previousY = gesture.y,
+            size      = (gesture.vessel && me.owner.tearOut.currentSize) || gesture.vessel || gesture.rect,
+            returning = Boolean(gesture.opening || gesture.vessel),
+            coverage  = WindowDragZone.coverage,
+            before    = coverage(boundary, previousX, previousY, size, returning),
+            after     = coverage(boundary, x, y, size, returning);
 
         if (x === previousX && y === previousY) return;
         gesture.x = x;
@@ -111,7 +111,7 @@ class WindowDragZone extends DragZone {
 
         if (returning && after > 0.6) {
             // A smaller popup may already be fully inside. Its original footprint still measures inward motion.
-            const inward = after > before || (after === 1 &&
+            let inward = after > before || (after === 1 &&
                 coverage(boundary, x, y, gesture.rect) > coverage(boundary, previousX, previousY, gesture.rect));
             if (inward) me.returnDuringDrag(gesture)
         } else if (!returning && after < 0.5 && after < before) {
@@ -125,10 +125,10 @@ class WindowDragZone extends DragZone {
      * @param {Object} data Pointer frame
      */
     async openVessel(gesture, data) {
-        const me      = this, {height, width} = gesture.rect,
-              x       = data.screenX - gesture.offsetX, y = data.screenY - gesture.offsetY,
-              opening = gesture.opening = {};
-        let vessel;
+        let me      = this, {height, width} = gesture.rect,
+            x       = data.screenX - gesture.offsetX, y = data.screenY - gesture.offsetY,
+            opening = gesture.opening = {},
+            vessel;
 
         try {
             vessel = await me.owner.tearOut.open({gestureId: gesture.id, rect: {x, y, left: x, top: y, width, height}})
@@ -143,7 +143,7 @@ class WindowDragZone extends DragZone {
             return
         }
 
-        const size = gesture.vessel = {width: vessel.popupWidth, height: vessel.popupHeight};
+        let size = gesture.vessel = {width: vessel.popupWidth, height: vessel.popupHeight};
         me.setSourceVisible(false);
         me.dragProxy.style = {...me.dragProxy.style, opacity: 0};
         let engaged;
@@ -160,7 +160,7 @@ class WindowDragZone extends DragZone {
      * @param {Object} gesture The held source gesture
      */
     returnDuringDrag(gesture) {
-        const me = this;
+        let me = this;
         gesture.opening = null;
         gesture.vessel = null;
         gesture.retiring = me.owner.tearOut.returnToDesktop();
@@ -196,17 +196,17 @@ class WindowDragZone extends DragZone {
             owner.tearOut.commit()
         } else {
             if (gesture.opening) owner.tearOut.returnToDesktop();
-            const live = owner.boundaryContainerId
+            let live = owner.boundaryContainerId
                 ? await owner.getDomRect(owner.boundaryContainerId).catch(() => null)
                 : null;
 
             if (me.isDestroyed || owner.isDestroyed || me.gesture) return;
 
-            const boundary = live?.width > 0 && live?.height > 0 ? live : me.boundaryContainerRect;
+            let boundary = live?.width > 0 && live?.height > 0 ? live : me.boundaryContainerRect;
             if (boundary) {
-                const width    = Math.min(gesture.rect.width, boundary.right - boundary.left),
-                      height   = Math.min(gesture.rect.height, boundary.bottom - boundary.top),
-                      position = me.workspacePosition(data.clientX - gesture.offsetX, data.clientY - gesture.offsetY, {width, height}, boundary);
+                let width    = Math.min(gesture.rect.width, boundary.right - boundary.left),
+                    height   = Math.min(gesture.rect.height, boundary.bottom - boundary.top),
+                    position = me.workspacePosition(data.clientX - gesture.offsetX, data.clientY - gesture.offsetY, {width, height}, boundary);
                 style = {...owner.style, ...position, height: `${height}px`, width: `${width}px`, transform: 'none'}
             }
         }

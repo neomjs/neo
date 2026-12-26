@@ -8,6 +8,12 @@ import StringUtil      from '../util/String.mjs';
 import VDomUpdate      from '../manager/VDomUpdate.mjs';
 
 /**
+ * @summary Shows the records of a store as a list, with selection, keyboard navigation and drag and drop.
+ *
+ * Each record becomes one item. {@link #displayField} names the field to show; override {@link #createItemContent} to
+ * draw more. The items follow the store when it loads, filters or sorts, or when a record changes. For long lists,
+ * {@link Neo.list.Buffered} draws only the visible part.
+ *
  * @class Neo.list.Base
  * @extends Neo.component.Base
  */
@@ -28,11 +34,6 @@ class List extends Component {
          * @reactive
          */
         animate_: false,
-        /**
-         * True will destroy the used collection / store when the component gets destroyed
-         * @member {Boolean} autoDestroyStore=true
-         */
-        autoDestroyStore: true,
         /**
          * @member {String[]} baseCls=['neo-list']
          */
@@ -58,6 +59,7 @@ class List extends Component {
          */
         disabledField: 'disabled',
         /**
+         * True clears the selection and keeps items from getting selected, while a click still fires `itemClick`
          * @member {Boolean} disableSelection_=false
          * @reactive
          */
@@ -182,6 +184,7 @@ class List extends Component {
          */
         silentSelect: false,
         /**
+         * Stores built by this list are destroyed on replacement or teardown. Supplied instances stay alive.
          * @member {Neo.data.Store|null} store_=null
          * @reactive
          */
@@ -213,6 +216,31 @@ class List extends Component {
          */
         _vdom:
         {tag: 'ul', cn: []}
+    }
+
+    /**
+     * Tracks whether the incoming store was built by this list.
+     * @member {Boolean} #buildsStore=false
+     * @private
+     */
+    #buildsStore = false
+    /**
+     * The store built by this list and released on replacement or teardown.
+     * @member {Neo.data.Store|null} #ownedStore=null
+     * @private
+     */
+    #ownedStore = null
+    /**
+     * The listeners attached to the current store.
+     * @member {Object} #storeListeners
+     * @private
+     */
+    #storeListeners = {
+        filter      : 'onStoreFilter',
+        load        : 'onStoreLoad',
+        recordChange: 'onStoreRecordChange',
+        sort        : 'onStoreSort',
+        scope       : this
     }
 
     /**
@@ -298,7 +326,7 @@ class List extends Component {
     }
 
     /**
-     * Triggered after the draggable config got changed
+     * @summary Lazily creates the list's DragZone once `draggable` is enabled, skipping creation if torn down or toggled off.
      * @param {Boolean} value
      * @param {Boolean} oldValue
      * @protected
@@ -308,6 +336,8 @@ class List extends Component {
 
         if (value && !me.dragZone) {
             import('../draggable/list/DragZone.mjs').then(module => {
+                if (me.isDestroying || me.isDestroyed || !me.draggable || me.dragZone) return;
+
                 me.dragZone = Neo.create({
                     module  : module.default,
                     appName : me.appName,
@@ -400,7 +430,7 @@ class List extends Component {
             selectionModel?.selectAt(value);
             me.headerlessSelectedIndex = me.getHeaderlessIndex(value)
         } else if (Neo.isNumber(oldValue)) {
-            selectionModel.deselectAll();
+            selectionModel?.deselectAll();
             me.headerlessSelectedIndex = null
         }
     }
@@ -412,8 +442,9 @@ class List extends Component {
      * @protected
      */
     afterSetSelectionModel(value, oldValue) {
+        oldValue?.un('selectionChange', this.onSelectionChange, this);
         value?.on('selectionChange', this.onSelectionChange, this);
-        this.vnodeInitialized && value.register(this)
+        this.isConstructed && value?.register(this)
     }
 
     /**
@@ -425,13 +456,10 @@ class List extends Component {
     afterSetStore(value, oldValue) {
         let me = this;
 
-        value?.on({
-            filter      : 'onStoreFilter',
-            load        : 'onStoreLoad',
-            recordChange: 'onStoreRecordChange',
-            sort        : 'onStoreSort',
-            scope       : me
-        });
+        oldValue?.un({...me.#storeListeners});
+        oldValue && oldValue === me.#ownedStore && oldValue.destroy();
+        me.#ownedStore = me.#buildsStore ? value : null;
+        value?.on({...me.#storeListeners});
 
         value?.getCount() > 0 && me.onStoreLoad()
     }
@@ -491,10 +519,16 @@ class List extends Component {
     afterSetWindowId(value, oldValue) {
         super.afterSetWindowId(value, oldValue);
 
-        let {navigator} = this;
+        let {dragZone, navigator} = this;
 
-        if (value && navigator) {
-            navigator.windowId = value
+        if (value) {
+            if (dragZone) {
+                dragZone.windowId = value
+            }
+
+            if (navigator) {
+                navigator.windowId = value
+            }
         }
     }
 
@@ -518,9 +552,7 @@ class List extends Component {
      * @protected
      */
     beforeSetStore(value, oldValue) {
-        // The same ownership destroy() honours: a list told it does not own its store never destroys it
-        this.autoDestroyStore && oldValue?.destroy();
-        return ClassSystemUtil.beforeSetInstance(value, Store)
+        return this.normalizeStore(value)
     }
 
     /**
@@ -649,11 +681,11 @@ class List extends Component {
             itemText = record[me.displayField],
             filter;
 
-        if (me.highlightFilterValue) {
+        if (me.highlightFilterValue && itemText != null) {
             filter = me.store.getFilter(me.displayField, null);
 
             if (filter && filter.value !== null && filter.value !== '') {
-                itemText = itemText.replace(new RegExp(StringUtil.escapeRegExp(String(filter.value)), 'gi'), function(match) {
+                itemText = String(itemText).replace(new RegExp(StringUtil.escapeRegExp(String(filter.value)), 'gi'), (match) => {
                     return '<span class="neo-highlight-search">' + match + '</span>'
                 })
             }
@@ -730,14 +762,18 @@ class List extends Component {
     }
 
     /**
-     * @param args
+     * @summary Destroys the list's selection model, drag zone, and owned store before component teardown.
+     * @param {...*} args
      */
     destroy(...args) {
         let me = this;
 
         me.selectionModel?.destroy();
+        me.dragZone?.destroy();
 
-        me.autoDestroyStore && me.store?.destroy();
+        me.store?.un({...me.#storeListeners});
+        me.#ownedStore?.destroy();
+        me.#ownedStore = null;
 
         super.destroy(...args)
     }
@@ -745,12 +781,13 @@ class List extends Component {
     /**
      * Calls focus() on the top level DOM node of this component or on a given node via id
      * @param {Object|String} [data=this.id] Target DOM node id or focus options object
+     * @returns {Promise<void>|false} Navigator's acknowledgement, or false when unmounted
      */
     focus(data=this.id) {
         let me     = this,
             target = (Neo.isObject(data) ? data.id : data) ?? me.id;
 
-        me.mounted && Neo.main.addon.Navigator.navigateTo({
+        return me.mounted && Neo.main.addon.Navigator.navigateTo({
             data    : me.navigator,
             target,
             windowId: me.windowId
@@ -776,18 +813,20 @@ class List extends Component {
             records = this.store.items,
             len     = headerlessSelectedIndex;
 
-        if (records.length < 1) {
+        if (records.length < 1 || headerlessSelectedIndex < 0) {
             return null
         }
 
-        for (; i <= len; i++) {
+        for (; i <= len && i < records.length; i++) {
             if (records[i].isHeader) {
                 delta++;
                 len++
             }
         }
 
-        return headerlessSelectedIndex + delta
+        let index = headerlessSelectedIndex + delta;
+
+        return index < records.length ? index : null
     }
 
     /**
@@ -835,7 +874,7 @@ class List extends Component {
      * @returns {Number|undefined}
      */
     getInteractiveItemIndex(path) {
-        const selector = DomEventManager.parseDelegateSelector(this.getNavigableItemSelector()).tokens[0];
+        let selector = DomEventManager.parseDelegateSelector(this.getNavigableItemSelector()).tokens[0];
 
         for (let i = 0, {length} = path; i < length; i++) {
             if (DomEventManager.matchesCompoundSelector(path[i], selector)) {
@@ -905,6 +944,18 @@ class List extends Component {
     }
 
     /**
+     * Normalizes a store and records whether the list built it.
+     * @param {Object|Neo.data.Store} value
+     * @param {Boolean} [built] True when a subclass already built the incoming store.
+     * @returns {Neo.data.Store}
+     * @protected
+     */
+    normalizeStore(value, built=Neo.typeOf(value) !== 'NeoInstance') {
+        this.#buildsStore = built;
+        return ClassSystemUtil.beforeSetInstance(value, Store)
+    }
+
+    /**
      * @param {Object} data
      */
     onClick(data) {
@@ -959,10 +1010,10 @@ class List extends Component {
         data.record = record;
 
         /**
-         * The itemClick event fires when a click occurs on a list item
+         * Fires when an item gets clicked.
          * @event itemClick
-         * @param {String} id the record matching the list item
-         * @returns {Object}
+         * @param {Object}          data
+         * @param {Neo.data.Record} data.record The record of the item
          */
         me.fire('itemClick', {
             record
@@ -1164,5 +1215,34 @@ class List extends Component {
         }
     }
 }
+
+/**
+ * Fires after the list drew all its items again, such as after a load, a filter or a sort. Carries no data.
+ * @event createItems
+ */
+
+/**
+ * Fires when a key moves the focus to another item. The selection does not have to follow, see {@link #selectOnFocus}.
+ * @event itemNavigate
+ * @param {Object}          data
+ * @param {Number}          data.activeIndex The index of the item among the drawn items
+ * @param {Neo.data.Record} data.record      The record of the item
+ */
+
+/**
+ * Fires when the user pulls the list down, or when `refresh()` of the plugin gets called. Needs
+ * {@link Neo.list.plugin.PullToRefresh}.
+ * @event refresh
+ * @param {Object}   data
+ * @param {Function} data.waitUntil Call it at once with a promise; the plugin counts as refreshing until it settles
+ */
+
+/**
+ * Fires when an item gets selected, by the user or by code.
+ * @event select
+ * @param {Object}            data
+ * @param {Neo.data.Record[]} data.records   The records of the new items
+ * @param {String[]}          data.selection The DOM ids of all selected items
+ */
 
 export default Neo.setupClass(List);

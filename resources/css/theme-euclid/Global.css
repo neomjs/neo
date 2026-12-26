@@ -145,11 +145,23 @@
     /* background: solid brand fill */
     --neo-color-background-brand            : var(--neo-palette-brand-600);
 
-    /* background: tinted regions for identity marks and the four statuses */
+    /* background: solid status fills and tinted regions for identity marks and the four statuses */
     --neo-color-background-brand-subtle     : light-dark(var(--neo-palette-brand-100),   var(--neo-palette-brand-900));
+    --neo-color-background-danger           : var(--neo-palette-danger-600);
+    --neo-color-background-danger-hover     : var(--neo-palette-danger-700);
+    --neo-color-background-danger-active    : var(--neo-palette-danger-800);
     --neo-color-background-danger-subtle    : light-dark(var(--neo-palette-danger-100),  var(--neo-palette-danger-900));
+    --neo-color-background-warning          : var(--neo-palette-warning-600);
+    --neo-color-background-warning-hover    : var(--neo-palette-warning-700);
+    --neo-color-background-warning-active   : var(--neo-palette-warning-800);
     --neo-color-background-warning-subtle   : light-dark(var(--neo-palette-warning-100), var(--neo-palette-warning-900));
+    --neo-color-background-success          : var(--neo-palette-success-600);
+    --neo-color-background-success-hover    : var(--neo-palette-success-700);
+    --neo-color-background-success-active   : var(--neo-palette-success-800);
     --neo-color-background-success-subtle   : light-dark(var(--neo-palette-success-100), var(--neo-palette-success-900));
+    --neo-color-background-info             : var(--neo-palette-info-600);
+    --neo-color-background-info-hover       : var(--neo-palette-info-700);
+    --neo-color-background-info-active      : var(--neo-palette-info-800);
     --neo-color-background-info-subtle      : light-dark(var(--neo-palette-info-100),    var(--neo-palette-info-900));
 
     /* text: icons and glyphs take text roles too */
@@ -163,9 +175,13 @@
     --neo-color-text-on-accent              : var(--neo-palette-white);
     --neo-color-text-brand                  : light-dark(var(--neo-palette-brand-700),   var(--neo-palette-brand-200));
     --neo-color-text-danger                 : light-dark(var(--neo-palette-danger-700),  var(--neo-palette-danger-300));
+    --neo-color-text-on-danger              : var(--neo-palette-white);
     --neo-color-text-warning                : light-dark(var(--neo-palette-warning-700), var(--neo-palette-warning-300));
+    --neo-color-text-on-warning             : var(--neo-palette-white);
     --neo-color-text-success                : light-dark(var(--neo-palette-success-700), var(--neo-palette-success-300));
+    --neo-color-text-on-success             : var(--neo-palette-white);
     --neo-color-text-info                   : light-dark(var(--neo-palette-info-700),    var(--neo-palette-info-300));
+    --neo-color-text-on-info                : var(--neo-palette-white);
 
     /* border */
     --neo-color-border-default              : light-dark(var(--neo-palette-neutral-200), var(--neo-palette-neutral-800));

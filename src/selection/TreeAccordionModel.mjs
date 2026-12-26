@@ -2,6 +2,10 @@ import TreeModel from './TreeModel.mjs';
 import NeoArray  from "../util/Array.mjs";
 
 /**
+ * @summary Selection model of {@link Neo.tree.Accordion}: the arrow keys move the selection, and ArrowRight opens a
+ * closed group.
+ *
+ * {@link Neo.tree.Accordion} creates it by default. `Escape` clears the selection.
  * @class Neo.selection.TreeAccordionModel
  * @extends Neo.selection.TreeModel
  */
@@ -30,7 +34,7 @@ class TreeAccordionModel extends TreeModel {
             childRecord = null;
 
         for (let i = 0; i < view.store.count; i++) {
-            const item = view.store.getAt(i);
+            let item = view.store.getAt(i);
 
             if (item.parentId === recordId) {
                 childRecord = item;
@@ -69,7 +73,7 @@ class TreeAccordionModel extends TreeModel {
             previousItemRecord;
 
         for (let i = 0; i < store.count; i++) {
-            const item = store.getAt(i);
+            let item = store.getAt(i);
 
             if (hasFoundNext && item.parentId === parentRecordId) {
                 nextItemRecord = item;
@@ -112,6 +116,23 @@ class TreeAccordionModel extends TreeModel {
 
         return parentSibling
     }
+
+    /**
+     * @summary Keeps `ArrowDown` and `ArrowUp` with the Main-thread `Navigator` while claiming
+     * `ArrowLeft` and `ArrowRight` for accordion fold and traversal logic.
+     * @param {Neo.tree.List} view The registered accordion tree view
+     * @returns {String[]}
+     */
+    getWorkerKeys(view) {
+        return ['ArrowLeft', 'ArrowRight']
+    }
+
+    /**
+     * @summary ArrowDown stays with the Navigator, which moves the focus. `Neo.selection.TreeModel` moves the selection
+     * on ArrowDown, the accordion keeps its own navigation on ArrowLeft and ArrowRight.
+     * @param {Object} data
+     */
+    onKeyDownDown(data) {}
 
     /**
      * @summary Enter belongs to the Navigator, as in `Neo.selection.TreeModel`: it clicks the focused item, which opens
@@ -178,6 +199,12 @@ class TreeAccordionModel extends TreeModel {
     }
 
     /**
+     * @summary ArrowUp stays with the Navigator, as ArrowDown does. See `onKeyDownDown()`.
+     * @param {Object} data
+     */
+    onKeyDownUp(data) {}
+
+    /**
      * Handles 'up' and 'down' keys
      * @param {Object} data
      * @param {Number} step
@@ -230,7 +257,7 @@ class TreeAccordionModel extends TreeModel {
         }
 
         if (newRecord) {
-            const itemId = view.getItemId(newRecord[me.view.getKeyProperty()]);
+            let itemId = view.getItemId(newRecord[me.view.getKeyProperty()]);
 
             me.selectAndScrollIntoView(itemId)
         }
@@ -259,7 +286,7 @@ class TreeAccordionModel extends TreeModel {
             record, rootItemId;
 
         for (let i = 0; i < store.count; i++) {
-            const record = store.getAt(i);
+            let record = store.getAt(i);
 
             if (!record.parentId) {
                 rootItemId = view.getItemId(record[view.getKeyProperty()]);
@@ -281,6 +308,7 @@ class TreeAccordionModel extends TreeModel {
             clsFn = collapse ? 'remove' : 'add';
 
         NeoArray[clsFn](item.cls, 'neo-folder-open');
+        item['aria-expanded'] = !collapse;
         this.view.update();
 
         record.collapsed = collapse

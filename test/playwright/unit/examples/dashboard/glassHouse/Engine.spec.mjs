@@ -14,20 +14,20 @@ setup({
     }
 });
 
-import {execFileSync}     from 'node:child_process';
-import * as acorn         from 'acorn';
-import {test, expect}     from '@playwright/test';
-import Neo                from '../../../../../../src/Neo.mjs';
-import * as core          from '../../../../../../src/core/_export.mjs';
-import AiClient           from '../../../../../../src/ai/Client.mjs';
-import Container          from '../../../../../../src/container/Base.mjs';
-import GridRow            from '../../../../../../src/grid/Row.mjs';
-import A2uiProtocol       from '../../../../../../examples/dashboard/glassHouse/engine/A2uiProtocol.mjs';
-import ArtifactCodec      from '../../../../../../examples/dashboard/glassHouse/engine/ArtifactCodec.mjs';
-import PossessionKernel   from '../../../../../../examples/dashboard/glassHouse/engine/PossessionKernel.mjs';
-import PossessionScenario from '../../../../../../examples/dashboard/glassHouse/engine/PossessionScenario.mjs';
-import SurfaceProjector   from '../../../../../../examples/dashboard/glassHouse/engine/SurfaceProjector.mjs';
-import ViewportController from '../../../../../../examples/dashboard/glassHouse/ViewportController.mjs';
+import {execFileSync}      from 'node:child_process';
+import * as acorn          from 'acorn';
+import {test, expect}      from '@playwright/test';
+import Neo                 from '../../../../../../src/Neo.mjs';
+import * as core           from '../../../../../../src/core/_export.mjs';
+import AiClient            from '../../../../../../src/ai/Client.mjs';
+import Container           from '../../../../../../src/container/Base.mjs';
+import GridRow             from '../../../../../../src/grid/Row.mjs';
+import A2uiProtocol        from '../../../../../../examples/dashboard/glassHouse/engine/A2uiProtocol.mjs';
+import ArtifactCodec       from '../../../../../../examples/dashboard/glassHouse/engine/ArtifactCodec.mjs';
+import PossessionKernel    from '../../../../../../examples/dashboard/glassHouse/engine/PossessionKernel.mjs';
+import PossessionScenario  from '../../../../../../examples/dashboard/glassHouse/engine/PossessionScenario.mjs';
+import SurfaceProjector    from '../../../../../../examples/dashboard/glassHouse/engine/SurfaceProjector.mjs';
+import WorkspaceController from '../../../../../../examples/dashboard/glassHouse/WorkspaceController.mjs';
 
 test.describe('Glass House Engine (#23508)', () => {
     let addedCanvasStub    = false,
@@ -635,7 +635,7 @@ test.describe('Glass House Engine (#23508)', () => {
         expect(freshChild.isDestroyed).toBe(true)
     });
 
-    test('covers ArtifactCodec prototype-key safety, SurfaceProjector status renderer / headerAlign / Card header guard, PossessionScenario stabilized /rows, and ViewportController guards', async () => {
+    test('covers ArtifactCodec prototype-key safety, SurfaceProjector status renderer / headerAlign / Card header guard, PossessionScenario stabilized /rows, and WorkspaceController guards', async () => {
         // 1. ArtifactCodec: inherited Object.prototype keys ("constructor", "toString", "__proto__") fall back safely to Label.
         const protoExport = ArtifactCodec.exportNeoModule({
             components: [
@@ -713,27 +713,17 @@ test.describe('Glass House Engine (#23508)', () => {
             expect(rec.get('status')).toBe('success')
         }
 
-        // 5. ViewportController: tear-out controller delegation & step concurrency guard.
-        const primaryHost = Neo.create(Container, {appName, controller: ViewportController});
-        const tearoutHost = Neo.create(Container, {appName, controller: ViewportController});
-        const primaryCtrl = primaryHost.controller;
-        const tearoutCtrl = tearoutHost.controller;
-        let   exported    = 0;
+        // 5. WorkspaceController: step concurrency guard.
+        const studioHost = Neo.create(Container, {appName, controller: WorkspaceController});
+        const studioCtrl = studioHost.controller;
 
-        primaryCtrl.onExportModule = () => { exported++ };
-        tearoutCtrl.delegateTo     = primaryCtrl;
+        studioCtrl.kernel    = kernel;
+        studioCtrl.projector = projector;
+        studioCtrl.steps     = steps;
+        studioCtrl.stepping  = true;
+        expect(await studioCtrl.executeNextStep()).toBeNull();
 
-        expect(tearoutCtrl.resolveStudioController()).toBe(primaryCtrl);
-        tearoutCtrl.onExportModule();
-        expect(exported).toBe(1);
-
-        primaryCtrl.kernel    = kernel;
-        primaryCtrl.projector = projector;
-        primaryCtrl.steps     = steps;
-        primaryCtrl.stepping  = true;
-        expect(await primaryCtrl.executeNextStep()).toBeNull();
-
-        // 6. ViewportController#onResetSession flushes hostContainer VDOM teardown before recreating same-ID nodes and guards re-entrancy.
+        // 6. WorkspaceController#onResetSession flushes hostContainer VDOM teardown before recreating same-ID nodes and guards re-entrancy.
         let order = [];
         let releaseFlush;
         const fakeHost = {
@@ -743,7 +733,7 @@ test.describe('Glass House Engine (#23508)', () => {
                 releaseFlush = () => { order.push('flush-end'); resolve() }
             })
         };
-        const resetHost = Neo.create(Container, {appName, controller: ViewportController});
+        const resetHost = Neo.create(Container, {appName, controller: WorkspaceController});
         const resetCtrl = resetHost.controller;
         resetCtrl.kernel    = {releaseAllLocks: () => 0};
         resetCtrl.projector = {
@@ -766,7 +756,7 @@ test.describe('Glass House Engine (#23508)', () => {
 
         // 7. executeNextStep's finally clears `stepping` only for its own sessionEpoch (stale step never clears a reset's step flag).
         let resolveStaleStep;
-        const epochHost = Neo.create(Container, {appName, controller: ViewportController});
+        const epochHost = Neo.create(Container, {appName, controller: WorkspaceController});
         const epochCtrl = epochHost.controller;
         epochCtrl.kernel = {runStep: () => new Promise(resolve => { resolveStaleStep = resolve })};
         epochCtrl.steps  = [{kind: 'a2ui', summary: 'stale', writerKey: 'claude'}];
@@ -786,11 +776,9 @@ test.describe('Glass House Engine (#23508)', () => {
         resetCtrl.projector = null;
         resetHost.destroy();
 
-        tearoutHost.destroy();
-        expect(primaryCtrl.isDestroyed).toBeFalsy();
-        primaryCtrl.kernel    = null;
-        primaryCtrl.projector = null;
-        primaryHost.destroy()
+        studioCtrl.kernel    = null;
+        studioCtrl.projector = null;
+        studioHost.destroy()
     });
 
     test('AC-1..AC-6 (#23536): exports live mutated JSON Blueprint, ComponentService toJSON(), VDOM/VNode, live .mjs, undo rollback, and container.add() round-trip rehydration', async () => {
@@ -822,7 +810,7 @@ test.describe('Glass House Engine (#23508)', () => {
             ops         : [
                 {method: 'set_instance_properties', params: {id: headline.id,   properties: {text: 'Peer NL Headline'}}},
                 {method: 'set_instance_properties', params: {id: threshComp.id, properties: {value: 75}}},
-                {method: 'set_instance_properties', params: {id: badge.id,      properties: {labelAlert: 'Elevated', state: 'alert'}}},
+                {method: 'set_instance_properties', params: {id: badge.id,      properties: {state: 'alert', text: 'Elevated'}}},
                 {method: 'set_instance_properties', params: {id: spark.id,      properties: {values: [10, 20, 35, 50]}}}
             ]
         });
@@ -876,7 +864,7 @@ test.describe('Glass House Engine (#23508)', () => {
             expect(copyCheckBox.checked).toBe(false);
             expect(copyHeadline.text).toBe('Peer NL Headline');
             expect(copyBadge.state).toBe('alert');
-            expect(copyBadge.labelAlert).toBe('Elevated');
+            expect(copyBadge.text).toBe('Elevated');
             expect(copySparkline.values).toEqual([10, 20, 35, 50]);
             expect(copyGrid.store.count).toBe(12);
         } finally {
@@ -1095,5 +1083,310 @@ test.describe('Glass House Engine (#23508)', () => {
         expect(modChildren[1].store.data).toEqual(bpChildren[1].store.data);
         expect(modChildren[1].store.data[0].latencyMs).toBe(45678);
         expect(modChildren[1].columns).toEqual(bpChildren[1].columns)
+    });
+
+    test('#24239: Badge and StatusBadge keep their state class across label-only updates and bound data refreshes', () => {
+        const stateTokens = badge => badge.vdom.cls.filter(token => token.startsWith('neo-state-'));
+
+        ['Badge', 'StatusBadge'].forEach(type => {
+            const surfaceId = `keep-state-${type}`;
+
+            for (const props of [{state: 'success', label: 'Ready', cls: ['extra']}, {label: 'New'}]) {
+                projector.applyEnvelope({
+                    kind      : 'updateComponents',
+                    surfaceId,
+                    components: [{id: 'root', type, props}]
+                })
+            }
+
+            const badge = projector.getComponent(surfaceId, 'root');
+
+            expect(badge.text).toBe('New');
+            expect(badge.state).toBe('success');
+            expect(badge.vdom.cls).toEqual(expect.arrayContaining(['gh-a2ui-badge', 'extra', 'neo-status-badge']));
+            expect(stateTokens(badge)).toEqual(['neo-state-success']);
+
+            projector.applyEnvelope({
+                kind      : 'updateComponents',
+                surfaceId,
+                components: [{id: 'root', type, props: {state: 'error'}}]
+            });
+
+            expect(projector.getComponent(surfaceId, 'root')).toBe(badge);
+            expect(stateTokens(badge)).toEqual(['neo-state-error']);
+
+            projector.applyEnvelope({
+                kind      : 'updateComponents',
+                surfaceId,
+                components: [{id: 'root', type, props: {cls: ['extra', 'more']}}]
+            });
+
+            expect(badge.vdom.cls).toEqual(expect.arrayContaining(['gh-a2ui-badge', 'extra', 'more', 'neo-status-badge']));
+            expect(stateTokens(badge)).toEqual(['neo-state-error'])
+        });
+
+        // A label-only refresh of a bound badge through updateDataModel
+        projector.applyEnvelope({kind: 'updateDataModel', surfaceId: 'bound-badge', path: '/label', value: 'Ready'});
+        projector.applyEnvelope({
+            kind      : 'updateComponents',
+            surfaceId : 'bound-badge',
+            components: [{id: 'root', type: 'StatusBadge', props: {state: 'success', label: {'@path': '/label'}, cls: ['extra']}}]
+        });
+
+        const bound = projector.getComponent('bound-badge', 'root');
+
+        projector.applyEnvelope({kind: 'updateDataModel', surfaceId: 'bound-badge', path: '/label', value: 'Later'});
+
+        expect(projector.getComponent('bound-badge', 'root')).toBe(bound);
+        expect(bound.text).toBe('Later');
+        expect(bound.vdom.cls).toEqual(expect.arrayContaining(['gh-a2ui-badge', 'extra', 'neo-status-badge']));
+        expect(stateTokens(bound)).toEqual(['neo-state-success'])
+    });
+
+    test('#24239: projected class updates replace and clear authored classes without touching state or independently held classes', () => {
+        const stateTokens = badge => badge.vdom.cls.filter(token => token.startsWith('neo-state-'));
+        const update      = props => projector.applyEnvelope({
+            kind      : 'updateComponents',
+            surfaceId : 'badge-cls',
+            components: [{id: 'root', type: 'StatusBadge', props}]
+        });
+        const expectNoDuplicates = badge => expect(new Set(badge.vdom.cls).size).toBe(badge.vdom.cls.length);
+
+        update({state: 'success', label: 'Ready', cls: ['extra']});
+
+        const badge = projector.getComponent('badge-cls', 'root');
+
+        badge.addCls('held');
+
+        // Replace the authored extra class
+        update({cls: ['other']});
+        expect(badge.vdom.cls).not.toContain('extra');
+        expect(badge.vdom.cls).toEqual(expect.arrayContaining(['gh-a2ui-badge', 'other', 'held', 'neo-status-badge']));
+        expect(stateTokens(badge)).toEqual(['neo-state-success']);
+        expectNoDuplicates(badge);
+
+        // Clear it
+        update({cls: []});
+        expect(badge.vdom.cls).not.toContain('other');
+        expect(badge.vdom.cls).toEqual(expect.arrayContaining(['gh-a2ui-badge', 'held', 'neo-status-badge']));
+        expect(stateTokens(badge)).toEqual(['neo-state-success']);
+
+        // State and authored classes together, state key first
+        update({state: 'error', cls: ['first']});
+        expect(badge.vdom.cls).toEqual(expect.arrayContaining(['gh-a2ui-badge', 'first', 'held', 'neo-status-badge']));
+        expect(stateTokens(badge)).toEqual(['neo-state-error']);
+        expectNoDuplicates(badge);
+
+        // ...and cls key first
+        update({cls: ['second'], state: 'info'});
+        expect(badge.vdom.cls).not.toContain('first');
+        expect(badge.vdom.cls).toEqual(expect.arrayContaining(['gh-a2ui-badge', 'second', 'held', 'neo-status-badge']));
+        expect(stateTokens(badge)).toEqual(['neo-state-info']);
+        expectNoDuplicates(badge);
+
+        // An unknown state still falls back to the allowlisted neutral token
+        update({state: 'bogus', label: 'Odd'});
+        expect(badge.state).toBe('neutral');
+        expect(stateTokens(badge)).toEqual(['neo-state-neutral']);
+        expect(badge.vdom.cls).toEqual(expect.arrayContaining(['gh-a2ui-badge', 'second', 'held', 'neo-status-badge']));
+        expectNoDuplicates(badge);
+
+        expect(projector.getComponent('badge-cls', 'root')).toBe(badge)
+    });
+
+    test('#24239: projected classes only remove what the projector added, also for overlapping names', () => {
+        const stateTokens = badge => badge.vdom.cls.filter(token => token.startsWith('neo-state-'));
+        const update      = props => projector.applyEnvelope({
+            kind      : 'updateComponents',
+            surfaceId : 'badge-overlap',
+            components: [{id: 'root', type: 'StatusBadge', props}]
+        });
+
+        update({state: 'success', label: 'Ready', cls: ['extra']});
+
+        const badge = projector.getComponent('badge-overlap', 'root');
+
+        // An authored list that repeats the component's own state token, then clears
+        update({label: 'Repeats', cls: ['neo-state-success']});
+        expect(badge.vdom.cls).not.toContain('extra');
+        expect(stateTokens(badge)).toEqual(['neo-state-success']);
+
+        update({label: 'Clears', cls: []});
+        expect(stateTokens(badge)).toEqual(['neo-state-success']);
+
+        // An authored list that repeats an independently held class, then clears
+        badge.addCls('held');
+        update({cls: ['held']});
+        update({cls: []});
+        expect(badge.vdom.cls).toContain('held');
+
+        // A class the projector did add is still removed on clear
+        update({cls: ['mine']});
+        expect(badge.vdom.cls).toContain('mine');
+        update({cls: []});
+        expect(badge.vdom.cls).not.toContain('mine');
+        expect(badge.vdom.cls).toContain('held');
+        expect(stateTokens(badge)).toEqual(['neo-state-success']);
+
+        expect(projector.getComponent('badge-overlap', 'root')).toBe(badge)
+    });
+
+    test('StatusBadge clears text overrides back to state presets on null/missing bindings and round-trips exports', () => {
+        projector.applyJsonl([
+            {
+                version      : '1.0',
+                createSurface: {catalogId: 'neo.glasshouse.v1', surfaceId: 'badge-surface'}
+            },
+            {
+                version        : '1.0',
+                updateDataModel: {
+                    path     : '/badgeLabel',
+                    surfaceId: 'badge-surface',
+                    value    : 'Bound Alert'
+                }
+            },
+            {
+                version         : '1.0',
+                updateComponents: {
+                    surfaceId : 'badge-surface',
+                    components: [
+                        {children: ['b1', 'b2'], component: 'Column', id: 'root'},
+                        {component: 'StatusBadge', id: 'b1', label: 'Danger', state: 'alert'},
+                        {component: 'StatusBadge', id: 'b2', label: {'@path': '/badgeLabel'}, state: 'info'}
+                    ]
+                }
+            }
+        ]);
+
+        const b1 = projector.getComponent('badge-surface', 'b1');
+        const b2 = projector.getComponent('badge-surface', 'b2');
+
+        expect(b1.state).toBe('alert');
+        expect(b1.text).toBe('Danger');
+        expect(b1.getLabelNode().text).toBe('Danger');
+        expect(b2.text).toBe('Bound Alert');
+
+        // 1. Clearing label to null on same instance restores state preset ('Info'), not stale 'Danger' or 'null'
+        projector.applyJsonl([
+            {
+                version         : '1.0',
+                updateComponents: {
+                    surfaceId : 'badge-surface',
+                    components: [
+                        {component: 'StatusBadge', id: 'b1', label: null, state: 'info'}
+                    ]
+                }
+            }
+        ]);
+
+        expect(projector.getComponent('badge-surface', 'b1')).toBe(b1);
+        expect(b1.state).toBe('info');
+        expect(b1.text).toBeNull();
+        expect(b1.getLabelNode().text).toBe('Info');
+        expect(b1.getLabelNode().removeDom).toBe(false);
+
+        // 2. Clearing both label and text to null also preserves state preset
+        projector.applyJsonl([
+            {
+                version         : '1.0',
+                updateComponents: {
+                    surfaceId : 'badge-surface',
+                    components: [
+                        {component: 'StatusBadge', id: 'b1', label: null, state: 'success', text: null}
+                    ]
+                }
+            }
+        ]);
+
+        expect(b1.state).toBe('success');
+        expect(b1.text).toBeNull();
+        expect(b1.getLabelNode().text).toBe('Success');
+
+        // 3. Disappearing @path binding clears bound text back to preset
+        projector.applyJsonl([
+            {
+                version        : '1.0',
+                updateDataModel: {
+                    path     : '/badgeLabel',
+                    surfaceId: 'badge-surface',
+                    value    : undefined
+                }
+            }
+        ]);
+
+        expect(b2.text).toBeNull();
+        expect(b2.getLabelNode().text).toBe('Info');
+
+        // 4. Live snapshot + Blueprint + ESM export preserve preset fallback (no stale 'Danger' or literal label/text: null)
+        const liveSnapshot = projector.getSurfaceSnapshot('badge-surface', {includeLiveState: true});
+        const snapB1       = liveSnapshot.components.find(c => c.id === 'b1');
+        const snapB2       = liveSnapshot.components.find(c => c.id === 'b2');
+
+        expect(Object.hasOwn(snapB1.props, 'label')).toBe(false);
+        expect(Object.hasOwn(snapB1.props, 'text')).toBe(false);
+        expect(Object.hasOwn(snapB2.props, 'label')).toBe(false);
+        expect(Object.hasOwn(snapB2.props, 'text')).toBe(false);
+
+        const blueprintJson = ArtifactCodec.exportNeoBlueprint(liveSnapshot);
+        const moduleSrc     = ArtifactCodec.exportNeoModule(liveSnapshot, {
+            className : 'BadgeApp.view.Surface',
+            symbolName: 'BadgeSurface'
+        });
+
+        expect(blueprintJson).not.toContain('Danger');
+        expect(blueprintJson).not.toContain('Bound Alert');
+        expect(moduleSrc).not.toContain('Danger');
+        expect(moduleSrc).not.toContain('"label":');
+        expect(moduleSrc).not.toContain('"text":');
+        execFileSync(process.execPath, ['--input-type=module', '--check'], {
+            input: moduleSrc,
+            stdio: ['pipe', 'pipe', 'pipe']
+        });
+
+        const copyHost = Neo.create(Container, {
+            appName,
+            id: `gh-badge-copy-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
+        });
+
+        try {
+            const prepared = ArtifactCodec.prepareBlueprintForMount(blueprintJson, {appName});
+            copyHost.add(prepared.items);
+
+            const badges = copyHost.items[0].items;
+            expect(badges[0].state).toBe('success');
+            expect(badges[0].text).toBeNull();
+            expect(badges[0].getLabelNode().text).toBe('Success');
+            expect(badges[1].state).toBe('info');
+            expect(badges[1].text).toBeNull();
+            expect(badges[1].getLabelNode().text).toBe('Info');
+
+            // 5. Explicit empty string text still hides label node (icon-only badge) and survives live export
+            projector.applyJsonl([
+                {
+                    version         : '1.0',
+                    updateComponents: {
+                        surfaceId : 'badge-surface',
+                        components: [
+                            {component: 'StatusBadge', id: 'b1', state: 'alert', text: ''}
+                        ]
+                    }
+                }
+            ]);
+
+            expect(b1.text).toBe('');
+            expect(b1.getLabelNode().removeDom).toBe(true);
+
+            const emptySnap = projector.getSurfaceSnapshot('badge-surface', {includeLiveState: true});
+            const emptyMod  = ArtifactCodec.exportNeoModule(emptySnap, {
+                className : 'BadgeApp.view.EmptySurface',
+                symbolName: 'EmptySurface'
+            });
+
+            expect(emptySnap.components.find(c => c.id === 'b1').props.label).toBe('');
+            expect(emptyMod).toContain('"text": ""');
+            expect(emptyMod).not.toContain('"label":')
+        } finally {
+            copyHost.destroy(true)
+        }
     })
 });

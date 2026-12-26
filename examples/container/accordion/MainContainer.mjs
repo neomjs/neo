@@ -83,7 +83,7 @@ class MainContainer extends ConfigurationViewport {
      * @returns {Object}
      */
     createExampleComponent() {
-        const answer = html => [{ntype: 'component', cls: ['help-center-answer'], html}];
+        let answer = html => [{ntype: 'component', cls: ['help-center-answer'], html}];
 
         return {
             module          : Accordion,

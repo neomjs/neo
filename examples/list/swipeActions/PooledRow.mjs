@@ -75,7 +75,7 @@ class PooledRow extends Container {
             items       : [{
                 text   : 'Archive',
                 handler: () => {
-                    const binding = this.menuBinding;
+                    let binding = this.menuBinding;
                     this.menuBinding = null;
                     this.getSwipePlugin().commit(binding)
                 }
@@ -97,7 +97,7 @@ class PooledRow extends Container {
      * @param {Object} data
      */
     archiveVisible(data) {
-        const plugin = this.getSwipePlugin();
+        let plugin = this.getSwipePlugin();
 
         plugin.commit(plugin.getBinding(data))
     }
@@ -122,7 +122,7 @@ class PooledRow extends Container {
 
     /** @summary Resets slot-owned display state before painting its new record. */
     syncRecord() {
-        const {menuList} = this.getReference('actions');
+        let {menuList} = this.getReference('actions');
 
         if (menuList) {
             menuList.hidden = true

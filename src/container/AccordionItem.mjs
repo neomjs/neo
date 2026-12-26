@@ -3,6 +3,10 @@ import Toolbar  from '../toolbar/Base.mjs';
 import NeoArray from '../util/Array.mjs';
 
 /**
+ * @summary A section with a header of icon, title and arrow, whose `items` show while it is expanded.
+ *
+ * {@link Neo.container.Accordion} creates its items as this class by default. On its own, a click on the arrow toggles
+ * {@link #expanded}.
  * @class Neo.container.AccordionItem
  * @extends Neo.container.Base
  */
@@ -30,7 +34,8 @@ class AccordionContainer extends Base {
         arrowCls: null,
         /**
          * Expand or collapse (true/false) this value
-         * @member {Boolean} expanded=false
+         * @member {Boolean} expanded_=false
+         * @reactive
          */
         expanded_: false,
         /**
@@ -38,12 +43,14 @@ class AccordionContainer extends Base {
          * May be empty. 'fa' is preset,
          * so if you use fontawesome you do not have to add it.
          *
-         * @member {String[]|String|null} iconCls=null
+         * @member {String[]|String|null} iconCls_=null
+         * @reactive
          */
         iconCls_: null,
         /**
          * Title for Headerbar
-         * @member {String|null} title=null
+         * @member {String|null} title_=null
+         * @reactive
          */
         title_: null,
         /**

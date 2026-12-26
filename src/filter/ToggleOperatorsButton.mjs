@@ -19,6 +19,13 @@ class ToggleOperatorsButton extends Button {
          */
         ntype: 'filter-toggleoperatorsbutton',
         /**
+         * Opts into `Neo.button.Base#syncToneUiCls` so toned appearances reuse `neo-button-<ui>` while untoned
+         * buttons preserve their subclass-only fallback styling.
+         * @member {Boolean} mapToneUiCls=true
+         * @protected
+         */
+        mapToneUiCls: true,
+        /**
          * @member {String[]} operators_=['===','>','<']
          * @reactive
          */
@@ -93,5 +100,14 @@ class ToggleOperatorsButton extends Button {
         me.value = me.operators[index]
     }
 }
+
+/**
+ * Fires after the operator value changed and the button text was updated.
+ * @event change
+ * @param {Object}                           data
+ * @param {Neo.filter.ToggleOperatorsButton} data.component This button
+ * @param {String|null}                      data.oldValue  The previous operator
+ * @param {String|null}                      data.value     The new operator
+ */
 
 export default Neo.setupClass(ToggleOperatorsButton);

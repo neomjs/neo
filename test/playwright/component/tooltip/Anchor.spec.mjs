@@ -93,3 +93,24 @@ test('a shared tooltip tracks a resize of its new target after retargeting', asy
     await expect.poll(() => tip.evaluate(node => node.getBoundingClientRect().x + node.clientLeft +
         parseFloat(node.style.getPropertyValue('--neo-align-anchor-offset')))).toBeCloseTo(expected, 0)
 });
+
+test('a tooltip sits at its target when the document scrolls', async ({page}) => {
+    const tip = page.locator('.neo-tooltip'), target = page.locator('#' + SHARED);
+
+    // An app embedded in a scrolling page: no pinned html tag (`applyFixedPositionToHtmlTag: false`)
+    const scrolled = await page.evaluate(() => {
+        Object.assign(document.documentElement.style, {display: 'block', height: 'auto', overflow: 'visible', position: 'static'});
+        Object.assign(document.body.style, {height: '3000px', overflow: 'visible', paddingTop: '1000px'});
+        scrollTo(0, 1000);
+        return scrollY
+    });
+    expect(scrolled, 'control: the document scrolls').toBe(1000);
+
+    await target.hover();
+    await expect(tip).toHaveAttribute('data-neo-align-anchor', 'bottom');
+
+    const from = await target.boundingBox(), to = await tip.boundingBox();
+
+    expect(Math.abs(to.y - from.y - from.height), 'the gap below the target').toBeLessThan(20);
+    expect(Math.abs(to.x + to.width / 2 - from.x - from.width / 2), 'centered on it').toBeLessThan(2)
+});

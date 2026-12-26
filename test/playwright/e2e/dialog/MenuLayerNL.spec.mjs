@@ -102,6 +102,10 @@ function inspectHitAndLayer(page, targetId, overlapId=null) {
 test.describe('Dialog and Menu Layering', () => {
     test('AC-1: grid searchToolbar scope menu inside a non-modal dialog paints above the dialog and owns hit testing without zIndex override', async ({page, neuralLink}) => {
         await neuralLink.routeConfig(page, config => ({...config, useAiClient: true}));
+        // The example loads its rows from another host
+        await page.route('**/resources_pub/data/neo_issues.json*', route => route.fulfill({
+            json: [{id: 1, title: 'A menu above a dialog', type: 'Bug', state: 'Open', created: '2026-10-11'}]
+        }));
         await page.goto('/examples/grid/issues/index.html');
 
         const app = await neuralLink.connectToApp('Neo.examples.grid.issues');

@@ -1,7 +1,7 @@
 /**
  * @file test/playwright/unit/component/Sparkline.spec.mjs
- * @summary Pins the owning-window route used while Sparkline ensures its Canvas Worker, and the `drawn` flag:
- * set only once the renderer answered for the values and for a measured size.
+ * @summary Pins the owning-window route used while Sparkline ensures its Canvas Worker, once per window, and the
+ * `drawn` flag: set only once the renderer answered for the values and for a measured size.
  */
 
 import {setup} from '../../setup.mjs';
@@ -15,14 +15,17 @@ import InstanceManager from '../../../../src/manager/Instance.mjs';
 import Sparkline       from '../../../../src/component/Sparkline.mjs';
 
 test.describe('Neo.component.Sparkline worker routing', () => {
-    test('the idempotent startWorker ensure carries the component windowId exactly once', async () => {
+    test('each window the sparkline mounts in starts its canvas worker and loads the renderer there once', async () => {
         const
             originalCanvas      = Neo.worker.Canvas,
+            originalDom         = Neo.main.DomAccess,
             originalStartWorker = Neo.worker.Manager.startWorker,
+            loadCalls           = [],
             startCalls          = [];
         let sparkline;
 
-        Neo.worker.Canvas = {loadModule: async () => {}};
+        Neo.main.DomAccess = {...originalDom, transferCanvasToWorker: async () => ({reason: 'invalid-canvas-state', transferred: false})};
+        Neo.worker.Canvas  = {loadModule: async data => {loadCalls.push(data)}};
         Neo.worker.Manager.startWorker = async data => {
             startCalls.push(data);
             return true
@@ -30,9 +33,10 @@ test.describe('Neo.component.Sparkline worker routing', () => {
 
         try {
             sparkline = Neo.create(Sparkline, {
-                appName : 'ComponentSparklineRoutingTest',
-                id      : 'component-sparkline-routing',
-                windowId: 'sparkline-window'
+                appName    : 'ComponentSparklineRoutingTest',
+                id         : 'component-sparkline-routing',
+                monitorSize: false,
+                windowId   : 'sparkline-window'
             });
 
             await sparkline.ready();
@@ -40,9 +44,20 @@ test.describe('Neo.component.Sparkline worker routing', () => {
             expect(startCalls).toEqual([{
                 name    : 'canvas',
                 windowId: 'sparkline-window'
-            }])
+            }]);
+
+            for (const windowId of ['sparkline-window', 'reloaded-window']) {
+                sparkline.mounted  = false;
+                sparkline.windowId = windowId;
+                sparkline.mounted  = true;
+                await sparkline.timeout(50)
+            }
+
+            expect(startCalls.map(({windowId}) => windowId)).toEqual(['sparkline-window', 'reloaded-window']);
+            expect(loadCalls).toEqual(['sparkline-window', 'reloaded-window'].map(windowId => ({path: 'src/canvas/Sparkline.mjs', windowId})))
         } finally {
             sparkline?.destroy();
+            Neo.main.DomAccess             = originalDom;
             Neo.worker.Manager.startWorker = originalStartWorker;
 
             if (originalCanvas === undefined) {
@@ -170,6 +185,24 @@ test.describe('Neo.component.Sparkline drawn', () => {
 
         expect(sparkline.drawn, 'a canvas without values shows no content').toBe(false);
         expect(sparkline.vdom['data-drawn']).toBe(null)
+    });
+
+    test('labels reach the renderer with the registration and with each change', async () => {
+        Neo.canvas.Sparkline.updateConfig = held('updateConfig');
+        await createSparkline({labels: ['Mon', 'Tue', 'Wed'], values: [3, 1, 4]});
+
+        sparkline.offscreenRegistered = true;
+
+        await expect.poll(() => calls[0]?.name).toBe('register');
+        expect(calls[0].data.labels).toEqual(['Mon', 'Tue', 'Wed']);
+        await answer('register');
+        await answer('updateData');
+        await answer('updateSize');
+
+        sparkline.labels = ['Jan', 'Feb', 'Mar'];
+
+        await expect.poll(() => calls[0]?.name).toBe('updateConfig');
+        expect(calls[0].data.labels).toEqual(['Jan', 'Feb', 'Mar'])
     });
 
     test('a sparkline destroyed while the renderer answers sends nothing more', async () => {

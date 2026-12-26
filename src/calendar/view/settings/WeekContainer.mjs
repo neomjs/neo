@@ -4,6 +4,10 @@ import NumberField   from '../../../form/field/Number.mjs';
 import RadioField    from '../../../form/field/Radio.mjs';
 
 /**
+ * @summary The Week settings tab: time interval, row height, event end times, time axis side and time format.
+ *
+ * {@link Neo.calendar.view.SettingsContainer} creates it. Its fields change {@link Neo.calendar.view.week.Component},
+ * its time axis and the shared `timeFormat`.
  * @class Neo.calendar.view.settings.WeekContainer
  * @extends Neo.container.Base
  */

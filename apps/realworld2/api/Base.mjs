@@ -2,6 +2,7 @@ import {API_URL, LOCAL_STORAGE_KEY} from './config.mjs';
 import CoreBase                     from '../../../src/core/Base.mjs';
 
 /**
+ * @summary Base class of the RealWorld2 API services, wrapping the authorized HTTP requests.
  * @class RealWorld2.api.Base
  * @extends Neo.core.Base
  */
@@ -41,7 +42,7 @@ class Base extends CoreBase {
     onConstructed() {
         super.onConstructed();
 
-        const me = this;
+        let me = this;
 
         Base.tokenPromise ??= me.timeout(Neo.config.environment === 'development' ? 0 : 200)
             .then(() => Neo.main.addon.LocalStorage.readLocalStorageItem({key: LOCAL_STORAGE_KEY}))
@@ -82,10 +83,10 @@ class Base extends CoreBase {
         console.log('delete', opts);
 
         return Neo.Xhr.promiseJson({
-            data   : opts.data,
-            method : 'DELETE',
-            params : opts.params,
-            url    : this.createUrl(opts),
+            data  : opts.data,
+            method: 'DELETE',
+            params: opts.params,
+            url   : this.createUrl(opts),
 
             headers: {
                 ...this.defaultHeaders,
@@ -107,10 +108,10 @@ class Base extends CoreBase {
         console.log('get', opts);
 
         return Neo.Xhr.promiseJson({
-            data   : opts.data,
-            method : 'GET',
-            params : opts.params,
-            url    : this.createUrl(opts),
+            data  : opts.data,
+            method: 'GET',
+            params: opts.params,
+            url   : this.createUrl(opts),
 
             headers: {
                 ...this.defaultHeaders,
@@ -164,14 +165,14 @@ class Base extends CoreBase {
     post(opts={}) {
         console.log('post', opts);
 
-        const params = opts.params;
+        let params = opts.params;
         delete opts.params;
 
         return Neo.Xhr.promiseJson({
-            data   : opts.data,
-            method : 'POST',
+            data  : opts.data,
+            method: 'POST',
             params,
-            url    : this.createUrl(opts),
+            url   : this.createUrl(opts),
 
             headers: {
                 ...this.defaultHeaders,
@@ -192,14 +193,14 @@ class Base extends CoreBase {
     put(opts={}) {
         console.log('put', opts);
 
-        const params = opts.params;
+        let params = opts.params;
         delete opts.params;
 
         return Neo.Xhr.promiseJson({
-            data   : opts.data,
-            method : 'PUT',
+            data  : opts.data,
+            method: 'PUT',
             params,
-            url    : this.createUrl(opts),
+            url   : this.createUrl(opts),
 
             headers: {
                 ...this.defaultHeaders,

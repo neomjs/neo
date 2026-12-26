@@ -59,18 +59,22 @@ class ViewportController extends Controller {
          * @member {Object} routes
          */
         routes: {
-            '/'                  : 'onHomeRoute',
-            '/about-us'          : 'onAboutUsRoute',
-            '/docs'              : 'onDocsRoute',
-            '/examples'          : 'onExamplesRoute',
-            '/examples/{itemId}' : 'onExamplesRoute',
-            '/home'              : 'onHomeRoute',
-            '/learn'             : 'onLearnRoute',
-            '/learn/{*itemId}'   : 'onLearnRoute',
-            '/news'              : 'onNewsRoute',
-            '/news/{*itemId}'    : 'onNewsRoute',
-            '/services'          : 'onServicesRoute',
-            '/services/{section}': 'onServicesRoute'
+            '/'                                 : 'onHomeRoute',
+            '/about-us'                         : 'onAboutUsRoute',
+            '/docs'                             : 'onDocsRoute',
+            '/docs/{classId}'                   : 'onDocsRoute',
+            '/docs/{classId}/{kind}/{*memberId}': 'onDocsRoute',
+            '/docs-preview'                     : 'onDocsPreviewRoute',
+            '/docs-preview/{*path}'             : 'onDocsPreviewRoute',
+            '/examples'                         : 'onExamplesRoute',
+            '/examples/{itemId}'                : 'onExamplesRoute',
+            '/home'                             : 'onHomeRoute',
+            '/learn'                            : 'onLearnRoute',
+            '/learn/{*itemId}'                  : 'onLearnRoute',
+            '/news'                             : 'onNewsRoute',
+            '/news/{*itemId}'                   : 'onNewsRoute',
+            '/services'                         : 'onServicesRoute',
+            '/services/{section}'               : 'onServicesRoute'
         },
         /**
          * Values are: large, medium, small, xSmall
@@ -92,13 +96,23 @@ class ViewportController extends Controller {
     #transitionId = 0
 
     /**
-     * Triggered after the size activeIndex got changed
+     * @summary Marks the section in the header, and cancels the browser's own action for `/` where a search field takes it.
+     *
+     * Examples and the API reference move the focus into their field on `/`, wherever on the page it was. Firefox would open
+     * its find bar as well. The body is the region of the key then, so the Portal sets it for all of its sections.
      * @param {Number|null} value
      * @param {Number|null} oldValue
      * @protected
      */
     afterSetActiveIndex(value, oldValue) {
-        value !== null && this.updateHeaderToolbar()
+        if (value !== null) {
+            this.updateHeaderToolbar();
+
+            Neo.applyDeltas(this.windowId, {
+                id        : 'document.body',
+                attributes: {'data-neo-worker-keys': [4, 6].includes(value) ? '/' : null}
+            })
+        }
     }
 
     /**
@@ -179,8 +193,8 @@ class ViewportController extends Controller {
     }
 
     /**
-     * @summary The window boots in its start theme: `MicroLoader` resolves `?theme=`, the stored `portalTheme`
-     * (`themeStorageKey`) and the OS scheme before Main stamps it on the body. The viewport takes it over once its
+     * @summary The window boots in its start theme: the App worker resolves `?theme=`, the stored `portalTheme`
+     * (`themeStorageKey` → `storedTheme`) and the OS scheme before `Stylesheet#setThemeMap` stamps it on the body. The viewport takes it over once its
      * state provider exists, without writing it back to storage.
      */
     onComponentConstructed() {
@@ -204,12 +218,55 @@ class ViewportController extends Controller {
     }
 
     /**
+     * @summary Replaces an address which was saved while the reference lived under `/docs-preview` with its present one.
+     * The history keeps one entry for both.
      * @param {Object} params
-     * @param {Object} value
-     * @param {Object} oldValue
+     * @param {Object} route
      */
-    onDocsRoute(params, value, oldValue) {
-        this.setMainContentIndex(6)
+    onDocsPreviewRoute(params, {fragment, hashString, search}) {
+        Neo.Main.setRoute({
+            replace : true,
+            value   : hashString.replace('/docs-preview', '/docs') + (search ? '?' + search : '') + (fragment ? '#' + fragment : ''),
+            windowId: this.windowId
+        })
+    }
+
+    /**
+     * @summary Opens the API Reference reader card for `/docs`, a class and a member, and names the window after it.
+     * @param {Object} params The optional class and member path segments.
+     * @param {Object} route  The active route, including query state.
+     * @returns {Promise<void>|undefined}
+     */
+    async onDocsRoute(params={}, route) {
+        let me                        = this,
+            windowConfig              = Neo.windowConfigs?.[me.windowId] ?? Neo.config,
+            {classId, kind, memberId} = params,
+            index                     = 6,
+            content                   = me.getReference('main-content');
+
+        me.docsRoute = route;
+        await me.setMainContentIndex(index);
+
+        let item   = content?.items?.[index],
+            reader = typeof item?.openMember === 'function'
+                ? item
+                : (item && content?.layout?.loadModule ? await content.layout.loadModule(item, index) : null);
+
+        if (!reader || me.activeIndex !== index || me.docsRoute !== route) return;
+
+        await reader.openMember({
+            classId   : classId || null,
+            historyKey: route?.historyKey,
+            kind      : classId ? kind : null,
+            memberId  : classId ? memberId : null,
+            search    : route?.search ?? windowConfig?.url?.search ?? ''
+        });
+
+        SeoService.setRouteTitle({
+            route   : route?.hashString,
+            title   : reader.pageTitle && `${reader.pageTitle} - Neo.mjs`,
+            windowId: me.windowId
+        })
     }
 
     /**
@@ -453,8 +510,10 @@ class ViewportController extends Controller {
 
         if (Neo.isNumber(activeIndex)) {
             let headerToolbar = me.getReference('header-toolbar'),
-                refs          = ['home-button', 'learn-button', 'news-header-button', 'services-button', 'examples-button'],
-                activeBtn     = me.getReference(refs[activeIndex]);
+                // By content index: /about-us at 5 has no button of its own
+                refs          = ['home-button', 'learn-button', 'news-header-button', 'services-button', 'examples-button', null, 'docs-button'],
+                activeRef     = refs[activeIndex],
+                activeBtn     = activeRef && me.getReference(activeRef);
 
             if (headerToolbar) {
                 headerToolbar.activeId = activeBtn?.id || null

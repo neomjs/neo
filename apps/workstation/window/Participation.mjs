@@ -22,17 +22,17 @@ class Participation extends DockParticipation {
      * @protected
      */
     defaultPreviewFor(payload) {
-        const me = this;
+        let me = this;
 
         if (!me.defaultHitTest(payload?.localX, payload?.localY)) {
             me.resolveAffordances()?.renderPreview(null, payload?.dwell ?? null);
             return null
         }
 
-        const preview = super.defaultPreviewFor(payload);
+        let preview = super.defaultPreviewFor(payload);
         if (preview) return preview;
 
-        const workspace    = me.workspace,
+        let workspace      = me.workspace,
               affordances  = me.resolveAffordances(),
               geometry     = affordances?.geometry,
               draggedItem  = payload?.draggedItem,

@@ -340,7 +340,7 @@ Enable `'pathname'` in `neo-config.json` (see `src/DefaultConfig.mjs`) and add `
 ```
 
 - **`routerBasePath`**: Optional sub-path prefix stripped before route matching. Leave it unset for an app served at `/` or at both its directory (`/apps/myapp/`) and `/` (`spaRoot`): when omitted, `DomEvents#resolveRouterBasePath()` adopts the `<base href>` pathname under `/apps/myapp/...` and resolves to `''` at `/`, so `Neo.Main.setRoute()` and `Neo.Main.editRoute()` keep URL writes inside whichever mount the reader is on. Setting an explicit `routerBasePath` (such as `"/apps/myapp"`, or `""` to force root-only matching) pins every URL write to that prefix, moving a reader on `/` over to `/apps/myapp/...` on the first route edit.
-- **`routerIgnorePaths`**: Prefixes or `^`-anchored regex strings evaluated against the raw pathname after `routerBasePath` *before* trailing-slash canonicalization (`src/util/Route.mjs`). Matched paths and `STATIC_ASSET_EXTENSIONS` keep native browser navigation.
+- **`routerIgnorePaths`**: Prefixes or `^`-anchored regex strings evaluated against the raw pathname after `routerBasePath` *before* trailing-slash canonicalization (`src/util/Route.mjs`). Matched paths and `STATIC_ASSET_EXTENSIONS` keep native browser navigation. An entry with a leading `!` does the opposite: it names routes which stay with the router, whatever the other entries or a file extension say. With `["^/docs/", "!^/docs/Neo\\."]`, the folder `/docs/` keeps its own page, while `/docs/Neo.grid.Container` and `/docs/Neo.util.Css` are routes of your app.
 - **Dist builds**: `dist/esm`, `dist/development`, and `dist/production` transforms (`rewritePathnameConfig` and `rewritePathnameHtml` in `buildScripts/util/esmDistTransforms.mjs`) rewrite `<base href>` (and any non-empty `routerBasePath`, leaving omitted/`''` configs intact for root `spaRoot` mounts) to the emitted output directory without server-side HTML rewriting.
 
 ### Reading `?search` Parameters and `Neo.Main.editRoute`
@@ -354,6 +354,8 @@ onUserRoute(params, value) {
     Neo.Main.editRoute({tab: null}); // removes key, including the last remaining key
 }
 ```
+
+In both routing modes, use `value.historyKey` to remember a scroll position per visit. Two history entries can share a URL, but Back and Forward return the key of the entry you land on. Neo omits this field when the browser doesn't expose `navigation.currentEntry.key`.
 
 ### `SharedWorker` Per-Window Links (`windowId`)
 
@@ -380,3 +382,5 @@ You now know how to:
 - Use the `route` config on buttons for easy, declarative navigation.
 - Create dynamic routes that accept parameters from the URL.
 - Opt into `'pathname'` routing with `routerBasePath`, `routerIgnorePaths`, `?search` edits (`Neo.Main.editRoute`), `SharedWorker` `windowId` links (`Neo.util.String.toRouteHref`), and `fileServer.mjs` `spaRoot`.
+
+Next, make a routed app work on desktop and phone with [Responsive App Shells](../guides/uibuildingblocks/ResponsiveAppShells.md).

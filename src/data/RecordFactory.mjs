@@ -14,6 +14,10 @@ const
 let instance;
 
 /**
+ * @summary Creates the records of a {@link Neo.data.Model}: one class per model, with accessors for its fields.
+ *
+ * {@link Neo.data.Store} creates records through it, and {@link Neo.data.Model} rebuilds the class when its `fields`
+ * change. A committed change reaches the record's store and the listeners added with {@link #observeRecord}.
  * @class Neo.data.RecordFactory
  * @extends Neo.core.Base
  * @singleton
@@ -78,7 +82,7 @@ class RecordFactory extends Base {
                     source;
 
                 if (key.endsWith(']')) {
-                    const value = Neo.nsWithArrays(field.mapping, false, data);
+                    let value = Neo.nsWithArrays(field.mapping, false, data);
 
                     if (value !== undefined) {
                         data[fieldName] = value
@@ -97,7 +101,7 @@ class RecordFactory extends Base {
             }
 
             if (Object.hasOwn(field, 'defaultValue')) {
-                const defaultValue = Neo.isFunction(field.defaultValue) ? field.defaultValue() : field.defaultValue;
+                let defaultValue = Neo.isFunction(field.defaultValue) ? field.defaultValue() : field.defaultValue;
 
                 // We could always use Neo.assignToNs() => the check is just for improving the performance
                 if (model.hasNestedFields) {
@@ -191,7 +195,12 @@ class RecordFactory extends Base {
                 nsArray = className.split('.');
                 key     = nsArray.pop();
                 ns      = Neo.ns(nsArray, true);
-                cls     = ns[key] = class Record {
+
+                if (overwrite) {
+                    delete ns[key]
+                }
+
+                cls = Neo.gatekeep(class Record {
                     // We do not want to minify the ctor class name in dist/production
                     static name = 'Record';
 
@@ -324,14 +333,14 @@ class RecordFactory extends Base {
                      * @returns {Object}
                      */
                     notifyChange(data, silent=false) {
-                        const frame = instance.#preparedFields?.get(this);
+                        let frame = instance.#preparedFields?.get(this);
                         if (frame) {
                             if (frame.expected !== data.fields || silent) throw new Error('Record is adopting prepared fields');
                             frame.expected = null;
                             data = {...data, changedFields: frame.changes};
                             silent = true
                         }
-                        const param = {...data, silent}
+                        let param = {...data, silent}
                         instance.setRecordFields(param);
                         return param
                     }
@@ -342,10 +351,10 @@ class RecordFactory extends Base {
                      * @param {Object} fields
                      */
                     reset(fields) {
-                        const version = this.version;
+                        let version = this.version;
 
                         this.setOriginal(fields);
-                        const baselineVersion = this.version;
+                        let baselineVersion = this.version;
 
                         this.set(fields);
 
@@ -390,7 +399,7 @@ class RecordFactory extends Base {
                     toJSON() {
                         return structuredClone(this[dataSymbol])
                     }
-                };
+                }, className);
 
                 if (Array.isArray(model.fields)) {
                     model.fields.forEach(field => {
@@ -403,7 +412,7 @@ class RecordFactory extends Base {
 
                 this.#recordClasses.set(model, cls);
 
-                return ns[key]
+                return cls
             }
 
             return ns
@@ -439,7 +448,7 @@ class RecordFactory extends Base {
      * @returns {Object} A new object
      */
     deriveRecordData(data, model) {
-        const own = this.restoreOwnValues({...data});
+        let own = this.restoreOwnValues({...data});
 
         return this.assignDefaultValues(model.hasNestedFields ? Neo.clone(own, true) : own, model)
     }
@@ -450,7 +459,7 @@ class RecordFactory extends Base {
      * @private
      */
     #bumpWriteEpoch(record) {
-        const cls = record?.constructor;
+        let cls = record?.constructor;
         if (cls) {
             this.#recordWriteEpochs.set(cls, (this.#recordWriteEpochs.get(cls) ?? 0) + 1)
         }
@@ -462,7 +471,7 @@ class RecordFactory extends Base {
      * @returns {Number}
      */
     getWriteEpoch(recordOrClass) {
-        const cls = typeof recordOrClass === 'function' ? recordOrClass : recordOrClass?.constructor;
+        let cls = typeof recordOrClass === 'function' ? recordOrClass : recordOrClass?.constructor;
         return cls ? (this.#recordWriteEpochs.get(cls) ?? 0) : 0
     }
 
@@ -496,43 +505,43 @@ class RecordFactory extends Base {
         if (Object.prototype.toString.call(seal) === '[object AsyncFunction]') {
             throw new TypeError('Field adoption must be synchronous')
         }
-        const Record = this.#recordClasses.get(model), store = Neo.get(model.storeId), key = store?.getKeyProperty() ?? model.keyProperty;
-        const seen   = new Set(), checkpoints = updates.map(({record, fields: input}) => {
+        let Record = this.#recordClasses.get(model), store = Neo.get(model.storeId), key = store?.getKeyProperty() ?? model.keyProperty;
+        let seen   = new Set(), checkpoints = updates.map(({record, fields: input}) => {
             if (!input || typeof input !== 'object' || Array.isArray(input)) throw new TypeError('Expected a field map');
-            const fields = Object.freeze({...input});
+            let fields = Object.freeze({...input});
             if (!Record || !(record instanceof Record) || (store && store.getRow(store.getKey(record)) !== record) ||
                 seen.has(record) || this.#preparedFields?.has(record) ||
                 Object.hasOwn(fields, key)) {
                 throw new TypeError('Expected non-key fields on a record of this model')
             }
             seen.add(record);
-            const slots = [];
+            let slots = [];
             for (const name of new Set([...Object.keys(fields), ...model.calculatedFieldsMap.keys()])) {
                 if (!model.getField(name) || name === key) throw new TypeError('Expected a declared, non-key field');
-                const path  = model.hasNestedFields ? name.split('.') : [name];
-                let   owner = record[dataSymbol], i = 0;
+                let path  = model.hasNestedFields ? name.split('.') : [name];
+                let owner = record[dataSymbol], i = 0;
                 // If a nested scope is absent, the write creates it. Restore its prior absence
                 // instead of leaving an empty tree where a failed edit first created one.
                 while (i < path.length - 1 && owner[path[i]] && typeof owner[path[i]] === 'object') {
                     owner = owner[path[i++]]
                 }
-                const field = path[i];
+                let field = path[i];
                 slots.push({owner, field, existed: Object.hasOwn(owner, field), value: owner[field]})
             }
             return {record, fields, slots, changes: [], expected: null, version: record.version, modified: record[isModifiedSymbol]}
         });
-        const preparing = this.#preparedFields ??= new Map();
+        let preparing = this.#preparedFields ??= new Map();
         for (const frame of checkpoints) preparing.set(frame.record, frame);
         try {
             for (const frame of checkpoints) {
-                const {record, fields} = frame;
+                let {record, fields} = frame;
                 frame.expected = fields;
                 try {
                     record.set(fields);
                     if (frame.expected) throw new Error('Record bypassed the prepared native field write')
                 } finally { frame.expected = null }
             }
-            const result = seal();
+            let result = seal();
             if (result && typeof result.then === 'function') {
                 Promise.resolve(result).catch(() => {});
                 throw new TypeError('Field adoption must be synchronous')
@@ -552,7 +561,7 @@ class RecordFactory extends Base {
             for (const {record} of checkpoints) preparing.delete(record);
             if (!preparing.size && this.#preparedFields === preparing) this.#preparedFields = null
         }
-        const errors = [];
+        let errors = [];
         try {
             Neo.batch(() => {
                 for (const {record, changes} of checkpoints) {
@@ -595,7 +604,7 @@ class RecordFactory extends Base {
             if (!errors) throw error;
             errors.push(error)
         }
-        const observers = this.#recordObservers.get(opts.record);
+        let observers = this.#recordObservers.get(opts.record);
         if (observers) {
             for (const listener of [...observers]) {
                 if (observers.has(listener)) {
@@ -625,7 +634,7 @@ class RecordFactory extends Base {
         if (!observers) {
             this.#recordObservers.set(record, observers = new Set())
         }
-        const subscription = change => listener(change);
+        let subscription = change => listener(change);
         observers.add(subscription);
         return () => {
             if (observers.delete(subscription) && !observers.size) {
@@ -644,11 +653,11 @@ class RecordFactory extends Base {
      * @returns {Object} data
      */
     restoreOwnValues(data) {
-        const ownValues = data[ownValuesSymbol];
+        let ownValues = data[ownValuesSymbol];
 
         if (ownValues) {
             for (const fieldName in ownValues) {
-                const [ownValue, keptValue] = ownValues[fieldName];
+                let [ownValue, keptValue] = ownValues[fieldName];
 
                 if (Object.is(data[fieldName], keptValue)) {
                     if (ownValue === noValueSymbol) {
@@ -692,7 +701,7 @@ class RecordFactory extends Base {
             return false
         }
 
-        const type = field.type;
+        let type = field.type;
 
         if (type === 'String' || type === 'string') {
             return typeof value === 'string' && !value.includes('<')
@@ -702,7 +711,7 @@ class RecordFactory extends Base {
             return Number.isSafeInteger(value)
         }
 
-        const lc = type?.toLowerCase();
+        let lc = type?.toLowerCase();
 
         if (lc === 'string') {
             return typeof value === 'string' && !value.includes('<')
@@ -720,7 +729,7 @@ class RecordFactory extends Base {
     }
 
     /**
-     * @summary Parses, converts, and validates a record field value, resolving initial field mappings.
+     * @summary Parses, converts, and validates a record field value, resolving initial field mappings and the nested `fieldName` path.
      *
      * A `Date` field converts every value except `null` and `undefined`; only `nullable: false` refuses `null`.
      * @param {Object}  data
@@ -729,9 +738,10 @@ class RecordFactory extends Base {
      * @param {*}       [data.value=null]
      * @param {Object}  [data.recordConfig=null]
      * @param {Boolean} [data.useOriginalData=false]
+     * @param {String}  [data.fieldName] the field's key in the model's `fieldsMap`: a nested field's dotted path
      * @returns {*}
      */
-    parseRecordValue({record, field, value=null, recordConfig=null, useOriginalData=false}) {
+    parseRecordValue({record, field, value=null, recordConfig=null, useOriginalData=false, fieldName}) {
         if (field.calculate) {
             return field.calculate(record[useOriginalData ? originalDataSymbol : dataSymbol], field)
         }
@@ -740,9 +750,10 @@ class RecordFactory extends Base {
             value = field.convert(value, record)
         }
 
-        let fieldName                                 = field.name,
-            {mapping, maxLength, minLength, nullable} = field,
-            oldValue                                  = recordConfig?.[fieldName] || (useOriginalData
+        fieldName                                     = fieldName ?? field.name;
+
+        let {mapping, maxLength, minLength, nullable} = field,
+            oldValue                                  = recordConfig?.[fieldName] ?? (useOriginalData
                 ? Neo.ns(fieldName, false, record[originalDataSymbol])
                 : record[fieldName]),
             type      = field.type?.toLowerCase();
@@ -790,17 +801,17 @@ class RecordFactory extends Base {
             value = parseFloat(value)
         }
 
-        else if (type === 'html' && value) {
+        else if (type === 'html' && value != null) {
             value = value + ''
         }
 
         else if ((type === 'int' || type === 'integer') && value) {
             if (!Number.isSafeInteger(value)) {
-                value = parseInt(value)
+                value = Number.isFinite(value) ? Math.trunc(value) : parseInt(value)
             }
         }
 
-        else if (type === 'string' && value) {
+        else if (type === 'string' && value != null) {
             if (typeof value !== 'string') {
                 value = value + ''
             }
@@ -843,6 +854,7 @@ class RecordFactory extends Base {
     }
 
     /**
+     * @summary Applies parsed field writes to a record, keeping refused values unchanged.
      * @param {Object}         data
      * @param {Object[]}       data.changedFields=[] Internal flag
      * @param {Object}         data.fields
@@ -852,11 +864,11 @@ class RecordFactory extends Base {
      * @param {Boolean}        data.useOriginalData=false true will apply changes to the originalData symbol
      */
     setRecordFields({changedFields=[], fields, model, record, silent=false, useOriginalData=false}) {
-        const frame = this.#preparedFields?.get(record);
+        let frame = this.#preparedFields?.get(record);
         if (frame && (useOriginalData || !silent || changedFields !== frame.changes)) {
             throw new Error('Only the admitted native field write may change this record')
         }
-        let me = this,
+        let me                                                    = this,
             {calculatedFieldsMap, fieldsMap, trackModifiedFields} = model,
             fieldExists, hasChangedFields, oldValue;
 
@@ -864,7 +876,7 @@ class RecordFactory extends Base {
             return
         }
 
-        const original = useOriginalData ? record[originalDataSymbol] : null;
+        let original = useOriginalData ? record[originalDataSymbol] : null;
 
         Object.entries(fields).forEach(([key, value]) => {
             fieldExists = fieldsMap.has(key);
@@ -882,7 +894,7 @@ class RecordFactory extends Base {
                 })
             } else if (fieldExists) {
                 oldValue = original ? Neo.ns(key, false, original) : record[key];
-                value    = me.parseRecordValue({record, field: model.getField(key), value, useOriginalData});
+                value    = me.parseRecordValue({record, field: model.getField(key), value, useOriginalData, fieldName: key});
 
                 if (!Neo.isEqual(oldValue, value)) {
                     me.setRecordData({fieldName: key, model, record, useOriginalData, value});

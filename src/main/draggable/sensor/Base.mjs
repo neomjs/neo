@@ -1,7 +1,7 @@
 import CoreBase from '../../../core/Base.mjs';
 
 /**
- * Abstract base class for other sensors
+ * @summary Abstract base class for other sensors.
  * @class Neo.main.draggable.sensor.Base
  * @extends Neo.core.Base
  */

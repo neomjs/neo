@@ -1,6 +1,9 @@
 import Base from '../core/Base.mjs';
 
 /**
+ * @summary Static string helpers: HTML and regular expression escaping, route `href` values and first-letter case.
+ *
+ * `toRouteHref()` turns a route into the `href` which the window's `routerMode` needs.
  * @class Neo.util.String
  * @extends Neo.core.Base
  */
@@ -104,7 +107,7 @@ class StringUtil extends Base {
             return route
         }
 
-        const config = (windowId != null && Neo.windowConfigs?.[windowId]) || Neo.config;
+        let config = (windowId != null && Neo.windowConfigs?.[windowId]) || Neo.config;
 
         if (config.routerMode !== 'pathname') {
             return route.startsWith('#') ? route : '#' + route

@@ -41,18 +41,18 @@ class Workspace extends DockWorkspace {
 
     /** @summary Resolves the canonical pane even while its component is embodied in another window. */
     getPlanPane(key) {
-        const declaration = this.getPaneDeclaration(key);
+        let declaration = this.getPaneDeclaration(key);
         return declaration && Neo.get(declaration.id)
     }
 
     /** @summary Keeps the board selection and both timeline highlights on the same task across windows. */
     selectTask(key) {
-        const provider = this.getStateProvider();
+        let provider = this.getStateProvider();
         if (key === provider.getData('selectedTask')) return;
         provider.setData('selectedTask', key);
         this.getPlanPane('board')?.selectionModel.setSelection(key == null ? [] : [key], true);
         for (const id of ['scheduler', 'gantt']) {
-            const column = this.getPlanPane(id)?.timelineColumn;
+            let column = this.getPlanPane(id)?.timelineColumn;
             if (column) column.highlightedRecordIds = key == null ? [] : [key]
         }
     }
@@ -64,23 +64,23 @@ class Workspace extends DockWorkspace {
      * @returns {Neo.component.Base}
      */
     resolvePane(key, item) {
-        const declaration = super.resolvePane(key, item);
+        let declaration = super.resolvePane(key, item);
         if (!this.getPaneDeclaration(key) || Neo.typeOf(declaration) === 'NeoInstance') return declaration;
-        const config = LayoutAdapter.decorateItemConfig(declaration, key, item);
+        let config = LayoutAdapter.decorateItemConfig(declaration, key, item);
 
-        const provider = this.getStateProvider(), tasks = provider.getStore('tasks'), people = provider.getStore('people'),
+        let provider   = this.getStateProvider(), tasks = provider.getStore('tasks'), people = provider.getStore('people'),
               selected = provider.getData('selectedTask');
 
         if (key === 'board') {
-            const board = Neo.create({...config, store: tasks.getBookingStore(), peopleStore: people,
+            let board = Neo.create({...config, store: tasks.getBookingStore(), peopleStore: people,
                 selectionModel: {ntype: 'selection-board', singleSelect: true}});
             board.selectionModel.setSelection(selected ? [selected] : [], true);
             board.on('selectionChange', ({selection}) => this.selectTask(selection[0] ?? null));
             return board
         }
 
-        const lockedWidth = key === 'gantt' ? 164 : 76;
-        const common      = {
+        let lockedWidth = key === 'gantt' ? 164 : 76;
+        let common      = {
             majorFormatter    : tick => `Week of ${tick.date.getUTCDate()} Nov`,
             majorTickUnit     : 'week',
             minorFormatter    : tick => String(tick.date.getUTCDate()),
@@ -91,7 +91,7 @@ class Workspace extends DockWorkspace {
             },
             timelineColumnConfig: {highlightedRecordIds: selected ? [selected] : []}
         };
-        const pane = key === 'gantt'
+        let pane = key === 'gantt'
             ? Neo.create({...config, ...common, store: tasks, dependencyStore: provider.getStore('links'),
                 rowHeight: this.compactRows ? 19 : 29,
                 barRenderer({width, title}) { return width < 75 ? '' : title },
@@ -102,12 +102,12 @@ class Workspace extends DockWorkspace {
                 resourceColumns: [{dataField: 'name', text: 'Crew', width: lockedWidth, locked: 'start', columnMenu: false, sortable: false}]});
 
         pane.addDomListeners({delegate: '.neo-timeline-bar', click: data => {
-            const {barNode} = pane.extractBarTarget(data.path || data.targetPath || []),
-                  taskId    = barNode?.data?.eventId;
+            let {barNode} = pane.extractBarTarget(data.path || data.targetPath || []),
+                  taskId  = barNode?.data?.eventId;
             if (taskId && tasks.getBookingStore().get(taskId)) this.selectTask(taskId)
         }});
 
-        const fit = width => {
+        let fit = width => {
             if (width > lockedWidth) {
                 pane.timeAxis.set({size: width - lockedWidth - 3, tickStep: width < 500 ? 2 : 1})
             }

@@ -186,6 +186,9 @@ They do, when clicking on the white inner div.
 Try it: In case you remove the `delegate` inside the source view,
 we will get logs when clicking on the blue div too.
 
+The event handler receives the serialized DOM state of the nodes it matched —
+see [The worker event payload](#the-worker-event-payload) for the fields a delegated handler can read.
+
 ### bubble
 
 We can prevent listeners from bubbling upwards:
@@ -267,3 +270,81 @@ export default Neo.setupClass(MainView);
 
 Try it: In case you remove `priority: 2` inside the source view,
 the order of the logs will change.
+
+## The worker event payload
+
+Every DOM event arriving in the app worker carries the serialized state of the real DOM nodes behind it,
+built by <a href='https://github.com/neomjs/neo/blob/dev/src/main/DomEvents.mjs' target='_blank'>main.DomEvents</a>.
+Besides `data.component` (the Component which owns the listener) and `data.type`, the most useful fields are:
+
+| Field              | Contents                                                                                                                                                                                          |
+|--------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `data.target`      | The DOM node the event fired on, serialized: `tagName`, `cls`, `id`, `style`, and `data` (the node's `data-*` attributes, which the vdom `data` config produces).                                  |
+| `data.path`        | The composed ancestor chain of the event target, each entry serialized like `data.target`. Use it to find a delegated ancestor when a child node (an icon, a span) was the real click target.     |
+| `data.value`       | The current value of a form control (`input`, `textarea`, `select`) at the moment the event fired.                                                                                                |
+
+### Reading data-* attributes of a delegated target
+
+A repeated group of actions only needs one listener: give each button a `data` payload and read it
+from `data.target.data` inside the delegated handler.
+
+```javascript live-preview
+import Container from '../container/Base.mjs';
+
+class MainView extends Container {
+    static config = {
+        className: 'Guides.domevents7.MainView',
+        layout   : {ntype:'vbox', align:'start'},
+        style    : {padding: '1em'},
+
+        items: [{
+            style: {display: 'flex', gap: '1em'},
+            vdom : {cn: [
+                {tag: 'button', html: 'Save',   data: {action: 'save'}},
+                {tag: 'button', html: 'Discard', data: {action: 'discard'}}
+            ]},
+
+            domListeners: [{
+                click   : 'up.onToolbarClick',
+                delegate: 'button[data-action]'
+            }]
+        }]
+    }
+
+    onToolbarClick(data) {
+        Neo.Main.log({value: `Action: ${data.target.data.action} on <${data.target.tagName}>`})
+    }
+}
+export default Neo.setupClass(MainView);
+```
+
+### Reading form values
+
+`input`, `change` and similar form events expose the control's current text through `data.value`.
+
+```javascript live-preview
+import Container from '../container/Base.mjs';
+
+class MainView extends Container {
+    static config = {
+        className: 'Guides.domevents8.MainView',
+        layout   : {ntype:'vbox', align:'start'},
+        style    : {padding: '1em'},
+
+        items: [{
+            vdom: {cn: [
+                {tag: 'input', placeholder: 'Type something…', style: {width: '14em'}}
+            ]},
+
+            domListeners: [
+                {input: 'up.onInput'}
+            ]
+        }]
+    }
+
+    onInput(data) {
+        Neo.Main.log({value: `Value: "${data.value}"`})
+    }
+}
+export default Neo.setupClass(MainView);
+```

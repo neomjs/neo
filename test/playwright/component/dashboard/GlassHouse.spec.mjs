@@ -102,6 +102,34 @@ test.describe('The Glass House — A2UI 1.0 x Neural Link Studio', () => {
         expect(errors).toEqual([])
     });
 
+    test('a write lock holds when its pane is popped out', async ({context, page}) => {
+        const
+            banner  = page.locator('.neo-example-glasshouse-lock-banner'),
+            stepBtn = page.getByRole('button', {name: /^Step \d+\/6$/}),
+            tab     = page.getByRole('tab', {name: /^Live Surface/}),
+            triaged = 'Incident Triage — eu-central p99 elevated';
+
+        await page.setViewportSize({height: 900, width: 1440});
+        await page.goto(`${APP_URL}?theme=neo-theme-neo-dark`);
+        await expect(page.locator('.gh-text-h2')).toHaveText('Live Telemetry Control Surface', {timeout: 15000});
+
+        await stepBtn.click();
+        await expect(page.locator('.gh-text-h2')).toHaveText(triaged);
+
+        await tab.click();
+
+        const [popup] = await Promise.all([
+            context.waitForEvent('page'),
+            page.locator('.neo-dashboard-dock-tabs').filter({has: tab}).getByRole('button', {name: 'pop out', exact: true}).click()
+        ]);
+
+        await expect(popup.locator('.gh-text-h2')).toHaveText(triaged);
+
+        await stepBtn.click();
+        await expect(banner).toContainText('WriteGuard refused Gemini');
+        await expect(popup.locator('.gh-text-h2')).toHaveText(triaged)
+    });
+
     test('escapes untrusted #session= A2UI action markup in the event tape as plain text', async ({page}) => {
         const errors = [];
 
@@ -160,6 +188,66 @@ test.describe('The Glass House — A2UI 1.0 x Neural Link Studio', () => {
 
         await page.goto(`${APP_URL}?tearout=surface&theme=neo-theme-neo-dark`);
         await expect(page.locator('.neo-example-glasshouse.tear-out-target')).toBeVisible({timeout: 15000});
+        expect(errors).toEqual([])
+    });
+
+    test('a popped-out Live Surface stays in the running session while the studio page reloads', async ({context, page}) => {
+        const
+            errors = [],
+            pills  = page.locator('.neo-example-glasshouse-pill'),
+            popOut = async name => {
+                const tab = page.getByRole('tab', {name});
+
+                await tab.click();
+
+                const [popup] = await Promise.all([
+                    context.waitForEvent('page'),
+                    page.locator('.neo-dashboard-dock-tabs').filter({has: tab}).getByRole('button', {name: 'pop out', exact: true}).click()
+                ]);
+
+                popup.on('pageerror', err => errors.push(`pageerror: ${err.message}`));
+                return popup
+            };
+
+        page.on('pageerror', err => errors.push(`pageerror: ${err.message}`));
+
+        await page.setViewportSize({height: 900, width: 1440});
+        await page.goto(`${APP_URL}?theme=neo-theme-neo-dark`);
+        await expect(page.locator('.gh-text-h2')).toHaveText('Live Telemetry Control Surface', {timeout: 15000});
+        await page.locator('.gh-a2ui-textfield input').first().fill('Written before the reload');
+
+        const stepBtn = page.getByRole('button', {name: /^Step \d+\/6$/});
+
+        for (const next of ['Step 3/6', 'Step 4/6', 'Step 5/6']) {
+            await stepBtn.click();
+            await expect(stepBtn).toHaveText(next)
+        }
+
+        const surface  = await popOut(/^Live Surface/),
+              headline = surface.locator('.gh-text-h2');
+
+        await expect(headline).toHaveText('Incident Triage — eu-central p99 elevated');
+
+        await page.reload();
+
+        // The edited scene is still there.
+        await expect(stepBtn).toHaveText('Step 5/6');
+        await expect(headline).toHaveText('Incident Triage — eu-central p99 elevated');
+        await expect(surface.locator('.gh-a2ui-textfield input').first()).toHaveValue('Written before the reload');
+        await expect(surface.locator('.gh-a2ui-grid .neo-grid-row').first()).toBeVisible();
+
+        // The reloaded page goes on with the session, in the other window.
+        await stepBtn.click();
+        await expect(headline).toHaveText('Cluster Stabilized — Worker Pool Rebalanced');
+
+        // So do the buttons of a pane in a window of its own.
+        const cockpit = await popOut(/^Possession/);
+        await cockpit.getByRole('button', {name: 'Undo Gemini (1)'}).click();
+        await expect(headline).toHaveText('Incident Triage — eu-central p99 elevated');
+        await expect(pills.first()).toHaveText('Remounts: 0');
+
+        await surface.close({runBeforeUnload: true});
+        await expect(page.locator('.gh-text-h2')).toHaveText('Incident Triage — eu-central p99 elevated');
         expect(errors).toEqual([])
     });
 

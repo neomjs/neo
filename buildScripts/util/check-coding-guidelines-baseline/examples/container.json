@@ -1,14 +1,10 @@
 {
-  "examples/container/accordion/MainContainer.mjs": {
-    "no-method-const": ["MainContainer.createExampleComponent"]
-  },
   "examples/container/base/MainContainer.mjs": {
     "class-summary-first": ["MainContainer"],
     "missing-config-jsdoc": ["MainContainer.autoMount","MainContainer.className","MainContainer.items","MainContainer.layout"],
     "static-config-order": ["MainContainer.items"]
   },
   "examples/container/fragment/MainContainer.mjs": {
-    "no-method-const": ["MainContainer.createExampleComponent"],
     "prefer-me-alias": ["MainContainer.onConstructed","MainContainer.onHiddenChange","MainContainer.onMoveClick"]
   }
 }

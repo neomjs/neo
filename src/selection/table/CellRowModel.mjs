@@ -3,6 +3,7 @@ import CellModel      from './CellModel.mjs';
 import NeoArray       from '../../util/Array.mjs';
 
 /**
+ * @summary Table selection model that selects the clicked cell together with its row.
  * @class Neo.selection.table.CellRowModel
  * @extends Neo.selection.table.CellModel
  */
@@ -91,30 +92,17 @@ class CellRowModel extends CellModel {
     }
 
     /**
-     * @param {Number} step
+     * @param {Object} cell
+     * @protected
      */
-    onNavKeyRow(step) {
-        super.onNavKeyRow(step);
+    selectNavCell(cell) {
+        let me = this;
 
-        let me           = this,
-            {view}       = me,
-            {store}      = view,
-            countRecords = store.getCount(),
-            rowId        = me.selectedRowIds[0] || view.getRowId(store.getAt(0)),
-            record       = view.getRecord(rowId),
-            index        = store.indexOf(record),
-            newIndex     = (index + step) % countRecords,
-            id;
+        super.selectNavCell(cell);
 
-        while (newIndex < 0) {
-            newIndex += countRecords
-        }
-
-        id = view.getRowId(store.getAt(newIndex));
-
-        if (id) {
+        if (cell.updateRow) {
             me.deselectAllRows(true);
-            me.selectRow(id)
+            me.selectRow(me.view.getRowId(cell.record))
         }
     }
 
@@ -150,10 +138,17 @@ class CellRowModel extends CellModel {
     }
 
     /**
-     *
+     * @summary Clears selected rows, skipping view updates while the view is destroying, before delegating to `CellModel#unregister`.
      */
     unregister() {
-        this.deselectAllRows();
+        let me = this;
+
+        if (me.view.isDestroying) {
+            me.selectedRowIds.length = 0
+        } else {
+            me.deselectAllRows()
+        }
+
         super.unregister()
     }
 }

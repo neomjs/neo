@@ -92,34 +92,30 @@ class Component extends Column {
     }
 
     /**
-     * @param {Object}             data
-     * @param {Neo.column.Base}    data.column
-     * @param {Number}             data.columnIndex
-     * @param {Neo.component.Base} [data.component]
-     * @param {String}             data.dataField
-     * @param {Neo.grid.Container} data.gridContainer
-     * @param {Object}             data.record
-     * @param {Neo.grid.Row}       data.row
-     * @param {Number}             data.rowIndex
-     * @param {Neo.data.Store}     data.store
-     * @param {Number|String}      data.value
-     * @returns {*}
+     * @summary Creates or refreshes a cell component, reusing unchanged components during scrolling.
+     * @param {Object}                 data                Cell render context
+     * @param {Neo.grid.column.Base}   data.column         Column to render
+     * @param {Number}                 data.columnIndex    Column position in this body
+     * @param {Neo.component.Abstract} [data.component]    Existing pooled component
+     * @param {String}                 data.dataField      Record field for this column
+     * @param {Boolean}                [data.force=false]  Reapply grid, column or locale state even for an unchanged record.
+     * @param {Neo.grid.Container}     data.gridContainer  Owning grid
+     * @param {Object}                 data.record         Current row record
+     * @param {Neo.grid.Row}           data.row            Owning row
+     * @param {Number}                 data.rowIndex       Store index of the record
+     * @param {Boolean}                [data.silent=false] Let the grid flush the component with its row.
+     * @param {Neo.data.Store}         data.store          Grid store
+     * @param {Number|String}          data.value          Current field value
+     * @returns {Neo.component.Abstract} The new or reused cell component
      */
     cellRenderer(data) {
-        let me                                              = this,
-            {component, gridContainer, record, row, silent} = data,
-            {appName, windowId}                             = gridContainer,
-            {recordProperty}                                = me,
-            componentConfig                                 = me.component;
+        let me                                                     = this,
+            {component, force, gridContainer, record, row, silent} = data,
+            {appName, windowId}                                    = gridContainer,
+            {recordProperty}                                       = me,
+            componentConfig                                        = me.component;
 
-        /**
-         * Optimization: If the record instance AND its version haven't changed, we can short-circuit.
-         * This skips:
-         * 1. Executing the 'component' config function (if it is one).
-         * 2. Calling component.set() which triggers the config system overhead.
-         * 3. Unnecessary VDOM updates.
-         */
-        if (component && component[recordProperty] === record && component.lastRecordVersion === record.version) {
+        if (!force && component && component[recordProperty] === record && component.lastRecordVersion === record.version) {
             return component
         }
 

@@ -230,6 +230,32 @@ your commits and the credit from merging your original PR. If your issue has alr
 contains useful work, we'll first offer to link the original PR to a more focused issue. Reply if you'd like to
 continue there. Any content edits follow the same agreement and first-contribution rules above.
 
+##### Partial work and Draft PRs
+
+If an issue turns out larger than expected, open a Draft pull request early instead of waiting until everything
+is finished. Say plainly what is verified and where you stopped, so a maintainer can see the state of the work
+and help. If the scope keeps growing, ask on the issue whether it should be split into smaller tickets. If you
+need to step away, comment `/unclaim` on the issue to release the claim cleanly. Your commits stay yours, and
+when work continues, whether by you or with help, the credit for those commits is preserved.
+
+##### Visual evidence for UI changes and new pages
+
+When a change touches a rendered surface, such as anything under `apps/`, `examples/` or `docs/app/`, a theme
+stylesheet, or a themed `src/` class, attach visual evidence to the pull request body. For a change to an
+existing page, show the whole page as released and as changed, or use the `Zero-paint witness:` line with the
+command that proved zero differences when nothing visible changed. For a brand new page or example there is no
+before image, so attach rendered frames of the new surface at desktop and phone widths, in light and dark mode
+where they apply. Never use the zero paint witness line for a new page, because it only certifies that an
+existing surface did not change.
+
+Keep screenshots out of the final tree, since the package contents check rejects pull request frames in the
+published package. Drag and drop images into the pull request body, or commit them, link them pinned to that
+commit with a `?raw=true` address, and remove them in a later commit of the same pull request. Outside
+contributor pull requests do not fail CI for missing agent only visual headings. CI still lists the rendered
+surfaces it found, and a reviewer can capture frames when needed, though screenshots from you still speed up
+review. You can check a draft body locally with
+`node buildScripts/util/check-rendered-surfaces.mjs --base origin/dev --pr-body-file <path>`.
+
 #### Your standing
 
 Merged pull requests across the organisation's public repositories count toward your standing:

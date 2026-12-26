@@ -5,6 +5,7 @@ import SeoService        from '../../service/Seo.mjs';
 import {getSearchParams} from '../../Util.mjs';
 
 /**
+ * @summary Controller of the learn view handling route, scroll and sidenav interactions.
  * @class Portal.view.learn.MainContainerController
  * @extends Neo.controller.Component
  */
@@ -63,9 +64,9 @@ class MainContainerController extends Controller {
      * @param {Object} data
      */
     onIntersect(data) {
-        let panel    = this.getReference('page-sections-container'),
-            list     = panel.list,
-            record   = list.store.get(parseInt(data.data.recordId));
+        let panel  = this.getReference('page-sections-container'),
+            list   = panel.list,
+            record = list.store.get(parseInt(data.data.recordId));
 
         if (record && !list.isAnimating) {
             list.selectionModel.select(record)
@@ -127,7 +128,7 @@ class MainContainerController extends Controller {
         // through means an exact-lookup miss and a blank page — the id has to be separated from the
         // in-page anchor here. Route params are the app's to interpret; widening the shared router's
         // wildcard would change capture semantics for every routed app.
-        const request                  = ++this.#learnRouteRequest,
+        let request                    = ++this.#learnRouteRequest,
               [recordId, itemFragment] = itemId.split('#', 2),
               fragment                 = itemFragment || value?.fragment,
               route                    = value?.hashString || `/learn/${recordId}`,
@@ -140,10 +141,10 @@ class MainContainerController extends Controller {
             tree.routePrefix = '/learn'
         }
 
-        const select = async () => {
+        let select = async () => {
             if (request !== this.#learnRouteRequest || this.isDestroyed) return;
 
-            const record = store.get(recordId);
+            let record = store.get(recordId);
 
             if (record?.route) {
                 Neo.Main.setRoute({
@@ -153,14 +154,27 @@ class MainContainerController extends Controller {
                 return
             }
 
-            const currentTop       = HashHistory.first(this.windowId),
+            let currentTop         = HashHistory.first(this.windowId),
                   resolvedFragment = itemFragment ?? (
                       currentTop?.windowId === this.windowId && currentTop.hashString === route
                           ? currentTop.fragment
                           : fragment
                   );
 
-            this.getReference('content')?.setRouteSection(record, resolvedFragment);
+            let content = this.getReference('content');
+
+            if (record) {
+                content?.setRouteSection(record, resolvedFragment)
+            } else {
+                content?.setNotFound(recordId);
+                SeoService.setRouteTitle({
+                    navigationId,
+                    route,
+                    title   : 'Page not found - Neo.mjs',
+                    windowId: this.windowId
+                })
+            }
+
             stateProvider.data.currentPageRecord = record;
 
             if (record?.name) {
@@ -172,10 +186,12 @@ class MainContainerController extends Controller {
                 })
             }
 
-            if (!oldValue?.hashString?.startsWith('/learn')) {
-                await tree.expandAndScrollToItem(recordId)
-            } else {
-                tree.expandParents(recordId)
+            if (record) {
+                if (!oldValue?.hashString?.startsWith('/learn')) {
+                    await tree.expandAndScrollToItem(recordId)
+                } else {
+                    tree.expandParents(recordId)
+                }
             }
         };
 
@@ -197,7 +213,7 @@ class MainContainerController extends Controller {
      * @param {Boolean} [data.scrollToHeading=true]
      */
     onRouteSection({record, scrollToHeading=true}) {
-        const {list} = this.getReference('page-sections-container');
+        let {list} = this.getReference('page-sections-container');
 
         if (record) {
             list.selectionModel.select(record);

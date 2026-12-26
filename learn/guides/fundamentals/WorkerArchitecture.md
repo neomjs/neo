@@ -195,6 +195,21 @@ JavaScript modules. The server can serve your edit while the shared worker conti
   they share a fresh worker with each other while the old windows keep their original worker and state.
 - **Iterate on a single window.** Set `useSharedWorkers: false` in the local app config. Each tab has its own App Worker,
   and reloading that tab starts a fresh worker.
+- **Rotate the worker generation.** Keep `useSharedWorkers: true` and give the app a `workerGeneration` in its
+  `neo-config.json`:
+
+  ```json
+  {
+      "useSharedWorkers": true,
+      "workerGeneration": "1"
+  }
+  ```
+
+  Edit a source file, change the token to `"2"`, and reload the window you are working in. Its worker URL now carries
+  `?workerGeneration=2`, which the browser keys a SharedWorker by, so that window starts a fresh worker and loads your
+  edit while the other tabs keep the worker and state they had. They join the new generation on their next reload. The
+  key is read in `development` mode only: `dist/production` and `dist/esm` keep keying by `buildId`, so a build's
+  worker URLs do not move. Leave it out and nothing changes.
 
 A generated build with a new `buildId` also starts a fresh worker alongside one still serving the previous build.
 [DockLayouts across windows](../uibuildingblocks/DockLayoutsWindows.md) explains what state survives each kind of reload.

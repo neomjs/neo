@@ -1,6 +1,7 @@
 import Model from '../../../src/data/Model.mjs';
 
 /**
+ * @summary Model for one section of a page in the learn, release and blog views.
  * @class Portal.model.ContentSection
  * @extends Neo.data.Model
  */

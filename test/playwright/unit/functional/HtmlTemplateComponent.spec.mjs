@@ -295,4 +295,369 @@ test.describe('functional/HtmlTemplateComponent', () => {
 
         conditionalComponent.destroy();
     });
+
+    test('should parse uncompiled render() templates in built environments while keeping compiled components zero-parse5', async () => {
+        const previousEnv = Neo.config.environment;
+
+        class RuntimeBuiltEnvTemplate extends FunctionalBase {
+            static config = {
+                className          : 'Test.Unit.Functional.RuntimeBuiltEnvTemplate',
+                enableHtmlTemplates: true,
+                label_             : 'Live Preview'
+            }
+
+            render(config) {
+                return html`<section><p>${config.label}</p></section>`
+            }
+        }
+
+        class CompiledBuiltEnvTemplate extends FunctionalBase {
+            static config = {
+                className          : 'Test.Unit.Functional.CompiledBuiltEnvTemplate',
+                enableHtmlTemplates: true
+            }
+
+            createVdom() {
+                return {tag: 'div', text: 'Pre-compiled'}
+            }
+        }
+
+        RuntimeBuiltEnvTemplate  = Neo.setupClass(RuntimeBuiltEnvTemplate);
+        CompiledBuiltEnvTemplate = Neo.setupClass(CompiledBuiltEnvTemplate);
+
+        try {
+            for (const env of ['dist/production', 'dist/esm', 'dist/development']) {
+                Neo.config.environment = env;
+
+                const runtimeComp = Neo.create(RuntimeBuiltEnvTemplate,  {appName, id: `runtime-${env.replace(/\//g, '-')}`}),
+                      compiledComp = Neo.create(CompiledBuiltEnvTemplate, {appName, id: `compiled-${env.replace(/\//g, '-')}`});
+
+                try {
+                    await Promise.all([runtimeComp.ready(), compiledComp.ready()]);
+
+                    expect(runtimeComp.enableHtmlTemplates, `${env}: runtime render() keeps enableHtmlTemplates`).toBe(true);
+                    expect(runtimeComp.vdom.tag, `${env}: runtime render() parses template`).toBe('section');
+                    expect(runtimeComp.vdom.cn[0].text, `${env}: runtime render() interpolates config`).toBe('Live Preview');
+
+                    expect(compiledComp.enableHtmlTemplates, `${env}: compiled createVdom() disables enableHtmlTemplates`).toBe(false);
+                    expect(compiledComp.vdom.tag, `${env}: compiled createVdom() renders directly`).toBe('div');
+                    expect(compiledComp.vdom.text).toBe('Pre-compiled')
+                } finally {
+                    runtimeComp.destroy();
+                    compiledComp.destroy()
+                }
+            }
+        } finally {
+            Neo.config.environment = previousEnv
+        }
+    });
+
+    test('should bind htmlTemplateProcessor for staggered initAsync() instances constructed before registration', async () => {
+        const savedProcessor = Neo.ns('Neo.functional.util.HtmlTemplateProcessor');
+        let   releaseSlow;
+        const slowGate       = new Promise(resolve => {releaseSlow = resolve});
+
+        class StaggeredSlowTemplate extends FunctionalBase {
+            static config = {
+                className          : 'Test.Unit.Functional.StaggeredSlowTemplate',
+                enableHtmlTemplates: true
+            }
+
+            async initAsync() {
+                await slowGate;
+                await super.initAsync()
+            }
+
+            render() {
+                return html`<article><span>Staggered</span></article>`
+            }
+        }
+
+        StaggeredSlowTemplate = Neo.setupClass(StaggeredSlowTemplate);
+
+        try {
+            delete Neo.functional.util.HtmlTemplateProcessor;
+
+            // Constructed before HtmlTemplateProcessor is registered on Neo.functional.util
+            const slowComp = Neo.create(StaggeredSlowTemplate, {appName, id: 'staggered-slow-template'});
+
+            try {
+                expect(slowComp.htmlTemplateProcessor).toBeUndefined();
+
+                // Simulate another component finishing registration before slowComp enters super.initAsync()
+                Neo.functional.util.HtmlTemplateProcessor = savedProcessor;
+                releaseSlow();
+
+                await slowComp.ready();
+
+                expect(slowComp.htmlTemplateProcessor).toBe(savedProcessor);
+                expect(slowComp.vdom.tag).toBe('article');
+                expect(slowComp.vdom.cn[0].text).toBe('Staggered')
+            } finally {
+                slowComp.destroy()
+            }
+        } finally {
+            Neo.functional.util.HtmlTemplateProcessor = savedProcessor
+        }
+    });
+
+    test('should maintain runtime and compile-time VDOM parity for mapped lists, conditionals, and sole primitives', async () => {
+        const {processFileContent} = await import('../../../../buildScripts/util/astTemplateProcessor.mjs');
+
+        const items = [{id: 1, name: 'First'}, {id: 2, name: 'Second'}];
+
+        class RuntimeParityComponent extends FunctionalBase {
+            static config = {
+                className          : 'Test.Unit.Functional.RuntimeParityComponent',
+                count_             : 0,
+                enableHtmlTemplates: true,
+                items_             : items,
+                show_              : true
+            }
+
+            render(config) {
+                return html`
+                    <div>
+                        <section>
+                            <h1>Title</h1>
+                            ${config.items.map(item => html`<p id="row-${item.id}">${item.name}</p>`)}
+                        </section>
+                        <ul>${config.items.map(item => html`<li id="item-${item.id}">${item.name}</li>`)}</ul>
+                        <aside>${config.show && html`<em>Visible</em>`}</aside>
+                        <span>${config.count}</span>
+                    </div>
+                `
+            }
+        }
+
+        const compiledSource = processFileContent(`
+            export default {
+                render(config) {
+                    return html\`
+                        <div>
+                            <section>
+                                <h1>Title</h1>
+                                \${config.items.map(item => html\`<p id="row-\${item.id}">\${item.name}</p>\`)}
+                            </section>
+                            <ul>\${config.items.map(item => html\`<li id="item-\${item.id}">\${item.name}</li>\`)}</ul>
+                            <aside>\${config.show && html\`<em>Visible</em>\`}</aside>
+                            <span>\${config.count}</span>
+                        </div>
+                    \`;
+                }
+            };
+        `, 'parity-test.mjs');
+
+        const compiledObj = new Function(`${compiledSource.content.replace('export default ', 'return ')}`)();
+
+        class CompiledParityComponent extends FunctionalBase {
+            static config = {
+                className: 'Test.Unit.Functional.CompiledParityComponent',
+                count_   : 0,
+                items_   : items,
+                show_    : true
+            }
+
+            createVdom(config) {
+                return compiledObj.createVdom(config)
+            }
+        }
+
+        class ExplicitEmptyCnComponent extends FunctionalBase {
+            static config = {
+                className: 'Test.Unit.Functional.ExplicitEmptyCnComponent'
+            }
+
+            createVdom() {
+                return {tag: 'ul', cn: []}
+            }
+        }
+
+        RuntimeParityComponent   = Neo.setupClass(RuntimeParityComponent);
+        CompiledParityComponent  = Neo.setupClass(CompiledParityComponent);
+        ExplicitEmptyCnComponent = Neo.setupClass(ExplicitEmptyCnComponent);
+
+        const runtimeComp  = Neo.create(RuntimeParityComponent,   {appName, id: 'parity-comp'}),
+              compiledComp = Neo.create(CompiledParityComponent,  {appName, id: 'parity-comp-compiled'}),
+              emptyCnComp  = Neo.create(ExplicitEmptyCnComponent, {appName, id: 'explicit-empty-cn'});
+
+        try {
+            await Promise.all([runtimeComp.ready(), compiledComp.ready(), emptyCnComp.ready()]);
+
+            const stripIds = node => {
+                if (!node || typeof node !== 'object') return node;
+                const copy = {...node};
+                if (typeof copy.id === 'string' && copy.id.startsWith('parity-comp')) {
+                    delete copy.id
+                }
+                if (Array.isArray(copy.cn)) {
+                    copy.cn = copy.cn.map(stripIds)
+                }
+                return copy
+            };
+
+            expect(stripIds(compiledComp.vdom)).toEqual(stripIds(runtimeComp.vdom));
+            expect(compiledComp.vdom.cn[1].cn.map(n => n.text)).toEqual(['First', 'Second']);
+            expect(compiledComp.vdom.cn[2].cn[0].text).toBe('Visible');
+            expect(compiledComp.vdom.cn[3].text).toBe('0');
+            expect(emptyCnComp.vdom.cn).toEqual([]);
+
+            runtimeComp.show  = false;
+            compiledComp.show = false;
+
+            expect(stripIds(compiledComp.vdom)).toEqual(stripIds(runtimeComp.vdom));
+            expect(compiledComp.vdom.cn[2].cn).toBeUndefined();
+        } finally {
+            runtimeComp.destroy();
+            compiledComp.destroy();
+            emptyCnComp.destroy()
+        }
+    });
+
+    test('should preserve attribute arrays, adjacent structural expressions, plain VDOM objects, primitive arrays, and keyed text VNodes across runtime and compiled modes', async () => {
+        const {processFileContent} = await import('../../../../buildScripts/util/astTemplateProcessor.mjs');
+
+        const initialItems  = [{id: 1, name: 'First'}, {id: 2, name: 'Second'}],
+              rows          = [{tag: 'li', id: 'sq-1', text: 'One'}, {tag: 'li', id: 'sq-2', text: 'Two'}],
+              plainObjects  = [{id: 'plain-1', text: 'Alpha'}],
+              keyedTextNode = [{vtype: 'text', id: 'label-keyed', text: 'hi'}],
+              childKeyed    = {vtype: 'text', id: 'child-keyed', text: 'hello'};
+
+        class RuntimeBoundaryComponent extends FunctionalBase {
+            static config = {
+                className    : 'Test.Unit.Functional.RuntimeBoundaryComponent',
+                enableHtmlTemplates: true,
+                first_       : 'Jane',
+                items_       : initialItems,
+                keyedText_   : keyedTextNode,
+                childKeyed_  : childKeyed,
+                last_        : 'Doe',
+                plainObjects_: plainObjects,
+                rows_        : rows,
+                show_        : true
+            }
+
+            render(config) {
+                return html`
+                    <div title="IDs ${[1, 2]}">
+                        <ul cn='${config.rows}'></ul>
+                        <ul cn="${[]}">  </ul>
+                        <ul>
+                            ${config.items.map(item => html`<li id="adj-${item.id}">${item.name}</li>`)}
+                            ${[false, null, undefined, [html`<li id="adj-3">Third</li>`]]}
+                        </ul>
+                        <ul>
+                            ${config.items.map(item => html`<li id="clr-${item.id}">${item.name}</li>`)}
+                            ${config.show && html`<li id="clr-extra">Extra</li>`}
+                        </ul>
+                        <ul>${config.plainObjects}</ul>
+                        <div>${[0, false, null, [1, 2]]}</div>
+                        <div cn="${config.keyedText}"></div>
+                        <div>${config.childKeyed}</div>
+                        <span>${config.first} ${config.last}</span>
+                    </div>
+                `
+            }
+        }
+
+        const compiledSource = processFileContent(`
+            export default {
+                render(config) {
+                    return html\`
+                        <div title="IDs \${[1, 2]}">
+                            <ul cn='\${config.rows}'></ul>
+                            <ul cn="\${[]}">  </ul>
+                            <ul>
+                                \${config.items.map(item => html\`<li id="adj-\${item.id}">\${item.name}</li>\`)}
+                                \${[false, null, undefined, [html\`<li id="adj-3">Third</li>\`]]}
+                            </ul>
+                            <ul>
+                                \${config.items.map(item => html\`<li id="clr-\${item.id}">\${item.name}</li>\`)}
+                                \${config.show && html\`<li id="clr-extra">Extra</li>\`}
+                            </ul>
+                            <ul>\${config.plainObjects}</ul>
+                            <div>\${[0, false, null, [1, 2]]}</div>
+                            <div cn="\${config.keyedText}"></div>
+                            <div>\${config.childKeyed}</div>
+                            <span>\${config.first} \${config.last}</span>
+                        </div>
+                    \`;
+                }
+            };
+        `, 'boundary-parity-test.mjs');
+
+        const compiledObj = new Function(`${compiledSource.content.replace('export default ', 'return ')}`)();
+
+        class CompiledBoundaryComponent extends FunctionalBase {
+            static config = {
+                className    : 'Test.Unit.Functional.CompiledBoundaryComponent',
+                first_       : 'Jane',
+                items_       : initialItems,
+                keyedText_   : keyedTextNode,
+                childKeyed_  : childKeyed,
+                last_        : 'Doe',
+                plainObjects_: plainObjects,
+                rows_        : rows,
+                show_        : true
+            }
+
+            createVdom(config) {
+                return compiledObj.createVdom(config)
+            }
+        }
+
+        RuntimeBoundaryComponent  = Neo.setupClass(RuntimeBoundaryComponent);
+        CompiledBoundaryComponent = Neo.setupClass(CompiledBoundaryComponent);
+
+        const runtimeComp  = Neo.create(RuntimeBoundaryComponent,  {appName, id: 'boundary-comp'}),
+              compiledComp = Neo.create(CompiledBoundaryComponent, {appName, id: 'boundary-comp-compiled'});
+
+        try {
+            await Promise.all([runtimeComp.ready(), compiledComp.ready()]);
+
+            const stripIds = node => {
+                if (!node || typeof node !== 'object') return node;
+                const copy = {...node};
+                if (typeof copy.id === 'string' && copy.id.startsWith('boundary-comp')) {
+                    delete copy.id
+                }
+                if (Array.isArray(copy.cn)) {
+                    copy.cn = copy.cn.map(stripIds)
+                }
+                return copy
+            };
+
+            expect(stripIds(compiledComp.vdom)).toEqual(stripIds(runtimeComp.vdom));
+
+            // Mixed attribute array, single-quoted cn attribute, and whitespace-only body preserving cn=[]
+            expect(compiledComp.vdom.title).toBe('IDs 1,2');
+            expect(compiledComp.vdom.cn[0].cn.map(n => n.id)).toEqual(['sq-1', 'sq-2']);
+            expect(compiledComp.vdom.cn[1].cn).toEqual([]);
+
+            // Adjacent structural expressions produce 3 li nodes (not stringified text)
+            expect(compiledComp.vdom.cn[2].cn.map(n => n.id)).toEqual(['adj-1', 'adj-2', 'adj-3']);
+            expect(compiledComp.vdom.cn[3].cn.map(n => n.id)).toEqual(['clr-1', 'clr-2', 'clr-extra']);
+
+            // Plain {id, text} object stays a VDOM node, primitive array coalesces to '012', keyed text VNodes retain id in cn
+            expect(compiledComp.vdom.cn[4].cn).toEqual([{id: 'plain-1', text: 'Alpha'}]);
+            expect(compiledComp.vdom.cn[5].text).toBe('012');
+            expect(compiledComp.vdom.cn[5].cn).toBeUndefined();
+            expect(compiledComp.vdom.cn[6].cn).toEqual([{vtype: 'text', id: 'label-keyed', text: 'hi'}]);
+            expect(compiledComp.vdom.cn[6].text).toBeUndefined();
+            expect(compiledComp.vdom.cn[7].cn).toEqual([{vtype: 'text', id: 'child-keyed', text: 'hello'}]);
+            expect(compiledComp.vdom.cn[7].text).toBeUndefined();
+            expect(compiledComp.vdom.cn[8].text).toBe('Jane Doe');
+
+            // Clearing both adjacent list and conditional leaves empty ul (no literal 'false')
+            runtimeComp.set({items: [], show: false});
+            compiledComp.set({items: [], show: false});
+
+            expect(stripIds(compiledComp.vdom)).toEqual(stripIds(runtimeComp.vdom));
+            expect(compiledComp.vdom.cn[3].cn).toBeUndefined();
+            expect(compiledComp.vdom.cn[3].text).toBeUndefined();
+        } finally {
+            runtimeComp.destroy();
+            compiledComp.destroy()
+        }
+    });
 });

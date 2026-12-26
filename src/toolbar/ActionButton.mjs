@@ -36,6 +36,13 @@ class ActionButton extends Button {
          */
         actionLabel_: null,
         /**
+         * Opts into `Neo.button.Base#syncToneUiCls` so toned appearances reuse `neo-button-<ui>` while untoned
+         * actions preserve their subclass-only fallback styling.
+         * @member {Boolean} mapToneUiCls=true
+         * @protected
+         */
+        mapToneUiCls: true,
+        /**
          * The accessible name while `pressed` is true.
          * @member {String|null} pressedActionLabel_=null
          * @reactive

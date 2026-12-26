@@ -3,6 +3,8 @@ import RecordFactory  from './RecordFactory.mjs';
 import {isDescriptor} from '../core/ConfigSymbols.mjs';
 
 /**
+ * @summary Defines the fields mapping, conversion and computed values for the records a Store holds.
+ *
  * @class Neo.data.Model
  * @extends Neo.core.Base
  *

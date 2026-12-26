@@ -1,6 +1,9 @@
-import Markdown   from '../../component/Markdown.mjs';
-import StringUtil from '../../util/String.mjs';
-import {marked}   from '../../../dist/marked.mjs';
+import HeadingTextRenderer from './HeadingTextRenderer.mjs';
+import Markdown            from '../../component/Markdown.mjs';
+import StringUtil          from '../../util/String.mjs';
+import {marked}            from '../../../dist/marked.mjs';
+
+const headingTextRenderer = new HeadingTextRenderer();
 
 /**
  * @summary Displays interactive content (Markdown) within the Portal application.
@@ -26,10 +29,10 @@ class Component extends Markdown {
             record: data => data.currentPageRecord
         },
         /**
-         * @member {String[]} contentObserverSelectors=['.neo-h2','.neo-h3']
+         * @member {String[]} contentObserverSelectors Selectors for the article's section records.
          * @protected
          */
-        contentObserverSelectors: ['.neo-h2', '.neo-h3'],
+        contentObserverSelectors: ['.neo-h1[data-record-id]', '.neo-h2[data-record-id]', '.neo-h3[data-record-id]'],
         /**
          * The route prefix a relative Markdown link is rewritten onto, e.g. `'/learn/'`.
          *
@@ -57,6 +60,11 @@ class Component extends Markdown {
          * @member {Boolean} routeSections=false
          */
         routeSections: false,
+        /**
+         * Route of this content section's start page, linked from the not-found state.
+         * @member {String|null} startRoute=null
+         */
+        startRoute: null,
         /**
          * @member {String} tag='article'
          * @reactive
@@ -125,14 +133,17 @@ class Component extends Markdown {
         let me = this;
 
         if (value) {
-            me.timeout(50).then(() => {
-                Neo.main.addon.IntersectionObserver.register({
-                    callback: me.routeSections ? 'findActiveContentSection' : 'findTopmostItem',
-                    id      : me.id,
-                    root    : `#${me.parentId}`,
-                    windowId: me.windowId
-                })
-            })
+            // Timeline articles sit inside a canvas wrapper that scrolls with the page.
+            Neo.main.addon.IntersectionObserver.register({
+                callback: 'findActiveContentSection',
+                id      : me.id,
+                root    : `#${me.up({tag: 'main'})?.id ?? me.parentId}`,
+                windowId: me.windowId
+            });
+
+            if (me.#renderedRecord) me.observeSections()
+        } else if (oldValue) {
+            Neo.main.addon.IntersectionObserver.disconnect({id: me.id, windowId: me.windowId})
         }
     }
 
@@ -152,7 +163,7 @@ class Component extends Markdown {
 
             if (!me.isCurrentContentRequest(request)) return;
 
-            if (me.routeSections && value.isLeaf) {
+            if (value.isLeaf) {
                 await me.#contentRender;
 
                 if (!me.isCurrentContentRequest(request)) return;
@@ -165,15 +176,19 @@ class Component extends Markdown {
 
                 me.#renderedRecord = value;
 
-                if (me.updateSectionsStore) {
+                if (me.routeSections && me.updateSectionsStore) {
                     me.getStateProvider().getStore('sections').data = me.#renderedSections
                 }
 
                 me.observeSections();
 
-                me.applyRouteSection();
-                return
-            } else if (oldValue) {
+                if (me.routeSections) {
+                    me.applyRouteSection();
+                    return
+                }
+            }
+
+            if (oldValue) {
                 await me.timeout(50).catch(error => {
                     if (error !== Neo.isDestroyed) throw error
                 })
@@ -191,7 +206,7 @@ class Component extends Markdown {
     }
 
     /**
-     * @summary Tracks the Markdown render so route scrolling can wait for its DOM update.
+     * @summary Tracks the Markdown render so section observation and routing wait for its DOM update.
      * @param {String|null} value
      * @param {String|null} oldValue
      * @returns {Promise<void>}
@@ -227,7 +242,7 @@ class Component extends Markdown {
     }
 
     /**
-     * @summary Unregisters the worker fragment listener on destruction.
+     * @summary Unregisters the worker fragment listener and the main-thread section observer on destruction.
      * @param {...*} args
      */
     destroy(...args) {
@@ -236,6 +251,9 @@ class Component extends Markdown {
         if (me.routeSections && typeof Neo.currentWorker?.un === 'function') {
             Neo.currentWorker.un('fragmentChange', me.onFragmentChange, me)
         }
+
+        // Destruction leaves `mounted` untouched, so afterSetMounted() does not disconnect the observer.
+        me.mounted && Neo.main.addon.IntersectionObserver?.disconnect?.({id: me.id, windowId: me.windowId});
 
         super.destroy(...args)
     }
@@ -258,9 +276,7 @@ class Component extends Markdown {
             if (!me.isCurrentContentRequest(request)) return;
 
             me.value = content;
-            me.toggleCls('lab', record.name?.startsWith('Lab:'));
-
-            if (!me.routeSections) me.observeSections()
+            me.toggleCls('lab', record.name?.startsWith('Lab:'))
         }
     }
 
@@ -314,18 +330,16 @@ class Component extends Markdown {
     }
 
     /**
-     * @summary Watches the headings owned by this article.
+     * @summary Watches only the headings or timeline entries owned by this article.
      * @protected
      */
     observeSections() {
-        let {contentObserverSelectors, id, routeSections, windowId} = this;
+        let {contentObserverSelectors, id, windowId} = this;
 
         Neo.main.addon.IntersectionObserver.observe({
             disconnect: true,
             id,
-            observe   : routeSections
-                ? ['.neo-h1', ...contentObserverSelectors].map(selector => `#${id} ${selector}`)
-                : contentObserverSelectors,
+            observe   : contentObserverSelectors.map(selector => `#${id} ${selector}`),
             windowId
         })
     }
@@ -359,13 +373,8 @@ class Component extends Markdown {
             section      = {id: index, name: sideNavTitle, sourceId: me.id, tag};
 
         if (me.routeSections) {
-            let parser         = new marked.Parser(marked.getDefaults()),
-                {textRenderer} = parser;
-
-            textRenderer.html  = () => '';
-            textRenderer.image = () => '';
-
-            let headingText = parser.parseInline(marked.Lexer.lexInline(text), textRenderer),
+            let parser      = new marked.Parser(marked.getDefaults()),
+                headingText = parser.parseInline(marked.Lexer.lexInline(text), headingTextRenderer),
                 slugParts   = headingText.match(/&(?:#\w+|[a-z][\da-z]*);|[\p{L}\p{M}\p{N}_ -]+/giu) ?? [],
                 slug        = slugParts.filter(part => !part.startsWith('&')).join('').trim().toLowerCase().replaceAll(' ', '-'),
                 anchor      = slug,
@@ -512,6 +521,34 @@ class Component extends Markdown {
     }
 
     /**
+     * @summary Replaces the article with a not-found state for an id the loaded tree does not hold.
+     * @param {String} recordId
+     */
+    setNotFound(recordId) {
+        let me       = this,
+            route    = me.startRoute ? StringUtil.toRouteHref(me.startRoute, me.windowId) : null,
+            id       = me.escapeHtml(recordId),
+            sentence = route
+                ? `No page exists for <code>${id}</code>; <a href="${me.escapeHtml(route)}">go to the start page</a>.`
+                : `No page exists for <code>${id}</code>.`,
+            sections = me.updateSectionsStore ? me.getStateProvider?.()?.getStore('sections') : null;
+
+        me.#contentRequest++;
+        me.#renderedRecord = null;
+        me.#routeSection  = null;
+
+        me.destroyComponents();
+        me.value = null;
+
+        if (sections) {
+            sections.data = []
+        }
+
+        me.set({html: `<h1 class="neo-h1">Page not found</h1><p>${sentence}</p>`});
+        me.fire('routeSection', {record: null, scrollToHeading: false})
+    }
+
+    /**
      * @summary Applies the routed fragment or resets the reading position within the current article.
      * @param {Object} record
      * @param {String} [fragment]
@@ -532,5 +569,14 @@ class Component extends Markdown {
         if (record && record === me.#renderedRecord) me.applyRouteSection()
     }
 }
+
+/**
+ * Fires after routed content selects a section, falls back to its first section, or handles missing content.
+ * @event routeSection
+ * @param {Object} data
+ * @param {Object|null} data.record The selected section record, or null when none is available
+ * @param {Boolean} [data.scrollToHeading] Present as `false` when no fragment-matched heading should scroll;
+ * omitted for a matched fragment
+ */
 
 export default Neo.setupClass(Component);

@@ -156,12 +156,12 @@ class Component extends ContentComponent {
      * @returns {String}
      */
     modifyMarkdown(content) {
-        let me           = this,
-            match        = content.match(regexFrontMatter),
-            data         = match ? me.parseFrontMatter(match[1]) : {},
-            author       = data.author    || null,
-            createdAt    = data.createdAt ? me.formatTimestamp(data.createdAt) : '',
-            state        = data.state     || null;
+        let me        = this,
+            match     = content.match(regexFrontMatter),
+            data      = match ? me.parseFrontMatter(match[1]) : {},
+            author    = data.author    || null,
+            createdAt = data.createdAt ? me.formatTimestamp(data.createdAt) : '',
+            state     = data.state     || null;
 
         me.timelineData = [];
 
@@ -197,8 +197,8 @@ class Component extends ContentComponent {
         me.timelineData.push({
             id   : bodyId,
             ...me.getAvatarRecordProps(author),
-            name : 'Description',
-            tag  : 'body'
+            name: 'Description',
+            tag : 'body'
         });
 
         let timelineHtml = `<div id="pr-timeline-${me.id}" class="neo-ticket-timeline">` +
@@ -214,8 +214,8 @@ class Component extends ContentComponent {
             me.timelineData.push({
                 id,
                 ...me.getAvatarRecordProps(entry.user),
-                name : isReview ? `Review (${entry.user})` : `Comment (${entry.user})`,
-                tag  : entry.type
+                name: isReview ? `Review (${entry.user})` : `Comment (${entry.user})`,
+                tag : entry.type
             });
 
             timelineHtml += me.renderBubble({
@@ -245,7 +245,7 @@ class Component extends ContentComponent {
      * @returns {Object[]} `[{type, user, date, state?, body}]` sorted ascending by `date`.
      */
     parseEntries(commentsRaw, reviewsRaw) {
-        const split = (raw, headerRegex, build) => {
+        let split = (raw, headerRegex, build) => {
             let lines   = raw.split('\n'),
                 entries = [],
                 current = null,

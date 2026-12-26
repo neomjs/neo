@@ -27,7 +27,7 @@ class Base extends Component {
          */
         ntype: 'trigger',
         /**
-         * @member {String} align_='end'
+         * @member {String} align='end'
          * @reactive
          */
         align: 'end',
@@ -86,13 +86,7 @@ class Base extends Component {
 
         if (me.showOnHover) {
             me.hidden = true;
-
-            me.field.on('constructed', () => {
-                me.field.addDomListeners([
-                    {mouseenter: me.onMouseEnter, scope: me},
-                    {mouseleave: me.onMouseLeave, scope: me}
-                ])
-            }, me)
+            me.attachHoverListeners(me.field)
         }
     }
 
@@ -111,12 +105,19 @@ class Base extends Component {
 
     /**
      * Triggered after the field config got changed
-     * @param {String} value
-     * @param {String} oldValue
+     * @param {Neo.form.field.Base|null} value
+     * @param {Neo.form.field.Base|null} oldValue
      * @protected
      */
     afterSetField(value, oldValue) {
-        (this.vdom.data || (this.vdom.data = {})).focus = value?.getInputElId()
+        let me = this;
+
+        (me.vdom.data || (me.vdom.data = {})).focus = value?.getInputElId();
+
+        if (me.showOnHover) {
+            me.detachHoverListeners(oldValue);
+            me.attachHoverListeners(value)
+        }
     }
 
     /**
@@ -151,6 +152,42 @@ class Base extends Component {
     }
 
     /**
+     * Attaches hover DOM listeners to the owning field when showOnHover is enabled.
+     * @param {Neo.form.field.Base|null} field
+     * @protected
+     */
+    attachHoverListeners(field) {
+        let me = this;
+
+        if (!me.showOnHover || !field || me.hoverListenersAttachedField === field) {
+            return
+        }
+
+        me.detachHoverListeners(me.hoverListenersAttachedField);
+        me.hoverListenersAttachedField = field;
+
+        let addListeners = () => {
+            if (me.isDestroyed || me.field !== field) {
+                return
+            }
+
+            me.hoverDomListeners = [
+                {mouseenter: me.onMouseEnter, scope: me},
+                {mouseleave: me.onMouseLeave, scope: me}
+            ];
+
+            field.addDomListeners(me.hoverDomListeners)
+        };
+
+        if (field.isConstructed) {
+            addListeners()
+        } else {
+            me.onFieldConstructedListener = addListeners;
+            field.on('constructed', addListeners, me)
+        }
+    }
+
+    /**
      * Triggered before the align config gets changed
      * @param {String} value
      * @param {String} oldValue
@@ -167,6 +204,8 @@ class Base extends Component {
     destroy(updateParentVdom, silent) {
         let me = this;
 
+        me.detachHoverListeners(me.hoverListenersAttachedField || me.field);
+
         me.removeDomListeners(
             {click: me.onTriggerClick, scope: me}
         );
@@ -177,11 +216,45 @@ class Base extends Component {
     }
 
     /**
-     *
+     * Removes hover DOM listeners and any pending constructed listener from a field.
+     * @param {Neo.form.field.Base|null} field
+     * @protected
+     */
+    detachHoverListeners(field) {
+        let me = this;
+
+        if (!field) {
+            return
+        }
+
+        if (me.onFieldConstructedListener) {
+            field.un?.('constructed', me.onFieldConstructedListener, me);
+            me.onFieldConstructedListener = null
+        }
+
+        if (me.hoverDomListeners) {
+            field.removeDomListeners?.(me.hoverDomListeners);
+            me.hoverDomListeners = null
+        }
+
+        if (me.hoverListenersAttachedField === field) {
+            me.hoverListenersAttachedField = null
+        }
+    }
+
+    /**
+     * @summary Reveals a hover trigger unless its owning field is disabled or read-only.
+     * @protected
      */
     onMouseEnter() {
-        this.isHovered = true;
-        this.hidden    = false
+        let me = this;
+
+        if (me.field?.disabled || me.field?.readOnly) {
+            return
+        }
+
+        me.isHovered = true;
+        me.hidden    = false
     }
 
     /**
@@ -193,13 +266,17 @@ class Base extends Component {
     }
 
     /**
-     * click domEvent listener
-     * @param {Object} data
+     * @summary Invokes the trigger handler on click unless its owning field is disabled or read-only.
+     * @param {Object} data Click event payload
      * @protected
      */
     onTriggerClick(data) {
         let me    = this,
             scope = me.scope || me;
+
+        if (me.field?.disabled || me.field?.readOnly) {
+            return
+        }
 
         if (me.handler) {
             scope[me.handler].call(scope)

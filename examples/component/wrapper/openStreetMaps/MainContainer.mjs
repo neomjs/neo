@@ -1,4 +1,5 @@
 import Button                  from '../../../../src/button/Base.mjs';
+import Label                   from '../../../../src/component/Label.mjs';
 import NumberField             from '../../../../src/form/field/Number.mjs';
 import ThemeSwitcher           from '../../../../src/button/ThemeSwitcher.mjs';
 import Toolbar                 from '../../../../src/toolbar/Base.mjs';
@@ -21,7 +22,7 @@ class MainContainer extends Viewport {
         items: [{
             module   : MapComponent,
             flex     : 1,
-            listeners: {zoomChange: 'onMapZoomChange'},
+            listeners: {dataLoad: 'onMapDataLoad', zoomChange: 'onMapZoomChange'},
             reference: 'openstreetmaps-component'
         }, {
             module: Toolbar,
@@ -47,7 +48,7 @@ class MainContainer extends Viewport {
                 labelText           : 'zoom',
                 listeners           : {change: 'onZoomFieldChange'},
                 minValue            : 1,
-                maxValue            : 28,
+                maxValue            : 18,
                 reference           : 'zoom-field',
                 value               : 6,
                 width               : 100
@@ -58,6 +59,10 @@ class MainContainer extends Viewport {
                 iconCls: 'fa-solid fa-trash',
                 mode   : 'hide',
                 text   : 'Hide marker'
+            }, {
+                module   : Label,
+                reference: 'data-status',
+                text     : 'Loading earthquake data…'
             }, '->', {
                 module: ThemeSwitcher
             }]

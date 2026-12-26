@@ -148,7 +148,7 @@ class MainContainer extends Viewport {
      * @summary Reads the renderer's stats into the stats line, and as JSON into its `data-stats` attribute.
      */
     async onStatsButton() {
-        const
+        let
             me                                                                   = this,
             stats                                                                = {...await me.getReference('canvas').getStats(), read: ++me.statsReads},
             line                                                                 = me.getReference('stats'),

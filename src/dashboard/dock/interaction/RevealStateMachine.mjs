@@ -27,13 +27,29 @@ class RevealStateMachine extends Base {
     static config = {
         /** @member {String} className='Neo.dashboard.dock.interaction.RevealStateMachine' @protected */
         className: 'Neo.dashboard.dock.interaction.RevealStateMachine',
-        /** @member {Number} dwellMs_=150 Hover dwell for subsequent transitions. @reactive */
+        /**
+         * Hover dwell for subsequent transitions.
+         * @member {Number} dwellMs_=150
+         * @reactive
+         */
         dwellMs_: RevealStateMachine.DWELL_MS,
-        /** @member {Number} graceMs_=300 Dismiss grace for subsequent transitions. @reactive */
+        /**
+         * Dismiss grace for subsequent transitions.
+         * @member {Number} graceMs_=300
+         * @reactive
+         */
         graceMs_: RevealStateMachine.DISMISS_GRACE_MS,
-        /** @member {Function|null} onChange_=null Receives coherent next/previous snapshots. @reactive */
+        /**
+         * Receives coherent next/previous snapshots.
+         * @member {Function|null} onChange_=null
+         * @reactive
+         */
         onChange_: null,
-        /** @member {Boolean} revealOnHover_=false Hover inputs require explicit opt-in. @reactive */
+        /**
+         * Hover inputs require explicit opt-in.
+         * @member {Boolean} revealOnHover_=false
+         * @reactive
+         */
         revealOnHover_: false
     }
 
@@ -64,7 +80,7 @@ class RevealStateMachine extends Base {
      * @protected
      */
     beforeSetDwellMs(value, oldValue) {
-        const fallback = this.constructor.config.dwellMs;
+        let fallback = this.constructor.config.dwellMs;
         return Number.isFinite(value) ? value : oldValue ??
             (Number.isFinite(fallback) ? fallback : RevealStateMachine.DWELL_MS)
     }
@@ -77,7 +93,7 @@ class RevealStateMachine extends Base {
      * @protected
      */
     beforeSetGraceMs(value, oldValue) {
-        const fallback = this.constructor.config.graceMs;
+        let fallback = this.constructor.config.graceMs;
         return Number.isFinite(value) ? value : oldValue ??
             (Number.isFinite(fallback) ? fallback : RevealStateMachine.DISMISS_GRACE_MS)
     }
@@ -195,7 +211,7 @@ class RevealStateMachine extends Base {
      * @param {String} itemId
      */
     tabHoverIn(itemId) {
-        const me = this;
+        let me = this;
         if (!me.revealOnHover || me.state === 'revealed-focused' || me.state === 'revealed-held' ||
             me.revealedItemId === itemId && me.state === 'revealed') return;
 
@@ -204,7 +220,7 @@ class RevealStateMachine extends Base {
 
     /** @summary Pass-through cancels dwell; leaving a hover-born reveal starts dismiss grace. */
     tabHoverOut() {
-        const me = this;
+        let me = this;
         if (me.state === 'dwell-pending') {
             me.transition(me.revealedItemId ? 'revealed' : 'idle', me.revealedItemId)
         } else if (me.state === 'revealed') {
@@ -223,17 +239,17 @@ class RevealStateMachine extends Base {
      * @protected
      */
     transition(state, revealedItemId, pendingItemId=null, cause=null) {
-        const me = this;
+        let me = this;
         if (me.isDestroying || me.isDestroyed) return;
 
-        const previous = {revealedItemId: me.revealedItemId, state: me.state};
+        let previous = {revealedItemId: me.revealedItemId, state: me.state};
         me.transitionController?.abort();
-        const controller = me.transitionController = new AbortController();
+        let controller = me.transitionController = new AbortController();
 
         me.set({pendingItemId, revealedItemId, state});
 
         if (previous.state !== state || previous.revealedItemId !== revealedItemId) {
-            const ended = !!previous.revealedItemId && previous.revealedItemId !== revealedItemId;
+            let ended = !!previous.revealedItemId && previous.revealedItemId !== revealedItemId;
 
             me.onChange?.({revealedItemId, state}, previous, ended ? cause : null)
         }
@@ -258,7 +274,7 @@ class RevealStateMachine extends Base {
      * @protected
      */
     async transitionAfter(delay, state, itemId, controller, cause=null) {
-        const me = this;
+        let me = this;
         if (!me.isCurrentTransition(controller)) return;
 
         try {

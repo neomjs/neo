@@ -227,6 +227,48 @@ test('split same-timestamp multi-touch move delivery matches an expected multi-c
     ])).toThrow()
 });
 
+test('backward-stepping touch timestamps clamp non-decreasing so traces compile for replay', async ({context, page}) => {
+    await context.addInitScript(recordGestures);
+    await page.goto('data:text/html,' + encodeURIComponent(`<!doctype html><body style="margin:0"><div id="stage" style="${stage}"></div></body>`));
+
+    await page.evaluate(() => {
+        globalThis.__moveEvents = 0;
+        window.addEventListener('touchmove', () => {globalThis.__moveEvents++}, {capture: true, passive: true})
+    });
+
+    const cdp  = await context.newCDPSession(page),
+          base = Date.now(),
+          send = (type, offsetMs, x) => cdp.send('Input.dispatchTouchEvent', {
+              timestamp  : (base + offsetMs) / 1000,
+              type,
+              touchPoints: [{id: 1, x, y: 170}]
+          });
+
+    await send('touchStart', 0,  40);
+    await send('touchMove',  16, 60);
+    await expect.poll(() => page.evaluate(() => globalThis.__moveEvents)).toBe(1);
+    await send('touchMove',  15, 70);
+    await expect.poll(() => page.evaluate(() => globalThis.__moveEvents)).toBe(2);
+    await send('touchEnd',   32, 70);
+
+    await expect.poll(async () => (await traces(page))?.length).toBe(1);
+
+    const [recorded] = await traces(page);
+
+    expect(recorded.frames).toHaveLength(4);
+    expect(recorded.frames[0].t).toBe(0);
+    expect(recorded.frames[2].t, 'backward timestamp clamps to previous frame').toBe(recorded.frames[1].t);
+    expect(recorded.frames[3].t, 'subsequent forward timestamp still advances').toBeGreaterThan(recorded.frames[2].t);
+
+    const compiled = normalizeGestureRequest({frames: recorded.frames, provider: 'browser', target: 'stage', windowId: '1'});
+
+    expect(compiled.frames).toHaveLength(4);
+
+    for (let i = 1; i < recorded.frames.length; i++) {
+        expect(recorded.frames[i].t, `frame ${i} must not step backward`).toBeGreaterThanOrEqual(recorded.frames[i - 1].t)
+    }
+});
+
 test('--record-gestures appends a served page\'s gesture to its trace file (#22869)', async ({page}) => {
     const root      = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-recorder-root-')),
           outside   = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-recorder-traces-')),

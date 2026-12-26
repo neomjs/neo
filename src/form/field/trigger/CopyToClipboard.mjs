@@ -2,7 +2,7 @@ import Base     from './Base.mjs';
 import NeoArray from '../../../util/Array.mjs';
 
 /**
- * Copy to clipboard Trigger to copy the input value of TextFields or subclasses to clipboard.
+ * @summary Inline trigger button that copies the value of a `Neo.form.field.Text` or subclass to the clipboard.
  * @class Neo.form.field.trigger.CopyToClipboard
  * @extends Neo.form.field.trigger.Base
  */
@@ -57,10 +57,46 @@ class CopyToClipboard extends Base {
     }
 
     /**
+     * Triggered before the hidden config gets changed.
+     * @param {Boolean} value
+     * @param {Boolean} oldValue
+     * @protected
+     */
+    beforeSetHidden(value, oldValue) {
+        if (this.showOnHover && !this.isHovered) {
+            return true
+        }
+
+        return value
+    }
+
+    /**
+     * @summary Unregisters field change listeners before destroying the trigger.
+     * @param {...*} args
+     */
+    destroy(...args) {
+        let me = this;
+
+        me.field?.un({
+            change     : me.onFieldChange,
+            constructed: me.onFieldChange,
+            scope      : me
+        });
+
+        super.destroy(...args)
+    }
+
+    /**
      * @returns {Boolean} true in case the trigger should be hidden
      */
     getHiddenState() {
-        return !this.field.value || this.field.value.length === 0
+        let {value} = this.field;
+
+        if (value === 0) {
+            value = '0'
+        }
+
+        return !value || value.toString().length < 1
     }
 
     /**
@@ -85,6 +121,16 @@ class CopyToClipboard extends Base {
      */
     onFieldChange(opts) {
         this.hidden = this.getHiddenState()
+    }
+
+    /**
+     * @override
+     */
+    onMouseEnter() {
+        let me = this;
+
+        me.isHovered = true;
+        me.hidden    = me.getHiddenState()
     }
 
     /**

@@ -3,6 +3,10 @@ import NeoArray     from '../../util/Array.mjs';
 import VDomUtil     from '../../util/VDom.mjs';
 
 /**
+ * @summary Base class for dragging the items of a container: it marks them as drag targets.
+ *
+ * Use {@link Neo.draggable.container.SortZone}, which extends it with sorting. A container creates that one for
+ * `dragResortable`.
  * @class Neo.draggable.container.DragZone
  * @extends Neo.draggable.DragZone
  */
@@ -21,13 +25,6 @@ class DragZone extends BaseDragZone {
     }
 
     /**
-     * Chains the zone's drag starts and ends, so they run one at a time in the order they arrive
-     * @member {Promise<void>} dragQueue
-     * @protected
-     */
-    dragQueue = Promise.resolve()
-
-    /**
      * True from {@link #startDrag} until its queued start has built the drag
      * @member {Boolean} dragStartPending=false
      * @protected
@@ -40,6 +37,8 @@ class DragZone extends BaseDragZone {
      * @protected
      */
     dragStarting = null
+    /** @member {Object[]|null} #ownerDomListeners=null */
+    #ownerDomListeners = null
 
     /**
      * @summary Runs once a queued start has built its drag, before any end queued behind it.
@@ -58,20 +57,16 @@ class DragZone extends BaseDragZone {
             {owner} = me,
             opts    = {delegate: '.neo-draggable', scope: me};
 
-        owner.addDomListeners([
-            {'drag:end'  : me.onDragEnd,   ...opts},
-            {'drag:move' : me.onDragMove,  ...opts},
-            {'drag:start': me.startDrag,   ...opts}
-        ]);
-
-        owner.on({
-            insert      : me.onItemInsert,
-            itemsCreated: me.onItemsCreated,
-            scope       : me
-        });
+        me.#ownerDomListeners = [
+            {'drag:end'  : me.onDragEnd,  ...opts},
+            ...(me.onDragMove ? [{'drag:move': me.onDragMove, ...opts}] : []),
+            {'drag:start': me.startDrag,  ...opts}
+        ];
+        owner.addDomListeners(me.#ownerDomListeners);
+        owner.on({insert: me.onItemInsert, itemsCreated: me.onItemsCreated, scope: me});
 
         // The container items can already be created
-        me.adjustItemCls(true);
+        me.adjustItemCls(me.isDragEnabled())
     }
 
     /**
@@ -95,12 +90,38 @@ class DragZone extends BaseDragZone {
     }
 
     /**
+     * @summary Detaches DOM and container lifecycle listeners from a live owner before tearing down the zone.
+     * @param {...*} args
+     */
+    destroy(...args) {
+        let me      = this,
+            {owner} = me;
+
+        if (owner && !owner.isDestroying && !owner.isDestroyed) {
+            me.#ownerDomListeners && owner.removeDomListeners(me.#ownerDomListeners);
+            owner.un({insert: me.onItemInsert, itemsCreated: me.onItemsCreated, scope: me})
+        }
+        me.#ownerDomListeners = null;
+        super.destroy(...args)
+    }
+
+    /**
      * Returns the owner items admitted to this drag zone.
      * @param {Object[]} [items=this.owner.items]
      * @returns {Neo.component.Base[]}
      */
     getDraggableItems(items=this.owner.items) {
         return (items || []).filter(item => this.isDraggableItem(item))
+    }
+
+    /**
+     * @summary Reports whether the owner currently admits dragging its items via `draggable`.
+     * Subclasses whose owner enables dragging through another switch (such as {@link Neo.draggable.container.SortZone}) override this.
+     * @returns {Boolean}
+     * @protected
+     */
+    isDragEnabled() {
+        return Boolean(this.owner?.draggable)
     }
 
     /**
@@ -153,23 +174,6 @@ class DragZone extends BaseDragZone {
     }
 
     /**
-     * @summary Queues a drag start or end behind every earlier one: a start never runs into the last drag's end, and an
-     * end never tears down a start that is still building.
-     * @param {Function} step
-     * @returns {Promise<*>}
-     * @protected
-     */
-    queueDragStep(step) {
-        let me  = this,
-            run = me.dragQueue.then(step);
-
-        // A failed step must not stall the ones behind it
-        me.dragQueue = run.catch(Neo.emptyFn);
-
-        return run
-    }
-
-    /**
      * @summary The drag start entry. It queues {@link #onDragStart} with every override, and records that start until
      * it settles, so the drag's moves wait for it.
      * @param {Object}   data
@@ -188,7 +192,7 @@ class DragZone extends BaseDragZone {
             try {
                 await me.onDragStart(data)
             } finally {
-                me.dragStartPending = false
+                me.isDestroyed || (me.dragStartPending = false)
             }
 
             await me.afterDragStart()
@@ -209,39 +213,40 @@ class DragZone extends BaseDragZone {
     async onDragStart(data) {
         let me = this;
 
-        if (me.owner.draggable) {
+        if (!me.isDestroyed && me.isDragEnabled()) {
             me.dragElement = VDomUtil.find(me.owner.vdom, data.path[0].id).vdom;
             await me.dragStart(data);
         }
     }
 
     /**
+     * @summary Syncs `.neo-draggable` on newly inserted items based on the owner's active drag state.
      * @param {Object}             data
      * @param {Number}             data.index
      * @param {Neo.component.Base} data.item
      */
     onItemInsert(data) {
-        let items = Array.isArray(data.item) ? data.item : [data.item];
+        let me        = this,
+            draggable = me.isDragEnabled(),
+            items     = Array.isArray(data.item) ? data.item : [data.item];
 
         items.forEach(item => {
-            if (!item || typeof item === 'string') {
-                return
-            }
+            if (!item || typeof item === 'string') return;
 
             let wrapperCls = item.wrapperCls || [];
-
-            NeoArray.toggle(wrapperCls, 'neo-draggable', this.isItemRootDragTarget(item));
+            NeoArray.toggle(wrapperCls, 'neo-draggable', draggable && me.isItemRootDragTarget(item));
             item.wrapperCls = wrapperCls
         })
     }
 
     /**
+     * @summary Syncs `.neo-draggable` on container items after creation based on the owner's active drag state.
      * @param {Object}               data
      * @param {String}               data.id
      * @param {Neo.component.Base[]} data.items
      */
     onItemsCreated(data) {
-        this.adjustItemCls(true);
+        this.adjustItemCls(this.isDragEnabled())
     }
 }
 

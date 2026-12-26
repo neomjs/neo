@@ -3,6 +3,7 @@
         "id": "chip",
         "family": "components",
         "order": 310,
+        "since": "14.0.0",
         "component": "Chip",
         "feature": "A compact chip combines an icon, editable text and an optional close action.",
         "lookFor": "Change the text or icon class, and toggle closable to show or hide the close button.",
@@ -10,6 +11,10 @@
         "image": "devmode/tiles/component-chip-14.jpg",
         "hasLightCover": true,
         "name": "Chip",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/component/chip",
         "urls": {
             "devmode": "examples/component/chip/index.html",
@@ -23,6 +28,7 @@
         "id": "component-slider",
         "family": "components",
         "order": 311,
+        "since": "14.2.0",
         "name": "Slider workbench",
         "environments": ["Desktop", "Mobile"],
         "feature": "Tune a single thumb, a range, and a bank of vertical faders",
@@ -42,6 +48,7 @@
         "id": "circle",
         "family": "components",
         "order": 320,
+        "since": "14.0.0",
         "component": "Circle",
         "feature": "A three-dimensional circle distributes items around a configurable radius.",
         "lookFor": "Change the item size, maximum item count and rotation, then press Expand, Collapse or Flip.",
@@ -49,6 +56,10 @@
         "image": "devmode/tiles/component-circle-14.jpg",
         "hasLightCover": true,
         "name": "Circle",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/component/circle",
         "urls": {
             "devmode": "examples/component/circle/index.html",
@@ -62,6 +73,7 @@
         "id": "clock",
         "family": "components",
         "order": 330,
+        "since": "14.0.0",
         "component": "Clock",
         "feature": "A clock face renders a settable time at an adjustable size",
         "lookFor": "Change the time to 09:45 and compare the hands, then change size and fontSize to resize the face and its hands.",
@@ -69,6 +81,10 @@
         "image": "devmode/tiles/component-clock-14.jpg",
         "hasLightCover": true,
         "name": "Clock",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/component/clock",
         "urls": {
             "devmode": "examples/component/clock/index.html",
@@ -82,6 +98,7 @@
         "id": "magic-move-text",
         "family": "components",
         "order": 340,
+        "since": "14.0.0",
         "component": "MagicMoveText",
         "feature": "Characters animate between changing strings while remaining inside one text component.",
         "lookFor": "Wait for automatic cycling or change autoCycle, then adjust the move and fade colors to follow the transition.",
@@ -89,6 +106,10 @@
         "image": "devmode/tiles/component-magicmovetext-14.jpg",
         "hasLightCover": true,
         "name": "Magic move text",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/component/magicmovetext",
         "urls": {
             "devmode": "examples/component/magicmovetext/index.html",
@@ -102,6 +123,7 @@
         "id": "markdown",
         "family": "components",
         "order": 350,
+        "since": "14.0.0",
         "component": "Markdown VDOM",
         "environments": ["Desktop", "Mobile"],
         "feature": "Markdown is parsed into VDOM subtrees and supports incremental streaming updates.",
@@ -122,6 +144,7 @@
         "id": "live-preview",
         "family": "components",
         "order": 360,
+        "since": "14.0.0",
         "alsoIn": [
             "functional"
         ],
@@ -145,6 +168,7 @@
         "id": "process",
         "family": "components",
         "order": 370,
+        "since": "14.0.0",
         "component": "Process",
         "feature": "A process component connects ordered steps with configurable orientation, arrows and icons.",
         "lookFor": "Toggle horizontal and change the arrow or icon color; the trip's four stages reflow without losing their order.",
@@ -152,6 +176,10 @@
         "image": "devmode/tiles/component-process-14.jpg",
         "hasLightCover": true,
         "name": "Process",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/component/process",
         "urls": {
             "devmode": "examples/component/process/index.html",
@@ -165,6 +193,7 @@
         "id": "progress",
         "family": "components",
         "order": 380,
+        "since": "14.0.0",
         "component": "Progress",
         "feature": "A labelled progress bar exposes a percentage value and configurable dimensions.",
         "lookFor": "Change the value, label and size in the configuration panel and watch the bar and label update.",
@@ -172,6 +201,10 @@
         "image": "devmode/tiles/component-progress-14.jpg",
         "hasLightCover": true,
         "name": "Progress bar",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/component/progress",
         "urls": {
             "devmode": "examples/component/progress/index.html",
@@ -185,6 +218,7 @@
         "id": "splitter",
         "family": "components",
         "order": 390,
+        "since": "14.0.0",
         "component": "Splitter",
         "feature": "A draggable splitter resizes adjacent panels in either orientation.",
         "lookFor": "Drag the bar between the folders and the inbox, then toggle horizontal and live resize in the configuration panel.",
@@ -192,6 +226,10 @@
         "image": "devmode/tiles/component-splitter-14.jpg",
         "hasLightCover": true,
         "name": "Splitter",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/component/splitter",
         "urls": {
             "devmode": "examples/component/splitter/index.html",
@@ -205,6 +243,7 @@
         "id": "status-badge",
         "family": "components",
         "order": 400,
+        "since": "14.0.0",
         "component": "StatusBadge",
         "feature": "Status badges support alert, error, info, neutral and success states with configurable labels and icons.",
         "lookFor": "Switch the state radio and toggle the state or side icons; the badge label and decoration update.",
@@ -212,6 +251,10 @@
         "image": "devmode/tiles/component-statusbadge-14.jpg",
         "hasLightCover": true,
         "name": "Status badge",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/component/statusbadge",
         "urls": {
             "devmode": "examples/component/statusbadge/index.html",
@@ -225,6 +268,7 @@
         "id": "timer",
         "family": "components",
         "order": 410,
+        "since": "14.0.0",
         "component": "Timer",
         "feature": "A circular countdown timer accepts a duration and animates a gradient progress ring.",
         "lookFor": "Enter 10s and press play; the card flips to the countdown and the ring drains as time passes.",
@@ -232,6 +276,10 @@
         "image": "devmode/tiles/component-timer-14.jpg",
         "hasLightCover": true,
         "name": "Timer",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/component/timer",
         "urls": {
             "devmode": "examples/component/timer/index.html",
@@ -245,6 +293,7 @@
         "id": "video",
         "family": "components",
         "order": 440,
+        "since": "14.0.0",
         "component": "Video",
         "feature": "A video component switches between its play overlay and native playback controls inside any container.",
         "lookFor": "Toggle playing in the inspector to switch between the live player and the play overlay, or resize width and height.",
@@ -253,6 +302,10 @@
         "image": "devmode/tiles/component-video-14.jpg",
         "hasLightCover": true,
         "name": "Video",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/component/video",
         "urls": {
             "devmode": "examples/component/video/index.html",
@@ -266,6 +319,7 @@
         "id": "monaco-editor",
         "family": "components",
         "order": 450,
+        "since": "14.0.0",
         "component": "Monaco Editor",
         "feature": "A Monaco editor wrapper exposes themes, cursor behavior, read-only state, minimap and sizing options.",
         "lookFor": "Edit the sample function, then switch the editor theme and the cursor blinking mode, or toggle the minimap.",
@@ -273,6 +327,10 @@
         "image": "devmode/tiles/component-wrapper-monacoEditor-14.jpg",
         "hasLightCover": true,
         "name": "Monaco editor",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/component/wrapper/monacoEditor",
         "urls": {
             "devmode": "examples/component/wrapper/monacoEditor/index.html",
@@ -286,6 +344,7 @@
         "id": "sitemap",
         "family": "components",
         "order": 460,
+        "since": "14.0.0",
         "component": "Sitemap",
         "feature": "A two-column sitemap groups real pages from the Neo.mjs Portal.",
         "lookFor": "Follow a link in either group, or resize the sitemap in the inspector.",
@@ -293,6 +352,10 @@
         "image": "devmode/tiles/sitemap-14.jpg",
         "hasLightCover": true,
         "name": "Sitemap",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/sitemap",
         "urls": {
             "devmode": "examples/sitemap/index.html",
@@ -306,6 +369,7 @@
         "id": "liquid-glass",
         "family": "components",
         "order": 590,
+        "since": "14.0.0",
         "environments": ["Desktop"],
         "feature": "A liquid glass panel that bends the photo beneath it as it drifts",
         "lookFor": "Watch the glass panel cross the room photo and distort what lies under it.",
@@ -328,6 +392,7 @@
         "id": "theme-kitchen-sink",
         "family": "components",
         "order": 600,
+        "since": "14.2.0",
         "feature": "Compare live component families across every Neo theme the app offers.",
         "lookFor": "Switch a theme family or scheme and watch the same controls repaint while their values and selections stay in place.",
         "image": "devmode/theme-kitchen-sink-14.jpg",
@@ -339,6 +404,24 @@
             "dist_dev": "dist/development/examples/theme/kitchenSink/index.html",
             "dist_esm": "dist/esm/examples/theme/kitchenSink/index.html",
             "dist_prod": "dist/production/examples/theme/kitchenSink/index.html"
+        },
+        "hiddenIn": []
+    },
+    {
+        "id": "theme-variables-explorer",
+        "family": "components",
+        "order": 610,
+        "feature": "Explore semantic theme roles and component CSS hooks across Neo.mjs themes.",
+        "lookFor": "Search theme variables, inspect component hooks, compare theme values and copy CSS custom properties.",
+        "image": "devmode/theme-variables-explorer-14.jpg",
+        "hasLightCover": true,
+        "name": "Theme Variables Explorer",
+        "sourceUrl": "examples/theme/variables",
+        "urls": {
+            "devmode": "examples/theme/variables/index.html",
+            "dist_dev": "dist/development/examples/theme/variables/index.html",
+            "dist_esm": "dist/esm/examples/theme/variables/index.html",
+            "dist_prod": "dist/production/examples/theme/variables/index.html"
         },
         "hiddenIn": []
     }

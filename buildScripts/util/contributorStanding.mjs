@@ -10,7 +10,8 @@
  * the merge. "Outside" is `isOutsideHuman` of `claimResponse.mjs`; this module writes no second definition.
  *
  * The badge generator of `neomjs/pages` reads {@link RUNGS}, {@link standing}, {@link BADGES_SINCE},
- * {@link badgeFolder}, {@link badgeLine} and the outside test from here, so they are a contract across repositories:
+ * {@link MERGE_PAGES_SINCE}, {@link badgeFolder}, {@link badgeLine}, {@link mergePageFolder}, {@link mergePageUrl},
+ * {@link hasMergePage} and the outside test from here, so they are a contract across repositories:
  * a rung's slug is never renamed, removed or repurposed, and its badge art has a colour for each slug. A renamed rung
  * changes its `name`; a new rung adds an entry and its art. Each reader checks out exactly this file and
  * `claimResponse.mjs`, so this module imports nothing else.
@@ -43,6 +44,14 @@ export const RUNGS = Object.freeze([
 export const BADGES_SINCE = '2019-11-01T00:00:00Z';
 
 /**
+ * The time from which a merged pull request gets its own merge page under the account's badge folder, as an ISO
+ * timestamp. Set to a future cutover strictly after this change merges so earlier merges are not backfilled. null
+ * switches merge pages off: the generator writes no merge page and no merge comment hands one over.
+ * @member {String|null} MERGE_PAGES_SINCE
+ */
+export const MERGE_PAGES_SINCE = '2026-12-14T00:00:00Z';
+
+/**
  * The invitation a comment at a rung closes with, chosen by {@link invitation}.
  * @member {Object} INVITATIONS
  */
@@ -51,12 +60,21 @@ export const INVITATIONS = Object.freeze({
     skills: "**Take it with you:** the working rules this repository's agents load are public and install into any repository: https://github.com/neomjs/neo-agent-skills"
 });
 
+/**
+ * The portfolio offer every full-form comment makes after standing and the badge, whatever the repository or the paths:
+ * a site of the contributor's own to show their work. It never names the badge, so a comment without one stays free of
+ * badge words.
+ * @member {String} PORTFOLIO_INVITATION
+ */
+export const PORTFOLIO_INVITATION = '**Show your work, if you like:** `npx neo-app@latest --template portfolio` starts a portfolio site of your own that publishes on GitHub Pages. [The tutorial](https://neomjs.com/learn/tutorials/Portfolio) walks through it.';
+
 const
     BADGE_ROOT      = 'https://neomjs.com/badges',
     ENGINE_PATHS    = Object.freeze(['src/', 'apps/', 'examples/', 'resources/css/']),
     ENGINE_REPO     = 'https://github.com/neomjs/neo',
     GENERIC_LABELS  = new Set([...CURATED_LABELS, 'ai', 'bug', 'documentation', 'enhancement']),
     HEADS_UP_PREFIX = '<!-- contributor-heads-up:',
+    ISO_TIMESTAMP   = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?(Z|([+-])(\d{2}):(\d{2}))$/,
     MARKER_PREFIX   = '<!-- merge-comment:',
     RETURNING_AT    = RUNGS.find(entry => entry.slug === 'returning').merges;
 
@@ -306,6 +324,135 @@ export function badgeLine(login, id, form = 'card') {
 }
 
 /**
+ * @summary The folder under `badges/` for a merged pull request's page: the account's {@link badgeFolder}, then the
+ * repository name in lowercase and pull request number (`<login>-<id>/<repository>-<number>`).
+ * @param {String} login
+ * @param {Number|String} id
+ * @param {String} repository Alphanumeric-bounded repository name within the organisation without `..` (e.g. `neo`,
+ * `neo-agent-skills`, `neo.mjs`; leading-dot names like `.github` are refused so no hidden folder is written)
+ * @param {Number|String} number Positive pull request number
+ * @returns {String}
+ * @throws {TypeError} When the account fails {@link badgeFolder}, `repository` is not an alphanumeric-bounded plain
+ * path segment without `..`, or `number` is not a positive integer
+ */
+export function mergePageFolder(login, id, repository, number) {
+    const
+        account   = badgeFolder(login, id),
+        validRepo = typeof repository === 'string' && /^[a-z\d](?:[a-z\d._-]*[a-z\d])?$/i.test(repository) && !repository.includes('..'),
+        validNum  = (typeof number === 'number' && Number.isSafeInteger(number) && number > 0) ||
+            (typeof number === 'string' && /^[1-9]\d*$/.test(number));
+
+    if (!validRepo || !validNum) {
+        throw new TypeError(`no merge page folder for repository ${repository} and number ${number}`)
+    }
+
+    return `${account}/${repository.toLowerCase()}-${number}`
+}
+
+/**
+ * @summary The public URL of a merged pull request's page under {@link BADGE_ROOT}, with the trailing slash.
+ * @param {String} login
+ * @param {Number|String} id
+ * @param {String} repository Alphanumeric-bounded repository name within the organisation without `..`
+ * @param {Number|String} number Positive pull request number
+ * @returns {String}
+ * @throws {TypeError} When any argument fails {@link mergePageFolder} validation
+ */
+export function mergePageUrl(login, id, repository, number) {
+    return `${BADGE_ROOT}/${mergePageFolder(login, id, repository, number)}/`
+}
+
+/**
+ * @summary Parses an explicit ISO-8601 timestamp with timezone (`Z` or `±HH:MM`, optional 1-3 fractional digits) or a
+ * finite epoch millisecond number, rejecting ambiguous locale dates and impossible calendar rollovers (such as
+ * `2026-02-30`).
+ * @param {String|Number|null|undefined} value
+ * @returns {Number} Epoch milliseconds, or `NaN` when invalid
+ * @private
+ */
+function parseTimestampMs(value) {
+    if (typeof value === 'number') {
+        return Number.isFinite(value) ? value : NaN
+    }
+
+    if (typeof value !== 'string') {
+        return NaN
+    }
+
+    const match = ISO_TIMESTAMP.exec(value);
+
+    if (!match) {
+        return NaN
+    }
+
+    const
+        year   = Number(match[1]),
+        month  = Number(match[2]),
+        day    = Number(match[3]),
+        hour   = Number(match[4]),
+        minute = Number(match[5]),
+        second = Number(match[6]),
+        ms     = match[7] ? Number(match[7].padEnd(3, '0')) : 0;
+
+    if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59 || second > 59) {
+        return NaN
+    }
+
+    let offsetMs = 0;
+
+    if (match[8] !== 'Z') {
+        const
+            offsetHours   = Number(match[10]),
+            offsetMinutes = Number(match[11]);
+
+        if (offsetHours > 23 || offsetMinutes > 59) {
+            return NaN
+        }
+
+        offsetMs = (match[9] === '+' ? -1 : 1) * (offsetHours * 60 + offsetMinutes) * 60000
+    }
+
+    const utcDate = new Date(Date.UTC(year, month - 1, day, hour, minute, second, ms));
+
+    if (
+        utcDate.getUTCFullYear() !== year ||
+        utcDate.getUTCMonth() !== month - 1 ||
+        utcDate.getUTCDate() !== day
+    ) {
+        return NaN
+    }
+
+    return utcDate.getTime() + offsetMs
+}
+
+/**
+ * @summary Reports whether a merge timestamp qualifies for a merge page under `since`. Accepts only explicit ISO-8601
+ * timestamps with timezone (`Z` or `±HH:MM`) or finite epoch milliseconds (rejecting calendar rollovers and ambiguous
+ * non-ISO dates). Returns `false` while `since` is `null` or `mergedAt` is absent/invalid; throws on an invalid
+ * non-null `since` so a cutover typo cannot silently switch merge pages off.
+ * @param {String|Number|null|undefined} mergedAt Explicit ISO-8601 timestamp with timezone or finite epoch milliseconds
+ * @param {String|Number|null} [since=MERGE_PAGES_SINCE] Cutover timestamp (explicit ISO-8601 with timezone or finite
+ * epoch milliseconds), or `null` when off
+ * @returns {Boolean}
+ * @throws {TypeError} When `since` is non-null and not a valid ISO-8601 timestamp with timezone or finite epoch ms
+ */
+export function hasMergePage(mergedAt, since = MERGE_PAGES_SINCE) {
+    if (since === null) {
+        return false
+    }
+
+    const sinceMs = parseTimestampMs(since);
+
+    if (!Number.isFinite(sinceMs)) {
+        throw new TypeError(`since must be null, a valid ISO-8601 timestamp with timezone, or finite epoch ms, got ${since}`)
+    }
+
+    const mergedMs = parseTimestampMs(mergedAt);
+
+    return Number.isFinite(mergedMs) && mergedMs >= sinceMs
+}
+
+/**
  * @summary The accounts that asked for no badge, from the text of `badges/optout.json` in `neomjs/pages`: a JSON array
  * of numeric account ids, for which the badge generator writes no folder.
  * @param {String} text
@@ -411,6 +558,64 @@ function eligibleBadgeUrl(pullRequest, badgesSince, optOut) {
 }
 
 /**
+ * @summary Extracts the plain repository name segment from a GitHub repository URL (`https://github.com/<owner>/<repo>`),
+ * returning null for malformed URLs, extra path segments, queries or fragments.
+ * @param {String} repoUrl
+ * @returns {String|null}
+ * @private
+ */
+function repositoryName(repoUrl) {
+    if (typeof repoUrl !== 'string' || !repoUrl.trim()) {
+        return null
+    }
+
+    try {
+        const parsed = new URL(repoUrl);
+
+        if (parsed.search || parsed.hash) {
+            return null
+        }
+
+        const segments = parsed.pathname.replace(/\/+$/, '').split('/').filter(Boolean);
+
+        return segments.length === 2 ? segments[1] : null
+    } catch {
+        return null
+    }
+}
+
+/**
+ * @summary The merge-page URL a merge comment may hand over, matching `neomjs/pages/badges/generate.mjs`: requires
+ * badge eligibility (`BADGES_SINCE`, readable opt-out list excluding the author, valid account folder), a merge at or
+ * after `mergePagesSince`, and a repository name accepted by {@link mergePageFolder}.
+ * @param {Object} pullRequest
+ * @param {String|null} badgeUrl Result of {@link eligibleBadgeUrl}
+ * @param {String|null} mergePagesSince
+ * @param {String} repoUrl
+ * @returns {String|null}
+ * @private
+ */
+function eligibleMergePageUrl(pullRequest, badgeUrl, mergePagesSince, repoUrl) {
+    const eligible = hasMergePage(pullRequest.merged_at, mergePagesSince);
+
+    if (!eligible || !badgeUrl) {
+        return null
+    }
+
+    const repository = repositoryName(repoUrl);
+
+    if (!repository) {
+        return null
+    }
+
+    try {
+        return mergePageUrl(pullRequest.user.login, pullRequest.user.id, repository, pullRequest.number)
+    } catch {
+        return null
+    }
+}
+
+/**
  * @summary The standing line: the rung, the count and what the next rung needs.
  * @param {Number} count At least one
  * @returns {String}
@@ -439,6 +644,17 @@ function renderBadge({login, id}, url, folderWritten) {
 }
 
 /**
+ * @summary The merge-page line naming where this merge's own page will live after the next scheduled badge run.
+ * Never presents the page as existing yet and never promises a duration.
+ * @param {String} url The eligible merge page URL
+ * @returns {String}
+ * @private
+ */
+function renderMergePage(url) {
+    return `**This merge's page** is written by the next scheduled badge run; from then on it is at ${url}.`
+}
+
+/**
  * @summary The "Next" paragraph: one or two issues, each with its reason, and the full curated list.
  * @param {{number: Number, reason: String|null}[]} issues From {@link nextIssues}
  * @param {String} repoUrl
@@ -457,12 +673,35 @@ function renderNext(issues, repoUrl) {
 }
 
 /**
+ * @summary A copyable prompt for an empty Engine queue. Exposure to the prompt
+ * does not claim an issue or create a ticket.
+ * @returns {String}
+ * @private
+ */
+function renderEngineNextWithoutIssues() {
+    return [
+        '**Next, if you want one:** No unclaimed curated Engine issues were found. Pass this to your coding agent:',
+        '',
+        '```text',
+        'Help me find my next Neo Engine contribution. Use the Neo agent skills:',
+        '- For a verified bug or a bounded enhancement, use ticket-create. Check for duplicates and show me the proposed ticket before filing.',
+        '- For an epic-scale idea, use ideation-sandbox. Start in Ideas, and fold feedback into the Discussion body as the proposal changes.',
+        '- If I have no idea yet, ask which part of Neo I want to explore. Use tech-debt-radar to look for one small, evidenced improvement. If nothing holds up, stop.',
+        'Let me choose what to pursue. If we file a ticket, wait for a Neo maintainer to triage it and assign it to me. Do not start implementation before then.',
+        '```'
+    ].join('\n')
+}
+
+/**
  * @summary The comment for a merged pull request, or null when it gets none: not merged, a bot or team author, or a
  * bot-authored merge or heads-up marker already on it.
  *
- * The first merge and each new rung get the full form: thanks, standing, next issues, an invitation and a star. A
+ * The first merge and each new rung get the full form: thanks, standing, the portfolio offer, next issues, an
+ * invitation and a star. A
  * merge between rungs gets standing and next issues. The first eligible merge introduces the badge. Later merges
- * link the record once Pages has written its folder. An unread opt-out list suppresses all badge words.
+ * link the record once Pages has written its folder. Eligible merges at or after {@link MERGE_PAGES_SINCE} also hand
+ * over the address where this merge's page will appear after the next scheduled badge run. An unread opt-out list
+ * suppresses all badge and merge-page words.
  * @param {Object} options
  * @param {Object} options.pullRequest REST shape: `number`, `merged`, `merged_at`, `author_association`, `user.login`,
  * `user.id`, `user.type`
@@ -473,13 +712,14 @@ function renderNext(issues, repoUrl) {
  * @param {String[]} [options.paths=[]] The files the pull request changed
  * @param {String} options.repoUrl e.g. `https://github.com/neomjs/neo`, which also picks the {@link invitation}
  * @param {String|null} [options.badgesSince=BADGES_SINCE]
+ * @param {String|null} [options.mergePagesSince=MERGE_PAGES_SINCE]
  * @param {Boolean} [options.folderWritten=false] Whether the workflow found the account's badge folder on Pages main
  * @param {Number[]|null} [options.optOut=null] The ids on the Pages opt-out list (see {@link parseOptOut}), or null
  * while it is unread
  * @returns {{body: String}|null}
  * @throws {TypeError} When `mergedBefore` is not a count, so the workflow warns instead of posting a wrong standing
  */
-export function decideMergeComment({pullRequest, mergedBefore, comments = [], candidates = [], closedLabels = [], paths = [], repoUrl, badgesSince = BADGES_SINCE, optOut = null, folderWritten = false}) {
+export function decideMergeComment({pullRequest, mergedBefore, comments = [], candidates = [], closedLabels = [], paths = [], repoUrl, badgesSince = BADGES_SINCE, mergePagesSince = MERGE_PAGES_SINCE, optOut = null, folderWritten = false}) {
     if (!pullRequest?.merged || !isOutsideHuman(pullRequest)) {
         return null
     }
@@ -501,9 +741,13 @@ export function decideMergeComment({pullRequest, mergedBefore, comments = [], ca
         suggested    = nextIssues({closedLabels, candidates, seed: pullRequest.user.login}),
         standingLine = renderStanding(count) + (count === RETURNING_AT
             ? ' You can now hold two curated claims at once in this repository.' : ''),
-        nextLine     = suggested.length > 0 ? renderNext(suggested, repoUrl) : null,
-        badgeUrl     = eligibleBadgeUrl(pullRequest, badgesSince, optOut),
-        writtenUrl   = folderWritten === true ? badgeUrl : null;
+        nextLine      = suggested.length > 0
+            ? renderNext(suggested, repoUrl)
+            : repoUrl === ENGINE_REPO ? renderEngineNextWithoutIssues() : null,
+        badgeUrl      = eligibleBadgeUrl(pullRequest, badgesSince, optOut),
+        writtenUrl    = folderWritten === true ? badgeUrl : null,
+        mergePageHref = eligibleMergePageUrl(pullRequest, badgeUrl, mergePagesSince, repoUrl),
+        mergePageLine = mergePageHref ? renderMergePage(mergePageHref) : null;
 
     const paragraphs = atRung ? [
         count === 1
@@ -512,11 +756,14 @@ export function decideMergeComment({pullRequest, mergedBefore, comments = [], ca
         standingLine,
         count === 1 && badgeUrl ? renderBadge(pullRequest.user, badgeUrl, Boolean(writtenUrl))
             : writtenUrl && `**Your badge** at ${writtenUrl} shows the new rung once a scheduled run has counted this merge.`,
+        mergePageLine,
+        PORTFOLIO_INVITATION,
         nextLine,
         invitation(paths, repoUrl),
-        'A star helps others find the project.'
+        'Your contribution is now part of Neo’s public record; a GitHub star is an optional way to help more developers, agents and potential clients discover the project and the people building it, including you.'
     ] : [
         `Merged. ${standingLine}` + (writtenUrl ? ` Your record and badge: ${writtenUrl}` : ''),
+        mergePageLine,
         nextLine
     ];
 

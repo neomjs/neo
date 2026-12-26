@@ -27,10 +27,9 @@ import {toRgb}        from '../../util/srgb.mjs';
  *
  * ## The liveness arm is load-bearing, not ceremony
  *
- * `Stylesheet#construct` stamps the start theme `MicroLoader` resolved (`?theme=`, the stored `portalTheme`,
- * the OS scheme) from the MAIN thread, before any worker runs. A portal that never boots therefore still
- * shows the expected class on the body — a dead page is indistinguishable from a live one at the body
- * class alone. `booted()` separates them and runs before every assertion.
+ * `Stylesheet#setThemeMap` stamps the start theme the App worker resolved (`?theme=`, the stored `portalTheme`,
+ * the OS scheme) onto `document.body`. A liveness check (`booted()`) verifies the app actually rendered rather than
+ * relying on body class inspection alone.
  */
 
 const PORTAL      = '/apps/portal/index.html',

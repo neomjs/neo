@@ -17,9 +17,9 @@ class MainContainerController extends Controller {
          * @member {Object} routes
          */
         routes: {
-            '/news'                   : 'onRouteDefault',
-            '/news/blog'              : 'onRouteDefault',
-            '/news/blog/{*itemId}'    : 'onRouteItem'
+            '/news'               : 'onRouteDefault',
+            '/news/blog'          : 'onRouteDefault',
+            '/news/blog/{*itemId}': 'onRouteItem'
         }
     }
 
@@ -28,7 +28,7 @@ class MainContainerController extends Controller {
      * @param {String} item
      */
     navigateTo(item) {
-        const slug = item.replace(/^blog\//, '');
+        let slug = item.replace(/^blog\//, '');
 
         Neo.Main.setRoute({
             value   : `/news/blog/${slug}`,
@@ -40,9 +40,9 @@ class MainContainerController extends Controller {
      * @param {Object} data
      */
     onIntersect(data) {
-        let panel    = this.getReference('page-sections-container'),
-            list     = panel.list,
-            record   = list.store.get(parseInt(data.data.recordId));
+        let panel  = this.getReference('page-sections-container'),
+            list   = panel.list,
+            record = list.store.get(parseInt(data.data.recordId));
 
         if (record && !list.isAnimating) {
             list.selectionModel.select(record)
@@ -112,9 +112,9 @@ class MainContainerController extends Controller {
             tree.routePrefix = '/news'
         }
 
-        const select = async () => {
-            const recordId = store.get(`blog/${slug}`) ? `blog/${slug}` : slug,
-                  record   = store.get(recordId);
+        let select = async () => {
+            let recordId = store.get(`blog/${slug}`) ? `blog/${slug}` : slug,
+                  record = store.get(recordId);
 
             stateProvider.data.currentPageRecord = record;
 

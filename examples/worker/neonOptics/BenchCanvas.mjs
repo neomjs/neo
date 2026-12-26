@@ -1,5 +1,5 @@
-import SharedCanvas                                from '../../../src/app/SharedCanvas.mjs';
-import {BENCH_HEIGHT, BENCH_WIDTH, hitTestElement} from './physics.mjs';
+import OpticsPhysics from './OpticsPhysics.mjs';
+import SharedCanvas  from '../../../src/app/SharedCanvas.mjs';
 
 /**
  * @summary App Worker host for the WebGL2 Neon Optics OffscreenCanvas.
@@ -132,15 +132,15 @@ class BenchCanvas extends SharedCanvas {
         pad    = Math.min(w, h) * 0.024;
         availW = Math.max(1, w - pad * 2);
         availH = Math.max(1, h - pad * 2);
-        scale  = Math.min(availW / BENCH_WIDTH, availH / BENCH_HEIGHT);
-        bw     = BENCH_WIDTH * scale;
-        bh     = BENCH_HEIGHT * scale;
+        scale  = Math.min(availW / OpticsPhysics.BENCH_WIDTH, availH / OpticsPhysics.BENCH_HEIGHT);
+        bw     = OpticsPhysics.BENCH_WIDTH * scale;
+        bh     = OpticsPhysics.BENCH_HEIGHT * scale;
         bx     = (w - bw) * 0.5;
         by     = (h - bh) * 0.5;
 
         return {
-            x: ((pt.x - bx) / bw) * BENCH_WIDTH,
-            y: ((pt.y - by) / bh) * BENCH_HEIGHT
+            x: ((pt.x - bx) / bw) * OpticsPhysics.BENCH_WIDTH,
+            y: ((pt.y - by) / bh) * OpticsPhysics.BENCH_HEIGHT
         }
     }
 
@@ -170,7 +170,7 @@ class BenchCanvas extends SharedCanvas {
             return
         }
 
-        hit = hitTestElement(scene.elements, pt.x, pt.y, scene.selectedId);
+        hit = OpticsPhysics.hitTestElement({elements: scene.elements, selectedId: scene.selectedId, x: pt.x, y: pt.y});
 
         if (!hit) {
             return
@@ -221,8 +221,8 @@ class BenchCanvas extends SharedCanvas {
                 me.fire('benchElementEdit', {id: drag.id, patch: {angle}})
             }
         } else {
-            x = Math.round(Math.max(24, Math.min(BENCH_WIDTH - 24, pt.x + drag.offsetX)));
-            y = Math.round(Math.max(24, Math.min(BENCH_HEIGHT - 24, pt.y + drag.offsetY)));
+            x = Math.round(Math.max(24, Math.min(OpticsPhysics.BENCH_WIDTH  - 24, pt.x + drag.offsetX)));
+            y = Math.round(Math.max(24, Math.min(OpticsPhysics.BENCH_HEIGHT - 24, pt.y + drag.offsetY)));
 
             me.fire('benchElementEdit', {id: drag.id, patch: {x, y}})
         }

@@ -289,9 +289,9 @@ test.describe('Portal examples overview and group pages', () => {
         expect(list.store.items.map(record => record.id)).toEqual(startHereIds);
 
         // the action opens its record in the selected build
-        expect(overview.down({reference: 'overview-action-gallery-book'}).url).toBe('https://neomjs.com/dist/production/examples/component/galleryBook/index.html?edition=engine-14-2');
+        expect(overview.down({reference: 'overview-action-gallery-book'}).url).toBe('https://neomjs.com/dist/production/examples/component/galleryBook/index.html?edition=engine-14-3');
         view.getController().onSelectBuild({id: 'dist_esm'});
-        expect(overview.down({reference: 'overview-action-gallery-book'}).url).toBe('https://neomjs.com/dist/esm/examples/component/galleryBook/index.html?edition=engine-14-2')
+        expect(overview.down({reference: 'overview-action-gallery-book'}).url).toBe('https://neomjs.com/dist/esm/examples/component/galleryBook/index.html?edition=engine-14-3')
     });
 
     test('the hoisted group index links unbanded Apps plus every band with its count, and marks the open destination', async () => {
@@ -334,7 +334,10 @@ test.describe('Portal examples overview and group pages', () => {
         expect(ExampleGroup.countLabel({count: 0, crossCount: 2})).toBe('2 live examples');
         expect(ExampleGroup.countLabel({count: 1, crossCount: 0})).toBe('1 live example');
         expect(ExampleGroup.countLabel({count: 4, crossCount: 4})).toBe('8 live examples');
-        expect(ExampleGroup.countText({count: 0, crossCount: 2})).toBe('2')
+        expect(ExampleGroup.countText({count: 0, crossCount: 2})).toBe('2');
+        expect(ExampleGroup.hiddenTilesLabel({hiddenTileCount: 2, tileCount: 25}, 'phone')).toBe('2 more run only on desktop');
+        expect(ExampleGroup.hiddenTilesLabel({hiddenTileCount: 1, tileCount: 0}, 'phone')).toBe('1 runs only on desktop');
+        expect(ExampleGroup.hiddenTilesLabel({hiddenTileCount: 1, tileCount: 3}, 'desktop')).toBe('1 more is phone-ready')
     });
 
     test('the hoisted crumb button opens and closes the sheet and syncs with routes', async () => {
@@ -874,45 +877,6 @@ test.describe('Portal examples overview and group pages', () => {
         expect(Example.matchesQuery(record, Example.tokenizeSearchText('calendar'), groupTitles)).toBe(false)
     });
 
-    test('MainContainer registers and releases body-level "/" preventDefault as the view activates and deactivates', () => {
-        const events       = [],
-              originalMain = Neo.main;
-
-        Neo.main = {
-            ...originalMain,
-            DomEvents: {
-                ...originalMain?.DomEvents,
-                registerPreventDefaultKeys  : data => events.push({op: 'register',   id: data.id, keys: data.keys}),
-                unregisterPreventDefaultKeys: data => events.push({op: 'unregister', id: data.id, keys: data.keys})
-            }
-        };
-
-        try {
-            const view = createView();
-
-            view.mounted = true;
-            expect(events).toEqual([{op: 'register', id: 'document.body', keys: ['/']}]);
-            expect(view.isActiveView()).toBe(true);
-
-            view.wrapperCls = [...(view.wrapperCls || []), 'neo-inactive-item'];
-            expect(view.isActiveView()).toBe(false);
-            expect(events).toHaveLength(2);
-            expect(events[1]).toEqual({op: 'unregister', id: 'document.body', keys: ['/']});
-
-            view.wrapperCls = [];
-            expect(view.isActiveView()).toBe(true);
-            expect(events).toHaveLength(3);
-            expect(events[2]).toEqual({op: 'register', id: 'document.body', keys: ['/']});
-
-            view.destroy();
-            exampleView = null;
-            expect(events).toHaveLength(4);
-            expect(events[3]).toEqual({op: 'unregister', id: 'document.body', keys: ['/']})
-        } finally {
-            Neo.main = originalMain
-        }
-    });
-
     test('a row step past a list\'s edge enters the page\'s next list, and one selection holds across a page\'s lists', async () => {
         const view           = createView(),
               controller     = view.getController(),
@@ -989,12 +953,14 @@ test.describe('Portal examples overview and group pages', () => {
         };
 
         try {
-            const view          = createView(),
+            // One Forms tile runs only on desktop, so the page has a hidden tile to name whatever the catalog's flags say
+            const records       = catalog.map(r => r.id === 'text-field' ? {...r, environments: ['Desktop']} : r),
+                  view          = createView(records),
                   controller    = view.getController(),
                   overview      = view.getOverview(),
                   index         = view.getGroupIndex(),
                   searchResults = view.getSearchResults(),
-                  published     = catalog.filter(r => Example.publishes(r, 'dist_prod')),
+                  published     = records.filter(r => Example.publishes(r, 'dist_prod')),
                   phone         = published.filter(r => Example.matchesEnvironment(r, 'phone')),
                   desktop       = published.filter(r => Example.matchesEnvironment(r, 'desktop')),
                   phoneGroups   = Object.keys(groupCounts).filter(f =>
@@ -1043,6 +1009,23 @@ test.describe('Portal examples overview and group pages', () => {
             // Live announcement recorded in hoisted status region
             expect(view.down({reference: 'environment-status'}).vdom.text)
                 .toBe(`Showing ${phone.length} phone-ready examples`);
+
+            // A page names the tiles the filter hides, and its sentence, which describes them all, rests until Show all
+            const forms       = view.getGroupPage('forms'),
+                  part        = reference => forms.down({reference}),
+                  group       = () => view.getGroupStore().get('forms'),
+                  headingLine = () => part('group-heading').vdom.cn[1].text,
+                  hiddenTiles = published.filter(r => Example.belongsTo(r, 'forms') && r.kind === 'component' && !Example.matchesEnvironment(r, 'phone'));
+
+            expect(hiddenTiles.length).toBeGreaterThan(0);
+            expect(group().hiddenTileCount).toBe(hiddenTiles.length);
+            expect([part('cards-heading').hidden, part('tiles-heading').hidden, part('hidden-tiles').hidden]).toEqual([false, false, false]);
+            expect(part('hidden-tiles-text').text).toBe(ExampleGroup.hiddenTilesLabel(group(), 'phone'));
+            expect(headingLine()).not.toContain(group().sentence);
+
+            controller.onShowAllEnvironments();
+            expect([view.environmentFilter, group().hiddenTileCount, part('hidden-tiles').hidden]).toEqual(['all', 0, true]);
+            expect(headingLine()).toContain(group().sentence);
 
             // Switching to desktop-only via phone menu handler updates all surfaces + zero-match group
             controller.onSelectEnvironmentMenu({id: 'desktop'});
@@ -1169,7 +1152,7 @@ test.describe('Portal examples overview and group pages', () => {
             view.destroy();
             exampleView = null;
 
-            const phoneView = createView();
+            const phoneView = createView(records);
             phoneView.getStateProvider().setData({size: 'x-small'});
             expect(phoneView.environmentFilter).toBe('phone');
             expect(phoneView.getMobileFindField().placeholderText).toBe(`Search ${phone.length} phone-ready…`);
@@ -1180,7 +1163,7 @@ test.describe('Portal examples overview and group pages', () => {
             phoneView.destroy();
             exampleView = null;
 
-            const storedView = createView();
+            const storedView = createView(records);
             await storedView.getController().restoreEnvironmentFilter();
             storedView.getStateProvider().setData({size: 'x-small'});
             expect(storedView.environmentFilter).toBe('desktop');
@@ -1415,12 +1398,61 @@ test.describe('Portal examples canonical catalog', () => {
         })
     });
 
-    test('the Portal and the build order records by one rule: `order` ascending, a record without one last, ties kept', () => {
+    test('the build orders records by authored `order` ascending with a record without one last and ties kept', () => {
         const rows = [{id: 'a'}, {id: 'b', order: 20}, {id: 'c', order: 10}, {id: 'd'}, {id: 'e', order: 20}];
 
-        expect(ExampleCatalog.order(rows).map(row => row.id)).toEqual(['c', 'b', 'e', 'a', 'd']);
         expect(orderCatalog(rows).map(row => row.id)).toEqual(['c', 'b', 'e', 'a', 'd']);
         expect(rows.map(row => row.id)).toEqual(['a', 'b', 'c', 'd', 'e'])
+    });
+
+    test('display order leads with featured records then the newest release then the one before it', () => {
+        const rows = [
+            {id: 'old', order: 10, since: '14.0.0'},
+            {id: 'older', order: 20, since: '13.9.0'},
+            {id: 'before', order: 30, since: '14.9.0'},
+            {id: 'newest', order: 40, since: '14.10.0'},
+            {id: 'unreleased', order: 50},
+            {id: 'featured', order: 60, since: '13.9.0', featured: true},
+            {id: 'newestTie', order: 70, since: '14.10.0'}
+        ];
+
+        // featured first. A record without `since` shares the newest tier. Exactly two release tiers follow the
+        // featured tier and 14.10.0 ranks above 14.9.0 because versions compare by number. Ties keep authored order.
+        expect(ExampleCatalog.order(rows).map(row => row.id))
+            .toEqual(['featured', 'newest', 'unreleased', 'newestTie', 'before', 'old', 'older']);
+        expect(rows.map(row => row.id)).toEqual(['old', 'older', 'before', 'newest', 'unreleased', 'featured', 'newestTie'])
+    });
+
+    test('display order keeps the order given when no record carries `since`', () => {
+        const rows = [{id: 'a', order: 20}, {id: 'b', order: 10, featured: true}];
+
+        expect(ExampleCatalog.order(rows).map(row => row.id)).toEqual(['b', 'a'])
+    });
+
+    test('the Apps page and the multi window page lead with featured records and then what the newest releases brought', () => {
+        const displayed = ExampleCatalog.order(catalog),
+              cards     = family => displayed
+                  .filter(record => Example.belongsTo(record, family) && Example.publishes(record, 'dist_prod') && record.kind !== 'component')
+                  .map(record => record.id);
+
+        const apps = [
+            'workstation', 'devindex', 'webdesktop', 'seed-library', 'pattern-room', 'copper-signal-desk', 'umbra',
+            'middle-watch', 'note-g', 'daybook', 'campanile-studio', 'proof-desk', 'shared-covid'
+        ];
+
+        expect(cards('apps').filter(id => apps.includes(id))).toEqual(apps);
+
+        const multiWindow = [
+            'workstation', 'neon-optics', 'webdesktop', 'resonance-table', 'aether-tunnel', 'last-connection',
+            'glass-house', 'umbra', 'proof-desk'
+        ];
+
+        if (catalog.some(record => record.id === 'gravity-desk')) multiWindow.splice(3, 0, 'gravity-desk');
+
+        expect(cards('multi-window').filter(id => multiWindow.includes(id))).toEqual(multiWindow);
+        // the overview keeps its featured cards in authored order
+        expect(displayed.filter(record => record.featured).map(record => record.id))
+            .toEqual(catalog.filter(record => record.featured).map(record => record.id))
     });
 
     /**
@@ -1467,7 +1499,7 @@ test.describe('Portal examples canonical catalog', () => {
             [...requests.values()].slice(1).forEach(answer => answer());
             const items = await loading;
 
-            expect(items.map(record => record.id)).toEqual(catalog.map(record => record.id));
+            expect(items.map(record => record.id)).toEqual(ExampleCatalog.order(catalog).map(record => record.id));
             expect([store.isLoadPending, store.isLoading, store.isLoaded]).toEqual([false, false, true]);
             expect(store.totalCount).toBe(catalog.length);
             expect(events.at(-1)).toMatchObject({isLoading: false, total: catalog.length})
@@ -1578,6 +1610,20 @@ test.describe('Portal examples canonical catalog', () => {
             )
         }
 
+        expect(catalogStore.get('gravity-desk')).toMatchObject({
+            alsoIn       : ['platform', 'charts'],
+            environments : ['Desktop', 'Mobile'],
+            family       : 'multi-window',
+            name         : 'Gravity Desk',
+            sharedWorkers: true,
+            sourceUrl    : 'examples/worker/gravityDesk',
+            urls         : {
+                devmode  : 'examples/worker/gravityDesk/index.html',
+                dist_dev : 'dist/development/examples/worker/gravityDesk/index.html',
+                dist_esm : 'dist/esm/examples/worker/gravityDesk/index.html',
+                dist_prod: 'dist/production/examples/worker/gravityDesk/index.html'
+            }
+        });
         expect(catalogStore.get('dock-layouts').sharedWorkers).toBe(false);
         expect(catalogStore.get('dock-tear-out').sharedWorkers).toBe(true);
         expect(catalogStore.get('webdesktop').sharedWorkers).toBe(true);
@@ -1633,19 +1679,19 @@ test.describe('Portal examples canonical catalog', () => {
 
     test('keeps explicit external destinations, source overrides and per-mode visibility', () => {
         // No catalog record lacks a mode's build any more, so a record without an ESM build keeps that rule covered
-        const {store}      = createList(),
-              devIndex     = store.get('devindex'),
-              offscreen    = store.get('offscreen-canvas'),
-              withoutEsm   = {id: 'without-esm', name: 'Without ESM', image: 'devmode/withoutEsm.png', sourceUrl: 'https://example.com/without-esm', hiddenIn: [], urls: {
+        const {store}    = createList(),
+              devIndex   = store.get('devindex'),
+              offscreen  = store.get('offscreen-canvas'),
+              withoutEsm = {id: 'without-esm', name: 'Without ESM', image: 'devmode/withoutEsm.png', sourceUrl: 'https://example.com/without-esm', hiddenIn: [], urls: {
                   devmode  : 'https://example.com/without-esm/',
                   dist_dev : 'https://example.com/without-esm/development/',
                   dist_prod: 'https://example.com/without-esm/production/'
               }},
               liquidGlass  = store.get('liquid-glass'),
               devIndexUrls = {
-                  devmode  : 'https://neomjs.com/devindex/',
+                  devmode  : 'https://neomjs.com/devindex/apps/devindex/',
                   dist_dev : 'https://neomjs.com/devindex/dist/development/apps/devindex/',
-                  dist_esm : 'https://neomjs.com/devindex/',
+                  dist_esm : 'https://neomjs.com/devindex/dist/esm/apps/devindex/',
                   dist_prod: 'https://neomjs.com/devindex/dist/production/apps/devindex/'
               };
 

@@ -169,6 +169,7 @@ export const isFixedBasePath = basePath =>
  * @returns {Object} the same object
  */
 export function rewriteNeoConfig(config, {insideNeo, appSubPath}) {
+    preserveDocsExampleMode(config);
     const {basePath} = config;
 
     Object.assign(config, {
@@ -186,6 +187,16 @@ export function rewriteNeoConfig(config, {insideNeo, appSubPath}) {
         rewritePathnameConfig(config, `${esmOutputRoot}/${appSubPath ?? path.posix.dirname(config.appPath)}`)
     }
     return config
+}
+
+/**
+ * @summary Records the copied Docs app's origin before the build normalizes its entry path.
+ * @param {Object} config Parsed app configuration.
+ */
+export function preserveDocsExampleMode(config) {
+    if (config.appPath === '../../docs/app.mjs') {
+        config.docsUseLiveExamples ??= true
+    }
 }
 
 /**

@@ -25,12 +25,13 @@ that record.
 
 ## 2. A Minimal Board
 
-A working board needs a store of cards and, optionally, the list of its columns:
+A working board needs a store of cards and, optionally, the list of its columns. Open Preview to run it here, and drag
+cards across columns (including hitting `wipLimit: 2` on **In progress**):
 
-```javascript
-import Board     from '../../../src/board/Container.mjs';
-import CardModel from '../../../src/board/CardModel.mjs';
-import Viewport  from '../../../src/container/Viewport.mjs';
+```javascript live-preview
+import Board     from '../board/Container.mjs';
+import CardModel from '../board/CardModel.mjs';
+import Viewport  from '../container/Viewport.mjs';
 
 const cards = [
     {id: 1, title: 'Design the login form', status: 'backlog',     tags: ['ux']},
@@ -42,8 +43,9 @@ const cards = [
 
 class MainViewport extends Viewport {
     static config = {
-        className: 'MyApp.view.MainViewport',
+        className: 'Guides.board.MinimalViewport',
         layout   : {ntype: 'fit'},
+        style    : {minHeight: 0},
         items    : [{
             module   : Board,
             reference: 'board',
@@ -176,6 +178,58 @@ from one row of columns to one `Neo.board.LaneRow` per lane, each holding the fu
 `CardModel` declares `lane` with a default of `null`, so a store that never sets it shows the unassigned lane only.
 With `laneField: null` (the default), the board is a single row.
 
+Open Preview below to try swimlanes combined with `columnSummary` totals across lanes:
+
+```javascript live-preview
+import Board     from '../board/Container.mjs';
+import CardModel from '../board/CardModel.mjs';
+import Viewport  from '../container/Viewport.mjs';
+
+class DealModel extends CardModel {
+    static config = {
+        className: 'Guides.board.SwimlaneDeal',
+        fields   : [{name: 'amount', type: 'Float'}]
+    }
+}
+DealModel = Neo.setupClass(DealModel);
+
+const deals = [
+    {id: 1, title: 'Web checkout redesign', status: 'backlog',     lane: 'web',    amount: 2400},
+    {id: 2, title: 'Search latency fix',    status: 'in-progress', lane: 'web',    amount: 1800, assignees: ['Avery']},
+    {id: 3, title: 'iOS offline sync',      status: 'backlog',     lane: 'mobile', amount: 3200},
+    {id: 4, title: 'Push notifications',    status: 'done',        lane: 'mobile', amount: 1500, progress: 100}
+];
+
+class MainViewport extends Viewport {
+    static config = {
+        className: 'Guides.board.SwimlaneViewport',
+        layout   : {ntype: 'fit'},
+        style    : {minHeight: 0},
+        items    : [{
+            module   : Board,
+            reference: 'board',
+            store    : {model: DealModel, data: deals},
+            columns  : [
+                {status: 'backlog',     title: 'Backlog'},
+                {status: 'in-progress', title: 'In progress'},
+                {status: 'done',        title: 'Done'}
+            ],
+            columnSummary: {
+                field    : 'amount',
+                formatter: sum => `$${sum.toFixed(0)}`
+            },
+            laneField: 'lane',
+            lanes    : [
+                {value: 'web',    title: 'Web'},
+                {value: 'mobile', title: 'Mobile'}
+            ]
+        }]
+    }
+}
+
+export default Neo.setupClass(MainViewport);
+```
+
 ## 5. Moving Cards
 
 All moves go through one method, `moveCard()`. The drag zone, the keyboard, the card editor and an agent all call it,
@@ -257,7 +311,7 @@ cardItems: [
 ]
 ```
 
-To add a type of your own, register a renderer with `registerCardItem(type, renderer)` from
+To add a type of your own, register a renderer with `CardItems.registerCardItem(type, renderer)` from
 `src/board/CardItems.mjs`. The renderer receives `(record, item, card)` and returns one vdom node, or `null`.
 
 The [card designs example](../../../examples/board/cardDesigns/Viewport.mjs) changes `cardItems` on the same board.
@@ -266,7 +320,8 @@ The example imports `Segmented` from `../../../src/button/Segmented.mjs` and use
 Once the module is loaded, declarative configs can use `ntype: 'segmented-button'` for the same segmented control.
 Give the control an `ariaLabel` and an ordered `choices` array of `{value, text, disabled?}`. Bind its `value` or
 listen for `change({value, oldValue})`. A programmatic selection follows the same path as a click. Arrow keys move
-focus between enabled buttons, and Enter or Space selects one. Replacing the choices preserves the selection if it
+focus between enabled buttons, Home moves focus to the first enabled choice and End to the last enabled
+choice. Pressing Enter or Space selects the focused button. Replacing the choices preserves the selection if it
 is still enabled, otherwise the first enabled choice becomes active. With no enabled choices the value is `null`.
 
 **The card editor:** Double-clicking a card or pressing `Enter` on the focused card fires `cardActivate` with

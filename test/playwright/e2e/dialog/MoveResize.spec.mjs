@@ -228,5 +228,42 @@ test.describe('dialog move and resize', () => {
 
         expect(near(after.x, before.x) && near(after.y, before.y),
             `dialog stays at (${after.x}, ${after.y}), was (${before.x}, ${before.y})`).toBe(true)
-    })
+    });
+
+    // The drag proxy mounts once its stylesheet has arrived, so on a slow network the first drag of a page ends sooner
+    for (const [ending, dx, dy] of [['a drop', -120, 60], ['Escape', 0, 0]]) {
+        test(`${ending} before the drag proxy is in the DOM moves the dialog by ${dx} / ${dy} and keeps its size`, async ({page}) => {
+            const held = [];
+
+            await page.route('**/draggable/DragProxyComponent.css', route => {held.push(route)});
+
+            const dialog = await openDialog(page),
+                  before = await dialog.boundingBox(),
+                  title  = await dialog.locator('.neo-header-toolbar .neo-panel-header-text').boundingBox(),
+                  x      = title.x + title.width / 2,
+                  y      = title.y + title.height / 2;
+
+            await page.mouse.move(x, y);
+            await page.mouse.down();
+            // Past the arming delay, one move starts the drag and is also the last before its end
+            await page.waitForTimeout(150);
+            await page.mouse.move(x - 120, y + 60);
+            await expect.poll(() => held.length, 'the drag has started, and its proxy waits').toBeGreaterThan(0);
+
+            ending === 'Escape' && await page.keyboard.press('Escape');
+            await page.mouse.up();
+
+            // The sheet holds back every update of the page, the dialog's own included
+            await Promise.all(held.map(route => route.continue()));
+            await page.waitForTimeout(300);
+
+            const after = await dialog.boundingBox();
+
+            expect(near(after.width, before.width) && near(after.height, before.height),
+                `${after.width} x ${after.height} px after, ${before.width} x ${before.height} px before`).toBe(true);
+            expect(near(after.x, before.x + dx) && near(after.y, before.y + dy),
+                `the dialog is at ${after.x} / ${after.y}, it was at ${before.x} / ${before.y}`).toBe(true);
+            await expect(page.locator('.neo-dragproxy'), 'no proxy comes after the gesture').toHaveCount(0)
+        })
+    }
 });

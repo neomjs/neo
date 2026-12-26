@@ -122,8 +122,8 @@ class HeaderActions extends Plugin {
 
             // Which refresh this close must wait for is decided by an observable test, not by
             // which branch ran: did the call publish a new refresh? (Timing: see `refreshPromise`.)
-            const published = me.refreshPromise,
-                  pending   = me.onDockZoneDocumentChange(result.document, descriptor, tabContainer),
+            let   published = me.refreshPromise,
+                  pending   = me.onDockZoneDocumentChange({descriptor, document: result.document, source: tabContainer}),
                   focus     = () => {
                       if (!me.isDestroyed && !this.isDestroyed && this.owner === me) {
                           return this.focusDockCloseTarget({dockNodeId: modelNodeId, itemId: focusId})
@@ -174,7 +174,7 @@ class HeaderActions extends Plugin {
             result     = me.applyDockZoneOperation(descriptor);
 
         if (result && !result.errors?.length && result.document) {
-            me.onDockZoneDocumentChange(result.document, descriptor, tabContainer)
+            me.onDockZoneDocumentChange({descriptor, document: result.document, source: tabContainer})
         }
 
         return result
@@ -280,7 +280,7 @@ class HeaderActions extends Plugin {
             return {document: me.dockModel, errors: ['Dock pop-out action requires a tear-out handler bundle']}
         }
 
-        const paneRect = await this.measureDockPaneRect(pane);
+        let paneRect = await this.measureDockPaneRect(pane);
 
         // A click is asynchronous across two awaits and `destroy()` nulls `tearOutHandlers`, so the
         // pipeline is re-checked after EVERY await rather than captured once. Nothing here may
@@ -291,7 +291,7 @@ class HeaderActions extends Plugin {
 
         // Admission-first. A refused vessel leaves the pane untouched and uncommitted. The measured box both
         // places the vessel (`proxyRect`) and sizes it (`sourceRect`): the pane lifts at its own footprint.
-        const admitted = await me.admitDockPopOut({itemId, proxyRect: paneRect, sourceRect: paneRect, sortZone: null});
+        let admitted = await me.admitDockPopOut({itemId, proxyRect: paneRect, sourceRect: paneRect, sortZone: null});
 
         if (admitted === false) {
             return {document: me.dockModel, errors: ['Dock pop-out was refused by the host vessel seam']}
@@ -312,7 +312,7 @@ class HeaderActions extends Plugin {
         // Reading only the "after" state would let an absent or empty document read as a detach —
         // `findContainingTabsId` returns null for "not in the tree" AND for "no tree at all", so a
         // success would be reported from the absence of any evidence.
-        const wasInTree = !!WorkspaceDocument.findContainingTabsId(me.dockModel, itemId);
+        let wasInTree = !!WorkspaceDocument.findContainingTabsId(me.dockModel, itemId);
 
         await me.tearOutHandlers.onDockTearOutTerminal({itemId});
 
@@ -325,7 +325,7 @@ class HeaderActions extends Plugin {
         // The committed document is the honest witness: a detached item is no longer in any tabs
         // node. Read AFTER the terminal, so a success reports the advanced document rather than the
         // one this method started with.
-        const detached = wasInTree && !WorkspaceDocument.findContainingTabsId(me.dockModel, itemId);
+        let detached = wasInTree && !WorkspaceDocument.findContainingTabsId(me.dockModel, itemId);
 
         detached || restore?.();
 
@@ -476,7 +476,7 @@ class HeaderActions extends Plugin {
                 // Awaited: the seam reads the committed `dockModel`, and only the direct path assigns
                 // it synchronously. Under a Group the publish is a pending transaction, so an
                 // unawaited step 2 reduces against a document step 1 has not reached.
-                await me.onDockZoneDocumentChange(result.document, descriptor, tabContainer)
+                await me.onDockZoneDocumentChange({descriptor, document: result.document, source: tabContainer})
             }
         } catch (error) {
             // `error?.message ?? String(error)` rather than `error.message`: a rejection value is not
@@ -558,7 +558,7 @@ class HeaderActions extends Plugin {
             // Through the OWNER's seam, never this plugin's transaction directly: a consumer that
             // decorates `recreateDockPane` on the façade (the Workstation adopts the committed pane
             // into its cache there) must see the reload's recreate as well as a direct call.
-            const recreated = me.recreateDockPane(itemId, pane, {dockNodeId, settle: false});
+            let recreated = me.recreateDockPane(itemId, pane, {dockNodeId, settle: false});
 
             recreated?.errors?.length && errors.push(...recreated.errors)
         } else {
@@ -606,26 +606,24 @@ class HeaderActions extends Plugin {
      * refusal below leaves the workspace exactly as it was. The docking record's user-triggered
      * recreate exception is conditioned on this phase — without a validated candidate the exception
      * does not apply and the never-destroyed guarantee stands unmodified.
-     * @see learn/agentos/decisions/0029-docking-design.md §2.6 — the docking record is this method's
-     *      authority, not a tracking reference; the contract is unreadable without it.
      *
      * The three refusals are the ones a cache-backed resolver actually produces:
      *
-     * | refusal | why it is not a candidate |
-     * |---|---|
-     * | `threw` | the factory raised; the error is carried, never swallowed |
-     * | `declined` | returned `null` — including the default, i.e. recreate unsupported |
-     * | `live-instance` | returned the pane that is already mounted, so "replacing" it is a no-op that would destroy the only copy |
+     * - `threw` — the factory raised; the error is carried, never swallowed
+     * - `declined` — returned `null`, including the default (recreate unsupported)
+     * - `live-instance` — returned the pane that is already mounted, so "replacing" it is a no-op that would destroy the only copy
      *
      * The `live-instance` check is the load-bearing one and the reason a factory seam alone is not
      * enough: a resolver reading its own cache answers with the current instance, which looks like a
      * successful candidate and is the exact shape that turns a recovery click into silent pane loss.
+     *
      * @param {String} itemId The stable workspace identity from the item catalog.
      * @param {Neo.component.Base} livePane The currently mounted pane for that item.
      * @returns {{ok: Boolean, candidate: ?Object, reason: ?String, error: ?Error}}
+     * @see learn/agentos/decisions/0029-docking-design.md §2.6 — the docking record is this method's authority, not a tracking reference; the contract is unreadable without it.
      */
     prepareRecreateCandidate(itemId, livePane) {
-        const
+        let
             {owner} = this,
             // The same read the rest of the façade uses for a catalog record; an item the committed
             // document does not carry resolves to null and the factory decides what that means.
@@ -699,13 +697,13 @@ class HeaderActions extends Plugin {
             return {ok: false, index: -1, pane: null, reason: 'torn-down'}
         }
 
-        const container = livePane.parent;
+        let container = livePane.parent;
 
         if (!container || container.isDestroyed) {
             return {ok: false, index: -1, pane: null, reason: 'no-container'}
         }
 
-        const index = container.indexOf(livePane.id);
+        let index = container.indexOf(livePane.id);
 
         if (index < 0) {
             return {ok: false, index, pane: null, reason: 'not-in-container'}
@@ -736,7 +734,7 @@ class HeaderActions extends Plugin {
         // live pane in the container rather than a destroyed one.
         container.removeAt(index + 1, false);
 
-        const {id, vnode} = livePane;
+        let {id, vnode} = livePane;
 
         // The candidate is in the slot; the predecessor is now safe to release. The ordering is the
         // contract, not an implementation detail.
@@ -780,7 +778,7 @@ class HeaderActions extends Plugin {
      *     component; `null` when the transaction refused or an in-flight invocation absorbed it.
      */
     recreateDockPane(itemId, livePane, {dockNodeId=null, settle=true}={}) {
-        const me     = this.owner,
+        let   me     = this.owner,
               errors = [];
         let pane = null;
 
@@ -793,7 +791,7 @@ class HeaderActions extends Plugin {
         me.stateProvider?.setData(`dock.flights.${itemId}`, 'recreate');
 
         try {
-            const prepared = this.prepareRecreateCandidate(itemId, livePane);
+            let prepared = this.prepareRecreateCandidate(itemId, livePane);
 
             if (!prepared.ok) {
                 // The refusal reason IS the error. A caller that only learns "it failed" cannot tell
@@ -803,7 +801,7 @@ class HeaderActions extends Plugin {
 
                 prepared.error && errors.push(prepared.error.message)
             } else {
-                const committed = this.commitRecreateCandidate(livePane, prepared.candidate);
+                let committed = this.commitRecreateCandidate(livePane, prepared.candidate);
 
                 if (!committed.ok) {
                     errors.push(`Dock recreate could not commit item "${itemId}": ${committed.reason}`);
@@ -811,7 +809,7 @@ class HeaderActions extends Plugin {
                     committed.error && errors.push(committed.error.message)
                 } else {
                     pane = committed.pane;
-                    const declaration = me.paneDeclarations && me.getPaneDeclaration(itemId);
+                    let declaration = me.paneDeclarations && me.getPaneDeclaration(itemId);
                     if (declaration) declaration.id = pane.id
                 }
             }
@@ -825,5 +823,25 @@ class HeaderActions extends Plugin {
         return {errors, pane}
     }
 }
+
+/**
+ * Fires on a living owning Workspace when an accepted dock reload activation settles, including a missing-active-item
+ * race. An activation absorbed by the single-flight guard does not fire it.
+ * @event dockReloadSettled
+ * @param {Object}      data
+ * @param {String}      data.dockNodeId The dock node whose header action ran
+ * @param {String[]}    data.errors     Reload or recreate errors; empty on success
+ * @param {String|null} data.itemId     The active item id, or null when none was available
+ */
+
+/**
+ * Fires on the owning Workspace after a dock recreate transaction settles, unless its caller owns settlement or the
+ * single-flight guard absorbed the invocation.
+ * @event dockRecreateSettled
+ * @param {Object}      data
+ * @param {String|null} data.dockNodeId The dock node id supplied by the caller
+ * @param {String[]}    data.errors     Preparation or commit errors; empty on success
+ * @param {String}      data.itemId     The target item id
+ */
 
 export default Neo.setupClass(HeaderActions);

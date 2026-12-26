@@ -18,7 +18,7 @@ import {fileURLToPath} from 'node:url';
  */
 test.describe('dist app assets', () => {
     let DIST_APP_ASSET_EXTENSIONS, DIST_EXAMPLE_FAVICON, DIST_EXCLUDED_APP_RESOURCES,
-        copyDistAppAssets, copyDistExampleFavicon, excludedResourcesFor, isDistAppAsset, isExcludedDistResource, repoRoot;
+        copyDistAppAssets, copyDistExampleFavicon, copyDistResources, excludedResourcesFor, isDistAppAsset, isExcludedDistResource, repoRoot;
 
     const read = relativePath => fs.readFileSync(path.join(repoRoot, relativePath), 'utf8');
 
@@ -29,6 +29,7 @@ test.describe('dist app assets', () => {
             DIST_EXCLUDED_APP_RESOURCES,
             copyDistAppAssets,
             copyDistExampleFavicon,
+            copyDistResources,
             excludedResourcesFor,
             isDistAppAsset,
             isExcludedDistResource
@@ -185,7 +186,7 @@ test.describe('dist app assets', () => {
             expect(excludedResourcesFor('apps/colors/resources')).toEqual([]);
 
             for (const config of APP_WORKER_CONFIGS) {
-                expect(read(config), `${config} must wire excludedResourcesFor`).toContain('excludedResourcesFor(')
+                expect(read(config), `${config} must wire copyDistResources`).toContain('copyDistResources(')
             }
             expect(read('buildScripts/build/esmodules.mjs')).toContain('plan.excludedOutputs');
             expect(read('buildScripts/util/esmBuildGraph.mjs')).toMatch(/\bisExcludedDistResource\s*\(/);
@@ -229,8 +230,8 @@ test.describe('dist app assets', () => {
             }
         });
 
-        test('copyFolder.mjs -x omits excluded Portal SEO JSON files and removes stale copies from target (#20945)', () => {
-            const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-copy-folder-exclude-'));
+        test('the webpack copier omits excluded Portal SEO JSON files and removes stale copies from target (#20945)', () => {
+            const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'neo copy folder exclude '));
 
             try {
                 const sourceRes = path.join(tempRoot, 'apps', 'portal', 'resources'),
@@ -245,13 +246,7 @@ test.describe('dist app assets', () => {
                 // Pre-populate stale copy in target to prove incremental builds purge it
                 fs.writeFileSync(path.join(targetRes, 'data', 'seo.json'), '{"stale":true}');
 
-                const excluded = excludedResourcesFor('apps/portal/resources');
-                execFileSync(process.execPath, [
-                    path.join(repoRoot, 'buildScripts/util/copyFolder.mjs'),
-                    '-s', sourceRes,
-                    '-t', targetRes,
-                    '-x', excluded.join(',')
-                ], {cwd: repoRoot, stdio: 'pipe'});
+                expect(copyDistResources(tempRoot, 'dist/production', 'apps/portal/resources')).toBe(targetRes);
 
                 expect(fs.existsSync(path.join(targetRes, 'data', 'blog.json'))).toBe(true);
                 expect(fs.existsSync(path.join(targetRes, 'data', 'seo.json'))).toBe(false);

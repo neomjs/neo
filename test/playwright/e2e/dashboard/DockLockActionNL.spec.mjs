@@ -70,6 +70,8 @@ test.describe('dock lock action — Whitebox gesture contract', () => {
 
         expect(await readDocument()).toEqual(before);
 
+        // The worker can commit the lock before the browser removes the drag target.
+        await expect(tabButton(main, 'Alpha')).not.toHaveClass(/neo-draggable/);
         await app.getDragTrace(true);
         await dragAfter(page, tabButton(main, 'Alpha'), tabButton(main, 'Beta'));
 

@@ -3,6 +3,7 @@ import CellRowModel   from './CellRowModel.mjs';
 import VDomUtil       from '../../util/VDom.mjs';
 
 /**
+ * @summary Table selection model that selects the clicked cell together with its row and column.
  * @class Neo.selection.table.CellColumnRowModel
  * @extends Neo.selection.table.CellRowModel
  */
@@ -80,31 +81,21 @@ class CellColumnRowModel extends CellRowModel {
     }
 
     /**
-     * @param {Number} step
+     * @param {Object} cell
+     * @protected
      */
-    onNavKeyColumn(step) {
-        let me                 = this,
-            {dataFields, view} = me,
-            columnNodeIds, currentColumn, index;
+    selectNavCell(cell) {
+        let me     = this,
+            {view} = me;
 
-        if (me.hasSelection()) {
-            currentColumn = view.getDataField(me.items[0])
-        } else {
-            currentColumn = dataFields[0]
+        if (cell.updateColumn && view.vdom) {
+            let columnNodeIds = VDomUtil.getColumnNodesIds(view.vdom, cell.columnIndex);
+
+            me.deselectAllCells(true);
+            me.select(columnNodeIds, me.selectedColumnCellIds, me.selectedColumnCellCls)
         }
 
-        index = (dataFields.indexOf(currentColumn) + step) % dataFields.length;
-
-        while (index < 0) {
-            index += dataFields.length
-        }
-
-        columnNodeIds = VDomUtil.getColumnNodesIds(view.vdom, index);
-
-        me.deselectAllCells(true);
-        me.select(columnNodeIds, me.selectedColumnCellIds, me.selectedColumnCellCls);
-
-        super.onNavKeyColumn(step)
+        super.selectNavCell(cell)
     }
 
     /**
@@ -119,10 +110,17 @@ class CellColumnRowModel extends CellRowModel {
     }
 
     /**
-     *
+     * @summary Clears selected column cells, skipping view updates while the view is destroying, before delegating to `CellRowModel#unregister`.
      */
     unregister() {
-        this.deselectAllCells();
+        let me = this;
+
+        if (me.view.isDestroying) {
+            me.selectedColumnCellIds.length = 0
+        } else {
+            me.deselectAllCells()
+        }
+
         super.unregister()
     }
 }

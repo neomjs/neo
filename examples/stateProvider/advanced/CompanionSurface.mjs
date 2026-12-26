@@ -126,7 +126,7 @@ class CompanionSurface extends Container {
             return false
         }
 
-        const closed = await Neo.Main.getByPath({
+        let closed = await Neo.Main.getByPath({
             path    : ['Neo', 'Main', 'openWindows', CompanionSurface.windowNameFor(ownerWindowId), 'win', 'closed'],
             windowId: ownerWindowId
         }).catch(() => undefined);
@@ -140,7 +140,7 @@ class CompanionSurface extends Container {
      * @returns {Promise<Boolean>}
      */
     static async focusWindow(ownerView) {
-        const {windowId} = ownerView;
+        let {windowId} = ownerView;
         if (!Neo.currentWorker?.isSharedWorker || !windowId || typeof Neo.Main?.windowFocus !== 'function') {
             return false
         }
@@ -161,21 +161,21 @@ class CompanionSurface extends Container {
      * @returns {Promise<Boolean>}
      */
     static async openWindow(ownerView) {
-        const {windowId} = ownerView;
+        let {windowId} = ownerView;
         if (!Neo.currentWorker.isSharedWorker) return false;
 
-        const winData = await Neo.Main.getWindowData({windowId}).catch(() => null),
-              url     = new URL(Neo.windowConfigs[windowId].url.href),
-              width   = 500,
-              height  = 640,
-              left    = (winData?.screenLeft ?? 40) + Math.max(80, (winData?.outerWidth ?? 960) - width - 32),
-              top     = (winData?.screenTop  ?? 40) + 56;
+        let winData  = await Neo.Main.getWindowData({windowId}).catch(() => null),
+              url    = new URL(Neo.windowConfigs[windowId].url.href),
+              width  = 500,
+              height = 640,
+              left   = (winData?.screenLeft ?? 40) + Math.max(80, (winData?.outerWidth ?? 960) - width - 32),
+              top    = (winData?.screenTop  ?? 40) + 56;
 
         url.searchParams.set('companion', '1');
         url.searchParams.set('theme', ownerView.getTheme());
 
         try {
-            const opened = await Neo.Main.windowOpen({
+            let opened = await Neo.Main.windowOpen({
                 url           : url.href,
                 windowFeatures: `popup=yes,width=${width},height=${height},left=${left},top=${top}`,
                 windowId,
@@ -223,7 +223,7 @@ class CompanionSurface extends Container {
         this.stateProvider.setDataAtSameLevel(CompanionSurface.disconnectedState);
         this.stateProvider.parent = null;
 
-        const resetBtn = this.getReference('companion-reset-button');
+        let resetBtn = this.getReference('companion-reset-button');
         if (resetBtn) resetBtn.disabled = true
     }
 

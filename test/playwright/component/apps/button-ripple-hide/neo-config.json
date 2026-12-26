@@ -1,0 +1,10 @@
+{
+    "appPath"         : "test/playwright/component/apps/button-ripple-hide/app.mjs",
+    "basePath"        : "../../../../../",
+    "environment"     : "development",
+    "mainPath"        : "./Main.mjs",
+    "mainThreadAddons": [
+        "Navigator",
+        "Stylesheet"
+    ]
+}

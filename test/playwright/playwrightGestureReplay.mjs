@@ -4,6 +4,8 @@ import {gestureLimits, normalizeGestureRequest} from '../../src/ai/client/gestur
 const busyPages        = new WeakSet(),
       deliveryClockKey = 'neo.playwright.gestureDeliveryTime',
       eventType        = {touchcancel: 'touchCancel', touchend: 'touchEnd', touchmove: 'touchMove', touchstart: 'touchStart'},
+      // Chromium 161+ Input.dispatchTouchEvent rejects TouchPoint.id outside [0, ui::MotionEvent::MAX_POINTER_ID] (0..31).
+      maxCdpTouchId    = 31,
       // How long a dispatched step may take to reach the page: a few frames on a loaded runner.
       stepDeliveryMs   = 250;
 
@@ -114,9 +116,10 @@ function observeTarget(page, request) {
  * @param {Object} step
  * @param {Map<Number, String|Number>} labels
  * @param {Object} origin
+ * @param {Map<String|Number, Number>} cdpIds
  * @returns {Object[]|null}
  */
-function readStep(events, step, labels, {left, top, start}) {
+function readStep(events, step, labels, {left, top, start}, cdpIds) {
     const sameIds = (points, intended) => points.length === intended.length &&
               intended.every(point => points.some(sample => sample.id === point.id)),
           map = list => list.map(({clientX, clientY, identifier}) => ({clientX, clientY, id: labels.get(identifier)})),
@@ -129,7 +132,7 @@ function readStep(events, step, labels, {left, top, start}) {
         if (event.type === 'touchstart') {
             for (const point of event.changed) {
                 const candidates = step.changed.filter(candidate => !assigned.has(candidate.id)),
-                      match      = candidates.find(candidate => candidate.identifier === point.identifier) ??
+                      match      = candidates.find(candidate => cdpIds.get(candidate.id) === point.identifier) ??
                           candidates.find(candidate => Math.abs(left + candidate.x - point.clientX) <= 1 &&
                               Math.abs(top + candidate.y - point.clientY) <= 1);
 
@@ -209,7 +212,24 @@ export async function driveBrowserGesture(request, {pages, workerId}) {
         }
 
         // Preserve the trace's input clock in CDP. Receipts still report actual browser delivery time.
-        const labels     = new Map(),
+        const cdpIds       = new Map(),
+              usedSlots    = new Set(),
+              allocateSlot = preferred => {
+                  if (preferred >= 0 && preferred <= maxCdpTouchId && !usedSlots.has(preferred)) {
+                      usedSlots.add(preferred);
+                      return preferred
+                  }
+
+                  for (let slot = 1; slot <= maxCdpTouchId; slot++) {
+                      if (!usedSlots.has(slot)) {
+                          usedSlots.add(slot);
+                          return slot
+                      }
+                  }
+
+                  throw new Error(`CDP touch slot table exhausted (max ${maxCdpTouchId})`)
+              },
+              labels     = new Map(),
               timeoutMs  = request.timeoutMs ?? Math.min(plan.timeoutMs + 4000, gestureLimits.durationMs + 1000),
               deadline   = performance.now() + timeoutMs,
               traceStart = Date.now();
@@ -240,11 +260,17 @@ export async function driveBrowserGesture(request, {pages, workerId}) {
                     return fail('interrupted', 'GESTURE_TIMEOUT', 'the browser trace exceeded its deadline')
                 }
 
+                if (step.type === 'touchstart') {
+                    for (const point of step.changed) {
+                        cdpIds.set(point.id, allocateSlot(point.identifier))
+                    }
+                }
+
                 active ||= step.type === 'touchstart';
                 await cdp.send('Input.dispatchTouchEvent', {
                     timestamp  : (traceStart + frame.t) / 1000,
                     type       : eventType[step.type],
-                    touchPoints: points.map(({identifier, x, y}) => ({id: identifier, x: origin.left + x, y: origin.top + y}))
+                    touchPoints: points.map(({id, x, y}) => ({id: cdpIds.get(id), x: origin.left + x, y: origin.top + y}))
                 });
 
                 const events   = [],
@@ -256,7 +282,7 @@ export async function driveBrowserGesture(request, {pages, workerId}) {
                 // so a step's events can arrive after its command resolved: read until they complete the step.
                 while (true) {
                     events.push(...await observer.evaluate(state => state.events.splice(0)));
-                    samples = readStep(events, step, labels, origin);
+                    samples = readStep(events, step, labels, origin, cdpIds);
 
                     if (samples || performance.now() >= settleBy) break;
 
@@ -265,6 +291,21 @@ export async function driveBrowserGesture(request, {pages, workerId}) {
 
                 if (!samples) {
                     return fail('interrupted', 'GESTURE_OBSERVATION_MISMATCH', `the browser did not deliver the planned ${step.type} transition`)
+                }
+
+                if (step.type === 'touchend' || step.type === 'touchcancel') {
+                    for (const point of step.changed) {
+                        const slot = cdpIds.get(point.id);
+
+                        if (slot !== undefined) {
+                            usedSlots.delete(slot);
+                            cdpIds.delete(point.id)
+                        }
+
+                        for (const [browserId, logicalId] of labels) {
+                            if (logicalId === point.id) labels.delete(browserId)
+                        }
+                    }
                 }
 
                 if (!sample.events.length) receipt.observed.push(sample);

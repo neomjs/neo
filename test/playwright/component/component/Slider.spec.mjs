@@ -226,22 +226,31 @@ test.describe('Neo.component.Slider browser contract (#23121)', () => {
         await page.mouse.down();
         await page.mouse.move(box.x + box.width * 0.62, box.y + box.height / 2, {steps: 10});
 
-        // While dragging in release mode, committed model stays 0 while visual thumb, aria-valuenow, and aria-valuetext match live preview
+        // While dragging in release mode, committed model stays 0 while visual thumb, aria-valuenow, and aria-valuetext match live preview.
+        // One thumb.evaluate snapshot per frame: separate awaited reads can sample two frames (56% then 62%) and fail the comparison.
+        let preview;
+
         await expect.poll(async () => {
-            const leftPct = await thumb.evaluate(el => parseFloat(el.style.insetInlineStart));
-            return leftPct
-        }).toBeGreaterThan(55);
+            preview = await thumb.evaluate(el => ({
+                inset: el.style.insetInlineStart,
+                now  : el.getAttribute('aria-valuenow'),
+                text : el.getAttribute('aria-valuetext')
+            }));
+
+            return parseFloat(preview.inset)
+        }, {message: 'the drag preview should reach the 62% drop point'}).toBeGreaterThanOrEqual(62 - 0.5);
 
         const previewState = await worker.evaluate(cid => ({
                   changes: globalThis.__releaseChanges,
                   value  : Neo.getComponent(cid).value
               }), id),
-              previewNow   = Number(await thumb.getAttribute('aria-valuenow')),
-              previewText  = await thumb.getAttribute('aria-valuetext');
+              previewNow  = Number(preview.now),
+              previewText = preview.text;
 
         expect(previewState.value).toBe(0);
         expect(previewState.changes).toEqual([]);
         expect(previewNow).toBeGreaterThan(55);
+        expect(parseFloat(preview.inset)).toBeCloseTo(previewNow, 0);
         expect(previewText).toBe(`${Math.round(previewNow)}%`);
 
         // Release snaps to nearest 25-step (50 or 75; 62% -> 50) and commits once

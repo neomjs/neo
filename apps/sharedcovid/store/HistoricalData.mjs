@@ -2,6 +2,8 @@ import HistoricalDataModel from '../model/HistoricalData.mjs';
 import Store               from '../../../src/data/Store.mjs';
 
 /**
+ * @summary Store of SharedCovid.model.HistoricalData records holding the loaded time series of the selected country.
+ *
  * @class SharedCovid.store.HistoricalData
  * @extends Neo.data.Store
  */

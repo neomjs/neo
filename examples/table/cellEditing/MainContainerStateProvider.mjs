@@ -39,7 +39,7 @@ class MainContainerStateProvider extends StateProvider {
 
     /** @summary Publishes loaded names to cells without editing the Table records. */
     onCountryStoreLoad() {
-        const names = {};
+        let names = {};
 
         this.getStore('countries').forEach(({code, name}) => names[code] = name);
         this.setData('countryNames', names)

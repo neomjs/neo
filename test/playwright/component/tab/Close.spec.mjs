@@ -214,40 +214,5 @@ test.describe('Neo.tab.Container — closable tabs in the browser', () => {
         await expect(root.getByRole('tab')).toHaveCount(2);
         await expect(root.getByRole('tab', {name: 'Invoices', exact: true})).toHaveAttribute('aria-selected', 'true');
         await expect(outside).toBeFocused()
-    });
-
-    test('the actual Docs consumer uses generic close spans while glyph and text clicks select', async ({page}) => {
-        const result = await page.evaluate(() => Neo.worker.App.createNeoInstance({
-            activeIndex: 0,
-            height     : 220,
-            id         : 'tab-close',
-            importPath : '../../docs/app/view/ContentTabContainer.mjs',
-            items      : [
-                {header: {iconCls: 'fa fa-book', text: 'Orders'}, ntype: 'component', text: 'Orders body'},
-                {header: {iconCls: 'fa fa-file', text: 'Invoices'}, ntype: 'component', text: 'Invoices body'}
-            ],
-            ntype   : 'docs-content-tabcontainer',
-            parentId: 'component-test-viewport',
-            width   : 560
-        }));
-
-        if (!result.success) throw new Error(`Docs TabContainer creation failed: ${result.error.message}`);
-        componentId = result.id;
-
-        const root     = page.locator(`#${ROOT_ID}`),
-              orders   = root.getByRole('tab', {name: /Orders$/}),
-              invoices = root.getByRole('tab', {name: /Invoices$/});
-
-        await expect(root.locator('.neo-tab-close')).toHaveCount(2);
-        await invoices.locator('.neo-button-glyph').click();
-        await expect(invoices).toHaveAttribute('aria-selected', 'true');
-        await expect(root.getByRole('tabpanel', {name: /Invoices$/})).toHaveText('Invoices body');
-
-        await orders.locator('.neo-button-text').click();
-        await expect(orders).toHaveAttribute('aria-selected', 'true');
-        await invoices.locator('.neo-tab-close').click();
-        await expect(root.getByRole('tab')).toHaveCount(1);
-        await expect(orders).toHaveAttribute('aria-selected', 'true');
-        await expect(root.getByRole('tabpanel', {name: /Orders$/})).toHaveText('Orders body')
     })
 });

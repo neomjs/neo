@@ -2,6 +2,10 @@ import Base       from '../core/Base.mjs';
 import Observable from '../core/Observable.mjs';
 
 /**
+ * @summary Keeps the recent route changes of each window and fires `change` for each new one.
+ *
+ * {@link Neo.controller.Base} listens to it and runs its route handlers. `first()`, `second()` and `getAt()` read
+ * entries back, up to `maxItems` (50) per window.
  * @class Neo.util.HashHistory
  * @extends Neo.core.Base
  * @mixes Neo.core.Observable
@@ -134,7 +138,7 @@ class HashHistory extends Base {
      * @returns {Boolean}
      */
     updateFragment({fragment, hashString, windowId} = {}) {
-        const top = windowId != null ? this.first(windowId) : null;
+        let top = windowId != null ? this.first(windowId) : null;
 
         if (!top || top.windowId !== windowId || top.hashString !== hashString) {
             return false
@@ -149,5 +153,21 @@ class HashHistory extends Base {
         return true
     }
 }
+
+/**
+ * Fires after a route entry becomes the new top of its window's history stack.
+ * @event change
+ * @param {Object} data The new route entry
+ * @param {String} [data.appName]
+ * @param {String[]} [data.appNames] The app names associated with the route report
+ * @param {String} [data.fragment] The in-page fragment in pathname router mode
+ * @param {Object} data.hash The parsed route values
+ * @param {String} data.hashString The serialized route
+ * @param {String} [data.historyKey] The browser Navigation API entry key, when available
+ * @param {Object} [data.query] The parsed query values in pathname router mode
+ * @param {String} [data.search] The associated search string
+ * @param {Number|String} data.windowId
+ * @param {Object|null} oldData The previous top route entry, or null
+ */
 
 export default Neo.setupClass(HashHistory);

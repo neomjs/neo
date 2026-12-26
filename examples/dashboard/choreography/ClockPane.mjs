@@ -36,6 +36,7 @@ class ClockPane extends Component {
          * tick. ONLY `null` thaws (resumes live wall time); the check is nullish, never
          * truthy, so the accepted value domain and the thaw trigger cannot drift apart.
          * @member {String|null} frozenTime_=null
+         * @reactive
          */
         frozenTime_: null,
         /**

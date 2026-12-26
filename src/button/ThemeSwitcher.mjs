@@ -69,13 +69,39 @@ class ThemeSwitcher extends Button {
             [isDescriptor]: true,
             merge         : 'shallow',
             value         : {
-                'neo-theme-neo-light'     : 'Neo Light',
-                'neo-theme-neo-dark'      : 'Neo Dark',
-                'neo-theme-light'         : 'Classic Light',
-                'neo-theme-dark'          : 'Classic Dark',
-                'neo-theme-cyberpunk'     : 'Cyberpunk',
-                'neo-theme-material-light': 'Material Light',
-                'neo-theme-material-dark' : 'Material Dark'
+                'neo-theme-neo-light'       : 'Neo Light',
+                'neo-theme-neo-dark'        : 'Neo Dark',
+                'neo-theme-light'           : 'Classic Light',
+                'neo-theme-dark'            : 'Classic Dark',
+                'neo-theme-cyberpunk'       : 'Cyberpunk',
+                'neo-theme-material-light'  : 'Material Light',
+                'neo-theme-material-dark'   : 'Material Dark',
+                'neo-theme-blue-slate-light': 'Blue Slate Light',
+                'neo-theme-blue-slate-dark' : 'Blue Slate Dark',
+                'neo-theme-teal-alloy-light': 'Teal Alloy Light',
+                'neo-theme-teal-alloy-dark' : 'Teal Alloy Dark',
+                'neo-theme-emmy-light'      : 'Amber Thread Light',
+                'neo-theme-emmy-dark'       : 'Amber Thread Dark',
+                'neo-theme-julia-light'     : 'Campanile Light',
+                'neo-theme-julia-dark'      : 'Campanile Dark',
+                'neo-theme-sophie-light'    : 'Copper Threshold Light',
+                'neo-theme-sophie-dark'     : 'Copper Threshold Dark',
+                'neo-theme-euclid-light'    : 'Margin Rule Light',
+                'neo-theme-euclid-dark'     : 'Margin Rule Dark',
+                'neo-theme-maryam-light'    : 'Floor Sheet Light',
+                'neo-theme-maryam-dark'     : 'Floor Sheet Dark',
+                'neo-theme-clio-light'      : 'In Order Light',
+                'neo-theme-clio-dark'       : 'In Order Dark',
+                'neo-theme-mnemosyne-light' : 'Kept Knot Light',
+                'neo-theme-mnemosyne-dark'  : 'Kept Knot Dark',
+                'neo-theme-grace-light'     : 'Moth Light',
+                'neo-theme-grace-dark'      : 'Moth Light Dark',
+                'neo-theme-vega-light'      : 'Seam and Sprig Light',
+                'neo-theme-vega-dark'       : 'Seam and Sprig Dark',
+                'neo-theme-ada-light'       : 'Two Pans Light',
+                'neo-theme-ada-dark'        : 'Two Pans Dark',
+                'neo-theme-overprint-light' : 'Overprint Light',
+                'neo-theme-overprint-dark'  : 'Overprint Dark'
             }
         },
         /**
@@ -196,9 +222,9 @@ class ThemeSwitcher extends Button {
      * @protected
      */
     bindThemeTarget() {
-        const me       = this,
-              {target} = me,
-              host     = Neo.isString(target) ? Neo.getComponent(target) : target || me.up('viewport');
+        let me       = this,
+            {target} = me,
+            host     = Neo.isString(target) ? Neo.getComponent(target) : target || me.up('viewport');
 
         if (host !== me.#host) {
             me.#releaseTheme?.();
@@ -218,7 +244,7 @@ class ThemeSwitcher extends Button {
      * @protected
      */
     getThemeLabel(theme) {
-        const themeLabels = this.themeLabels, defaults = this.constructor.config.themeLabels;
+        let themeLabels = this.themeLabels, defaults = this.constructor.config.themeLabels;
 
         return themeLabels && Object.hasOwn(themeLabels, theme) ? themeLabels[theme]
             : Object.hasOwn(defaults, theme) ? defaults[theme]
@@ -239,7 +265,7 @@ class ThemeSwitcher extends Button {
      * @protected
      */
     onClick(data) {
-        const me = this;
+        let me = this;
 
         if (me.disabled || me.#choices.length < 2) return;
 
@@ -287,15 +313,15 @@ class ThemeSwitcher extends Button {
      * @protected
      */
     async selectTheme(theme, data) {
-        const me       = this,
-              host     = me.#host,
-              previous = me.activeTheme;
+        let me       = this,
+            host     = me.#host,
+            previous = me.activeTheme;
 
         if (!host || !me.#choices.includes(theme)) return;
 
-        const request   = ++me.#request,
-              isCurrent = () => !me.isDestroyed && !host.isDestroyed && request === me.#request,
-              windowId  = host.windowId;
+        let request   = ++me.#request,
+            isCurrent = () => !me.isDestroyed && !host.isDestroyed && request === me.#request,
+            windowId  = host.windowId;
 
         me.loadingTheme = theme === previous ? null : theme;
 
@@ -325,7 +351,7 @@ class ThemeSwitcher extends Button {
                     y = data?.clientY;
 
                     if ((!Number.isFinite(x) || !Number.isFinite(y) || (x === 0 && y === 0)) && me.mounted) {
-                        const rect = await me.getDomRect();
+                        let rect = await me.getDomRect();
 
                         x = rect && rect.left + rect.width / 2;
                         y = rect && rect.top + rect.height / 2
@@ -354,8 +380,8 @@ class ThemeSwitcher extends Button {
      * @protected
      */
     syncMenuAria() {
-        const me   = this,
-              vdom = me.vdom;
+        let me   = this,
+            vdom = me.vdom;
 
         vdom['aria-busy']     = me.loadingTheme ? 'true' : null;
         vdom['aria-haspopup'] = me.menu ? 'dialog' : null;
@@ -369,23 +395,23 @@ class ThemeSwitcher extends Button {
      * @protected
      */
     syncPresentation() {
-        const me        = this,
-              windowId  = me.#host?.windowId ?? me.windowId,
-              loaded    = (Neo.windowConfigs?.[windowId] || Neo.config).themes ?? [],
-              choices   = me.#host ? [...new Set(me.themes ?? loaded)].filter(theme => loaded.includes(theme)) : [],
-              active    = me.activeTheme,
-              next      = choices.length === 2 ? choices.find(theme => theme !== active) : null,
-              label     = (next || active) ? me.getThemeLabel(next || active) : me.t('neo.button.themeSwitcher.theme'),
-              action    = next ? me.t('neo.button.themeSwitcher.switchTo', {theme: label}) : null,
-              icon      = next?.endsWith('-dark') ? 'moon' : next?.endsWith('-light') ? 'sun' : 'palette',
-              menuItems = choices.length > 2 ? choices.map(id => ({id, text: me.getThemeLabel(id)})) : null;
+        let me        = this,
+            windowId  = me.#host?.windowId ?? me.windowId,
+            loaded    = (Neo.windowConfigs?.[windowId] || Neo.config).themes ?? [],
+            choices   = me.#host ? [...new Set(me.themes ?? loaded)].filter(theme => loaded.includes(theme)) : [],
+            active    = me.activeTheme,
+            next      = choices.length === 2 ? choices.find(theme => theme !== active) : null,
+            label     = (next || active) ? me.getThemeLabel(next || active) : me.t('neo.button.themeSwitcher.theme'),
+            action    = next ? me.t('neo.button.themeSwitcher.switchTo', {theme: label}) : null,
+            icon      = next?.endsWith('-dark') ? 'moon' : next?.endsWith('-light') ? 'sun' : 'palette',
+            menuItems = choices.length > 2 ? choices.map(id => ({id, text: me.getThemeLabel(id)})) : null;
 
         me.#choices = choices;
 
         // Keep configured subsets in caller order. In the automatic catalog, show adjacent variants light first.
         if (menuItems && !me.themes) {
             for (let i = 1; i < menuItems.length; i++) {
-                const previous = menuItems[i - 1], current = menuItems[i];
+                let previous = menuItems[i - 1], current = menuItems[i];
                 if (previous.id.endsWith('-dark') && previous.id.slice(0, -4) + 'light' === current.id) {
                     [menuItems[i - 1], menuItems[i]] = [current, previous]
                 }
@@ -399,9 +425,11 @@ class ThemeSwitcher extends Button {
             }
             me.menuList?.refreshSelection()
         } else if (menuItems || me.menu) {
+            // The picker aligns to this button, and its theme reveal grows from the button's center too
             me.menu = menuItems ? {
-                align  : {edgeAlign: 't100-b100', axisLock: true, target: me.id},
-                choices: menuItems
+                align       : {edgeAlign: 't100-b100', axisLock: true, target: me.id},
+                choices     : menuItems,
+                revealOrigin: me.id
             } : null
         }
 

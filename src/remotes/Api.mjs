@@ -1,6 +1,10 @@
 import Base from '../core/Base.mjs';
 
 /**
+ * @summary Creates App worker methods for the backend services which the Remotes API file lists.
+ *
+ * With `remotesApiUrl` set, each method becomes `<namespace>.<Service>.<method>()`, and the Data worker sends its
+ * request. A method with a `parser`, `normalizer` or `pipeline` runs through a {@link Neo.data.Pipeline}.
  * @class Neo.remotes.Api
  * @extends Neo.core.Base
  * @singleton
@@ -25,7 +29,7 @@ class Api extends Base {
      * @returns {function(*=, *=): Promise<any>}
      */
     generateRemote(service, method) {
-        return function(...args) {
+        return (...args) => {
             return Neo.currentWorker.promiseMessage('data', {
                 action: 'rpc',
                 method,
@@ -57,7 +61,7 @@ class Api extends Base {
             });
         }
 
-        return function(params, callback) {
+        return (params, callback) => {
             let callbackId = Neo.core.IdGenerator.getId('rpc-stream-');
 
             if (typeof callback !== 'function') {
@@ -87,9 +91,9 @@ class Api extends Base {
             return () => {
                 delete Neo.worker.App.rpcStreamCallbacks[callbackId];
                 Neo.currentWorker.sendMessage('data', {
-                    action    : 'rpcStreamUnsubscribe',
+                    action: 'rpcStreamUnsubscribe',
                     callbackId,
-                    method    : stream,
+                    method: stream,
                     service
                 })
             }
@@ -126,8 +130,8 @@ class Api extends Base {
             path = (useMjsFiles ? '../../' : './') + path
         }
 
-        const response = await fetch(path),
-              data     = await response.json();
+        let response = await fetch(path),
+            data     = await response.json();
 
         Neo.currentWorker.sendMessage('data', {action: 'registerApi', data});
         this.register(data)
@@ -162,7 +166,7 @@ class Api extends Base {
 
                         let pipeline = Neo.create(PipelineModule.default, pipelineConfig);
 
-                        ns[method] = function(...args) {
+                        ns[method] = (...args) => {
                             return pipeline.execute(method, args[0]);
                         }
                     });

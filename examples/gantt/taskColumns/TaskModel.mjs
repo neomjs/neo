@@ -3,7 +3,7 @@ import GanttTaskModel from '../../../src/gantt/TaskModel.mjs';
 const DAY_MS = 86_400_000;
 
 /**
- * @summary A festival task that also knows its outline number, its owner, and how many days it spans.
+ * @summary A festival task that also knows its owner and how many days it spans.
  * @class Neo.examples.gantt.taskColumns.TaskModel
  * @extends Neo.gantt.TaskModel
  */
@@ -19,9 +19,6 @@ class TaskModel extends GanttTaskModel {
          * @member {Object[]} fields
          */
         fields: [{
-            name: 'outline',
-            type: 'String'
-        }, {
             name: 'owner',
             type: 'String'
         }, {

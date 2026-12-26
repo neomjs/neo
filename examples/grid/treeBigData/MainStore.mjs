@@ -28,14 +28,6 @@ const
     SEED      = 21165;
 
 /**
- * The name of the n-th unit (0-based) a parent at `depth - 1` holds. A list that runs out repeats with a number.
- * @param {String[]} names
- * @param {Number} n
- * @returns {String}
- */
-const nth = (names, n) => names[n % names.length] + (n < names.length ? '' : ' ' + (Math.floor(n / names.length) + 1));
-
-/**
  * @summary An organization of 20,000 people and units: ten divisions, their departments, teams and squads, with people
  * as leaves on every level, the way staff sit directly in a department.
  *
@@ -222,7 +214,7 @@ class MainStore extends TreeStore {
             row        = 0,
             info, isLeaf, parent, record;
 
-        const add = (data, depth, division) => {
+        let add = (data, depth, division) => {
             data.order = records.length;
             data.depth = depth;
             records.push(data);
@@ -372,6 +364,16 @@ class MainStore extends TreeStore {
     }
 
     /**
+     * The name of the n-th unit (0-based) a parent at `depth - 1` holds. A list that runs out repeats with a number.
+     * @param {String[]} names
+     * @param {Number} n
+     * @returns {String}
+     */
+    nth(names, n) {
+        return names[n % names.length] + (n < names.length ? '' : ' ' + (Math.floor(n / names.length) + 1))
+    }
+
+    /**
      * The name of the next unit below the pooled parent `info`: a department of its division, a team codename, a
      * squad letter, then numbered pods
      * @param {Object} info The parent's pool entry: `{depth, division, id, units}`
@@ -379,10 +381,12 @@ class MainStore extends TreeStore {
      * @returns {String}
      */
     unitName(info, division) {
+        let me = this;
+
         switch (info.depth) {
-            case 1 : return nth(division.departments, info.units);
-            case 2 : return 'Team '  + nth(codenames, info.units);
-            case 3 : return 'Squad ' + nth(greek, info.units);
+            case 1 : return me.nth(division.departments, info.units);
+            case 2 : return 'Team '  + me.nth(codenames, info.units);
+            case 3 : return 'Squad ' + me.nth(greek, info.units);
             default: return 'Pod '   + (info.units + 1)
         }
     }

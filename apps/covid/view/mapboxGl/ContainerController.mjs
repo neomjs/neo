@@ -1,6 +1,8 @@
 import ComponentController from '../../../../src/controller/Component.mjs';
 
 /**
+ * @summary Controller for the covid MapboxGL container: toggles map layer visibility.
+ *
  * @class Covid.view.mapboxGl.ContainerController
  * @extends Neo.controller.Component
  */
@@ -24,9 +26,9 @@ class ContainerController extends ComponentController {
      */
     changeLayerVisibility(layerId, visibility) {
         this.getReference('mapboxglmap').setLayoutProperty({
-            layerId: layerId,
-            key    : 'visibility',
-            value  : visibility
+            layerId,
+            key  : 'visibility',
+            value: visibility
         });
     }
 
@@ -34,7 +36,7 @@ class ContainerController extends ComponentController {
      * @param {Object} data
      */
     onDetailCirclesChange(data) {
-        const visibility = data.value ? 'visible' : 'none';
+        let visibility = data.value ? 'visible' : 'none';
 
         this.changeLayerVisibility('covid19-circle',      visibility);
         this.changeLayerVisibility('covid19-circle-text', visibility);

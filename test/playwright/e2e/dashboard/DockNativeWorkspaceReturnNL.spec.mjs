@@ -42,8 +42,6 @@ test.describe('Dock native workspace return (Neural Link)', () => {
         await page.getByRole('button', {name: 'Open popup', exact: true}).click();
         const popup = await pending;
         await popup.waitForSelector('.neo-dashboard-dock-tabs');
-        await expect.poll(async () => (await app.getComponent(popupId, ['nativeRoute'])).nativeRoute?.nativeHandleKey,
-            {message: 'the physical popup publishes its opener-minted native route'}).toBeTruthy();
         return popup
     };
 

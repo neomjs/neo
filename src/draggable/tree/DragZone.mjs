@@ -3,6 +3,9 @@ import NeoArray     from '../../util/Array.mjs';
 import VDomUtil     from '../../util/VDom.mjs';
 
 /**
+ * @summary Lets the nodes of a tree list be dragged; `leafNodesOnly` limits this to leaf nodes.
+ *
+ * {@link Neo.tree.List} creates it when `draggable` is `true`, which cannot be combined with `dragResortable`.
  * @class Neo.draggable.tree.DragZone
  * @extends Neo.draggable.list.DragZone
  */
@@ -33,23 +36,29 @@ class DragZone extends BaseDragZone {
     }
 
     /**
-     * Triggered after the leafNodesOnly config got changed
-     * We only need to adjust folder (non leaf) nodes
+     * @summary Updates `.neo-draggable` on rendered folder nodes when `leafNodesOnly` changes dynamically.
      * @param {Boolean} value
      * @param {Boolean} oldValue
      * @protected
      */
     afterSetLeafNodesOnly(value, oldValue) {
-        if (oldValue !== undefined) { // we only need to react to dynamic changes
-            let {owner} = this,
-                {store} = owner,
-                node;
+        let me      = this,
+            {owner} = me,
+            store   = owner?.store,
+            draggable, key, node;
+
+        if (oldValue !== undefined && store) { // we only need to react to dynamic changes
+            draggable = !value && me.isDragEnabled();
 
             store.forEach(record => {
                 if (!record.isLeaf) {
-                    node = owner.getVdomChild(owner.getItemId(record.id), owner.vdom);
-                    node.cls = node.cls || [];
-                    NeoArray[value ? 'remove' : 'add'](node.cls, 'neo-draggable')
+                    key  = store.getKey(record);
+                    node = owner.getVdomChild(owner.getItemId(key), owner.vdom);
+
+                    if (node) {
+                        node.cls = node.cls || [];
+                        NeoArray[draggable ? 'add' : 'remove'](node.cls, 'neo-draggable')
+                    }
                 }
             });
 
@@ -65,6 +74,7 @@ class DragZone extends BaseDragZone {
     }
 
     /**
+     * @summary Resolves the rendered VDOM node for a draggable tree record using the store's key.
      * @param {Object} record
      * @param {Number} index
      * @returns {Object|null} vdom
@@ -73,7 +83,7 @@ class DragZone extends BaseDragZone {
         let {owner} = this;
 
         if (this.isItemDraggable(record)) {
-            return owner.getVdomChild(owner.getItemId(record[owner.getKeyProperty()]), owner.vdom)
+            return owner.getVdomChild(owner.getItemId(owner.store.getKey(record)), owner.vdom)
         }
 
         return null
@@ -90,8 +100,9 @@ class DragZone extends BaseDragZone {
 
     /**
      * @param {Object} data
+     * @protected
      */
-    async onDragStart(data) {
+    async processDragStart(data) {
         let me = this;
 
         if (me.isDragEnabled()) {

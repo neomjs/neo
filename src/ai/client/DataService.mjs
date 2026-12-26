@@ -18,6 +18,8 @@ export function registerDataServiceMethods(serviceMap, service) {
 }
 
 /**
+ * @summary JSON-RPC service exposing data stores, records and state providers for inspection and modification.
+ *
  * Handles data-related Neural Link requests.
  * @class Neo.ai.client.DataService
  * @extends Neo.ai.client.Service
@@ -41,13 +43,13 @@ class DataService extends Service {
         let record;
 
         if (storeId) {
-            const store = Neo.get(storeId);
+            let store = Neo.get(storeId);
             if (!store) throw new Error(`Store not found: ${storeId}`);
             record = store.get(recordId)
         } else {
-            const matches = [];
+            let matches = [];
             StoreManager.items.forEach(store => {
-                const rec = store.get(recordId);
+                let rec = store.get(recordId);
                 if (rec) matches.push(rec)
             });
 
@@ -69,13 +71,14 @@ class DataService extends Service {
      * @returns {Object}
      */
     inspectStateProvider({providerId}) {
-        const provider = Neo.get(providerId);
+        let provider = Neo.get(providerId);
         if (!provider) throw new Error(`StateProvider not found: ${providerId}`);
 
         return provider.toJSON()
     }
 
     /**
+     * @summary Returns store metadata and a slice of items without instantiating raw Turbo Mode rows.
      * @param {Object} params
      * @param {Number} [params.limit=50]
      * @param {Number} [params.offset=0]
@@ -83,12 +86,12 @@ class DataService extends Service {
      * @returns {Object}
      */
     inspectStore({limit=50, offset=0, storeId}) {
-        const store = Neo.get(storeId);
+        let store = Neo.get(storeId);
         if (!store) throw new Error(`Store not found: ${storeId}`);
 
         return {
             ...store.toJSON(),
-            items: store.getRange(offset, offset + limit).map(record => record.toJSON())
+            items: store.getRange(offset, offset + limit).map(item => item?.isRecord ? item.toJSON() : structuredClone(item))
         }
     }
 
@@ -114,7 +117,7 @@ class DataService extends Service {
      * @returns {Object}
      */
     modifyStateProvider({data, providerId}) {
-        const provider = Neo.get(providerId);
+        let provider = Neo.get(providerId);
         if (!provider) throw new Error(`StateProvider not found: ${providerId}`);
 
         provider.setData(data);

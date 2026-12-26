@@ -7,6 +7,12 @@ import StateProvider  from '../../../src/state/Provider.mjs';
 const todayDate = new Date();
 
 /**
+ * @summary The state which a calendar's views share: current date, locale, visible hours, event options and three
+ * stores.
+ *
+ * {@link Neo.calendar.view.MainContainer} uses it by default. Set single data values, such as `startTime` or `events`,
+ * through the container's {@link Neo.component.Abstract#modelData}, and the stores through `calendarStoreConfig`,
+ * `colorStoreConfig` and `eventStoreConfig`.
  * @class Neo.calendar.view.MainContainerStateProvider
  * @extends Neo.state.Provider
  */
@@ -141,8 +147,8 @@ class MainContainerStateProvider extends StateProvider {
             return {full: '', short: ''}
         }
 
-        const toWallUtc = date => new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())),
-              wall      = toWallUtc(currentDate);
+        let toWallUtc = date => new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())),
+            wall      = toWallUtc(currentDate);
 
         if (activeView === 'day') {
             return {
@@ -162,7 +168,7 @@ class MainContainerStateProvider extends StateProvider {
             let cursor = new Date(
                     currentDate.getFullYear(),
                     currentDate.getMonth(),
-                    currentDate.getDate() - currentDate.getDay() + weekStartDay
+                    currentDate.getDate() - ((currentDate.getDay() - weekStartDay + 7) % 7)
                 ),
                 visibleDays = [],
                 i           = 0;

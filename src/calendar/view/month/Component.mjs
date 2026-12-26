@@ -1,9 +1,15 @@
-import BaseComponent from '../../../component/Base.mjs';
-import DateUtil      from '../../../util/Date.mjs';
-import NeoArray      from '../../../util/Array.mjs';
-import VDomUtil      from '../../../util/VDom.mjs';
+import BaseComponent  from '../../../component/Base.mjs';
+import DateUtil       from '../../../util/Date.mjs';
+import IntervalPacker from '../../../timeline/util/IntervalPacker.mjs';
+import NeoArray       from '../../../util/Array.mjs';
+import VDomUtil       from '../../../util/VDom.mjs';
 
 /**
+ * @summary The calendar's month view: a grid of weeks with each day's events, which the mouse wheel scrolls without
+ * end.
+ *
+ * All-day events and events of 24 hours or more show as bars. A double click opens an event's edit form, and dragging
+ * moves it to another day. {@link Neo.calendar.view.MainContainer} loads it for the `month` view.
  * @class Neo.calendar.view.month.Component
  * @extends Neo.component.Base
  */
@@ -159,7 +165,7 @@ class Component extends BaseComponent {
         {cn: [
             {cls: ['neo-days-header'], cn: [
                 {cls: ['neo-static-header'], style: {}, cn: [
-                    {tag: 'span', cls: ['neo-month-name'], flag: 'month-name'},
+                    {tag: 'span', cls: ['neo-month-name']},
                     {vtype: 'text'}
                 ]}
             ]},
@@ -175,6 +181,7 @@ class Component extends BaseComponent {
     }
 
     /**
+     * @summary Listens for event and bar double clicks and for wheel paging, then renders the week rows and header.
      * @param {Object} config
      */
     construct(config) {
@@ -183,7 +190,8 @@ class Component extends BaseComponent {
         let me = this;
 
         me.addDomListeners([
-            {dblclick: me.onEventDoubleClick, delegate: 'neo-event', scope: me},
+            {dblclick: me.onEventDoubleClick, delegate: 'neo-event',     scope: me},
+            {dblclick: me.onEventDoubleClick, delegate: 'neo-month-bar', scope: me},
             {wheel   : me.onWheel, scope: me}
         ]);
 
@@ -193,6 +201,58 @@ class Component extends BaseComponent {
         me.createContent(true);
 
         me.updateHeader(true)
+    }
+
+    /**
+     * @summary Adds a week row's bar track: one bar per bar record of an active calendar, from its first to its last
+     * rendered day in the row, stacked in lanes. A row without such a record stays as it is.
+     * @param {Object} row The week row vdom, holding its seven day cells
+     * @protected
+     */
+    addBarTrack(row) {
+        let me                          = this,
+            {calendarStore, eventStore} = me,
+            days                        = me.getRenderedDays(row),
+            laneCount                   = 0,
+            spans                       = [],
+            bars, records;
+
+        records = eventStore.getAllDayRecords(DateUtil.convertFromyyyymmdd(days[0]), DateUtil.convertFromyyyymmdd(days.at(-1)));
+
+        records.forEach(record => {
+            let calendarRecord = calendarStore.get(record.calendarId),
+                span           = calendarRecord?.active && DateUtil.clipDaySpan(days, eventStore.getBarSpan(record));
+
+            span && spans.push({...span, calendarRecord, end: span.endIndex + 1, record})
+        });
+
+        if (!spans.length) {
+            return
+        }
+
+        bars = IntervalPacker.pack(spans, {endField: 'end', startField: 'startIndex'}).map(({item, lane}) => {
+            let {calendarRecord, record, startIndex} = item,
+                recordKey                            = record[eventStore.keyProperty],
+                barId                                = `${row.id}__bar__${recordKey}`,
+                cls                                  = ['neo-allday-event', 'neo-month-bar', 'neo-draggable', `neo-${calendarRecord.color}`];
+
+            item.continuesAfter  && cls.push('neo-continues-after');
+            item.continuesBefore && cls.push('neo-continues-before');
+
+            laneCount = Math.max(laneCount, lane + 1);
+
+            return {
+                cls,
+                flag    : recordKey,
+                id      : barId,
+                style   : {'--neo-calendar-month-bar-lane': lane, gridColumn: `${startIndex + 1} / span ${item.endIndex - startIndex + 1}`},
+                tabIndex: -1,
+                cn      : [{cls: ['neo-event-title'], id: `${barId}__title`, text: record.title}]
+            }
+        });
+
+        row.cn.push({cls: ['neo-month-bar-track'], id: `${row.id}__bars`, style: {'--neo-calendar-month-bar-columns': days.length}, cn: bars});
+        row.style = {'--neo-calendar-month-bar-lanes': laneCount}
     }
 
     /**
@@ -318,12 +378,13 @@ class Component extends BaseComponent {
         if (oldValue) {
             let me = this;
 
-            me.intlFormat_day   = new Intl.DateTimeFormat(value, {weekday: me.dayNameFormat});
-            me.intlFormat_month = new Intl.DateTimeFormat(value, {month  : me.monthNameFormat});
-            me.intlFormat_time  = new Intl.DateTimeFormat(value, me.timeFormat);
+            Object.assign(me, {
+                intlFormat_day  : new Intl.DateTimeFormat(value, {weekday: me.dayNameFormat}),
+                intlFormat_month: new Intl.DateTimeFormat(value, {month  : me.monthNameFormat}),
+                intlFormat_time : new Intl.DateTimeFormat(value, me.timeFormat)
+            });
 
-            me.updateMonthNames(true);
-            me.updateHeader()
+            me.updateMonthNames()
         }
     }
 
@@ -344,6 +405,7 @@ class Component extends BaseComponent {
     }
 
     /**
+     * @summary Runs mount setup for the active month view and cancels a pending edit-form mount when the view unmounts.
      * Triggered after the mounted config got changed
      * @param {Boolean} value
      * @param {Boolean} oldValue
@@ -359,37 +421,26 @@ class Component extends BaseComponent {
             }
 
             me.updateHeaderHeight(true)
+        } else {
+            // Cancel a pending edit-form mount when this view is no longer the active card.
+            // Read the stored instance to avoid creating the container via the getter.
+            me.owner?._editEventContainer?.cancelInitVnode()
         }
     }
 
     /**
-     * Triggered after the showWeekends config got changed
+     * @summary Rebuilds the rendered week rows in place when weekends get shown or hidden, so their cells and bars
+     * follow the visible days. Unlike `createContent()`, this keeps the buffered weeks.
      * @param {Boolean} value
      * @param {Boolean} oldValue
      * @protected
      */
     afterSetShowWeekends(value, oldValue) {
+        let me = this;
+
         // Provider bindings run during `super.construct` before `createContent` populates the week rows
-        if (oldValue !== undefined && this.isConstructed) {
-            let me     = this,
-                {vdom} = me,
-                i, item;
-
-            vdom.cn[1].cn.forEach(row => {
-                if (row.flag) {
-                    for (i=0; i < 7; i++) {
-                        item = row.cn[i];
-
-                        if (item.cls.includes('neo-weekend')) {
-                            if (value) {
-                                delete item.removeDom
-                            } else {
-                                item.removeDom = true
-                            }
-                        }
-                    }
-                }
-            });
+        if (oldValue !== undefined && me.isConstructed) {
+            me.updateEvents(true);
 
             // triggers the vdom update
             me.updateHeader()
@@ -489,8 +540,9 @@ class Component extends BaseComponent {
     }
 
     /**
-     * @param {Date} date
-     * @returns {Object}
+     * @summary Builds one week row: the day cells with their timed events, and the row's bar track.
+     * @param {Date} date The first day of the row, advanced past it while building
+     * @returns {Object} The row vdom as `row`, plus `header`: a month header vdom when a month starts in the row, else null
      */
     createWeek(date) {
         let me                          = this,
@@ -522,7 +574,6 @@ class Component extends BaseComponent {
                         cn : [{
                             tag : 'span',
                             cls : ['neo-month-name'],
-                            flag: 'month-name',
                             text: me.intlFormat_month.format(date)
                         }, {
                             vtype: 'text',
@@ -566,7 +617,8 @@ class Component extends BaseComponent {
 
                     // An event whose calendar is not in the store has nothing to give it a color, and
                     // `get()` answers `null` for it. The day is still drawn; the event is not.
-                    if (calendarRecord?.active) {
+                    // Bars are drawn in the track instead, and a timed event has its one entry on getEntryDay().
+                    if (calendarRecord?.active && !eventStore.isBarRecord(record) && DateUtil.matchDate(date, me.getEntryDay(record))) {
                         dayConfig.cn.push({
                             cls     : ['neo-event', 'neo-draggable', `neo-${calendarRecord.color}`],
                             flag    : recordKey,
@@ -592,7 +644,37 @@ class Component extends BaseComponent {
             date.setDate(date.getDate() + 1)
         }
 
+        me.addBarTrack(row);
+
         return {header, row}
+    }
+
+    /**
+     * @summary Returns the day which holds a timed event's one entry: its start day, or the day after it when the start
+     * day is a hidden weekend day. The entry shows if that day is rendered and the event reaches it.
+     * @param {Neo.calendar.model.Event} record
+     * @returns {Date}
+     * @protected
+     */
+    getEntryDay(record) {
+        let day     = DateUtil.clone(record.startDate),
+            weekDay = day.getDay();
+
+        if (!this.showWeekends && (weekDay === 0 || weekDay === 6)) {
+            day.setDate(day.getDate() + 1)
+        }
+
+        return day
+    }
+
+    /**
+     * @summary Returns the days which a week row renders, so hidden weekends are left out.
+     * @param {Object} row The week row vdom
+     * @returns {String[]} The yyyy-mm-dd flags of the rendered day cells, ascending
+     * @protected
+     */
+    getRenderedDays(row) {
+        return row.cn.filter(node => node.cls.includes('neo-day') && !node.removeDom).map(node => node.flag)
     }
 
     /**
@@ -604,20 +686,23 @@ class Component extends BaseComponent {
     }
 
     /**
+     * @summary Rebuilds rendered rows after calendar loads without resetting the buffered week window.
      * @param {Object[]} data
      */
     onCalendarStoreLoad(data) {
-        this.eventStore.getCount() > 0 && this.createContent()
+        this.eventStore.getCount() > 0 && this.updateEvents()
     }
 
     /**
+     * @summary Rebuilds rendered rows after calendar changes without resetting the buffered week window.
      * @param {Object} data
      */
     onCalendarStoreRecordChange(data) {
-        this.createContent()
+        this.updateEvents()
     }
 
     /**
+     * @summary Opens the edit form for the double-clicked event or all-day bar.
      * @param {Object} data
      */
     onEventDoubleClick(data) {
@@ -625,20 +710,24 @@ class Component extends BaseComponent {
             let me                   = this,
                 {editEventContainer} = me.owner,
                 {path}               = data,
-                eventNode           = path[0],
-                weekNode            = path[2],
-                scrollContainerNode = path[3],
-                eventVdom           = VDomUtil.find(me.vdom, eventNode.id).vdom,
-                record              = me.eventStore.get(eventVdom.flag),
-                style               = editEventContainer.style;
+                eventNode            = path[0],
+                weekNode             = path[2],
+                scrollContainerNode  = path[3],
+                isBar                = eventNode.cls.includes('neo-month-bar'),
+                eventVdom            = VDomUtil.find(me.vdom, eventNode.id).vdom,
+                record               = me.eventStore.get(eventVdom.flag),
+                style                = editEventContainer.style,
+                scrollOffset         = scrollContainerNode.scrollTop - scrollContainerNode.rect.top;
 
+            // A bar can end at the row's edge, so its form opens below the start of the bar
             Object.assign(style, {
-                left: `${eventNode.rect.right - weekNode.rect.left + 15}px`,
-                top : `${eventNode.rect.top - scrollContainerNode.rect.top + scrollContainerNode.scrollTop - 12}px`,
+                left: `${(isBar ? eventNode.rect.left : eventNode.rect.right + 15) - weekNode.rect.left}px`,
+                top : `${(isBar ? eventNode.rect.bottom : eventNode.rect.top - 12) + scrollOffset}px`
             });
 
             editEventContainer.setSilent({
-                parentId: path[1].id,
+                // A redraw can remove a bar's track, so the form hangs on the week row
+                parentId: isBar ? weekNode.id : path[1].id,
                 record,
                 style
             });
@@ -648,35 +737,34 @@ class Component extends BaseComponent {
     }
 
     /**
+     * @summary Rebuilds rendered rows after event loads and sort notifications without resetting the buffered week window.
      * @param {Object[]} data
      */
     onEventStoreLoad(data) {
-        this.calendarStore.getCount() > 0 && this.createContent()
+        this.calendarStore.getCount() > 0 && this.updateEvents()
     }
 
     /**
+     * @summary Rebuilds rendered rows after event changes without resetting the buffered week window.
      * @param {Object[]} data
      */
     onEventStoreRecordChange(data) {
-        this.createContent()
+        this.updateEvents()
     }
 
     /**
+     * @summary Marks the focused event or all-day bar with `neo-focus`.
      * @param {Object} data
      * @param {Object[]} data.oldPath
      * @param {Object[]} data.path
      */
     onFocusChange(data) {
         let {windowId}      = this,
-            {oldPath, path} = data;
+            {oldPath, path} = data,
+            isEventNode     = node => node?.cls.includes('neo-event') || node?.cls.includes('neo-month-bar');
 
-        if (oldPath?.[0]?.cls.includes('neo-event')) {
-            Neo.applyDeltas(windowId, {id: oldPath[0].id, cls: {remove: ['neo-focus']}})
-        }
-
-        if (path?.[0]?.cls.includes('neo-event')) {
-            Neo.applyDeltas(windowId, {id: path[0].id, cls: {add: ['neo-focus']}})
-        }
+        isEventNode(oldPath?.[0]) && Neo.applyDeltas(windowId, {id: oldPath[0].id, cls: {remove: ['neo-focus']}});
+        isEventNode(path   ?.[0]) && Neo.applyDeltas(windowId, {id: path[0]   .id, cls: {add:    ['neo-focus']}})
     }
 
     /**
@@ -865,6 +953,28 @@ class Component extends BaseComponent {
     }
 
     /**
+     * @summary Rebuilds the current week rows in place after event or calendar changes, preserving the rendered window.
+     * @param {Boolean} [silent=false]
+     */
+    updateEvents(silent=false) {
+        let me = this;
+
+        if (!me.mounted) {
+            me.needsEventUpdate = true
+        } else {
+            let rows = me.vdom.cn[1].cn;
+
+            rows.forEach((row, index) => {
+                if (row.flag) {
+                    rows[index] = me.createWeek(DateUtil.convertFromyyyymmdd(row.cn[0].flag)).row
+                }
+            });
+
+            !silent && me.update()
+        }
+    }
+
+    /**
      * @param {Boolean} [create=false]
      */
     updateHeader(create=false) {
@@ -955,19 +1065,20 @@ class Component extends BaseComponent {
     }
 
     /**
-     * @param {Boolean} [silent=false]
+     * @summary Writes the names of the rendered months again, after the locale or the format changed.
      */
-    updateMonthNames(silent=false) {
-        let me     = this,
-            date   = me.currentDate, // cloned
-            months = VDomUtil.getFlags(me.vdom, 'month-name');
+    updateMonthNames() {
+        let me = this;
 
-        months.forEach(month => {
-            month.text = me.intlFormat_month.format(date);
-            date.setMonth(date.getMonth() + 1);
+        // Provider bindings run during `super.construct` before `createContent` populates the week rows
+        me.vdom.cn[1].cn?.forEach((node, index, rows) => {
+            if (node.cls.includes('neo-month-header')) {
+                // The week below a month header carries the first day of that month as its flag
+                node.cn[0].cn[0].text = me.intlFormat_month.format(DateUtil.convertFromyyyymmdd(rows[index + 1].flag))
+            }
         });
 
-        me.update()
+        me.updateHeader()
     }
 }
 

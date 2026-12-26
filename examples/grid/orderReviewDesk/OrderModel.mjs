@@ -1,5 +1,5 @@
-import Model           from '../../../src/data/Model.mjs';
-import {MAX_ORDER_QTY} from './orderData.mjs';
+import Model     from '../../../src/data/Model.mjs';
+import OrderData from './OrderData.mjs';
 
 /**
  * @summary Order record contract shared between `examples/grid/orderReviewDesk` and the enterprise Grid
@@ -41,7 +41,7 @@ class OrderModel extends Model {
             name: 'quantity',
             type: 'Int'
         }, {
-            defaultValue: MAX_ORDER_QTY,
+            defaultValue: OrderData.MAX_ORDER_QTY,
             name        : 'maxOrderQty',
             type        : 'Int'
         }, {
@@ -56,13 +56,13 @@ class OrderModel extends Model {
             name     : 'lineTotal',
             type     : 'Float'
         }, {
-            calculate: data => data.quantity < 1 || data.quantity > (data.maxOrderQty ?? MAX_ORDER_QTY),
+            calculate: data => data.quantity < 1 || data.quantity > (data.maxOrderQty ?? OrderData.MAX_ORDER_QTY),
             depends  : ['quantity', 'maxOrderQty'],
             name     : 'hasException',
             type     : 'Boolean'
         }, {
             calculate: data => {
-                let limit = data.maxOrderQty ?? MAX_ORDER_QTY;
+                let limit = data.maxOrderQty ?? OrderData.MAX_ORDER_QTY;
 
                 if (data.quantity < 1) {
                     return 'Min 1 unit'

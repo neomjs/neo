@@ -1,6 +1,9 @@
 import Manager from './Base.mjs';
 
 /**
+ * @summary The register of all {@link Neo.data.Store} instances.
+ *
+ * A store registers itself when it is created and leaves on `destroy()`.
  * @class Neo.manager.Store
  * @extends Neo.manager.Base
  * @singleton
@@ -24,7 +27,7 @@ class Store extends Manager {
      */
     construct(config) {
         super.construct(config);
-        
+
         // Alias Neo.getStore to this manager?
         // Neo.getStore = this.get.bind(this);
     }

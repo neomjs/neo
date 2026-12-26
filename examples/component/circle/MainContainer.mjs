@@ -111,6 +111,7 @@ class MainContainer extends ConfigurationViewport {
         return {
             module: Circle,
             height: 500,
+            url   : new URL(Neo.config.resourcesPath + 'examples/data/circles/group1.json', Neo.config.url.base).href,
             width : 500
         }
     }

@@ -1,6 +1,8 @@
 import Model  from '../../../src/data/Model.mjs';
 
 /**
+ * @summary Data model of a SharedCovid country record: per-country case figures as served by the disease.sh API.
+ *
  * @class SharedCovid.model.Country
  * @extends Neo.data.Model
  */

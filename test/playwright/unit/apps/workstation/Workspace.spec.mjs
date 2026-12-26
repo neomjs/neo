@@ -21,6 +21,7 @@ import VesselPark               from '../../../../../src/dashboard/dock/window/V
 import '../../../../../src/manager/Instance.mjs';
 import TopologyLibrary    from '../../../../../src/dashboard/dock/persistence/TopologyLibrary.mjs';
 import TransactionManager from '../../../../../src/manager/Transaction.mjs';
+import WindowManager      from '../../../../../src/manager/Window.mjs';
 import StateProvider      from '../../../../../src/state/Provider.mjs';
 import Component          from '../../../../../src/component/Base.mjs';
 import Container          from '../../../../../src/container/Base.mjs';
@@ -310,7 +311,8 @@ test('the visible tour enters through the product reset: a torn-out pane comes h
               setTourCaption  : () => {},
               trap            : promise => promise,
               tourRunner      : {running: false, start: async () => ({completed: true, errors: [], log: []})},
-              workspace
+              workspace,
+              set(values) { Object.assign(this, values) }
           };
 
     host.getTourRunner = () => host.tourRunner;
@@ -938,6 +940,7 @@ test.describe('Workstation.view.Workspace', () => {
         host.getTourRunner = () => host.tourRunner;
         host.setState = () => {};
         host.trap = promise => promise;
+        host.set = values => Object.assign(host, values);
         const receipt = await TourController.prototype.runVisibleTour.call(host);
 
         expect(receipt).toBe(host.lastTourReceipt);
@@ -971,7 +974,8 @@ test.describe('Workstation.view.Workspace', () => {
             setState        : () => {},
             setTourCaption  : value => captions.push(value),
             trap            : promise => promise,
-            tourRunner      : {running: false, async start() {starts++; return {completed: true, errors: [], log: []}}}
+            tourRunner      : {running: false, async start() {starts++; return {completed: true, errors: [], log: []}}},
+            set(values) { Object.assign(this, values) }
         };
 
         host.workspace     = host;
@@ -1036,7 +1040,7 @@ test.describe('Workstation.view.Workspace', () => {
             });
 
             expect(result.errors).toEqual([]);
-            await workspace.onDockZoneDocumentChange(result.document);
+            await workspace.onDockZoneDocumentChange({document: result.document});
             await workspace.refreshPromise;
 
             const
@@ -1091,7 +1095,7 @@ test.describe('Workstation.view.Workspace', () => {
             });
 
             expect(result.errors).toEqual([]);
-            await workspace.onDockZoneDocumentChange(result.document);
+            await workspace.onDockZoneDocumentChange({document: result.document});
             await workspace.refreshPromise;
 
             const returnedChrome = readTabChrome(workspace);
@@ -2695,15 +2699,12 @@ test.describe('Workstation.view.Workspace', () => {
         const workspace            = Neo.create(Workspace, {windowId: Neo.config.windowId}),
               {state, workspaceId} = stageCommittedVessel(workspace), document = state.document,
               participant          = workspace.workspaceSet.getParticipant(workspaceId), native = participant.nativeWindow,
-              route                = {nativeHandleKey: 'popup-handle', ownerWindowId: workspace.windowId},
               reservation          = {groupId: workspace.topologyGroupId, workspaceKey: workspaceId, generationToken: 'lineage'};
         try {
-            state.nativeRoute = route;
             workspace.lastCrossWindowTransfer = {sourceWorkspaceId: workspaceId, topologyExited: false};
             expect(native.policy()).toBe('return');
             expect(native.returnTarget()).toBe('main');
             expect(native.ownerWindowId()).toBe(workspace.windowId);
-            expect(native.route()).toBe(route);
             workspace.tearOutHandlers.recordPlacement('alerts', {tabsNodeId: 'heavy-tabs', index: 2});
             expect(native.placements()).toEqual(workspace.tearOutHandlers.placements);
             expect(native.placements().alerts).toMatchObject({tabsNodeId: 'heavy-tabs', index: 2});
@@ -4023,6 +4024,9 @@ test.describe('Workspace — the theme toggle reveals from the pointer (#18125)'
             held.loads[0].finish();
             await new Promise(resolve => setTimeout(resolve));
 
+            held.loads[1].finish(); // the vessel's own sheets
+            await new Promise(resolve => setTimeout(resolve));
+
             expect(typeof capture, 'the reveal holds the toggle').toBe('function');
 
             await TourController.prototype.executeCue.call({workspace}, {type: 'theme', theme: dark});
@@ -4038,6 +4042,92 @@ test.describe('Workspace — the theme toggle reveals from the pointer (#18125)'
             held.release()
         }
     });
+});
+
+test.describe('Workspace — the theme toggle sends one wave through every window (#24715)', () => {
+    const light = 'neo-theme-neo-light', dark = 'neo-theme-neo-dark';
+
+    /**
+     * @summary Toggles a workspace with one vessel per name, each a window the engine knows the place of.
+     * @param {String[]} names The vessels
+     * @param {Function} run `({held, reveals, toggling, vessels, workspace}) => Promise`, with the workspace's own sheets still loading
+     * @returns {Promise<void>}
+     */
+    async function withVessels(names, run) {
+        const held           = holdThemeLoads([light]),
+              original       = WindowManager.startReveal,
+              originalByName = Neo.appsByName,
+              reveals        = [],
+              vessels        = {};
+
+        let workspace;
+
+        WindowManager.startReveal = async data => {
+            reveals.push({...data, worn: [workspace.theme, ...Object.values(vessels).map(vessel => vessel.theme)]});
+            return true
+        };
+
+        try {
+            workspace = Neo.create(Workspace, {appName: 'WorkstationWorkspaceTest', theme: light, windowId: Neo.config.windowId});
+            names.forEach(name => vessels[name] = Neo.create(Container, {theme: light, windowId: name}));
+            Neo.appsByName = {...originalByName, [workspace.appName]: Object.values(vessels).map(mainView => ({mainView}))};
+
+            await run({held, reveals, toggling: workspace.toggleWorkspaceTheme({clientX: 120, clientY: 40}), vessels, workspace})
+        } finally {
+            Neo.appsByName            = originalByName;
+            WindowManager.startReveal = original;
+            Object.values(vessels).forEach(vessel => vessel.destroy());
+            workspace?.destroy();
+            held.release()
+        }
+    }
+
+    const tick = () => new Promise(resolve => setTimeout(resolve));
+
+    test('every vessel loads the other scheme first, then all of them take part, still in the old theme', async () => {
+        await withVessels(['vessel-a', 'vessel-b'], async ({held, reveals, toggling, vessels, workspace}) => {
+            held.loads[0].finish();
+            await tick();
+
+            expect(held.loads.slice(1).map(({theme, windowId}) => [windowId, theme])).toEqual([['vessel-a', dark], ['vessel-b', dark]]);
+            expect(reveals, 'no wave while a vessel cannot paint the theme').toEqual([]);
+
+            held.loads[1].finish();
+            held.loads[2].finish();
+
+            expect(await toggling).toBe(dark);
+            expect(reveals).toEqual([{
+                delay    : 100,
+                windowId : workspace.windowId,
+                windowIds: ['vessel-a', 'vessel-b'],
+                worn     : [light, light, light],
+                x        : 120,
+                y        : 40
+            }]);
+            expect(Object.values(vessels).map(vessel => vessel.theme)).toEqual([dark, dark])
+        })
+    });
+
+    test('a vessel whose sheets hang or fail is left out of the wave and takes the theme once it can', async () => {
+        await withVessels(['hangs', 'fails', 'ready'], async ({held, reveals, toggling, vessels}) => {
+            held.loads[0].finish();
+            await tick();
+
+            const [hangs, fails, ready] = held.loads.slice(1);
+
+            fails.fail(new Error('sheet unreachable'));
+            ready.finish();
+
+            expect(await toggling).toBe(dark);
+            expect(reveals[0].windowIds).toEqual(['ready']);
+            expect([vessels.ready.theme, vessels.hangs.theme]).toEqual([dark, light]);
+
+            // The engine loads for a theme that is written before its sheets are in, and commits it then
+            held.loads.filter(({windowId}) => windowId === 'hangs').forEach(load => load.finish());
+            await tick();
+            expect(vessels.hangs.theme).toBe(dark)
+        })
+    })
 });
 
 test.describe('getRefreshOptions — the geometry admission is the ENGINE\'s, not a list this host keeps', () => {

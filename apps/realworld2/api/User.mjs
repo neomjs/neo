@@ -1,6 +1,7 @@
 import Base from './Base.mjs';
 
 /**
+ * @summary RealWorld2 service for signing up, signing in, loading and updating the current user.
  * @class RealWorld2.api.User
  * @extends RealWorld2.api.Base
  * @singleton

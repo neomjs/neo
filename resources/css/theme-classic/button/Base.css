@@ -9,10 +9,12 @@
 }
 
 :where(.neo-theme-dark) {
-    --neo-button-background-image          : linear-gradient(var(--neo-color-background-surface-raised), var(--neo-color-background-surface));
-    --neo-button-background-image-disabled : none;
-    --neo-button-background-image-pressed  : none;
-    --neo-button-border-radius             : var(--neo-radius-none);
-    --neo-button-secondary-background-image: linear-gradient(var(--neo-color-background-surface-raised), var(--neo-color-background-surface));
-    --neo-button-text-transform            : none;
+    --neo-button-background-color-disabled          : var(--neo-color-background-disabled);
+    --neo-button-background-image                   : linear-gradient(var(--neo-color-background-surface-raised), var(--neo-color-background-surface));
+    --neo-button-background-image-disabled          : none;
+    --neo-button-background-image-pressed           : none;
+    --neo-button-border-radius                      : var(--neo-radius-none);
+    --neo-button-secondary-background-color-disabled: var(--neo-color-background-disabled);
+    --neo-button-secondary-background-image         : linear-gradient(var(--neo-color-background-surface-raised), var(--neo-color-background-surface));
+    --neo-button-text-transform                     : none;
 }

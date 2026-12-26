@@ -161,13 +161,13 @@ class MainContainer extends StatesViewport {
             style    : {marginTop: '10px'},
 
             listeners: {change: ({ value }) => {
-                const
+                let
                     { exampleComponent } = this,
-                    { style } = exampleComponent;
+                    { style }            = exampleComponent;
 
                 Object.assign(style, {
-                    bottom   : value ? '1em' : '',
-                    position : value ? 'absolute' : ''
+                    bottom  : value ? '1em' : '',
+                    position: value ? 'absolute' : ''
                 });
 
                 exampleComponent.style = style;

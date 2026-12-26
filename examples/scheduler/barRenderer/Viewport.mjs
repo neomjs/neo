@@ -1,10 +1,10 @@
 import Button        from '../../../src/button/Base.mjs';
 import Component     from '../../../src/component/Base.mjs';
 import Container     from '../../../src/container/Base.mjs';
-import EventModel    from '../../../src/timeline/model/Event.mjs';
 import EventStore    from '../../../src/timeline/store/Events.mjs';
 import Label         from '../../../src/component/Label.mjs';
-import Model         from '../../../src/data/Model.mjs';
+import PressModel    from './PressModel.mjs';
+import PrintJobModel from './PrintJobModel.mjs';
 import Scheduler     from '../../../src/scheduler/Container.mjs';
 import Store         from '../../../src/data/Store.mjs';
 import ThemeSwitcher from '../../../src/button/ThemeSwitcher.mjs';
@@ -15,7 +15,6 @@ const
     AXIS_START       = '2026-11-09T00:00:00Z',
     AXIS_END         = '2026-11-12T00:00:00Z',
     OUTSIDE_NOW      = '2026-10-01T00:00:00Z',
-    SHOP_CHECK_MS    = Date.parse('2026-11-09T05:30:00Z'),
     COMPACT_BODY_PX  = 640,
     DESKTOP_HOUR_PPM = 0.5,
     MOBILE_HOUR_PPM  = 0.45,
@@ -109,149 +108,6 @@ const JOBS = JOB_ROWS.map(([num, resourceId, title, customer, quantity, startDat
 }));
 
 /**
- * @summary Derives a print job's schedule status (`'on-time' | 'at-risk' | 'late'`) from completion progress and customer due time.
- * @param {Object} job
- * @returns {'on-time'|'at-risk'|'late'}
- */
-function deriveJobStatus(job) {
-    const
-        pct     = Number(job?.percentDone) || 0,
-        startMs = job?.startDate instanceof Date ? job.startDate.getTime() : Date.parse(job?.startDate),
-        endMs   = job?.endDate   instanceof Date ? job.endDate.getTime()   : Date.parse(job?.endDate),
-        dueMs   = job?.dueDate   instanceof Date ? job.dueDate.getTime()   : Date.parse(job?.dueDate);
-
-    if (pct >= 100) {
-        return 'on-time'
-    }
-
-    if (endMs > dueMs || dueMs <= SHOP_CHECK_MS) {
-        return 'late'
-    }
-
-    const
-        slackHours  = (dueMs - endMs) / 3_600_000,
-        elapsedFrac = startMs < SHOP_CHECK_MS
-            ? Math.min(1, (SHOP_CHECK_MS - startMs) / Math.max(1, endMs - startMs))
-            : 0;
-
-    if (slackHours <= 2 || elapsedFrac * 100 - pct >= 25) {
-        return 'at-risk'
-    }
-
-    return 'on-time'
-}
-
-/**
- * @summary Resource model for the eight print shop presses.
- * @class Neo.examples.scheduler.barRenderer.PressModel
- * @extends Neo.data.Model
- */
-class PressModel extends Model {
-    static config = {
-        className: 'Neo.examples.scheduler.barRenderer.PressModel',
-        fields   : [
-            {name: 'id',        type: 'String'},
-            {name: 'name',      type: 'String'},
-            {name: 'shortName', type: 'String'}
-        ]
-    }
-}
-PressModel = Neo.setupClass(PressModel);
-
-/**
- * @summary Event model extending `Neo.timeline.model.Event` with print-run customer, quantity, deadline, and derived status.
- * @class Neo.examples.scheduler.barRenderer.PrintJobModel
- * @extends Neo.timeline.model.Event
- */
-class PrintJobModel extends EventModel {
-    static config = {
-        className: 'Neo.examples.scheduler.barRenderer.PrintJobModel',
-        fields   : [
-            {name: 'customer', type: 'String', defaultValue: ''},
-            {name: 'quantity', type: 'String', defaultValue: ''},
-            {name: 'dueDate',  type: 'Date'},
-            {
-                name     : 'status',
-                type     : 'String',
-                depends  : ['percentDone', 'startDate', 'endDate', 'dueDate'],
-                calculate: data => deriveJobStatus(data)
-            }
-        ]
-    }
-}
-PrintJobModel = Neo.setupClass(PrintJobModel);
-
-/**
- * @summary Custom `barRenderer` decorating each bar with its derived status class, `▲ Late` indicator, and `customer · quantity` second line while keeping the engine's `.neo-timeline-bar-progress` fill.
- * @param {Object} barDescriptor
- * @param {Object} context
- * @returns {Object}
- */
-function renderJobBar(barDescriptor, {vdom}) {
-    const
-        {bar, percentDone, title} = barDescriptor,
-        status                    = bar?.status || deriveJobStatus(bar),
-        pct                       = Math.round(Number(percentDone) || 0),
-        barId                     = vdom.id,
-        labelNode                 = vdom.cn.find(child => child.id === `${barId}__label`);
-
-    vdom.cls.push('print-bar-rich', `print-bar-${status}`);
-    vdom.data.status = status;
-    vdom['aria-label'] = `${vdom['aria-label'] || title} — ${status.replace('-', ' ')}, ${pct}% complete, ${bar.customer} (${bar.quantity})`;
-
-    if (labelNode) {
-        labelNode.cls.push('print-bar-body');
-        delete labelNode.text;
-
-        const topChildren = [];
-
-        if (status === 'late') {
-            topChildren.push({
-                tag : 'span',
-                id  : `${barId}__late`,
-                cls : ['print-bar-late-flag'],
-                text: '▲ Late'
-            })
-        } else if (status === 'at-risk') {
-            topChildren.push({
-                tag : 'span',
-                id  : `${barId}__risk`,
-                cls : ['print-bar-risk-flag'],
-                text: '◆ At risk'
-            })
-        } else {
-            topChildren.push({
-                tag : 'span',
-                id  : `${barId}__ok`,
-                cls : ['print-bar-ok-mark'],
-                text: '✓'
-            })
-        }
-
-        topChildren.push({
-            tag : 'span',
-            id  : `${barId}__title`,
-            cls : ['print-bar-title'],
-            text: title
-        });
-
-        labelNode.cn = [{
-            tag: 'span',
-            id : `${barId}__top`,
-            cls: ['print-bar-top'],
-            cn : topChildren
-        }, {
-            tag : 'span',
-            id  : `${barId}__meta`,
-            cls : ['print-bar-meta'],
-            text: `${bar.customer} · ${bar.quantity} · ${pct}%`
-        }]
-    }
-
-    return vdom
-}
-
-/**
  * @summary Print shop schedule demonstrating progress fills, derived status classes (`on-time`, `at-risk`, `late`), two-line bar metadata, and live `Plain bars` switching.
  * @class Neo.examples.scheduler.barRenderer.Viewport
  * @extends Neo.container.Viewport
@@ -341,7 +197,7 @@ class PrintShopViewport extends Viewport {
             module         : Scheduler,
             barDraggable   : false,
             barMarginPct   : 9,
-            barRenderer    : renderJobBar,
+            barRenderer    : PrintShopViewport.renderJobBar,
             cls            : ['print-scheduler'],
             editable       : false,
             flex           : 1,
@@ -388,7 +244,7 @@ class PrintShopViewport extends Viewport {
         super.onConstructed();
         this.updateSummaryLabel();
 
-        const body = this.getReference('scheduler')?.body;
+        let body = this.getReference('scheduler')?.body;
 
         if (body) {
             this.observeConfig(body, 'containerWidth', width => this.applyResponsiveLayout(width));
@@ -410,7 +266,7 @@ class PrintShopViewport extends Viewport {
             return
         }
 
-        const
+        let
             me        = this,
             legendBar = me.getReference('legend-bar'),
             scheduler = me.getReference('scheduler'),
@@ -423,7 +279,7 @@ class PrintShopViewport extends Viewport {
         legendBar?.toggleCls('is-plain', value);
 
         if (scheduler) {
-            scheduler.barRenderer = value ? null : renderJobBar
+            scheduler.barRenderer = value ? null : PrintShopViewport.renderJobBar
         }
 
         me.updateSummaryLabel()
@@ -440,7 +296,7 @@ class PrintShopViewport extends Viewport {
      * @summary Summarizes derived `on-time`, `at-risk`, and `late` counts across all 40 jobs in the legend banner.
      */
     updateSummaryLabel() {
-        const
+        let
             label     = this.getReference('summary-label'),
             scheduler = this.getReference('scheduler'),
             store     = scheduler?.eventStore;
@@ -449,11 +305,11 @@ class PrintShopViewport extends Viewport {
             return
         }
 
-        const counts = {'on-time': 0, 'at-risk': 0, late: 0};
+        let counts = {'on-time': 0, 'at-risk': 0, late: 0};
 
         for (let i = 0, len = store.getCount(); i < len; i++) {
-            const record = store.getAt(i);
-            const state  = record?.status || deriveJobStatus(record);
+            let record = store.getAt(i);
+            let state  = record?.status || PrintJobModel.deriveJobStatus(record);
             counts[state] = (counts[state] || 0) + 1
         }
 
@@ -471,7 +327,7 @@ class PrintShopViewport extends Viewport {
             return
         }
 
-        const
+        let
             compact   = bodyWidth < COMPACT_BODY_PX,
             scheduler = this.getReference('scheduler');
 
@@ -482,6 +338,76 @@ class PrintShopViewport extends Viewport {
         this.#isCompact = compact;
         this.toggleCls('is-compact', compact);
         scheduler.timeAxis.pxPerMinute = compact ? MOBILE_HOUR_PPM : DESKTOP_HOUR_PPM
+    }
+
+    /**
+     * @summary Custom `barRenderer` decorating each bar with its derived status class, `▲ Late` indicator, and `customer · quantity` second line while keeping the engine's `.neo-timeline-bar-progress` fill.
+     * @param {Object} barDescriptor
+     * @param {Object} context
+     * @returns {Object}
+     */
+    static renderJobBar(barDescriptor, {vdom}) {
+        let
+            {bar, percentDone, title} = barDescriptor,
+            status                    = bar?.status || PrintJobModel.deriveJobStatus(bar),
+            pct                       = Math.round(Number(percentDone) || 0),
+            barId                     = vdom.id,
+            labelNode                 = vdom.cn.find(child => child.id === `${barId}__label`);
+
+        vdom.cls.push('print-bar-rich', `print-bar-${status}`);
+        vdom.data.status = status;
+        vdom['aria-label'] = `${vdom['aria-label'] || title} — ${status.replace('-', ' ')}, ${pct}% complete, ${bar.customer} (${bar.quantity})`;
+
+        if (labelNode) {
+            labelNode.cls.push('print-bar-body');
+            delete labelNode.text;
+
+            let topChildren = [];
+
+            if (status === 'late') {
+                topChildren.push({
+                    tag : 'span',
+                    id  : `${barId}__late`,
+                    cls : ['print-bar-late-flag'],
+                    text: '▲ Late'
+                })
+            } else if (status === 'at-risk') {
+                topChildren.push({
+                    tag : 'span',
+                    id  : `${barId}__risk`,
+                    cls : ['print-bar-risk-flag'],
+                    text: '◆ At risk'
+                })
+            } else {
+                topChildren.push({
+                    tag : 'span',
+                    id  : `${barId}__ok`,
+                    cls : ['print-bar-ok-mark'],
+                    text: '✓'
+                })
+            }
+
+            topChildren.push({
+                tag : 'span',
+                id  : `${barId}__title`,
+                cls : ['print-bar-title'],
+                text: title
+            });
+
+            labelNode.cn = [{
+                tag: 'span',
+                id : `${barId}__top`,
+                cls: ['print-bar-top'],
+                cn : topChildren
+            }, {
+                tag : 'span',
+                id  : `${barId}__meta`,
+                cls : ['print-bar-meta'],
+                text: `${bar.customer} · ${bar.quantity} · ${pct}%`
+            }]
+        }
+
+        return vdom
     }
 }
 

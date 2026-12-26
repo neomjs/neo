@@ -20,6 +20,7 @@ class TaskContextMenu extends MenuList {
         indent         : {weight: 30, labelKey: 'indentTask',         handler: 'onIndentTask'},
         outdent        : {weight: 40, labelKey: 'outdentTask',        handler: 'onOutdentTask'},
         toggleMilestone: {weight: 50, labelKey: 'convertToMilestone', handler: 'onToggleMilestone'},
+        dependencies   : {weight: 55},
         deleteTask     : {weight: 60, labelKey: 'deleteTask',         handler: 'onDeleteTask', separatorBefore: true}
     }
 
@@ -109,6 +110,30 @@ class TaskContextMenu extends MenuList {
     }
 
     /**
+     * @summary Closes the menu for a command and returns focus to the invoking task once the command has run.
+     * @param {Object}   ctx       Live invocation the menu was opened for
+     * @param {Function} operation The command's own work, run after the menu is gone
+     * @protected
+     */
+    closeForCommand(ctx, operation) {
+        let me                       = this,
+            gantt                    = me.gantt,
+            focused                  = me.containsFocus || ctx.keyboard,
+            {focusReturnId, taskKey} = ctx,
+            modality                 = ctx.keyboard ? 'keyboard' : undefined;
+
+        // Clear invocation before unmount so revertFocusOnDeparture does not race the operation's DOM update
+        me.invocation = null;
+        me.unmount();
+
+        operation();
+
+        if (focused && focusReturnId) {
+            me.restoreTaskFocus({focusReturnId, gantt, modality, restoreFrom: me.id, taskKey})
+        }
+    }
+
+    /**
      * @summary Projects one action descriptor into menu record(s) for the active task invocation.
      * @param {Object} action Merged action descriptor including `key`
      * @param {Object} ctx    Live invocation accepted by {@link #isCurrent}
@@ -122,7 +147,16 @@ class TaskContextMenu extends MenuList {
             {disabled, handler, iconCls, key, labelKey, separatorBefore, text} = action,
             id                                                                 = `${me.opening}-action-${key}`,
             labels                                                             = gantt?.labels || {},
+            dependencyItems,
             isDisabled;
+
+        if (key === 'dependencies' && !handler) {
+            dependencyItems = me.createDependencyItems(ctx);
+
+            if (!dependencyItems.length) {
+                return []
+            }
+        }
 
         if (typeof disabled === 'function') {
             isDisabled = Boolean(disabled({gantt, menu: me, task}))
@@ -143,6 +177,8 @@ class TaskContextMenu extends MenuList {
         if (resolvedText == null) {
             if (key === 'toggleMilestone') {
                 resolvedText = task.milestone ? labels.convertToTask : labels.convertToMilestone
+            } else if (key === 'dependencies' && dependencyItems) {
+                resolvedText = labelKey ? labels[labelKey] : String(labels.dependencyList ?? '').replace('{count}', dependencyItems.length)
             } else if (labelKey) {
                 resolvedText = labels[labelKey]
             }
@@ -150,34 +186,94 @@ class TaskContextMenu extends MenuList {
 
         let row = {
             disabled: isDisabled,
-            handler : record => {
+            iconCls,
+            id,
+            text    : resolvedText ?? key
+        };
+
+        if (dependencyItems) {
+            row.items = dependencyItems
+        } else {
+            row.handler = record => {
                 if (!me.isCurrent(ctx) || me.store.get(id) !== record) {
                     return
                 }
 
-                let focused       = me.containsFocus || ctx.keyboard,
-                    focusReturnId = ctx.focusReturnId,
-                    modality      = ctx.keyboard ? 'keyboard' : undefined,
-                    taskKey       = ctx.taskKey;
-
-                // Clear invocation before unmount so revertFocusOnDeparture does not race the operation's DOM update
-                me.invocation = null;
-                me.unmount();
-
-                me.callback(handler, me, [{gantt, menu: me, record, task}]);
-
-                if (focused && focusReturnId) {
-                    me.restoreTaskFocus({focusReturnId, gantt, modality, restoreFrom: me.id, taskKey})
-                }
-            },
-            iconCls,
-            id,
-            text: resolvedText ?? key
-        };
+                me.closeForCommand(ctx, () => me.callback(handler, me, [{gantt, menu: me, record, task}]))
+            }
+        }
 
         return separatorBefore
             ? [{id: `${me.opening}-sep-${key}`, separator: true}, row]
             : [row]
+    }
+
+    /**
+     * @summary Projects one link into a menu row whose submenu selects or removes exactly that record.
+     * @param {Object}                   data
+     * @param {Object}                   data.ctx   Live task invocation accepted by {@link #isCurrent}
+     * @param {Neo.gantt.DependencyModel} data.edge  The link record
+     * @param {Number}                   data.index Position in the relationship list, keeping row ids unique
+     * @returns {Object} A menu record carrying its own `items`
+     * @protected
+     */
+    createDependencyItem({ctx, edge, index}) {
+        let me        = this,
+            gantt     = me.gantt,
+            labels    = gantt?.labels || {},
+            from      = gantt?.resolveTaskRecord(edge.fromId),
+            to        = gantt?.resolveTaskRecord(edge.toId),
+            direction = String(edge.toId) === String(ctx.taskKey) ? 'dependencyIncoming' : 'dependencyOutgoing',
+            lag       = gantt?.dependencyLayer?.formatLag(edge.lag, edge.lagUnit) || '',
+            template  = lag ? labels.dependencySummary : labels.dependencySummaryNoLag,
+            type      = String(edge.type || 'FS').toUpperCase(),
+            values    = {
+                direction: labels[direction],
+                from     : from?.[gantt?.titleField] ?? String(edge.fromId),
+                lag,
+                to       : to?.[gantt?.titleField] ?? String(edge.toId),
+                type     : labels[`dependencyType${type}`] || type
+            },
+            id        = `${me.opening}-dependency-${index}`,
+            command   = name => () => me.runDependencyCommand({command: name, ctx, edge});
+
+        return {
+            id,
+            text : String(template ?? '').replace(/\{(\w+)\}/g, (match, name) => values[name] ?? match),
+            items: [{
+                id     : `${id}-select`,
+                handler: command('select'),
+                text   : labels.selectDependency
+            }, {
+                disabled: !gantt?.canLinkTasks(from, to),
+                id      : `${id}-remove`,
+                handler : command('remove'),
+                text    : labels.removeDependency
+            }]
+        }
+    }
+
+    /**
+     * @summary Builds the link rows for the invoking task from both link directions.
+     * @param {Object} ctx Live task invocation
+     * @returns {Object[]} One submenu row per link, empty without links
+     * @protected
+     */
+    createDependencyItems(ctx) {
+        let me      = this,
+            gantt   = me.gantt,
+            taskKey = ctx.taskKey,
+            store   = gantt?.dependencyStore,
+            edges   = store ? [...new Set([...store.getPredecessors(taskKey), ...store.getSuccessors(taskKey)])] : [];
+
+        if (!edges.length) {
+            return []
+        }
+
+        // Before a command can speak: a live region that arrives together with its first sentence is often skipped
+        gantt?.ensureKeyboardLinkStatus?.();
+
+        return edges.map((edge, index) => me.createDependencyItem({ctx, edge, index}))
     }
 
     /**
@@ -429,6 +525,47 @@ class TaskContextMenu extends MenuList {
         }
 
         super.revertFocusOnDeparture()
+    }
+
+    /**
+     * @summary Applies a relationship command to the record it was projected from, announces the result, and
+     * closes the menu, returning focus to the invoking task.
+     * @param {Object}                   data
+     * @param {String}                   data.command `'select'` or `'remove'`
+     * @param {Object}                   data.ctx     The invocation the row was projected for
+     * @param {Neo.gantt.DependencyModel} data.edge    The link record the row was projected from
+     * @protected
+     */
+    runDependencyCommand({command, ctx, edge}) {
+        let me      = this,
+            gantt   = me.gantt,
+            store   = gantt?.dependencyStore,
+            key     = store?.getKey(edge),
+            current = store?.get(key),
+            from    = current && gantt.resolveTaskRecord(current.fromId),
+            to      = current && gantt.resolveTaskRecord(current.toId),
+            titles  = {
+                from: from?.[gantt.titleField] ?? String(current?.fromId ?? edge.fromId),
+                to  : to?.[gantt.titleField] ?? String(current?.toId ?? edge.toId)
+            },
+            labels  = gantt?.labels || {},
+            text;
+
+        // A record removed or replaced under its key while the menu was open is not the one the row named
+        if (!me.isCurrent(ctx) || !current || current !== edge) {
+            text = labels.dependencyStale
+        } else if (command === 'select') {
+            gantt.selectedDependencyIds = [key];
+            text = String(labels.dependencySelected ?? '').replace(/\{(from|to)\}/g, (match, end) => titles[end])
+        } else {
+            let result = gantt.unlinkTasks(current);
+
+            text = result?.status === 'committed'
+                ? String(labels.dependencyRemoved ?? '').replace(/\{(from|to)\}/g, (match, end) => titles[end])
+                : result?.message || (result?.reason === 'unknown-link' ? labels.dependencyStale : labels.dependencyRemoveRefused)
+        }
+
+        me.closeForCommand(ctx, () => gantt?.announceLinkStatus?.(text))
     }
 }
 

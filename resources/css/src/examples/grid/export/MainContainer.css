@@ -73,9 +73,18 @@ body:has(.neo-examples-grid-export) .neo-dragproxy [class*=neo-theme-] {
             gap: 12px;
         }
 
+        /* How many invoices the export holds: the answer the filter changes */
+        .export-count {
+            color: var(--grid-export-accent);
+            font-size: 13px;
+            font-variant-numeric: tabular-nums;
+            font-weight: 700;
+            white-space: nowrap;
+        }
+
         /* The primary action: filled with the accent, so it reads as the one that leaves the page.
            The label and glyph read the button's variables; a `color` on the root never reaches them. */
-        .neo-button:not(.neo-button-secondary) {
+        .neo-button:not(.neo-button-secondary, .neo-button-ghost) {
             --neo-button-color             : var(--grid-export-surface);
             --neo-button-color-active      : var(--grid-export-surface);
             --neo-button-color-hover       : var(--grid-export-surface);

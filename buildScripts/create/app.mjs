@@ -1,15 +1,16 @@
-import chalk                     from 'chalk';
-import {spawnSync}               from 'child_process';
-import {Command}                 from 'commander';
-import envinfo                   from 'envinfo';
-import fs                        from 'fs-extra';
-import inquirer                  from 'inquirer';
-import os                        from 'os';
-import path                      from 'path';
-import {assertInteractivePrompt} from '../util/assertInteractivePrompt.mjs';
-import {sanitizeInput}           from '../util/sanitizer.mjs';
-import {resolveThemeClassMap}    from '../util/themeCss.mjs';
-import {themeCssRoots}           from '../util/themeCssRoots.mjs';
+import chalk                                    from 'chalk';
+import {spawnSync}                              from 'child_process';
+import {Command}                                from 'commander';
+import envinfo                                  from 'envinfo';
+import fs                                       from 'fs-extra';
+import inquirer                                 from 'inquirer';
+import os                                       from 'os';
+import path                                     from 'path';
+import {assertInteractivePrompt}                from '../util/assertInteractivePrompt.mjs';
+import {assertNoExistingFiles, listTargetFiles} from '../util/assertNoExistingFiles.mjs';
+import {sanitizeInput}                          from '../util/sanitizer.mjs';
+import {resolveThemeClassMap}                   from '../util/themeCss.mjs';
+import {themeCssRoots}                          from '../util/themeCssRoots.mjs';
 
 const
     __dirname    = path.resolve(),
@@ -30,6 +31,7 @@ program
     .name(programName)
     .version(packageJson.version)
     .option('-i, --info', 'print environment debug info')
+    .option('--agent',                        'Connect the app to the Neural Link in development and show who acts on it (writes useAiClient: "development" and agentLights: true)')
     .option('-a, --appName <value>',          'The name of your application', sanitizeInput)
     .option('-m, --mainThreadAddons <value>', `Comma separated list of:\n${addonChoices.join(', ')}\nDefaults to DragDrop, Navigator, Stylesheet`, sanitizeInput)
     .option('-s, --useServiceWorker <value>', '"yes", "no"', sanitizeInput)
@@ -123,6 +125,28 @@ if (programOpts.info) {
             process.exit(1);
         }
 
+        try {
+            let appTargets = [
+                path.join(folder, 'app.mjs'),
+                path.join(folder, 'index.html'),
+                path.join(folder, 'neo-config.json'),
+                path.join(folder, 'view', 'Viewport.mjs'),
+                path.join(folder, 'view', 'ViewportController.mjs')
+            ];
+
+            if (mainThreadAddons.includes('HighlightJS')) {
+                appTargets.push(...listTargetFiles(
+                    path.resolve(neoPath, 'resources/lib'),
+                    path.resolve(folder, 'resources/lib')
+                ));
+            }
+
+            assertNoExistingFiles('app', appTargets);
+        } catch (err) {
+            console.error(err.message);
+            process.exit(1);
+        }
+
         fs.mkdirpSync(path.join(folder, '/view'), {recursive: true});
 
         const appContent = [
@@ -182,6 +206,11 @@ if (programOpts.info) {
 
         if (useServiceWorker !== 'no') {
             neoConfig.useServiceWorker = true;
+        }
+
+        if (programOpts.agent) {
+            neoConfig.agentLights = true;
+            neoConfig.useAiClient = 'development';
         }
 
         if (!insideNeo) {

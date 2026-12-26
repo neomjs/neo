@@ -6,9 +6,9 @@ import * as parse5    from '../../../dist/parse5.mjs';
 // Defining them as constants at the module level is a performance best practice,
 // as it prevents them from being re-created on every function call.
 const
-    // Finds an attribute name right before an interpolated value (e.g., `... testText="${...}"`)
+    // Finds an attribute name right before an interpolated value (e.g., `... testText="${...}"` or `cn='${...}'`)
     // This is crucial for preserving the original mixed-case spelling of attributes.
-    regexAttribute            = /\s+([a-zA-Z][^=]*)\s*=\s*"?$/,
+    regexAttribute            = /\s+([a-zA-Z][^=\s>]*)\s*=\s*["']?$/,
     // Finds a placeholder for a dynamic value that is the entire attribute value.
     regexDynamicValue         = /^__DYNAMIC_VALUE_(\d+)__$/,
     // Finds all dynamic value placeholders within a string (globally).
@@ -21,6 +21,8 @@ const
     selfClosingComponentRegex = /<((?:[A-Z][\w\.]*)|(?:neotag\d+))([^>]*?)\/>/g;
 
 /**
+ * @summary A singleton that converts HtmlTemplate tagged template literals into a valid Neo.mjs VDOM structure.
+ *
  * A singleton class responsible for processing HtmlTemplate objects.
  * The core challenge is to convert a tagged template literal (which is just strings and values)
  * into a valid Neo.mjs VDOM structure. This requires several steps:
@@ -47,49 +49,147 @@ class HtmlTemplateProcessor extends Base {
     }
 
     /**
+     * @summary Flattens an interpolated child array into the template stream.
+     * @param {Array<*>} items
+     * @param {Object}   state
+     * @protected
+     */
+    appendArrayValue(items, state) {
+        items.forEach(item => {
+            if (item === false || item == null) {
+                return
+            }
+
+            if (item instanceof HtmlTemplate) {
+                this.appendNestedTemplate(item, state)
+            } else if (Array.isArray(item)) {
+                this.appendArrayValue(item, state)
+            } else {
+                state.flatString += `__DYNAMIC_VALUE_${state.flatValues.length}__`;
+                state.flatValues.push(item)
+            }
+        })
+    }
+
+    /**
+     * @summary Merges a nested HtmlTemplate into the flattening state with re-indexed placeholders.
+     * @param {Neo.functional.util.HtmlTemplate} nestedTemplate
+     * @param {Object}                           state
+     * @protected
+     */
+    appendNestedTemplate(nestedTemplate, state) {
+        let nested       = this.flattenTemplate(nestedTemplate),
+            offset       = state.flatValues.length,
+            nestedString = nested.flatString.replace(regexNested, (match, p1, p2) => {
+                let oldIndex = parseInt(p2, 10),
+                    newIndex = oldIndex + offset;
+
+                if (nested.attributeNameMap[oldIndex]) {
+                    state.attributeNameMap[newIndex] = nested.attributeNameMap[oldIndex]
+                }
+
+                return `${p1}${newIndex}`
+            });
+
+        state.flatString += nestedString;
+        state.flatValues.push(...nested.flatValues)
+    }
+
+    /**
      * Recursively converts a single parse5 AST node into a Neo.mjs VDOM node.
      * This is the heart of the transformation process.
      * @param {Object}   node             The parse5 AST node
      * @param {Array<*>} values           The array of interpolated values from the flattened template
      * @param {String}   originalString   The flattened template string
      * @param {Object}   attributeNameMap A map of dynamic value indices to original, case-sensitive attribute names
-     * @returns {Object|String|null} A VDOM node, a text string, or null if the node is empty
+     * @returns {Object|Array<Object>|null} A VDOM node, an array of VDOM nodes, or null if the node is empty
      */
     convertNodeToVdom(node, values, originalString, attributeNameMap) {
-        // 1. Handle text nodes: Convert text content, re-inserting any dynamic values.
+        // 1. Handle text nodes: Convert text content, re-inserting any dynamic values or VDOM nodes.
         if (node.nodeName === '#text') {
-            const text = node.value.trim();
+            let text = node.value.trim();
             if (!text) return null;
 
-            const replacedText = text.replace(regexDynamicValueG, (m, i) => {
-                const value = values[parseInt(i, 10)];
-                return Neo.isObject(value) ? JSON.stringify(value) : value
+            let parts   = text.split(/(__DYNAMIC_VALUE_\d+__)/g).filter(Boolean),
+                entries = [];
+
+            parts.forEach(part => {
+                let match = part.match(regexDynamicValue);
+
+                if (match) {
+                    let value = values[parseInt(match[1], 10)];
+
+                    if (Neo.isObject(value)) {
+                        entries.push({kind: 'node', value})
+                    } else {
+                        let str = String(value);
+                        entries.push({kind: str.trim() === '' ? 'space' : 'text', value: str})
+                    }
+                } else {
+                    entries.push({kind: part.trim() === '' ? 'space' : 'text', value: part})
+                }
             });
 
-            return {vtype: 'text', text: replacedText}
+            let children    = [],
+                hasText     = false,
+                pendingText = '',
+                flushText   = () => {
+                    if (hasText) {
+                        children.push({vtype: 'text', text: pendingText});
+                        hasText     = false;
+                        pendingText = ''
+                    }
+                };
+
+            for (let i = 0; i < entries.length; i++) {
+                let entry = entries[i];
+
+                if (entry.kind === 'node') {
+                    flushText();
+                    children.push(entry.value)
+                } else if (entry.kind === 'text') {
+                    hasText      = true;
+                    pendingText += entry.value
+                } else if (hasText) {
+                    let j = i + 1;
+
+                    while (entries[j]?.kind === 'space') {
+                        j++
+                    }
+
+                    if (entries[j]?.kind === 'text') {
+                        pendingText += entry.value
+                    }
+                }
+            }
+
+            flushText();
+
+            if (children.length === 0) return null;
+            return children.length === 1 ? children[0] : children
         }
 
         // 2. Handle element nodes: This is where most of the logic resides.
         if (node.nodeName && node.sourceCodeLocation?.startTag) {
-            const
+            let
                 vdom    = {},
                 tagName = node.tagName;
 
             // A `neotag` is a placeholder for a dynamically injected component constructor (e.g., `<${Button}>`).
             if (tagName.startsWith('neotag')) {
-                const index = parseInt(tagName.replace('neotag', ''), 10);
+                let index = parseInt(tagName.replace('neotag', ''), 10);
                 vdom.module = values[index]
             } else {
                 // parse5 lowercases all tag names. To support case-sensitive component tags (e.g., `<MyComponent>`),
                 // we must retrieve the original tag name from the source string.
-                const
+                let
                     {startTag}      = node.sourceCodeLocation,
                     startTagStr     = originalString.substring(startTag.startOffset, startTag.endOffset),
                     originalTagName = startTagStr.match(regexOriginalTagName)[1];
 
                 // By convention, a tag starting with an uppercase letter is a Neo.mjs component.
                 if (originalTagName[0] === originalTagName[0].toUpperCase()) {
-                    const resolvedModule = Neo.ns(originalTagName, false);
+                    let resolvedModule = Neo.ns(originalTagName, false);
 
                     if (resolvedModule) {
                         vdom.module = resolvedModule
@@ -103,10 +203,10 @@ class HtmlTemplateProcessor extends Base {
 
             // Re-construct attributes, re-inserting dynamic values and preserving original case.
             node.attrs?.forEach(attr => {
-                const match = attr.value.match(regexDynamicValue);
+                let match = attr.value.match(regexDynamicValue);
                 // If the entire attribute is a dynamic value, we can directly assign the rich data type (object, array, function).
                 if (match) {
-                    const
+                    let
                         dynamicValueIndex = parseInt(match[1], 10),
                         attrName          = attributeNameMap[dynamicValueIndex] || attr.name; // Use the map
 
@@ -117,15 +217,18 @@ class HtmlTemplateProcessor extends Base {
                 }
             });
 
-            // Recursively process child nodes.
+            // Recursively process child nodes without clobbering an explicit `cn` attribute on empty bodies.
             if (node.childNodes?.length > 0) {
-                vdom.cn = node.childNodes.map(child => this.convertNodeToVdom(child, values, originalString, attributeNameMap)).filter(Boolean);
+                let children = node.childNodes.flatMap(child => this.convertNodeToVdom(child, values, originalString, attributeNameMap) ?? []).filter(Boolean);
 
-                // Optimization: If a node has only one child and it's a text node, we can simplify the VDOM
-                // by moving the text content directly into the parent's `text` property.
-                if (vdom.cn.length === 1 && vdom.cn[0].vtype === 'text') {
-                    vdom.text = vdom.cn[0].text;
-                    delete vdom.cn
+                if (children.length > 0) {
+                    // Optimization: hoist a single anonymous text child directly onto `text`,
+                    // preserving keyed or attributed `{vtype: 'text', id: ...}` VNodes in `cn`.
+                    if (children.length === 1 && this.isAnonymousTextNode(children[0]) && vdom.text === undefined) {
+                        vdom.text = children[0].text
+                    } else {
+                        vdom.cn = children
+                    }
                 }
             }
 
@@ -148,7 +251,7 @@ class HtmlTemplateProcessor extends Base {
             return {}
         }
 
-        const children = ast.childNodes.map(child => this.convertNodeToVdom(child, values, originalString, attributeNameMap)).filter(Boolean);
+        let children = ast.childNodes.flatMap(child => this.convertNodeToVdom(child, values, originalString, attributeNameMap) ?? []).filter(Boolean);
 
         // If the template has only one root node, we return it directly.
         // Otherwise, we return a fragment-like object with children in a `cn` array.
@@ -166,59 +269,100 @@ class HtmlTemplateProcessor extends Base {
      * @returns {{flatString: string, flatValues: Array<*>, attributeNameMap: Object}}
      */
     flattenTemplate(template) {
-        let flatString = '';
-        const
-            flatValues       = [],
-            attributeNameMap = {};
+        let me    = this,
+            state = {
+                attributeNameMap: {},
+                flatString      : '',
+                flatValues      : []
+            };
 
         for (let i = 0; i < template.strings.length; i++) {
             let str = template.strings[i];
-            flatString += str;
+            state.flatString += str;
 
             if (i < template.values.length) {
-                const
-                    value     = template.values[i],
-                    attrMatch = str.match(regexAttribute);
+                let value     = template.values[i],
+                    inTag     = me.isInsideStartTag(state.flatString),
+                    attrMatch = inTag ? str.match(regexAttribute) : null;
 
-                // If a value is another HtmlTemplate, we recursively flatten it and merge the results.
-                if (value instanceof HtmlTemplate) {
-                    const nested = this.flattenTemplate(value);
-                    // The indices of the nested template's values need to be shifted to avoid collisions.
-                    const nestedString = nested.flatString.replace(regexNested, (match, p1, p2) => {
-                        const
-                            oldIndex = parseInt(p2, 10),
-                            newIndex = oldIndex + flatValues.length;
-                        // Adjust keys in nested.attributeNameMap before merging
-                        if (nested.attributeNameMap[oldIndex]) {
-                            attributeNameMap[newIndex] = nested.attributeNameMap[oldIndex]
-                        }
-                        return `${p1}${newIndex}`
-                    });
-
-                    flatString += nestedString;
-                    flatValues.push(...nested.flatValues)
-                    // No need to push nested.attributeNames, as we merged the map above
+                // If a value is another HtmlTemplate in child position, recursively flatten and merge it.
+                if (!inTag && value instanceof HtmlTemplate) {
+                    me.appendNestedTemplate(value, state)
+                }
+                // Arrays interpolated in child position flatten nested templates, arrays, and child entries.
+                // Arrays inside start tags (single-quoted, double-quoted, or mixed attributes) remain intact.
+                else if (!inTag && Array.isArray(value)) {
+                    me.appendArrayValue(value, state)
                 }
                 // Falsy values like false, null, and undefined should not be rendered.
                 // This is crucial for enabling conditional rendering with `&&`.
                 else if (value !== false && value != null) {
                     // If a dynamic value is a component constructor, we replace it with a special `neotag` placeholder.
-                    if (template.strings[i].trim().endsWith('<') || template.strings[i].trim().endsWith('</')) {
-                        flatString += `neotag${flatValues.length}`
+                    if (inTag && (str.trim().endsWith('<') || str.trim().endsWith('</'))) {
+                        state.flatString += `neotag${state.flatValues.length}`
                     } else {
-                        flatString += `__DYNAMIC_VALUE_${flatValues.length}__`
+                        state.flatString += `__DYNAMIC_VALUE_${state.flatValues.length}__`
                     }
 
-                    flatValues.push(value);
+                    state.flatValues.push(value);
                     if (attrMatch) {
                         // Store attribute name by its dynamic value index
-                        attributeNameMap[flatValues.length - 1] = attrMatch[1]
+                        state.attributeNameMap[state.flatValues.length - 1] = attrMatch[1]
                     }
                 }
             }
         }
 
-        return {flatString, flatValues, attributeNameMap};
+        return state
+    }
+
+    /**
+     * @summary Returns whether a VDOM child is an anonymous plain text node safe to hoist onto `text`.
+     * @param {*} node
+     * @returns {Boolean}
+     * @protected
+     */
+    isAnonymousTextNode(node) {
+        if (!Neo.isObject(node) || node.vtype !== 'text') {
+            return false
+        }
+
+        return Object.keys(node).every(key => key === 'vtype' || key === 'text')
+    }
+
+    /**
+     * @summary Returns whether the end of a partial HTML markup stream sits inside an open start or end tag.
+     * @param {String} markup
+     * @returns {Boolean}
+     * @protected
+     */
+    isInsideStartTag(markup) {
+        let inTag = false,
+            quote = null;
+
+        for (let i = 0; i < markup.length; i++) {
+            let ch = markup[i];
+
+            if (inTag) {
+                if (quote) {
+                    if (ch === quote) {
+                        quote = null
+                    }
+                } else if (ch === '"' || ch === "'") {
+                    quote = ch
+                } else if (ch === '>') {
+                    inTag = false
+                }
+            } else if (ch === '<') {
+                let next = markup[i + 1];
+
+                if (!next || /[a-zA-Z/!]/.test(next)) {
+                    inTag = true
+                }
+            }
+        }
+
+        return inTag
     }
 
     /**
@@ -229,7 +373,7 @@ class HtmlTemplateProcessor extends Base {
      * @param {Neo.functional.component.Base}    component The component instance
      */
     process(template, component) {
-        const
+        let
             me                                         = this,
             {flatString, flatValues, attributeNameMap} = me.flattenTemplate(template), // Change variable name
             stringWithClosingTags                      = flatString.replace(selfClosingComponentRegex, '<$1$2></$1>'),

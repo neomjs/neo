@@ -9,7 +9,7 @@ mount at once. The second keeps the order number and settlement details in sight
 Both use the order model and deterministic data generator from the **Order Review Desk** example.
 Each preview has its own in-memory Store. Re-running a snippet gives you a fresh set of orders.
 You can work entirely in the page. If you have an engine checkout, the companion's
-`examples/grid/orderReviewDesk/orderData.mjs` supplies the orders and their quantity limit.
+`examples/grid/orderReviewDesk/OrderData.mjs` supplies the orders and their quantity limit.
 `OrderModel.mjs` calculates each order's total and checks its quantity against that limit.
 
 ## Give the grid twenty orders
@@ -21,7 +21,7 @@ belongs to the grid.
 ```javascript live-preview
 import Grid from '../grid/Container.mjs';
 import Order from '../../examples/grid/orderReviewDesk/OrderModel.mjs';
-import {generateOrders} from '../../examples/grid/orderReviewDesk/orderData.mjs';
+import OrderData from '../../examples/grid/orderReviewDesk/OrderData.mjs';
 
 class MainView extends Grid {
     static config = {
@@ -32,13 +32,12 @@ class MainView extends Grid {
             model          : Order,
             keyProperty    : 'orderId',
             autoInitRecords: false,
-            data           : generateOrders(20)
+            data           : OrderData.generateOrders(20)
         },
         columns: [
-            {dataField: 'orderId',     text: 'Order',    width: 130},
-            {dataField: 'customer',    text: 'Customer', flex: 1},
-            {dataField: 'quantity',    text: 'Quantity', width: 100},
-            {dataField: 'maxOrderQty', text: 'Limit',    width: 80}
+            {dataField: 'orderId',     text: 'Order',    flex: 1, minWidth: 114},
+            {dataField: 'quantity',    text: 'Quantity', flex: 1, minWidth: 100},
+            {dataField: 'maxOrderQty', text: 'Limit',    flex: 1, minWidth: 80}
         ]
     }
 }
@@ -62,7 +61,7 @@ function sampleOrders() {
 sampleOrders()
 ```
 
-Switch to **Source**, change `generateOrders(20)` to `generateOrders(100000)`, and open
+Switch to **Source**, change `OrderData.generateOrders(20)` to `OrderData.generateOrders(100000)`, and open
 **Preview** again. Before running `sampleOrders()`, predict which values will change while
 you stay at the top. With the same viewport, the grid can still show the same range of IDs
 using the same row pool. Now drag the **grid's vertical scrollbar** to the bottom, wait for the
@@ -71,7 +70,7 @@ fits in 280 pixels plus a small buffer. The exact count depends on the theme, ro
 where you stop scrolling. The cells carry the public order numbers. Sorting these zero-padded
 IDs makes the sample independent of the order in which the grid recycles its DOM nodes.
 
-Two different costs are at work. `generateOrders` creates all the raw data in the App worker.
+Two different costs are at work. `OrderData.generateOrders` creates all the raw data in the App worker.
 With `autoInitRecords: false`, the Store can retain raw rows and create record instances as needed.
 Separately, the grid reuses a pool of row components as its visible range moves. Making the grid
 taller can grow the pool. Giving the same viewport another 99,980 orders needn't add 99,980 DOM rows.
@@ -92,7 +91,7 @@ and edit **Quantity**.
 import NumberField from '../form/field/Number.mjs';
 import Grid from '../grid/Container.mjs';
 import Order from '../../examples/grid/orderReviewDesk/OrderModel.mjs';
-import {generateOrders} from '../../examples/grid/orderReviewDesk/orderData.mjs';
+import OrderData from '../../examples/grid/orderReviewDesk/OrderData.mjs';
 
 class MainView extends Grid {
     static config = {
@@ -109,24 +108,24 @@ class MainView extends Grid {
             model          : Order,
             keyProperty    : 'orderId',
             autoInitRecords: false,
-            data           : generateOrders(100000)
+            data           : OrderData.generateOrders(100000)
         },
         columns: [
             {dataField: 'orderId', text: 'Order', locked: 'start', width: 114},
             {text: 'Customer', columns: [
-                {dataField: 'customer', text: 'Customer', width: 200},
+                {dataField: 'customer', text: 'Customer', width: 224},
                 {dataField: 'region',   text: 'Region',   width: 100}
             ]},
             {text: 'Line Item', columns: [
-                {dataField: 'item',        text: 'Item',     width: 200},
+                {dataField: 'item',        text: 'Item',     width: 232},
                 {dataField: 'quantity',    text: 'Quantity', width: 100, editable: true,
                     editor: {module: NumberField, clearable: false, required: true, minValue: 1, maxValue: 50}},
                 {dataField: 'maxOrderQty', text: 'Limit',    width: 80},
                 {dataField: 'unitPrice',   text: 'Price',    width: 90}
             ]},
             {text: 'Settlement', locked: 'end', columns: [
-                {dataField: 'lineTotal',       text: 'Total',  width: 82, type: 'currency'},
-                {dataField: 'exceptionReason', text: 'Status', width: 150}
+                {dataField: 'lineTotal',       text: 'Total',  width: 96, type: 'currency'},
+                {dataField: 'exceptionReason', text: 'Status', width: 144}
             ]}
         ]
     }
@@ -145,7 +144,7 @@ in the review queue.
 
 ### Turn the same grid into a repair queue
 
-In the second preview's **Source**, insert this entry immediately before `data: generateOrders(100000)`
+In the second preview's **Source**, insert this entry immediately before `data: OrderData.generateOrders(100000)`
 inside `store`. Open **Preview** again. The source change reruns the example and restores the
 original quantities, including the one you just corrected.
 

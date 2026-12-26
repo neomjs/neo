@@ -154,7 +154,7 @@ class LayoutAdapter extends Base {
             header;
 
         if (isLive) {
-            const source = config[projectedHeaderSource] || config.header?.[projectedHeaderSource];
+            let source = config[projectedHeaderSource] || config.header?.[projectedHeaderSource];
 
             if (source) {
                 if (source.hadOwn) {
@@ -400,9 +400,8 @@ class LayoutAdapter extends Base {
      * theme file, scoped to `.neo-dashboard` — but a projected dock tree is plain containers,
      * so no element ever carried the scope and the motion contract was invisible on every
      * dock-zone surface. The projection root stamps the scope class itself, so it rides every
-     * re-projection by construction. The CSS-LOADING half cannot ride the projection — the
-     * worker reads `additionalThemeFiles` from the class prototype, never from instance
-     * configs — so each consuming workspace declares
+     * re-projection by construction. The CSS-LOADING half does not ride the projection: each
+     * consuming workspace declares
      * `additionalThemeFiles: ['Neo.dashboard.Container']` in its own static config (one line;
      * the `DemoAWorkspace` token-bridge precedent). A workspace whose refresh loop awaits the
      * FLIP addon (`Neo.main.addon.DockFlip.captureFirst`) must ALSO declare `"DockFlip"` in its
@@ -792,7 +791,7 @@ class LayoutAdapter extends Base {
      * @static
      */
     static createEdgeRail(itemIds, edge, context, nodeId) {
-        const railId = `${nodeId}:edge-rail:${edge}`;
+        let railId = `${nodeId}:edge-rail:${edge}`;
 
         return {
             applyDockZoneOperation: context.applyDockZoneOperation,
@@ -842,7 +841,7 @@ class LayoutAdapter extends Base {
                 nodes[nodeId].type === 'tabs' && (nodes[nodeId].items || []).includes(itemId)),
             parent;
 
-        const findParent = id => {
+        let findParent = id => {
             for (const [nodeId, node] of Object.entries(nodes)) {
                 if (node.type === 'split' && (node.children || []).includes(id)) {
                     return {index: node.children.indexOf(id), nodeId, split: true}
@@ -1181,7 +1180,7 @@ class LayoutAdapter extends Base {
             );
 
         projectedChildren.forEach((entry, projectedIndex) => {
-            const {index, projected} = entry;
+            let {index, projected} = entry;
 
             items.push({
                 ...projected,
@@ -1271,7 +1270,7 @@ class LayoutAdapter extends Base {
         // tab Overflow depend on. The engine's own close action varies per active item without that
         // cost by keeping one instance and binding `hidden` to the header truth the workspace
         // publishes; a host needing per-item behaviour has the same mechanism, on actions it owns.
-        const hostActions = context.resolveDockHeaderActions?.(nodeId) || [],
+        let   hostActions = context.resolveDockHeaderActions?.(nodeId) || [],
               // Every action name is reserved exactly while its projection flag is on. A Map (not
               // an object literal) because
               // the key is host-supplied — `constructor` and `__proto__` must miss, exactly as they do
@@ -1286,7 +1285,7 @@ class LayoutAdapter extends Base {
               ]);
 
         for (const action of hostActions) {
-            const name = action?.action;
+            let name = action?.action;
 
             // Intents are routed by name, so a host header action must carry one, and the engine's own
             // names are reserved while their flag is on — a host `close` beside the enabled engine close
@@ -1298,7 +1297,7 @@ class LayoutAdapter extends Base {
                 throw new Error('Neo.dashboard.dock.projection.LayoutAdapter: a host header action requires a semantic `action` name')
             }
 
-            const reservedBy = reservedActionNames.get(name);
+            let reservedBy = reservedActionNames.get(name);
 
             if (reservedBy) {
                 throw new Error(`Neo.dashboard.dock.projection.LayoutAdapter: host header action "${name}" is reserved by ${reservedBy} (dock node "${nodeId}")`)
@@ -1310,12 +1309,12 @@ class LayoutAdapter extends Base {
         // action resolves through the component tree — runs them as Effects. The constants below are
         // the first paint; the bindings own every later change. Without a workspace (a direct adapter
         // consumer) there are no bindings and the constants stand.
-        const bindings = context.dockHeaderActionBindings?.(nodeId) || {},
+        let   bindings = context.dockHeaderActionBindings?.(nodeId) || {},
               tips     = context.dockActionTooltips || {},
               // Only a present key becomes a config: an absent tooltip must not write `tooltip: undefined`.
               tip      = key => tips[key] != null ? {tooltip: tips[key]} : {};
 
-        const headerActions = [
+        let headerActions = [
             ...hostActions,
             // Lock leads the frozen engine set. Both sides of the toggle are DECLARED and `pressed`
             // picks between them, so one mapping serves the boot config and the runtime alike —
@@ -1538,7 +1537,7 @@ class LayoutAdapter extends Base {
                         result = context.applyDockZoneOperation?.({operation: 'addTab', itemId, tabsNodeId: nodeId, index: data.toIndex});
 
                     if (result && !result.errors?.length && result.document) {
-                        context.onDockZoneDocumentChange?.(result.document, {operation: 'addTab', itemId, tabsNodeId: nodeId, index: data.toIndex}, null)
+                        context.onDockZoneDocumentChange?.({descriptor: {operation: 'addTab', itemId, tabsNodeId: nodeId, index: data.toIndex}, document: result.document, source: null})
                     }
                 }
             },

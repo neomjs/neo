@@ -263,39 +263,70 @@ test.describe('Neo.main.addon.Stylesheet preloads the faces of the theme a windo
     let originalConfig;
 
     test.beforeEach(() => {
+        const classes = new Set();
+
         originalConfig = Neo.clone(Neo.config, true);
+
+        documentRef.body = {
+            classList: {
+                add              : cls => classes.add(cls),
+                [Symbol.iterator]: () => classes.values()
+            }
+        };
 
         Object.assign(Neo.config, {appPath: 'apps/portal/app.mjs', basePath: '../../', environment: 'development'})
     });
 
     test.afterEach(() => {
+        delete documentRef.body;
+
         Object.keys(Neo.config).forEach(key => {
             Object.hasOwn(originalConfig, key) || delete Neo.config[key]
         });
         Object.assign(Neo.config, originalConfig)
     });
 
-    test('setThemeMap preloads the text face of the body\'s theme once, as the font request it serves, and not its mono face', () => {
+    test('setThemeMap stamps the App-worker startTheme onto document.body once and preloads its text face without mono', () => {
         const instance = addon();
 
-        Neo.config.themes = ['neo-theme-grace-dark', 'neo-theme-neo-dark'];
+        instance.setThemeMap({fonts, startTheme: 'neo-theme-grace-dark', themes: {}});
+        instance.setThemeMap({fonts, startTheme: 'neo-theme-neo-dark',   themes: {}});
 
-        instance.setThemeMap({fonts, themes: {}});
-        instance.setThemeMap({fonts, themes: {}});
+        expect([...documentRef.body.classList]).toEqual(['neo-theme-grace-dark']);
+        expect(links()).toEqual([
+            {
+                as         : 'font',
+                crossOrigin: 'anonymous',
+                href       : `https://neo.test/dist/development/${plexSans}`,
+                rel        : 'preload',
+                type       : 'font/woff2'
+            },
+            {
+                as         : 'font',
+                crossOrigin: 'anonymous',
+                href       : 'https://neo.test/dist/development/resources/fonts/source-sans-3/source-sans-3-latin.woff2',
+                rel        : 'preload',
+                type       : 'font/woff2'
+            }
+        ]);
 
-        expect(links()).toEqual([{
-            as         : 'font',
-            crossOrigin: 'anonymous',
-            href       : `https://neo.test/dist/development/${plexSans}`,
-            rel        : 'preload',
-            type       : 'font/woff2'
-        }])
+        instance.setThemeMap({fonts, startTheme: 'neo-theme-grace-dark', themes: {}});
+        expect(links()).toHaveLength(2)
     });
 
-    test('a theme naming no shipped face, a blank first theme and a window without themes preload nothing', () => {
-        for (const themes of [['neo-theme-light'], [''], []]) {
-            Neo.config.themes = themes;
-            addon().setThemeMap({fonts, themes: {}})
+    test('setThemeMap skips body stamping under SSR while still preloading faces', () => {
+        const instance = addon();
+
+        Neo.config.useSSR = true;
+        instance.setThemeMap({fonts, startTheme: 'neo-theme-grace-dark', themes: {}});
+
+        expect([...documentRef.body.classList]).toEqual([]);
+        expect(links()).toHaveLength(1)
+    });
+
+    test('a theme naming no shipped face, a blank startTheme and a missing startTheme preload nothing', () => {
+        for (const startTheme of ['neo-theme-light', '', null, undefined]) {
+            addon().setThemeMap({fonts, startTheme, themes: {}})
         }
 
         expect(links()).toEqual([])
@@ -425,5 +456,25 @@ test.describe('Neo.main.addon.Stylesheet requests each sheet once per resolved U
 
         expect(requested).toHaveLength(4);
         expect(requested[3]).toBe('../../dist/development/css/theme-neo/button/Base.css')
+    });
+
+    test('recognizes dev-reloaded stylesheets by canonical URL without appending a duplicate link', async () => {
+        const canonicalHref = '../../dist/development/css/theme-neo/button/Base.css',
+              canonicalUrl  = new URL(canonicalHref, document.baseURI).href,
+              reloadedUrl   = `${canonicalUrl}?_neo_reload=1700000000000-1`,
+              requested     = [],
+              instance      = createInstance(({href}) => {
+                  requested.push(href);
+                  return Promise.resolve()
+              });
+
+        // Case 1: ownerNode carries data-neo-canonical-href (set by devReloadClient)
+        documentRef.styleSheets = [{
+            href     : reloadedUrl,
+            ownerNode: {getAttribute: name => name === 'data-neo-canonical-href' ? canonicalUrl : null}
+        }];
+        expect(instance.hasStyleSheet(canonicalHref)).toBe(true);
+        await instance.loadStyleSheet(canonicalHref);
+        expect(requested).toEqual([])
     });
 });

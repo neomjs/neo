@@ -1,12 +1,12 @@
-import Board              from '../../../../../src/board/Container.mjs';
-import CardModel          from '../../../../../src/board/CardModel.mjs';
-import {registerCardItem} from '../../../../../src/board/CardItems.mjs';
-import Store              from '../../../../../src/data/Store.mjs';
-import Viewport           from '../../../../../src/container/Viewport.mjs';
+import Board     from '../../../../../src/board/Container.mjs';
+import CardItems from '../../../../../src/board/CardItems.mjs';
+import CardModel from '../../../../../src/board/CardModel.mjs';
+import Store     from '../../../../../src/data/Store.mjs';
+import Viewport  from '../../../../../src/container/Viewport.mjs';
 
 // A card item holding a native form control. The cards share one radio group, so a drag proxy that cloned a radio with
 // its name would join the group and take the checked state from its source.
-registerCardItem('choice', record => ({
+CardItems.registerCardItem('choice', record => ({
     tag         : 'input',
     type        : 'radio',
     name        : 'board-choice',

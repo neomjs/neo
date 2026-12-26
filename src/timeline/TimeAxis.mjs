@@ -24,7 +24,7 @@ class TimeAxis extends Base {
     static wallTimeInZone(date, timeZone) {
         if (!Number.isFinite(+date) || timeZone === 'UTC') return new Date(+date);
 
-        const wall = new Date(0);
+        let wall = new Date(0);
         if (timeZone == null) {
             wall.setUTCFullYear(date.getFullYear(), date.getMonth(), date.getDate());
             wall.setUTCHours(date.getHours(), date.getMinutes(), date.getSeconds(), date.getMilliseconds());
@@ -37,7 +37,7 @@ class TimeAxis extends Base {
                 });
                 lastZone = timeZone
             }
-            const parts = {};
+            let parts = {};
             for (const {type, value} of formatter.formatToParts(date)) {
                 if (type !== 'literal') parts[type] = value
             }
@@ -55,10 +55,10 @@ class TimeAxis extends Base {
      * @returns {Date} Resolved instant
      */
     static fromWallTimeInZone(wall, timeZone) {
-        const coordinate = +wall;
+        let coordinate = +wall;
         if (!Number.isFinite(coordinate) || timeZone === 'UTC') return new Date(coordinate);
         if (timeZone == null) {
-            const local = new Date(0);
+            let local = new Date(0);
             local.setFullYear(wall.getUTCFullYear(), wall.getUTCMonth(), wall.getUTCDate());
             local.setHours(wall.getUTCHours(), wall.getUTCMinutes(), wall.getUTCSeconds(), wall.getUTCMilliseconds());
             return local
@@ -66,10 +66,10 @@ class TimeAxis extends Base {
 
         // Bracket both offsets even where a local day is skipped. An offset is the difference between
         // wall coordinates and the instant. Try the larger offset first to choose the earlier fold.
-        const offsetAt = ms => +TimeAxis.wallTimeInZone(new Date(ms), timeZone) - ms;
-        const before   = offsetAt(coordinate - 2 * dayMs), after = offsetAt(coordinate + 2 * dayMs);
+        let offsetAt = ms => +TimeAxis.wallTimeInZone(new Date(ms), timeZone) - ms;
+        let before   = offsetAt(coordinate - 2 * dayMs), after = offsetAt(coordinate + 2 * dayMs);
         if (before === after) return new Date(coordinate - before);
-        const earlier = new Date(coordinate - Math.max(before, after));
+        let earlier = new Date(coordinate - Math.max(before, after));
         return +TimeAxis.wallTimeInZone(earlier, timeZone) === coordinate ? earlier : new Date(coordinate - Math.min(before, after))
     }
 
@@ -165,10 +165,10 @@ class TimeAxis extends Base {
      * @returns {String}
      */
     static dayKey(date) {
-        const d   = date instanceof Date ? date : new Date(date);
-        const y   = d.getFullYear();
-        const m   = String(d.getMonth() + 1).padStart(2, '0');
-        const day = String(d.getDate()).padStart(2, '0');
+        let d   = date instanceof Date ? date : new Date(date);
+        let y   = d.getFullYear();
+        let m   = String(d.getMonth() + 1).padStart(2, '0');
+        let day = String(d.getDate()).padStart(2, '0');
         return `${y}-${m}-${day}`
     }
 
@@ -201,7 +201,7 @@ class TimeAxis extends Base {
             return true
         }
 
-        const
+        let
             totalSize = timeAxis.totalSize || 0,
             visMinPx  = Math.max(0, Number(scrollLeft) || 0),
             visMaxPx  = Math.min(totalSize, visMinPx + Math.max(1, Number(viewportWidth) || 0));
@@ -221,7 +221,7 @@ class TimeAxis extends Base {
      * @returns {Date}
      */
     static parseDayKey(key, hours=0, minutes=0) {
-        const [y, m, d] = String(key).split('-').map(Number);
+        let [y, m, d] = String(key).split('-').map(Number);
         return new Date(y, (m || 1) - 1, d || 1, hours, minutes, 0, 0)
     }
 
@@ -321,10 +321,10 @@ class TimeAxis extends Base {
      * @protected
      */
     afterSetTimeZone() {
-        const previousInputs = this._nonWorkingDateInputs;
+        let previousInputs = this._nonWorkingDateInputs;
         if (this.configsApplied && previousInputs) {
             // Reading the public config applies a holiday list pending in the same set() operation.
-            const currentKeys = this.nonWorkingDates;
+            let currentKeys = this.nonWorkingDates;
             if (this._nonWorkingDateInputs === previousInputs && currentKeys.length) {
                 this.nonWorkingDates = previousInputs
             }
@@ -348,15 +348,15 @@ class TimeAxis extends Base {
      * @protected
      */
     beforeSetNonWorkingDates(value) {
-        const inputs     = [], keys = new Set();
-        let   hasInstant = false;
+        let inputs     = [], keys = new Set();
+        let hasInstant = false;
         for (const input of Array.isArray(value) ? value : []) {
-            const text = input instanceof Date ? '' : String(input ?? '').trim();
+            let text = input instanceof Date ? '' : String(input ?? '').trim();
             if (dayKeyPattern.test(text)) {
                 inputs.push(text);
                 keys.add(text)
             } else {
-                const instant = new Date(input instanceof Date ? +input : text);
+                let instant = new Date(input instanceof Date ? +input : text);
                 if (Number.isFinite(+instant)) {
                     inputs.push(instant);
                     keys.add(this.dayKey(instant));
@@ -439,7 +439,7 @@ class TimeAxis extends Base {
      */
     get effectivePxPerMinute() {
         if (this.size !== null && this.size !== undefined && this.size > 0) {
-            const mins = this.totalMinutes;
+            let mins = this.totalMinutes;
             return mins > 0 ? this.size / mins : 0
         }
         return this.pxPerMinute
@@ -476,9 +476,9 @@ class TimeAxis extends Base {
             return new Date(+date + step * (unit === 'hour' ? 60 : 1) * MS_PER_MINUTE)
         }
         if (unit !== 'day' && unit !== 'week' && unit !== 'month') return new Date(+date);
-        const wall = this.wallTime(date);
+        let wall = this.wallTime(date);
         if (unit === 'month') {
-            const day = wall.getUTCDate();
+            let day = wall.getUTCDate();
             wall.setUTCMonth(wall.getUTCMonth() + step + 1, 0);
             wall.setUTCDate(Math.min(day, wall.getUTCDate()))
         } else {
@@ -496,7 +496,7 @@ class TimeAxis extends Base {
      */
     dayBoundary(date, offset=0) {
         if (this.timeZone == null) return new Date(date.getFullYear(), date.getMonth(), date.getDate() + offset);
-        const wall = this.wallTime(date);
+        let wall = this.wallTime(date);
         wall.setUTCHours(0, 0, 0, 0);
         wall.setUTCDate(wall.getUTCDate() + offset);
         return this.fromWallTime(wall)
@@ -512,7 +512,7 @@ class TimeAxis extends Base {
      * @returns {Date}
      */
     addWorkingMs(date, deltaMs) {
-        const
+        let
             me           = this,
             d            = me.toDate(date),
             numericDelta = Number(deltaMs) || 0;
@@ -542,7 +542,7 @@ class TimeAxis extends Base {
                     }
                 }
 
-                const
+                let
                     dayEnd = me.dayBoundary(cur, 1),
                     avail  = Math.max(0, dayEnd.getTime() - cur.getTime());
 
@@ -591,7 +591,7 @@ class TimeAxis extends Base {
                 dayStart = prevDay
             }
 
-            const avail = Math.max(0, cur.getTime() - dayStart.getTime());
+            let avail = Math.max(0, cur.getTime() - dayStart.getTime());
             if (avail <= 0) {
                 return new Date(d.getTime() + numericDelta)
             }
@@ -616,7 +616,7 @@ class TimeAxis extends Base {
      * @returns {Date}
      */
     clamp(date, minDate=this.start, maxDate=this.end) {
-        const
+        let
             ms  = +this.#instant(date),
             min = +this.#instant(minDate),
             max = +this.#instant(maxDate);
@@ -630,7 +630,7 @@ class TimeAxis extends Base {
      * @returns {Number}
      */
     dateToOffset(date) {
-        const ms = this.toDate(date).getTime();
+        let ms = this.toDate(date).getTime();
         return (ms - this.start.getTime()) * this.pxPerMs
     }
 
@@ -650,7 +650,7 @@ class TimeAxis extends Base {
      */
     dayKey(date) {
         if (this.timeZone == null) return this.constructor.dayKey(date);
-        const d = this.wallTime(date);
+        let d = this.wallTime(date);
         return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`
     }
 
@@ -663,7 +663,7 @@ class TimeAxis extends Base {
      * @returns {Number}
      */
     diffWorkingMs(startDate, endDate) {
-        const
+        let
             me      = this,
             start   = me.toDate(startDate),
             end     = me.toDate(endDate),
@@ -682,7 +682,7 @@ class TimeAxis extends Base {
             return 0
         }
 
-        const
+        let
             sign  = endMs >= startMs ? 1 : -1,
             minMs = Math.min(startMs, endMs),
             maxMs = Math.max(startMs, endMs);
@@ -692,7 +692,7 @@ class TimeAxis extends Base {
             steps     = 0;
 
         while (dayCursor.getTime() < maxMs && steps < 3660) {
-            const
+            let
                 nextDay  = me.dayBoundary(dayCursor, 1),
                 segStart = Math.max(minMs, dayCursor.getTime()),
                 segEnd   = Math.min(maxMs, nextDay.getTime());
@@ -717,13 +717,13 @@ class TimeAxis extends Base {
      * @returns {Array<{key: String, start: Date, end: Date, startDate: Date, endDate: Date, x: Number, width: Number, offset: Number, size: Number}>}
      */
     getNonWorkingRanges(visibleStart=this.start, visibleEnd=this.end) {
-        const me = this;
+        let me = this;
 
         if (!me.hasWorkingCalendar()) {
             return []
         }
 
-        const
+        let
             axisStartMs = me.start.getTime(),
             axisEndMs   = me.end.getTime(),
             visStartMs  = Math.max(axisStartMs, me.toDate(visibleStart).getTime()),
@@ -733,27 +733,27 @@ class TimeAxis extends Base {
             return []
         }
 
-        const merged = [];
+        let merged = [];
 
         let dayCursor = me.dayBoundary(new Date(visStartMs)),
             steps     = 0;
 
         while (dayCursor.getTime() < visEndMs && steps < 3660) {
-            const nextDay = me.dayBoundary(dayCursor, 1);
+            let nextDay = me.dayBoundary(dayCursor, 1);
 
             if (me.isNonWorkingDate(dayCursor)) {
-                const
+                let
                     segStartMs = Math.max(visStartMs, dayCursor.getTime()),
                     segEndMs   = Math.min(visEndMs,   nextDay.getTime());
 
                 if (segEndMs > segStartMs) {
-                    const prev = merged[merged.length - 1];
+                    let prev = merged[merged.length - 1];
 
                     if (prev && prev.end.getTime() === segStartMs) {
                         prev.end     = new Date(segEndMs);
                         prev.endDate = prev.end
                     } else {
-                        const
+                        let
                             start = new Date(segStartMs),
                             end   = new Date(segEndMs);
 
@@ -772,10 +772,10 @@ class TimeAxis extends Base {
             steps++
         }
 
-        const ranges = [];
+        let ranges = [];
 
         for (const item of merged) {
-            const
+            let
                 x     = me.dateToOffset(item.start),
                 endX  = me.dateToOffset(item.end),
                 width = endX - x;
@@ -799,7 +799,7 @@ class TimeAxis extends Base {
      * @returns {Number|null} `null` when the instant lies outside `[start, end)`
      */
     getNowOffset() {
-        const now = this.now ?? new Date();
+        let now = this.now ?? new Date();
         return now >= this.start && now < this.end ? this.dateToOffset(now) : null
     }
 
@@ -811,7 +811,7 @@ class TimeAxis extends Base {
      * @returns {Number|null} `null` for `'month'`, whose length varies
      */
     getTickSize(unit=this.tickUnit, step=this.tickStep) {
-        const minutes = fixedTickMinutes[unit];
+        let minutes = fixedTickMinutes[unit];
         return minutes ? minutes * Math.max(1, step || 1) * this.effectivePxPerMinute : null
     }
 
@@ -824,7 +824,7 @@ class TimeAxis extends Base {
      * @returns {Array<{date: Date, endDate: Date, offset: Number, size: Number, unit: String, index: Number}>}
      */
     getTicks(visibleStart=this.start, visibleEnd=this.end, unit=this.tickUnit, step=this.tickStep) {
-        const
+        let
             me         = this,
             axisOrigin = me.start,
             axisStart  = axisOrigin.getTime(),
@@ -844,7 +844,7 @@ class TimeAxis extends Base {
 
         // Keep ticks anchored to the original date, including month-end clamping.
         if (tickUnit === 'minute' || tickUnit === 'hour') {
-            const stepMs = (tickUnit === 'hour' ? 60 : 1) * stepCount * MS_PER_MINUTE;
+            let stepMs = (tickUnit === 'hour' ? 60 : 1) * stepCount * MS_PER_MINUTE;
             if (visStart > axisStart) {
                 index  = Math.floor((visStart - axisStart) / stepMs);
                 cursor = new Date(axisStart + index * stepMs)
@@ -852,8 +852,8 @@ class TimeAxis extends Base {
         } else if (visStart - axisStart > 2 * 86_400_000 * stepCount && Number.isSafeInteger(stepCount) &&
             (tickUnit === 'day' || tickUnit === 'week' || tickUnit === 'month')) {
             // Estimate in civil time. UTC elapsed days miscount at DST and across a skipped date.
-            const origin   = me.wallTime(axisOrigin), first = me.wallTime(new Date(visStart));
-            const distance = tickUnit === 'month'
+            let origin   = me.wallTime(axisOrigin), first = me.wallTime(new Date(visStart));
+            let distance = tickUnit === 'month'
                 ? (first.getUTCFullYear() - origin.getUTCFullYear()) * 12 + first.getUTCMonth() - origin.getUTCMonth()
                 : (first - origin) / (86_400_000 * (tickUnit === 'week' ? 7 : 1));
             index = Math.max(0, Math.floor(distance / stepCount));
@@ -868,7 +868,7 @@ class TimeAxis extends Base {
         }
 
         while (cursor.getTime() < visEnd) {
-            const
+            let
                 tickStart    = new Date(cursor.getTime()),
                 unclampedEnd = me.addTick(axisOrigin, tickUnit, (index + 1) * stepCount),
                 tickEnd      = unclampedEnd.getTime() > axisEnd ? new Date(axisEnd) : unclampedEnd;
@@ -883,7 +883,7 @@ class TimeAxis extends Base {
             }
 
             if (tickEnd.getTime() > visStart && tickStart.getTime() < visEnd) {
-                const
+                let
                     offset    = me.dateToOffset(tickStart),
                     endOffset = me.dateToOffset(tickEnd);
 
@@ -922,12 +922,12 @@ class TimeAxis extends Base {
             return false
         }
 
-        const d = this.toDate(date);
+        let d = this.toDate(date);
         if (!Number.isFinite(d.getTime())) {
             return false
         }
 
-        const weekday = this.timeZone == null ? d.getDay() : this.wallTime(d).getUTCDay();
+        let weekday = this.timeZone == null ? d.getDay() : this.wallTime(d).getUTCDay();
         if (Array.isArray(this.nonWorkingDays) && this.nonWorkingDays.includes(weekday)) {
             return true
         }
@@ -941,7 +941,7 @@ class TimeAxis extends Base {
      * @returns {Date}
      */
     offsetToDate(offset) {
-        const pxPerMs = this.pxPerMs;
+        let pxPerMs = this.pxPerMs;
         if (pxPerMs <= 0) {
             return new Date(this.start.getTime())
         }
@@ -957,8 +957,8 @@ class TimeAxis extends Base {
      */
     parseDayKey(key, hours=0, minutes=0) {
         if (this.timeZone == null) return this.constructor.parseDayKey(key, hours, minutes);
-        const [year, month, day] = String(key).split('-').map(Number);
-        const wall               = new Date(0);
+        let [year, month, day] = String(key).split('-').map(Number);
+        let wall               = new Date(0);
         wall.setUTCFullYear(year, (month || 1) - 1, day || 1);
         wall.setUTCHours(hours, minutes, 0, 0);
         return this.fromWallTime(wall)
@@ -972,7 +972,7 @@ class TimeAxis extends Base {
      * @returns {{startDate: Date, endDate: Date}}
      */
     rangeFromOffsets(startOffset, endOffset, minDurationMinutes=this.snapMinutes) {
-        const
+        let
             me       = this,
             minMins  = Math.max(0, minDurationMinutes),
             isDayMin = minMins >= 1440 && minMins % 1440 === 0,
@@ -989,7 +989,7 @@ class TimeAxis extends Base {
             endMs       = Math.min(axisMax, Math.max(rawEnd, minEndForSt));
 
         if (endMs < minEndForSt) {
-            const fallbackStart = isDayMin ? me.addTick(new Date(endMs), 'day', -daySteps).getTime() : (endMs - minMs);
+            let fallbackStart = isDayMin ? me.addTick(new Date(endMs), 'day', -daySteps).getTime() : (endMs - minMs);
             startMs = Math.max(axisMin, fallbackStart)
         }
 
@@ -1007,12 +1007,12 @@ class TimeAxis extends Base {
      * @returns {Date}
      */
     snap(date, snapMinutes=this.snapMinutes) {
-        const
+        let
             d    = this.#instant(date),
             mins = Math.max(1, snapMinutes);
 
         if (mins >= 1440 && mins % 1440 === 0) {
-            const
+            let
                 s       = this.start,
                 dayStep = mins / 1440,
                 steps   = Math.round((this.wallTime(d) - this.wallTime(s)) / (dayStep * 1440 * MS_PER_MINUTE));
@@ -1020,7 +1020,7 @@ class TimeAxis extends Base {
             return this.addTick(s, 'day', steps * dayStep)
         }
 
-        const
+        let
             ms      = d.getTime(),
             stepMs  = mins * MS_PER_MINUTE,
             startMs = this.start.getTime(),
@@ -1041,7 +1041,7 @@ class TimeAxis extends Base {
      * @returns {Date}
      */
     snapToWorkingTime(date, direction=1) {
-        const
+        let
             me = this,
             d  = me.toDate(date);
 

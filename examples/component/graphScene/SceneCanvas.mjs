@@ -46,7 +46,7 @@ class SceneCanvas extends SharedCanvas {
     construct(config) {
         super.construct(config);
 
-        const me = this;
+        let me = this;
 
         // mousemove and wheel are not on the main thread's global target list: local listeners, the wheel
         // non-passive so the page does not scroll while the scene zooms
@@ -89,13 +89,13 @@ class SceneCanvas extends SharedCanvas {
      * @protected
      */
     async drawScene(scene) {
-        const me = this, sent = ++me.scenesSent, {renderer, windowId} = me;
+        let me = this, sent = ++me.scenesSent, {renderer, windowId} = me;
 
         me.drawn = false;
 
         await renderer.setScene({...scene, windowId});
 
-        const drawn = await renderer.whenDrawn({windowId});
+        let drawn = await renderer.whenDrawn({windowId});
 
         if (!me.isDestroyed && sent === me.scenesSent) {
             me.drawn = drawn

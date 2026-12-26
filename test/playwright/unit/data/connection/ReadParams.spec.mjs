@@ -67,7 +67,7 @@ test.describe('Xhr and Fetch reads send their params in a form the server can de
         globalThis.fetch = async (url, options) => {
             requested.push({headers: Object.fromEntries(options.headers), url});
 
-            return {json: async () => ({}), ok: true, redirected: false, status: 200, statusText: 'OK', type: 'basic', url}
+            return {ok: true, redirected: false, status: 200, statusText: 'OK', text: async () => '{}', type: 'basic', url}
         }
     });
 

@@ -125,6 +125,60 @@ test.describe('Portal Home closing Connect invitation & Features copy', () => {
         }
     });
 
+    test('AiToolchain Brain cards link to first-party neomjs.com /learn/agentos routes in both routerModes', async () => {
+        const
+            originalRouterMode    = Neo.config.routerMode,
+            originalWindowConfigs = Neo.windowConfigs;
+
+        Neo.config.routerMode = 'hash';
+        Neo.windowConfigs     = {
+            ...(originalWindowConfigs || {}),
+            'pathname-win': {...Neo.config, routerMode: 'pathname'},
+            'hash-win'    : {...Neo.config, routerMode: 'hash'}
+        };
+
+        const view = Neo.create(AiToolchain, {appName});
+
+        try {
+            await view.initVnode();
+
+            const cards = view.items[0].items[1].items;
+
+            expect(cards.map(card => card.header)).toEqual([
+                'Neural Link',
+                'Active Hybrid GraphRAG',
+                'Dream Pipeline',
+                'The Night Shift',
+                'Self-Healing',
+                'The Cross-Family Institution'
+            ]);
+
+            const slugs = ['NeuralLink', 'MemoryCore', 'DreamPipeline', 'SwarmIntelligence', 'SelfHealing', 'FlatPeerInstitution'];
+
+            for (const windowId of ['hash-win', 'pathname-win']) {
+                view.windowId = windowId;
+
+                cards.forEach((card, index) => {
+                    const href = card.vdom.href;
+
+                    expect(href).not.toContain('github.com');
+                    expect(href).toContain(`/learn/agentos/${slugs[index]}`);
+                    expect(href).not.toMatch(/\.md$/)
+                })
+            }
+
+            // The five federated guides are not in the engine's learn/ tree: they must stay canonical absolute URLs
+            cards.slice(1).forEach((card, index) => {
+                expect(card.vdom.href).toBe(`https://neomjs.com/learn/agentos/${slugs[index + 1]}`);
+                expect(card.vdom.target).toBe('_blank')
+            })
+        } finally {
+            Neo.config.routerMode = originalRouterMode;
+            Neo.windowConfigs     = originalWindowConfigs;
+            view.destroy()
+        }
+    });
+
     test('ServicesContainer.resolveTargetSection resolves maintainers targets and returns null for bare services', () => {
         expect(ServicesContainer.resolveTargetSection({hashString: '/services', fragment: 'maintainers'})).toBe('maintainers');
         expect(ServicesContainer.resolveTargetSection({hashString: '/services/maintainers'})).toBe('maintainers');

@@ -2,6 +2,8 @@ import Base      from './Base.mjs';
 import DomAccess from '../DomAccess.mjs';
 
 /**
+ * @summary Addon exposing the popover plugin's show, hide and toggle to the App Worker.
+ *
  * Addon for Popover
  * @class Neo.main.addon.Popover
  * @extends Neo.main.addon.Base

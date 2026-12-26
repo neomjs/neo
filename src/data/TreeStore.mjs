@@ -71,7 +71,7 @@ class TreeStore extends Store {
          */
         pathNormalizer_: null,
         /**
-         * If true, expanding a node will automatically collapse its siblings.
+         * If true, expanding a node will automatically collapse its siblings. This includes root nodes.
          * @member {Boolean} singleExpand=false
          */
         singleExpand: false
@@ -166,6 +166,20 @@ class TreeStore extends Store {
         }
 
         affectedParents.add(parentId)
+    }
+
+    /**
+     * @summary Refuses a history: expanding, collapsing and moving a node are field writes here, which a
+     * field-edit history would record as undo steps, each dropping the redo tail.
+     * @param {Object|Neo.data.StoreHistory|null} value
+     * @param {Object|Neo.data.StoreHistory|null} oldValue
+     * @protected
+     * @returns {null}
+     */
+    beforeSetHistory(value, oldValue) {
+        value && Neo.logError(`${this.className}: a TreeStore does not support history`);
+
+        return null
     }
 
     /**
@@ -415,14 +429,14 @@ class TreeStore extends Store {
         // 1. Turbo Mode Soft Hydration (from Store.mjs)
         // Since we are sorting the *entire* tree, we must hydrate all nodes, not just visible ones.
         if (!me.autoInitRecords && me.model?.hasComplexFields && me.sorters.length > 0) {
-            const
+            let
                 sortProperties = me.sorters.map(s => s.property),
                 len            = sortProperties.length;
 
             for (let item of me.#allRecordsMap.values()) {
                 if (!RecordFactory.isRecord(item)) {
                     for (let i = 0; i < len; i++) {
-                        const property = sortProperties[i];
+                        let property = sortProperties[i];
                         if (!Object.hasOwn(item, property)) {
                             me.resolveField(item, property)
                         }
@@ -471,8 +485,9 @@ class TreeStore extends Store {
     }
 
     /**
-     * Expands a node by projecting its visible children from the Structural Layer
+     * @summary Expands a node by projecting its visible children from the Structural Layer
      * into the flat Projection Layer (`_items`).
+     *
      * Supports asynchronous loading if children are missing and an API/URL is configured.
      * @param {String|Number|Object|Neo.data.Record} nodeId
      */
@@ -486,8 +501,8 @@ class TreeStore extends Store {
 
         let key = me.getKey(node);
 
-        if (me.singleExpand && node.parentId != null && node.parentId !== '') {
-            let siblings = me.#childrenMap.get(node.parentId) || [];
+        if (me.singleExpand) {
+            let siblings = me.getRawChildren(me.normalizeParentKey(node.parentId));
             for (let i = 0, len = siblings.length; i < len; i++) {
                 let sibling = siblings[i];
                 if (sibling !== node && sibling.collapsed === false) {
@@ -618,25 +633,25 @@ class TreeStore extends Store {
      * 4. **Descendant Preservation:** If an ancestor explicitly matches the filter, its `ancestorMatched` flag
      *    cascades down, keeping all of its descendants visible and structurally intact.
      * 5. **Mask Application:** A `_keptNodes` Set is generated. The flat `_items` projection (`collectVisibleDescendants`)
-     *    is then re-calculated using this Set as a visibility mask.
+     *    is then re-calculated using this Set as a visibility mask, followed by the value bands.
      *
      * @protected
      * @fires filter
      */
     filter() {
-        let   me            = this;
-        const activeFilters = me.filters.filter(f => f.effective);
+        let me            = this;
+        let activeFilters = me.filters.filter(f => f.effective);
 
         // 1. Soft hydration (raw items in Turbo Mode or unhydrated tree nodes)
         if (me.model?.hasComplexFields && activeFilters.length > 0) {
-            const filterProperties = activeFilters.flatMap(f => f.fields || (f.property === null ? [] : [f.property])),
+            let   filterProperties = activeFilters.flatMap(f => f.fields || (f.property === null ? [] : [f.property])),
                   len              = filterProperties.length;
 
             if (len > 0) {
                 for (let item of me.#allRecordsMap.values()) {
                     if (!RecordFactory.isRecord(item)) {
                         for (let i = 0; i < len; i++) {
-                            const property = filterProperties[i];
+                            let property = filterProperties[i];
                             if (!Object.hasOwn(item, property)) {
                                 me.resolveField(item, property)
                             }
@@ -646,7 +661,7 @@ class TreeStore extends Store {
             }
         }
 
-        const isFilteredFlag = activeFilters.length > 0;
+        let isFilteredFlag = activeFilters.length > 0;
         me[isFiltered] = isFilteredFlag;
 
         if (!isFilteredFlag) {
@@ -654,9 +669,9 @@ class TreeStore extends Store {
         } else {
             me._keptNodes = new Set();
 
-            const evaluators = activeFilters.map(filter => filter.createEvaluator());
+            let evaluators = activeFilters.map(filter => filter.createEvaluator());
 
-            const evaluateNode = (node, ancestorMatched) => {
+            let evaluateNode = (node, ancestorMatched) => {
                 let key = me.getKey(node);
 
                 let matchesSelf = true;
@@ -719,6 +734,8 @@ class TreeStore extends Store {
         for (let parentId of me.#childrenMap.keys()) {
             me.updateSiblingStats(parentId)
         }
+
+        me.calcValueBands();
 
         if (me[updatingIndex] === 0) {
             me.fire('filter', {
@@ -848,7 +865,7 @@ class TreeStore extends Store {
      * @protected
      */
     getRow(key) {
-        const me = this;
+        let me = this;
         return super.getRow(key) ?? me.#allRecordsMap.get(me.#allRecordsMap.has(key) ? key : me.getCanonicalKey(key))
     }
 
@@ -960,18 +977,18 @@ class TreeStore extends Store {
         let me = this;
 
         // Base Store handles instantiation and updating the primary Collection maps
-        const record = super.hydrateRecord(item, index);
+        let record = super.hydrateRecord(item, index);
 
         // If the item WAS a raw object, and IS NOW a Record, we must heal the Tree maps
         if (record && !RecordFactory.isRecord(item)) {
-            const key = me.getKey(record);
+            let key = me.getKey(record);
 
             // Heal the all-records map
             me.#allRecordsMap.set(key, record);
 
             // Heal the children map to keep structural references consistent
-            const parentId = me.normalizeParentKey(item.parentId);
-            const siblings = me.#childrenMap.get(parentId);
+            let parentId = me.normalizeParentKey(item.parentId);
+            let siblings = me.#childrenMap.get(parentId);
 
             if (siblings) {
                 // Identity finds the raw object in practice. A re-add replaces it in the Structural Layer while the
@@ -1212,7 +1229,7 @@ class TreeStore extends Store {
                     }
 
                     if (isHydratedUpdate) {
-                        const updateFields = {};
+                        let updateFields = {};
                         for (const [k, v] of Object.entries(data)) {
                             if (v !== undefined) updateFields[k] = v
                         }
@@ -1316,7 +1333,7 @@ class TreeStore extends Store {
                     }
 
                     // Reconcile Projection Layer visibility for replacements, moves, and new nodes
-                    const queueVisibleSubtreeRemoval = (root, startIdx) => {
+                    let queueVisibleSubtreeRemoval = (root, startIdx) => {
                         let descendants = [];
                         me.collectAllDescendants(root, descendants);
                         for (let j = startIdx, dLen = descendants.length; j < dLen; j++) {
@@ -1373,11 +1390,11 @@ class TreeStore extends Store {
         // would impose an order the consumer explicitly opted out of — and only on the hidden path,
         // which is a fresh divergence between hidden and visible in the opposite direction from the
         // one this block exists to close.
-        const hasProjectionChanges = visibleReplacements.length > 0 || visibleToRemove.length > 0 || expandedParents.length > 0 || pendingVisibleNodes.length > 0 || hydratedUpdates.length > 0;
+        let hasProjectionChanges = visibleReplacements.length > 0 || visibleToRemove.length > 0 || expandedParents.length > 0 || pendingVisibleNodes.length > 0 || hydratedUpdates.length > 0;
 
         if (me.autoSort && me.sorters?.length > 0 && !hasProjectionChanges) {
             for (const pid of affectedParents) {
-                const siblings = me.#childrenMap.get(pid);
+                let siblings = me.#childrenMap.get(pid);
 
                 siblings?.length > 1 && me.sortArray(siblings)
             }
@@ -1409,7 +1426,7 @@ class TreeStore extends Store {
         }
 
         // Fast path: full clear/reload or bulk load into an empty projection delegates directly to super.splice.
-        const isFullClear = index === 0 && removeCountOrToRemoveArray === me.count;
+        let isFullClear = index === 0 && removeCountOrToRemoveArray === me.count;
 
         if (isFullClear || (!me._items?.length && visibleReplacements.length === 0 && visibleToRemove.length === 0 && expandedParents.length === 0 && hydratedUpdates.length === 0)) {
             for (i = 0, len = pendingVisibleNodes.length; i < len; i++) {
@@ -1570,7 +1587,7 @@ class TreeStore extends Store {
                     }
 
                     if (toInsert.length > 5000) {
-                        const beginning = items.slice(0, targetIndex),
+                        let   beginning = items.slice(0, targetIndex),
                               end       = items.slice(targetIndex);
 
                         items = me._items = beginning.concat(toInsert, end)
@@ -1649,13 +1666,14 @@ class TreeStore extends Store {
     }
 
     /**
-     * @summary Extends Store's key transaction to synchronize the tree's structural maps before edit notifications.
+     * @summary Extends Store's key transaction to synchronize the tree's structural maps and filter mask before edit notifications.
      *
      * In a standard Collection, updating a key just changes the primary lookup maps.
-     * However, in a TreeStore, a node's key is critical for both the O(1) `#allRecordsMap` lookup
-     * AND structural integrity in `#childrenMap` (where a node's key acts as the `parentId` for its children).
+     * However, in a TreeStore, a node's key is critical for the O(1) `#allRecordsMap` lookup,
+     * structural integrity in `#childrenMap` (where a node's key acts as the `parentId` for its children),
+     * and the `_keptNodes` filter visibility mask.
      *
-     * This override safely transitions both layers without creating ghost nodes or orphaned branches.
+     * This override safely transitions all layers without creating ghost nodes or orphaned branches.
      *
      * @param {Object|Neo.data.Record} item
      * @param {Number|String} newKey
@@ -1663,12 +1681,10 @@ class TreeStore extends Store {
      * @protected
      */
     updateKeyMaps(item, newKey) {
-        let me = this,
+        let me     = this,
             oldKey = me.getKey(item);
 
-        if (oldKey === newKey) {
-            return false;
-        }
+        if (oldKey === newKey) return false;
 
         // 1. Update the base Collection layer (Projection maps & allItems)
         super.updateKeyMaps(item, newKey);
@@ -1696,6 +1712,9 @@ class TreeStore extends Store {
                 }
             }
         }
+
+        // 4. Heal _keptNodes (Filter Mask)
+        me._keptNodes?.delete(oldKey) && me._keptNodes.add(newKey);
 
         return true;
     }
@@ -1784,5 +1803,47 @@ class TreeStore extends Store {
         }
     }
 }
+
+/**
+ * Fires after filtering or a non-silent filter clear rebuilds the visible tree projection, outside a bulk update.
+ * @event filter
+ * @param {Object}           data
+ * @param {Boolean}          data.isFiltered True while at least one filter is active
+ * @param {Neo.data.TreeStore} data.scope     This store
+ */
+
+/**
+ * Fires after a non-silent `collapseAll()` or `expandAll()` rebuilds the visible tree projection, outside a bulk update.
+ * @event load
+ * @param {Object}    data
+ * @param {Boolean}   data.forceViewData Always true, requesting a full view refresh
+ * @param {Object[]}  data.items         The visible items
+ */
+
+/**
+ * Fires after a non-silent hierarchical sort rebuilds the visible tree projection, outside a bulk update.
+ * @event sort
+ * @param {Object}           data
+ * @param {Object[]}         data.items         The visible items in their new order
+ * @param {Object[]}         data.previousItems The visible items in their old order
+ * @param {Neo.data.TreeStore} data.scope        This store
+ */
+
+/**
+ * Fires after a non-silent splice with an addition or removal request, including changes confined to hidden nodes.
+ * @event mutate
+ * @param {Object}                 data
+ * @param {Object|Object[]|null|undefined} data.addedItems Added input or visible items; null or undefined on a hidden removal-only path
+ * @param {Boolean|undefined}      data.preventBubbleUp Internal bubbling control
+ * @param {Object[]}               data.removedItems    The removed nodes, including their descendants
+ */
+
+/**
+ * Fires when the children of a node could not be loaded. The node has `hasError: true` then.
+ * @event loadError
+ * @param {Object}          data
+ * @param {Error}           data.error
+ * @param {Neo.data.Record} data.record The node
+ */
 
 export default Neo.setupClass(TreeStore);

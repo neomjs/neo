@@ -140,7 +140,7 @@ test.describe('Neo.dashboard.dock.Workspace in-place commit into a split', () =>
 
         const shell = workspace.items[0];
 
-        workspace.onDockZoneDocumentChange(adoptTerminal(createDocument()), {operation: 'transferNode'});
+        workspace.onDockZoneDocumentChange({descriptor: {operation: 'transferNode'}, document: adoptTerminal(createDocument())});
 
         await settleWithin(settleRefreshTail(workspace), 5000);
 

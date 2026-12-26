@@ -26,7 +26,7 @@ const
     ADDON_PACKAGE = '@fixture/native-hooks',
     ADDON_CLASS   = 'Fixture.main.addon.DeltaObserver',
     ADDON_PATH    = `node_modules/${ADDON_PACKAGE}/browser/hooks/DeltaObserver`,
-    LINKED        = ['@fortawesome/fontawesome-free', 'acorn', 'astring', 'esbuild', 'fs-extra', 'html-minifier-terser', 'terser', 'webpack', 'webpack-hook-plugin', ...BROWSER_BUNDLES],
+    LINKED        = ['@fortawesome/fontawesome-free', 'acorn', 'astring', 'esbuild', 'fs-extra', 'html-minifier-terser', 'terser', 'webpack', ...BROWSER_BUNDLES],
     MIME          = {'.css': 'text/css', '.html': 'text/html', '.json': 'application/json', '.js': 'text/javascript', '.mjs': 'text/javascript'};
 
 /**
@@ -170,13 +170,12 @@ const createWorkspace = workspace => {
 };
 
 /**
- * @summary Builds the installed Engine's actual Main config; asset-copy hooks are replaced by one explicit config copy.
+ * @summary Builds the installed Engine's actual Main config, including its external assets.
  * @param {String} workspace
  * @param {String} mode Development or production Webpack mode.
  * @returns {Object} The child process result, including build diagnostics.
  */
 const buildMainBundle = (workspace, mode) => spawnSync(process.execPath, ['--input-type=module', '-e', `
-    import fs from 'node:fs';
     import path from 'node:path';
     import {pathToFileURL} from 'node:url';
     import webpack from 'webpack';
@@ -185,7 +184,6 @@ const buildMainBundle = (workspace, mode) => spawnSync(process.execPath, ['--inp
           {default: config} = await import(pathToFileURL(path.join(engine,
               'buildScripts/webpack/${mode}/webpack.config.main.mjs')).href);
 
-    config.plugins = config.plugins.filter(plugin => plugin.constructor?.name !== 'WebpackHookPlugin');
     const compiler = webpack(config);
     const stats = await new Promise((resolve, reject) => compiler.run((error, result) => error ? reject(error) : resolve(result)));
     await new Promise((resolve, reject) => compiler.close(error => error ? reject(error) : resolve()));
@@ -193,7 +191,6 @@ const buildMainBundle = (workspace, mode) => spawnSync(process.execPath, ['--inp
         console.error(stats.toString({all: false, errors: true}));
         process.exitCode = 1
     } else {
-        fs.copyFileSync(path.join(engine, 'src/DefaultConfig.mjs'), path.join(config.output.path, 'DefaultConfig.mjs'));
         console.log('MAIN-BUNDLE ' + JSON.stringify({mode: config.mode, output: config.output.path}))
     }
 `], {cwd: workspace, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024});

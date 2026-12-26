@@ -30,7 +30,7 @@ class TopologyToolbar extends Toolbar {
      * @param {Object} config
      */
     construct(config) {
-        const me        = this,
+        let me          = this,
               workspace = config.workspace ?? me.workspace;
 
         super.construct({
@@ -75,8 +75,8 @@ class TopologyToolbar extends Toolbar {
      * @protected
      */
     historyStepBadge(count) {
-        const provider = TransactionManager.getProvider(this.workspace.topologyGroupId),
-              steps    = provider ? count(provider) : 0;
+        let provider = TransactionManager.getProvider(this.workspace.topologyGroupId),
+              steps  = provider ? count(provider) : 0;
 
         return Number.isFinite(steps) && steps > 0 ? `${steps}` : null
     }

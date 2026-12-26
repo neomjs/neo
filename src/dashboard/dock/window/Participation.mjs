@@ -8,6 +8,8 @@ import Preview           from '../interaction/Preview.mjs';
 import PreviewContract   from '../model/PreviewContract.mjs';
 
 /**
+ * @summary The adapter-tier composition that makes one dock workspace a cross-window drag participant.
+ *
  * @class Neo.dashboard.dock.window.Participation
  * @extends Neo.core.Base
  *
@@ -26,7 +28,7 @@ import PreviewContract   from '../model/PreviewContract.mjs';
  * - **Foreign drop** (the item belongs to a sibling window's workspace on the same App-Worker
  *   heap): the converted `addTab`/`splitNode` descriptor becomes the nested `target` of ONE
  *   semantic `transferItem` operation, executed through the landed atomic two-document executor
- *   ({@link Neo.dashboard.dock.model.WorkspaceDocument#transferItem}) — commit-or-neither, item record verbatim,
+ *   ({@link Neo.dashboard.dock.model.Operations#transferItem}) — commit-or-neither, item record verbatim,
  *   live component instances move and are never re-instantiated (§2.6). The adapter publishes
  *   those finite documents unchanged. Durable placement intent belongs to the separate topology
  *   hint layer; once that layer exists, its workspace-set owner must join it to the document-pair
@@ -402,7 +404,7 @@ class Participation extends Base {
      * @protected
      */
     defaultIsDragEmbodimentLive(payload) {
-        const {dragEmbodiment} = this;
+        let {dragEmbodiment} = this;
 
         return typeof dragEmbodiment?.snapshot === 'function'
             ? dragEmbodiment.snapshot(payload?.draggedItem?.dockItemId)?.settled === true
@@ -415,10 +417,10 @@ class Participation extends Base {
      * @returns {Promise<Boolean>}
      */
     async defaultAwaitDragEmbodiment(payload) {
-        const preview = this.resolveAffordances()?.preview;
+        let preview = this.resolveAffordances()?.preview;
         if (!this.dragEmbodiment || !preview?.dockPreview) return false;
 
-        const [settled] = await Promise.all([
+        let [settled] = await Promise.all([
             this.dragEmbodiment.whenSettled(this.getDragEmbodimentIdentity(payload)),
             preview.promiseUpdate?.()
         ]);
@@ -432,7 +434,7 @@ class Participation extends Base {
      * @protected
      */
     defaultAwaitPreviewable() {
-        const affordances = this.resolveAffordances();
+        let affordances = this.resolveAffordances();
 
         if (!affordances || affordances.geometry) return null;
 
@@ -454,7 +456,7 @@ class Participation extends Base {
             return null
         }
 
-        const committed = workspace.onDockZoneDocumentChange(result.document, operation, workspace);
+        let committed = workspace.onDockZoneDocumentChange({descriptor: operation, document: result.document, source: workspace});
         return committed?.then ? committed.then(() => result) : result
     }
 
@@ -570,10 +572,10 @@ class Participation extends Base {
             return null
         }
 
-        const match = panes.find(([, entry]) => entry.windowId === movingWindowId);
+        let match = panes.find(([, entry]) => entry.windowId === movingWindowId);
         if (!match) return null;
 
-        const
+        let
             [, entry]   = match,
             ownershipId = me.ownershipId,
             registered  = Boolean(me.workspaceSet?.has(entry.workspaceKey)),
@@ -591,7 +593,7 @@ class Participation extends Base {
         let groupNodeId = null;
 
         if (registered && itemIds.length > 1) {
-            const nativeGroupId = workspace.nativeWindows.groupId ?? null;
+            let nativeGroupId = workspace.nativeWindows.groupId ?? null;
 
             if (!nativeGroupId || nativeGroupId !== ownershipId || me.workspaceSet.resolveGroupId?.() !== nativeGroupId) {
                 return null
@@ -604,12 +606,12 @@ class Participation extends Base {
             }
 
             // Admit only a complete catalog whose owner is in the center subtree.
-            const
+            let
                 subtreeNodeIds = WorkspaceDocument.reachableNodeIds({nodes: document.nodes, root: groupNodeId}),
                 subtreeItemIds = new Set();
 
             subtreeNodeIds.forEach(nodeId => {
-                const node = document.nodes[nodeId];
+                let node = document.nodes[nodeId];
 
                 if (node?.type === 'tabs') {
                     (node.items || []).forEach(subtreeItemId => subtreeItemIds.add(subtreeItemId))
@@ -722,7 +724,7 @@ class Participation extends Base {
                 return null
             }
 
-            const sourceDocument = (me.getForeignDocument ?? me.defaultGetForeignDocument).call(me, sourceWorkspaceId);
+            let sourceDocument = (me.getForeignDocument ?? me.defaultGetForeignDocument).call(me, sourceWorkspaceId);
 
             if (!sourceDocument || !publishTransfer ||
                 operation.operation !== 'transferNode' || operation.nodeId !== groupNodeId ||
@@ -730,19 +732,19 @@ class Participation extends Base {
                 return null
             }
 
-            const descriptor = {
+            let descriptor = {
                 ...operation,
                 sourceWorkspaceId,
                 targetWorkspaceId: me.workspaceId
             };
 
-            const result = Operations.transferNode(sourceDocument, document, descriptor);
+            let result = Operations.transferNode(sourceDocument, document, descriptor);
 
             if (result.errors.length) {
                 return null
             }
 
-            const published = publishTransfer({
+            let published = publishTransfer({
                 descriptor,
                 sourceDocument   : result.sourceDocument,
                 sourceWorkspaceId,
@@ -762,7 +764,7 @@ class Participation extends Base {
             return (me.commitLocal ?? me.defaultCommitLocal).call(me, operation, draggedItem) ?? null
         }
 
-        const sourceDocument = sourceWorkspaceId != null
+        let sourceDocument = sourceWorkspaceId != null
             ? (me.getForeignDocument ?? me.defaultGetForeignDocument).call(me, sourceWorkspaceId)
             : null;
 
@@ -770,7 +772,7 @@ class Participation extends Base {
             return null
         }
 
-        const descriptor = {
+        let descriptor = {
             operation        : 'transferItem',
             itemId,
             sourceWorkspaceId,
@@ -778,13 +780,13 @@ class Participation extends Base {
             target           : operation
         };
 
-        const result = Operations.transferItem(sourceDocument, document, descriptor);
+        let result = Operations.transferItem(sourceDocument, document, descriptor);
 
         if (result.errors.length) {
             return null
         }
 
-        const published = publishTransfer({
+        let published = publishTransfer({
             descriptor,
             sourceDocument   : result.sourceDocument,
             sourceWorkspaceId,

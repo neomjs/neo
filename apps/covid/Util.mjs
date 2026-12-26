@@ -1,6 +1,8 @@
 import Base from '../../src/core/Base.mjs';
 
 /**
+ * @summary Number, percentage and flag formatters for the covid demo app, used by its table, gallery, helix and header views.
+ *
  * Static utility class
  * @class Covid.Util
  * @extends Neo.core.Base
@@ -80,12 +82,12 @@ class Util extends Base {
             return null
         }
 
-        const map = {
-            'bosnia'                               : 'bosnia-and-herzegovina',
-            'cabo-verde'                           : 'cape-verde',
-            'car'                                  : 'central-african-republic',
-            'caribbean-netherlands'                : 'netherlands',
-            'channel-islands'                      : 'jersey',
+        let map = {
+            'bosnia'               : 'bosnia-and-herzegovina',
+            'cabo-verde'           : 'cape-verde',
+            'car'                  : 'central-african-republic',
+            'caribbean-netherlands': 'netherlands',
+            'channel-islands'      : 'jersey',
             'côte-d\'ivoire'                       : 'ivory-coast',
             'congo'                                : 'republic-of-the-congo',
             'congo,-the-democratic-republic-of-the': 'democratic-republic-of-congo',

@@ -1,3 +1,5 @@
+import {getWorkerGenerationQuery} from '../../src/util/WorkerGeneration.mjs';
+
 /**
  * @summary Binds a page's own SharedWorker App Worker through the browser's CDP targets, behind the `evaluate`
  * a Playwright `Worker` offers, so the off-socket `neuralLink` adapter serves SharedWorker apps unchanged.
@@ -11,29 +13,49 @@
  */
 
 /**
- * @summary Reads the absolute script URL the page's own App Worker loads, the way
+ * @summary Reads the parts a page's own SharedWorker script URL is built from, the way
  * `Neo.worker.Manager#createWorker` builds it, or null while the page has no Neo main thread yet.
- * @param {Object} page A Playwright `Page`
- * @returns {Promise<String|null>}
+ * @param {Object} page           A Playwright `Page`
+ * @param {String} [name='app']   Worker key under `Neo.worker.Manager.workers` (e.g. `'app'`, `'canvas'`)
+ * @returns {Promise<Object|null>} `{basePath, baseURI, buildId, environment, fileName, workerGeneration}`
  */
-async function readPageAppWorkerUrl(page) {
+async function readPageWorkerConfig(page, name = 'app') {
     try {
-        return await page.evaluate(() => {
-            const neo = globalThis.Neo,
-                  app = neo?.worker?.Manager?.workers?.app;
+        return await page.evaluate(workerName => {
+            const neo    = globalThis.Neo,
+                  worker = neo?.worker?.Manager?.workers?.[workerName];
 
-            if (!app) {
+            if (!worker) {
                 return null
             }
 
-            const {buildId, workerBasePath} = neo.config,
-                  buildQuery                = buildId ? `?buildId=${encodeURIComponent(buildId)}` : '';
+            const {buildId, environment, workerBasePath, workerGeneration} = neo.config;
 
-            return new URL((app.basePath || workerBasePath) + app.fileName + buildQuery, document.baseURI).href
-        })
+            return {
+                basePath: worker.basePath || workerBasePath,
+                baseURI : document.baseURI,
+                buildId,
+                environment,
+                fileName: worker.fileName,
+                workerGeneration
+            }
+        }, name)
     } catch {
         return null
     }
+}
+
+/**
+ * @summary Reads the absolute script URL a page's own SharedWorker loads, keyed by the same
+ * `getWorkerGenerationQuery` the worker Manager applies, or null while the page has no Neo main thread yet.
+ * @param {Object} page         A Playwright `Page`
+ * @param {String} [name='app'] Worker key under `Neo.worker.Manager.workers`
+ * @returns {Promise<String|null>}
+ */
+async function readPageWorkerUrl(page, name = 'app') {
+    const config = await readPageWorkerConfig(page, name);
+
+    return config && new URL(config.basePath + config.fileName + getWorkerGenerationQuery(config), config.baseURI).href
 }
 
 /**
@@ -67,9 +89,9 @@ function toLogEntry({args = [], type = 'log'}) {
 }
 
 /**
- * @summary Attaches to the page's own SharedWorker App Worker and returns a `Worker`-shaped handle, or null
- * while the page has none yet (or the browser offers no CDP). Two candidates for the page's App Worker URL in its
- * context throw instead of binding either.
+ * @summary Attaches to a page's own named SharedWorker (`'app'`, `'canvas'`, etc.) and returns a `Worker`-shaped
+ * handle, or null while the page has none yet (or the browser offers no CDP). Two candidates for that script URL
+ * in the page's context throw instead of binding either.
  *
  * The handle's `evaluate(fn, arg)` runs `fn(arg)` inside the worker and resolves its value, awaiting promises,
  * so `createDedicatedWorkerAppConnection` and `disconnectTestWriter` accept it unchanged. Its `close()` detaches
@@ -79,23 +101,26 @@ function toLogEntry({args = [], type = 'log'}) {
  *
  * The attached session keeps the SharedWorker alive past its last client, and a worker kept that way never answers
  * again. A caller therefore closes the handle before the page navigates, or the next document connects to that
- * survivor while its Data, VDom and Canvas siblings start fresh, and never finishes booting. It also closes the
- * handle when the last window closes, or a call made after it waits forever.
+ * survivor while its sibling workers start fresh, and never finishes booting. It also closes the handle when the
+ * last window closes, or a call made after it waits forever.
  * @param {Object}   options
- * @param {Object}   options.browser     A Playwright `Browser`
- * @param {Function} [options.onConsole] Receives each console entry the worker logs, as `{message, timestamp, type}`
- * @param {Object}   options.page        A Playwright `Page`
+ * @param {Object}   options.browser      A Playwright `Browser`
+ * @param {String}   [options.name='app'] Worker key under `Neo.worker.Manager.workers`
+ * @param {Function} [options.onConsole]  Receives each console entry the worker logs, as `{message, timestamp, type}`
+ * @param {Object}   options.page         A Playwright `Page`
  * @returns {Promise<Object|null>} `{close, evaluate, targetId, url}`
  */
-export async function attachPageSharedAppWorker({browser, onConsole, page}) {
+export async function attachPageSharedWorker({browser, name = 'app', onConsole, page}) {
     if (typeof browser?.newBrowserCDPSession !== 'function') {
         return null
     }
 
     const browserContextId = await readBrowserContextId(page),
-          appWorkerUrl     = await readPageAppWorkerUrl(page);
+          workerUrl        = await readPageWorkerUrl(page, name),
+          isApp            = name === 'app',
+          workerLabel      = isApp ? 'SharedWorker App Worker' : `SharedWorker "${name}"`;
 
-    if (!browserContextId || !appWorkerUrl) {
+    if (!browserContextId || !workerUrl) {
         return null
     }
 
@@ -104,13 +129,13 @@ export async function attachPageSharedAppWorker({browser, onConsole, page}) {
     try {
         const {targetInfos} = await cdp.send('Target.getTargets'),
               candidates    = targetInfos.filter(info => info.type === 'shared_worker' &&
-                  info.browserContextId === browserContextId && info.url === appWorkerUrl);
+                  info.browserContextId === browserContextId && info.url === workerUrl);
 
         if (candidates.length > 1) {
-            const error = new Error(`${candidates.length} SharedWorker App Workers in the page's context load ` +
-                `${appWorkerUrl}; refusing to guess which one is the page's own.`);
+            const error = new Error(`${candidates.length} ${workerLabel}s in the page's context load ` +
+                `${workerUrl}; refusing to guess which one is the page's own.`);
 
-            error.name = 'AmbiguousSharedAppWorkerError';
+            error.name = isApp ? 'AmbiguousSharedAppWorkerError' : 'AmbiguousSharedWorkerError';
             throw error
         }
 
@@ -158,7 +183,7 @@ export async function attachPageSharedAppWorker({browser, onConsole, page}) {
          */
         const send = (method, params = {}) => new Promise((resolve, reject) => {
             if (closed) {
-                reject(new Error('The SharedWorker App Worker session closed.'));
+                reject(new Error(`The ${workerLabel} session closed.`));
                 return
             }
 
@@ -179,7 +204,7 @@ export async function attachPageSharedAppWorker({browser, onConsole, page}) {
             url     : () => target.url,
 
             async close() {
-                settleClosed('The SharedWorker App Worker session closed.');
+                settleClosed(`The ${workerLabel} session closed.`);
                 await cdp.detach().catch(() => {})
             },
 
@@ -201,4 +226,18 @@ export async function attachPageSharedAppWorker({browser, onConsole, page}) {
         await cdp.detach().catch(() => {});
         throw error
     }
+}
+
+/**
+ * @summary Attaches to the page's own SharedWorker App Worker and returns a `Worker`-shaped handle, or null
+ * while the page has none yet (or the browser offers no CDP). Two candidates for the page's App Worker URL in its
+ * context throw instead of binding either.
+ * @param {Object}   options
+ * @param {Object}   options.browser     A Playwright `Browser`
+ * @param {Function} [options.onConsole] Receives each console entry the worker logs, as `{message, timestamp, type}`
+ * @param {Object}   options.page        A Playwright `Page`
+ * @returns {Promise<Object|null>} `{close, evaluate, targetId, url}`
+ */
+export async function attachPageSharedAppWorker({browser, onConsole, page}) {
+    return attachPageSharedWorker({browser, name: 'app', onConsole, page})
 }

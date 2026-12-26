@@ -4,6 +4,7 @@ import VNodeUtil  from '../../../../src/util/VNode.mjs';
 import ArticleApi from '../../api/Article.mjs';
 
 /**
+ * @summary Editor page for writing a new article or changing an existing one.
  * @class RealWorld.view.article.CreateComponent
  * @extends Neo.component.Base
  */
@@ -233,7 +234,7 @@ class CreateComponent extends Component {
                 }),
                 slug: me.slug
             }).then(data => {
-                const errors = data.json.errors;
+                let errors = data.json.errors;
 
                 if (errors) {
                     me.errors = errors;

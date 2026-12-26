@@ -1,9 +1,10 @@
-import ClassSystemUtil from '../util/ClassSystem.mjs';
-import Component       from './Base.mjs';
-import GalleryModel    from '../selection/GalleryModel.mjs';
-import NeoArray        from '../util/Array.mjs';
-import Store           from '../data/Store.mjs';
-import StoreLoading    from '../mixin/StoreLoading.mjs';
+import ClassSystemUtil           from '../util/ClassSystem.mjs';
+import Component                 from './Base.mjs';
+import GalleryModel              from '../selection/GalleryModel.mjs';
+import NeoArray                  from '../util/Array.mjs';
+import Store                     from '../data/Store.mjs';
+import StoreLoading              from '../mixin/StoreLoading.mjs';
+import {moveImage, resourcePath} from '../util/windowImage.mjs';
 
 const catchClickMs = 1000, // A catching touch's own click follows its lift within this
       itemsMounted = Symbol.for('itemsMounted');
@@ -386,12 +387,12 @@ class Gallery extends Component {
      * @protected
      */
     async syncMountedGallery(value) {
-        const me         = this,
-              worker     = Neo.currentWorker,
-              windowId   = me.windowId,
-              generation = ++me.#mountGeneration,
-              current    = () => !me.isDestroying && !me.isDestroyed && me.mounted &&
-                  me.windowId === windowId && me.#mountGeneration === generation;
+        let me         = this,
+            worker     = Neo.currentWorker,
+            windowId   = me.windowId,
+            generation = ++me.#mountGeneration,
+            current    = () => !me.isDestroying && !me.isDestroyed && me.mounted &&
+                me.windowId === windowId && me.#mountGeneration === generation;
 
         me.#pendingInitialSelection = false;
         if (!value) {
@@ -406,7 +407,7 @@ class Gallery extends Component {
                 return
             }
 
-            const data = await worker.promiseMessage(windowId, {
+            let data = await worker.promiseMessage(windowId, {
                 action    : 'readDom',
                 appName   : me.appName,
                 attributes: ['offsetHeight', 'offsetWidth'],
@@ -433,15 +434,15 @@ class Gallery extends Component {
      * A requested key stays pending until its record arrives; a load finishing without it never substitutes a default.
      */
     #selectInitialItem() {
-        const me = this,
-              sm = me.selectionModel;
+        let me = this,
+            sm = me.selectionModel;
 
         if (!me.#pendingInitialSelection || !me.mounted) {
             return
         }
 
-        const selection = sm.getSelection(),
-              count     = Math.min(me.maxItems, me.store.getCount());
+        let selection = sm.getSelection(),
+            count     = Math.min(me.maxItems, me.store.getCount());
         if (!selection.length && !me.selectOnMount) {
             me.#pendingInitialSelection = false;
             return
@@ -450,8 +451,8 @@ class Gallery extends Component {
             return
         }
 
-        const index = Math.max(0, Math.min(count - 1, Math.floor(count / me.amountRows))),
-              key   = selection.length ? selection[0] : me.getRecordId(me.store.getAt(index));
+        let index = Math.max(0, Math.min(count - 1, Math.floor(count / me.amountRows))),
+            key   = selection.length ? selection[0] : me.getRecordId(me.store.getAt(index));
         me.#pendingInitialSelection = false;
         sm.select(key)
     }
@@ -496,8 +497,7 @@ class Gallery extends Component {
      * @protected
      */
     afterSetSelectionModel(value, oldValue) {
-        oldValue?.destroy();
-        this.vnodeInitialized && value.register(this)
+        this.isConstructed && value?.register(this)
     }
 
     afterSetTranslateX() {this.moveOrigin()}
@@ -511,9 +511,20 @@ class Gallery extends Component {
      * @protected
      */
     afterSetWindowId(value, oldValue) {
-        this.#mountGeneration++;
-        this.#pendingInitialSelection = false;
-        super.afterSetWindowId(value, oldValue)
+        let me = this;
+
+        me.#mountGeneration++;
+        me.#pendingInitialSelection = false;
+        super.afterSetWindowId(value, oldValue);
+
+        if (value && oldValue) {
+            let from = resourcePath(oldValue) + 'examples/',
+                to   = resourcePath(value) + 'examples/';
+
+            if (from !== to) {
+                me.getItemsRoot().cn.forEach(item => moveImage(item.cn?.[0]?.cn?.[0], from, to))
+            }
+        }
     }
 
     /**
@@ -575,8 +586,7 @@ class Gallery extends Component {
 
         vdomItem.id = me.getItemVnodeId(me.getRecordId(record));
 
-        let appConfig = Neo.windowConfigs?.[me.windowId] || Neo.config;
-        imageVdom.src = appConfig.resourcesPath + 'examples/' + record.image;
+        imageVdom.src = resourcePath(me.windowId) + 'examples/' + record.image;
 
         imageVdom.style.height = me.itemHeight + 'px';
         imageVdom.style.width  = me.itemWidth  + 'px';
@@ -630,6 +640,15 @@ class Gallery extends Component {
         me.promiseUpdate().then(() => {
             me[itemsMounted] = true
         })
+    }
+
+    /**
+     * @summary Destroys the owned selection model before tearing down the Gallery component.
+     * @param {...*} args
+     */
+    destroy(...args) {
+        this.selectionModel?.destroy?.();
+        super.destroy(...args)
     }
 
     /**
@@ -1191,5 +1210,35 @@ class Gallery extends Component {
         return `translate3d(${x}px, ${y}px, ${z}px)`
     }
 }
+
+/**
+ * Fires on every move of the mouse wheel, with `mouseWheelEnabled`, also when only the depth changed. Code which writes
+ * `translateX` fires nothing. The argument is the value itself, not an object.
+ * @event changeTranslateX
+ * @param {Number} translateX
+ */
+
+/**
+ * Fires on every move of the mouse wheel, with `mouseWheelEnabled`, and when a pinch changed the depth, with
+ * `pinchZoom`. Code which writes `translateZ` fires nothing. The argument is the value itself, not an object.
+ * @event changeTranslateZ
+ * @param {Number} translateZ
+ */
+
+/**
+ * Fires for every click in the gallery, also beside the items, but not for the tap which stopped a coasting swipe.
+ * @event itemClick
+ * @param {Object}                data           The data of the DOM click event
+ * @param {Neo.component.Gallery} data.component
+ * @param {Object[]}              data.path      The DOM nodes of the click, from the inside out
+ */
+
+/**
+ * Fires when a click or an arrow key selects an item, also one which is selected already. Code which selects an item
+ * fires only `selectionChange` on the {@link Neo.selection.GalleryModel selection model}.
+ * @event select
+ * @param {Object}          data
+ * @param {Neo.data.Record} data.record
+ */
 
 export default Neo.setupClass(Gallery);

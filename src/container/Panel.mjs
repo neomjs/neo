@@ -2,7 +2,7 @@ import Container from './Base.mjs';
 import Toolbar   from '../toolbar/Base.mjs';
 
 /**
- * An extended Container supporting multiple docked header toolbars
+ * @summary An extended Container supporting multiple docked header toolbars.
  * @class Neo.container.Panel
  * @extends Neo.container.Base
  */
@@ -35,7 +35,8 @@ class Panel extends Container {
          */
         headers: null,
         /**
-         * @member {Object} items={ntype: 'vbox', align: 'stretch'}
+         * @member {Object} _layout={ntype: 'vbox', align: 'stretch'}
+         * @protected
          * @reactive
          */
         _layout: {

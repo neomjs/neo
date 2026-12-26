@@ -43,7 +43,7 @@ class ViewportController extends Controller {
      * {Object} data
      */
     onFollowSelectionButtonClick(data) {
-        const button = data.component;
+        let button = data.component;
 
         if (button.iconCls === 'fa fa-square') {
             this.helix.followSelection = true;
@@ -91,7 +91,7 @@ class ViewportController extends Controller {
     onRangefieldMounted(id) {
         let field = Neo.getComponent(id);
 
-        this.helix.on(field.eventName, function(value) {
+        this.helix.on(field.eventName, (value) => {
             value = Math.min(Math.max(value, field.minValue), field.maxValue);
             field.value = value
         })

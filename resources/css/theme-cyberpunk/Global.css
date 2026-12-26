@@ -139,11 +139,23 @@
     /* background: a solid brand fill, one grade, as background-accent is */
     --neo-color-background-brand            : var(--neo-palette-brand-700);
 
-    /* background: tinted regions for identity marks and the four statuses */
+    /* background: solid status fills and tinted regions for identity marks and the four statuses */
     --neo-color-background-brand-subtle     : var(--neo-palette-brand-900);
+    --neo-color-background-danger           : var(--neo-palette-danger-400);
+    --neo-color-background-danger-hover     : var(--neo-palette-danger-300);
+    --neo-color-background-danger-active    : var(--neo-palette-danger-200);
     --neo-color-background-danger-subtle    : var(--neo-palette-danger-900);
+    --neo-color-background-warning          : var(--neo-palette-warning-400);
+    --neo-color-background-warning-hover    : var(--neo-palette-warning-300);
+    --neo-color-background-warning-active   : var(--neo-palette-warning-200);
     --neo-color-background-warning-subtle   : var(--neo-palette-warning-900);
+    --neo-color-background-success          : var(--neo-palette-success-400);
+    --neo-color-background-success-hover    : var(--neo-palette-success-300);
+    --neo-color-background-success-active   : var(--neo-palette-success-200);
     --neo-color-background-success-subtle   : var(--neo-palette-success-900);
+    --neo-color-background-info             : var(--neo-palette-info-400);
+    --neo-color-background-info-hover       : var(--neo-palette-info-300);
+    --neo-color-background-info-active      : var(--neo-palette-info-200);
     --neo-color-background-info-subtle      : var(--neo-palette-info-900);
 
     /* text: icons and glyphs take text roles too */
@@ -157,9 +169,13 @@
     --neo-color-text-on-accent              : var(--neo-palette-neutral-950);
     --neo-color-text-brand                  : var(--neo-palette-brand-200);
     --neo-color-text-danger                 : var(--neo-palette-danger-400);
+    --neo-color-text-on-danger              : var(--neo-palette-neutral-950);
     --neo-color-text-warning                : var(--neo-palette-warning-300);
+    --neo-color-text-on-warning             : var(--neo-palette-neutral-950);
     --neo-color-text-success                : var(--neo-palette-success-300);
+    --neo-color-text-on-success             : var(--neo-palette-neutral-950);
     --neo-color-text-info                   : var(--neo-palette-info-300);
+    --neo-color-text-on-info                : var(--neo-palette-neutral-950);
 
     /* border */
     --neo-color-border-default              : var(--neo-palette-neutral-800);

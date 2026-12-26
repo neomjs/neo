@@ -576,4 +576,4 @@ class Resize {
     }
 }
 
-export default Resize;
+export default Neo.gatekeep(Resize, 'Neo.main.draggable.Resize');

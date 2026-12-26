@@ -144,7 +144,7 @@ class MotionSignal extends Base {
      * @static
      */
     static leave(component, clearTimeoutFn = globalThis.clearTimeout.bind(globalThis)) {
-        const entry = component && this.activeMotions.get(component);
+        let entry = component && this.activeMotions.get(component);
 
         if (!entry) return;
 

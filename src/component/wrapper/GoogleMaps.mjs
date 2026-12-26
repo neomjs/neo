@@ -3,6 +3,10 @@ import ClassSystemUtil from '../../util/ClassSystem.mjs';
 import Store           from '../../data/Store.mjs';
 
 /**
+ * @summary Shows a Google map with markers from a `markerStore`.
+ *
+ * `center` and `zoom` set the view, and it fires `markerClick` and `zoomChange`. It needs the `GoogleMaps` main thread
+ * addon and a `googleMapsApiKey` in `neo-config.json`.
  * @class Neo.component.wrapper.GoogleMaps
  * @extends Neo.component.Base
  */
@@ -391,5 +395,23 @@ class GoogleMaps extends Base {
         })
     }
 }
+
+/**
+ * Fires after a click on a marker, after the hook `onMarkerClick()` ran.
+ * @event markerClick
+ * @param {Object}               data
+ * @param {Object}               data.data        The data of the click event
+ * @param {Number|String}        data.data.id     The id of the marker
+ * @param {Neo.data.Record|null} data.data.record Its record in `markerStore`
+ * @param {String}               data.id          The id of the map component
+ */
+
+/**
+ * Fires when `zoom` changes once the map exists: by code, or by the user zooming the map. Not at creation.
+ * @event zoomChange
+ * @param {Object} data
+ * @param {String} data.id    The id of the map component
+ * @param {Number} data.value
+ */
 
 export default Neo.setupClass(GoogleMaps);

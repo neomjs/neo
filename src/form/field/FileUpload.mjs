@@ -18,6 +18,8 @@ const
     };
 
 /**
+ * @summary An accessible file uploading widget which automatically commences an upload once a file is selected using the UI.
+ *
  * An accessible file uploading widget which automatically commences an upload as soon as
  * a file is selected using the UI.
  *
@@ -135,7 +137,8 @@ class FileUpload extends Field {
 
         /**
          * An Object containing a default set of headers to be passed to the server on every HTTP request.
-         * @member {Object} headers
+         * @member {Object} headers_
+         * @reactive
          */
         headers_: {},
 
@@ -320,12 +323,14 @@ class FileUpload extends Field {
         state_: 'ready',
 
         /**
-         * @member {Object} types=null
+         * @member {Object} types_=null
+         * @reactive
          */
         types_: null,
 
         /**
-         * @member {String|Number|null} maxSize=null
+         * @member {String|Number|null} maxSize_=null
+         * @reactive
          */
         maxSize_: null,
 
@@ -370,7 +375,7 @@ class FileUpload extends Field {
     construct(config) {
         super.construct(config);
 
-        const me = this;
+        let me = this;
 
         me.addDomListeners([
             { input : me.onInputValueChange, scope: me},
@@ -384,7 +389,7 @@ class FileUpload extends Field {
     ensureStableIds() {
         super.ensureStableIds();
 
-        const inputElId = `${this.id}-input`;
+        let inputElId = `${this.id}-input`;
 
         this.getInputEl().id = this.vdom.cn[4].for = inputElId
     }
@@ -403,7 +408,7 @@ class FileUpload extends Field {
     }
 
     async clear() {
-        const
+        let
             me      = this,
             { cls } = me;
 
@@ -417,9 +422,10 @@ class FileUpload extends Field {
             type : 'file',
             value: ''
         };
+        // Before the state: its handler reads both, for the empty look and for the change event
+        me.file = me.document = null;
         me.state = 'ready';
         me.error = '';
-        me.file = me.document = null;
 
         // We have to wait for the DOM to have changed, and the input field to be visible
         await me.timeout(100);
@@ -431,7 +437,7 @@ class FileUpload extends Field {
      * @protected
      */
     onInputValueChange({ files }) {
-        const
+        let
             me      = this,
             {types} = me,
             body    = me.vdom.cn[1];
@@ -439,7 +445,7 @@ class FileUpload extends Field {
         if (files.length) {
             me.removeCls('neo-field-empty');
 
-            const
+            let
                 file     = files.item(0),
                 pointPos = file.name.lastIndexOf('.'),
                 type     = pointPos > -1 ? file.name.slice(pointPos + 1) : '';
@@ -468,7 +474,7 @@ class FileUpload extends Field {
     }
 
     async upload(file) {
-        const
+        let
             me = this;
 
         // Show the action button
@@ -512,7 +518,7 @@ class FileUpload extends Field {
      * @param {Boolean} [silent=false]
      */
     destroy(updateParentVdom, silent) {
-        const me = this;
+        let me = this;
 
         me.releaseUploadTransport(me.uploadTransport);
 
@@ -524,7 +530,7 @@ class FileUpload extends Field {
             return
         }
 
-        const
+        let
             progress = this.progress = loaded / total,
             { vdom } = this;
 
@@ -555,40 +561,38 @@ class FileUpload extends Field {
 
     /**
      * Maps a transport-normalized upload response onto the field state.
-     * @param {Object|null} response
+     * @param {Object|null} response Without `success`, or null: the upload failed.
      */
     onUploadDone(response) {
         if (this.isDestroyed) {
             return
         }
 
-        const me = this;
+        let me = this;
 
-        if (response) {
-            if (response.success) {
-                me.documentId = response[me.documentIdParameter];
+        if (response?.success) {
+            me.documentId = response[me.documentIdParameter];
 
-                // The status check phase is optional.
-                // If no URL specified, the file is taken to be downloadable.
-                if (me.documentStatusUrl) {
-                    me.state = 'processing';
+            // The status check phase is optional.
+            // If no URL specified, the file is taken to be downloadable.
+            if (me.documentStatusUrl) {
+                me.state = 'processing';
 
-                    // Start polling the server to see when the scan has a result;
-                    me.checkDocumentStatus();
-                }
-                else {
-                    me.state = 'downloadable';
-                }
+                // Start polling the server to see when the scan has a result;
+                me.checkDocumentStatus();
             }
             else {
-                me.error = response.message;
-                me.state = 'upload-failed';
+                me.state = 'downloadable';
             }
+        }
+        else {
+            me.error = response?.message || me.uploadError;
+            me.state = 'upload-failed';
         }
     }
 
     onActionButtonClick() {
-        const
+        let
             me        = this,
             { state } = me;
 
@@ -634,10 +638,10 @@ class FileUpload extends Field {
     }
 
     async deleteDocument() {
-        const me = this;
+        let me = this;
 
         // We ask the server to delete using our this.documentId
-        const statusResponse = await me.trap(me.uploadTransport.deleteDocument(me.documentId));
+        let statusResponse = await me.trap(me.uploadTransport.deleteDocument(me.documentId));
 
         // Success
         if (httpSuccessCodes[String(statusResponse.status)[0]]) {
@@ -650,14 +654,14 @@ class FileUpload extends Field {
     }
 
     async checkDocumentStatus() {
-        const me = this;
+        let me = this;
 
         if (me.state === 'processing') {
-            const statusResponse = await me.trap(me.uploadTransport.checkDocumentStatus(me.documentId));
+            let statusResponse = await me.trap(me.uploadTransport.checkDocumentStatus(me.documentId));
 
             // Success
             if (httpSuccessCodes[String(statusResponse.status)[0]]) {
-                const
+                let
                     serverJson   = await statusResponse.json(),
                     serverStatus = serverJson.status,
                     // Map the server's states codes to our own status codes
@@ -668,27 +672,33 @@ class FileUpload extends Field {
                         me.timeout(me.statusScanInterval).then(() => {me.checkDocumentStatus()});
                         break;
                     case 'deleted':
-                        me.error = `${me.documentText} ${me.documentId} ${isNoLongerAvailable}`;
-                        me.state = 'ready';
+                        me.set({
+                            error: `${me.documentText} ${me.documentId} ${me.isNoLongerAvailable}`,
+                            state: 'deleted'
+                        });
                         break;
                     case 'error':
-                        me.error = `${me.documentStatusError}: ${statusResponse.statusText || `Server error ${statusResponse.status}`}`;
-                        me.state = 'deleted';
+                        me.set({
+                            error: `${me.documentStatusError}: ${statusResponse.statusText || `Server error ${statusResponse.status}`}`,
+                            state: 'deleted'
+                        });
                         break;
                     default:
                         me.state = status;
                 }
             }
             else {
-                me.error = `${me.documentStatusError}: ${statusResponse.statusText || `Server error ${statusResponse.status}`}`;
-                me.state = 'deleted';
+                me.set({
+                    error: `${me.documentStatusError}: ${statusResponse.statusText || `Server error ${statusResponse.status}`}`,
+                    state: 'deleted'
+                })
             }
         }
     }
 
     afterSetDocument(document) {
         if (document) {
-            const me = this;
+            let me = this;
 
             me.removeCls('neo-field-empty');
 
@@ -711,7 +721,7 @@ class FileUpload extends Field {
      * @protected
      */
     afterSetState(value, oldValue) {
-        const
+        let
             me      = this,
             {
                 vdom
@@ -771,7 +781,7 @@ class FileUpload extends Field {
         me.update();
 
         // Processing above may mutate cls
-        const { cls } = me;
+        let { cls } = me;
 
         NeoArray.remove(cls, 'neo-file-upload-state-' + oldValue);
         NeoArray.add(cls, 'neo-file-upload-state-' + value);
@@ -796,7 +806,7 @@ class FileUpload extends Field {
         }
 
         for (const paramName in params) {
-            const
+            let
                 token      = `{${paramName}}`,
                 paramValue = params[paramName];
 
@@ -824,13 +834,13 @@ class FileUpload extends Field {
      * @protected
      */
     beforeSetUploadTransport(value, oldValue) {
-        const me = this;
+        let me = this;
 
         if (value === oldValue) {
             return value
         }
 
-        const
+        let
             isExternalInstance = Neo.typeOf(value) === 'NeoInstance',
             transport          = ClassSystemUtil.beforeSetInstance(value, XhrTransport, {
                 field: me
@@ -878,7 +888,7 @@ class FileUpload extends Field {
     }
 
     beforeGetDocumentStatusUrl(documentStatusUrl) {
-        const me = this;
+        let me = this;
 
         return typeof documentStatusUrl === 'function'? documentStatusUrl.call(me, me) : me.createUrl(documentStatusUrl, {
             [me.documentIdParameter] : me.documentId
@@ -886,7 +896,7 @@ class FileUpload extends Field {
     }
 
     beforeGetDocumentDeleteUrl(documentDeleteUrl) {
-        const me = this;
+        let me = this;
 
         return typeof documentDeleteUrl === 'function'? documentDeleteUrl.call(me, me) : me.createUrl(documentDeleteUrl, {
             [me.documentIdParameter] : me.documentId
@@ -894,7 +904,7 @@ class FileUpload extends Field {
     }
 
     beforeGetDownloadUrl(downloadUrl) {
-        const me = this;
+        let me = this;
 
         return typeof downloadUrl === 'function'? downloadUrl.call(me, me) : me.createUrl(downloadUrl, {
             [me.documentIdParameter] : me.documentId
@@ -908,11 +918,11 @@ class FileUpload extends Field {
         }
 
         // Split eg "100mb" into the numeric and units parts
-        const sizeParts = sizeRE.exec(maxSize);
+        let sizeParts = sizeRE.exec(maxSize);
 
         if (sizeParts) {
             // Convert mb to 1000000 etc
-            const multiplier = sizeMultiplier[(sizeParts[2]||'unit').toLowerCase()];
+            let multiplier = sizeMultiplier[(sizeParts[2]||'unit').toLowerCase()];
 
             return parseInt(sizeParts[1]) * multiplier;
         }
@@ -926,7 +936,7 @@ class FileUpload extends Field {
 
     formatSize(bytes, separator = '', postFix = '') {
         if (bytes) {
-            const
+            let
                 sizes = ['Bytes', 'KB', 'MB', 'GB', 'TB'],
                 i     = Math.min(parseInt(Math.floor(Math.log(bytes) / Math.log(1000)).toString(), 10), sizes.length - 1);
 
@@ -939,7 +949,7 @@ class FileUpload extends Field {
      * @returns {Boolean}
      */
     validate() {
-        const
+        let
             { cls } = this,
             isValid = this.isValid();
 
@@ -950,7 +960,7 @@ class FileUpload extends Field {
     }
 
     isValid() {
-        const me = this;
+        let me = this;
 
         return !me.error &&  !(me.state === 'ready' && me.required) ||
                (    (me.state === 'downloadable') ||

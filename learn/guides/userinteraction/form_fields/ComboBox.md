@@ -41,6 +41,16 @@ In this example:
 *   The `id` property of each data item is used as the internal value, and `name` is used for display by default.
 *   **Note**: If your data uses different property names for the unique identifier or display value (e.g., `cityId` instead of `id`), you must explicitly define a `model` (even inline) within the `store` config and set the `keyProperty` to match your unique identifier.
 
+### What the field keeps when you leave it
+
+The field value is the selected record itself. The `displayField` value supplies the text you see. The `valueField` value supplies the scalar the form submits. In the fruit example the record for Apple shows as `Apple` and submits as `'apple'` under `selectedFruit`.
+
+Try these steps in the live preview above. The example uses the default `forceSelection: true`.
+
+1. Choose Apple. Replace the text with `Zzzzz` and leave the field. Apple comes back and the form still submits `'apple'`. Text that matches no record is not a new choice so the field returns to the record it held before you typed.
+2. Choose Apple again. Type `Ban` over it and wait for the Banana suggestion. Leave the field. Banana stays and the form submits `'banana'`. A suggestion that matches a record can replace the earlier record when you leave.
+3. Choose Banana. Delete the text and leave the field. It stays empty and submits `null`. Type `Zzzzz` in the empty field and leave again. It stays empty and still submits `null`. Clearing the field removes the record first so no earlier record is waiting to return. Later unmatched text in that empty field has nothing to restore.
+
 ## 2. Data Integration with `Neo.data.Store`
 
 For more complex scenarios, especially when dealing with large datasets or remote data, it's best practice to use a separate `Neo.data.Store` instance.
@@ -144,9 +154,9 @@ Choosing the appropriate method depends on your application's architecture, reus
 
 The `ComboBox` offers several configurations to control its behavior and appearance:
 
-*   **`displayField`**: (Default: `'name'`) The name of the field in the store's records that will be displayed in the dropdown list and the input field.
-*   **`valueField`**: (Default: `'id'`) The name of the field in the store's records that will be used as the actual value of the `ComboBox` when selected. This is the value returned by `getSubmitValue()`.
-*   **`forceSelection`**: (Default: `true`) If `true`, the `ComboBox` will only allow values that match an existing record in its store. If the user types a value that doesn't match, the field will be cleared on blur.
+*   **`displayField`**: (Default: `'name'`) This names the record property shown in the dropdown list and in the input field.
+*   **`valueField`**: (Default: `'id'`) The field value stays the selected record. This names the record property the form submits through `getSubmitValue()`.
+*   **`forceSelection`**: (Default: `true`) Only a matching record can stay when focus leaves. Unmatched text returns to the record held before typing or to empty when no record was held. Partial text with a matching suggestion accepts the suggested record. A field cleared on purpose stays empty.
 *   **`editable`**: (Default: `true`) If `true`, the user can type into the input field. If `false`, the input field is read-only, and selection can only be made from the dropdown list.
 *   **`filterDelay`**: (Default: `50`) The time in milliseconds to delay between user input and applying the filter to the dropdown list. Useful for performance with large stores.
 *   **`typeAhead`**: (Default: `true`) If `true`, as the user types, the `ComboBox` will attempt to complete the input with the first matching record from the store, displaying the suggestion as a hint.
@@ -194,6 +204,8 @@ class MainView extends FormContainer {
 export default Neo.setupClass(MainView);
 ```
 
+Passing a saved city back is safe in this example because `keyProperty` and `valueField` both name `cityId`. A saved `'ny'` can be assigned to the field value and the store key lookup finds the New York record. Keep that agreement when you design your own data. Assignment looks up a store key first and display text next. If `valueField` named a different property then a submitted code could match the key of another record and restore the wrong city. In that case assign the record itself or assign its store key.
+
 ## 4. Multi-select with `Neo.form.field.Chip`
 
 `Neo.form.field.Chip` reuses ComboBox filtering and picker navigation, but its `value` is an array of Store records and its submit value is an array of `valueField` values. Selected records render through `Neo.list.Chip`; each native close button removes one selection, and Backspace removes the last chip when the text input is empty.
@@ -228,9 +240,9 @@ A `TagForm` instance returns `{tags: ['engine', 'forms']}` from `getSubmitValues
 
 The `ComboBox` field emits several events that you can listen to for custom logic:
 
-*   **`change`**: Inherited from `Neo.form.field.Base`, fired when the field's `value` config changes.
-*   **`userChange`**: Inherited from `Neo.form.field.Base`, fired when the field's value changes due to direct user interaction (e.g., typing or selecting from the list).
-*   **`select`**: Specific to `ComboBox`, fired when an item is selected from the dropdown list. The event object contains the `record` that was selected.
+*   **`change`**: Inherited from `Neo.form.field.Base`. It fires when the field `value` config changes. Its `data.value` holds the new record or `null`. Its `data.oldValue` holds the previous record or `null`.
+*   **`userChange`**: Inherited from `Neo.form.field.Base`. It fires from typing in the text input. Picking an option from the dropdown does not fire it.
+*   **`select`**: Specific to `ComboBox`. It fires when an item is picked from the dropdown list. The selected record sits in `data.value` so read its name with `data.value.name`. There is no `data.record` property.
 
 ```javascript live-preview
 import ComboBox      from '../../src/form/field/ComboBox.mjs';
@@ -259,8 +271,8 @@ class MainView extends FormContainer {
                 change: function(data) {
                     Neo.Main.log({value: `Field value changed (record or null): ${data.value?.name || data.value}`});
                 },
-                userChange: function(data) { // text input
-                    Neo.Main.log({value: `User interacted, new value: ${data.value}`});
+                userChange: function(data) { // typing only
+                    Neo.Main.log({value: `User typed. Field value now: ${data.value?.name || data.value}`});
                 }
             }
         }]
@@ -269,3 +281,5 @@ class MainView extends FormContainer {
 
 export default Neo.setupClass(MainView);
 ```
+
+Pick Option B in the live preview above. The `select` and `change` listeners fire. The `select` listener reads the name with `data.value.name`. The `userChange` listener stays quiet for that picker click because no text was typed. Type in the field instead and `userChange` fires from the input path.

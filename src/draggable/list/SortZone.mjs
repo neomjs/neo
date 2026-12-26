@@ -53,6 +53,11 @@ class SortZone extends DragZone {
     }
 
     /**
+     * Latest `drag:move` received while a queued {@link #processDragStart} has not started yet
+     * @member {Object|null} #pendingDragMove=null
+     */
+    #pendingDragMove = null
+    /**
      * The record the running drag moves
      * @member {Neo.data.Record|null} #source=null
      */
@@ -152,47 +157,14 @@ class SortZone extends DragZone {
     onDragCancel(data) {
         let me = this;
 
+        me.#pendingDragMove = null;
+
         if (me.#source) {
             me.#source = me.#slot = null;
             me.owner.createItems()
         }
 
         super.onDragCancel(data)
-    }
-
-    /**
-     * Commits the slot, or renders the store's order back when there is none, then lands the proxy: on the
-     * source's new place, or back on its start. Strict drops recheck the terminal hit. A slot whose source or target
-     * the list no longer shows commits nothing.
-     * @param {Object} data
-     */
-    async onDragEnd(data) {
-        let me      = this,
-            {owner} = me,
-            {store} = owner,
-            source  = me.#source,
-            slot;
-
-        // One release arrives twice: through the owner's delegated DOM listener and through manager.DomEvent
-        if (!source) {
-            return
-        }
-
-        slot = me.requireDropTarget ? me.getSlot(data) : undefined;
-        if (slot === undefined) {
-            slot = me.#slot
-        }
-
-        me.#source = me.#slot = null;
-
-        if (slot && store.indexOf(source) > -1 && store.indexOf(slot.target) > -1 && me.moveRecord(source, slot.target, slot.before)) {
-            await owner.promiseUpdate();
-            me.dragElementRect = await owner.getDomRect(owner.getItemId(source))
-        } else {
-            owner.createItems()
-        }
-
-        super.onDragEnd(data)
     }
 
     /**
@@ -203,41 +175,28 @@ class SortZone extends DragZone {
         let me = this,
             slot;
 
-        if (me.#source) {
-            slot = me.getSlot(data);
-
-            if (me.requireDropTarget && me.dragProxy) {
-                const proxy = me.dragProxy, cls = 'neo-sort-drop-rejected', rejected = slot === null;
-
-                if (rejected !== proxy.cls.includes(cls)) {
-                    rejected ? proxy.addCls(cls) : proxy.removeCls(cls)
-                }
+        if (!me.#source) {
+            if (me.dragStartPending) {
+                me.#pendingDragMove = data
             }
 
-            if (slot !== undefined && (slot?.target !== me.#slot?.target || slot?.before !== me.#slot?.before)) {
-                me.#slot = slot;
-                me.preview()
+            return
+        }
+
+        slot = me.getSlot(data);
+
+        if (me.requireDropTarget && me.dragProxy) {
+            let proxy = me.dragProxy, cls = 'neo-sort-drop-rejected', rejected = slot === null;
+
+            if (rejected !== proxy.cls.includes(cls)) {
+                rejected ? proxy.addCls(cls) : proxy.removeCls(cls)
             }
         }
-    }
 
-    /**
-     * Starts a sort drag on an item that is no header.
-     * @param {Object} data
-     */
-    async onDragStart(data) {
-        let me      = this,
-            {owner} = me,
-            record  = owner.store.get(owner.getItemRecordId(data.path[0].id));
-
-        if (me.isDragEnabled() && record && !record.isHeader) {
-            me.#source = record;
-            me.#slot   = null;
-
-            await super.onDragStart(data);
-
-            // The proxy is a copy of the item as it was, so the placeholder starts after it exists
-            me.#source && me.preview()
+        if (slot !== undefined && (slot?.target !== me.#slot?.target || slot?.before !== me.#slot?.before)) {
+            me.#slot = slot;
+            // The proxy clones the item as it was, so preview() must wait until the proxy exists
+            me.dragProxy && me.preview()
         }
     }
 
@@ -289,7 +248,7 @@ class SortZone extends DragZone {
             NeoArray.add(placeholder.cls = placeholder.cls || [], 'neo-sort-source');
 
             if (me.requireDropTarget) {
-                const moved = ordered.indexOf(source) !== siblings.indexOf(source);
+                let moved = ordered.indexOf(source) !== siblings.indexOf(source);
 
                 NeoArray[moved ? 'add' : 'remove'](placeholder.cls, 'neo-sort-placement')
             }
@@ -297,6 +256,88 @@ class SortZone extends DragZone {
             owner.update()
         }
     }
+
+    /**
+     * Commits the slot, or renders the store's order back when there is none, then lands the proxy: on the
+     * source's new place, or back on its start. Strict drops recheck the terminal hit. A slot whose source or target
+     * the list no longer shows commits nothing.
+     * @param {Object} data
+     * @protected
+     */
+    async processDragEnd(data) {
+        let me      = this,
+            {owner} = me,
+            {store} = owner,
+            source  = me.#source,
+            slot;
+
+        // One release arrives twice: through the owner's delegated DOM listener and through manager.DomEvent
+        if (!source) {
+            return
+        }
+
+        slot = me.requireDropTarget ? me.getSlot(data) : undefined;
+        if (slot === undefined) {
+            slot = me.#slot
+        }
+
+        me.#pendingDragMove = null;
+        me.#source = me.#slot = null;
+
+        if (slot && store.indexOf(source) > -1 && store.indexOf(slot.target) > -1 && me.moveRecord(source, slot.target, slot.before)) {
+            await owner.promiseUpdate();
+            me.dragElementRect = await owner.getDomRect(owner.getItemId(source))
+        } else {
+            owner.createItems()
+        }
+
+        await super.processDragEnd(data)
+    }
+
+    /**
+     * Starts a sort drag on an item that is no header.
+     * @param {Object} data
+     * @protected
+     */
+    async processDragStart(data) {
+        let me      = this,
+            {owner} = me,
+            record  = owner.store.get(owner.getItemRecordId(data.path[0].id));
+
+        if (me.isDragEnabled() && record && !record.isHeader) {
+            let pending = me.#pendingDragMove;
+
+            me.#pendingDragMove = null;
+            me.#source          = record;
+            me.#slot            = null;
+
+            if (pending) {
+                let slot = me.getSlot(pending);
+
+                if (slot !== undefined) {
+                    me.#slot = slot
+                }
+            }
+
+            await super.processDragStart(data);
+
+            // The proxy is a copy of the item as it was, so the placeholder starts after it exists
+            me.#source && me.preview()
+        } else {
+            me.#pendingDragMove = null
+        }
+    }
 }
+
+/**
+ * Fires after a pointer or keyboard move changed the record order and the store applied all `sortField` updates.
+ * @event sort
+ * @param {Object}            data
+ * @param {Boolean}           data.before  True when `record` was placed before `target`, false when after it
+ * @param {Object[]}          data.changes The `{key, values}` changes passed to the store
+ * @param {Neo.data.Record}   data.record  The moved record
+ * @param {Neo.data.Record[]} data.records The record's siblings in their new order
+ * @param {Neo.data.Record}   data.target  The sibling used as the drop target
+ */
 
 export default Neo.setupClass(SortZone);

@@ -2,7 +2,7 @@ import Component from './Base.mjs';
 import NeoArray  from '../util/Array.mjs';
 
 /**
- * Simple CSS based clock to get used inside form.field.trigger.Time
+ * @summary A simple CSS based clock, used inside form.field.trigger.Time.
  * @class Neo.component.Clock
  * @extends Neo.component.Base
  */
@@ -59,16 +59,21 @@ class Clock extends Component {
     }
 
     /**
-     * Triggered after the fontSize config got changed
+     * @summary Applies the inline `fontSize` in pixels and writes `--neo-clock-hand-scale` from `fontSize / size`
+     * for positive numeric sizes (or clears it otherwise).
      * @param {Number} value
      * @param {Number} oldValue
      * @protected
      */
     afterSetFontSize(value, oldValue) {
-        let {style} = this;
+        let me      = this,
+            {style} = me;
 
         style.fontSize = `${value}px`;
-        this.style = style
+        style['--neo-clock-hand-scale'] = Neo.isNumber(me.size) && me.size > 0
+            ? value / me.size
+            : null;
+        me.style = style
     }
 
     /**
@@ -85,23 +90,28 @@ class Clock extends Component {
     }
 
     /**
-     * @summary Applies numeric dimensions or clears them through explicit null style overrides.
+     * @summary Writes the inline `width` and `--neo-clock-hand-scale` for numeric sizes so height follows
+     * the square aspect ratio, or clears inline dimensions and hand scale through explicit null overrides.
      * @param {Number|String|null} value
      * @param {Number|String|null} oldValue
      * @protected
      */
     afterSetSize(value, oldValue) {
-        let {style} = this;
+        let me      = this,
+            {style} = me;
 
         if (Neo.isNumber(value)) {
-            style.height = `${value}px`;
-            style.width  = `${value}px`
+            style.height = null;
+            style.width = `${value}px`;
+            style['--neo-clock-hand-scale'] = value > 0
+                ? me.fontSize / value
+                : null
         } else {
             style.height = null;
-            style.width  = null
+            style.width = null;
+            style['--neo-clock-hand-scale'] = null
         }
-
-        this.style = style
+        me.style = style
     }
 
     /**

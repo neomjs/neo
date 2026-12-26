@@ -1,5 +1,5 @@
-import {test, expect}                                                                       from '@playwright/test';
-import {DENSITY_CLASSES, getStartTheme, isDensityClass, needsThemeScope, resolveStartTheme} from '../../../../src/util/Theme.mjs';
+import {test, expect}                                                                                           from '@playwright/test';
+import {DENSITY_CLASSES, expandThemeCatalog, getStartTheme, isDensityClass, needsThemeScope, resolveStartTheme} from '../../../../src/util/Theme.mjs';
 
 test.describe('Neo.util.Theme density helpers', () => {
     test('exposes frozen official density classes and recognizes them', () => {
@@ -139,5 +139,32 @@ test.describe('Neo.util.Theme resolveStartTheme', () => {
 
         expect(resolveStartTheme({prefersDarkTheme: true, stored: 'neo-theme-gone', themes: offer, url: new URL('https://neomjs.com/')})).toBe('neo-theme-neo-dark');
         expect(resolveStartTheme({prefersDarkTheme: false, stored: null, themes: offer, url: new URL('https://neomjs.com/')})).toBe('neo-theme-light');
+    });
+
+    test('reads configuredThemes and storedTheme directly from a window Neo.config shape', () => {
+        const expanded = ['neo-theme-ada-light', 'neo-theme-ada-dark', 'neo-theme-neo-dark', 'neo-theme-neo-light'];
+
+        expect(resolveStartTheme({
+            configuredThemes: ['neo-theme-ada-light', 'neo-theme-ada-dark'],
+            prefersDarkTheme: true,
+            storedTheme     : null,
+            themes          : expanded,
+            url             : {search: ''}
+        })).toBe('neo-theme-ada-dark');
+
+        expect(resolveStartTheme({
+            configuredThemes: ['neo-theme-ada-light', 'neo-theme-ada-dark'],
+            prefersDarkTheme: true,
+            storedTheme     : 'neo-theme-neo-light',
+            themes          : expanded,
+            url             : {search: ''}
+        })).toBe('neo-theme-neo-light')
+    });
+
+    test('expandThemeCatalog pairs registered themes without inventing unregistered opposites', () => {
+        expect(expandThemeCatalog({
+            catalog  : ['neo-theme-b-dark', 'neo-theme-a-light', 'neo-theme-b-light', 'neo-theme-solo-dark'],
+            preferred: ['neo-theme-a-light']
+        })).toEqual(['neo-theme-a-light', 'neo-theme-b-dark', 'neo-theme-b-light', 'neo-theme-solo-dark'])
     });
 });

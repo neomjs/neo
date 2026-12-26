@@ -1,5 +1,6 @@
-import fs   from 'node:fs';
-import path from 'node:path';
+import {execFileSync} from 'node:child_process';
+import fs             from 'node:fs';
+import path           from 'node:path';
 
 /**
  * Static sibling assets a built app page must carry next to its generated `index.html`, and
@@ -72,6 +73,32 @@ export function excludedResourcesFor(resourcesPath) {
     return DIST_EXCLUDED_APP_RESOURCES
         .filter(resource => resource.startsWith(prefix))
         .map(resource => resource.slice(prefix.length))
+}
+
+/**
+ * @summary Copies one app or example resource tree with the shared dist exclusions.
+ * The copy CLI also removes stale excluded files on incremental builds. Pass each argument
+ * directly so the shell cannot split either workspace path.
+ * @param {String} workspace Workspace root.
+ * @param {String} folder Distribution output folder.
+ * @param {String} resourcesPath Workspace-relative resources directory.
+ * @returns {String|undefined} Copied directory for production minification, absent for apps without resources.
+ */
+export function copyDistResources(workspace, folder, resourcesPath) {
+    const source = path.resolve(workspace, resourcesPath);
+
+    if (fs.existsSync(source)) {
+        const target   = path.resolve(workspace, folder, resourcesPath),
+              excluded = excludedResourcesFor(resourcesPath),
+              args     = [path.join(import.meta.dirname, 'copyFolder.mjs'), '-s', source, '-t', target];
+
+        if (excluded.length) {
+            args.push('-x', excluded.join(','))
+        }
+
+        execFileSync(process.execPath, args, {stdio: 'inherit'});
+        return target
+    }
 }
 
 /**

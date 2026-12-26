@@ -32,11 +32,13 @@ class CheckBox extends Field {
          */
         baseCls: ['neo-checkboxfield'],
         /**
+         * True checks the field, which then submits `value` instead of `uncheckedValue`
          * @member {Boolean} checked_=false
          * @reactive
          */
         checked_: false,
         /**
+         * The error text below the field, which also marks it as invalid, or `null` for none
          * @member {String|null} error_=null
          * @reactive
          */
@@ -61,6 +63,7 @@ class CheckBox extends Field {
          */
         groupRequired_: false,
         /**
+         * Hides the label node and exposes a custom string labelText as aria-label when no valueLabel is present.
          * @member {Boolean} hideLabel_=false
          * @reactive
          */
@@ -186,18 +189,35 @@ class CheckBox extends Field {
      * @member {Boolean} clean=true
      */
     clean = true
+    /**
+     * True while `reset()` updates `checked` so validation and `clean` state do not bleed across resets.
+     * @member {Boolean} isResetting=false
+     * @protected
+     */
+    isResetting = false
+    /**
+     * @summary Compares the current `checked` state against the baseline stored in `originalConfig.checked`.
+     * @returns {Boolean}
+     */
+    get isDirty() {
+        return Boolean(this.checked) !== Boolean(this.originalConfig.checked)
+    }
 
     /**
      * @param {Object} config
      */
     construct(config) {
+        let initialClean = config?.clean;
+
         super.construct(config);
 
-        let me = this;
+        let me               = this,
+            {originalConfig} = me;
 
-        me.addDomListeners(
-            {change: me.onInputValueChange, scope: me}
-        )
+        originalConfig.checked ??= Boolean(me.checked);
+        originalConfig.clean   ??= initialClean ?? me.clean;
+
+        me.addDomListeners({change: me.onInputValueChange, scope: me})
     }
 
     /**
@@ -213,12 +233,14 @@ class CheckBox extends Field {
             newCls  = value ? me.iconClsChecked : me.iconCls,
             oldCls  = value ? me.iconCls : me.iconClsChecked;
 
-        if (oldValue) {
-            me.clean = false
-        }
+        if (!me.isResetting) {
+            if (oldValue) {
+                me.clean = false
+            }
 
-        me.validate(); // silent
-        !me.groupRequired && me.getGroupItems().find(field => field.groupRequired)?.validate();
+            me.validate(); // silent
+            !me.groupRequired && me.getGroupItems().find(field => field.groupRequired)?.validate()
+        }
 
         labelEl.cn[1].checked = value;
 
@@ -287,8 +309,11 @@ class CheckBox extends Field {
      * @protected
      */
     afterSetHideLabel(value, oldValue) {
-        this.getLabelEl().removeDom = value;
-        this.update()
+        let me = this;
+
+        me.getLabelEl().removeDom = value;
+        me.syncLabelAria();
+        me.update()
     }
 
     /**
@@ -374,6 +399,7 @@ class CheckBox extends Field {
             }
         }
 
+        me.syncLabelAria();
         me.update()
     }
 
@@ -446,6 +472,7 @@ class CheckBox extends Field {
         }
 
         valueLabel.removeDom = !showLabel;
+        me.syncLabelAria();
         me.update()
     }
 
@@ -504,7 +531,7 @@ class CheckBox extends Field {
      * @returns {Neo.form.field.CheckBox[]}
      */
     getGroupItems(useDomGrouping=false) {
-        const me      = this,
+        let   me      = this,
               getName = field => useDomGrouping && !field.renderPath ? field.name : field.getPath(),
               getForm = field => useDomGrouping ?
                   ComponentManager.getParents(field).find(parent => parent.getVdomRoot().tag === 'form') : field.getClosestForm(),
@@ -513,20 +540,20 @@ class CheckBox extends Field {
 
         if (!name) return [me];
 
-        const fields = ComponentManager.find({inputType: me.inputType, windowId: me.windowId}).filter(field =>
+        let   fields = ComponentManager.find({inputType: me.inputType, windowId: me.windowId}).filter(field =>
             field instanceof CheckBox && getForm(field) === form && getName(field) === name),
               paths = new Map(fields.map(field => [field, [...ComponentManager.getParents(field).reverse(), field]])),
               roots = [...new Set([...paths.values()].map(path => path[0]))];
 
         return fields.sort((first, second) => {
-            const firstPath  = paths.get(first),
+            let   firstPath  = paths.get(first),
                   secondPath = paths.get(second);
 
             for (let index = 0; index < Math.min(firstPath.length, secondPath.length); index++) {
                 if (firstPath[index] !== secondPath[index]) {
                     if (!index) return roots.indexOf(firstPath[0]) - roots.indexOf(secondPath[0]);
 
-                    const parent = firstPath[index - 1],
+                    let   parent = firstPath[index - 1],
                           items  = parent.items || ComponentManager.getDirectChildren(parent.id);
 
                     return items.indexOf(firstPath[index]) - items.indexOf(secondPath[index])
@@ -543,7 +570,7 @@ class CheckBox extends Field {
      * @returns {Array}
      */
     getGroupValue() {
-        const value = [];
+        let value = [];
 
         if (this.name) {
             this.getGroupItems().forEach(field => {
@@ -658,6 +685,70 @@ class CheckBox extends Field {
     }
 
     /**
+     * @summary Resets `checked` and its dirty baseline without overwriting `value`, clearing errors in one update.
+     * @param {*} [value=null] Value or array of values matched against `value`; `null` or `undefined` unchecks
+     */
+    reset(value=null) {
+        let me          = this,
+            isClean     = me.originalConfig.clean ?? true,
+            nextChecked = me.resolveResetChecked(value),
+            oldChecked  = me.checked;
+
+        me.originalConfig.checked = nextChecked;
+        me.clean                  = false;
+        me.updateError(null, true);
+        me.clean = isClean;
+
+        if (nextChecked !== oldChecked) {
+            me.isResetting = true;
+            !isClean && (me.silentVdomUpdate = true);
+
+            try {
+                me.checked = nextChecked
+            } finally {
+                me.isResetting = false;
+
+                if (!isClean) {
+                    try {
+                        me.validate(true);
+                        !me.groupRequired && me.getGroupItems().find(field => field.groupRequired)?.validate(true)
+                    } finally {
+                        me.silentVdomUpdate = false
+                    }
+
+                    me.update()
+                }
+            }
+        } else {
+            !isClean && me.validate(true);
+            me.update()
+        }
+    }
+
+    /**
+     * @summary Resolves the target `checked` state for a `reset()` argument without mutating `value`.
+     * @param {*} value Value or array of values matched against `this.value`, or `null`/`undefined` to uncheck
+     * @returns {Boolean}
+     * @protected
+     */
+    resolveResetChecked(value) {
+        if (value === null || value === undefined) return false;
+        return Array.isArray(value) ? value.includes(this.value) : this.value === value
+    }
+
+    /**
+     * @summary Keeps a custom string label available through aria-label while hidden and no valueLabel is visible.
+     * @protected
+     */
+    syncLabelAria() {
+        let me        = this,
+            labelText = me.labelText,
+            ariaLabel = me.hideLabel && !me.valueLabel && Neo.isString(labelText) && labelText !== 'LabelText' ? labelText : null;
+
+        me.changeInputElKey('aria-label', ariaLabel, true)
+    }
+
+    /**
      * @summary Updates field validity while allowing group validation to select a single text owner.
      * @param {String|null} value
      * @param {Boolean} silent=false
@@ -670,7 +761,8 @@ class CheckBox extends Field {
             errorNode, errorWrapper;
 
         if (!(me.clean && !me.mounted)) {
-            me._error = value; // silent update
+            me._error           = value; // silent update
+            me.silentVdomUpdate = true;
 
             NeoArray.toggle(cls, 'neo-invalid', value);
             me.cls = cls;
@@ -685,6 +777,7 @@ class CheckBox extends Field {
             }
 
             errorWrapper.removeDom = !showError;
+            me.silentVdomUpdate    = false;
 
             !silent && me.update()
         }
@@ -710,12 +803,12 @@ class CheckBox extends Field {
             returnValue = checkBoxes.some(field => field.checked);
             checkBoxes  = checkBoxes.filter(field => field.groupRequired);
 
-            const clean = checkBoxes.every(field => field.clean),
+            let   clean = checkBoxes.every(field => field.clean),
                   owner = checkBoxes.findLast(field => field.showErrorTexts && !field.hidden &&
                       !ComponentManager.getParents(field).some(parent => parent.hidden));
 
             for (const field of checkBoxes) {
-                const error = returnValue ? null : field.errorTextGroupRequired({name: field.name});
+                let error = returnValue ? null : field.errorTextGroupRequired({name: field.name});
 
                 if (!clean) field.clean = false;
                 field[clean ? '_error' : 'error'] = error;

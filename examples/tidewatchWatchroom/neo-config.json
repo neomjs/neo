@@ -1,0 +1,18 @@
+{
+    "appPath"         : "examples/tidewatchWatchroom/app.mjs",
+    "basePath"        : "../../",
+    "environment"     : "development",
+    "mainPath"        : "./Main.mjs",
+    "mainThreadAddons": [
+        "DockFlip",
+        "ResizeObserver",
+        "DragDrop",
+        "Navigator",
+        "Stylesheet"
+    ],
+    "themes": [
+        "neo-theme-neo-dark",
+        "neo-theme-neo-light"
+    ],
+    "useSharedWorkers": true
+}

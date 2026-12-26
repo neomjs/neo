@@ -158,13 +158,16 @@ test('touch keeps the chosen presentation and mouse hover still expands Circle',
           collapse  = actions.getByRole('button', {name: 'Collapse', exact: true}),
           paint     = () => circle.evaluate(node => {
               const outer  = node.querySelector('.neo-outer-circle'),
+                    center = node.querySelector('.neo-circle-center'),
                     ring   = outer.getBoundingClientRect(),
                     box    = node.getBoundingClientRect(),
-                    scale  = parseFloat(getComputedStyle(node.querySelector('.neo-circle-center')).scale) || 1,
+                    scale  = parseFloat(getComputedStyle(center).scale) || 1,
                     width  = parseFloat(getComputedStyle(outer).width) * scale,
                     x      = ring.left + ring.width / 2,
                     y      = ring.top + ring.height / 2,
-                    radius = width / 2;
+                    radius = width / 2,
+                    active = element => element.getAnimations().some(animation =>
+                        animation.effect?.getComputedTiming().iterations !== Infinity && animation.playState === 'running');
 
               return {
                   fits: x - radius >= box.left && x + radius <= box.right &&
@@ -172,6 +175,7 @@ test('touch keeps the chosen presentation and mouse hover still expands Circle',
                   opacity: Array.from(node.querySelectorAll('.neo-circle-item'), item => Number(getComputedStyle(item).opacity)),
                   renderedPortraits: Array.from(node.querySelectorAll('.neo-circle-item'))
                       .filter(item => item.getClientRects().length > 0).length,
+                  settled: !active(outer) && !active(center),
                   width
               }
           });
@@ -181,9 +185,11 @@ test('touch keeps the chosen presentation and mouse hover still expands Circle',
         await expect(collapse).toBeInViewport({ratio: 1});
         await collapse.tap();
         await collapsed().toBe(true);
-        await expect.poll(async () => (await paint()).opacity).toEqual(Array(12).fill(0));
+        await expect.poll(async () => {
+            const state = await paint();
+            return {opacity: state.opacity, renderedPortraits: state.renderedPortraits, settled: state.settled}
+        }).toEqual({opacity: Array(12).fill(0), renderedPortraits: 0, settled: true});
         const baseline = await paint();
-        expect(baseline.renderedPortraits).toBe(0);
 
         const box = await disc.boundingBox();
         await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
@@ -192,11 +198,23 @@ test('touch keeps the chosen presentation and mouse hover still expands Circle',
 
         await expand.tap();
         await collapsed().toBe(false);
-        await expect.poll(async () => (await paint()).opacity).toEqual(Array(12).fill(1));
-        const expanded = await paint();
-        expect(expanded.fits).toBe(true);
-        expect(expanded.renderedPortraits).toBe(12);
-        expect(expanded.width).toBeGreaterThan(baseline.width);
+        await expect.poll(async () => {
+            const expanded = await paint();
+
+            return {
+                fits             : expanded.fits,
+                opacity          : expanded.opacity,
+                renderedPortraits: expanded.renderedPortraits,
+                settled          : expanded.settled,
+                wider            : expanded.width > baseline.width
+            }
+        }).toEqual({
+            fits             : true,
+            opacity          : Array(12).fill(1),
+            renderedPortraits: 12,
+            settled          : true,
+            wider            : true
+        });
 
         await collapse.tap();
         await collapsed().toBe(true);
@@ -375,7 +393,7 @@ test('each partial lift preserves Circle motion, and a replacement pair can turn
             expect((await receipt()).wire).toHaveLength(terminal);
             await expectMotion(turn, index);
 
-            const newPair  = around(survivor.x - 40, survivor.y, 40, [survivor.id, 71]),
+            const newPair  = around(survivor.x - 40, survivor.y, 40, [survivor.id, 29]),
                   next     = trial === 0 ? -30 : 30,
                   contacts = newPair(180);
 
@@ -384,7 +402,7 @@ test('each partial lift preserves Circle motion, and a replacement pair can turn
 
             await send('touchStart', ...contacts);
             await expect.poll(async () => (await receipt()).native.filter(event => event.type === 'touchstart').at(-1))
-                .toMatchObject({touches: [survivor.id, 71], changed: [71]});
+                .toMatchObject({touches: [survivor.id, 29], changed: [29]});
 
             const replacement = await lastPhase(receipt, 'start', 0);
             expect(replacement).not.toBe(owner);

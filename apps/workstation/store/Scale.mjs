@@ -55,14 +55,14 @@ class Scale extends Store {
      * @returns {Object[]}
      */
     generateData(amountRows) {
-        const
+        let
             names    = ['Atlas', 'Beacon', 'Cipher', 'Delta', 'Echo', 'Flux', 'Graph', 'Helix'],
             statuses = ['healthy', 'streaming', 'observed', 'queued'],
             records  = new Array(amountRows);
 
         for (let index = 0; index < amountRows; index++) {
-            const base   = Math.round(Math.random() * 100);
-            let   signal = 24 + index % 48;
+            let base   = Math.round(Math.random() * 100);
+            let signal = 24 + index % 48;
 
             records[index] = {
                 id      : index + 1,

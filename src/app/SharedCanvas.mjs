@@ -36,6 +36,7 @@ class SharedCanvas extends Canvas {
         className: 'Neo.app.SharedCanvas',
         /**
          * @member {Boolean} isCanvasReady_=false
+         * @reactive
          */
         isCanvasReady_: false,
         /**
@@ -170,7 +171,7 @@ class SharedCanvas extends Canvas {
                 throw new Error('Canvas component missing rendererClassName config')
             }
 
-            const graph = {canvasId: me.getCanvasId(), renderer: me.renderer, windowId: me.windowId};
+            let graph = {canvasId: me.getCanvasId(), renderer: me.renderer, windowId: me.windowId};
 
             me.rendererGraph = graph;
             await graph.renderer.initGraph({canvasId: graph.canvasId, windowId: graph.windowId});
@@ -317,7 +318,7 @@ class SharedCanvas extends Canvas {
      * @protected
      */
     async clearRendererGraph() {
-        const me = this, graph = me.rendererGraph;
+        let me = this, graph = me.rendererGraph;
 
         if (!graph) return;
 
@@ -335,14 +336,78 @@ class SharedCanvas extends Canvas {
     }
 
     /**
+     * @summary Takes the current visibility of the window this host lives in, then listens to its later reports: a
+     * window that is already hidden never reports, so waiting for a `visibilitychange` would leave the loop running.
+     * @protected
+     */
+    listenToWindow() {
+        let me = this;
+
+        me.windowHidden = Neo.currentWorker.hiddenTick.isHidden(me.windowId);
+        me.app?.on('visibilitychange', me.onWindowVisibility, me)
+    }
+
+    /**
+     * @summary Admits this host in a window only after successful module loading and remote-stub registration.
+     * An attempt for a window this host has left ends without a verdict.
+     * @param {String} windowId
+     * @returns {Promise<void>}
+     * @protected
+     */
+    async loadRenderer(windowId) {
+        let me      = this,
+            path    = me.rendererImportPath,
+            isStale = () => me.isDestroyed || me.windowId !== windowId,
+            reason  = 'worker-unavailable',
+            tries   = 0,
+            loaded;
+
+        me.rendererAdmitted = false; // an admission holds for one window
+
+        try {
+            if (path) {
+                await me.trap(Neo.worker.Manager.startWorker({name: 'canvas', windowId}));
+                await me.trap(Neo.currentWorker.whenCanvasReady(windowId));
+
+                if (isStale()) return;
+
+                reason = 'module-load-failed';
+                loaded = await me.trap(Neo.worker.Canvas.loadModule({path, windowId}));
+
+                if (loaded?.success !== true) {
+                    throw new Error(loaded?.error || 'Renderer module did not load')
+                }
+
+                reason = 'renderer-unavailable';
+
+                while (!me.renderer && tries++ < 40) {
+                    await me.timeout(50)
+                }
+
+                if (!me.renderer) {
+                    throw new Error('Renderer remote stub did not register')
+                }
+            }
+
+            if (!isStale()) {
+                me.rendererAdmitted = true
+            }
+        } catch (error) {
+            if (error === Neo.isDestroyed || isStale() || Neo.currentWorker.isDeparture(error, windowId)) return;
+
+            reason === 'worker-unavailable' && console.error('Neo.app.SharedCanvas: canvas worker unavailable', error);
+            me.onCanvasLoadFailed(reason, error.message)
+        }
+    }
+
+    /**
      * @summary Reports one live host's refused admission without rejecting its ordinary initialization.
-     * @event canvasLoadFailed
-     * @param {String} reason module-load-failed, renderer-unavailable or worker-unavailable.
+     * @param {String} reason
      * @param {String} message Failure diagnostic.
      * @protected
      */
     onCanvasLoadFailed(reason, message) {
-        const me = this;
+        let me = this;
 
         me.rendererAdmitted = false;
         me.isCanvasReady = false;
@@ -358,97 +423,6 @@ class SharedCanvas extends Canvas {
     }
 
     /**
-     * @summary Admits this host only after successful module loading and remote-stub registration.
-     * A window replacement discards the old attempt and continues this initialization flight for the current binding.
-     * @returns {Promise<void>}
-     */
-    async initAsync() {
-        await super.initAsync();
-
-        let me = this;
-
-        if (!me.rendererImportPath) {
-            me.rendererAdmitted = !me.isDestroyed;
-            return
-        }
-
-        while (!me.isDestroyed) {
-            let {windowId} = me;
-
-            try {
-                await me.trap(Neo.worker.Manager.startWorker({name: 'canvas', windowId}));
-                await me.trap(Neo.currentWorker.whenCanvasReady(windowId))
-            } catch (error) {
-                if (me.isDestroyed || error === Neo.isDestroyed) return;
-                if (me.windowId !== windowId) continue;
-                if (Neo.currentWorker.isDeparture(error, windowId)) return;
-
-                console.error('Neo.app.SharedCanvas: canvas worker unavailable', error);
-                me.onCanvasLoadFailed('worker-unavailable', error.message);
-                return
-            }
-
-            if (me.isDestroyed) return;
-            if (me.windowId !== windowId) continue;
-
-            let loaded;
-
-            try {
-                loaded = await me.trap(Neo.worker.Canvas.loadModule({path: me.rendererImportPath, windowId}))
-            } catch (error) {
-                if (me.isDestroyed || error === Neo.isDestroyed) return;
-                if (me.windowId !== windowId) continue;
-
-                me.onCanvasLoadFailed('module-load-failed', error.message);
-                return
-            }
-
-            if (me.isDestroyed) return;
-            if (me.windowId !== windowId) continue;
-
-            if (loaded?.success !== true) {
-                me.onCanvasLoadFailed('module-load-failed', loaded?.error || 'Renderer module did not load');
-                return
-            }
-
-            let j = 0;
-
-            try {
-                while (!me.renderer && j < 40) {
-                    await me.timeout(50);
-                    j++
-                }
-            } catch (error) {
-                if (error === Neo.isDestroyed || me.isDestroyed) return;
-                throw error
-            }
-
-            if (me.isDestroyed) return;
-            if (me.windowId !== windowId) continue;
-
-            if (!me.renderer) {
-                me.onCanvasLoadFailed('renderer-unavailable', 'Renderer remote stub did not register');
-                return
-            }
-
-            me.rendererAdmitted = true;
-            return
-        }
-    }
-
-    /**
-     * @summary Takes the current visibility of the window this host lives in, then listens to its later reports: a
-     * window that is already hidden never reports, so waiting for a `visibilitychange` would leave the loop running.
-     * @protected
-     */
-    listenToWindow() {
-        let me = this;
-
-        me.windowHidden = Neo.currentWorker.hiddenTick.isHidden(me.windowId);
-        me.app?.on('visibilitychange', me.onWindowVisibility, me)
-    }
-
-    /**
      * @summary Resolves a pointer in canvas-local CSS pixels without another DOM read. Native offsets belong only
      * to the canvas target and start at its padding edge; adding its border retains this host's border-edge origin.
      * Other reports use a matching event rectangle, or the last measured rectangle when current facts are absent.
@@ -461,14 +435,14 @@ class SharedCanvas extends Canvas {
 
         if (!Number.isFinite(clientX) || !Number.isFinite(clientY)) return null;
 
-        const canvasId = me.getCanvasId();
+        let canvasId = me.getCanvasId();
 
         if (target?.id === canvasId && Number.isFinite(offsetX) && Number.isFinite(offsetY) &&
             Number.isFinite(target.clientLeft) && Number.isFinite(target.clientTop)) {
             return {x: offsetX + target.clientLeft, y: offsetY + target.clientTop}
         }
 
-        const rect = (target?.id === canvasId && target.rect) ||
+        let rect = (target?.id === canvasId && target.rect) ||
             path?.find(node => node.id === canvasId)?.rect || me.canvasRect;
 
         return rect ? {x: clientX - rect.left, y: clientY - rect.top} : null
@@ -701,5 +675,22 @@ class SharedCanvas extends Canvas {
         }
     }
 }
+
+/**
+ * Fires when the canvas could not move to its worker, or when its renderer did not load there.
+ * @event canvasLoadFailed
+ * @param {Object} data
+ * @param {String} data.message
+ * @param {String} [data.path]              The `rendererImportPath`, only when the renderer did not load
+ * @param {String} data.reason              `'module-load-failed'`, `'renderer-unavailable'`, `'worker-unavailable'`,
+ * `'transfer-failed'` or `'registration-timeout'`
+ * @param {String} [data.rendererClassName] Only when the renderer did not load
+ * @param {String} data.windowId
+ */
+
+/**
+ * Fires each time the renderer has the canvas and can draw on it, also after a remount. Carries no data.
+ * @event canvasReady
+ */
 
 export default Neo.setupClass(SharedCanvas);

@@ -126,6 +126,13 @@ class ThemePicker extends Container {
          */
         localized: true,
         /**
+         * The component, or its id, whose center the theme reveal grows from, for pointer and keyboard picks
+         * alike. `null` reveals a pointer pick from the pointer that chose the card, for a picker used without
+         * a trigger.
+         * @member {Neo.component.Base|String|null} revealOrigin=null
+         */
+        revealOrigin: null,
+        /**
          * @member {String} role='dialog'
          * @reactive
          */
@@ -207,17 +214,45 @@ class ThemePicker extends Container {
 
     /**
      * @summary Dispatches a pointer or keyboard choice through the trigger's window-aware readiness path.
+     *
+     * With a `revealOrigin`, the reveal grows from that component's center. Without one, it grows from the pointer,
+     * and a keyboard pick leaves the origin to `selectTheme()`.
      * @param {String}  id      Selected theme id
      * @param {Object}  pointer Pointer event payload, if activated by click
+     * @returns {Promise<void>}
      */
-    choose(id, pointer) {
-        let me = this;
+    async choose(id, pointer) {
+        let me     = this,
+            origin = me.revealOrigin,
+            data   = pointer,
+            rect;
 
         if (!me.store.items.some(record => record.id === id)) {
             return
         }
 
-        me.parentComponent.selectTheme(id, pointer);
+        if (origin) {
+            origin = Neo.isString(origin) ? Neo.getComponent(origin) : origin;
+            data   = null;
+
+            if (origin?.mounted) {
+                try {
+                    rect = await origin.getDomRect()
+                } catch {
+                    // Without a measurement, selectTheme() keeps its own fallback
+                }
+            }
+
+            if (me.isDestroyed) {
+                return
+            }
+
+            if (rect) {
+                data = {clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2}
+            }
+        }
+
+        me.parentComponent.selectTheme(id, data);
         me.onDismiss()
     }
 

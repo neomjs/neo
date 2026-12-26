@@ -41,7 +41,7 @@ test.describe('Workstation retained-pane themes', () => {
             const result = workspace.applyDockZoneOperation({operation: 'splitNode', itemId: 'security',
                 targetNodeId: 'scale-tabs', orientation: 'vertical', edge: 'bottom', sizes: [0.72, 0.28]});
             expect(result.errors).toEqual([]);
-            await workspace.onDockZoneDocumentChange(result.document);
+            await workspace.onDockZoneDocumentChange({document: result.document});
             await workspace.refreshPromise;
             expect(workspace.paneCache.scale).toBe(pane);
             expect(pane.getParents()).toContain(workspace);

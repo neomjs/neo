@@ -1,6 +1,7 @@
 import Column from './Base.mjs';
 
 /**
+ * @summary Formats numeric grid cell values as currency.
  * @class Neo.grid.column.Currency
  * @extends Neo.grid.column.Base
  */
@@ -12,18 +13,20 @@ class Currency extends Column {
          */
         className: 'Neo.grid.column.Currency',
         /**
+         * @member {String} currency_='USD'
+         * @reactive
+         */
+        currency_: 'USD',
+        /**
+         * @member {String} locale_='default'
+         * @reactive
+         */
+        locale_: 'default',
+        /**
          * @member {String} type='currency'
          * @protected
          */
-        type: 'currency',
-        /**
-         * @member {String} currency='USD'
-         */
-        currency: 'USD',
-        /**
-         * @member {String} locale='default'
-         */
-        locale: 'default'
+        type: 'currency'
     }
 
     /**
@@ -40,6 +43,32 @@ class Currency extends Column {
     }
 
     /**
+     * Rebuilds the formatter and repaints cells when the configured currency changes.
+     * @param {String} value
+     * @param {String|undefined} oldValue
+     * @protected
+     */
+    afterSetCurrency(value, oldValue) {
+        if (oldValue !== undefined) {
+            this.createFormatter();
+            this.parent?.repaintCells()
+        }
+    }
+
+    /**
+     * Rebuilds the formatter and repaints cells when the configured locale changes.
+     * @param {String} value
+     * @param {String|undefined} oldValue
+     * @protected
+     */
+    afterSetLocale(value, oldValue) {
+        if (oldValue !== undefined) {
+            this.createFormatter();
+            this.parent?.repaintCells()
+        }
+    }
+
+    /**
      * @param {Object}             data
      * @param {Neo.button.Base}    data.column
      * @param {Number}             data.columnIndex
@@ -52,7 +81,9 @@ class Currency extends Column {
      * @returns {*}
      */
     cellRenderer({value}) {
-        if (value === null || value === undefined) {
+        let amount = typeof value === 'string' && value.trim() !== '' ? Number(value) : value;
+
+        if (typeof amount !== 'bigint' && !Number.isFinite(amount)) {
             return null
         }
 

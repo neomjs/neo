@@ -99,7 +99,7 @@ test.describe('Neo.dashboard.dock.interaction.DockSplitter — behavior equivale
         mount({dockZoneDocument: DOC()});
 
         const commits = [];
-        splitter.onDockZoneDocumentChange = (document, descriptor) => commits.push({document, descriptor});
+        splitter.onDockZoneDocumentChange = ({descriptor, document}) => commits.push({document, descriptor});
 
         await splitter.captureDragStart({clientX: 300, clientY: 150});
 
@@ -259,7 +259,7 @@ test.describe('Neo.dashboard.dock.interaction.DockSplitter — behavior equivale
 
         let release;
         const zoneStarts = [], rejected = [], commits = [];
-        splitter.onDockZoneDocumentChange = (document, descriptor) => commits.push(descriptor);
+        splitter.onDockZoneDocumentChange = ({descriptor}) => commits.push(descriptor);
         splitter.on('dockSplitterResizeRejected', payload => rejected.push(payload));
         splitter.dragZone.dragStart = data => zoneStarts.push(data);
         container.getLayoutRect = () => new Promise(resolve => {

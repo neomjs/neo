@@ -43,7 +43,7 @@ class HostReloadFixtureWorkspace extends DockWorkspace {
         super.construct(config);
 
         this.add(this.projectDockModel());
-        this.onDockZoneDocumentChange(structuredClone(hostFixtureDocument))
+        this.onDockZoneDocumentChange({document: structuredClone(hostFixtureDocument)})
     }
 
     /**

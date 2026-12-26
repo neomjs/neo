@@ -2,7 +2,7 @@ import Clock  from '../../../component/Clock.mjs';
 import Picker from './Picker.mjs';
 
 /**
- * Used by form.field.Time
+ * @summary The trigger used by form.field.Time.
  * @class Neo.form.field.trigger.Time
  * @extends Neo.form.field.trigger.Picker
  */
@@ -119,6 +119,20 @@ class Time extends Picker {
 
         if (value) {
             this.clock.windowId = value
+        }
+    }
+
+    /**
+     * @summary Releases the clock child component created in `construct()`.
+     * @param {Array} args
+     */
+    destroy(...args) {
+        let {clock} = this;
+
+        super.destroy(...args);
+
+        if (clock && !clock.isDestroyed) {
+            clock.destroy()
         }
     }
 }

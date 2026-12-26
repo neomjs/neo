@@ -6,14 +6,7 @@ import MainStore     from './MainStore.mjs';
 import {months}      from './MainModel.mjs';
 import Viewport      from '../../../src/container/Viewport.mjs';
 
-const
-    format   = new Intl.NumberFormat('en-US').format,
-    renderer = ({value}) => format(value),
-    // One header group per year over its twelve months, so a month header stays short enough for an 80px column
-    years    = [...new Set(months.map(({year}) => year))].map(year => ({
-        text   : String(year),
-        columns: months.filter(month => month.year === year).map(({field, text}) => ({cellAlign: 'right', dataField: field, renderer, text, width: 80}))
-    }));
+const format = new Intl.NumberFormat('en-US').format;
 
 /**
  * @summary A plan wider than any screen: product and region pinned at the start, the total at the end, 36 months
@@ -72,10 +65,30 @@ class MainContainer extends Viewport {
             columns: [
                 {dataField: 'product', locked: 'start', text: 'Product', width: 110},
                 {dataField: 'region',  locked: 'start', text: 'Region',  width: 100},
-                ...years,
-                {cellAlign: 'right', dataField: 'total', locked: 'end', renderer, text: 'Total', width: 90}
+                ...MainContainer.yearColumns(),
+                {cellAlign: 'right', dataField: 'total', locked: 'end', renderer: MainContainer.renderer, text: 'Total', width: 90}
             ]
         }]
+    }
+
+    /**
+     * @param {Object} data
+     * @param {Number} data.value
+     * @returns {String}
+     */
+    static renderer({value}) {
+        return format(value)
+    }
+
+    /**
+     * One header group per year over its twelve months, so a month header stays short enough for an 80px column.
+     * @returns {Object[]}
+     */
+    static yearColumns() {
+        return [...new Set(months.map(({year}) => year))].map(year => ({
+            text   : String(year),
+            columns: months.filter(month => month.year === year).map(({field, text}) => ({cellAlign: 'right', dataField: field, renderer: this.renderer, text, width: 80}))
+        }))
     }
 
     /** @summary Reflects the effective boot theme, including a theme selected by the example URL. */
@@ -103,7 +116,7 @@ class MainContainer extends Viewport {
 
     /** @summary Labels the button with the theme its next click will select. */
     syncThemeButton() {
-        const dark = this.getTheme() === 'neo-theme-neo-dark';
+        let dark = this.getTheme() === 'neo-theme-neo-dark';
         this.getReference('themeButton').set({
             iconCls: dark ? 'fa-solid fa-sun' : 'fa-solid fa-moon',
             text   : dark ? 'Light theme' : 'Dark theme'

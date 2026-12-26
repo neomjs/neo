@@ -209,7 +209,7 @@ class Sorter extends Base {
             return a == null ? 1 : -1
         }
 
-        const
+        let
             numericA  = Number(a),
             numericB  = Number(b),
             convertsA = !Number.isNaN(numericA),
@@ -230,7 +230,7 @@ class Sorter extends Base {
 
         // Text, not the raw operands: identical for two strings, and the difference between an order
         // and a false tie for NaN, which is false against every string in both directions.
-        const
+        let
             textA = String(a),
             textB = String(b);
 
@@ -284,5 +284,13 @@ class Sorter extends Base {
         return value
     }
 }
+
+/**
+ * Fires after `direction` or `property` changes on an initialized sorter.
+ * @event change
+ * @param {Object} data
+ * @param {String} data.direction The current sort direction
+ * @param {String} data.property  The current property
+ */
 
 export default Neo.setupClass(Sorter);

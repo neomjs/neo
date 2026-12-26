@@ -14,7 +14,8 @@
  * A trace is relative to its target: the innermost element with an app-defined id, else `body`, that held each
  * contact's start target as that contact landed. Its box is measured as the first contact lands, the box a replay
  * measures before its first frame.
- * `t` counts from the first contact on `event.timeStamp`, the clock the recognizers read. Contacts are
+ * `t` counts from the first contact on `event.timeStamp`, the clock the recognizers read, clamped non-decreasing
+ * against the previous frame so backward clock jitter never violates replay ordering. Contacts are
  * labelled `A`, `B`, ... in order of arrival, so a trace carries no device identifier or screen geometry.
  *
  * The listeners are passive and capture-phase: recording never changes whether a touch can be cancelled,
@@ -106,7 +107,7 @@ export function recordGestures({sink} = {}) {
             changed.push({id, x: touch.clientX, y: touch.clientY})
         }
 
-        if (changed.length) trace.events.push({changed, state, t: event.timeStamp - trace.start});
+        if (changed.length) trace.events.push({changed, state, t: Math.max(trace.events.at(-1)?.t ?? 0, event.timeStamp - trace.start)});
         if (!event.touches.length) finish()
     };
 

@@ -44,7 +44,7 @@ class PlanTasks extends TaskStore {
      * @returns {Object[]}
      */
     generateData(baseDate) {
-        const
+        let
             base     = baseDate.getTime(),
             msPerDay = 86_400_000,
             parents  = new Set(releaseTaskRows.map(row => row.parent));

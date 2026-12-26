@@ -3,6 +3,7 @@
         "id": "workstation",
         "family": "multi-window",
         "order": 10,
+        "since": "14.0.0",
         "alsoIn": [
             "apps"
         ],
@@ -39,6 +40,7 @@
         "id": "neon-optics",
         "family": "multi-window",
         "order": 40,
+        "since": "14.2.0",
         "alsoIn": [
             "platform",
             "charts"
@@ -78,6 +80,7 @@
         "id": "shared-covid",
         "family": "multi-window",
         "order": 123,
+        "since": "14.0.0",
         "alsoIn": [
             "apps"
         ],
@@ -104,6 +107,7 @@
         "id": "shared-planning",
         "family": "multi-window",
         "order": 145,
+        "since": "14.0.0",
         "alsoIn": [
             "scheduler",
             "gantt",
@@ -128,9 +132,126 @@
         }
     },
     {
+        "id": "gravity-desk",
+        "family": "multi-window",
+        "order": 147,
+        "alsoIn": [
+            "platform",
+            "charts"
+        ],
+        "component": "Canvas Worker & Shared State",
+        "keywords": [
+            "gravity",
+            "orbits",
+            "n-body",
+            "webgl2",
+            "offscreencanvas",
+            "canvas-worker",
+            "multi-window",
+            "web-audio",
+            "main-thread-blocker"
+        ],
+        "name": "Gravity Desk",
+        "environments": ["Desktop", "Mobile"],
+        "feature": "Launch planets and drag a black hole across browser windows",
+        "lookFor": "Turn on Sound to hear close approaches. Freeze the main thread for three seconds and watch the worker keep drawing orbits while the page clock stops.",
+        "scope": "Explore presets, sound and the freeze on a phone. Across the Desk needs a desktop browser with shared workers and popups allowed.",
+        "featured": false,
+        "image": "devmode/gravity-desk-14.jpg",
+        "hasLightCover": true,
+        "sharedWorkers": true,
+        "sourceUrl": "examples/worker/gravityDesk",
+        "urls": {
+            "devmode": "examples/worker/gravityDesk/index.html",
+            "dist_dev": "dist/development/examples/worker/gravityDesk/index.html",
+            "dist_esm": "dist/esm/examples/worker/gravityDesk/index.html",
+            "dist_prod": "dist/production/examples/worker/gravityDesk/index.html"
+        },
+        "hiddenIn": []
+    },
+    {
+        "id": "resonance-table",
+        "family": "multi-window",
+        "order": 148,
+        "alsoIn": [
+            "platform",
+            "charts"
+        ],
+        "component": "Canvas Worker & Shared State",
+        "keywords": [
+            "webgl2",
+            "offscreencanvas",
+            "canvas-worker",
+            "wave",
+            "pde",
+            "interferometer",
+            "hydrophone",
+            "oscilloscope",
+            "multi-window",
+            "main-thread-blocker"
+        ],
+        "name": "Resonance Table",
+        "environments": ["Desktop", "Mobile"],
+        "feature": "Simulate 2D wave interference and hydrophones across windows",
+        "lookFor": "Drag Probe A or B across interference fringes, open Across the Desk to pass waves between OS windows, and press Freeze Main Thread (3s) to watch the Canvas Worker PDE keep running.",
+        "scope": "Allow popups for separate desktop windows. Listen enables Web Audio interferometer synthesis.",
+        "featured": false,
+        "image": "devmode/resonance-table-14.jpg",
+        "hasLightCover": true,
+        "sharedWorkers": true,
+        "sourceUrl": "examples/worker/resonanceTable",
+        "urls": {
+            "devmode": "examples/worker/resonanceTable/index.html",
+            "dist_dev": "dist/development/examples/worker/resonanceTable/index.html",
+            "dist_esm": "dist/esm/examples/worker/resonanceTable/index.html",
+            "dist_prod": "dist/production/examples/worker/resonanceTable/index.html"
+        },
+        "hiddenIn": []
+    },
+    {
+        "id": "aether-tunnel",
+        "family": "multi-window",
+        "order": 149,
+        "alsoIn": [
+            "platform",
+            "charts"
+        ],
+        "component": "Canvas Worker & Shared State",
+        "keywords": [
+            "webgl2",
+            "offscreencanvas",
+            "canvas-worker",
+            "cfd",
+            "navier-stokes",
+            "airfoil",
+            "aerodynamics",
+            "polar",
+            "multi-window",
+            "main-thread-blocker"
+        ],
+        "name": "Aether Tunnel",
+        "environments": ["Desktop", "Mobile"],
+        "feature": "Simulate live 2D Navier-Stokes airflow, Lift/Drag polars, and vortex wakes across windows",
+        "lookFor": "Sweep Angle of Attack to trace the Lift/Drag polar curve, open Across the Desk to pass vortex wakes between OS windows, and press Freeze Main Thread (3s) to watch the Canvas Worker solver keep flowing.",
+        "scope": "Allow popups for separate desktop windows. On a phone, explore presets, polar curves, and freeze survival in a single stacked view.",
+        "featured": false,
+        "image": "devmode/aether-tunnel-14.jpg",
+        "hasLightCover": true,
+        "sharedWorkers": true,
+        "sourceUrl": "examples/worker/aetherTunnel",
+        "urls": {
+            "devmode": "examples/worker/aetherTunnel/index.html",
+            "dist_dev": "dist/development/examples/worker/aetherTunnel/index.html",
+            "dist_esm": "dist/esm/examples/worker/aetherTunnel/index.html",
+            "dist_prod": "dist/production/examples/worker/aetherTunnel/index.html"
+        },
+        "hiddenIn": []
+    },
+    {
         "id": "multi-window-covid-gallery",
         "family": "multi-window",
         "order": 150,
+        "since": "14.0.0",
         "component": "Gallery",
         "environments": ["Desktop"],
         "feature": "Gallery controls move into a second window while still controlling the gallery",
@@ -151,9 +272,34 @@
         "hiddenIn": []
     },
     {
+        "id": "tidewatch-bridge",
+        "family": "multi-window",
+        "order": 151,
+        "alsoIn": ["scheduler", "gantt", "board"],
+        "component": "Dock Workspace & Shared State",
+        "name": "Tidewatch Dispatch Bridge",
+        "environments": ["Desktop", "Mobile"],
+        "feature": "Draft a move in one window, and file it once for every view",
+        "lookFor": "Choose 08:35 for South Weir: the filed plan stays at 08:30. Pop out Crew schedule, press File this move there, and the board and the timeline follow.",
+        "scope": "The watch is fictional. Separate windows need a desktop browser with popups allowed.",
+        "keywords": ["dispatch", "schedule", "timeline", "board", "dock", "draft", "conflict", "multi-window"],
+        "image": "devmode/tidewatch-bridge-14.jpg",
+        "hasLightCover": true,
+        "sharedWorkers": true,
+        "sourceUrl": "examples/tidewatch",
+        "urls": {
+            "devmode": "examples/tidewatch/index.html",
+            "dist_dev": "dist/development/examples/tidewatch/index.html",
+            "dist_esm": "dist/esm/examples/tidewatch/index.html",
+            "dist_prod": "dist/production/examples/tidewatch/index.html"
+        },
+        "hiddenIn": []
+    },
+    {
         "id": "colors-dashboard",
         "family": "multi-window",
         "order": 230,
+        "since": "14.0.0",
         "environments": ["Desktop"],
         "alsoIn": [
             "apps",

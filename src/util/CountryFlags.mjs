@@ -1,6 +1,10 @@
 import Base from '../core/Base.mjs';
 
 /**
+ * @summary Finds a country's code by its name or an alias and returns the URL of its flag.
+ *
+ * {@link Neo.form.field.Country}, {@link Neo.list.Country} and {@link Neo.grid.column.component.CountryFlag} use it.
+ * The images are SVG files which load from `hatscripts.github.io`.
  * @class Neo.util.CountryFlags
  * @extends Neo.core.Base
  */
@@ -301,7 +305,7 @@ class CountryFlags extends Base {
         {"code":"ve", "name":"venezuela"},
         {"code":"vn", "name":"vietnam"},
         {"code":"vg", "name":"virgin islands, british"},
-        {"code":"vi", "name":"virgin islands, u.s."}, 
+        {"code":"vi", "name":"virgin islands, u.s."},
         {"code":"wf", "name":"wallis and futuna"},
         {"code":"eh", "name":"western sahara"},
         {"code":"ye", "name":"yemen"},
@@ -317,7 +321,7 @@ class CountryFlags extends Base {
     static getCountryCode(input) {
         if (!input || typeof input !== 'string') return null;
 
-        const
+        let
             normalized = input.trim().toLowerCase(),
             {aliasMap, countries} = CountryFlags;
 
@@ -332,7 +336,7 @@ class CountryFlags extends Base {
         }
 
         // 3. Check exact name match
-        const exactMatch = countries.find(c => c.name === normalized);
+        let exactMatch = countries.find(c => c.name === normalized);
         if (exactMatch) {
             return exactMatch.code
         }
@@ -340,19 +344,19 @@ class CountryFlags extends Base {
         // 4. Check if input contains a country name
         // Sort countries by name length descending to match "United States" before "United" (if that existed)
         // or "Dominican Republic" before "Dominica"
-        const sortedCountries = [...countries].sort((a, b) => b.name.length - a.name.length);
+        let sortedCountries = [...countries].sort((a, b) => b.name.length - a.name.length);
 
-        for (const country of sortedCountries) {
+        for (let country of sortedCountries) {
             // Check for whole word match to avoid "Mali" matching "Somalia"
-            const regex = new RegExp(`\\b${country.name}\\b`, 'i');
+            let regex = new RegExp(`\\b${country.name}\\b`, 'i');
             if (regex.test(normalized)) {
                 return country.code
             }
         }
 
         // 5. Check alias map for substring match
-        for (const [alias, code] of Object.entries(aliasMap)) {
-             const regex = new RegExp(`\\b${alias}\\b`, 'i');
+        for (let [alias, code] of Object.entries(aliasMap)) {
+             let regex = new RegExp(`\\b${alias}\\b`, 'i');
              if (regex.test(normalized)) {
                  return code
              }
@@ -366,7 +370,7 @@ class CountryFlags extends Base {
      * @returns {String} url
      */
     static getFlagUrl(nameOrCode) {
-        const code = CountryFlags.getCountryCode(nameOrCode);
+        let code = CountryFlags.getCountryCode(nameOrCode);
 
         // Ensure we only use valid 2-letter codes
         if (!code || !/^[a-z]{2}$/.test(code)) {

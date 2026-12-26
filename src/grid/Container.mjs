@@ -54,7 +54,8 @@ class GridContainer extends BaseContainer {
      * @static
      */
     static delayable = {
-        onResize: {type: 'buffer', timer: 300}
+        onColumnDataFieldChange: {type: 'buffer', timer: 1},
+        onResize               : {type: 'buffer', timer: 300}
     }
 
     static config = {
@@ -97,13 +98,13 @@ class GridContainer extends BaseContainer {
             value         : null
         },
         /**
-         * true uses grid.plugin.CellEditing
+         * `true` lets users edit cells in place, in the columns which are `editable`. See {@link Neo.grid.plugin.CellEditing}.
          * @member {Boolean} cellEditing_=false
          * @reactive
          */
         cellEditing_: false,
         /**
-         * Default configs for each column
+         * Configs which every column gets, unless it sets them itself
          * @member {Object} columnDefaults=null
          */
         columnDefaults: null,
@@ -115,6 +116,8 @@ class GridContainer extends BaseContainer {
         columnMenu_: false,
         /**
          * Column configs choosing their class by `module` (any `Neo.grid.column.Base` subclass) or `type` (from `columnTypes`).
+         * An entry also configures the header of its column: `text`, `width`, `flex`, `cellAlign` and `sortable` are
+         * described with {@link Neo.grid.header.Button}.
          *
          * An entry with its own `columns` array is a header group, e.g.
          * `{text: 'Q1', columns: [{dataField: 'jan'}, {dataField: 'feb'}, {dataField: 'mar'}]}`: its columns join the
@@ -134,7 +137,7 @@ class GridContainer extends BaseContainer {
          */
         contentSizedRows_: false,
         /**
-         * Configs for Neo.toolbar.Base
+         * Configs of the toolbar below the rows, a {@link Neo.grid.footer.Toolbar}. It gets the grid's store.
          * @member {Object|null} [footerToolbar_={[isDescriptor]:true,merge:'deep',value:null}]
          * @reactive
          */
@@ -199,7 +202,7 @@ class GridContainer extends BaseContainer {
          */
         role: null,
         /**
-         * Number in px
+         * The height of each row in px. With `contentSizedRows` it is the estimate for rows whose height is not known yet.
          * @member {Number} rowHeight_=32
          * @reactive
          */
@@ -228,6 +231,8 @@ class GridContainer extends BaseContainer {
         /**
          * The data source for the grid. This is the structural foundation for both flat Data Grids and hierarchical TreeGrids.
          * The grid will automatically infer its `isTreeGrid` state based on whether this store is an instance of `Neo.data.TreeStore`.
+         * A store the grid builds from a config or class is its own: the grid destroys it with itself or when another
+         * store replaces it. A store instance it is given, such as one bound from a state provider, stays alive.
          * @member {Neo.data.Store|Neo.data.TreeStore|null} store_=null
          * @reactive
          */
@@ -269,6 +274,18 @@ class GridContainer extends BaseContainer {
         }
     }
 
+    /**
+     * True from beforeSetStore() to afterSetStore() when the incoming store is one this grid builds.
+     * @member {Boolean} #buildsStore=false
+     * @private
+     */
+    #buildsStore = false
+    /**
+     * The store this grid built from a config or class: destroyed with the grid or when another store replaces it.
+     * @member {Neo.data.Store|null} #ownedStore=null
+     * @private
+     */
+    #ownedStore = null
     /**
      * Deduplicates concurrent lazy imports of {@link Neo.grid.plugin.ResponsiveLockPolicy}.
      * @member {Promise<Neo.grid.plugin.ResponsiveLockPolicy|null>|null} #responsiveLockPolicyFlight=null
@@ -347,6 +364,15 @@ class GridContainer extends BaseContainer {
      */
     get dataFields() {
         return this._columns?.dataFields || []
+    }
+
+    /**
+     * @summary The active cell-editing session owned by {@link Neo.grid.plugin.CellEditing}, or `null` when idle or absent.
+     * @member {Object|null} editSession
+     * @readonly
+     */
+    get editSession() {
+        return this.getPlugin('grid-cell-editing')?.session ?? null
     }
 
     /**
@@ -459,24 +485,25 @@ class GridContainer extends BaseContainer {
             windowId
         });
 
-        me.horizontalScrollbar = Neo.create(HorizontalScrollbar, {
-            appName,
-            flex    : 'none',
-            parentId: me.id,
-            theme   : me.theme,
-            windowId
-        });
-
-        me.verticalScrollbar = Neo.create({
-            module         : VerticalScrollbar,
-            appName,
-            maxScrollHeight: me.view.maxScrollHeight,
-            parentId       : me.id,
-            rowGeometry    : me.view.rowGeometry,
-            rowHeight,
-            store,
-            theme          : me.theme,
-            windowId
+        me.set({
+            horizontalScrollbar: Neo.create(HorizontalScrollbar, {
+                appName,
+                flex    : 'none',
+                parentId: me.id,
+                theme   : me.theme,
+                windowId
+            }),
+            verticalScrollbar: Neo.create({
+                module         : VerticalScrollbar,
+                appName,
+                maxScrollHeight: me.view.maxScrollHeight,
+                parentId       : me.id,
+                rowGeometry    : me.view.rowGeometry,
+                rowHeight,
+                store,
+                theme          : me.theme,
+                windowId
+            })
         });
 
         me.items = [me.ariaWrapper, me.horizontalScrollbar];
@@ -846,7 +873,7 @@ class GridContainer extends BaseContainer {
     }
 
     /**
-     * Triggered after the store config got changed.
+     * @summary Rebinds data consumers and updates the accessible row count, including on store detach.
      * Automatically infers the `isTreeGrid` state based on the store's type, and hands the store to the bodies,
      * scrollbar, view, toolbars and the columns that declare a `store` config.
      * @param {Neo.data.Store|Neo.data.TreeStore|null} value
@@ -874,6 +901,7 @@ class GridContainer extends BaseContainer {
         }
 
         me.view?.bindStore(value, oldValue);
+        me.ariaWrapper && !me.isDestroying && me.updateRowCount();
 
         if (me.footerToolbar && me.footerToolbar.store !== value) {
             me.footerToolbar.store = value
@@ -891,7 +919,11 @@ class GridContainer extends BaseContainer {
         });
 
         me.syncValueBandingFields();
-        me.syncFilteredHeaders()
+        me.syncFilteredHeaders();
+
+        // nothing of the grid follows a replaced store any more, so one it built goes now
+        oldValue && oldValue === me.#ownedStore && oldValue.destroy();
+        me.#ownedStore = me.#buildsStore ? value : null
     }
 
     /**
@@ -1110,6 +1142,8 @@ class GridContainer extends BaseContainer {
      * @protected
      */
     beforeSetStore(value, oldValue) {
+        this.#buildsStore = !!value && Neo.typeOf(value) !== 'NeoInstance';
+
         if (value) {
             value = ClassSystemUtil.beforeSetInstance(value, Store)
         }
@@ -1244,7 +1278,11 @@ class GridContainer extends BaseContainer {
      * @param {...*} args
      */
     destroy(...args) {
-        let me = this;
+        let me    = this,
+            store = me.#ownedStore;
+
+        // the store this grid built goes last, once nothing of the grid follows it
+        me.#ownedStore = null;
 
         me.headerMenuInstance?.destroy(true, false);
         me.headerMenuInstance = null;
@@ -1263,21 +1301,31 @@ class GridContainer extends BaseContainer {
             }))
         }
 
-        super.destroy(...args)
+        super.destroy(...args);
+
+        store?.destroy()
     }
 
     /**
      * @summary Downloads `toCsv()` as a file. A worker cannot start a download, so the main thread's
      * `Neo.main.addon.FileDownload` does it, loaded on demand: an app that never exports never loads it.
+     * With `records` omitted, an incomplete population resolves to `{refused: true, reason: 'incomplete-population'}`.
+     * Pass `records: grid.store.items` to download the rows the store currently holds.
      * @param {Object} [options={}] The `toCsv()` options, plus `fileName`
-     * @param {String} [options.fileName='export.csv']
-     * @returns {Promise<Boolean>} true once the browser has the download
+     * @param {String} [options.fileName='export.csv'] Name of the downloaded file
+     * @returns {Promise<Boolean|Object>} True once the browser has the download, or the refusal without a download
      */
     async exportCsv({fileName='export.csv', ...options}={}) {
-        let me    = this,
-            addon = await Neo.currentWorker.getAddon('FileDownload', me.windowId);
+        let me      = this,
+            content = me.toCsv(options);
 
-        return addon.saveText({content: me.toCsv(options), fileName, mimeType: 'text/csv', windowId: me.windowId})
+        if (typeof content !== 'string') {
+            return content
+        }
+
+        let addon = await Neo.currentWorker.getAddon('FileDownload', me.windowId);
+
+        return addon.saveText({content, fileName, mimeType: 'text/csv', windowId: me.windowId})
     }
 
     /**
@@ -1338,8 +1386,9 @@ class GridContainer extends BaseContainer {
      * @param {String[]}                   [options.dataFields=this.dataFields] The columns to read, in the order given.
      *     A dataField no column carries yields `undefined` in `raw` mode and `null` in `export` mode
      * @param {String}                     [options.mode='export'] 'export' or 'raw'
-     * @param {Neo.data.Record[]|Object[]} [options.records=this.store.items] The rows to read, in the order given
-     * @returns {Array[]} `values[rowIndex][columnIndex]`
+     * @param {Neo.data.Record[]|Object[]} [options.records=this.store.items] Rows in order. Pass `grid.store.items` to read resident rows.
+     * @returns {Array[]|Object} `values[rowIndex][columnIndex]` or `{refused: true, reason: 'incomplete-population'}`
+     *     when `records` is omitted and the population is incomplete
      */
     getCellValues({dataFields, mode='export', records}={}) {
         if (mode !== 'export' && mode !== 'raw') {
@@ -1353,6 +1402,10 @@ class GridContainer extends BaseContainer {
         }
 
         if (records === undefined) {
+            if (me.store.isPopulationIncomplete()) {
+                return {refused: true, reason: 'incomplete-population'}
+            }
+
             records = me.store.items
         }
 
@@ -1419,6 +1472,15 @@ class GridContainer extends BaseContainer {
             theme           : me.theme,
             windowId        : me.windowId
         }
+    }
+
+    /**
+     * @summary Adds the columns, whose sheets style the cells.
+     * @returns {Neo.core.Base[]}
+     * @protected
+     */
+    getThemedParts() {
+        return [...super.getThemedParts(), ...this.columns?.items || []]
     }
 
     /**
@@ -1502,6 +1564,14 @@ class GridContainer extends BaseContainer {
         }
 
         return oldValue
+    }
+
+    /**
+     * @summary Buffered handler for `grid.column.Base#afterSetDataField`: re-syncs value-banding fields and repaints all bodies once after synchronous property updates settle.
+     */
+    onColumnDataFieldChange() {
+        this.syncValueBandingFields();
+        this.repaintCells()
     }
 
     /**
@@ -2102,13 +2172,15 @@ class GridContainer extends BaseContainer {
      *     grid.toCsv();                   // 'Name,Revenue\r\nAda,10\r\n…'
      *     grid.toCsv({delimiter: ';'});
      *
-     * @param {Object}  [options={}]
-     * @param {String}  [options.delimiter=',']
-     * @param {Boolean} [options.escapeFormulas=true] False writes formula-like strings unchanged
-     * @param {Boolean} [options.header=true]         False omits the header line
-     * @returns {String}
+     * @param {Object}                     [options={}]
+     * @param {String}                     [options.delimiter=',']            Field separator
+     * @param {Boolean}                    [options.escapeFormulas=true]      False writes formula-like strings unchanged
+     * @param {Boolean}                    [options.header=true]              False omits the header line
+     * @param {Neo.data.Record[]|Object[]} [options.records=this.store.items] Rows in order. Pass `grid.store.items` to serialize resident rows.
+     * @returns {String|Object} CSV text or `{refused: true, reason: 'incomplete-population'}`
+     *     when `records` is omitted and the population is incomplete
      */
-    toCsv({delimiter=',', escapeFormulas=true, header=true}={}) {
+    toCsv({delimiter=',', escapeFormulas=true, header=true, records}={}) {
         let me           = this,
             {dataFields} = me,
             lines        = [],
@@ -2132,7 +2204,13 @@ class GridContainer extends BaseContainer {
             lines.push(dataFields.map(dataField => field(me.getButton(dataField)?.text ?? me.columns.get(dataField)?.text ?? dataField)).join(delimiter))
         }
 
-        me.getCellValues({dataFields}).forEach(row => {
+        let rows = me.getCellValues({dataFields, records});
+
+        if (!Array.isArray(rows)) {
+            return rows
+        }
+
+        rows.forEach(row => {
             lines.push(row.map(field).join(delimiter))
         });
 
@@ -2216,16 +2294,99 @@ class GridContainer extends BaseContainer {
     }
 
     /**
-     * @param {Number} [count] The total number of rows in the store. Optional, will use store.count if not provided.
+     * @summary Counts header rows even when no store is attached.
+     * @param {Number} [count] The total number of records. Defaults to the bound store's count.
      * @param {Boolean} [silent=false]
      */
     updateRowCount(count, silent=false) {
-        let me         = this,
-            finalCount = count ? count : me.store.count;
+        let me = this;
 
-        me.getAriaRoot()['aria-rowcount'] = finalCount + me.headerRowCount;
+        me.getAriaRoot()['aria-rowcount'] = (count ?? me.store?.count ?? 0) + me.headerRowCount;
         !silent && me.ariaWrapper.update()
     }
 }
+
+/**
+ * Fires when the grid gains or loses a body, because columns got locked or unlocked.
+ * @event bodiesChange
+ * @param {Object}             data
+ * @param {Neo.grid.Body[]}    data.bodies    All bodies, from left to right
+ * @param {Neo.grid.Body}      data.body      The one in the middle
+ * @param {Neo.grid.Body|null} data.bodyEnd   The one of the columns locked at the end
+ * @param {Neo.grid.Body|null} data.bodyStart The one of the columns locked at the start
+ * @protected
+ */
+
+/**
+ * Fires when a cell gets clicked. A click inside an open cell editor does not count.
+ * @event cellClick
+ * @param {Object}          data
+ * @param {Neo.grid.Body}   data.body      The body that drew the cell
+ * @param {Object}          data.data      The data of the DOM event
+ * @param {String}          data.dataField The `dataField` of the column
+ * @param {Neo.data.Record} data.record    The record of the row
+ */
+
+/**
+ * Fires when a cell gets double-clicked. A click inside an open cell editor does not count.
+ * @event cellDoubleClick
+ * @param {Object}          data
+ * @param {Neo.grid.Body}   data.body      The body that drew the cell
+ * @param {Object}          data.data      The data of the DOM event
+ * @param {String}          data.dataField The `dataField` of the column
+ * @param {Neo.data.Record} data.record    The record of the row
+ */
+
+/**
+ * Fires when a cell edit ends without saving. Needs {@link Neo.grid.plugin.CellEditing}.
+ * @event cellEditCancel
+ * @param {Object}               data
+ * @param {String}               data.dataField The `dataField` of the column
+ * @param {String}               data.reason    `'escape'`, `'notEditable'`, `'columnHidden'`, `'disabled'`,
+ * `'destroy'`, `'projectionLoss'` or `'api'`; see {@link Neo.grid.plugin.CellEditing#cancelEdit}
+ * @param {Neo.data.Record|null} data.record    Null when the store no longer has it
+ */
+
+/**
+ * Fires after a row of a tree grid was collapsed by its icon, a key or `toggleTreeNode()`.
+ * @event collapse
+ * @param {Object}          data
+ * @param {Neo.data.Record} data.record
+ */
+
+/**
+ * Fires when a row of a tree grid gets expanded by its icon, a key or `toggleTreeNode()`. Children that load later may
+ * still be on their way.
+ * @event expand
+ * @param {Object}          data
+ * @param {Neo.data.Record} data.record
+ */
+
+/**
+ * Fires when a row gets clicked. A click inside an open cell editor does not count.
+ * @event rowClick
+ * @param {Object}          data
+ * @param {Neo.grid.Body}   data.body      The body that drew the row
+ * @param {Object}          data.data      The data of the DOM event
+ * @param {Neo.data.Record} data.record    The record of the row
+ */
+
+/**
+ * Fires when a row gets right-clicked. A click inside an open cell editor does not count.
+ * @event rowContextMenu
+ * @param {Object}          data
+ * @param {Neo.grid.Body}   data.body      The body that drew the row
+ * @param {Object}          data.data      The data of the DOM event
+ * @param {Neo.data.Record} data.record    The record of the row
+ */
+
+/**
+ * Fires when a row gets double-clicked. A click inside an open cell editor does not count.
+ * @event rowDoubleClick
+ * @param {Object}          data
+ * @param {Neo.grid.Body}   data.body      The body that drew the row
+ * @param {Object}          data.data      The data of the DOM event
+ * @param {Neo.data.Record} data.record    The record of the row
+ */
 
 export default Neo.setupClass(GridContainer);

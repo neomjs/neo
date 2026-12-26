@@ -170,7 +170,7 @@ if (!saved.errors.length) {
 const {value}  = await Neo.main.addon.LocalStorage.readLocalStorageItem({key: 'my-dashboard', windowId: this.windowId}),
       restored = value ? Persistence.restoreSavedLayout(JSON.parse(value)) : null;
 
-restored?.document && this.onDockZoneDocumentChange(restored.document)
+restored?.document && this.onDockZoneDocumentChange({document: restored.document})
 ```
 
 These are the boundaries, not the whole product. The example's `loadLayoutCollectionFromStorage` adds what a real app needs around them: a missing addon, unparsable JSON, and a validated collection of several saved layouts. A restored layout sits beside the declared perspective, and the toolbar reads "Modified" whenever the two differ. The Workstation does the same against IndexedDB, saving after every committed change: a new browser session opens on the arrangement the user left, with new pane instances and an empty undo history.

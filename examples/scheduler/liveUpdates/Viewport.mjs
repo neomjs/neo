@@ -1,6 +1,7 @@
 import Button                       from '../../../src/button/Base.mjs';
 import Component                    from '../../../src/component/Base.mjs';
 import Container                    from '../../../src/container/Base.mjs';
+import {createSeededRandom}         from '../../../src/util/Random.mjs';
 import FlightStore, {ROUTE_CATALOG} from './FlightStore.mjs';
 import GateStore, {GATES}           from './GateStore.mjs';
 import Label                        from '../../../src/component/Label.mjs';
@@ -30,108 +31,6 @@ const
         minute  : '2-digit',
         timeZone: 'UTC'
     });
-
-/**
- * @summary Deterministic 32-bit Mulberry32 PRNG returning floats in `[0, 1)`.
- * @param {Number} seed
- * @returns {Function}
- */
-function mulberry32(seed) {
-    let a = seed >>> 0;
-    return function() {
-        a |= 0;
-        a = (a + 0x6D2B79F5) | 0;
-        let t = Math.imul(a ^ (a >>> 15), 1 | a);
-        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-        return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-    }
-}
-
-/**
- * @summary Formats `[start, end]` timestamps as a compact `'HH:MM–HH:MM'` UTC range string.
- * @param {Date|Number|String} start
- * @param {Date|Number|String} end
- * @returns {String}
- */
-function formatUtcRange(start, end) {
-    const
-        s = start instanceof Date ? start : new Date(start),
-        e = end   instanceof Date ? end   : new Date(end);
-    return `${hourFormatter.format(s)}–${hourFormatter.format(e)}`
-}
-
-/**
- * @summary Custom `barRenderer` styling each flight bar by pier and decorating changed flights with at-rest (`is-feed-fresh`) and fading (`is-feed-fading`) markers.
- * @param {Object} barDescriptor
- * @param {Object} context
- * @returns {Object}
- */
-function renderFlightBar(barDescriptor, {vdom}) {
-    const
-        {bar, endDate, startDate, title} = barDescriptor,
-        gate                             = GATE_BY_ID.get(String(bar.resourceId)),
-        pier                             = gate?.pier || bar.pier || 'A',
-        feedMark                         = bar.feedMark || '',
-        deltaText                        = bar.deltaText || '',
-        status                           = bar.status || 'scheduled',
-        code                             = bar.flightCode || title,
-        city                             = bar.city || '',
-        barId                            = vdom.id,
-        labelNode                        = vdom.cn.find(child => child.id === `${barId}__label`),
-        rangeText                        = formatUtcRange(startDate, endDate);
-
-    vdom.cls.push(
-        'gate-flight-bar',
-        `gate-pier-${pier.toLowerCase()}`,
-        PIER_COLOR_CLS[pier] || 'neo-scheduler-bar-cyan'
-    );
-
-    if (feedMark === 'fresh') {
-        vdom.cls.push('is-feed-fresh');
-        vdom.data.feedMark = 'fresh'
-    } else if (feedMark === 'fading') {
-        vdom.cls.push('is-feed-fading');
-        vdom.data.feedMark = 'fading'
-    }
-
-    const statusSuffix = status === 'delayed' ? 'Delayed' : status === 'arrived' ? 'New arrival' : `Pier ${pier}`;
-    vdom['aria-label'] = `${code} ${city}, ${gate?.name || bar.resourceId}, ${rangeText} (${statusSuffix}${feedMark ? `, ${feedMark}` : ''})`;
-
-    if (labelNode) {
-        labelNode.cls.push('gate-bar-body');
-        delete labelNode.text;
-
-        const topChildren = [{
-            tag : 'span',
-            id  : `${barId}__code`,
-            cls : ['gate-bar-code'],
-            text: city ? `${code} · ${city}` : title
-        }];
-
-        if (feedMark && deltaText) {
-            topChildren.push({
-                tag : 'span',
-                id  : `${barId}__delta`,
-                cls : ['gate-bar-delta', feedMark === 'fading' ? 'is-fading' : 'is-fresh'],
-                text: deltaText
-            })
-        }
-
-        labelNode.cn = [{
-            tag: 'span',
-            id : `${barId}__top`,
-            cls: ['gate-bar-top'],
-            cn : topChildren
-        }, {
-            tag : 'span',
-            id  : `${barId}__meta`,
-            cls : ['gate-bar-meta'],
-            text: `${rangeText} · ${statusSuffix}`
-        }]
-    }
-
-    return vdom
-}
 
 /**
  * @summary Airport gate operations scheduler driven by an in-worker seeded simulated feed (~1 update/s) while preserving scroll position and active drags.
@@ -236,7 +135,7 @@ class GateOperationsViewport extends Viewport {
             module         : Scheduler,
             barDraggable   : true,
             barMarginPct   : 10,
-            barRenderer    : renderFlightBar,
+            barRenderer    : GateOperationsViewport.renderFlightBar,
             bind           : {eventStore: 'stores.flights', store: 'stores.gates'},
             cls            : ['gate-scheduler'],
             editable       : false,
@@ -278,16 +177,16 @@ class GateOperationsViewport extends Viewport {
     onConstructed() {
         super.onConstructed();
 
-        const
+        let
             params      = new URLSearchParams(Neo.config.url?.search || ''),
             rawSeed     = Number(params.get('seed')),
             rawInterval = Number(params.get('interval')),
             seed        = Number.isFinite(rawSeed) && params.has('seed') ? (rawSeed >>> 0) : DEFAULT_SEED;
 
-        this.#rng    = mulberry32(seed);
+        this.#rng    = createSeededRandom(seed);
         this.#tickMs = Number.isFinite(rawInterval) && rawInterval >= 50 ? Math.round(rawInterval) : DEFAULT_TICK_MS;
 
-        const body = this.getReference('scheduler')?.body;
+        let body = this.getReference('scheduler')?.body;
         if (body) {
             this.observeConfig(body, 'containerWidth', width => this.applyResponsiveScale(width));
             if (body.containerWidth > 0) {
@@ -329,12 +228,12 @@ class GateOperationsViewport extends Viewport {
 
     /** @summary Toggles `paused` on the root `StateProvider`, halting or resuming the simulated feed. */
     onTogglePause() {
-        const provider = this.getStateProvider();
+        let provider = this.getStateProvider();
         if (!provider) {
             return
         }
 
-        const nextPaused = !provider.data.paused;
+        let nextPaused = !provider.data.paused;
         provider.data.paused = nextPaused;
         this.toggleCls('is-paused', nextPaused);
 
@@ -353,9 +252,9 @@ class GateOperationsViewport extends Viewport {
             return
         }
 
-        const
+        let
             gateName  = GATE_BY_ID.get(String(record.resourceId))?.name || record.resourceId,
-            rangeText = formatUtcRange(record.startDate, record.endDate),
+            rangeText = GateOperationsViewport.formatUtcRange(record.startDate, record.endDate),
             verb      = action === 'resize' ? 'Turnaround resized' : 'Gate reassigned';
 
         this.updateTicker('manual', verb, `${record.flightCode || record.title} → ${gateName} · ${rangeText}`)
@@ -365,7 +264,7 @@ class GateOperationsViewport extends Viewport {
      * @summary Executes one deterministic simulated feed mutation (`delay`, `arrive`, or `depart`), advancing previous `'fresh'` marks to `'fading'` and skipping any flight currently being dragged.
      */
     stepFeed() {
-        const
+        let
             provider  = this.getStateProvider(),
             scheduler = this.getReference('scheduler'),
             store     = scheduler?.eventStore;
@@ -374,12 +273,12 @@ class GateOperationsViewport extends Viewport {
             return
         }
 
-        const
+        let
             activeDragId = scheduler.eventDragZone?.eventRecord?.id ?? null,
             allRecords   = [];
 
         for (let i = 0, len = store.getCount(); i < len; i++) {
-            const rec = store.getAt(i);
+            let rec = store.getAt(i);
             if (rec) {
                 allRecords.push(rec)
             }
@@ -391,12 +290,12 @@ class GateOperationsViewport extends Viewport {
             String(a.id).localeCompare(String(b.id))
         );
 
-        const
+        let
             eligible  = activeDragId == null ? allRecords : allRecords.filter(r => r.id !== activeDragId),
             freeSlots = this.findFreeGateSlots(allRecords),
             delayPool = eligible.filter(rec => this.canSlipFlight(rec, allRecords, 15));
 
-        const roll = this.#rng();
+        let roll = this.#rng();
         let kind;
 
         if (allRecords.length <= 55 && freeSlots.length > 0) {
@@ -427,10 +326,10 @@ class GateOperationsViewport extends Viewport {
             }
         }
 
-        const nextCount = provider.data.changeCount + 1;
+        let nextCount = provider.data.changeCount + 1;
 
         if (kind === 'delay') {
-            const
+            let
                 pick      = delayPool[Math.floor(this.#rng() * delayPool.length)],
                 addMin    = this.#rng() < 0.5 ? 10 : 15,
                 nextStart = new Date(pick.startDate.getTime() + addMin * MS_PER_MINUTE),
@@ -447,9 +346,9 @@ class GateOperationsViewport extends Viewport {
             store.doSort();
 
             provider.data.changeCount = nextCount;
-            this.updateTicker('delay', `Delayed +${addMin}m`, `${pick.flightCode} (${pick.city}) at ${gateName} → ${formatUtcRange(nextStart, nextEnd)}`)
+            this.updateTicker('delay', `Delayed +${addMin}m`, `${pick.flightCode} (${pick.city}) at ${gateName} → ${GateOperationsViewport.formatUtcRange(nextStart, nextEnd)}`)
         } else if (kind === 'arrive') {
-            const
+            let
                 slot            = freeSlots[Math.floor(this.#rng() * freeSlots.length)],
                 seq             = ++this.#arrivalSeq,
                 [carrier, city] = ROUTE_CATALOG[(seq + nextCount) % ROUTE_CATALOG.length],
@@ -476,9 +375,9 @@ class GateOperationsViewport extends Viewport {
             });
 
             provider.data.changeCount = nextCount;
-            this.updateTicker('arrive', 'New arrival', `${flightCode} (${city}) assigned to ${gate?.name || slot.gateId} · ${formatUtcRange(startDate, endDate)}`)
+            this.updateTicker('arrive', 'New arrival', `${flightCode} (${city}) assigned to ${gate?.name || slot.gateId} · ${GateOperationsViewport.formatUtcRange(startDate, endDate)}`)
         } else {
-            const
+            let
                 pick     = eligible[Math.floor(this.#rng() * eligible.length)],
                 gateName = GATE_BY_ID.get(String(pick.resourceId))?.name || pick.resourceId;
 
@@ -501,7 +400,7 @@ class GateOperationsViewport extends Viewport {
             return false
         }
 
-        const
+        let
             shiftedStart = record.startDate.getTime(),
             shiftedEnd   = record.endDate.getTime() + maxMinutes * MS_PER_MINUTE;
 
@@ -527,11 +426,11 @@ class GateOperationsViewport extends Viewport {
      * @returns {Array<{gateId: String, hour: Number}>}
      */
     findFreeGateSlots(allRecords) {
-        const free = [];
+        let free = [];
 
         for (const gate of GATES) {
             for (let hour = 6; hour <= 11; hour++) {
-                const
+                let
                     slotStart = Date.UTC(2026, 10, 9, hour, 0, 0),
                     slotEnd   = slotStart + MS_PER_HOUR;
 
@@ -561,12 +460,12 @@ class GateOperationsViewport extends Viewport {
      * @param {String} summaryText
      */
     updateTicker(kind, badgeText, summaryText) {
-        const ticker = this.getReference('feed-ticker');
+        let ticker = this.getReference('feed-ticker');
         if (!ticker || this.isDestroyed) {
             return
         }
 
-        const vdom = ticker.vdom;
+        let vdom = ticker.vdom;
         vdom.cn[0].cls  = ['gate-feed-kind', `is-${kind}`];
         vdom.cn[0].text = badgeText;
         vdom.cn[1].text = summaryText;
@@ -582,7 +481,7 @@ class GateOperationsViewport extends Viewport {
             return
         }
 
-        const
+        let
             compact   = bodyWidth < COMPACT_BODY_PX,
             scheduler = this.getReference('scheduler');
 
@@ -593,6 +492,92 @@ class GateOperationsViewport extends Viewport {
         this.#isCompact = compact;
         this.toggleCls('is-compact', compact);
         scheduler.timeAxis.pxPerMinute = compact ? MOBILE_PPM : DESKTOP_PPM
+    }
+
+    /**
+     * @summary Formats `[start, end]` timestamps as a compact `'HH:MM–HH:MM'` UTC range string.
+     * @param {Date|Number|String} start
+     * @param {Date|Number|String} end
+     * @returns {String}
+     */
+    static formatUtcRange(start, end) {
+        let
+            s = start instanceof Date ? start : new Date(start),
+            e = end   instanceof Date ? end   : new Date(end);
+        return `${hourFormatter.format(s)}–${hourFormatter.format(e)}`
+    }
+
+    /**
+     * @summary Custom `barRenderer` styling each flight bar by pier and decorating changed flights with at-rest (`is-feed-fresh`) and fading (`is-feed-fading`) markers.
+     * @param {Object} barDescriptor
+     * @param {Object} context
+     * @returns {Object}
+     */
+    static renderFlightBar(barDescriptor, {vdom}) {
+        let
+            {bar, endDate, startDate, title} = barDescriptor,
+            gate                             = GATE_BY_ID.get(String(bar.resourceId)),
+            pier                             = gate?.pier || bar.pier || 'A',
+            feedMark                         = bar.feedMark || '',
+            deltaText                        = bar.deltaText || '',
+            status                           = bar.status || 'scheduled',
+            code                             = bar.flightCode || title,
+            city                             = bar.city || '',
+            barId                            = vdom.id,
+            labelNode                        = vdom.cn.find(child => child.id === `${barId}__label`),
+            rangeText                        = GateOperationsViewport.formatUtcRange(startDate, endDate);
+
+        vdom.cls.push(
+            'gate-flight-bar',
+            `gate-pier-${pier.toLowerCase()}`,
+            PIER_COLOR_CLS[pier] || 'neo-scheduler-bar-cyan'
+        );
+
+        if (feedMark === 'fresh') {
+            vdom.cls.push('is-feed-fresh');
+            vdom.data.feedMark = 'fresh'
+        } else if (feedMark === 'fading') {
+            vdom.cls.push('is-feed-fading');
+            vdom.data.feedMark = 'fading'
+        }
+
+        let statusSuffix = status === 'delayed' ? 'Delayed' : status === 'arrived' ? 'New arrival' : `Pier ${pier}`;
+        vdom['aria-label'] = `${code} ${city}, ${gate?.name || bar.resourceId}, ${rangeText} (${statusSuffix}${feedMark ? `, ${feedMark}` : ''})`;
+
+        if (labelNode) {
+            labelNode.cls.push('gate-bar-body');
+            delete labelNode.text;
+
+            let topChildren = [{
+                tag : 'span',
+                id  : `${barId}__code`,
+                cls : ['gate-bar-code'],
+                text: city ? `${code} · ${city}` : title
+            }];
+
+            if (feedMark && deltaText) {
+                topChildren.push({
+                    tag : 'span',
+                    id  : `${barId}__delta`,
+                    cls : ['gate-bar-delta', feedMark === 'fading' ? 'is-fading' : 'is-fresh'],
+                    text: deltaText
+                })
+            }
+
+            labelNode.cn = [{
+                tag: 'span',
+                id : `${barId}__top`,
+                cls: ['gate-bar-top'],
+                cn : topChildren
+            }, {
+                tag : 'span',
+                id  : `${barId}__meta`,
+                cls : ['gate-bar-meta'],
+                text: `${rangeText} · ${statusSuffix}`
+            }]
+        }
+
+        return vdom
     }
 }
 

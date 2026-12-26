@@ -25,6 +25,19 @@
         width        : 100%;
     }
 
+    .portal-connect-chats {
+        --neo-button-height                    : 44px;
+        --neo-button-secondary-background-color: var(--neo-portal-glass-card-background-color);
+        background-color                       : transparent;
+        gap                                    : 8px;
+        margin-bottom                          : 1em;
+
+        /* The surface of the cards below, so no figure of the canvas crosses a label */
+        .neo-button {
+            backdrop-filter: blur(12px);
+        }
+    }
+
     .portal-connect-intro {
         font-size  : 1.2em;
         line-height: 1.6;

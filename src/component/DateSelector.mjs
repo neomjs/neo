@@ -9,9 +9,13 @@ import VDomUtil          from '../util/VDom.mjs';
 const defaultToday = Symbol('DateSelector default day');
 
 /**
+ * @summary A calendar for picking a day: it shows one month, and the arrows, the mouse wheel and the keyboard lead to the others.
+ *
  * @class Neo.component.DateSelector
  * @extends Neo.component.Base
- * @summary Renders the displayed calendar date independently of the committed value when keyboard navigation defers selection.
+ * @summary A calendar for picking a day. It shows one month, and the arrows, the mouse wheel and the keyboard lead to the others.
+ *
+ * Its selection model can let the keyboard look around first and commit on Enter. The day on show then differs from {@link #value}.
  */
 class DateSelector extends Component {
     static config = {
@@ -92,11 +96,13 @@ class DateSelector extends Component {
          */
         locale_: Neo.config.locale,
         /**
+         * The last day a click or a key can select, as yyyy-mm-dd, or `null` for no limit
          * @member {String|null} maxValue_=null
          * @reactive
          */
         maxValue_: null,
         /**
+         * The first day a click or a key can select, as yyyy-mm-dd, or `null` for no limit
          * @member {String|null} minValue_=null
          * @reactive
          */
@@ -896,10 +902,14 @@ class DateSelector extends Component {
     }
 
     /**
+     * @summary Destroys the owned selection model and month/year selector before tearing down the date selector.
      * @param {...*} args
      */
     destroy(...args) {
-        this.monthYearSelector?.destroy();
+        let me = this;
+
+        me.selectionModel?.destroy?.();
+        me.monthYearSelector?.destroy();
         super.destroy(...args)
     }
 
@@ -1013,6 +1023,18 @@ class DateSelector extends Component {
     }
 
     /**
+     * @summary The value `step` months away, within minValue and maxValue.
+     * @param {Number} step Signed amount of months, 12 for a year
+     * @returns {String}
+     * @protected
+     */
+    getShiftedValue(step) {
+        let date = DateUtil.shiftMonth({date: this.currentDate, step});
+
+        return DateUtil.convertToyyyymmdd(this.clampDateToBounds(date))
+    }
+
+    /**
      * @summary Reports whether a date falls outside `minValue` or `maxValue`.
      * @param {Date|String|null} value
      * @returns {Boolean}
@@ -1062,7 +1084,7 @@ class DateSelector extends Component {
     onComponentClick(data) {
         let me  = this,
             cls = data.path[0].cls,
-            date, monthIncrement;
+            monthIncrement;
 
              if (cls.includes('neo-cell'))        {me.onCellClick(data)}
         else if (cls.includes('neo-next-button')) {monthIncrement =  1}
@@ -1073,9 +1095,7 @@ class DateSelector extends Component {
 
         if (monthIncrement) {
             me.preserveHeaderFocus = me.mounted;
-            date = me.currentDate; // cloned
-            date.setMonth(date.getMonth() + monthIncrement);
-            me.value = DateUtil.convertToyyyymmdd(me.clampDateToBounds(date))
+            me.value               = me.getShiftedValue(monthIncrement)
         }
     }
 
@@ -1106,7 +1126,7 @@ class DateSelector extends Component {
         let me               = this,
             {deltaX, deltaY} = data,
             wheelDelta       = me.mouseWheelDelta,
-            date, monthIncrement, yearIncrement;
+            step;
 
         // The open month and year selector covers the day view, which must not move underneath it
         if (me.monthYearSelector?.hidden === false) {
@@ -1114,21 +1134,15 @@ class DateSelector extends Component {
         }
 
         if (Math.abs(deltaY) >= Math.abs(deltaX)) {
-                 if (deltaY >=  wheelDelta) {yearIncrement  =  1}
-            else if (deltaY <= -wheelDelta) {yearIncrement  = -1}
+                 if (deltaY >=  wheelDelta) {step =  12}
+            else if (deltaY <= -wheelDelta) {step = -12}
         } else {
-                 if (deltaX >=  wheelDelta) {monthIncrement =  1}
-            else if (deltaX <= -wheelDelta) {monthIncrement = -1}
+                 if (deltaX >=  wheelDelta) {step =   1}
+            else if (deltaX <= -wheelDelta) {step =  -1}
         }
 
-        if (monthIncrement) {
-            date = me.currentDate; // cloned
-            date.setMonth(date.getMonth() + monthIncrement);
-            me.value = DateUtil.convertToyyyymmdd(me.clampDateToBounds(date))
-        } else if (yearIncrement) {
-            date = me.currentDate; // cloned
-            date.setFullYear(date.getFullYear() + yearIncrement);
-            me.value = DateUtil.convertToyyyymmdd(me.clampDateToBounds(date))
+        if (step) {
+            me.value = me.getShiftedValue(step)
         }
     }
 
@@ -1150,12 +1164,10 @@ class DateSelector extends Component {
      * @protected
      */
     async onMonthYearSelect({month, year}) {
-        let me   = this,
-            date = new Date(2000, 0, 1, 12),
-            value;
-
-        date.setFullYear(year, month, Math.min(me.currentDate.getDate(), DateUtil.getDaysInMonth(new Date(year, month, 1))));
-        value = DateUtil.convertToyyyymmdd(me.clampDateToBounds(date));
+        let me            = this,
+            {currentDate} = me,
+            step          = 12 * (year - currentDate.getFullYear()) + month - currentDate.getMonth(),
+            value         = me.getShiftedValue(step);
 
         await me.closeMonthYearSelector();
 
@@ -1483,5 +1495,34 @@ class DateSelector extends Component {
         !silent && me.update()
     }
 }
+
+/**
+ * Fires after `value` changed, at creation too; setting it to null fires nothing. While the calendar slides or updates,
+ * several writes fire one event, once it settled.
+ * @event change
+ * @param {Object}                     data
+ * @param {Neo.component.DateSelector} data.component
+ * @param {String|null|undefined}      data.oldValue  Undefined at creation
+ * @param {String}                     data.value     yyyy-mm-dd
+ */
+
+/**
+ * Fires after the day the calendar shows as current changed: with each value change, before `change`, and at creation.
+ * With `selectionModel.selectOnNavigate: false` the arrow keys fire it too, before a day is selected.
+ * @event dateChange
+ * @param {Object}                     data
+ * @param {Neo.component.DateSelector} data.component
+ * @param {Date|null}                  data.oldValue  Null at creation
+ * @param {Date}                       data.value
+ */
+
+/**
+ * Fires when a click or a key selects a day, once `value` holds it. Code which sets `value` to another day of the same month
+ * fires it too, so listen to `change` for the value.
+ * @event select
+ * @param {Object}   data
+ * @param {String[]} data.records   The same as `selection`, a day has no record
+ * @param {String[]} data.selection The DOM id of the day, which ends with the date as yyyy-mm-dd
+ */
 
 export default Neo.setupClass(DateSelector);

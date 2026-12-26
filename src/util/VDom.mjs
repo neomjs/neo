@@ -2,6 +2,10 @@ import Base             from '../core/Base.mjs';
 import ComponentManager from '../manager/Component.mjs';
 
 /**
+ * @summary Static helpers to search and change a vdom tree: find, insert, replace, remove and clone nodes.
+ *
+ * A node which refers to a component by `componentId` resolves to that component's vdom. `syncVdomState()` carries
+ * scroll positions over to a vnode tree.
  * @class Neo.util.VDom
  * @extends Neo.core.Base
  */
@@ -150,6 +154,10 @@ class VDom extends Base {
      * @returns {Object|null} child vdom node or null
      */
     static getById(vdom, id) {
+        if (!vdom) {
+            return null
+        }
+
         vdom = VDom.getVdom(vdom);
 
         if (!vdom) {
@@ -166,17 +174,21 @@ class VDom extends Base {
         }
 
         for (; i < len; i++) {
-            childNode = VDom.getVdom(childNodes[i]);
+            childNode = childNodes[i];
 
             if (childNode) {
-                if (childNode.id === id) {
-                    return childNode
-                }
-
-                childNode = VDom.getById(childNode, id);
+                childNode = VDom.getVdom(childNode);
 
                 if (childNode) {
-                    return childNode
+                    if (childNode.id === id) {
+                        return childNode
+                    }
+
+                    childNode = VDom.getById(childNode, id);
+
+                    if (childNode) {
+                        return childNode
+                    }
                 }
             }
         }
@@ -302,7 +314,7 @@ class VDom extends Base {
      */
     static getVdom(vdom) {
         if (vdom.componentId) {
-            const component = ComponentManager.get(vdom.componentId);
+            let component = ComponentManager.get(vdom.componentId);
 
             if (!component) {
                 throw new Error(`util.VDom.getVdom: Component not found for id: ${vdom.componentId}`)

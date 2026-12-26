@@ -1,6 +1,11 @@
 import Base from './Base.mjs';
 
 /**
+ * @summary A data connection which calls a backend service of the Remotes API instead of loading a URL.
+ *
+ * `api` names the service, such as `'MyApp.backend.ColorService'`. `create()`, `read()` and `update()` call its methods
+ * of those names, and `execute()` calls any other. {@link Neo.remotes.Api} creates one, run in the Data worker, for
+ * each method with a `parser`, `normalizer` or `pipeline`.
  * @class Neo.data.connection.Rpc
  * @extends Neo.data.connection.Base
  */
@@ -32,7 +37,7 @@ class Rpc extends Base {
     }
 
     /**
-     * @param {String} method 
+     * @param {String} method
      * @param {Object} [params]
      * @returns {Promise<any>}
      */

@@ -4,6 +4,7 @@ import PreviewComponent from '../article/PreviewComponent.mjs';
 import VDomUtil         from '../../../../src/util/VDom.mjs';
 
 /**
+ * @summary Profile page with the user info, follow button and their own or favorited articles.
  * @class RealWorld.view.user.ProfileComponent
  * @extends Neo.component.Base
  */

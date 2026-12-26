@@ -3,12 +3,13 @@ import CanvasGroups, {
     CANVAS_GROUP_STORAGE_KEY,
     CANVAS_WORKER_NAME_PREFIX
 }                         from './CanvasGroups.mjs';
-import DomAccess          from '../main/DomAccess.mjs';
-import DomEvents          from '../main/DomEvents.mjs';
-import {generateUUID}     from '../util/UUID.mjs';
-import Message            from './Message.mjs';
-import Observable         from '../core/Observable.mjs';
-import RemoteMethodAccess from './mixin/RemoteMethodAccess.mjs';
+import DomAccess                  from '../main/DomAccess.mjs';
+import DomEvents                  from '../main/DomEvents.mjs';
+import {generateUUID}             from '../util/UUID.mjs';
+import Message                    from './Message.mjs';
+import Observable                 from '../core/Observable.mjs';
+import RemoteMethodAccess         from './mixin/RemoteMethodAccess.mjs';
+import {getWorkerGenerationQuery} from '../util/WorkerGeneration.mjs';
 
 const NeoConfig   = Neo.config,
       useMjsFiles = NeoConfig.environment === 'development' || NeoConfig.environment === 'dist/esm';
@@ -100,7 +101,7 @@ class Manager extends Base {
         stopCommunication: false,
         /**
          * True in case the current browser supports window.Worker.
-         * The neo.mjs framework is not able to run without web workers.
+         * The Engine cannot run without web workers.
          * @member {Boolean} sharedWorkersEnabled=false
          * @protected
          */
@@ -242,6 +243,10 @@ class Manager extends Base {
      * A build's worker URL carries its `buildId`: a shared worker is keyed by its URL and name, so a page of a new
      * build starts its own workers instead of joining those another tab of the previous build still runs. The name
      * stays as it is, since a canvas worker reads its group from it.
+     *
+     * The dev (source) mode has no build to key by, so it carries an opt-in `workerGeneration` instead: rotating it in
+     * the app's `neo-config.json` and reloading one window starts a fresh shared worker generation for that window,
+     * while the tabs still open keep theirs. See `getWorkerGenerationQuery` in `src/util/WorkerGeneration.mjs`.
      * @param {Object} opts
      * @returns {SharedWorker|Worker}
      */
@@ -249,8 +254,7 @@ class Manager extends Base {
         let me            = this,
             {canvasGroup} = me,
             {fileName}    = opts,
-            {buildId}     = Neo.config,
-            filePath      = (opts.basePath || Neo.config.workerBasePath) + fileName + (buildId ? `?buildId=${encodeURIComponent(buildId)}` : ''),
+            filePath      = (opts.basePath || Neo.config.workerBasePath) + fileName + getWorkerGenerationQuery(Neo.config),
             isCanvas      = opts === me.workers.canvas,
             name          = isCanvas ? CANVAS_WORKER_NAME_PREFIX + canvasGroup : `neomjs-${fileName.substring(0, fileName.indexOf('.')).toLowerCase()}-worker`,
             isShared      = me.sharedWorkersEnabled && NeoConfig.useSharedWorkers && !(isCanvas && me.usesDedicatedCanvasWorker),
@@ -338,21 +342,35 @@ class Manager extends Base {
 
             me.sendMessage(key, {
                 action: 'registerNeoConfig',
-                data  : workerConfig
+                data  : workerConfig,
+                ...(key === 'app' && globalThis.neoDevRefresh ? {devRefresh: true} : {})
             })
         }
     }
 
     /**
-     *
+     * @summary Records boot-time browser facts (pixel ratio, input, theme, motion, viewport width) in
+     * `NeoConfig` before workers start, so apps resolve environment-dependent state synchronously.
      */
     detectFeatures() {
         let me = this;
 
         NeoConfig.devicePixelRatio = window.devicePixelRatio || 1;
         NeoConfig.hasMouseEvents   = matchMedia('(pointer:fine)').matches;
+        // Sampled before workers start: an app's first ResizeObserver report lands after its first
+        // paint, so this seed lets responsive state resolve before render. `clientWidth` excludes a
+        // root scrollbar, matching what a body-filling viewport element measures.
+        NeoConfig.viewportWidth    = document.documentElement.clientWidth || window.innerWidth;
         NeoConfig.hasTouchEvents   = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
         NeoConfig.prefersDarkTheme = matchMedia('(prefers-color-scheme: dark)').matches;
+
+        if (NeoConfig.themeStorageKey) {
+            try {
+                NeoConfig.storedTheme = localStorage.getItem(NeoConfig.themeStorageKey)
+            } catch {
+                NeoConfig.storedTheme = null
+            }
+        }
 
         // A worker's own motion clock cannot read CSS synchronously, so the preference reaches it live
         const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -955,5 +973,21 @@ class Manager extends Base {
         return true
     }
 }
+
+/**
+ * Fires after runtime changes are merged into `Neo.config`, before an optional broadcast to other workers.
+ * @event neoConfigChange
+ * @param {Object} data The changed `Neo.config` keys and their new values
+ */
+
+/**
+ * Fires for a DOM update which needs Main to apply deltas or run metadata hooks.
+ * @event updateVdom
+ * @param {Object} data The update envelope
+ * @param {Object} data.data The DOM operation passed to Main's write queue
+ * @param {Object[]} data.data.deltas The DOM deltas to apply
+ * @param {Object} [data.data.meta] Component update metadata
+ * @param {String} data.replyId The request id to settle after the write
+ */
 
 export default Neo.setupClass(Manager);

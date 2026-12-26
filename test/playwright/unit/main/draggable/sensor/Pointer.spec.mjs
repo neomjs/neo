@@ -363,7 +363,7 @@ test.describe('Neo.main.draggable.sensor.Pointer — gesture bracket and termina
         documentRef.dispatchEvent(pointerUp(90, 90, {pointerId: 7}));
         documentRef.dispatchEvent(pointerEvent('pointercancel', {pointerId: 7}));
 
-        expect(seen['drag:move']).toHaveLength(0);
+        expect(seen['drag:move'].map(({clientX}) => clientX)).toEqual([40]);
         expect(seen['drag:end']).toHaveLength(0);
         expect(sensor.dragging).toBe(true);
         expect(sensor.pointerId).toBe(1);
@@ -371,7 +371,7 @@ test.describe('Neo.main.draggable.sensor.Pointer — gesture bracket and termina
         documentRef.dispatchEvent(pointerMove(50, 50));
         documentRef.dispatchEvent(pointerUp(50, 50));
 
-        expect(seen['drag:move']).toHaveLength(1);
+        expect(seen['drag:move'].map(({clientX}) => clientX)).toEqual([40, 50]);
         expect(seen['drag:end']).toHaveLength(1);
         expectIdle(sensor);
 
@@ -477,8 +477,8 @@ test.describe('Neo.main.draggable.sensor.Pointer — pointer capture', () => {
 
         documentRef.dispatchEvent(move);
 
-        expect(seen['drag:move']).toHaveLength(1);
-        expect(seen['drag:move'][0]).toMatchObject({
+        expect(seen['drag:move']).toHaveLength(2);
+        expect(seen['drag:move'][1]).toMatchObject({
             clientX      : 60,
             clientY      : 45,
             element      : dragNode,
@@ -487,7 +487,7 @@ test.describe('Neo.main.draggable.sensor.Pointer — pointer capture', () => {
             type         : 'drag:move'
         });
         // the captured event names the root; the detail names what is under the pointer
-        expect(seen['drag:move'][0].eventPath).toEqual([hitNode, hitNode.parentNode, windowRef]);
+        expect(seen['drag:move'][1].eventPath).toEqual([hitNode, hitNode.parentNode, windowRef]);
 
         documentRef.dispatchEvent(pointerUp(60, 45));
 
@@ -530,8 +530,7 @@ test.describe('Neo.main.draggable.sensor.Pointer — pointer capture', () => {
         documentRef.dispatchEvent(pointerMove(50, 50, {pointerId: 2_147_483_647}));
         documentRef.dispatchEvent(pointerUp(50, 50, {pointerId: 2_147_483_647}));
 
-        expect(seen['drag:move']).toHaveLength(1);
-        expect(seen['drag:move'][0].eventPath).toBeUndefined();
+        expect(seen['drag:move'].map(({eventPath}) => eventPath)).toEqual([undefined, undefined]);
         expect(seen['drag:end']).toHaveLength(1);
         expect(captureCalls, 'nothing to release: the refused capture was never held').toEqual([['set', 2_147_483_647]]);
         expectIdle(sensor);
@@ -551,8 +550,8 @@ test.describe('Neo.main.draggable.sensor.Pointer — pointer capture', () => {
         documentRef.elementFromPoint = () => null;
         documentRef.dispatchEvent(pointerMove(-20, 40));
 
-        expect(seen['drag:move'][0]).toMatchObject({clientX: -20, target: null});
-        expect(seen['drag:move'][0].eventPath).toBeUndefined();
+        expect(seen['drag:move'][1]).toMatchObject({clientX: -20, target: null});
+        expect(seen['drag:move'][1].eventPath).toBeUndefined();
 
         documentRef.dispatchEvent(pointerUp(-20, 40));
         sensor.detach()
@@ -579,7 +578,7 @@ test.describe('Neo.main.draggable.sensor.Pointer — reported coordinates', () =
         sensor.detach();
 
         return ['drag:start', 'drag:move', 'drag:end'].map(type => {
-            const {clientX, clientY, screenX, screenY} = seen[type][0];
+            const {clientX, clientY, screenX, screenY} = seen[type].at(-1);
 
             return [clientX, clientY, screenX, screenY]
         })
@@ -689,6 +688,26 @@ test.describe('Neo.main.draggable.sensor.Pointer — touch', () => {
         expect(seen['drag:move'][0]).toMatchObject({clientX: 180, clientY: 30, originalEvent: sweep});
 
         documentRef.dispatchEvent(pointerUp(180, 30));
+        expect(seen['drag:end']).toHaveLength(1);
+        expectIdle(sensor);
+
+        sensor.detach()
+    });
+
+    test('the move which starts the drag is reported too: the release can follow without another one (#24162)', () => {
+        const seen   = record('drag:start', 'drag:move', 'drag:end'),
+              sensor = createSensor(),
+              sweep  = pointerMove(180, 30);
+
+        sensor.attach();
+
+        documentRef.dispatchEvent(pointerDown({...at(20, 30)}));
+        documentRef.dispatchEvent(sweep);
+        documentRef.dispatchEvent(pointerUp(180, 30));
+
+        expect(seen['drag:start'][0]).toMatchObject({clientX: 20, clientY: 30});
+        expect(seen['drag:move']).toHaveLength(1);
+        expect(seen['drag:move'][0]).toMatchObject({clientX: 180, clientY: 30, originalEvent: sweep});
         expect(seen['drag:end']).toHaveLength(1);
         expectIdle(sensor);
 

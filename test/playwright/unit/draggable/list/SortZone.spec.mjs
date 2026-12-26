@@ -251,5 +251,132 @@ test.describe('Neo.draggable.list.SortZone', () => {
 
         expect(rendered()).toEqual(['g2', 'b2', 'b1', 'g1', 'a3', 'a1']);
         expect(draggable()).toEqual([false, true, true, false, true, true])
+    });
+
+    test('a drop arriving before setConfigs resolves throws nothing and leaves no proxy (#24168)', async () => {
+        let answer;
+
+        Neo.main.addon.DragDrop.setConfigs = () => new Promise(resolve => {
+            answer = resolve
+        });
+
+        const started = drag('a1'),
+              ended   = zone.onDragEnd({});
+
+        await expect.poll(() => answer).toBeTruthy();
+
+        answer({boundaryContainerRect: null});
+
+        await Promise.all([started, ended]);
+
+        expect(zone.dragProxy).toBeNull();
+        expect(list.cls.includes('neo-is-dragging')).toBe(false)
+    });
+
+    test('a second drag starting right after a drop keeps its own proxy (#24168)', async () => {
+        const timers = [];
+
+        zone.timeout = () => new Promise(resolve => {
+            timers.push(resolve)
+        });
+
+        await drag('a1');
+
+        const firstProxy = zone.dragProxy,
+              firstEnd   = zone.onDragEnd({}),
+              secondDrag = drag('a2');
+
+        await expect.poll(() => timers.length).toBeGreaterThanOrEqual(1);
+        expect(zone.dragProxy, 'the first item still lands').toBe(firstProxy);
+        expect(list.cls.includes('neo-is-dragging'), 'and the page is open for the next press').toBe(false);
+        timers.shift()();
+
+        await expect.poll(() => timers.length).toBeGreaterThanOrEqual(1);
+        timers.shift()();
+
+        await Promise.all([firstEnd, secondDrag]);
+
+        expect(zone.dragProxy).toBeTruthy();
+        expect(zone.dragProxy).not.toBe(firstProxy);
+        expect(list.cls.includes('neo-is-dragging')).toBe(true);
+
+        while (timers.length) {
+            timers.shift()()
+        }
+        await Promise.resolve();
+
+        expect(zone.dragProxy).toBeTruthy();
+        expect(zone.dragProxy).not.toBe(firstProxy);
+
+        zone.timeout = () => Promise.resolve();
+        await zone.onDragEnd({});
+
+        expect(zone.dragProxy).toBeNull()
+    });
+
+    test('registers the list owner id with DragDrop on creation so the first move resolves the zone (#24168)', async () => {
+        const registered = [];
+
+        Neo.main.addon.DragDrop.registerZone = async data => {
+            registered.push(data)
+        };
+
+        const freshList = Neo.create(List, {
+            appName,
+            displayField  : 'text',
+            draggable     : true,
+            dragZoneConfig: {module: SortZone, sortDirection: 'horizontal'},
+            store,
+            useHeaders    : true
+        });
+
+        try {
+            await expect.poll(() => freshList.dragZone).toBeTruthy();
+
+            expect(registered).toContainEqual(expect.objectContaining({
+                dragElementRootId: freshList.id,
+                dragZoneId       : freshList.dragZone.id
+            }))
+        } finally {
+            freshList.destroy()
+        }
+    });
+
+    test('a drag:move arriving before a queued drag:start executes is preserved and committed (#24168)', async () => {
+        const started = drag('a1');
+
+        // Move arrives synchronously before the queued processDragStart microtask runs
+        move('a3', 90);
+
+        const ended = zone.onDragEnd({});
+
+        await Promise.all([started, ended]);
+
+        expect(orders()).toEqual({a1: 2, a2: 0, a3: 1, b1: 0, b2: 1});
+        expect(rendered()).toEqual(['g1', 'a2', 'a3', 'a1', 'g2', 'b1', 'b2'])
+    });
+
+    test('a drag:move arriving before setConfigs resolves records the slot without tainting the proxy with neo-sort-source (#24168)', async () => {
+        let answer;
+
+        Neo.main.addon.DragDrop.setConfigs = () => new Promise(resolve => {
+            answer = resolve
+        });
+
+        const started = drag('a1');
+
+        await expect.poll(() => answer).toBeTruthy();
+
+        move('a3', 90);
+
+        answer({boundaryContainerRect: null});
+        await started;
+
+        expect(zone.dragProxy.vdom.cn[0].cls).not.toContain('neo-sort-source');
+
+        await zone.onDragEnd({});
+
+        expect(orders()).toEqual({a1: 2, a2: 0, a3: 1, b1: 0, b2: 1});
+        expect(rendered()).toEqual(['g1', 'a2', 'a3', 'a1', 'g2', 'b1', 'b2'])
     })
 });

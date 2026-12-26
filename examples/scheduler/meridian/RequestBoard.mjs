@@ -36,7 +36,7 @@ class RequestBoard extends Board {
      * @returns {null}
      */
     openCardEditor(cardOrRecord) {
-        const record = cardOrRecord?.record ?? (typeof cardOrRecord === 'object' ? cardOrRecord : this.store?.get(cardOrRecord));
+        let record = cardOrRecord?.record ?? (typeof cardOrRecord === 'object' ? cardOrRecord : this.store?.get(cardOrRecord));
         if (record?.id === 'arc17' && this.store?.get('arc17') === record) this.planningController?.compare();
         return null
     }
@@ -46,7 +46,7 @@ class RequestBoard extends Board {
      * @returns {Object|null} The moved record, or null for a refusal.
      */
     moveCard(move) {
-        const record = move.record ?? (move.key != null ? this.getSourceRecord(move.key) : Neo.getComponent(move.cardId)?.record);
+        let record = move.record ?? (move.key != null ? this.getSourceRecord(move.key) : Neo.getComponent(move.cardId)?.record);
         if (record?.id !== 'arc17') return null;
         if (move.status === 'booked' && !this.planningController?.hasBooking) {
             this.planningController?.notice('Drop ARC-17 on a telescope to book it.');

@@ -25,4 +25,5 @@ jobs:
           node-version: '24'
           registry-url: 'https://registry.npmjs.org'
       - run: npm ci
+      - run: node buildScripts/docs/referencePreview/sourceRevision.mjs --write
       - run: npm publish

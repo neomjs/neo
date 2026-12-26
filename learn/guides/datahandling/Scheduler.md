@@ -128,7 +128,8 @@ User interactions with timeline bars are managed declaratively on `Neo.scheduler
 - **Edge Resizing (`resizableBars`):** Enabled by default (`resizableBars: true`). Renders `.neo-resizable-start` and `.neo-resizable-end` handles on either end of the bar.
 - **`minimumDuration`:** Defines the smallest duration in minutes (default: `15`) allowed during interactive resize gestures, preventing invalid zero or negative duration records.
 - **`enableResizingAcrossOppositeEdge`:** When `true` (the default), dragging a start handle past the end handle automatically flips the endpoints while preserving `minimumDuration`.
-- **Built-in Dialog Editor (`editable`):** Enabled by default (`editable: true`). Double-clicking a bar or pressing Enter opens `Neo.timeline.EventEditor`, allowing modal edits to title, start date, end date, and resource assignment.
+- **Built-in Dialog Editor (`editable`):** Enabled by default (`editable: true`). Double-clicking a bar or pressing Enter or Space on a focused bar opens `Neo.timeline.EventEditor`, allowing modal edits to title, start date, end date, and resource assignment.
+- **Keyboard navigation:** Tab to the grid View; use its row navigation, then Enter to focus a bar. Plain arrows move between bookings in time or to a nearby booking in the adjacent resource row; Escape returns to grid navigation. None writes a booking. Control+Left/Right explicitly commits one snap move; Control+Shift+Left/Right explicitly commits one end resize (where supported). In RTL the horizontal direction mirrors. Some operating systems reserve these combinations. With the built-in editor disabled and `keyboardEditable: true`, Enter or Space on a draggable bar opens a named menu of chronological snap commands (Move earlier, Move later, and Shorten/Lengthen when supported); Escape closes it without changes. This menu and the optional shortcuts use the same validated scheduling writer. `keyboardEditable` defaults to following `editable`; set it explicitly to permit or disable these immediate edits. `barDraggable: false` and derived/non-draggable bars refuse both snap commands, without disabling a separately enabled dialog. The explicit commands commit on selection; the dialog never commits until Save. Use `keyboardNavigationConfig` and `barEditMenuConfig` to configure or supply compatible registered replacement modules.
 - **Listening to Changes:** Attach an `eventChange` listener to respond to committed changes. Its `changeSource` identifies the edit origin (`keyboard`, `drag`, `resize`, `editor`, or the caller's `meta.source`, defaulting to `api`); `source` remains the scheduler's component id:
 
 ```javascript
@@ -152,6 +153,183 @@ const updates = scheduler.moveEvent('ev-1', {
 ```
 
 The method returns the applied updates, or `null` if the edit is invalid or produces no changes. The optional third argument accepts metadata; its `source` value sets `eventChange.changeSource` (default: `'api'`). The event's `source` remains the scheduler component ID.
+
+### Holding a Drag Until Someone Confirms It
+
+By default a drop is final: the booking moves the moment the pointer is released. That suits a personal planner. On
+a shared booking desk, a drag is often only a suggestion. Someone has to check it against the house rules first, and
+the booking keeps its old slot until they do.
+
+`eventChange` cannot hold a drag back. It fires after `record.set()`, so by the time a listener runs, the record
+already holds the new slot. Undoing that from a listener means a second write, and views bound to the event store may
+show a booking nobody agreed to in the meantime.
+
+The place to hold a gesture is the writer. A pointer move or resize reaches `moveEvent` with `meta.source` set to
+`'drag'` or `'resize'`. A subclass can keep those as a draft and return `null`. The drag zone reads `null` as "not
+applied", so it clears its preview and leaves the bar where the record files it. A separate Confirm action later sends
+the draft through `super.moveEvent`, the same writer the drop would have used. Clamping, `eventChange` and everything
+listening to it behave exactly as for a direct edit. Keyboard, dialog and API edits are not drafted, so they still
+write at once, including the direct `moveEvent` call above.
+
+```mermaid
+flowchart TD
+    Edit[Drop, resize, keyboard, dialog or API edit] --> Writer["moveEvent (subclass)"]
+    Writer -->|"source: drag or resize"| Draft[Draft, record untouched]
+    Writer -->|"source: keyboard, editor or api"| Write["super.moveEvent: record.set, eventChange"]
+    Draft -->|Confirm and the app's rules pass| Write
+    Draft -->|Cancel or refused| Discard[Draft dropped, record untouched]
+```
+
+```javascript live-preview
+import Button    from '../button/Base.mjs';
+import Label     from '../component/Label.mjs';
+import Scheduler from '../scheduler/Container.mjs';
+import Toolbar   from '../toolbar/Base.mjs';
+import Viewport  from '../container/Viewport.mjs';
+
+const rooms = [
+    {id: 'r-1', name: 'Recording Studio'},
+    {id: 'r-2', name: 'Mixing Suite'},
+    {id: 'r-3', name: 'Rehearsal Room'}
+];
+
+const bookings = [
+    {id: 'ev-1', resourceId: 'r-1', title: 'Quartet Recording', startDate: '2026-11-09T00:00:00Z', endDate: '2026-11-09T04:00:00Z'},
+    {id: 'ev-2', resourceId: 'r-2', title: 'Score Mix',         startDate: '2026-11-09T05:00:00Z', endDate: '2026-11-09T08:00:00Z'},
+    {id: 'ev-3', resourceId: 'r-3', title: 'String Rehearsal',  startDate: '2026-11-09T02:00:00Z', endDate: '2026-11-09T05:00:00Z'}
+];
+
+const
+    hint = 'Drag or resize a booking to propose a change',
+    time = new Intl.DateTimeFormat('en-GB', {timeZone: 'UTC', weekday: 'short', hour: '2-digit', minute: '2-digit'});
+
+class DraftScheduler extends Scheduler {
+    static config = {
+        className: 'Guides.scheduler.DraftScheduler',
+        /**
+         * The pointer edit waiting for confirmation: {eventId, startDate, endDate, resourceId, meta}, or null.
+         * @member {Object|null} draft_=null
+         */
+        draft_: null
+    }
+
+    afterSetDraft(value, oldValue) {
+        this.fire('draftChange', {draft: value})
+    }
+
+    // Pointer moves and resizes become a draft. Keyboard, editor and API edits still write at once.
+    moveEvent(eventIdOrRecord, changes={}, meta={}) {
+        ({eventIdOrRecord, changes, meta} = this.normalizeMoveEventArgs(eventIdOrRecord, changes, meta, arguments.length));
+
+        if (meta.source !== 'drag' && meta.source !== 'resize') {
+            return super.moveEvent(eventIdOrRecord, changes, meta)
+        }
+
+        let record = this.resolveEventRecord(eventIdOrRecord),
+            {startDate, endDate, resourceId = record.resourceId} = changes,
+            moved  = +startDate !== +record.startDate || +endDate !== +record.endDate || resourceId !== record.resourceId;
+
+        this.draft = moved ? {eventId: record.id, startDate, endDate, resourceId, meta} : null;
+
+        return null // Nothing was written, so the bar stays in its filed slot
+    }
+
+    // Writes the waiting draft through the same writer a drop uses, once.
+    applyDraft() {
+        let {draft} = this;
+
+        if (!draft) return null;
+
+        this.draft = null;
+
+        let {eventId, meta, ...changes} = draft;
+
+        return super.moveEvent(eventId, changes, meta)
+    }
+}
+
+DraftScheduler = Neo.setupClass(DraftScheduler);
+
+class MainViewport extends Viewport {
+    static config = {
+        className: 'Guides.scheduler.DraftViewport',
+        layout   : {ntype: 'vbox', align: 'stretch'},
+        items    : [{
+            module: Toolbar,
+            flex  : 'none',
+            items : [
+                {module: Label, reference: 'status', text: hint},
+                '->',
+                {module: Button, disabled: true, handler: 'up.onConfirm', reference: 'confirm', text: 'Confirm'},
+                {module: Button, disabled: true, handler: 'up.onCancel',  reference: 'cancel',  text: 'Cancel'}
+            ]
+        }, {
+            module         : DraftScheduler,
+            flex           : 1,
+            listeners      : {draftChange: 'up.onDraftChange'},
+            reference      : 'scheduler',
+            rowHeight      : 64,
+            resourceColumns: [{dataField: 'name', text: 'Studio', width: 200, locked: 'start'}],
+            store          : {model: {fields: [{name: 'id'}, {name: 'name'}]}, data: rooms},
+            eventStore     : {data: bookings},
+            timeAxis       : {
+                start      : '2026-11-09',
+                end        : '2026-11-11',
+                timeZone   : 'UTC',
+                tickUnit   : 'hour',
+                tickStep   : 2,
+                pxPerMinute: 0.5,
+                snapMinutes: 30
+            }
+        }]
+    }
+
+    onDraftChange({draft}) {
+        let me        = this,
+            scheduler = me.getReference('scheduler');
+
+        me.getReference('confirm').disabled = !draft;
+        me.getReference('cancel').disabled  = !draft;
+
+        me.getReference('status').text = draft
+            ? `Proposed: ${scheduler.resolveEventRecord(draft.eventId).title} → ${scheduler.store.get(draft.resourceId).name}, ` +
+              `${time.format(draft.startDate)} to ${time.format(draft.endDate)}`
+            : hint
+    }
+
+    onCancel() {
+        this.getReference('scheduler').draft = null
+    }
+
+    // The application owns the rules. Here, a room holds one booking at a time.
+    onConfirm() {
+        let scheduler = this.getReference('scheduler'),
+            {eventId, resourceId, startDate, endDate} = scheduler.draft,
+            clash     = scheduler.getResourceEvents(resourceId, startDate, endDate).find(record => record.id !== eventId);
+
+        if (clash) {
+            scheduler.draft = null;
+            this.getReference('status').text = `Refused: ${clash.title} already holds that room`;
+            return
+        }
+
+        scheduler.applyDraft()
+    }
+}
+
+export default Neo.setupClass(MainViewport);
+```
+
+Open Preview and drag *Score Mix* onto the Rehearsal Room after 06:00. The bar stays in the Mixing Suite while the
+toolbar describes the proposal, and Confirm moves it once. Drop it onto the Rehearsal Room around 03:00 instead, and
+Confirm refuses: *String Rehearsal* already holds that room, so the booking is left as it was. Cancel discards a
+proposal. For a pending drag or resize, only a successful Confirm fires `eventChange`. Keyboard, editor and API changes
+still notify listeners immediately. Listen to `eventChange` for what has happened, not for what someone is proposing.
+
+The overlap rule belongs to the application. The scheduler does not know your business rules, and this pattern keeps
+them in your code. The same seam carries larger designs: the
+[planning dashboard's scheduler](https://github.com/neomjs/neo/blob/dev/examples/dashboard/planning/Scheduler.mjs)
+overrides `moveEvent` to send every edit through a shared task writer, which may refuse it.
 
 ## 6. A Bar's Content with `barRenderer`
 

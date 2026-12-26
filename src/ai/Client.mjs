@@ -1,3 +1,4 @@
+import AgentLight                                              from './AgentLight.mjs';
 import Base                                                    from '../core/Base.mjs';
 import ClassSystemUtil                                         from '../util/ClassSystem.mjs';
 import ComponentService,   {registerComponentServiceMethods}   from './client/ComponentService.mjs';
@@ -14,6 +15,8 @@ import TransactionService                                      from './Transacti
 import {parseAgentEnvelope}                                    from './parseAgentEnvelope.mjs';
 
 /**
+ * @summary Hosts the Neural Link API in the App Worker: a registry of six services behind one JSON-RPC dispatcher, plus an optional WebSocket transport to the Neural Link MCP Server.
+ *
  * The AI Client hosts the Neural Link API in the App Worker: a registry of six services behind one JSON-RPC
  * dispatcher, plus an optional WebSocket transport to the Neural Link MCP Server. External AI agents reach the
  * dispatcher through that transport; a registry-only test boot reaches it through {@link #handleTestRequest}.
@@ -54,6 +57,12 @@ class Client extends Base {
         url: 'ws://127.0.0.1:8081'
     }
 
+    /**
+     * Shows the person at the screen who acts on the app, once an app asks for it with `Neo.config.agentLights`.
+     * @member {Neo.ai.AgentLight|null} agentLight=null
+     * @protected
+     */
+    agentLight = null
     /**
      * When the socket last ran out of reconnect attempts. Null while it is connected or still reconnecting on its own.
      * From then on only {@link #redial} dials, and the failures it meets are no news.
@@ -144,19 +153,21 @@ class Client extends Base {
 
         let me = this;
 
-        me.writeGuard         = Neo.create(WriteGuard);
-        me.transactionService = Neo.create(TransactionService);
+        me.set({
+            agentLight: Neo.create(AgentLight),
+            services  : {
+                component  : Neo.create(ComponentService,   {client: me}),
+                data       : Neo.create(DataService,        {client: me}),
+                dock       : Neo.create(DockService,        {client: me}),
+                instance   : Neo.create(InstanceService,    {client: me}),
+                interaction: Neo.create(InteractionService, {client: me}),
+                runtime    : Neo.create(RuntimeService,     {client: me})
+            },
+            transactionService: Neo.create(TransactionService),
+            writeGuard        : Neo.create(WriteGuard)
+        });
 
-        me.services = {
-            component  : Neo.create(ComponentService,   {client: me}),
-            data       : Neo.create(DataService,        {client: me}),
-            dock       : Neo.create(DockService,        {client: me}),
-            instance   : Neo.create(InstanceService,    {client: me}),
-            interaction: Neo.create(InteractionService, {client: me}),
-            runtime    : Neo.create(RuntimeService,     {client: me})
-        };
-
-        const {component, data, dock, instance, interaction, runtime} = me.services;
+        let {component, data, dock, instance, interaction, runtime} = me.services;
 
         // Registration order is prefix precedence: the first registered prefix a method starts with wins.
         me.serviceMap = {};
@@ -266,7 +277,7 @@ class Client extends Base {
 
     /**
      * Destroys what {@link #construct} and {@link #connect} created: the worker subscriptions, the six services, the
-     * write guard, the undo stack and a started socket.
+     * agent light, the write guard, the undo stack and a started socket.
      * @param {...*} args
      */
     destroy(...args) {
@@ -275,6 +286,7 @@ class Client extends Base {
         Neo.currentWorker.un(me.#workerListeners);
 
         Object.values(me.services).forEach(service => service.destroy());
+        me.agentLight.destroy();
         me.writeGuard.destroy();
         me.transactionService.destroy();
         me.socket?.destroy();
@@ -285,7 +297,8 @@ class Client extends Base {
 
     /**
      * Routes a JSON-RPC method to the service that registered its prefix — the central dispatcher for
-     * every AI-driven command; the rule lives in {@link Neo.ai.client.resolveServiceMethod}.
+     * every AI-driven command; the rule lives in {@link Neo.ai.client.resolveServiceMethod}. A write that succeeded leaves
+     * its light ({@link Neo.ai.AgentLight#show}), which the answer does not wait for.
      * @param {String} method The JSON-RPC method name
      * @param {Object} params The parameters associated with the method
      * @param {Object} [context] Optional request context (e.g. `{agentId}`) threaded from the
@@ -293,7 +306,12 @@ class Client extends Base {
      * @returns {Promise<*>} The result of the operation
      */
     async handleRequest(method, params, context) {
-        return dispatchServiceMethod(this.serviceMap, method, params, context)
+        let {ntype, parentId} = Neo.getComponent(params?.id) || {},
+            result            = await dispatchServiceMethod(this.serviceMap, method, params, context);
+
+        this.agentLight.show({before: {ntype, parentId}, context, method, params, result});
+
+        return result
     }
 
     /**
@@ -314,7 +332,7 @@ class Client extends Base {
             throw new Error('Neo.ai.Client: a test request needs a full {agentId, sessionId} writer pair')
         }
 
-        const {agentId, sessionId} = context;
+        let {agentId, sessionId} = context;
 
         return this.handleRequest(method, params, {agentId, sessionId})
     }
@@ -339,7 +357,7 @@ class Client extends Base {
      */
     onAppWorkerWindowConnect(data) {
         if (this.isConnected) {
-            const
+            let
                 win                 = WindowManager.get(data.windowId),
                 {appName, windowId} = data;
 
@@ -378,7 +396,7 @@ class Client extends Base {
      * @returns {Object|Promise<Object>} Counts of released locks and swept transaction state.
      */
     handleAgentDisconnected(frame = {}) {
-        const
+        let
             {agentId, sessionId}             = frame,
             {transactionService, writeGuard} = this;
 
@@ -386,10 +404,10 @@ class Client extends Base {
             return {released: 0, swept: false}
         }
 
-        const writer  = {agentId, sessionId},
+        let   writer  = {agentId, sessionId},
               pending = this.services.interaction.cancelWriterGestures(writer),
               release = () => {
-                  const {released} = writeGuard.releaseAgent(writer),
+                  let   {released} = writeGuard.releaseAgent(writer),
                         {swept = false} = transactionService?.sweep({id: writer}) ?? {};
 
                   return {released, swept}
@@ -404,7 +422,7 @@ class Client extends Base {
      * @returns {Boolean}
      */
     isWriterPair(context) {
-        const {agentId, sessionId} = context || {};
+        let {agentId, sessionId} = context || {};
 
         return typeof agentId === 'string' && agentId !== '' && typeof sessionId === 'string' && sessionId !== ''
     }
@@ -420,11 +438,11 @@ class Client extends Base {
             return
         }
 
-        const {jsonrpc, context} = parseAgentEnvelope(data);
+        let {jsonrpc, context} = parseAgentEnvelope(data);
 
         if (jsonrpc?.method) {
             try {
-                const result = await this.handleRequest(jsonrpc.method, jsonrpc.params, context);
+                let result = await this.handleRequest(jsonrpc.method, jsonrpc.params, context);
                 this.sendResponse(jsonrpc.id, result)
             } catch (e) {
                 console.error('Neo.ai.Client: Failed to handle message', e);
@@ -441,7 +459,7 @@ class Client extends Base {
         this.#opened  = true;
 
         // Flush buffered logs, which are older than the line announcing this connection
-        const logs = this.#logs;
+        let logs = this.#logs;
 
         if (logs?.length > 0) {
             logs.forEach(log => {
@@ -452,7 +470,7 @@ class Client extends Base {
 
         console.log('Neo.ai.Client: Connected to MCP Server');
 
-        const appWorker = Neo.worker.App;
+        let appWorker = Neo.worker.App;
 
         // 1. Register the worker
         this.socket.sendMessage({
@@ -493,7 +511,7 @@ class Client extends Base {
         }
 
         // 3. Rehydrate drag state (if active)
-        const dragCoordinator = Neo.manager?.DragCoordinator;
+        let dragCoordinator = Neo.manager?.DragCoordinator;
 
         if (dragCoordinator?.activeTargetZone) {
             this.sendNotification('drag_active', {

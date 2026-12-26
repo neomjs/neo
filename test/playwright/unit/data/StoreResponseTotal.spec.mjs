@@ -98,11 +98,11 @@ test.describe('A remote Store reads the total a load response sends beside its r
         };
 
         globalThis.fetch = async url => ({
-            json      : async () => structuredClone(body),
             ok        : true,
             redirected: false,
             status    : 200,
             statusText: 'OK',
+            text      : async () => JSON.stringify(body),
             type      : 'basic',
             url
         })

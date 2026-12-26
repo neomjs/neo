@@ -6,9 +6,9 @@ setup({
     }
 });
 
-import {test, expect}  from '@playwright/test';
-import Neo             from '../../../../src/Neo.mjs';
-import * as core       from '../../../../src/core/_export.mjs';
+import {test, expect} from '@playwright/test';
+import Neo            from '../../../../src/Neo.mjs';
+import * as core      from '../../../../src/core/_export.mjs';
 import '../../../../src/manager/Instance.mjs';
 import Component       from '../../../../src/component/Base.mjs';
 import Container       from '../../../../src/container/Base.mjs';
@@ -881,13 +881,16 @@ test.describe('Neo.dashboard.dock.window.Participation (ADR 0029 §2.3 — works
             dockSourceNodeId: 'side-tabs',
             dockWorkspaceId : 'A',
             owner           : {
-                addDomListeners: () => {},
-                cls            : [],
-                dragResortable : false,
-                items          : [],
-                on             : () => {},
-                style          : {},
-                up             : () => ({fire: (name, data) => fires.push([name, data])})
+                addDomListeners   : () => {},
+                cls               : [],
+                dragResortable    : false,
+                items             : [],
+                on                : () => {},
+                removeCls         : () => {},
+                removeDomListeners: () => {},
+                style             : {},
+                un                : () => {},
+                up                : () => ({fire: (name, data) => fires.push([name, data])})
             },
             sortGroup: 'dock-crosswindow-source-test',
             windowId : 'cwd-win-a'
@@ -901,7 +904,7 @@ test.describe('Neo.dashboard.dock.window.Participation (ADR 0029 §2.3 — works
         // seed the mid-gesture drag state exactly as the base drag-start leaves it, with the
         // payload stamps exactly as this class's onDragStart writes them
         zone.dragComponent = {id: 'tab-proxy', dockItemId: 'terminal', dockSourceOwnershipId: 'group-1', dockSourceWorkspaceId: 'A'};
-        zone.dragProxy     = {hidden: false};
+        zone.dragProxy     = {destroy: () => {}, hidden: false, id: 'tab-proxy'};
         zone.startIndex    = 0;
 
         // the REAL move lifecycle with the pointer in win-b's screen space: the coordinator
@@ -994,7 +997,7 @@ test.describe('Neo.dashboard.dock.window.Participation (ADR 0029 §2.3 — works
             dockItemIds     : ['terminal'],
             dockSourceNodeId: 'side-tabs',
             dockWorkspaceId : 'workstation-main',
-            owner           : {addDomListeners: () => {}, cls: [], dragResortable: false, items: [], on: () => {}, style: {}, up: () => ({fire: (name, data) => fires.push([name, data])})},
+            owner           : {addDomListeners: () => {}, cls: [], dragResortable: false, items: [], on: () => {}, removeCls: () => {}, removeDomListeners: () => {}, style: {}, un: () => {}, up: () => ({fire: (name, data) => fires.push([name, data])})},
             sortGroup       : 'dock-two-roots-test',
             windowId        : 'root-a-main'
         });
@@ -1006,7 +1009,7 @@ test.describe('Neo.dashboard.dock.window.Participation (ADR 0029 §2.3 — works
             frame  = (screenX, screenY) => ({clientX: 60, clientY: 20, offsetX: 8, offsetY: 8, proxyRect: {width: 120, height: 32}, screenX, screenY}),
             arm    = id => {
                 zone.dragComponent = {id, dockItemId: 'terminal', dockSourceOwnershipId: zone.resolveSourceOwnershipId(), dockSourceWorkspaceId: 'workstation-main'};
-                zone.dragProxy     = {hidden: false};
+                zone.dragProxy     = {destroy: () => {}, hidden: false, id: 'tab-proxy'};
                 zone.startIndex    = 0
             };
 
@@ -1068,13 +1071,16 @@ test.describe('Neo.dashboard.dock.window.Participation (ADR 0029 §2.3 — works
             dockSourceNodeId: 'side-tabs',
             dockWorkspaceId : 'A',
             owner           : {
-                addDomListeners: () => {},
-                cls            : [],
-                dragResortable : false,
-                items          : [],
-                on             : () => {},
-                style          : {},
-                up             : () => ({fire: (name, data) => fires.push([name, data])})
+                addDomListeners   : () => {},
+                cls               : [],
+                dragResortable    : false,
+                items             : [],
+                on                : () => {},
+                removeCls         : () => {},
+                removeDomListeners: () => {},
+                style             : {},
+                un                : () => {},
+                up                : () => ({fire: (name, data) => fires.push([name, data])})
             },
             sortGroup: 'dock-crosswindow-ff-order-test',
             windowId : 'cwd-ff-a'
@@ -1085,7 +1091,7 @@ test.describe('Neo.dashboard.dock.window.Participation (ADR 0029 §2.3 — works
         zone.dragCoordinator = coordinator;
 
         zone.dragComponent = {id: 'tab-proxy', dockItemId: 'terminal', dockSourceOwnershipId: 'group-1', dockSourceWorkspaceId: 'A'};
-        zone.dragProxy     = {hidden: false};
+        zone.dragProxy     = {destroy: () => {}, hidden: false, id: 'tab-proxy'};
         zone.startIndex    = 0;
 
         // production-equivalent fire-and-forget ordering: START the move but DO NOT await it, then
@@ -1115,13 +1121,16 @@ test.describe('Neo.dashboard.dock.window.Participation (ADR 0029 §2.3 — works
             dockSourceNodeId: 'side-tabs',
             dockWorkspaceId : 'A',
             owner           : {
-                addDomListeners: () => {},
-                cls            : [],
-                dragResortable : false,
-                items          : [],
-                on             : () => {},
-                style          : {},
-                up             : () => ({fire: (name, data) => fires.push([name, data])})
+                addDomListeners   : () => {},
+                cls               : [],
+                dragResortable    : false,
+                items             : [],
+                on                : () => {},
+                removeCls         : () => {},
+                removeDomListeners: () => {},
+                style             : {},
+                un                : () => {},
+                up                : () => ({fire: (name, data) => fires.push([name, data])})
             },
             sortGroup: 'dock-crosswindow-cancel-test',
             windowId : 'cwd-cancel-a'
@@ -1165,13 +1174,13 @@ test.describe('Neo.dashboard.dock.window.Participation (ADR 0029 §2.3 — works
         const zone = Neo.create(DockTabSortZone, {
             dockItemIds    : ['terminal'],
             dockWorkspaceId: 'A',
-            owner          : {addDomListeners: () => {}, cls: [], dragResortable: false, items: [], on: () => {}, style: {}, up: () => null},
+            owner          : {addDomListeners: () => {}, cls: [], dragResortable: false, items: [], on: () => {}, removeCls: () => {}, removeDomListeners: () => {}, style: {}, un: () => {}, up: () => null},
             windowId       : 'cwd-inert-a'
             // no sortGroup — the §2.3 opt-in axis stays unset
         });
 
         zone.dragComponent = {id: 'tab-proxy', dockItemId: 'terminal', dockSourceOwnershipId: 'group-1', dockSourceWorkspaceId: 'A'};
-        zone.dragProxy     = {hidden: false};
+        zone.dragProxy     = {destroy: () => {}, hidden: false, id: 'tab-proxy'};
         zone.startIndex    = 0;
 
         await zone.onDragMove({clientX: 60, clientY: 20, offsetX: 8, offsetY: 8, proxyRect: {width: 120, height: 32}, screenX: 1400, screenY: 300});
@@ -1211,7 +1220,7 @@ test.describe('Neo.dashboard.dock.window.Participation (ADR 0029 §2.3 — works
             getDockProjectionOptions() {
                 return projectionOptions ?? {}
             },
-            onDockZoneDocumentChange(document, descriptor) {
+            onDockZoneDocumentChange({descriptor=null, document=null}={}) {
                 this.changes.push([document, descriptor])
             },
             resolvePane(itemId, item) {

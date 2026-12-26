@@ -71,7 +71,7 @@ class MainContainer extends Viewport {
      * @summary Builds the shell, live bound header, member roster/form card, and nested StateProvider preview panel.
      */
     createItems() {
-        const me = this;
+        let me = this;
 
         me.items = [{
             module: Container,

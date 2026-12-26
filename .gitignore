@@ -132,7 +132,7 @@ sent-to-cull.jsonl
 # Per-seat OpenCode harness config (seat-personal; the #15392 seat-config generator emits it — never track it)
 /opencode.jsonc
 
-# Per-seat Kimi Code harness config (seat-personal; hook adapters under .kimi-code/hooks/ stay tracked, Claude/Codex parity)
+# Per-seat Kimi Code harness config (seat-personal; only .kimi-code/hooks/README.md stays tracked — runtime hook files are projected from neomjs/neo-agent-brain by projectSeatHooks.mjs)
 /.kimi-code/mcp.json
 /.kimi-code/config.toml
 
@@ -176,3 +176,6 @@ resources/content/
 .codex/hooks/
 .kimi-code/hooks/*
 !.kimi-code/hooks/README.md
+
+# Generated at npm publish time from the exact tagged release commit (`npm-publish.yml`).
+/.neo-source-revision.json

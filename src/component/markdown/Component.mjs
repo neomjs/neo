@@ -175,12 +175,14 @@ class MarkdownComponent extends BaseComponent {
             // depths) would mount the HEAD window for the new transcript. The viewport size
             // survives on purpose: the element did not change.
             me.parser.reset();
-            me.followMode    = true;
-            me.lastScrollTop = 0;
-            me.maxScrollSeen = 0;
-            me.scrollTop     = 0;
-            me.mountedBlocks = [0, 0];
-            me.vdom.cn       = [];
+            Object.assign(me, {
+                followMode   : true,
+                lastScrollTop: 0,
+                maxScrollSeen: 0,
+                mountedBlocks: [0, 0],
+                scrollTop    : 0
+            });
+            me.vdom.cn = [];
             me.update()
         }
     }
@@ -206,7 +208,7 @@ class MarkdownComponent extends BaseComponent {
      * @returns {Number}
      */
     estimateHeight(meta) {
-        const {unitHeights} = this;
+        let {unitHeights} = this;
 
         return (unitHeights[meta.type] ?? unitHeights.paragraph) * meta.units
     }
@@ -231,13 +233,15 @@ class MarkdownComponent extends BaseComponent {
 
         clientHeight && (me.clientHeight = clientHeight);
 
-        const
+        let
             viewport = me.clientHeight || me.unitHeights.fallbackViewport,
             upJump   = me.lastScrollTop - scrollTop > viewport / 2;
 
-        me.scrollTop     = scrollTop;
-        me.lastScrollTop = scrollTop;
-        me.maxScrollSeen = Math.max(me.maxScrollSeen, scrollTop);
+        me.set({
+            lastScrollTop: scrollTop,
+            maxScrollSeen: Math.max(me.maxScrollSeen, scrollTop),
+            scrollTop
+        });
 
         if (!me.virtualize || !me.value) {
             return
@@ -253,7 +257,7 @@ class MarkdownComponent extends BaseComponent {
             me.followMode = true;
             me.renderWindow(me.parser.update(me.value), true)
         } else {
-            const range = me.windowRange(me.parser.blockMeta);
+            let range = me.windowRange(me.parser.blockMeta);
 
             if (range[0] !== me.mountedBlocks[0] || range[1] !== me.mountedBlocks[1]) {
                 me.renderWindow(me.parser.update(me.value), false)
@@ -281,7 +285,7 @@ class MarkdownComponent extends BaseComponent {
             return
         }
 
-        const
+        let
             meta     = me.parser.blockMeta,
             viewport = me.clientHeight || me.unitHeights.fallbackViewport,
             atTail   = me.followMode;
@@ -295,7 +299,7 @@ class MarkdownComponent extends BaseComponent {
             range = me.windowRange(meta)
         }
 
-        const
+        let
             topHeight    = me.rangeEstimate(meta, 0, range[0]),
             bottomHeight = me.rangeEstimate(meta, range[1], meta.length);
 
@@ -346,7 +350,7 @@ class MarkdownComponent extends BaseComponent {
      * @protected
      */
     tailRange(meta, viewport) {
-        const target = viewport * (1 + this.bufferPages);
+        let target = viewport * (1 + this.bufferPages);
 
         let height = 0,
             start  = meta.length;
@@ -374,7 +378,7 @@ class MarkdownComponent extends BaseComponent {
     windowRange(meta) {
         let me = this;
 
-        const
+        let
             viewport = me.clientHeight || me.unitHeights.fallbackViewport,
             page     = Math.floor(me.scrollTop / viewport),
             lower    = Math.max(0, (page - me.bufferPages) * viewport),
@@ -387,7 +391,7 @@ class MarkdownComponent extends BaseComponent {
             i = 0;
 
         for (; i < meta.length; i++) {
-            const next = cursor + me.estimateHeight(meta[i]);
+            let next = cursor + me.estimateHeight(meta[i]);
 
             if (!startFound && next > lower) {
                 start      = i;

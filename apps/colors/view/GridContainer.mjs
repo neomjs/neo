@@ -1,6 +1,8 @@
 import BaseGridContainer from '../../../src/grid/Container.mjs';
 
 /**
+ * @summary Grid of the Colors app, which paints its data cells in their colors and has an adjustable number of columns and rows.
+ *
  * @class Colors.view.GridContainer
  * @extends Neo.grid.Container
  */

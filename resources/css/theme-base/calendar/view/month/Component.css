@@ -1,4 +1,5 @@
 [class*="neo-theme-"] {
+    --neo-calendar-month-bar-lane-height : calc(.7lh + 8px);
     --neo-calendar-month-border-color    : var(--neo-color-border-default);
     --neo-calendar-month-day-name-color  : var(--neo-color-text-muted);
     --neo-calendar-month-day-number-color: var(--neo-color-text-default);

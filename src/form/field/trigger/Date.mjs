@@ -1,7 +1,7 @@
 import Picker from './Picker.mjs';
 
 /**
- * used by form.field.Date
+ * @summary The trigger used by form.field.Date.
  * @class Neo.form.field.trigger.Date
  * @extends Neo.form.field.trigger.Picker
  */

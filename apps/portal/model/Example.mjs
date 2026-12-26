@@ -30,6 +30,7 @@ class Example extends Model {
          * `family` names the record's home group, one id of `Portal.view.examples.MainContainer#familyDefinitions`;
          * `alsoIn` lists the other groups that show it (empty by default). `component` names its renderer.
          * `featured` independently marks a showcase record and defaults to false; it does not assign a family.
+         * Optional `since` names the release that first shipped the record. A record without it is unreleased.
          * `feature` states what the example demonstrates and `lookFor` gives a concrete action.
          * Optional `scope` qualifies external dependencies or limits of that demonstration.
          * `image` names an existing published cover; a record without one stays in the catalog and gets no card.
@@ -116,6 +117,9 @@ class Example extends Model {
             type        : 'Boolean',
             defaultValue: false
         }, {
+            name: 'since',
+            type: 'String'
+        }, {
             name: 'sourceUrl',
             type: 'String'
         }, {
@@ -150,13 +154,13 @@ class Example extends Model {
      * @returns {String|null} null when the mode cannot open the record
      */
     static href(record, mode, {baseUrl='https://neomjs.com/', theme=null}={}) {
-        const url = record.urls?.[mode];
+        let url = record.urls?.[mode];
 
         if (!url) {
             return null
         }
 
-        const external        = url.startsWith('http'),
+        let external          = url.startsWith('http'),
               target          = external ? url : baseUrl + url,
               {launchThemes}  = record,
               hasLaunchThemes = Array.isArray(launchThemes) && launchThemes.length > 0;
@@ -165,7 +169,7 @@ class Example extends Model {
             return target
         }
 
-        const hashStart   = target.includes('#') ? target.indexOf('#') : target.length,
+        let hashStart     = target.includes('#') ? target.indexOf('#') : target.length,
               path        = target.slice(0, hashStart),
               queryStart  = path.includes('?') ? path.indexOf('?') : path.length,
               params      = new URLSearchParams(path.slice(queryStart)),
@@ -210,7 +214,7 @@ class Example extends Model {
             return true
         }
 
-        const tokens = [
+        let tokens = [
             record.name,
             record.feature,
             record.lookFor,

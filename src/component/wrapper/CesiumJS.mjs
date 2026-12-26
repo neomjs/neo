@@ -1,8 +1,7 @@
 import Component from '../Base.mjs';
 
 /**
- * Convenience class to render a CesiumJS component
- * Requires adding the CesiumJS main thread addon
+ * @summary Convenience class to render a CesiumJS component, requires adding the CesiumJS main thread addon.
  * @class Neo.component.wrapper.CesiumJS
  * @extends Neo.component.Base
  */

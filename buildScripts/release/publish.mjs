@@ -42,6 +42,7 @@ import os                                  from 'os';
 import path                                from 'path';
 import semver                              from 'semver';
 import {
+    getReleaseMentionProblems,
     getReleaseNoteParts,
     stampReleaseNote
 } from './releaseNoteFrontmatter.mjs';
@@ -92,9 +93,10 @@ function useVersion(phase, version) {
 }
 
 /**
- * @summary Removes every note older than the version being released from `.github/RELEASE_NOTES`, so the
- * release commit carries only the notes not yet released. The version comparison is the whole trigger: the
- * corpus copy is the content sync's and the Pages pin's to deliver, and this script never reads it.
+ * @summary Removes every note older than the version being released from `.github/RELEASE_NOTES`, and its
+ * pictures, so the release commit carries only the notes not yet released. The version comparison is the whole
+ * trigger: the corpus copy is the content sync's and the Pages pin's to deliver, and this script never reads it.
+ * A note links its pictures by commit, so that copy keeps them.
  * @param {String} version The version being released.
  */
 function dropReleasedNotes(version) {
@@ -104,7 +106,8 @@ function dropReleasedNotes(version) {
         const noteVersion = /^v(.+)\.md$/.exec(file)?.[1];
 
         if (noteVersion && semver.valid(noteVersion) && semver.lt(noteVersion, version)) {
-            fs.removeSync(path.join(dir, file))
+            fs.removeSync(path.join(dir, file));
+            fs.removeSync(path.join(root, 'resources/images/release-notes', `v${noteVersion}`))
         }
     }
 }
@@ -156,6 +159,13 @@ function checkCommittedReleaseBook(revision) {
     const note     = execFileSync('git', ['show', `${revision}:${notePathInRepo}`], {cwd: root, encoding: 'utf8'}),
           problems = getCommittedReleaseBookProblems(note, newVersion, revision, root);
     if (problems.length) throw new Error(`Release book is not ready:\n  - ${problems.join('\n  - ')}`)
+}
+
+/** @summary Validates contributor `@handle` mentions in the exact committed release note. */
+function checkCommittedReleaseMentions(revision) {
+    const note     = execFileSync('git', ['show', `${revision}:${notePathInRepo}`], {cwd: root, encoding: 'utf8'}),
+          problems = getReleaseMentionProblems(note);
+    if (problems.length) throw new Error(`Release mentions are not ready:\n  - ${problems.join('\n  - ')}`)
 }
 
 /**
@@ -307,8 +317,11 @@ function prepare(ticket, bodyFile) {
 
         blockers.length && fail(`Preflight failed:\n  - ${blockers.join('\n  - ')}`);
 
-        const bookProblems = getReleaseBookProblems(fs.readFileSync(releaseNotePath, 'utf8'), newVersion, root);
-        bookProblems.length && fail(`Release book is not ready:\n  - ${bookProblems.join('\n  - ')}`);
+        const noteContent     = fs.readFileSync(releaseNotePath, 'utf8'),
+              bookProblems    = getReleaseBookProblems(noteContent, newVersion, root),
+              mentionProblems = getReleaseMentionProblems(noteContent);
+        bookProblems.length    && fail(`Release book is not ready:\n  - ${bookProblems.join('\n  - ')}`);
+        mentionProblems.length && fail(`Release mentions are not ready:\n  - ${mentionProblems.join('\n  - ')}`);
 
         // Refuse incomplete themes on dev before opening a release branch or changing the version.
         runCommand('npm run check-theme-completeness', 'Theme completeness preflight failed');
@@ -335,7 +348,8 @@ function prepare(ticket, bodyFile) {
 
     if (step === 'push' || step === 'open-pr') {
         checkCommittedThemes(state.localBranchSha);
-        checkCommittedReleaseBook(state.localBranchSha)
+        checkCommittedReleaseBook(state.localBranchSha);
+        checkCommittedReleaseMentions(state.localBranchSha)
     }
 
     if (step === 'build' || step === 'push') {
@@ -369,6 +383,7 @@ function finish() {
     const mergeCommit = state.pr.mergeCommit;
     checkCommittedThemes(mergeCommit);
     checkCommittedReleaseBook(mergeCommit);
+    checkCommittedReleaseMentions(mergeCommit);
     let mainCommit = read(['git', 'rev-parse', 'origin/main']);
 
     if (step === 'squash') {
@@ -471,8 +486,11 @@ function rehearse(phase, ticket, bodyFile) {
 
     if (phase === 'prepare' && state && getPrepareStep(state) === 'build') {
         try {
-            const problems = getReleaseBookProblems(fs.readFileSync(releaseNotePath, 'utf8'), newVersion, root);
-            report(!problems.length, 'release book', problems.join('; ') || 'ready')
+            const noteContent  = fs.readFileSync(releaseNotePath, 'utf8'),
+                  bookProblems = getReleaseBookProblems(noteContent, newVersion, root);
+            report(!bookProblems.length, 'release book', bookProblems.join('; ') || 'ready');
+            const mentionProblems = getReleaseMentionProblems(noteContent);
+            report(!mentionProblems.length, 'release mentions', mentionProblems.join('; ') || 'ready')
         } catch (error) {
             report(false, 'release book', error.message)
         }
@@ -484,6 +502,12 @@ function rehearse(phase, ticket, bodyFile) {
                 report(true, 'release book', `valid at ${revision}`)
             } catch (error) {
                 report(false, 'release book', error.message)
+            }
+            try {
+                checkCommittedReleaseMentions(revision);
+                report(true, 'release mentions', `valid at ${revision}`)
+            } catch (error) {
+                report(false, 'release mentions', error.message)
             }
         }
     }

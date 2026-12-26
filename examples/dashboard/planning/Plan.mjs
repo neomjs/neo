@@ -12,7 +12,7 @@ import TaskStore       from '../../../src/gantt/TaskStore.mjs';
 class Plan extends Provider {
     /** @summary Defines a leaf task on the gallery's November UTC calendar. End dates are exclusive. */
     static task(id, title, parentId, resourceId, status, order, start, end) {
-        const date = day => `2026-11-${String(day).padStart(2, '0')}T00:00:00Z`;
+        let date = day => `2026-11-${String(day).padStart(2, '0')}T00:00:00Z`;
         return {id, title, parentId, resourceId, status, order, isLeaf: true, startDate: date(start), endDate: date(end)}
     }
 

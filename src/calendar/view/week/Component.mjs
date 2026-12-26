@@ -119,7 +119,7 @@ class Component extends BaseComponent {
          */
         firstColumnDate: null,
         /**
-         * Internal flag to check if updateHeader(true) has already run
+         * Internal flag to check if updateHeader() has already created the columns
          * @member {Boolean} headerCreated=false
          * @protected
          */
@@ -296,7 +296,7 @@ class Component extends BaseComponent {
             me.needsEventUpdate = true
         }
 
-        me.updateHeader(true, me.needsEventUpdate);
+        me.updateHeader(me.needsEventUpdate);
 
         me.needsEventUpdate && me.updateEvents(false)
     }
@@ -385,7 +385,7 @@ class Component extends BaseComponent {
         let me = this;
 
         if (value && me.isConstructed) {
-            me.updateHeader(false, true);
+            me.updateHeader(true);
             me.updateEvents()
         }
     }
@@ -410,7 +410,9 @@ class Component extends BaseComponent {
      * @protected
      */
     afterSetEnableDrag(value, oldValue) {
-        if (value && !this.getPlugin('calendar-week-dragdrop')) {
+        let me = this;
+
+        if (value && !me.getPlugin('calendar-week-dragdrop')) {
             Promise.all([
                 import('./plugin/DragDrop.mjs'),
                 import('./plugin/EventResizable.mjs')
@@ -434,6 +436,8 @@ class Component extends BaseComponent {
                 me.plugins = plugins
             })
         }
+
+        oldValue !== undefined && me.updateEvents()
     }
 
     /**
@@ -499,6 +503,7 @@ class Component extends BaseComponent {
     }
 
     /**
+     * @summary Runs mount setup for the active week view and cancels a pending edit-form mount when the view unmounts.
      * Triggered after the mounted config got changed
      * @param {Boolean} value
      * @param {Boolean} oldValue
@@ -520,8 +525,14 @@ class Component extends BaseComponent {
                 me.addDomListeners([{resize: me.onDomResize, scope: me}])
             }
 
+            let request = me.#centerRequest;
+
             await me.timeout(100);
-            await me.centerColumns()
+            me.mounted && request === me.#centerRequest && await me.centerColumns()
+        } else {
+            // Cancel a pending edit-form mount when this view is no longer the active card.
+            // Read the stored instance to avoid creating the container via the getter.
+            me.owner?._editEventContainer?.cancelInitVnode()
         }
     }
 
@@ -573,10 +584,10 @@ class Component extends BaseComponent {
 
         NeoArray[value ? 'add' : 'remove'](cls, 'neo-show-weekends');
 
-        me._cls = cls; // silent update
+        me.setSilent({cls});
 
         if (oldValue !== undefined) {
-            me.updateHeader(false, true);
+            me.updateHeader(true);
             me.updateEvents()
         }
     }
@@ -610,7 +621,7 @@ class Component extends BaseComponent {
      */
     afterSetWeekStartDay(value, oldValue) {
         if (oldValue !== undefined) {
-            this.updateHeader(false, true);
+            this.updateHeader(true);
             this.updateEvents()
         }
     }
@@ -681,9 +692,16 @@ class Component extends BaseComponent {
     }
 
     /**
-     *
+     * @summary Releases the eagerly created timeAxis component before clearing its reference.
+     * @param {Array} args
      */
     destroy(...args) {
+        let {timeAxis} = this;
+
+        if (timeAxis && !timeAxis.isDestroyed) {
+            timeAxis.destroy()
+        }
+
         this.timeAxis = null;
 
         super.destroy(...args)
@@ -897,7 +915,7 @@ class Component extends BaseComponent {
 
     /**
      * @summary The columns follow this view's width, its scroll position does not: a folded side panel or a rotated phone
-     * would leave the view between two weeks or days. A width change re-centers the middle third.
+     * would leave the view between two weeks or days. Every width report of a mounted view re-centers the middle third.
      * @param {Object} data The resize event of this view's root
      */
     onDomResize(data) {
@@ -905,8 +923,7 @@ class Component extends BaseComponent {
             width = Math.round(data.borderBoxSize.inlineSize);
 
         if (data.id === me.id && width !== me.lastWidth) {
-            // The first report arrives as the observer attaches; the mount scroll centers that one
-            me.lastWidth !== null && me.mounted && me.centerColumns();
+            me.mounted && me.centerColumns();
             me.lastWidth = width
         }
     }
@@ -1045,19 +1062,20 @@ class Component extends BaseComponent {
         me.getHeaderContainer().cn = [];
         me.headerCreated           = false;
 
-        me.updateHeader(true, true);
+        me.updateHeader(true);
         me.updateEvents()
     }
 
     /**
+     * @summary Anchors the date to the first column of its week. The week-start offset is wrapped into 0..6, so a day before weekStartDay (e.g. Sunday with weekStartDay 1) anchors to the previous week instead of jumping 7 days ahead.
      * @param {Date} date
      */
     setFirstColumnDate(date) {
-        date.setDate(date.getDate() - date.getDay() + this.weekStartDay - this.columnsBuffer)
+        date.setDate(date.getDate() - ((date.getDay() - this.weekStartDay + 7) % 7) - this.columnsBuffer)
     }
 
     /**
-     * @summary Packs and positions active all-day bars into the sticky all-day row across rendered columns.
+     * @summary Packs and positions the active bar records into the sticky all-day row across rendered columns.
      * @protected
      */
     updateAllDayEvents() {
@@ -1078,42 +1096,20 @@ class Component extends BaseComponent {
         let [startY, startM, startD] = columns[0].flag.split('-').map(Number),
             [endY,   endM,   endD]   = columns[colCount - 1].flag.split('-').map(Number),
             records                  = eventStore.getAllDayRecords(new Date(startY, startM - 1, startD), new Date(endY, endM - 1, endD)),
+            days                     = columns.map(column => column.flag),
             spans                    = [];
 
         records.forEach(record => {
-            let calendarRecord = calendarStore.get(record.calendarId);
+            let calendarRecord = calendarStore.get(record.calendarId),
+                span           = calendarRecord?.active && DateUtil.clipDaySpan(days, eventStore.getBarSpan(record));
 
-            if (!calendarRecord?.active) {
-                return
-            }
-
-            let eventStartKey = DateUtil.convertToyyyymmdd(record.startDate),
-                eventEndKey   = DateUtil.convertToyyyymmdd(record.endDate),
-                startIdx      = -1,
-                endIdx        = -1,
-                k             = 0;
-
-            for (; k < colCount; k++) {
-                let colKey = columns[k].flag;
-
-                if (colKey >= eventStartKey && colKey <= eventEndKey) {
-                    if (startIdx === -1) {
-                        startIdx = k
-                    }
-                    endIdx = k
-                }
-            }
-
-            if (startIdx !== -1) {
-                spans.push({
-                    calendarRecord,
-                    end  : new Date((endIdx + 1) * dayInMs),
-                    endIdx,
-                    record,
-                    start: new Date(startIdx * dayInMs),
-                    startIdx
-                })
-            }
+            span && spans.push({
+                ...span,
+                calendarRecord,
+                end  : new Date((span.endIndex + 1) * dayInMs),
+                record,
+                start: new Date(span.startIndex * dayInMs)
+            })
         });
 
         if (!spans.length) {
@@ -1129,14 +1125,14 @@ class Component extends BaseComponent {
         lanesContainer.cn = packed.map(({item, lane}) => {
             maxLanes = Math.max(maxLanes, lane + 1);
 
-            let {calendarRecord, endIdx, record, startIdx} = item,
-                recordKey                                  = record[eventStore.keyProperty],
-                barId                                      = me.getAllDayEventId(recordKey),
-                leftPct                                    = (startIdx / colCount * 100).toFixed(4),
-                widthPct                                   = ((endIdx - startIdx + 1) / colCount * 100).toFixed(4);
+            let {calendarRecord, endIndex, record, startIndex} = item,
+                recordKey                                      = record[eventStore.keyProperty],
+                barId                                          = me.getAllDayEventId(recordKey),
+                leftPct                                        = (startIndex / colCount * 100).toFixed(4),
+                widthPct                                       = ((endIndex - startIndex + 1) / colCount * 100).toFixed(4);
 
             return {
-                cls     : ['neo-allday-event', `neo-${calendarRecord.color}`],
+                cls     : ['neo-allday-event', ...(me.enableDrag ? ['neo-draggable'] : []), `neo-${calendarRecord.color}`],
                 flag    : recordKey,
                 id      : barId,
                 tabIndex: -1,
@@ -1159,7 +1155,8 @@ class Component extends BaseComponent {
     }
 
     /**
-     * @summary Projects visible timed events into each day column and refreshes the all-day row.
+     * @summary Projects visible timed events into each day column, one clipped part per day for an event over midnight,
+     * and refreshes the all-day row.
      * @param {Boolean} [silent=false]
      * @param {Number} [startIndex=0]
      * @param {Number} [endIndex=this.totalColumns]
@@ -1179,16 +1176,21 @@ class Component extends BaseComponent {
                 date                                                          = DateUtil.clone(me.firstColumnDate),
                 content                                                       = me.getColumnContainer(),
                 j                                                             = startIndex,
-                calendarRecord, column, dayRecords, duration, endDate, eventCls, eventIntervals, hasOverflow, height, i,
-                len, record, recordKey, showEndTime, startDate, startMinutes, top;
+                calendarRecord, column, continuesAfter, continuesBefore, dayRecords, duration, endDate, eventCls,
+                eventIntervals, hasOverflow, height, i, idSuffix, len, record, recordKey, showEndTime, startDate,
+                startMinutes, top;
 
             date.setDate(date.getDate() + startIndex);
 
             for (; j < endIndex; j++) {
                 let events       = [],
+                    dayStart     = DateUtil.clone(date),
+                    dayEnd       = DateUtil.clone(date),
                     visibleStart = DateUtil.clone(date),
                     visibleEnd   = DateUtil.clone(date);
 
+                dayStart.setHours(0, 0, 0, 0);
+                dayEnd.setHours(24, 0, 0, 0);
                 visibleStart.setHours(startTime, 0, 0, 0);
                 visibleEnd.setHours(endTime, 0, 0, 0);
 
@@ -1200,13 +1202,18 @@ class Component extends BaseComponent {
                     record         = dayRecords[i];
                     calendarRecord = calendarStore.get(record.calendarId);
 
-                    if (calendarRecord?.active && !record.allDay) {
+                    if (calendarRecord?.active && !eventStore.isBarRecord(record)) {
                         if (record.startDate >= visibleEnd || record.endDate <= visibleStart) {
                             continue
                         }
 
                         endDate   = record.endDate > visibleEnd ? visibleEnd : record.endDate;
                         startDate = record.startDate < visibleStart ? visibleStart : record.startDate;
+
+                        continuesAfter  = record.endDate > dayEnd;
+                        continuesBefore = record.startDate < dayStart;
+                        // The part on the start day keeps the event's ids
+                        idSuffix        = continuesBefore ? `__${column.flag}` : '';
 
                         duration       = (endDate - startDate) / minuteInMs / 60; // duration in hours
                         eventCls       = ['neo-event', 'neo-draggable', `neo-${calendarRecord.color}`];
@@ -1216,6 +1223,14 @@ class Component extends BaseComponent {
                         recordKey      = record[eventStore.keyProperty];
                         startMinutes   = startDate.getHours() * 60 + startDate.getMinutes();
                         top            = Math.round((startMinutes / 60 - startTime) / totalTime * 100 * 1000) / 1000;
+
+                        if (continuesAfter || continuesBefore) {
+                            // A drag or a resize keeps an event inside one day, so a part of a split one takes neither
+                            NeoArray.remove(eventCls, 'neo-draggable');
+
+                            continuesAfter  && eventCls.push('neo-continues-after');
+                            continuesBefore && eventCls.push('neo-continues-before')
+                        }
 
                         if (eventIntervals <= 2) {
                             hasOverflow = timeAxis.rowHeight * eventIntervals < (showEventEndTime ? 50 : eventHeadingHeight);
@@ -1232,20 +1247,20 @@ class Component extends BaseComponent {
                         let node = {
                             cls     : eventCls,
                             flag    : recordKey,
-                            id      : me.getEventId(recordKey),
+                            id      : me.getEventId(recordKey) + idSuffix,
                             tabIndex: -1,
 
                             cn: [{
                                 cls : ['neo-event-time'],
-                                id  : `${me.id}__time__${recordKey}`,
+                                id  : `${me.id}__time__${recordKey}${idSuffix}`,
                                 text: me.intlFormat_time.format(record.startDate)
                             }, {
                                 cls : ['neo-event-title'],
-                                id  : `${me.id}__title__${recordKey}`,
+                                id  : `${me.id}__title__${recordKey}${idSuffix}`,
                                 text: record.title
                             }, {
                                 cls      : ['neo-event-time', 'neo-event-end-time'],
-                                id       : `${me.id}__enddate__${recordKey}`,
+                                id       : `${me.id}__enddate__${recordKey}${idSuffix}`,
                                 removeDom: !showEndTime,
                                 text     : me.intlFormat_time.format(record.endDate)
                             }],
@@ -1274,11 +1289,10 @@ class Component extends BaseComponent {
     }
 
     /**
-     * @summary Defers header creation until currentDate is set.
-     * @param {Boolean} [create=false]
+     * @summary Creates the header and the columns once there is a currentDate, and updates them from then on.
      * @param {Boolean} [silent=false]
      */
-    updateHeader(create=false, silent=false) {
+    updateHeader(silent=false) {
         let me             = this,
             {showWeekends} = me,
             date           = me.currentDate, // cloned
@@ -1288,10 +1302,6 @@ class Component extends BaseComponent {
             columnCls, currentDate, currentDay, dateCls, headerId, removeDom;
 
         if (!date) return;
-
-        if (!me.headerCreated) {
-            create = true
-        }
 
         me.setFirstColumnDate(date);
 
@@ -1315,7 +1325,7 @@ class Component extends BaseComponent {
 
             headerId = me.getColumnHeaderId(date);
 
-            if (create) {
+            if (!me.headerCreated) {
                 content.cn.push({cls: columnCls, flag: DateUtil.convertToyyyymmdd(date), id: me.getColumnId(date), removeDom});
 
                 header.cn.push(

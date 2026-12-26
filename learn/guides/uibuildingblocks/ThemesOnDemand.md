@@ -19,9 +19,9 @@ A theme menu is a promise: pick a look, get it now. The usual ways to keep that 
 - **Decide the theme after the first paint.** This is the classic dark-mode flash: the page paints a default, then a
   script reads the stored preference and repaints. Every visitor with a dark system and a light default sees it.
 
-Neo.mjs pays none of these bills, because three parts of the Engine each own one decision. The loader decides the start
-theme before the main thread renders anything. The App Worker, off the main thread, decides which sheets a window
-admits. A component decides when its new theme commits: only once the sheets are in.
+Neo.mjs pays none of these bills, because each decision has one owner. The App Worker, off the main thread, decides the
+start theme before anything paints, and which sheets a window admits. A component decides when its new theme commits:
+only once the sheets are in.
 
 On the CheckBox workbench, a development build used to request 89 stylesheets (763.8 KB) at boot. 52 of them
 (469.5 KB) came from fifteen theme folders the window never painted. With themes on demand it requests 37 (294.3 KB),
@@ -32,9 +32,10 @@ from 82 requests to 37, from 80 KB to 44 KB gzipped, and the median first conten
 
 ```mermaid
 flowchart TD
-    Visit["A visit: ?theme=, a stored choice, the system scheme"] --> Loader["The loader resolves the start theme"]
-    Loader --> Body["Main stamps the body and preloads the start theme's faces"]
-    Loader --> Admit["The App Worker admits the start theme and its folder's partners"]
+    Visit["A visit: ?theme=, a stored choice, the system scheme"] --> Main["Main forwards host facts (URL, storedTheme, prefersDarkTheme)"]
+    Main --> Worker["The App Worker expands themeCatalog and resolves startTheme"]
+    Worker --> Body["Main stamps the body and preloads the start theme's faces"]
+    Worker --> Admit["The App Worker admits the start theme and its folder's partners"]
     Admit --> Mount["A class mounts: its sheets for the admitted themes only"]
     Body --> Paint["First paint, in one theme"]
     Mount --> Paint
@@ -46,21 +47,21 @@ flowchart TD
 
 ### The start theme is settled before anything paints
 
-`src/MicroLoader.mjs` runs on the main thread before `Neo.config` reaches the workers. It resolves
-`Neo.config.startTheme` in this order:
+`src/MicroLoader.mjs` stays a minimal bootstrap that loads `neo-config.json` and imports `Main.mjs`. `Neo.worker.Manager#detectFeatures()` forwards raw host facts (`storedTheme` read under `themeStorageKey`, `prefersDarkTheme`, and the window URL), and the App Worker (`Neo.worker.App#resolveWindowThemes`) expands any `themeCatalog` from its single `theme-map.json` fetch and resolves `startTheme` in this order:
 
 1. A `?theme=` the app offers wins.
 2. A `?theme=` the app does not offer still names a scheme. A link to `neo-theme-emmy-dark` opens the first offered
    `neo-theme-*-dark` theme. The Portal hands its own theme to every example it opens, so this is the common case.
 3. The user's stored choice, when the app names a `localStorage` key for it in `themeStorageKey` and still offers
    that theme.
-4. On a dark system, `neo-theme-neo-dark` when the app configures it. Otherwise the first configured theme's own dark
+4. An explicit `startTheme` configured by the app.
+5. On a dark system, `neo-theme-neo-dark` when the app configures it. Otherwise the first configured theme's own dark
    scheme, so an app that lists Ada Light and Ada Dark follows the system within Ada's pair.
-5. The first configured theme.
+6. The first configured theme.
 
-An explicit request outranks a stored choice, and both outrank the system preference. `Neo.main.addon.Stylesheet`
-stamps the start theme on the body, so the first frame already wears the right theme. It also preloads the theme's
-faces, which starts their downloads before any stylesheet asks for them.
+An explicit request outranks a stored choice, both outrank a configured `startTheme`, and all three outrank the system
+preference. Once `theme-map.json` arrives, the App Worker sends `startTheme` to `Neo.main.addon.Stylesheet#setThemeMap`,
+which stamps it on `document.body` and preloads its faces before any stylesheet asks for them.
 
 ```json readonly
 {
@@ -230,9 +231,25 @@ Each window loads what it paints. Its theme registry, its admitted themes and it
 window, so a theme one window loads costs another window nothing.
 
 A `ThemeSwitcher` switches the window it sits in. An app that wants every window to follow writes `theme` in each
-window, and each write waits for its own window's load. The Workstation's toggle writes the new theme on every
-window of the app, and its own window runs the transition. A window torn out of a desktop layout starts in its
+window, and each write waits for its own window's load. A window torn out of a desktop layout starts in its
 owner's theme and observes it from then on. A follower never paints a theme its own window has not loaded.
+
+A reveal can cross all of them. `Neo.manager.Window` knows where each window lies on the screen, so its `startReveal()`
+gives every window its part of one circle. It takes the place of the `startViewTransition()` call above:
+
+```javascript readonly
+await Neo.manager.Window.startReveal({
+    windowId : me.windowId, // the window that was clicked
+    windowIds,              // the others, once `loadTheme()` resolved in each of them
+    x        : data?.clientX,
+    y        : data?.clientY
+})
+```
+
+The circle crosses the clicked window in the usual time and runs on through the others. Write `theme` in all of them
+once the promise resolves. A window that is slow, or whose place is not known, simply shows the new theme. With one
+window, `startReveal()` is the transition of that window. The Workstation's toggle works this way: tear a few panes out,
+then switch.
 
 ## When a load fails
 
@@ -252,9 +269,9 @@ first use. A theme you switch to brings its faces with its sheets: its
 **A workspace theme loads like the Engine's.** A theme you create in your workspace, or one a package ships by
 declaring `"neo": {"css": "resources/css"}` in its `package.json`, joins the same `theme-map.json` at build time.
 Nothing changes at runtime: the window admits it, loads it and switches to it exactly as it does the Engine's own
-themes. A workspace loader that hands the config through without a start theme still gets `?theme=` and the system
-preference, because `getStartTheme` resolves them from the config. A stored choice needs the Engine's
-`src/MicroLoader.mjs`, the one place that reads `localStorage` before the first paint.
+themes. Because `Neo.worker.Manager#detectFeatures()` forwards `storedTheme`, `prefersDarkTheme`, and the URL while the
+App Worker resolves `startTheme` and expands `themeCatalog`, even a minimal workspace loader gets `?theme=`, stored
+choices, configured `startTheme`, catalogs, and system preferences automatically.
 
 ## Building it, from the inside
 
@@ -271,7 +288,7 @@ a listed theme whose folders are loaded is admitted. A theme is loaded when its 
 launched every entry path she could find. Middle Watch always opens at night in Kept Knot Dark. On a dark system it
 stamped Neo Dark on the body, fetched four Neo sheets, then switched. The workbench catalog had widened `themes` to
 every registered theme, and the system-preference step read that widened list. "Two real entry paths still lose the
-intended opening choice," she wrote. Her review is why the loader now keeps two lists apart: what a link may name, and
+intended opening choice," she wrote. Her review is why the App Worker keeps two lists apart: what a link may name, and
 what your app configured.
 
 **The four-line loader.** Her second path was a workspace scaffolded before this change. Its loader reads

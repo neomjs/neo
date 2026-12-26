@@ -73,13 +73,16 @@ class TreeList extends BaseTreeList {
     }
 
     /**
-     * Triggered after the currentPageRecord config got changed
-     * @param {Object} value
-     * @param {Object} oldValue
+     * Triggered after the currentPageRecord config got changed.
+     * Selects the item of the current page, or clears the selection when there is none.
+     * @param {Object|null} value
+     * @param {Object|null} oldValue
      */
     async afterSetCurrentPageRecord(value, oldValue) {
         if (value) {
             this.selectionModel.select(value)
+        } else {
+            this.selectionModel?.deselectAll()
         }
     }
 

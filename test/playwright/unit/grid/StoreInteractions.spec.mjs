@@ -118,6 +118,37 @@ test.describe('Grid snapshots with stable record keys', () => {
         expect(renderCount).toBe(calls);
     });
 
+    test('a pooled button refreshes on repaint and locale change but reuses its config on horizontal scroll', async () => {
+        const column    = grid.columns.get('id'),
+              record    = store.getAt(0),
+              {version} = record,
+              row       = grid.body.getRow(record),
+              button    = row.components.id,
+              inWindow  = () => row.vnode.childNodes.some(node => node.attributes?.['data-field'] === 'id'),
+              rendered  = () => button.vnode.childNodes.find(node => node.className?.includes('neo-button-text'))?.textContent;
+
+        column.hideMode  = 'removeDom';
+        column.component = ({column}) => ({module: Button, text: column.text});
+        column.text      = 'Open';
+        grid.repaintCells();
+
+        await expect.poll(rendered).toBe('Open');
+        expect(row.components.id).toBe(button);
+
+        column.text = 'Öffnen';
+        grid.body.mountedColumns = [0, 0];
+        await expect.poll(inWindow).toBe(false);
+        grid.body.mountedColumns = [0, 1];
+        await expect.poll(inWindow).toBe(true);
+        expect(button.text).toBe('Open');
+
+        row.onLocaleChange({reason: 'overrides'});
+        await expect.poll(rendered).toBe('Öffnen');
+        expect(row.components.id).toBe(button);
+        expect(row.record).toBe(record);
+        expect(record.version).toBe(version)
+    });
+
     test('a hidden row rebinds a fresh record even when its previous key returns', async () => {
         const row    = grid.body.items.find(row => row.rowIndex === 0),
               button = row.components.id;
@@ -578,6 +609,26 @@ test.describe('Grid & TreeStore Bulk Projection Interactions', () => {
         await grid.timeout(20);
         grid?.destroy();
         store?.destroy();
+    });
+
+    test('toggling helper lines updates mounted tree components without changing their records', async () => {
+        const column = grid.columns.get('name'),
+              cells  = grid.body.items.filter(row => row.record).map(row => ({
+                  cell: row.components.name, record: row.record, row, version: row.record.version
+              }));
+
+        expect(cells).toHaveLength(2);
+        for (const show of [false, true]) {
+            column.showHelperLines = show;
+            await expect.poll(() => cells.map(({cell}) => cell.vnode.className.includes('show-helper-lines'))).toEqual([show, show]);
+
+            for (const {cell, row, record, version} of cells) {
+                expect(row.components.name).toBe(cell);
+                expect(row.record).toBe(record);
+                expect(record.version).toBe(version);
+                expect(cell.showHelperLines).toBe(show)
+            }
+        }
     });
 
     test('TreeStore bulk projections refresh same-record tree cell state', async () => {

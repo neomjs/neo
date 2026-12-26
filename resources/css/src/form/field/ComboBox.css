@@ -55,6 +55,6 @@
 .neo-combobox-list.neo-list,
 .neo-combobox .neo-list {
     .neo-list-item {
-        font-family: var(--neo-combobox-option-font-family);
+        font-family: var(--neo-combobox-option-font-family, var(--neo-global-font-family, inherit));
     }
 }

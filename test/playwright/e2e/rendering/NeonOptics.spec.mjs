@@ -1,5 +1,5 @@
-import {expect, test}              from '../../fixtures.mjs';
-import {attachPageSharedAppWorker} from '../../sharedWorkerAppWorker.mjs';
+import {expect, test}                                      from '../../fixtures.mjs';
+import {attachPageSharedAppWorker, attachPageSharedWorker} from '../../sharedWorkerAppWorker.mjs';
 
 const URL = '/examples/worker/neonOptics/index.html';
 
@@ -201,6 +201,75 @@ test.describe('examples/worker/neonOptics — multi-window WebGL2 caustic bench 
 
         await page.getByRole('tab', {name: 'Spectrum', exact: true}).click();
         await expect(page.locator('.neon-optics-spectrum-canvas[data-drawn="true"]')).toBeVisible({timeout: 20000});
+
+        expect(errors).toEqual([])
+    });
+
+    test('recovers cleanly from real WebGL2 context loss inside the Canvas SharedWorker and resumes drawing', async ({browser, page}) => {
+        const errors = [];
+
+        page.on('console',   msg => msg.type() === 'error' && !msg.location().url.endsWith('/favicon.ico') && errors.push(msg.text()));
+        page.on('pageerror', err => errors.push(String(err)));
+
+        await page.setViewportSize({width: 1280, height: 800});
+        await page.goto(`${URL}?theme=neo-theme-neo-dark`);
+        await expect(page.locator('.neon-optics-bench-canvas[data-drawn="true"]')).toBeVisible({timeout: 30000});
+
+        const canvasWorker = await attachPageSharedWorker({browser, name: 'canvas', page});
+        expect(canvasWorker).toBeTruthy();
+
+        try {
+            await canvasWorker.evaluate(() => {
+                const renderer = Neo.examples.worker.neonOptics.canvas.BenchRenderer;
+                globalThis.__neonOpticsLoseExt = renderer.context.getExtension('WEBGL_lose_context');
+                globalThis.__neonOpticsLoseExt.loseContext();
+                return true
+            });
+
+            await expect.poll(async () => canvasWorker.evaluate(() => {
+                const renderer = Neo.examples.worker.neonOptics.canvas.BenchRenderer;
+                return {
+                    canRender    : renderer.canRender,
+                    hasPrograms  : Boolean(renderer.glPrograms),
+                    isContextLost: renderer.isContextLost
+                }
+            })).toEqual({canRender: false, hasPrograms: false, isContextLost: true});
+
+            await canvasWorker.evaluate(() => {
+                globalThis.__neonOpticsLoseExt.restoreContext();
+                return true
+            });
+
+            await expect.poll(async () => canvasWorker.evaluate(() => {
+                const renderer = Neo.examples.worker.neonOptics.canvas.BenchRenderer;
+                return {
+                    canRender    : renderer.canRender,
+                    hasPrograms  : Boolean(renderer.glPrograms),
+                    isContextLost: renderer.isContextLost
+                }
+            })).toEqual({canRender: true, hasPrograms: true, isContextLost: false});
+
+            // A lost canvas keeps its last bitmap on screen, so consecutive captures verify live frames resumed
+            const box  = await page.locator('.neon-optics-bench-canvas').boundingBox();
+            const clip = {
+                height: Math.round(box.height * 0.6),
+                width : Math.round(box.width  * 0.6),
+                x     : Math.round(box.x + box.width  * 0.2),
+                y     : Math.round(box.y + box.height * 0.2)
+            };
+
+            let previous = await page.screenshot({clip});
+
+            await expect.poll(async () => {
+                const current = await page.screenshot({clip}),
+                      changed = !current.equals(previous);
+
+                previous = current;
+                return changed
+            }, {message: 'bench canvas paints new animated frames after WebGL context restore', timeout: 10000}).toBe(true)
+        } finally {
+            await canvasWorker.close()
+        }
 
         expect(errors).toEqual([])
     })

@@ -89,7 +89,7 @@ class MainContainerController extends ComponentController {
      * @protected
      */
     publish(metric) {
-        const
+        let
             me        = this,
             readings  = me.readings[metric.id],
             sparkline = me.getReference(`${metric.id}-sparkline`),
@@ -104,10 +104,10 @@ class MainContainerController extends ComponentController {
      * @protected
      */
     restart() {
-        const me = this;
+        let me = this;
 
         METRICS.forEach((metric, index) => {
-            const feed = createFeed(metric, index);
+            let feed = createFeed(metric, index);
 
             me.feeds[metric.id]    = feed;
             me.readings[metric.id] = Array.from({length: WINDOW}, () => feed.next());
@@ -129,7 +129,7 @@ class MainContainerController extends ComponentController {
      * @protected
      */
     startFeed() {
-        const me = this;
+        let me = this;
 
         me.feedTimer ??= setInterval(() => me.tick(), 1000)
     }
@@ -139,7 +139,7 @@ class MainContainerController extends ComponentController {
      * @protected
      */
     stopFeed() {
-        const me = this;
+        let me = this;
 
         clearInterval(me.feedTimer);
         me.feedTimer = null
@@ -150,10 +150,10 @@ class MainContainerController extends ComponentController {
      * @protected
      */
     tick() {
-        const me = this;
+        let me = this;
 
         METRICS.forEach(metric => {
-            const values = me.readings[metric.id];
+            let values = me.readings[metric.id];
 
             values.push(me.feeds[metric.id].next());
             values.shift();

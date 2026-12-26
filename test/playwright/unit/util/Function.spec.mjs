@@ -141,6 +141,25 @@ test.describe('Neo.util.Function', () => {
         expect(resolved.scope).toBe(parent)
     });
 
+    test('resolveCallback returns fn undefined without throwing when the up. chain is exhausted', () => {
+        const root  = {parent: null},
+              child = {parent: root}; // no missingHandler anywhere on the chain
+
+        const resolved = resolveCallback('up.missingHandler', child);
+        expect(resolved.fn).toBeUndefined();
+        expect(resolved.scope).toBe(null)
+    });
+
+    test('resolveCallback tolerates a null or undefined scope for a string name', () => {
+        const fromNull      = resolveCallback('missingHandler', null),
+              fromUndefined = resolveCallback('up.missingHandler', undefined);
+
+        expect(fromNull.fn).toBeUndefined();
+        expect(fromNull.scope).toBe(null);
+        expect(fromUndefined.fn).toBeUndefined();
+        expect(fromUndefined.scope).toBeUndefined()
+    });
+
     // ---- timer helpers (deterministic: stubbed setTimeout / clearTimeout / Date.now) ----
 
     test('buffer coalesces rapid calls into ONE trailing invocation with the last args; cancel() clears it', () => {
@@ -185,7 +204,6 @@ test.describe('Neo.util.Function', () => {
         let scheduled = [],
             nextId    = 1;
 
-        // must return a NUMBER — debounce gates the leading edge on Neo.isNumber(debounceTimer)
         globalThis.setTimeout   = cb => { const id = nextId++; scheduled.push({id, cb}); return id };
         globalThis.clearTimeout = id => { scheduled = scheduled.filter(s => s.id !== id) };
 
@@ -197,12 +215,58 @@ test.describe('Neo.util.Function', () => {
             fn('first');
             expect(calls).toEqual([['first']]); // leading edge: immediate
 
-            fn('second'); // debounceTimer is now a number → trailing branch
+            fn('second'); // a timer is pending → trailing branch
             fn('third');  // clears + reschedules
             expect(calls).toEqual([['first']]); // no trailing fire yet
 
             scheduled[scheduled.length - 1].cb(); // the latest trailing callback fires
             expect(calls).toEqual([['first'], ['third']]) // trailing fires with the LAST args
+        } finally {
+            globalThis.setTimeout   = originalSetTimeout;
+            globalThis.clearTimeout = originalClearTimeout
+        }
+    });
+
+    test('debounce handles opaque Timeout objects and cancel() leaves no timer behind', () => {
+        const originalSetTimeout   = globalThis.setTimeout,
+              originalClearTimeout = globalThis.clearTimeout,
+              pending              = new Map();
+
+        let nextId = 1;
+
+        // Node.js returns an object, not a number
+        globalThis.setTimeout   = cb => { const handle = {id: nextId++}; pending.set(handle, cb); return handle };
+        globalThis.clearTimeout = handle => { pending.delete(handle) };
+
+        const fire = () => {
+            const [handle, cb] = [...pending].at(-1);
+            pending.delete(handle);
+            cb()
+        };
+
+        try {
+            const calls = [],
+                  fn    = debounce(value => calls.push(value), {id: 'inst-1'}, 300);
+
+            fn('a');
+            fn('b');
+            fn('c');
+            expect(calls).toEqual(['a']);
+            expect(pending.size).toBe(1); // the superseded timers are cleared
+
+            fire(); // trailing call
+            expect(calls).toEqual(['a', 'c']);
+
+            fire(); // the quiet window ends
+            fn('d');
+            expect(calls).toEqual(['a', 'c', 'd']);
+
+            fn('e'); // pending trailing call
+            fn.cancel();
+            expect(pending.size).toBe(0);
+
+            fn('f'); // leading edge again after cancel()
+            expect(calls).toEqual(['a', 'c', 'd', 'f'])
         } finally {
             globalThis.setTimeout   = originalSetTimeout;
             globalThis.clearTimeout = originalClearTimeout

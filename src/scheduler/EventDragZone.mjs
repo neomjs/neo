@@ -33,9 +33,9 @@ class SchedulerEventDragZone extends EventDragZone {
      * @param {Object} [data={}] Pointer event data.
      */
     async dragStart(data={}) {
-        const {resizeEdge} = this;
+        let {resizeEdge} = this;
         if (this.cancelPendingStart()) this.resizeEdge = resizeEdge;
-        const start = this.#pendingStart = new AbortController();
+        let start = this.#pendingStart = new AbortController();
         try {
             await super.dragStart(data, start.signal)
         } catch (error) {
@@ -86,7 +86,7 @@ class SchedulerEventDragZone extends EventDragZone {
      * @returns {Object} Style delta for the drag proxy.
      */
     getDragProxyStyle(next, data) {
-        const
+        let
             me     = this,
             style  = super.getDragProxyStyle(next, data),
             offset = parseFloat(style.left),
@@ -103,7 +103,7 @@ class SchedulerEventDragZone extends EventDragZone {
      * @returns {{id: String, resourceId: *}|null}
      */
     resolveTarget(data={}) {
-        const
+        let
             owner = this.owner,
             path  = data.targetPath || data.path || [];
 
@@ -112,16 +112,16 @@ class SchedulerEventDragZone extends EventDragZone {
                 continue
             }
 
-            const cls = Array.isArray(node.cls)
+            let cls = Array.isArray(node.cls)
                 ? node.cls
                 : typeof node.cls === 'string'
                     ? node.cls.split(/\s+/)
                     : [];
 
             if (cls.includes('neo-grid-row')) {
-                const row = node.id ? Neo.getComponent(node.id) : null;
+                let row = node.id ? Neo.getComponent(node.id) : null;
                 if (!row?.record || row.parent.gridContainer !== owner) return null;
-                const resourceId = owner.timelineColumn.getResourceId(row.record);
+                let resourceId = owner.timelineColumn.getResourceId(row.record);
                 return resourceId == null ? null : {id: node.id, resourceId}
             }
         }

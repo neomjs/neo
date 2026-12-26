@@ -93,6 +93,14 @@ class ComboBox extends Picker {
          */
         forceSelection: true,
         /**
+         * A cell editor opens on the scalar previously written by {@link #getSubmitValue}. Resolve that
+         * initial value by {@link #valueField}, even when it is another record's key. Subsequent assignments
+         * use the ordinary key lookup.
+         * @member {Boolean} initialValueIsSubmitValue=false
+         * @protected
+         */
+        initialValueIsSubmitValue: false,
+        /**
          * Additional used keys for the selection model
          * @member {Object} keys
          */
@@ -161,6 +169,10 @@ class ComboBox extends Picker {
         valueField: 'id'
     }
 
+    /** @member {Boolean} #acceptingValue=false */
+    #acceptingValue = false
+    /** @member {Object|null} #originalSelection=null Accepted Store key and whether it still awaits its record. */
+    #originalSelection = null
     /**
      * What the picker list shows and the typing filter narrows: the store itself when the field created
      * it, otherwise a view the field owns over it (`sourceId`), which follows the store's changes.
@@ -175,6 +187,13 @@ class ComboBox extends Picker {
      * @private
      */
     #owned = new WeakSet()
+    /**
+     * A saved cell code waiting for its option. It cannot go into `preStoreLoadValue`, which holds a
+     * Store key and could identify a different record while the field is waiting.
+     * @member {Boolean|Number|String|null} #pendingSubmitValue=null
+     * @private
+     */
+    #pendingSubmitValue = null
     /**
      * Internal flag to store the value, in case it was set before the store was loaded
      * @member {Number|String} preStoreLoadValue=null
@@ -234,9 +253,9 @@ class ComboBox extends Picker {
      * @private
      */
     #destroyOwnedStore(store) {
-        const owned = this.#owned;
+        let owned = this.#owned;
         if (owned.has(store)) {
-            const {model} = store;
+            let {model} = store;
             store.destroy();
             owned.has(model) && model.destroy()
         }
@@ -268,7 +287,8 @@ class ComboBox extends Picker {
     /**
      * @summary Gives a borrowed Store a private picker view without transferring its Model's edit routing.
      * The view retains the live schema and Model class, while sourceId keeps the original records; the field forwards
-     * the Store's record edits to the view (onSourceRecordChange()).
+     * the Store's record edits to the view (onSourceRecordChange()). The picker filter starts empty: a store the
+     * field attaches is offered whole, until the person narrows it by typing.
      * Triggered after the store config got changed
      * @param {Neo.data.Store} value
      * @param {Neo.data.Store} oldValue
@@ -284,8 +304,8 @@ class ComboBox extends Picker {
             if (owned.has(value)) {
                 listStore = value
             } else {
-                const sourceModel = value.model,
-                    model         = Neo.create(sourceModel.constructor, {
+                let sourceModel = value.model,
+                    model       = Neo.create(sourceModel.constructor, {
                         fields             : Neo.clone(sourceModel.fields, true),
                         keyProperty        : sourceModel.keyProperty,
                         trackModifiedFields: sourceModel.trackModifiedFields
@@ -311,7 +331,7 @@ class ComboBox extends Picker {
                     includeEmptyValues: true,
                     operator          : me.filterOperator,
                     property          : me.displayField,
-                    value             : value?.[me.displayField] || null
+                    value             : null
                 });
 
                 listStore.filters = filters
@@ -331,11 +351,15 @@ class ComboBox extends Picker {
                 ? owned.has(oldValue) ? me._value[value.keyProperty] : null
                 : (me.isConstructed ? me._value : null) ?? me.preStoreLoadValue;
 
-            if (rawValue != null) {
+            if (me.#pendingSubmitValue != null) {
+                me.applyPendingSubmitValue()
+            } else if (rawValue != null) {
                 me.preStoreLoadValue = null;
                 me._value            = undefined;
                 me.value             = rawValue
             }
+
+            me.resolveOriginalSelection()
         } else {
             me.listStore = null
         }
@@ -360,27 +384,39 @@ class ComboBox extends Picker {
     }
 
     /**
-     * Triggered after the value config got changed
-     * @param {Object} value
-     * @param {Object} oldValue
+     * @summary Updates input spelling, dirty state, and open picker list selection after `value` changes.
+     * @param {Object|null} value
+     * @param {Object|null} oldValue
      * @protected
      */
     afterSetValue(value, oldValue) {
         let me = this;
+
+        // Text paints the dirty class and notifies listeners before Base.reset() finishes.
+        if (me.#acceptingValue || !me.isConstructed) {
+            me.#acceptingValue = false;
+            me.rememberSelection()
+        }
 
         // input value changes (super call) need a flag to prevent showing the picker
         me.programmaticValueChange = true;
         super.afterSetValue(value, oldValue);
         me.programmaticValueChange = false;
 
-        if (me._picker?.isVisible) {
-            let selectionModel = me.list?.selectionModel;
+        me.pickerIsMounted && me.syncPickerSelection(value)
+    }
 
-            if (value) {
-                selectionModel?.select(value)
-            } else {
-                selectionModel?.deselectAll()
-            }
+    /**
+     * @summary Accepts a late option as the initial selection, without firing a user change.
+     * @protected
+     */
+    applyPendingSubmitValue() {
+        let me     = this,
+            record = me.findSubmittedRecord(me.#pendingSubmitValue);
+
+        if (record) {
+            me._value = undefined;
+            me.reset(record)
         }
     }
 
@@ -472,6 +508,18 @@ class ComboBox extends Picker {
             {displayField, store} = me,
             record;
 
+        me.#pendingSubmitValue = null;
+
+        if (me.initialValueIsSubmitValue && !me.isConstructed && value != null && !Neo.isRecord(value)) {
+            record = me.findSubmittedRecord(value);
+
+            // Until the option arrives, an untouched Enter must not write an empty value to the cell.
+            me.#pendingSubmitValue  = record ? null : value;
+            me.originalConfig.value = record?.[me.valueField] ?? me.emptyValue;
+
+            return record
+        }
+
         // getting a record, nothing to do
         if (Neo.isRecord(value)) {
             me.preStoreLoadValue = null;
@@ -536,9 +584,7 @@ class ComboBox extends Picker {
             store         : me.listStore,
             windowId,
             ...listConfig,
-            // The field destroys what it owns; the list must not destroy what it only shows
-            autoDestroyStore: false,
-            cls             : listConfig?.cls ? NeoArray.union(['neo-combobox-list'], listConfig.cls) : ['neo-combobox-list']
+            cls           : listConfig?.cls ? NeoArray.union(['neo-combobox-list'], listConfig.cls) : ['neo-combobox-list']
         });
 
         me.getInputEl()['aria-controls'] = me.list.id;
@@ -560,18 +606,25 @@ class ComboBox extends Picker {
     }
 
     /**
+     * @summary Filters the picker list store and opens the picker while the field is interactive.
+     *
      * All routes which expect to open the picker route through here. This updates the
      * filter and ensures that the picker is visible and reflecting the state of the filter.
      *
      * Input event processing passes the current input field value in as the filter value.
      *
      * Invocation of the expand trigger passes `null` so as to clear filtering.
-     * @private
      * @param {String|null} value The value to filter the picker by
+     * @private
      */
     doFilter(value) {
-        let me       = this,
-            {picker} = me,
+        let me = this;
+
+        if (me.disabled || me.readOnly) {
+            return
+        }
+
+        let {picker} = me,
             store    = me.listStore,
             record   = me.value,
             filter   = store.getFilter(me.displayField, null);
@@ -585,17 +638,11 @@ class ComboBox extends Picker {
             me.showPicker();
 
             // List might not exist until the picker is created
-            let {list}           = me,
-                {selectionModel} = list,
-                index            = store.indexOf(record);
+            let {list} = me,
+                index  = store.indexOf(record);
 
             // On show, set the active item to be the current selected record or the first
-            if (record) {
-                // We do not want to hear back about our own selection
-                selectionModel.suspendEvents = true;
-                selectionModel.select(record);
-                selectionModel.suspendEvents = false
-            }
+            record && me.syncPickerSelection(record);
 
             list._focusIndex = -1; // silent update to ensure afterSetFocusIndex() always gets called
             list.focusIndex  = index > -1 ? index : 0
@@ -615,6 +662,25 @@ class ComboBox extends Picker {
         } else {
             this.picker?.hide()
         }
+    }
+
+    /**
+     * @summary Looks up a saved choice without treating a different field's key or display text as its code.
+     * Prefer the visible Store so a lazy record is hydrated by its owner. Only a hidden option needs allItems.
+     * @param {Boolean|Number|String} value
+     * @returns {Neo.data.Record|null}
+     * @protected
+     */
+    findSubmittedRecord(value) {
+        let {store, valueField} = this;
+
+        if (!store?.isLoaded) return null;
+
+        if (valueField === store.getKeyProperty()) {
+            return store.get(value) ?? store.allItems?.get(value) ?? null
+        }
+
+        return store.findFirst(valueField, value) ?? store.allItems?.findFirst(valueField, value) ?? null
     }
 
     /**
@@ -654,6 +720,22 @@ class ComboBox extends Picker {
     }
 
     /**
+     * @summary Resolves the accepted key in the current Store, including filtered records. The submitted
+     * `valueField` may be a different record's key, so it cannot identify the original selection.
+     * @returns {*}
+     */
+    getOriginalValue() {
+        let me      = this,
+            key     = me.#originalSelection?.key,
+            {store} = me;
+
+        if (key === undefined) return super.getOriginalValue();
+        if (key === null || !store?.isLoaded) return key;
+
+        return (store.isFiltered() ? store.allItems : store).get(key) ?? null
+    }
+
+    /**
      * Returns the first selected record or null
      * @returns {Object}
      */
@@ -665,19 +747,21 @@ class ComboBox extends Picker {
     }
 
     /**
-     * @returns {Number|String}
+     * @summary Submits the selected record's `valueField` unchanged, including `0`, `false` and `''`.
+     * Uses `emptyValue` when there is no selection or the record's submitted value is null or undefined.
+     * @returns {Boolean|Number|String|null}
      */
     getSubmitValue() {
         let me = this;
 
-        return me.value?.[me.valueField] || me.emptyValue
+        return me.value?.[me.valueField] ?? me.emptyValue
     }
 
     /**
      *
      */
     onConstructed() {
-        const inputEl = this.getInputEl();
+        let inputEl = this.getInputEl();
 
         inputEl['aria-activedescendant'] = '';
         inputEl['aria-expanded']         = false;
@@ -812,7 +896,7 @@ class ComboBox extends Picker {
      * @param {Object} data
      */
     onPickerHiddenChange({ value }) {
-        const inputEl = this.getInputEl();
+        let inputEl = this.getInputEl();
 
         super.onPickerHiddenChange(...arguments);
 
@@ -831,7 +915,7 @@ class ComboBox extends Picker {
      * @protected
      */
     onSourceRecordChange(data) {
-        const {listStore} = this;
+        let {listStore} = this;
 
         listStore?.indexOfItem(data.record) > -1 && listStore.onRecordChange(data)
     }
@@ -845,9 +929,66 @@ class ComboBox extends Picker {
         let me    = this,
             value = me.preStoreLoadValue;
 
-        if (value !== null) {
+        if (me.#pendingSubmitValue != null) {
+            me.applyPendingSubmitValue()
+        } else if (value !== null) {
             me._value = undefined; // silent update
             me.value  = value
+        }
+
+        me.resolveOriginalSelection()
+    }
+
+    /**
+     * @summary Keeps the accepted Store key independently of the scalar used for dirty comparison.
+     * A key supplied before data loads takes its baseline when it resolves.
+     * @protected
+     */
+    rememberSelection() {
+        let me      = this,
+            {value} = me,
+            pending = !Neo.isRecord(value),
+            key     = pending ? me.preStoreLoadValue ?? value : me.store?.getKey(value);
+
+        me.#originalSelection   = {key, pending: pending && key != null};
+        me.originalConfig.value = me.getSubmitValue()
+    }
+
+    /**
+     * @summary Accepts the selection for restoration and its submitted value for dirty comparison.
+     * @param {*} [value=null] Record or key to accept, or null to apply the field's reset policy.
+     */
+    reset(value=null) {
+        let me = this;
+
+        me.#acceptingValue = true;
+        try {
+            super.reset(value);
+
+            // Accepting the current selection does not run afterSetValue.
+            if (me.#acceptingValue && !Array.isArray(me.value)) me.rememberSelection()
+        } finally {
+            me.#acceptingValue = false
+        }
+    }
+
+    /**
+     * @summary Resolves the accepted key once, even if a newer selection or a clear superseded its pending display.
+     * @protected
+     */
+    resolveOriginalSelection() {
+        let me       = this,
+            original = me.#originalSelection,
+            {store}  = me;
+
+        if (original?.pending && store?.isLoaded) {
+            let record = me.getOriginalValue() ?? store.find(me.displayField, original.key)[0];
+
+            if (record) {
+                me.#originalSelection   = {key: store.getKey(record), pending: false};
+                me.originalConfig.value = record[me.valueField] ?? me.emptyValue;
+                me.toggleCls('neo-is-dirty', me.isDirty)
+            }
         }
     }
 
@@ -884,6 +1025,31 @@ class ComboBox extends Picker {
     }
 
     /**
+     * @summary Aligns the picker list selection with `value` without re-emitting selection events.
+     * @param {Object|null} [value=this.value]
+     * @param {Boolean}     [silent=false]
+     * @protected
+     */
+    syncPickerSelection(value=this.value, silent=false) {
+        let selectionModel = this.list?.selectionModel;
+
+        if (selectionModel) {
+            let wasSuspended = selectionModel.suspendEvents;
+
+            selectionModel.suspendEvents = true;
+
+            try {
+                Neo.isRecord(value) || Neo.isObject(value)
+                    ? selectionModel.select(value)
+                    : selectionModel.deselectAll(silent)
+            } finally {
+                selectionModel.suspendEvents = wasSuspended
+            }
+        }
+    }
+
+    /**
+     * @summary Toggles floating picker visibility, delegating opening to {@link #doFilter}.
      * @override
      */
     togglePicker() {
@@ -892,7 +1058,7 @@ class ComboBox extends Picker {
 
         if (picker?.hidden === false) {
             picker.hidden = true
-        } else if (!me.disabled && !me.readOnly) {
+        } else {
             me.doFilter(null)
         }
     }
@@ -959,10 +1125,10 @@ class ComboBox extends Picker {
 
         if (me.typeAhead) {
             if (!me.value && value?.length > 0) {
-                const search = value.toLocaleLowerCase();
+                let search = value.toLocaleLowerCase();
 
                 for (let i = 0; i < store.count; i++) {
-                    const r = store.getAt(i);
+                    let r = store.getAt(i);
                     if (r[displayField]?.toLowerCase?.()?.startsWith(search)) {
                         match = r;
                         break;
@@ -994,6 +1160,7 @@ class ComboBox extends Picker {
 
         if (!me.programmaticValueChange) {
             // changing the input => silent record reset, remembering the record for a refused entry to return to
+            me.#pendingSubmitValue = null;
             me._value && (me.valueBeforeInput = me._value);
             me._value = null;
             me.list?.selectionModel.deselectAll();
@@ -1024,11 +1191,20 @@ class ComboBox extends Picker {
 }
 
 /**
- * The select event fires when a list item gets selected
+ * Fires after the field value changed, by user interaction or by code. Surrounding form containers receive the same
+ * payload as `fieldChange`.
+ * @event change
+ * @param {Object}                 data
+ * @param {Neo.form.field.ComboBox} data.component This field
+ * @param {*}                      data.oldValue  The previous value
+ * @param {*}                      data.value     The new value
+ */
+
+/**
+ * Fires after an item of the list got picked, once `value` holds it and the picker is closed.
  * @event select
- * @param {Object} record
- * @param {value} record[store.getKeyProperty()]
- * @returns {Object}
+ * @param {Object}          data
+ * @param {Neo.data.Record} data.value The picked record
  */
 
 export default Neo.setupClass(ComboBox);

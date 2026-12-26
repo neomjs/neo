@@ -73,6 +73,26 @@ test.describe('Workbench Code View (Stage + Inspector + Live Diff + Copy)', () =
         await expect(codeView).toHaveText(authoredCode);
     });
 
+    test('code view resets inline code styling in Neo Dark and Neo Light', async ({page}) => {
+        for (const theme of ['neo-theme-neo-dark', 'neo-theme-neo-light']) {
+            await page.goto(`/examples/button/base/index.html?theme=${theme}`);
+
+            const codeView = page.locator('.neo-workbench-code-content');
+            await expect(codeView).toBeVisible({timeout: 15000});
+
+            const styles = await codeView.evaluate(element => {
+                const computed = getComputedStyle(element);
+                return {
+                    backgroundColor: computed.backgroundColor,
+                    lineHeight     : computed.lineHeight
+                };
+            });
+
+            expect(styles.backgroundColor).toBe('rgba(0, 0, 0, 0)');
+            expect(styles.lineHeight).toBe('18px');
+        }
+    });
+
     test('at 390x844 mobile viewport the code view keeps the stage on the first screen', async ({page}) => {
         await page.setViewportSize({width: 390, height: 844});
         await page.goto('/examples/form/field/text/index.html');

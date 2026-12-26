@@ -14,6 +14,8 @@ const enterActivatedTags = {
 const chordKeys = new Set(['ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'End', 'Home']);
 
 /**
+ * @summary Addon for Navigator, moving focus through a subject's navigable descendants with roving tabindex.
+ *
  * Addon for Navigator
  * @class Neo.main.addon.Navigator
  * @extends Neo.main.addon.Base
@@ -88,14 +90,36 @@ class Navigator extends Base {
     }
 
     /**
+     * Finds a focusable item starting from a descendant element within one of our selector items.
+     * @param {HTMLElement} el
+     * @param {Object} data Navigator subscription descriptor
+     * @returns {HTMLElement|null}
+     * @protected
+     */
+    findFocusable(el, data) {
+        let {subject} = data;
+
+        return DomUtils.closest(el, node =>
+            // We're looking for an element that is focusable
+            DomUtils.isFocusable(node) &&
+            // And within our subject element
+            (subject.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_CONTAINED_BY) &&
+            // And within an element that matches our selector
+            node.closest(data.selector)
+        )
+    }
+
+    /**
+     * @summary Ensures exactly one navigable descendant inside `data.subject` is tabbable (`tabIndex = 0`).
+     *
      * The navigables we are dealing with, if they are focusable must *not* be tabbable.
      * Only *one* must be tabbable, so that tabbing into the subject element goes to the
-     * one active element.
+     * one active element. Tabbing *from* that must exit the subject element.
      *
-     * Tabbing *from* that must exit the subject element.
-     *
-     * So we must ensure that all the focusable elements except the first are not tabbable.
-     * @param {Object} data
+     * Keeps `data.tabStop` pinned to the roving stop among `data.selector` items and evaluates
+     * `inert` strictly within `data.subject` so external inert ancestors cannot wipe internal stops.
+     * @param {Object} data Navigator subscription descriptor
+     * @param {HTMLElement|null} [data.tabStop] Current roving Tab stop element among `data.selector` items
      */
     fixItemFocusability(data) {
         // The subscriber renders its own Tab stop
@@ -110,25 +134,59 @@ class Navigator extends Base {
             return
         }
 
-        const
-            // Extract all our navigable items, and find the focusable within
-            focusables = Array.from(data.subject.querySelectorAll(data.selector)).reduce((value,item ) => {
-                const f = DomUtils.query(item, DomUtils.isFocusable);
-                if (f){
-                    value.push(f);
+        let {subject}   = data,
+            isFocusable = el => DomUtils.isFocusable(el, subject),
+            activeEl    = subject.ownerDocument?.activeElement,
+            items       = Array.from(subject.querySelectorAll(data.selector)),
+            focusables  = items.reduce((value, item) => {
+                let f = DomUtils.query(item, isFocusable);
+
+                if (f) {
+                    value.push(f)
                 }
                 return value
             }, []),
-            defaultActiveItem = focusables[0] || data.subject.querySelector(data.selector);
+            activeFocusable   = data.activeItem && subject.contains(data.activeItem)
+                ? DomUtils.query(data.activeItem, isFocusable)
+                : null,
+            focusedItem       = focusables.find(e => e === activeEl || e.contains(activeEl)),
+            preservedItem     = focusedItem
+                || (activeFocusable && focusables.includes(activeFocusable) ? activeFocusable : null)
+                || (data.tabStop && focusables.includes(data.tabStop) && data.tabStop.tabIndex === 0 ? data.tabStop : null)
+                || focusables.find(e => e.tabIndex === 0),
+            defaultActiveItem = preservedItem || focusables[0] || items.find(el => !DomUtils.isInert(el, subject)),
+            demoteCandidates  = items.slice();
+
+        for (let prior of [data.activeItem, data.tabStop]) {
+            if (prior && subject.contains(prior) && !demoteCandidates.includes(prior)) {
+                demoteCandidates.push(prior)
+            }
+        }
 
         // Ensure the items are not tabbable.
         // TAB navigates out of the subject.
         focusables.forEach(e => e !== defaultActiveItem && (e.tabIndex = -1));
 
+        // Demote any formerly tabbable item that lost eligibility (e.g. became disabled or inert) so
+        // restoring it later cannot leave duplicate tab stops in the group.
+        demoteCandidates.forEach(item => {
+            if (item !== defaultActiveItem && item.tabIndex === 0) {
+                item.tabIndex = -1
+            }
+
+            item.querySelectorAll?.('[tabindex="0"]').forEach(el => {
+                if (el !== defaultActiveItem) {
+                    el.tabIndex = -1
+                }
+            })
+        });
+
         // Make at least one thing tabbable so focus can move into the subject element
         if (defaultActiveItem) {
             defaultActiveItem.tabIndex = 0
         }
+
+        data.tabStop = defaultActiveItem || null
     }
 
     /**
@@ -141,7 +199,7 @@ class Navigator extends Base {
         // If there was a focusable under the mouse, mousedown will have focused it and and we
         // will have respond to that in navigateFocusInHandler.
         // If not, we navigate programmatically.
-        if (target && !data.findFocusable(target)) {
+        if (target && !this.findFocusable(target, data)) {
             this.navigateTo({data, target});
         }
     }
@@ -156,14 +214,18 @@ class Navigator extends Base {
             {subject}       = data;
 
         // If our targets are focusable and recieve focus, that is a navigation.
-        if (target) {
+        if (target && subject.contains(target)) {
             this.setActiveItem(target, data);
 
             // This was internal navigation.
             // The items must be focusable, but *not* tabbable.
             // So remove tabbability on the last active item
-            if (!data.focusOnly && subject.contains(relatedTarget)) {
-                relatedTarget.tabIndex = -1
+            if (!data.focusOnly) {
+                data.tabStop = e.target;
+
+                if (subject.contains(relatedTarget) && relatedTarget.closest(data.selector)) {
+                    relatedTarget.tabIndex = -1
+                }
             }
         }
     }
@@ -173,14 +235,20 @@ class Navigator extends Base {
      * @param {Object} data
      */
     navigateFocusOutHandler(e, data) {
-        let {target} = e;
+        let {target}  = e,
+            {subject} = data,
+            item      = target.closest(data.selector);
 
         // Clear active class from the item we are leaving from.
-        target.closest(data.selector)?.classList.remove(data.activeCls);
+        item?.classList.remove(data.activeCls);
 
-        // On focusout, leave the last active item as tabbable so user can TAB back in here
-        if (!data.focusOnly && !DomUtils.isTabbable(target)) {
-            target.tabIndex = 0
+        // On focusout, leave the last active navigable item as tabbable so user can TAB back in here.
+        if (!data.focusOnly && item && subject.contains(item) && DomUtils.isFocusable(target, subject)) {
+            if (!DomUtils.isTabbable(target, subject)) {
+                target.tabIndex = 0
+            }
+
+            data.tabStop = target
         }
     }
 
@@ -301,7 +369,7 @@ class Navigator extends Base {
         // If not, we have to programmatically activate on click, but we must not draw focus away from
         // where it is, so preventDefault.
         if (target) {
-            !data.findFocusable(target) && e.preventDefault()
+            !this.findFocusable(target, data) && e.preventDefault()
         }
         // A press on no navigable item at all (a disabled row, a separator) activates nothing, so it keeps focus where
         // it is as well. Only the subject's own scrollbar keeps its default press.
@@ -571,30 +639,25 @@ class Navigator extends Base {
             // We use arrow keys for internal navigation. TAB must move out.
             me.fixItemFocusability(data);
 
-            // Finds a focusable item starting from a descendant el within one of our selector items
-            data.findFocusable = el => DomUtils.closest(el, el =>
-                // We're looking for an element that is focusable
-                DomUtils.isFocusable(el) &&
-                // And within our subject element
-                (subject.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_CONTAINED_BY) &&
-                // And within an element that matches our selector
-                el.closest(data.selector)
-            );
-
             // TreeWalker so that we can easily move between navigable elements within the target.
             data.treeWalker = document.createTreeWalker(subject, NodeFilter.SHOW_ELEMENT, node => me.navigateNodeFilter(node, data));
 
-            // We have to know when the DOM mutates in case the active item is removed.
+            // Reconcile roving tab stops when navigable items are added, removed, disabled, or made inert.
             (data.targetMutationMonitor = new MutationObserver(e => me.navigateTargetChildListChange(e, data))).observe(subject, {
-                childList: true,
-                subtree  : true
+                attributeFilter: ['disabled', 'inert'],
+                attributes     : true,
+                childList      : true,
+                subtree        : true
             });
 
-            eventSource.addEventListener('keydown', data.l1 = e => me.navigateKeyDownHandler(e, data));
-            subject.addEventListener('mousedown',   data.l2 = e => me.navigateMouseDownHandler(e, data));
-            subject.addEventListener('click',       data.l3 = e => me.navigateClickHandler(e, data));
-            subject.addEventListener('focusin',     data.l4 = e => me.navigateFocusInHandler(e, data));
-            subject.addEventListener('focusout',    data.l5 = e => me.navigateFocusOutHandler(e, data));
+            let controller = data.listenerController = new AbortController(),
+                {signal}   = controller;
+
+            eventSource.addEventListener('keydown', e => me.navigateKeyDownHandler(e, data), {signal});
+            subject.addEventListener('mousedown',   e => me.navigateMouseDownHandler(e, data), {signal});
+            subject.addEventListener('click',       e => me.navigateClickHandler(e, data), {signal});
+            subject.addEventListener('focusin',     e => me.navigateFocusInHandler(e, data), {signal});
+            subject.addEventListener('focusout',    e => me.navigateFocusOutHandler(e, data), {signal});
 
             subject.$navigator = data;
             me.subscriptions.set(data.id, data)
@@ -610,21 +673,18 @@ class Navigator extends Base {
         const data = this.subscriptions.get(id);
 
         if (data) {
-            const {eventSource, subject} = data;
+            const {subject} = data;
 
             this.subscriptions.delete(id);
             this.setActiveItem(null, data);
+            data.tabStop = null;
 
             if (subject.$navigator === data) {
                 delete subject.$navigator
             }
 
             data.targetMutationMonitor.disconnect();
-            eventSource.removeEventListener('keydown', data.l1);
-            subject.removeEventListener('mousedown',   data.l2);
-            subject.removeEventListener('click',       data.l3);
-            subject.removeEventListener('focusin',     data.l4);
-            subject.removeEventListener('focusout',    data.l5)
+            data.listenerController?.abort()
         }
     }
 }

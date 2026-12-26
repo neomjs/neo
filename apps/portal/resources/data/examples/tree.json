@@ -4,6 +4,7 @@
         "family": "tree",
         "alsoIn": ["drag-drop"],
         "order": 1490,
+        "since": "14.0.0",
         "environments": ["Desktop", "Mobile"],
         "component": "Tree List",
         "feature": "Drag files between folders, rename in place, and filter while keeping matched paths.",
@@ -28,6 +29,10 @@
         "image": "devmode/tiles/tree-14.jpg",
         "hasLightCover": true,
         "name": "Tree list",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/tree",
         "urls": {
             "devmode": "examples/tree/index.html",
@@ -38,6 +43,7 @@
         "hiddenIn": [],
         "family": "tree",
         "order": 1500,
+        "since": "14.0.0",
         "component": "Tree List",
         "feature": "A music library whose tracks, or whole albums, drag into a playlist",
         "lookFor": "Drag a track onto the playlist, then drag an album: it brings every track it holds. Turn on DragZone.leafNodesOnly in the panel and only tracks drag."
@@ -48,6 +54,10 @@
         "image": "devmode/tiles/treeAccordion-14.jpg",
         "hasLightCover": true,
         "name": "Tree accordion",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/treeAccordion",
         "urls": {
             "devmode": "examples/treeAccordion/index.html",
@@ -58,6 +68,7 @@
         "hiddenIn": [],
         "family": "tree",
         "order": 1510,
+        "since": "14.0.0",
         "component": "Tree Accordion",
         "feature": "An app's settings in sections that open and close, headed by the setting selected",
         "lookFor": "Open Notifications and pick Quiet hours, then move through the settings with the arrow keys and pick one with Enter."

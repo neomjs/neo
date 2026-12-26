@@ -173,7 +173,7 @@ class PreviewGeometryWorkspace extends DockWorkspace {
 
         const result = this.applyDockZoneOperation(JSON.parse(value));
 
-        result && !result.errors?.length && this.onDockZoneDocumentChange(result.document)
+        result && !result.errors?.length && this.onDockZoneDocumentChange({document: result.document})
     }
 
     /**
@@ -237,7 +237,7 @@ class PreviewGeometryWorkspace extends DockWorkspace {
             style    : {position: 'relative'}
         });
 
-        me.onDockZoneDocumentChange(structuredClone(fixtureDocument))
+        me.onDockZoneDocumentChange({document: structuredClone(fixtureDocument)})
     }
 
     /**

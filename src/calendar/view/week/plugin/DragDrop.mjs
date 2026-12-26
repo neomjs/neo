@@ -6,6 +6,11 @@ import VDomUtil      from '../../../../util/VDom.mjs';
 const newRecordSymbol = Symbol.for('newRecordSymbol');
 
 /**
+ * @summary Plugin of the week and day views which moves, resizes and creates events by dragging.
+ *
+ * {@link Neo.calendar.view.week.Component} adds it. A drag over an empty part of a column creates an event in the
+ * selected calendar, or in the first one if none is selected, as long as that calendar is checked. Parts of an event
+ * which runs over midnight cannot be dragged.
  * @class Neo.calendar.view.week.plugin.DragDrop
  * @extends Neo.plugin.Base
  */
@@ -21,6 +26,11 @@ class DragDrop extends Base {
          * @protected
          */
         ntype: 'plugin-calendar-week-dragdrop',
+        /**
+         * @member {Boolean} isBarDragging=false
+         * @protected
+         */
+        isBarDragging: false,
         /**
          * @member {Boolean} isDragging=false
          * @protected
@@ -39,16 +49,21 @@ class DragDrop extends Base {
         super.construct(config);
 
         let me         = this,
+            barOpts    = {scope: me, delegate: '.neo-allday-event'},
             columnOpts = {scope: me, delegate: '.neo-c-w-column'},
             eventOpts  = {scope: me, delegate: '.neo-event'};
 
         me.owner.addDomListeners([
+            {'drag:cancel': me.onEventBarDragCancel,    ...barOpts},
             {'drag:cancel': me.onColumnDragCancel, ...columnOpts},
             {'drag:cancel': me.onEventDragCancel,  ...eventOpts},
+            {'drag:end'   : me.onEventBarDragEnd,       ...barOpts},
             {'drag:end'   : me.onColumnDragEnd,    ...columnOpts},
             {'drag:end'   : me.onEventDragEnd,     ...eventOpts},
+            {'drag:move'  : me.onEventBarDragMove,      ...barOpts},
             {'drag:move'  : me.onColumnDragMove,   ...columnOpts},
             {'drag:move'  : me.onEventDragMove,    ...eventOpts},
+            {'drag:start' : me.onEventBarDragStart,     ...barOpts},
             {'drag:start' : me.onColumnDragStart,  ...columnOpts},
             {'drag:start' : me.onEventDragStart,   ...eventOpts}
         ]);
@@ -134,15 +149,33 @@ class DragDrop extends Base {
     }
 
     /**
-     * Returns the active field value of the active or first calendar record
+     * @summary Finds the calendar a new event belongs to: the selected one, or else the first one.
+     * @returns {Object|undefined} Undefined without any calendar
+     */
+    getTargetCalendar() {
+        let {calendarStore, data} = this.owner;
+
+        return calendarStore.get(data.activeCalendarId) || calendarStore.getAt(0)
+    }
+
+    /**
+     * @summary Tells whether a new event would be in sight.
      * @returns {Boolean}
      */
     isActiveCalendar() {
-        let {owner}         = this,
-            {calendarStore} = owner,
-            calendarId      = owner.data.activeCalendarId || calendarStore.getAt(0)[calendarStore.keyProperty];
+        return Boolean(this.getTargetCalendar()?.active)
+    }
 
-        return calendarStore.get(calendarId).active
+    /**
+     * @summary True when the pressed node is a part of an event split over midnight. A drag of it would keep only one of
+     * the event's days, so the event drag handlers ignore it.
+     * @param {Object} [data] The drag data, whose `path[0]` is the pressed node
+     * @returns {Boolean}
+     */
+    isSplitPart(data) {
+        let cls = data?.path?.[0]?.cls;
+
+        return Boolean(cls?.includes('neo-continues-after') || cls?.includes('neo-continues-before'))
     }
 
     /**
@@ -252,7 +285,7 @@ class DragDrop extends Base {
             endDate.getHours() === 0 && endDate.getMinutes() === 0 && endDate.setMinutes(endDate.getMinutes() - 1);
 
             record = owner.eventStore.add({
-                calendarId: owner.data.activeCalendarId || calendarStore.getAt(0)[calendarStore.keyProperty],
+                calendarId: me.getTargetCalendar()[calendarStore.keyProperty],
                 endDate,
                 startDate,
                 title     : 'New Event'
@@ -291,6 +324,79 @@ class DragDrop extends Base {
     }
 
     /**
+     * @summary Cancels an active all-day bar drag without mutating its record and restores the unchanged week view.
+     * @param {Object} [data]
+     */
+    onEventBarDragCancel(data) {
+        let me              = this,
+            {owner}         = me,
+            {eventDragZone} = owner;
+
+        if (me.isBarDragging) {
+            me.isBarDragging = false;
+            me.isDragging    = false;
+
+            if (eventDragZone && (!data?.dragZoneId || Neo.get(data.dragZoneId) !== eventDragZone)) {
+                eventDragZone.dragEnd({...data, cancelled: true})
+            }
+        }
+    }
+
+    /**
+     * @summary Completes an all-day bar drag, commits its new dates and clears the shared drag state.
+     * @param {Object} data
+     */
+    onEventBarDragEnd(data) {
+        let me              = this,
+            {owner}         = me,
+            {eventDragZone} = owner;
+
+        if (owner.enableDrag && eventDragZone && me.isBarDragging) {
+            eventDragZone.dragEnd(data);
+            eventDragZone.removeBodyCursorCls();
+            me.isBarDragging = false;
+            me.isDragging    = false
+        }
+    }
+
+    /**
+     * @summary Forwards pointer moves of an active all-day bar drag to the shared EventDragZone.
+     * @param {Object} data
+     */
+    onEventBarDragMove(data) {
+        let me = this;
+
+        if (me.owner.enableDrag && me.isBarDragging) {
+            me.owner.eventDragZone?.dragMove(data)
+        }
+    }
+
+    /**
+     * @summary Starts dragging an all-day bar inside its lanes container when dragging is enabled.
+     * @param {Object} data
+     */
+    onEventBarDragStart(data) {
+        let me      = this,
+            {owner} = me,
+            dragElement, eventDragZone;
+
+        if (owner.enableDrag) {
+            dragElement = VDomUtil.find(owner.vdom, data.path[0].id).vdom;
+
+            eventDragZone = me.getEventDragZone({
+                dragElement,
+                eventRecord  : owner.eventStore.get(dragElement.flag),
+                proxyParentId: data.path[1].id
+            });
+
+            me.isBarDragging = true;
+            me.isDragging    = true;
+            eventDragZone.addBodyCursorCls();
+            return eventDragZone.dragStart(data)
+        }
+    }
+
+    /**
      * @summary Cancels an active week event move or resize without mutating `eventRecord`, restoring resize handles, cursor classes, and `isDragging`.
      * @param {Object} [data]
      */
@@ -299,7 +405,7 @@ class DragDrop extends Base {
             {owner}         = me,
             {eventDragZone} = owner;
 
-        if (me.isDragging && !me[newRecordSymbol]) {
+        if (me.isDragging && !me[newRecordSymbol] && !me.isSplitPart(data)) {
             me.isDragging = false;
 
             if (me.isEventResizing) {
@@ -315,6 +421,7 @@ class DragDrop extends Base {
     }
 
     /**
+     * @summary Commits a move or a resize of an event, unless the drag comes from a part of a split event.
      * @param {Object} data
      */
     onEventDragEnd(data) {
@@ -322,7 +429,7 @@ class DragDrop extends Base {
             {owner}         = me,
             {eventDragZone} = owner;
 
-        if (owner.enableDrag) {
+        if (owner.enableDrag && !me.isSplitPart(data)) {
             eventDragZone.dragEnd();
 
             if (!me.isTopLevelEvent(data)) {
@@ -338,13 +445,14 @@ class DragDrop extends Base {
     }
 
     /**
+     * @summary Forwards a move or a resize of an event to the drag zone, unless it comes from a part of a split event.
      * @param {Object} data
      */
     onEventDragMove(data) {
         let me      = this,
             {owner} = me;
 
-        if (owner.enableDrag) {
+        if (owner.enableDrag && !me.isSplitPart(data)) {
             if (!me.isTopLevelEvent(data)) {
                 data = me.adjustResizeEvent(data)
             }
@@ -354,6 +462,7 @@ class DragDrop extends Base {
     }
 
     /**
+     * @summary Starts a move or a resize of an event, unless the drag comes from a part of a split event.
      * @param {Object} data
      */
     onEventDragStart(data) {
@@ -361,7 +470,7 @@ class DragDrop extends Base {
             {owner}   = me,
             modelData = owner.data;
 
-        if (owner.enableDrag) {
+        if (owner.enableDrag && !me.isSplitPart(data)) {
             let isTopLevelEvent = me.isTopLevelEvent(data),
                 dragElement, eventDragZone;
 
@@ -396,7 +505,13 @@ class DragDrop extends Base {
      * @param {Object} [data]
      */
     onZoneDragCancel(data) {
-        this[this[newRecordSymbol] ? 'onColumnDragCancel' : 'onEventDragCancel'](data)
+        let me = this;
+
+        if (me.isBarDragging) {
+            me.onEventBarDragCancel(data)
+        } else {
+            me[me[newRecordSymbol] ? 'onColumnDragCancel' : 'onEventDragCancel'](data)
+        }
     }
 }
 

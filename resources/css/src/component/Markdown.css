@@ -169,7 +169,7 @@
         border-block-end : 1px solid var(--neo-markdown-table-border);
         border-inline-end: 1px solid var(--neo-markdown-table-border);
         max-width        : 48ch;
-        overflow-wrap    : anywhere;
+        overflow-wrap    : break-word;
         padding          : 8px 12px;
         text-align       : start;
         vertical-align   : top;
@@ -200,12 +200,6 @@
     .neo-markdown-table-wrapper {
         max-width : 100%;
         overflow-x: auto;
-
-        > table {
-            margin   : 1em 0;
-            min-width: 100%;
-            width    : max-content;
-        }
     }
 
     .neo-frontmatter-table {
@@ -251,5 +245,20 @@
     .neo-markdown-gallery-book-fallback .neo-markdown-image-wrapper img {
         height   : auto;
         max-width: 100%;
+    }
+
+    .neo-markdown-live-preview {
+        &:has(> .neo-code-live-preview) > .neo-live-preview-fallback {
+            display: none;
+        }
+    }
+
+    .neo-live-preview-fallback {
+        background-color: var(--neo-markdown-code-background-color);
+        border          : thin solid var(--neo-markdown-pre-border);
+        border-radius   : var(--neo-markdown-code-block-border-radius);
+        letter-spacing  : 0;
+        overflow-x      : auto;
+        padding         : 12px;
     }
 }

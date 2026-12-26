@@ -25,7 +25,10 @@ class DeferredContent extends Content {
         return this.recordChange
     }
 
-    afterSetValue() {}
+    render() {
+        this.renderStarted?.resolve();
+        return this.pendingRender?.promise
+    }
 
     getContentPath({id}) {
         return id
@@ -90,8 +93,43 @@ test.describe('article request settlement', () => {
 
         expect(component.value).toBe('latest A');
         expect(observations).toHaveLength(1);
-        expect(observations[0].observe).toEqual(['.neo-h2', '.neo-h3']);
+        expect(observations[0].observe).toEqual([
+            `#${component.id} .neo-h1[data-record-id]`,
+            `#${component.id} .neo-h2[data-record-id]`,
+            `#${component.id} .neo-h3[data-record-id]`
+        ]);
         expect(scrolls).toHaveLength(1)
+    });
+
+    test('section observation waits for the article to render without a fragment route', async () => {
+        component.renderStarted = Promise.withResolvers();
+        component.pendingRender = Promise.withResolvers();
+        component.record = store.get('A');
+        requests[0].resolve('# Article');
+
+        await component.renderStarted.promise;
+        expect(observations).toHaveLength(0);
+
+        component.pendingRender.resolve();
+        await component.recordChange;
+        expect(observations).toHaveLength(1)
+    });
+
+    test('destroying a mounted article disconnects its observer', () => {
+        const disconnects    = [],
+              {id, windowId} = component;
+
+        Object.assign(Neo.main.addon.IntersectionObserver, {
+            disconnect: config => disconnects.push(config),
+            register  : () => {}
+        });
+
+        // Embedded components mount asynchronously, which would outlive this synchronous teardown.
+        component.mountComponents = () => Promise.resolve();
+        component.mounted = true;
+        component.destroy();
+
+        expect(disconnects).toEqual([{id, windowId}])
     });
 
     for (const action of ['clear', 'destroy']) {
@@ -179,7 +217,7 @@ test.describe('article request settlement', () => {
         try {
             component.record = store.get('A');
             requests[0].resolve([
-                '# Use `setState` with [a controller](guide.md)',
+                '# **Use `setState`** with [a controller](guide.md) ![icon](icon.png) <br>',
                 '## Tips &amp; Tricks',
                 '### Tips &amp; Tricks'
             ].join('\n'));
@@ -211,5 +249,19 @@ test.describe('article request settlement', () => {
     test('the timeline shares request settlement and keeps its observer selector', () => {
         expect(PortalContent.prototype.doFetchContent).toBe(Content.prototype.doFetchContent);
         expect(PortalContent.prototype.contentObserverSelectors).toEqual(['.neo-timeline-item[data-record-id]'])
+    });
+
+    test('the not-found state replaces the article, escapes the id and links to the start route', () => {
+        component.startRoute = '/learn';
+        component.getStateProvider = () => null;
+        component.html = '<h1>Earlier article</h1>';
+
+        component.setNotFound('guides/<missing>&');
+
+        expect(component.html).toContain('<h1 class="neo-h1">Page not found</h1>');
+        expect(component.html).toContain('guides/&lt;missing&gt;&amp;');
+        expect(component.html).toContain('href="#/learn"');
+        expect(component.html).not.toContain('Earlier article');
+        expect(component.vdom.html).toBe(component.html);
     })
 });

@@ -1,11 +1,11 @@
+import AgentModel    from './AgentModel.mjs';
 import Button        from '../../../src/button/Base.mjs';
 import Component     from '../../../src/component/Base.mjs';
 import Container     from '../../../src/container/Base.mjs';
-import EventModel    from '../../../src/timeline/model/Event.mjs';
 import EventStore    from '../../../src/timeline/store/Events.mjs';
 import Label         from '../../../src/component/Label.mjs';
-import Model         from '../../../src/data/Model.mjs';
 import Scheduler     from '../../../src/scheduler/Container.mjs';
+import ShiftModel    from './ShiftModel.mjs';
 import Store         from '../../../src/data/Store.mjs';
 import ThemeSwitcher from '../../../src/button/ThemeSwitcher.mjs';
 import Toolbar       from '../../../src/toolbar/Base.mjs';
@@ -40,144 +40,6 @@ const AGENTS = [
 const formats = new Map();
 
 /**
- * @summary Returns a cached `en-GB` formatter for one zone and option set.
- * @param {String} timeZone
- * @param {Object} options
- * @returns {Intl.DateTimeFormat}
- */
-function format(timeZone, options) {
-    const key = timeZone + JSON.stringify(options);
-
-    formats.has(key) || formats.set(key, new Intl.DateTimeFormat('en-GB', {...options, timeZone}));
-    return formats.get(key)
-}
-
-/**
- * @summary Names a zone by its city, `America/New_York` as "New York".
- * @param {String} timeZone
- * @returns {String}
- */
-function cityOf(timeZone) {
-    return CITIES[timeZone]?.name || timeZone.split('/').pop().replace(/_/g, ' ')
-}
-
-/**
- * @summary Returns the zone's offset at an instant, as "UTC+9" or "UTC−5".
- * @param {String} timeZone
- * @param {Date} date
- * @returns {String}
- */
-function offsetOf(timeZone, date) {
-    const name = format(timeZone, {timeZoneName: 'shortOffset'}).formatToParts(date).find(part => part.type === 'timeZoneName').value;
-
-    return name.replace('GMT', 'UTC').replace('-', '−')
-}
-
-/**
- * @summary Labels a day of the axis with its date, the city and its offset. A day whose clocks change says which
- * way and by how much, so an hour label that comes twice, or not at all, reads as the clock it is.
- * @param {{date: Date, endDate: Date}} tick
- * @param {Neo.timeline.TimeAxis} axis
- * @returns {String}
- */
-function formatDay(tick, axis) {
-    const
-        {timeZone} = axis,
-        last       = new Date(+tick.endDate - 1),
-        shiftMs    = (+axis.wallTime(last) - +last) - (+axis.wallTime(tick.date) - +tick.date),
-        day        = format(timeZone, {weekday: 'short', day: 'numeric', month: 'short'}).format(tick.date),
-        change     = `clocks go ${shiftMs < 0 ? 'back' : 'forward'} ${Math.abs(shiftMs) / 3_600_000} h`;
-
-    return `${day} · ${cityOf(timeZone)} · ${shiftMs ? `${change}: ${offsetOf(timeZone, tick.date)} → ${offsetOf(timeZone, last)}` : offsetOf(timeZone, tick.date)}`
-}
-
-/**
- * @summary Formats an instant's weekday and time on one zone's clock, as "Sun 09:00".
- * @param {String} timeZone
- * @param {Date} date
- * @param {Boolean} [withDay=true]
- * @returns {String}
- */
-function clockOf(timeZone, date, withDay=true) {
-    const time = format(timeZone, {hour: '2-digit', minute: '2-digit', hourCycle: 'h23'}).format(date);
-
-    return withDay ? `${format(timeZone, {weekday: 'short'}).format(date)} ${time}` : time
-}
-
-/**
- * @summary Formats a span on one zone's clock, naming the second weekday only when the span crosses midnight.
- * @param {String} timeZone
- * @param {Date} start
- * @param {Date} end
- * @returns {String}
- */
-function spanOf(timeZone, start, end) {
-    const sameDay = clockOf(timeZone, start).slice(0, 3) === clockOf(timeZone, end).slice(0, 3);
-
-    return `${clockOf(timeZone, start)} – ${clockOf(timeZone, end, !sameDay)}`
-}
-
-// A bar names its agent's working hours on the agent's own clock; the axis shows the clock the visitor picks
-const SHIFTS = AGENTS.flatMap(([name, zone, ...days], agentIndex) => days.map(([start, end], dayIndex) => ({
-    id        : `shift-${agentIndex + 1}-${dayIndex + 1}`,
-    endDate   : `${end}:00Z`,
-    resourceId: `agent-${agentIndex + 1}`,
-    startDate : `${start}:00Z`,
-    title     : `${clockOf(zone, new Date(`${start}:00Z`), false)}–${clockOf(zone, new Date(`${end}:00Z`), false)} in ${cityOf(zone)}`,
-    zone
-})));
-
-/**
- * @summary Labels an hour tick by its two-digit hour on the axis' clock, as "05"; the narrow plan's ticks are too
- * small for "05:00".
- * @param {{date: Date}} tick
- * @param {Neo.timeline.TimeAxis} axis
- * @returns {String}
- */
-function formatHour(tick, axis) {
-    return String(axis.wallTime(tick.date).getUTCHours()).padStart(2, '0')
-}
-
-// The zone switch: the viewer's own zone first, then the three cities
-const CHOICES = [
-    {text: `${cityOf(VIEWER)} (you)`, zone: VIEWER},
-    ...Object.keys(CITIES).sort((a, b) => cityOf(a).localeCompare(cityOf(b))).map(zone => ({text: cityOf(zone), zone}))
-];
-
-/**
- * @summary A support agent and the city whose clock they keep.
- * @class Neo.examples.scheduler.timeZones.AgentModel
- * @extends Neo.data.Model
- */
-class AgentModel extends Model {
-    static config = {
-        className: 'Neo.examples.scheduler.timeZones.AgentModel',
-        fields   : [
-            {name: 'city', type: 'String'},
-            {name: 'id',   type: 'String'},
-            {name: 'name', type: 'String'},
-            {name: 'zone', type: 'String'}
-        ]
-    }
-}
-AgentModel = Neo.setupClass(AgentModel);
-
-/**
- * @summary A shift stored in UTC, extending `Neo.timeline.model.Event` with the zone of the agent who works it.
- * @class Neo.examples.scheduler.timeZones.ShiftModel
- * @extends Neo.timeline.model.Event
- */
-class ShiftModel extends EventModel {
-    static config = {
-        className: 'Neo.examples.scheduler.timeZones.ShiftModel',
-        fields   : [
-            {name: 'zone', type: 'String'}
-        ]
-    }
-}
-ShiftModel = Neo.setupClass(ShiftModel);
-
-/**
  * @summary A follow-the-sun support rota for one weekend, read in Berlin, New York, Tokyo or the viewer's own time.
  * @description The shifts are stored in UTC. Switching the zone re-anchors the time axis on Friday midnight of the
  * chosen city, so the hours and the day boundaries stay in place on screen while every shift moves to its time in
@@ -186,6 +48,31 @@ ShiftModel = Neo.setupClass(ShiftModel);
  * @extends Neo.container.Viewport
  */
 class RotaViewport extends Viewport {
+    /**
+     * The zone switch: the viewer's own zone first, then the three cities.
+     * @member {Object[]} choices
+     * @static
+     */
+    static choices = [
+        {text: `${RotaViewport.cityOf(VIEWER)} (you)`, zone: VIEWER},
+        ...Object.keys(CITIES).sort((a, b) => RotaViewport.cityOf(a).localeCompare(RotaViewport.cityOf(b))).map(zone => ({text: RotaViewport.cityOf(zone), zone}))
+    ]
+
+    /**
+     * The shifts. A bar names its agent's working hours on the agent's own clock; the axis shows the clock the
+     * visitor picks.
+     * @member {Object[]} shifts
+     * @static
+     */
+    static shifts = AGENTS.flatMap(([name, zone, ...days], agentIndex) => days.map(([start, end], dayIndex) => ({
+        id        : `shift-${agentIndex + 1}-${dayIndex + 1}`,
+        endDate   : `${end}:00Z`,
+        resourceId: `agent-${agentIndex + 1}`,
+        startDate : `${start}:00Z`,
+        title     : `${RotaViewport.clockOf({date: new Date(`${start}:00Z`), timeZone: zone, withDay: false})}–${RotaViewport.clockOf({date: new Date(`${end}:00Z`), timeZone: zone, withDay: false})} in ${RotaViewport.cityOf(zone)}`,
+        zone
+    })))
+
     static config = {
         className   : 'Neo.examples.scheduler.timeZones.Viewport',
         cls         : ['tz-viewport'],
@@ -193,8 +80,8 @@ class RotaViewport extends Viewport {
             {click  : 'onShiftClick',   delegate: '.neo-timeline-bar'},
             {keydown: 'onShiftKeyDown', delegate: '.neo-timeline-bar'}
         ],
-        layout      : {ntype: 'vbox', align: 'stretch'},
-        items       : [{
+        layout: {ntype: 'vbox', align: 'stretch'},
+        items : [{
             module: Toolbar,
             cls   : ['tz-toolbar'],
             flex  : 'none',
@@ -212,7 +99,7 @@ class RotaViewport extends Viewport {
                 layout   : {ntype: 'hbox'},
                 reference: 'zones',
                 role     : 'group',
-                items    : CHOICES.map(({text}, index) => ({
+                items    : RotaViewport.choices.map(({text}, index) => ({
                     module   : Button,
                     cls      : ['tz-zone'],
                     handler  : 'up.onZone',
@@ -228,7 +115,7 @@ class RotaViewport extends Viewport {
             cls      : ['tz-readout'],
             flex     : 'none',
             reference: 'readout',
-            vdom     : {tag: 'div', 'aria-live': 'polite', cn: [
+            vdom     : {'aria-live': 'polite', cn: [
                 {tag: 'span', cls: ['tz-readout-shift']},
                 {tag: 'span', cls: ['tz-readout-clocks']},
                 {tag: 'span', cls: ['tz-readout-stored']}
@@ -246,10 +133,10 @@ class RotaViewport extends Viewport {
             eventStore: {
                 module: EventStore,
                 model : ShiftModel,
-                data  : SHIFTS
+                data  : RotaViewport.shifts
             },
             flex           : 1,
-            majorFormatter : formatDay,
+            majorFormatter : RotaViewport.formatDay,
             majorTickStep  : 1,
             majorTickUnit  : 'day',
             reference      : 'scheduler',
@@ -270,7 +157,7 @@ class RotaViewport extends Viewport {
             store    : {
                 module: Store,
                 model : AgentModel,
-                data  : AGENTS.map(([name, zone], index) => ({id: `agent-${index + 1}`, city: cityOf(zone), name, zone}))
+                data  : AGENTS.map(([name, zone], index) => ({id: `agent-${index + 1}`, city: RotaViewport.cityOf(zone), name, zone}))
             },
             timeAxis: {
                 ...RANGE,
@@ -300,7 +187,7 @@ class RotaViewport extends Viewport {
     onConstructed() {
         super.onConstructed();
 
-        const {body} = this.getReference('scheduler');
+        let {body} = this.getReference('scheduler');
 
         this.getReference('zones').changeVdomRootKey('aria-label', 'Time zone');
         this.renderReadout();
@@ -308,10 +195,10 @@ class RotaViewport extends Viewport {
         // Once the body is measured, then on every new column layout: availableWidth follows the new positions
         this.observeConfig(body, 'containerWidth', width => {
             if (width > 0) {
-                const scheduler = this.getReference('scheduler'), narrow = width < 720;
+                let scheduler = this.getReference('scheduler'), narrow = width < 720;
 
                 // A phone shows ten hours of the plan instead of five, each hour labelled by its number alone
-                scheduler.minorFormatter       = narrow ? formatHour : null;
+                scheduler.minorFormatter       = narrow ? RotaViewport.formatHour : null;
                 scheduler.timeAxis.pxPerMinute = narrow ? 0.4 : 0.75;
 
                 if (!this.#opened) {
@@ -338,7 +225,7 @@ class RotaViewport extends Viewport {
      * @returns {Promise<void>}
      */
     async openPlan() {
-        const
+        let
             scheduler = this.getReference('scheduler'),
             position  = scheduler?.body.columnPositions.get(scheduler.timelineColumn?.dataField),
             timeAxis  = scheduler?.timeAxis;
@@ -347,7 +234,7 @@ class RotaViewport extends Viewport {
             return
         }
 
-        const offset = this.isNarrow()
+        let offset = this.isNarrow()
             ? timeAxis.dateToOffset(+scheduler.resolveEventRecord(this.#chosenShiftId).startDate - 3_600_000)
             : OPEN_AT * timeAxis.pxPerMinute;
 
@@ -384,11 +271,11 @@ class RotaViewport extends Viewport {
      * @param {Object} data
      */
     onZone({component}) {
-        const index = Number(component.reference.split('-').pop());
+        let index = Number(component.reference.split('-').pop());
 
-        CHOICES.forEach((choice, i) => this.getReference(`zone-${i}`).pressed = i === index);
+        RotaViewport.choices.forEach((choice, i) => this.getReference(`zone-${i}`).pressed = i === index);
         // One set(): the range's day keys resolve in the new zone
-        this.getReference('scheduler').timeAxis.set({timeZone: CHOICES[index].zone, ...RANGE});
+        this.getReference('scheduler').timeAxis.set({timeZone: RotaViewport.choices[index].zone, ...RANGE});
         this.renderReadout();
         this.isNarrow() && this.openPlan()
     }
@@ -398,7 +285,7 @@ class RotaViewport extends Viewport {
      * @param {Object[]} path
      */
     chooseShift(path=[]) {
-        const
+        let
             scheduler = this.getReference('scheduler'),
             eventId   = scheduler.extractBarTarget(path).barNode?.data?.eventId;
 
@@ -414,7 +301,7 @@ class RotaViewport extends Viewport {
      * stored with.
      */
     renderReadout() {
-        const
+        let
             scheduler                   = this.getReference('scheduler'),
             readout                     = this.getReference('readout'),
             {timeZone}                  = scheduler.timeAxis,
@@ -431,12 +318,103 @@ class RotaViewport extends Viewport {
             tag: 'span',
             cls: zone === timeZone ? ['tz-clock', 'tz-clock-axis'] : ['tz-clock'],
             cn : [
-                {tag: 'span', cls: ['tz-clock-city'], text: [cityOf(zone), zone === agent.zone && 'own clock', zone === VIEWER && 'you'].filter(Boolean).join(' · ')},
-                {tag: 'span', cls: ['tz-clock-time'], text: spanOf(zone, startDate, endDate)}
+                {tag: 'span', cls: ['tz-clock-city'], text: [RotaViewport.cityOf(zone), zone === agent.zone && 'own clock', zone === VIEWER && 'you'].filter(Boolean).join(' · ')},
+                {tag: 'span', cls: ['tz-clock-time'], text: this.spanOf({end: endDate, start: startDate, timeZone: zone})}
             ]
         }));
-        stored.text    = `Stored in UTC: ${spanOf('UTC', startDate, endDate)}`;
+        stored.text    = `Stored in UTC: ${this.spanOf({end: endDate, start: startDate, timeZone: 'UTC'})}`;
         readout.update()
+    }
+
+    /**
+     * @summary Returns a cached `en-GB` formatter for one zone and option set.
+     * @param {String} timeZone
+     * @param {Object} options
+     * @returns {Intl.DateTimeFormat}
+     */
+    static format(timeZone, options) {
+        let key = timeZone + JSON.stringify(options);
+
+        formats.has(key) || formats.set(key, new Intl.DateTimeFormat('en-GB', {...options, timeZone}));
+        return formats.get(key)
+    }
+
+    /**
+     * @summary Names a zone by its city, `America/New_York` as "New York".
+     * @param {String} timeZone
+     * @returns {String}
+     */
+    static cityOf(timeZone) {
+        return CITIES[timeZone]?.name || timeZone.split('/').pop().replace(/_/g, ' ')
+    }
+
+    /**
+     * @summary Returns the zone's offset at an instant, as "UTC+9" or "UTC−5".
+     * @param {String} timeZone
+     * @param {Date} date
+     * @returns {String}
+     */
+    static offsetOf(timeZone, date) {
+        let name = RotaViewport.format(timeZone, {timeZoneName: 'shortOffset'}).formatToParts(date).find(part => part.type === 'timeZoneName').value;
+
+        return name.replace('GMT', 'UTC').replace('-', '−')
+    }
+
+    /**
+     * @summary Labels a day of the axis with its date, the city and its offset. A day whose clocks change says which
+     * way and by how much, so an hour label that comes twice, or not at all, reads as the clock it is.
+     * @param {{date: Date, endDate: Date}} tick
+     * @param {Neo.timeline.TimeAxis} axis
+     * @returns {String}
+     */
+    static formatDay(tick, axis) {
+        let
+            {timeZone} = axis,
+            last       = new Date(+tick.endDate - 1),
+            shiftMs    = (+axis.wallTime(last) - +last) - (+axis.wallTime(tick.date) - +tick.date),
+            day        = RotaViewport.format(timeZone, {weekday: 'short', day: 'numeric', month: 'short'}).format(tick.date),
+            change     = `clocks go ${shiftMs < 0 ? 'back' : 'forward'} ${Math.abs(shiftMs) / 3_600_000} h`;
+
+        return `${day} · ${RotaViewport.cityOf(timeZone)} · ${shiftMs ? `${change}: ${RotaViewport.offsetOf(timeZone, tick.date)} → ${RotaViewport.offsetOf(timeZone, last)}` : RotaViewport.offsetOf(timeZone, tick.date)}`
+    }
+
+    /**
+     * @summary Formats an instant's weekday and time on one zone's clock, as "Sun 09:00".
+     * @param {Object} data Formatting options
+     * @param {Date} data.date Instant to format
+     * @param {String} data.timeZone IANA time zone identifier
+     * @param {Boolean} [data.withDay=true] Whether to prefix the short weekday name
+     * @returns {String}
+     */
+    static clockOf({date, timeZone, withDay=true}) {
+        let time = RotaViewport.format(timeZone, {hour: '2-digit', minute: '2-digit', hourCycle: 'h23'}).format(date);
+
+        return withDay ? `${RotaViewport.format(timeZone, {weekday: 'short'}).format(date)} ${time}` : time
+    }
+
+    /**
+     * @summary Formats a span on one zone's clock, naming the second weekday only when the span crosses midnight.
+     * @param {Object} data Span bounds and target time zone
+     * @param {Date} data.end Shift end instant
+     * @param {Date} data.start Shift start instant
+     * @param {String} data.timeZone IANA time zone identifier
+     * @returns {String}
+     */
+    spanOf({end, start, timeZone}) {
+        let sameDay = RotaViewport.clockOf({date: start, timeZone}).slice(0, 3) === RotaViewport.clockOf({date: end, timeZone}).slice(0, 3);
+
+        return `${RotaViewport.clockOf({date: start, timeZone})} – ${RotaViewport.clockOf({date: end, timeZone, withDay: !sameDay})}`
+    }
+
+    /**
+     * @summary Labels an hour tick by its two-digit hour on the axis' clock, as "05"; the narrow plan's ticks are too
+     * small for "05:00".
+     * @param {{date: Date}} tick
+     * @param {Neo.timeline.TimeAxis} axis
+     * @returns {String}
+     */
+    static formatHour(tick, axis) {
+        return String(axis.wallTime(tick.date).getUTCHours()).padStart(2, '0')
     }
 }
 

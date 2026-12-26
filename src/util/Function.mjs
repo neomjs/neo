@@ -108,7 +108,8 @@ export function debounce(callback, scope, delay=300) {
 
     const wrapper = function(...args) {
         // leading edge => trigger the first call right away
-        if (!Neo.isNumber(debounceTimer)) {
+        // A timer handle is a number in browsers and a Timeout object in Node.js
+        if (!debounceTimer) {
             // we need to check if the scope (instance) did not get destroyed yet
             scope?.id && callback.apply(scope, args);
 
@@ -153,7 +154,7 @@ export function intercept(target, targetMethodName, interceptFunction, scope, pr
 }
 
 /**
- * Locate a callable function by name in the passed scope.
+ * @summary Locate a callable function by name in the passed scope.
  *
  * If the name starts with 'up.', the parent Component chain is searched.
  *
@@ -165,6 +166,10 @@ export function intercept(target, targetMethodName, interceptFunction, scope, pr
  */
 export function resolveCallback(fn, scope=this) {
     if (Neo.isString(fn)) {
+        if (!scope) {
+            return {fn: undefined, scope}
+        }
+
         if (!scope[fn] && fn.startsWith('up.')) {
             fn = fn.slice(3);
             while (!scope[fn] && (scope = scope.parent));
@@ -172,7 +177,7 @@ export function resolveCallback(fn, scope=this) {
             scope = scope.getController?.()?.getHandlerScope(fn, null) || scope
         }
 
-        fn = scope[fn]
+        fn = scope?.[fn]
     }
 
     return {fn, scope}

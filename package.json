@@ -1,6 +1,6 @@
 {
     "name"       : "neo.mjs",
-    "version"    : "14.2.0",
+    "version"    : "14.3.0",
     "description": "Neo.mjs is a multi-threaded application engine — the Body of a self-evolving software organism — with object permanence, worker isolation, JSON-first UIs, and zero-build native ES modules.",
     "type"       : "module",
     "repository" : {
@@ -43,10 +43,12 @@
         "check-theme-property-prefix"          : "node ./buildScripts/util/check-theme-property-prefix.mjs",
         "check-theme-surfaces"                 : "node ./buildScripts/util/check-theme-surfaces.mjs",
         "check-class-module-scope"             : "node ./buildScripts/util/check-class-module-scope.mjs",
+        "check-undeclared-names"               : "node ./buildScripts/util/check-undeclared-names.mjs",
         "check-coding-guidelines"              : "node ./buildScripts/util/check-coding-guidelines.mjs",
         "check-css-hygiene"                    : "node ./buildScripts/util/check-css-hygiene.mjs",
         "check-css-vendor-prefixes"            : "node ./buildScripts/util/check-css-vendor-prefixes.mjs",
         "check-engine-brain-boundary"          : "node ./buildScripts/util/check-engine-brain-boundary.mjs",
+        "check-example-catalog"                : "node ./buildScripts/util/check-example-catalog.mjs",
         "check-examples-body-only"             : "node ./buildScripts/util/check-examples-body-only.mjs",
         "check-file-sizes"                     : "node ./buildScripts/util/check-file-sizes.mjs",
         "check-package-contents"               : "node ./buildScripts/util/check-package-contents.mjs",
@@ -67,6 +69,7 @@
         "prepublishOnly"                       : "npm run check-theme-completeness",
         "preserver-start"                      : "node ./buildScripts/util/check-installed-dependencies.mjs",
         "preversion"                           : "npm run check-theme-completeness",
+        "resolve-sha"                          : "node ./buildScripts/util/resolve-sha.mjs",
         "seat:start"                           : "node ./buildScripts/helpers/seatStart.mjs",
         "server-start"                         : "node ./buildScripts/util/fileServer.mjs --open",
         "test"                                 : "playwright test -c test/playwright/playwright.config.mjs",
@@ -145,32 +148,28 @@
         "highlight.js"                 : "^11.12.0",
         "html-minifier-terser"         : "^7.2.0",
         "husky"                        : "^9.1.7",
-        "inquirer"                     : "^14.2.3",
+        "inquirer"                     : "^16.0.0",
         "js-yaml"                      : "^5.4.3",
-        "jsdoc-api"                    : "^9.3.6",
         "lint-staged"                  : "^17.6.0",
         "marked"                       : "^18.1.0",
-        "mermaid"                      : "^12.1.0",
+        "mermaid"                      : "^13.0.0",
         "monaco-editor"                : "0.58.0",
-        "neo-agent-skills"             : "2.21.1",
+        "neo-agent-skills"             : "2.33.2",
         "parse5"                       : "^8.0.1",
         "postcss"                      : "^8.5.29",
         "postcss-selector-parser"      : "^7.1.7",
         "postcss-value-parser"         : "^4.2.0",
         "semver"                       : "^7.8.5",
         "terser"                       : "^5.51.2",
-        "url"                          : "^0.11.4",
         "webpack"                      : "^5.111.1",
         "webpack-cli"                  : "^7.2.3",
-        "webpack-hook-plugin"          : "^1.0.7",
         "ws"                           : "^8.22.0"
     },
     "overrides": {
+        "dompurify": "^3.5.0",
         "gray-matter": {
             "js-yaml": "^3.15.2"
-        },
-        "katex": "^0.18.2",
-        "lodash-es": "^4.18.0"
+        }
     },
     "funding": {
         "type": "GitHub Sponsors",
@@ -186,7 +185,11 @@
             "node ./buildScripts/util/check-jsdoc-types.mjs",
             "neo-agent-skills-ticket-archaeology",
             "node ./buildScripts/util/check-block-alignment.mjs --fix --staged",
+            "node ./buildScripts/util/check-undeclared-names.mjs",
             "node ./buildScripts/util/check-parse.mjs"
+        ],
+        "**/neo-config.json": [
+            "node ./buildScripts/util/check-block-alignment.mjs --fix --staged"
         ],
         "test/**/*.mjs": [
             "node ./buildScripts/util/check-derived-domain.mjs",

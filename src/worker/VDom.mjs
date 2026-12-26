@@ -3,8 +3,7 @@ import Base    from './Base.mjs';
 import Message from './Message.mjs';
 
 /**
- * The Vdom worker converts vdom templates into vnodes, as well as creating delta-updates.
- * See the tutorials for further infos.
+ * @summary The VDom worker converts vdom templates into vnodes, as well as creating delta-updates.
  * @class Neo.worker.VDom
  * @extends Neo.worker.Base
  * @singleton

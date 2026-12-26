@@ -21,11 +21,6 @@ class ValueList extends ChipList {
          */
         className: 'Neo.form.field.chip.ValueList',
         /**
-         * The field owns the shared Store; this projection never destroys it.
-         * @member {Boolean} autoDestroyStore=false
-         */
-        autoDestroyStore: false,
-        /**
          * @member {String[]} cls=['neo-chip-field-values']
          * @reactive
          */
@@ -298,6 +293,12 @@ class ValueList extends ChipList {
         }
     }
 }
+
+/**
+ * Fires after a non-silent refresh rendered the selected chips and unused chip components were retired. Carries no
+ * data.
+ * @event createItems
+ */
 
 /**
  * Fired when one projected chip requests removal.

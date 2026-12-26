@@ -1992,4 +1992,49 @@ class Slider extends Component {
     }
 }
 
+/**
+ * Fires after `value` changed, by pointer, keys or code, not at creation. With `snapMode: 'release'` a drag changes it
+ * only when it ends.
+ * @event change
+ * @param {Object}               data
+ * @param {Neo.component.Slider} data.component
+ * @param {Number|Number[]}      data.oldValue
+ * @param {Number}               data.thumbIndex The thumb which moved
+ * @param {Number|Number[]}      data.value      Two numbers for a range
+ */
+
+/**
+ * Fires for each move of a drag, and once right after `dragStart`.
+ * @event drag
+ * @param {Object}               data
+ * @param {Neo.component.Slider} data.component
+ * @param {Number}               data.rawValue   The value under the pointer, within the bounds of the thumb and not
+ * rounded to `step`
+ * @param {Number}               data.thumbIndex The dragged thumb
+ * @param {Number|Number[]}      data.value      Two numbers for a range. With `snapMode: 'release'` still the old value
+ */
+
+/**
+ * Fires when a drag ends or gets cancelled, after the last `change`. With `snapMode: 'release'` a cancelled drag leaves
+ * the old value.
+ * @event dragEnd
+ * @param {Object}               data
+ * @param {Neo.component.Slider} data.component
+ * @param {Number}               data.rawValue   The last value under the pointer, not rounded to `step`
+ * @param {Number}               data.thumbIndex The dragged thumb
+ * @param {Number|Number[]}      data.value      Two numbers for a range
+ */
+
+/**
+ * Fires when a drag starts, with the press on a thumb, the track or a mark, so a click fires `dragStart`, `drag` and
+ * `dragEnd`. The keys fire only `change`.
+ * @event dragStart
+ * @param {Object}               data
+ * @param {Neo.component.Slider} data.component
+ * @param {Number}               data.rawValue   The value under the pointer, within the bounds of the thumb and not
+ * rounded to `step`
+ * @param {Number}               data.thumbIndex The dragged thumb
+ * @param {Number|Number[]}      data.value      The value before the drag, two numbers for a range
+ */
+
 export default Neo.setupClass(Slider);

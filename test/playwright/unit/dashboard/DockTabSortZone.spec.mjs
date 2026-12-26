@@ -304,7 +304,8 @@ test.describe('Neo.dashboard.dock.interaction.TabSortZone', () => {
                     items     : [strategy, swarm],
                     getTabButtons() { return this.items }
                 },
-                resolveSourceOwnershipId: () => 'group-popup'
+                resolveSourceOwnershipId: () => 'group-popup',
+                set(values) { Object.assign(this, values) }
             };
             // Production DragDrop shape: the original nested mousedown survives as `target`,
             // while the custom drag:start `path` begins at the draggable button.
@@ -349,7 +350,8 @@ test.describe('Neo.dashboard.dock.interaction.TabSortZone', () => {
                     resolveDraggedItemId: DockTabSortZone.prototype.resolveDraggedItemId,
                     sortGroup           : 'dock-demo',
                     stackDragActive     : true,
-                    startIndex          : 0
+                    startIndex          : 0,
+                    set(values) { Object.assign(this, values) }
                 };
                 const data = {cancelled};
 
@@ -423,7 +425,8 @@ test.describe('Neo.dashboard.dock.interaction.TabSortZone', () => {
                               resolveDraggedItemId: DockTabSortZone.prototype.resolveDraggedItemId,
                               sortGroup           : 'async-dock-test',
                               stackDragActive     : stack,
-                              startIndex          : 0
+                              startIndex          : 0,
+                              set(values) { Object.assign(this, values) }
                           };
 
                     TabHeaderSortZone.prototype.processDragEnd = async () => calls.push(['cleanup']);
@@ -462,7 +465,7 @@ test.describe('Neo.dashboard.dock.interaction.TabSortZone', () => {
                       calls   = [],
                       zone    = Neo.create(DockTabSortZone, {
                           owner: {addDomListeners() {}, cls: [], dragResortable: false,
-                              items: [], on() {}, style: {}, up: () => ({fire: name => calls.push(name)})}
+                              items: [], on() {}, removeDomListeners() {}, style: {}, un() {}, up: () => ({fire: name => calls.push(name)})}
                       });
 
                 try {
@@ -511,6 +514,7 @@ test.describe('Neo.dashboard.dock.interaction.TabSortZone', () => {
             resolveDraggedItemId: DockTabSortZone.prototype.resolveDraggedItemId,
             sortGroup           : null,
             startIndex          : 1,
+            set(values) { Object.assign(this, values) },
             ...overrides
         });
 
@@ -749,6 +753,7 @@ test.describe('Neo.dashboard.dock.interaction.TabSortZone', () => {
                 isWindowDragging            : true,
                 offsetX                     : header.offsetX,
                 offsetY                     : header.offsetY,
+                set(values) { Object.assign(this, values) },
                 ...overrides
             };
 
@@ -902,17 +907,19 @@ test.describe('Neo.dashboard.dock.interaction.TabSortZone', () => {
                       id: `strip-tab-${index}`, vdom: {cls: ['neo-tab-header-button']}, wrapperCls: [], wrapperStyle: {}
                   })),
                   owner   = {
-                      addDomListeners: () => {},
-                      cls            : [],
-                      dragResortable : true,
-                      getTabButtons  : () => items,
-                      id             : 'strip-toolbar',
-                      isTabButton    : () => true,
+                      addDomListeners   : () => {},
+                      cls               : [],
+                      dragResortable    : true,
+                      getTabButtons     : () => items,
+                      id                : 'strip-toolbar',
+                      isTabButton       : () => true,
                       items,
-                      on             : () => {},
-                      removeCls      : Component.prototype.removeCls,
-                      style          : {},
-                      up             : () => ({fire: () => {}, moveTo: (from, to) => commits.push([from, to])})
+                      on                : () => {},
+                      removeCls         : Component.prototype.removeCls,
+                      removeDomListeners: () => {},
+                      style             : {},
+                      un                : () => {},
+                      up                : () => ({fire: () => {}, moveTo: (from, to) => commits.push([from, to])})
                   },
                   zone    = Neo.create(module, {owner, ...config}),
                   origin  = zone.adjustItemRectsToParent ? TOOLBAR : {x: 0, y: 0};

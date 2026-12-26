@@ -97,9 +97,13 @@ function splitTableRow(line) {
  * Inline tokenizer order matters: code spans are atomic (their interior is protected from
  * every other pass), links capture before emphasis so labels can contain it, strong before
  * em so `**` is not consumed as two `*`.
+ *
+ * A link destination keeps one level of balanced parentheses, so a Wikipedia-style
+ * `[Foo (bar)](https://…/wiki/Foo_(bar))` closes at the `)` that follows its own `(bar)`
+ * instead of at the first `)` it meets.
  * @type {RegExp}
  */
-const REGEX_INLINE = /(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)|!?\[([^\]]*)\]\(([^)\s]*)\)|\*\*([^*]+)\*\*|\*([^*\s][^*]*)\*/g;
+const REGEX_INLINE = /(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)|!?\[([^\]]*)\]\(((?:[^()\s]|\([^()\s]*\))*)\)|\*\*([^*]+)\*\*|\*([^*\s][^*]*)\*/g;
 
 /**
  * @summary The per-component streaming markdown parser with a stable-id block ledger.
@@ -466,9 +470,9 @@ export default class MarkdownParser {
                 }
 
                 push({
-                    type  : BLOCK_TYPES.code,
-                    lines : content,
-                    lang  : fence[2] || null,
+                    type : BLOCK_TYPES.code,
+                    lines: content,
+                    lang : fence[2] || null,
                     // A closing marker on the unfinished last line can still grow into content
                     open  : !closed || index >= lines.length,
                     source: lines.slice(start, index).join('\n')
@@ -598,8 +602,8 @@ export default class MarkdownParser {
             }
 
             push({
-                type  : BLOCK_TYPES.paragraph,
-                lines : content,
+                type : BLOCK_TYPES.paragraph,
+                lines: content,
                 // A paragraph is only "settled" once a terminator (blank line / next block
                 // opener) exists after it — the trailing paragraph stays open for appends.
                 open  : reachesEnd(index),
@@ -631,3 +635,4 @@ export default class MarkdownParser {
             REGEX_QUOTE.test(line)
     }
 }
+

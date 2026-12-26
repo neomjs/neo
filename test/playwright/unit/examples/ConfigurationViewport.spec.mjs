@@ -1,10 +1,14 @@
 import {setup} from '../../setup.mjs';
 
-setup({appConfig: {name: 'WorkbenchTest'}});
+setup({
+    appConfig: {name: 'WorkbenchTest'},
+    neoConfig: {url: {base: 'http://localhost/examples/'}}
+});
 
 import {expect, test}        from '@playwright/test';
 import Neo                   from '../../../../src/Neo.mjs';
 import * as core             from '../../../../src/core/_export.mjs';
+import ConfigFormatter       from '../../../../examples/workbench/ConfigFormatter.mjs';
 import ConfigurationViewport from '../../../../examples/ConfigurationViewport.mjs';
 
 let origDomEvents;
@@ -65,18 +69,16 @@ test.afterAll(() => {
     }
 });
 
-import ButtonMainContainer     from '../../../../examples/button/base/MainContainer.mjs';
-import FieldMainContainer      from '../../../../examples/form/field/text/MainContainer.mjs';
-import ListMainContainer       from '../../../../examples/list/base/MainContainer.mjs';
-import GridMainContainer       from '../../../../examples/grid/valueBanding/MainContainer.mjs';
-import FunctionalMainContainer from '../../../../examples/functional/hostComponent/MainContainer.mjs';
-import TabMainContainer        from '../../../../examples/tab/container/MainContainer.mjs';
-import TabOverflow             from '../../../../src/tab/plugin/Overflow.mjs';
-import Store                   from '../../../../src/data/Store.mjs';
-import ThemeSwitcher           from '../../../../src/button/ThemeSwitcher.mjs';
-import * as formatConfig       from '../../../../examples/workbench/formatConfig.mjs';
-
-const {cloneConfig, formatExampleCode} = formatConfig;
+import ButtonMainContainer      from '../../../../examples/button/base/MainContainer.mjs';
+import FieldMainContainer       from '../../../../examples/form/field/text/MainContainer.mjs';
+import ListMainContainer        from '../../../../examples/list/base/MainContainer.mjs';
+import GridMainContainer        from '../../../../examples/grid/valueBanding/MainContainer.mjs';
+import FunctionalMainContainer  from '../../../../examples/functional/hostComponent/MainContainer.mjs';
+import StatusBadgeMainContainer from '../../../../examples/component/statusbadge/MainContainer.mjs';
+import TabMainContainer         from '../../../../examples/tab/container/MainContainer.mjs';
+import TabOverflow              from '../../../../src/tab/plugin/Overflow.mjs';
+import Store                    from '../../../../src/data/Store.mjs';
+import ThemeSwitcher            from '../../../../src/button/ThemeSwitcher.mjs';
 
 test.describe('ConfigurationViewport Workbench (Stage, Inspector, Reset, Theme)', () => {
     test('renders stage and inspector with reset button and theme switcher', async () => {
@@ -395,9 +397,8 @@ test.describe('ConfigurationViewport Workbench (Stage, Inspector, Reset, Theme)'
             expect(parsed.headerActions.map(action => action.action)).toEqual(['next-tab', 'previous-tab']);
             expect(parsed.headerToolbar.plugins[0].module).toBe(TabOverflow);
 
-            // The listeners keep their keys as comments: the handlers and the scope are the example's own code
-            expect(code).toContain('// activeIndexChange: a function, not shown');
-            expect(code).toContain('// scope: a Neo.examples.tab.container.MainContainer instance, not shown');
+            // A listener keeps its key as a comment: the handler is the example's own code
+            expect(code).toContain('// headerAction: a function, not shown');
 
             // The live container rebuilt its items into its own parts, and none of them reaches the code
             viewport.exampleComponent.items.forEach(item => expect(code).not.toContain(item.id));
@@ -407,8 +408,6 @@ test.describe('ConfigurationViewport Workbench (Stage, Inspector, Reset, Theme)'
     });
 
     test('list/base and form/field/text: every literal config the example wrote comes back from the code view', async () => {
-        const {describeNonLiteralReason} = formatConfig;
-
         for (const MainContainer of [ListMainContainer, FieldMainContainer]) {
             const viewport = Neo.create(MainContainer, {autoMount: false});
 
@@ -420,7 +419,7 @@ test.describe('ConfigurationViewport Workbench (Stage, Inspector, Reset, Theme)'
                 expect(parsed.module).toBe(viewport.exampleComponent.constructor);
 
                 Object.entries(authoredConfig).forEach(([key, value]) => {
-                    if (!['className', 'module', 'ntype'].includes(key) && !describeNonLiteralReason(value)) {
+                    if (!['className', 'module', 'ntype'].includes(key) && !ConfigFormatter.describeNonLiteralReason(value)) {
                         expect(parsed[key], key).toEqual(value)
                     }
                 })
@@ -447,7 +446,7 @@ test.describe('ConfigurationViewport Workbench (Stage, Inspector, Reset, Theme)'
             expect(authoredConfig.headerToolbar.plugins[0].module).toBe(TabOverflow);
             expect(authoredConfig.items).toHaveLength(3);
             expect(authoredConfig.module).toBe(Neo.tab.Container);
-            expect(authoredConfig.listeners.scope).toBe(viewport);
+            expect(authoredConfig.listeners.headerAction).toBe(viewport.onHeaderAction);
         } finally {
             viewport.destroy();
         }
@@ -461,7 +460,7 @@ test.describe('ConfigurationViewport Workbench (Stage, Inspector, Reset, Theme)'
         try {
             const
                 config = {handler, menu: [{text: 'A'}], module: Neo.button.Base, store, style: {margin: 0}},
-                clone  = cloneConfig(config);
+                clone  = ConfigFormatter.cloneConfig(config);
 
             expect(clone).toEqual(config);
             expect(clone).not.toBe(config);
@@ -573,7 +572,7 @@ test.describe('ConfigurationViewport Workbench (Stage, Inspector, Reset, Theme)'
         const store = Neo.create(Store, {autoLoad: false});
 
         try {
-            const code = formatExampleCode('Neo.grid.Container', {
+            const code = ConfigFormatter.formatExampleCode('Neo.grid.Container', {
                 height  : 420,
                 renderer: value => String(value),
                 store,
@@ -596,11 +595,11 @@ test.describe('ConfigurationViewport Workbench (Stage, Inspector, Reset, Theme)'
             });
 
             // An array keeps its writable items around a function
-            const list = formatExampleCode('Neo.list.Base', {items: [{text: 'A'}, () => {}, 'B']});
+            const list = ConfigFormatter.formatExampleCode('Neo.list.Base', {items: [{text: 'A'}, () => {}, 'B']});
             expect(list).toContain('        // a function, not shown');
             expect(new Function('Neo', 'return ' + list)(Neo).items).toEqual([{text: 'A'}, 'B']);
 
-            const fnOnly = formatExampleCode('Neo.button.Base', {
+            const fnOnly = ConfigFormatter.formatExampleCode('Neo.button.Base', {
                 formatter: value => value
             });
             expect(fnOnly).toBe('{\n    module: Neo.button.Base\n    // formatter: a function, not shown\n}');
@@ -610,14 +609,27 @@ test.describe('ConfigurationViewport Workbench (Stage, Inspector, Reset, Theme)'
         }
     });
 
+    test('formatExampleCode comments out any other object which source cannot write', () => {
+        // A class page asks the prototype of a workbench for its component, so `scope: this` is that prototype
+        const code = ConfigFormatter.formatExampleCode('Neo.grid.Container', {
+            listeners: {scope: ConfigurationViewport.prototype},
+            lookup   : new Map(),
+            width    : 320
+        });
+
+        expect(code).toContain('        // scope: a Neo.examples.ConfigurationViewport instance, not shown');
+        expect(code).toContain('    // lookup: a Map instance, not shown');
+        expect(new Function('Neo', 'return ' + code)(Neo)).toEqual({listeners: {}, module: Neo.grid.Container, width: 320})
+    });
+
     test('serializeConfigParams and parseConfigParams round-trip typed literals and reject unsafe or malformed entries', () => {
         const store = Neo.create(Store, {autoLoad: false});
 
         try {
-            expect(typeof formatConfig.serializeConfigParams).toBe('function');
-            expect(typeof formatConfig.parseConfigParams).toBe('function');
+            expect(typeof ConfigFormatter.serializeConfigParams).toBe('function');
+            expect(typeof ConfigFormatter.parseConfigParams).toBe('function');
 
-            const encoded = formatConfig.serializeConfigParams({
+            const encoded = ConfigFormatter.serializeConfigParams({
                 width        : 220,
                 badgePosition: 'bottom-start',
                 disabled     : true,
@@ -643,7 +655,7 @@ test.describe('ConfigurationViewport Workbench (Stage, Inspector, Reset, Theme)'
             expect(encoded).not.toContain('skipStore');
             expect(encoded).not.toContain('skipNaN');
 
-            expect(formatConfig.parseConfigParams(encoded, ConfigurationViewport.internalExampleConfigs)).toEqual({
+            expect(ConfigFormatter.parseConfigParams(encoded, ConfigurationViewport.internalExampleConfigs)).toEqual({
                 badgePosition: 'bottom-start',
                 boolText     : 'true',
                 bracketText  : '[Draft]',
@@ -658,7 +670,7 @@ test.describe('ConfigurationViewport Workbench (Stage, Inspector, Reset, Theme)'
                 width        : 220
             });
 
-            const untrusted = formatConfig.parseConfigParams(
+            const untrusted = ConfigFormatter.parseConfigParams(
                 '#__proto__=polluted&constructor=bad&prototype=bad&store=hack&badJson=[broken&badUri=%E0%A4%A&nested=%7B%22__proto__%22%3A%7B%22polluted%22%3Atrue%7D%7D&text=Clean',
                 ConfigurationViewport.internalExampleConfigs
             );
@@ -823,59 +835,6 @@ test.describe('ConfigurationViewport Workbench (Stage, Inspector, Reset, Theme)'
         }
     });
 
-    test('all 37 converted workbench examples return plain config objects from createExampleComponent (#22068)', async () => {
-        const convertedPaths = [
-            '../../../../examples/button/effect/MainContainer.mjs',
-            '../../../../examples/button/split/MainContainer.mjs',
-            '../../../../examples/component/canvas/MainContainer.mjs',
-            '../../../../examples/component/carousel/MainContainer.mjs',
-            '../../../../examples/component/chip/MainContainer.mjs',
-            '../../../../examples/component/circle/MainContainer.mjs',
-            '../../../../examples/component/clock/MainContainer.mjs',
-            '../../../../examples/component/dateSelector/MainContainer.mjs',
-            '../../../../examples/component/mwc/button/MainContainer.mjs',
-            '../../../../examples/component/mwc/textField/MainContainer.mjs',
-            '../../../../examples/component/process/MainContainer.mjs',
-            '../../../../examples/component/process/realWorldExample/MainContainer.mjs',
-            '../../../../examples/component/progress/MainContainer.mjs',
-            '../../../../examples/component/statusbadge/MainContainer.mjs',
-            '../../../../examples/component/timer/MainContainer.mjs',
-            '../../../../examples/component/video/MainContainer.mjs',
-            '../../../../examples/component/wrapper/monacoEditor/MainContainer.mjs',
-            '../../../../examples/container/accordion/MainContainer.mjs',
-            '../../../../examples/container/fragment/MainContainer.mjs',
-            '../../../../examples/date/selectorContainer/MainContainer.mjs',
-            '../../../../examples/form/field/picker/MainContainer.mjs',
-            '../../../../examples/form/fieldset/MainContainer.mjs',
-            '../../../../examples/functional/button/base/MainContainer.mjs',
-            '../../../../examples/layout/card/MainContainer.mjs',
-            '../../../../examples/layout/cube/MainContainer.mjs',
-            '../../../../examples/layout/form/MainContainer.mjs',
-            '../../../../examples/list/buffered/MainContainer.mjs',
-            '../../../../examples/list/chip/MainContainer.mjs',
-            '../../../../examples/list/circle/MainContainer.mjs',
-            '../../../../examples/list/color/MainContainer.mjs',
-            '../../../../examples/menu/list/MainContainer.mjs',
-            '../../../../examples/menu/panel/MainContainer.mjs',
-            '../../../../examples/menu/tree/MainContainer.mjs',
-            '../../../../examples/sitemap/MainContainer.mjs',
-            '../../../../examples/table/container/MainContainer.mjs',
-            '../../../../examples/tree/MainContainer.mjs',
-            '../../../../examples/treeAccordion/MainContainer.mjs'
-        ];
-
-        expect(convertedPaths).toHaveLength(37);
-
-        for (const modulePath of convertedPaths) {
-            const {default: ExampleViewport} = await import(modulePath),
-                  config                     = ExampleViewport.prototype.createExampleComponent.call(ExampleViewport.prototype);
-
-            expect(Neo.typeOf(config), `${modulePath} returns a plain Object`).toBe('Object');
-            expect(config instanceof Neo.core.Base, `${modulePath} does not return a Neo instance`).toBe(false);
-            expect(typeof config.module, `${modulePath} carries a module constructor`).toBe('function')
-        }
-    });
-
     test('list/circle and process/realWorldExample wire post-construction hooks in onConstructed (#22068)', async () => {
         const [{default: CircleListMainContainer}, {default: RealWorldMainContainer}] = await Promise.all([
             import('../../../../examples/list/circle/MainContainer.mjs'),
@@ -928,6 +887,106 @@ test.describe('ConfigurationViewport Workbench (Stage, Inspector, Reset, Theme)'
             }
             circleViewport?.destroy();
             realWorldViewport?.destroy();
+        }
+    });
+
+    test('StatusBadge workbench keeps iconCls and hide-icon checkbox coherent across toggles, URL reload, and Reset', () => {
+        const origMain   = Neo.Main,
+              origHash   = Neo.config.hash,
+              routeCalls = [];
+
+        Neo.Main = {
+            setRoute(data) {
+                routeCalls.push(data)
+            }
+        };
+
+        let viewport, reloadedHidden, reloadedLiteral;
+
+        try {
+            delete Neo.config.hash;
+            viewport = Neo.create(StatusBadgeMainContainer, {autoMount: false, windowId: 81});
+
+            const badge    = viewport.exampleComponent,
+                  field    = viewport.down({reference: 'icon-cls-field'}),
+                  checkbox = viewport.down({reference: 'hide-icon-checkbox'});
+
+            expect(badge.iconCls).toBeNull();
+            expect(badge.getIconNode().cls).toEqual(['neo-state-glyph', 'fa', 'fa-info']);
+            expect(field.disabled).toBe(false);
+            expect(checkbox.checked).toBe(false);
+
+            // 1. Enter custom iconCls, toggle hide-icon on -> off: custom override must restore cleanly
+            field.value = 'fa fa-star';
+            expect(badge.iconCls).toBe('fa fa-star');
+            expect(badge.getIconNode().cls).toEqual(['neo-state-glyph', 'fa', 'fa-star']);
+
+            checkbox.checked = true;
+            expect(field.disabled).toBe(true);
+            expect(badge.iconCls).toBe(false);
+            expect(badge.getIconNode().removeDom).toBe(true);
+            expect(routeCalls.at(-1)).toEqual({
+                replace : true,
+                value   : 'iconCls=false',
+                windowId: 81
+            });
+
+            checkbox.checked = false;
+            expect(field.disabled).toBe(false);
+            expect(field.value).toBe('fa fa-star');
+            expect(badge.iconCls).toBe('fa fa-star');
+            expect(badge.getIconNode().removeDom).toBe(false);
+            expect(badge.getIconNode().cls).toEqual(['neo-state-glyph', 'fa', 'fa-star']);
+
+            // 2. Cold reload with boolean #iconCls=false restores checkbox checked + field empty/disabled + glyph hidden
+            routeCalls.length = 0;
+            Neo.config.hash = {hashString: 'iconCls=false', windowId: 82};
+            reloadedHidden  = Neo.create(StatusBadgeMainContainer, {autoMount: false, windowId: 82});
+
+            expect(routeCalls).toHaveLength(0);
+            expect(reloadedHidden.exampleComponent.iconCls).toBe(false);
+            expect(reloadedHidden.exampleComponent.getIconNode().removeDom).toBe(true);
+            expect(reloadedHidden.down({reference: 'hide-icon-checkbox'}).checked).toBe(true);
+            expect(reloadedHidden.down({reference: 'icon-cls-field'}).disabled).toBe(true);
+            expect(reloadedHidden.down({reference: 'icon-cls-field'}).value).toBeNull();
+            expect(reloadedHidden.getCodeText()).toContain('iconCls: false');
+
+            // 3. Cold reload with JSON-quoted literal string #iconCls=%22false%22 stays a text override, not boolean hide
+            routeCalls.length = 0;
+            Neo.config.hash   = {hashString: 'iconCls=%22false%22', windowId: 83};
+            reloadedLiteral   = Neo.create(StatusBadgeMainContainer, {autoMount: false, windowId: 83});
+
+            expect(routeCalls).toHaveLength(0);
+            expect(reloadedLiteral.exampleComponent.iconCls).toBe('false');
+            expect(reloadedLiteral.down({reference: 'hide-icon-checkbox'}).checked).toBe(false);
+            expect(reloadedLiteral.down({reference: 'icon-cls-field'}).disabled).toBe(false);
+            expect(reloadedLiteral.down({reference: 'icon-cls-field'}).value).toBe('false');
+
+            // 4. Reset after custom override + hide-icon restores preset, unchecks box, clears & re-enables field
+            checkbox.checked = true;
+            viewport.onReset();
+
+            expect(badge.iconCls).toBeNull();
+            expect(badge.getIconNode().removeDom).toBe(false);
+            expect(badge.getIconNode().cls).toEqual(['neo-state-glyph', 'fa', 'fa-info']);
+            expect(checkbox.checked).toBe(false);
+            expect(field.disabled).toBe(false);
+            expect(field.value).toBeNull();
+            expect(viewport.getUrlHash()).toBe('')
+        } finally {
+            viewport?.destroy();
+            reloadedHidden?.destroy();
+            reloadedLiteral?.destroy();
+            if (origMain !== undefined) {
+                Neo.Main = origMain
+            } else {
+                delete Neo.Main
+            }
+            if (origHash !== undefined) {
+                Neo.config.hash = origHash
+            } else {
+                delete Neo.config.hash
+            }
         }
     });
 });

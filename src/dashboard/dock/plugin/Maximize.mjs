@@ -175,10 +175,7 @@ class Maximize extends Plugin {
         if (owner.keys) {
             owner.keys.add(binding)
         } else {
-            // The owner registered its (then absent) key navigation in onConstructed, before this
-            // hook ran: a navigation created here registers itself.
-            owner.keys = binding;
-            owner.keys.register(owner)
+            owner.keys = binding
         }
 
         // The observation is armed per render window: follow the owner across windows.
@@ -381,7 +378,7 @@ class Maximize extends Plugin {
      * @protected
      */
     rectStyle(rect) {
-        const gap = 'var(--neo-dock-maximize-gap, 0px)';
+        let gap = 'var(--neo-dock-maximize-gap, 0px)';
 
         return {
             height: `calc(${rect.height}px - 2 * ${gap})`,
@@ -795,7 +792,7 @@ class Maximize extends Plugin {
 
         for (const operation of descriptor.operations) {
             if (!this.isNeutralOperation(operation, document)) return false;
-            const result = Operations.applyOperation(document, operation);
+            let result = Operations.applyOperation(document, operation);
             if (result.errors.length) return false;
             document = result.document
         }

@@ -1,11 +1,12 @@
-import Button        from '../../../src/button/Base.mjs';
-import Component     from '../../../src/component/Base.mjs';
-import EventModel    from '../../../src/timeline/model/Event.mjs';
-import Label         from '../../../src/component/Label.mjs';
-import Scheduler     from '../../../src/scheduler/Container.mjs';
-import ThemeSwitcher from '../../../src/button/ThemeSwitcher.mjs';
-import Toolbar       from '../../../src/toolbar/Base.mjs';
-import Viewport      from '../../../src/container/Viewport.mjs';
+import Button               from '../../../src/button/Base.mjs';
+import Component            from '../../../src/component/Base.mjs';
+import {createSeededRandom} from '../../../src/util/Random.mjs';
+import EventModel           from '../../../src/timeline/model/Event.mjs';
+import Label                from '../../../src/component/Label.mjs';
+import Scheduler            from '../../../src/scheduler/Container.mjs';
+import ThemeSwitcher        from '../../../src/button/ThemeSwitcher.mjs';
+import Toolbar              from '../../../src/toolbar/Base.mjs';
+import Viewport             from '../../../src/container/Viewport.mjs';
 
 const
     RESOURCE_COUNT  = 300,
@@ -56,87 +57,18 @@ const
     });
 
 /**
- * @summary Deterministic 32-bit PRNG (Mulberry32) so reloads keep identical first-frame schedules.
- * @param {Number} seed
- * @returns {Function} Next pseudo-random float in `[0, 1)`.
- */
-function createSeededRandom(seed) {
-    let state = seed >>> 0;
-
-    return () => {
-        state = (state + 0x6d2b79f5) >>> 0;
-        let t = Math.imul(state ^ (state >>> 15), 1 | state);
-        t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
-        return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-    }
-}
-
-/**
- * @summary Generates 300 seeded engineers and 15,600 bookings (one per week per person across 52 weeks).
- * @returns {{bookings: Object[], people: Object[]}}
- */
-function buildAnnualPlanData() {
-    const
-        rand     = createSeededRandom(20261123),
-        people   = [],
-        bookings = [];
-
-    for (let i = 0; i < RESOURCE_COUNT; i++) {
-        const
-            first = FIRST_NAMES[i % FIRST_NAMES.length],
-            last  = LAST_NAMES[Math.floor(i / FIRST_NAMES.length) % LAST_NAMES.length],
-            team  = TEAMS[i % TEAMS.length],
-            site  = SITES[Math.floor(i / TEAMS.length) % SITES.length];
-
-        people.push({
-            id      : `r-${String(i + 1).padStart(3, '0')}`,
-            name    : `${first} ${last}`,
-            site,
-            team,
-            teamSite: `${team} · ${site}`
-        })
-    }
-
-    let eventIndex = 0;
-
-    // Week-major emission ensures initial store rows are already chronologically ordered by startDate.
-    for (let week = 0; week < WEEKS_IN_YEAR; week++) {
-        const weekBaseMs = AXIS_START_MS + week * 7 * MS_PER_DAY;
-
-        for (let personIdx = 0; personIdx < RESOURCE_COUNT; personIdx++) {
-            eventIndex += 1;
-
-            const
-                offsetDays   = week === 0 ? personIdx % 3 : Math.floor(rand() * 4),
-                durationDays = 2 + Math.floor(rand() * 4),
-                kind         = KINDS[(personIdx + week + Math.floor(rand() * 2)) % KINDS.length],
-                titles       = TASK_TITLES[kind],
-                startMs      = weekBaseMs + offsetDays * MS_PER_DAY,
-                endMs        = startMs + durationDays * MS_PER_DAY;
-
-            bookings.push({
-                id         : `ev-${String(eventIndex).padStart(5, '0')}`,
-                kind,
-                percentDone: Math.floor(rand() * 101),
-                resourceId : people[personIdx].id,
-                startDate  : new Date(startMs).toISOString(),
-                endDate    : new Date(endMs).toISOString(),
-                title      : titles[Math.floor(rand() * titles.length)]
-            })
-        }
-    }
-
-    return {bookings, people}
-}
-
-const {bookings, people} = buildAnnualPlanData();
-
-/**
  * @summary Renders 300 engineers and 15,600 annual bookings with row virtualization and horizontal bar windowing.
  * @class Neo.examples.scheduler.bigData.Viewport
  * @extends Neo.container.Viewport
  */
 class BigDataViewport extends Viewport {
+    /**
+     * The seeded people and bookings, generated once when the class is defined.
+     * @member {{bookings: Object[], people: Object[]}} planData
+     * @static
+     */
+    static planData = BigDataViewport.buildAnnualPlanData()
+
     static config = {
         /**
          * @member {String} className='Neo.examples.scheduler.bigData.Viewport'
@@ -161,7 +93,7 @@ class BigDataViewport extends Viewport {
                     module   : Label,
                     cls      : ['year-plan-counts'],
                     reference: 'plan-counts',
-                    text     : `${RESOURCE_COUNT.toLocaleString('en-US')} people · ${bookings.length.toLocaleString('en-US')} bookings`
+                    text     : `${RESOURCE_COUNT.toLocaleString('en-US')} people · ${BigDataViewport.planData.bookings.length.toLocaleString('en-US')} bookings`
                 },
                 {module: Label, cls: ['year-plan-hint'], text: `Scroll down through ${RESOURCE_COUNT.toLocaleString('en-US')} people, then sideways through the year.`},
                 {module: Component, cls: ['year-plan-spacer'], flex: 1},
@@ -169,7 +101,6 @@ class BigDataViewport extends Viewport {
                     module: Component,
                     cls   : ['year-plan-legend'],
                     vdom  : {
-                        tag: 'div',
                         cn : [
                             {tag: 'span', cls: ['year-plan-legend-item', 'year-plan-legend-delivery'], text: 'Delivery'},
                             {tag: 'span', cls: ['year-plan-legend-item', 'year-plan-legend-review'],   text: 'Review'},
@@ -206,7 +137,7 @@ class BigDataViewport extends Viewport {
                         {name: 'teamSite'}
                     ]
                 },
-                data: people
+                data: BigDataViewport.planData.people
             },
             eventStore: {
                 model: {
@@ -215,7 +146,7 @@ class BigDataViewport extends Viewport {
                         {name: 'kind', type: 'String', defaultValue: 'delivery'}
                     ]
                 },
-                data: bookings
+                data: BigDataViewport.planData.bookings
             },
             barRenderer: (barDescriptor, {vdom}) => {
                 const cls = BAR_CLS_BY_KIND[barDescriptor.bar.kind];
@@ -265,6 +196,64 @@ class BigDataViewport extends Viewport {
         for (const ref of ['zoom-day', 'zoom-week', 'zoom-3w']) {
             this.getReference(ref).pressed = ref === activeReference
         }
+    }
+
+    /**
+     * @summary Generates 300 seeded engineers and 15,600 bookings (one per week per person across 52 weeks).
+     * @returns {{bookings: Object[], people: Object[]}}
+     */
+    static buildAnnualPlanData() {
+        let
+            rand     = createSeededRandom(20261123),
+            people   = [],
+            bookings = [];
+
+        for (let i = 0; i < RESOURCE_COUNT; i++) {
+            let
+                first = FIRST_NAMES[i % FIRST_NAMES.length],
+                last  = LAST_NAMES[Math.floor(i / FIRST_NAMES.length) % LAST_NAMES.length],
+                team  = TEAMS[i % TEAMS.length],
+                site  = SITES[Math.floor(i / TEAMS.length) % SITES.length];
+
+            people.push({
+                id      : `r-${String(i + 1).padStart(3, '0')}`,
+                name    : `${first} ${last}`,
+                site,
+                team,
+                teamSite: `${team} · ${site}`
+            })
+        }
+
+        let eventIndex = 0;
+
+        // Week-major emission ensures initial store rows are already chronologically ordered by startDate.
+        for (let week = 0; week < WEEKS_IN_YEAR; week++) {
+            let weekBaseMs = AXIS_START_MS + week * 7 * MS_PER_DAY;
+
+            for (let personIdx = 0; personIdx < RESOURCE_COUNT; personIdx++) {
+                eventIndex += 1;
+
+                let
+                    offsetDays   = week === 0 ? personIdx % 3 : Math.floor(rand() * 4),
+                    durationDays = 2 + Math.floor(rand() * 4),
+                    kind         = KINDS[(personIdx + week + Math.floor(rand() * 2)) % KINDS.length],
+                    titles       = TASK_TITLES[kind],
+                    startMs      = weekBaseMs + offsetDays * MS_PER_DAY,
+                    endMs        = startMs + durationDays * MS_PER_DAY;
+
+                bookings.push({
+                    id         : `ev-${String(eventIndex).padStart(5, '0')}`,
+                    kind,
+                    percentDone: Math.floor(rand() * 101),
+                    resourceId : people[personIdx].id,
+                    startDate  : new Date(startMs).toISOString(),
+                    endDate    : new Date(endMs).toISOString(),
+                    title      : titles[Math.floor(rand() * titles.length)]
+                })
+            }
+        }
+
+        return {bookings, people}
     }
 }
 

@@ -13,29 +13,41 @@ export const STATIC_ASSET_EXTENSIONS = new Set([
 ]);
 
 /**
+ * @summary Returns a URL pathname relative to `routerBasePath`, with its trailing `/`, or null for a path outside of it.
+ * @param {String} pathname
+ * @param {String} routerBasePath
+ * @returns {String|null}
+ */
+function getRawRoutePath(pathname, routerBasePath) {
+    const basePath = routerBasePath ? routerBasePath.replace(/\/+$/, '') : '';
+
+    if (basePath && pathname !== basePath && !pathname.startsWith(basePath + '/')) {
+        return null
+    }
+
+    const rawPath = pathname.substring(basePath.length) || '/';
+
+    return rawPath.startsWith('/') ? rawPath : '/' + rawPath
+}
+
+/**
  * @summary Checks whether a URL pathname belongs to the `'pathname'` router rather than a static asset or ignored prefix.
- * Evaluates raw `pathname` (preserving trailing `/`) before any slash canonicalization.
+ * Evaluates raw `pathname` (preserving trailing `/`) before any slash canonicalization. A path which an `!` entry names
+ * (see {@link isNamedRoutePath}) always belongs to the router.
  * @param {String} [pathname='']
  * @param {String[]} [routerIgnorePaths=[]]
  * @param {String} [routerBasePath='']
  * @returns {Boolean}
  */
 export function isManagedRoutePath(pathname='', routerIgnorePaths=[], routerBasePath='') {
-    const basePath = routerBasePath ? routerBasePath.replace(/\/+$/, '') : '';
-    let rawPath;
+    const rawPath = getRawRoutePath(pathname, routerBasePath);
 
-    if (basePath) {
-        if (pathname !== basePath && !pathname.startsWith(basePath + '/')) {
-            return false
-        }
-
-        rawPath = pathname.substring(basePath.length) || '/'
-    } else {
-        rawPath = pathname || '/'
+    if (rawPath === null) {
+        return false
     }
 
-    if (!rawPath.startsWith('/')) {
-        rawPath = '/' + rawPath
+    if (matchesEntry(rawPath, routerIgnorePaths, true)) {
+        return true
     }
 
     if (rawPath !== '/index.html' && !rawPath.endsWith('/')) {
@@ -48,15 +60,40 @@ export function isManagedRoutePath(pathname='', routerIgnorePaths=[], routerBase
         }
     }
 
-    if (Array.isArray(routerIgnorePaths) && routerIgnorePaths.some(pattern =>
-        typeof pattern === 'string' && pattern.length > 0 && (
-            pattern.startsWith('^') ? new RegExp(pattern).test(rawPath) : rawPath.startsWith(pattern)
-        )
-    )) {
-        return false
-    }
+    return !matchesEntry(rawPath, routerIgnorePaths, false)
+}
 
-    return true
+/**
+ * @summary Checks whether an entry of `routerIgnorePaths` which starts with `!` names a URL pathname as a route, also one
+ * inside an ignored folder or with the ending of a file.
+ * @param {String} [pathname='']
+ * @param {String[]} [routerIgnorePaths=[]]
+ * @param {String} [routerBasePath='']
+ * @returns {Boolean}
+ */
+export function isNamedRoutePath(pathname='', routerIgnorePaths=[], routerBasePath='') {
+    const rawPath = getRawRoutePath(pathname, routerBasePath);
+
+    return rawPath !== null && matchesEntry(rawPath, routerIgnorePaths, true)
+}
+
+/**
+ * @summary Matches a path with the entries which name routes (a leading `!`), or with all others.
+ * @param {String} rawPath
+ * @param {String[]} entries Path prefixes, or regular expressions starting with `^`
+ * @param {Boolean} isNamed
+ * @returns {Boolean}
+ */
+function matchesEntry(rawPath, entries, isNamed) {
+    return Array.isArray(entries) && entries.some(entry => {
+        if (typeof entry !== 'string' || entry.startsWith('!') !== isNamed) {
+            return false
+        }
+
+        const pattern = isNamed ? entry.slice(1) : entry;
+
+        return pattern.startsWith('^') ? new RegExp(pattern).test(rawPath) : pattern !== '' && rawPath.startsWith(pattern)
+    })
 }
 
 /**

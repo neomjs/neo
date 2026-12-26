@@ -35,8 +35,9 @@ import TextField     from '../form/field/Text.mjs';
 class MainContainer extends FormContainer {
     static config = {
         className: 'Neo.examples.guides.Fragments',
-        layout   : {ntype: 'vbox', align: 'start'},
-        style    : {padding: '20px'},
+        layout    : {ntype: 'vbox', align: 'start'},
+        scrollable: 'y',
+        style     : {padding: '20px'},
         items    : [{
             module   : TextField,
             labelText: 'Field 1 (Outside)',
@@ -51,12 +52,12 @@ class MainContainer extends FormContainer {
                 module   : TextField,
                 labelText: 'Fragment Field A',
                 name     : 'fragFieldA',
-                style    : {backgroundColor: '#e6f7ff'}
+                style    : {backgroundColor: 'rgba(59, 130, 246, 0.25)'}
             }]
             // End of Fragment
         }, {
             ntype : 'container',
-            layout: {ntype: 'hbox', gap: '10px'},
+            layout: {ntype: 'hbox', gap: '10px', wrap: 'wrap'},
             style : {marginTop: '20px'},
             items : [{
                 module : Button,

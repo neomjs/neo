@@ -47,6 +47,47 @@ test.describe('Neo.component.Base', () => {
         }
     });
 
+    test('minWidth zero allows a flex item to shrink on creation and update', async ({page}) => {
+        const result = await page.evaluate(() => Neo.worker.App.createNeoInstance({
+            ntype   : 'container',
+            layout  : 'hbox',
+            parentId: 'component-test-viewport',
+            width   : 390,
+            items   : [{
+                ntype   : 'component',
+                id      : 'min-width-item',
+                minWidth: 0,
+                vdom    : {cn: [{width: 466}]}
+            }]
+        }));
+
+        expect(result.success, result.error?.message).toBe(true);
+        containerId = result.id;
+
+        const item       = page.locator('#min-width-item'),
+              readLayout = () => item.evaluate(el => ({
+                  minWidth: el.style.minWidth,
+                  width   : el.offsetWidth
+              })),
+              setMinWidth = value => item.evaluate((el, minWidth) =>
+                  Neo.worker.App.setConfigs({id: el.id, minWidth}), value);
+
+        await expect.poll(readLayout).toEqual({minWidth: '0px', width: 390});
+
+        await setMinWidth(320);
+        await expect.poll(readLayout).toEqual({minWidth: '320px', width: 390});
+
+        await setMinWidth(0);
+        await expect.poll(readLayout).toEqual({minWidth: '0px', width: 390});
+
+        await setMinWidth(null);
+        await expect.poll(readLayout).toEqual({minWidth: '', width: 466});
+        await expect(item).toHaveCSS('min-width', 'auto');
+
+        await setMinWidth('0px');
+        await expect.poll(readLayout).toEqual({minWidth: '0px', width: 390});
+    });
+
     test('Checking colliding style updates', async ({page}) => {
         const containerResult = await page.evaluate(async () => {
             return Neo.worker.App.createNeoInstance({

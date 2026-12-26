@@ -62,7 +62,7 @@ class RailHeldWorkspace extends DockWorkspace {
         super.construct(config);
 
         this.add(this.projectDockModel());
-        this.onDockZoneDocumentChange(structuredClone(fixtureDocument));
+        this.onDockZoneDocumentChange({document: structuredClone(fixtureDocument)});
         this.on('dockRailRevealChange', this.onRevealChange, this)
     }
 

@@ -1,0 +1,220 @@
+import History       from './History.mjs';
+import RecordFactory from './RecordFactory.mjs';
+
+/**
+ * @summary The undo and redo history of one Store's field edits, and the participant that replays them.
+ *
+ * A row is `{records: [{key, before, after}]}`: the touched fields only, as plain data. The Store records an ordinary
+ * write with {@link #recordEdits} before any observer of it, and a {@link Neo.data.Store#updateRows} batch with
+ * {@link #recordBatch} inside the batch's adoption seal. A write that cannot be reversed is no step: it writes the
+ * key or an undeclared field, or a value that is no plain data. A replay is one `updateRows` batch, and a row whose
+ * source values the Store no longer holds refuses `stale` without a write.
+ * @class Neo.data.StoreHistory
+ * @extends Neo.data.History
+ */
+class StoreHistory extends History {
+    static config = {
+        /**
+         * @member {String} className='Neo.data.StoreHistory'
+         * @protected
+         */
+        className: 'Neo.data.StoreHistory',
+        /**
+         * @member {Neo.data.Store|null} store=null The Store whose edits this history records and replays
+         */
+        store: null
+    }
+
+    /**
+     * @summary Makes this history its own participant.
+     * @param {Object} config
+     */
+    construct(config) {
+        super.construct(config);
+
+        this.participant = this
+    }
+
+    /**
+     * @summary Applies a row in one direction as one `updateRows` batch, or refuses `stale` without a write.
+     * The values the row's source endpoint names, `after` for an undo and `before` for a redo, must still be the ones
+     * the rows hold. The history's `seal` runs first inside the batch's adoption seal, before any raw row is written.
+     * @param {Object}   data
+     * @param {String}   data.direction `undo` or `redo`
+     * @param {Object}   data.row       The recorded row
+     * @param {Function} data.seal      The one-shot seal
+     * @returns {Object} `{status: 'committed'}`, or `{status: 'refused', reason: 'stale'}`
+     */
+    apply({direction, row, seal}) {
+        let me      = this,
+            {store} = me,
+            changes = [],
+            isUndo  = direction === 'undo',
+            sealed  = false,
+            current, errors, expected, item, name;
+
+        for (const {after, before, key} of row.records) {
+            expected = isUndo ? after : before;
+            item     = store.getRow(key);
+
+            if (item === undefined) {
+                return {reason: 'stale', status: 'refused'}
+            }
+
+            current = me.readValues(item, Object.keys(expected));
+
+            for (name in expected) {
+                if (!Neo.isEqual(me.toPlain(current[name]), expected[name])) {
+                    return {reason: 'stale', status: 'refused'}
+                }
+            }
+
+            // a thawed copy: the row is frozen, and the rows must not adopt its nested values
+            changes.push({key, values: Neo.clone(isUndo ? before : after, true)})
+        }
+
+        try {
+            errors = store.updateRowsSealed(changes, () => {
+                seal();
+                sealed = true
+            }).errors
+        } catch (error) {
+            // once sealed, the data and the cursor moved: nothing may throw past that point
+            if (!sealed) {
+                throw error
+            }
+
+            errors = [error]
+        }
+
+        errors.forEach(error => Neo.logError(error));
+
+        return {status: 'committed'}
+    }
+
+    /**
+     * @summary Reads fields as a row holds them: a record's values, or a raw row's data, without hydrating it.
+     * @param {Object|Neo.data.Record} item
+     * @param {String[]} names Model field names, dotted for nested fields
+     * @returns {Object} The values by field name
+     */
+    readValues(item, names) {
+        let isRecord = RecordFactory.isRecord(item),
+            values   = {};
+
+        for (const name of names) {
+            values[name] = isRecord ? item.get(name) : Neo.ns(name, false, item)
+        }
+
+        return values
+    }
+
+    /**
+     * @summary Records a batch as one step, called inside its adoption seal: the records already hold their new
+     * values, the raw rows not yet.
+     * @param {Object[]} rows   `{item, key, values}` per row, as `writeRows()` gets them
+     * @param {Object[]} before The values each row held for its fields before the batch, in `rows` order
+     */
+    recordBatch(rows, before) {
+        this.recordEdits(rows.map(({item, key, values}, index) => ({
+            changes: Object.keys(values).map(name => ({
+                name,
+                oldValue: before[index][name],
+                value   : RecordFactory.isRecord(item) ? item.get(name) : values[name]
+            })),
+            key
+        })))
+    }
+
+    /**
+     * @summary Records edits as one step, or none when an edit cannot be reversed. A calculated field derives from
+     * the others, and a field whose value did not change is no edit.
+     * @param {Object[]} edits `{key, changes}` per edited row, `changes` being `{name, oldValue, value}` per field
+     */
+    recordEdits(edits) {
+        let me          = this,
+            {store}     = me,
+            keyProperty = store.getKeyProperty(),
+            records     = [],
+            after, before, field, from, to;
+
+        for (const {changes, key} of edits) {
+            after  = {};
+            before = {};
+
+            for (const {name, oldValue, value} of changes) {
+                field = store.model.getField(name);
+
+                if (field?.calculate) {
+                    continue
+                }
+
+                from = me.toPlain(oldValue);
+                to   = me.toPlain(value);
+
+                if (!field || name === keyProperty || from === undefined || to === undefined) {
+                    return
+                }
+
+                if (!Neo.isEqual(from, to)) {
+                    after[name]  = to;
+                    before[name] = from
+                }
+            }
+
+            Object.keys(after).length > 0 && records.push({key, before, after})
+        }
+
+        records.length > 0 && me.append({records})
+    }
+
+    /**
+     * @summary A field value as the plain data a row keeps: a `Date` as its ISO string, `undefined` as `null`,
+     * objects and arrays as copies.
+     * @param {*}   value
+     * @param {Set} [path] The objects on the way down, to refuse a cycle
+     * @returns {*} The plain value, or `undefined` for one a row cannot keep: a function, a class instance, an invalid
+     * `Date`, a cycle
+     */
+    toPlain(value, path=new Set()) {
+        let me   = this,
+            type = Neo.typeOf(value),
+            out, plain;
+
+        if (type === null) {
+            return null
+        }
+
+        if (type === 'Date') {
+            return Number.isNaN(value.getTime()) ? undefined : value.toISOString()
+        }
+
+        if (type === 'Array' || type === 'Object') {
+            if (path.has(value)) {
+                return
+            }
+
+            out = type === 'Array' ? [] : {};
+            path.add(value);
+
+            for (const key of Object.keys(value)) {
+                plain = me.toPlain(value[key], path);
+
+                if (plain === undefined) {
+                    path.delete(value);
+                    return
+                }
+
+                out[key] = plain
+            }
+
+            path.delete(value);
+
+            return out
+        }
+
+        return typeof value === 'boolean' || typeof value === 'number' || typeof value === 'string' ? value : undefined
+    }
+}
+
+export default Neo.setupClass(StoreHistory);

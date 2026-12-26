@@ -111,12 +111,13 @@ class Filter extends Base {
     }
 
     /**
-     * @summary True while this filter narrows the collection: enabled, with a callback or a non-empty value.
+     * @summary True while this filter narrows the collection: enabled, with a callback, a unary operator or a non-empty value.
      * @member {Boolean} effective
      */
     get effective() {
-        const me = this;
-        return !me.disabled && (!!me.filterBy || !(me.includeEmptyValues && (me.value === null || Neo.isEmpty(me.value))))
+        let me = this;
+        return !me.disabled && (!!me.filterBy || Filter.isUnaryOperator(me.operator)
+            || !(me.includeEmptyValues && (me.value === null || Neo.isEmpty(me.value))))
     }
 
     afterSetDisabled(...args) {
@@ -127,8 +128,8 @@ class Filter extends Base {
         this.fireChangeEvent(...args)
     }
 
-    afterSetFilterBy(value, oldValue) {
-        // todo
+    afterSetFilterBy(...args) {
+        this.fireChangeEvent(...args)
     }
 
     afterSetIsUpdating(value, oldValue) {
@@ -208,8 +209,8 @@ class Filter extends Base {
      * @protected
      */
     createEvaluator() {
-        const me    = this,
-              state = me.#readState(true);
+        let me    = this,
+            state = me.#readState(true);
 
         if (me.isFiltered !== Filter.prototype.isFiltered) {
             return (item, filteredItems, allItems) => me.isFiltered(item, filteredItems, allItems, state.typedKeys)
@@ -308,14 +309,14 @@ class Filter extends Base {
      * @private
      */
     #readState(scan, typedKeys=null) {
-        const me       = this,
-              disabled = me._disabled,
-              operator = me._operator,
-              value    = me._value;
+        let me       = this,
+            disabled = me._disabled,
+            operator = me._operator,
+            value    = me._value;
 
         return {
             disabled,
-            empty    : me.includeEmptyValues && (value === null || Neo.isEmpty(value)),
+            empty    : !Filter.isUnaryOperator(operator) && me.includeEmptyValues && (value === null || Neo.isEmpty(value)),
             filterBy : me._filterBy,
             operator,
             property : me._property,
@@ -353,18 +354,32 @@ class Filter extends Base {
     static ['>']  (a, b) {return a > b}
     static ['>='] (a, b) {return a >= b}
 
+    /**
+     * @summary Returns true when the record value does not start with the filter text (case-insensitive); nullish values are treated as `''`.
+     * @param {*} a Record value
+     * @param {*} b Filter text
+     * @returns {Boolean}
+     * @static
+     */
     static ['doesNotStartWith'](a, b) {
-        if (!Neo.isString(a)) {a = String(a)}
-        if (!Neo.isString(b)) {b = String(b)}
+        if (!Neo.isString(a)) {a = a == null ? '' : String(a)}
+        if (!Neo.isString(b)) {b = b == null ? '' : String(b)}
 
-        return !a?.toLowerCase().startsWith(b?.toLowerCase())
+        return !a.toLowerCase().startsWith(b.toLowerCase())
     }
 
+    /**
+     * @summary Returns true when the record value ends with the filter text (case-insensitive); nullish values are treated as `''`.
+     * @param {*} a Record value
+     * @param {*} b Filter text
+     * @returns {Boolean}
+     * @static
+     */
     static ['endsWith'](a, b) {
-        if (!Neo.isString(a)) {a = String(a)}
-        if (!Neo.isString(b)) {b = String(b)}
+        if (!Neo.isString(a)) {a = a == null ? '' : String(a)}
+        if (!Neo.isString(b)) {b = b == null ? '' : String(b)}
 
-        return a?.toLowerCase().endsWith(b?.toLowerCase()) || false
+        return a.toLowerCase().endsWith(b.toLowerCase())
     }
 
     static ['excluded'](a, b) {
@@ -385,12 +400,12 @@ class Filter extends Base {
     static getValueKey(value) {
         if (value === null) return 'null';
         if (value instanceof Date) {
-            const epoch = value.valueOf();
+            let epoch = value.valueOf();
             if (!Number.isFinite(epoch)) throw new TypeError('Invalid Date in scalar filter values');
             return 'date:' + epoch
         }
 
-        const type = typeof value;
+        let type = typeof value;
         if (type === 'undefined') return 'undefined';
         if (type === 'string') return 'string:' + value;
         if (type === 'boolean') return 'boolean:' + value;
@@ -407,8 +422,18 @@ class Filter extends Base {
      * @static
      */
     static typedIncluded(value, values) {
-        const key = Filter.getValueKey(value);
+        let key = Filter.getValueKey(value);
         return values.some(candidate => Filter.getValueKey(candidate) === key)
+    }
+
+    /**
+     * @summary True for operators that ignore the filter value and read the record value alone.
+     * @param {String} operator
+     * @returns {Boolean}
+     * @static
+     */
+    static isUnaryOperator(operator) {
+        return operator === 'isDefined' || operator === 'isUndefined'
     }
 
     static ['isDefined'](a, b) {
@@ -419,19 +444,42 @@ class Filter extends Base {
         return a === undefined
     }
 
+    /**
+     * @summary Returns true when the record value contains the filter text (case-insensitive); nullish values are treated as `''`.
+     * @param {*} a Record value
+     * @param {*} b Filter text
+     * @returns {Boolean}
+     * @static
+     */
     static ['like'](a, b) {
-        if (!Neo.isString(a)) {a = String(a)}
-        if (!Neo.isString(b)) {b = String(b)}
+        if (!Neo.isString(a)) {a = a == null ? '' : String(a)}
+        if (!Neo.isString(b)) {b = b == null ? '' : String(b)}
 
-        return a?.toLowerCase().includes(b?.toLowerCase()) || false
+        return a.toLowerCase().includes(b.toLowerCase())
     }
 
+    /**
+     * @summary Returns true when the record value starts with the filter text (case-insensitive); nullish values are treated as `''`.
+     * @param {*} a Record value
+     * @param {*} b Filter text
+     * @returns {Boolean}
+     * @static
+     */
     static ['startsWith'](a, b) {
-        if (!Neo.isString(a)) {a = String(a)}
-        if (!Neo.isString(b)) {b = String(b)}
+        if (!Neo.isString(a)) {a = a == null ? '' : String(a)}
+        if (!Neo.isString(b)) {b = b == null ? '' : String(b)}
 
-        return a?.toLowerCase().startsWith(b?.toLowerCase()) || false
+        return a.toLowerCase().startsWith(b.toLowerCase())
     }
 }
+
+/**
+ * Fires after a filtering config changes, or when a bulk update ends; no event fires while `isUpdating` is true.
+ * @event change
+ * @param {Object} data
+ * @param {String} data.operator The current filter operator
+ * @param {String} data.property The current property
+ * @param {*}      data.value    The current filter value
+ */
 
 export default Neo.setupClass(Filter);

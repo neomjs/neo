@@ -13,7 +13,9 @@ To specify an event handler, use `listeners: {}`, specifying in as many event/ha
 pairs as you need.
 
 The code below shows two text fields, with `listeners` for `change` and `focusEnter`.
-(The events for any component are documented in the API docs.)
+(The events for any component are documented in the API docs. For what a form field
+passes to its listeners, and when `change` fires versus `userChange`, see
+[Form and Field Events](../guides/userinteraction/Forms.md#7-form-and-field-events).)
 
 ```javascript live-preview
 import Container from '../container/Base.mjs';
@@ -160,3 +162,6 @@ export default Neo.setupClass(MainView);
 
 Listeners as view or controller methods, listeners added procedurally, and when a binding fits better than an event
 are covered in the reference page [Custom Events](../guides/userinteraction/events/CustomEvents.md).
+DOM events that arrive from the browser (clicks, form input, delegated targets) are covered in
+[DOM Events](../guides/userinteraction/events/DomEvents.md#the-worker-event-payload), including the
+serialized worker event payload (`data.target.data`, `data.path`, and `data.value` for form controls).

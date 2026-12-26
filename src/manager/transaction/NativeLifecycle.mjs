@@ -38,8 +38,7 @@ class NativeLifecycle extends Base {
      * @returns {Boolean}
      */
     get hasResources() {
-        return [...this.sources.values()].some(source =>
-            source.admissions.size || source.connections.size || source.owners.size || source.retirements.size)
+        return [...this.sources.keys()].some(sourceId => this.holdsWindow(sourceId))
     }
 
     /**
@@ -73,6 +72,7 @@ class NativeLifecycle extends Base {
      *     whose lineage did not bind again before its lease ended.
      * @param {Function} [effects.bindingExpired] Observes a formerly bound release awaiting native closure.
      * @param {Function} [effects.expired] Handles acknowledged cleanup of a provisional resource.
+     * @param {Function} [effects.leaseEnded] Runs after every lease that ends in the Group, its slot settled.
      * @returns {void}
      */
     registerSource(sourceId, effects) {
@@ -123,6 +123,16 @@ class NativeLifecycle extends Base {
      * @returns {Object|null}
      */
     getOwner(sourceId, workspaceKey) { return this.sources.get(sourceId)?.owners.get(workspaceKey) ?? null }
+
+    /**
+     * @summary Whether one source has a window open, on its way or closing.
+     * @param {String} sourceId
+     * @returns {Boolean}
+     */
+    holdsWindow(sourceId) {
+        let {admissions, connections, owners, retirements} = this.sources.get(sourceId) ?? {};
+        return [admissions, connections, owners, retirements].some(entries => entries?.size > 0)
+    }
 
     /**
      * @summary Resolves the key of an item's newest resource: a pending admission first, then a connection,
@@ -544,6 +554,8 @@ class NativeLifecycle extends Base {
                 await source.effects.expired?.({data, itemId, workspaceKey, entry, admission, vessel})
             }
         }
+        if (this.isDestroyed) return;
+        for (const source of this.sources.values()) source.active && source.effects.leaseEnded?.()
     }
 
     /**

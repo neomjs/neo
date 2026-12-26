@@ -1,7 +1,12 @@
-import Container     from '../../../src/container/Base.mjs';
-import DockWorkspace from '../../../src/dashboard/dock/Workspace.mjs';
-import InspectorPane from './InspectorPane.mjs';
-import StreamPane    from './StreamPane.mjs';
+import Button              from '../../../src/button/Base.mjs';
+import Component           from '../../../src/component/Base.mjs';
+import Container           from '../../../src/container/Base.mjs';
+import DockWorkspace       from '../../../src/dashboard/dock/Workspace.mjs';
+import InspectorPane       from './InspectorPane.mjs';
+import Label               from '../../../src/component/Label.mjs';
+import StreamPane          from './StreamPane.mjs';
+import ThemeSwitcher       from '../../../src/button/ThemeSwitcher.mjs';
+import WorkspaceController from './WorkspaceController.mjs';
 
 /**
  * @summary Multi-window dockable workspace for The Glass House studio.
@@ -10,6 +15,9 @@ import StreamPane    from './StreamPane.mjs';
  * with `enableDockTearOutLifecycle: true`. Popping `Live Surface` out into its own browser window keeps
  * its live component instances and `Neo.state.Provider` on the SharedWorker App Worker, so rival-lab
  * agents continue possessing it across OS windows without remounting.
+ *
+ * The header and the controller belong to the workspace, not to the page around it: the live session goes on in the
+ * other window while the page reloads.
  *
  * @class Neo.examples.dashboard.glassHouse.Workspace
  * @extends Neo.dashboard.dock.Workspace
@@ -22,9 +30,22 @@ class Workspace extends DockWorkspace {
          */
         className: 'Neo.examples.dashboard.glassHouse.Workspace',
         /**
+         * @member {Neo.controller.Component} controller=WorkspaceController
+         * @reactive
+         */
+        controller: WorkspaceController,
+        /**
+         * @member {Number} dockShellIndex=1 The header precedes the dock.
+         */
+        dockShellIndex: 1,
+        /**
          * @member {Boolean} enableDockTearOutLifecycle=true
          */
         enableDockTearOutLifecycle: true,
+        /**
+         * @member {String} initialHash='' The `#session=` hash of the page that opened this studio.
+         */
+        initialHash: '',
         /**
          * @member {Object} panes
          */
@@ -67,14 +88,14 @@ class Workspace extends DockWorkspace {
     }
 
     /**
-     * Guard ensuring `studioReady` fires once on initial workspace projection.
-     * @member {Boolean} studioReadyFired=false
+     * Guard ensuring the studio starts on the first projection only, not when a reloaded page takes the workspace back.
+     * @member {Boolean} studioStarted=false
      * @protected
      */
-    studioReadyFired = false
+    studioStarted = false
 
     /**
-     * @summary Fires `studioReady` once the initial dock projection finishes materializing panes.
+     * @summary Starts the studio once the initial dock projection finishes materializing panes.
      * @param {Boolean} value
      * @param {Boolean} oldValue
      * @returns {Promise|null}
@@ -84,10 +105,10 @@ class Workspace extends DockWorkspace {
         let me      = this,
             promise = super.afterSetMounted(value, oldValue);
 
-        if (value && !me.studioReadyFired) {
-            me.studioReadyFired = true;
+        if (value && !me.studioStarted) {
+            me.studioStarted = true;
             Promise.resolve(promise).then(() => {
-                !me.isDestroyed && me.fire('studioReady', {workspace: me})
+                !me.isDestroyed && me.controller.initStudio(me.initialHash)
             })
         }
 
@@ -110,6 +131,73 @@ class Workspace extends DockWorkspace {
     getStudioPane(key) {
         let declaration = this.getPaneDeclaration(key);
         return (declaration && Neo.get(declaration.id)) || null
+    }
+
+    /**
+     * @summary Mounts the studio header above the dock.
+     * @protected
+     */
+    onAfterConstructed() {
+        super.onAfterConstructed();
+
+        this.add({
+            module: Container,
+            cls   : ['neo-example-glasshouse-header'],
+            flex  : 'none',
+            layout: {align: 'center', ntype: 'hbox', wrap: 'wrap'},
+            items : [{
+                module: Component,
+                cls   : ['neo-example-glasshouse-brand'],
+                flex  : 1,
+                html  : '<b>The Glass House</b> <span>A2UI 1.0 &times; Neural Link possession. Pop any pane out &mdash; state stays live.</span>'
+            }, {
+                module   : Button,
+                cls      : ['neo-example-glasshouse-play-btn'],
+                flex     : 'none',
+                handler  : 'onPlayChoreography',
+                reference: 'play-btn',
+                text     : 'Play Choreography'
+            }, {
+                module   : Button,
+                flex     : 'none',
+                handler  : 'onStepNext',
+                reference: 'step-btn',
+                text     : 'Step 2/6'
+            }, {
+                module   : Button,
+                flex     : 'none',
+                handler  : 'onResetSession',
+                reference: 'reset-btn',
+                text     : 'Reset'
+            }, {
+                module   : Label,
+                cls      : ['neo-example-glasshouse-pill'],
+                flex     : 'none',
+                reference: 'permanence-pill',
+                text     : 'Remounts: 0'
+            }, {
+                module   : Label,
+                cls      : ['neo-example-glasshouse-pill'],
+                flex     : 'none',
+                reference: 'lock-pill',
+                text     : 'Locks: 0'
+            }, {
+                module: ThemeSwitcher,
+                flex  : 'none'
+            }]
+        })
+    }
+
+    /**
+     * @summary Links each pane to the studio's controller, so its buttons drive the session from any window.
+     * @param {String} itemId
+     * @param {Object} item The persisted item record.
+     * @returns {Object|Neo.component.Base}
+     */
+    resolvePane(itemId, item) {
+        let pane = super.resolvePane(itemId, item);
+
+        return pane instanceof Component ? pane : {...pane, controller: {parent: this.controller}}
     }
 }
 

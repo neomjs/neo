@@ -1,10 +1,11 @@
-import ClassSystemUtil from '../util/ClassSystem.mjs';
-import Component       from './Base.mjs';
-import HelixModel      from '../selection/HelixModel.mjs';
-import Matrix          from '../util/Matrix.mjs';
-import NeoArray        from '../util/Array.mjs';
-import Store           from '../data/Store.mjs';
-import StoreLoading    from '../mixin/StoreLoading.mjs';
+import ClassSystemUtil           from '../util/ClassSystem.mjs';
+import Component                 from './Base.mjs';
+import HelixModel                from '../selection/HelixModel.mjs';
+import Matrix                    from '../util/Matrix.mjs';
+import NeoArray                  from '../util/Array.mjs';
+import Store                     from '../data/Store.mjs';
+import StoreLoading              from '../mixin/StoreLoading.mjs';
+import {moveImage, resourcePath} from '../util/windowImage.mjs';
 
 const itemsMounted = Symbol.for('itemsMounted');
 const lockWheel    = Symbol.for('lockWheel'); // we can not use itemsMounted, since it is connected to onSort()
@@ -116,8 +117,8 @@ class Helix extends Component {
         imageField: 'image',
         /**
          * The path to the images folder
-         * Will get set inside afterSetWindowId() to avoid issues inside the webpack builds
-         * @member {String|null} imageSource_=Neo.config.resourcesPath + 'examples/'
+         * Defaults to the owning window's resources when no custom source is set.
+         * @member {String|null} imageSource_=null
          * @reactive
          */
         imageSource_: null,
@@ -301,9 +302,9 @@ class Helix extends Component {
     construct(config) {
         super.construct(config);
 
-        const me    = this,
-              pan   = {bubble: false, fn: me.onGesturePan, local: true},
-              pinch = {bubble: false, fn: me.onGesturePinch, local: true};
+        let me    = this,
+            pan   = {bubble: false, fn: me.onGesturePan, local: true},
+            pinch = {bubble: false, fn: me.onGesturePinch, local: true};
 
         me[itemsMounted] = false;
         me[lockWheel]    = true;
@@ -372,7 +373,7 @@ class Helix extends Component {
     afterSetImageSource(value, oldValue) {
         let me = this;
 
-        if (oldValue) {
+        if (me.vnodeInitialized && me.store) {
             me.getItemsRoot().cn = [];
             me.createItems()
         }
@@ -452,7 +453,7 @@ class Helix extends Component {
      * @protected
      */
     afterSetSelectionModel(value, oldValue) {
-        this.vnodeInitialized && value.register(this)
+        this.isConstructed && value?.register(this)
     }
 
     /**
@@ -477,12 +478,18 @@ class Helix extends Component {
      * @protected
      */
     afterSetWindowId(value, oldValue) {
-        super.afterSetWindowId(value, oldValue);
-        this.resetGestureMotion();
+        let me = this;
 
-        if (value) {
-            let appConfig = Neo.windowConfigs?.[value] || Neo.config;
-            this.imageSource = appConfig.resourcesPath + 'examples/'
+        super.afterSetWindowId(value, oldValue);
+        me.resetGestureMotion();
+
+        if (value && oldValue && me._imageSource == null) {
+            let from = resourcePath(oldValue) + 'examples/',
+                to   = resourcePath(value) + 'examples/';
+
+            if (from !== to) {
+                me.getItemsRoot().cn.forEach(item => moveImage(item.cn?.[0], from, to))
+            }
         }
     }
 
@@ -535,6 +542,16 @@ class Helix extends Component {
                 me.transitionTimeouts.push(timeoutId)
             })
         }
+    }
+
+    /**
+     * @summary Keeps an explicit image source fixed and resolves the default per window.
+     * @param {String|null} value Configured source, or null for the window default
+     * @returns {String}
+     * @protected
+     */
+    beforeGetImageSource(value) {
+        return value ?? resourcePath(this.windowId) + 'examples/'
     }
 
     /**
@@ -708,6 +725,15 @@ class Helix extends Component {
                 })
             })
         }
+    }
+
+    /**
+     * @summary Destroys the owned selection model before tearing down the Helix component.
+     * @param {...*} args
+     */
+    destroy(...args) {
+        this.selectionModel?.destroy?.();
+        super.destroy(...args)
     }
 
     /**
@@ -1046,12 +1072,12 @@ class Helix extends Component {
      */
     onGesturePinch(data) {
         this.recordGestureMotion(this.#gestureMotion.depth, data, gesture => {
-            const {scale} = data;
+            let {scale} = data;
 
             if (!Number.isFinite(scale) || scale <= 0) return 0;
 
-            const distance = Math.max(this.perspective - (this.translateZ + gesture.pending), this.perspective),
-                  delta    = distance * (1 - gesture.scale / scale);
+            let distance = Math.max(this.perspective - (this.translateZ + gesture.pending), this.perspective),
+                delta    = distance * (1 - gesture.scale / scale);
 
             gesture.scale = scale;
             return delta
@@ -1071,7 +1097,7 @@ class Helix extends Component {
             motion.active = {id: gestureId, pending: 0, scale: 1}
         }
 
-        const {active} = motion;
+        let {active} = motion;
         if (!active || active.id !== gestureId) return;
 
         if (phase === 'cancel' || !this.mouseWheelEnabled || this[lockWheel]) {
@@ -1079,7 +1105,7 @@ class Helix extends Component {
             return
         }
 
-        const delta = getStep(active);
+        let delta = getStep(active);
         if (delta && Number.isFinite(delta)) {
             active.pending += delta;
             this.scheduleGestureFrame()
@@ -1099,8 +1125,8 @@ class Helix extends Component {
     async scheduleGestureFrame() {
         if (!this.mounted || this.#gestureFrame) return;
 
-        const {windowId} = this,
-              frame      = this.#gestureFrame = {windowId};
+        let {windowId} = this,
+            frame      = this.#gestureFrame = {windowId};
 
         try {
             await Neo.Main.nextAnimationFrame({windowId});
@@ -1108,18 +1134,18 @@ class Helix extends Component {
             if (this.#gestureFrame !== frame || !this.mounted || this.isDestroying || this.isDestroyed) return;
             this.#gestureFrame = null;
 
-            const takeDelta = motion => {
-                const {active, ended} = motion,
-                      delta           = ended + (active?.pending ?? 0);
+            let takeDelta = motion => {
+                let {active, ended} = motion,
+                    delta           = ended + (active?.pending ?? 0);
 
                 if (active) active.pending = 0;
                 motion.ended = 0;
                 return delta
             };
 
-            const {depth, rotation} = this.#gestureMotion,
-                  rotationDelta     = takeDelta(rotation),
-                  depthDelta        = takeDelta(depth);
+            let {depth, rotation} = this.#gestureMotion,
+                rotationDelta     = takeDelta(rotation),
+                depthDelta        = takeDelta(depth);
 
             if (this.mouseWheelEnabled && !this[lockWheel]) {
                 await this.applyGestureMotion(rotationDelta, depthDelta)
@@ -1141,26 +1167,26 @@ class Helix extends Component {
      * @protected
      */
     applyGestureMotion(rotationDelta, depthDelta) {
-        const next = (key, delta) => {
-                  const value = this[key] + delta;
+        let next = (key, delta) => {
+                let value = this[key] + delta;
 
-                  if (!delta || !Number.isFinite(value)) return this[key];
+                if (!delta || !Number.isFinite(value)) return this[key];
 
-                  const [min, max] = this.gestureBounds?.[key] ?? [];
-                  return Number.isFinite(min) && Number.isFinite(max) && min <= max
-                      ? Math.max(min, Math.min(max, value))
-                      : value
-              },
-              rotation        = next('rotationAngle', rotationDelta),
-              depth           = next('translateZ', depthDelta),
-              rotationChanged = rotation !== this.rotationAngle,
-              depthChanged    = depth !== this.translateZ;
+                let [min, max] = this.gestureBounds?.[key] ?? [];
+                return Number.isFinite(min) && Number.isFinite(max) && min <= max
+                    ? Math.max(min, Math.min(max, value))
+                    : value
+            },
+            rotation        = next('rotationAngle', rotationDelta),
+            depth           = next('translateZ', depthDelta),
+            rotationChanged = rotation !== this.rotationAngle,
+            depthChanged    = depth !== this.translateZ;
 
         if (rotationChanged || depthChanged) {
             this._rotationAngle = rotation;
             this._translateZ    = depth;
 
-            const rendered = this.refresh();
+            let rendered = this.refresh();
 
             if (rotationChanged) this.fire('changeRotation', rotation);
             if (depthChanged) this.fire('changeTranslateZ', depth);
@@ -1269,7 +1295,7 @@ class Helix extends Component {
      * @summary Applies the post-sort transforms. Reordering is NOT done here.
      *
      * `data.Store` re-fires a sort as a `load` (`Store.onCollectionSort`), and this component binds
-     * both events — so a single sort already drives {@link Helix#onStoreLoad}, which rebuilds the item
+     * both events — so a single sort already drives {@link #onStoreLoad}, which rebuilds the item
      * vdom in the new order and lets the differ reorder the DOM. This method used to hand-write one
      * `moveNode` delta per item on top of that, giving every sort two independent reorder passes over
      * the same nodes: ~1176 moves where 590 suffice, on 590 items. Node reordering is the expensive
@@ -1347,5 +1373,41 @@ Object.defineProperties(Helix.prototype, {
     afterSetTranslateY   : cfg,
     afterSetTranslateZ   : cfg
 });
+
+/**
+ * Fires on every move of the mouse wheel, with `mouseWheelEnabled`, even when the angle stays, and when a gesture
+ * turned the helix. Code which writes `rotationAngle` fires nothing. The argument is the angle itself, not an object.
+ * @event changeRotation
+ * @param {Number} rotationAngle
+ */
+
+/**
+ * Fires on every move of the mouse wheel, with `mouseWheelEnabled`, even when the depth stays, and when a gesture moved
+ * the helix in depth. Code which writes `translateZ` fires nothing. The argument is the value itself, not an object.
+ * @event changeTranslateZ
+ * @param {Number} translateZ
+ */
+
+/**
+ * Fires for every click in the helix, also beside the items.
+ * @event itemClick
+ * @param {Object}              data           The data of the DOM click event
+ * @param {Neo.component.Helix} data.component
+ * @param {Object[]}            data.path      The DOM nodes of the click, from the inside out
+ */
+
+/**
+ * Fires after the items got rendered. It fires again each time they get rebuilt, for example after a store load or
+ * sort, and can fire before there is any item. Carries no data.
+ * @event itemsMounted
+ */
+
+/**
+ * Fires when a click or an arrow key selects an item, also one which is selected already. Code which selects an item
+ * fires only `selectionChange` on the {@link Neo.selection.HelixModel selection model}.
+ * @event select
+ * @param {Object}          data
+ * @param {Neo.data.Record} data.record
+ */
 
 export default Neo.setupClass(Helix);

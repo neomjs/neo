@@ -296,6 +296,75 @@ test.describe('SharedCanvas renderer admission', () => {
         expect(events).toEqual([]);
     });
 
+    /**
+     * @summary Shows a host in one window after another and records what each window's workers are asked for.
+     * It is unmounted in between, unless it moves `live`.
+     */
+    async function visit(load, windowIds, {live=false}={}) {
+        const {DomAccess} = Neo.main, steps = [];
+
+        Neo.ns('Test.SharedCanvasAdmission').Renderer = renderer;
+        Neo.worker.Canvas.loadModule = ({windowId}) => {steps.push(`load ${windowId}`); return load(windowId);};
+        Neo.main.DomAccess = {async transferCanvasToWorker({windowId}) {
+            steps.push(`transfer ${windowId}`);
+            return {transferred:false, reason:'invalid-canvas-state'};
+        }};
+
+        try {
+            const host = create({offscreen:true, windowId:windowIds[0]});
+
+            host.timeout = async () => {}; // a visit runs in microtasks only, so it is over before the next task
+
+            for (const windowId of windowIds) {
+                live || (host.mounted = false);
+                host.windowId = windowId;
+                host.mounted  = true;
+                await new Promise(resolve => setTimeout(resolve));
+            }
+        } finally {
+            Neo.main.DomAccess = DomAccess;
+        }
+
+        return steps;
+    }
+
+    test('a host loads its renderer once in every window it arrives in, before its canvas moves there', async () => {
+        expect(await visit(async () => ({success:true}), ['first', 'first', 'reloaded'])).toEqual([
+            'load first', 'transfer first', 'transfer first', 'load reloaded', 'transfer reloaded'
+        ]);
+        expect(events).toEqual([]);
+    });
+
+    for (const live of [false, true]) {
+        test(`a load that fails in one window keeps the canvas out of it, and the next window asks again${live ? ', also when the canvas stays mounted' : ''}`, async () => {
+            const load = async windowId => ({error:'refused', success:windowId !== 'refusing'});
+
+            expect(await visit(load, ['first', 'refusing', 'next'], {live})).toEqual([
+                'load first', 'transfer first', 'load refusing', 'load next', 'transfer next'
+            ]);
+            expect(events).toHaveLength(1);
+            expect(events[0]).toMatchObject({message:'refused', reason:'module-load-failed', windowId:'refusing'});
+        });
+    }
+
+    test('a window that closes during the load is no failure of the renderer', async () => {
+        const {isDeparture} = Neo.currentWorker;
+
+        Neo.currentWorker.isDeparture = (error, windowId) => error.message === 'gone' && windowId === 'closing';
+
+        try {
+            expect(await visit(async windowId => {
+                if (windowId === 'closing') throw new Error('gone');
+                return {success:true};
+            }, ['first', 'closing', 'first'])).toEqual([
+                'load first', 'transfer first', 'load closing', 'load first', 'transfer first'
+            ]);
+            expect(events).toEqual([]);
+        } finally {
+            Neo.currentWorker.isDeparture = isDeparture;
+        }
+    });
+
     test('close during graph initialization releases its original owner once and prevents late readiness', async () => {
         Neo.ns('Test.SharedCanvasAdmission').Renderer = renderer;
         const graph = deferred(), started = deferred();

@@ -78,7 +78,7 @@ class Component extends ContentComponent {
             let renderedValue;
 
             if (key === 'subIssues' && Array.isArray(value)) {
-                const ticketHref = StringUtil.toRouteHref('/news/tickets/', me.windowId);
+                let ticketHref = StringUtil.toRouteHref('/news/tickets/', me.windowId);
 
                 renderedValue = value.map(issue => {
                     return `<div class="neo-sub-issue">${issue
@@ -243,8 +243,8 @@ class Component extends ContentComponent {
         me.timelineData.unshift({
             id   : bodyId,
             ...me.getAvatarRecordProps(author),
-            name : 'Description',
-            tag  : 'body'
+            name: 'Description',
+            tag : 'body'
         });
 
         let bodyItemHtml = `
@@ -299,26 +299,26 @@ ${fullHtml}
      * @returns {String}
      */
     renderTimeline(content) {
-        let me          = this,
+        let me                        = this,
             {commitsUrl, repoUserUrl} = me,
-            html        = '<div class="neo-ticket-timeline">',
-            lines       = content.split('\n'),
-            commentBuf  = [],
-            currentUser = null,
-            currentDate = null,
-            i           = 0,
-            len         = lines.length,
+            html                      = '<div class="neo-ticket-timeline">',
+            lines                     = content.split('\n'),
+            commentBuf                = [],
+            currentUser               = null,
+            currentDate               = null,
+            i                         = 0,
+            len                       = lines.length,
             id, line, match, icon, actionCls;
 
-        const flushComment = () => {
+        let flushComment = () => {
             if (commentBuf.length > 0) {
                 id = `timeline-${me.record.id}-${me.timelineData.length + 1}`;
 
                 me.timelineData.push({
                     id,
                     ...me.getAvatarRecordProps(currentUser),
-                    name : `Comment (${currentUser})`,
-                    tag  : 'comment'
+                    name: `Comment (${currentUser})`,
+                    tag : 'comment'
                 });
 
                 let body = me.wrapMarkdownTables(marked.parse(commentBuf.join('\n')));
@@ -352,7 +352,7 @@ ${fullHtml}
                 icon      = 'fa-circle-dot'; // Default
                 actionCls = '';
 
-                const eventType = [
+                let eventType = [
                     {key: 'added the `',      icon: 'fa-tag'},
                     {key: 'removed the `',    icon: 'fa-tag'},
                     {key: 'assigned',         icon: 'fa-user-pen'},
@@ -418,8 +418,8 @@ ${fullHtml}
                     color, // Pass resolved hex color
                     icon,
                     id,
-                    name : entryName,
-                    tag  : 'event'
+                    name: entryName,
+                    tag : 'event'
                 });
 
                 // Apply color style if present, otherwise default

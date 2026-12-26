@@ -116,7 +116,7 @@ test.describe('Neo.component.Base#getTheme — the closest theme through the com
         expect(root.items[0].getTheme(), 'no start theme: the first listed theme paints first').toBe(themes[0]);
         expect(other, 'the arm needs a second listed theme').not.toBe(themes[0]);
 
-        // MicroLoader resolved another listed theme (`?theme=`, a stored choice, the OS scheme), which Main stamps on the body
+        // App worker resolved another listed theme (`?theme=`, a stored choice, the OS scheme), which Stylesheet#setThemeMap stamps on the body
         Neo.config.startTheme = other;
 
         try {

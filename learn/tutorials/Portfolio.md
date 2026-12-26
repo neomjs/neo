@@ -31,7 +31,7 @@ Run the Neo workspace generator with the portfolio template:
 npx neo-app@latest --template portfolio
 ```
 
-> **Availability note:** The `--template portfolio` option requires the `neo-app` release that includes the portfolio starter template. If an older cached `npx` package runs without `--template`, run `npx neo-app@latest --template portfolio` once published.
+> If an older version of `neo-app` doesn't recognize `--template`, use `neo-app@latest` as shown above.
 
 Accepting the template's defaults creates:
 
@@ -58,7 +58,7 @@ Open a second terminal (keeping the local preview server running in the first) a
 cd portfolio
 ```
 
-The generated shell is intentionally clean and uncluttered so your own voice and work take center stage rather than placeholder marketing copy. Open `apps/portfolio/profile.mjs` in your editor and replace the starter fields (`name`, `role`, `introduction`, `about`, optional `email`, and `projects`) with your own. For example, add your first project entry inside `projects`:
+Open `apps/portfolio/profile.mjs` and replace the starter text with your own details. The `projects` array starts empty. Here's what it looks like with one project.
 
 ```javascript readonly
 projects: [{
@@ -69,7 +69,7 @@ projects: [{
 ```
 
 1. **Identity & headline:** Set `name`, `role`, `introduction`, and `about`, plus an optional `email` address if you want a contact link rendered.
-2. **Original projects:** Replace the example entry in `projects` with at least one real project you built or meaningfully extended (`title`, `description`, and an `https://` or `http://` `url` to a working demo or source repository).
+2. **Original projects:** Add your first project to `projects` with a `title` and a `description` of what you built or extended. To link to a working demo or source repository, include an optional `url` starting with `https://` or `http://`.
 3. **Reload in development:** Save `apps/portfolio/profile.mjs` and refresh your local browser tab to confirm your headline, links, and project entries render cleanly across both desktop and narrow mobile widths.
 
 Treat the generated shell as a starting structure, not a cage. Because it is an ordinary Neo.mjs application under `apps/portfolio/`, you can reshape `apps/portfolio/view/Viewport.mjs`, customize `resources/css/src/apps/portfolio/Viewport.css` (then run `npm run build-themes -- -n -e dev` and reload), or swap themes whenever you are ready.

@@ -41,6 +41,7 @@ function makeHost() {
         fire              : () => {},
         hideDelay         : 40,
         hideDelayTaskId   : null,
+        id                : `delay-timers-${hostWindows}`,
         initVnode         : async () => { host.mounted = true; shows.push(Date.now()); await null; await host.alignTo() },
         isDestroyed       : false,
         mounted           : false,

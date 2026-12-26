@@ -27,6 +27,8 @@ export function registerInstanceServiceMethods(serviceMap, service) {
 }
 
 /**
+ * @summary JSON-RPC service creating JSON-addressable Neo instances and replaying undo/redo records across dock and non-dock sessions.
+ *
  * Handles generic instance-related Neural Link requests.
  * @class Neo.ai.client.InstanceService
  * @extends Neo.ai.client.Service
@@ -48,7 +50,7 @@ class InstanceService extends Service {
      * @returns {Object}
      */
     getInstanceProperties({id, properties}) {
-        const
+        let
             instance = Neo.get(id),
             result   = {};
 
@@ -71,9 +73,9 @@ class InstanceService extends Service {
      * @returns {Object}
      */
     findInstances({selector, returnProperties}) {
-        const instances = Neo.manager.Instance.find(selector).map(instance => {
+        let instances = Neo.manager.Instance.find(selector).map(instance => {
             if (Array.isArray(returnProperties) && returnProperties.length > 0) {
-                const props = {};
+                let props = {};
                 returnProperties.forEach(prop => {
                     props[prop] = this.safeSerialize(Neo.ns(prop, false, instance))
                 });
@@ -107,7 +109,7 @@ class InstanceService extends Service {
      * @returns {Object} `{id, className, parentId?}`
      */
     createInstance({className, config={}, ntype, parentId}, context) {
-        const
+        let
             createConfig = this.buildCreateInstanceConfig({className, config, ntype}),
             // Deep-snapshot the resolved config BEFORE instantiation: Neo.ntype / Neo.create → construct
             // consumes the `ntype` / `className` meta keys off createConfig, so the redo forward-op must
@@ -162,7 +164,7 @@ class InstanceService extends Service {
                 parentId
             }));
 
-            const result = {
+            let result = {
                 id       : attachedInstance.id,
                 className: attachedInstance.className
             };
@@ -202,7 +204,7 @@ class InstanceService extends Service {
 
         this.rejectModuleBearingCreateConfig(config);
 
-        const
+        let
             resolvedClassName = className ?? config.className,
             resolvedNtype     = ntype     ?? config.ntype;
 
@@ -230,7 +232,7 @@ class InstanceService extends Service {
             throw new Error('create_instance: provide `className` or `ntype` to instantiate.')
         }
 
-        const createConfig = {...config};
+        let createConfig = {...config};
 
         if (resolvedClassName) {
             delete createConfig.ntype;
@@ -318,7 +320,7 @@ class InstanceService extends Service {
 
         seen.add(value);
 
-        const prototype = Object.getPrototypeOf(value);
+        let prototype = Object.getPrototypeOf(value);
 
         if (!Array.isArray(value) && prototype && prototype !== Object.prototype) {
             throw new Error(`replay_transaction: class-backed data cannot be replayed at ${path}.`)
@@ -353,13 +355,13 @@ class InstanceService extends Service {
             return null
         }
 
-        const id = instance?.id;
+        let id = instance?.id;
 
         if (typeof id !== 'string' || id === '') {
             return null
         }
 
-        const targetSubtreePath = parentId
+        let targetSubtreePath = parentId
             ? deriveSubtreePath(id, cid => Neo.getComponent(cid)?.parentId)
             : [`instance:${id}`];
 
@@ -367,7 +369,7 @@ class InstanceService extends Service {
             return null
         }
 
-        const forwardArgs = {config: this.safeSerialize(config)};
+        let forwardArgs = {config: this.safeSerialize(config)};
 
         if (parentId) {
             forwardArgs.parentId = parentId
@@ -399,14 +401,14 @@ class InstanceService extends Service {
             throw new Error('destroy_instance is an internal undo/redo replay target.')
         }
 
-        const instance = Neo.get(id);
+        let instance = Neo.get(id);
 
         if (!instance) {
             throw new Error(`Instance not found: ${id}`)
         }
 
         if (Neo.getComponent(id)) {
-            const acquisition = this.assertWritable(context, id);
+            let acquisition = this.assertWritable(context, id);
 
             try {
                 instance.destroy(true);
@@ -423,21 +425,55 @@ class InstanceService extends Service {
     }
 
     /**
+     * @summary Names what a write left different from what was sent, so an agent learns it from the answer and not from a second call.
+     *
+     * A `beforeSet…` hook may keep the old value or change the new one, and `set()` puts a name that is no config onto the
+     * instance as a plain field. From outside both look like success.
+     * @param {Object} params
+     * @param {Neo.core.Base} params.instance
+     * @param {Object} params.properties What was sent.
+     * @param {String[]} params.unknown The sent names the instance did not have before the write.
+     * @returns {Object} Empty when everything stands as sent. Otherwise `actual`, the scalar that stands under each name in place
+     * of what was sent, and `unknown`. Where an object, an array or an instance stands, nothing is said: it was merged or
+     * created from what was sent, and an echo would cost the agent more than it tells. Nor where JSON has no word for what
+     * stands, as for a function.
+     * @protected
+     */
+    getSetDeviations({instance, properties, unknown}) {
+        let actual = {};
+
+        if (!instance.isDestroyed) {
+            Object.entries(properties).forEach(([key, value]) => {
+                let current = instance[key] ?? null;
+
+                if (current !== (value ?? null) && (current === null || ['boolean', 'string'].includes(typeof current) || Number.isFinite(current))) {
+                    actual[key] = current
+                }
+            })
+        }
+
+        return {
+            ...(Object.keys(actual).length > 0 && {actual}),
+            ...(unknown.length > 0 && {unknown})
+        }
+    }
+
+    /**
      * Sets properties on a specific instance by its ID.
      * @param {Object} params
      * @param {String} params.id
      * @param {Object} params.properties
      * @param {Object|null} [context] The Bridge-stamped agent writer pair (2nd dispatch arg); null/undefined = legacy.
-     * @returns {Object}
+     * @returns {Object} `{success: true}`, plus what {@link #getSetDeviations} found.
      */
     setInstanceProperties({id, properties}, context) {
-        const instance = Neo.get(id);
+        let instance = Neo.get(id);
 
         if (!instance) {
             throw new Error(`Instance not found: ${id}`)
         }
 
-        const acquisition = this.assertWritable(context, id);
+        let acquisition = this.assertWritable(context, id);
 
         let mutationStarted = false;
 
@@ -447,15 +483,17 @@ class InstanceService extends Service {
             // malformed / unserializable reverse is dropped, never thrown into the write path. A replay
             // (`context.undoReplay`, set by {@link #undo} / {@link #redo}) is NOT captured — re-applying a captured op
             // must never enqueue a new transaction.
-            const undoOp = context?.undoReplay ? null : this.buildSetReverse({context, id, instance, properties});
+            let undoOp  = context?.undoReplay ? null : this.buildSetReverse({context, id, instance, properties}),
+                unknown = Object.keys(properties).filter(key => !(key in instance));
 
             mutationStarted = true;
-            instance.set(properties);
+            // A copy, for set() deletes every key it is given that is no config
+            instance.set({...properties});
 
             this.recordUndo(context, undoOp);
             this.finishWritable(acquisition);
 
-            return {success: true}
+            return {success: true, ...this.getSetDeviations({instance, properties, unknown})}
         } catch (error) {
             this.failWritable(acquisition, error, mutationStarted ? 'unknown' : 'pre-mutation');
             throw error
@@ -480,13 +518,13 @@ class InstanceService extends Service {
             return null
         }
 
-        const targetSubtreePath = deriveSubtreePath(id, cid => Neo.getComponent(cid)?.parentId);
+        let targetSubtreePath = deriveSubtreePath(id, cid => Neo.getComponent(cid)?.parentId);
 
         if (!targetSubtreePath) {
             return null
         }
 
-        const oldValues = {};
+        let oldValues = {};
 
         Object.keys(properties).forEach(key => {
             oldValues[key] = this.safeSerialize(Neo.ns(key, false, instance))
@@ -533,13 +571,13 @@ class InstanceService extends Service {
             return null
         }
 
-        const newId = result?.id;
+        let newId = result?.id;
 
         if (typeof newId !== 'string' || newId === '') {
             return null
         }
 
-        const targetSubtreePath = deriveSubtreePath(newId, cid => Neo.getComponent(cid)?.parentId);
+        let targetSubtreePath = deriveSubtreePath(newId, cid => Neo.getComponent(cid)?.parentId);
 
         if (!targetSubtreePath) {
             return null
@@ -587,7 +625,7 @@ class InstanceService extends Service {
             return null
         }
 
-        const
+        let
             parentId = instance.parentId,
             parent   = parentId ? Neo.getComponent(parentId) : null;
 
@@ -595,7 +633,7 @@ class InstanceService extends Service {
             return null // a parentless / unresolvable target cannot be re-inserted — fail-closed
         }
 
-        const
+        let
             index  = parent.indexOf(id),
             config = this.safeSerialize(typeof instance.toJSON === 'function' ? instance.toJSON() : null);
 
@@ -603,7 +641,7 @@ class InstanceService extends Service {
             return null
         }
 
-        const targetSubtreePath = deriveSubtreePath(parentId, cid => Neo.getComponent(cid)?.parentId);
+        let targetSubtreePath = deriveSubtreePath(parentId, cid => Neo.getComponent(cid)?.parentId);
 
         if (!targetSubtreePath) {
             return null
@@ -650,17 +688,17 @@ class InstanceService extends Service {
      * @returns {Promise<Object>}
      */
     async moveLegacyCursor(action, context) {
-        const flag = action === 'undo' ? 'undone' : 'redone', service = this.client?.transactionService;
+        let flag = action === 'undo' ? 'undone' : 'redone', service = this.client?.transactionService;
         if (!this.transactionOwner(context)) return {[flag]: false, reason: 'no-writer-identity'};
         if (!service) return {[flag]: false, reason: 'no-transaction-service'};
-        const id = {agentId: context.agentId, sessionId: context.sessionId};
-        const rows = service.stackOf({id})[action === 'undo' ? 'committed' : 'redo'], tx = rows.at(-1);
+        let id   = {agentId: context.agentId, sessionId: context.sessionId};
+        let rows = service.stackOf({id})[action === 'undo' ? 'committed' : 'redo'], tx = rows.at(-1);
         if (!tx) return {[flag]: false, reason: `nothing-to-${action}`};
-        const ops = tx.ops.slice(), direction = action === 'undo' ? 'reverse' : 'forward';
+        let ops = tx.ops.slice(), direction = action === 'undo' ? 'reverse' : 'forward';
         if (action === 'undo') ops.reverse();
         try {
             for (const op of ops) {
-                const result = await this.client.handleRequest(op[direction].tool, op[direction].args, {...context, undoReplay: true});
+                let result = await this.client.handleRequest(op[direction].tool, op[direction].args, {...context, undoReplay: true});
                 if (result && ['applied', 'success', 'switched', 'replayed'].some(key => result[key] === false)) {
                     throw new Error(result.reason ?? result.errors?.join('; ') ?? 'operation refused')
                 }
@@ -668,7 +706,7 @@ class InstanceService extends Service {
         } catch (error) {
             return {[flag]: false, reason: `${action}-denied: ${error.message}`}
         }
-        const {txId} = service[action]({id});
+        let {txId} = service[action]({id});
         return {[flag]: true, txId, [action === 'undo' ? 'reverted' : 'reapplied']: ops.length}
     }
 
@@ -680,10 +718,10 @@ class InstanceService extends Service {
      * @returns {Promise<Object>} Structured cursor outcome.
      */
     async moveGroupCursor(groupId, action, context) {
-        const flag = action === 'undo' ? 'undone' : 'redone', manager = Neo.manager?.Transaction;
+        let flag = action === 'undo' ? 'undone' : 'redone', manager = Neo.manager?.Transaction;
         if (!manager?.get(groupId)) return {[flag]: false, reason: 'unknown-group', groupId};
         try {
-            const result = await this.withGroupWrite(groupId, context, () => manager[action]({groupId,
+            let result = await this.withGroupWrite(groupId, context, () => manager[action]({groupId,
                 provenance: {agentId: context.agentId, sessionId: context.sessionId}}));
             return {[flag]: !!result.row, groupId, transactionId: result.transactionId,
                 cursor: manager.get(groupId).history?.cursor ?? -1}
@@ -701,9 +739,9 @@ class InstanceService extends Service {
      */
     async withGroupWrite(groupId, context, write) {
         if (!this.transactionOwner(context)) throw new Error('no-writer-identity');
-        const group = Neo.manager.Transaction.get(groupId), acquired = [];
+        let group = Neo.manager.Transaction.get(groupId), acquired = [];
         if (!group) throw new Error('unknown-group');
-        const ids = [...new Set([...group.participants.values()].filter(entry => entry.getDocument)
+        let ids = [...new Set([...group.participants.values()].filter(entry => entry.getDocument)
             .map(entry => entry.componentId))];
         if (!ids.length || ids.some(id => typeof id !== 'string' || !id)) throw new Error('dock-owner-unresolvable');
         try {
@@ -728,21 +766,21 @@ class InstanceService extends Service {
      */
     async listTransactions(params, context) {
         if (params?.groupId !== undefined) {
-            const group = Neo.manager?.Transaction?.get(params.groupId);
+            let group = Neo.manager?.Transaction?.get(params.groupId);
             if (!group) return {groupId: params.groupId, committed: [], redo: [], reason: 'unknown-group'};
-            const cursor = group.history?.cursor ?? -1;
-            const rows = (group.history?.rows ?? []).map((row, index) => ({txId: row.id,
+            let cursor = group.history?.cursor ?? -1;
+            let rows   = (group.history?.rows ?? []).map((row, index) => ({txId: row.id,
                 status: index <= cursor ? 'committed' : 'undone', opCount: row.participants.length,
                 labels: [row.name ?? row.cause]}));
             return {groupId: group.id, cursor, committed: rows.slice(0, cursor + 1), redo: rows.slice(cursor + 1)}
         }
-        const transactionService = this.client?.transactionService;
+        let transactionService = this.client?.transactionService;
 
         if (!context?.agentId || !context?.sessionId || !transactionService) {
             return {committed: [], redo: []}
         }
 
-        const
+        let
             {committed, redo} = transactionService.stackOf({id: {agentId: context.agentId, sessionId: context.sessionId}}),
             summarize         = tx => ({txId: tx.txId, status: tx.status, opCount: tx.ops.length, labels: tx.ops.map(op => op.label)});
 
@@ -760,11 +798,11 @@ class InstanceService extends Service {
      */
     async saveTransaction({groupId, txId}={}, context) {
         if (groupId !== undefined) {
-            const group = Neo.manager?.Transaction?.get(groupId);
-            const row = group?.history?.rows.slice(0, group.history.cursor + 1)
+            let group = Neo.manager?.Transaction?.get(groupId);
+            let row   = group?.history?.rows.slice(0, group.history.cursor + 1)
                 .find(row => row.id === txId || row.transactionId === txId);
             if (!row) return {saved: false, groupId, reason: group ? 'transaction-not-found' : 'unknown-group'};
-            const ops = row.participants.map(({workspaceKey, before, after}) => ({
+            let ops = row.participants.map(({workspaceKey, before, after}) => ({
                 workspaceKey, before, after,
                 provenance: row.provenance
             }));
@@ -773,7 +811,7 @@ class InstanceService extends Service {
                 originWriter: row.provenance.agentId ? row.provenance : null, ops
             }}
         }
-        const transactionService = this.client?.transactionService;
+        let transactionService = this.client?.transactionService;
 
         if (!context?.agentId || !context?.sessionId) {
             return {saved: false, reason: 'no-writer-identity'}
@@ -787,7 +825,7 @@ class InstanceService extends Service {
             return {saved: false, reason: 'tx-id-required'}
         }
 
-        const {committed} = transactionService.stackOf({id: {agentId: context.agentId, sessionId: context.sessionId}}),
+        let   {committed} = transactionService.stackOf({id: {agentId: context.agentId, sessionId: context.sessionId}}),
               transaction = committed.find(tx => tx.txId === txId);
 
         if (!transaction) {
@@ -813,7 +851,7 @@ class InstanceService extends Service {
      * @returns {Promise<Object>} `{replayed:Boolean, txId?:String, ops?:Number, sourceArchiveId?:String, reason?:String}`
      */
     async replayTransaction({groupId, archiveId, sourceTxId, sourceCommittedAt, sourceOriginWriter, ops}={}, context) {
-        const transactionService = this.client?.transactionService;
+        let transactionService = this.client?.transactionService;
 
         if (!context?.agentId || !context?.sessionId) {
             return {replayed: false, reason: 'no-writer-identity'}
@@ -838,7 +876,7 @@ class InstanceService extends Service {
             }
             try {
                 this.rejectNonDataReplayValue(ops);
-                const result = await this.withGroupWrite(groupId, context, () => Neo.manager.Transaction.write({
+                let result = await this.withGroupWrite(groupId, context, () => Neo.manager.Transaction.write({
                     groupId, cause: 'replay', provenance: {agentId: context.agentId, sessionId: context.sessionId},
                     descriptor: {archiveId, sourceTxId: sourceTxId ?? null},
                     changes: ops.map(({workspaceKey, after}) => ({workspaceKey, input: after}))
@@ -850,7 +888,7 @@ class InstanceService extends Service {
             }
         }
 
-        const dockOps = ops.filter(op => op?.forward?.tool === 'execute_dock_operation');
+        let dockOps = ops.filter(op => op?.forward?.tool === 'execute_dock_operation');
         if (dockOps.length && dockOps.length !== ops.length) {
             return {replayed: false, reason: 'mixed-dock-non-dock-batch'}
         }
@@ -868,12 +906,12 @@ class InstanceService extends Service {
         }
 
         if (groupId !== undefined || dockOps.length) {
-            const manager = Neo.manager?.Transaction, group = manager?.get(groupId);
+            let manager = Neo.manager?.Transaction, group = manager?.get(groupId);
             if (!group) return {replayed: false, reason: 'unknown-group'};
             if (dockOps.length !== ops.length) return {replayed: false, reason: 'mixed-dock-non-dock-batch'};
-            const changes = new Map();
+            let changes = new Map();
             for (const {forward: {args}} of ops) {
-                const key = args.workspaceKey ?? [...group.participants]
+                let key = args.workspaceKey ?? [...group.participants]
                     .find(([, participant]) => participant.componentId === args.componentId)?.[0];
                 if (!key || group.participants.get(key)?.domain !== 'dock') {
                     return {replayed: false, reason: 'dock-participant-not-found'}
@@ -882,7 +920,7 @@ class InstanceService extends Service {
                 changes.get(key).push(args.descriptor)
             }
             try {
-                const result = await this.withGroupWrite(groupId, context, () => manager.write({groupId, cause: 'replay',
+                let result = await this.withGroupWrite(groupId, context, () => manager.write({groupId, cause: 'replay',
                     provenance: {agentId: context.agentId, sessionId: context.sessionId},
                     descriptor: {archiveId, sourceTxId: sourceTxId ?? null},
                     changes: [...changes].map(([workspaceKey, operations]) => ({workspaceKey, input: {operations}}))}));
@@ -893,7 +931,7 @@ class InstanceService extends Service {
             }
         }
 
-        const
+        let
             stackId = {agentId: context.agentId, sessionId: context.sessionId},
             txId    = `replay:${archiveId}`,
             opened  = transactionService.begin({
@@ -923,7 +961,7 @@ class InstanceService extends Service {
             return {replayed: false, reason: `replay-denied: ${error.message}`, sourceArchiveId: archiveId}
         }
 
-        const {ok, reason} = transactionService.commit({id: stackId, txId});
+        let {ok, reason} = transactionService.commit({id: stackId, txId});
 
         return ok
             ? {replayed: true, txId, ops: ops.length, sourceArchiveId: archiveId}
@@ -947,7 +985,7 @@ class InstanceService extends Service {
      */
     async beginTransaction({groupId, name}={}, context) {
         if (groupId !== undefined) return this.groupBatchCommand('begin', {groupId, name}, context);
-        const transactionService = this.client?.transactionService;
+        let transactionService = this.client?.transactionService;
 
         if (!context?.agentId || !context?.sessionId) {
             return {opened: false, reason: 'no-writer-identity'}
@@ -961,17 +999,17 @@ class InstanceService extends Service {
             return {opened: false, reason: 'name-required'}
         }
 
-        const stackId = {agentId: context.agentId, sessionId: context.sessionId};
+        let stackId = {agentId: context.agentId, sessionId: context.sessionId};
 
         // Reject rather than abort an in-flight batch — opening over an open one would silently drop its captured ops
         // (TransactionService#begin aborts a prior open tx). The agent must commit the current batch first.
-        const openTxId = transactionService.openTxId({id: stackId});
+        let openTxId = transactionService.openTxId({id: stackId});
 
         if (openTxId) {
             return {opened: false, reason: 'transaction-already-open', txId: openTxId}
         }
 
-        const
+        let
             txId         = `batch:${name.trim()}`,
             {ok, reason} = transactionService.begin({id: stackId, txId});
 
@@ -993,7 +1031,7 @@ class InstanceService extends Service {
      */
     async commitTransaction(params, context) {
         if (params?.groupId !== undefined) return this.groupBatchCommand('commit', params, context);
-        const transactionService = this.client?.transactionService;
+        let transactionService = this.client?.transactionService;
 
         if (!context?.agentId || !context?.sessionId) {
             return {committed: false, reason: 'no-writer-identity'}
@@ -1003,7 +1041,7 @@ class InstanceService extends Service {
             return {committed: false, reason: 'no-transaction-service'}
         }
 
-        const
+        let
             stackId = {agentId: context.agentId, sessionId: context.sessionId},
             {open}  = transactionService.stackOf({id: stackId});
 
@@ -1013,7 +1051,7 @@ class InstanceService extends Service {
 
         // op count from the pre-commit snapshot (commit returns only {ok, reason}) — reported so the agent knows how
         // many mutations the batch folded into one undoable unit.
-        const
+        let
             opCount      = open.ops.length,
             {ok, reason} = transactionService.commit({id: stackId, txId: open.txId});
 
@@ -1035,7 +1073,7 @@ class InstanceService extends Service {
      */
     async abortTransaction(params, context) {
         if (params?.groupId !== undefined) return this.groupBatchCommand('abort', params, context);
-        const transactionService = this.client?.transactionService;
+        let transactionService = this.client?.transactionService;
 
         if (!context?.agentId || !context?.sessionId) {
             return {aborted: false, reason: 'no-writer-identity'}
@@ -1045,7 +1083,7 @@ class InstanceService extends Service {
             return {aborted: false, reason: 'no-transaction-service'}
         }
 
-        const
+        let
             stackId  = {agentId: context.agentId, sessionId: context.sessionId},
             openTxId = transactionService.openTxId({id: stackId});
 
@@ -1066,18 +1104,18 @@ class InstanceService extends Service {
      * @returns {Promise<Object>} Structured command outcome.
      */
     async groupBatchCommand(action, {groupId, name}, context) {
-        const flag = {begin: 'opened', commit: 'committed', abort: 'aborted'}[action];
-        const manager = Neo.manager?.Transaction, owner = this.transactionOwner(context);
+        let flag    = {begin: 'opened', commit: 'committed', abort: 'aborted'}[action];
+        let manager = Neo.manager?.Transaction, owner = this.transactionOwner(context);
         if (!owner) return {[flag]: false, reason: 'no-writer-identity'};
         if (!manager?.get(groupId)) return {[flag]: false, reason: 'unknown-group', groupId};
         if (this.client?.transactionService?.openTxId({id: context})) {
             return {[flag]: false, reason: 'mixed-dock-non-dock-batch'}
         }
         try {
-            const run = () => manager[`${action}Batch`]({groupId, owner, name,
+            let run = () => manager[`${action}Batch`]({groupId, owner, name,
                 limit: this.client?.transactionService?.maxOpsPerTransaction,
                 provenance: {agentId: context.agentId, sessionId: context.sessionId}});
-            const result = await (action === 'commit' ? this.withGroupWrite(groupId, context, run) : run());
+            let result = await (action === 'commit' ? this.withGroupWrite(groupId, context, run) : run());
             return {[flag]: action !== 'abort' || result, groupId,
                 txId: result?.transactionId ?? result?.id ?? null}
         } catch (error) {
@@ -1095,13 +1133,13 @@ class InstanceService extends Service {
      * @returns {Object}
      */
     async callMethod({id, method, args=[], undoKind}, context) {
-        const instance = Neo.get(id);
+        let instance = Neo.get(id);
 
         if (!instance) {
             throw new Error(`Instance not found: ${id}`)
         }
 
-        const
+        let
             pathArray  = method.split('.'),
             methodName = pathArray.pop(),
             scope      = pathArray.length < 1 ? instance : Neo.ns(pathArray.join('.'), false, instance);
@@ -1110,7 +1148,7 @@ class InstanceService extends Service {
             throw new Error(`Method not found: ${method} on instance ${id}`)
         }
 
-        const acquisition = this.assertWritable(context, id);
+        let acquisition = this.assertWritable(context, id);
 
         let mutationStarted = false;
 
@@ -1119,13 +1157,13 @@ class InstanceService extends Service {
             // instance is gone afterwards); create_component's capture is post-call (the new child's id is the `add`
             // return). A server-stamped marker + the canonical shape gate each; a generic call_method + an undo replay
             // capture nothing. See {@link #buildRemoveReverse} / {@link #buildCreateReverse}.
-            const removeOp = this.buildRemoveReverse({context, id, method, args, undoKind, instance});
+            let removeOp = this.buildRemoveReverse({context, id, method, args, undoKind, instance});
 
             mutationStarted = true;
-            const result = await scope[methodName].call(scope, ...args);
+            let result = await scope[methodName].call(scope, ...args);
 
             this.recordUndo(context, removeOp || this.buildCreateReverse({context, id, method, args, undoKind, result}));
-            const serializedResult = this.safeSerialize(result);
+            let serializedResult = this.safeSerialize(result);
 
             this.finishWritable(acquisition);
 

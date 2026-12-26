@@ -43,7 +43,4 @@ class Message {
     }
 }
 
-const ns = Neo.ns('Neo.worker', true);
-ns['Message'] = Message;
-
-export default Message;
+export default Neo.gatekeep(Message, 'Neo.worker.Message');

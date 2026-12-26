@@ -115,7 +115,7 @@ class Chip extends Component {
     afterSetDisabled(value, oldValue) {
         super.afterSetDisabled(value, oldValue);
 
-        const closeButton = this.vdom.cn[2];
+        let closeButton = this.vdom.cn[2];
 
         if (value) {
             closeButton.disabled = true
@@ -167,7 +167,7 @@ class Chip extends Component {
      * @protected
      */
     afterSetRemoveLabel(value, oldValue) {
-        const closeButton = this.vdom.cn[2];
+        let closeButton = this.vdom.cn[2];
 
         if (value) {
             closeButton['aria-label'] = value

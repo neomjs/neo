@@ -82,58 +82,6 @@ const RAW_BUDGET_NODES = [
 ];
 
 /**
- * @summary Clones the raw hierarchy and computes every parent's `headcount`, `budget`, and `spent`
- * bottom-up from its direct children (`utilization` derives per-record via `MainModel#fields`).
- * @param {Object[]} rawNodes
- * @returns {Object[]}
- */
-export function buildRollupData(rawNodes = RAW_BUDGET_NODES) {
-    const clones           = rawNodes.map(node => ({...node})),
-          childrenByParent = new Map();
-
-    for (const node of clones) {
-        const key = node.parentId ?? 'root';
-
-        if (!childrenByParent.has(key)) {
-            childrenByParent.set(key, [])
-        }
-
-        childrenByParent.get(key).push(node)
-    }
-
-    const computeNode = node => {
-        const children = childrenByParent.get(node.id);
-
-        if (!children?.length) {
-            return node
-        }
-
-        let budget    = 0,
-            headcount = 0,
-            spent     = 0;
-
-        for (const child of children) {
-            computeNode(child);
-            budget    += child.budget;
-            headcount += child.headcount;
-            spent     += child.spent
-        }
-
-        node.budget    = budget;
-        node.headcount = headcount;
-        node.spent     = spent;
-
-        return node
-    };
-
-    for (const rootNode of childrenByParent.get('root') || []) {
-        computeNode(rootNode)
-    }
-
-    return clones
-}
-
-/**
  * @summary Three-level operating budget `TreeStore` whose parent rows compute their values from their children.
  *
  * Leaf rows own the raw `headcount`, `budget`, and `spent` numbers; `buildRollupData()` computes initial
@@ -156,7 +104,59 @@ class MainStore extends Store {
         /**
          * @member {Object[]} data
          */
-        data: buildRollupData()
+        data: MainStore.buildRollupData()
+    }
+
+    /**
+     * @summary Clones the raw hierarchy and computes every parent's `headcount`, `budget`, and `spent`
+     * bottom-up from its direct children (`utilization` derives per-record via `MainModel#fields`).
+     * @param {Object[]} rawNodes
+     * @returns {Object[]}
+     */
+    static buildRollupData(rawNodes = RAW_BUDGET_NODES) {
+        let clones           = rawNodes.map(node => ({...node})),
+            childrenByParent = new Map();
+
+        for (let node of clones) {
+            let key = node.parentId ?? 'root';
+
+            if (!childrenByParent.has(key)) {
+                childrenByParent.set(key, [])
+            }
+
+            childrenByParent.get(key).push(node)
+        }
+
+        let computeNode = node => {
+            let children = childrenByParent.get(node.id);
+
+            if (!children?.length) {
+                return node
+            }
+
+            let budget    = 0,
+                headcount = 0,
+                spent     = 0;
+
+            for (let child of children) {
+                computeNode(child);
+                budget    += child.budget;
+                headcount += child.headcount;
+                spent     += child.spent
+            }
+
+            node.budget    = budget;
+            node.headcount = headcount;
+            node.spent     = spent;
+
+            return node
+        };
+
+        for (let rootNode of childrenByParent.get('root') || []) {
+            computeNode(rootNode)
+        }
+
+        return clones
     }
 
     /**
@@ -187,7 +187,7 @@ class MainStore extends Store {
 
         try {
             while (parentId) {
-                const parent   = this.get(parentId),
+                let parent     = this.get(parentId),
                       children = this.getChildren(parentId);
 
                 if (!parent || !children.length) {
@@ -222,7 +222,7 @@ class MainStore extends Store {
      */
     resetHierarchy() {
         this.sorters = [];
-        this.data    = buildRollupData()
+        this.data    = MainStore.buildRollupData()
     }
 }
 

@@ -2,7 +2,7 @@ import Base          from './Base.mjs';
 import WorkerManager from '../../worker/Manager.mjs';
 
 /**
- * Creates a ServiceWorker instance, in case Neo.config.useServiceWorker is set to true
+ * @summary Creates a ServiceWorker instance, in case Neo.config.useServiceWorker is set to true.
  * @class Neo.main.addon.ServiceWorker
  * @extends Neo.main.addon.Base
  */

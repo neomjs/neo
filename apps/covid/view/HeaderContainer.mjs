@@ -3,6 +3,8 @@ import Container    from '../../../src/container/Base.mjs';
 import CountryStore from '../store/Countries.mjs';
 
 /**
+ * @summary Header of the covid demo app viewport: logo plus the total case, active, recovered and death number boxes, the country selector, and the theme switch and reload controls.
+ *
  * @class Covid.view.HeaderContainer
  * @extends Neo.container.Base
  */

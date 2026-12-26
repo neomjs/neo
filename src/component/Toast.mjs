@@ -3,15 +3,19 @@ import NeoArray     from "../util/Array.mjs";
 import ToastManager from '../manager/Toast.mjs';
 
 /**
+ * @summary A short message that floats at an edge of the window and closes itself after a few seconds.
+ *
+ * Import the module and call `Neo.toast()` with `msg`, `appName` and `windowId`. Only three show per position, and the
+ * others wait. `closable` adds a close button, and `removeDelay: 0` keeps the toast until it is closed.
  * @class Neo.component.Toast
  * @extends Neo.component.Base
  *
  * @example
         Neo.toast({
             // mandatory
-            appName         : this.component.appName,
-            msg             : 'Alarm was set to 11:30 for journey into Neo development',
-            windowId        : this.component.windowId
+            appName : this.component.appName,
+            msg     : 'Alarm was set to 11:30 for journey into Neo development',
+            windowId: this.component.windowId,
             // optional                        defaults
             closable      : true,         // false
             iconCls       : 'fa fa-bell', // null
@@ -69,6 +73,11 @@ class Toast extends Component {
          * @member {Boolean} floating=true
          */
         floating: true,
+        /**
+         * False, since a toast appears on its own: its action must not take the next key of somebody who is typing.
+         * @member {Boolean} focusOnMount=false
+         */
+        focusOnMount: false,
         /**
          * If set, it shows this icon in front of the text
          * e.g. 'fa fa-cog'
@@ -169,8 +178,8 @@ class Toast extends Component {
      * @protected
      */
     afterSetAction(value, oldValue) {
-        const button = this.getVdomInner().cn[3],
-              text   = typeof value?.text === 'string' ? value.text.trim() : '';
+        let button = this.getVdomInner().cn[3],
+            text   = typeof value?.text === 'string' ? value.text.trim() : '';
 
         button.text = text;
         button.removeDom = !text || typeof value.handler !== 'function';
@@ -183,7 +192,7 @@ class Toast extends Component {
      * @protected
      */
     onToastAction(data) {
-        const {action} = this;
+        let {action} = this;
 
         if (typeof action?.handler !== 'function') return;
 
@@ -214,11 +223,15 @@ class Toast extends Component {
      * @param {String|null} oldValue
      */
     afterSetIconCls(value, oldValue) {
-        let vdom  = this.getVdomInner().cn[0],
-            {cls} = vdom;
+        let vdom      = this.getVdomInner().cn[0],
+            {cls}     = vdom,
+            normalize = val => Array.isArray(val) ? val : (typeof val === 'string' ? val.trim().split(/\s+/).filter(Boolean) : []),
+            newCls    = normalize(value);
 
-        vdom.removeDom = Neo.isEmpty(value);
-        NeoArray[value ? 'add' : 'remove'](cls, value)
+        NeoArray.remove(cls, normalize(oldValue));
+        NeoArray.add(cls, newCls);
+        vdom.removeDom = newCls.length < 1;
+        this.update()
     }
 
     /**
@@ -337,10 +350,20 @@ class Toast extends Component {
             return
         }
 
-        const superDestroy = super.destroy.bind(me);
+        if (!me.mounted) {
+            ToastManager.removeToast(me.id);
+            ToastManager.unregister(me);
+            super.destroy(updateParentVdom, silent);
+            return
+        }
+
+        let superDestroy = super.destroy.bind(me);
 
         me.addDomListeners({
-            animationend: function () {
+            animationend() {
+                if (me.isDestroyed) {
+                    return
+                }
                 ToastManager.removeToast(me.id);
                 ToastManager.unregister(me);
                 superDestroy(updateParentVdom, silent);

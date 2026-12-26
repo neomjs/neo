@@ -240,11 +240,11 @@ export const onStart = () => {
                 cell('markdown',             {module: Markdown, value: '### Heading\n\n> Quote\n\nInline `code` and [link](#).'}),
                 cell('progress',             {module: Progress, value: 50, width: 200}),
                 cell('splitter',             {module: Splitter, width: 8, height: 48}),
-                cell('status-badge-neutral', {module: StatusBadge, state: 'neutral', labelNeutral: 'Idle'}),
-                cell('status-badge-info',    {module: StatusBadge, state: 'info', labelInfo: 'Syncing'}),
-                cell('status-badge-success', {module: StatusBadge, state: 'success', labelSuccess: 'Ready'}),
-                cell('status-badge-alert',   {module: StatusBadge, state: 'alert', labelAlert: 'Degraded'}),
-                cell('status-badge-error',   {module: StatusBadge, state: 'error', labelError: 'Failed'}),
+                cell('status-badge-neutral', {module: StatusBadge, state: 'neutral', text: 'Idle'}),
+                cell('status-badge-info',    {module: StatusBadge, state: 'info',    text: 'Syncing'}),
+                cell('status-badge-success', {module: StatusBadge, state: 'success', text: 'Ready'}),
+                cell('status-badge-alert',   {module: StatusBadge, state: 'alert',   text: 'Degraded'}),
+                cell('status-badge-error',   {module: StatusBadge, state: 'error',   text: 'Failed'}),
                 cell('toast', {
                     module: Component,
                     cls   : ['neo-toast'],
@@ -609,7 +609,11 @@ export const onStart = () => {
                     module: Component,
                     vdom  : {
                         cn: [
-                            {cls: ['neo-timeline-event-editor'], style: {padding: '8px'}, text: 'Event editor'},
+                            {
+                                cls  : ['neo-dialog', 'neo-panel', 'neo-container', 'neo-timeline-event-editor'],
+                                style: {padding: '8px'},
+                                text : 'Event editor'
+                            },
                             {
                                 cls: ['neo-grid-body'],
                                 cn : [{

@@ -9,7 +9,10 @@ import inquirer                  from 'inquirer';
 import path                      from 'path';
 import {fileURLToPath}           from 'url';
 import {isViewBaseClass}         from './class.mjs';
+import {getCssOutputPaths}       from './css.mjs';
+import {getExampleOutputPaths}   from './example.mjs';
 import {assertInteractivePrompt} from '../util/assertInteractivePrompt.mjs';
+import {assertNoExistingFiles}   from '../util/assertNoExistingFiles.mjs';
 import {sanitizeInput}           from '../util/sanitizer.mjs';
 
 const
@@ -145,14 +148,36 @@ if (programOpts.info) {
         className = programOpts.className || answers.className,
         singleton = programOpts.singleton || answers.singleton || 'no';
 
-    let ns = className.split('.');
-    ns.pop();
-    let root          = ns.shift();
-    let rootLowerCase = root.toLowerCase();
-
+    let ns            = className.split('.'),
+        classFileName = ns.pop(),
+        root          = ns.shift(),
+        rootLowerCase = root.toLowerCase();
 
     if (!baseClass && !className) {
         console.error(chalk.red('className and baseClass must be defined'));
+        process.exit(1);
+    }
+
+    // Preflight all files this composite command will write (class, CSS stubs,
+    // theme stubs, and example files for Neo.* components) before any write.
+    const resultView = ns.filter(f => f === 'view'),
+          classDir   = root === 'Neo'
+              ? path.join(cwd, className.startsWith('Neo.examples') ? '/' : '/src/', ns.join('/'))
+              : path.resolve(cwd, 'apps', rootLowerCase, ns.join('/')),
+          componentTargets = [path.join(classDir, `${classFileName}.mjs`)];
+
+    if (rootLowerCase === 'neo' || resultView.length > 0) {
+        componentTargets.push(...getCssOutputPaths(className, cwd));
+    }
+
+    if (rootLowerCase === 'neo') {
+        componentTargets.push(...getExampleOutputPaths(className, cwd));
+    }
+
+    try {
+        assertNoExistingFiles('component', componentTargets);
+    } catch (err) {
+        console.error(err.message);
         process.exit(1);
     }
 
@@ -176,9 +201,7 @@ if (programOpts.info) {
     let childProcess = spawnSync('node', classArgs, {env: process.env, cwd: process.cwd(), stdio: 'inherit'});
     childProcess.status && process.exit(childProcess.status);
 
-
     //create css stubs only if it is a NEO component or a view component
-    const resultView = ns.filter(f => f === 'view');
     if (rootLowerCase === 'neo' || resultView.length > 0) {
         let childProcess = spawnSync('node', [
             path.join(__dirname, 'create/css.mjs'),

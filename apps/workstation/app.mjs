@@ -4,8 +4,8 @@ import {getStartTheme}     from '../../src/util/Theme.mjs';
 import {resolveBootIntent} from './BootIntent.mjs';
 
 /**
- * @summary Starts each Workstation window on its first viewport instance in the theme it paints first, which
- * `MicroLoader` resolves from the `?theme=` a popup carries.
+ * @summary Starts each Workstation window on its first viewport instance in the theme it paints first, which the App
+ * worker resolves from the `?theme=` a popup carries.
  * @returns {Neo.controller.Application}
  */
 export const onStart = () => {

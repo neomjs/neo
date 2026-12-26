@@ -23,18 +23,18 @@ class PlanningScheduler extends Scheduler {
      */
     moveEvent(eventIdOrRecord, changes={}, meta={}) {
         ({eventIdOrRecord, changes, meta} = this.normalizeMoveEventArgs(eventIdOrRecord, changes, meta, arguments.length));
-        const record = this.resolveEventRecord(eventIdOrRecord), chart = this.getTaskChart?.();
+        let record = this.resolveEventRecord(eventIdOrRecord), chart = this.getTaskChart?.();
         if (!record || !chart || !changes || typeof changes !== 'object') return null;
 
-        const previous = {}, fields = {...changes, ...changes.fields};
+        let previous = {}, fields = {...changes, ...changes.fields};
         for (const key of ['startDate', 'endDate', 'resourceId', 'duration', ...Object.keys(fields)]) {
-            const value = record[key];
+            let value = record[key];
             previous[key] = value instanceof Date ? new Date(value) : value
         }
-        const result = chart.moveTask(record, {...changes, fields}, meta);
+        let result = chart.moveTask(record, {...changes, fields}, meta);
         if (!result || (result.status && result.status !== 'committed') || !result.updates) return null;
 
-        const updates = result.updates, before = {};
+        let updates = result.updates, before = {};
         for (const key of Object.keys(updates)) before[key] = previous[key];
         this.fire('eventChange', {
             action      : meta.action || (meta.resizeEdge ? 'resize' : 'move'),

@@ -21,7 +21,7 @@ class ElementStore extends Store {
     }
 
     /**
-     * @summary Serializes every record in the store into plain objects suitable for `physics.mjs` and the Canvas Worker.
+     * @summary Serializes every record in the store into plain objects suitable for `OpticsPhysics` and the Canvas Worker.
      * @returns {Object[]}
      */
     toPlainElements() {

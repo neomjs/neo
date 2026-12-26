@@ -59,6 +59,30 @@ test.describe('static ESM package graph boundaries', () => {
         expect(files.get(engineGroup2)).toEqual({outputPath: path.join(workspace, 'dist/esm', group2), type: 'asset'})
     });
 
+    test('a Docs entry without views of its own brings the Engine Docs app into the tree', () => {
+        const engineView = path.join(engine, 'docs/app/view/Viewport.mjs'),
+              engineMain = path.join(engine, 'docs/app/view/MainContainer.mjs'),
+              docsPlan   = () => createEsmBuildPlan({workspaceRoot: workspace, engineRoot: engine,
+                  sourceRoots: ['apps', 'docs', 'node_modules/neo.mjs/src'], packageRoots: []}).files;
+
+        write('node_modules/neo.mjs/docs/app/view/Viewport.mjs', "export {default} from './MainContainer.mjs';");
+        write('node_modules/neo.mjs/docs/app/view/MainContainer.mjs', "export {default} from '../../../src/core/Base.mjs';");
+        expect(docsPlan().has(engineView), 'a workspace without docs').toBe(false);
+
+        write('docs/neo-config.json', '{"appPath":"../../docs/app.mjs"}');
+        write('docs/app.mjs', "import Viewport from '../node_modules/neo.mjs/docs/app/view/Viewport.mjs'; export default Viewport;");
+
+        const files = docsPlan();
+
+        expect(files.get(engineView)).toEqual({outputPath: path.join(workspace, 'dist/esm/docs/app/view/Viewport.mjs'), type: 'module'});
+        expect(files.get(engineMain)).toEqual({outputPath: path.join(workspace, 'dist/esm/docs/app/view/MainContainer.mjs'), type: 'module'});
+        expect(files.get(path.join(workspace, 'docs/app.mjs')).outputPath).toBe(path.join(workspace, 'dist/esm/docs/app.mjs'));
+
+        // A copied Docs app keeps its own views: the two trees share their destinations
+        write('docs/app/view/Viewport.mjs', 'export default class Copied {}');
+        expect(docsPlan().has(engineView), 'a workspace with a copied Docs app').toBe(false)
+    });
+
     test('a missing reachable helper names its importer and specifier', () => {
         write('node_modules/widget/Widget.mjs', "import Base from '../neo.mjs/src/core/Base.mjs'; import './missing.mjs'; export default class Widget extends Base {}");
         expect(plan).toThrow(/node_modules\/widget\/Widget\.mjs.*\.\/missing\.mjs.*missing/)
@@ -92,7 +116,7 @@ test.describe('static ESM package graph boundaries', () => {
     test('two logical aliases of an Engine-bearing package are refused', () => {
         fs.symlinkSync(path.join(workspace, 'node_modules/widget'), path.join(workspace, 'node_modules/alias'), 'junction');
         write('apps/App.mjs', "import A from '../node_modules/widget/Widget.mjs'; import B from '../node_modules/alias/Widget.mjs'; export {A, B};");
-        expect(plan).toThrow(/ambiguous linked module aliases/)
+        expect(plan).toThrow(/node_modules\/(widget|alias)\/Widget\.mjs → node_modules\/(widget|alias)\/Widget\.mjs: ambiguous linked module aliases/)
     });
 
     test('a differently named second Engine installation cannot be classified as an ordinary library', () => {

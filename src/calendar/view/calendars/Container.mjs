@@ -2,6 +2,10 @@ import BaseContainer from '../../../container/Base.mjs';
 import List          from './List.mjs';
 
 /**
+ * @summary The side panel section which lists the calendars above an Add Calendar button.
+ *
+ * The button adds an active red calendar named `New Calendar`. {@link Neo.calendar.view.MainContainer} places the
+ * section below its date selector.
  * @class Neo.calendar.view.calendars.Container
  * @extends Neo.container.Base
  */

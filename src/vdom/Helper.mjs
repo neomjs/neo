@@ -7,7 +7,7 @@ import VNode              from './VNode.mjs';
 const NeoConfig = Neo.config;
 
 /**
- * The central class for the VDom worker to create vnodes & delta updates.
+ * @summary The central class for the VDom worker to create vnodes & delta updates.
  * @class Neo.vdom.Helper
  * @extends Neo.core.Base
  * @singleton
@@ -840,7 +840,7 @@ class Helper extends Base {
      * Handler for global Neo.config changes.
      * If the `Neo.config.useDomApiRenderer` value changes, this method dynamically loads the renderer utilities.
      * @param {Object} config
-     * @return {Promise<void>}
+     * @returns {Promise<void>}
      */
     async onNeoConfigChange(config) {
         if (Object.hasOwn(config, 'useDomApiRenderer')) {

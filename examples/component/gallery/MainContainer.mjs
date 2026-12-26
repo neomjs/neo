@@ -254,6 +254,8 @@ class MainContainer extends Viewport {
 
         me.gallery = Neo.create({
             module         : Gallery,
+            // Inside another page the focus stays where the visitor has it
+            focusOnMount   : me.ownsBodySurface,
             id             : 'neo-gallery-1',
             store          : ImageStore,
             swipeNavigation: true,

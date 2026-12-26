@@ -9,6 +9,8 @@ export {orderCatalog};
  * group's records, so an examples PR for one group edits only that group's file. A record takes its place in the
  * catalog from `order`, because the catalog interleaves the groups: the overview's featured cards and the cards a page
  * borrows through `alsoIn` keep their positions. `Portal.store.Examples#load()` reads the same files in the browser.
+ * A record may carry `since` with the release that first shipped it. An example pull request never writes `since`
+ * by hand. The Portal reads it for display order and this reader keeps authored order.
  */
 
 /**

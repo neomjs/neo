@@ -88,11 +88,20 @@ class MainContainer extends ConfigurationViewport {
             listeners: {change: me.onConfigChange.bind(me, 'text')},
             style    : {marginTop: '10px'},
             value    : me.exampleComponent.text
-        }, {
+        }, ...SplitButton.tones.map((tone, index) => ({
+            module        : Radio,
+            checked       : me.exampleComponent.tone === tone,
+            hideValueLabel: false,
+            labelText     : index === 0 ? 'tone' : '',
+            listeners     : {change: me.onRadioChange.bind(me, 'tone', tone)},
+            name          : 'tone',
+            valueLabel    : String(tone),
+            ...index === 0 && {style: {marginTop: '10px'}}
+        })), {
             module        : ComboBox,
             forceSelection: true,
             labelText     : 'ui',
-            listeners     : {change: me.onConfigChange.bind(me, 'ui')},
+            listeners     : {change: me.onConfigRecordChange.bind(me, 'ui')},
             style         : {marginTop: '10px'},
             value         : me.exampleComponent.ui,
 

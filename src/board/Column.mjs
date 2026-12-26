@@ -41,16 +41,19 @@ class Column extends Container {
         /**
          * True hides the body and narrows the column to its header
          * @member {Boolean} collapsed_=false
+         * @reactive
          */
         collapsed_: false,
         /**
          * A CSS color the column paints as its accent
          * @member {String|null} color_=null
+         * @reactive
          */
         color_: null,
         /**
          * The number of cards in the body, set by the board after each projection
          * @member {Number} count_=0
+         * @reactive
          */
         count_: 0,
         /**
@@ -79,13 +82,26 @@ class Column extends Container {
          * True locks the column in place: its header shows a lock glyph, carries `aria-disabled="true"`,
          * is excluded from `ColumnSortZone#getSortableItems`, and keeps its index when other columns reorder around it
          * @member {Boolean} locked_=false
+         * @reactive
          */
         locked_: false,
-        /** @member {Number|null} maxRenderedCards_=100 Null preserves the render-all identity contract. */
+        /**
+         * Null preserves the render-all identity contract.
+         * @member {Number|null} maxRenderedCards_=100
+         * @reactive
+         */
         maxRenderedCards_: 100,
-        /** @member {Number} overscan_=10 Additional cards in the rendered window, in total. */
+        /**
+         * Additional cards in the rendered window, in total.
+         * @member {Number} overscan_=10
+         * @reactive
+         */
         overscan_: 10,
-        /** @member {Number|null} retainOffscreen_=null Retained offscreen card count; null permits one rendered window. */
+        /**
+         * Retained offscreen card count; null permits one rendered window.
+         * @member {Number|null} retainOffscreen_=null
+         * @reactive
+         */
         retainOffscreen_: null,
         /**
          * @member {Object} layout={ntype:'vbox',align:'stretch'}
@@ -99,11 +115,13 @@ class Column extends Container {
         /**
          * The header text; defaults to the status
          * @member {String|null} title_=null
+         * @reactive
          */
         title_: null,
         /**
          * The work-in-progress limit; a count above it marks the column
          * @member {Number|null} wipLimit_=null
+         * @reactive
          */
         wipLimit_: null
     }
@@ -143,7 +161,7 @@ class Column extends Container {
      * @member {Neo.container.Base|null} body
      */
     get body() {
-        const item = this.items?.[1];
+        let item = this.items?.[1];
         return item instanceof Container ? item : null
     }
 
@@ -152,7 +170,7 @@ class Column extends Container {
      * @member {Neo.component.Base|null} header
      */
     get header() {
-        const item = this.items?.[0];
+        let item = this.items?.[0];
         return item instanceof Component ? item : null
     }
 
@@ -293,7 +311,7 @@ class Column extends Container {
     onBodyScroll(data) {
         if (this.navigationToken || Number(data.target?.data?.boardNavigation ?? this.navigationGeneration) !== this.navigationGeneration) return;
         // Interpret the offset using the estimate that the event's DOM actually rendered, not a newer worker estimate.
-        const stride = Number(data.target?.data?.boardStride) || this.averageCardHeight;
+        let stride = Number(data.target?.data?.boardStride) || this.averageCardHeight;
         this.viewportScrollTop = data.scrollTop * this.averageCardHeight / stride;
         this.pendingScroll = {...data, stride};
         if (stride !== this.averageCardHeight) {
@@ -308,9 +326,9 @@ class Column extends Container {
      * board's card drag holds waits until the drag lets go of the column ({@link Neo.board.SortZone#holdsColumnWindow}).
      */
     applyBodyScroll() {
-        const me = this, data = me.pendingScroll;
+        let me = this, data = me.pendingScroll;
         if (!data || !me.isSliced || me.navigationToken || me.board?.sortZone?.holdsColumnWindow(me)) return;
-        const start = Math.max(0, Math.min(Math.floor((data.scrollTop + 1) / data.stride), me.windowRecords.length - me.windowCapacity));
+        let start = Math.max(0, Math.min(Math.floor((data.scrollTop + 1) / data.stride), me.windowRecords.length - me.windowCapacity));
         if (start !== me.windowStart) me.setWindowStart(start)
     }
 
@@ -332,7 +350,7 @@ class Column extends Container {
      * @returns {Number[]}
      */
     getSpacerCounts() {
-        const me     = this,
+        let me       = this,
               before = me.isSliced ? me.windowStart - (me.heldIndex > -1 && me.heldIndex < me.windowStart ? 1 : 0) : 0;
 
         return [before, me.isSliced ? Math.max(0, me.windowRecords.length - before - me.body.items.length) : 0]
@@ -340,9 +358,9 @@ class Column extends Container {
 
     /** @summary Updates the two non-component spacers after the board projects cards. */
     updateSpacers() {
-        const me = this, {body} = me;
+        let me = this, {body} = me;
         if (!body) return;
-        const [before, after] = me.getSpacerCounts();
+        let [before, after] = me.getSpacerCounts();
         body.vdom['data-board-stride'] = String(me.averageCardHeight);
         body.vdom['data-board-navigation'] = String(me.navigationGeneration);
         body.vdom.cn[0].style.height = `${before * me.averageCardHeight}px`;
@@ -357,10 +375,10 @@ class Column extends Container {
      * @returns {Promise<void>}
      */
     scheduleWindowMeasurement() {
-        const me = this, revision = me.measurementRevision;
+        let me = this, revision = me.measurementRevision;
         if (!me.isSliced || !me.body?.mounted || me.isDestroyed) return Promise.resolve();
         if (me.measurementFlight?.revision === revision) return me.measurementFlight.promise;
-        const flight = {revision};
+        let flight = {revision};
         flight.promise = me.measureWindow(revision).finally(() => {
             if (me.measurementFlight === flight) me.measurementFlight = null
         });
@@ -378,14 +396,14 @@ class Column extends Container {
         await body.promiseUpdate();
         if (me.isDestroyed || revision !== me.measurementRevision || !body.mounted) return;
         // A card the board's drag holds sits where the drag puts it, outside the window's flow
-        const held  = me.board?.sortZone?.dragComponent,
+        let held    = me.board?.sortZone?.dragComponent,
               cards = body.items.filter(card => card !== held),
               rects = await me.getDomRect(cards.map(card => card.id));
         if (me.isDestroyed || revision !== me.measurementRevision || !rects?.length || rects.some(rect => !rect || rect.height <= 0)) return;
-        const gap     = rects.length > 1 ? Math.max(0, rects[1].y - rects[0].y - rects[0].height) : 0,
+        let gap       = rects.length > 1 ? Math.max(0, rects[1].y - rects[0].y - rects[0].height) : 0,
               average = rects.reduce((sum, rect) => sum + rect.height + gap, 0) / rects.length;
         if (Math.abs(average - me.averageCardHeight) < 0.5) return;
-        const offset          = me.viewportScrollTop - me.windowStart * me.averageCardHeight,
+        let offset            = me.viewportScrollTop - me.windowStart * me.averageCardHeight,
               [before, after] = me.getSpacerCounts();
         me.averageCardHeight = average;
         me.viewportScrollTop = Math.max(0, me.windowStart * average + offset);
@@ -402,12 +420,12 @@ class Column extends Container {
      * @returns {Promise<Neo.board.Card|null>}
      */
     async scrollToRecord(recordOrKey) {
-        const me = this;
+        let me = this;
         if (!me.board?.store) return null;
-        const key   = typeof recordOrKey === 'object' && recordOrKey !== null ? me.board.getKey(recordOrKey) : recordOrKey,
+        let key     = typeof recordOrKey === 'object' && recordOrKey !== null ? me.board.getKey(recordOrKey) : recordOrKey,
               index = me.windowRecords.findIndex(record => me.board.getKey(record) === key);
         if (index < 0) return null;
-        const token = me.navigationToken = {key, record: me.windowRecords[index]};
+        let token = me.navigationToken = {key, record: me.windowRecords[index]};
         me.navigationGeneration++;
         me.viewportScrollTop = index * me.averageCardHeight;
         me.body.vdom.scrollTop = me.viewportScrollTop;
@@ -417,11 +435,11 @@ class Column extends Container {
                 await me.body.promiseUpdate();
                 await me.scheduleWindowMeasurement();
                 if (me.isDestroyed || me.navigationToken !== token) return null;
-                const card = me.board.getCard(key);
+                let card = me.board.getCard(key);
                 if (!card || card.record !== token.record || card.parent !== me.body) return null;
                 await Neo.main.DomAccess.scrollIntoView({id: card.id, behavior: 'auto', block: 'nearest', windowId: me.windowId})
             }
-            const card = !me.isDestroyed && me.board.getCard(key);
+            let card = !me.isDestroyed && me.board.getCard(key);
             return card && card.record === token.record && card.parent === me.body ? card : null
         } finally {
             if (me.navigationToken === token) {
@@ -547,7 +565,7 @@ class Column extends Container {
      * @returns {Boolean}
      */
     get isWipExceeded() {
-        const {count, wipLimit} = this;
+        let {count, wipLimit} = this;
         return wipLimit != null && count > wipLimit
     }
 
@@ -563,13 +581,13 @@ class Column extends Container {
      * @summary Updates the optional total without allocating or visiting card components.
      */
     syncSummary() {
-        const summary = this.board?.columnSummary;
-        let   text    = null;
+        let summary = this.board?.columnSummary;
+        let text    = null;
 
         if (summary) {
             let total = 0;
             for (const record of this.windowRecords) {
-                const value = record[summary.field];
+                let value = record[summary.field];
                 if (Number.isFinite(value)) total += value
             }
             text = String(summary.formatter ? summary.formatter(total) : total)
@@ -589,7 +607,7 @@ class Column extends Container {
      * of two. Stable ids let the diff address the same node every time.
      */
     createHeaderNodes() {
-        const {header, id} = this;
+        let {header, id} = this;
 
         if (header && !header.vdom.cn?.length) {
             header.vdom.cn = [{
@@ -651,8 +669,11 @@ class Column extends Container {
 
         NeoArray.toggle(badge.cls, 'neo-board-column-wip-exceeded', exceeded);
 
+        let colLabel  = title.text || me.status || 'column',
+            laneLabel = me.laneValue != null ? ` (${me.laneValue})` : '';
+
         toggle['aria-expanded'] = String(!collapsed);
-        toggle['aria-label']    = collapsed ? 'Expand column' : 'Collapse column';
+        toggle['aria-label']    = `${collapsed ? 'Expand' : 'Collapse'} ${colLabel}${laneLabel} column`;
         toggle.text             = collapsed ? '›' : '‹';
 
         header.vdom.cn.length = 3;
@@ -670,7 +691,7 @@ class Column extends Container {
         }
 
         if (me.#summaryText !== null) {
-            const node = me.summaryNode ||= {
+            let node = me.summaryNode ||= {
                 tag: 'span', id: `${id}__summary`, cls: ['neo-board-column-summary']
             };
             node.text = me.#summaryText;
@@ -686,5 +707,14 @@ class Column extends Container {
         me.toggleCls('neo-board-column-wip-exceeded', exceeded)
     }
 }
+
+/**
+ * Fires after the column collapses or expands and its class, body and header reflect the new state. Also fires at
+ * construction for an initially collapsed column.
+ * @event collapse
+ * @param {Object}           data
+ * @param {Boolean}          data.collapsed True when collapsed, false when expanded
+ * @param {Neo.board.Column} data.column    This column
+ */
 
 export default Neo.setupClass(Column);

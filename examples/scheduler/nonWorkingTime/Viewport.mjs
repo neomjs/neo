@@ -1,15 +1,15 @@
-import Button        from '../../../src/button/Base.mjs';
-import Component     from '../../../src/component/Base.mjs';
-import Container     from '../../../src/container/Base.mjs';
-import EventModel    from '../../../src/timeline/model/Event.mjs';
-import EventStore    from '../../../src/timeline/store/Events.mjs';
-import Label         from '../../../src/component/Label.mjs';
-import Model         from '../../../src/data/Model.mjs';
-import Scheduler     from '../../../src/scheduler/Container.mjs';
-import Store         from '../../../src/data/Store.mjs';
-import ThemeSwitcher from '../../../src/button/ThemeSwitcher.mjs';
-import Toolbar       from '../../../src/toolbar/Base.mjs';
-import Viewport      from '../../../src/container/Viewport.mjs';
+import Button           from '../../../src/button/Base.mjs';
+import Component        from '../../../src/component/Base.mjs';
+import Container        from '../../../src/container/Base.mjs';
+import CrewModel        from './CrewModel.mjs';
+import EventStore       from '../../../src/timeline/store/Events.mjs';
+import Label            from '../../../src/component/Label.mjs';
+import Scheduler        from '../../../src/scheduler/Container.mjs';
+import Store            from '../../../src/data/Store.mjs';
+import ThemeSwitcher    from '../../../src/button/ThemeSwitcher.mjs';
+import Toolbar          from '../../../src/toolbar/Base.mjs';
+import Viewport         from '../../../src/container/Viewport.mjs';
+import WorkPackageModel from './WorkPackageModel.mjs';
 
 const
     AXIS_START       = '2026-11-02',
@@ -107,38 +107,6 @@ const WORK_PACKAGES = [
 }));
 
 /**
- * @summary Resource model representing one of the eight construction site crews.
- * @class Neo.examples.scheduler.nonWorkingTime.CrewModel
- * @extends Neo.data.Model
- */
-class CrewModel extends Model {
-    static config = {
-        className: 'Neo.examples.scheduler.nonWorkingTime.CrewModel',
-        fields   : [
-            {name: 'id',    type: 'String'},
-            {name: 'name',  type: 'String'},
-            {name: 'trade', type: 'String'}
-        ]
-    }
-}
-CrewModel = Neo.setupClass(CrewModel);
-
-/**
- * @summary Event model extending `Neo.timeline.model.Event` with construction `trade` classification.
- * @class Neo.examples.scheduler.nonWorkingTime.WorkPackageModel
- * @extends Neo.timeline.model.Event
- */
-class WorkPackageModel extends EventModel {
-    static config = {
-        className: 'Neo.examples.scheduler.nonWorkingTime.WorkPackageModel',
-        fields   : [
-            {name: 'trade', type: 'String', defaultValue: 'civil'}
-        ]
-    }
-}
-WorkPackageModel = Neo.setupClass(WorkPackageModel);
-
-/**
  * @summary Construction-site scheduler over three weeks with non-working weekend and public-holiday shading.
  * @class Neo.examples.scheduler.nonWorkingTime.Viewport
  * @extends Neo.container.Viewport
@@ -159,7 +127,6 @@ class SitePlanViewport extends Viewport {
                     module: Component,
                     cls   : ['site-legend'],
                     vdom  : {
-                        tag: 'div',
                         cn : [
                             {tag: 'span', cls: ['site-legend-item', 'site-legend-weekend'], text: 'Weekend'},
                             {tag: 'span', cls: ['site-legend-item', 'site-legend-holiday'], text: HOLIDAY_LABEL},
@@ -293,7 +260,7 @@ class SitePlanViewport extends Viewport {
     onConstructed() {
         super.onConstructed();
 
-        const body = this.getReference('scheduler')?.body;
+        let body = this.getReference('scheduler')?.body;
 
         if (body) {
             this.observeConfig(body, 'containerWidth', width => this.syncViewportDensity(width));
@@ -309,7 +276,7 @@ class SitePlanViewport extends Viewport {
      * @param {Object} data
      */
     onSelectWorkingWeek({component}) {
-        const scheduler = this.getReference('scheduler');
+        let scheduler = this.getReference('scheduler');
 
         this.#activeSummary               = component.summaryText;
         scheduler.timeAxis.nonWorkingDays = [...component.nonWorkingDays];
@@ -326,7 +293,7 @@ class SitePlanViewport extends Viewport {
      * @param {Object} data
      */
     onToggleShading({component}) {
-        const
+        let
             scheduler = this.getReference('scheduler'),
             next      = !scheduler.showNonWorkingTime;
 
@@ -339,7 +306,7 @@ class SitePlanViewport extends Viewport {
      * @summary Reflects the active working-week preset and shading state in the status pill.
      */
     syncCalendarPill() {
-        const
+        let
             shaded = Boolean(this.getReference('scheduler')?.showNonWorkingTime),
             pill   = this.getReference('calendar-pill');
 
@@ -358,7 +325,7 @@ class SitePlanViewport extends Viewport {
             return
         }
 
-        const compact = width < 768;
+        let compact = width < 768;
 
         if (compact === this.#isCompact) {
             return
@@ -368,14 +335,14 @@ class SitePlanViewport extends Viewport {
         this.toggleCls('site-is-compact', compact);
 
         for (const entry of WORKING_WEEKS) {
-            const btn = this.getReference(`week-${entry.key}`);
+            let btn = this.getReference(`week-${entry.key}`);
 
             if (btn) {
                 btn.text = compact ? entry.shortText : entry.text
             }
         }
 
-        const axis = this.getReference('scheduler')?.timeAxis;
+        let axis = this.getReference('scheduler')?.timeAxis;
 
         if (axis) {
             axis.size = TOTAL_DAYS * (compact ? COMPACT_DAY_PX : DESKTOP_DAY_PX)

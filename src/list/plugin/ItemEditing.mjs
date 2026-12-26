@@ -132,7 +132,7 @@ class ItemEditing extends Plugin {
         }
 
         for (const child of node.cn || []) {
-            const result = child && this.getTextNode(child);
+            let result = child && this.getTextNode(child);
 
             if (result) {
                 return result

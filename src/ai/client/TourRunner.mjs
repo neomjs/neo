@@ -244,7 +244,7 @@ class TourRunner extends Base {
      * @private
      */
     #abort(errors) {
-        const me = this;
+        let me = this;
 
         me.fire('error', {errors, log: me.log});
 
@@ -257,7 +257,7 @@ class TourRunner extends Base {
      * @private
      */
     #preflight() {
-        const
+        let
             me                                                 = this,
             {crossWindowExecutor, dockService, stepSettlement} = me,
             crossWindowAvailable                               = typeof crossWindowExecutor?.executeCrossWindowStep === 'function',
@@ -282,10 +282,10 @@ class TourRunner extends Base {
             )
         }
 
-        const operations = me.operations || dockService?.constructor?.operations || [];
+        let operations = me.operations || dockService?.constructor?.operations || [];
 
         if (errors.length === 0) {
-            const {valid, errors: scriptErrors} = validateTourScript(me.script, {
+            let {valid, errors: scriptErrors} = validateTourScript(me.script, {
                 crossWindowAvailable,
                 operations
             });
@@ -317,13 +317,13 @@ class TourRunner extends Base {
      * @returns {Promise<Object>} `{completed, errors, log}`
      */
     async start() {
-        const me = this;
+        let me = this;
 
         if (me.#running) {
             throw new Error('TourRunner.start(): a tour is already running on this instance')
         }
 
-        const {errors: preflightErrors} = me.#preflight();
+        let {errors: preflightErrors} = me.#preflight();
 
         if (preflightErrors.length > 0) {
             me.log = [];
@@ -333,7 +333,7 @@ class TourRunner extends Base {
         me.#running = true;
         me.log      = [];
 
-        const log = me.log;
+        let log = me.log;
 
         try {
             return await me.#run()
@@ -357,7 +357,7 @@ class TourRunner extends Base {
      * @private
      */
     async #run() {
-        const
+        let
             me                                                              = this,
             {componentId, crossWindowExecutor, dockService, stepSettlement} = me,
             {scenes}                                                        = me.script;
@@ -365,7 +365,7 @@ class TourRunner extends Base {
         let sceneIndex = 0;
 
         for (const scene of scenes) {
-            const sceneId = scene.id || `scene-${sceneIndex}`;
+            let sceneId = scene.id || `scene-${sceneIndex}`;
 
             me.fire('scene', {caption: scene.caption, index: sceneIndex, sceneId, title: scene.title});
 
@@ -397,7 +397,7 @@ class TourRunner extends Base {
                         return me.#abort([`${sceneId}[${stepIndex}] dock seam failure executing '${step.descriptor.operation}': ${e.message}`])
                     }
 
-                    const entry = {
+                    let entry = {
                         applied  : result.applied,
                         // the log IS the replay wire format: the complete descriptor travels in every
                         // entry (JSON-cloned — scripts are validated JSON-pure), so two runs with
@@ -419,7 +419,7 @@ class TourRunner extends Base {
                     }
 
                     if (step.expect) {
-                        const {passed, failures} = evaluateExpectations(step.expect, result.document);
+                        let {passed, failures} = evaluateExpectations(step.expect, result.document);
 
                         entry.assertsPassed = passed;
 
@@ -433,7 +433,7 @@ class TourRunner extends Base {
                 }
 
                 else if (step.type === 'cross-window') {
-                    const
+                    let
                         executorStep = JSON.parse(JSON.stringify(step)),
                         semanticStep = {
                             itemId           : step.itemId,
@@ -453,7 +453,7 @@ class TourRunner extends Base {
                         ])
                     }
 
-                    const receiptErrors = validateCrossWindowResult(result);
+                    let receiptErrors = validateCrossWindowResult(result);
 
                     if (receiptErrors.length > 0) {
                         return me.#abort(receiptErrors.map(error => `${sceneId}[${stepIndex}] ${error}`))
@@ -486,7 +486,7 @@ class TourRunner extends Base {
                         return me.#abort([`${sceneId}[${stepIndex}] dock seam failure reading topology: ${e.message}`])
                     }
 
-                    const {passed, failures} = evaluateExpectations(step.expect, topology.document);
+                    let {passed, failures} = evaluateExpectations(step.expect, topology.document);
 
                     me.log.push({assertsPassed: passed, sceneId, stepIndex, type: 'topology-assert'});
 
@@ -503,7 +503,7 @@ class TourRunner extends Base {
                     me.log.push({ms: step.ms, sceneId, stepIndex, type: 'pause'});
 
                     if (me.mode !== 'spec') {
-                        const ms = me.mode === 'record' ? step.ms : step.ms * me.paceMultiplier;
+                        let ms = me.mode === 'record' ? step.ms : step.ms * me.paceMultiplier;
 
                         ms > 0 && await me.timeout(ms)
                     }
@@ -512,7 +512,7 @@ class TourRunner extends Base {
                 // The explicit callback is the host's asynchronous settlement boundary. Events
                 // remain observational and are never awaited; the callback's return value never
                 // enters the deterministic replay log.
-                const
+                let
                     logLength  = me.log.length,
                     settlement = {
                         completedCount: logLength,
@@ -543,12 +543,63 @@ class TourRunner extends Base {
             sceneIndex++
         }
 
-        const result = {completed: true, errors: [], log: me.log};
+        let result = {completed: true, errors: [], log: me.log};
 
         me.fire('complete', result);
 
         return result
     }
 }
+
+/**
+ * Fires before each script step executes, carrying its caption and optional host surface cue.
+ * @event beat
+ * @param {Object} data
+ * @param {String} [data.caption] The viewer-facing step caption
+ * @param {Object} [data.cue]    A host-owned runtime surface cue, passed through unchanged
+ * @param {String} data.sceneId
+ * @param {Number} data.sceneIndex The zero-based scene index
+ * @param {Number} data.stepIndex  The zero-based step index within the scene
+ * @param {String} data.stepType   The script step type
+ */
+
+/**
+ * Fires after every scene and step completed successfully.
+ * @event complete
+ * @param {Object} data
+ * @param {Boolean} data.completed Always `true`
+ * @param {String[]} data.errors  Always empty
+ * @param {Object[]} data.log     The deterministic operation log
+ */
+
+/**
+ * Fires when preflight or step execution aborts the tour with a structured result.
+ * @event error
+ * @param {Object} data
+ * @param {String[]} data.errors The failures which aborted the run
+ * @param {Object[]} data.log    The operation log accumulated before the abort
+ */
+
+/**
+ * Fires at each scene boundary, before its first step.
+ * @event scene
+ * @param {Object} data
+ * @param {String} [data.caption] The viewer-facing scene caption
+ * @param {Number} data.index     The zero-based scene index
+ * @param {String} data.sceneId   The script id, or the generated `scene-<index>` fallback
+ * @param {String} data.title     The scene title
+ */
+
+/**
+ * Fires after a step and the optional host settlement callback finish, before the next beat.
+ * @event stepSettled
+ * @param {Object} data
+ * @param {Number} data.completedCount The number of log entries completed so far
+ * @param {Number} data.logLength      The current operation log length
+ * @param {String} data.sceneId
+ * @param {Number} data.sceneIndex     The zero-based scene index
+ * @param {Number} data.stepIndex      The zero-based step index within the scene
+ * @param {String} data.stepType       The settled script step type
+ */
 
 export default Neo.setupClass(TourRunner);

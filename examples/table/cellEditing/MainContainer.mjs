@@ -35,7 +35,7 @@ class MainContainer extends ConfigurationViewport {
      * @returns {Object}
      */
     countryRenderer({record}) {
-        const getName = data => data.countryNames[record.country] ?? '';
+        let getName = data => data.countryNames[record.country] ?? '';
 
         return {
             module: Component,
@@ -52,7 +52,7 @@ class MainContainer extends ConfigurationViewport {
         let me               = this,
             {selectionModel} = me.exampleComponent.body;
 
-        const selectionModelRadioDefaults = {
+        let selectionModelRadioDefaults = {
             module        : Radio,
             hideValueLabel: false,
             labelText     : '',

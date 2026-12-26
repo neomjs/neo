@@ -2,13 +2,11 @@
   "examples/dialog/DemoDialog.mjs": {
     "method-jsdoc": ["DemoDialog.cancel","DemoDialog.onWindowClose","DemoDialog.save"],
     "method-order": ["DemoDialog.cancel","DemoDialog.destroy"],
-    "no-method-const": ["DemoDialog.construct","DemoDialog.createDialog","DemoDialog.getNestedPosition","DemoDialog.save"],
     "prefer-me-alias": ["DemoDialog.afterSetAnimated","DemoDialog.createDialog","DemoDialog.save"]
   },
   "examples/dialog/MainContainer.mjs": {
     "method-jsdoc": ["MainContainer.onWindowClose"],
     "method-order": ["MainContainer.destroy"],
-    "no-method-const": ["MainContainer.afterSetMounted","MainContainer.createDialog"],
     "prefer-me-alias": ["MainContainer.afterSetMounted","MainContainer.createDialog","MainContainer.onBoundaryContainerIdChange"],
     "static-config-order": ["MainContainer.items"]
   }

@@ -87,9 +87,9 @@ class MainContainer extends Viewport {
                     disabled: data => data.uploading || data.added,
                     text    : data => data.added ? 'Sample added' : 'Add sample photo'
                 },
-                module   : Button,
-                handler  : 'up.onAddPhoto',
-                ui       : 'primary'
+                module : Button,
+                handler: 'up.onAddPhoto',
+                ui     : 'primary'
             }]
         }, {
             module: Progress,
@@ -152,7 +152,7 @@ class MainContainer extends Viewport {
 
     /** @summary Simulates adding a bundled sample and announces completion through a dismissible Toast. */
     async onAddPhoto() {
-        const me     = this,
+        let me       = this,
             carousel = me.getItem('photos'),
             provider = me.getStateProvider();
 
@@ -186,7 +186,7 @@ class MainContainer extends Viewport {
 
     /** @summary Clears the completed progress display and returns focus to the paging controls. */
     onFinishUpload() {
-        const me = this;
+        let me = this;
 
         me.getStateProvider().setData('progress', 0);
         me.getItem('next-photo').focus()

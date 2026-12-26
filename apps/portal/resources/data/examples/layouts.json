@@ -5,6 +5,10 @@
         "image": "devmode/tiles/layout-form-14.jpg",
         "hasLightCover": true,
         "name": "Form layout",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/layout/form",
         "urls": {
             "devmode": "examples/layout/form/index.html",
@@ -15,6 +19,7 @@
         "hiddenIn": [],
         "family": "layouts",
         "order": 1020,
+        "since": "14.0.0",
         "alsoIn": [
             "forms"
         ],
@@ -28,6 +33,10 @@
         "image": "devmode/tiles/container-accordion-14.jpg",
         "hasLightCover": true,
         "name": "Accordion",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/container/accordion",
         "urls": {
             "devmode": "examples/container/accordion/index.html",
@@ -38,6 +47,7 @@
         "hiddenIn": [],
         "family": "layouts",
         "order": 1030,
+        "since": "14.0.0",
         "component": "Accordion",
         "feature": "A shop's help center: questions that open one answer at a time, or as many as maxExpandedItems allows",
         "lookFor": "Open another question by its arrow, then raise maxExpandedItems in the panel and open a third. Lower it again and the first opened closes."
@@ -48,6 +58,10 @@
         "image": "devmode/tiles/layout-card-14.jpg",
         "hasLightCover": true,
         "name": "Card layout",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/layout/card",
         "urls": {
             "devmode": "examples/layout/card/index.html",
@@ -58,6 +72,7 @@
         "hiddenIn": [],
         "family": "layouts",
         "order": 1040,
+        "since": "14.0.0",
         "component": "Card layout",
         "feature": "A three-step setup wizard: one card per step, sliding in the direction you choose",
         "lookFor": "Go through the steps with Next and Back, by pointer or with the keyboard, then switch slideDirection in the panel."
@@ -68,6 +83,10 @@
         "image": "devmode/tiles/container-fragment-14.jpg",
         "hasLightCover": true,
         "name": "Fragment",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/container/fragment",
         "urls": {
             "devmode": "examples/container/fragment/index.html",
@@ -78,6 +97,7 @@
         "hiddenIn": [],
         "family": "layouts",
         "order": 1050,
+        "since": "14.0.0",
         "component": "Fragment",
         "feature": "Fields grouped without a wrapper: they keep their places in the form's grid, and the form's DOM beside it shows no extra element",
         "lookFor": "Hide the address from the panel, then move it to the top: its fields go together, and the DOM list follows."
@@ -87,6 +107,7 @@
         "name": "Layouts Side by Side",
         "family": "layouts",
         "order": 1460,
+        "since": "14.0.0",
         "component": "Container layouts",
         "environments": ["Desktop", "Mobile"],
         "feature": "Seven layouts arrange the same six items at once, and three of them change as they run",
@@ -108,6 +129,7 @@
         "name": "Cube Layout",
         "family": "layouts",
         "order": 1470,
+        "since": "14.0.0",
         "component": "Cube layout",
         "environments": ["Desktop", "Mobile"],
         "feature": "A container's six items become the faces of a cube that turns in 3D",

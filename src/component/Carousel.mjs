@@ -4,6 +4,10 @@ import Store           from '../data/Store.mjs';
 import TaskManager     from '../manager/Task.mjs';
 
 /**
+ * @summary Shows the records of a `store` one at a time, with arrow buttons or an `autoRun` timer to move between them.
+ *
+ * `itemTpl` is a function which returns the content of a record's slide, an array of `vdom` nodes. `autoRun` takes the
+ * milliseconds per slide and hides the arrows.
  * @class Neo.component.Carousel
  * @extends Neo.component.Base
  */
@@ -42,7 +46,8 @@ class Carousel extends Component {
          * 0 means it is turned off. Other values are the timer in ms,
          * which will hide the arrows.
          *
-         * @member {int} autoRun=0
+         * @member {int} autoRun_=0
+         * @reactive
          */
         autoRun_: 0,
         /**
@@ -60,22 +65,23 @@ class Carousel extends Component {
          * Template for each item
          * The format is the same as for literals,
          * but it is a string instead of surrounding "`"
-         * @member {String|null} tpl=null
+         * @member {String|null} itemTpl_=null
+         * @reactive
          * @example
-         *      record = {foo: ... , bar: ...}
-         *      data => [{
-         *          cls: 'css-foo-class',
-         *          text: data.foo
-         *      },
-         *      {
-         *          text: data.bar
-         *      }]"
+         * // Given a record {foo: 'Hello', bar: 'World'}
+         * data => [{
+         *     cls : 'css-foo-class',
+         *     text: data.foo
+         * }, {
+         *     text: data.bar
+         * }]
          */
         itemTpl_: null,
         /**
          * Store to be used.
          *
-         * @member {Neo.data.Store|null} store=null
+         * @member {Neo.data.Store|null} store_=null
+         * @reactive
          */
         store_: null,
         /**
@@ -92,6 +98,13 @@ class Carousel extends Component {
             ]}
         ]}
     }
+
+    /**
+     * Store constructed by this carousel from a config or class; destroyed on replacement or teardown.
+     * @member {Neo.data.Store|null} #ownedStore=null
+     * @private
+     */
+    #ownedStore = null
 
     /**
      * @param {Object} config
@@ -114,38 +127,41 @@ class Carousel extends Component {
      * @protected
      */
     afterSetAutoRun(value, oldValue) {
-        if (value) {
-            let me = this;
+        let me = this;
 
+        // A changed interval replaces the running task, and 0 / null / false turns it off
+        me.stopAutoRun();
+
+        if (value) {
             TaskManager.start({
                 id      : me.id,
                 interval: value,
 
                 run() {
-                    me.onCarouselBtnClick('forward');
+                    !me.isDestroyed && me.onCarouselBtnClick('forward')
                 }
             });
 
-            me.vdom.cn[0].cn[0].removeDom = true;
+            me.updateArrowVisibility();
+            me.update()
+        } else if (oldValue) {
+            me.updateArrowVisibility();
             me.update()
         }
     }
 
     /**
-     * @summary Subscribes to `store` load events and initializes the carousel track for the assigned store.
-     *
+     * @summary Unsubscribes the previous store, subscribes to `load` on the new store, and refreshes the track.
      * Triggered after the store config got changed.
-     * @param {Neo.data.Store|Object|null} value
-     * @param {Neo.data.Store|null} oldValue
+     * @param {Neo.data.Store|null} value    The assigned store instance or `null`
+     * @param {Neo.data.Store|null} oldValue The previous store instance or `null`
      * @protected
      */
     afterSetStore(value, oldValue) {
         let me = this;
 
-        value?.on({
-            load : me.onStoreLoad,
-            scope: me
-        });
+        oldValue && !oldValue.isDestroyed && oldValue.un({load: me.onStoreLoad, scope: me});
+        value?.on({load: me.onStoreLoad, scope: me});
 
         if (value || oldValue) {
             me.onStoreLoad()
@@ -153,15 +169,26 @@ class Carousel extends Component {
     }
 
     /**
+     * @summary Normalizes a store config or class into an owned `Store` instance while preserving borrowed instances.
      * Triggered before the store config gets changed.
-     * @param {Neo.data.Store|Object|null} value
-     * @param {Neo.data.Store|null} oldValue
-     * @returns {Neo.data.Store}
+     * @param {Neo.data.Store|Object|null} value    Incoming store instance, config, class, or `null`
+     * @param {Neo.data.Store|null}        oldValue Previously assigned store instance or `null`
+     * @returns {Neo.data.Store|null}
      * @protected
      */
     beforeSetStore(value, oldValue) {
-        oldValue?.destroy();
-        return ClassSystemUtil.beforeSetInstance(value, Store)
+        let me    = this,
+            store = value ? ClassSystemUtil.beforeSetInstance(value, Store) : null;
+
+        if (oldValue && oldValue !== store && oldValue === me.#ownedStore && !oldValue.isDestroyed) {
+            oldValue.destroy()
+        }
+
+        if (store !== oldValue) {
+            me.#ownedStore = store && store !== value ? store : null
+        }
+
+        return store
     }
 
     /**
@@ -175,15 +202,13 @@ class Carousel extends Component {
             len      = Math.min(count, 3),
             i        = 0;
 
-        me.itemData      = {};
-        me.itemIndex     = count === 1 ? 0 : 1;
-        me.positionArray = ['neo-carousel--translate-x-full', 'neo-carousel-translate-x-0', 'neo-carousel-translate-x-full'];
+        Object.assign(me, {
+            itemData     : {},
+            itemIndex    : count === 1 ? 0 : 1,
+            positionArray: ['neo-carousel--translate-x-full', 'neo-carousel-translate-x-0', 'neo-carousel-translate-x-full']
+        });
 
-        if (me.autoRun || count < 2) {
-            me.vdom.cn[0].cn[0].removeDom = true
-        } else {
-            delete me.vdom.cn[0].cn[0].removeDom
-        }
+        me.updateArrowVisibility(count);
 
         if (count === 1) {
             items.push(me.createItem(0, 1))
@@ -224,6 +249,23 @@ class Carousel extends Component {
     }
 
     /**
+     * @summary Stops autoRun, unsubscribes from the store, and destroys any carousel-owned store before teardown.
+     * @param {...*} args Arguments forwarded to `super.destroy()`
+     */
+    destroy(...args) {
+        let me    = this,
+            owned = me.#ownedStore,
+            store = me.store;
+
+        me.stopAutoRun();
+        store && !store.isDestroyed && store.un({load: me.onStoreLoad, scope: me});
+        owned && !owned.isDestroyed && owned.destroy();
+        me.#ownedStore = null;
+
+        super.destroy(...args)
+    }
+
+    /**
      * @summary Rotates the active item and sets the entry side when two records share an offscreen slot.
      * @param {Object|String} event
      * @param {Object} [event.target] - clicked button
@@ -242,7 +284,7 @@ class Carousel extends Component {
         }
 
         if (countItems === 2) {
-            const forward = action === 'forward';
+            let forward = action === 'forward';
 
             root['data-carousel-entry-side'] = forward ? 'right' : 'left';
             me.itemIndex = (index + 1) % 2;
@@ -270,7 +312,7 @@ class Carousel extends Component {
 
         me.positionArray = positionArray;
 
-        root.cn = root.cn.map(function(cn, mappingIndex) {
+        root.cn = root.cn.map((cn, mappingIndex) => {
             positionCls = positionArray[mappingIndex];
 
             cn.cls[0] = positionCls;
@@ -287,8 +329,8 @@ class Carousel extends Component {
     }
 
     /**
-     * Check if the user clicked an item or the container
-     * @param data
+     * @summary Routes clicks on the carousel root or an item slide to `onContainerClick` or `onItemClick`.
+     * @param {Object} data Click event payload containing the DOM event `path`
      */
     onClick(data) {
         let me = this,
@@ -298,7 +340,7 @@ class Carousel extends Component {
             me.onContainerClick(data)
         } else {
             for (item of data.path) {
-                if (item.cls.includes(me.itemCls)) {
+                if (item.cls?.includes('neo-carousel-item')) {
                     me.onItemClick(item, data);
                     break
                 }
@@ -335,6 +377,31 @@ class Carousel extends Component {
      */
     onStoreLoad() {
         this.createBaseItems()
+    }
+
+    /**
+     * Stops and removes the autoRun task of this carousel, if there is one
+     * @protected
+     */
+    stopAutoRun() {
+        let id = this.id;
+
+        TaskManager.get(id) && TaskManager.stop(id, true)
+    }
+
+    /**
+     * @summary Hides the navigation arrows while `autoRun` is active or when there are too few items to rotate, otherwise shows them.
+     * @param {Number} [count=this.store?.getCount() || 0] The number of store records
+     * @protected
+     */
+    updateArrowVisibility(count=this.store?.getCount() || 0) {
+        let me = this;
+
+        if (me.autoRun || count < 2) {
+            me.vdom.cn[0].cn[0].removeDom = true
+        } else {
+            delete me.vdom.cn[0].cn[0].removeDom
+        }
     }
 
     /**

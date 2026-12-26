@@ -1,0 +1,4 @@
+:where(.neo-theme-overprint-light, .neo-theme-overprint-dark) {
+    --neo-grid-row-border-inline-start-selected   : var(--neo-space-1) solid var(--neo-color-border-brand);
+    --neo-grid-cellmodel-cell-background-selected : linear-gradient(135deg, transparent calc(100% - var(--neo-space-2)), var(--neo-color-border-accent) 0);
+}

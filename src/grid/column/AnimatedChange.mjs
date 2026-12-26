@@ -79,23 +79,27 @@ class AnimatedChange extends Column {
     }
 
     /**
+     * @summary Detaches the store listener and drops the marks before the column goes away.
+     *
+     * The `recordChange` listener lives on the external `store`, which `Neo.core.Base#destroy()` does not
+     * clear: without this, a destroyed column keeps reacting to its store's changes, e.g. when a grid
+     * replaces its columns while the store stays alive.
+     * @param {...*} args
+     * @protected
+     */
+    destroy(...args) {
+        this.store = null;
+
+        super.destroy(...args)
+    }
+
+    /**
      * Override as needed for dynamic record-based animation classes
      * @param {Record} record
      * @returns {String}
      */
     getAnimationCls(record) {
         return this.animationCls
-    }
-
-    /**
-     * @summary The body that renders this column's cells: a locked column's cells live in the grid's `bodyStart` or
-     * `bodyEnd`, the others in its center `body`.
-     * @returns {Neo.grid.Body|null}
-     */
-    getBody() {
-        let {locked, parent} = this;
-
-        return (locked === 'start' ? parent.bodyStart : locked === 'end' ? parent.bodyEnd : parent.body) || null
     }
 
     /**
@@ -180,9 +184,15 @@ class AnimatedChange extends Column {
      */
     onRecordChange({fields, record}) {
         let me          = this,
-            {dataField} = me,
-            root        = dataField.split('.')[0],
-            path        = dataField.slice(root.length + 1),
+            {dataField} = me;
+
+        // Neo.grid.column.Base defaults dataField to null: a column without a field has no cell to mark
+        if (!dataField) {
+            return
+        }
+
+        let root = dataField.split('.')[0],
+            path = dataField.slice(root.length + 1),
             field;
 
         for (field of fields) {

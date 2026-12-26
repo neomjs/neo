@@ -11,12 +11,14 @@ const configSymbol       = Symbol.for('configSymbol'),
       isInstance         = Symbol('isInstance');
 
 /**
+ * @summary The base class for (almost) all classes inside the Neo namespace.
+ *
  * The base class for (almost) all classes inside the Neo namespace
  * Exceptions are e.g. core.IdGenerator, vdom.VNode
  *
  * `className` and `ntype` intentionally live on instances as well as on static class config.
  * This costs a few prototype slots, but it keeps Chrome DevTools and Neural Link inspection
- * direct: expanding an instance immediately reveals its framework identity and creation
+ * direct: expanding an instance immediately reveals its class name and creation
  * shortcut without walking the constructor or prototype chain. That ergonomics choice is part
  * of the core debugging contract; do not demote these values to static-only metadata without
  * measuring the runtime/debugging trade-off and updating every consumer that serializes,
@@ -73,7 +75,7 @@ class Base {
      * There are two main types of configs:
      *
      * 1.  **Reactive Configs:** Property names ending with a trailing underscore (e.g., `myConfig_`).
-     *     The framework automatically generates a public getter and setter, removing the underscore
+     *     The Engine automatically generates a public getter and setter, removing the underscore
      *     from the property name (e.g., `this.myConfig`). This system enables powerful, optional
      *     lifecycle hooks that are called automatically if they are implemented on the class:
      *     - `beforeGetMyConfig(value)`: Executed before the getter returns. Can be used to dynamically modify the returned value.
@@ -399,7 +401,7 @@ class Base {
      * It looks for a matching entry in the global `Neo.overwrites` object based on the
      * class's `className`. If found, it merges the properties from the overwrite object
      * into the class's static `config`. This provides a powerful mechanism for theming
-     * or applying application-wide customizations to framework or library classes without
+     * or applying application-wide customizations to classes of the Engine or of a library without
      * needing to extend them.
      *
      * @example
@@ -475,7 +477,7 @@ class Base {
      */
     bindCallback(fn, originName, scope=this, originScope=this) {
         if (fn && Neo.isString(fn)) {
-            const handler = resolveCallback(fn, scope);
+            let handler = resolveCallback(fn, scope);
             originScope[originName] = handler.fn.bind(handler.scope)
         }
     }
@@ -483,19 +485,21 @@ class Base {
     /**
      * From within an overwrite, a method can call a parent method, by using callOverwritten.
      *
-     * @example
-     *    afterSetHeight(value, oldValue) {
-     *        // do the standard
-     *        this.callOverwritten(...arguments);
-     *        // do you own stuff
-     *    }
-     *
      * We create an error to get the caller.name and then run that method on the constructor.
-     * This is based on the following error structure, e.g. afterSetHeight.
+     * This is based on the following error structure, e.g. afterSetHeight:
      *
-     *     Error
-     *         at Base.callOverwritten (Base.mjs:176:21)
-     *         at Base.afterSetHeight (Overrides.mjs:19:26)
+     * ```text
+     * Error
+     *     at Base.callOverwritten (Base.mjs:176:21)
+     *     at Base.afterSetHeight (Overrides.mjs:19:26)
+     * ```
+     *
+     * @example
+     * afterSetHeight(value, oldValue) {
+     *     // do the standard
+     *     this.callOverwritten(...arguments);
+     *     // do your own stuff
+     * }
      *
      * @param args
      */
@@ -612,7 +616,7 @@ class Base {
      * or the registration of remote methods will get delayed.
      *
      * **[WARNING] DO NOT AWAIT THIS METHOD EXTERNALLY**
-     * The `initAsync()` method is automatically triggered by the framework during `Neo.create()`.
+     * The `initAsync()` method is automatically triggered by the Engine during `Neo.create()`.
      * Calling it externally (e.g. `await myInstance.initAsync()`) will execute it twice, leading to fatal duplication bugs.
      * If you need to wait for a class to finish initializing, **always** use `await myInstance.ready()` instead.
      *
@@ -765,7 +769,7 @@ class Base {
 
         if (configDescriptors) {
             Object.entries(config).forEach(([key, instanceValue]) => {
-                const descriptor = configDescriptors[key];
+                let descriptor = configDescriptors[key];
 
                 if (descriptor?.merge) {
                     config[key] = Neo.mergeConfig(staticConfig[key], instanceValue, descriptor.merge)
@@ -812,7 +816,7 @@ class Base {
             return Neo.emptyFn
         }
 
-        const configController = publisherInstance.getConfig(configName);
+        let configController = publisherInstance.getConfig(configName);
 
         if (!configController) {
             console.warn(`Config '${configName}' not found on publisher instance ${publisherInstance.id}. Cannot subscribe.`);
@@ -823,7 +827,7 @@ class Base {
             rawCleanup = configController.subscribe({id: me.id, fn}),
             disposed   = false;
 
-        const cleanup = () => {
+        let cleanup = () => {
             if (!disposed) {
                 disposed = true;
                 me.#configSubscriptionCleanups.delete(cleanup);
@@ -949,13 +953,14 @@ class Base {
 
     /**
      * When using set(), configs without a trailing underscore can already be assigned,
-     * so the Object.hasOwn() check will return true
-     * @param {Boolean} [forceAssign=false]
+     * so the Object.hasOwn() check will return true.
+     * @param {Boolean} [forceAssign=false] Force assignment even if an own property already exists
      * @protected
      */
     processConfigs(forceAssign=false) {
-        let me   = this,
-            keys = Object.keys(me[configSymbol]);
+        let me     = this,
+            symbol = me[configSymbol],
+            keys   = Object.keys(symbol);
 
         me[forceAssignConfigs] = forceAssign;
 
@@ -964,12 +969,12 @@ class Base {
             // The Object.hasOwn check is intended for configs without a trailing underscore
             // => they could already have been assigned inside an afterSet-method
             if (forceAssign || !Object.hasOwn(me, keys[0])) {
-                me[keys[0]] = me[configSymbol][keys[0]]
+                me[keys[0]] = symbol[keys[0]]
             }
 
             // there is a delete-call inside the config getter as well (Neo.mjs => autoGenerateGetSet())
             // we need to keep this one for configs, which do not use getters (no trailing underscore)
-            delete me[configSymbol][keys[0]];
+            delete symbol[keys[0]];
 
             me.processConfigs(forceAssign)
         }
@@ -1079,6 +1084,7 @@ class Base {
     }
 
     /**
+     * @summary Applies one batch of fields and configs without draining outer queued keys, cleaning up own unprocessed keys on throw or destroy.
      * set() accepts the following input as keys:
      * 1. Non-reactive configs
      * 2. Reactive configs
@@ -1091,11 +1097,18 @@ class Base {
      * - beforeSet<Config>
      * - afterSet<Config>
      * can access all new values from the batch operation.
+     *
+     * Each call processes only its own keys so a nested `set()` inside an `afterSet*` hook does not drain an outer
+     * batch ahead of schedule. If a hook throws or destroys the instance, remaining keys queued by that call are
+     * dropped from `configSymbol` in `finally` (note: an inner failing batch that shadowed an outer key has already
+     * replaced the outer queued value in `configSymbol`).
      * @param {Object} values={}
      */
     set(values={}) {
         let me                = this,
-            classFieldsViaSet = {};
+            classFieldsViaSet = {},
+            keys              = null,
+            symbol            = me[configSymbol];
 
         // Prevent Effects from running for bulk changes
         EffectManager.pause();
@@ -1103,33 +1116,56 @@ class Base {
         try {
             values = me.setFields(values);
 
-            // If the initial config processing is still running,
-            // finish this one first before dropping new values into the configSymbol.
-            // See: https://github.com/neomjs/neo/issues/2201
-            if (me[forceAssignConfigs] !== true && Object.keys(me[configSymbol]).length > 0) {
-                me.processConfigs()
-            }
-
             // Store class fields which are defined via get() & set() and ensure they won't get added to the config symbol.
             Object.entries(values).forEach(([key, value]) => {
                 if (!me.isConfig(key)) {
                     classFieldsViaSet[key] = value;
                     delete values[key]
                 }
-            })
+            });
+
+            keys = Object.keys(values);
+
+            if (keys.length === 0 && Object.keys(classFieldsViaSet).length === 0) {
+                return
+            }
+
+            // If the initial config processing is still running,
+            // finish this one first before dropping new values into the configSymbol.
+            // See: https://github.com/neomjs/neo/issues/2201
+            if (me[forceAssignConfigs] !== true && Object.keys(symbol).length > 0) {
+                me.processConfigs()
+            }
 
             // Add reactive configs to the configSymbol
-            Object.assign(me[configSymbol], values);
+            me[forceAssignConfigs] = true;
+            Object.assign(symbol, values);
 
             // Process class fields which are defined via get() & set() => now they can access the latest values
             // for reactive and non-reactive configs, as well as class fields defined with values.
             Object.entries(classFieldsViaSet).forEach(([key, value]) => {
-                me[key] = value
-            })
+                if (!me.isDestroyed) {
+                    me[key] = value
+                }
+            });
 
-            // Process reactive configs
-            me.processConfigs(true)
+            // Process only this batch's configs so nested set() calls do not drain an outer batch early
+            for (let key of keys) {
+                if (me.isDestroyed) {
+                    break
+                }
+
+                if (Object.hasOwn(symbol, key)) {
+                    me[key] = symbol[key];
+                    delete symbol[key]
+                }
+            }
         } finally {
+            // Drop any keys this batch queued but did not process (e.g. a throwing hook or mid-batch destroy)
+            keys?.forEach(key => {
+                delete symbol[key]
+            });
+
             // Trigger the skipped Effect, if needed
             EffectManager.resume()
         }
@@ -1148,7 +1184,7 @@ class Base {
      * @protected
      */
     assertFieldsShadowNoConfig() {
-        const me = this, cls = me.constructor;
+        let me = this, cls = me.constructor;
 
         Object.getOwnPropertyNames(me).forEach(key => {
             if (!Object.hasOwn(cls.config, key) || !('value' in Object.getOwnPropertyDescriptor(me, key))) return;
@@ -1159,11 +1195,11 @@ class Base {
                 proto = Object.getPrototypeOf(proto)
             }
 
-            const owner = proto && (proto.constructor.config?.className ?? proto.constructor.name),
-                  uKey  = key[0].toUpperCase() + key.slice(1),
-                  what  = owner
-                      ? `the reactive config '${key}_' declared by ${owner}: the config's accessor never runs and afterSet${uKey}() never fires`
-                      : `the config '${key}': its value in static config never applies`;
+            let owner = proto && (proto.constructor.config?.className ?? proto.constructor.name),
+                uKey  = key[0].toUpperCase() + key.slice(1),
+                what  = owner
+                    ? `the reactive config '${key}_' declared by ${owner}: the config's accessor never runs and afterSet${uKey}() never fires`
+                    : `the config '${key}': its value in static config never applies`;
 
             throw new Error(
 `Invalid class field '${key}' in ${cls.config.className}: it shadows ${what}.
@@ -1235,7 +1271,7 @@ Give the config its default with a plain '${key}' entry in static config, or ren
                 return
             }
 
-            const cleanup = () => {
+            let cleanup = () => {
                 me.unregisterAsync(id);
                 signal?.removeEventListener('abort', onAbort)
             }, fail = reason => {
@@ -1285,7 +1321,7 @@ Give the config its default with a plain '${key}' entry in static config, or ren
         let me = this;
 
         return new Promise((resolve, reject) => {
-            const id = Symbol();
+            let id = Symbol();
 
             me.registerAsync(id, reject);
 
@@ -1406,5 +1442,17 @@ Give the config its default with a plain '${key}' entry in static config, or ren
         return instance[isInstance] === true ? super[Symbol.hasInstance](instance) : false
     }
 }
+
+/**
+ * Fires once, after the constructor and {@link #onConstructed} ran. Only classes with
+ * {@link Neo.core.Observable} fire events; all components and stores have it.
+ * @event constructed
+ * @param {Neo.core.Base} instance
+ */
+
+/**
+ * Fires once, after {@link #initAsync} finished and {@link #isReady} turned true. Carries no data.
+ * @event ready
+ */
 
 export default Neo.setupClass(Base);

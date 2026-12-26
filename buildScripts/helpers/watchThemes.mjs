@@ -19,7 +19,7 @@ import {
     isScopedThemeLayer,
     themeBoundarySelectors
 }                      from '../util/themeCssLayers.mjs';
-import {themeCssRoots} from '../util/themeCssRoots.mjs';
+import {consumerDemoCssPolicy, themeCssRoots} from '../util/themeCssRoots.mjs';
 import {
     DEVELOPMENT_THEME_BUILD_COMMAND,
     inspectDevelopmentThemeAssets
@@ -68,9 +68,11 @@ function getThemeSourceRoots(repoRoot) {
  *                   sourcePath: String}>}
  */
 export function getThemeSourceCensus({repoRoot = REPO_ROOT} = {}) {
-    const entries = new Map();
+    const entries       = new Map(),
+          roots         = getThemeSourceRoots(repoRoot),
+          consumerDemos = roots.length > 1 ? consumerDemoCssPolicy(repoRoot) : null;
 
-    function visit(dir, root, relativePath='') {
+    function visit(dir, root, shouldSkipDir, relativePath='') {
         fs.readdirSync(dir, {withFileTypes: true})
             .sort((a, b) => a.name.localeCompare(b.name))
             .forEach(entry => {
@@ -81,7 +83,9 @@ export function getThemeSourceCensus({repoRoot = REPO_ROOT} = {}) {
                     relative   = path.join(relativePath, entry.name);
 
                 if (entry.isDirectory()) {
-                    visit(sourcePath, root, relative);
+                    if (!shouldSkipDir?.(relativePath, entry.name)) {
+                        visit(sourcePath, root, shouldSkipDir, relative)
+                    }
                     return
                 }
 
@@ -106,9 +110,9 @@ export function getThemeSourceCensus({repoRoot = REPO_ROOT} = {}) {
             })
     }
 
-    const roots = getThemeSourceRoots(repoRoot);
-
     roots.forEach(cssRoot => {
+        const shouldSkipDir = cssRoot === roots[0] ? consumerDemos?.shouldSkipDir : null;
+
         fs.readdirSync(cssRoot, {withFileTypes: true})
             .filter(entry => (
                 entry.isDirectory() &&
@@ -116,7 +120,7 @@ export function getThemeSourceCensus({repoRoot = REPO_ROOT} = {}) {
                 isCssTargetFolder(roots, entry.name)
             ))
             .sort((a, b) => a.name.localeCompare(b.name))
-            .forEach(entry => visit(path.join(cssRoot, entry.name), entry.name))
+            .forEach(entry => visit(path.join(cssRoot, entry.name), entry.name, shouldSkipDir))
     });
 
     return [...entries.values()].sort((a, b) => a.outputPath.localeCompare(b.outputPath))

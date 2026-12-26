@@ -3,6 +3,7 @@
         "id": "dialog-drag-drop",
         "family": "dialogs",
         "order": 220,
+        "since": "14.0.0",
         "alsoIn": [
             "drag-drop"
         ],
@@ -26,6 +27,7 @@
         "id": "toast",
         "family": "dialogs",
         "order": 420,
+        "since": "14.0.0",
         "component": "Toast",
         "environments": ["Desktop", "Mobile"],
         "feature": "A live form previews toast configuration and launches a temporary notification.",
@@ -46,6 +48,7 @@
         "id": "swipeable-sheet",
         "family": "dialogs",
         "order": 425,
+        "since": "14.1.0",
         "environments": [
             "Desktop",
             "Mobile"
@@ -76,6 +79,7 @@
         "id": "popover",
         "family": "dialogs",
         "order": 430,
+        "since": "14.0.0",
         "component": "Popover",
         "environments": ["Desktop", "Mobile"],
         "feature": "A popover opens beside its button on the chosen side and flips when space runs out.",
@@ -96,6 +100,7 @@
         "id": "tooltip",
         "family": "dialogs",
         "order": 440,
+        "since": "14.0.0",
         "component": "Tooltip",
         "environments": [
             "Desktop",

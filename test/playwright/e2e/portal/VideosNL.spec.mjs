@@ -1,8 +1,11 @@
+import {readFileSync} from 'node:fs';
 import {expect, test} from '../../fixtures.mjs';
 
-const PAGE = '/apps/portal/index.html#/news/videos',
-      LIST = '.portal-videos-list',
-      ITEM = `${LIST} .neo-list-item`,
+const CATALOG = new URL('../../../../apps/portal/resources/data/videos.json', import.meta.url),
+      VIDEOS  = JSON.parse(readFileSync(CATALOG, 'utf8')).sort((a, b) => b.id - a.id),
+      PAGE    = '/apps/portal/index.html#/news/videos',
+      LIST    = '.portal-videos-list',
+      ITEM    = `${LIST} .neo-list-item`,
       // The hosts a YouTube player loads from. Lazy i.ytimg.com previews are allowed before a click.
       PLAYER_HOSTS = /^https:\/\/([\w-]+\.)*(youtube\.com|youtube-nocookie\.com|googlevideo\.com|google\.com)\//,
       PREVIEW_HOST = /^https:\/\/i\.ytimg\.com\//,
@@ -40,17 +43,23 @@ test.describe('Portal news Videos tab', () => {
         await page.setViewportSize({width: 1440, height: 1000});
         await page.goto(PAGE);
 
+        const [first, second] = VIDEOS;
+        const embeds          = [first, second].map(video => `https://www.youtube-nocookie.com/embed/${video.youtubeId}?autoplay=1`),
+              date    = new Date(first.date).toLocaleDateString('en-US', {dateStyle: 'medium', timeZone: 'UTC'}),
+              product = first.product[0].toUpperCase() + first.product.slice(1),
+              names   = VIDEOS.map(video => video.name);
+
         const app      = await neuralLink.connectToApp('Portal'),
               items    = page.locator(ITEM),
+              titles   = items.locator('.portal-videos-name'),
+              search   = page.locator('.portal-videos-searchfield input'),
               player   = page.locator(`${LIST} iframe`),
               play     = index => items.nth(index).getByRole('button', {name: /^Play /}),
               players  = () => requests.filter(url => PLAYER_HOSTS.test(url)),
               previews = () => new Set(requests.filter(url => PREVIEW_HOST.test(url))).size;
 
-        await expect(items).toHaveCount(12);
-        await expect(items.first().locator('.portal-videos-name')).toHaveText('Neo Stage: Sophie in Motion | Early 3D Engine Preview');
-        await expect(items.first().locator('.portal-videos-meta')).toHaveText('Oct 31, 2026 · Stage');
-        await expect(items.last().locator('.portal-videos-name')).toHaveText('neo.mjs in just 33s');
+        await expect(titles).toHaveText(names);
+        await expect(items.first().locator('.portal-videos-meta')).toHaveText(`${date} · ${product}`);
         await expect(page).toHaveTitle('Videos & Live Demos — Multi-Window Web Apps & Agent OS | Neo.mjs');
 
         let list = await readList(app);
@@ -60,37 +69,39 @@ test.describe('Portal news Videos tab', () => {
 
         // Before any click: facades only, and the previews load lazily, the visible ones first
         await expect.poll(previews, {message: 'the visible previews load'}).toBeGreaterThan(0);
-        expect(previews(), 'the previews below the fold wait').toBeLessThan(12);
+        expect(previews(), 'the previews below the fold wait').toBeLessThan(VIDEOS.length);
         expect(players(), 'no request to a player host before a click').toEqual([]);
         await expect(player).toHaveCount(0);
 
         await play(0).click();
 
         await expect(player).toHaveCount(1);
-        await expect(player).toHaveAttribute('src', 'https://www.youtube-nocookie.com/embed/lTqUFNJiA5w?autoplay=1');
-        expect((await readList(app)).activeId).toBe(12);
+        await expect(player).toHaveAttribute('src', embeds[0]);
+        expect((await readList(app)).activeId).toBe(first.id);
 
         await play(1).click();
 
         await expect(player, 'opening a second film removes the first player').toHaveCount(1);
-        await expect(player).toHaveAttribute('src', 'https://www.youtube-nocookie.com/embed/gv558bQN9B4?autoplay=1');
+        await expect(player).toHaveAttribute('src', embeds[1]);
         await expect(play(0)).toBeVisible();
-        expect((await readList(app)).activeId).toBe(11);
-        expect(players(), 'the player requests are the two nocookie embeds').toEqual([
-            'https://www.youtube-nocookie.com/embed/lTqUFNJiA5w?autoplay=1',
-            'https://www.youtube-nocookie.com/embed/gv558bQN9B4?autoplay=1'
-        ]);
+        expect((await readList(app)).activeId).toBe(second.id);
+        expect(players(), 'the player requests are the two nocookie embeds').toEqual(embeds);
 
-        await page.locator('.portal-videos-searchfield input').fill('grid');
+        await search.fill('grid');
+        await expect(titles).toHaveText(names.filter(name => /grid/i.test(name)));
+        await expect(items.locator('.neo-highlight-search')).toHaveText(names.flatMap(name => name.match(/grid/gi) || []));
 
-        await expect(items).toHaveCount(2);
-        await expect(page.locator(`${LIST} .neo-highlight-search`)).toHaveText(['Grid', 'Grid']);
-        await expect(player, 'the search hid the playing film').toHaveCount(0);
-        expect((await readList(app)).activeId).toBeNull();
+        for (const {name} of [first, second]) {
+            await search.fill(name.toLowerCase());
+            await expect(titles).toHaveText([name]);
+            await expect(items.locator('.neo-highlight-search')).toHaveText(name);
+            await expect(player, 'filtering away a film stops it until clicked again').toHaveCount(0);
+            expect((await readList(app)).activeId).toBeNull()
+        }
 
-        await page.locator('.portal-videos-searchfield input').fill('');
+        await search.fill('');
 
-        await expect(items).toHaveCount(12);
+        await expect(titles).toHaveText(names);
         await expect(player, 'clearing the search does not restart the film').toHaveCount(0)
     });
 

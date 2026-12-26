@@ -50,7 +50,7 @@ class CodeView extends Container {
      * @summary Builds the header toolbar and code output component before container items instantiate.
      */
     onConstructed() {
-        const
+        let
             me          = this,
             initialCode = me.code || '';
 
@@ -115,10 +115,10 @@ class CodeView extends Container {
      */
     afterSetCode(value, oldValue) {
         if (oldValue !== undefined) {
-            const output = this.getReference('code-output');
+            let output = this.getReference('code-output');
 
             if (output) {
-                const cn = output.vdom?.cn;
+                let cn = output.vdom?.cn;
 
                 if (cn?.[0]?.cn?.[0]) {
                     cn[0].cn[0].text = value
@@ -140,7 +140,7 @@ class CodeView extends Container {
      * @returns {Promise<void>}
      */
     async copyCode(data) {
-        const
+        let
             me     = this,
             button = data?.component || me.getReference('copy-code-button'),
             text   = me.code;

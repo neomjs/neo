@@ -4,6 +4,8 @@ import WorkspaceDocument from './WorkspaceDocument.mjs';
 import RestorePlanner    from '../persistence/RestorePlanner.mjs';
 
 /**
+ * @summary Reconciles a persisted keyed topology toward currently registered workspace documents.
+ *
  * @class Neo.dashboard.dock.model.TopologyReconciler
  * @extends Neo.core.Base
  *
@@ -53,7 +55,7 @@ class TopologyReconciler extends Base {
                 continue
             }
 
-            const documentErrors = WorkspaceDocument.validate(document),
+            let   documentErrors = WorkspaceDocument.validate(document),
                   unexpected     = WorkspaceDocument.findUnexpectedDockZoneKey(
                       document,
                       `liveWorkspaces.${workspaceKey}`
@@ -92,7 +94,7 @@ class TopologyReconciler extends Base {
      * @static
      */
     static validationFailure(topology, liveWorkspaces, errors) {
-        const captured = WorkspaceDocument.isJsonRecord(topology?.workspaces) ? topology.workspaces : {},
+        let   captured = WorkspaceDocument.isJsonRecord(topology?.workspaces) ? topology.workspaces : {},
               live     = WorkspaceDocument.isJsonRecord(liveWorkspaces) ? liveWorkspaces : {};
 
         return {
@@ -133,7 +135,7 @@ class TopologyReconciler extends Base {
      * @static
      */
     static reconcile(savedTopology, liveWorkspaces={}) {
-        const restoredTopology = Persistence.restoreTopology(savedTopology ?? {}),
+        let   restoredTopology = Persistence.restoreTopology(savedTopology ?? {}),
               errors           = [
                   ...restoredTopology.errors,
                   ...TopologyReconciler.validateLiveWorkspaces(liveWorkspaces)
@@ -143,7 +145,7 @@ class TopologyReconciler extends Base {
             return TopologyReconciler.validationFailure(savedTopology, liveWorkspaces, errors)
         }
 
-        const captured      = restoredTopology.topology.workspaces,
+        let   captured      = restoredTopology.topology.workspaces,
               workspaces    = {...liveWorkspaces},
               applied       = [],
               displaced     = [],
@@ -152,7 +154,7 @@ class TopologyReconciler extends Base {
               unmatchedLive = Object.keys(liveWorkspaces)
                   .filter(workspaceKey => !Object.hasOwn(captured, workspaceKey));
 
-        const reportWorkspace = (workspaceKey, reason) => {
+        let reportWorkspace = (workspaceKey, reason) => {
             Object.keys(captured[workspaceKey].items || {}).forEach(itemId => {
                 unrestored.push({workspaceKey, itemId, reason})
             })
@@ -164,12 +166,12 @@ class TopologyReconciler extends Base {
                 continue
             }
 
-            const liveDocument = liveWorkspaces[workspaceKey],
+            let   liveDocument = liveWorkspaces[workspaceKey],
                   result       = RestorePlanner.restoreToward(liveDocument, capturedDocument),
                   capturedIds  = Object.keys(capturedDocument.items || {});
 
             if (result.deferred && result.reason === 'topology-fingerprint-mismatch') {
-                const capturedSet = new Set(capturedIds);
+                let capturedSet = new Set(capturedIds);
 
                 Object.keys(liveDocument.items || {}).forEach(itemId => {
                     if (!capturedSet.has(itemId)) {
@@ -195,7 +197,7 @@ class TopologyReconciler extends Base {
         // A captured record is internally unique and the live record is internally unique, but a
         // captured item may still collide with an EXCESS live workspace. A partial answer would
         // duplicate ownership, so the complete candidate is checked once more before it can leave.
-        const finalOwners = new Map(),
+        let   finalOwners = new Map(),
               finalErrors = [];
 
         Object.entries(workspaces).forEach(([workspaceKey, document]) => {

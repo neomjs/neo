@@ -1,7 +1,10 @@
+/* global showdown */
 import Base      from './Base.mjs';
 import DomAccess from '../DomAccess.mjs';
 
 /**
+ * @summary A markdown mixin to convert markdown to html by using showdown.js.
+ *
  * A markdown mixin to convert markdown to html by using showdown.js
  * https://github.com/showdownjs/showdown
  * script tag with the markdown lib has to be added before the Main.mjs script tag in the index.html

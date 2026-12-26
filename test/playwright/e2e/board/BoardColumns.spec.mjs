@@ -72,6 +72,7 @@ test.describe('Board column arrangement example (#21632)', () => {
         await expect(deliveredCol.locator('.neo-board-column-lock')).toHaveText('🔒');
         await expect(deliveredCol.locator('.neo-board-column-count')).toHaveText('3');
         await expect(orderValue).toHaveText('Enquiry → Quote → In work → Review → Archive → Delivered');
+        await expect(resetBtn).toBeDisabled();
 
         const readDomColumns = () => page.evaluate(() =>
             [...document.querySelectorAll('.neo-board-column')].map((el, index) => ({
@@ -101,6 +102,7 @@ test.describe('Board column arrangement example (#21632)', () => {
         await page.mouse.up();
 
         await expect(orderValue).toHaveText('Enquiry → Quote → Review → In work → Archive → Delivered');
+        await expect(resetBtn).toBeEnabled();
         state = await readDomColumns();
         expect(state.map(c => c.status)).toEqual(['enquiry', 'quote', 'review', 'in-work', 'archive', 'delivered']);
         expect(state[5]).toMatchObject({status: 'delivered', locked: true, index: 5});
@@ -149,6 +151,7 @@ test.describe('Board column arrangement example (#21632)', () => {
         await expect(archiveCol).toHaveClass(/neo-board-column-collapsed/);
         await expect(archiveCol.locator('.neo-board-column-count')).toHaveText('3');
         await expect(resetBtn).not.toHaveClass(/is-customized/);
+        await expect(resetBtn).toBeDisabled();
 
         state = await readDomColumns();
         expect(state.map(c => c.status)).toEqual(['enquiry', 'quote', 'in-work', 'review', 'archive', 'delivered']);
@@ -156,6 +159,68 @@ test.describe('Board column arrangement example (#21632)', () => {
         expect(state[5]).toMatchObject({status: 'delivered', locked: true, index: 5});
 
         expect(await page.evaluate(() => window.__idlessInserts)).toBe(0);
+        expect(errors).toEqual([])
+    });
+
+    test('a card move alone enables Reset, which puts the card back, announces, and hands focus to the board (#23850)', async ({page}) => {
+        const errors = [];
+
+        await page.route('**/favicon.ico', route => route.fulfill({status: 204, body: ''}));
+        page.on('console', msg => msg.type() === 'error' && errors.push(msg.text()));
+        page.on('pageerror', err => errors.push(err.message));
+
+        await page.setViewportSize({width: 1440, height: 900});
+        await page.goto(`${EXAMPLE_URL}?theme=neo-theme-neo-dark`);
+
+        const
+            card       = '.neo-board-card[id$="__card__c-01"]',
+            enquiryCol = page.locator('.neo-board-column[id$="__col__enquiry"]'),
+            quoteCol   = page.locator('.neo-board-column[id$="__col__quote"]'),
+            orderValue = page.locator('.studio-order-value'),
+            readout    = page.locator('.studio-order-readout'),
+            resetBtn   = page.locator('.studio-reset-btn');
+
+        await expect(enquiryCol.locator(card)).toBeVisible();
+
+        // AC-1: icon + plain label, disabled on the first frame
+        await expect(resetBtn).toHaveText('Reset arrangement');
+        await expect(resetBtn.locator('.fa-rotate-left')).toHaveCount(1);
+        await expect(resetBtn).toBeDisabled();
+        await expect(resetBtn).not.toHaveClass(/is-customized/);
+
+        // AC-3: the stage-order line is a polite status region
+        await expect(readout).toHaveAttribute('role', 'status');
+        await expect(readout).toHaveAttribute('aria-live', 'polite');
+
+        // AC-2: dragging one card into Quote, with the columns untouched, enables Reset
+        const
+            cardBox   = await enquiryCol.locator(card).boundingBox(),
+            targetBox = await quoteCol.locator('.neo-board-column-body').boundingBox(),
+            startX    = cardBox.x + cardBox.width / 2,
+            startY    = cardBox.y + 20;
+
+        await page.mouse.move(startX, startY);
+        await page.mouse.down();
+        await page.mouse.move(startX + 12, startY + 6, {steps: 4});
+        await page.mouse.move(targetBox.x + targetBox.width / 2, targetBox.y + 60, {steps: 12});
+        await expect(page.locator('.neo-dragproxy')).toBeVisible();
+        await page.mouse.up();
+
+        await expect(quoteCol.locator(card)).toHaveCount(1);
+        await expect(orderValue).toHaveText('Enquiry → Quote → In work → Review → Archive → Delivered');
+        await expect(resetBtn).toBeEnabled();
+        await expect(resetBtn).toHaveClass(/is-customized/);
+
+        // AC-3: a keyboard Reset puts the card back, announces, and keeps focus out of document.body
+        await resetBtn.focus();
+        await page.keyboard.press('Enter');
+
+        await expect(enquiryCol.locator(card)).toHaveCount(1);
+        await expect(resetBtn).toBeDisabled();
+        await expect(resetBtn).not.toHaveClass(/is-customized/);
+        await expect(page.locator('.studio-board .neo-board-live-region')).toHaveText(/^Arrangement reset/);
+        await expect.poll(() => page.evaluate(() => Boolean(document.activeElement?.closest('.studio-board')))).toBe(true);
+
         expect(errors).toEqual([])
     });
 

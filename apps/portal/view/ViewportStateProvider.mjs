@@ -1,6 +1,7 @@
 import StateProvider from '../../../src/state/Provider.mjs';
 
 /**
+ * @summary State provider holding the size and the theme of the portal viewport.
  * @class Portal.view.ViewportStateProvider
  * @extends Neo.state.Provider
  */
@@ -15,10 +16,6 @@ class ViewportStateProvider extends StateProvider {
          * @member {Object} data
          */
         data: {
-            /**
-             * @member {Number|null} blogPostCount=null
-             */
-            blogPostCount: null,
             /**
              * Values are: large, medium, small, xSmall, null
              * @member {String|null} size

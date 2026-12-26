@@ -45,15 +45,17 @@ test.describe('Neo.component.Toast', () => {
         let   activations = 0;
 
         try {
-            expect(toast.getVdomInner().cn[3].removeDom).toBe(true);
+            const actionButton = toast.getVdomInner().cn[3];
+            expect(actionButton.removeDom).toBe(true);
             toast.action = {text: 'Undo', handler: () => activations++};
-            expect(toast.getVdomInner().cn[3]).toMatchObject({tag: 'button', type: 'button', text: 'Undo', removeDom: false});
+            expect(actionButton).toMatchObject({tag: 'button', type: 'button', text: 'Undo', removeDom: false});
 
             toast.onToastAction({});
             toast.onToastAction({});
 
             expect(activations).toBe(1);
-            expect(toast.getVdomInner().cn[3].removeDom).toBe(true)
+            expect(actionButton.removeDom).toBe(true);
+            expect(toast.isDestroyed).toBe(true)
         } finally {
             cleanupToast(toast)
         }
@@ -129,5 +131,63 @@ test.describe('Neo.component.Toast', () => {
         expect(listenerCountAfterTimeout).toBe(1);
 
         cleanupToast(toast);
+    });
+
+    test('afterSetIconCls replaces multi-class values, clears old classes, and calls update()', () => {
+        const toast = Neo.create(Toast, {
+            appName,
+            iconCls    : 'fa-solid fa-bell',
+            msg        : 'Icon update test',
+            removeDelay: 0
+        });
+
+        let   updateCount    = 0;
+        const originalUpdate = toast.update.bind(toast);
+        toast.update = () => {
+            updateCount++;
+            return originalUpdate()
+        };
+
+        try {
+            const iconVdom = toast.getVdomInner().cn[0];
+
+            expect(iconVdom.removeDom).toBe(false);
+            expect(iconVdom.cls).toContain('fa-solid');
+            expect(iconVdom.cls).toContain('fa-bell');
+
+            toast.iconCls = 'fa-solid fa-check';
+
+            expect(iconVdom.removeDom).toBe(false);
+            expect(iconVdom.cls).toContain('fa-solid');
+            expect(iconVdom.cls).toContain('fa-check');
+            expect(iconVdom.cls).not.toContain('fa-bell');
+            expect(updateCount).toBe(1);
+
+            toast.iconCls = null;
+
+            expect(iconVdom.removeDom).toBe(true);
+            expect(iconVdom.cls).not.toContain('fa-solid');
+            expect(iconVdom.cls).not.toContain('fa-check');
+            expect(updateCount).toBe(2)
+        } finally {
+            cleanupToast(toast)
+        }
+    });
+
+    test('destroy() on an unmounted toast immediately destroys and unregisters from ToastManager', async () => {
+        const toast = Neo.create(Toast, {
+            appName,
+            msg        : 'Unmounted destroy test',
+            removeDelay: 0
+        });
+        const id = toast.id;
+
+        expect(toast.mounted).toBe(false);
+        expect(ToastManager.get(id)).toBe(toast);
+
+        await toast.destroy(true);
+
+        expect(toast.isDestroyed).toBe(true);
+        expect(ToastManager.get(id)).toBeNull()
     });
 });

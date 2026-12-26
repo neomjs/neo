@@ -1,6 +1,10 @@
 import Base from '../component/Base.mjs';
 
 /**
+ * @summary The element which follows the pointer during a drag and shows a clone of the dragged element.
+ *
+ * {@link Neo.draggable.DragZone} creates it unless `dragProxyConfig.module` names another class. With
+ * `moveInMainThread`, the default, the `DragDrop` main thread addon moves it.
  * @class Neo.draggable.DragProxyComponent
  * @extends Neo.component.Base
  */

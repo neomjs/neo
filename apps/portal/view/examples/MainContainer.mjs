@@ -152,8 +152,6 @@ class MainContainer extends Container {
         viewportSize_: null
     }
 
-    /** @summary Tracks whether `'/'` is registered with `Neo.main.DomEvents#registerPreventDefaultKeys`. */
-    preventDefaultKeysRegistered = false
     /**
      * Element id focused immediately before the `'/'` shortcut moved focus to the find input.
      * @member {String|null} returnFocusId=null
@@ -197,17 +195,6 @@ class MainContainer extends Container {
     }
 
     /**
-     * @summary Re-syncs `'/'` preventDefault registration when component classes change.
-     * @param {String[]} value
-     * @param {String[]} oldValue
-     * @protected
-     */
-    afterSetCls(value, oldValue) {
-        super.afterSetCls(value, oldValue);
-        this.syncPreventDefaultKeys()
-    }
-
-    /**
      * @summary Updates the overview and every group page's `environmentFilter` filter, republishes the groups,
      * and refreshes the overview's actions.
      * @param {String} value
@@ -242,17 +229,6 @@ class MainContainer extends Container {
     }
 
     /**
-     * @summary Synchronizes `'/'` body-level preventDefault registration with mount state.
-     * @param {Boolean} value
-     * @param {Boolean} oldValue
-     * @protected
-     */
-    afterSetMounted(value, oldValue) {
-        super.afterSetMounted(value, oldValue);
-        this.syncPreventDefaultKeys()
-    }
-
-    /**
      * @summary Shows or hides the mobile crumb sheet and syncs its button's disclosure attribute.
      * @param {Boolean} value
      * @param {Boolean} oldValue
@@ -276,17 +252,6 @@ class MainContainer extends Container {
      */
     afterSetViewportSize(value, oldValue) {
         this.isConstructed && this.getController().onViewportSizeChange(value)
-    }
-
-    /**
-     * @summary Releases `'/'` preventDefault on `document.body` when card layout marks this view inactive.
-     * @param {String[]} value
-     * @param {String[]} oldValue
-     * @protected
-     */
-    afterSetWrapperCls(value, oldValue) {
-        super.afterSetWrapperCls(value, oldValue);
-        this.syncPreventDefaultKeys()
     }
 
     /**
@@ -492,15 +457,6 @@ class MainContainer extends Container {
         [me.getSidebarFindField(), me.getMobileFindField()].forEach(field => {
             Object.assign(field.getInputEl(), {'aria-label': 'Find examples'})
         })
-    }
-
-    /**
-     * @summary Releases any active `'/'` preventDefault registration before destroying child items.
-     * @param {...*} args
-     */
-    destroy(...args) {
-        this.syncPreventDefaultKeys(false);
-        super.destroy(...args)
     }
 
     /**
@@ -796,27 +752,6 @@ class MainContainer extends Container {
             ? {iconCls: group.iconCls, text: group.title}
             : {iconCls: 'fa fa-table-cells-large', text: total ? `All ${total} groups` : 'Start here'}
         )
-    }
-
-    /**
-     * @summary Registers `'/'` preventDefault on `document.body` only while mounted and active.
-     * @param {Boolean} [active]
-     */
-    syncPreventDefaultKeys(active) {
-        let me = this;
-
-        if (active === undefined) {
-            active = Boolean(me.mounted && me.isActiveView())
-        }
-
-        if (me.preventDefaultKeysRegistered !== active) {
-            me.preventDefaultKeysRegistered = active;
-            Neo.main?.DomEvents?.[active ? 'registerPreventDefaultKeys' : 'unregisterPreventDefaultKeys']?.({
-                id      : 'document.body',
-                keys    : ['/'],
-                windowId: me.windowId
-            })
-        }
     }
 }
 

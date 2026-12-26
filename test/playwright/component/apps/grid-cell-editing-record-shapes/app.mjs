@@ -21,7 +21,7 @@ import Viewport      from '../../../../../src/container/Viewport.mjs';
  * expanded and `component` collapsed, so a toggle click has rows to take away.
  *
  * Both grids also carry one column per non-text editor, over a typed field: a `NumberField` over an `Int`, a `DateField`
- * over a `Date`, and a `ComboBox` whose value (`id`) differs from what the cell shows (`name`). The record converts what
+ * over a `Date`, and a `ComboBox` whose saved value differs from what the cell shows (`name`). The record converts what
  * each editor commits, so a round trip proves the value reached the record in its own type, not just the cell text.
  * Dates start as `Date` objects and render as their UTC day, the form the editor reads back: only a committed date
  * arrives as the editor's string, so only a commit depends on the record converting it.
@@ -29,10 +29,15 @@ import Viewport      from '../../../../../src/container/Viewport.mjs';
  * Both select cells with a `CellModel`, and both keep `cellEditing: true`, the public entry point. The fixture is its
  * own app: a third grid in `grid-cell-editing` would shrink the row windows its pooling arms depend on.
  */
-const teams = [{id: 'core', name: 'Core'}, {id: 'docs', name: 'Docs'}, {id: 'grid', name: 'Grid'}];
+// The Grid team's code is the Docs team's id. Reopening the cell must read the same field it wrote.
+const teams = [
+    {id: 'core', code: 'core', name: 'Core'},
+    {id: 'grid', code: 'docs', name: 'Docs'},
+    {id: 'ui',   code: 'grid', name: 'Grid'}
+];
 
-const dayOf        = ({value}) => value ? value.toISOString().slice(0, 10) : '',
-      teamNameOf   = ({value}) => teams.find(team => team.id === value)?.name ?? '',
+const dayOf      = ({value}) => value ? value.toISOString().slice(0, 10) : '',
+      teamNameOf = ({value}) => teams.find(team => team.code === value)?.name ?? '',
       // One config object per column: an editor config is the column's own, never shared between columns
       dateEditor   = () => ({module: DateField,   clearable: false}),
       numberEditor = () => ({module: NumberField, clearable: false, maxValue: 99999, minValue: 0});
@@ -66,7 +71,7 @@ const nestedStore = Neo.setupClass(class extends Store {
                 lastname : `Last ${i + 1}`,
                 age      : 20 + i,
                 joined   : new Date(`2024-12-1${i}`),
-                team     : teams[i % 3].id
+                team     : teams[i % 3].code
             }
         }))
     }
@@ -129,7 +134,8 @@ export const onStart = () => Neo.app({
                     module        : ComboBox,
                     clearable     : false,
                     forceSelection: true,
-                    store         : teams
+                    valueField    : 'code',
+                    store         : {data: teams, model: {fields: [{name: 'id'}, {name: 'code'}, {name: 'name'}]}}
                 }}
             ]
         }, {

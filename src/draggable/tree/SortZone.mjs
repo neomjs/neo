@@ -50,6 +50,11 @@ class SortZone extends DragZone {
     }
 
     /**
+     * Latest `drag:move` received while a queued {@link #processDragStart} has not started yet
+     * @member {Object|null} #pendingDragMove=null
+     */
+    #pendingDragMove = null
+    /**
      * The record the running drag moves
      * @member {Object|null} #source=null
      */
@@ -205,6 +210,8 @@ class SortZone extends DragZone {
     onDragCancel(data) {
         let me = this;
 
+        me.#pendingDragMove = null;
+
         if (me.#source) {
             me.#unmark(me.#source, me.#slot);
             me.#source = me.#slot = null
@@ -214,11 +221,39 @@ class SortZone extends DragZone {
     }
 
     /**
+     * @param {Object} data The `drag:move` data, with the main thread's `targetPath`
+     */
+    onDragMove(data) {
+        let me = this,
+            current, slot;
+
+        if (!me.#source) {
+            if (me.dragStartPending) {
+                me.#pendingDragMove = data
+            }
+
+            return
+        }
+
+        current = me.#slot;
+        slot    = me.getSlot(data);
+
+        if (slot !== undefined && (slot?.target !== current?.target || slot?.position !== current?.position)) {
+            current && me.#setItemCls(current.target, `neo-drop-${current.position}`, false);
+            slot    && me.#setItemCls(slot.target,    `neo-drop-${slot.position}`,    true);
+
+            me.#slot = slot;
+            me.owner.update()
+        }
+    }
+
+    /**
      * Commits the slot, then lands the proxy: on the source's new place, on the closed folder that took it in, or
      * back on its start when nothing moved.
      * @param {Object} data
+     * @protected
      */
-    async onDragEnd(data) {
+    async processDragEnd(data) {
         let me      = this,
             {owner} = me,
             source  = me.#source,
@@ -230,6 +265,7 @@ class SortZone extends DragZone {
             return
         }
 
+        me.#pendingDragMove = null;
         me.#source = me.#slot = null;
 
         if (slot && me.moveRecord(source, slot.target, slot.position)) {
@@ -247,49 +283,37 @@ class SortZone extends DragZone {
             me.#unmark(source, slot)
         }
 
-        super.onDragEnd(data)
-    }
-
-    /**
-     * @param {Object} data The `drag:move` data, with the main thread's `targetPath`
-     */
-    onDragMove(data) {
-        let me = this,
-            current, slot;
-
-        if (me.#source) {
-            current = me.#slot;
-            slot    = me.getSlot(data);
-
-            if (slot !== undefined && (slot?.target !== current?.target || slot?.position !== current?.position)) {
-                current && me.#setItemCls(current.target, `neo-drop-${current.position}`, false);
-                slot    && me.#setItemCls(slot.target,    `neo-drop-${slot.position}`,    true);
-
-                me.#slot = slot;
-                me.owner.update()
-            }
-        }
+        await super.processDragEnd(data)
     }
 
     /**
      * Starts a move drag on an item the zone marks as draggable.
      * @param {Object} data
+     * @protected
      */
-    async onDragStart(data) {
+    async processDragStart(data) {
         let me     = this,
             record = me.isDragEnabled() && me.#getRecord(data.path[0].id);
 
         if (record && me.isItemDraggable(record)) {
-            me.#source = record;
-            me.#slot   = null;
+            let pending = me.#pendingDragMove;
 
-            await super.onDragStart(data);
+            me.#pendingDragMove = null;
+            me.#source          = record;
+            me.#slot            = null;
+
+            // Before the wait below, during which newer moves arrive
+            pending && me.onDragMove(pending);
+
+            await super.processDragStart(data);
 
             // The proxy is a copy of the item as it was, so the source dims after it exists
             if (me.#source) {
                 me.#setItemCls(record, 'neo-sort-source', true);
                 me.owner.update()
             }
+        } else {
+            me.#pendingDragMove = null
         }
     }
 

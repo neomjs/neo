@@ -121,7 +121,7 @@ class MainContainer extends ConfigurationViewport {
             width                    : 320,
             listeners                : {
                 // The settings open on Profile, the tree's item ids being the ones it renders
-                mounted: function() {
+                mounted() {
                     this.selectionModel.select(this.getItemId('profile'))
                 }
             }

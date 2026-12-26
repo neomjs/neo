@@ -95,6 +95,8 @@ test('the landing editor names its visible appointment and can be reopened by ke
     const editor      = page.locator(EDITOR), title = editor.locator('[id$="__field__title__input"]'),
           appointment = bar(page, 'appt-22');
     await expect(title).toHaveValue('Root canal');
+    await expect(page.getByRole('dialog', {name: 'Edit appointment'})).toHaveAttribute('aria-modal', 'true');
+    await expect(page.locator('.neo-viewport')).toHaveAttribute('inert', '');
     await expect(title).toBeFocused();
     await expect(editor).toBeInViewport({ratio: 1});
     await expect(appointment).toBeInViewport();
@@ -103,8 +105,10 @@ test('the landing editor names its visible appointment and can be reopened by ke
     expect(barBox.y).toBeLessThan(540);
     await page.keyboard.press('Escape');
     await expect(editor).toBeHidden();
+    await expect(page.locator('.neo-viewport')).not.toHaveAttribute('inert', '');
     await appointment.focus();
     await page.keyboard.press('Enter');
+    await expect(page.getByRole('dialog', {name: 'Edit appointment'})).toBeVisible();
     await expect(title).toHaveValue('Root canal');
     await editor.getByRole('button', {name: 'close'}).click();
     await expect(editor).toBeHidden()
@@ -121,12 +125,13 @@ test.describe('Scheduler event editor example (#21615)', () => {
     test('Tab and Enter, or a double-click, open the editor, and Cancel and Escape change nothing', async ({page}) => {
         const errors = trackErrors(page);
 
-        // Two Tabs from the toolbar's last control, its theme switcher, reach the first appointment past the grid's
-        // header button; Enter opens it, Cancel closes it
+        // Two Tabs from the theme switcher reach the stable grid entry. Enter enters the timeline, then opens the first appointment.
         await page.locator('.neo-themeswitcher').first().focus();
         await page.keyboard.press('Tab');
         await page.keyboard.press('Tab');
-        expect(await focusedAppointment(page)).toBe('appt-1');
+        await expect(page.locator('.neo-grid-view')).toBeFocused();
+        await page.keyboard.press('Enter');
+        await expect.poll(() => focusedAppointment(page)).toBe('appt-1');
         await page.keyboard.press('Enter');
         await expect(page.locator(`${EDITOR} [id$="__field__title__input"]`)).toHaveValue('Exam');
         await clickButton(page, 'Cancel');

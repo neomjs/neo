@@ -1,6 +1,8 @@
 import Base from './Base.mjs';
 
 /**
+ * @summary Basic support for the File System Access API, which must run on the main thread.
+ *
  * Basic support for File System Access API
  *
  * Note: the "File System API" is available in Web Workers.

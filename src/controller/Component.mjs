@@ -2,6 +2,13 @@ import Base              from './Base.mjs';
 import {resolveCallback} from '../util/Function.mjs';
 
 /**
+ * @summary Holds the event handlers of a view, and finds its components, state and stores.
+ *
+ * Extend it and set your class as the `controller` of a component. When a listener or handler in that view is a string,
+ * the method of this name runs: from the component itself, this controller, or the next controller above. Use
+ * {@link #getReference} for a component with a `reference`, {@link #getStore}, {@link #getState} and {@link #setState}
+ * for the state provider, and override {@link #onComponentConstructed} to start.
+ *
  * @class Neo.controller.Component
  * @extends Neo.controller.Base
  */
@@ -23,6 +30,7 @@ class Component extends Base {
          */
         component: null,
         /**
+         * Explicit parent controller override. When `null`, {@link #getParent} resolves the closest ancestor controller dynamically.
          * @member {Neo.controller.Component|null} parent_=null
          * @reactive
          */
@@ -59,27 +67,17 @@ class Component extends Base {
     }
 
     /**
-     * Triggered before the parent config gets changed
-     * @param {Neo.controller.Component|null} value
-     * @param {Neo.controller.Component|null} oldValue
-     * @protected
-     */
-    beforeSetParent(value, oldValue) {
-        return value || this.getParent()
-    }
-
-    /**
-     * @param {String} handlerName
-     * @param {Neo.component.Base|null} [component]
+     * @summary Resolves the handler scope on the component, this controller, or its dynamic parent controller chain.
+     * @param {String}                  handlerName Method name to resolve
+     * @param {Neo.component.Base|null} [component] Component to check before walking the controller chain
      * @returns {Neo.controller.Component|Boolean|null}
      */
     getHandlerScope(handlerName, component) {
-        let me       = this,
-            {parent} = me,
+        let me = this,
             handlerCb;
 
         if (component) {
-            // Look for ths function *name* first in the Component itself.
+            // Look for this function *name* first in the Component itself.
             // If we find it, return true so calling code knows not to continue to search.
             handlerCb = resolveCallback(handlerName, component);
 
@@ -91,22 +89,15 @@ class Component extends Base {
         }
 
         return Neo.isFunction(me[handlerName]) ?
-            me : parent?.getHandlerScope(handlerName) || null
+            me : me.getParent()?.getHandlerScope(handlerName) || null
     }
 
     /**
-     * Get the closest controller inside the components parent tree
+     * @summary Returns the explicit `parent` override or resolves the closest ancestor component's controller dynamically.
      * @returns {Neo.controller.Component|null}
      */
     getParent() {
-        let me       = this,
-            {parent} = me;
-
-        if (parent) {
-            return parent
-        }
-
-        return me.component.parent?.getController() || null
+        return this.parent || this.component?.parent?.getController() || null
     }
 
     /**

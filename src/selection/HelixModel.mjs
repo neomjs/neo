@@ -2,7 +2,7 @@ import Model    from './Model.mjs';
 import NeoArray from '../util/Array.mjs';
 
 /**
- * A selection model intended to use for Neo.component.Helix
+ * @summary A selection model intended to use for Neo.component.Helix.
  * @class Neo.selection.HelixModel
  * @extends Neo.selection.Model
  */
@@ -347,12 +347,17 @@ class HelixModel extends Model {
     }
 
     /**
-     *
+     * @summary Detaches the Helix view's click and key listeners before delegating to `Model#unregister`.
      */
     unregister() {
-        let me   = this,
-            id   = me.id,
-            view = me.view;
+        let me         = this,
+            {id, view} = me;
+
+        view.un({
+            containerClick: me.onContainerClick,
+            itemClick     : me.onItemClick,
+            scope         : me
+        });
 
         view.keys?.removeKeys([
             {fn: 'onKeyDownDown'  ,key: 'Down'  ,scope: id},
@@ -361,8 +366,15 @@ class HelixModel extends Model {
             {fn: 'onKeyDownUp'    ,key: 'Up'    ,scope: id}
         ]);
 
-        super.unregister();
+        super.unregister()
     }
 }
+
+/**
+ * Fires after a select call or after clearing the helix selection, once the view's DOM update has settled.
+ * @event selectionChange
+ * @param {Number[]|String[]} items    The ids of the currently selected items
+ * @param {Number[]|String[]} oldItems The ids selected before this operation
+ */
 
 export default Neo.setupClass(HelixModel);

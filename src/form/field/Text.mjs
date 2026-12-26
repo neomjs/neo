@@ -42,10 +42,12 @@ class Text extends Field {
          * An enumerated attribute that controls whether and how text input is automatically capitalized as it is
          * entered/edited by the user.
          * Valid values: 'characters', 'none', 'on', 'off', 'sentences', 'words'
-         * @member {String} autoCapitalize=off'
+         * @member {String} autoCapitalize_='off'
+         * @reactive
          */
         autoCapitalize_: 'off',
         /**
+         * True lets the browser suggest earlier entries, false asks it not to
          * @member {Boolean} autoComplete_=false
          * @reactive
          */
@@ -95,6 +97,8 @@ class Text extends Field {
          */
         emptyValue: null,
         /**
+         * The error text below the input, which also marks the field as invalid until `value` changes,
+         * or `null` for none
          * @member {String|null} error_=null
          * @reactive
          */
@@ -121,10 +125,12 @@ class Text extends Field {
          */
         errorTextMinLength: data => `Min length violation: ${data.valueLength} / ${data.minLength}`,
         /**
+         * The error text of a required field which is empty
          * @member {String} errorTextRequired='Required'
          */
         errorTextRequired: 'Required',
         /**
+         * Hides the label node and exposes a custom string labelText as the input's aria-label.
          * @member {Boolean} hideLabel_=false
          * @reactive
          */
@@ -220,6 +226,7 @@ class Text extends Field {
          */
         minLength_: null,
         /**
+         * The hint inside the empty input, or `null` for none
          * @member {String|null} placeholderText_=null
          * @reactive
          */
@@ -241,6 +248,7 @@ class Text extends Field {
          */
         showCharacterCount_: false,
         /**
+         * True adds `labelOptionalText` to a label given as a string, unless the field is required
          * @member {Boolean} showOptionalText_=false
          * @reactive
          */
@@ -261,6 +269,7 @@ class Text extends Field {
          */
         subLabelCls_: [],
         /**
+         * A second label between the label and the input, which only shows while `labelPosition` is `'top'`
          * @member {String} subLabelText_=null
          * @reactive
          */
@@ -517,6 +526,7 @@ class Text extends Field {
             node = me.labelPosition === 'inline' ? me.getCenterBorderEl() : me.vdom.cn[0];
 
         node.removeDom = value;
+        me.syncLabelAria();
         me.updateInputWidth()
     }
 
@@ -660,8 +670,8 @@ class Text extends Field {
 
     /**
      * @summary Updates the rendered label text or child VDOM nodes when `labelText` changes.
-     * @param {Object|Object[]|String} value
-     * @param {Object|Object[]|String} oldValue
+     * @param {Object|Object[]|String|null} value
+     * @param {Object|Object[]|String|null} oldValue
      * @protected
      */
     afterSetLabelText(value, oldValue) {
@@ -676,7 +686,7 @@ class Text extends Field {
             }, {
                 tag : 'span',
                 text: me.labelIdSeparator
-            }, ...(Array.isArray(value) ? value : (Neo.isString(value) ? [{text: value}] : [value]))];
+            }, ...(value == null ? [] : Array.isArray(value) ? value : (Neo.isString(value) ? [{text: value}] : [value]))];
 
             labelEl.cn = value;
             delete labelEl.text
@@ -684,13 +694,17 @@ class Text extends Field {
             if (Neo.isString(value)) {
                 labelEl.text = value;
                 delete labelEl.cn
+            } else if (value == null) {
+                delete labelEl.cn;
+                delete labelEl.text
             } else {
                 labelEl.cn = Array.isArray(value) ? value : [value];
                 delete labelEl.text
             }
         }
 
-        !me.hideLabel && me.update()
+        me.syncLabelAria();
+        me.update()
     }
 
     /**
@@ -778,9 +792,9 @@ class Text extends Field {
     }
 
     /**
-     * Triggered after the readOnly config got changed
-     * @param {Boolean} value
-     * @param {Boolean} oldValue
+     * @summary Updates read-only styling, input attribute, and trigger visibility when `readOnly` changes.
+     * @param {Boolean} value    The new read-only state
+     * @param {Boolean} oldValue The previous read-only state
      * @protected
      */
     afterSetReadOnly(value, oldValue) {
@@ -793,7 +807,7 @@ class Text extends Field {
         me.updateReadOnlyState();
 
         me.triggers?.forEach(trigger => {
-            trigger.hidden = value ? true : trigger.getHiddenState?.() || false
+            trigger.hidden = value ? true : (trigger.showOnHover && !trigger.isHovered) || trigger.getHiddenState?.() || false
         })
     }
 
@@ -826,7 +840,7 @@ class Text extends Field {
     afterSetShowCharacterCount(value, oldValue) {
         if (!value && oldValue === undefined) return;
 
-        const me  = this,
+        let   me  = this,
               cls = me.cls;
 
         NeoArray.toggle(cls, 'neo-has-character-count', value);
@@ -889,7 +903,8 @@ class Text extends Field {
     }
 
     /**
-     * Triggered after the triggers config got changed
+     * @summary Exchanges the triggers inside the input wrapper. What a field shows beside or around its input (chips,
+     * a swatch, the type-ahead hint) stays, and the wrapper goes once nothing but the input is left in it.
      * @param {Object[]} value
      * @param {Object[]} oldValue
      * @protected
@@ -898,52 +913,50 @@ class Text extends Field {
         let me           = this,
             {vdom}       = me,
             inputEl      = vdom.cn[2], // inputEl or inputWrapperEl
-            preTriggers  = [],
-            postTriggers = [],
-            width;
+            isWrapped    = inputEl.flag === 'neo-input-wrapper',
+            nodes        = isWrapped ? inputEl.cn.filter(node => !oldValue.some(item => item.id === node.componentId)) : [inputEl],
+            postTriggers = value.filter(item => item.align !== 'start').sort((a, b) => b.weight - a.weight), // DESC
+            preTriggers  = value.filter(item => item.align === 'start').sort((a, b) => a.weight - b.weight); // ASC
 
+        if (me.readOnly) {
+            value.forEach(trigger => {
+                trigger.hidden = true
+            })
+        }
+
+        nodes = [
+            ...preTriggers.map( trigger => trigger.createVdomReference()),
+            ...nodes,
+            ...postTriggers.map(trigger => trigger.createVdomReference())
+        ];
+
+        if (isWrapped) {
+            inputEl.cn = nodes;
+
+            if (nodes.length === 1 && nodes[0].flag === 'neo-real-input') {
+                // replacing the input wrapper div with the input tag
+                vdom.cn[2]       = nodes[0];
+                vdom.cn[2].width = inputEl.width
+            }
+        } else if (value.length > 0) {
+            // wrap the input tag
+            vdom.cn[2] = {
+                cls  : ['neo-input-wrapper'],
+                cn   : nodes,
+                flag : 'neo-input-wrapper',
+                id   : me.getInputWrapperId(),
+                width: inputEl.width
+            };
+
+            delete inputEl.width
+        }
+
+        // Last, so the vdom never holds a reference to a destroyed trigger
         oldValue?.forEach(item => {
             if (!me.getTrigger(item.type)) {
                 item.destroy()
             }
         });
-
-        if (value.length > 0) {
-            value.forEach(item => {
-                if (item.align === 'start') {
-                    preTriggers.push(item);
-                } else {
-                    postTriggers.push(item);
-                }
-            });
-
-            postTriggers.sort((a, b) => b.weight - a.weight); // DESC
-            preTriggers.sort( (a, b) => a.weight - b.weight); // ASC
-
-            postTriggers = postTriggers.map(trigger => trigger.createVdomReference());
-            preTriggers  = preTriggers.map( trigger => trigger.createVdomReference());
-
-            if (inputEl.tag === 'input') {
-                // wrap the input tag
-                vdom.cn[2] = {
-                    cls  : ['neo-input-wrapper'],
-                    cn   : [...preTriggers, inputEl, ...postTriggers],
-                    id   : me.getInputWrapperId(),
-                    width: inputEl.width
-                };
-
-                delete inputEl.width
-            } else {
-                inputEl.cn = [...preTriggers, me.getInputEl(), ...postTriggers]
-            }
-        } else {
-            if (inputEl.tag !== 'input') {
-                // replacing the input wrapper div with the input tag
-                width            = inputEl.width;
-                vdom.cn[2]       = me.getInputEl();
-                vdom.cn[2].width = width;
-            }
-        }
 
         me.promiseUpdate().then(() => {
             me.updateTriggerVnodes()
@@ -1081,13 +1094,18 @@ class Text extends Field {
     }
 
     /**
-     * Triggered before the labelText config gets changed
-     * @param {String|null} value
-     * @param {String|null} oldValue
+     * Triggered before the labelText config gets changed.
+     * Only a String label gets the optional text; null and VDOM labels pass through unchanged.
+     * @param {Object|Object[]|String|null} value
+     * @param {Object|Object[]|String|null} oldValue
      * @protected
-     * @returns {String}
+     * @returns {Object|Object[]|String|null}
      */
     beforeSetLabelText(value, oldValue) {
+        if (!Neo.isString(value)) {
+            return value
+        }
+
         let me                = this,
             labelOptionalText = me.labelOptionalText,
             hasOptionalText   = value.endsWith(labelOptionalText);
@@ -1183,7 +1201,7 @@ class Text extends Field {
     clear() {
         let me = this;
 
-        me.value = me.clearToOriginalValue ? me.originalConfig.value : null;
+        me.value = me.clearToOriginalValue ? me.getOriginalValue() : null;
         me.fire('clear')
     }
 
@@ -1273,7 +1291,7 @@ class Text extends Field {
             return reportedInputValue
         }
 
-        const renderedValue = me.containsFocus ? value : me.inputValueRenderer(value);
+        let renderedValue = me.containsFocus ? value : me.inputValueRenderer(value);
 
         return value === null && renderedValue === null && reportedInputValue === '' ? '' : renderedValue
     }
@@ -1316,6 +1334,14 @@ class Text extends Field {
      */
     getLabelId() {
         return `${this.id}__label`
+    }
+
+    /**
+     * @summary Returns the value to restore on Clear or Reset. A picker can restore a different value than it submits.
+     * @returns {*}
+     */
+    getOriginalValue() {
+        return this.originalConfig.value
     }
 
     /**
@@ -1520,13 +1546,13 @@ class Text extends Field {
             inputValue = data.value;
 
         // Find the VNode for the real input element within the component's vnode tree.
-        const {vnode: inputVNode} = VNodeUtil.find(me.vnode, me.getInputElId()) || {};
+        let {vnode: inputVNode} = VNodeUtil.find(me.vnode, me.getInputElId()) || {};
 
         if (inputVNode) {
             // This is the critical synchronization step. The user's input has changed the
             // real DOM on the Main Thread. We must manually update our "last known state"
             // (this.vnode) to match this reality *before* the next diffing cycle runs.
-            // This prevents the framework from sending a redundant delta update that could
+            // This prevents the Engine from sending a redundant delta update that could
             // overwrite the user's input or cause cursor jumps.
             // Required e.g. for validation -> revert a wrong user input
             inputVNode.attributes.value = inputValue;
@@ -1633,7 +1659,7 @@ class Text extends Field {
             if (value !== null) {
                 me.originalConfig.value = value
             } else {
-                value = me.originalConfig.value
+                value = me.getOriginalValue()
             }
         }
 
@@ -1669,7 +1695,7 @@ class Text extends Field {
      * @protected
      */
     syncCharacterCount() {
-        const me           = this,
+        let   me           = this,
               counter      = VDomUtil.find(me.vdom, {cls: 'neo-textfield-character-count'}).vdom,
               input        = me.getInputEl(),
               id           = `${me.id}__character-count`,
@@ -1679,13 +1705,25 @@ class Text extends Field {
         counter.removeDom = !me.showCharacterCount;
 
         if (me.showCharacterCount) {
-            const length = String(input.value ?? '').length;
+            let length = String(input.value ?? '').length;
             counter.text = me.characterCountText({length, maxLength: me.maxLength});
             descriptions.push(id)
         }
 
         if (descriptions.length) input['aria-describedby'] = descriptions.join(' ');
         else delete input['aria-describedby']
+    }
+
+    /**
+     * @summary Keeps a custom string label available through aria-label while the visible label is hidden.
+     * @protected
+     */
+    syncLabelAria() {
+        let me        = this,
+            labelText = me.labelText,
+            ariaLabel = me.hideLabel && Neo.isString(labelText) && labelText !== 'LabelText' ? labelText : null;
+
+        me.changeInputElKey('aria-label', ariaLabel, true)
     }
 
     /**
@@ -1886,5 +1924,18 @@ class Text extends Field {
         }
     }
 }
+
+/**
+ * Fires when {@link #clearToOriginalValue} changes.
+ * @event changeClearToOriginalValue
+ * @param {Object}  data
+ * @param {Boolean} data.oldValue
+ * @param {Boolean} data.value
+ */
+
+/**
+ * Fires after `clear()` emptied the field or gave it back its original value. Carries no data.
+ * @event clear
+ */
 
 export default Neo.setupClass(Text);

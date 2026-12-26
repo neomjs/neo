@@ -187,7 +187,7 @@ test.describe('Board, basic example: one store, two views', () => {
 
             // The drop commits after the zone restores the dragged node, so the record is the truth to wait on
             await expect.poll(async () => (await records('ready')).some(record => record.id === 1), {message: 'card 1 is a Ready record'}).toBe(true);
-            expect(await domOrder('ready'), 'the board projects it into Ready').toContain(cardId);
+            await expect.poll(() => domOrder('ready'), {message: 'the board projects it into Ready'}).toContain(cardId);
             await expect(page.locator(`[id="${cardId}"]`), 'the same DOM node, moved').toHaveAttribute('data-witness', 'moved');
             expect(await app.callMethod(storeId, 'getCount', []), 'a move adds no record').toBe(40);
             await expect(row, 'the table row of the same record shows the new status').toContainText('Ready');
@@ -733,20 +733,23 @@ test.describe('Board, basic example: one store, two views', () => {
             {app, boardId, records} = await open(page, neuralLink),
             card                    = page.locator(`[id="${boardId}__card__1"]`),
             dueBadge                = card.locator('time.neo-board-card-due-date'),
-            dialog                  = page.locator('.neo-board-card-editor');
+            dialog                  = page.locator('.neo-board-card-editor'),
+            futureDate              = new Date(Date.now() + 7 * 86_400_000),
+            futureIso               = futureDate.toISOString().slice(0, 10),
+            futureLabel             = `Due ${new Intl.DateTimeFormat('en-US', {month: 'short', day: 'numeric', timeZone: 'UTC'}).format(futureDate)}`;
 
         await expect(dueBadge).toHaveCount(0);
 
         await card.locator('.neo-board-card-menu-button').click();
         await expect(dialog).toBeVisible();
-        await app.callMethod(`${boardId}__editor`, 'setFieldValue', ['dueDate', '2026-12-15']);
+        await app.callMethod(`${boardId}__editor`, 'setFieldValue', ['dueDate', futureIso]);
         await page.locator('.neo-board-card-editor-save').click();
         await expect(dialog).toBeHidden();
 
-        expect((await records('backlog')).find(record => record.id === 1)?.dueDate).toBe('2026-12-15');
+        expect((await records('backlog')).find(record => record.id === 1)?.dueDate).toBe(futureIso);
         await expect(dueBadge).toBeVisible();
-        await expect(dueBadge).toHaveAttribute('datetime', '2026-12-15');
-        await expect(dueBadge).toHaveText('Due Dec 15');
+        await expect(dueBadge).toHaveAttribute('datetime', futureIso);
+        await expect(dueBadge).toHaveText(futureLabel);
 
         const dueColors = await dueBadge.evaluate(el => [
             getComputedStyle(el).color,

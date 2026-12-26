@@ -1,13 +1,14 @@
-import Neo                   from './Neo.mjs';
-import * as core             from './core/_export.mjs';
-import {parseQueryParams}    from './util/Route.mjs';
-import {generateUUID}        from './util/UUID.mjs';
-import ClassHierarchyManager from './manager/ClassHierarchy.mjs';
-import DomAccess             from './main/DomAccess.mjs'; // has to get imported before DeltaUpdates
-import DeltaUpdates          from './main/DeltaUpdates.mjs';
-import DomEvents             from './main/DomEvents.mjs';
-import Observable            from './core/Observable.mjs';
-import WorkerManager         from './worker/Manager.mjs';
+import Neo                        from './Neo.mjs';
+import * as core                  from './core/_export.mjs';
+import {CANVAS_GROUP_STORAGE_KEY} from './worker/CanvasGroups.mjs';
+import {parseQueryParams}         from './util/Route.mjs';
+import {generateUUID}             from './util/UUID.mjs';
+import ClassHierarchyManager      from './manager/ClassHierarchy.mjs';
+import DomAccess                  from './main/DomAccess.mjs'; // has to get imported before DeltaUpdates
+import DeltaUpdates               from './main/DeltaUpdates.mjs';
+import DomEvents                  from './main/DomEvents.mjs';
+import Observable                 from './core/Observable.mjs';
+import WorkerManager              from './worker/Manager.mjs';
 
 let nativeWindowRoute;
 
@@ -70,6 +71,11 @@ const resolveNativeWindowRoute = win => {
 };
 
 /**
+ * @summary Applies the workers' DOM updates in the main thread and does the window work they ask for.
+ *
+ * It loads the `mainThreadAddons`, and the App worker calls it for things such as `Neo.Main.windowOpen()`,
+ * `setRoute()`, `redirectTo()`, `reloadWindow()` and `alert()`. DOM updates are queued and applied on an animation
+ * frame, or on a timer when no frame comes.
  * @class Neo.Main
  * @extends Neo.core.Base
  * @mixes Neo.core.Observable
@@ -222,6 +228,8 @@ class Main extends core.Base {
         writeQueue: []
     }
 
+    /** @member {Object|null} #blockedOpen One opt-in launch awaiting browser approval. */
+    #blockedOpen = null
     /**
      * @member {Map} #nativeWindowRoutes
      * @private
@@ -240,7 +248,8 @@ class Main extends core.Base {
     construct(config) {
         super.construct(config);
 
-        let me = this;
+        let me         = this,
+            devRefresh = globalThis.neoDevRefresh;
 
         WorkerManager.on({
             'automount' : me.onRender,
@@ -249,6 +258,10 @@ class Main extends core.Base {
         });
 
         DomEvents.on('domContentLoaded', me.onDomContentLoaded, me);
+
+        if (devRefresh) {
+            devRefresh.requestSourceReload = me.requestDevSourceReload.bind(me)
+        }
 
         if (document.readyState !== 'loading') {
             DomEvents.onDomContentLoaded()
@@ -349,9 +362,9 @@ class Main extends core.Base {
      * Request specific accessible window attributes by path into the app worker.
      * Keep in mind that this excludes anything DOM related or instances.
      * In case your path matches a method, you can also pass params for it.
-     * @example:
+     * @example
      *     Neo.Main.getByPath({path: 'navigator.language', windowId}).then(data => {})
-     * @example:
+     * @example
      *     Neo.Main.getByPath({path: 'CSS.supports', params: ['display: flex'], windowId}).then(data => {})
      * @param {Object} data
      * @param {Array}  data.params=[]
@@ -793,10 +806,24 @@ class Main extends core.Base {
     }
 
     /**
+     * @summary Reloads this document. The opt-in development path checks native opens again at the Main boundary.
      * @param {Object} data
+     * @param {Boolean} [data.devRefresh] Source save authorized by the App Worker.
      * @param {Boolean} [data.force]
+     * @returns {Boolean|undefined} Whether a development reload could start.
      */
     reloadWindow(data) {
+        if (data?.devRefresh) {
+            let devRefresh = globalThis.neoDevRefresh;
+
+            if (!devRefresh || Object.values(this.openWindows).some(entry => entry.sameOrigin && !entry.win.closed)) {
+                return false
+            }
+
+            devRefresh.reload();
+            return true
+        }
+
         location.reload(data?.force)
     }
 
@@ -831,6 +858,15 @@ class Main extends core.Base {
         }
 
         me.running = false
+    }
+
+    /**
+     * @summary Routes an opt-in source save to the App Worker once an application has registered.
+     * @returns {Boolean|Promise<Boolean>|undefined}
+     */
+    requestDevSourceReload() {
+        return WorkerManager.appNames.length > 0 &&
+            Neo.worker.App?.requestDevReload?.({windowId: WorkerManager.windowId})
     }
 
     /**
@@ -1188,6 +1224,10 @@ class Main extends core.Base {
 
         let closed = names.length > 0;
 
+        if (this.#blockedOpen && names.includes(this.#blockedOpen.windowName)) {
+            this.#blockedOpen = null
+        }
+
         names.forEach(name => {
             const
                 entry = this.openWindows[name],
@@ -1213,6 +1253,7 @@ class Main extends core.Base {
      * @param {Object} data
      */
     windowCloseAll(data) {
+        this.#blockedOpen = null;
         Object.values(this.openWindows).forEach(entry => {
             entry.win.close();
             this.#invalidateNativeWindowEntry(entry)
@@ -1473,19 +1514,128 @@ class Main extends core.Base {
     }
 
     /**
+     * @summary Lets a same-origin staging document finish the last blocked launch when
+     * the user shows it through the browser. Only this opener's exact pending URL can
+     * resume. The app destination and native capabilities come from the original call.
+     * @param {Window} win
+     * @returns {Boolean}
+     */
+    resumeWindowOpen(win) {
+        let me      = this,
+            pending = me.#blockedOpen;
+
+        try {
+            if (!pending || !win || win.closed || win.opener !== window || win.location.href !== pending.href) {
+                return false
+            }
+        } catch {
+            return false // The window navigated away from the opener's origin.
+        }
+
+        me.#blockedOpen = null;
+        return me.stageWindowOpen(win, pending)
+    }
+
+    /**
+     * @summary Registers an immediate or browser-approved popup and stages its single-use route
+     * before the destination boots. Both paths use the options resolved by windowOpen.
+     * @param {Window} openedWindow
+     * @param {Object} request
+     * @returns {Boolean}
+     * @protected
+     */
+    stageWindowOpen(openedWindow, request) {
+        let me = this,
+            {href, nativeCapabilities, renewNativeRouteOnReload, stagedColorScheme, stagedUrl,
+                targetName, topologyIdentity, useTotalHeight, windowFeatures, windowName} = request;
+
+        me.#invalidateNativeWindowEntry(me.openWindows[windowName]);
+
+        if (stagedUrl && (stagedColorScheme === 'dark' || stagedColorScheme === 'light')) {
+            try {
+                let meta = openedWindow.document.createElement('meta');
+
+                meta.name    = 'color-scheme';
+                meta.content = stagedColorScheme;
+                openedWindow.document.head.append(meta)
+            } catch {/* Presentation must not revoke an otherwise valid physical handle. */}
+        }
+
+        let entry = {
+            nativeCapabilities: {...me.nativeWindowCapabilities, ...nativeCapabilities},
+            nativeHandleKey   : generateUUID(),
+            ownerWindowId     : WorkerManager.windowId,
+            renewal           : renewNativeRouteOnReload === true && stagedUrl
+                ? {url: stagedUrl.split('#', 1)[0], targetIds: new Set()}
+                : null,
+            sameOrigin: Boolean(stagedUrl),
+            targetName,
+            win       : openedWindow,
+            windowName
+        };
+
+        me.openWindows[windowName] = entry;
+        me.#stageNativeWindowRoute(entry);
+        // A same-origin child inherits a copy of this window's identity at creation. The opener's
+        // reservation replaces it; without one the copy is cleared, so the popup boots as a root of
+        // its own instead of forking the opener's Group on connect.
+        try {
+            if (topologyIdentity) {
+                openedWindow.sessionStorage.setItem(WorkerManager.topologyIdentityStorageKey, JSON.stringify(topologyIdentity))
+            } else {
+                openedWindow.sessionStorage.removeItem(WorkerManager.topologyIdentityStorageKey)
+            }
+
+            // A delayed approval can start with fresh storage. Restore the live
+            // opener's canvas group before the same-origin destination boots.
+            if (stagedUrl && href !== 'about:blank' && WorkerManager.canvasGroup && openedWindow.opener === window) {
+                openedWindow.sessionStorage.setItem(CANVAS_GROUP_STORAGE_KEY, WorkerManager.canvasGroup)
+            }
+        } catch {/* Cross-origin or unavailable storage: the child boots as a fresh root. */}
+
+        if (useTotalHeight) {
+            // The request is the authority for the total extent. A newborn popup has no frame to
+            // read yet: an unemulated Chrome answers outerWidth and outerHeight 0 until the popup is
+            // laid out, and a resize built from that reading lands on the platform's minimum width.
+            let size = Main.parseWindowFeatureSize(windowFeatures);
+
+            if (size) {
+                try {
+                    openedWindow.resizeTo(size.width, size.height)
+                } catch {/* A fixed-size window can still load the requested page. */}
+            }
+        }
+
+        if (stagedUrl) {
+            try {
+                openedWindow.location.replace(stagedUrl)
+            } catch {
+                me.#invalidateNativeWindowEntry(entry);
+                delete me.openWindows[windowName];
+                openedWindow.close();
+                return false
+            }
+        }
+
+        return true
+    }
+
+    /**
      * @summary Opens a popup and stages any same-origin canvas before its route-bearing navigation.
      * @param {Object}  data
      * @param {Object}  [data.nativeCapabilities] Owner-granted generic physical capabilities.
      * @param {Boolean} [data.renewNativeRouteOnReload=false] Renew the exact same-origin popup's route after reload.
      * @param {'dark'|'light'} [data.stagedColorScheme] Admitted scheme for the temporary same-origin document.
      * Omitted callers inherit the opener's own theme through {@link Neo.Main#resolveThemeColorScheme}.
+     * @param {String}  [data.launchPage] Same-origin page that calls resumeWindowOpen if a browser later
+     * shows a blocked request. Its fragment is reserved for a single launch. Defaults to about:blank.
      * @param {String}  data.url A relative URL resolves against the document's base URL, as `window.open()` resolves it.
      * @param {Boolean} [data.useTotalHeight=true] Using this flag will set outerHeight to innerHeight, ignoring header tools
      * @param {String}  data.windowFeatures
      * @param {String}  data.windowName
-     * @return {Boolean}
+     * @returns {Boolean}
      */
-    windowOpen({nativeCapabilities, renewNativeRouteOnReload=false, stagedColorScheme, topologyIdentity=null, url, useTotalHeight=true, windowFeatures, windowName}) {
+    windowOpen({nativeCapabilities, renewNativeRouteOnReload=false, stagedColorScheme, launchPage, topologyIdentity=null, url, useTotalHeight=true, windowFeatures, windowName}) {
         let existingWin = this.openWindows[windowName],
             stagedUrl   = null,
             targetName;
@@ -1511,73 +1661,37 @@ class Main extends core.Base {
             targetName = generateUUID()
         }
 
-        // Same-origin children can connect to the shared worker immediately when the opener is
-        // warm. Open a blank same-origin realm first, mint its one-time route there, THEN navigate;
-        // opening the final URL before writing sessionStorage races the child's getWindowData()
-        // handshake and produces a connected but authority-less popup.
-        let openedWindow = window.open(stagedUrl ? 'about:blank' : url, targetName, windowFeatures),
-            success      = !!openedWindow;
+        // A browser may replay only the first URL, after window.open has already returned null.
+        let initial = stagedUrl ? 'about:blank' : url;
 
-        if (success) {
-            this.#invalidateNativeWindowEntry(existingWin);
+        if (stagedUrl && launchPage && URL.canParse(launchPage, document.baseURI)) {
+            let page = new URL(launchPage, document.baseURI);
 
-            if (stagedUrl && (stagedColorScheme === 'dark' || stagedColorScheme === 'light')) {
-                try {
-                    const meta = openedWindow.document.createElement('meta');
-
-                    meta.name    = 'color-scheme';
-                    meta.content = stagedColorScheme;
-                    openedWindow.document.head.append(meta)
-                } catch {/* Presentation must not revoke an otherwise valid physical handle. */}
-            }
-
-            const entry = {
-                nativeCapabilities: {...this.nativeWindowCapabilities, ...nativeCapabilities},
-                nativeHandleKey   : generateUUID(),
-                ownerWindowId     : WorkerManager.windowId,
-                renewal           : renewNativeRouteOnReload === true && stagedUrl
-                    ? {url: stagedUrl.split('#', 1)[0], targetIds: new Set()}
-                    : null,
-                targetName,
-                win               : openedWindow,
-                windowName
-            };
-
-            this.openWindows[windowName] = entry;
-            this.#stageNativeWindowRoute(entry);
-            // A same-origin child inherits a copy of this window's identity at creation. The opener's
-            // reservation replaces it; without one the copy is cleared, so the popup boots as a root of
-            // its own instead of forking the opener's Group on connect.
-            try {
-                if (topologyIdentity) {
-                    openedWindow.sessionStorage.setItem(WorkerManager.topologyIdentityStorageKey, JSON.stringify(topologyIdentity))
-                } else {
-                    openedWindow.sessionStorage.removeItem(WorkerManager.topologyIdentityStorageKey)
-                }
-            } catch {/* Cross-origin or unavailable storage: the child boots as a fresh root. */}
-
-            if (useTotalHeight) {
-                // The request is the authority for the total extent. A newborn popup has no frame to
-                // read yet: an unemulated Chrome answers outerWidth and outerHeight 0 until the popup is
-                // laid out, and a resize built from that reading lands on the platform's minimum width.
-                const size = Main.parseWindowFeatureSize(windowFeatures);
-
-                size && openedWindow.resizeTo(size.width, size.height)
-            }
-
-            if (stagedUrl) {
-                try {
-                    openedWindow.location.replace(stagedUrl)
-                } catch {
-                    this.#invalidateNativeWindowEntry(entry);
-                    delete this.openWindows[windowName];
-                    openedWindow.close();
-                    success = false
-                }
+            if (page.origin === window.location.origin) {
+                page.hash = generateUUID();
+                initial = page.href
             }
         }
 
-        return success
+        let request = {
+            href: initial,
+            nativeCapabilities, renewNativeRouteOnReload, stagedColorScheme, stagedUrl,
+            targetName, topologyIdentity, useTotalHeight, windowFeatures, windowName
+        };
+
+        this.#blockedOpen = null;
+
+        let openedWindow = window.open(initial, targetName, windowFeatures);
+
+        if (openedWindow) {
+            return this.stageWindowOpen(openedWindow, request)
+        }
+
+        if (stagedUrl && initial !== 'about:blank') {
+            this.#blockedOpen = request
+        }
+
+        return false
     }
 
     /**

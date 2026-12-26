@@ -160,13 +160,13 @@ class Harness extends Viewport {
             dockItemIds     : ['terminal'],
             dockSourceNodeId: 'side-tabs',
             dockWorkspaceId : 'A',
-            owner           : {addDomListeners: () => {}, cls: [], dragResortable: false, items: [], on: () => {}, style: {}, up: () => ({fire: (name, data) => fires.push([name, data])})},
+            owner           : {addDomListeners: () => {}, cls: [], dragResortable: false, items: [], on: () => {}, removeCls: () => {}, removeDomListeners: () => {}, style: {}, un: () => {}, up: () => ({fire: (name, data) => fires.push([name, data])})},
             sortGroup       : 'cw-witness',
             windowId        : 'cw-win-a'
         });
 
         zone.dragComponent = {id: 'tab-proxy', dockItemId: 'terminal', dockSourceOwnershipId: 'cw-group', dockSourceWorkspaceId: 'A'};
-        zone.dragProxy     = {hidden: false};
+        zone.dragProxy     = {destroy: () => {}, hidden: false, id: 'tab-proxy'};
         zone.startIndex    = 0;
 
         // one realistic frame gap models projection→gesture; the preload must have warmed by now,
@@ -222,6 +222,7 @@ class Harness extends Viewport {
         foreignParticipations.forEach(foreignParticipation => foreignParticipation.destroy());
         WindowManager.unregister(WindowManager.get('cw-root-b-main'));
         WindowManager.unregister(WindowManager.get('cw-root-b-popup'));
+        zone.dragProxy = null;
         zone.destroy();
         WindowManager.unregister(WindowManager.get('cw-win-a'));
         WindowManager.unregister(WindowManager.get('cw-win-b'));

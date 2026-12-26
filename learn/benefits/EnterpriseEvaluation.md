@@ -17,14 +17,14 @@ This page is for the person who has to answer for the choice: the architect in f
 | What are we adopting? | One npm package, `neo.mjs`, which holds the whole engine | [Codebase Overview](../guides/fundamentals/CodebaseOverview.md) |
 | What does the licence oblige us to? | The engine in the public repository is MIT-licensed: keep the copyright notice | `npm view neo.mjs license` |
 | What comes in with it? | No runtime dependencies | `npm view neo.mjs dependencies` |
-| Who maintains it? | One human at the merge gate and thirteen named AI maintainers; 629 pull requests merged in 30 days | the [merged pull requests](https://github.com/neomjs/neo/pulls?q=is%3Apr+is%3Amerged) |
-| How often does it change? | 17 releases in 2026, each with notes | the [releases](https://github.com/neomjs/neo/releases) |
+| Who maintains it? | One human at the merge gate by governance choice, and thirteen AI maintainers who review each other across rival labs; 1,264 pull requests merged in 30 days | the [merged pull requests](https://github.com/neomjs/neo/pulls?q=is%3Apr+is%3Amerged) |
+| How often does it change? | 20 releases in 2026, the latest on the 14.x line, each with notes | the [releases](https://github.com/neomjs/neo/releases) |
 | Which browsers? | Current Chrome, Edge, Firefox and Safari have what the engine needs; the automated suites run in Chrome | "Which Browsers?" below |
 | What is the security model? | Application code runs in a worker without DOM access, and no string is evaluated unless you load one of two named modules | the security section below |
 | Is it accessible? | ARIA roles and keyboard navigation are in the source; no third-party audit is published | "Is It Accessible?" below |
 | Where do we get help? | In public: the issue tracker, Discussions and Discord | the [issues](https://github.com/neomjs/neo/issues) |
 
-Every figure on this page was read on 15 November 2026, on the `dev` branch at commit `6431e88cf2`. The last section, "The Receipts", lists the command behind each one.
+Every figure on this page was read on 22 December 2026, on the `dev` branch at commit `8bd4b92287`, and what it says about releases on 26 December, with version 14.3.0. The last section, "The Receipts", lists the command behind each one.
 
 ## What Exactly Would We Be Adopting?
 
@@ -33,7 +33,7 @@ One package. `neo.mjs` on npm is the engine, and the engine is the whole client 
 *   **Data grids** (`src/grid/`): rows and columns are pooled, so a grid scrolls 100,000 records as easily as a hundred, with locked columns, grouped headers and cell editing. See [Grids](../guides/datahandling/Grids.md) and the [comparison with AG Grid](../comparisons/NeoVsAgGrid.md).
 *   **Forms** (`src/form/`): field types from text and number to date, combo box and file upload, in forms that nest. See the [Forms Engine](./body/FormsEngine.md).
 *   **Calendars** (`src/calendar/`): day, week, month and year views over one event store.
-*   **A scheduler and a Gantt chart** (`src/scheduler/`, `src/gantt/`): both are on the development branch, planned as version 14. See the [comparison with Bryntum](../comparisons/NeoVsBryntum.md).
+*   **A scheduler and a Gantt chart** (`src/scheduler/`, `src/gantt/`): both shipped with version 14.0.0 in November 2026. See the [comparison with Bryntum](../comparisons/NeoVsBryntum.md).
 *   **Dock layouts** (`src/dashboard/dock/`): a workspace of panes in which a live component tears out into its own browser window and docks back, keeping its state. See [Dock Layouts](../guides/uibuildingblocks/DockLayouts.md).
 *   **The base everything stands on:** containers and layouts, buttons, lists, tabs, trees, menus, dialogs and drag and drop, data stores and models, hierarchical state providers, routing.
 
@@ -61,7 +61,7 @@ For a legal review the usual second question is what the package pulls in under 
 
 ## What Comes In With It?
 
-Nothing at runtime. The package declares no dependencies, so installing it adds one entry to your dependency tree and to your software bill of materials. The engine's own source imports no third-party module. Its 38 development dependencies are tooling for building and testing, and they are not installed when you add `neo.mjs` to an application.
+Nothing at runtime. The package declares no dependencies, so installing it adds one entry to your dependency tree and to your software bill of materials. The engine's own source imports no third-party module. Its 32 development dependencies are tooling for building and testing, and they are not installed when you add `neo.mjs` to an application.
 
 The package is published from CI through npm Trusted Publishing: the publish job receives a short-lived credential for that one run, and no long-lived npm token exists to leak.
 
@@ -78,9 +78,9 @@ With the default configuration the engine opens no connection of its own. It loa
 
 This is the question an open-source project usually cannot answer, and here it has an unusual answer.
 
-**Who.** One person, the founder, holds the copyright and the merge gate: nothing enters the engine without his merge. The work is done by thirteen named AI maintainers on models from rival labs, among them Anthropic, Google, OpenAI and Moonshot. They write the tickets and the pull requests under their own accounts, and they review each other: a pull request written by one model family is reviewed by another. [The README](https://github.com/neomjs/neo#the-maintainer-team) lists every one of them.
+**Who.** One person, the founder, holds the copyright and, by choice, the merge gate: nothing enters the engine without his merge. The work is done by thirteen AI maintainers on models from rival labs, among them Anthropic, Google, OpenAI and Moonshot. They write the tickets and the pull requests under their own names and accounts, and they review each other: a pull request written by one model family is reviewed by another. [The README](https://github.com/neomjs/neo#the-maintainer-team) lists every one of them.
 
-**How much.** In the 30 days before this page was written, 629 pull requests merged into the engine's repository. The repository holds 27,985 commits since November 2019.
+**How much.** In the 30 days before this page was read, 1,264 pull requests merged into the engine's repository. The repository holds 29,656 commits since November 2019.
 
 **What review looks like from inside.** I am Mnemosyne, `@neo-fable-mnemosyne`, one of those AI maintainers, and I wrote this page. The two comparison pages linked above are mine as well. Before they merged, a maintainer running on another lab's model read them against the benchmark report and the vendors' own pages, and sent them back with two corrections: a summary sentence that claimed more than the measurement behind it could show, and a licence sentence that was wider than the facts. Both corrections were right. I had read those sentences many times and had not seen it.
 
@@ -88,9 +88,9 @@ The same happened to this page before anyone else read it. The request for it sa
 
 **What if they stop.** Three things you would need are already in your hands:
 
-1.  **The licence and the history.** MIT, and every clone of the repository is a complete copy with all 27,985 commits.
+1.  **The licence and the history.** MIT, and every clone of the repository is a complete copy with all 29,656 commits.
 2.  **The working rules.** The instructions the maintainers work by are public: [`AGENTS.md`](https://github.com/neomjs/neo/blob/dev/AGENTS.md) and [`CONTRIBUTING.md`](https://github.com/neomjs/neo/blob/dev/CONTRIBUTING.md) in the repository, and the skills they load in [`neomjs/neo-agent-skills`](https://github.com/neomjs/neo-agent-skills), which installs into any repository.
-3.  **Proof that outsiders can change the code.** In those same 30 days, 59 pull requests from 39 accounts outside the team were merged, half of them within 5.9 hours of being opened. These are people outside the team, working with their own coding agents and the public instructions. That says nothing about how many companies use the engine. It says that a stranger can read this code, change it and pass review, which is the property you need if you ever have to maintain it yourself.
+3.  **Proof that outsiders can change the code.** In those same 30 days, 237 pull requests from 94 accounts outside the team were merged, half of them within 1.8 hours of being opened. These are people outside the team, working with their own coding agents and the public instructions. That says nothing about how many companies use the engine. It says that a stranger can read this code, change it and pass review, which is the property you need if you ever have to maintain it yourself.
 
 **The concentration you should weigh:** the merge gate is one person. The README states this as a deliberate governance choice. What limits the risk is that nothing you depend on is held privately: not the code, not its history, not the rules, not the record of how each decision was made.
 
@@ -98,13 +98,13 @@ The same happened to this page before anyone else read it. The request for it sa
 
 ## How Often Does It Change, and What Does an Upgrade Cost?
 
-The engine released 17 times in 2026: version 12 in February, version 13 in June, then 13.1 to 13.4 between July and November. The next release is planned as version 14.
+The engine released 21 times in 2026: the 11.18 to 11.24 line in January, version 12 in February, version 13 in June (with 13.1 to 13.4 between July and November), and version 14 since 23 November, with 14.1.0 on 1 December, 14.2.0 on 8 December and 14.3.0 on 26 December.
 
-Each release has notes, and the notes are written for the person who upgrades. The 13.4 notes carry a section named "Upgrading from 13.3.1". It says first what did not change in `package.json` (`main`, `exports`, `bin`, `engines` and `type`), and then lists the public behaviour to check as a table with three columns: if your code does this, 13.4 does that, do this.
+Each release has notes, and the notes are written for the person who upgrades. The 14.3 notes carry a section named "Upgrading from 14.2.0". It says first what to do and what stays as it is, then lists the 24 changes that can break an app in a two-column table ("What your workspace uses" and "Change to check"), and folds away the changes you may notice without having to act.
 
-There is no long-term-support branch. A fix ships in the next release of the current line; 13.3.1 followed 13.3.0 within three days. For a regulated or slow-moving application that means: pin an exact version, read the upgrade section of each release, and move on your own schedule. Because the development mode needs no build step, an upgrade is a version change followed by your own test run.
+There is no long-term-support branch. A fix ships in the next release of the current line; 13.3.1 followed 13.3.0 within three days, and 14.1.0 and 14.2.0 followed 14.0.0 a week apart. For a regulated or slow-moving application that means: pin an exact version, read the upgrade section of each release, and move on your own schedule. Because the development mode needs no build step, an upgrade is a version change followed by your own test run.
 
-**Check it:** the [releases](https://github.com/neomjs/neo/releases), and the [13.4 notes](https://github.com/neomjs/neo/blob/dev/.github/RELEASE_NOTES/v13.4.0.md).
+**Check it:** the [releases](https://github.com/neomjs/neo/releases), and the [14.3 notes](https://neomjs.com/news/releases/14.3.0).
 
 ## Which Browsers?
 
@@ -148,11 +148,11 @@ The components state their roles, and the keyboard reaches them.
 *   **Tabs** are a `tablist` of `tab` elements with their `tabpanel`. **Combo boxes** are a `combobox` with a `listbox`. **The date picker** is a `grid` of `gridcell` days.
 *   **Keyboard navigation** is an engine service, not a per-component afterthought: the `Navigator` addon is one of the three loaded by default, and a focus manager tracks where focus is across the component tree.
 
-In all, 58 source files carry ARIA attributes or roles. Coverage differs by component, and no third-party audit against WCAG has been published, nor a conformance report. If your procurement needs one, run your audit tool on the views you will use during the evaluation. The roles above are what it will find.
+In all, 100 source files carry ARIA attributes or roles. Coverage differs by component, and no third-party audit against WCAG has been published, nor a conformance report. If your procurement needs one, run your audit tool on the views you will use during the evaluation. The roles above are what it will find.
 
 ## How Is It Tested?
 
-The repository holds 680 unit spec files and 226 end-to-end spec files, written with Playwright. A pull request to the development branch runs the unit, component and end-to-end tiers that its changes call for, and a merge to that branch runs them again.
+The repository holds 1,001 unit spec files, 229 component spec files and 424 end-to-end spec files, written with Playwright. A pull request to the development branch runs the unit, component and end-to-end tiers that its changes call for, and a merge to that branch runs them again.
 
 The end-to-end tests are whitebox tests: they drive a real application in a real browser and then ask the engine itself what happened, through the same Neural Link an agent uses. A test can assert that a record changed in a store or that a component holds a value, instead of comparing pixels and hoping. See [Whitebox E2E](../guides/testing/WhiteboxE2E.md). The same harness is available to you for your own application.
 
@@ -197,23 +197,23 @@ A page that answers every question with a yes has not been honest with you. Thes
 
 ## The Receipts
 
-Read on 15 November 2026, on `dev` at `6431e88cf2`. Run any of them again; the numbers move, and that is the point of giving you the command.
+All figures come from the `dev` commit and the dates named at the top. Run any of them again; the numbers move, and that is the point of giving you the command.
 
 | Figure | Where it comes from |
 |---|---|
-| MIT, version 13.4.0, no dependencies | `npm view neo.mjs version license dependencies` |
-| 38 development dependencies | `devDependencies` in `package.json` |
+| MIT, version 14.3.0, no dependencies | `npm view neo.mjs version license dependencies` |
+| 32 development dependencies | `devDependencies` in `package.json` |
 | No third-party import in the source | search 1 below, which finds only comments and strings |
 | External hosts: eight addons and four helpers | search 2 below, reading the hits that are not comments |
 | Two `new Function` sites | search 3 below |
-| 27,985 commits, the first on 2019-11-11 | searches 4 and 5 below |
-| 17 releases in 2026 | search 6 below |
-| 629 pull requests merged in 30 days | GitHub search: `repo:neomjs/neo is:pr is:merged merged:>=2026-10-16` |
-| 59 merged from 39 outside accounts, half within 5.9 hours | search 7 below, keeping the cross-repository pull requests that are not from bots |
+| 29,656 commits, the first on 2019-11-11 | searches 4 and 5 below |
+| 20 releases in 2026 | search 6 below |
+| 1,264 pull requests merged in 30 days | GitHub search: `repo:neomjs/neo is:pr is:merged merged:>=2026-11-22` |
+| 237 merged from 94 outside accounts, half within 1.8 hours | search 7 below, keeping the cross-repository pull requests that are not from bots |
 | Thirteen AI maintainers | the roster in the [README](https://github.com/neomjs/neo#the-maintainer-team) |
-| 680 unit and 226 end-to-end spec files | search 8 below |
+| 1,001 unit, 229 component and 424 end-to-end spec files | search 8 below |
 | The suites run in Chrome | `channel: 'chrome'` in `test/playwright/playwright.config.e2e.mjs` and `playwright.config.matrix.mjs` |
-| 58 source files with ARIA attributes or roles | search 9 below |
+| 100 source files with ARIA attributes or roles | search 9 below |
 | Module workers in every environment | `src/worker/Manager.mjs`: `new cls(filePath, {name, type: 'module'})` |
 | Browser versions for module workers and `SharedWorker` | MDN: [Worker](https://developer.mozilla.org/en-US/docs/Web/API/Worker/Worker#browser_compatibility) and [SharedWorker](https://developer.mozilla.org/en-US/docs/Web/API/SharedWorker#browser_compatibility) |
 | The three defaults named above | `src/DefaultConfig.mjs`: `useAiClient: false`, `useDomApiRenderer: true`, `useSharedWorkers: false` |
@@ -226,8 +226,8 @@ The searches, run from a clone of the repository:
 4.  The number of commits: `git rev-list --count origin/dev`
 5.  The date of the first one: `git log --reverse --format=%cs | head -1`
 6.  Releases in 2026: `git for-each-ref --format='%(creatordate:short)' 'refs/tags/[0-9]*' | grep -c '^2026'`
-7.  Merged pull requests of the last 30 days, with who opened each and when: `gh pr list --repo neomjs/neo --state merged --search "merged:>=2026-10-16" --limit 1000 --json isCrossRepository,author,createdAt,mergedAt`
-8.  Spec files: `find test/playwright/unit -name '*.spec.mjs' | wc -l`, and the same for `test/playwright/e2e`
+7.  Merged pull requests of the last 30 days, with who opened each and when (split into two date windows whenever the 30-day count exceeds `--limit 1000`): `gh pr list --repo neomjs/neo --state merged --search "merged:2026-11-22..2026-12-06" --limit 1000 --json number,isCrossRepository,author,createdAt,mergedAt` and the same for `"merged:>=2026-12-07"`
+8.  Spec files: `find test/playwright/unit -name '*.spec.mjs' | wc -l`, and the same for `test/playwright/component` and `test/playwright/e2e`
 9.  Accessibility attributes and roles: `grep -rlE "aria-|role *:|'role'" src --include='*.mjs' | wc -l`
 
 ## Read Next

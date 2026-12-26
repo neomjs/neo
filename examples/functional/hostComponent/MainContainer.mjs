@@ -18,14 +18,14 @@ class MainContainer extends ConfigurationViewport {
         // Wait one micro task queue tick, to ensure the fn render Effect is done
         await Promise.resolve();
 
-        const button = Neo.getComponent('myButtonModule');
+        let button = Neo.getComponent('myButtonModule');
 
         return [{
-            module    : TextField,
-            clearable : true,
-            labelText : 'Button Text',
-            style     : {marginTop: '10px'},
-            value     : button.text,
+            module   : TextField,
+            clearable: true,
+            labelText: 'Button Text',
+            style    : {marginTop: '10px'},
+            value    : button.text,
 
             listeners : {
                 change({value}) {

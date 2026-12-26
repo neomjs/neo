@@ -20,53 +20,6 @@ export const ROUTE_CATALOG = [
     ['XR', 'Bologna'],    ['YN', 'Graz']
 ];
 
-function pad2(value) {
-    return String(value).padStart(2, '0')
-}
-
-/**
- * @summary Builds the deterministic 60-flight morning schedule (`06:00`–`12:00` UTC across 14 gates, leaving 24 open gate-hour slots).
- * @returns {Object[]}
- */
-export function buildInitialFlights() {
-    const rows = [];
-    let   seq  = 101;
-
-    for (const gate of GATES) {
-        for (let hour = 6; hour <= 11; hour++) {
-            if (OPEN_SLOTS.has(`${gate.id}:${hour}`)) {
-                continue
-            }
-
-            const
-                idx             = seq - 101,
-                [carrier, city] = ROUTE_CATALOG[idx % ROUTE_CATALOG.length],
-                flightCode      = `${carrier} ${seq}`,
-                startIso        = `2026-11-09T${pad2(hour)}:05:00Z`,
-                endIso          = `2026-11-09T${pad2(hour)}:45:00Z`;
-
-            rows.push({
-                city,
-                deltaText : '',
-                endDate   : endIso,
-                feedMark  : '',
-                flightCode,
-                id        : `fl-${seq}`,
-                pier      : gate.pier,
-                resourceId: gate.id,
-                slotHour  : hour,
-                startDate : startIso,
-                status    : 'scheduled',
-                title     : `${flightCode} · ${city}`
-            });
-
-            seq++
-        }
-    }
-
-    return rows
-}
-
 /**
  * @summary Event store holding the 60-flight turnaround plan updated by the live simulated feed.
  * @class Neo.examples.scheduler.liveUpdates.FlightStore
@@ -75,9 +28,61 @@ export function buildInitialFlights() {
 class FlightStore extends EventStore {
     static config = {
         className  : 'Neo.examples.scheduler.liveUpdates.FlightStore',
-        data       : buildInitialFlights(),
+        data       : FlightStore.buildInitialFlights(),
         keyProperty: 'id',
         model      : FlightModel
+    }
+
+    /**
+     * @summary Pads a number to two digits for the `HH` part of an ISO time.
+     * @param {Number} value Hour integer to zero-pad
+     * @returns {String}
+     */
+    static pad2(value) {
+        return String(value).padStart(2, '0')
+    }
+
+    /**
+     * @summary Builds the deterministic 60-flight morning schedule (`06:00`–`12:00` UTC across 14 gates, leaving 24 open gate-hour slots).
+     * @returns {Object[]}
+     */
+    static buildInitialFlights() {
+        let rows = [],
+            seq  = 101;
+
+        for (const gate of GATES) {
+            for (let hour = 6; hour <= 11; hour++) {
+                if (OPEN_SLOTS.has(`${gate.id}:${hour}`)) {
+                    continue
+                }
+
+                let
+                    idx             = seq - 101,
+                    [carrier, city] = ROUTE_CATALOG[idx % ROUTE_CATALOG.length],
+                    flightCode      = `${carrier} ${seq}`,
+                    startIso        = `2026-11-09T${FlightStore.pad2(hour)}:05:00Z`,
+                    endIso          = `2026-11-09T${FlightStore.pad2(hour)}:45:00Z`;
+
+                rows.push({
+                    city,
+                    deltaText : '',
+                    endDate   : endIso,
+                    feedMark  : '',
+                    flightCode,
+                    id        : `fl-${seq}`,
+                    pier      : gate.pier,
+                    resourceId: gate.id,
+                    slotHour  : hour,
+                    startDate : startIso,
+                    status    : 'scheduled',
+                    title     : `${flightCode} · ${city}`
+                });
+
+                seq++
+            }
+        }
+
+        return rows
     }
 }
 

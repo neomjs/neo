@@ -36,7 +36,7 @@ class ViewportController extends Controller {
      * {Object} data
      */
     onCollapseButtonClick(data) {
-        const panel  = this.getReference('controls-panel'),
+        let panel    = this.getReference('controls-panel'),
               expand = panel.width === 40;
 
         panel.width = expand ? 250 : 40;
@@ -48,7 +48,7 @@ class ViewportController extends Controller {
      * @param {Object} data
      */
     onOrderButtonClick(data) {
-        const gallery    = this.gallery,
+        let gallery      = this.gallery,
               orderByRow = !gallery.orderByRow;
 
         data.component.text = orderByRow === true ? 'Order By Column' : 'Order by Row';
@@ -67,9 +67,9 @@ class ViewportController extends Controller {
      * @param {String} id
      */
     onRangefieldMounted(id) {
-        const field = Neo.getComponent(id);
+        let field = Neo.getComponent(id);
 
-        this.gallery.on('change' + Neo.capitalize(field.name), function(value) {
+        this.gallery.on('change' + Neo.capitalize(field.name), (value) => {
             value = Math.min(Math.max(value, field.minValue), field.maxValue);
             field.value = value
         })

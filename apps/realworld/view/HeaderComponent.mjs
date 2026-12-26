@@ -2,6 +2,7 @@ import Component from '../../../src/component/Base.mjs';
 import NeoArray  from '../../../src/util/Array.mjs';
 
 /**
+ * @summary Top navigation bar which marks the active route and adapts to the login state.
  * @class RealWorld.view.HeaderComponent
  * @extends Neo.component.Base
  */

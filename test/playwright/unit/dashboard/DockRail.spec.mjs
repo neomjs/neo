@@ -350,7 +350,7 @@ test.describe('Neo.dashboard.dock.interaction.Rail', () => {
             dockZoneDocument        : document,
             edge                    : 'right',
             id                      : 'dock-rail-pin',
-            onDockZoneDocumentChange: (doc, descriptor) => changes.push({descriptor, doc}),
+            onDockZoneDocumentChange: ({descriptor, document}) => changes.push({descriptor, doc: document}),
             railItems               : createRailItems()
         });
 

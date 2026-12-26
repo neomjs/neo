@@ -1,6 +1,8 @@
 import Base from './Base.mjs';
 
 /**
+ * @summary A transport layer implementation that opens a network request via fetch and returns the raw byte stream.
+ *
  * @class Neo.data.connection.Stream
  * @extends Neo.data.connection.Base
  *
@@ -70,7 +72,7 @@ class Stream extends Base {
         me.abortController = new AbortController();
 
         try {
-            const response = await fetch(me.resolveUrl(url), {
+            let response = await fetch(me.resolveUrl(url), {
                 headers: params?.headers,
                 signal : me.abortController.signal
             });

@@ -152,16 +152,16 @@ class Mermaid extends Component {
         let me = this;
 
         if (me.mounted && me.value) {
-            const windowId = me.windowId,
-                  value    = me.value,
-                  current  = () => !me.isDestroyed && me.mounted && me.windowId === windowId && me.value === value;
+            let windowId = me.windowId,
+                value    = me.value,
+                current  = () => !me.isDestroyed && me.mounted && me.windowId === windowId && me.value === value;
 
             try {
                 await me.ready();
 
                 if (!current()) return;
 
-                const addon = await Neo.currentWorker.getAddon('Mermaid', windowId);
+                let addon = await Neo.currentWorker.getAddon('Mermaid', windowId);
 
                 if (!current()) return;
 

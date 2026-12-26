@@ -50,10 +50,10 @@ test('native Scheduler keyboard edits respect the five-minute walk at phone widt
     await expect(page.locator('.connection-desk')).toHaveClass(/neo-theme-emmy-light/);
     await train.focus();
     for (const gap of [7,6,5]) {
-        await page.keyboard.press('ArrowRight');
+        await page.keyboard.press('Control+ArrowRight');
         await expect(answer).toContainText(gap + ' minutes to change')
     }
-    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Control+ArrowRight');
     await expect(answer).toContainText('1 minute short');
     await page.getByRole('button', {name: 'Undo', exact: true}).click();
     await expect(answer).toContainText('5 minutes to change');
@@ -61,4 +61,34 @@ test('native Scheduler keyboard edits respect the five-minute walk at phone widt
     await expect(page.locator('.connection-desk')).toHaveClass(/neo-theme-emmy-dark/);
     await expect(answer).toContainText('5 minutes to change');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
+});
+
+test('ordinary Enter and Space reach the snap edits without a system modifier', async ({page}) => {
+    await page.setViewportSize({width: 390, height: 844});
+    await page.goto(route + '?theme=neo-theme-emmy-light');
+    const answer = page.locator('.connection-verdict'),
+        train    = page.locator('.neo-timeline-bar[data-event-id="22"]'),
+        menu     = page.getByRole('menu', {name: 'Scheduling commands'});
+
+    await expect(answer).toContainText('8 minutes to change');
+    await train.focus();
+    await expect(train).toHaveAttribute('aria-haspopup', 'menu');
+    await page.keyboard.press('Enter');
+    await expect(menu).toBeVisible();
+    await expect(menu.getByText('Move earlier', {exact: true})).toBeVisible();
+    await expect(menu.getByText('Move later', {exact: true})).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(menu).not.toBeVisible();
+    await expect(train).toBeFocused();
+    await expect(answer).toContainText('8 minutes to change');
+
+    await page.keyboard.press('Space');
+    await expect(menu).toBeVisible();
+    await expect(menu.getByRole('menuitem', {name: 'Move earlier'})).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(menu.getByRole('menuitem', {name: 'Move later'})).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(menu).not.toBeVisible();
+    await expect(answer).toContainText('7 minutes to change');
+    await expect(train).toBeFocused();
 });

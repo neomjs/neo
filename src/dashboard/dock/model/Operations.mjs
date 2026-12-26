@@ -2,6 +2,8 @@ import Base              from '../../../core/Base.mjs';
 import WorkspaceDocument from './WorkspaceDocument.mjs';
 
 /**
+ * @summary The semantic operation vocabulary and reducer dispatch over committed dock-zone documents.
+ *
  * @class Neo.dashboard.dock.model.Operations
  * @extends Neo.core.Base
  *
@@ -167,7 +169,7 @@ class Operations extends Base {
      * @static
      */
     static addItem(document, {itemId, item, target} = {}) {
-        const fail = errors => ({document, errors});
+        let fail = errors => ({document, errors});
 
         if (typeof itemId !== 'string' || !itemId) return fail(['addItem requires a non-empty itemId']);
         if (Object.hasOwn(document.items || {}, itemId) || Object.hasOwn(Object.prototype, itemId)) {
@@ -175,18 +177,18 @@ class Operations extends Base {
         }
         if (!WorkspaceDocument.isJsonRecord(item)) return fail(['addItem item must be a JSON record']);
 
-        const invalid = WorkspaceDocument.findNonJsonValue(item, 'item') ||
+        let invalid = WorkspaceDocument.findNonJsonValue(item, 'item') ||
             WorkspaceDocument.findUnexpectedKey(item, WorkspaceDocument.dockZoneItemKeys, 'item');
         if (invalid) return fail([`${invalid.path}: ${invalid.reason}`]);
         if (target !== undefined && (!WorkspaceDocument.isJsonRecord(target) || !['addTab', 'splitNode'].includes(target.operation))) {
             return fail(['addItem target must be an addTab or splitNode descriptor'])
         }
 
-        const working = WorkspaceDocument.clone(document);
+        let working = WorkspaceDocument.clone(document);
         working.items ||= {};
         working.items[itemId] = WorkspaceDocument.clone(item);
 
-        const result = target === undefined
+        let result = target === undefined
             ? WorkspaceDocument.commit(document, working)
             : Operations.applyOperation(working, {...target, itemId});
 
@@ -195,15 +197,19 @@ class Operations extends Base {
 
     /**
      * @summary Inserts `itemId` into the target tabs node at `index` (relocating it if already in
-     * the tree) and makes it the active tab.
+     * the tree) and makes it the active tab. Relocating an already-placed locked item fails closed.
      * @param {Object} document
      * @param {Object} args {itemId, tabsNodeId, index}
      * @returns {{document:Object, errors:String[]}}
      * @static
      */
     static addTab(document, {itemId, tabsNodeId, index} = {}) {
-        if (!document.items?.[itemId])           return {document, errors: [`unknown item "${itemId}"`]};
+        if (!document.items?.[itemId])                     return {document, errors: [`unknown item "${itemId}"`]};
         if (document.nodes?.[tabsNodeId]?.type !== 'tabs') return {document, errors: [`"${tabsNodeId}" is not a tabs node`]};
+
+        if (document.items[itemId].locked === true && WorkspaceDocument.findContainingTabsId(document, itemId)) {
+            return {document, errors: [`item "${itemId}" is locked`]}
+        }
 
         let doc = WorkspaceDocument.clone(document);
 
@@ -284,7 +290,7 @@ class Operations extends Base {
      * @returns {Object|null} An `addTab` descriptor, or null when the document has no tabs node.
      */
     static appendingReturnDescriptor(document, itemId, placement) {
-        const storedHome = placement && document?.nodes?.[placement.tabsNodeId]?.type === 'tabs'
+        let   storedHome = placement && document?.nodes?.[placement.tabsNodeId]?.type === 'tabs'
                   ? placement.tabsNodeId
                   : null,
               tabsNodeId = storedHome
@@ -309,7 +315,7 @@ class Operations extends Base {
      * @static
      */
     static centerWellReturnDescriptor(document, itemId, placement) {
-        const home   = placement?.home,
+        let   home   = placement?.home,
               parent = home && document?.nodes?.[home.parentId];
 
         // A surviving home tabs node keeps the append policy's exact index.
@@ -339,8 +345,8 @@ class Operations extends Base {
      */
     static foldPlacements(document, placements, resolveDescriptor) {
         return Object.entries(placements || {}).reduce((folded, [itemId, placement]) => {
-            const fold = home => {
-                const descriptor = resolveDescriptor(folded, itemId, home),
+            let fold = home => {
+                let   descriptor = resolveDescriptor(folded, itemId, home),
                       result     = descriptor && Operations.applyOperation(folded, descriptor);
 
                 return result?.errors.length === 0 ? result.document : null
@@ -362,10 +368,6 @@ class Operations extends Base {
     static moveItem(document, {itemId, targetNodeId, index} = {}) {
         if (!WorkspaceDocument.findContainingTabsId(document, itemId)) {
             return {document, errors: [`item "${itemId}" is not in the tree`]}
-        }
-
-        if (document.items[itemId].locked === true) {
-            return {document, errors: [`item "${itemId}" is locked`]}
         }
 
         return Operations.addTab(document, {itemId, tabsNodeId: targetNodeId, index})
@@ -413,7 +415,8 @@ class Operations extends Base {
      *
      * Wraps `itemId` in a fresh single-tab node and replaces `targetNodeId` in its parent with a new
      * `split` whose children are `[new, target]` (leading) or `[target, new]` (trailing). When
-     * `targetNodeId` is the root, the new split becomes the root.
+     * `targetNodeId` is the root, the new split becomes the root. Relocating an already-placed
+     * locked item fails closed; unplaced locked items and locked drop targets remain permitted.
      *
      * The leading/trailing side comes from an explicit `position` (`before` / `after`) when given;
      * otherwise it is derived from the descriptor's `edge` — `top` / `left` lead (before), `bottom` /
@@ -424,10 +427,14 @@ class Operations extends Base {
      * @static
      */
     static splitNode(document, {edge, itemId, orientation, position, sizes, targetNodeId} = {}) {
-        if (!document.items?.[itemId])     return {document, errors: [`unknown item "${itemId}"`]};
+        if (!document.items?.[itemId])       return {document, errors: [`unknown item "${itemId}"`]};
         if (!document.nodes?.[targetNodeId]) return {document, errors: [`unknown target node "${targetNodeId}"`]};
         if (orientation !== 'horizontal' && orientation !== 'vertical') {
             return {document, errors: [`invalid split orientation "${orientation}"`]}
+        }
+
+        if (document.items[itemId].locked === true && WorkspaceDocument.findContainingTabsId(document, itemId)) {
+            return {document, errors: [`item "${itemId}" is locked`]}
         }
 
         let doc = WorkspaceDocument.clone(document);
@@ -703,7 +710,7 @@ class Operations extends Base {
     static applyOperation(document, descriptor = {}) {
         // Own-key lookup only: inherited names ('constructor', '__proto__', …) must reject
         // exactly like any unknown operation, never resolve to a prototype member.
-        const handler = Object.hasOwn(Operations.operationHandlers, descriptor.operation)
+        let handler = Object.hasOwn(Operations.operationHandlers, descriptor.operation)
             ? Operations.operationHandlers[descriptor.operation]
             : null;
 
@@ -716,7 +723,9 @@ class Operations extends Base {
      * @summary Atomically transfers `itemId` out of `sourceDocument` and into `targetDocument` in one
      * commit-or-neither step: the item is removed from the source tree + catalog and placed into the
      * target through the nested `target` placement descriptor. The item record travels verbatim — no
-     * re-instantiation semantics enter the executor, which operates on documents only.
+     * re-instantiation semantics enter the executor, which operates on documents only. Locked items
+     * fail closed unless `isReturn: true` (closed-window return), which bypasses the source-lock
+     * guard while preserving `locked: true` on the returned record.
      *
      * Fail-closed and atomic: a validation error on EITHER document returns BOTH inputs untouched plus
      * a non-empty `errors` array, so a half-transferred item — removed here but not placed there, the
@@ -727,20 +736,22 @@ class Operations extends Base {
      * The executor is document-centric: `sourceWorkspaceId` / `targetWorkspaceId` are the caller's
      * (adapter-tier) resolution keys, used here only to reject a same-workspace transfer — that is a
      * `moveItem`, not a transfer.
-     * @param {Object} sourceDocument the committed dock-zone document the item leaves
-     * @param {Object} targetDocument the committed dock-zone document the item joins
-     * @param {Object} descriptor {itemId, sourceWorkspaceId, targetWorkspaceId, target}
+     * @param {Object}  sourceDocument                 the committed dock-zone document the item leaves
+     * @param {Object}  targetDocument                 the committed dock-zone document the item joins
+     * @param {Object}  descriptor                     `{itemId, sourceWorkspaceId, targetWorkspaceId, target, isReturn}`
+     * @param {Boolean} [descriptor.isReturn=false]    true for a closed-window return; bypasses the source-lock guard while preserving `locked: true` on the returned record
      * @returns {{sourceDocument:Object, targetDocument:Object, errors:String[]}}
      * @static
      */
-    static transferItem(sourceDocument, targetDocument, {itemId, sourceWorkspaceId, targetWorkspaceId, target} = {}) {
+    static transferItem(sourceDocument, targetDocument, {itemId, sourceWorkspaceId, targetWorkspaceId, target, isReturn = false} = {}) {
         let fail   = errors => ({sourceDocument, targetDocument, errors}),
             record = sourceDocument?.items?.[itemId];
 
         // Preconditions checked against BOTH documents before any mutation (fail-closed).
-        if (!record)                         return fail([`unknown item "${itemId}"`]);
-        if (record.movable === false)        return fail([`item "${itemId}" is not movable`]);
-        if (targetDocument?.items?.[itemId]) return fail([`item "${itemId}" already exists in the target document`]);
+        if (!record)                                     return fail([`unknown item "${itemId}"`]);
+        if (record.locked === true && isReturn !== true) return fail([`item "${itemId}" is locked`]);
+        if (record.movable === false)                    return fail([`item "${itemId}" is not movable`]);
+        if (targetDocument?.items?.[itemId])             return fail([`item "${itemId}" already exists in the target document`]);
         if (sourceWorkspaceId !== undefined && sourceWorkspaceId === targetWorkspaceId) {
             return fail(['transferItem requires distinct source and target workspaces'])
         }
@@ -784,8 +795,9 @@ class Operations extends Base {
      * the emptied source slot) afterward.
      *
      * Fail-closed: unknown node/target, moving the root, moving a node onto itself, an invalid
-     * placement, or moving a node into its OWN subtree (the cycle guard, via the reachable-set walk
-     * rooted at `nodeId`) all return the document untouched + errors.
+     * placement, a locked item anywhere in the moved subtree, or moving a node into its OWN subtree
+     * (the cycle guard, via the reachable-set walk rooted at `nodeId`) all return the document
+     * untouched + errors.
      * @param {Object} document
      * @param {Object} args {nodeId, targetNodeId, placement}
      * @returns {{document:Object, errors:String[]}}
@@ -799,9 +811,23 @@ class Operations extends Base {
         if (nodeId === targetNodeId)  return {document, errors: [`cannot move node "${nodeId}" onto itself`]};
         if (nodeId === document.root) return {document, errors: ['cannot move the root node']};
 
+        let subtreeNodeIds = WorkspaceDocument.reachableNodeIds({nodes, root: nodeId});
+
         // cycle guard: the target must not live inside the moved subtree (walk rooted AT nodeId)
-        if (WorkspaceDocument.reachableNodeIds({nodes, root: nodeId}).has(targetNodeId)) {
+        if (subtreeNodeIds.has(targetNodeId)) {
             return {document, errors: [`cannot move node "${nodeId}" into its own subtree`]}
+        }
+
+        for (let id of subtreeNodeIds) {
+            let node = nodes[id];
+
+            if (node?.type === 'tabs') {
+                for (let itemId of node.items || []) {
+                    if (document.items?.[itemId]?.locked === true) {
+                        return {document, errors: [`item "${itemId}" is locked`]}
+                    }
+                }
+            }
         }
 
         let doc = WorkspaceDocument.clone(document);
@@ -822,8 +848,9 @@ class Operations extends Base {
      * atomic path — no second atomicity implementation.
      *
      * Fail-closed and atomic: any error on either document returns BOTH inputs untouched + a non-empty
-     * `errors` array. A node-id or member-item-id already present in the target, an unmovable member,
-     * the root node, a same-workspace transfer, or a placement failure all reject with nothing committed.
+     * `errors` array. A node-id or member-item-id already present in the target, a locked or unmovable
+     * member, the root node, a same-workspace transfer, or a placement failure all reject with nothing
+     * committed.
      * @param {Object} sourceDocument the committed dock-zone document the subtree leaves
      * @param {Object} targetDocument the committed dock-zone document the subtree joins
      * @param {Object} descriptor {nodeId, sourceWorkspaceId, targetWorkspaceId, target:{targetNodeId, placement}}
@@ -852,11 +879,12 @@ class Operations extends Base {
         });
 
         // Preconditions across BOTH documents before any mutation: no node-id or member-id may already
-        // exist in the target, and every member must be movable.
-        for (const id of subtreeNodeIds) {
+        // exist in the target, and every member must be unlocked and movable.
+        for (let id of subtreeNodeIds) {
             if (targetDocument.nodes?.[id]) return fail([`node "${id}" already exists in the target document`])
         }
-        for (const itemId of memberItemIds) {
+        for (let itemId of memberItemIds) {
+            if (sourceDocument.items?.[itemId]?.locked === true)   return fail([`item "${itemId}" is locked`]);
             if (sourceDocument.items?.[itemId]?.movable === false) return fail([`item "${itemId}" is not movable`]);
             if (targetDocument.items?.[itemId])                    return fail([`item "${itemId}" already exists in the target document`])
         }

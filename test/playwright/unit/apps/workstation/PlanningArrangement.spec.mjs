@@ -121,12 +121,77 @@ test('the arrangement switch shows only when the workspace declares both of its 
 
         expect(single.declaredPerspectives()).toEqual(['shipped']);
         expect(reference(engine, 'arrangement-switch').hidden).toBe(false);
-        expect(reference(engine, 'arrangement-operations').pressed, 'the active arrangement is pressed').toBe(true);
+        expect(reference(engine, 'arrangement-shipped').pressed, 'the active arrangement is pressed').toBe(true);
         expect(reference(engine, 'arrangement-planning').pressed).toBe(false);
+        expect(reference(engine, 'arrangement-shipped').text).toBe('Operations');
         expect(reference(single, 'arrangement-switch').hidden, 'one declared arrangement leaves nothing to switch to').toBe(true)
     } finally {
         engine.destroy();
         single.destroy()
+    }
+});
+
+test('a subclass labels its own arrangement beside the engine\'s two, and the switch and the palette offer it', async () => {
+    class ReviewWorkspace extends Workspace {
+        static config = {
+            className        : 'Test.Unit.Workstation.PlanningArrangement.ReviewWorkspace',
+            arrangementLabels: {review: {iconCls: 'fa fa-eye', text: 'Review'}},
+            perspectives     : {shipped: initialDocument, planning: initialDocument, review: initialDocument}
+        }
+    }
+
+    const binding   = TransactionManager.bind({windowId: Neo.config.windowId, workspaceKey: MAIN}),
+          workspace = Neo.create(Neo.setupClass(ReviewWorkspace), {topologyGroupId: binding.groupId, windowId: Neo.config.windowId}),
+          names     = workspace.down({reference: 'arrangement-switch'}).items.map(button => button.text);
+    let palette;
+
+    try {
+        await new Promise(resolve => setTimeout(resolve, 20));
+
+        expect(workspace.arrangementLabels.shipped.text, 'the engine\'s labels stay after a shallow merge').toBe('Operations');
+        expect(names).toEqual(['Operations', 'Planning', 'Review']);
+
+        palette = workspace.controller.onOpenCommands();
+        expect(palette.commands.map(command => command.name)).toEqual(['Show operations', 'Show planning', 'Show review']);
+
+        const review   = workspace.down({reference: 'arrangement-review'}),
+              {result} = await recordCloses(() => workspace.controller[review.handler]({component: review}));
+
+        expect(review.handler).toBe('onSelectArrangement');
+
+        expect(result.reset).toBe(true);
+        expect(workspace.activePerspective).toBe('review');
+
+        await new Promise(resolve => setTimeout(resolve, 20));
+        expect(review.pressed, 'the chosen arrangement is pressed').toBe(true);
+        expect(workspace.down({reference: 'arrangement-shipped'}).pressed).toBe(false)
+    } finally {
+        palette?.destroy();
+        workspace.destroy();
+        TransactionManager.retireGroup(binding.groupId)
+    }
+});
+
+test('a labelled second arrangement shows two buttons, and an unlabelled one gets none', async () => {
+    class PairWorkspace extends Workspace {
+        static config = {
+            className        : 'Test.Unit.Workstation.PlanningArrangement.PairWorkspace',
+            arrangementLabels: {review: {iconCls: 'fa fa-eye', text: 'Review'}},
+            perspectives     : {shipped: initialDocument, review: initialDocument, draft: initialDocument}
+        }
+    }
+
+    const workspace = Neo.create(Neo.setupClass(PairWorkspace), {windowId: Neo.config.windowId}),
+          group     = workspace.down({reference: 'arrangement-switch'});
+
+    try {
+        expect(workspace.declaredPerspectives()).toEqual(['shipped', 'review', 'draft']);
+        expect(group.items.map(button => button.reference)).toEqual(['arrangement-shipped', 'arrangement-review']);
+        expect(group.hidden).toBe(false);
+        expect(workspace.controller.onOpenCommands().commands.map(command => command.id), 'the palette offers the same arrangements')
+            .toEqual(['shipped', 'review'])
+    } finally {
+        workspace.destroy()
     }
 });
 

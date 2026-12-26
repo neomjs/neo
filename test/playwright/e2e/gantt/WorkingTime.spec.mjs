@@ -209,4 +209,114 @@ test.describe('Gantt working days example (#21623)', () => {
 
         expect(errors).toEqual([])
     });
+
+    test('Reset is disabled on the seeded plan, restores working days with focus on the switch, and the summary is a polite status (#23853)', async ({page}) => {
+        const errors = [];
+        page.on('pageerror', err => errors.push(err.message));
+        page.on('console', msg => { if (msg.type() === 'error') errors.push(msg.text()) });
+
+        await page.setViewportSize({width: 1440, height: 900});
+        await page.goto(`${EXAMPLE_URL}?theme=neo-theme-neo-dark`);
+        await expect(page.locator('.kitchen-bar-hero')).toBeVisible();
+
+        const
+            reset         = page.locator('.kitchen-reset-btn'),
+            summary       = page.locator('.kitchen-summary-text'),
+            workingSwitch = page.locator('.kitchen-working-switch'),
+            seededSummary = 'Rough plumbing & gas (5d): Thu 5 Nov → Wed 11 Nov · Sign-off: Fri 20 Nov';
+
+        await expect(summary).toHaveAttribute('role', 'status');
+        await expect(summary).toHaveAttribute('aria-live', 'polite');
+        await expect(summary).toHaveText(seededSummary);
+        await expect(reset).toBeDisabled();
+
+        // Calendar mode alone counts as a change, even before any task moves
+        await workingSwitch.click();
+        await expect.poll(async () => (await readScheduleState(page)).useWorkingTime).toBe(false);
+        await expect(reset).toBeEnabled();
+
+        // Reset from calendar mode brings back the working calendar and the seeded dates
+        await reset.click();
+        await expect.poll(async () => (await readScheduleState(page)).useWorkingTime).toBe(true);
+        const restored = await readScheduleState(page);
+        expect(restored.t3).toEqual({duration: 5, startDate: '2026-11-05', endDate: '2026-11-12'});
+        expect(restored.t12).toEqual({duration: 1, startDate: '2026-11-20', endDate: '2026-11-21'});
+        await expect(workingSwitch).toHaveAttribute('aria-pressed', 'true');
+        await expect(summary).toHaveText(seededSummary);
+        await expect(reset).toBeDisabled();
+        await expect(workingSwitch).toBeFocused();
+
+        // Moving a task in working mode enables Reset again (the drag gesture itself is covered by the first test)
+        await page.workers().find(w => w.url().includes('worker/App')).evaluate(() => {
+            Neo.manager.Instance.findFirst({ntype: 'gantt'}).moveTask('t3', {startDate: '2026-11-06T00:00:00Z'})
+        });
+
+        await expect.poll(async () => (await readScheduleState(page)).t3.startDate).toBe('2026-11-06');
+        await expect(reset).toBeEnabled();
+
+        await reset.focus();
+        await page.keyboard.press('Enter');
+        await expect.poll(async () => (await readScheduleState(page)).t3.startDate).toBe('2026-11-05');
+        await expect(reset).toBeDisabled();
+        await expect(workingSwitch).toBeFocused();
+
+        // Deleting a task (the task context menu's action) leaves the other dates on seed but is still a change
+        const countTasks = () => page.workers().find(w => w.url().includes('worker/App')).evaluate(() =>
+            Neo.manager.Instance.findFirst({ntype: 'gantt'}).store.getCount()
+        );
+
+        await page.workers().find(w => w.url().includes('worker/App')).evaluate(() => {
+            Neo.manager.Instance.findFirst({ntype: 'gantt'}).deleteTask('t12')
+        });
+        await expect.poll(countTasks).toBe(11);
+        await expect(reset).toBeEnabled();
+
+        await reset.click();
+        await expect.poll(countTasks).toBe(12);
+        await expect(reset).toBeDisabled();
+
+        // So is adding one (the context menu's "add task"), which leaves every seed task in place
+        await page.workers().find(w => w.url().includes('worker/App')).evaluate(() => {
+            Neo.manager.Instance.findFirst({ntype: 'gantt'}).addTask({afterId: 't12', parentId: null})
+        });
+        await expect.poll(countTasks).toBe(13);
+        await expect(reset).toBeEnabled();
+
+        await reset.click();
+        await expect.poll(countTasks).toBe(12);
+        await expect(reset).toBeDisabled();
+
+        // Deleting one and adding another keeps the count at 12; the new id still counts as a change
+        await page.workers().find(w => w.url().includes('worker/App')).evaluate(() => {
+            const gantt = Neo.manager.Instance.findFirst({ntype: 'gantt'});
+            gantt.deleteTask('t12');
+            gantt.addTask({afterId: 't11', parentId: null})
+        });
+        await expect.poll(countTasks).toBe(12);
+        await expect(reset).toBeEnabled();
+
+        await reset.click();
+        await expect.poll(async () => (await readScheduleState(page)).t12.startDate).toBe('2026-11-20');
+        await expect(reset).toBeDisabled();
+
+        // Edits that keep every date on seed (title, completion, another seeded field) are changes too
+        const readT1 = () => page.workers().find(w => w.url().includes('worker/App')).evaluate(() => {
+            const {percentDone, title, trade} = Neo.manager.Instance.findFirst({ntype: 'gantt'}).store.get('t1');
+            return {percentDone, title, trade}
+        });
+
+        for (const changes of [{title: 'Strip old cabinets'}, {percentDone: 50}, {fields: {trade: 'mep'}}]) {
+            await page.workers().find(w => w.url().includes('worker/App')).evaluate(changes => {
+                Neo.manager.Instance.findFirst({ntype: 'gantt'}).moveTask('t1', changes)
+            }, changes);
+            await expect.poll(readT1).not.toEqual({percentDone: 0, title: 'Strip old units', trade: 'prep'});
+            await expect(reset).toBeEnabled();
+
+            await reset.click();
+            await expect.poll(readT1).toEqual({percentDone: 0, title: 'Strip old units', trade: 'prep'});
+            await expect(reset).toBeDisabled()
+        }
+
+        expect(errors).toEqual([])
+    });
 });

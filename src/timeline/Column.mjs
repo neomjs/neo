@@ -129,6 +129,12 @@ class Column extends BaseColumn {
          */
         majorTickUnit_: null,
         /**
+         * A Scheduler/Gantt owner supplies a single grid entry for managed timeline keyboard focus.
+         * Standalone timeline columns retain their existing focus behavior.
+         * @member {Boolean} managedKeyboard=false
+         */
+        managedKeyboard: false,
+        /**
          * Minimum rendered bar width in pixels so zero-duration or very short events remain visible and grabbable.
          * @member {Number} minBarWidthPx_=4
          * @reactive
@@ -311,12 +317,12 @@ class Column extends BaseColumn {
      * @returns {Number}
      */
     get effectiveViewportWidth() {
-        const
+        let
             gridContainer = this.parent,
             body          = gridContainer?.body;
 
         if (body?.containerWidth > 0) {
-            const clipWidth = body.containerWidth
+            let clipWidth = body.containerWidth
                 - (gridContainer.bodyStart?.availableWidth || 0)
                 - (gridContainer.bodyEnd?.availableWidth   || 0);
 
@@ -336,7 +342,7 @@ class Column extends BaseColumn {
         if (this.#header && !this.#header.isDestroyed) {
             return this.#header
         }
-        const item = this.parent?.headerToolbar?.getColumn(this.dataField);
+        let item = this.parent?.headerToolbar?.getColumn(this.dataField);
         return item instanceof TimeAxisHeader ? item : null
     }
 
@@ -350,7 +356,7 @@ class Column extends BaseColumn {
         if (!value) {
             return null
         }
-        const store = ClassSystemUtil.beforeSetInstance(value, EventStore);
+        let store = ClassSystemUtil.beforeSetInstance(value, EventStore);
         if (store !== value) this.#ownedStores.add(store);
         return store
     }
@@ -365,7 +371,7 @@ class Column extends BaseColumn {
         if (!value) {
             return null
         }
-        const axis = ClassSystemUtil.beforeSetInstance(value, TimeAxis);
+        let axis = ClassSystemUtil.beforeSetInstance(value, TimeAxis);
         if (axis !== value) this.#ownedAxes.add(axis);
         return axis
     }
@@ -420,15 +426,15 @@ class Column extends BaseColumn {
      * @protected
      */
     afterSetEventStore(value, oldValue) {
-        const me = this;
+        let me = this;
 
         me.#unbindEventStore?.();
         me.#unbindEventStore = null;
 
         if (value) {
-            const onStoreMutate = () => me.refreshMountedRows();
+            let onStoreMutate = () => me.refreshMountedRows();
 
-            const listeners = {
+            let listeners = {
                 filter      : onStoreMutate,
                 load        : onStoreMutate,
                 mutate      : onStoreMutate,
@@ -485,7 +491,7 @@ class Column extends BaseColumn {
      * @protected
      */
     afterSetTimeAxis(value, oldValue) {
-        const me = this;
+        let me = this;
 
         me.#axisCleanups.forEach(cleanup => cleanup());
         me.#axisCleanups = [];
@@ -532,7 +538,7 @@ class Column extends BaseColumn {
      * @protected
      */
     bindGridContext(headerInstance=null) {
-        const
+        let
             me            = this,
             gridContainer = me.parent,
             toolbar       = gridContainer?.headerToolbar,
@@ -552,7 +558,7 @@ class Column extends BaseColumn {
         gridContainer.on('bodiesChange', me.onBodiesChange, me);
         me.#gridCleanups.push(() => gridContainer.un('bodiesChange', me.onBodiesChange, me));
 
-        const header = me.headerComponent;
+        let header = me.headerComponent;
 
         if (header) {
             if (me.timeAxis && header.timeAxis !== me.timeAxis) {
@@ -584,7 +590,7 @@ class Column extends BaseColumn {
 
         if (body) {
             // `passSizeToBody()` clears the positions, then adds them: only the second event carries the geometry
-            const onPositions = ({addedItems}) => {
+            let onPositions = ({addedItems}) => {
                 if (addedItems?.length && me.axisLeft !== me.#projectedAxisLeft) me.refreshMountedRows()
             };
 
@@ -638,7 +644,7 @@ class Column extends BaseColumn {
      * @returns {Object} VDOM node for the bar
      */
     buildBarVdom(barDescriptor, context, draggable=true) {
-        const
+        let
             me  = this,
             {
                 bar,
@@ -667,7 +673,7 @@ class Column extends BaseColumn {
             }
         }
 
-        const customCls = bar?.cls;
+        let customCls = bar?.cls;
         if (customCls) {
             if (Array.isArray(customCls)) {
                 cls.push(...customCls)
@@ -676,17 +682,17 @@ class Column extends BaseColumn {
             }
         }
 
-        const isHighlighted = me.#highlightedRecordSet.has(String(barKey))
+        let isHighlighted = me.#highlightedRecordSet.has(String(barKey))
             || (bar?.id !== undefined && me.#highlightedRecordSet.has(String(bar.id)));
 
         if (isHighlighted) {
             cls.push('neo-timeline-bar-highlighted')
         }
 
-        const cn = [];
+        let cn = [];
 
         if (Number.isFinite(percentDone) && percentDone > 0) {
-            const clampedPct = Math.min(100, Math.max(0, percentDone));
+            let clampedPct = Math.min(100, Math.max(0, percentDone));
             cn.push({
                 id   : `${barId}__progress`,
                 cls  : ['neo-timeline-bar-progress'],
@@ -713,16 +719,17 @@ class Column extends BaseColumn {
             )
         }
 
-        const node = {
+        let node = {
             id          : barId,
             cls,
             role        : 'button',
-            tabIndex    : 0,
+            tabIndex    : me.managedKeyboard ? -1 : 0,
             'aria-label': title
                 ? `${title} (${me.formatBarDates(startDate, endDate)})`
                 : `${barKey}`,
             data        : {
                 eventId   : String(barKey),
+                ...(me.managedKeyboard ? {neoOwnsGridNavigation: 'true', neoWorkerKeys: 'ArrowLeft ArrowRight ArrowUp ArrowDown Enter Space Escape'} : {}),
                 lane      : String(lane),
                 laneCount : String(laneCount),
                 resourceId: String(resourceId),
@@ -740,13 +747,45 @@ class Column extends BaseColumn {
             cn
         };
 
+        if (me.managedKeyboard) {
+            let grid             = context.gridContainer,
+                editable         = grid?.editable,
+                keyboardEditable = draggable && grid?.canKeyboardStep?.(bar),
+                resizable        = keyboardEditable && grid.resizableBars && !bar?.milestone,
+                descriptions     = [grid?.t('neo.scheduler.keyboard.bar')],
+                shortcuts        = [];
+
+            if (editable) {
+                descriptions.push(grid.t('neo.scheduler.keyboard.edit'));
+                shortcuts.push('Enter', 'Space')
+            } else if (keyboardEditable) {
+                descriptions.push(grid.t('neo.scheduler.keyboard.menu'));
+                shortcuts.push('Enter', 'Space');
+                node['aria-haspopup'] = 'menu';
+                node.data.keyboardEditMenu = 'true'
+            }
+
+            if (keyboardEditable) {
+                node.data.keyboardStep = 'true';
+                descriptions.push(grid.t('neo.scheduler.keyboard.move'));
+                shortcuts.push('Control+ArrowLeft', 'Control+ArrowRight');
+                if (resizable) {
+                    descriptions.push(grid.t('neo.scheduler.keyboard.resize'));
+                    shortcuts.push('Control+Shift+ArrowLeft', 'Control+Shift+ArrowRight')
+                }
+            }
+
+            node['aria-description'] = descriptions.filter(Boolean).join(' ');
+            if (shortcuts.length) node['aria-keyshortcuts'] = shortcuts.join(' ')
+        }
+
         if (typeof me.barRenderer === 'function') {
-            const custom = me.barRenderer(barDescriptor, {...context, column: me, vdom: node});
+            let custom = me.barRenderer(barDescriptor, {...context, column: me, vdom: node});
             if (custom && typeof custom === 'object') {
                 return custom
             }
             if (typeof custom === 'string') {
-                const labelNode = node.cn.find(child => child.id === `${barId}__label`);
+                let labelNode = node.cn.find(child => child.id === `${barId}__label`);
                 if (labelNode) {
                     labelNode.text = custom
                 }
@@ -766,7 +805,7 @@ class Column extends BaseColumn {
      * @returns {{cls: String[], style: Object, cn: Object[]}}
      */
     cellRenderer(data) {
-        const
+        let
             me         = this,
             {record}   = data,
             {timeAxis} = me,
@@ -786,7 +825,7 @@ class Column extends BaseColumn {
             }
         }
 
-        const
+        let
             {visibleStart, visibleEnd} = me.getProjectedDateRange(),
             nonWorkingNodes            = me.showNonWorkingTime && timeAxis.hasWorkingCalendar()
                 ? timeAxis.getNonWorkingRanges(visibleStart, visibleEnd).map(range => ({
@@ -847,7 +886,7 @@ class Column extends BaseColumn {
      * @param {...any} args
      */
     destroy(...args) {
-        const axis = this.timeAxis, store = this.eventStore, header = this.headerComponent;
+        let axis = this.timeAxis, store = this.eventStore, header = this.headerComponent;
         this.#axisCleanups.forEach(cleanup => cleanup());
         this.#axisCleanups = [];
 
@@ -873,7 +912,7 @@ class Column extends BaseColumn {
      * @returns {String}
      */
     formatBarDates(startDate, endDate) {
-        const
+        let
             me                           = this,
             axis                         = me.timeAxis || TimeAxis,
             {formatWall, lastWallMoment} = TimeAxisHeader,
@@ -890,8 +929,8 @@ class Column extends BaseColumn {
 
     /**
      * @summary Returns the `.neo-timeline-bar` VDOM node `id` for `recordId` within `rowVdom`, if rendered.
-     * @param {Object|null} rowVdom
-     * @param {String|Number} recordId
+     * @param {Object|null}   rowVdom  Row VDOM node to inspect
+     * @param {String|Number} recordId Event or task record identifier
      * @returns {String|null}
      */
     getBarNodeId(rowVdom, recordId) {
@@ -899,18 +938,12 @@ class Column extends BaseColumn {
             return null
         }
 
-        const
-            targetId = String(recordId),
-            bars     = rowVdom.cn?.[0]?.cn?.[0]?.cn?.[0]?.cn;
+        let cell = rowVdom.cn?.find(node => node.data?.field === this.dataField),
+            bars = cell?.cn?.[0]?.cn?.[0]?.cn;
 
-        if (Array.isArray(bars)) {
-            const match = bars.find(bar => String(bar?.data?.eventId ?? '') === targetId);
-            if (match?.id) {
-                return match.id
-            }
-        }
-
-        return null
+        return bars?.find(bar =>
+            !bar.removeDom && bar.data?.eventId != null && String(bar.data.eventId) === String(recordId)
+        )?.id || null
     }
 
     /**
@@ -924,7 +957,7 @@ class Column extends BaseColumn {
             this.recordProjectedWindow()
         }
 
-        const
+        let
             axis  = this.timeAxis,
             minPx = this.#projectedMinPx,
             maxPx = this.#projectedMaxPx;
@@ -960,14 +993,14 @@ class Column extends BaseColumn {
             return null
         }
 
-        const field = this.resourceIdField || 'id';
+        let field = this.resourceIdField || 'id';
 
         if (record[field] !== undefined && record[field] !== null) {
             return record[field]
         }
 
         if (typeof record.get === 'function') {
-            const val = record.get(field);
+            let val = record.get(field);
             if (val !== undefined && val !== null) {
                 return val
             }
@@ -984,7 +1017,7 @@ class Column extends BaseColumn {
      * @returns {Array<{bar: Object, barKey: String|Number, resourceId: String|Number, title: String, startDate: Date, endDate: Date, left: Number, width: Number, top: Number, height: Number, lane: Number, laneCount: Number, percentDone: Number}>}
      */
     getRowBars(record, visibleStart, visibleEnd) {
-        const
+        let
             me         = this,
             {timeAxis} = me;
 
@@ -992,7 +1025,7 @@ class Column extends BaseColumn {
             return []
         }
 
-        const
+        let
             range      = visibleStart && visibleEnd
                 ? {visibleStart, visibleEnd}
                 : me.getProjectedDateRange(),
@@ -1012,7 +1045,7 @@ class Column extends BaseColumn {
                 ? me.eventStore.getRangeRecords(timeAxis.start, timeAxis.end, resourceId)
                 : EventStore.getRangeRecords(me.eventStore, timeAxis.start, timeAxis.end, resourceId)
         } else {
-            const
+            let
                 rawStart = record[me.startDateField] ?? record.get?.(me.startDateField),
                 rawEnd   = record[me.endDateField]   ?? record.get?.(me.endDateField);
 
@@ -1025,17 +1058,17 @@ class Column extends BaseColumn {
             return []
         }
 
-        const packed = rawEvents.length > 1
+        let packed = rawEvents.length > 1
             ? IntervalPacker.pack(rawEvents, {
                 startField: me.startDateField,
                 endField  : me.endDateField
             })
             : [{item: rawEvents[0], lane: 0, laneCount: 1}];
 
-        const descriptors = [];
+        let descriptors = [];
 
         for (let i = 0, len = packed.length; i < len; i++) {
-            const
+            let
                 {item, lane, laneCount} = packed[i],
                 rawStart                = item[me.startDateField] ?? item.get?.(me.startDateField),
                 rawEnd                  = item[me.endDateField]   ?? item.get?.(me.endDateField);
@@ -1044,7 +1077,7 @@ class Column extends BaseColumn {
                 continue
             }
 
-            const
+            let
                 startDate        = rawStart instanceof Date ? rawStart : new Date(rawStart),
                 endDate          = rawEnd   instanceof Date ? rawEnd   : new Date(rawEnd),
                 [startMs, endMs] = me.getDrawnSpan(item, startDate.getTime(), endDate.getTime());
@@ -1053,7 +1086,7 @@ class Column extends BaseColumn {
                 continue
             }
 
-            const
+            let
                 clampedStartMs = Math.max(axisStart, Math.min(axisEnd, startMs)),
                 clampedEndMs   = Math.max(clampedStartMs, Math.min(axisEnd, endMs)),
                 left           = timeAxis.dateToOffset(clampedStartMs),
@@ -1093,7 +1126,7 @@ class Column extends BaseColumn {
      * @returns {{visibleStart: Date, visibleEnd: Date, minPx: Number, maxPx: Number}}
      */
     getVisibleDateRange(scrollLeft=this.scrollLeft, viewportWidth=this.effectiveViewportWidth) {
-        const
+        let
             axis      = this.timeAxis,
             totalSize = axis?.totalSize || 0,
             buffer    = Math.max(0, this.bufferPx || 0),
@@ -1157,7 +1190,7 @@ class Column extends BaseColumn {
      * @protected
      */
     onTimeAxisChange() {
-        const
+        let
             me           = this,
             totalSize    = me.timeAxis?.totalSize || 0,
             widthChanged = me.width !== totalSize;
@@ -1180,7 +1213,7 @@ class Column extends BaseColumn {
             return
         }
 
-        const {minPx, maxPx} = this.getVisibleDateRange();
+        let {minPx, maxPx} = this.getVisibleDateRange();
         this.#projectedAxisLeft  = this.axisLeft;
         this.#projectedMinPx     = minPx;
         this.#projectedMaxPx     = maxPx;
@@ -1210,7 +1243,7 @@ class Column extends BaseColumn {
      * @protected
      */
     syncBodyGeometry() {
-        const
+        let
             me      = this,
             toolbar = me.parent?.headerToolbar,
             body    = me.parent?.body;
@@ -1222,7 +1255,7 @@ class Column extends BaseColumn {
         if (toolbar?.mounted && typeof toolbar.passSizeToBody === 'function') {
             toolbar.passSizeToBody()
         } else if (body.columnPositions) {
-            const
+            let
                 existing = body.columnPositions.get(me.dataField),
                 x        = existing?.x ?? 0;
 

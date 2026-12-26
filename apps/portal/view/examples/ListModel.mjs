@@ -50,14 +50,14 @@ class ListModel extends BaseListModel {
      * @private
      */
     #nearestInRow(boxes, direction, left, right) {
-        const centerX       = (left + right) / 2,
+        let centerX         = (left + right) / 2,
               rowEdge       = direction > 0 ? Math.min(...boxes.map(b => b.top)) : Math.max(...boxes.map(b => b.bottom)),
               rowCandidates = boxes.filter(b => Math.abs((direction > 0 ? b.top : b.bottom) - rowEdge) <= 12),
               overlapping   = rowCandidates.filter(b => Math.min(b.right, right) - Math.max(b.left, left) > 2),
               pool          = overlapping.length ? overlapping : rowCandidates;
 
         pool.sort((a, b) => {
-            const distDiff = Math.abs(a.centerX - centerX) - Math.abs(b.centerX - centerX);
+            let distDiff = Math.abs(a.centerX - centerX) - Math.abs(b.centerX - centerX);
             return Math.abs(distDiff) > 1 ? distDiff : a.left - b.left
         });
 
@@ -73,14 +73,14 @@ class ListModel extends BaseListModel {
      * @private
      */
     async #measure(records, request) {
-        const me     = this,
+        let me       = this,
               {view} = me;
 
         if (!view.mounted || typeof view.getDomRect !== 'function') {
             return null
         }
 
-        const rects = await view.getDomRect(records.map(record => view.getItemId(view.getRecordId(record))));
+        let rects = await view.getDomRect(records.map(record => view.getItemId(view.getRecordId(record))));
 
         if (me.#rowNavigationRequest !== request || me.view !== view || !view.mounted) {
             return false
@@ -91,8 +91,8 @@ class ListModel extends BaseListModel {
                 return null
             }
 
-            const left = rect.left ?? rect.x,
-                  top  = rect.top  ?? rect.y;
+            let left  = rect.left ?? rect.x,
+                  top = rect.top  ?? rect.y;
 
             return {bottom: rect.bottom ?? (top + rect.height), centerX: left + rect.width / 2, index, left, right: rect.right ?? (left + rect.width), top}
         })
@@ -103,7 +103,7 @@ class ListModel extends BaseListModel {
      * the list.
      */
     enter() {
-        const me      = this,
+        let me        = this,
               records = me.getNavigableRecords();
 
         records.length && me.selectAndFocus(records[Math.max(me.getCurrentRecordIndex(null, records), 0)])
@@ -128,7 +128,7 @@ class ListModel extends BaseListModel {
             if (itemIndex !== undefined) {
                 recordId = view.getItemRecordId(path[itemIndex].id);
 
-                const focusedIdx = records.findIndex(record => view.getRecordId(record) === recordId || record.id === recordId);
+                let focusedIdx = records.findIndex(record => view.getRecordId(record) === recordId || record.id === recordId);
 
                 if (focusedIdx !== -1) {
                     return focusedIdx
@@ -137,8 +137,8 @@ class ListModel extends BaseListModel {
         }
 
         if (me.items.length > 0) {
-            const selectedItemId = me.items[0],
-                  selectedIdx    = records.findIndex(record => me.getSelectionItemId(record) === selectedItemId);
+            let selectedItemId = me.items[0],
+                  selectedIdx  = records.findIndex(record => me.getSelectionItemId(record) === selectedItemId);
 
             if (selectedIdx !== -1) {
                 return selectedIdx
@@ -154,7 +154,7 @@ class ListModel extends BaseListModel {
      * @protected
      */
     getNavigableRecords() {
-        const {view} = this;
+        let {view} = this;
 
         if (!view?.store || view.disableSelection) {
             return []
@@ -214,7 +214,7 @@ class ListModel extends BaseListModel {
      * @param {Object} data
      */
     onKeyDownLeft(data) {
-        const me      = this,
+        let me        = this,
               records = me.getNavigableRecords();
 
         if (records.length && me.getCurrentRecordIndex(data, records) === 0) {
@@ -265,7 +265,7 @@ class ListModel extends BaseListModel {
             record = id !== undefined ? view.store?.get(id) : null;
 
         if (!view?.disableSelection && record) {
-            const itemId = me.getSelectionItemId(record);
+            let itemId = me.getSelectionItemId(record);
 
             if (me.isSelected(itemId)) {
                 me.deselect(record)
@@ -285,7 +285,7 @@ class ListModel extends BaseListModel {
             return
         }
 
-        const itemId = this.getSelectionItemId(record);
+        let itemId = this.getSelectionItemId(record);
 
         this.select(itemId);
         this.view?.focus(itemId)
@@ -307,8 +307,8 @@ class ListModel extends BaseListModel {
             return
         }
 
-        const currentIndex = me.getCurrentRecordIndex(data, records),
-              nextIndex    = currentIndex < 0
+        let currentIndex = me.getCurrentRecordIndex(data, records),
+              nextIndex  = currentIndex < 0
                   ? (delta > 0 ? 0 : records.length - 1)
                   : Math.max(0, Math.min(records.length - 1, currentIndex + delta));
 
@@ -328,7 +328,7 @@ class ListModel extends BaseListModel {
      * @protected
      */
     async stepRow(data, direction) {
-        const me      = this,
+        let me        = this,
               records = me.getNavigableRecords(),
               request = Symbol();
 
@@ -338,27 +338,27 @@ class ListModel extends BaseListModel {
             return
         }
 
-        const currentIndex = me.getCurrentRecordIndex(data, records);
+        let currentIndex = me.getCurrentRecordIndex(data, records);
 
         if (currentIndex < 0) {
             me.selectAndFocus(records[direction > 0 ? 0 : records.length - 1]);
             return
         }
 
-        const boxes = await me.#measure(records, request);
+        let boxes = await me.#measure(records, request);
 
         if (boxes === false) {
             return
         }
 
-        const current = boxes?.[currentIndex];
+        let current = boxes?.[currentIndex];
 
         if (!current) {
             me.stepLinear(data, direction);
             return
         }
 
-        const candidates = boxes.filter(box => box && box.index !== currentIndex &&
+        let candidates = boxes.filter(box => box && box.index !== currentIndex &&
             (direction > 0 ? box.top >= current.bottom - 4 : box.bottom <= current.top + 4));
 
         if (!candidates.length) {
@@ -389,7 +389,7 @@ class ListModel extends BaseListModel {
      * @returns {Promise<void>}
      */
     async enterRow(direction, {left, right}) {
-        const me      = this,
+        let me        = this,
               records = me.getNavigableRecords(),
               request = Symbol();
 
@@ -399,13 +399,13 @@ class ListModel extends BaseListModel {
             return
         }
 
-        const boxes = await me.#measure(records, request);
+        let boxes = await me.#measure(records, request);
 
         if (boxes === false) {
             return
         }
 
-        const measured = boxes?.filter(Boolean);
+        let measured = boxes?.filter(Boolean);
 
         me.selectAndFocus(records[measured?.length
             ? me.#nearestInRow(measured, direction, left, right)

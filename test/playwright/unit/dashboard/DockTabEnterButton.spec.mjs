@@ -202,7 +202,7 @@ test.describe('Neo.dashboard.dock.interaction.TabEnterButton', () => {
         expect(detached.errors).toEqual([]);
         expect(inserted.errors).toEqual([]);
 
-        DockWorkspace.prototype.onDockZoneDocumentChange.call(context, inserted.document, descriptor);
+        DockWorkspace.prototype.onDockZoneDocumentChange.call(context, {descriptor, document: inserted.document});
         await context.refreshPromise;
 
         expect(refreshes).toEqual([{operation: 'addTab', itemId: 'terminal', tabsNodeId: 'main-tabs'}]);
@@ -220,7 +220,7 @@ test.describe('Neo.dashboard.dock.interaction.TabEnterButton', () => {
         let reorder   = {operation: 'addTab', itemId: 'terminal', tabsNodeId: 'main-tabs', index: 0},
             reordered = Operations.applyOperation(context.dockModel, reorder);
 
-        DockWorkspace.prototype.onDockZoneDocumentChange.call(context, reordered.document, reorder);
+        DockWorkspace.prototype.onDockZoneDocumentChange.call(context, {descriptor: reorder, document: reordered.document});
         await context.refreshPromise;
         expect(refreshes[1]).toBeNull();
 

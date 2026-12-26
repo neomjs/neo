@@ -112,7 +112,7 @@ class PossessionScenario extends Base {
                         method: 'set_instance_properties',
                         params: {
                             id        : badgeId,
-                            properties: {labelAlert: 'Degraded (p99 42ms)', state: 'alert'}
+                            properties: {state: 'alert', text: 'Degraded (p99 42ms)'}
                         }
                     },
                     {
@@ -167,7 +167,7 @@ class PossessionScenario extends Base {
                         method: 'set_instance_properties',
                         params: {
                             id        : badgeId,
-                            properties: {labelSuccess: 'Nominal (p99 14ms)', state: 'success'}
+                            properties: {state: 'success', text: 'Nominal (p99 14ms)'}
                         }
                     },
                     {

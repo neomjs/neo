@@ -100,7 +100,6 @@ class LaunchGatesViewport extends Viewport {
                 module: Component,
                 cls   : ['milestones-legend'],
                 vdom  : {
-                    tag: 'div',
                     cn : [
                         {tag: 'span', cls: ['milestones-legend-item', 'is-gate'],    text: 'Release gate'},
                         {tag: 'span', cls: ['milestones-legend-item', 'is-trigger'], text: 'Trigger task'},
@@ -235,7 +234,7 @@ class LaunchGatesViewport extends Viewport {
     onConstructed() {
         super.onConstructed();
 
-        const
+        let
             me    = this,
             gantt = me.getReference('gantt');
 
@@ -253,7 +252,7 @@ class LaunchGatesViewport extends Viewport {
      * @summary Resets all 15 tasks/gates and 11 links to their seeded launch dates.
      */
     onResetPlan() {
-        const
+        let
             me        = this,
             provider  = me.getStateProvider(),
             taskStore = provider.getStore('tasks'),
@@ -270,7 +269,7 @@ class LaunchGatesViewport extends Viewport {
      * @summary Slips `"Audio DSP firmware"` (`dsp`) forward by 3 days so Gates 3–6 cascade downstream.
      */
     onSlipFirmware() {
-        const
+        let
             gantt = this.getReference('gantt'),
             dsp   = gantt?.store?.get('dsp');
 
@@ -278,7 +277,7 @@ class LaunchGatesViewport extends Viewport {
             return
         }
 
-        const
+        let
             startMs = new Date(dsp.startDate).getTime(),
             endMs   = new Date(dsp.endDate).getTime(),
             shiftMs = SLIP_DAYS * MS_PER_DAY;
@@ -306,7 +305,7 @@ class LaunchGatesViewport extends Viewport {
      * @summary Keeps each summary phase bar spanning its children's earliest start and latest end.
      */
     syncParentSpans() {
-        const
+        let
             me    = this,
             store = me.getStateProvider()?.getStore('tasks');
 
@@ -317,14 +316,14 @@ class LaunchGatesViewport extends Viewport {
         me.#syncingParents = true;
 
         try {
-            const count = store.getCount();
+            let count = store.getCount();
             for (const phaseId of ['phase-hw', 'phase-fw', 'phase-ship']) {
-                const
+                let
                     phase    = store.get(phaseId),
                     children = [];
 
                 for (let i = 0; i < count; i++) {
-                    const item = store.getAt(i);
+                    let item = store.getAt(i);
                     if (item?.parentId === phaseId) {
                         children.push(item)
                     }
@@ -338,7 +337,7 @@ class LaunchGatesViewport extends Viewport {
                     maxMs = -Infinity;
 
                 for (const child of children) {
-                    const s = new Date(child.startDate).getTime(),
+                    let s   = new Date(child.startDate).getTime(),
                           e = new Date(child.endDate).getTime();
 
                     if (s < minMs) minMs = s;
@@ -346,8 +345,8 @@ class LaunchGatesViewport extends Viewport {
                 }
 
                 if (Number.isFinite(minMs) && Number.isFinite(maxMs)) {
-                    const prevStart = new Date(phase.startDate).getTime(),
-                          prevEnd   = new Date(phase.endDate).getTime();
+                    let prevStart = new Date(phase.startDate).getTime(),
+                          prevEnd = new Date(phase.endDate).getTime();
 
                     if (prevStart !== minMs || prevEnd !== maxMs) {
                         phase.set({
@@ -369,7 +368,7 @@ class LaunchGatesViewport extends Viewport {
      * @param {Object|null} receipt
      */
     syncReadout(receipt) {
-        const
+        let
             me         = this,
             store      = me.getStateProvider()?.getStore('tasks'),
             launchGate = store?.get('gate-launch'),
@@ -383,7 +382,7 @@ class LaunchGatesViewport extends Viewport {
 
         let isDirty = false;
         for (let i = 0, n = store.getCount(); i < n; i++) {
-            const item = store.getAt(i),
+            let item   = store.getAt(i),
                   seed = SEED_BY_ID.get(item?.id);
 
             if (seed && item.isLeaf !== false && (
@@ -399,7 +398,7 @@ class LaunchGatesViewport extends Viewport {
             resetBtn.disabled = !isDirty
         }
 
-        const
+        let
             launchMs   = new Date(launchGate.startDate).getTime(),
             seedLaunch = SEED_BY_ID.get('gate-launch')?.startMs ?? launchMs,
             deltaDays  = Math.round((launchMs - seedLaunch) / MS_PER_DAY),
@@ -417,7 +416,7 @@ class LaunchGatesViewport extends Viewport {
             return
         }
 
-        const
+        let
             movedRecord   = receipt.record || store.get(receipt.taskId),
             movedTitle    = movedRecord?.title || 'Task',
             cascadedGates = (receipt.cascaded || [])
@@ -435,7 +434,7 @@ class LaunchGatesViewport extends Viewport {
      * @summary Fits all 36 days and 6 milestone gates inside the visible timeline track on desktop, cover, and phone viewports.
      */
     syncViewportDensity() {
-        const
+        let
             gantt           = this.getReference('gantt'),
             containerWidth  = gantt?.body?.containerWidth || 0,
             availableHeight = gantt?.view?.availableHeight || 0;
@@ -444,7 +443,7 @@ class LaunchGatesViewport extends Viewport {
             return
         }
 
-        const
+        let
             isCompact       = containerWidth < 640,
             isMedium        = !isCompact && containerWidth < 1100,
             tier            = isCompact ? 'compact' : isMedium ? 'medium' : 'desktop',
@@ -470,7 +469,7 @@ class LaunchGatesViewport extends Viewport {
             }
         }
 
-        const axisUpdates = {};
+        let axisUpdates = {};
         if (gantt.timeAxis.size !== clipWidth) {
             axisUpdates.size = clipWidth
         }

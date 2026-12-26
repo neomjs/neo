@@ -90,6 +90,15 @@ export function createEsmBuildPlan({workspaceRoot, engineRoot, sourceRoots, pack
         }
     }
 
+    // A workspace whose Docs entry has no views of its own imports the engine's
+    const workspaceDocs = path.join(workspaceRoot, 'docs'), engineDocs = path.join(engineRoot, 'docs');
+
+    if (workspaceRoot !== engineRoot && fs.existsSync(path.join(workspaceDocs, 'neo-config.json')) && !fs.existsSync(path.join(workspaceDocs, 'app'))) {
+        for (const entry of fs.readdirSync(path.join(engineDocs, 'app'), {recursive: true, withFileTypes: true})) {
+            if (entry.isFile() && entry.name.endsWith('.mjs')) add(path.join(entry.parentPath || entry.path, entry.name), 'module')
+        }
+    }
+
     const initialFiles = new Set(files.keys());
 
     /** @summary Records reverse reachability for package admission or individual module identity. */
@@ -109,15 +118,18 @@ export function createEsmBuildPlan({workspaceRoot, engineRoot, sourceRoots, pack
         return reached
     };
 
+    /** @summary Renders a workspace-relative path with POSIX separators so both sides of a diagnostic read the same on Windows. */
+    const repoPosix = targetPath => path.relative(workspaceRoot, targetPath).split(path.sep).join('/');
+
     /** @summary Keeps unresolved package edges attributable to their importer instead of silently falling back. */
     const failure = (sourcePath, specifier, reason) =>
-        `${path.relative(workspaceRoot, sourcePath)} → ${specifier}: ${reason}`;
+        `${repoPosix(sourcePath)} → ${specifier}: ${reason}`;
 
     /** @summary Refuses unsupported package modules only after their owner is admitted to the emitted graph. */
     const validateAdmittedModule = node => {
         const edge = node.importedBy || {
             sourcePath: path.join(workspaceRoot, 'package.json'),
-            specifier : path.relative(workspaceRoot, node.sourcePath)
+            specifier : repoPosix(node.sourcePath)
         };
         if (node.linkedOutsidePackage) {
             throw new Error(failure(edge.sourcePath, edge.specifier, 'module leaves its package through a link'))
@@ -172,7 +184,7 @@ export function createEsmBuildPlan({workspaceRoot, engineRoot, sourceRoots, pack
         if (!physicalOwners.has(real)) physicalOwners.set(real, []);
         const aliases = physicalOwners.get(real);
         for (const prior of aliases) {
-            const error = failure(sourcePath, path.relative(workspaceRoot, prior.sourcePath), 'ambiguous linked module aliases');
+            const error = failure(sourcePath, repoPosix(prior.sourcePath), 'ambiguous linked module aliases');
             prior.errors.push(error);
             node.errors.push(error);
             connect(moduleImporters, sourcePath, prior.sourcePath);

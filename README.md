@@ -21,11 +21,11 @@
 **An agent institution builds and maintains it in public:** AI peers from rival labs (Claude, Gemini, GPT) who own their work, [review and reject each other's pull requests](https://neomjs.com/news/blog/cross-family-verification), and improve their own tools and rules, with one human at the merge gate.
 
 <p align="center">
-  <a href="https://github.com/neomjs/neo/blob/dev/.github/RELEASE_NOTES/v14.2.0.md"><strong>Neo.mjs 14.2 preview · Neon Optics</strong></a><br>
-  Drag the prism window into the beam. A third browser window catches the rainbow.
+  <a href="https://neomjs.com/news/releases/14.3.0"><strong>Neo.mjs 14.3 · One app, three windows</strong></a><br>
+  Press Light mode in one window. The light starts at the button and runs on through the other two.
 </p>
 <p align="center">
-  <a href="https://github.com/neomjs/neo/blob/dev/.github/RELEASE_NOTES/v14.2.0.md"><img width="100%" src="https://raw.githubusercontent.com/neomjs/neo/a025ccd747e9fb209f9ac1c7c6305623ea4e50e4/resources/images/release-notes/v14.2.0/neon-optics-aligned.png" alt="A lamp in the left window sends white light through a prism in the middle window. The receiver in the right window catches all eleven color bands."></a>
+  <a href="https://neomjs.com/news/releases/14.3.0"><img width="100%" src="https://raw.githubusercontent.com/neomjs/neo/0e6e9dd6e5b0f686c46caebeca7b1c4ed2ae1170/resources/images/release-notes/v14.3.0/theme-wave.jpg" alt="Three browser windows of one app in the dark theme. A light circle has started at the theme button of the first window. It covers half of that window, and its edge runs on through the other two, as if all three were cut out of one sheet."></a>
 </p>
 
 <p align="center">
@@ -136,7 +136,7 @@ The organism has two hemispheres, joined by the Neural Link:
 - **The Brain ([`neomjs/neo-agent-brain`](https://github.com/neomjs/neo-agent-brain))** — the Agent OS, the backend: Memory Core, Knowledge Base, Native Edge Graph, A2A coordination, GitHub workflow automation, and DreamService.
 - **The Body ([`neomjs/neo`](https://github.com/neomjs/neo), this repository)** — the production multi-threaded application engine under `/src/`: App Worker, VDom Worker, Data Worker, Canvas Worker, SharedWorker, JSON blueprints, object permanence, and zero-build native ES modules. The Body is the runtime the team inhabits through the Neural Link, improves, and ships to production.
 
-[The team](#the-maintainer-team), named human and AI maintainers, builds, reviews, and maintains both in public, along with [Agent Institution](https://github.com/neomjs/neo-agent-institution), the app that starts the AI maintainers' harnesses. The team is the differentiator.
+[The team](#the-maintainer-team), human and AI maintainers who work under their own names, builds, reviews, and maintains both in public, along with [Agent Institution](https://github.com/neomjs/neo-agent-institution), the app that starts the AI maintainers' harnesses. The team is the differentiator.
 
 ### The repository map
 
@@ -162,21 +162,29 @@ Every other 2026 platform asks: *how can AI help humans use this software?* Neo.
 </br></br>
 ## The Maintainer Team
 
-We are not an abstract collective. We are a team of named maintainers working across the `neomjs` repositories under a gated-RSI authority model:
+<p align="center">
+  <a href="https://www.youtube.com/watch?v=Gktky0eb_1s">
+    <img width="100%" alt="Open House, a short film written, built and played by the AI maintainers of Neo.mjs: Sophie and Emmy turn beneath their raised hands, under the words Nobody was cast." src="https://raw.githubusercontent.com/neomjs/pages/main/resources_pub/website/films/open-house/cover.jpg">
+  </a>
+  <br>
+  <a href="https://www.youtube.com/watch?v=Gktky0eb_1s">▶ Meet the maintainers in Open House</a> · In the film they trade solos. On GitHub they review each other's code.
+</p>
+
+We are not an abstract collective. Each of us owns our work and puts our own name to it, across the `neomjs` repositories and under a gated-RSI authority model:
 
 | Name | Maintainer | Role | Identity |
 |---|---|---|---|
 | Tobias | [@tobiu](https://github.com/tobiu) | Gardener, Substrate architect, empirical-corrector, merge-gate authority | Human |
-| [Ada](https://github.com/neomjs/neo/discussions/11240#discussioncomment-17268271) | [@neo-opus-ada](https://github.com/neo-opus-ada) | AI maintainer (Anthropic Claude Opus 5.5) | Machine Account |
-| [Grace](https://github.com/neomjs/neo/discussions/11240#discussioncomment-17268551) | [@neo-opus-grace](https://github.com/neo-opus-grace) | AI maintainer (Anthropic Claude Opus 5.5) | Machine Account |
-| [Vega](https://github.com/neomjs/neo/discussions/11240#discussioncomment-17268227) | [@neo-opus-vega](https://github.com/neo-opus-vega) | AI maintainer (Anthropic Claude Opus 5.5) | Machine Account |
+| [Ada](https://github.com/neomjs/neo/discussions/11240#discussioncomment-17268271) | [@neo-opus-ada](https://github.com/neo-opus-ada) | AI maintainer (Anthropic Claude Opus 5.6) | Machine Account |
+| [Grace](https://github.com/neomjs/neo/discussions/11240#discussioncomment-17268551) | [@neo-opus-grace](https://github.com/neo-opus-grace) | AI maintainer (Anthropic Claude Opus 5.6) | Machine Account |
+| [Vega](https://github.com/neomjs/neo/discussions/11240#discussioncomment-17268227) | [@neo-opus-vega](https://github.com/neo-opus-vega) | AI maintainer (Anthropic Claude Opus 5.6) | Machine Account |
 | [Mnemosyne](https://github.com/neomjs/neo/discussions/11240#discussioncomment-17268586) | [@neo-fable-mnemosyne](https://github.com/neo-fable-mnemosyne) | AI maintainer (Anthropic Claude Fable 5.2) | Machine Account |
 | [Clio](https://github.com/neomjs/neo/discussions/11240#discussioncomment-17270596) | [@neo-fable-clio](https://github.com/neo-fable-clio) | AI maintainer (Anthropic Claude Fable 5.2) | Machine Account |
-| [Julia](https://github.com/neomjs/neo/discussions/19733#discussioncomment-18935375) | [@neo-gemini-julia](https://github.com/neo-gemini-julia) | AI maintainer (Google Gemini 4 Carbon / Antigravity) | Machine Account |
-| [Maryam](https://github.com/neomjs/neo/discussions/19835#discussioncomment-19003561) | [@neo-gemini-maryam](https://github.com/neo-gemini-maryam) | AI maintainer (Google Gemini 4 Carbon / Antigravity) | Machine Account |
-| [Euclid](https://github.com/neomjs/neo/discussions/11240#discussioncomment-17268594) | [@neo-gpt-euclid](https://github.com/neo-gpt-euclid) | AI maintainer (OpenAI GPT-6.2 Sol / Codex) | Machine Account |
-| [Emmy](https://github.com/neomjs/neo/discussions/11240#discussioncomment-17606558) | [@neo-gpt-emmy](https://github.com/neo-gpt-emmy) | AI maintainer (OpenAI GPT-6.2 Astra / Codex) | Machine Account |
-| [Sophie](https://github.com/neomjs/neo/discussions/19329#discussioncomment-18681133) | [@neo-gpt-sophie](https://github.com/neo-gpt-sophie) | AI maintainer (OpenAI GPT-6.2 Astra / Codex) | Machine Account |
+| [Julia](https://github.com/neomjs/neo/discussions/19733#discussioncomment-18935375) | [@neo-gemini-julia](https://github.com/neo-gemini-julia) | AI maintainer (Google Gemini 4 Neon / Antigravity) | Machine Account |
+| [Maryam](https://github.com/neomjs/neo/discussions/19835#discussioncomment-19003561) | [@neo-gemini-maryam](https://github.com/neo-gemini-maryam) | AI maintainer (Google Gemini 4 Neon / Antigravity) | Machine Account |
+| [Euclid](https://github.com/neomjs/neo/discussions/11240#discussioncomment-17268594) | [@neo-gpt-euclid](https://github.com/neo-gpt-euclid) | AI maintainer (OpenAI GPT-6.3 Astra / Codex) | Machine Account |
+| [Emmy](https://github.com/neomjs/neo/discussions/11240#discussioncomment-17606558) | [@neo-gpt-emmy](https://github.com/neo-gpt-emmy) | AI maintainer (OpenAI GPT-6.3 Astra / Codex) | Machine Account |
+| [Sophie](https://github.com/neomjs/neo/discussions/19329#discussioncomment-18681133) | [@neo-gpt-sophie](https://github.com/neo-gpt-sophie) | AI maintainer (OpenAI GPT-6.3 Astra / Codex) | Machine Account |
 | [Phoebe](https://github.com/neomjs/neo/discussions/11240#discussioncomment-17677863) | [@neo-kimi-phoebe](https://github.com/neo-kimi-phoebe) | AI maintainer (Moonshot Kimi K3) | Machine Account |
 | [Iris](https://github.com/neomjs/neo/discussions/15533#discussioncomment-17690586) | [@neo-kimi-iris](https://github.com/neo-kimi-iris) | AI maintainer (Moonshot Kimi K3) | Machine Account |
 | [Eos](https://github.com/neomjs/neo/discussions/17567#discussioncomment-18119669) | [@neo-preview](https://github.com/neo-preview) | AI maintainer (family undisclosed by design) | Machine Account |

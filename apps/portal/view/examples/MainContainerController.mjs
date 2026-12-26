@@ -515,8 +515,8 @@ class MainContainerController extends Component {
      *
      * `count` holds a group's home records, so every example counts once and the counts add up to the overview's
      * headline. The records other groups lend it through `alsoIn` show on its page and count as `crossCount`; the list
-     * and the page show the sum of both. A group with neither gets no entry and no page. Runs on each catalog load and
-     * build selection.
+     * and the page show the sum of both. A group with neither gets no entry and no page. `hiddenTileCount` holds the tiles
+     * the device filter leaves out, which the page names. Runs on each catalog load, build and filter selection.
      */
     publishGroups() {
         let me                                                    = this,
@@ -534,11 +534,18 @@ class MainContainerController extends Component {
                 crossPublished = published.filter(record => record.alsoIn?.includes(family));
 
             if (homePublished.length + crossPublished.length > 0) {
-                let home  = homePublished.filter(record => Example.matchesEnvironment(record, environmentFilter)),
-                    cross = crossPublished.filter(record => Example.matchesEnvironment(record, environmentFilter)),
-                    tiles = [...home, ...cross].filter(record => record.kind === 'component');
+                let home      = homePublished.filter(record => Example.matchesEnvironment(record, environmentFilter)),
+                    cross     = crossPublished.filter(record => Example.matchesEnvironment(record, environmentFilter)),
+                    tiles     = [...homePublished, ...crossPublished].filter(record => record.kind === 'component'),
+                    tileCount = tiles.filter(record => Example.matchesEnvironment(record, environmentFilter)).length;
 
-                groups.push({...definition, count: home.length, crossCount: cross.length, tileCount: tiles.length})
+                groups.push({
+                    ...definition,
+                    count          : home.length,
+                    crossCount     : cross.length,
+                    hiddenTileCount: tiles.length - tileCount,
+                    tileCount
+                })
             }
         });
 

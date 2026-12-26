@@ -34,10 +34,10 @@ class Presenter extends Container {
      * @returns {Promise<Boolean>} Whether the browser admitted the popup.
      */
     static async openWindow(director) {
-        const {windowId} = director;
+        let {windowId} = director;
         if (!Neo.currentWorker.isSharedWorker) return false;
 
-        const url = new URL(Neo.windowConfigs[windowId].url.href);
+        let url = new URL(Neo.windowConfigs[windowId].url.href);
         url.searchParams.set('presenter', '1');
         try {
             return await Neo.Main.windowOpen({

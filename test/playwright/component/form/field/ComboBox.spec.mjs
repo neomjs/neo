@@ -242,6 +242,20 @@ test.describe('Neo.form.field.ComboBox', () => {
         await expect(inputField).toHaveValue('Marshall Islands'); // Assuming forceSelection picks the closest value
     });
 
+    test('typing still shows the type-ahead hint once the Clear button is gone', async ({page}) => {
+        componentId = await createComboBox(page);
+
+        const comboBox = page.locator(`#${componentId}`);
+
+        await page.evaluate(id => Neo.worker.App.setConfigs({clearable: false, id}), componentId);
+        await expect(comboBox.locator('.neo-trigger-clear')).toHaveCount(0);
+
+        await comboBox.getByRole('combobox').click();
+        await page.keyboard.type('Mar');
+
+        await expect(comboBox.locator('.neo-typeahead-input')).toHaveValue('Marshall Islands');
+    });
+
     test('a press on a disabled row of the open list keeps focus in the input, and the list open', async ({page}) => {
         // The Navigator drives this list from the input, so focus lives OUTSIDE the list it navigates: the one
         // consumer where a press on the list's dead space must not move focus at all
@@ -359,6 +373,43 @@ test.describe('Neo.form.field.ComboBox', () => {
 
         await expect(inputField, 'the typeahead match fills the display').toHaveValue('Arizona');
         await expect.poll(() => valueState(page, componentId)).toEqual({error: null, hasValue: true})
+    });
+
+    test('Clear restores the accepted plan even when its code is another record’s key', async ({page}) => {
+        componentId = await createComboBox(page, {
+            clearToOriginalValue: true,
+            labelText           : 'Plan',
+            store               : {
+                data: [
+                    {id: 7, name: 'Free', code: 2},
+                    {id: 8, name: 'Paid', code: 3},
+                    {id: 2, name: 'Gold', code: 4}
+                ],
+                model: {fields: [{name: 'id'}, {name: 'name'}, {name: 'code'}]}
+            },
+            valueField: 'code'
+        });
+
+        const field  = page.locator('#' + componentId),
+              input  = field.getByRole('combobox'),
+              worker = page.workers().find(w => w.url().includes('/worker/App'));
+
+        await worker.evaluate(id => { Neo.getComponent(id).reset(7) }, componentId);
+        await expect(input).toHaveValue('Free');
+
+        await field.locator('.neo-field-trigger.fa-caret-down').click();
+        await page.getByRole('option', {name: 'Paid'}).click();
+        await expect(input).toHaveValue('Paid');
+        await expect(field).toHaveClass(/neo-is-dirty/);
+
+        await field.hover();
+        await field.locator('.neo-trigger-clear').click();
+        await expect(input).toHaveValue('Free');
+        await expect(field).not.toHaveClass(/neo-is-dirty/);
+        expect(await worker.evaluate(id => {
+            const combo = Neo.getComponent(id);
+            return [combo.value.id, combo.getSubmitValue(), combo.isDirty]
+        }, componentId)).toEqual([7, 2, false])
     });
 
     test('With store as data', async ({page}) => {

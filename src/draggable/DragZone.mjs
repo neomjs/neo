@@ -8,6 +8,12 @@ import VDomUtil           from '../util/VDom.mjs';
 import {isThemeClass}     from '../util/Theme.mjs';
 
 /**
+ * @summary Runs the drag of an element, with a proxy of it under the pointer.
+ *
+ * {@link Neo.component.Splitter}, {@link Neo.component.Circle} and {@link Neo.dialog.Base} create one. The owner calls
+ * {@link #dragStart} and {@link #dragEnd} from its `drag:start` and `drag:end` listeners, and the element needs the
+ * class `neo-draggable`. It runs in the App worker and uses the `DragDrop` main thread addon, which is on by default.
+ * `useProxy: false` shows no proxy.
  * @class Neo.draggable.DragZone
  * @extends Neo.core.Base
  * @mixes Neo.core.Observable
@@ -98,6 +104,11 @@ class DragZone extends Base {
          */
         dragElementRect: null,
         /**
+         * @member {Neo.component.Base|null} dragPlaceholder=null
+         * @protected
+         */
+        dragPlaceholder: null,
+        /**
          * @member {Neo.component.Base|null} dragProxy=null
          * @protected
          */
@@ -129,6 +140,13 @@ class DragZone extends Base {
          * @member {Object|null} dropZoneIdentifier=null
          */
         dropZoneIdentifier: null,
+        /**
+         * Where the 0,0 of a fixed proxy lies in client coordinates, as Main read it for the running drag. Not 0,0 while
+         * iOS Safari has the page pinch-zoomed.
+         * @member {{x: Number, y: Number}|null} fixedOrigin=null
+         * @protected
+         */
+        fixedOrigin: null,
         /**
          * @member {Boolean} moveHorizontal=true
          */
@@ -196,6 +214,13 @@ class DragZone extends Base {
     }
 
     /**
+     * Chains the zone's drag starts and ends, so they run one at a time in the order they arrive
+     * @member {Promise<void>} dragQueue
+     * @protected
+     */
+    dragQueue = Promise.resolve()
+
+    /**
      * @param {Object} config
      */
     construct(config) {
@@ -215,10 +240,13 @@ class DragZone extends Base {
     }
 
     /**
-     * @param args
+     * @summary Tears down any active drag visuals, drops main-thread zone registration, and destroys the zone.
+     * @param {...*} args
      */
     destroy(...args) {
         let me = this;
+
+        me.dragProxy && me.clearDragVisuals();
 
         // Drop the eager registration so a stale root id can never resolve to a dead zone —
         // a stale id is worse than a zoneless one: it silently misattributes a later gesture
@@ -406,6 +434,11 @@ class DragZone extends Base {
             width : `${data.width}px`
         });
 
+        // While iOS Safari has the page zoomed, client coordinates follow the view, but a fixed box the page
+        if (me.fixedOrigin?.x || me.fixedOrigin?.y) {
+            config.style.translate = `${-me.fixedOrigin.x}px ${-me.fixedOrigin.y}px`
+        }
+
         if (createComponent) {
             if (isContainer) {
                 config.autoInitVnode = true;
@@ -415,8 +448,9 @@ class DragZone extends Base {
             me.dragProxy = proxy = Neo.create(config);
 
             if (isContainer) {
-                await proxy.mountedPromise;
+                await me.trap(proxy.mountedPromise);
                 if (effectiveSignal?.aborted) return;
+                if (me.isDestroyed || me.owner?.isDestroyed) throw Neo.isDestroyed;
 
                 me.dragPlaceholder = Neo.create({
                     module: Component,
@@ -431,11 +465,13 @@ class DragZone extends Base {
                 me.dragStartIndex = me.owner.items.indexOf(component);
 
                 // Fetch the vnode from the vdom worker, without mounting it.
-                const {vnode} = await Neo.vdom.Helper.create({vdom: me.dragPlaceholder.vdom});
+                let vnodeResult = Neo.vdom.Helper.create({vdom: me.dragPlaceholder.vdom}),
+                    {vnode}     = vnodeResult?.then ? await me.trap(vnodeResult) : vnodeResult;
                 if (effectiveSignal?.aborted) return;
+                if (me.isDestroyed || me.owner?.isDestroyed) throw Neo.isDestroyed;
 
                 // Manual DOM manipulation to preserve Component state (e.g., Canvas or Charts)
-                await Neo.applyDeltas(me.windowId, [{
+                await me.trap(Neo.applyDeltas(me.windowId, [{
                     action  : 'insertNode',
                     index   : me.dragStartIndex,
                     parentId: me.owner.getVdomItemsRoot().id,
@@ -445,9 +481,10 @@ class DragZone extends Base {
                     id      : component.id,
                     index   : 0,
                     parentId: proxy.id
-                }]);
+                }]));
 
                 if (effectiveSignal?.aborted) return;
+                if (me.isDestroyed || me.owner?.isDestroyed) throw Neo.isDestroyed;
                 me.dragPlaceholder.set({
                     vnode,
                     mounted         : true,
@@ -462,20 +499,28 @@ class DragZone extends Base {
     }
 
     /**
-     * Override for using custom animations
+     * @summary Destroys the active drag proxy and schedules removal of its DOM node.
+     * Override for using custom animations.
      */
     destroyDragProxy() {
-        let me         = this,
-            id         = me.dragProxy.id,
-            {windowId} = me;
+        let me                    = this,
+            {dragProxy, windowId} = me,
+            // A node that is still on its way to the DOM would outlive a removal sent now
+            arriving              = dragProxy.isVnodeInitializing,
+            {id}                  = dragProxy;
+
+        me.dragProxy = null;
 
         // The cleanup delta must outlive this zone: core.Base#destroy() clears and rejects
         // pending timeouts, and a zone torn down inside the deferral window (e.g. a closing
         // dock vessel's chrome un-projection racing a cross-window drop) would otherwise
         // orphan the proxy's DOM node in the source window with no owner left to remove it.
-        me.timeout(me.moveInMainThread ? 0 : 30)
+        (arriving ? dragProxy.mountedPromise : me.timeout(me.moveInMainThread ? 0 : 30))
             .catch(() => null)
-            .then(() => Neo.applyDeltas(windowId, [{action: 'removeNode', id}]))
+            .then(() => {
+                arriving && dragProxy.destroy();
+                return Neo.applyDeltas(windowId, [{action: 'removeNode', id}])
+            })
             .catch(reason => {
                 // The dispatch owns its terminal outcome: if the destination window departed, the
                 // node died with it and the cleanup is moot. Every other rejection is a delta failure,
@@ -485,7 +530,7 @@ class DragZone extends Base {
                     console.error('DragZone: proxy removal delta failed', {id, reason, windowId})
             });
 
-        me.dragProxy.destroy()
+        arriving || dragProxy.destroy()
     }
 
     /**
@@ -495,7 +540,7 @@ class DragZone extends Base {
     clearDragVisuals() {
         let me = this, {owner} = me;
 
-        if (owner) {
+        if (owner && !owner.isDestroyed) {
             owner.removeCls('neo-is-dragging')
         }
 
@@ -505,8 +550,7 @@ class DragZone extends Base {
                 me.dragPlaceholder = null
             }
 
-            me.destroyDragProxy();
-            me.dragProxy = null
+            me.destroyDragProxy()
         }
 
         Object.assign(me, {
@@ -514,6 +558,7 @@ class DragZone extends Base {
             dragElementRect      : null,
             dragElementSnapshot  : null,
             dragStartIndex       : null,
+            fixedOrigin          : null,
             offsetX              : 0,
             offsetY              : 0,
             scrollContainerId    : null
@@ -553,28 +598,34 @@ class DragZone extends Base {
     }
 
     /**
+     * @summary Runs the main-thread drag-start handshake, creates the drag proxy, and fires `dragStart`; aborts with `Neo.isDestroyed` if torn down while waiting on the handshake or proxy setup.
      * @param {Object} data
      * @param {AbortSignal} [signal] Stops an unfinished drag after an asynchronous setup step.
      * @param {Number} [gestureId] Require a live Main-thread gesture for an owner that cancels unfinished setup.
      */
     async dragStart(data, signal, gestureId) {
         let me                         = this,
-            {appName, owner, windowId} = me,
-            {cls}                      = owner,
-            rect                       = me.getDragElementRect(data),
+            {appName, owner, windowId} = me;
+
+        if (me.isDestroyed || !owner || owner.isDestroyed) throw Neo.isDestroyed;
+
+        let {cls} = owner,
+            rect  = me.getDragElementRect(data),
             mainData, offsetX, offsetY;
 
         me.setData();
 
-        mainData = await Neo.main.addon.DragDrop.setConfigs({
+        mainData = await me.trap(Neo.main.addon.DragDrop.setConfigs({
             appName,
             windowId,
             ...me.getMainThreadConfigs(data, rect),
             ...(gestureId != null && {gestureId})
-        });
+        }));
 
         if (signal?.aborted) return;
-        me.boundaryContainerRect = mainData.boundaryContainerRect
+        if (me.isDestroyed || owner.isDestroyed) throw Neo.isDestroyed;
+        me.boundaryContainerRect = mainData.boundaryContainerRect;
+        me.fixedOrigin           = mainData.fixedOrigin;
 
         NeoArray.add(cls, 'neo-is-dragging');
         owner.cls = cls;
@@ -595,7 +646,8 @@ class DragZone extends Base {
                     : rect;
 
             await me.createDragProxy(proxyData, true);
-            if (signal?.aborted) return
+            if (signal?.aborted) return;
+            if (me.isDestroyed || owner.isDestroyed) throw Neo.isDestroyed
         }
 
         me.fire('dragStart', {
@@ -706,10 +758,27 @@ class DragZone extends Base {
     }
 
     /**
+     * @summary Queues a drag start or end behind every earlier one: a start never runs into the last drag's end, and an
+     * end never tears down a start that is still building.
+     * @param {Function} step
+     * @returns {Promise<*>}
+     * @protected
+     */
+    queueDragStep(step) {
+        let me  = this,
+            run = me.dragQueue.then(step);
+
+        // A failed step must not stall the ones behind it
+        me.dragQueue = run.catch(Neo.emptyFn);
+
+        return run
+    }
+
+    /**
      * @summary Retires the ended gesture after its pending events without clearing a newer gesture.
      */
     resetData() {
-        const data = this.data;
+        let data = this.data;
 
         this.timeout(50).then(() => {
             if (this.data === data) {
@@ -746,5 +815,58 @@ class DragZone extends Base {
         node.cn?.forEach(child => this.unnameFormControls(child))
     }
 }
+
+/**
+ * Fires when the sensor or Escape cancels a drag, before `dragEnd` fires with `cancelled: true`.
+ * @event dragCancel
+ * @param {Object} data The `drag:cancel` event data
+ */
+
+/**
+ * Fires after a drag ended and its visual state was cleared. Cancellation through `onDragCancel()` fires `dragCancel`
+ * first.
+ * @event dragEnd
+ * @param {Object}  [data]          The `drag:end` event data, or the cancellation data, when available
+ * @param {Boolean} [data.cancelled] True for a cancelled drag
+ */
+
+/**
+ * Fires for a forwarded drag movement, after the drag proxy position was adjusted when this zone manages it.
+ * @event dragMove
+ * @param {Object} data The `drag:move` event data
+ * @param {Number} data.clientX The horizontal pointer coordinate
+ * @param {Number} data.clientY The vertical pointer coordinate
+ */
+
+/**
+ * Fires after the main-thread setup and the optional drag proxy are ready.
+ * @event dragStart
+ * @param {Object} data
+ * @param {Number} data.clientX         The horizontal pointer coordinate at the drag start
+ * @param {Number} data.clientY         The vertical pointer coordinate at the drag start
+ * @param {Object} data.dragElementRect The bounding rectangle of the dragged element
+ * @param {Object} data.eventData       The original `drag:start` event data
+ * @param {String} data.id              The id of this drag zone
+ * @param {Number} data.offsetX         The horizontal pointer offset inside the dragged element
+ * @param {Number} data.offsetY         The vertical pointer offset inside the dragged element
+ */
+
+/**
+ * Fires when the dragged element gets dropped on a matching drop zone.
+ * @event drop
+ * @param {Object} data The `drop` event data
+ */
+
+/**
+ * Fires when an active drag enters a matching drop zone.
+ * @event drop:enter
+ * @param {Object} data The `drop:enter` event data
+ */
+
+/**
+ * Fires when an active drag leaves a matching drop zone.
+ * @event drop:leave
+ * @param {Object} data The `drop:leave` event data
+ */
 
 export default Neo.setupClass(DragZone);

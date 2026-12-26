@@ -76,7 +76,28 @@ class MainViewport extends Viewport {
 export default Neo.setupClass(MainViewport);
 ```
 
+Ordinary arrows in timeline bar focus navigate without changing task dates. Use the grid View's Enter to enter its task bars, Escape to return, and Enter/Space on a bar to open the cancelable editor, or the named snap-command menu if the editor is disabled but keyboard editing is explicitly enabled. The Scheduler's explicit keyboard move and resize actions also apply to Gantt tasks, subject to milestone, derived task and scheduling-service validation.
+
 The `taskChange` listener receives `changeSource` for the edit origin (`keyboard`, `drag`, `resize`, `editor`, or the caller's `meta.source`, defaulting to `api`). Its `source` remains the Gantt's component id.
+
+Besides the grid's column types, `taskColumns` accepts the Gantt's own:
+
+- **`startdate` & `enddate`:** The task's dates on the time axis clock, as the bar's label shows them. A task that ends at midnight shows its last day, since `endDate` is exclusive.
+- **`milestone`:** A check mark in each milestone's row.
+- **`note`:** The task's `description`.
+- **`wbs`:** The outline code from the task's place in the tree (`1`, `1.2`, `1.2.3`).
+- **`sequence`:** The task's position in the whole tree, counted depth first.
+
+WBS codes and sequence numbers count every task the store holds, so collapsing a phase keeps them, and indenting, outdenting, adding or deleting a task renumbers the tasks after it.
+
+```javascript
+taskColumns: [
+    {type: 'wbs',       text: 'WBS',    width: 60,  locked: 'start'},
+    {type: 'tree',      text: 'Task',   width: 220, locked: 'start', dataField: 'title'},
+    {type: 'startdate', text: 'Start',  width: 90,  locked: 'start'},
+    {type: 'enddate',   text: 'Finish', width: 90,  locked: 'start'}
+]
+```
 
 ## 3. The Task Record
 
@@ -172,7 +193,7 @@ A positive `lag` creates mandatory downtime between tasks, while a negative lag 
 
 The cascade subsystem (`Neo.gantt.Cascade`) maintains schedule integrity whenever task dates change:
 
-- **Automated Propagation:** When `cascadeDependencies: true` (the default setting), an edit through the chart (dragging a bar, the editor, a start or end cell edited with `cellEditing: true`, keyboard navigation, or `gantt.moveTask()`) triggers downstream topological recomputation. Successors shift forward to respect incoming constraints or shift backward if preceding tasks conclude ahead of schedule. A direct write on a record (`task.set(...)`) changes that record only without triggering a cascade.
+- **Automated Propagation:** When `cascadeDependencies: true` (the default setting), an edit through the chart (dragging a bar, the editor, a start or end cell edited with `cellEditing: true`, explicit snap menu commands or optional keyboard Control+Left/Right or Control+Shift+Left/Right, or `gantt.moveTask()`) triggers downstream topological recomputation. Successors shift forward to respect incoming constraints or shift backward if preceding tasks conclude ahead of schedule. A direct write on a record (`task.set(...)`) changes that record only without triggering a cascade.
 - **Manual Scheduling:** Setting `cascadeDependencies: false` disables automated propagation chart-wide. Predecessor adjustments leave successor dates unchanged, allowing manual timeline adjustments. Individual tasks can also opt out via `manuallyScheduled: true` on `Neo.gantt.TaskModel`: the cascade and `useWorkingTime` rescheduling leave that task at its existing dates while its dates still constrain successors, and direct edits to the manual task still cascade onward.
 - **Cycle Detection:** When computing required dates, `Cascade` inspects incoming edges. If a circular loop is encountered, cycles are detected and broken in discovery order.
 - **Transitions:** With `animateCascade: true`, the bars a cascade changed travel from their previous to their final dates instead of jumping, and their links travel with them: bars and links read one in-flight span per task, stepped on one clock in the App Worker (`Neo.gantt.CascadeMotion`). A dragged or resized task stays where its preview dropped it while its successors travel. The move takes the theme's `--neo-duration-panel` duration with `--neo-ease-out`, read from the chart's node when the transition is switched on, when the chart mounts and after each move. Reduced motion collapses that tier to `0ms`, so the cascade lands in one update, as it does while no read has answered. A scroll, a zoom, a store load, filter or sort, and the next edit land a running move at once; binding another store drops it. The records hold their final dates from the start, so `taskChange` listeners and `moveTask()` callers read the outcome immediately.
@@ -273,6 +294,7 @@ the menu's static `defaultActions`:
 | `indent`          | Indent               |
 | `outdent`         | Outdent              |
 | `toggleMilestone` | Convert to milestone |
+| `dependencies`    | Dependencies: lists the task's incoming and outgoing links with both task names, type and lag; each link's submenu selects or removes it |
 | `deleteTask`      | Delete task          |
 
 Pass `false` to switch the menu off entirely:

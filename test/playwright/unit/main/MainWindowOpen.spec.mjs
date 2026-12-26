@@ -23,9 +23,11 @@ const
  * @param {String} [page.baseURI]
  * @param {String} [page.href='http://localhost:8080/apps/workstation/index.html']
  * @param {String} [page.url='./index.html?popout=metrics'] The URL passed to `windowOpen`.
+ * @param {String} [page.launchPage] Optional same-origin page a browser can open after consent
+ * @param {String} [page.replay] Action on a blocked request
  * @returns {Promise<{navigations: String[], opened: Boolean, opens: String[], resizes: Number[][]}>}
  */
-async function openWith(geometry, windowFeatures, {baseURI, href='http://localhost:8080/apps/workstation/index.html', url='./index.html?popout=metrics'}={}) {
+async function openWith(geometry, windowFeatures, {baseURI, href='http://localhost:8080/apps/workstation/index.html', url='./index.html?popout=metrics', launchPage, replay}={}) {
     const script = `
         import Neo from '${REPO_ROOT}/src/Neo.mjs';
         import * as core from '${REPO_ROOT}/src/core/_export.mjs';
@@ -59,31 +61,78 @@ async function openWith(geometry, windowFeatures, {baseURI, href='http://localho
         delete Neo.main.DomAccess;
         delete Neo.worker.Manager;
 
-        const navigations = [], opens = [], resizes = [];
+        const navigations = [], opens = [], resizes = [], storage = new Map();
 
+        const replay = ${JSON.stringify(replay)};
+        let popup;
         globalThis.open = target => {
             opens.push(target);
 
-            return {
+            popup = {
+                opener        : window,
                 ...${JSON.stringify(geometry)},
                 closed        : false,
                 document      : {createElement: () => ({}), head: {append() {}}},
-                location      : {replace(next) {navigations.push(next)}},
-                sessionStorage: {removeItem() {}, setItem() {}},
+                location      : {href: target, replace(next) {navigations.push(next)}},
+                sessionStorage: storage,
                 close() {},
-                resizeTo(width, height) {resizes.push([width, height])}
-            }
+                resizeTo(width, height) {
+                    if (replay === 'fixed') throw new Error('Window size is fixed');
+                    resizes.push([width, height])
+                }
+            };
+            return replay ? null : popup
         };
 
         const {default: Main} = await import('${REPO_ROOT}/src/Main.mjs');
 
+        const {CANVAS_GROUP_STORAGE_KEY} = await import('${REPO_ROOT}/src/worker/CanvasGroups.mjs');
+        const stage = Main.stageWindowOpen, staged = [];
+        Main.stageWindowOpen = function(win, request) {
+            staged.push(request.windowName);
+            return stage.call(this, win, request)
+        };
+        Neo.worker.Manager.canvasGroup = 'shared-sky';
+        storage.setItem = storage.set.bind(storage);
+        storage.removeItem = storage.delete.bind(storage);
         const opened = Main.windowOpen({
+            launchPage    : ${JSON.stringify(launchPage)},
             url           : ${JSON.stringify(url)},
             windowFeatures: ${JSON.stringify(windowFeatures)},
             windowName    : 'tearout-metrics'
         });
 
-        console.log('PROBE ' + JSON.stringify({navigations, opened, opens, resizes}));
+        if (replay === 'cancel') Main.windowCloseAll();
+        if (replay === 'wrong') popup.location.href += '-wrong';
+        if (replay === 'closed') popup.closed = true;
+        if (replay === 'navigated') Object.defineProperty(popup, 'location', {get() {throw new Error('Window left the origin')}});
+        if (replay === 'detached') popup.opener = null;
+        if (replay === 'retry') Main.windowOpen({url: './retry.html', windowName: 'tearout-metrics'});
+        const resumed   = replay && Main.resumeWindowOpen(popup),
+              duplicate = replay && Main.resumeWindowOpen(popup);
+        const lifetime = [];
+        let loading;
+        if (replay === 'lifetime') {
+            const events = new EventTarget();
+            globalThis.addEventListener = events.addEventListener.bind(events);
+            const {default: ClosePopups} = await import('${REPO_ROOT}/src/main/addon/ClosePopups.mjs');
+            const addon = Neo.create(ClosePopups);
+            loading = addon.isLoading;
+            let closes = 0;
+            popup.close = () => closes++;
+            const hide = persisted => events.dispatchEvent(Object.assign(new Event('pagehide'), {persisted}));
+            hide(true);
+            lifetime.push(closes);
+            hide(false);
+            hide(false);
+            lifetime.push(closes);
+            addon.destroy();
+            Main.openWindows.second = {win: {close() {closes++}}};
+            hide(false);
+            lifetime.push(closes)
+        }
+        const canvasGroup = storage.get(CANVAS_GROUP_STORAGE_KEY);
+        console.log('PROBE ' + JSON.stringify({lifetime, loading, canvasGroup, navigations, opened, opens, resizes, resumed, duplicate, staged}));
         process.exit(0)
     `;
 
@@ -148,6 +197,59 @@ test.describe('Neo.Main#windowOpen — a relative URL resolves against the docum
         );
 
         expect(result.navigations).toEqual(['http://localhost:8080/dist/production/apps/portal/childapps/preview/index.html?id=neo-live-preview-1']);
-        expect(result.opens).toEqual(['about:blank'])
+        expect(result.opens).toEqual(['about:blank']);
+        expect(result.staged).toEqual(['tearout-metrics'])
+    })
+});
+
+test.describe('Neo.Main#windowOpen — delayed popup approval', () => {
+    const launchPage = './launch.html',
+          features   = 'width=410,height=410';
+
+    test('a browser can finish one blocked launch after approval and preserve the requested dimensions', async () => {
+        const result = await openWith({}, features, {launchPage, replay: 'allow'});
+
+        expect(result.opened).toBe(false);
+        expect(result.opens[0]).toMatch(/^http:\/\/localhost:8080\/apps\/workstation\/launch\.html#/);
+        expect(result.resumed).toBe(true);
+        expect(result.canvasGroup).toBe('shared-sky');
+        expect(result.duplicate).toBe(false);
+        expect(result.staged).toEqual(['tearout-metrics']);
+        expect(result.navigations).toEqual(['http://localhost:8080/apps/workstation/index.html?popout=metrics']);
+        expect(result.resizes).toEqual([[410, 410]])
+    });
+
+    test('cancelled or mismatched launch pages cannot resume a popup', async () => {
+        for (const replay of ['cancel', 'closed', 'wrong', 'detached', 'navigated', 'retry']) {
+            const result = await openWith({}, features, {launchPage, replay});
+
+            expect(result.resumed).toBe(false);
+            expect(result.staged).toEqual([]);
+            expect(result.canvasGroup).toBeUndefined();
+            expect(result.navigations).toEqual([])
+        }
+    });
+
+    test('the opt-in opener addon preserves cached pages, closes once and detaches on destroy', async () => {
+        const result = await openWith({}, features, {launchPage, replay: 'lifetime'});
+
+        expect(result.loading).toBe(false);
+        expect(result.resumed).toBe(true);
+        expect(result.lifetime).toEqual([0, 1, 1])
+    });
+
+    test('a fixed-size popup can still navigate after approval', async () => {
+        const result = await openWith({}, features, {launchPage, replay: 'fixed'});
+
+        expect(result.resumed).toBe(true);
+        expect(result.navigations).toHaveLength(1)
+    });
+
+    test('invalid or cross-origin staging pages leave the default staging behavior intact', async () => {
+        for (const launchPage of ['https://example.org/launch.html', 'https://[']) {
+            const result = await openWith({}, features, {launchPage});
+
+            expect(result.opens).toEqual(['about:blank'])
+        }
     })
 });

@@ -353,4 +353,13 @@ class Sheet extends Container {
     }
 }
 
+/**
+ * Fires after `snapIndex` changed, by a drag, a button, code or a shorter `snapPoints`, not at creation.
+ * @event snapIndexChange
+ * @param {Object}         data
+ * @param {Neo.sheet.Base} data.component
+ * @param {Number}         data.oldValue
+ * @param {Number}         data.value     The index into `snapPoints`
+ */
+
 export default Neo.setupClass(Sheet);

@@ -190,5 +190,64 @@ test.describe('Neo.button.Base variant hooks', () => {
         expect(defaultColors.glyph).toBe(defaultColors.expected);
         expect(primaryColors.text).toBe(primaryColors.expected);
         expect(primaryColors.glyph).toBe(primaryColors.expected)
+    });
+
+    test('ghost button in Cyberpunk reserves a 1px transparent border at rest and causes zero hover/pressed layout shift (#24080)', async ({page}) => {
+        await applyTheme(page, 'neo-theme-cyberpunk');
+
+        const row = await page.evaluate(() => Neo.worker.App.createNeoInstance({
+            importPath: '../container/Base.mjs',
+            layout    : {align: 'center', ntype: 'hbox'},
+            ntype     : 'container',
+            parentId  : 'component-test-viewport'
+        }));
+
+        expect(row.success).toBe(true);
+
+        const ghostId   = await createButton(page, {parentId: row.id, text: 'Ghost', ui: 'ghost'}),
+              siblingId = await createButton(page, {parentId: row.id, text: 'Sibling', ui: 'ghost'});
+
+        componentIds.push(row.id);
+
+        const readGeometry = () => page.evaluate(([gId, sId]) => {
+            const ghost   = document.getElementById(gId),
+                  sibling = document.getElementById(sId),
+                  gRect   = ghost.getBoundingClientRect(),
+                  sRect   = sibling.getBoundingClientRect(),
+                  style   = getComputedStyle(ghost);
+
+            return {
+                borderColor: style.borderTopColor,
+                borderStyle: style.borderTopStyle,
+                borderWidth: style.borderTopWidth,
+                height     : Math.round(gRect.height * 100) / 100,
+                siblingX   : Math.round(sRect.x * 100) / 100,
+                width      : Math.round(gRect.width * 100) / 100
+            }
+        }, [ghostId, siblingId]);
+
+        const rest = await readGeometry();
+
+        await page.locator(`#${ghostId}`).hover();
+        await expect.poll(async () => (await readGeometry()).borderColor).not.toBe('rgba(0, 0, 0, 0)');
+        const hovered = await readGeometry();
+
+        expect(hovered.width, 'hover keeps ghost button width constant').toBe(rest.width);
+        expect(hovered.height, 'hover keeps ghost button height constant').toBe(rest.height);
+        expect(hovered.siblingX, 'hover does not shift adjacent sibling button').toBe(rest.siblingX);
+        expect(rest.borderWidth).toBe('1px');
+        expect(rest.borderStyle).toBe('solid');
+        expect(rest.borderColor).toBe('rgba(0, 0, 0, 0)');
+        expect(hovered.borderWidth).toBe('1px');
+
+        await page.mouse.move(0, 0);
+        await page.evaluate(id => Neo.worker.App.setConfigs({id, pressed: true}), ghostId);
+        await expect.poll(async () => (await readGeometry()).borderColor).not.toBe('rgba(0, 0, 0, 0)');
+        const pressed = await readGeometry();
+
+        expect(pressed.borderWidth).toBe('1px');
+        expect(pressed.width, 'pressed keeps ghost button width constant').toBe(rest.width);
+        expect(pressed.height, 'pressed keeps ghost button height constant').toBe(rest.height);
+        expect(pressed.siblingX, 'pressed does not shift adjacent sibling button').toBe(rest.siblingX)
     })
 });

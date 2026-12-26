@@ -1,8 +1,7 @@
 import Component from '../Base.mjs';
 
 /**
- * Convenience class to render Mapbox GL maps
- * Requires setting Neo.config.useMapboxGL to true (or manually include the lib)
+ * @summary Convenience class to render Mapbox GL maps, requires setting Neo.config.useMapboxGL to true.
  * @class Neo.component.wrapper.MapboxGL
  * @extends Neo.component.Base
  */
@@ -54,7 +53,8 @@ class MapboxGL extends Component {
         layers_: null,
         /**
          * https://docs.mapbox.com/mapbox-gl-js/style-spec/
-         * @member {Object|String} mapboxStyle=null
+         * @member {Object|String} mapboxStyle_=null
+         * @reactive
          */
         mapboxStyle_: null,
         /**
@@ -165,7 +165,7 @@ class MapboxGL extends Component {
         super.afterSetMounted(value, oldValue);
 
         if (value) {
-            const opts = {
+            let opts = {
                 accessToken: me.accessToken,
                 appName,
                 center     : me.center,
@@ -298,7 +298,7 @@ class MapboxGL extends Component {
      * @returns {Object} Object matching the geojson format
      */
     convertToGeoJson(data) {
-        const geoJson = {
+        let geoJson = {
             type    : 'FeatureCollection',
             features: []
         };

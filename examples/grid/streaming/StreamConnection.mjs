@@ -15,35 +15,7 @@ const
         'Pacific Custody', 'Iberia Treasury', 'Baltic Exchange', 'Alpine FX Desk'
     ],
     DESKS                = ['Frankfurt FX', 'London Core', 'Zurich Wire', 'Tokyo Overnight', 'New York CHIPS'],
-    STATUSES             = ['Settled', 'Settled', 'Settled', 'Clearing', 'Queued'],
-    pad2                 = n => String(n).padStart(2, '0'),
-    pad3                 = n => String(n).padStart(3, '0');
-
-/**
- * @summary Builds one deterministic settlement NDJSON line using a seeded RNG.
- * @param {Number} index Zero-based row index
- * @param {Function} random Seeded RNG returning `[0, 1)`
- * @returns {String}
- */
-export function buildSettlementLine(index, random) {
-    const
-        hour   = 8 + Math.floor(random() * 10),
-        minute = Math.floor(random() * 60),
-        second = Math.floor(random() * 60),
-        millis = Math.floor(random() * 1000);
-
-    return JSON.stringify({
-        amount      : Math.round((250 + random() * 249750) * 100) / 100,
-        corridor    : CORRIDORS[Math.floor(random() * CORRIDORS.length)],
-        counterparty: COUNTERPARTIES[Math.floor(random() * COUNTERPARTIES.length)],
-        desk        : DESKS[Math.floor(random() * DESKS.length)],
-        id          : index + 1,
-        latencyMs   : 4 + Math.floor(random() * 92),
-        settledAt   : `${pad2(hour)}:${pad2(minute)}:${pad2(second)}.${pad3(millis)}`,
-        settlementId: `STL-${100001 + index}`,
-        status      : STATUSES[Math.floor(random() * STATUSES.length)]
-    }) + '\n'
-}
+    STATUSES             = ['Settled', 'Settled', 'Settled', 'Clearing', 'Queued'];
 
 /**
  * @summary In-example streaming connection that emits 50,000 deterministic NDJSON rows in paced chunks so arrival stays visible without a backend.
@@ -96,6 +68,48 @@ class StreamConnection extends Base {
     #cancelActive = null
 
     /**
+     * @summary Builds one deterministic settlement NDJSON line using a seeded RNG.
+     * @param {Number} index Zero-based row index
+     * @param {Function} random Seeded RNG returning `[0, 1)`
+     * @returns {String}
+     */
+    static buildSettlementLine(index, random) {
+        let me     = this,
+            hour   = 8 + Math.floor(random() * 10),
+            minute = Math.floor(random() * 60),
+            second = Math.floor(random() * 60),
+            millis = Math.floor(random() * 1000);
+
+        return JSON.stringify({
+            amount      : Math.round((250 + random() * 249750) * 100) / 100,
+            corridor    : CORRIDORS[Math.floor(random() * CORRIDORS.length)],
+            counterparty: COUNTERPARTIES[Math.floor(random() * COUNTERPARTIES.length)],
+            desk        : DESKS[Math.floor(random() * DESKS.length)],
+            id          : index + 1,
+            latencyMs   : 4 + Math.floor(random() * 92),
+            settledAt   : `${me.pad2(hour)}:${me.pad2(minute)}:${me.pad2(second)}.${me.pad3(millis)}`,
+            settlementId: `STL-${100001 + index}`,
+            status      : STATUSES[Math.floor(random() * STATUSES.length)]
+        }) + '\n'
+    }
+
+    /**
+     * @param {Number} n
+     * @returns {String}
+     */
+    static pad2(n) {
+        return String(n).padStart(2, '0')
+    }
+
+    /**
+     * @param {Number} n
+     * @returns {String}
+     */
+    static pad3(n) {
+        return String(n).padStart(3, '0')
+    }
+
+    /**
      * @summary Aborts any active chunk stream cleanly so `StreamParser` resolves as aborted.
      */
     abort() {
@@ -119,7 +133,7 @@ class StreamConnection extends Base {
     async read() {
         this.abort();
 
-        const
+        let
             me      = this,
             encoder = new TextEncoder(),
             random  = createSeededRandom(SEED);
@@ -130,13 +144,13 @@ class StreamConnection extends Base {
             resolvePull      = null,
             timerId          = null;
 
-        const createAbortError = () => {
-            const error = new Error('Stream aborted');
+        let createAbortError = () => {
+            let error = new Error('Stream aborted');
             error.name  = 'AbortError';
             return error
         };
 
-        const cancelStream = shouldError => {
+        let cancelStream = shouldError => {
             aborted = true;
 
             if (timerId !== null) {
@@ -153,7 +167,7 @@ class StreamConnection extends Base {
             activeController = null;
 
             if (resolvePull) {
-                const resolve = resolvePull;
+                let resolve = resolvePull;
                 resolvePull   = null;
                 resolve()
             }
@@ -161,7 +175,7 @@ class StreamConnection extends Base {
 
         me.#cancelActive = () => cancelStream(true);
 
-        const stream = new ReadableStream({
+        let stream = new ReadableStream({
             pull(controller) {
                 activeController = controller;
 
@@ -186,7 +200,7 @@ class StreamConnection extends Base {
                         lines = [];
 
                     for (; cursor < end; cursor++) {
-                        lines.push(buildSettlementLine(cursor, random))
+                        lines.push(StreamConnection.buildSettlementLine(cursor, random))
                     }
 
                     controller.enqueue(encoder.encode(lines.join('')));

@@ -41,6 +41,12 @@ class Strip extends Component {
     }
 
     /**
+     * @member {Number} activeIndicatorGeneration=0
+     * @protected
+     */
+    activeIndicatorGeneration = 0
+
+    /**
      * Triggered after the useActiveTabIndicator config got changed
      * @param {Boolean} value
      * @param {Boolean} oldValue
@@ -52,112 +58,145 @@ class Strip extends Component {
     }
 
     /**
-     * Gets the DomRect of the active tab, then moves the indicator
-     * @param {Object|null} opts
-     * @param {Number} opts.oldValue
-     * @param {Number} opts.value
+     * @summary Detaches the tab container listener before the component tears down.
+     * @param {...*} args
      */
-    getActiveTabRectThenMove(opts) {
-        let me           = this,
-            ids          = [me.id],
-            tabContainer = me.getTabContainer(),
-            oldTab;
+    destroy(...args) {
+        let me = this;
 
-        // We do not need a movement, in case there is no oldValue
-        if (me.useActiveTabIndicator && me.vnode && Neo.isNumber(opts?.oldValue)) {
-            oldTab = tabContainer.getTabAtIndex(opts.oldValue);
+        me.activeIndicatorGeneration++;
+        me.getTabContainer()?.un({
+            activeIndexChange: me.getActiveTabRectThenMove,
+            scope            : me
+        });
 
-            // The activeIndexChange event can get triggered when removing the currently active tab,
-            // In this case, we can no longer access the related DOMRect and need to opt out.
-            if (oldTab) {
-                ids.push(tabContainer.getTabAtIndex(opts.value).id, oldTab.id);
-
-                me.getDomRect(ids).then(data => {
-                    me.moveActiveIndicator(data)
-                })
-            }
-        }
+        super.destroy(...args)
     }
 
     /**
-     *
+     * @summary Gets the DomRect of the active tab and then moves the indicator.
+     * @param {Object|null} opts
+     * @param {Number|null} opts.oldValue
+     * @param {Number|null} opts.value
+     */
+    getActiveTabRectThenMove(opts) {
+        let me           = this,
+            generation   = ++me.activeIndicatorGeneration,
+            tabContainer = me.getTabContainer(),
+            newTab, oldTab;
+
+        if (!me.useActiveTabIndicator || !me.vnode || !tabContainer || tabContainer.isDestroyed) {
+            return
+        }
+
+        if (!Neo.isNumber(opts?.oldValue) || !Neo.isNumber(opts?.value)) {
+            return
+        }
+
+        oldTab = tabContainer.getTabAtIndex(opts.oldValue);
+        newTab = tabContainer.getTabAtIndex(opts.value);
+
+        if (!oldTab || !newTab) {
+            return
+        }
+
+        me.getDomRect([me.id, newTab.id, oldTab.id]).then(data => {
+            me.moveActiveIndicator(data, generation)
+        })
+    }
+
+    /**
+     * @summary Returns the owning tab container.
+     * @returns {Neo.tab.Container|null}
      */
     getTabContainer() {
         return Neo.getComponent(this.tabContainerId)
     }
 
     /**
-     * Can either contain the new target rect or the new and old one
-     * @param {Object[]} rects
-     * @param {Number} rects[0].bottom
-     * @param {Number} rects[0].height
-     * @param {Number} rects[0].left
-     * @param {Number} rects[0].right
-     * @param {Number} rects[0].top
-     * @param {Number} rects[0].width
-     * @param {Number} rects[0].x
-     * @param {Number} rects[0].y
+     * @summary Moves the indicator to the target rect for the current generation.
+     * @param {Object[]} rects The strip rect then the target tab rect then on a switch the previous tab rect.
+     * @param {Number} [generation] The transition this move belongs to. It defaults to the current transition.
      */
-    moveActiveIndicator(rects) {
+    moveActiveIndicator(rects, generation) {
         let me           = this,
-            tabStripRect = rects.shift(),
-            rect         = rects[1] || rects[0],
-            activeTabIndicator, tabContainer;
+            tabContainer = me.getTabContainer(),
+            tabStripRect = rects?.shift(),
+            rect         = rects?.[1] || rects?.[0],
+            activeTabIndicator;
 
-        if (me.useActiveTabIndicator) {
-            activeTabIndicator = me.vdom.cn[0];
-            tabContainer       = me.getTabContainer();
+        generation ??= me.activeIndicatorGeneration;
 
-            switch (tabContainer.tabBarPosition) {
-                case 'bottom':
-                case 'top':
-                    activeTabIndicator.style = {
-                        height: null,
-                        left  : `${rect.left - tabStripRect.left}px`,
-                        top   : null,
-                        width : `${rect.width}px`
-                    };
-                    break
-                case 'left':
-                case 'right':
-                    activeTabIndicator.style = {
-                        height: `${rect.height}px`,
-                        left  : null,
-                        top   : `${rect.top - tabStripRect.top}px`,
-                        width : null
-                    };
-                    break
-            }
+        if (me.isDestroyed || me.isDestroying || !me.useActiveTabIndicator) {
+            return
+        }
 
-            // in case there is a dynamic change (oldValue), call this method again
-            if (rects[1]) {
-                activeTabIndicator.style.opacity = 0;
-                me.update();
+        if (generation !== me.activeIndicatorGeneration) {
+            return
+        }
 
-                me.timeout(50).then(() => {
-                    me.moveActiveIndicator([tabStripRect, rects[0]])
-                })
-            } else {
-                activeTabIndicator.style.opacity = 1;
-                me.update();
+        if (!tabContainer || tabContainer.isDestroyed || !tabStripRect || !rects[0]) {
+            return
+        }
 
-                me.timeout(300).then(() => {
+        if (rects.length > 1 && !rects[1]) {
+            return
+        }
+
+        activeTabIndicator = me.vdom.cn[0];
+
+        switch (tabContainer.tabBarPosition) {
+            case 'bottom':
+            case 'top':
+                activeTabIndicator.style = {
+                    height: null,
+                    left  : `${rect.left - tabStripRect.left}px`,
+                    top   : null,
+                    width : `${rect.width}px`
+                };
+                break
+            case 'left':
+            case 'right':
+                activeTabIndicator.style = {
+                    height: `${rect.height}px`,
+                    left  : null,
+                    top   : `${rect.top - tabStripRect.top}px`,
+                    width : null
+                };
+                break
+        }
+
+        if (rects[1]) {
+            activeTabIndicator.style.opacity = 0;
+            me.update();
+
+            me.timeout(50).then(() => {
+                if (generation === me.activeIndicatorGeneration) {
+                    me.moveActiveIndicator([tabStripRect, rects[0]], generation)
+                }
+            })
+        } else {
+            activeTabIndicator.style.opacity = 1;
+            me.update();
+
+            me.timeout(300).then(() => {
+                if (generation === me.activeIndicatorGeneration) {
                     activeTabIndicator.style.opacity = 0;
                     me.update()
-                })
-            }
+                }
+            })
         }
     }
 
     /**
-     *
+     * @summary Subscribes to active index changes on the tab container.
      */
     onConstructed() {
         super.onConstructed();
 
         let me = this;
 
-        me.getTabContainer().on({
+        me.getTabContainer()?.on({
             activeIndexChange: me.getActiveTabRectThenMove,
             scope            : me
         })

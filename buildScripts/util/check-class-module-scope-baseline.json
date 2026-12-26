@@ -75,46 +75,6 @@
         "count": 1
     },
     {
-        "file": "src/board/CardItems.mjs",
-        "name": "asList",
-        "count": 1
-    },
-    {
-        "file": "src/board/CardItems.mjs",
-        "name": "getTitleField",
-        "count": 1
-    },
-    {
-        "file": "src/board/CardItems.mjs",
-        "name": "initials",
-        "count": 1
-    },
-    {
-        "file": "src/board/CardItems.mjs",
-        "name": "isCardOverdue",
-        "count": 1
-    },
-    {
-        "file": "src/board/CardItems.mjs",
-        "name": "isDoneRecord",
-        "count": 1
-    },
-    {
-        "file": "src/board/CardItems.mjs",
-        "name": "parseDueDate",
-        "count": 1
-    },
-    {
-        "file": "src/board/CardItems.mjs",
-        "name": "registerCardItem",
-        "count": 1
-    },
-    {
-        "file": "src/board/CardItems.mjs",
-        "name": "renderCardItem",
-        "count": 1
-    },
-    {
         "file": "src/component/Base.mjs",
         "name": "addUnits",
         "count": 1
@@ -135,11 +95,6 @@
         "count": 1
     },
     {
-        "file": "src/dashboard/dock/interaction/KeyboardCommands.mjs",
-        "name": "createDockKeyboardCommands",
-        "count": 1
-    },
-    {
         "file": "src/dashboard/dock/projection/HeaderActionPolicy.mjs",
         "name": "effectiveActiveItemId",
         "count": 1
@@ -147,16 +102,6 @@
     {
         "file": "src/dashboard/dock/projection/HeaderActionPolicy.mjs",
         "name": "tabFlowItems",
-        "count": 1
-    },
-    {
-        "file": "src/dashboard/dock/window/ParticipationLifecycle.mjs",
-        "name": "retireParticipation",
-        "count": 1
-    },
-    {
-        "file": "src/dashboard/dock/window/ParticipationLifecycle.mjs",
-        "name": "syncParticipation",
         "count": 1
     },
     {
@@ -220,11 +165,6 @@
         "count": 1
     },
     {
-        "file": "src/manager/GestureClaimArbiter.mjs",
-        "name": "createGestureClaimArbiter",
-        "count": 1
-    },
-    {
         "file": "src/manager/transaction/History.mjs",
         "name": "deepFreeze",
         "count": 1
@@ -237,16 +177,6 @@
     {
         "file": "src/manager/transaction/History.mjs",
         "name": "isValidDepth",
-        "count": 1
-    },
-    {
-        "file": "src/state/createHierarchicalDataProxy.mjs",
-        "name": "createHierarchicalDataProxy",
-        "count": 1
-    },
-    {
-        "file": "src/state/createHierarchicalDataProxy.mjs",
-        "name": "createNestedProxy",
         "count": 1
     },
     {
@@ -400,313 +330,658 @@
         "count": 1
     },
     {
-        "file": "examples/gantt/bigData/Viewport.mjs",
-        "name": "buildProgramme",
-        "count": 1
-    },
-    {
-        "file": "examples/gantt/bigData/Viewport.mjs",
-        "name": "createSeededRandom",
-        "count": 1
-    },
-    {
-        "file": "examples/gantt/bigData/Viewport.mjs",
-        "name": "format",
-        "count": 1
-    },
-    {
-        "file": "examples/gantt/bigData/Viewport.mjs",
-        "name": "iso",
-        "count": 1
-    },
-    {
-        "file": "examples/gantt/workingTime/TaskStore.mjs",
-        "name": "buildSeedTasks",
-        "count": 1
-    },
-    {
-        "file": "examples/gantt/workingTime/Viewport.mjs",
-        "name": "formatInclusiveFinish",
-        "count": 1
-    },
-    {
-        "file": "examples/gantt/zoom/Viewport.mjs",
-        "name": "buildPlan",
-        "count": 1
-    },
-    {
-        "file": "examples/gantt/zoom/Viewport.mjs",
-        "name": "format",
-        "count": 1
-    },
-    {
-        "file": "examples/gantt/zoom/Viewport.mjs",
-        "name": "iso",
-        "count": 1
-    },
-    {
-        "file": "examples/grid/cellTypes/MainStore.mjs",
-        "name": "buildDirectoryRows",
-        "count": 1
-    },
-    {
-        "file": "examples/grid/cellTypes/MainStore.mjs",
-        "name": "createSeededRandom",
-        "count": 1
-    },
-    {
-        "file": "examples/grid/countries/MainContainer.mjs",
-        "name": "growth",
-        "count": 1
-    },
-    {
-        "file": "examples/grid/countries/MainContainer.mjs",
-        "name": "missing",
-        "count": 1
-    },
-    {
-        "file": "examples/grid/countries/MainContainer.mjs",
-        "name": "show",
-        "count": 1
-    },
-    {
-        "file": "examples/grid/headerGroups/MainContainer.mjs",
-        "name": "quarter",
-        "count": 1
-    },
-    {
-        "file": "examples/grid/issues/MainContainer.mjs",
-        "name": "chipRenderer",
-        "count": 1
-    },
-    {
-        "file": "examples/grid/issues/MainContainer.mjs",
-        "name": "slug",
-        "count": 1
-    },
-    {
-        "file": "examples/grid/issues/MainContainer.mjs",
-        "name": "textRenderer",
-        "count": 1
-    },
-    {
-        "file": "examples/grid/pinnedColumns/MainContainer.mjs",
-        "name": "renderer",
-        "count": 1
-    },
-    {
-        "file": "examples/grid/serverSide/MainContainer.mjs",
-        "name": "count",
-        "count": 1
-    },
-    {
-        "file": "examples/grid/streaming/StreamConnection.mjs",
-        "name": "buildSettlementLine",
-        "count": 1
-    },
-    {
-        "file": "examples/grid/streaming/StreamConnection.mjs",
-        "name": "pad2",
-        "count": 1
-    },
-    {
-        "file": "examples/grid/streaming/StreamConnection.mjs",
-        "name": "pad3",
-        "count": 1
-    },
-    {
-        "file": "examples/grid/tree/MainStore.mjs",
-        "name": "buildRollupData",
-        "count": 1
-    },
-    {
-        "file": "examples/grid/treeBigData/GridContainer.mjs",
-        "name": "hours",
-        "count": 1
-    },
-    {
-        "file": "examples/grid/treeBigData/MainStore.mjs",
-        "name": "nth",
-        "count": 1
-    },
-    {
         "file": "examples/list/onAir/Viewport.mjs",
         "name": "studioTime",
         "count": 1
     },
     {
-        "file": "examples/scheduler/barRenderer/Viewport.mjs",
-        "name": "class:PressModel",
+        "file": "apps/finance/store/quote.mjs",
+        "name": "nextQuote",
         "count": 1
     },
     {
-        "file": "examples/scheduler/barRenderer/Viewport.mjs",
-        "name": "class:PrintJobModel",
+        "file": "apps/finance/store/quote.mjs",
+        "name": "openingQuote",
         "count": 1
     },
     {
-        "file": "examples/scheduler/barRenderer/Viewport.mjs",
-        "name": "deriveJobStatus",
+        "file": "apps/portal/connection/catalogRecords.mjs",
+        "name": "orderCatalog",
         "count": 1
     },
     {
-        "file": "examples/scheduler/barRenderer/Viewport.mjs",
-        "name": "renderJobBar",
+        "file": "apps/portal/connection/catalogRecords.mjs",
+        "name": "withEditionMembership",
         "count": 1
     },
     {
-        "file": "examples/scheduler/bigData/Viewport.mjs",
-        "name": "buildAnnualPlanData",
+        "file": "apps/portal/Util.mjs",
+        "name": "getGitHubUrl",
         "count": 1
     },
     {
-        "file": "examples/scheduler/bigData/Viewport.mjs",
-        "name": "createSeededRandom",
+        "file": "apps/portal/Util.mjs",
+        "name": "getSearchParams",
         "count": 1
     },
     {
-        "file": "examples/scheduler/dragAndResize/Viewport.mjs",
-        "name": "class:StopModel",
+        "file": "apps/portal/Util.mjs",
+        "name": "resolveRepoLink",
         "count": 1
     },
     {
-        "file": "examples/scheduler/dragAndResize/Viewport.mjs",
-        "name": "class:VanModel",
+        "file": "apps/portal/Util.mjs",
+        "name": "rewriteRepoLinks",
         "count": 1
     },
     {
-        "file": "examples/scheduler/liveUpdates/FlightStore.mjs",
-        "name": "buildInitialFlights",
+        "file": "apps/umbra/model/Carving.mjs",
+        "name": "carve",
         "count": 1
     },
     {
-        "file": "examples/scheduler/liveUpdates/FlightStore.mjs",
-        "name": "pad2",
+        "file": "apps/umbra/model/Carving.mjs",
+        "name": "difference",
         "count": 1
     },
     {
-        "file": "examples/scheduler/liveUpdates/Viewport.mjs",
-        "name": "formatUtcRange",
+        "file": "apps/umbra/model/Carving.mjs",
+        "name": "plate",
         "count": 1
     },
     {
-        "file": "examples/scheduler/liveUpdates/Viewport.mjs",
-        "name": "mulberry32",
+        "file": "apps/umbra/model/Carving.mjs",
+        "name": "restore",
         "count": 1
     },
     {
-        "file": "examples/scheduler/liveUpdates/Viewport.mjs",
-        "name": "renderFlightBar",
+        "file": "apps/umbra/model/Carving.mjs",
+        "name": "targets",
         "count": 1
     },
     {
-        "file": "examples/scheduler/meridian/ObservationScheduler.mjs",
-        "name": "utcTime",
+        "file": "apps/umbra/model/Carving.mjs",
+        "name": "volume",
         "count": 1
     },
     {
-        "file": "examples/scheduler/meridian/Signal.mjs",
-        "name": "modelFlux",
+        "file": "apps/umbra/model/Projection.mjs",
+        "name": "proofImage",
         "count": 1
     },
     {
-        "file": "examples/scheduler/meridian/Signal.mjs",
-        "name": "samplePath",
+        "file": "apps/umbra/model/Projection.mjs",
+        "name": "sculptureImage",
         "count": 1
     },
     {
-        "file": "examples/scheduler/meridian/Viewport.mjs",
-        "name": "button",
+        "file": "apps/umbra/model/Projection.mjs",
+        "name": "shadowImage",
         "count": 1
     },
     {
-        "file": "examples/scheduler/meridian/Viewport.mjs",
-        "name": "heading",
+        "file": "apps/umbra/model/Projection.mjs",
+        "name": "uri",
         "count": 1
     },
     {
-        "file": "examples/scheduler/nonWorkingTime/Viewport.mjs",
-        "name": "class:CrewModel",
+        "file": "apps/umbra/model/ToolTrial.mjs",
+        "name": "compareTools",
         "count": 1
     },
     {
-        "file": "examples/scheduler/nonWorkingTime/Viewport.mjs",
-        "name": "class:WorkPackageModel",
+        "file": "apps/umbra/model/ToolTrial.mjs",
+        "name": "run",
         "count": 1
     },
     {
-        "file": "examples/scheduler/resourceColumns/Viewport.mjs",
-        "name": "class:JobModel",
+        "file": "apps/workstation/BootIntent.mjs",
+        "name": "resolveBootIntent",
         "count": 1
     },
     {
-        "file": "examples/scheduler/resourceColumns/Viewport.mjs",
-        "name": "class:TechnicianModel",
+        "file": "apps/workstation/store/plan.mjs",
+        "name": "planDay",
         "count": 1
     },
     {
-        "file": "examples/scheduler/timeZones/Viewport.mjs",
-        "name": "cityOf",
+        "file": "apps/workstation/view/planningCalendar.mjs",
+        "name": "dayLabel",
         "count": 1
     },
     {
-        "file": "examples/scheduler/timeZones/Viewport.mjs",
-        "name": "class:AgentModel",
+        "file": "apps/workstation/view/planningCalendar.mjs",
+        "name": "daysLabel",
         "count": 1
     },
     {
-        "file": "examples/scheduler/timeZones/Viewport.mjs",
-        "name": "class:ShiftModel",
+        "file": "apps/workstation/view/planningCalendar.mjs",
+        "name": "planningAxis",
         "count": 1
     },
     {
-        "file": "examples/scheduler/timeZones/Viewport.mjs",
-        "name": "clockOf",
+        "file": "apps/workstation/view/planningCalendar.mjs",
+        "name": "planWindow",
         "count": 1
     },
     {
-        "file": "examples/scheduler/timeZones/Viewport.mjs",
-        "name": "format",
+        "file": "examples/calendar/basic/teamWeek.mjs",
+        "name": "createEvents",
         "count": 1
     },
     {
-        "file": "examples/scheduler/timeZones/Viewport.mjs",
-        "name": "formatDay",
+        "file": "examples/calendar/birthdays/occasions.mjs",
+        "name": "occursOn",
         "count": 1
     },
     {
-        "file": "examples/scheduler/timeZones/Viewport.mjs",
-        "name": "formatHour",
+        "file": "examples/calendar/year/teamYear.mjs",
+        "name": "createEvents",
         "count": 1
     },
     {
-        "file": "examples/scheduler/timeZones/Viewport.mjs",
-        "name": "offsetOf",
+        "file": "examples/calendar/year/teamYear.mjs",
+        "name": "nthWeekday",
         "count": 1
     },
     {
-        "file": "examples/scheduler/timeZones/Viewport.mjs",
-        "name": "spanOf",
+        "file": "examples/component/graphScene/demoScene.mjs",
+        "name": "createClusteredScene",
         "count": 1
     },
     {
-        "file": "examples/scheduler/zoom/Viewport.mjs",
-        "name": "buildSessions",
+        "file": "examples/component/graphScene/demoScene.mjs",
+        "name": "createDemoScene",
         "count": 1
     },
     {
-        "file": "examples/scheduler/zoom/Viewport.mjs",
-        "name": "class:RoomModel",
+        "file": "examples/component/marblingRoom/paper.mjs",
+        "name": "number",
         "count": 1
     },
     {
-        "file": "examples/scheduler/zoom/Viewport.mjs",
-        "name": "class:SessionModel",
+        "file": "examples/component/marblingRoom/paper.mjs",
+        "name": "paperCard",
         "count": 1
     },
     {
-        "file": "examples/scheduler/zoom/Viewport.mjs",
-        "name": "formatMinor",
+        "file": "examples/component/marblingRoom/paper.mjs",
+        "name": "paperUrl",
+        "count": 1
+    },
+    {
+        "file": "examples/component/sparkline/metrics.mjs",
+        "name": "createFeed",
+        "count": 1
+    },
+    {
+        "file": "examples/dashboard/crossWindow/DemoBCrossWindowStage.mjs",
+        "name": "createCrossWindowStage",
+        "count": 1
+    },
+    {
+        "file": "examples/dashboard/sortable/kpis.mjs",
+        "name": "createFeed",
+        "count": 1
+    },
+    {
+        "file": "examples/data/pipeline/Orders.mjs",
+        "name": "createOrdersBlob",
+        "count": 1
+    },
+    {
+        "file": "examples/stateProvider/advanced/app.mjs",
+        "name": "resolveCompanionOwnerApp",
+        "count": 1
+    },
+    {
+        "file": "examples/stateProvider/advanced/memberDefaults.mjs",
+        "name": "initialsOf",
+        "count": 1
+    },
+    {
+        "file": "examples/stateProvider/advanced/memberDefaults.mjs",
+        "name": "resetMemberRecord",
+        "count": 1
+    },
+    {
+        "file": "examples/stateProvider/advanced/memberDefaults.mjs",
+        "name": "seedMembers",
+        "count": 1
+    },
+    {
+        "file": "examples/theme/floorSheet/geodesic.mjs",
+        "name": "analyzeSheet",
+        "count": 1
+    },
+    {
+        "file": "examples/theme/floorSheet/geodesic.mjs",
+        "name": "computeGeodesic",
+        "count": 1
+    },
+    {
+        "file": "examples/theme/floorSheet/geodesic.mjs",
+        "name": "createSheetSvg",
+        "count": 1
+    },
+    {
+        "file": "examples/theme/floorSheet/geodesic.mjs",
+        "name": "escapeXml",
+        "count": 1
+    },
+    {
+        "file": "examples/theme/floorSheet/geodesic.mjs",
+        "name": "fmt",
+        "count": 1
+    },
+    {
+        "file": "examples/theme/floorSheet/geodesic.mjs",
+        "name": "intersectGeodesics",
+        "count": 1
+    },
+    {
+        "file": "examples/theme/floorSheet/geodesic.mjs",
+        "name": "normalizeDeg",
+        "count": 1
+    },
+    {
+        "file": "examples/theme/floorSheet/geodesic.mjs",
+        "name": "toSvgPoint",
+        "count": 1
+    },
+    {
+        "file": "examples/theme/kitchenSink/card/Component.mjs",
+        "name": "makeCard",
+        "count": 1
+    },
+    {
+        "file": "examples/theme/kitchenSink/card/Form.mjs",
+        "name": "makeFormCard",
+        "count": 1
+    },
+    {
+        "file": "examples/theme/kitchenSink/card/Showcase.mjs",
+        "name": "makeCard",
+        "count": 1
+    },
+    {
+        "file": "examples/theme/lastConnection/timetable.mjs",
+        "name": "at",
+        "count": 1
+    },
+    {
+        "file": "examples/theme/lastConnection/timetable.mjs",
+        "name": "clock",
+        "count": 1
+    },
+    {
+        "file": "examples/theme/lastConnection/timetable.mjs",
+        "name": "detail",
+        "count": 1
+    },
+    {
+        "file": "examples/theme/lastConnection/timetable.mjs",
+        "name": "events",
+        "count": 1
+    },
+    {
+        "file": "examples/theme/lastConnection/timetable.mjs",
+        "name": "verdict",
+        "count": 1
+    },
+    {
+        "file": "examples/theme/overprint/Sleeve.mjs",
+        "name": "contours",
+        "count": 1
+    },
+    {
+        "file": "examples/theme/overprint/Sleeve.mjs",
+        "name": "copy",
+        "count": 1
+    },
+    {
+        "file": "examples/theme/overprint/Sleeve.mjs",
+        "name": "fit",
+        "count": 1
+    },
+    {
+        "file": "examples/theme/overprint/Sleeve.mjs",
+        "name": "printLabel",
+        "count": 1
+    },
+    {
+        "file": "examples/theme/overprint/Sleeve.mjs",
+        "name": "printSleeve",
+        "count": 1
+    },
+    {
+        "file": "examples/theme/patternRoom/wif.mjs",
+        "name": "createWif",
+        "count": 1
+    },
+    {
+        "file": "examples/theme/proofDesk/bookmark.mjs",
+        "name": "designCode",
+        "count": 1
+    },
+    {
+        "file": "examples/theme/proofDesk/bookmark.mjs",
+        "name": "drawdown",
+        "count": 1
+    },
+    {
+        "file": "examples/theme/proofDesk/bookmark.mjs",
+        "name": "readDesign",
+        "count": 1
+    },
+    {
+        "file": "examples/theme/proofDesk/bookmark.mjs",
+        "name": "shaftsAt",
+        "count": 1
+    },
+    {
+        "file": "examples/theme/proofDesk/bookmark.mjs",
+        "name": "treadleAt",
+        "count": 1
+    },
+    {
+        "file": "examples/theme/proofDesk/choice.mjs",
+        "name": "choice",
+        "count": 1
+    },
+    {
+        "file": "examples/theme/shorelineSurvey/chart.mjs",
+        "name": "chartMarkup",
+        "count": 1
+    },
+    {
+        "file": "examples/theme/shorelineSurvey/chart.mjs",
+        "name": "profileMarkup",
+        "count": 1
+    },
+    {
+        "file": "examples/worker/aetherTunnel/presets.mjs",
+        "name": "matchPresetId",
+        "count": 1
+    },
+    {
+        "file": "examples/worker/aetherTunnel/urlCodec.mjs",
+        "name": "decodeTunnelHash",
+        "count": 1
+    },
+    {
+        "file": "examples/worker/aetherTunnel/urlCodec.mjs",
+        "name": "encodeTunnelHash",
+        "count": 1
+    },
+    {
+        "file": "examples/worker/paperMusicBox/canvas/instrument.mjs",
+        "name": "brass",
+        "count": 1
+    },
+    {
+        "file": "examples/worker/paperMusicBox/canvas/instrument.mjs",
+        "name": "chassis",
+        "count": 1
+    },
+    {
+        "file": "examples/worker/paperMusicBox/canvas/instrument.mjs",
+        "name": "circle",
+        "count": 1
+    },
+    {
+        "file": "examples/worker/paperMusicBox/canvas/instrument.mjs",
+        "name": "comb",
+        "count": 1
+    },
+    {
+        "file": "examples/worker/paperMusicBox/canvas/instrument.mjs",
+        "name": "gear",
+        "count": 1
+    },
+    {
+        "file": "examples/worker/paperMusicBox/canvas/instrument.mjs",
+        "name": "gradient",
+        "count": 1
+    },
+    {
+        "file": "examples/worker/paperMusicBox/canvas/instrument.mjs",
+        "name": "line",
+        "count": 1
+    },
+    {
+        "file": "examples/worker/paperMusicBox/canvas/instrument.mjs",
+        "name": "paintInstrument",
+        "count": 1
+    },
+    {
+        "file": "examples/worker/paperMusicBox/canvas/instrument.mjs",
+        "name": "paper",
+        "count": 1
+    },
+    {
+        "file": "examples/worker/paperMusicBox/canvas/instrument.mjs",
+        "name": "rect",
+        "count": 1
+    },
+    {
+        "file": "examples/worker/paperMusicBox/canvas/instrument.mjs",
+        "name": "screw",
+        "count": 1
+    },
+    {
+        "file": "examples/worker/paperMusicBox/canvas/instrument.mjs",
+        "name": "wheel",
+        "count": 1
+    },
+    {
+        "file": "examples/worker/paperMusicBox/layout.mjs",
+        "name": "layout",
+        "count": 1
+    },
+    {
+        "file": "examples/worker/paperMusicBox/roll.mjs",
+        "name": "columnAt",
+        "count": 1
+    },
+    {
+        "file": "examples/worker/paperMusicBox/roll.mjs",
+        "name": "decodeRoll",
+        "count": 1
+    },
+    {
+        "file": "examples/worker/paperMusicBox/roll.mjs",
+        "name": "delta",
+        "count": 1
+    },
+    {
+        "file": "examples/worker/paperMusicBox/roll.mjs",
+        "name": "encodeRoll",
+        "count": 1
+    },
+    {
+        "file": "examples/worker/paperMusicBox/roll.mjs",
+        "name": "midiFile",
+        "count": 1
+    },
+    {
+        "file": "examples/worker/paperMusicBox/roll.mjs",
+        "name": "openingRoll",
+        "count": 1
+    },
+    {
+        "file": "examples/worker/paperMusicBox/roll.mjs",
+        "name": "strikesBetween",
+        "count": 1
+    },
+    {
+        "file": "examples/worker/resonanceTable/urlCodec.mjs",
+        "name": "clampNumber",
+        "count": 1
+    },
+    {
+        "file": "examples/worker/resonanceTable/urlCodec.mjs",
+        "name": "decodeSceneHash",
+        "count": 1
+    },
+    {
+        "file": "examples/worker/resonanceTable/urlCodec.mjs",
+        "name": "encodeSceneHash",
+        "count": 1
+    },
+    {
+        "file": "examples/worker/resonanceTable/urlCodec.mjs",
+        "name": "fromBase64Url",
+        "count": 1
+    },
+    {
+        "file": "examples/worker/resonanceTable/urlCodec.mjs",
+        "name": "sanitizeElement",
+        "count": 1
+    },
+    {
+        "file": "examples/worker/resonanceTable/urlCodec.mjs",
+        "name": "toBase64Url",
+        "count": 1
+    },
+    {
+        "file": "examples/worker/task/countPrimes.mjs",
+        "name": "countPrimes",
+        "count": 1
+    },
+    {
+        "file": "examples/worker/task/countPrimes.mjs",
+        "name": "isOddPrime",
+        "count": 1
+    },
+    {
+        "file": "examples/worker/threeShadows/canvas/foundry.mjs",
+        "name": "paintFoundry",
+        "count": 1
+    },
+    {
+        "file": "examples/worker/threeShadows/canvas/studio.mjs",
+        "name": "bronze",
+        "count": 1
+    },
+    {
+        "file": "examples/worker/threeShadows/canvas/studio.mjs",
+        "name": "dot",
+        "count": 1
+    },
+    {
+        "file": "examples/worker/threeShadows/canvas/studio.mjs",
+        "name": "paintStudio",
+        "count": 1
+    },
+    {
+        "file": "examples/worker/threeShadows/canvas/studio.mjs",
+        "name": "plinth",
+        "count": 1
+    },
+    {
+        "file": "examples/worker/threeShadows/canvas/studio.mjs",
+        "name": "receiver",
+        "count": 1
+    },
+    {
+        "file": "examples/worker/threeShadows/canvas/studio.mjs",
+        "name": "receiverPoint",
+        "count": 1
+    },
+    {
+        "file": "examples/worker/threeShadows/canvas/studio.mjs",
+        "name": "trace",
+        "count": 1
+    },
+    {
+        "file": "examples/worker/threeShadows/canvas/studySheet.mjs",
+        "name": "printMask",
+        "count": 1
+    },
+    {
+        "file": "examples/worker/threeShadows/canvas/studySheet.mjs",
+        "name": "studySheet",
+        "count": 1
+    },
+    {
+        "file": "examples/worker/threeShadows/projection.mjs",
+        "name": "castAt",
+        "count": 1
+    },
+    {
+        "file": "examples/worker/threeShadows/projection.mjs",
+        "name": "overlap",
+        "count": 1
+    },
+    {
+        "file": "examples/worker/threeShadows/projection.mjs",
+        "name": "proofImage",
+        "count": 1
+    },
+    {
+        "file": "examples/worker/threeShadows/projection.mjs",
+        "name": "targetPlate",
+        "count": 1
+    },
+    {
+        "file": "examples/worker/threeShadows/resources/resonator.mjs",
+        "name": "label",
+        "count": 1
+    },
+    {
+        "file": "examples/worker/threeShadows/resources/resonator.mjs",
+        "name": "resonate",
+        "count": 1
+    },
+    {
+        "file": "examples/worker/threeShadows/resources/resonator.mjs",
+        "name": "silence",
+        "count": 1
+    },
+    {
+        "file": "examples/worker/threeShadows/resources/resonator.mjs",
+        "name": "strike",
+        "count": 1
+    },
+    {
+        "file": "examples/worker/threeShadows/resources/resonator.mjs",
+        "name": "sync",
+        "count": 1
+    },
+    {
+        "file": "examples/worker/threeShadows/sculpture.mjs",
+        "name": "carve",
+        "count": 1
+    },
+    {
+        "file": "examples/worker/threeShadows/sculpture.mjs",
+        "name": "countPieces",
+        "count": 1
+    },
+    {
+        "file": "examples/worker/threeShadows/sculpture.mjs",
+        "name": "decodeMasks",
+        "count": 1
+    },
+    {
+        "file": "examples/worker/threeShadows/sculpture.mjs",
+        "name": "encodeMasks",
+        "count": 1
+    },
+    {
+        "file": "examples/worker/threeShadows/sculpture.mjs",
+        "name": "openingMasks",
+        "count": 1
+    },
+    {
+        "file": "examples/worker/threeShadows/sculpture.mjs",
+        "name": "surface",
+        "count": 1
+    },
+    {
+        "file": "examples/worker/threeShadows/sculpture.mjs",
+        "name": "toObj",
         "count": 1
     }
 ]

@@ -6,8 +6,9 @@ import {reapplyOnThemeMap, resolveThemeValue} from '../util/Theme.mjs';
  *
  * With `offscreen: true`, the mounted canvas moves to the Canvas Worker once its window's DOM holds the node. The
  * transfer retries briefly while that node is missing, and an unmount, a window move or a destroy unregisters it
- * again. A subclass that draws sets `drawn`, which the root reflects as `data-drawn`. `monitorSize` fires a `resize`
- * event for the node {@link #getMonitorTargetId} names.
+ * again. A subclass that draws names its renderer in {@link #loadRenderer}, which runs for every window the canvas
+ * arrives in, and sets `drawn`, which the root reflects as `data-drawn`. `monitorSize` fires a `resize` event for the
+ * node {@link #getMonitorTargetId} names.
  *
  * @class Neo.component.Canvas
  * @extends Neo.component.Base
@@ -49,6 +50,7 @@ class Canvas extends Component {
          */
         monitorSize_: true,
         /**
+         * True hands the canvas to the Canvas Worker each time it mounts, false leaves it in the main thread
          * @member {Boolean} offscreen=true
          */
         offscreen: true,
@@ -105,6 +107,12 @@ class Canvas extends Component {
      * @private
      */
     #mountGeneration = 0
+    /**
+     * The renderer load of the window this canvas was last in: `{promise, windowId}`.
+     * @member {Object|null} #rendererLoad=null
+     * @private
+     */
+    #rendererLoad = null
 
     /**
      * @param {Object} config
@@ -162,8 +170,6 @@ class Canvas extends Component {
         me.#cancelPendingRegistration(id);
 
         if (value) {
-            if (offscreen && !me.canTransferOffscreenCanvas) return;
-
             await me.timeout(30); // next rAF tick
 
             if (me.isDestroyed || !me.mounted || generation !== me.#mountGeneration) {
@@ -178,7 +184,7 @@ class Canvas extends Component {
                 }])
             }
 
-            if (offscreen && me.canTransferOffscreenCanvas) {
+            if (offscreen) {
                 await me.#transferOffscreenCanvas(id, generation)
             }
         } else {
@@ -234,7 +240,7 @@ class Canvas extends Component {
             me.offscreenRegistered = false
         }
 
-        if (value && oldValue && value !== oldValue && me.mounted && me.offscreen && me.canTransferOffscreenCanvas) {
+        if (value && oldValue && value !== oldValue && me.mounted && me.offscreen) {
             me.timeout(30).then(() => {
                 if (!me.isDestroyed && me.mounted && generation === me.#mountGeneration && me.windowId === value) {
                     return me.#transferOffscreenCanvas(id, generation)
@@ -289,6 +295,27 @@ class Canvas extends Component {
     }
 
     /**
+     * @summary Loads the renderer once per window: another window can have another canvas worker, and a page that
+     * reloaded starts its canvas worker again, without the renderers of the one before.
+     * @returns {Promise<void>} Settles with the load of the window this canvas is in by then
+     * @protected
+     */
+    async ensureRenderer() {
+        let me         = this,
+            {windowId} = me;
+
+        if (me.#rendererLoad?.windowId !== windowId) {
+            me.#rendererLoad = {promise: me.loadRenderer(windowId), windowId}
+        }
+
+        await me.#rendererLoad.promise;
+
+        if (!me.isDestroyed && me.windowId !== windowId) {
+            await me.ensureRenderer()
+        }
+    }
+
+    /**
      * Override this method when using wrappers (e.g. D3)
      * @returns {String}
      */
@@ -305,6 +332,24 @@ class Canvas extends Component {
     getMonitorTargetId() {
         return this.vdom.id
     }
+
+    /**
+     * @summary Loads the renderer ahead of the first mount.
+     * @returns {Promise<void>}
+     */
+    async initAsync() {
+        await super.initAsync();
+        await this.ensureRenderer()
+    }
+
+    /**
+     * @summary Loads what draws this canvas into the canvas worker of a window. Subclasses with a renderer implement it;
+     * the canvas moves to that worker once the load has settled, if {@link #canTransferOffscreenCanvas} allows it.
+     * @param {String} windowId
+     * @returns {Promise<void>}
+     * @protected
+     */
+    async loadRenderer(windowId) {}
 
     /**
      * @summary Reports a failed offscreen transfer for the current mount.
@@ -363,6 +408,10 @@ class Canvas extends Component {
         let me         = this,
             {windowId} = me,
             isCurrent  = () => !me.isDestroyed && me.mounted && generation === me.#mountGeneration && me.windowId === windowId;
+
+        await me.ensureRenderer();
+
+        if (!me.canTransferOffscreenCanvas) return;
 
         me.registerCanvasCallbacks ??= {};
 
@@ -435,5 +484,31 @@ class Canvas extends Component {
         }
     }
 }
+
+/**
+ * Fires when the canvas could not move to its worker. Not every failure is reported: a node which never shows up gives
+ * no event.
+ * @event canvasLoadFailed
+ * @param {Object} data
+ * @param {String} data.message
+ * @param {String} data.reason   `'worker-unavailable'`, `'transfer-failed'` or `'registration-timeout'`
+ * @param {String} data.windowId
+ */
+
+/**
+ * Fires once after mount and each time the observed node changes its size. Needs `monitorSize`.
+ * @event resize
+ * @param {Object}               data
+ * @param {Object}               data.borderBoxSize             `blockSize` and `inlineSize`
+ * @param {Neo.component.Canvas} data.component
+ * @param {String[]}             data.componentIds
+ * @param {Object}               data.contentBoxSize
+ * @param {Object}               data.contentRect               The size without padding and border
+ * @param {String}               data.currentTarget
+ * @param {Object}               data.devicePixelContentBoxSize Its values are undefined in Safari
+ * @param {String}               data.id                        The observed DOM node
+ * @param {Object[]}             data.path
+ * @param {Object}               data.rect                      The outer box
+ */
 
 export default Neo.setupClass(Canvas);

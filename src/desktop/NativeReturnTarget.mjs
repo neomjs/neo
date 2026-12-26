@@ -43,7 +43,7 @@ class NativeReturnTarget extends Base {
 
     /** @summary Arms both native geometry streams and registers this route once its workspace is measurable. */
     async arm() {
-        const me = this, {route, workspace} = me;
+        let me = this, {route, workspace} = me;
         await Promise.all([
             me.onWorkspaceResize(),
             NativeVesselTransaction.observeWindowGeometry(route.ownerWindowId),
@@ -58,10 +58,10 @@ class NativeReturnTarget extends Base {
 
     /** @summary Measures the actual available workspace after a resize; late reads cannot replace newer bounds. */
     async onWorkspaceResize() {
-        const me = this, generation = ++me.#measureGeneration;
+        let me = this, generation = ++me.#measureGeneration;
         me.#bounds = null;
         try {
-            const rect = await me.workspace.getDomRect();
+            let rect = await me.workspace.getDomRect();
             if (!me.isDestroyed && generation === me.#measureGeneration) {
                 me.#bounds = rect;
                 me.onWindowPositionChange({windowId: me.windowId})
@@ -75,8 +75,8 @@ class NativeReturnTarget extends Base {
      * @returns {Boolean}
      */
     containsNativeAnchor(bounds) {
-        const me     = this, popup = WindowManager.get(me.route.targetWindowId)?.outerRect,
-              opener = WindowManager.get(me.windowId)?.innerRect, inset = DragCoordinator.nativeWindowDropAnchorInset;
+        let me     = this, popup = WindowManager.get(me.route.targetWindowId)?.outerRect,
+            opener = WindowManager.get(me.windowId)?.innerRect, inset = DragCoordinator.nativeWindowDropAnchorInset;
         return Boolean(bounds && popup && opener && bounds.containsPoint(popup.x + inset - opener.x, popup.y + inset - opener.y))
     }
 
@@ -85,9 +85,9 @@ class NativeReturnTarget extends Base {
      * @param {Object} data Live geometry publication.
      */
     onWindowPositionChange({windowId}) {
-        const me = this;
+        let me = this;
         if (windowId !== me.windowId || me.#armedAt === null || me.containsNativeAnchor(me.#bounds)) return;
-        const popupId = me.route.targetWindowId, candidate = DragCoordinator.nativeWindowDropCandidates.get(popupId);
+        let popupId = me.route.targetWindowId, candidate = DragCoordinator.nativeWindowDropCandidates.get(popupId);
         if (candidate?.sourceSortZone === me && !candidate.phase) {
             DragCoordinator.clearNativeWindowDropCandidate(popupId);
             DragCoordinator.endNativeGesture(popupId)
@@ -100,7 +100,7 @@ class NativeReturnTarget extends Base {
      * @returns {Object|null}
      */
     getNativeWindowDrag(windowId) {
-        const me = this;
+        let me = this;
         return windowId === me.route.targetWindowId && me.canReturn()
             ? {draggedItem: me.owner, sourceWindowId: windowId, widgetName: me.owner.id}
             : null
@@ -122,10 +122,10 @@ class NativeReturnTarget extends Base {
      * @returns {Object|null} Stable identity of the offered return.
      */
     onRemoteDragMove({dwell, draggedItem}) {
-        const me = this, {workspace} = me;
+        let me = this, {workspace} = me;
         if (draggedItem !== me.owner || !me.canReturn()) return null;
         if (dwell && dwell.armedAt !== me.#armedAt) {
-            const previous = NativeReturnTarget.#cueOwners.get(workspace);
+            let previous = NativeReturnTarget.#cueOwners.get(workspace);
             if (previous !== me) previous?.onRemoteDragLeave();
             NativeReturnTarget.#cueOwners.set(workspace, me);
             me.#armedAt = dwell.armedAt;
@@ -140,7 +140,7 @@ class NativeReturnTarget extends Base {
 
     /** @summary Removes the visual only if this popup still owns it. */
     onRemoteDragLeave() {
-        const me = this, {workspace} = me;
+        let me = this, {workspace} = me;
         me.#armedAt = null;
         if (NativeReturnTarget.#cueOwners.get(workspace) !== me) return;
         NativeReturnTarget.#cueOwners.delete(workspace);
@@ -159,16 +159,16 @@ class NativeReturnTarget extends Base {
      * @returns {Promise<Boolean>}
      */
     async onRemoteDrop(item) {
-        const me = this;
+        let me = this;
         me.onRemoteDragLeave();
         if (item !== me.owner || !me.canReturn()) return false;
-        const bounds = await me.workspace.getDomRect();
+        let bounds = await me.workspace.getDomRect();
         return !me.isDestroyed && me.canReturn() && me.containsNativeAnchor(bounds) && me.returnWindow()
     }
 
     /** @summary Releases this route's geometry subscription and pending dwell on reload, close or teardown. */
     destroy(...args) {
-        const me = this;
+        let me = this;
         if (me.#registered) {
             WindowManager.un({positionchange: me.onWindowPositionChange, scope: me});
             if (!me.workspace.isDestroyed) me.workspace.removeDomListeners({resize: me.onWorkspaceResize, scope: me});

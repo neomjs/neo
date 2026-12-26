@@ -1,4 +1,8 @@
 /**
+ * @summary Static helpers for type checks and for converting strings and styles, aliased onto `Neo` like
+ * `Neo.isString()`.
+ *
+ * `Neo.isNumber()` is `false` for `NaN` and `Infinity`, and `Neo.isObject()` is `true` only for plain objects.
  * @class Neo.core.Util
  */
 class Util {
@@ -278,11 +282,10 @@ class Util {
     }
 }
 
-const ns = Neo.ns('Neo.core', true);
-ns.Util = Util;
+let RegisteredUtil = Neo.gatekeep(Util, 'Neo.core.Util');
 
 // aliases
-Neo.applyFromNs(Neo, Util, {
+Neo.applyFromNs(Neo, RegisteredUtil, {
     bindMethods          : 'bindMethods',
     createStyleObject    : 'createStyleObject',
     createStyles         : 'createStyles',
@@ -302,4 +305,4 @@ Neo.applyFromNs(Neo, Util, {
     toArray              : 'toArray'
 }, true);
 
-export default Util;
+export default RegisteredUtil;

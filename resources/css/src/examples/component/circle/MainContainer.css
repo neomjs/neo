@@ -21,18 +21,37 @@
         }
 
         .neo-circle-component {
-            max-width: 100%;
+            container-type: size;
+            max-width     : 100%;
         }
 
         .neo-circle-center {
             scale: .70;
             top  : 50%;
         }
-    }
 
-    @media (max-width: 600px) and (max-height: 660px) {
-        .neo-circle-center {
-            scale: .54;
+        @container (max-height: 252px) {
+            .neo-circle-center {
+                scale: .60;
+            }
+        }
+
+        @container (max-height: 218px) {
+            .neo-circle-center {
+                scale: .50;
+            }
+        }
+
+        @container (max-height: 184px) {
+            .neo-circle-center {
+                scale: .45;
+            }
+        }
+
+        @container (max-height: 162px) {
+            .neo-circle-center {
+                scale: .38;
+            }
         }
     }
 }

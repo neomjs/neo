@@ -1,4 +1,5 @@
 import CalendarsContainer         from './calendars/Container.mjs';
+import Catalog                    from '../../localization/Catalog.mjs';
 import Component                  from '../../component/Base.mjs';
 import Container                  from '../../container/Base.mjs';
 import DateSelector               from '../../component/DateSelector.mjs';
@@ -11,10 +12,23 @@ import Toolbar                    from '../../toolbar/Base.mjs';
 const todayDate = new Date();
 
 /**
+ * @summary A calendar with day, week, month and year views, a date picker, a list of calendars and a settings panel.
+ *
+ * Configure its stores, records included, with {@link #calendarStoreConfig} and {@link #eventStoreConfig}. Choose the
+ * views with {@link #views}, and the first one of them with {@link #activeView} (default `week`). A view's module loads
+ * when the view is first shown.
  * @class Neo.calendar.view.MainContainer
  * @extends Neo.container.Base
  */
 class MainContainer extends Container {
+    /** @member {Object} i18n English defaults and translator context for the names of the header's icon buttons. */
+    static i18n = {
+        'neo.calendar.mainContainer.next'    : {default: 'Next period', context: 'Accessible name of the icon button that moves the view one day, week, month or year forward'},
+        'neo.calendar.mainContainer.previous': {default: 'Previous period', context: 'Accessible name of the icon button that moves the view one day, week, month or year back'},
+        'neo.calendar.mainContainer.settings': {default: 'Show or hide the settings', context: 'Accessible name of the icon button that folds the settings panel in or out'},
+        'neo.calendar.mainContainer.sidebar' : {default: 'Show or hide the sidebar', context: 'Accessible name of the icon button that folds the panel with the date picker and the calendars in or out'}
+    }
+
     /**
      * Valid entries for the views config
      * @member {String[]} validViews=['day','week','month','year']
@@ -212,6 +226,8 @@ class MainContainer extends Container {
             sideBar._vdom.style     = style; // silent update
             sideBar._vdom.removeDom = true
         }
+
+        me.updateButtonNames()
     }
 
     /**
@@ -377,11 +393,14 @@ class MainContainer extends Container {
             me.timeout(10).then(() => {
                 if (!me.isDestroyed && me.items?.[0]?.items?.[1]) {
                     me.items[0].items[1].add({
-                        cls    : ['neo-calendar-settings-button'],
-                        handler: me.toggleSettings.bind(me),
-                        iconCls: 'fa fa-cog',
-                        size   : 'small'
-                    })
+                        cls      : ['neo-calendar-settings-button'],
+                        handler  : me.toggleSettings.bind(me),
+                        iconCls  : 'fa fa-cog',
+                        reference: 'settings-button',
+                        size     : 'small'
+                    });
+
+                    me.updateButtonNames()
                 }
             })
         } else if (!value && oldValue) {
@@ -487,25 +506,28 @@ class MainContainer extends Container {
             cls   : ['neo-calendar-header-toolbar', 'neo-left', 'neo-toolbar'],
             width : me.sideBarWidth,
             items : [{
-                handler: me.toggleSidebar.bind(me),
-                iconCls: 'fa fa-bars',
-                size   : 'small'
+                handler  : me.toggleSidebar.bind(me),
+                iconCls  : 'fa fa-bars',
+                reference: 'sidebar-button',
+                size     : 'small'
             }, {
                 module: Component,
                 cls   : ['neo-calendar-nav-spacer'],
                 flex  : 1
             }, {
-                handler: me.onPreviousIntervalButtonClick.bind(me),
-                iconCls: 'fa fa-chevron-left',
-                size   : 'small'
+                handler  : me.onPreviousIntervalButtonClick.bind(me),
+                iconCls  : 'fa fa-chevron-left',
+                reference: 'previous-button',
+                size     : 'small'
             }, {
                 handler: me.onTodayButtonClick.bind(me),
                 size   : 'small',
                 text   : 'Today'
             }, {
-                handler: me.onNextIntervalButtonClick.bind(me),
-                iconCls: 'fa fa-chevron-right',
-                size   : 'small'
+                handler  : me.onNextIntervalButtonClick.bind(me),
+                iconCls  : 'fa fa-chevron-right',
+                reference: 'next-button',
+                size     : 'small'
             }]
         }, {
             module: Toolbar,
@@ -557,7 +579,7 @@ class MainContainer extends Container {
             height   : me.sideBarWidth,
             listeners: {dateChange: me.onDateSelectorChange, scope: me},
             parentId : me.id, // we need the parentId to access the model inside the ctor
-            value    : null,
+            value    : DateUtil.convertToyyyymmdd(me.data.currentDate),
 
             bind: {
                 locale              : data => data.locale,
@@ -712,6 +734,21 @@ class MainContainer extends Container {
     }
 
     /**
+     * @summary Names the header's icon buttons again in the new locale.
+     * @param {Object} payload
+     * @protected
+     */
+    onLocaleChange(payload) {
+        super.onLocaleChange(payload);
+
+        let me = this;
+
+        if (me.isConstructed && !me.isDestroying && !me.isDestroyed) {
+            me.updateButtonNames()
+        }
+    }
+
+    /**
      * @param data
      */
     onNextIntervalButtonClick(data) {
@@ -756,16 +793,42 @@ class MainContainer extends Container {
             currentDate = DateUtil.clone(me.data.currentDate),
 
         map = {
-            day  : () => {currentDate.setDate(    currentDate.getDate()     + multiplier)},
-            month: () => {currentDate.setMonth(   currentDate.getMonth()    + multiplier)},
-            week : () => {currentDate.setDate(    currentDate.getDate() + 7 * multiplier)},
-            year : () => {currentDate.setFullYear(currentDate.getFullYear() + multiplier)}
+            day  : () => {currentDate.setDate(currentDate.getDate() + multiplier)},
+            month: () => {currentDate = DateUtil.shiftMonth({date: currentDate, step: multiplier})},
+            week : () => {currentDate.setDate(currentDate.getDate() + 7 * multiplier)},
+            year : () => {currentDate = DateUtil.shiftMonth({date: currentDate, step: 12 * multiplier})}
         };
 
         map[me.activeView]();
 
         me.stateProvider.setData({currentDate})
     }
+
+    /**
+     * @summary Names the header's icon buttons for screen readers.
+     * @protected
+     */
+    updateButtonNames() {
+        let me = this;
+
+        ['next', 'previous', 'settings', 'sidebar'].forEach(key => {
+            let button = me.getReference(key + '-button');
+
+            // The settings button only exists with useSettingsContainer
+            if (button) {
+                button.ariaLabel = me.t('neo.calendar.mainContainer.' + key)
+            }
+        })
+    }
 }
+
+Catalog.registerDefaults(MainContainer.i18n, 'Neo.calendar.view.MainContainer');
+
+/**
+ * Fires after a lazy calendar view card loaded and this container stored the new instance.
+ * @event cardLoaded
+ * @param {Object}             data
+ * @param {Neo.component.Base} data.item The loaded calendar view instance
+ */
 
 export default Neo.setupClass(MainContainer);

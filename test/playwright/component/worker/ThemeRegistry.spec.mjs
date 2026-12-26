@@ -175,4 +175,35 @@ test.describe('Neo.worker.App theme registry in a live window', () => {
             expect(await readNeoDarkScheme(page) === 'dark').toBe(!fail)
         })
     }
+
+    test('a themeCatalog app waits for a held theme-map.json before onStart so ?theme= resolves against the catalog', async ({page}) => {
+        let mapRequested;
+        const mapArrived = new Promise(resolve => {mapRequested = resolve});
+        let release;
+        const held = new Promise(resolve => {release = resolve});
+
+        await page.route('**/resources/theme-map.json', async route => {
+            mapRequested();
+            await held;
+            await route.continue()
+        });
+
+        await page.route('**/empty-viewport/neo-config.json', async route => {
+            const response = await route.fetch();
+            await route.fulfill({json: {...await response.json(), themeCatalog: true, themes: ['neo-theme-light']}})
+        });
+
+        await page.goto('test/playwright/component/apps/empty-viewport/index.html?theme=neo-theme-neo-dark');
+        await mapArrived;
+        await page.waitForTimeout(300);
+
+        // With the map still held, onLoadApplication has not called onStart yet, so no viewport has painted un-themed.
+        await expect(page.locator('#component-test-viewport')).toHaveCount(0);
+
+        release();
+
+        await expect(page.locator('#component-test-viewport')).toBeAttached();
+        await expect(page.locator('body')).toHaveClass(/\bneo-theme-neo-dark\b/);
+        expect(await readNeoDarkScheme(page)).toBe('dark')
+    })
 });

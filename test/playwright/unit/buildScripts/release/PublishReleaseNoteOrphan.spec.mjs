@@ -46,6 +46,15 @@ test.describe('Release-note lifecycle', () => {
         expect(notes.filter(note => compareVersions(note, version) < 0)).toEqual([]);
     });
 
+    test('the engine holds no picture without its note', () => {
+        const
+            dir      = path.join(root, 'resources/images/release-notes'),
+            versions = fs.existsSync(dir) ? fs.readdirSync(dir).filter(name => name.startsWith('v')) : [];
+
+        expect(versions.filter(name => !fs.existsSync(path.join(notesDir, `${name}.md`)))).toEqual([]);
+        expect(publish()).toContain("fs.removeSync(path.join(root, 'resources/images/release-notes', `v${noteVersion}`))");
+    });
+
     test('publish.mjs stamps the note before prepare.mjs indexes it, and strips the stamp from the release body (#19409)', () => {
         const
             src        = publish(),
@@ -72,6 +81,22 @@ test.describe('Release-note lifecycle', () => {
         expect(rehearsal).toContain("'release book'");
         expect(rehearsal).toContain('checkCommittedReleaseBook(revision)');
         expect(rehearsal).toContain('getReleaseBookProblems(')
+    });
+
+    test('release-mention checks run before prepare and finish effects and appear in rehearsal (#23828)', () => {
+        const src       = publish(),
+              prepare   = src.slice(src.indexOf('function prepare('), src.indexOf('function finish(')),
+              finish    = src.slice(src.indexOf('function finish('), src.indexOf('function rehearse(')),
+              rehearsal = src.slice(src.indexOf('function rehearse('));
+
+        expect(prepare.indexOf('getReleaseMentionProblems(')).toBeGreaterThan(-1);
+        expect(prepare.indexOf('getReleaseMentionProblems(')).toBeLessThan(prepare.indexOf('git switch -c'));
+        expect(prepare).toContain('checkCommittedReleaseMentions(state.localBranchSha)');
+        expect(finish.indexOf('checkCommittedReleaseMentions(mergeCommit)')).toBeGreaterThan(-1);
+        expect(finish.indexOf('checkCommittedReleaseMentions(mergeCommit)')).toBeLessThan(finish.indexOf('git push --no-verify'));
+        expect(rehearsal).toContain("'release mentions'");
+        expect(rehearsal).toContain('checkCommittedReleaseMentions(revision)');
+        expect(rehearsal).toContain('getReleaseMentionProblems(')
     });
 
     test('the release commit sets the version first, before the note drop and before prepare.mjs carries it on', () => {

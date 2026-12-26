@@ -1,6 +1,10 @@
 import Model from './Model.mjs';
 
 /**
+ * @summary Selection model for lists: a click on an item selects it.
+ *
+ * {@link Neo.list.Base} creates one by default. With `singleSelect: false` and `toggleOnClick: true`, a click on a
+ * selected item deselects it.
  * @class Neo.selection.ListModel
  * @extends Neo.selection.Model
  */

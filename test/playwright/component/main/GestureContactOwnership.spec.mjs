@@ -231,8 +231,8 @@ test('preserves native scroll ownership, releases a replaced node, and follows p
     await expect.poll(scroll).toBeGreaterThan(0);
     await expect.poll(async () => (await getApp()).target).toEqual(['start', 'end', 'start', 'cancel']);
 
-    await send('touchStart', touch(17, 0, -115), touch(71, 90, -80));
-    await send('touchMove', touch(17, 0, -150), touch(71, 90, -95));
+    await send('touchStart', touch(17, 0, -115), touch(29, 90, -80));
+    await send('touchMove', touch(17, 0, -150), touch(29, 90, -95));
     await send('touchEnd');
 
     input = await getInput();

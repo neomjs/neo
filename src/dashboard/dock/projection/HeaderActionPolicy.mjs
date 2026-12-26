@@ -131,8 +131,13 @@ class HeaderActionPolicy extends Base {
      * @returns {Function} `() => String[]`
      */
     createNodeLockBinding(nodeId) {
-        return function() {
-            return (this.getData(`dock.nodes.${nodeId}.items`) || []).filter(itemId => this.getData(`dock.items.${itemId}.locked`) === true)
+        let me = this;
+
+        return () => {
+            let provider = me.workspace?.stateProvider;
+
+            return (provider?.getData(`dock.nodes.${nodeId}.items`) || [])
+                .filter(itemId => provider?.getData(`dock.items.${itemId}.locked`) === true)
         }
     }
 
@@ -159,10 +164,13 @@ class HeaderActionPolicy extends Base {
      * @returns {Function}
      */
     createRailLockBinding(railId) {
-        return function() {
-            const itemId = this.getData(`dock.rails.${railId}.revealed`);
+        let me = this;
 
-            return !!itemId && this.getData(`dock.items.${itemId}.locked`) === true
+        return () => {
+            let provider = me.workspace?.stateProvider,
+                itemId   = provider?.getData(`dock.rails.${railId}.revealed`);
+
+            return !!itemId && provider?.getData(`dock.items.${itemId}.locked`) === true
         }
     }
 
@@ -175,10 +183,14 @@ class HeaderActionPolicy extends Base {
      * @returns {Function}
      */
     createRailPopOutBinding(railId) {
-        return function() {
-            return !!this.getData(`dock.rails.${railId}.revealed`)
-                && this.getData('dock.popOutAvailable') === true
-                && this.getData('dockActionPolicy.pop-out') !== false
+        let me = this;
+
+        return () => {
+            let provider = me.workspace?.stateProvider;
+
+            return !!provider?.getData(`dock.rails.${railId}.revealed`)
+                && provider?.getData('dock.popOutAvailable') === true
+                && provider?.getData('dockActionPolicy.pop-out') !== false
         }
     }
 
@@ -232,7 +244,7 @@ class HeaderActionPolicy extends Base {
      * @returns {Object} `{close, lock, maximize, pin, 'pop-out', reload}` → `{configKey: formatter}`
      */
     createActionBindings(nodeId) {
-        const active = provider => provider.getData(`dock.nodes.${nodeId}.activeItemId`) || null,
+        let   active = provider => provider.getData(`dock.nodes.${nodeId}.activeItemId`) || null,
               field  = (provider, itemId, key) => provider.getData(`dock.items.${itemId}.${key}`),
               // Strict `=== false`: absent, null and every other value leave the engine's own policy
               // deciding, so a consumer publishing nothing sees byte-identical headers.
@@ -334,7 +346,7 @@ class HeaderActionPolicy extends Base {
             !provider.getDataConfig(`dock.flights.${itemId}`) && (flights[itemId] = null)
         });
 
-        const priorItems = provider.getDataConfig('dock.items')?.get() || {};
+        let priorItems = provider.getDataConfig('dock.items')?.get() || {};
 
         Object.keys(priorItems).forEach(itemId => {
             !Object.hasOwn(items, itemId) && (items[itemId] = {edge: null})

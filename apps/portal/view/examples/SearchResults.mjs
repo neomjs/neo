@@ -57,7 +57,7 @@ class SearchResults extends Container {
      * @protected
      */
     createItems() {
-        const me = this;
+        let me = this;
 
         me.items = [{
             module: Container,
@@ -155,7 +155,7 @@ class SearchResults extends Container {
      * @protected
      */
     createKindList(records, catalogMode, tiles) {
-        const me = this;
+        let me = this;
 
         return {
             module   : List,
@@ -221,8 +221,8 @@ class SearchResults extends Container {
      * @param {String} [url='']
      */
     setShareFeedback(message='', url='') {
-        const status = this.down({reference: 'search-share-status'}),
-              field  = this.down({reference: 'search-share-url'});
+        let status  = this.down({reference: 'search-share-status'}),
+              field = this.down({reference: 'search-share-url'});
 
         if (status.vdom.text !== message) {
             status.vdom.text = message;
@@ -241,7 +241,7 @@ class SearchResults extends Container {
      * @param {String} opts.catalogMode Selected build mode
      */
     showResults({query, groups, totalMatches, catalogMode}) {
-        const me              = this,
+        let me                = this,
               heading         = me.down({reference: 'search-heading'}),
               groupsContainer = me.getGroupsContainer(),
               groupCount      = groups.length,
@@ -263,7 +263,7 @@ class SearchResults extends Container {
 
         if (groups.length > 0) {
             groupsContainer.add(groups.map(({definition, records}) => {
-                const cardRecords = records.filter(record => record.kind !== 'component'),
+                let cardRecords   = records.filter(record => record.kind !== 'component'),
                       tileRecords = records.filter(record => record.kind === 'component'),
                       lists       = [];
 

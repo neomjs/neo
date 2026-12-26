@@ -55,9 +55,9 @@ class MainContainerController extends Controller {
      * @returns {String}
      */
     formatTime(seconds) {
-        const total = Number.isFinite(seconds) && seconds >= 0 ? Math.floor(seconds) : 0,
-              mins  = Math.floor(total / 60),
-              secs  = String(total % 60).padStart(2, '0');
+        let total  = Number.isFinite(seconds) && seconds >= 0 ? Math.floor(seconds) : 0,
+              mins = Math.floor(total / 60),
+              secs = String(total % 60).padStart(2, '0');
 
         return `${mins}:${secs}`
     }
@@ -67,7 +67,7 @@ class MainContainerController extends Controller {
      * @returns {String|null}
      */
     getMediaNodeId() {
-        const player = this.getReference('player');
+        let player = this.getReference('player');
 
         return player ? VDomUtil.getFlags(player.vdom, 'media')[0]?.id ?? null : null
     }
@@ -76,8 +76,8 @@ class MainContainerController extends Controller {
      * @summary Enables looping on the underlying `<video>` element once mounted without disturbing landing stability.
      */
     onMounted() {
-        const player = this.getReference('player'),
-              media  = player && VDomUtil.getFlags(player.vdom, 'media')[0];
+        let player  = this.getReference('player'),
+              media = player && VDomUtil.getFlags(player.vdom, 'media')[0];
 
         if (media && !media.loop) {
             media.loop = true;
@@ -90,13 +90,13 @@ class MainContainerController extends Controller {
      * @returns {Promise<void>}
      */
     async onMoveVideoButtonClick() {
-        const me = this;
+        let me = this;
 
         if (me.moving) return;
         me.moving = true;
 
         try {
-            const container1 = me.getReference('container-1'),
+            let container1   = me.getReference('container-1'),
                   container2 = me.getReference('container-2'),
                   badge1     = me.getReference('panel-1-badge'),
                   badge2     = me.getReference('panel-2-badge'),
@@ -131,13 +131,13 @@ class MainContainerController extends Controller {
      * @returns {Promise<{currentTime: Number, paused: Boolean}>}
      */
     async readPlaybackState() {
-        const id = this.getMediaNodeId();
+        let id = this.getMediaNodeId();
 
         if (!id || !Neo.main?.DomAccess?.getAttributes) {
             return {currentTime: 0, paused: false}
         }
 
-        const state = await Neo.main.DomAccess.getAttributes({
+        let state = await Neo.main.DomAccess.getAttributes({
             attributes: ['currentTime', 'paused'],
             id,
             windowId  : this.windowId
@@ -153,7 +153,7 @@ class MainContainerController extends Controller {
      * @summary Starts a 500 ms readout refresh after the first move so visitors see playback advance past the move timestamp.
      */
     startPositionTicker() {
-        const me = this;
+        let me = this;
 
         if (me.positionTimer) return;
 
@@ -173,16 +173,16 @@ class MainContainerController extends Controller {
      * @returns {Promise<void>}
      */
     async updatePostMoveReadout() {
-        const me      = this,
+        let me        = this,
               readout = me.getReference('status-readout');
 
         if (!readout || me.lastMoveSeconds === null) return;
 
-        const {currentTime, paused} = await me.readPlaybackState();
+        let {currentTime, paused} = await me.readPlaybackState();
 
         if (me.isDestroyed) return;
 
-        const movedAt   = me.formatTime(me.lastMoveSeconds),
+        let movedAt     = me.formatTime(me.lastMoveSeconds),
               nowAt     = me.formatTime(currentTime),
               moveLabel = me.moveCount === 1 ? '1 move' : `${me.moveCount} moves`,
               stateText = paused ? `paused at ${nowAt}` : `still playing at ${nowAt}`;

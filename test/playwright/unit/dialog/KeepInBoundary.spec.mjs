@@ -93,8 +93,9 @@ test.describe('dialog.Base keepInBoundary', () => {
         dialog.measures = 0;
         dialog.rects    = {dialog: rect, workspace: {x: 0, y: 0, width: 1200, height: 800}};
 
-        dialog.getDomRect = () => {
-            const rects = [Rectangle.clone(dialog.rects.dialog), Rectangle.clone(dialog.rects.workspace)];
+        dialog.getDomRect = ids => {
+            const measure = id => Rectangle.clone(dialog.rects[id === WORKSPACE ? 'workspace' : 'dialog']),
+                  rects   = Array.isArray(ids) ? ids.map(measure) : measure(ids);
 
             dialog.measures++;
 
@@ -407,7 +408,7 @@ test.describe('dialog.Base keepInBoundary', () => {
         expect(plugin.suspended).toBe(true)
     });
 
-    test('modal sheet presentation traps focus even with the default desktop setting', async () => {
+    test('both modal presentations trap focus regardless of the nonmodal setting', async () => {
         const traps = [];
 
         Neo.main.DomAccess.trapFocus = ({trap}) => traps.push(trap);
@@ -415,17 +416,23 @@ test.describe('dialog.Base keepInBoundary', () => {
         const dialog = await create({modal: true});
 
         expect(dialog.trapFocus).toBe(false);
-        expect(traps.at(-1)).toBe(false);
+        expect(traps.at(-1)).toBe(true);
 
         dialog.presentation = 'sheet';
         expect(traps.at(-1)).toBe(true);
         expect(dialog.trapFocus).toBe(false);
 
         dialog.presentation = 'dialog';
-        expect(traps.at(-1)).toBe(false)
+        expect(traps.at(-1)).toBe(true);
+
+        dialog.modal = false;
+        expect(traps.at(-1)).toBe(false);
+
+        dialog.trapFocus = true;
+        expect(traps.at(-1)).toBe(true)
     });
 
-    test('a hidden or missing container writes nothing, and a drop beside one lands where the proxy is', async () => {
+    test('a hidden or missing container writes nothing, and a drop beside one lands where the gesture ended', async () => {
         for (const workspace of [{x: 0, y: 0, width: 0, height: 0}, {}]) {
             const dialog = await create(null, {x: 700, y: 100, width: 400, height: 300}),
                   label  = JSON.stringify(workspace);
@@ -435,12 +442,16 @@ test.describe('dialog.Base keepInBoundary', () => {
 
             expect(geometry(dialog.style), label).toEqual({});
 
-            // The fixture measures the dialog's box for the proxy
-            dialog.dragZone = {dragEnd: () => {}, dragProxy: {id: 'proxy'}, un: () => {}};
-            dialog.onDragEnd({});
-            await settle();
+            Object.assign(dialog, {
+                dragStartAbortController: new AbortController(),
+                dragStartRect           : dialog.rects.dialog,
+                dragZone                : {destroy: () => {}, dragEnd: () => {}, moveHorizontal: true, moveVertical: true, un: () => {}},
+                isDragging              : true,
+                style                   : {}
+            });
+            await dialog.onDragEnd({proxyPosition: {left: 800, top: 150}});
 
-            expect(geometry(dialog.style), `${label}, the drop`).toEqual({height: '300px', left: '700px', top: '100px', width: '400px'})
+            expect(geometry(dialog.style), `${label}, the drop`).toEqual({height: '300px', left: '800px', top: '150px', width: '400px'})
         }
     });
 });

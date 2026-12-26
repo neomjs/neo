@@ -1,4 +1,5 @@
-import Component from './Base.mjs';
+import Component          from './Base.mjs';
+import ViewportFullscreen from '../mixin/ViewportFullscreen.mjs';
 
 /**
  * @summary Reads illustrated pages as a book, with optional chapter navigation through an opening contents leaf
@@ -78,6 +79,10 @@ class GalleryBook extends Component {
          * @reactive
          */
         fullscreen_: false,
+        /**
+         * @member {Array} mixins=[ViewportFullscreen]
+         */
+        mixins: [ViewportFullscreen],
         /**
          * Stable selected page id, or `GalleryBook.contentsPageId` for a chaptered edition's opening contents spread.
          * A desktop spread can contain two independently addressable picture pages.
@@ -218,14 +223,20 @@ class GalleryBook extends Component {
 
     /**
      * @summary Projects a fullscreen change made by the host or the navigation button.
+     * @param {Boolean} value
      * @protected
      */
-    afterSetFullscreen() {
+    afterSetFullscreen(value) {
         let me = this;
 
         if (!me.isConstructed) return;
-        me.renderBook();
-        if (me.mounted) me.syncFullscreenFocus()
+
+        me.transitionViewportFullscreen({
+            fullscreen  : Boolean(value),
+            onApplyState: () => me.renderBook(true),
+            onEnterStart: () => me.syncFullscreenFocus(),
+            onSettled   : () => me.mounted && me.syncFullscreenFocus()
+        })
     }
 
     /**
@@ -239,7 +250,11 @@ class GalleryBook extends Component {
 
         super.afterSetMounted(value, oldValue);
         if (value && me.fullscreen) me.syncFullscreenFocus();
-        if (!value && oldValue) me.resetBook()
+
+        if (!value && oldValue) {
+            me.clearViewportFullscreenTransition();
+            me.resetBook()
+        }
     }
 
     /**
@@ -283,6 +298,8 @@ class GalleryBook extends Component {
         let me         = this,
             generation = ++turn.generation,
             active     = () => me.turn === turn && turn.generation === generation;
+
+        turn.end = end;
 
         try {
             await turn.ready;
@@ -358,12 +375,13 @@ class GalleryBook extends Component {
      * Adjacent moves use one leaf; distant chapter moves use a bounded stack of staggered leaves.
      * @param {Object}      data
      * @param {Boolean}     [data.commitOnInterrupt=false]
+     * @param {Number|null} [data.progress=null]
      * @param {String|null} data.targetPageId
      * @param {Number}      data.targetSpread
      * @returns {Object|null} Active turn.
      * @protected
      */
-    beginTurnTo({commitOnInterrupt=false, targetPageId, targetSpread}) {
+    beginTurnTo({commitOnInterrupt=false, progress=null, targetPageId, targetSpread}) {
         let me      = this,
             current = me.spreadIndex();
 
@@ -381,12 +399,13 @@ class GalleryBook extends Component {
             turn      = me.turn = {
                 commitOnInterrupt,
                 direction,
+                end       : direction > 0 ? 1 : 0,
                 first,
                 generation: 0,
                 last,
                 leaves,
                 origin    : current,
-                progress  : direction > 0 ? 0 : 1,
+                progress  : progress ?? (direction > 0 ? 0 : 1),
                 resting,
                 targetPageId,
                 targetSpread
@@ -640,8 +659,9 @@ class GalleryBook extends Component {
     }
 
     /**
-     * @summary Runs an adjacent turn, or settles immediately for reduced motion and offscreen consumers.
-     * @param {Number} direction
+     * @summary Runs an adjacent turn, accumulates same-direction button bursts against the pending destination,
+     * or settles immediately for reduced motion and offscreen consumers.
+     * @param {Number} direction Forward (+1) or backward (-1).
      * @protected
      */
     navigate(direction) {
@@ -649,8 +669,26 @@ class GalleryBook extends Component {
             end = direction > 0 ? 1 : 0;
 
         if (me.turn) {
+            let active = me.turn,
+                isDrag = Boolean(me.drag);
+
             me.drag = null;
-            me.animateTurn(me.turn, end)
+
+            if (!isDrag && active.direction === direction && active.end === end) {
+                let targetSpread = Math.max(-1, Math.min(me.maxSpreadIndex(), active.targetSpread + direction));
+
+                if (targetSpread !== active.targetSpread) {
+                    let moved    = Math.max(0, Math.min(.85, (direction > 0 ? active.progress : 1 - active.progress) * (Math.max(1, active.last - active.first) / Math.abs(targetSpread - active.origin)))),
+                        progress = direction > 0 ? moved : 1 - moved;
+                    active.generation++;
+                    let turn = me.beginTurnTo({commitOnInterrupt: active.commitOnInterrupt, progress, targetPageId: me.pageIdForSpreadIndex(targetSpread), targetSpread});
+                    if (turn) me.animateTurn(turn, end)
+                }
+
+                return
+            }
+
+            me.animateTurn(active, end)
         } else if (Neo.config.prefersReducedMotion || !me.mounted) {
             let target = me.adjacentSpread(direction);
 
@@ -771,12 +809,22 @@ class GalleryBook extends Component {
     }
 
     /**
-     * @summary Builds the initial spread after the edition, chapters, and starting ID have all been applied.
+     * @summary Builds the initial spread after the edition, chapters, and starting ID have all been applied,
+     * entering fullscreen immediately when constructed with `fullscreen: true`.
      * @protected
      */
     onConstructed() {
+        let me = this;
+
         super.onConstructed();
-        this.reconcilePages()
+        me.reconcilePages();
+
+        if (me.fullscreen) {
+            me.transitionViewportFullscreen({
+                fullscreen  : true,
+                onApplyState: () => me.renderBook(true)
+            })
+        }
     }
 
     /**
@@ -1003,9 +1051,10 @@ class GalleryBook extends Component {
 
     /**
      * @summary Rebuilds the semantic resting pages, bounded animation surface and persistent navigation.
+     * @param {Boolean} [silent=false] Skip calling `update()` when the caller flushes via `promiseUpdate()`.
      * @protected
      */
-    renderBook() {
+    renderBook(silent=false) {
         let me = this,
             {compact, contentsOpen, cover, pages = [], turn} = me,
             root     = me.getVdomRoot(),
@@ -1068,7 +1117,7 @@ class GalleryBook extends Component {
                 : (me.pageId ? 'Open spread' : 'Open edition');
 
         root['aria-label'] = cover?.title || 'Gallery book';
-        root['data-book-fullscreen'] = me.fullscreen ? 'true' : null;
+        root['data-book-fullscreen'] = me.fullscreen || me.isViewportFullscreenActive() ? 'true' : null;
         root.cn = [
             stage,
             {tag: 'nav', cls: ['neo-book-controls'], 'aria-label': 'Book navigation', cn: [
@@ -1090,7 +1139,7 @@ class GalleryBook extends Component {
             me.renderContentsPanel(chapters, pages)
         ];
 
-        if (me.mounted) me.update()
+        if (me.mounted && !silent) me.update()
     }
 
     /**
@@ -1628,5 +1677,14 @@ class GalleryBook extends Component {
         }
     }
 }
+
+/**
+ * Fires after the open page changed, by a page turn or by writing `pageId`, not at creation. A turn reports the page
+ * once its animation ended. The id is null on the cover.
+ * @event changePage
+ * @param {Object}      data
+ * @param {String|null} data.oldPageId
+ * @param {String|null} data.pageId
+ */
 
 export default Neo.setupClass(GalleryBook);

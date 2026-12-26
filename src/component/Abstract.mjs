@@ -12,11 +12,14 @@ import VNodeUtil        from '../util/VNode.mjs';
 import {isDescriptor}   from '../core/ConfigSymbols.mjs';
 
 const
-    closestController   = Symbol.for('closestController'),
     closestProvider     = Symbol.for('closestProvider'),
     twoWayBindingSymbol = Symbol.for('twoWayBinding');
 
 /**
+ * @summary The shared part of class-based and functional components: events, DOM listeners, bindings and rendering.
+ *
+ * It also holds the localization configs and `t()`. Extend {@link Neo.component.Base} for a component with its own
+ * `vdom`, or {@link Neo.functional.component.Base} for one written as `createVdom()`.
  * @class Neo.component.Abstract
  * @extends Neo.core.Base
  * @mixes Neo.component.mixin.DomEvents
@@ -36,7 +39,8 @@ class Abstract extends Base {
          */
         ntype: 'abstract-component',
         /**
-         * Additional namespaces to load theme files for.
+         * Additional namespaces to load theme files for, on a class or on a single instance. The component appears once
+         * they are there.
          * @member {String[]|null} additionalThemeFiles=null
          * @example ['Workstation.view.Viewport']
          */
@@ -396,7 +400,7 @@ class Abstract extends Base {
      */
     afterSetMounted(value, oldValue) {
         if (oldValue !== undefined) {
-            const me = this;
+            let me = this;
 
             if (value) { // mount
                 me.initDomEvents?.();
@@ -434,8 +438,13 @@ class Abstract extends Base {
      * @protected
      */
     afterSetParentComponent(value, oldValue) {
-        ComponentManager.onParentComponentChange(this, oldValue);
-        oldValue !== undefined && this.syncLocaleRegistration(true)
+        let me = this;
+
+        ComponentManager.onParentComponentChange(me, oldValue);
+        if (oldValue !== undefined) {
+            me.syncLocaleRegistration(true);
+            me.syncModalPortalOwner(true)
+        }
     }
 
     /**
@@ -445,8 +454,13 @@ class Abstract extends Base {
      * @protected
      */
     afterSetParentId(value, oldValue) {
-        ComponentManager.onParentIdChange(this, oldValue);
-        oldValue !== undefined && this.syncLocaleRegistration(true)
+        let me = this;
+
+        ComponentManager.onParentIdChange(me, oldValue);
+        if (oldValue !== undefined) {
+            me.syncLocaleRegistration(true);
+            me.syncModalPortalOwner(true)
+        }
     }
 
     /**
@@ -467,14 +481,17 @@ class Abstract extends Base {
      * @protected
      */
     afterSetWindowId(value, oldValue) {
-        const me = this;
+        let me = this;
 
         if (value) {
             me.controller && (me.controller.windowId = value);
             me.localeProvider && me.#ownsLocaleProvider && (me.localeProvider.windowId = value);
             me.stateProvider && (me.stateProvider.windowId = value);
 
-            Neo.currentWorker.insertThemeFiles(value, me.__proto__)
+            Neo.currentWorker.insertThemeFiles(value, me.__proto__);
+
+            // An instance can name more than its class
+            me.additionalThemeFiles?.forEach(name => Neo.currentWorker.insertThemeFiles(value, null, name))
         }
 
         // If a component gets moved into a different window, an update cycle might still be running.
@@ -529,6 +546,22 @@ class Abstract extends Base {
     }
 
     /**
+     * @summary Ref-counts nested `silentVdomUpdate` toggles so inner silent scopes cannot unsilence an outer batch.
+     * Triggered before the silentVdomUpdate config gets changed.
+     * @param {Boolean}        value    True enters a silent scope; any other value leaves one
+     * @param {Boolean|Number} oldValue Prior silence depth
+     * @returns {Number}
+     * @protected
+     */
+    beforeSetSilentVdomUpdate(value, oldValue) {
+        if (value === true) {
+            return Neo.isNumber(oldValue) ? (oldValue + 1) : 1
+        }
+
+        return (Neo.isNumber(oldValue) && oldValue > 0) ? (oldValue - 1) : 0
+    }
+
+    /**
      * Triggered before the stateProvider config gets changed.
      * Creates a state.Provider instance if needed.
      * @param {Object} value
@@ -566,7 +599,7 @@ class Abstract extends Base {
             if (parentId === 'document.body') {
                 Neo.applyDeltas(this.windowId, {action: 'removeNode', id: this.vdom.id})
             } else {
-                const parentVdom = parent.vdom;
+                let parentVdom = parent.vdom;
 
                 VDomUtil.removeVdomChild(parentVdom, this.vdom.id);
                 parent[silent ? '_vdom' : 'vdom'] = parentVdom
@@ -732,6 +765,16 @@ class Abstract extends Base {
     }
 
     /**
+     * @summary What of this component brings theme sheets: the component, and the parts it holds which are none
+     * themselves. It appears once all these sheets are there.
+     * @returns {Neo.core.Base[]}
+     * @protected
+     */
+    getThemedParts() {
+        return [this]
+    }
+
+    /**
      * @param args
      */
     initConfig(...args) {
@@ -833,13 +876,16 @@ class Abstract extends Base {
     }
 
     /**
-     * Change multiple configs at once, ensuring that all afterSet methods get all new assigned values
-     * @param {Object} values={}
-     * @param {Boolean} silent=false
+     * @summary Applies multiple config changes in one ref-counted silent batch and returns a promise settling with the update cycle.
+     * Change multiple configs at once, ensuring that all afterSet methods get all new assigned values.
+     * When nested inside an outer silent scope, `promiseUpdate()` parks its callback on the pending cycle without
+     * triggering an extra render so the inner promise still resolves after the outer render completes.
+     * @param {Object}  [values={}]     Config and field values to apply
+     * @param {Boolean} [silent=false]  True suppresses the trailing VDOM flush
      * @returns {Promise<*>}
      */
     set(values={}, silent=false) {
-        const
+        let
             me        = this,
             wasHidden = me.hidden;
 
@@ -858,14 +904,21 @@ class Abstract extends Base {
     }
 
     /**
+     * @summary Applies multiple config changes inside a ref-counted silent VDOM scope that always balances in `finally`.
      * A silent version of set(), which does not trigger a vdom update at the end.
      * Useful for batching multiple config changes.
-     * @param {Object} values={}
+     * @param {Object} [values={}] Config and field values to apply
      */
     setSilent(values={}) {
-        this.silentVdomUpdate = true;
-        super.set(values);
-        this.silentVdomUpdate = false
+        let me = this;
+
+        me.silentVdomUpdate = true;
+
+        try {
+            super.set(values)
+        } finally {
+            !me.isDestroyed && (me.silentVdomUpdate = false)
+        }
     }
 
     /**
@@ -1066,5 +1119,42 @@ class Abstract extends Base {
         }
     }
 }
+
+/**
+ * Fires after `focusEnter`, `focusLeave` or `focusMove`, with the same data.
+ * @event focusChange
+ * @param {Object}             data
+ * @param {Neo.component.Base} data.component
+ * @param {Object[]}           [data.oldPath] Not after `focusEnter`
+ * @param {Object[]}           [data.path]    Not after `focusLeave`
+ */
+
+/**
+ * Fires when the focus enters the component, its children included.
+ * @event focusEnter
+ * @param {Object}             data
+ * @param {Neo.component.Base} data.component
+ * @param {Object[]}           data.path            The DOM nodes the focus is in, from the inside out
+ * @param {Object}             [data.relatedTarget] The node which lost the focus
+ */
+
+/**
+ * Fires when the focus leaves the component, its children included. When it moves on to another component, `oldPath`
+ * holds the nodes it is in now and `relatedTarget` the node which lost it.
+ * @event focusLeave
+ * @param {Object}             data
+ * @param {Neo.component.Base} data.component
+ * @param {Object[]}           data.oldPath         The DOM nodes the focus was in, from the inside out
+ * @param {Object}             [data.relatedTarget] The node which got the focus, if any
+ */
+
+/**
+ * Fires when the focus moves between two children of the component, on the closest component around both.
+ * @event focusMove
+ * @param {Object}             data
+ * @param {Neo.component.Base} data.component
+ * @param {Object[]}           data.oldPath   The DOM nodes the focus was in, from the inside out
+ * @param {Object[]}           data.path      The DOM nodes it is in now
+ */
 
 export default Neo.setupClass(Abstract);

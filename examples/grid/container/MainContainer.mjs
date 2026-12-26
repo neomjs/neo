@@ -6,6 +6,7 @@ import ColumnModel           from '../../../src/selection/grid/ColumnModel.mjs';
 import ConfigurationViewport from '../../ConfigurationViewport.mjs';
 import GridContainer         from '../../../src/grid/Container.mjs';
 import MainStore             from './MainStore.mjs';
+import NumberField           from '../../../src/form/field/Number.mjs';
 import Radio                 from '../../../src/form/field/Radio.mjs';
 import RowModel              from '../../../src/selection/grid/RowModel.mjs';
 
@@ -82,14 +83,14 @@ class MainContainer extends ConfigurationViewport {
     }
 
     /**
-     * @summary Exposes radio controls for all six grid selection models.
+     * @summary Exposes radio controls for all six grid selection models, and the height of the rows.
      * @returns {Object[]}
      */
     createConfigurationComponents() {
         let me               = this,
             {selectionModel} = me.exampleComponent.view;
 
-        const radioDefaults = {
+        let radioDefaults = {
             module        : Radio,
             hideValueLabel: false,
             labelText     : '',
@@ -128,6 +129,15 @@ class MainContainer extends ConfigurationViewport {
             checked   : selectionModel.ntype === 'selection-grid-cellcolumnrowmodel',
             listeners : {change: me.onRadioViewChange.bind(me, CellColumnRowModel)},
             valueLabel: 'Cell & Column & Row'
+        }, {
+            module   : NumberField,
+            labelText: 'rowHeight',
+            listeners: {change: me.onConfigChange.bind(me, 'rowHeight')},
+            maxValue : 60,
+            minValue : 20,
+            stepSize : 1,
+            style    : {marginTop: '10px'},
+            value    : me.exampleComponent.rowHeight
         }]
     }
 

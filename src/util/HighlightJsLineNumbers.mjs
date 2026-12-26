@@ -39,7 +39,7 @@ class HighlightJsLineNumbers extends Base {
      * @returns {String}
      */
     format(format, args) {
-        return format.replace(formatRegex, function(m, n){
+        return format.replace(formatRegex, (m, n) => {
             return args[n] !== undefined ? args[n] : m
         })
     }

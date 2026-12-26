@@ -1,7 +1,6 @@
 :root .neo-theme-cyberpunk {
     --neo-button-background-color                   : transparent;
     --neo-button-background-color-active            : var(--neo-color-background-surface-raised);
-    --neo-button-background-color-disabled          : transparent;
     --neo-button-background-color-hover             : var(--neo-color-background-accent-subtle);
     --neo-button-background-color-pressed           : var(--neo-color-background-accent-subtle);
     --neo-button-background-image                   : none;
@@ -69,13 +68,13 @@
 
     /* {module: Button, ui: --ghost} */
     --neo-button-ghost-background-color-active      : var(--neo-color-background-surface-raised);
-    --neo-button-ghost-background-color-disabled    : inherit;
     --neo-button-ghost-background-color-hover       : transparent;
     --neo-button-ghost-background-color-pressed     : transparent;
     --neo-button-ghost-badge-background-color       : var(--neo-color-background-danger-subtle);
     --neo-button-ghost-badge-color                  : var(--neo-color-text-danger);
+    --neo-button-ghost-border                       : 1px solid transparent;
     --neo-button-ghost-border-active                : 1px solid var(--neo-color-border-accent);
-    --neo-button-ghost-border-disabled              : inherit;
+    --neo-button-ghost-border-disabled              : 1px solid transparent;
     --neo-button-ghost-border-hover                 : 1px solid var(--neo-color-border-accent);
     --neo-button-ghost-border-pressed               : 1px solid var(--neo-color-border-accent);
     --neo-button-ghost-glyph-color-active           : var(--neo-color-text-default);
@@ -92,7 +91,7 @@
     /* {module: Button, ui: --secondary} */
     --neo-button-secondary-background-color         : var(--neo-color-background-accent);
     --neo-button-secondary-background-color-active  : var(--neo-color-background-surface-raised);
-    --neo-button-secondary-background-color-disabled: inherit;
+    --neo-button-secondary-background-color-disabled: var(--neo-color-background-disabled);
     --neo-button-secondary-background-color-hover   : var(--neo-color-background-accent-hover);
     --neo-button-secondary-background-color-pressed : var(--neo-color-background-accent);
     --neo-button-secondary-badge-background-color   : var(--neo-color-background-danger-subtle);

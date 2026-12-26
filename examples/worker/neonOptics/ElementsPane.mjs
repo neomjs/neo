@@ -2,8 +2,8 @@ import Button        from '../../../src/button/Base.mjs';
 import Component     from '../../../src/component/Base.mjs';
 import Container     from '../../../src/container/Base.mjs';
 import GridContainer from '../../../src/grid/Container.mjs';
+import OpticsPhysics from './OpticsPhysics.mjs';
 import RowModel      from '../../../src/selection/grid/RowModel.mjs';
-import {MATERIALS}   from './physics.mjs';
 
 /**
  * @summary Interactive Optical Elements Grid and Inspector pane bound to the shared `elements` store.
@@ -322,7 +322,7 @@ class ElementsPane extends Container {
      */
     onMaterialClick(data) {
         let me  = this,
-            mat = MATERIALS[data.component.material],
+            mat = OpticsPhysics.MATERIALS[data.component.material],
             rec = me.store?.get(me.selectedId),
             strength;
 

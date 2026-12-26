@@ -207,7 +207,7 @@ class MainContainer extends Viewport {
      * @protected
      */
     beforeSetStateProvider(value, oldValue) {
-        const provider = super.beforeSetStateProvider(value, oldValue);
+        let provider = super.beforeSetStateProvider(value, oldValue);
 
         if (provider && !provider.getDataConfig('saved')) {
             provider.setDataAtSameLevel('saved', provider.getData('settings'))
@@ -245,7 +245,7 @@ class MainContainer extends Viewport {
      * @summary Saves a session snapshot and confirms it through the existing Toast manager.
      */
     onSaveSettings() {
-        let me = this,
+        let me       = this,
             provider = me.getStateProvider();
 
         provider.setData('saved', {...provider.getData('settings')});

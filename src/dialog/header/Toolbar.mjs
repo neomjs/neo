@@ -44,7 +44,8 @@ class Toolbar extends Base {
          */
         actions: ['maximize', 'close'],
         /**
-         * @member {String|null} title=null
+         * @member {String|null} title_=null
+         * @reactive
          */
         title_: null
     }
@@ -96,5 +97,14 @@ class Toolbar extends Base {
         })
     }
 }
+
+/**
+ * Fires when a dialog header action invokes the toolbar's generic action handler.
+ * @event headerAction
+ * @param {Object} data
+ * @param {String} data.action             The action name
+ * @param {Neo.component.Base} data.component The action component
+ * @param {Neo.dialog.header.Toolbar} data.scope This header toolbar
+ */
 
 export default Neo.setupClass(Toolbar);

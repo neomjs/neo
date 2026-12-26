@@ -116,7 +116,7 @@ class DemoBTourHost extends Base {
      * @param {Number} count
      */
     setPipProgress(count) {
-        const pips = this.getReference('tour-pips-b');
+        let pips = this.getReference('tour-pips-b');
 
         if (pips) {
             let {vdom} = pips;
@@ -136,7 +136,7 @@ class DemoBTourHost extends Base {
      * @param {String} text
      */
     setTourCaption(text) {
-        const caption = this.getReference('tour-caption-b');
+        let caption = this.getReference('tour-caption-b');
 
         caption && (caption.html = text)
     }

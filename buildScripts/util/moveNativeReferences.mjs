@@ -12,10 +12,6 @@ import {keyName, visitNodes} from './moveSourceTransforms.mjs';
 
 /** @summary Source-bound native readers and the carrier transforms that authorize their admission. */
 export const nativeReaderContracts = [{
-    root  : 'workspace', file: 'docs/app/view/MainContainerController.mjs', owner: 'MainContainerController',
-    method: 'onExamplesListLeafClick', carrier: 'docs/examples.json:path', expressions: ['record.path', 'path'],
-    hash  : 'b49f3bf9143b7c74887eb16b980a473b8e656ca20a3ec10980f6944b0ed09ab3'
-}, {
     root  : 'engine', file: 'src/container/Base.mjs', owner: 'Container',
     method: 'loadItems', carrier: 'loadItems:modules', expressions: ['modulePath'],
     hash  : 'ec282aaae21862f80afa231b932650a68557a9aa4144aafdc7a0df697d87d7a1'

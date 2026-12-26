@@ -62,7 +62,6 @@ class ColumnsViewport extends Viewport {
                 module: Component,
                 cls   : ['studio-brand'],
                 vdom  : {
-                    tag: 'div',
                     cn : [
                         {tag: 'span', cls: ['studio-title'],    text: 'Atelier Nord · Commissions'},
                         {tag: 'span', cls: ['studio-subtitle'], text: '20 studio commissions · Reorder, fold & lock stages'}
@@ -73,7 +72,6 @@ class ColumnsViewport extends Viewport {
                 cls      : ['studio-state-pill'],
                 reference: 'statePill',
                 vdom     : {
-                    tag: 'div',
                     cn : [
                         {tag: 'span', cls: ['studio-state-folded'], text: '1 folded (Archive)'},
                         {tag: 'span', cls: ['studio-state-sep'],    text: '·'},
@@ -83,9 +81,11 @@ class ColumnsViewport extends Viewport {
             }, {
                 module   : Button,
                 cls      : ['studio-reset-btn'],
+                disabled : true,
                 handler  : 'up.onResetClick',
+                iconCls  : 'fa fa-rotate-left',
                 reference: 'resetButton',
-                text     : '↺ Reset arrangement'
+                text     : 'Reset arrangement'
             }, {
                 module: ThemeSwitcher
             }]
@@ -97,9 +97,10 @@ class ColumnsViewport extends Viewport {
                 module   : Component,
                 cls      : ['studio-order-readout'],
                 reference: 'orderReadout',
+                role     : 'status',
                 vdom     : {
-                    tag: 'div',
-                    cn : [
+                    'aria-live': 'polite',
+                    cn         : [
                         {tag: 'span', cls: ['studio-order-label'], text: 'Stage order:'},
                         {
                             tag : 'span',
@@ -112,7 +113,6 @@ class ColumnsViewport extends Viewport {
                 module: Component,
                 cls   : ['studio-hint'],
                 vdom  : {
-                    tag: 'div',
                     cn : [{
                         tag : 'span',
                         text: 'Drag Review in front of In work · Open the Archive strip · Delivered stays locked'
@@ -138,6 +138,13 @@ class ColumnsViewport extends Viewport {
     }
 
     /**
+     * Seed `status|order` of each commission keyed by `id`: the card placements Reset restores.
+     * @member {Map<String, String>|null} #cardBaseline=null
+     * @private
+     */
+    #cardBaseline = null
+
+    /**
      * @type {Set<Neo.board.Column>}
      * @private
      */
@@ -147,7 +154,7 @@ class ColumnsViewport extends Viewport {
      * @summary Attaches collapse listeners to newly projected columns so the summary bar tracks folded strips live.
      */
     bindColumnListeners() {
-        const
+        let
             me    = this,
             board = me.getReference('board');
 
@@ -163,15 +170,27 @@ class ColumnsViewport extends Viewport {
     }
 
     /**
+     * @summary A commission's stage and its order inside that stage, as one comparable string.
+     * @param {Object} record
+     * @returns {String}
+     * @protected
+     */
+    getCardPlacement(record) {
+        return `${record.status}|${record.order}`
+    }
+
+    /**
      * @summary Wires store and board listeners once constructed and renders the initial stage-order readout.
      */
     onConstructed() {
         super.onConstructed();
 
-        const
+        let
             me    = this,
             board = me.getReference('board'),
             store = me.getStateProvider().getStore('commissions');
+
+        me.#cardBaseline = new Map(store.items.map(record => [record.id, me.getCardPlacement(record)]));
 
         store.on({
             load        : me.syncArrangementSummary,
@@ -191,13 +210,14 @@ class ColumnsViewport extends Viewport {
 
     /**
      * @summary Restores the initial six-stage column order, `Archive` folded state, `Delivered` lock, and 20 commission
-     * placements.
+     * placements, announces the reset, and hands focus to the board's first control as the disabled button lets go.
      */
     onResetClick() {
-        const
-            me    = this,
-            board = me.getReference('board'),
-            store = me.getStateProvider().getStore('commissions');
+        let
+            me          = this,
+            board       = me.getReference('board'),
+            resetButton = me.getReference('resetButton'),
+            store       = me.getStateProvider().getStore('commissions');
 
         if (!board || !store) {
             return
@@ -208,19 +228,24 @@ class ColumnsViewport extends Viewport {
         board.columns = cloneInitialColumns();
 
         me.bindColumnListeners();
-        me.syncArrangementSummary()
+        me.syncArrangementSummary();
+
+        board.announce('Arrangement reset: commissions back in their first stages, Archive folded, Delivered locked.');
+        board.focus({children: true, restoreFrom: resetButton?.id})
     }
 
     /**
-     * @summary Updates the live stage-order text line, folded/locked status pill, and reset button active highlight.
+     * @summary Updates the live stage-order text line and folded/locked status pill, and enables the reset button with
+     * its active highlight while the columns or any commission card differ from the first frame.
      */
     syncArrangementSummary() {
-        const
+        let
             me           = this,
             board        = me.getReference('board'),
             orderReadout = me.getReference('orderReadout'),
             statePill    = me.getReference('statePill'),
-            resetButton  = me.getReference('resetButton');
+            resetButton  = me.getReference('resetButton'),
+            store        = me.getStateProvider().getStore('commissions');
 
         if (!board || !orderReadout || !statePill || !resetButton) {
             return
@@ -228,18 +253,20 @@ class ColumnsViewport extends Viewport {
 
         me.bindColumnListeners();
 
-        const columns = board.getColumns();
+        let columns = board.getColumns();
 
         if (!columns.length) {
             return
         }
 
-        const
+        let
             orderText    = columns.map(col => col.title ?? col.status).join(' → '),
             foldedTitles = columns.filter(col => col.collapsed).map(col => col.title ?? col.status),
             lockedTitles = columns.filter(col => col.locked).map(col => col.title ?? col.status),
             orderChanged = columns.some((col, index) => col.status !== INITIAL_COLUMNS[index]?.status ||
-                Boolean(col.collapsed) !== Boolean(INITIAL_COLUMNS[index]?.collapsed));
+                Boolean(col.collapsed) !== Boolean(INITIAL_COLUMNS[index]?.collapsed)),
+            cardsMoved   = store.items.some(record => me.#cardBaseline?.get(record.id) !== me.getCardPlacement(record)),
+            isDirty      = orderChanged || cardsMoved;
 
         orderReadout.vdom.cn[1].text = orderText;
         orderReadout.update();
@@ -252,7 +279,8 @@ class ColumnsViewport extends Viewport {
             : 'No stage locked';
         statePill.update();
 
-        resetButton.toggleCls('is-customized', orderChanged)
+        resetButton.disabled = !isDirty;
+        resetButton.toggleCls('is-customized', isDirty)
     }
 }
 

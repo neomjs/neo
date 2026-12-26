@@ -82,7 +82,7 @@ class Events extends Store {
             return []
         }
 
-        const
+        let
             startMs   = start instanceof Date ? start.getTime() : new Date(start).getTime(),
             endMs     = end   instanceof Date ? end.getTime()   : new Date(end).getTime(),
             filterRes = resourceId !== null && resourceId !== undefined,
@@ -94,13 +94,13 @@ class Events extends Store {
         }
 
         for (let i = 0; i < count; i++) {
-            const record = store.getAt(i);
+            let record = store.getAt(i);
 
             if (!record || (filterRes && !Events.sameResourceId(record.resourceId, resourceId))) {
                 continue
             }
 
-            const
+            let
                 recStart = record.startDate instanceof Date ? record.startDate.getTime() : new Date(record.startDate).getTime(),
                 recEnd   = record.endDate   instanceof Date ? record.endDate.getTime()   : new Date(record.endDate).getTime();
 

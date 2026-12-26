@@ -534,33 +534,262 @@ test.describe('Grid scroll pages: fixed rows past the cap', () => {
                 view.isThumbDragging   = false;
                 VdomHelper.updateBatch = originalUpdateBatch
             }
+        });
+
+        test('filtering or clearing to no rows drops both inline heights; restoring rows brings them back', async () => {
+            let {body, verticalScrollbar, view} = grid,
+                expectEmpty                     = () => {
+                    expect(view.getScrollExtent()).toBe(0);
+                    expect(view.paged).toBe(false);
+                    expect(body.vdom.height).toBeUndefined();
+                    expect(body.vnode.style?.height).toBeFalsy();
+                    expect(verticalScrollbar.vdom.cn[0].height).toBeUndefined()
+                };
+
+            store.filters = [{property: 'id', operator: '<', value: 0}];
+            await view.promiseUpdate();
+            expect(store.count).toBe(0);
+            expectEmpty();
+
+            store.filters = null;
+            await view.promiseUpdate();
+            expect(view.paged).toBe(true);
+            expect(body.vdom.height).toBe(`${maxHeight}px`);
+            expect(verticalScrollbar.vdom.cn[0].height).toBe(`${maxHeight}px`);
+
+            store.clear();
+            await view.promiseUpdate();
+            expectEmpty()
+        });
+
+        test('replacing the store with an empty one or null drops both inline heights',async () => {
+            let {body, verticalScrollbar, view} = grid,
+                empty                           = createStore(0);
+
+            grid.store = empty;
+            await view.promiseUpdate();
+
+            expect(view.getScrollExtent()).toBe(0);
+            expect(view.paged).toBe(false);
+            expect(body.vdom.height).toBeUndefined();
+            expect(verticalScrollbar.vdom.cn[0].height).toBeUndefined();
+
+            // swapping a populated store back in sizes both again, without a load
+            grid.store = store;
+            await view.promiseUpdate();
+            expect(body.vdom.height).toBe(`${maxHeight}px`);
+            expect(verticalScrollbar.vdom.cn[0].height).toBe(`${maxHeight}px`);
+            expect(view.paged).toBe(true);
+
+            // detaching the store entirely drops them again
+            grid.store = null;
+            await view.promiseUpdate();
+            expect(view.getScrollExtent()).toBe(0);
+            expect(view.paged).toBe(false);
+            expect(body.vdom.height).toBeUndefined();
+            expect(body.vnode.style?.height).toBeFalsy();
+            expect(verticalScrollbar.vdom.cn[0].height).toBeUndefined();
+
+            // re-attaching the populated store after null restores both, without a load
+            grid.store = store;
+            await view.promiseUpdate();
+            expect(view.getScrollExtent()).toBe(extent);
+            expect(view.paged).toBe(true);
+            expect(body.vdom.height).toBe(`${maxHeight}px`);
+            expect(verticalScrollbar.vdom.cn[0].height).toBe(`${maxHeight}px`);
+            empty.destroy()
+        });
+
+        test('destroying the grid does not resize what it tears down', async () => {
+            let {verticalScrollbar, view} = grid,
+                calls                     = 0;
+
+            view.updateScrollHeight = verticalScrollbar.updateScrollHeight = () => calls++;
+
+            grid.destroy();
+            expect(calls).toBe(0);
+
+            // afterEach tears down a live grid
+            grid = await createGrid(store)
         })
     })
 });
 
 test.describe('Grid scroll pages: content-sized rows past the cap', () => {
-    let errors, grid, original, store;
+    let errors, grid, metas, originalError, store;
+
+    const heightsOf = heights => new Map(
+        Object.entries(heights).map(([id, height]) => [grid.view.getRecordId(store.get(Number(id))), height])
+    );
 
     test.beforeEach(async () => {
-        errors   = [];
-        original = console.error;
+        errors        = [];
+        metas         = [];
+        originalError = console.error;
         console.error = (...args) => errors.push(args);
 
         store = createStore(count);
-        grid  = await createGrid(store, {contentSizedRows: true})
+        grid  = await createGrid(store, {contentSizedRows: true});
+
+        let {view} = grid,
+            meta   = view.getVdomUpdateMeta.bind(view);
+
+        view.getVdomUpdateMeta = () => {
+            let value = meta();
+            metas.push(value);
+            return value
+        }
     });
 
     test.afterEach(async () => {
-        console.error = original;
-        await grid.timeout(20);
+        console.error = originalError;
+        await expect.poll(() => grid.body.isScrolling).toBe(false);
         grid?.destroy();
         store?.destroy()
     });
 
-    test('refuse to page: one named error, and the extent stops at the cap', async () => {
-        let {body, view} = grid,
-            refusals     = () => errors.filter(([message]) => String(message).includes('content-sized rows reach past'));
+    test('page by default past the cap: thumb drag, crossing, and keyboard navigation reach every row', async () => {
+        let {body, scrollManager, verticalScrollbar, view} = grid,
+            originalScrollTo                               = Neo.main.DomAccess.scrollTo,
+            scrolls                                        = [];
 
+        scrollManager.rowHoverSync  = false;
+        Neo.main.DomAccess.scrollTo = ({value}) => scrolls.push(value);
+
+        try {
+            view.maxScrollHeight = maxHeight;
+            await view.promiseUpdate();
+            metas.length = 0;
+
+            expect(errors, 'content-sized paging logs no refusal error').toEqual([]);
+            expect(view.paged).toBe(true);
+            expect(body.vdom.height).toBe(`${maxHeight}px`);
+            expect(verticalScrollbar.vdom.cn[0].height).toBe(`${maxHeight}px`);
+
+            // Continuous page crossing
+            view.syncBodies(1990);
+            await view.promiseUpdate();
+            expect(view.pageOffset).toBe(0);
+
+            view.syncBodies(2090);
+            await view.promiseUpdate();
+            expect(view.pageOffset).toBe(Math.round(step));
+            expect(view.scrollTop).toBe(2090);
+            expect(metas.filter(meta => meta.scrollCorrection)).toEqual([
+                {scrollCorrection: -Math.round(step), scrollEpoch: 1, scrollTop: 2090 - Math.round(step)}
+            ]);
+
+            // Keyboard navigation routes through View#scrollToOffset in one update without raw DomAccess.scrollTo
+            metas.length = 0;
+            view.scrollByRows(0, count - 1);
+            await view.promiseUpdate();
+
+            expect(scrolls, 'paged content-sized scrollRowIntoView uses correction channel, not raw scrollTo').toEqual([]);
+            expect(view.mountedRows[1]).toBe(count);
+            expect(view.pageOffset).toBe(extent - maxHeight);
+            expect(view.scrollTop - view.pageOffset).toBeLessThanOrEqual(maxHeight - viewport);
+
+            // Thumb drag back to top and bottom reaches both ends without correction
+            metas.length         = 0;
+            view.isThumbDragging = true;
+            scrollManager.onContainerScroll({
+                scrollLeft: 0,
+                scrollTop : maxHeight - viewport,
+                target    : {data: {scrollEpoch: String(view.rowScroll.scrollEpoch)}, id: view.id, scrollTop: maxHeight - viewport}
+            });
+            await expect.poll(() => view.scrollTop).toBe(extent - viewport);
+            await expect.poll(() => view.isVdomUpdating || view.needsVdomUpdate).toBe(false);
+            expect(view.mountedRows[1]).toBe(count);
+            expect(metas.some(meta => meta.scrollCorrection)).toBe(false);
+            view.isThumbDragging = false
+        } finally {
+            Neo.main.DomAccess.scrollTo = originalScrollTo
+        }
+    });
+
+    test('height and estimate mutations compose anchor shifts with page-step shifts across paged transitions', async () => {
+        let {view}   = grid,
+            geometry = view.rowGeometry;
+
+        view.maxScrollHeight = maxHeight;
+        await view.promiseUpdate();
+
+        // Jump halfway down (row 5000 + 10px inside)
+        let startLogical = geometry.offsetAt(5000) + 10;
+
+        view.scrollToOffset(startLogical);
+        await view.promiseUpdate();
+        expect(view.pageOffset).toBeGreaterThan(0);
+
+        let anchorOffsetBefore = view.scrollTop - geometry.offsetAt(5000),
+            physicalBefore     = view.scrollTop - view.pageOffset,
+            epochBefore        = view.rowScroll.scrollEpoch;
+
+        metas.length = 0;
+
+        // Grow rows above anchor AND refine estimate from 40 -> 60 (extent jumps 400k -> ~600k)
+        view.setRowHeights(heightsOf({10: 60, 20: 60}), true);
+        await view.promiseUpdate();
+
+        let corrections   = metas.filter(meta => meta.scrollCorrection),
+            physicalAfter = view.scrollTop - view.pageOffset;
+
+        expect(geometry.estimate).toBe(60);
+        expect(view.scrollTop - geometry.offsetAt(5000), 'anchor row keeps exact screen offset across estimate + page jump').toBe(anchorOffsetBefore);
+        expect(view.startIndex).toBe(5000);
+        expect(physicalAfter).toBeGreaterThanOrEqual(0);
+        expect(physicalAfter).toBeLessThanOrEqual(maxHeight - viewport);
+        expect(corrections, 'one composed physical correction ships in one update').toHaveLength(1);
+        expect(corrections[0].scrollCorrection).toBe(physicalAfter - physicalBefore);
+        expect(view.reconcileScrollTop(physicalBefore, String(epochBefore)), 'pre-ack main-thread report reconciles to exact post-mutation logical offset').toBe(view.scrollTop);
+        expect(view.reconcileScrollTop(physicalAfter, String(corrections[0].scrollEpoch))).toBe(view.scrollTop);
+
+        // Shrink back from paged -> unpaged while keeping anchor row pinned (zero teleportation)
+        let largeCap     = 450000,
+            anchorBefore = view.scrollTop - geometry.offsetAt(5000);
+
+        view.maxScrollHeight = largeCap;
+        await view.promiseUpdate();
+        expect(view.paged).toBe(true); // ~600k > 450k
+        expect(view.pageOffset).toBeGreaterThan(0);
+
+        let physBeforeReset = view.scrollTop - view.pageOffset;
+        metas.length = 0;
+
+        view.resetRowHeights(); // estimate drops 60 -> 40, extent drops ~600k -> 400k <= 450k (unpaged!)
+        await view.promiseUpdate();
+
+        expect(view.paged).toBe(false);
+        expect(view.pageOffset).toBe(0);
+        expect(view.scrollTop - geometry.offsetAt(5000), 'paged -> unpaged transition preserves anchor row without teleportation').toBe(anchorBefore);
+        expect(view.startIndex).toBe(5000);
+        expect(metas.filter(meta => meta.scrollCorrection).map(m => m.scrollCorrection)).toEqual([view.scrollTop - physBeforeReset]);
+
+        // Unpaged -> Paged transition when an extra height pushes extent past cap while scrolled down
+        view.maxScrollHeight = 400100;
+        await view.promiseUpdate();
+        expect(view.paged).toBe(false);
+
+        let anchorBeforeGrow = view.scrollTop - geometry.offsetAt(5000),
+            physBeforeGrow   = view.scrollTop;
+
+        metas.length = 0;
+        view.setRowExtraHeights(heightsOf({10: 5000}));
+        await view.promiseUpdate();
+
+        expect(view.paged).toBe(true);
+        expect(view.pageOffset).toBeGreaterThan(0);
+        expect(view.scrollTop - geometry.offsetAt(5000), 'unpaged -> paged transition keeps anchor row pinned').toBe(anchorBeforeGrow);
+        expect(metas.filter(meta => meta.scrollCorrection).map(m => m.scrollCorrection)).toEqual([
+            (view.scrollTop - view.pageOffset) - physBeforeGrow
+        ])
+    });
+
+    test('explicit RowScroll#allowPaging: false refuses to page with one named error and stops at the cap', async () => {
+        let {body, view} = grid,
+            refusals     = () => errors.filter(([message]) => String(message).includes('allowPaging: false'));
+
+        view.rowScroll       = {allowPaging: false};
         view.maxScrollHeight = maxHeight;
         await view.promiseUpdate();
 

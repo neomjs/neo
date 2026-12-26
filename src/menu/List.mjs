@@ -334,6 +334,20 @@ class List extends BaseList {
     }
 
     /**
+     * @summary Propagates windowId changes to cached submenus so the full cascade stays in the same window.
+     * @param {Number|null} value
+     * @param {Number|null} oldValue
+     * @protected
+     */
+    afterSetWindowId(value, oldValue) {
+        super.afterSetWindowId(value, oldValue);
+
+        Object.values(this.subMenuMap || {}).forEach(menu => {
+            menu.windowId = value
+        })
+    }
+
+    /**
      * @summary Syncs explicit `z-index` overrides onto root style and cached submenus; `null` defers to `.neo-floating`.
      * @param {Number|null} value
      * @param {Number|null} oldValue
@@ -397,7 +411,7 @@ class List extends BaseList {
             value = {model: value.model.constructor, module: Store}
         }
 
-        return super.beforeSetStore(value, oldValue)
+        return this.normalizeStore(value, built || Neo.typeOf(value) !== 'NeoInstance')
     }
 
     /**
@@ -1066,11 +1080,12 @@ class List extends BaseList {
                 isRoot         : false,
                 parentComponent: me,
                 // Floating roots keep submenus in their own portal; inline roots escape their host container to body
-                parentId       : me.floating ? me.parentId : 'document.body',
-                parentIndex    : store.indexOf(record),
-                parentMenu     : me,
-                theme          : me.theme,
-                zIndex         : Neo.isNumber(me.zIndex) ? me.zIndex + 1 : null
+                parentId   : me.floating ? me.parentId : 'document.body',
+                parentIndex: store.indexOf(record),
+                parentMenu : me,
+                theme      : me.theme,
+                windowId   : me.windowId,
+                zIndex     : Neo.isNumber(me.zIndex) ? me.zIndex + 1 : null
             }));
 
         // Every way into a submenu comes through here, so this ends a pending rest: a focus rest has no leave event,

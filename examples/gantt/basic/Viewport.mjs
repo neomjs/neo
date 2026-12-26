@@ -52,7 +52,8 @@ class ProjectViewport extends Viewport {
                 {module:Label, cls:['project-title'], text:'Community garden plan'},
                 {module:Label, cls:['project-subtitle'], text:'November · UTC'},
                 '->',
-                {module:Label, cls:['project-save-status'], reference:'save-status', text:''},
+                {module:Label, cls:['project-save-status'], reference:'save-status', role:'status', text:'', vdom:{'aria-live':'polite'}},
+                {module:Button, ui:'secondary', cls:['project-control'], text:'Reset', reference:'reset', handler:'up.onReset'},
                 {module:Button, ui:'secondary', cls:['project-control'], text:'Stripe rows', reference:'stripes', pressed:true, handler:'up.onStripes'},
                 {module:Button, ui:'secondary', cls:['project-control'], text:'Working time', reference:'working', pressed:false, handler:'up.onWorking'},
                 {
@@ -71,7 +72,8 @@ class ProjectViewport extends Viewport {
             ]
         }, {
             module:Gantt, reference:'gantt', flex:1, editable:true, rowHeight:37, barMarginPct:10, animateCascade:true,
-            store:{module:TaskStore, data:tasks, rollupParents:true}, dependencyStore:{module:DependencyStore, data:dependencies},
+            store:{module:TaskStore, data:tasks.map(task => ({...task})), rollupParents:true},
+            dependencyStore:{module:DependencyStore, data:dependencies.map(dep => ({...dep}))},
             dependencyCreation:true, cascadeDependencies:true, showNonWorkingTime:true,
             taskColumns:[{type:'tree',dataField:'title',text:'Task',width:220,locked:'start'}],
             majorTickUnit:'week',
@@ -84,8 +86,9 @@ class ProjectViewport extends Viewport {
         }]
     }
 
-    #write = Promise.resolve()
-    #loading = true
+    #generation = 0
+    #loading    = true
+    #write      = Promise.resolve()
 
     /** @summary Restores this browser's last saved project. */
     onConstructed() {
@@ -95,24 +98,29 @@ class ProjectViewport extends Viewport {
 
     /** @summary Restores saved records and subscribes to subsequent link changes. */
     async loadProject() {
-        const gantt  = this.getReference('gantt');
-        let   status = 'Edits stay on this device';
+        let me         = this,
+            generation = me.#generation,
+            gantt      = me.getReference('gantt'),
+            status     = 'Edits stay on this device';
+
+        gantt.dependencyStore.on('mutate', () => me.saveProject());
+
         try {
-            const {value} = await Neo.main.addon.LocalStorage.readLocalStorageItem({key:storageKey, windowId:this.windowId});
-            if (value && !this.isDestroyed) {
-                const saved = JSON.parse(value);
+            let {value} = await Neo.main.addon.LocalStorage.readLocalStorageItem({key: storageKey, windowId: me.windowId});
+            if (value && !me.isDestroyed && me.#generation === generation) {
+                let saved = JSON.parse(value);
                 if (Array.isArray(saved.tasks) && Array.isArray(saved.dependencies)) {
-                    gantt.store.data = saved.tasks;
+                    gantt.store.data           = saved.tasks;
                     gantt.dependencyStore.data = saved.dependencies
                 }
             }
         } catch {
             status = 'Could not load saved edits'
         }
-        if (!this.isDestroyed) {
-            this.#loading = false;
-            gantt.dependencyStore.on('mutate', () => this.saveProject());
-            this.getReference('save-status').text = status
+
+        if (!me.isDestroyed && me.#generation === generation) {
+            me.#loading = false;
+            me.getReference('save-status').text = status
         }
     }
 
@@ -122,18 +130,18 @@ class ProjectViewport extends Viewport {
     /** @summary Saves all task and dependency records in edit order. */
     saveProject() {
         if (this.#loading || this.isDestroyed) return;
-        const gantt    = this.getReference('gantt');
-        const taskRows = gantt.collectAllTasks().map(task => ({
+        let gantt    = this.getReference('gantt');
+        let taskRows = gantt.collectAllTasks().map(task => ({
             id       : task.id, parentId: task.parentId, isLeaf: task.isLeaf, collapsed: task.collapsed,
             title    : task.title, description: task.description, percentDone: task.percentDone, milestone: task.milestone,
             startDate: task.startDate, endDate: task.endDate, duration: task.duration, durationUnit: task.durationUnit
         }));
-        const links = gantt.dependencyStore.items.map(({id,fromId,toId,type,lag,lagUnit}) => ({id,fromId,toId,type,lag,lagUnit}));
-        const value = JSON.stringify({tasks:taskRows, dependencies:links}), windowId = this.windowId;
+        let links = gantt.dependencyStore.items.map(({id,fromId,toId,type,lag,lagUnit}) => ({id,fromId,toId,type,lag,lagUnit}));
+        let value = JSON.stringify({tasks:taskRows, dependencies:links}), windowId = this.windowId;
         this.getReference('save-status').text = 'Saving…';
-        const write = this.#write.then(() => Neo.main.addon.LocalStorage.updateLocalStorageItem({key:storageKey,value,windowId}));
+        let write = this.#write.then(() => Neo.main.addon.LocalStorage.updateLocalStorageItem({key:storageKey,value,windowId}));
         this.#write = write.catch(() => {});
-        const latest = this.#write;
+        let latest = this.#write;
         write.then(() => {
             if (!this.isDestroyed && this.#write === latest) this.getReference('save-status').text = 'Saved on this device'
         }, () => {
@@ -143,14 +151,14 @@ class ProjectViewport extends Viewport {
 
     /** @summary Toggles the row stripes of every grid body, the locked Task column's included. */
     onStripes() {
-        const {view} = this.getReference('gantt');
+        let {view} = this.getReference('gantt');
         view.stripedRows = !view.stripedRows;
         this.getReference('stripes').pressed = view.stripedRows
     }
 
     /** @summary Toggles use of the project's working calendar. */
     onWorking() {
-        const gantt = this.getReference('gantt');
+        let gantt = this.getReference('gantt');
         gantt.useWorkingTime = !gantt.useWorkingTime;
         this.getReference('working').pressed = gantt.useWorkingTime
     }
@@ -160,6 +168,38 @@ class ProjectViewport extends Viewport {
         this.getReference('gantt').zoomTo('day');
         this.getReference('day').pressed = true;
         this.getReference('week').pressed = false
+    }
+
+    /**
+     * @summary Restores the original seeded plan and clears saved edits from local storage.
+     */
+    onReset() {
+        let me = this;
+
+        if (me.isDestroyed) return;
+
+        let gantt       = me.getReference('gantt'),
+            statusLabel = me.getReference('save-status'),
+            windowId    = me.windowId;
+
+        me.#generation++;
+        me.#loading = true;
+        try {
+            gantt.store.data           = tasks.map(task => ({...task}));
+            gantt.dependencyStore.data = dependencies.map(dep => ({...dep}))
+        } finally {
+            me.#loading = false
+        }
+
+        let clear = me.#write.then(() => Neo.main.addon.LocalStorage.destroyLocalStorageItem({key: storageKey, windowId}));
+        me.#write = clear.catch(() => {});
+        let latest = me.#write;
+
+        clear.then(() => {
+            if (!me.isDestroyed && me.#write === latest) statusLabel.text = 'Original plan restored'
+        }, () => {
+            if (!me.isDestroyed && me.#write === latest) statusLabel.text = 'Could not clear saved edits'
+        })
     }
 
     /** @summary Shows the weekly time scale. */

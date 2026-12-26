@@ -386,20 +386,14 @@ class ArtifactCodec extends Base {
                     case 'StatusBadge': {
                         let rawState = !isUnresolvedBinding(props.state) ? String(props.state || 'neutral') : 'neutral',
                             state    = STATUS_STATES.has(rawState) ? rawState : 'neutral',
-                            labelKey = `label${state[0].toUpperCase()}${state.slice(1)}`;
+                            label    = props.label ?? props.text;
 
                         item.cls   = ['gh-a2ui-badge', ...extraCls];
                         item.flex  = item.flex ?? 'none';
                         item.state = state;
 
-                        ['labelAlert', 'labelError', 'labelInfo', 'labelNeutral', 'labelSuccess'].forEach(key => {
-                            if (typeof props[key] === 'string' && props[key].length > 0) {
-                                item[key] = props[key]
-                            }
-                        });
-
-                        if (!item[labelKey] && !isUnresolvedBinding(props.label ?? props.text) && (props.label ?? props.text) != null) {
-                            item[labelKey] = String(props.label ?? props.text)
+                        if (!isUnresolvedBinding(label) && label != null) {
+                            item.text = String(label)
                         }
                         break
                     }
@@ -522,11 +516,15 @@ class ArtifactCodec extends Base {
                         return
                     }
 
+                    if ((def.type === 'Badge' || def.type === 'StatusBadge') && (key === 'label' || key === 'text') && val === null) {
+                        return
+                    }
+
                     let mappedKey = key === 'label' && (def.type === 'TextField' || def.type === 'NumberField' || def.type === 'CheckBox')
                             ? 'labelText'
                             : key === 'placeholder' && def.type === 'TextField'
                                 ? 'placeholderText'
-                                : key === 'label' && def.type === 'Button'
+                                : key === 'label' && (def.type === 'Button' || def.type === 'Badge' || def.type === 'StatusBadge')
                                     ? 'text'
                                     : key,
                         safeVal   = ArtifactCodec.sanitizeJsonValue(val);

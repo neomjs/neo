@@ -14,11 +14,12 @@ import * as core       from '../../../../src/core/_export.mjs';
 // Bare import: the constructor registers `Neo.get`, which the child buttons call during
 // destroy. The binding itself is not used here.
 import '../../../../src/manager/Instance.mjs';
-import ConnectionBase  from '../../../../src/data/connection/Base.mjs';
-import NormalizerBase  from '../../../../src/data/normalizer/Base.mjs';
-import ParserBase      from '../../../../src/data/parser/Base.mjs';
-import Store           from '../../../../src/data/Store.mjs';
-import Paging          from '../../../../src/toolbar/Paging.mjs';
+import ConnectionBase from '../../../../src/data/connection/Base.mjs';
+import deCatalog      from '../../../../src/localization/catalogs/de.mjs';
+import NormalizerBase from '../../../../src/data/normalizer/Base.mjs';
+import ParserBase     from '../../../../src/data/parser/Base.mjs';
+import Store          from '../../../../src/data/Store.mjs';
+import Paging         from '../../../../src/toolbar/Paging.mjs';
 
 /**
  * @summary `Neo.toolbar.Paging` is arithmetic plus enablement, and both have edges that only
@@ -62,6 +63,41 @@ test.describe('Neo.toolbar.Paging - page maths and navigation enablement', () =>
         prev : t.down({reference: 'nav-button-prev'}) .disabled,
         next : t.down({reference: 'nav-button-next'}) .disabled,
         last : t.down({reference: 'nav-button-last'}) .disabled
+    });
+
+    test.describe('the names of the page buttons', () => {
+        const english = ['First page', 'Previous page', 'Next page', 'Last page'],
+              names   = t => ['first', 'prev', 'next', 'last']
+                  .map(key => t.down({reference: `nav-button-${key}`}).vdom['aria-label']);
+
+        test('say what each icon does', () => {
+            expect(names(toolbar(60))).toEqual(english)
+        });
+
+        test('follow the language of the view', async () => {
+            const t = toolbar(60, {localeProvider: {catalogs: {de: deCatalog}, locale: 'de'}});
+
+            expect(names(t)).toEqual(['Erste Seite', 'Vorherige Seite', 'Nächste Seite', 'Letzte Seite']);
+
+            t.localeProvider.locale = 'en';
+            await expect.poll(() => names(t)).toEqual(english)
+        });
+
+        test('leave a button alone which has a text or a name from the app', async () => {
+            const t = toolbar(60, {
+                items: {
+                    'nav-button-first': {ariaLabel: 'Newest posts'},
+                    'nav-button-next' : {text: 'Older posts'},
+                    'nav-button-prev' : {vdom: {'aria-label': 'Newer posts'}}
+                },
+                localeProvider: {catalogs: {de: deCatalog}, locale: 'en'}
+            });
+
+            expect(names(t)).toEqual(['Newest posts', 'Newer posts', undefined, 'Last page']);
+
+            t.localeProvider.locale = 'de';
+            await expect.poll(() => names(t)).toEqual(['Newest posts', 'Newer posts', undefined, 'Letzte Seite'])
+        })
     });
 
     test.describe('getMaxPages()', () => {
@@ -191,6 +227,63 @@ test.describe('Neo.toolbar.Paging - page maths and navigation enablement', () =>
                 first: false, prev: false, next: false, last: false
             })
         })
+    });
+
+    test.describe('teardown and invalid input (#24244)', () => {
+        test('destroy detaches the load listener and leaves the store alive', () => {
+            const t        = toolbar(60, {pageSize: 30}),
+                  store    = t.store,
+                  removed  = [],
+                  original = store.un.bind(store);
+
+            store.un = config => {
+                removed.push([config.load === t.onStoreLoad, config.scope === t]);
+                original(config)
+            };
+
+            t.destroy();
+
+            expect(removed).toEqual([[true, true]]);
+            expect(() => store.fire('load', {items: []})).not.toThrow();
+            expect(store.isDestroyed).toBeFalsy()
+        });
+
+        test('invalid page sizes keep the previous value', () => {
+            const t = toolbar(60, {pageSize: 30});
+
+            for (const value of [0, -5, null, NaN, Infinity]) {
+                t.onPageSizeFieldChange({value});
+
+                expect(t.pageSize, `value: ${value}`).toBe(30);
+                expect(t.getMaxPages()).toBe(2)
+            }
+        });
+
+        test('a selected rows per page record applies its number', () => {
+            const t       = toolbar(60, {pageSize: 30}),
+                  options = own(Neo.create(Store, {
+                      model: {fields: [{name: 'id', type: 'Integer'}, {name: 'name', type: 'Integer'}]},
+                      data : [{id: 1, name: 10}]
+                  }));
+
+            // The ComboBox change event carries the selected record
+            t.onPageSizeFieldChange({value: options.get(1)});
+
+            expect(t.pageSize).toBe(10);
+            expect(t.getMaxPages()).toBe(6)
+        });
+
+        test('detaching the store resets labels and navigation', () => {
+            const t = toolbar(90, {pageSize: 30});
+
+            t.onLastPageButtonClick();
+            t.store = null;
+
+            expect(t.currentPage).toBe(1);
+            expect(t.down({reference: 'pages-text'}).text).toBe('Page 1 / 1');
+            expect(t.down({reference: 'total-text'}).text).toBe('Total: 0 rows');
+            expect(nav(t)).toEqual({first: true, prev: true, next: true, last: true})
+        });
     });
 
     test.describe('pageSize changes while on a late page', () => {

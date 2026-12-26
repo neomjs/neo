@@ -4,6 +4,7 @@ import CssUtil         from '../util/Css.mjs';
 import NeoArray        from '../util/Array.mjs';
 import Store           from '../data/Store.mjs';
 import TableBody       from './Body.mjs';
+import VNodeUtil       from '../util/VNode.mjs';
 import * as header     from './header/_export.mjs';
 
 /**
@@ -52,6 +53,8 @@ class Container extends BaseContainer {
          */
         columnDefaults: null,
         /**
+         * One entry for each column, with the configs of its {@link Neo.table.header.Button}: `dataField`, `text`,
+         * `width`, `cellAlign`, `renderer` and more.
          * @member {Object[]} columns_=[]
          * @reactive
          */
@@ -83,11 +86,13 @@ class Container extends BaseContainer {
          */
         scrollbarsCssApplied: false,
         /**
+         * True shows an input in each column header, which filters the rows by that column
          * @member {Boolean} showHeaderFilters_=false
          * @reactive
          */
         showHeaderFilters_: false,
         /**
+         * True lets a click on a column header sort the rows by that column
          * @member {Boolean} sortable_=true
          * @reactive
          */
@@ -116,6 +121,25 @@ class Container extends BaseContainer {
             {tag: 'table', cn: []}
         ]}
     }
+
+    /**
+     * True from beforeSetStore() to afterSetStore() when the incoming store is one this table builds.
+     * @member {Boolean} #buildsStore=false
+     * @private
+     */
+    #buildsStore = false
+    /**
+     * Selector texts inserted into the dynamic stylesheet by {@link #applyCustomScrollbarsCss}, tracked for teardown.
+     * @member {String[]|null} #customScrollbarRules=null
+     * @private
+     */
+    #customScrollbarRules = null
+    /**
+     * The store this table built from a config or class: destroyed with the table or when another store replaces it.
+     * @member {Neo.data.Store|null} #ownedStore=null
+     * @private
+     */
+    #ownedStore = null
 
     /**
      * Convenience method to access the Neo.table.Body
@@ -165,45 +189,66 @@ class Container extends BaseContainer {
     }
 
     /**
-     * Triggered after the cellEditing config got changed
-     * @param {Boolean} value
-     * @param {Boolean} oldValue
+     * @summary Lazily attaches `table.plugin.CellEditing` when enabled, guarding post-destroy or stale toggles, and destroys it when disabled.
+     * @param {Boolean} value    The new cellEditing state
+     * @param {Boolean} oldValue The previous cellEditing state
      * @protected
      */
     afterSetCellEditing(value, oldValue) {
+        let me     = this,
+            plugin = me.getPlugin('plugin-table-cell-editing');
+
         if (value) {
-            import('./plugin/CellEditing.mjs').then(module => {
-                let me        = this,
-                    {appName} = me,
-                    plugins   = me.plugins || [];
+            if (!plugin) {
+                import('./plugin/CellEditing.mjs').then(module => {
+                    if (me.isDestroying || me.isDestroyed || !me.cellEditing || me.getPlugin('plugin-table-cell-editing')) {
+                        return
+                    }
 
-                plugins.push({
-                    module: module.default,
-                    appName
-                });
+                    let plugins = me.plugins || [];
 
-                me.plugins = plugins
-            })
+                    plugins.push({
+                        module  : module.default,
+                        appName : me.appName,
+                        windowId: me.windowId
+                    });
+
+                    me.plugins = plugins
+                })
+            }
+        } else if (oldValue && plugin) {
+            plugin.destroy()
         }
     }
 
     /**
-     * Triggered after the columns config got changed
-     * @param {Object[]|null} value
-     * @param {Object[]|null} oldValue
+     * @summary Rebuilds the header toolbar and body rows on runtime column updates, destroying replaced header items first.
+     * @param {Object[]|null} value    The new column definitions
+     * @param {Object[]|null} oldValue The previous column definitions
      * @protected
      */
     afterSetColumns(value, oldValue) {
-        if (Array.isArray(oldValue) && oldValue.length > 0) {
+        if (oldValue !== undefined) {
             let me              = this,
-                {headerToolbar} = me;
+                {headerToolbar} = me,
+                nextColumns     = value || [];
 
             if (headerToolbar) {
-                headerToolbar.items = value;
+                let retired = {};
+
+                for (let item of headerToolbar.items || []) {
+                    if (item instanceof Neo.core.Base && !nextColumns.includes(item)) {
+                        retired[item.id] = item.vnode;
+                        item.destroy(false, true)
+                    }
+                }
+
+                headerToolbar.vnode && VNodeUtil.unlinkRetiredReferences(headerToolbar.vnode, retired);
+                headerToolbar.items = nextColumns;
                 headerToolbar.createItems()
             }
 
-            me.body?.createViewData()
+            me.body?.store && me.body.createViewData()
         }
     }
 
@@ -232,9 +277,9 @@ class Container extends BaseContainer {
     }
 
     /**
-     * Triggered after the store config got changed
-     * @param {Number} value
-     * @param {Number} oldValue
+     * @summary Rebinds container and body store listeners and destroys any previously table-owned store that was replaced.
+     * @param {Neo.data.Store|null} value    The new store instance
+     * @param {Neo.data.Store|null} oldValue The previous store instance
      * @protected
      */
     afterSetStore(value, oldValue) {
@@ -252,17 +297,34 @@ class Container extends BaseContainer {
         if (me.body) {
             me.body.store = value
         }
+
+        if (oldValue && oldValue === me.#ownedStore && oldValue !== value && !oldValue.isDestroyed) {
+            oldValue.destroy()
+        }
+
+        me.#ownedStore  = me.#buildsStore ? value : null;
+        me.#buildsStore = false
     }
 
     /**
-     * Triggered after the useCustomScrollbars config got changed
-     * @param {Boolean} value
-     * @param {Boolean} oldValue
+     * @summary Toggles the custom scrollbar wrapper class symmetrically, removing inserted CSS rules when disabled.
+     * @param {Boolean} value    The new useCustomScrollbars flag
+     * @param {Boolean} oldValue The previous useCustomScrollbars flag
      * @protected
      */
     afterSetUseCustomScrollbars(value, oldValue) {
-        if (value === true) {
-            this.vdom.cls = NeoArray.union(this.vdom.cls, ['neo-use-custom-scrollbar'])
+        let me = this;
+
+        me.vdom.cls = NeoArray.toggle(me.vdom.cls || [], 'neo-use-custom-scrollbar', value === true);
+
+        if (!value && me.#customScrollbarRules) {
+            CssUtil.deleteRules(me.windowId, me.#customScrollbarRules);
+            me.#customScrollbarRules = null;
+            me.scrollbarsCssApplied  = false
+        }
+
+        if (oldValue !== undefined) {
+            me.update()
         }
     }
 
@@ -279,23 +341,30 @@ class Container extends BaseContainer {
     }
 
     /**
+     * @summary Inserts wrapper-scoped horizontal scrollbar track margin rules for docked columns and tracks their selector for teardown.
      * @protected
      */
     applyCustomScrollbarsCss() {
-        let me       = this,
-            id       = me.getWrapperId(),
-            cssRules = [];
+        let me           = this,
+            selector     = `#${me.getWrapperId()}::-webkit-scrollbar-track:horizontal`,
+            declarations = [];
+
+        if (me.#customScrollbarRules) {
+            CssUtil.deleteRules(me.windowId, me.#customScrollbarRules);
+            me.#customScrollbarRules = null
+        }
 
         if (me.dockLeftMargin) {
-            cssRules.push('#' + id + '::-webkit-scrollbar-track:horizontal {margin-left: ' + me.dockLeftMargin + 'px;}')
+            declarations.push(`margin-left: ${me.dockLeftMargin}px;`)
         }
 
         if (me.dockRightMargin) {
-            cssRules.push('#' + id + '::-webkit-scrollbar-track:horizontal {margin-right: ' + me.dockRightMargin + 'px;}')
+            declarations.push(`margin-right: ${me.dockRightMargin}px;`)
         }
 
-        if (cssRules.length > 0) {
-            CssUtil.insertRules(me.windowId, cssRules)
+        if (declarations.length > 0) {
+            CssUtil.insertRules(me.windowId, [`${selector} {${declarations.join(' ')}}`]);
+            me.#customScrollbarRules = [selector]
         }
 
         me.scrollbarsCssApplied = true
@@ -336,12 +405,15 @@ class Container extends BaseContainer {
     }
 
     /**
-     * Triggered before the store config gets changed.
-     * @param {Object|Neo.data.Store|null} value
-     * @param {Neo.data.Store}             oldValue
+     * @summary Normalizes store configs/classes into `Neo.data.Store` instances and records ownership when built by this table.
+     * @param {Object|Neo.data.Store|null} value    Incoming store config, class, instance, or null
+     * @param {Neo.data.Store|null}        oldValue Previously bound store
+     * @returns {Neo.data.Store|null}
      * @protected
      */
     beforeSetStore(value, oldValue) {
+        this.#buildsStore = Boolean(value) && Neo.typeOf(value) !== 'NeoInstance';
+
         if (value) {
             value = ClassSystemUtil.beforeSetInstance(value, Store)
         }
@@ -372,7 +444,7 @@ class Container extends BaseContainer {
             Neo.logError('Attempting to create a table.Container without defined columns', me.id);
         }
 
-        columns.forEach(column => {
+        columns?.forEach(column => {
             renderer = column.renderer;
 
             columnDefaults && Neo.assignDefaults(column, columnDefaults);
@@ -397,9 +469,39 @@ class Container extends BaseContainer {
             }
         });
 
-        me.items[0].items = columns;
+        if (me.items?.[0] && !(me.items[0] instanceof Neo.core.Base)) {
+            me.items[0].items = columns
+        }
 
         return columns
+    }
+
+    /**
+     * @summary Detaches store listeners, removes inserted custom scrollbar CSS rules, destroys child items, and tears down any table-owned store.
+     * @param {...*} args Arguments forwarded to `super.destroy`
+     */
+    destroy(...args) {
+        let me         = this,
+            ownedStore = me.#ownedStore;
+
+        me.#ownedStore = null;
+
+        me.store?.un({
+            filter: me.onStoreFilter,
+            load  : me.onStoreLoad,
+            scope : me
+        });
+
+        if (me.#customScrollbarRules?.length > 0) {
+            CssUtil.deleteRules(me.windowId, me.#customScrollbarRules);
+            me.#customScrollbarRules = null
+        }
+
+        super.destroy(...args);
+
+        if (ownedStore && !ownedStore.isDestroyed) {
+            ownedStore.destroy()
+        }
     }
 
     /**
@@ -487,5 +589,51 @@ class Container extends BaseContainer {
         })
     }
 }
+
+/**
+ * Fires when a cell gets clicked.
+ * @event cellClick
+ * @param {Object}          data
+ * @param {Neo.table.Body}  data.body      The body that drew the cell
+ * @param {Object}          data.data      The data of the DOM event
+ * @param {String}          data.dataField The `dataField` of the column
+ * @param {Neo.data.Record} data.record    The record of the row
+ */
+
+/**
+ * Fires when a cell gets double-clicked.
+ * @event cellDoubleClick
+ * @param {Object}          data
+ * @param {Neo.table.Body}  data.body      The body that drew the cell
+ * @param {Object}          data.data      The data of the DOM event
+ * @param {String}          data.dataField The `dataField` of the column
+ * @param {Neo.data.Record} data.record    The record of the row
+ */
+
+/**
+ * Fires when a row gets clicked.
+ * @event rowClick
+ * @param {Object}          data
+ * @param {Neo.table.Body}  data.body      The body that drew the row
+ * @param {Object}          data.data      The data of the DOM event
+ * @param {Neo.data.Record} data.record    The record of the row
+ */
+
+/**
+ * Fires when a row gets double-clicked.
+ * @event rowDoubleClick
+ * @param {Object}          data
+ * @param {Neo.table.Body}  data.body      The body that drew the row
+ * @param {Object}          data.data      The data of the DOM event
+ * @param {Neo.data.Record} data.record    The record of the row
+ */
+
+/**
+ * Fires for each selected row the table draws, so again with every new drawing. To hear a selection once, listen to
+ * {@link Neo.selection.Model} and its `selectionChange` instead.
+ * @event select
+ * @param {Object}          data
+ * @param {Neo.data.Record} data.record
+ */
 
 export default Neo.setupClass(Container);

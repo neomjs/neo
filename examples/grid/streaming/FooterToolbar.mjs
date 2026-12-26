@@ -76,13 +76,13 @@ class FooterToolbar extends GridFooterToolbar {
      * @protected
      */
     beforeSetStore(value, oldValue) {
-        const
+        let
             me        = this,
             listeners = {mutate: me.onStoreMutate, scope: me};
 
         oldValue?.un(listeners);
 
-        const result = super.beforeSetStore(value, oldValue);
+        let result = super.beforeSetStore(value, oldValue);
 
         if (result?.on) {
             result.on(listeners)
@@ -151,7 +151,7 @@ class FooterToolbar extends GridFooterToolbar {
      * @summary Updates the status label and progress value to match the store's current streamed row count.
      */
     syncProgress() {
-        const
+        let
             me    = this,
             store = me.store,
             label = me.getItem('statusLabel'),
@@ -161,7 +161,7 @@ class FooterToolbar extends GridFooterToolbar {
             return
         }
 
-        const
+        let
             count     = store.getCount(),
             streaming = !!(store.isStreaming || store.isLoading),
             progress  = streaming ? Math.max(count, me.#byteEstimate) : count;

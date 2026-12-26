@@ -1,0 +1,18 @@
+[class*="neo-theme-"] {
+    --op-canvas   : var(--neo-color-background-canvas);
+    --op-paper    : var(--neo-color-background-surface);
+    --op-ink      : var(--neo-color-text-strong);
+    --op-text     : var(--neo-color-text-default);
+    --op-muted    : var(--neo-color-text-muted);
+    --op-rule     : var(--neo-color-border-default);
+    --op-edge     : var(--neo-color-border-strong);
+    --op-blue     : var(--neo-color-text-accent);
+    --op-red      : var(--neo-color-background-brand);
+    --op-type     : var(--neo-font-family-sans);
+    --op-display  : var(--neo-font-family-display);
+    --op-mono     : var(--neo-font-family-mono);
+    --op-lift     : var(--neo-elevation-2);
+    --op-radius   : var(--neo-radius-large);
+    --op-duration : var(--neo-duration-stage);
+    --op-ease     : var(--neo-ease-out);
+}

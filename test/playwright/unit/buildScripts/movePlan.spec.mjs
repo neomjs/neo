@@ -189,10 +189,6 @@ export function inspect() { return {className: Widget.config.className, answer: 
             write(root, source + '/resources/layout.json', JSON.stringify({
                 modules: [modulePrefix + source + '/Widget.mjs'], items: [{className: oldClass, text: 'unchanged'}]
             }));
-            write(root, 'docs/examples.json', JSON.stringify([
-                {path: '../../../' + source + '/Widget.mjs'},
-                {path: ['../../../' + source + '/Widget.mjs', '../../../' + source + '/app.mjs']}
-            ]));
             for (const [catalog, prefix] of catalogs) {
                 write(root, `apps/portal/resources/data/examples_${catalog}.json`, JSON.stringify([
                     {url: prefix + source + '/index.html?probe=1#demo', sourceUrl: source}
@@ -221,9 +217,7 @@ export function inspect() { return {className: Widget.config.className, answer: 
                 html       = fs.readFileSync(fileURLToPath(document), 'utf8'),
                 loader     = new URL(/src="([^"]+)"/.exec(html)[1], document),
                 config     = read(destination + '/neo-config.json'),
-                layout     = read(destination + '/resources/layout.json'),
-                docs       = read('docs/examples.json'),
-                controller = pathToFileURL(path.join(root, 'docs/app/view/MainContainerController.mjs'));
+                layout     = read(destination + '/resources/layout.json');
 
             expect(fileURLToPath(new URL('./neo-config.json', document))).toBe(path.join(root, destination, 'neo-config.json'));
             expect(fileURLToPath(loader)).toBe(path.join(engineRoot, 'src/MicroLoader.mjs'));
@@ -234,9 +228,6 @@ export function inspect() { return {className: Widget.config.className, answer: 
             expect(path.resolve(engineRoot, config.appPath)).toBe(path.join(root, destination, 'app.mjs'));
             expect(path.resolve(engineRoot, layout.modules[0])).toBe(path.join(root, destination, 'Widget.mjs'));
             expect(layout.items).toEqual([{className: newClass, text: 'unchanged'}]);
-            expect(fileURLToPath(new URL(docs[0].path, controller))).toBe(path.join(root, destination, 'Widget.mjs'));
-            expect(docs[1].path.map(value => fileURLToPath(new URL(value, controller))))
-                .toEqual(['Widget.mjs', 'app.mjs'].map(name => path.join(root, destination, name)));
             for (const [catalog, prefix] of catalogs) {
                 const [record] = read(`apps/portal/resources/data/examples_${catalog}.json`);
                 expect(record.url).toBe(prefix + destination + '/index.html?probe=1#demo');

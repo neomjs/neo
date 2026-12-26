@@ -4,6 +4,12 @@ import CountryList from '../../list/Country.mjs';
 import VDomUtil from '../../util/VDom.mjs';
 
 /**
+ * @summary A combo box preloaded with the countries of the world, which can show their flags.
+ *
+ * {@link #showFlags} puts flags into the list and the input, and {@link #zipCodeField} links a
+ * {@link Neo.form.field.ZipCode}, which then checks the chosen country's pattern (Austria, Germany and Switzerland).
+ * Names and codes are lower case, so set `value` to `germany` or `de`. The submitted value is the name unless
+ * {@link #valueField} is `code`.
  * @class Neo.form.field.Country
  * @extends Neo.form.field.ComboBox
  */
@@ -24,6 +30,7 @@ class Country extends ComboBox {
          */
         baseCls: ['neo-countryfield', 'neo-combobox', 'neo-pickerfield', 'neo-textfield'],
         /**
+         * True shows the flag of each country in the list and of the chosen one in the input
          * @member {Boolean} showFlags_=false
          * @reactive
          */
@@ -64,7 +71,7 @@ class Country extends ComboBox {
     #zipCodeDestroyCleanup = null
 
     /**
-     * Triggered after the triggers config got changed
+     * @summary Puts the flag in front of the input as soon as there is an input wrapper, which keeps it from then on.
      * @param {Object[]} value
      * @param {Object[]} oldValue
      * @protected
@@ -75,7 +82,7 @@ class Country extends ComboBox {
         let me           = this,
             inputWrapper = VDomUtil.find(me.vdom, me.getInputWrapperId());
 
-        if (inputWrapper) {
+        if (inputWrapper && !VDomUtil.find(me.vdom, me.getFlagIconId())) {
             inputWrapper.vdom.cn.unshift({
                 cls      : 'neo-country-flag-icon',
                 id       : me.getFlagIconId(),

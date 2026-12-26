@@ -30,11 +30,11 @@ test.describe('desktop window tear-out gesture', () => {
         zone = Neo.create(WindowDragZone, {
             boundaryContainerRect: {left: 0, top: 0, right: 1000, bottom: 600},
             dragEnd              : () => events.push('end'),
-            dragProxy            : {style: {}},
+            dragProxy            : {destroy() {}, id: 'proxy', style: {}},
             fire                 : () => {},
             gesture              : {abort: new AbortController(), id: 1, offsetX: 100, offsetY: 20,
                 rect: {width: 960, height: 560}, x: 20, y: 20},
-            owner   : {focus() {}, setTearOutSourceVisible: visible => visibility.push(visible), style: {}, tearOut: host},
+            owner   : {focus() {}, removeCls() {}, setTearOutSourceVisible: visible => visibility.push(visible), style: {}, tearOut: host},
             windowId: 1
         })
     });
@@ -75,7 +75,7 @@ test.describe('desktop window tear-out gesture', () => {
         zone.gesture = null;
         zone.dragElement = {id: 'app'};
         zone.owner.cls = [];
-        zone.createDragProxy = async () => {zone.dragProxy = {style: {}}};
+        zone.createDragProxy = async () => {zone.dragProxy = {destroy() {}, id: 'proxy', style: {}}};
         let configs;
         Neo.main.addon.DragDrop.setConfigs = async data => {
             configs = data;

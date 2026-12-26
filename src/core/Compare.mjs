@@ -1,4 +1,8 @@
 /**
+ * @summary Deep value comparison, available as `Neo.isEqual()`.
+ *
+ * {@link #isEqual} compares arrays by position and objects by their own enumerable keys, treats `NaN` as equal to
+ * `NaN`, and compares Neo instances by `id`. Configs use it to tell whether a value changed.
  * @class Neo.core.Compare
  */
 class Compare {

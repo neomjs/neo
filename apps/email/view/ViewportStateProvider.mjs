@@ -2,6 +2,8 @@ import EmailStore    from '../store/Emails.mjs';
 import StateProvider from '../../../src/state/Provider.mjs';
 
 /**
+ * @summary State provider of the email demo app's viewport, exposing the email store to the app state.
+ *
  * @class Email.view.ViewportStateProvider
  * @extends Neo.state.Provider
  */

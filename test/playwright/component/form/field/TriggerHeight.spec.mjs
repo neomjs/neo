@@ -540,4 +540,156 @@ test.describe('Neo.form.field trigger and input-box height stretching (#22505)',
         expect(stageMetrics.btnCellHeight).toBeGreaterThanOrEqual(160);
         expect(stageMetrics.btnHeight).toBeLessThan(60);
     });
+
+    for (const labelPosition of ['top', 'bottom']) {
+        test(`keeps ${labelPosition}-labelled sibling inputs at normal height when a grid neighbor shows an in-flow validation error (#24023)`, async ({page}) => {
+            const grid = await page.evaluate(() => Neo.worker.App.createNeoInstance({
+                importPath: '../container/Base.mjs',
+                ntype     : 'container',
+                parentId  : 'component-test-viewport',
+                flex      : 'none',
+                layout    : {ntype: 'grid'},
+                style     : {
+                    gap                : '12px 16px',
+                    gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                    padding            : '16px',
+                    width              : '520px'
+                }
+            }));
+
+            expect(grid.success).toBe(true);
+            rootIds.push(grid.id);
+
+            const requiredId = await mountField(page, {
+                clearable: false,
+                labelPosition,
+                labelText: 'Name',
+                parentId : grid.id,
+                required : true,
+                style    : {},
+                width    : null
+            });
+
+            const optionalId = await mountField(page, {
+                clearable: false,
+                labelPosition,
+                labelText: 'Tax ID',
+                parentId : grid.id,
+                style    : {},
+                width    : null
+            });
+
+            const wrappedId = await mountField(page, {
+                clearable: true,
+                labelPosition,
+                labelText: 'Reference',
+                parentId : grid.id,
+                style    : {},
+                value    : 'REF-42',
+                width    : null
+            });
+
+            const wrappedReqId = await mountField(page, labelPosition === 'top' ? {
+                importPath   : '../form/field/Select.mjs',
+                ntype        : 'selectfield',
+                labelPosition: 'top',
+                labelText    : 'Country',
+                parentId     : grid.id,
+                required     : true,
+                store        : {data: [{id: 'SI', name: 'Slovenia'}]},
+                style        : {},
+                width        : null
+            } : {
+                clearable: true,
+                labelPosition,
+                labelText: 'Code',
+                parentId : grid.id,
+                required : true,
+                style    : {},
+                width    : null
+            });
+
+            const beforeOptional = await readFieldGeometry(page, optionalId),
+                  beforeWrapped  = await readFieldGeometry(page, wrappedId),
+                  beforeRequired = await readFieldGeometry(page, requiredId);
+
+            await page.evaluate(async ([id1, id2]) => {
+                await Neo.worker.App.setConfigs({id: id1, clean: false, error: 'Required'});
+                await Neo.worker.App.setConfigs({id: id2, clean: false, error: 'Required'});
+            }, [requiredId, wrappedReqId]);
+
+            const req2ErrorSelector = labelPosition === 'top' ? `#${wrappedReqId} .neo-selectfield-error` : `#${wrappedReqId} .neo-textfield-error`;
+
+            await expect(page.locator(`#${requiredId} .neo-textfield-error`)).toBeVisible();
+            await expect(page.locator(req2ErrorSelector)).toBeVisible();
+
+            const afterRequired = await readFieldGeometry(page, requiredId),
+                  afterOptional = await readFieldGeometry(page, optionalId),
+                  afterWrapped  = await readFieldGeometry(page, wrappedId);
+
+            // Errored fields grow to host their in-flow validation message
+            expect(afterRequired.field.height).toBeGreaterThan(beforeRequired.field.height + 10);
+
+            // Valid neighbors in the same CSS Grid rows keep their normal input & wrapper heights
+            expect(afterOptional.input.height).toBeCloseTo(beforeOptional.input.height, 0);
+            expect(afterOptional.field.height).toBeCloseTo(beforeOptional.field.height, 0);
+            expect(afterWrapped.wrapper.height).toBeCloseTo(beforeWrapped.wrapper.height, 0);
+            expect(afterWrapped.input.height).toBeCloseTo(beforeWrapped.input.height, 0);
+            expect(afterWrapped.field.height).toBeCloseTo(beforeWrapped.field.height, 0);
+        });
+
+        test(`preserves explicit HBox align: 'stretch' fill for ${labelPosition}-labelled fields with no validation message (#24023)`, async ({page}) => {
+            const host = await page.evaluate(() => Neo.worker.App.createNeoInstance({
+                importPath: '../container/Base.mjs',
+                ntype     : 'container',
+                parentId  : 'component-test-viewport',
+                flex      : 'none',
+                height    : 96,
+                width     : 480,
+                layout    : {ntype: 'hbox', align: 'stretch', gap: '12px'}
+            }));
+
+            expect(host.success).toBe(true);
+            rootIds.push(host.id);
+
+            const stretchedId = await mountField(page, {
+                clearable: true,
+                flex     : 1,
+                labelPosition,
+                labelText: 'Stretched',
+                parentId : host.id,
+                style    : {margin: 0},
+                value    : 'Fill height',
+                width    : null
+            });
+
+            const fixedId = await mountField(page, {
+                clearable: true,
+                flex     : 1,
+                height   : 72,
+                labelPosition,
+                labelText: 'Fixed',
+                parentId : host.id,
+                style    : {margin: 0},
+                value    : 'Configured height',
+                width    : null
+            });
+
+            await expect(page.locator(`#${stretchedId} .neo-trigger-clear`)).toBeVisible();
+            await expect(page.locator(`#${fixedId} .neo-trigger-clear`)).toBeVisible();
+
+            const stretched = await readFieldGeometry(page, stretchedId),
+                  fixed     = await readFieldGeometry(page, fixedId);
+
+            // Unconfigured field fills the explicit 96px align: 'stretch' HBox; triggers span wrapper height
+            expect(stretched.field.height).toBeCloseTo(96, 0);
+            expect(stretched.wrapper.height).toBeGreaterThanOrEqual(70);
+            expect(stretched.triggers[0].height).toBeCloseTo(stretched.wrapper.clientHeight, 0);
+
+            // Explicit child height stays respected inside the same HBox
+            expect(fixed.field.height).toBeCloseTo(72, 0);
+            expect(fixed.wrapper.height).toBeGreaterThanOrEqual(46);
+            expect(fixed.triggers[0].height).toBeCloseTo(fixed.wrapper.clientHeight, 0);
+        });
+    }
 });

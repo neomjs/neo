@@ -56,9 +56,25 @@
         margin     : 0;
     }
 
-    .neo-gallery-book-example-header nav [aria-current="page"] .neo-button-text {
-        text-decoration      : underline;
-        text-underline-offset: .25em;
+    .neo-gallery-book-example-header nav {
+        flex-wrap      : wrap;
+        gap            : clamp(2px, 0.8vw, 6px);
+        max-inline-size: 100%;
+
+        > .neo-button {
+            margin         : 0;
+            min-inline-size: 0;
+            padding-inline : clamp(5px, 1.4vw, 10px);
+        }
+
+        .neo-button-text {
+            font-size: clamp(0.75rem, 3vw, 0.8125rem);
+        }
+
+        [aria-current="page"] .neo-button-text {
+            text-decoration      : underline;
+            text-underline-offset: .25em;
+        }
     }
 
     .neo-gallery-book-example-actions {

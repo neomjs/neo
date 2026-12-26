@@ -28,7 +28,7 @@ import {resolveStartTheme}                from '../../src/util/Theme.mjs';
 const ROOT           = fileURLToPath(new URL('../../', import.meta.url)),
     PAGES_PREFIX     = 'https://raw.githubusercontent.com/neomjs/pages/main/resources_pub/website/examples/',
     WIDTH            = 640, HEIGHT = 360, DPR = 2, MAX_BYTES = 150000,
-    QUALITIES        = [90, 85, 80],
+    QUALITIES        = [90, 85, 80, 75, 70, 65, 60],
     STEP_KINDS       = new Set(['click', 'dblclick', 'fill', 'press', 'scroll', 'wait']),
     TILE_VIEWPORT    = {width: 1440, height: 900}, TILE_MIN = {width: 160, height: 120}, TILE_PADDING = 24,
     FILENAME_ID      = /^[a-zA-Z0-9_-]+$/,
@@ -458,13 +458,18 @@ export async function applyTileTheme(offered, scheme, themeOf, select) {
 }
 
 /**
- * @summary Runs in the page: the theme the app shows, the first of its `Neo.config.themes` on `<body>` or inside it, or
- * `null` before one is applied. A body viewport carries its theme on `<body>` itself, and a theme switch's own
- * `neo-themeswitcher` class is no theme.
+ * @summary Runs in the page: the theme the app shows, the first of its offered themes (`Neo.config.themes`, expanded
+ * with the registered themes in `Neo.main.addon.Stylesheet.themeMap` when `themeCatalog` is enabled) on `<body>` or
+ * inside it, or `null` before one is applied. A body viewport carries its theme on `<body>` itself, and a theme
+ * switch's own `neo-themeswitcher` class is no theme.
  * @returns {String|null}
  */
 function shownTheme() {
-    const themes = globalThis.Neo?.config?.themes ?? [];
+    const config   = globalThis.Neo?.config,
+          themeMap = globalThis.Neo?.main?.addon?.Stylesheet?.themeMap,
+          themes   = config?.themeCatalog && themeMap
+              ? [...new Set([...(config.themes ?? []), ...Object.keys(themeMap)])]
+              : config?.themes ?? [];
     for (const node of [document.body, ...document.body.querySelectorAll('[class*="neo-theme-"]')]) {
         const theme = [...node.classList].find(cls => themes.includes(cls));
         if (theme) return theme
@@ -561,27 +566,30 @@ export async function networkQuiet(network, sharedWorkerUrls, timeout=15000) {
 /**
  * @summary Waits until a landing frame holds still: the network is quiet ({@link networkQuiet}), the app shows a
  * configured theme ({@link shownTheme}), its view has mounted ({@link viewMounted}), and the DOM has not changed for
- * LANDING_QUIET_MS. One rule for every example, with no selector of its own; an example that never settles fails,
- * because its landing state is not a frame a cover can show.
+ * LANDING_QUIET_MS. One rule for every example, with no selector of its own. A simulation never holds still, so after
+ * 15 seconds it is caught in motion, and whoever takes the cover is told so.
  * @param {Object} page
  * @param {{lastActivity: Number, pending: Set<Object>, startups: Map<String, String>}} network The ledger of
  * {@link trackNetwork}, started before the page navigated
  * @param {Function} [sharedWorkerUrls] Resolves the script URLs of the SharedWorkers the browser runs
- * @returns {Promise<String[]>} The SharedWorker start-up scripts it did not wait for
+ * @returns {Promise<{isMoving: Boolean, startups: String[]}>} `startups` are the SharedWorker start-up scripts it did not wait for
  */
 export async function landingReady(page, network, sharedWorkerUrls=async () => []) {
     const startups = await networkQuiet(network, sharedWorkerUrls);
     await page.waitForFunction(shownTheme, null, {polling: 250, timeout: 15000}).catch(error => {throw new Error(`landing: no configured theme shows on <body> or inside it (${error.message.split('\n')[0]})`)});
     await page.waitForFunction(viewMounted, undefined, {polling: 250, timeout: 15000}).catch(error => {throw new Error(`landing: no view mounted in <body> (${error.message.split('\n')[0]})`)});
-    await page.waitForFunction(quietMs => new Promise(resolve => {
+    const isMoving = await page.waitForFunction(quietMs => new Promise(resolve => {
         let timer;
         const observer = new MutationObserver(() => {clearTimeout(timer); timer = setTimeout(settled, quietMs)}),
               settled  = () => {observer.disconnect(); resolve(true)};
         observer.observe(document.documentElement, {attributes: true, characterData: true, childList: true, subtree: true});
         timer = setTimeout(settled, quietMs)
-    }), LANDING_QUIET_MS, {polling: 250, timeout: 15000}).catch(error => {throw new Error(`landing: the frame never held still for ${LANDING_QUIET_MS} ms (${error.message.split('\n')[0]})`)});
+    }), LANDING_QUIET_MS, {polling: 250, timeout: 15000}).then(() => false, error => {
+        if (error.name === 'TimeoutError') return true;
+        throw error
+    });
 
-    return startups
+    return {isMoving, startups}
 }
 
 /**
@@ -643,7 +651,7 @@ async function capture(browser, recipe, manifest, baseUrl, output) {
         await page.goto(url.href, {waitUntil: 'domcontentloaded', timeout: 30000});
         if (recipe.landing) {
             cdp = await browser.newBrowserCDPSession();
-            row.sharedWorkerStartups = await landingReady(page, network, async () => (await cdp.send('Target.getTargets')).targetInfos.filter(({type}) => type === 'shared_worker').map(({url}) => url))
+            ({isMoving: row.isMoving, startups: row.sharedWorkerStartups} = await landingReady(page, network, async () => (await cdp.send('Target.getTargets')).targetInfos.filter(({type}) => type === 'shared_worker').map(({url}) => url)))
         } else {
             await assertions(page, recipe.ready)
         }
@@ -744,7 +752,13 @@ async function captureTile(browser, tile, manifest, baseUrl, output) {
         page.on('pageerror', error => errors.push(error.message));
         await page.goto(url.href, {waitUntil: 'domcontentloaded', timeout: 30000});
         await expect(target).toBeVisible();
-        const offered = await page.evaluate(() => globalThis.Neo?.config?.themes),
+        const offered = await page.evaluate(() => {
+                const config   = globalThis.Neo?.config,
+                      themeMap = globalThis.Neo?.main?.addon?.Stylesheet?.themeMap;
+                return config?.themeCatalog && themeMap
+                    ? [...new Set([...(config.themes ?? []), ...Object.keys(themeMap)])]
+                    : config?.themes
+            }),
             // The switch repaints the whole workbench, stage surface included, so each pass presents the stage anew: the
             // component alone (the stage's other items, a field's states, keep their place unpainted), at the entry's
             // capture size, which narrows a wide component so its text stays legible at the tile's width

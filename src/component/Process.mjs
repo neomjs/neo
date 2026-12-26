@@ -2,6 +2,10 @@ import Base     from './Base.mjs';
 import NeoArray from '../util/Array.mjs';
 
 /**
+ * @summary Shows a sequence of steps, each with an icon, a heading and a text, joined by arrows.
+ *
+ * `items` takes `{iconCls, title, text}` objects, laid out left to right, or top to bottom with `horizontal: false` and
+ * on screens up to 700px wide.
  * @class Neo.component.Process
  * @extends Neo.component.Base
  *
@@ -11,11 +15,11 @@ import NeoArray from '../util/Array.mjs';
  *         arrowColor: 'darkred',
  *         items: [{
  *             iconCls: 'fa fa-car',
- *             header: '1. Wunschkennzeichen',
+ *             title: '1. Wunschkennzeichen',
  *             text: 'Lorem ipsum dolor sit amet, consectetuer adipiscing elit...'
  *         }, {
  *             iconCls: 'fa fa-house',
- *             header: '2. Termine',
+ *             title: '2. Termine',
  *             text: 'Lorem ipsum dolor sit amet, consectetuer adipiscing elit...'
  *         }]
  *     }
@@ -41,7 +45,8 @@ class Process extends Base {
          * Set the color of the process arrow.
          * Out of the box this is #ffdb4a
          *
-         * @member {String|null} arrowColor=null
+         * @member {String|null} arrowColor_=null
+         * @reactive
          */
         arrowColor_: null,
         /**
@@ -49,30 +54,33 @@ class Process extends Base {
          * 'false' shows the items from top to bottom
          * There is a minimum width of 700px to show items 'true'
          *
-         * @member {Boolean} horizontal=true
+         * @member {Boolean} horizontal_=true
+         * @reactive
          */
         horizontal_: true,
         /**
          * Set the color of the icons.
          * Out of the box this is #ffdb4a
          *
-         * @member {String|null} iconColor=null
+         * @member {String|null} iconColor_=null
+         * @reactive
          */
         iconColor_: null,
 
         /**
          * Each item will be transferred into the itemLayout
          *
-         * @member {Object[]|Object} items=null
+         * @member {Object[]|Object} items_=null
+         * @reactive
          *
          * @example
          *     items: [{
          *         iconCls: 'fa fa-car',
-         *         header: '1. First Step',
+         *         title: '1. First Step',
          *         text: 'Lorem ipsum dolor sit amet, consectetuer adipiscing elit. Maecenas porttitor congue massa. Fusce posuere, magna sed pulvinar ultricies, purus lectus malesuada libero, sit amet commodo magna eros quis urna.'
          *     }, {
          *         iconCls: 'fa fa-house',
-         *         header: '2. Second Step',
+         *         title: '2. Second Step',
          *         text: 'Lorem ipsum dolor sit amet, consectetuer adipiscing elit. Maecenas porttitor congue massa. Fusce posuere, magna sed pulvinar ultricies, purus lectus malesuada libero, sit amet commodo magna eros quis urna.'
          *     }]
          */

@@ -2,6 +2,8 @@ import TabHeaderSortZone from '../../../draggable/tab/header/toolbar/SortZone.mj
 import {isThemeClass}    from '../../../util/Theme.mjs';
 
 /**
+ * @summary Dock-aware tab-header SortZone: routes a cross-zone tab drop to a semantic moveItem.
+ *
  * @class Neo.dashboard.dock.interaction.TabSortZone
  * @extends Neo.draggable.tab.header.toolbar.SortZone
  *
@@ -401,7 +403,7 @@ class TabSortZone extends TabHeaderSortZone {
             parent   = me.owner;
 
         while (parent && !(language && theme)) {
-            const parentCls = parent.cls || [];
+            let parentCls = parent.cls || [];
 
             language ??= parentCls.find(item => item.startsWith('neo-preview-lang-'));
             theme    ??= parentCls.find(isThemeClass);
@@ -444,12 +446,14 @@ class TabSortZone extends TabHeaderSortZone {
                 return
             }
 
-            me.dockSourceToolbarRect = await me.owner?.getDomRect() ?? null;
-            me.currentIndex          = index;
-            me.dragComponent         = draggedItem;
-            me.dragElement           = draggedItem.vdom;
-            me.stackDragActive       = true;
-            me.startIndex            = index;
+            me.set({
+                currentIndex         : index,
+                dockSourceToolbarRect: await me.owner?.getDomRect() ?? null,
+                dragComponent        : draggedItem,
+                dragElement          : draggedItem.vdom,
+                stackDragActive      : true,
+                startIndex           : index
+            });
 
             draggedItem.dockGroupNodeId       = me.dockGroupNodeId;
             draggedItem.dockItemId            = me.dockItemIds?.[index] ?? me.dockItemIds?.[0] ?? null;
@@ -630,7 +634,7 @@ class TabSortZone extends TabHeaderSortZone {
 
         try {
             if (me.enableCrossZoneDrag !== false && me.sortGroup && me.dragComponent) {
-                const completion = me.dragCoordinator?.[data.cancelled ? 'onDragCancel' : 'onDragEnd']({
+                let completion = me.dragCoordinator?.[data.cancelled ? 'onDragCancel' : 'onDragEnd']({
                     draggedItem   : me.dragComponent,
                     sourceSortZone: me
                 });
@@ -651,8 +655,8 @@ class TabSortZone extends TabHeaderSortZone {
         if (me.stackDragActive) {
             let terminalItemId = me.dragComponent?.dockItemId ?? itemId ?? null;
 
-            const committed = !data.cancelled && !commitError && me.remoteDropCommitted,
-                outcome     = committed ? 'committed' : data.cancelled ? 'cancelled' : 'rejected';
+            let committed = !data.cancelled && !commitError && me.remoteDropCommitted,
+                outcome   = committed ? 'committed' : data.cancelled ? 'cancelled' : 'rejected';
 
             try {
                 tabContainer?.fire('dockStackDragTerminal', {
@@ -668,10 +672,12 @@ class TabSortZone extends TabHeaderSortZone {
             } finally {
                 me.remoteDropCommitted = false;
                 me.dragEnd(data);
-                me.dragComponent   = null;
-                me.dragElement     = null;
-                me.stackDragActive = false;
-                me.startIndex      = -1
+                me.set({
+                    dragComponent  : null,
+                    dragElement    : null,
+                    stackDragActive: false,
+                    startIndex     : -1
+                })
             }
 
             if (commitError) {
@@ -739,7 +745,7 @@ class TabSortZone extends TabHeaderSortZone {
         // independent of the base's local sort result. `dragCoordinator` is preloaded at
         // {@link #construct}, so this is a synchronous field read, never a drag-time import.
         if (me.enableCrossZoneDrag !== false && me.sortGroup && me.dragComponent && data?.proxyRect && Neo.isNumber(data.screenX)) {
-            const coordinatorFrame = {
+            let coordinatorFrame = {
                 draggedItem: me.dragComponent,
                 offsetX    : data.offsetX,
                 offsetY    : data.offsetY,
@@ -799,7 +805,7 @@ class TabSortZone extends TabHeaderSortZone {
      * @protected
      */
     isReleasedInside({clientX, clientY} = {}) {
-        const rect = this.boundaryContainerRect;
+        let rect = this.boundaryContainerRect;
 
         return Boolean(rect) && Neo.isNumber(clientX) && Neo.isNumber(clientY) &&
             clientX >= rect.x && clientX <= (rect.right  ?? rect.x + rect.width) &&
@@ -833,5 +839,15 @@ class TabSortZone extends TabHeaderSortZone {
         return this.dragCoordinator?.resolveSourceOwnership?.(this) ?? null
     }
 }
+
+/**
+ * Fires when this zone ends its own window-drag embodiment for a remote-window handoff or a release back inside the
+ * source window.
+ * @event dragBoundaryEntry
+ * @param {Object}                                       data
+ * @param {Neo.component.Base}                           data.draggedItem The dragged tab component
+ * @param {null}                                         data.proxyRect   Always null for these transitions
+ * @param {Neo.dashboard.dock.interaction.TabSortZone}  data.sortZone    This sort zone
+ */
 
 export default Neo.setupClass(TabSortZone);

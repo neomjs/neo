@@ -112,7 +112,7 @@ async function commit(workspace, descriptor, document=workspace.dockModel) {
 
     expect(result.errors, `${descriptor.operation} must be accepted`).toEqual([]);
 
-    workspace.onDockZoneDocumentChange(result.document, descriptor, workspace);
+    workspace.onDockZoneDocumentChange({descriptor, document: result.document, source: workspace});
     // The refresh chain resolves once the projection has landed and the post-commit sweeps ran.
     await workspace.refreshPromise;
 

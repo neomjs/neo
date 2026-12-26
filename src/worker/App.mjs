@@ -1,22 +1,21 @@
-import Neo                                from '../Neo.mjs';
-import Base                               from './Base.mjs';
-import CanvasGroups                       from './CanvasGroups.mjs';
-import HiddenTick                         from './HiddenTick.mjs';
-import Message                            from './Message.mjs';
-import Application                        from '../controller/Application.mjs';
-import InstanceManager                    from '../manager/Instance.mjs';
-import DomEventManager                    from '../manager/DomEvent.mjs';
-import FocusManager                       from '../manager/Focus.mjs';
-import HashHistory                        from '../util/HashHistory.mjs';
-import {getStartTheme, getThemeNamespace} from '../util/Theme.mjs';
-import {generateUUID}                     from '../util/UUID.mjs';
+import Neo                                                                       from '../Neo.mjs';
+import Base                                                                      from './Base.mjs';
+import CanvasGroups                                                              from './CanvasGroups.mjs';
+import HiddenTick                                                                from './HiddenTick.mjs';
+import Message                                                                   from './Message.mjs';
+import Application                                                               from '../controller/Application.mjs';
+import InstanceManager                                                           from '../manager/Instance.mjs';
+import DomEventManager                                                           from '../manager/DomEvent.mjs';
+import FocusManager                                                              from '../manager/Focus.mjs';
+import HashHistory                                                               from '../util/HashHistory.mjs';
+import {expandThemeCatalog, getStartTheme, getThemeNamespace, resolveStartTheme} from '../util/Theme.mjs';
+import {generateUUID}                                                            from '../util/UUID.mjs';
 
 // A terminated worker or closed channel need not deliver either leg or an error event.
 const vdomReplyTimeout = 30_000;
 
 /**
- * The App worker contains most parts of the framework as well as all apps which get created.
- * See the tutorials for further infos.
+ * @summary The App worker contains most parts of the engine as well as all apps which get created.
  * @class Neo.worker.App
  * @extends Neo.worker.Base
  * @singleton
@@ -101,10 +100,16 @@ class App extends Base {
      */
     themeMapRequest = null
     /**
+     * Resolved URL of the worker's `resources/theme-map.json` fetch, kept for load-failure diagnostics.
+     * @member {String|null} themeMapUrl=null
+     * @protected
+     */
+    themeMapUrl = null
+    /**
      * The theme sheets each window holds: `windowId → mapClassName → folder → entry`. `mapClassName` is a registered
      * class's theme-map key, `appThemeFolder` included, and an entry is `{state: 'pending', holdsMounts, promise}` (one
-     * request, which concurrent loads join, and whether it holds the mount barrier) or `{state: 'loaded'}`. A rejected
-     * request leaves no entry, so the next load of its theme requests it again.
+     * request, which concurrent loads join, and whether what needs the class waits for it) or `{state: 'loaded'}`. A
+     * rejected request leaves no entry, so the next load of its theme requests it again.
      * @member {Map.<String, Map.<String, Map.<String, Object>>>} themeRegistry
      * @protected
      */
@@ -146,9 +151,8 @@ class App extends Base {
      * @protected
      */
     afterSetCountLoadingThemeFiles(value, oldValue) {
-        if (value === 0 && oldValue !== undefined) {
-            this.fire('themeFilesLoaded')
-        }
+        value < oldValue && this.fire('themeFilesArrived');
+        value === 0 && oldValue !== undefined && this.fire('themeFilesLoaded')
     }
 
     /**
@@ -187,14 +191,46 @@ class App extends Base {
     }
 
     /**
+     * @summary Whether theme sheets which one of these components needs are still on their way to a window: those of its
+     * class, its parents and `additionalThemeFiles`, and the same for each part it holds
+     * ({@link Neo.component.Abstract#getThemedParts}). Nothing appears before the sheets of `Neo.Global`.
+     * @param {String}                    windowId
+     * @param {Neo.component.Abstract[]} components
+     * @returns {Boolean}
+     */
+    awaitsThemeFiles(windowId, components) {
+        let me        = this,
+            checked   = new Set(),
+            pending   = new Set(),
+            isPending = className => pending.has(me.getThemeMapKey(className)),
+            needs     = proto => {
+                // What is above the Neo classes, or is none, has no name to look up
+                if (!proto?.className || checked.has(proto)) {
+                    return false
+                }
+
+                checked.add(proto);
+
+                return isPending(proto.className) || Boolean(proto.additionalThemeFiles?.some(isPending)) || needs(proto.__proto__)
+            };
+
+        me.themeRegistry.get(windowId)?.forEach((entries, mapClassName) => {
+            [...entries.values()].some(entry => entry.holdsMounts) && pending.add(mapClassName)
+        });
+
+        return pending.size > 0 && (pending.has('Neo.Global') ||
+            components.some(component => component.getThemedParts().some(needs)))
+    }
+
+    /**
      * @summary Whether a window can paint a theme now: it admits the theme, and every class it holds has the theme's
-     * sheets loaded or requested behind the mount barrier. A `theme` config naming a theme that fails this waits for its
-     * load (`Neo.component.Base#beforeSetTheme`).
+     * sheets loaded or requested for its mount. A `theme` config naming a theme that fails this waits for its load
+     * (`Neo.component.Base#beforeSetTheme`).
      *
-     * The barrier holds every mount and update until its requests settle, and a class requests behind it before its
-     * first instance mounts, so nothing paints before those sheets are in. A runtime load holds no paint
-     * ({@link #loadThemeFiles}): its theme fails this until its sheets are in. No window paints anything: a
-     * component without one holds its theme for the window it gets, whatever the app lists.
+     * A class requests its sheets before its first instance mounts, and no update shows that instance before they are
+     * in ({@link #awaitsThemeFiles}). A runtime load holds no paint ({@link #loadThemeFiles}): its theme fails this until
+     * its sheets are in. No window paints anything: a component without one holds its theme for the window it gets,
+     * whatever the app lists.
      * @param {String|null} windowId
      * @param {String}      theme
      * @returns {Boolean}
@@ -219,8 +255,7 @@ class App extends Base {
      * is not available (e.g. React wrappers). For native Neo.mjs E2E testing,
      * use the Neural Link Bridge instead.
      *
-     * Mounting a component into the document.body
-     * @example:
+     * @example <caption>Mounting a component into the document.body</caption>
      *     Neo.worker.App.createNeoInstance({
      *         ntype        : 'button',
      *         autoInitVnode: true,
@@ -228,12 +263,11 @@ class App extends Base {
      *         text         : 'Hi Nige!'
      *     }).then(result => console.log(result.id))
      *
-     * Inserting a component into a container
-     * @example:
+     * @example <caption>Inserting a component into a container</caption>
      *     Neo.worker.App.createNeoInstance({
      *         ntype      : 'button',
      *         parentId   : 'neo-container-3',
-     *         parentIndex: 0
+     *         parentIndex: 0,
      *         text       : 'Hi Nige!'
      *     }).then(result => console.log(result.id))
      *
@@ -295,19 +329,25 @@ class App extends Base {
         Neo.ns('Neo.cssMap.fileInfo', true);
         Neo.cssMap.fileInfo = data;
 
-        let {config} = Neo;
+        let me        = this,
+            {config}  = Neo,
+            themesMap = data.themes || {};
 
         if (config.useSSR && config.cssMap) {
             Object.assign(Neo.cssMap, config.cssMap);
             delete config.cssMap
         }
 
-        this.themedWindows.forEach(windowId => {
-            this.initWindowThemes(windowId)
+        Object.values(Neo.windowConfigs || {}).forEach(windowConfig => {
+            windowConfig.themeCatalog && me.resolveWindowThemes(windowConfig, themesMap)
         });
 
-        this.resolveThemeFilesCache();
-        this.fire('themeMapLoaded', {schemes: data.schemes || {}})
+        me.themedWindows.forEach(windowId => {
+            me.initWindowThemes(windowId)
+        });
+
+        me.resolveThemeFilesCache();
+        me.fire('themeMapLoaded', {schemes: data.schemes || {}})
     }
 
     /**
@@ -329,7 +369,7 @@ class App extends Base {
      * is not available (e.g. React wrappers). For native Neo.mjs E2E testing,
      * use the Neural Link Bridge instead.
      *
-     * @example:
+     * @example
      *     Neo.worker.App.destroyNeoInstance('neo-button-3').then(result => console.log(result.success))
      *
      * @param {String} id
@@ -399,7 +439,7 @@ class App extends Base {
     }
 
     /**
-     * Cache to track which main thread addons have been instructed to load per window.
+     * The import of each main thread addon by window: `{[windowId]: {[name]: Promise<Boolean>}}`
      * @member {Object} windowAddons={}
      * @protected
      */
@@ -429,29 +469,29 @@ class App extends Base {
     canvasGroups = null
 
     /**
-     * Convenience shortcut to lazy-load main thread addons, in case they are not imported yet
+     * Convenience shortcut to lazy-load main thread addons, in case they are not imported yet. Requests that arrive while
+     * an addon loads wait for the same import, so their callers go on in the order they asked.
      * @param {String} name
      * @param {String} windowId
      * @returns {Promise<Neo.main.addon.Base>} The namespace of the addon to use via remote method access
      */
     async getAddon(name, windowId) {
-        let me = this;
-
-        me.windowAddons[windowId] ??= {};
-
-        // If we already instructed this specific window to load the addon, we can return the global proxy.
-        if (me.windowAddons[windowId][name]) {
-            return Neo.main?.addon?.[name];
-        }
+        let addons = this.windowAddons[windowId] ??= {};
 
         // We must forcefully import the addon on the target window thread if it's the first time
         // this specific window is requesting it via RMA, because the newly spawned windows
         // might not have it loaded in their main.js bundle native configuration.
-        await Neo.Main.importAddon({name, windowId});
+        addons[name] ??= Neo.Main.importAddon({name, windowId});
 
-        me.windowAddons[windowId][name] = true;
+        try {
+            await addons[name]
+        } catch (e) {
+            // The next request tries again
+            delete addons[name];
+            throw e
+        }
 
-        return Neo.main.addon[name]
+        return Neo.main?.addon?.[name]
     }
 
     /**
@@ -510,6 +550,16 @@ class App extends Base {
 
         return [...new Set(['src', 'theme-base', ...themes.flatMap(theme => themeMap[theme] || [])])]
             .filter(folder => available.includes(folder))
+    }
+
+    /**
+     * @summary The key of a class in the theme map. An app's classes stand below its `appThemeFolder`.
+     * @param {String} className
+     * @returns {String}
+     * @protected
+     */
+    getThemeMapKey(className) {
+        return getThemeNamespace(className, Neo.appsByName[className.split('.')[0]]?.[0]?.appThemeFolder)
     }
 
     /**
@@ -606,7 +656,8 @@ class App extends Base {
     initWindowThemes(windowId) {
         let me        = this,
             appConfig = Neo.windowConfigs?.[windowId] || Neo.config,
-            cssMap    = Neo.cssMap;
+            cssMap    = Neo.cssMap,
+            startTheme;
 
         if (
             !cssMap ||
@@ -619,13 +670,16 @@ class App extends Base {
 
         me.initializedThemeWindows.add(windowId);
 
+        startTheme = getStartTheme(appConfig);
+
         Neo.main.addon.Stylesheet.setThemeMap({
-            fonts : cssMap.fileInfo?.fonts  || {},
-            themes: cssMap.fileInfo?.themes || {},
+            fonts     : cssMap.fileInfo?.fonts  || {},
+            startTheme: startTheme || null,
+            themes    : cssMap.fileInfo?.themes || {},
             windowId
         });
 
-        if (appConfig.useSSR || getStartTheme(appConfig) === '') {
+        if (appConfig.useSSR || startTheme === '') {
             Neo.ns('Neo.Global', false, cssMap.fileInfo) && me.registerThemeClass({delivered: appConfig.useSSR, mapClassName: 'Neo.Global', windowId})
         } else {
             me.insertThemeFiles(windowId, null, 'Neo.Global')
@@ -655,14 +709,8 @@ class App extends Base {
             return
         }
 
-        // we need to modify app related class names
-        if (!className.startsWith('Neo.')) {
-            mapClassName = getThemeNamespace(className, Neo.appsByName[className.split('.')[0]]?.[0]?.appThemeFolder);
-            className    = getThemeNamespace(className)
-        }
-
-        mapClassName ??= className;
-        registry       = me.getThemeRegistry(windowId);
+        mapClassName = me.getThemeMapKey(className);
+        registry     = me.getThemeRegistry(windowId);
 
         // A registered class registered its parents first
         if (registry.has(mapClassName)) {
@@ -679,7 +727,7 @@ class App extends Base {
 
         if (Neo.ns(mapClassName, false, cssMap.fileInfo)) {
             // A class an SSR server rendered (`config.cssMap`) arrived with its listed themes' sheets
-            me.registerThemeClass({delivered: !!Neo.ns(`${windowId}.${className}`, false, cssMap), mapClassName, windowId});
+            me.registerThemeClass({delivered: !!Neo.ns(`${windowId}.${getThemeNamespace(className)}`, false, cssMap), mapClassName, windowId});
             me.requestThemeSheets({holdMounts: true, mapClassName, themes: me.getWindowThemes(windowId), windowId})
         }
     }
@@ -708,7 +756,7 @@ class App extends Base {
      * The window admits the theme as the load starts, so a class that mounts meanwhile requests it too. Before the theme
      * map arrives, the load waits for it: the window's classes register as it lands, with the admitted theme among
      * their requests. A load whose sheets are all loaded resolves without asking Main, and one in flight is joined.
-     * The load never holds the mount barrier (`countLoadingThemeFiles`), so a painted view keeps updating meanwhile.
+     * No mount or update waits for the load, so a painted view keeps updating meanwhile.
      * A failed load rejects: its sheets keep no entry, so loading the theme again requests them again, and a theme the
      * window did not admit before leaves the admitted ones.
      * @param {String} windowId
@@ -969,7 +1017,16 @@ class App extends Base {
             appPath = appPath.startsWith('/') ? appPath.substring(1) : appPath
         }
 
-        return Promise.all([me.importApp(appPath), me.vdomHelperPromise]).then(([module]) => {
+        let promises = [me.importApp(appPath), me.vdomHelperPromise];
+
+        if (appConfig.themeCatalog && me.themeMapRequest) {
+            promises.push(me.themeMapRequest.catch(error => {
+                console.warn(`Could not load the theme catalog from ${me.themeMapUrl}: ${error.message}`);
+                appConfig.themes?.length && me.resolveWindowThemes(appConfig, {})
+            }))
+        }
+
+        return Promise.all(promises).then(([module]) => {
             Neo.bootingWindowId = windowId;
             module.onStart();
             delete Neo.bootingWindowId;
@@ -1013,7 +1070,7 @@ class App extends Base {
      * @param {String} msg.id The origin pipeline ID
      */
     onPipelinePush(msg) {
-        Neo.manager.Instance.get(msg.id)?.fire('push', msg.data)
+        Neo.manager.Instance.get(msg.id)?.fire('push', msg.data, msg.id)
     }
 
     /**
@@ -1041,6 +1098,7 @@ class App extends Base {
 
     /**
      * @param {Object} msg
+     * @param {Boolean} [msg.devRefresh] This Main document received the opt-in development client.
      * @param {Object} [sourcePort]
      */
     onRegisterNeoConfig(msg, sourcePort) {
@@ -1057,7 +1115,24 @@ class App extends Base {
 
         Neo.windowConfigs = Neo.windowConfigs || {};
 
-        Neo.windowConfigs[data.windowId] = Neo.clone(data, true);
+        const windowConfig = Neo.clone(data, true);
+
+        windowConfig.devRefresh = msg.devRefresh === true &&
+            (data.environment === 'development' || data.environment === 'dist/development');
+        Neo.windowConfigs[data.windowId] = windowConfig;
+        me.resolveWindowThemes(windowConfig);
+
+        // A running SharedWorker can admit windows with different server settings. Register only
+        // on the opted-in port, outside the remotes the worker replays to every future document.
+        if (windowConfig.devRefresh) {
+            me.sendMessage('main', {
+                action   : 'registerRemote',
+                className: me.className,
+                methods  : ['requestDevReload'],
+                port     : sourcePort?.id,
+                windowId : data.windowId
+            })
+        }
 
         if (!me.themeMapRequest) {
             if (config.environment === 'development' || config.environment === 'dist/esm') {
@@ -1072,8 +1147,20 @@ class App extends Base {
                 url = `./${url}`
             }
 
+            try {
+                me.themeMapUrl = new URL(url, globalThis.location?.href).href
+            } catch {
+                me.themeMapUrl = url
+            }
+
             me.themeMapRequest = fetch(url)
-                .then(response => response.json())
+                .then(response => {
+                    if (response.ok === false) {
+                        throw new Error(`HTTP ${response.status}`)
+                    }
+
+                    return response.json()
+                })
                 .then(data => {me.createThemeMap(data)});
         }
 
@@ -1431,6 +1518,34 @@ class App extends Base {
     }
 
     /**
+     * @summary Dispatches an opted-in source reload only to a settled, single-document app worker.
+     * The remote call is sent in the same worker turn as the admission check so a later native-open request cannot
+     * overtake it on that Main port. Main also checks its live handles before navigating.
+     * @param {Object} options
+     * @param {String} options.windowId The Main document that received the source-change event.
+     * @returns {Boolean|Promise<Boolean>} False to hold the document and show the source-change notice.
+     */
+    requestDevReload({windowId}) {
+        let me = this;
+
+        if (!Neo.apps?.[windowId] || Neo.windowConfigs?.[windowId]?.devRefresh !== true) {
+            return false
+        }
+
+        if (me.isSharedWorker) {
+            let [onlyPort] = me.ports;
+
+            if (me.ports.length !== 1 || onlyPort?.windowId !== windowId ||
+                [...me.departedWindowIds].some(id => Neo.windowConfigs?.[id]) ||
+                Neo.manager.Transaction?.hasPendingWindowReservation()) {
+                return false
+            }
+        }
+
+        return Neo.Main.reloadWindow({devRefresh: true, windowId})
+    }
+
+    /**
      * @summary Requests a registered class's sheets for `themes`: one `addThemeFiles` call for the folders no request
      * holds yet, joined with the requests in flight for the rest.
      *
@@ -1438,8 +1553,8 @@ class App extends Base {
      * entries of its call.
      * @param {Object}   data
      * @param {Boolean}  [data.holdMounts=false] Count the call in `countLoadingThemeFiles` until its reply settles,
-     *                                           resolved or rejected, which holds every window's mounts and updates: a
-     *                                           mounting class's sheets do, a runtime switch's do not
+     *                                           resolved or rejected, and hold what needs the class in this window
+     *                                           meanwhile: a mounting class's sheets do, a runtime switch's do not
      * @param {String}   data.mapClassName       The class's theme-map key
      * @param {String[]} data.themes             The themes to load
      * @param {String}   data.windowId
@@ -1521,6 +1636,58 @@ class App extends Base {
         });
 
         me.themeFilesCache = []
+    }
+
+    /**
+     * @summary Resolves a window's offered themes (expanding `themeCatalog` once `theme-map.json` is loaded) and
+     * settles its initial `startTheme` inside the App worker.
+     *
+     * Keeps the app's configured theme order in `configuredThemes` so system preference and default selection read
+     * only the app's own order even after a catalog widens `themes` for explicit `?theme=` or stored choices. Mirrors
+     * resolved values onto `Neo.config` when `windowConfig` is the realm's primary window.
+     * @param {Object}                  windowConfig
+     * @param {Object<String,String[]>} [themesMap=Neo.cssMap?.fileInfo?.themes]
+     * @protected
+     */
+    resolveWindowThemes(windowConfig, themesMap=Neo.cssMap?.fileInfo?.themes) {
+        let {config}   = Neo,
+            configured = windowConfig.configuredThemes ?? (Array.isArray(windowConfig.themes) ? [...windowConfig.themes] : null),
+            requested;
+
+        if (configured) {
+            windowConfig.configuredThemes = configured
+        }
+
+        if (windowConfig.themeCatalog) {
+            if (!themesMap) {
+                return
+            }
+
+            requested = new URLSearchParams(windowConfig.url?.search).get('theme');
+            windowConfig.themes = expandThemeCatalog({
+                catalog  : Object.keys(themesMap),
+                preferred: configured || [],
+                requested
+            })
+        }
+
+        if (windowConfig.themes?.length) {
+            windowConfig.startTheme = resolveStartTheme(windowConfig)
+        }
+
+        if (windowConfig !== config && windowConfig.windowId === config.windowId) {
+            if (configured) {
+                config.configuredThemes = [...configured]
+            }
+
+            if (windowConfig.themeCatalog && windowConfig.themes) {
+                config.themes = [...windowConfig.themes]
+            }
+
+            if (windowConfig.startTheme !== undefined) {
+                config.startTheme = windowConfig.startTheme
+            }
+        }
     }
 
     /**
@@ -1632,5 +1799,74 @@ class App extends Base {
         return this.canvasGroups.whenReady(windowId)
     }
 }
+
+/**
+ * Fires after an Application registers for its window and the app-name announcement is sent. Unlike `connect`, this
+ * also fires for a Dedicated Worker.
+ * @event appRegistered
+ * @param {Object} data
+ * @param {String} data.appName
+ * @param {String} data.windowId
+ */
+
+/**
+ * Fires in a SharedWorker after a window's app connects, its port is revalidated and its window data is requested.
+ * @event connect
+ * @param {Object} data
+ * @param {String} data.appName
+ * @param {Object} [data.windowData] The window's geometry, screen, native route and visibility data, when available
+ * @param {String} data.windowId
+ */
+
+/**
+ * Fires when a window's document reports a completed or failed font load.
+ * @event fontChange
+ * @param {Object} data
+ * @param {String} data.windowId The window whose fonts changed
+ */
+
+/**
+ * Fires when only the in-page fragment changes on the active pathname route, after the matching route state is updated.
+ * @event fragmentChange
+ * @param {Object} [data] The fragment route report, when supplied
+ * @param {String[]} [data.appNames] The app names associated with the route report
+ * @param {String} [data.fragment] The new fragment, absent when it was removed
+ * @param {String} data.hashString The unchanged pathname route
+ * @param {String} data.windowId
+ */
+
+/**
+ * Fires when theme sheets which hold mounts have arrived in a window. Others can still be on their way there, so a
+ * listener asks for its own ({@link Neo.worker.App#awaitsThemeFiles}). Carries no data.
+ * @event themeFilesArrived
+ */
+
+/**
+ * Fires when the pending theme-file counter reaches zero after a loading cycle. Carries no data.
+ * @event themeFilesLoaded
+ */
+
+/**
+ * Fires after the theme map is stored and windows waiting for it have initialized their themes.
+ * @event themeMapLoaded
+ * @param {Object} data
+ * @param {Object} data.schemes The theme-map class-to-scheme entries, or an empty object
+ */
+
+/**
+ * Fires when a window's document visibility changes, after its hidden-state scheduler is synchronized.
+ * @event visibilityChange
+ * @param {Object} data
+ * @param {Boolean} data.hidden
+ * @param {String} data.visibilityState The document visibility state
+ * @param {String} data.windowId
+ */
+
+/**
+ * Fires when a window served by this worker regains focus.
+ * @event windowFocus
+ * @param {Object} data
+ * @param {String} data.windowId The focused window id
+ */
 
 export default Neo.setupClass(App);

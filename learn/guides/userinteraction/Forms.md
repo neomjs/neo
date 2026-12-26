@@ -157,8 +157,11 @@ update, which can be useful for large data sets.
 
 The `reset(values)` method allows you to clear or reset form fields.
 If no `values` object is provided, fields will be reset to `null` or their
-`emptyValue` (if configured). If `values` are provided, fields will be
-reset to those specific values.
+`emptyValue` (if configured). Checkboxes, radios, and switches keep their
+configured `value` and instead reset `checked` — unchecked when omitted or
+`null`, or checked when the reset value matches `value` (or is an array
+containing it). If `values` are provided, fields will be reset to those
+specific values.
 
 ```javascript readonly
 // Reset all fields to their default empty state
@@ -471,26 +474,67 @@ includes a `DateTrigger`). You can override or add to these defaults.
 Neo.mjs forms and fields emit various events that you can listen to for
 custom logic:
 
-*   **`change`**: Fired when a field's `value` config changes.
-*   **`userChange`**: Fired when a field's value changes due to direct
-    user interaction (e.g., typing in a text field).
-*   **`fieldChange`**: Fired on the `Form.Container` when any of its
-    child fields' `value` changes.
-*   **`fieldUserChange`**: Fired on the `Form.Container` when any of its
-    child fields' value changes due to user interaction.
+*   **`change`**: Fired whenever a field's `value` config changes, whether your
+    code set it or the user typed it.
+*   **`userChange`**: Fired on direct user input only (e.g., each edit in a
+    text field), never when your code sets `value`. It fires after the field
+    normalizes the input (a text field trims it), so `value` can equal
+    `oldValue`: typing a trailing space fires `userChange` and no `change`.
+    Listen to this one when you sync the value into other state: setting
+    `value` from code fires `change` again, but not `userChange`, so there is
+    no echo loop.
+*   **`fieldChange`**: Fired on every parent `Form.Container` when any of its
+    child fields fires `change`.
+*   **`fieldUserChange`**: Fired on every parent `Form.Container` when any of its
+    child fields fires `userChange`.
 *   **`focusEnter` / `focusLeave`**: Fired when a field gains or loses focus.
+
+All four value events pass one object to their listeners:
+
+| Property     | Value                                                                                 |
+|--------------|---------------------------------------------------------------------------------------|
+| `component`  | The field whose value changed (also on `fieldChange` / `fieldUserChange`).            |
+| `value`      | The new value.                                                                        |
+| `oldValue`   | The previous value.                                                                   |
+| `groupValue` | Only on fields that define `getGroupValue()`, such as radio and checkbox groups.      |
+| `source`     | The `id` of the instance that fired the event: the field, or the form for `field*`.  |
+
+The form-level events carry the same object as the field's own event, and
+they are not fired while the field has `suspendEvents` set.
 
 You can listen to these events using the `on` method:
 
 ```javascript readonly
-manyFormField.on('change', (data) => {
-    console.log('Field value changed:', data.value);
+myFormField.on('change', (data) => {
+    console.log('Field value changed:', data.oldValue, '->', data.value);
 });
 
 myFormContainer.on('fieldUserChange', (data) => {
     console.log('User changed field:', data.component.name, data.value);
 });
 ```
+
+Or declaratively, with `listeners` in the field's config. A string handler
+starting with `up.` is looked up on the owning components, so the method can
+live on the view that contains the field:
+
+```javascript readonly
+{
+    module   : TextField,
+    labelText: 'Search',
+    listeners: {userChange: 'up.onSearchChange'}
+}
+
+// On the view that owns the field:
+onSearchChange({component, value}) {
+    console.log(component.labelText, 'is now', value);
+}
+```
+
+If you only need the value in shared state rather than a handler, bind it
+instead: `bind: {value: {twoWay: true, value: data => data.search}}` keeps a
+state provider property in sync with the field. See the two-way binding example
+in [Shared Bindable Data](../../gettingstarted/ComponentModels.md).
 
 ## 8. When another surface needs the value
 
@@ -571,7 +615,7 @@ with a store shared between windows, including what happens when a second window
     configurations to all child items, reducing boilerplate.
 *   **`formGroup`**: Leverage `formGroup` for logical grouping of data,
     especially in complex forms, to create clean nested data structures.
-*   **`readOnly` vs. `editable`**: 
+*   **`readOnly` vs. `editable`**:
     *   `readOnly: true`: Prevents user interaction from changing the value.
         The field is still part of the form data.
     *   `editable: false`: Similar to `readOnly`, but specifically for
