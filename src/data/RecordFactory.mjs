@@ -296,9 +296,8 @@ class RecordFactory extends Base {
                         let me = this;
 
                         if (model.trackModifiedFields) {
-                            const fullFieldName = fieldName;
-
-                            let dataScope, originalDataScope, leafName = fieldName;
+                            let leafName = fieldName,
+                                dataScope, originalDataScope;
 
                             if (model.hasNestedFields && fieldName?.includes('.')) {
                                 let nsArray = fieldName.split('.');
@@ -313,10 +312,10 @@ class RecordFactory extends Base {
 
                             // Check if the field exists
                             if (
-                                !model.getField(fullFieldName) &&                                    // Check for declared fields (leaf or full dotted path)
-                                !(dataScope != null && Object.hasOwn(dataScope, leafName))          // Check the data tree
+                                !model.getField(fieldName) &&                                        // Check for declared fields (leaf or full dotted path)
+                                !(dataScope != null && Object.hasOwn(dataScope, leafName))         // Check the data tree
                             ) {
-                                console.error('The record does not contain the field', fullFieldName, me)
+                                console.error('The record does not contain the field', fieldName, me)
                             }
 
                             return !Neo.isEqual(dataScope?.[leafName], originalDataScope?.[leafName])

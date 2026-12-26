@@ -151,9 +151,20 @@ test.describe('Model nested fields three and more levels deep (#22968)', () => {
     });
 
     test('isModifiedField handles absent nested scopes without crashing or logging false errors (#24758)', async () => {
-        const store  = await createStore({data: [{id: 1}, {id: 2, user: {}}]}),
+        const store = await createStore({
+                  model: {module: Model, trackModifiedFields: true, fields: [
+                      {name: 'id', type: 'Integer'},
+                      {name: 'user', fields: [
+                          {name: 'name', type: 'String'},
+                          {name: 'address', fields: [
+                              {name: 'city', type: 'String'}
+                          ]}
+                      ]}
+                  ]},
+                  data: [{id: 1}, {id: 2, user: null}]
+              }),
               bare   = store.get(1),
-              empty  = store.get(2),
+              nulled = store.get(2),
               errors = [],
               originalError = console.error;
 
@@ -163,9 +174,9 @@ test.describe('Model nested fields three and more levels deep (#22968)', () => {
             expect(bare.isModifiedField('user.name')).toBe(false);
             expect(bare.isModifiedField('user.address.city')).toBe(false);
 
-            // declared leaf unset inside an existing scope: unchanged and no false error
-            expect(empty.isModifiedField('user.name')).toBe(false);
-            expect(empty.isModifiedField('user.address.city')).toBe(false);
+            // a null nested scope is treated like an absent one: unchanged, no crash, no false error
+            expect(nulled.isModifiedField('user.name')).toBe(false);
+            expect(nulled.isModifiedField('user.address.city')).toBe(false);
             expect(errors).toEqual([]);
 
             // writing a previously absent nested scope marks the field dirty, accepting the baseline clears it
