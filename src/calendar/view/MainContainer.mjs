@@ -296,7 +296,7 @@ class MainContainer extends Container {
                     me.createSettingsContainer(true).then(() => {
                         // short delay to ensure the vnode already exists
                         me.timeout(50).then(() => {
-                            me.items[1].items[2].expand()
+                            me.items[1].items[2]?.expand()
                         })
                     })
                 }
@@ -378,6 +378,8 @@ class MainContainer extends Container {
     }
 
     /**
+     * @summary Adds or removes only the settings button and an existing settings container.
+     *
      * Triggered after the useSettingsContainer config got changed
      * @param {Boolean} value
      * @param {Boolean} oldValue
@@ -391,7 +393,7 @@ class MainContainer extends Container {
 
             // we need a short delay to ensure the items already got created
             me.timeout(10).then(() => {
-                if (!me.isDestroyed && me.items?.[0]?.items?.[1]) {
+                if (!me.isDestroyed && me.useSettingsContainer && !me.getReference('settings-button') && me.items?.[0]?.items?.[1]) {
                     me.items[0].items[1].add({
                         cls      : ['neo-calendar-settings-button'],
                         handler  : me.toggleSettings.bind(me),
@@ -404,9 +406,14 @@ class MainContainer extends Container {
                 }
             })
         } else if (!value && oldValue) {
-            // we only need this logic in case we dynamically change the config from true to false
-            me.items[1]         .removeLast();
-            me.items[0].items[1].removeLast()
+            // we only need this logic in case we dynamically change the config from true to false.
+            // The settings container is created lazily, so it may not exist yet: remove only the
+            // settings container and button which are really there, never the last item.
+            let settingsContainer = me.items?.[1]?.items?.[2],
+                settingsButton    = me.getReference('settings-button');
+
+            settingsContainer && me.items[1].remove(settingsContainer);
+            settingsButton?.parent?.remove(settingsButton)
         }
     }
 
@@ -469,20 +476,21 @@ class MainContainer extends Container {
     }
 
     /**
+     * @summary Rejects a views list which holds an entry outside the valid views.
+     *
      * Triggered before the views config gets changed.
      * @param {String[]} value
      * @param {String[]} oldValue
      * @protected
      */
     beforeSetViews(value, oldValue) {
-        let validViews = this.getStaticConfig('validViews');
+        let validViews = this.getStaticConfig('validViews'),
+            invalid    = Array.isArray(value) ? value.filter(view => !validViews.includes(view)) : [value];
 
-        value.forEach(view => {
-            if (!validViews.includes(view)) {
-                console.error(view, 'is not a valid entry for views. Stick to:', validViews);
-                return oldValue
-            }
-        });
+        if (invalid.length > 0) {
+            console.error(...invalid, 'is not a valid entry for views. Stick to:', validViews);
+            return oldValue
+        }
 
         return value
     }
@@ -631,6 +639,11 @@ class MainContainer extends Container {
         let me = this;
 
         return import('./SettingsContainer.mjs').then(module => {
+            // While the module was loading, the config can be turned off, or another call can have been faster
+            if (me.isDestroyed || !me.useSettingsContainer || me.items[1].items[2]) {
+                return
+            }
+
             me.items[1].add({
                 module             : module.default,
                 collapsed,
