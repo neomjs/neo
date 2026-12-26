@@ -4,9 +4,8 @@ import fs                                                      from 'fs-extra';
 import path                                                    from 'path';
 import semver                                                  from 'semver';
 import {readReleaseSeoStamp}                                   from '../../release/releaseNoteFrontmatter.mjs';
-import {EXAMPLES_DIR, readExampleCatalog}                      from '../../util/exampleCatalog.mjs';
-import {editionFamily, editionResource, withEditionMembership} from '../../../apps/portal/connection/catalogRecords.mjs';
-import {publishesExample}                                      from '../../../src/util/ExampleLink.mjs';
+import {EXAMPLES_DIR, readExampleCatalog} from '../../util/exampleCatalog.mjs';
+import {publishesExample, withWhatsNewMembership} from '../../../src/util/ExampleLink.mjs';
 import {
     FRONTMATTER_BLOCK_PATTERN, chunkArray, extractFrontmatterDateOnly, formatLastmodDate, getChangedGitPaths,
     getChangedLastmod, getGitLastModifiedBatch, getGitLastmodDateMap, getGitPath, hasReliableGitHistory,
@@ -542,7 +541,7 @@ export function extractExampleFamilyDefinitions(source='') {
  * @type {Object<String, {subject: String, title: String}>}
  */
 export const EXAMPLE_FAMILY_SEO = {
-    [editionFamily]: {subject: 'JavaScript theme', title: 'New in Preview 01 — JavaScript Theme Examples | Neo.mjs'},
+    new            : {subject: 'JavaScript release example', title: "What's New in Neo.mjs — Latest JavaScript Examples | Neo.mjs"},
     apps           : {subject: 'JavaScript web app',              title: 'JavaScript Web App Examples — Full Apps on Worker Threads | Neo.mjs'},
     board          : {subject: 'JavaScript task and kanban board', title: 'JavaScript Task & Kanban Board — Swimlanes & Cards | Neo.mjs'},
     buttons        : {subject: 'JavaScript button and menu',      title: 'JavaScript Buttons, Menus & Toolbars — Live Examples | Neo.mjs'},
@@ -640,22 +639,15 @@ export async function getPublishedExampleFamilies(options={}) {
         ? familyDefinitions
         : extractExampleFamilyDefinitions(await fs.readFile(examplesMainContainerPath, 'utf-8'));
 
-    const editionFile        = path.join(root, 'resources', editionResource),
-          [catalog, edition] = await Promise.all([
-              readExampleCatalog(examplesDir),
-              fs.readJson(editionFile).catch(error => {
-                  if (error.code === 'ENOENT') return null;
-                  throw error
-              })
-          ]),
-          records = withEditionMembership(catalog.records, edition)
+    const catalog = await readExampleCatalog(examplesDir),
+          records = withWhatsNewMembership(catalog.records)
               .filter(record => publishesExample(record, 'dist_prod'));
 
     return definitions
         .filter(definition => definition?.family && definition?.route)
         .map(definition => ({
             ...definition,
-            filePath: definition.family === editionFamily ? editionFile : examplesDir,
+            filePath: examplesDir,
             records : records.filter(record => record.family === definition.family || record.alsoIn?.includes(definition.family))
         }))
         .filter(definition => definition.records.length > 0);

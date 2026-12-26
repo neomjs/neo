@@ -80,7 +80,7 @@ class MainContainer extends Container {
          * @member {Object[]} familyDefinitions
          */
         familyDefinitions: [
-            {family: 'new-in-preview-01', band: null, title: 'New in Preview 01', route: '/examples/new-in-preview-01', iconCls: 'fa fa-book-open', sentence: 'Explore the new and redesigned examples in the illustrated edition.'},
+            {family: 'new',          band: null,         title: "What's new",                route: '/examples/new',          iconCls: 'fa fa-book-open',          sentence: 'What the latest release added'},
             {family: 'apps',         band: null,         title: 'Apps',                      route: '/examples/apps',         iconCls: 'fa fa-rocket',             sentence: 'Complete applications: a web desktop, a live-price grid, an email client, this website'},
             {family: 'grid-table',   band: 'Data views', title: 'Grid & Table',              route: '/examples/grid',         iconCls: 'fa fa-table',              sentence: 'Up to 100,000 rows × 200 columns, tree grids, locked columns, header groups, cell editing'},
             {family: 'tree',         band: 'Data views', title: 'Trees',                     route: '/examples/tree',         iconCls: 'fa fa-folder-tree',        sentence: 'Tree grids, tree lists, accordion trees and a file explorer'},

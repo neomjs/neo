@@ -19,7 +19,8 @@
             "dist_esm": "dist/esm/examples/component/galleryBook/index.html?edition=engine-14-3",
             "dist_prod": "dist/production/examples/component/galleryBook/index.html?edition=engine-14-3"
         },
-        "hiddenIn": []
+        "hiddenIn": [],
+        "alsoIn": ["new"]
     },
     {
         "id": "marbling-room",
