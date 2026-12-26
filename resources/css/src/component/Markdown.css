@@ -11,7 +11,7 @@
     width           : 100%;
 
     @media (max-width: 600px) {
-           /* `clip`, not `hidden`: `hidden` on one axis computes the other axis to `auto`, which
+        /* `clip`, not `hidden`: `hidden` on one axis computes the other axis to `auto`, which
                    turns the article into its own vertical scroll container at phone widths — the
                    PageContainer then never scrolls, so the record-change scroll reset misses it and a
                    linked page lands mid-article (see #25055). `clip` still clips horizontally without
