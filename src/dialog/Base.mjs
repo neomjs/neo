@@ -379,6 +379,7 @@ class Dialog extends Panel {
     /**
      * Triggered after the maximized config got changed. A restore returns the geometry the dialog had before, which
      * a {@link #keepInBoundary} dialog then keeps inside its boundary container.
+     * @summary Routes the neo-maximized class through this.cls so later cls writes cannot drop it from vdom.cls.
      * @param {Boolean} value
      * @param {Boolean} oldValue
      * @protected
@@ -386,24 +387,28 @@ class Dialog extends Panel {
     async afterSetMaximized(value, oldValue) {
         let me        = this,
             firstCall = oldValue === undefined,
-            {cls}     = me.vdom;
+            cls       = [...me.cls];
 
         !firstCall && NeoArray.add(cls, 'animated-hiding-showing');
-        NeoArray.toggle(cls, 'neo-maximized', value);
-        me.update();
+        me.cls = cls;
+        me.toggleCls('neo-maximized', value);
 
         me.syncMaximizeAction();
 
         if (!firstCall) {
             await me.#afterAnimation(me.timeout(250));
 
-            NeoArray.remove(cls, 'animated-hiding-showing');
-            me.update()
+            if (!me.isDestroyed) {
+                cls = [...me.cls];
+                NeoArray.remove(cls, 'animated-hiding-showing');
+                me.cls = cls
+            }
         }
     }
 
     /**
      * Triggered after the modal config got changed
+     * @summary Routes the neo-modal class through this.cls so later cls writes cannot drop it from vdom.cls.
      * @param {Boolean} value
      * @param {Boolean} oldValue
      * @protected
@@ -411,8 +416,7 @@ class Dialog extends Panel {
     afterSetModal(value, oldValue) {
         let me = this;
 
-        NeoArray.toggle(me.vdom.cls, 'neo-modal', value);
-        me.update();
+        me.toggleCls('neo-modal', value);
 
         if (me.vnodeInitialized) {
             me.syncModalMask();
@@ -938,6 +942,19 @@ class Dialog extends Panel {
      */
     getAnimateTargetId() {
         return this.id + '-animate'
+    }
+
+    /**
+     * @summary Includes the state-derived classes so cls writes cannot drop them.
+     * @returns {String[]}
+     */
+    getBaseClass() {
+        let baseClass = super.getBaseClass();
+
+        this.maximized && !baseClass.includes('neo-maximized') && baseClass.push('neo-maximized');
+        this.modal && !baseClass.includes('neo-modal') && baseClass.push('neo-modal');
+
+        return baseClass
     }
 
     /**
