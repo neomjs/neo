@@ -52,7 +52,7 @@ void main() {
  * whose texels are premultiplied, at an opacity.
  * @type {Object}
  */
-const LABEL_SHADERS = {
+const labelShaders = {
     vertex: `#version 300 es
 layout(location = 0) in vec2 aPos;
 layout(location = 1) in vec2 aUv;
@@ -1089,7 +1089,7 @@ class GraphScene extends Base {
 
         me.set({
             gpu         : debug ? gl.getParameter(debug.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER),
-            labelProgram: me.compile(LABEL_SHADERS, ['uAlpha', 'uAtlas']),
+            labelProgram: me.compile(labelShaders, ['uAlpha', 'uAtlas']),
             program     : me.compile()
         });
 
