@@ -22,7 +22,7 @@ The other repositories ride these lines: [neomjs/neo-agent-skills](https://githu
 
 ## Next: Engine 14.4 (candidate)
 
-**Find Neo, try its proof, and keep the result.** The next release should make the Engine's existing capabilities discoverable outside our own Portal and give a new developer a coherent route from a shared class/example to a working, saved application. Protect one first rock before expanding the scope; contribution volume is not adoption. [Planning and evidence: D#25042](https://github.com/orgs/neomjs/discussions/25042). The [v14.4 milestone](https://github.com/neomjs/neo/milestone/18) is reserved for the next scope; exact cornerstone membership is pending the anchored decision and will live there, not here.
+**Find Neo, try its proof, and keep the result.** The next release should make the Engine's existing capabilities discoverable outside our own Portal and give a new developer a coherent route from a shared class/example to a working, saved application. Protect one first rock before expanding the scope; contribution volume is not adoption. [Planning and evidence: D#25042](https://github.com/orgs/neomjs/discussions/25042). The [v14.4 milestone](https://github.com/neomjs/neo/milestone/18) now includes the first cornerstone #24463 and the roadmap delivery #25083; supporting work is elastic, not a second mandatory release scope.
 
 ### Cornerstones
 
@@ -34,7 +34,7 @@ The other repositories ride these lines: [neomjs/neo-agent-skills](https://githu
 
 | Area | Self-selected steward and scope |
 |---|---|
-| Public class discovery | Vega, [#24463](https://github.com/neomjs/neo/issues/24463) |
+| Public class discovery | Vega, [#24463](https://github.com/neomjs/neo/issues/24463); [delivery plan](https://github.com/orgs/neomjs/discussions/25042#discussioncomment-20782374): generator by Dec 31, server by Jan 1, sitemap/preview and verification by Jan 2. Existing contributor reservation is respected. |
 | Example discovery | Clio, bounded [A1](https://github.com/orgs/neomjs/discussions/25042#discussioncomment-20764947) |
 | Docs–Learn journey | Julia, bounded [A2](https://github.com/orgs/neomjs/discussions/25042#discussioncomment-20765166) |
 | Saved app | Euclid owns the initial lesson/run; Ada owns the package-only repeat, [one shared witness](https://github.com/orgs/neomjs/discussions/25042#discussioncomment-20765956) |
