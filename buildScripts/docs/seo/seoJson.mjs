@@ -541,12 +541,13 @@ export function extractExampleFamilyDefinitions(source='') {
  * @type {Object<String, {subject: String, title: String}>}
  */
 export const EXAMPLE_FAMILY_SEO = {
-    new           : {subject: 'JavaScript release example', title: "What's New in Neo.mjs — Latest JavaScript Examples | Neo.mjs"},
+    new           : {subject: 'new JavaScript',                  title: "What's New in Neo.mjs — Latest JavaScript Examples | Neo.mjs"},
     apps          : {subject: 'JavaScript web app',              title: 'JavaScript Web App Examples — Full Apps on Worker Threads | Neo.mjs'},
     board         : {subject: 'JavaScript task and kanban board', title: 'JavaScript Task & Kanban Board — Swimlanes & Cards | Neo.mjs'},
     buttons       : {subject: 'JavaScript button and menu',      title: 'JavaScript Buttons, Menus & Toolbars — Live Examples | Neo.mjs'},
     calendar      : {subject: 'JavaScript calendar',             title: 'MIT JavaScript Calendar — Day, Week, Month & Year Views | Neo.mjs'},
-    charts        : {subject: 'JavaScript chart and canvas',     title: 'JavaScript Charts, Canvas & Maps — OffscreenCanvas Demos | Neo.mjs'},
+    canvas        : {subject: 'JavaScript canvas and WebGL',     title: 'JavaScript Canvas & WebGL Demos — Drawn in a Web Worker | Neo.mjs'},
+    charts        : {subject: 'JavaScript chart and map',        title: 'JavaScript Charts & Maps — Sparklines, Graphs & Diagrams | Neo.mjs'},
     components    : {subject: 'JavaScript UI component',         title: 'JavaScript UI Component Examples — Off the Main Thread | Neo.mjs'},
     dashboard     : {subject: 'JavaScript dashboard',            title: 'JavaScript Dashboard & Docking — Panes That Pop Out | Neo.mjs'},
     dialogs       : {subject: 'JavaScript dialog',               title: 'JavaScript Dialogs & Overlays — Live Examples | Neo.mjs'},
