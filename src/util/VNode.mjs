@@ -238,6 +238,25 @@ class VNode extends Base {
     }
 
     /**
+     * Get the ids of all components a vnode tree references. Only its own inline nodes are walked, wrapper nodes
+     * included: a reference is collected, never followed into the vnode of that component.
+     * @param {Object} vnode
+     * @param {Set<String>} [componentIds=new Set()]
+     * @returns {Set<String>} componentIds
+     */
+    static getComponentIds(vnode, componentIds=new Set()) {
+        vnode?.childNodes?.forEach(childNode => {
+            if (childNode.componentId) {
+                componentIds.add(childNode.componentId)
+            } else {
+                VNode.getComponentIds(childNode, componentIds)
+            }
+        });
+
+        return componentIds
+    }
+
+    /**
      * Convenience shortcut using manager.Component to replace vnode references if needed
      * @param {Object} vnode
      * @returns {Object}
