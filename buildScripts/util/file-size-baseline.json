@@ -1,7 +1,7 @@
 {
     "apps/workstation/tour/NativeGestureDriver.mjs": 1248,
     "buildScripts/docs/seo/generate.mjs": 1002,
-    "src/canvas/GraphScene.mjs": 1091,
+    "src/canvas/GraphScene.mjs": 1086,
     "src/collection/Base.mjs": 1002,
     "src/component/Base.mjs": 1061,
     "src/component/GalleryBook.mjs": 1014,
@@ -11,5 +11,5 @@
     "src/grid/Container.mjs": 1085,
     "src/grid/View.mjs": 1213,
     "src/main/DomAccess.mjs": 1107,
-    "src/manager/DomEvent.mjs": 1056
+    "src/manager/DomEvent.mjs": 1059
 }

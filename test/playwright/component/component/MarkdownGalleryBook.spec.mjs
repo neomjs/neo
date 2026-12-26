@@ -543,6 +543,8 @@ test.describe('Neo.component.Markdown linked-cover GalleryBook enhancement (#231
 
         const book = article.locator('.neo-gallery-book');
 
+        // Until the new text is here, the release note itself is, with a book and links of its own
+        await expect(article.getByText('See Code and #23174.')).toBeVisible({timeout: 15000});
         await expect(book).toHaveCount(1, {timeout: 15000});
         await expect(article.locator('.neo-markdown-gallery-book-fallback')).toHaveCount(0);
         await expect(article.getByRole('link', {name: 'Code'})).toHaveAttribute('href', /github\.com\/neomjs\/neo\/blob\/dev\/src\/Neo\.mjs$/);

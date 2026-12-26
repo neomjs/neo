@@ -416,7 +416,7 @@ class ServiceBase extends Base {
             event.respondWith(
                 fetch(request, {cache: 'reload'}).then(response => {
                     if (response.ok) {
-                        const responseClone = response.clone();
+                        let responseClone = response.clone();
                         caches.open(me.cacheName).then(cache => {
                             cache.put(request, responseClone).catch(() => {})
                         });
@@ -450,7 +450,7 @@ class ServiceBase extends Base {
                             // Cache successful responses for future use
                             if (response.ok || response.status === 0) {
                                 // catch is important, e.g. in case the quota is full
-                                const responseClone = response.clone();
+                                let responseClone = response.clone();
                                 cache.put(request, responseClone).catch(() => {});
                             } else if (response.status === 404) {
                                 me.on404(event)
@@ -502,10 +502,10 @@ class ServiceBase extends Base {
         }
 
         if (action !== 'reply') {
-            const method = me['on' + Neo.capitalize(action)];
+            let method = me['on' + Neo.capitalize(action)];
 
             if (method) {
-                const result = method.call(me, data, event);
+                let result = method.call(me, data, event);
 
                 if (result instanceof Promise && event.waitUntil) {
                     event.waitUntil(result);

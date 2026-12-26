@@ -91,7 +91,7 @@ class Data extends Base {
      * @protected
      */
     async importAppSpaceModule(path) {
-        const appSpace = path.startsWith('apps/') || path.startsWith('examples/') || path.startsWith('docs/app/');
+        let appSpace = path.startsWith('apps/') || path.startsWith('examples/') || path.startsWith('docs/app/');
         // Match App's installed-source theme-map hop; webpack still owns compiled app-space contexts.
         if (appSpace && ['development', 'dist/esm'].includes(Neo.config.environment)
             && Neo.config.workerBasePath?.includes('node_modules')) {
@@ -177,13 +177,13 @@ class Data extends Base {
      * @returns {Promise<Object>} {success: true, className} or {success: false, error}
      */
     async loadDataModule({className}) {
-        const parts = className.split('.');
+        let parts = className.split('.');
 
         if (parts[0] !== 'Neo' || parts[1] !== 'data') {
             return {success: false, error: 'Not a Neo.data class'};
         }
 
-        const
+        let
             type = parts[2],
             name = parts.slice(3).join('/');
 
@@ -239,7 +239,7 @@ class Data extends Base {
         }
 
         try {
-            const module = await this.importAppSpaceModule(path);
+            let module = await this.importAppSpaceModule(path);
             if (className && (!module.default?.isClass || module.default.prototype.className !== className)) {
                 throw new Error(`Module ${path} does not export Neo class ${className}`)
             }

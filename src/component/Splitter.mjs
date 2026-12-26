@@ -379,11 +379,11 @@ class Splitter extends Component {
         if (me.parent?.disabled || sibling.disabled || sibling.isDestroyed) return false;
 
         let delta = positive ? me.keyboardStepSize : -me.keyboardStepSize,
-            // Pointer parity: the DragZone applies `startSize + (resizeNext ? -delta : delta)`, so the
-            // arrow that moves the divider along its axis moves the selected sibling exactly like a
-            // pointer frame of the same direction would.
+            // Pointer parity: the DragZone applies `startSize + (resizeNext ? -delta : delta)`, and a
+            // subclass whose sibling stands on the other side turns `resizeNext` round in
+            // `getResizeConfig()`. So an arrow asks there too, and not `resizeTarget`.
             next                                        = Math.min(
-                Math.max(current + (me.resizeTarget === 'next' ? -delta : delta), minSize),
+                Math.max(current + (me.getResizeConfig()?.resizeNext ? -delta : delta), minSize),
                 maxSize
             ),
             applied                                     = me.applyResize(next, axis, targetId);

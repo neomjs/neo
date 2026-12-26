@@ -1,6 +1,13 @@
+import fs             from 'node:fs';
 import {expect, test} from '../../fixtures.mjs';
 
 test.use({viewport: {width: 1440, height: 760}});
+
+// A release commit drops the note of the release before, so the test asks the tree which note it has.
+const
+    read     = path => fs.readFileSync(new URL(`../../../../${path}`, import.meta.url), 'utf8'),
+    release  = JSON.parse(read('apps/portal/resources/data/releases.json')).find(entry => entry.path),
+    headings = [...read(`.github/RELEASE_NOTES/${release.path}`).matchAll(/^## (.+)$/gm)].map(match => match[1]);
 
 // The Portal checkout includes the timeline indexes, but the Markdown is served separately.
 const ticket = [
@@ -21,7 +28,7 @@ const ticket = [
 const comments = ticket.replace('## Timeline', '## Comments').replace(/### @(\w+) - /g, '### `@$1` commented on ');
 
 for (const [route, first, second, end, markdown] of [
-    ['/news/releases/14.2.0', 'Neo.mjs v14.2.0 Release Notes', 'One optical table across three windows', 'Full changelog'],
+    [`/news/releases/${release.id}`, release.title, headings[0], headings.at(-1)],
     ['/news/blog/web-desktop-built-by-ai-peers-who-own-their-work', /A web desktop/, 'Drag a window out of the tab', 'How to run it today'],
     ['/news/tickets/10000', 'Description', 'Comment (reviewer)', 'Comment (reader)', ticket],
     ['/news/pulls/15123', 'Description', 'Comment (reviewer)', 'Comment (reader)', comments],

@@ -643,12 +643,20 @@ class RoundTable extends Base {
 
     /**
      * @summary Forgets the scene with the canvas; the host hands its inputs over again once a canvas returns.
+     * A `data` payload whose `canvasId` or `windowId` does not match the owned graph is a no-op.
+     * @param {Object} [data]
+     * @param {String} [data.canvasId]
+     * @param {String} [data.windowId]
      */
-    clearGraph() {
+    clearGraph(data) {
         let me = this;
 
+        if (!me.matchesGraph(data)) {
+            return
+        }
+
         me.cancelFrame();
-        super.clearGraph();
+        super.clearGraph(data);
         me.set({
             calm    : [],
             clock   : 0,
@@ -662,17 +670,6 @@ class RoundTable extends Base {
             still   : true
         });
         me.glows.clear()
-    }
-
-    /**
-     * @summary Releases the one pending callback without resetting the replay clock between frames.
-     * @protected
-     */
-    cancelFrame() {
-        if (this.animationId != null) {
-            hasRaf ? cancelAnimationFrame(this.animationId) : clearTimeout(this.animationId);
-            this.animationId = null
-        }
     }
 
     /** @summary Suspends the replay, including a callback queued before the pause. */

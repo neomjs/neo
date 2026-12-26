@@ -122,7 +122,7 @@ class RemoteMethodAccess extends Base {
      */
     assignPort(source, target) {
         if (source) {
-            const {appName, port, windowId} = source;
+            let {appName, port, windowId} = source;
             Object.assign(target, {appName, port, windowId})
         }
     }
@@ -146,7 +146,7 @@ class RemoteMethodAccess extends Base {
         let me       = this,
             {origin} = remote;
 
-        const proxy = (data, buffer) => {
+        let proxy = (data, buffer) => {
             let opts = {
                 action         : 'remoteMethod',
                 data,
@@ -202,8 +202,8 @@ class RemoteMethodAccess extends Base {
                 pkg                  = Neo.ns(className, true);
 
             methods.forEach(method => {
-                const existing = pkg[method],
-                      repeat   = existing?.remoteProvenance?.className === className
+                let existing = pkg[method],
+                      repeat = existing?.remoteProvenance?.className === className
                               && existing.remoteProvenance.origin === remote.origin;
 
                 if (existing && !repeat) {
@@ -266,7 +266,7 @@ class RemoteMethodAccess extends Base {
          *     reject?.()
          * }).then(data => {...})
          */
-        const fail = err => {
+        let fail = err => {
             console.error(err);
             me.reject(msg, err)
         };

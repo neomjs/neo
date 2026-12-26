@@ -46,6 +46,15 @@ test.describe('Release-note lifecycle', () => {
         expect(notes.filter(note => compareVersions(note, version) < 0)).toEqual([]);
     });
 
+    test('the engine holds no picture without its note', () => {
+        const
+            dir      = path.join(root, 'resources/images/release-notes'),
+            versions = fs.existsSync(dir) ? fs.readdirSync(dir).filter(name => name.startsWith('v')) : [];
+
+        expect(versions.filter(name => !fs.existsSync(path.join(notesDir, `${name}.md`)))).toEqual([]);
+        expect(publish()).toContain("fs.removeSync(path.join(root, 'resources/images/release-notes', `v${noteVersion}`))");
+    });
+
     test('publish.mjs stamps the note before prepare.mjs indexes it, and strips the stamp from the release body (#19409)', () => {
         const
             src        = publish(),

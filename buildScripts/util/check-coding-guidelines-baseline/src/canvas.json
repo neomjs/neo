@@ -11,13 +11,12 @@
     "max-positional-params": ["Header.drawAmbientBackground","Header.drawAuras","Header.drawParticles","Header.getStreamOffset"],
     "method-jsdoc": ["Header.pause"],
     "method-order": ["Header.afterSetStill","Header.calculateStrandGeometry","Header.cancelFrame","Header.drawActiveOverlay","Header.drawAmbientBackground","Header.drawShockwaves","Header.initParticles","Header.onMouseClick"],
-    "prefer-me-alias": ["Header.afterSetStill","Header.cancelFrame","Header.updateActiveId","Header.updateHoverId","Header.updateNavRects"]
+    "prefer-me-alias": ["Header.afterSetStill","Header.updateActiveId","Header.updateHoverId","Header.updateNavRects"]
   },
   "src/canvas/RoundTable.mjs": {
     "max-positional-params": ["RoundTable.drawChords","RoundTable.drawItems","RoundTable.drawSeats","RoundTable.drawStrip","RoundTable.locate","RoundTable.overlaps"],
     "method-jsdoc": ["RoundTable.pause"],
-    "method-order": ["RoundTable.arrange","RoundTable.cancelFrame","RoundTable.colourOf"],
-    "prefer-me-alias": ["RoundTable.cancelFrame"]
+    "method-order": ["RoundTable.arrange","RoundTable.colourOf"]
   },
   "src/canvas/Sparkline.mjs": {
     "method-order": ["Sparkline.draw","Sparkline.renderLoop"],

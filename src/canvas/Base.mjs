@@ -1,5 +1,7 @@
 import NeoBase from '../core/Base.mjs';
 
+const hasRaf = typeof requestAnimationFrame === 'function';
+
 /**
  * @summary Abstract base class for Canvas Renderers.
  *
@@ -241,6 +243,19 @@ class Base extends NeoBase {
     }
 
     /**
+     * @summary Cancels the one pending frame.
+     * @protected
+     */
+    cancelFrame() {
+        let me = this;
+
+        if (me.animationId != null) {
+            hasRaf ? cancelAnimationFrame(me.animationId) : clearTimeout(me.animationId);
+            me.animationId = null
+        }
+    }
+
+    /**
      * @summary Clears the graph state and stops the render loop unless a newer canvas or window already owns it.
      * @param {Object} [data]          Optional canvas/window guard payload
      * @param {String} [data.canvasId] Target canvas id
@@ -249,14 +264,11 @@ class Base extends NeoBase {
     clearGraph(data) {
         let me = this;
 
-        if (data?.canvasId && me.canvasId && me.canvasId !== data.canvasId) {
+        if (!me.matchesGraph(data)) {
             return
         }
 
-        if (data?.windowId && me.windowId && me.windowId !== data.windowId) {
-            return
-        }
-
+        me.cancelFrame();
         me.#waitGeneration++;
         me.set({
             animationId   : null,
@@ -319,6 +331,29 @@ class Base extends NeoBase {
         });
 
         me.waitForCanvas(canvasId, windowId, hasChange)
+    }
+
+    /**
+     * @summary Whether a `clearGraph(data)` payload targets the graph this renderer currently owns.
+     * A missing `canvasId` or `windowId` on either side matches; a present mismatch does not.
+     * @param {Object} [data]
+     * @param {String} [data.canvasId]
+     * @param {String} [data.windowId]
+     * @returns {Boolean}
+     * @protected
+     */
+    matchesGraph(data) {
+        let me = this;
+
+        if (data?.canvasId && me.canvasId && me.canvasId !== data.canvasId) {
+            return false
+        }
+
+        if (data?.windowId && me.windowId && me.windowId !== data.windowId) {
+            return false
+        }
+
+        return true
     }
 
     /**

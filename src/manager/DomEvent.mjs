@@ -9,6 +9,7 @@ const eventConfigKeys = [
     'bubble',
     'delegate',
     'local',
+    'priority',
     'scope',
     'vnodeId'
 ];
@@ -41,6 +42,9 @@ const gestureEvents = new Set([
 ]);
 
 const maxPressHoldMs = 2_147_483_647;
+
+// Main delivers these from its document.body listeners (TouchDomEvents), so a local mount would double-dispatch
+const bodyOnlyTouchEvents = new Set(['touchcancel', 'touchend', 'touchmove', 'touchstart']);
 
 const globalDomEvents = [
     'change',
@@ -746,7 +750,7 @@ class DomEvent extends Base {
 
                     if (eventName === 'resize') {
                         me.addResizeObserver(component, event)
-                    } else if (eventName && !gestureEvents.has(eventName) && !event.mounted && (event.local || !globalDomEvents.includes(eventName))) {
+                    } else if (eventName && !gestureEvents.has(eventName) && !bodyOnlyTouchEvents.has(eventName) && !event.mounted && (event.local || !globalDomEvents.includes(eventName))) {
                         event.mounted = true;
 
                         let options = {};
@@ -1076,7 +1080,7 @@ class DomEvent extends Base {
      * @param {String}  config.delegate
      * @param {String}  config.eventName
      * @param {String}  config.id
-     * @param {Boolean} config.local
+     * @param {Boolean} config.local Ignored for touchstart, touchmove, touchend and touchcancel: the body listener delivers them
      * @param {Number}  config.opts
      * @param {Number}  config.originalConfig
      * @param {String}  config.ownerId
@@ -1140,7 +1144,7 @@ class DomEvent extends Base {
 
         config.listenerId = listenerId;
 
-        let local = config.local || (Neo.isObject(opts) && opts.local) || false;
+        let local = Object.hasOwn(config, 'local') ? config.local : (Neo.isObject(opts) && opts.local) || false;
 
         listenerConfig = {
             bubble        : Object.hasOwn(config, 'bubble') ? config.bubble : (Neo.isObject(opts) && Object.hasOwn(opts, 'bubble')) ? opts.bubble : true,
@@ -1353,6 +1357,7 @@ class DomEvent extends Base {
                             delegate      : domListener.delegate || value.delegate || (vnodeId === 'document.body' ? DomEvent.documentBodyDelegate : '#' + (component.vdom.id || component.id)),
                             eventName     : key,
                             id            : component.vdom.id || component.id, // honor wrapper nodes
+                            local         : Object.hasOwn(domListener, 'local') ? domListener.local : (Neo.isObject(value) && Object.hasOwn(value, 'local')) ? value.local : false,
                             opts          : value,
                             originalConfig: domListener,
                             ownerId       : component.id,

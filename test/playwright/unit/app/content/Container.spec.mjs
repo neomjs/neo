@@ -36,6 +36,19 @@ test('content uses a main landmark and comes before navigation', async () => {
         expect(splitter.getResizeSibling()).toBe(sidebar);
         expect(splitter.getOppositeSibling()).toBe(page);
         expect(splitter.getResizeConfig().resizeNext).toBe(false);
+
+        // The sidebar stands on the left, so the right arrow makes it wider, as a drag to the right does
+        const sizes = [];
+
+        splitter.resolveSeparatorGeometry = async () => ({
+            axis: 'width', current: 300, maxSize: 800, minSize: 100, sibling: sidebar, targetId: splitter.getLayoutElementId(sidebar)
+        });
+        splitter.applyResize  = size => (sizes.push(size), size);
+        sidebar.promiseUpdate = async () => {};
+
+        await splitter.applyKeyboardResize('ArrowRight');
+        await splitter.applyKeyboardResize('ArrowLeft');
+        expect(sizes).toEqual([310, 290]);
     } finally {
         container.destroy();
     }

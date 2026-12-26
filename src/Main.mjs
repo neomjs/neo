@@ -283,7 +283,7 @@ class Main extends core.Base {
      */
     editRoute(data) {
         if (Neo.config.routerMode === 'pathname') {
-            const
+            let
                 params  = new URLSearchParams(location.search),
                 updates = typeof data === 'string' ? parseQueryParams(data) : (data || {});
 
@@ -307,7 +307,7 @@ class Main extends core.Base {
                 }
             });
 
-            const nextSearch = params.toString();
+            let nextSearch = params.toString();
 
             DomEvents.setRoute(DomEvents.getRoute() + (nextSearch ? `?${nextSearch}` : '') + (location.hash || ''));
             return
@@ -430,10 +430,10 @@ class Main extends core.Base {
      * @static
      */
     static parseWindowFeatureSize(windowFeatures) {
-        const size = {};
+        let size = {};
 
         String(windowFeatures ?? '').split(',').forEach(feature => {
-            const [key, value] = feature.split('=').map(part => part.trim().toLowerCase());
+            let [key, value] = feature.split('=').map(part => part.trim().toLowerCase());
 
             (key === 'width'  || key === 'innerwidth')  && (size.width  = Number(value));
             (key === 'height' || key === 'innerheight') && (size.height = Number(value))
@@ -474,7 +474,7 @@ class Main extends core.Base {
      */
     clearTopologyIdentity({generationToken, groupId}) {
         try {
-            const key     = WorkerManager.topologyIdentityStorageKey,
+            let key       = WorkerManager.topologyIdentityStorageKey,
                   current = JSON.parse(window.sessionStorage.getItem(key) || 'null');
             if (current?.groupId !== groupId) return false;
             if (generationToken !== undefined && current.generationToken !== generationToken) return false;
@@ -535,7 +535,7 @@ class Main extends core.Base {
      */
     importAddonModule(name) {
         if (name.startsWith('node_modules/')) {
-            const modulePath = name.substring(13), parts = modulePath.split('/');
+            let modulePath = name.substring(13), parts = modulePath.split('/');
 
             if (parts.length < (modulePath.startsWith('@') ? 3 : 2) ||
                 parts.some(part => !part || part === '.' || part === '..' || /[\\?#%]/.test(part)) ||
@@ -573,7 +573,7 @@ class Main extends core.Base {
         // all writing nothing. That turns a loud main-thread TypeError into a SILENT DROP, which is
         // the failure this channel exists to remove rather than reproduce. Validated because the
         // method is reachable from every worker now, not only from `app`.
-        const {method} = data;
+        let {method} = data;
 
         console[Main.consoleMethods.includes(method) ? method : 'log'](data.value);
         return true
@@ -620,7 +620,7 @@ class Main extends core.Base {
 
         modules = await Promise.all(imports);
 
-        const instances = modules.map(module => me.registerAddon(module.default));
+        let instances = modules.map(module => me.registerAddon(module.default));
 
         await Promise.all(instances.map(instance => instance.remotesReady()));
 
@@ -737,7 +737,7 @@ class Main extends core.Base {
      * @protected
      */
     scheduleRenderQueueDrain() {
-        const me = this;
+        let me = this;
 
         if (document.hidden) {
             me.timeout(0).then(() => me.renderFrame());
@@ -748,7 +748,7 @@ class Main extends core.Base {
             settled = false,
             timerId = null;
 
-        const drain = framed => {
+        let drain = framed => {
             if (settled) return;
 
             settled = true;
@@ -904,7 +904,7 @@ class Main extends core.Base {
      * @returns {Object|null} The serializable worker-private route, or `null` when the grant is stale/invalid.
      */
     consumeNativeWindowRoute({targetWindowId, token, win}) {
-        const pending = this.#pendingWindowRoutes.get(token);
+        let pending = this.#pendingWindowRoutes.get(token);
 
         this.#pendingWindowRoutes.delete(token);
 
@@ -915,7 +915,7 @@ class Main extends core.Base {
             return null
         }
 
-        const
+        let
             {entry}         = pending,
             {renewal}       = entry,
             currentDocument = renewal && this.#getNativeWindowRouteDocument(entry);
@@ -925,7 +925,7 @@ class Main extends core.Base {
             return null
         }
 
-        const
+        let
             capabilities = {
                 close   : entry.nativeCapabilities.close    && typeof win.close  === 'function',
                 focus   : entry.nativeCapabilities.focus    && typeof win.focus  === 'function',
@@ -959,13 +959,13 @@ class Main extends core.Base {
      * @returns {Boolean}
      */
     releaseNativeWindowRoute({nativeHandleKey, targetWindowId, win}) {
-        const route = this.#nativeWindowRoutes.get(nativeHandleKey);
+        let route = this.#nativeWindowRoutes.get(nativeHandleKey);
 
         if (!route || route.targetWindowId !== targetWindowId || route.entry.win !== win) {
             return false
         }
 
-        const {entry} = route;
+        let {entry} = route;
 
         this.#invalidateNativeWindowEntry(entry);
 
@@ -987,7 +987,7 @@ class Main extends core.Base {
 
         this.#nativeWindowRoutes.delete(entry.nativeHandleKey);
 
-        for (const [token, pending] of this.#pendingWindowRoutes) {
+        for (let [token, pending] of this.#pendingWindowRoutes) {
             if (pending.entry === entry) {
                 this.#pendingWindowRoutes.delete(token)
             }
@@ -1001,7 +1001,7 @@ class Main extends core.Base {
      */
     #getNativeWindowRouteDocument(entry) {
         try {
-            const {win}   = entry,
+            let {win}     = entry,
                   current = new URL(win.location.href);
 
             current.hash = '';
@@ -1017,7 +1017,7 @@ class Main extends core.Base {
      * @param {Document|null} [previousDocument=null] The document that released its grant before renewal.
      */
     #stageNativeWindowRoute(entry, previousDocument=null) {
-        const token   = generateUUID(),
+        let token     = generateUUID(),
               pending = {entry, expiresAt: Date.now() + this.nativeRouteTtl, previousDocument};
 
         this.#pendingWindowRoutes.set(token, pending);
@@ -1044,7 +1044,7 @@ class Main extends core.Base {
      * @private
      */
     #getNativeWindowRoute({nativeHandleKey, targetWindowId}, capability) {
-        const
+        let
             route   = this.#nativeWindowRoutes.get(nativeHandleKey),
             entry   = route?.entry,
             methods = {close: 'close', focus: 'focus', position: 'moveTo', resize: 'resizeTo'};
@@ -1116,7 +1116,7 @@ class Main extends core.Base {
      */
     #publishWindowGeometry(win) {
         try {
-            const observer = win.Neo?.main?.addon?.WindowPosition;
+            let observer = win.Neo?.main?.addon?.WindowPosition;
 
             if (typeof observer?.publishGeometry === 'function') {
                 observer.publishGeometry()
@@ -1137,7 +1137,7 @@ class Main extends core.Base {
      * @private
      */
     async #moveWindow(win, requestedX, requestedY) {
-        const
+        let
             x = Number(requestedX),
             y = Number(requestedY);
 
@@ -1179,7 +1179,7 @@ class Main extends core.Base {
      * @private
      */
     async #resizeWindow(win, requestedWidth, requestedHeight) {
-        const
+        let
             height = Number(requestedHeight),
             width  = Number(requestedWidth);
 
@@ -1220,7 +1220,7 @@ class Main extends core.Base {
      * @returns {Boolean} True when every named popup accepted close or was a registered, already-closed renewable popup.
      */
     windowClose(data) {
-        const names = Array.isArray(data.names) ? data.names : [data.names];
+        let names = Array.isArray(data.names) ? data.names : [data.names];
 
         let closed = names.length > 0;
 
@@ -1229,7 +1229,7 @@ class Main extends core.Base {
         }
 
         names.forEach(name => {
-            const
+            let
                 entry = this.openWindows[name],
                 win   = entry?.win;
 
@@ -1291,11 +1291,11 @@ class Main extends core.Base {
      * @returns {Promise<Boolean>} True when the popup reaches the requested screen coordinates.
      */
     async windowMoveTo(data) {
-        const win = this.openWindows[data.windowName]?.win;
+        let win = this.openWindows[data.windowName]?.win;
 
         if (!win) {
             try {
-                const openerMain = window.opener?.Neo?.Main;
+                let openerMain = window.opener?.Neo?.Main;
 
                 if (openerMain) return openerMain.windowMoveTo(data)
             } catch {/* A cross-origin opener throws on access, and holds no handle of this app */}
@@ -1312,12 +1312,12 @@ class Main extends core.Base {
      * @returns {Promise<Boolean>} true once the popup is verifiably closed; false while it is not.
      */
     async windowNativeClose(data) {
-        const route = this.#getNativeWindowRoute(data, 'close');
+        let route = this.#getNativeWindowRoute(data, 'close');
 
         if (!route) return false;
 
-        const {entry} = route,
-              {win}   = entry;
+        let {entry} = route,
+              {win} = entry;
 
         try {
             win.close()
@@ -1355,7 +1355,7 @@ class Main extends core.Base {
      * @returns {Promise<Boolean>}
      */
     async windowNativeFocus(data) {
-        const route = this.#getNativeWindowRoute(data, 'focus');
+        let route = this.#getNativeWindowRoute(data, 'focus');
 
         if (!route || !await this.#focusWindow(route.entry.win)) {
             return false
@@ -1374,7 +1374,7 @@ class Main extends core.Base {
      * @returns {{height:Number,width:Number,x:Number,y:Number}|null}
      */
     windowNativeGetGeometry(data) {
-        const
+        let
             route = this.#getNativeWindowRoute(data, 'position'),
             win   = route?.entry?.win,
             value = win && {
@@ -1399,7 +1399,7 @@ class Main extends core.Base {
      */
     async windowNativeIsClosed({nativeHandleKey}) {
         if (typeof nativeHandleKey !== 'string' || !nativeHandleKey) return null;
-        const entry = Object.values(this.openWindows).find(value => value.nativeHandleKey === nativeHandleKey);
+        let entry = Object.values(this.openWindows).find(value => value.nativeHandleKey === nativeHandleKey);
         if (!entry) return null;
 
         try {
@@ -1424,7 +1424,7 @@ class Main extends core.Base {
     windowNativeReleaseClosed({nativeHandleKey, windowName}) {
         if (typeof nativeHandleKey !== 'string' || !nativeHandleKey || typeof windowName !== 'string' || !windowName) return false;
 
-        const entry = this.openWindows[windowName];
+        let entry = this.openWindows[windowName];
         if (entry?.nativeHandleKey !== nativeHandleKey) return false;
 
         try {
@@ -1449,13 +1449,13 @@ class Main extends core.Base {
      * @returns {Promise<Boolean>}
      */
     async windowNativeMoveTo(data) {
-        const route = this.#getNativeWindowRoute(data, 'position');
+        let route = this.#getNativeWindowRoute(data, 'position');
         if (!route) return false;
         if (data.nativeEffect && !['transactionId', 'effectId'].every(key =>
             typeof data.nativeEffect[key] === 'string' && data.nativeEffect[key].length
         )) return false;
-        const win    = route.entry.win;
-        const effect = data.nativeEffect && {
+        let win    = route.entry.win;
+        let effect = data.nativeEffect && {
             transactionId: data.nativeEffect.transactionId,
             effectId     : data.nativeEffect.effectId
         };
@@ -1464,7 +1464,7 @@ class Main extends core.Base {
             return await this.#moveWindow(win, data.x, data.y) && this.#getNativeWindowRoute(data, 'position') === route
         } finally {
             if (effect) {
-                const effects = win.neoNativeGeometryEffects;
+                let effects = win.neoNativeGeometryEffects;
                 effects.splice(effects.indexOf(effect), 1);
                 if (!effects.length) delete win.neoNativeGeometryEffects
             }
@@ -1483,7 +1483,7 @@ class Main extends core.Base {
      * @returns {Promise<Boolean>}
      */
     async windowNativeResizeTo(data) {
-        const route = this.#getNativeWindowRoute(data, 'resize');
+        let route = this.#getNativeWindowRoute(data, 'resize');
 
         if (!route || !await this.#resizeWindow(route.entry.win, data.width, data.height)) {
             return false
@@ -1506,7 +1506,7 @@ class Main extends core.Base {
      * @protected
      */
     resolveThemeColorScheme() {
-        const
+        let
             themed = document.querySelector('[class*="neo-theme-"]'),
             value  = themed && getComputedStyle(themed).getPropertyValue('--neo-color-scheme').trim();
 
@@ -1646,7 +1646,7 @@ class Main extends core.Base {
         stagedColorScheme ??= this.resolveThemeColorScheme();
 
         try {
-            const resolved = typeof url === 'string' && new URL(url, document.baseURI);
+            let resolved = typeof url === 'string' && new URL(url, document.baseURI);
 
             if (resolved?.origin === window.location.origin) {
                 stagedUrl = resolved.href

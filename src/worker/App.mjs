@@ -167,7 +167,7 @@ class App extends Base {
             deltas = [deltas]
         }
 
-        const message = {action: 'updateVdom', deltas};
+        let message = {action: 'updateVdom', deltas};
 
         if (meta) {
             message.meta = meta
@@ -973,14 +973,14 @@ class App extends Base {
      * @param {Object} data
      */
     onFragmentChange(data) {
-        const payload = data?.data;
+        let payload = data?.data;
 
         if (payload) {
-            const {fragment, hashString, windowId} = payload;
+            let {fragment, hashString, windowId} = payload;
 
             HashHistory.updateFragment(payload);
 
-            for (const cfg of [Neo.windowConfigs?.[windowId], Neo.config]) {
+            for (let cfg of [Neo.windowConfigs?.[windowId], Neo.config]) {
                 if (cfg?.hash && cfg.hash.windowId === windowId && cfg.hash.hashString === hashString) {
                     fragment ? (cfg.hash.fragment = fragment) : delete cfg.hash.fragment
                 }
@@ -1031,12 +1031,12 @@ class App extends Base {
             module.onStart();
             delete Neo.bootingWindowId;
 
-            const initialHash = appConfig.hash;
+            let initialHash = appConfig.hash;
 
             // short delay to ensure Component Controllers are ready
             if (initialHash) {
                 return me.timeout(5).then(() => {
-                    const windowStillLive = (!hasWindowConfig || Boolean(Neo.windowConfigs?.[windowId])) && !me.isWindowDeparted?.(windowId);
+                    let windowStillLive = (!hasWindowConfig || Boolean(Neo.windowConfigs?.[windowId])) && !me.isWindowDeparted?.(windowId);
 
                     if (windowStillLive && !HashHistory.getCount(windowId)) {
                         HashHistory.push(initialHash)
@@ -1115,7 +1115,7 @@ class App extends Base {
 
         Neo.windowConfigs = Neo.windowConfigs || {};
 
-        const windowConfig = Neo.clone(data, true);
+        let windowConfig = Neo.clone(data, true);
 
         windowConfig.devRefresh = msg.devRefresh === true &&
             (data.environment === 'development' || data.environment === 'dist/development');
@@ -1166,7 +1166,7 @@ class App extends Base {
 
         config.remotesApiUrl && import('../remotes/Api.mjs');
 
-        const aiClientBoot = me.resolveAiClientBoot(config);
+        let aiClientBoot = me.resolveAiClientBoot(config);
 
         if (aiClientBoot) {
             me.aiClientPromise = import('../ai/Client.mjs').then(({default: client}) => {
@@ -1217,7 +1217,7 @@ class App extends Base {
                 if (event.data.action === 'vdomChannelActive') {
                     // A departing window can deliver its provisional port after a sibling delivered the replacement.
                     // Only the port still owned by VDom can answer this handshake.
-                    const previous = me.channelPorts.vdom;
+                    let previous = me.channelPorts.vdom;
                     if (previous && previous !== port) {
                         me.rejectVdomReplies(previous);
                         previous.close()
@@ -1247,7 +1247,7 @@ class App extends Base {
      * @protected
      */
     onReply(msg) {
-        const pending = this.promises[msg.replyId];
+        let pending = this.promises[msg.replyId];
 
         if (pending?.vdomPort && !msg.reject && msg.success === true) {
             pending.mainAckReceived = true;
@@ -1263,7 +1263,7 @@ class App extends Base {
      * @protected
      */
     onVdomTreeReply({replyId, domAckRequired, data}) {
-        const pending = this.promises[replyId];
+        let pending = this.promises[replyId];
 
         if (!pending?.vdomPort) return;
 
@@ -1290,7 +1290,7 @@ class App extends Base {
      * @protected
      */
     rejectVdomReplies(port, windowId) {
-        for (const [replyId, pending] of Object.entries(this.promises)) {
+        for (let [replyId, pending] of Object.entries(this.promises)) {
             if (port && pending.vdomPort === port && (!windowId || !this.isSharedWorker || pending.windowId === windowId)) {
                 this.onReply({replyId, reject: true, data: new Error('VDom channel failed before update completed')})
             }
@@ -1308,17 +1308,17 @@ class App extends Base {
         if (dest !== 'vdom' || !Message.isVdomUpdate(opts)) {
             return super.promiseMessage(dest, opts, transfer)
         }
-        const port = this.channelPorts.vdom;
+        let port = this.channelPorts.vdom;
         if (!port) return Promise.reject(new Error('VDom update channel is unavailable'));
 
-        const result  = super.promiseMessage(dest, opts, transfer),
+        let result    = super.promiseMessage(dest, opts, transfer),
               id      = opts.id,
               pending = this.promises[id];
 
         if (!pending) return result;
 
         pending.vdomPort = port;
-        const timer = setTimeout(() => {
+        let timer = setTimeout(() => {
             if (this.promises[id] === pending) {
                 this.onReply({replyId: id, reject: true, data: new Error('VDom update timed out waiting for its tree and DOM acknowledgement')})
             }

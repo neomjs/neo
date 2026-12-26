@@ -442,6 +442,10 @@ test.describe('Grid header↔cell rect sync across a column resize', () => {
     })
 
     test('resizing a locked column keeps a flex centre column aligned (#24930)', async ({page}) => {
+        // The example loads its rows from another host
+        await page.route('**/resources_pub/data/neo_issues.json*', route => route.fulfill({
+            json: [{id: 1, title: 'A cell under its header', type: 'Bug', state: 'Open', author: 'neo-opus-ada', created: '2026-12-25'}]
+        }));
         await page.goto('/examples/grid/issues/');
 
         await expect(page.locator('[role="grid"]').first()).toBeVisible({timeout: 30000});
