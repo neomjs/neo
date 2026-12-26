@@ -42,6 +42,8 @@ import os                                  from 'os';
 import path                                from 'path';
 import semver                              from 'semver';
 import {
+    getReleaseBody,
+    getReleaseLengthProblems,
     getReleaseMentionProblems,
     getReleaseNoteParts,
     stampReleaseNote
@@ -156,15 +158,38 @@ function checkCommittedThemes(revision) {
 /** @summary Validates the release note and book from the exact committed candidate. */
 function checkCommittedReleaseBook(revision) {
     if (semver.lt(`${semver.major(newVersion)}.${semver.minor(newVersion)}.${semver.patch(newVersion)}`, '14.2.0')) return;
-    const note     = execFileSync('git', ['show', `${revision}:${notePathInRepo}`], {cwd: root, encoding: 'utf8'}),
-          problems = getCommittedReleaseBookProblems(note, newVersion, revision, root);
+    const problems = getCommittedReleaseBookProblems(readCommittedNote(revision), newVersion, revision, root);
     if (problems.length) throw new Error(`Release book is not ready:\n  - ${problems.join('\n  - ')}`)
+}
+
+/**
+ * @summary Reads the release note at the candidate revision.
+ * @param {String} revision The prepared or merged commit.
+ * @returns {String}
+ */
+function readCommittedNote(revision) {
+    return execFileSync('git', ['show', `${revision}:${notePathInRepo}`], {cwd: root, encoding: 'utf8'})
+}
+
+/**
+ * @summary Stops an oversized release or reports its measured length during rehearsal.
+ * @param {String}   body     The body from getReleaseNoteParts.
+ * @param {Function} [report] Rehearsal row collector.
+ */
+function checkReleaseLength(body, report) {
+    const text     = getReleaseBody(body, {repo}),
+          problems = getReleaseLengthProblems(text);
+
+    if (report) {
+        report(!problems.length, 'release length', problems.join('; ') || `${text.length} characters`)
+    } else if (problems.length) {
+        fail(problems.join('\n'))
+    }
 }
 
 /** @summary Validates contributor `@handle` mentions in the exact committed release note. */
 function checkCommittedReleaseMentions(revision) {
-    const note     = execFileSync('git', ['show', `${revision}:${notePathInRepo}`], {cwd: root, encoding: 'utf8'}),
-          problems = getReleaseMentionProblems(note);
+    const problems = getReleaseMentionProblems(readCommittedNote(revision));
     if (problems.length) throw new Error(`Release mentions are not ready:\n  - ${problems.join('\n  - ')}`)
 }
 
@@ -320,6 +345,7 @@ function prepare(ticket, bodyFile) {
         const noteContent     = fs.readFileSync(releaseNotePath, 'utf8'),
               bookProblems    = getReleaseBookProblems(noteContent, newVersion, root),
               mentionProblems = getReleaseMentionProblems(noteContent);
+        checkReleaseLength(getReleaseNoteParts(noteContent).body);
         bookProblems.length    && fail(`Release book is not ready:\n  - ${bookProblems.join('\n  - ')}`);
         mentionProblems.length && fail(`Release mentions are not ready:\n  - ${mentionProblems.join('\n  - ')}`);
 
@@ -347,6 +373,7 @@ function prepare(ticket, bodyFile) {
     }
 
     if (step === 'push' || step === 'open-pr') {
+        checkReleaseLength(getReleaseNoteParts(readCommittedNote(state.localBranchSha)).body);
         checkCommittedThemes(state.localBranchSha);
         checkCommittedReleaseBook(state.localBranchSha);
         checkCommittedReleaseMentions(state.localBranchSha)
@@ -380,7 +407,10 @@ function finish() {
     if (step === 'released')   return console.log(`✅ v${newVersion} is already released.`);
     if (step === 'not-merged') fail(`No merged release PR from ${releaseBranch}${state.pr ? ` (${state.pr.url} is ${state.pr.state})` : ''}. Run prepare, and merge its PR first.`);
 
-    const mergeCommit = state.pr.mergeCommit;
+    const mergeCommit   = state.pr.mergeCommit,
+          {body, title} = getReleaseNoteParts(read(['git', 'show', `${mergeCommit}:${notePathInRepo}`]));
+
+    checkReleaseLength(body);
     checkCommittedThemes(mergeCommit);
     checkCommittedReleaseBook(mergeCommit);
     checkCommittedReleaseMentions(mergeCommit);
@@ -400,11 +430,9 @@ function finish() {
 
     // The note as merged, frontmatter stripped; the atomic-commit line goes into the release body, so no second
     // `dev` commit is needed. The site's notes route reads the release body the content sync archives.
-    const
-        {body, title} = getReleaseNoteParts(read(['git', 'show', `${mergeCommit}:${notePathInRepo}`])),
-        bodyPath      = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'neo-release-')), 'release-body.md');
+    const bodyPath = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'neo-release-')), 'release-body.md');
 
-    fs.writeFileSync(bodyPath, `${body}\n\nAll changes delivered in 1 atomic commit: [${mainCommit.slice(0, 7)}](https://github.com/${repo}/commit/${mainCommit})\n`);
+    fs.writeFileSync(bodyPath, getReleaseBody(body, {commit: mainCommit, repo}));
 
     // An existing tag is already bound to the merge commit (getBindingProblems), so a run that stopped after the tag
     // existed creates the release on that same tag. The release event runs npm-publish.yml.
@@ -490,7 +518,8 @@ function rehearse(phase, ticket, bodyFile) {
                   bookProblems = getReleaseBookProblems(noteContent, newVersion, root);
             report(!bookProblems.length, 'release book', bookProblems.join('; ') || 'ready');
             const mentionProblems = getReleaseMentionProblems(noteContent);
-            report(!mentionProblems.length, 'release mentions', mentionProblems.join('; ') || 'ready')
+            report(!mentionProblems.length, 'release mentions', mentionProblems.join('; ') || 'ready');
+            checkReleaseLength(getReleaseNoteParts(noteContent).body, report)
         } catch (error) {
             report(false, 'release book', error.message)
         }
@@ -508,6 +537,11 @@ function rehearse(phase, ticket, bodyFile) {
                 report(true, 'release mentions', `valid at ${revision}`)
             } catch (error) {
                 report(false, 'release mentions', error.message)
+            }
+            try {
+                checkReleaseLength(getReleaseNoteParts(readCommittedNote(revision)).body, report)
+            } catch (error) {
+                report(false, 'release length', error.message)
             }
         }
     }

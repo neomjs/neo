@@ -99,6 +99,20 @@ test.describe('Release-note lifecycle', () => {
         expect(rehearsal).toContain('getReleaseMentionProblems(')
     });
 
+    test('release length gates new and resumed prepares and finish before writes (#25020)', () => {
+        const src       = publish(),
+              prepare   = src.slice(src.indexOf('function prepare('), src.indexOf('function finish(')),
+              finish    = src.slice(src.indexOf('function finish('), src.indexOf('function rehearse(')),
+              rehearsal = src.slice(src.indexOf('function rehearse('));
+
+        expect(prepare.split('git switch -c')[0]).toContain('checkReleaseLength(getReleaseNoteParts(noteContent).body)');
+        expect(prepare.split('git push -u')[0]).toContain('checkReleaseLength(getReleaseNoteParts(readCommittedNote(state.localBranchSha)).body)');
+        expect(finish.split('commit-tree')[0]).toContain('checkReleaseLength(body)');
+        expect(finish).toContain('fs.writeFileSync(bodyPath, getReleaseBody(body, {commit: mainCommit, repo}))');
+        expect(rehearsal).toContain('checkReleaseLength(getReleaseNoteParts(noteContent).body, report)');
+        expect(rehearsal).toContain('checkReleaseLength(getReleaseNoteParts(readCommittedNote(revision)).body, report)')
+    });
+
     test('the release commit sets the version first, before the note drop and before prepare.mjs carries it on', () => {
         const
             src        = publish(),
