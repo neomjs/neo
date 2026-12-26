@@ -82,6 +82,11 @@ class Model extends Base {
     #unfollowWindow = null
 
     /**
+     *
+     */
+    addDomListener() {}
+
+    /**
      * Triggered after the windowId config got changed.
      *
      * A selection model is not a component, but it hooks into the theme engine like one (the pattern of
@@ -99,28 +104,6 @@ class Model extends Base {
     }
 
     /**
-     * Gets triggered before getting the value of the view config
-     * @param {String} value
-     * @returns {Neo.component.Base}
-     */
-    beforeGetView(value) {
-        return Neo.getComponent(this._view)
-    }
-
-    /**
-     * Gets triggered before setting the value of the view config
-     * @returns {String} the view id
-     */
-    beforeSetView(value) {
-        return value && value.id
-    }
-
-    /**
-     *
-     */
-    addDomListener() {}
-
-    /**
      * @summary Writes the selection annotations onto one resolved vdom node.
      *
      * The single place that knows what "selected" looks like in the vdom, so that
@@ -136,6 +119,24 @@ class Model extends Base {
             node.cls = NeoArray.add(node.cls || [], selectedCls || this.selectedCls);
             node['aria-selected'] = true
         }
+    }
+
+    /**
+     * Gets triggered before getting the value of the view config
+     * @param {String} value
+     * @returns {Neo.component.Base}
+     */
+    beforeGetView(value) {
+        return Neo.getComponent(this._view)
+    }
+
+    /**
+     * Gets triggered before setting the value of the view config
+     * @param {Neo.component.Base|null} value
+     * @returns {String} the view id
+     */
+    beforeSetView(value) {
+        return value && value.id
     }
 
     /**
@@ -242,33 +243,30 @@ class Model extends Base {
     }
 
     /**
+     * @summary Maps a tracked item id to the vdom node id that carries its annotation.
+     *
+     * Identity here, because this model tracks ids that already ARE vdom ids —
+     * {@link Neo.selection.Model#select select()} maps through `getSelectionItemId` before tracking.
+     *
+     * A subclass that tracks a **logical** id while its view keys item nodes by a **prefixed** vnode id
+     * MUST override this. `selection.GalleryModel` and `selection.HelixModel` are both that shape: they
+     * store the record id, while their views build node ids as `${view.id}__${recordId}`. Without the
+     * override the lookup misses, `annotateItem` receives null, and the restore is a **silent no-op** —
+     * invisible precisely because a missed lookup and a legitimately unrendered item are the same value.
+     *
+     * @param {String} item A tracked item id
+     * @returns {String} The id to resolve against the view's vdom
+     * @protected
+     */
+    getItemVdomId(item) {
+        return item
+    }
+
+    /**
      * @returns {Array} this.items
      */
     getSelection() {
         return this.items
-    }
-
-    /**
-     * @returns {Boolean}
-     */
-    hasSelection() {
-        return this.items.length > 0
-    }
-
-    /**
-     * @summary Resolves an incoming selection token into the record payload used by selection events.
-     * @param {Object|Number|String} item
-     * @returns {Object|Number|String}
-     */
-    getSelectionRecord(item) {
-        if (item?.isRecord || Neo.isObject(item)) {
-            return item
-        }
-
-        let {view}   = this,
-            recordId = view.getItemRecordId?.(item);
-
-        return recordId && view.store?.get(recordId) || item
     }
 
     /**
@@ -291,6 +289,29 @@ class Model extends Base {
         }
 
         return item
+    }
+
+    /**
+     * @summary Resolves an incoming selection token into the record payload used by selection events.
+     * @param {Object|Number|String} item
+     * @returns {Object|Number|String}
+     */
+    getSelectionRecord(item) {
+        if (item?.isRecord || Neo.isObject(item)) {
+            return item
+        }
+
+        let {view}   = this,
+            recordId = view.getItemRecordId?.(item);
+
+        return recordId && view.store?.get(recordId) || item
+    }
+
+    /**
+     * @returns {Boolean}
+     */
+    hasSelection() {
+        return this.items.length > 0
     }
 
     /**
@@ -343,26 +364,6 @@ class Model extends Base {
         });
 
         component.domListeners = domListeners
-    }
-
-    /**
-     * @summary Maps a tracked item id to the vdom node id that carries its annotation.
-     *
-     * Identity here, because this model tracks ids that already ARE vdom ids —
-     * {@link Neo.selection.Model#select select()} maps through `getSelectionItemId` before tracking.
-     *
-     * A subclass that tracks a **logical** id while its view keys item nodes by a **prefixed** vnode id
-     * MUST override this. `selection.GalleryModel` and `selection.HelixModel` are both that shape: they
-     * store the record id, while their views build node ids as `${view.id}__${recordId}`. Without the
-     * override the lookup misses, `annotateItem` receives null, and the restore is a **silent no-op** —
-     * invisible precisely because a missed lookup and a legitimately unrendered item are the same value.
-     *
-     * @param {String} item A tracked item id
-     * @returns {String} The id to resolve against the view's vdom
-     * @protected
-     */
-    getItemVdomId(item) {
-        return item
     }
 
     /**
@@ -461,21 +462,6 @@ class Model extends Base {
     }
 
     /**
-     * @summary Toggles the selection state of an item, normalizing records and objects to their selection id.
-     * @param {Object} item
-     */
-    toggleSelection(item) {
-        let me = this,
-            id = me.getSelectionItemId(item);
-
-        if (me.isSelected(id)) {
-            me.deselect(item)
-        } else {
-            me.select(item)
-        }
-    }
-
-    /**
      * @returns {Object}
      */
     toJSON() {
@@ -494,6 +480,21 @@ class Model extends Base {
             items,
             selectedCls : me.selectedCls,
             singleSelect: me.singleSelect
+        }
+    }
+
+    /**
+     * @summary Toggles the selection state of an item, normalizing records and objects to their selection id.
+     * @param {Object} item
+     */
+    toggleSelection(item) {
+        let me = this,
+            id = me.getSelectionItemId(item);
+
+        if (me.isSelected(id)) {
+            me.deselect(item)
+        } else {
+            me.select(item)
         }
     }
 

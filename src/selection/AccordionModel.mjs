@@ -45,12 +45,13 @@ class AccordionModel extends Model {
     annotateItem(node, selectedCls) {
         super.annotateItem(node, selectedCls);
 
-        let item = node?.id && Neo.getComponent(node.id);
+        let me   = this,
+            item = node?.id && Neo.getComponent(node.id);
 
         if (item) {
-            this.focusedItemId = item.id;
-            NeoArray.add(item._cls, selectedCls || this.selectedCls);
-            !this.view.silentSelect && item.update()
+            me.focusedItemId = item.id;
+            NeoArray.add(item._cls, selectedCls || me.selectedCls);
+            !me.view.silentSelect && item.update()
         }
     }
 
@@ -79,8 +80,10 @@ class AccordionModel extends Model {
      * @param {String} [selectedCls]
      */
     deselect(item, silent, itemCollection=this.items, selectedCls) {
+        let me = this;
+
         super.deselect(item, silent, itemCollection, selectedCls);
-        !silent && this.syncTabIndices(!this.view?.vnodeInitialized)
+        !silent && me.syncTabIndices(!me.view?.vnodeInitialized)
     }
 
     /**
@@ -89,8 +92,10 @@ class AccordionModel extends Model {
      * @param {Object[]|String[]} [itemCollection=this.items]
      */
     deselectAll(silent, itemCollection=this.items) {
+        let me = this;
+
         super.deselectAll(silent, itemCollection);
-        !silent && this.syncTabIndices(!this.view?.vnodeInitialized)
+        !silent && me.syncTabIndices(!me.view?.vnodeInitialized)
     }
 
     /**
@@ -409,8 +414,10 @@ class AccordionModel extends Model {
      * @param {String} [selectedCls]
      */
     select(items, itemCollection=this.items, selectedCls) {
+        let me = this;
+
         super.select(items, itemCollection, selectedCls);
-        this.syncTabIndices(!this.view?.vnodeInitialized)
+        me.syncTabIndices(!me.view?.vnodeInitialized)
     }
 
     /**

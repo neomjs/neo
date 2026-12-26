@@ -32,14 +32,6 @@ class RowModel extends BaseModel {
     }
 
     /**
-     * @param {Record} record
-     * @returns {Boolean}
-     */
-    hasAnnotations(record) {
-        return !!Object.getOwnPropertyDescriptor(record.__proto__, this.view.selectedRecordField)
-    }
-
-    /**
      *
      */
     addDomListener() {
@@ -76,6 +68,14 @@ class RowModel extends BaseModel {
         }
 
         return super.getSelectionRecord(item)
+    }
+
+    /**
+     * @param {Record} record
+     * @returns {Boolean}
+     */
+    hasAnnotations(record) {
+        return !!Object.getOwnPropertyDescriptor(record.__proto__, this.view.selectedRecordField)
     }
 
     /**
