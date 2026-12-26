@@ -1,4 +1,5 @@
-import Controller from '../../../src/controller/Component.mjs';
+import Controller              from '../../../src/controller/Component.mjs';
+import {decodeExperimentRoute} from './experimentRecipe.mjs';
 
 /**
  * @summary Opens API reference records through the owning window's hash router, preserving legacy
@@ -51,7 +52,13 @@ class MainContainerController extends Controller {
             search                = route?.search ?? Neo.windowConfigs?.[windowId]?.url?.search ?? '',
             DocumentHead;
 
-        await component.openMember({classId, kind, memberId, search, historyKey: route?.historyKey});
+        let recipe = kind === 'experiment' ? decodeExperimentRoute(memberId) : null;
+
+        if (kind === 'experiment') {
+            kind = memberId = null
+        }
+
+        await component.openMember({classId, kind, memberId, search, recipe, historyKey: route?.historyKey});
 
         DocumentHead = await Neo.currentWorker.getAddon('DocumentHead', windowId);
         DocumentHead.setTitle({value: [component.pageTitle, 'Neo Docs'].filter(Boolean).join(' - '), windowId})
