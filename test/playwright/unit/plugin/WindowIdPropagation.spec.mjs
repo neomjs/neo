@@ -109,7 +109,6 @@ test.describe('Neo.plugin.Base windowId propagation', () => {
             show: payload => popoverCalls.push({op: 'show', ...payload})
         };
 
-        // #24945: the plugin overrides onOwnerMounted() to defer addPopover() for detached owners
         expect(Object.hasOwn(Popover.prototype, 'onOwnerMounted')).toBe(true);
 
         const host = Neo.create(Container, {
