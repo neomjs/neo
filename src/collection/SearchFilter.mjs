@@ -63,18 +63,37 @@ class SearchFilter extends Filter {
      * @member {Boolean} effective
      */
     get effective() {
-        return !this.disabled && this.getTerms().length > 0 && this._fields?.length > 0
+        let me = this;
+        return !me.disabled && me.getTerms().length > 0 && me._fields?.length > 0
     }
 
+    /**
+     * @summary Drops the cached terms, whose case depends on this flag, then notifies `change` listeners.
+     * @param {Boolean}           value
+     * @param {Boolean|undefined} oldValue Undefined during construction, which fires nothing
+     * @protected
+     */
     afterSetCaseSensitive(value, oldValue) {
         this.#terms = null;
         this.fireChangeEvent(value, oldValue)
     }
 
+    /**
+     * @summary Notifies `change` listeners. The cached terms stay, since hooks only shape the text of the items.
+     * @param {Object|null}           value
+     * @param {Object|null|undefined} oldValue Undefined during construction, which fires nothing
+     * @protected
+     */
     afterSetFieldText(value, oldValue) {
         this.fireChangeEvent(value, oldValue)
     }
 
+    /**
+     * @summary Drops the cached terms before the superclass notifies `change` listeners, so they search the new query.
+     * @param {*} value    The new query
+     * @param {*} oldValue Undefined during construction, which fires nothing
+     * @protected
+     */
     afterSetValue(value, oldValue) {
         this.#terms = null;
         super.afterSetValue(value, oldValue)

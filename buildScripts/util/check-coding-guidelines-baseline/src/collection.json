@@ -1,19 +1,11 @@
 {
   "src/collection/Base.mjs": {
     "max-positional-params": ["Collection.find","Collection.findBy","Collection.splice"],
-    "method-order": ["Collection.afterSetSourceId","Collection.evaluateFilters","Collection.forEach","Collection.getKeyType","Collection.mirrorMutation"],
-    "prefer-me-alias": ["Collection.evaluateFilters","Collection.findBy","Collection.get"],
     "static-config-order": ["Collection.sorters_"]
   },
   "src/collection/Filter.mjs": {
     "max-positional-params": ["Filter.#decide","Filter.isFiltered"],
-    "method-jsdoc": ["Filter.!=","Filter.!==","Filter.<","Filter.<=","Filter.==","Filter.===","Filter.>","Filter.>=","Filter.afterSetDisabled","Filter.afterSetFields","Filter.afterSetFilterBy","Filter.afterSetIsUpdating","Filter.afterSetOperator","Filter.afterSetProperty","Filter.afterSetValue","Filter.beforeSetFilterBy","Filter.excluded","Filter.included","Filter.isDefined","Filter.isUndefined"],
-    "no-private-methods": ["Filter.#decide","Filter.#readState"],
-    "prefer-me-alias": ["Filter.beforeSetOperator"]
-  },
-  "src/collection/SearchFilter.mjs": {
-    "method-jsdoc": ["SearchFilter.afterSetCaseSensitive","SearchFilter.afterSetFieldText","SearchFilter.afterSetValue"],
-    "prefer-me-alias": ["SearchFilter.get effective"]
+    "no-private-methods": ["Filter.#decide","Filter.#readState"]
   },
   "src/collection/Sorter.mjs": {
     "max-positional-params": ["Sorter.compareValues"],
