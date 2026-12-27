@@ -4,6 +4,7 @@ import Component     from '../../../src/component/Base.mjs';
 import Container     from '../../../src/container/Base.mjs';
 import EventStore    from '../../../src/timeline/store/Events.mjs';
 import Label         from '../../../src/component/Label.mjs';
+import Provider      from '../../../src/state/Provider.mjs';
 import Scheduler     from '../../../src/scheduler/Container.mjs';
 import ShiftModel    from './ShiftModel.mjs';
 import Store         from '../../../src/data/Store.mjs';
@@ -74,14 +75,10 @@ class RotaViewport extends Viewport {
     })))
 
     static config = {
-        className   : 'Neo.examples.scheduler.timeZones.Viewport',
-        cls         : ['tz-viewport'],
-        domListeners: [
-            {click  : 'onShiftClick',   delegate: '.neo-timeline-bar'},
-            {keydown: 'onShiftKeyDown', delegate: '.neo-timeline-bar'}
-        ],
-        layout: {ntype: 'vbox', align: 'stretch'},
-        items : [{
+        className: 'Neo.examples.scheduler.timeZones.Viewport',
+        cls      : ['tz-viewport'],
+        layout   : {ntype: 'vbox', align: 'stretch'},
+        items    : [{
             module: Toolbar,
             cls   : ['tz-toolbar'],
             flex  : 'none',
@@ -129,6 +126,7 @@ class RotaViewport extends Viewport {
                 cls && vdom.cls.push(cls);
                 return vdom
             },
+            bind      : {selectedEventId: {key: 'shiftId', twoWay: true}},
             editable  : false,
             eventStore: {
                 module: EventStore,
@@ -153,27 +151,28 @@ class RotaViewport extends Viewport {
                     ]
                 })
             }],
-            rowHeight: 64,
-            store    : {
+            rowHeight       : 64,
+            selectableEvents: true,
+            store           : {
                 module: Store,
                 model : AgentModel,
                 data  : AGENTS.map(([name, zone], index) => ({id: `agent-${index + 1}`, city: RotaViewport.cityOf(zone), name, zone}))
             },
-            timeAxis: {
+            timeAxis        : {
                 ...RANGE,
                 pxPerMinute: 0.75,
                 tickStep   : 1,
                 tickUnit   : 'hour',
                 timeZone   : VIEWER
             }
-        }]
+        }],
+        /**
+         * Dana Ortiz's Sunday shift opens the readout.
+         * @member {Object} stateProvider
+         */
+        stateProvider: {module: Provider, data: {shiftId: 'shift-8-2'}}
     }
 
-    /**
-     * The shift the readout describes: Dana Ortiz's Sunday, the first one stored after New York's clock change.
-     * @member {String} #chosenShiftId='shift-8-2'
-     */
-    #chosenShiftId = 'shift-8-2'
     /**
      * True once the plan has opened after the body's first measurement.
      * @member {Boolean} #opened=false
@@ -187,7 +186,9 @@ class RotaViewport extends Viewport {
     onConstructed() {
         super.onConstructed();
 
-        let {body} = this.getReference('scheduler');
+        let scheduler = this.getReference('scheduler'), {body} = scheduler;
+
+        this.observeConfig(scheduler, 'selectedEventId', () => this.renderReadout());
 
         this.getReference('zones').changeVdomRootKey('aria-label', 'Time zone');
         this.renderReadout();
@@ -195,7 +196,7 @@ class RotaViewport extends Viewport {
         // Once the body is measured, then on every new column layout: availableWidth follows the new positions
         this.observeConfig(body, 'containerWidth', width => {
             if (width > 0) {
-                let scheduler = this.getReference('scheduler'), narrow = width < 720;
+                let narrow = width < 720;
 
                 // A phone shows ten hours of the plan instead of five, each hour labelled by its number alone
                 scheduler.minorFormatter       = narrow ? RotaViewport.formatHour : null;
@@ -219,53 +220,6 @@ class RotaViewport extends Viewport {
     }
 
     /**
-     * @summary Scrolls the plan through the grid's horizontal scrollbar: to Saturday 15:00 on the chosen clock, one
-     * position for every zone because every axis starts on its own Friday midnight; below 720px to an hour before the
-     * chosen shift.
-     * @returns {Promise<void>}
-     */
-    async openPlan() {
-        let
-            scheduler = this.getReference('scheduler'),
-            position  = scheduler?.body.columnPositions.get(scheduler.timelineColumn?.dataField),
-            timeAxis  = scheduler?.timeAxis;
-
-        if (!position) {
-            return
-        }
-
-        let offset = this.isNarrow()
-            ? timeAxis.dateToOffset(+scheduler.resolveEventRecord(this.#chosenShiftId).startDate - 3_600_000)
-            : OPEN_AT * timeAxis.pxPerMinute;
-
-        // The scrollbar sizes its spacer in its own update; a scroll sent before that lands is clamped to 0
-        await scheduler.horizontalScrollbar.promiseUpdate();
-
-        Neo.main.DomAccess.scrollTo({
-            direction: 'left',
-            id       : scheduler.horizontalScrollbar.id,
-            value    : position.x + offset,
-            windowId : scheduler.windowId
-        })
-    }
-
-    /**
-     * @summary Chooses the clicked shift for the readout.
-     * @param {Object} data
-     */
-    onShiftClick(data) {
-        this.chooseShift(data.path)
-    }
-
-    /**
-     * @summary Chooses the focused shift for the readout with Enter or Space.
-     * @param {Object} data
-     */
-    onShiftKeyDown(data) {
-        (data.key === 'Enter' || data.key === ' ') && this.chooseShift(data.path)
-    }
-
-    /**
      * @summary Switches the axis to the pressed button's zone and re-anchors it on that zone's Friday midnight. The
      * scroll position keeps its clock time, so the shifts move; below 720px the plan follows the chosen shift.
      * @param {Object} data
@@ -281,22 +235,39 @@ class RotaViewport extends Viewport {
     }
 
     /**
-     * @summary Resolves the shift under an event path through the scheduler and shows it in the readout.
-     * @param {Object[]} path
+     * @summary Scrolls the plan through the grid's horizontal scrollbar: to Saturday 15:00 on the chosen clock, one
+     * position for every zone because every axis starts on its own Friday midnight; below 720px to an hour before the
+     * chosen shift.
+     * @returns {Promise<void>}
      */
-    chooseShift(path=[]) {
+    async openPlan() {
         let
             scheduler = this.getReference('scheduler'),
-            eventId   = scheduler.extractBarTarget(path).barNode?.data?.eventId;
+            position  = scheduler?.body.columnPositions.get(scheduler.timelineColumn?.dataField),
+            timeAxis  = scheduler?.timeAxis;
 
-        if (eventId && scheduler.resolveEventRecord(eventId)) {
-            this.#chosenShiftId = eventId;
-            this.renderReadout()
+        if (!position) {
+            return
         }
+
+        let shift  = this.isNarrow() && scheduler.resolveEventRecord(scheduler.selectedEventId),
+            offset = shift
+            ? timeAxis.dateToOffset(+shift.startDate - 3_600_000)
+            : OPEN_AT * timeAxis.pxPerMinute;
+
+        // The scrollbar sizes its spacer in its own update; a scroll sent before that lands is clamped to 0
+        await scheduler.horizontalScrollbar.promiseUpdate();
+
+        Neo.main.DomAccess.scrollTo({
+            direction: 'left',
+            id       : scheduler.horizontalScrollbar.id,
+            value    : position.x + offset,
+            windowId : scheduler.windowId
+        })
     }
 
     /**
-     * @summary Marks the chosen shift on the plan and renders the readout: whose shift it is, the same span on every
+     * @summary Renders the readout: whose shift it is, the same span on every
      * clock of the team and the viewer, the agent's own first and the axis' clock lit, then the UTC times it is
      * stored with.
      */
@@ -305,13 +276,18 @@ class RotaViewport extends Viewport {
             scheduler                   = this.getReference('scheduler'),
             readout                     = this.getReference('readout'),
             {timeZone}                  = scheduler.timeAxis,
-            shift                       = scheduler.resolveEventRecord(this.#chosenShiftId),
-            agent                       = scheduler.store.get(shift.resourceId),
-            {endDate, startDate}        = shift,
-            [shiftNode, clocks, stored] = readout.vdom.cn,
-            zones                       = [...new Set([agent.zone, VIEWER, ...Object.keys(CITIES)])];
+            shift                       = scheduler.resolveEventRecord(scheduler.selectedEventId),
+            [shiftNode, clocks, stored] = readout.vdom.cn;
 
-        scheduler.timelineColumn.highlightedRecordIds = [this.#chosenShiftId];
+        if (!shift) {
+            shiftNode.text = stored.text = '';
+            clocks.cn = [];
+            return readout.update()
+        }
+
+        let agent                = scheduler.store.get(shift.resourceId),
+            {endDate, startDate} = shift,
+            zones                = [...new Set([agent.zone, VIEWER, ...Object.keys(CITIES)])];
 
         shiftNode.text = `${agent.name}'s shift`;
         clocks.cn      = zones.map(zone => ({

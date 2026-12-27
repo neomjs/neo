@@ -585,6 +585,7 @@
  "Neo.remotes.Api": "Neo.core.Base",
  "Neo.scheduler.Container": "Neo.grid.Container",
  "Neo.scheduler.EventDragZone": "Neo.timeline.draggable.EventDragZone",
+ "Neo.scheduler.EventSelection": "Neo.core.Base",
  "Neo.selection.AccordionModel": "Neo.selection.Model",
  "Neo.selection.CircleModel": "Neo.selection.Model",
  "Neo.selection.DateSelectorModel": "Neo.selection.Model",

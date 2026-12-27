@@ -1,6 +1,7 @@
 import Catalog                from '../localization/Catalog.mjs';
 import ClassSystemUtil        from '../util/ClassSystem.mjs';
 import EventEditor            from '../timeline/EventEditor.mjs';
+import EventSelection         from './EventSelection.mjs';
 import EventStore             from '../timeline/store/Events.mjs';
 import GridContainer          from '../grid/Container.mjs';
 import KeyboardNavigation     from '../timeline/KeyboardNavigation.mjs';
@@ -272,6 +273,10 @@ class Container extends GridContainer {
          */
         minorFormatter_: null,
         /**
+         * @member {Neo.core.Base[]} mixins
+         */
+        mixins: [EventSelection],
+        /**
          * Field name on event records holding completion percentage (`0..100`).
          * @member {String} percentDoneField_='percentDone'
          * @reactive
@@ -412,6 +417,8 @@ class Container extends GridContainer {
         root['aria-description'] = me.t('neo.scheduler.keyboard.entry');
 
         me.addDomListeners([
+            {click       : me.onBarClick,       delegate: '.neo-timeline-bar', scope: me},
+            {mousedown   : me.onBarMouseDown,   delegate: '.neo-timeline-bar', scope: me},
             {dblclick    : me.onBarDoubleClick, delegate: '.neo-timeline-bar', scope: me},
             {'drag:start': me.onBarDragStart,   delegate: '.neo-timeline-bar', scope: me},
             {'drag:start': me.onBarDragStart,   delegate: '.neo-timeline-track.neo-draggable', scope: me},
@@ -480,8 +487,11 @@ class Container extends GridContainer {
      * @protected
      */
     afterSetEventStore(value, oldValue) {
-        this.relayTimelineConfig('eventStore', value, oldValue);
-        if (oldValue && oldValue !== value && this.#ownedStores.has(oldValue)) oldValue.destroy()
+        let me = this;
+
+        me.bindEventSelection(value, oldValue);
+        me.relayTimelineConfig('eventStore', value, oldValue);
+        if (oldValue && oldValue !== value && me.#ownedStores.has(oldValue)) oldValue.destroy()
     }
 
     /**
@@ -787,6 +797,7 @@ class Container extends GridContainer {
      */
     destroy(...args) {
         let me = this, axis = me.timeAxis, store = me.eventStore;
+        me.unbindEventSelection(store);
         me.keyboardNavigation?.destroy();
         me.keyboardNavigation = null;
         me.eventEditor?.destroy();
@@ -1343,6 +1354,7 @@ class Container extends GridContainer {
             return
         }
 
+        me.barDragged = true;
         path                             = data.path || data.targetPath || [];
         ({barNode, resizeEdge, trackNode} = me.extractBarTarget(path));
         eventId                          = barNode?.data?.eventId;
@@ -1508,7 +1520,12 @@ class Container extends GridContainer {
         }
 
         if (key === 'Enter' || key === ' ') {
-            if (!me.editable) return me.keyboardNavigation?.openEditMenu(data) ?? null;
+            if (!me.editable) {
+                if (me.selectableEvents && barNode?.data?.keyboardEditMenu !== 'true') {
+                    return me.selectEvent(barNode?.data?.eventId)
+                }
+                return me.keyboardNavigation?.openEditMenu(data) ?? null
+            }
 
             let eventId = barNode?.data?.eventId ?? data.target?.data?.eventId;
 

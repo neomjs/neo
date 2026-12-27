@@ -104,6 +104,10 @@
         }
     }
 
+    &[aria-pressed="true"] {
+        box-shadow: inset 0 0 0 2px currentColor, 0 0 0 1px var(--neo-timeline-outline-color-focus);
+    }
+
     &.neo-timeline-bar-highlighted {
         background  : var(--neo-timeline-bar-highlighted-background, var(--neo-timeline-bar-background));
         border-color: var(--neo-timeline-bar-highlighted-border-color, var(--neo-timeline-outline-color-focus));

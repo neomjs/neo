@@ -747,6 +747,10 @@ class Column extends BaseColumn {
             cn
         };
 
+        if (context.gridContainer?.selectableEvents) {
+            node['aria-pressed'] = String(context.gridContainer.selectedEventId === barKey)
+        }
+
         if (me.managedKeyboard) {
             let grid             = context.gridContainer,
                 editable         = grid?.editable,
@@ -763,6 +767,8 @@ class Column extends BaseColumn {
                 shortcuts.push('Enter', 'Space');
                 node['aria-haspopup'] = 'menu';
                 node.data.keyboardEditMenu = 'true'
+            } else if (grid?.selectableEvents) {
+                shortcuts.push('Enter', 'Space')
             }
 
             if (keyboardEditable) {
@@ -1095,7 +1101,7 @@ class Column extends BaseColumn {
                 slotHeight     = usablePct / Math.max(1, laneCount),
                 top            = marginPct + lane * slotHeight,
                 height         = slotHeight,
-                barKey         = item.id ?? item.get?.('id') ?? `${resourceId}-${i}`,
+                barKey         = me.eventStore?.getKey(item) ?? item.id ?? item.get?.('id') ?? `${resourceId}-${i}`,
                 title          = String(item[me.titleField] ?? item.get?.(me.titleField) ?? item.name ?? ''),
                 percentDone    = Number(item[me.percentDoneField] ?? item.get?.(me.percentDoneField) ?? 0);
 
