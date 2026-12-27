@@ -650,6 +650,175 @@ test.describe('claim-responder linked-PR pagination and whole-event preflight (#
     });
 });
 
+test.describe('issue comments use the current instruction and reopen period', () => {
+    const
+        claim    = issueComment('newcomer', '2026-12-27T13:00:00Z', '/claim', {id: 8102, userId: 7001}),
+        reopened = {event: 'reopened', created_at: '2026-12-27T13:01:00Z'},
+        target   = {issue_number: 19143, owner: 'neomjs', repo: 'neo'},
+        noWrites = {assigned: [], unassigned: [], created: [], updated: []},
+        empty    = {repository: {issue: {closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}}}}};
+
+    /**
+     * @summary Replay the original event against independent current GitHub reads.
+     * @param {Object[]} comments Current comments on the issue
+     * @param {Object[]} [events] Current issue events
+     * @param {Object} [options] Additional workflow fixture options
+     * @returns {Object}
+     */
+    function current(comments, events = [], options = {}) {
+        return createWorkflowHarness({
+            issues        : new Map([[19143, curatedIssue()]]),
+            issueComments : new Map([[19143, comments]]),
+            issueEvents   : new Map([[19143, events]]),
+            graphqlHandler: () => empty,
+            ...options
+        })
+    }
+
+    const deliver = (harness, comment = claim) => harness.execute('issue_comment', {action: 'created', comment, issue: {number: 19143}});
+
+    for (const [kind, command, options, expected] of [
+        ['withdrawal', '/unclaim', {assignees: [claim.user]}, 'unassigned'],
+        ['uncurated offer', '/claim', {labels: []}, 'created'],
+        ['reporter offer', '/claim', {labels: [], userLogin: claim.user.login}, 'created']
+    ]) {
+        test(kind + ' requires a live instruction', async () => {
+            const event = {...claim, body: command};
+
+            for (const comments of [[], [{...event, body: 'Just a question.'}], [event]]) {
+                const harness = current(comments, [], {issues: new Map([[19143, curatedIssue(options)]])});
+
+                await deliver(harness, event);
+                if (comments[0] === event) {
+                    expect(harness[expected]).toHaveLength(1);
+                    expect(harness.assigned).toEqual([])
+                } else {
+                    expect(harness).toMatchObject(noWrites)
+                }
+            }
+        })
+    }
+
+    test('a failed reply cannot be recovered by assigning again after reopen and manual release', async () => {
+        let attempts = 0;
+
+        const
+            issue   = curatedIssue(),
+            events  = [],
+            harness = current([claim], events, {
+                issues           : new Map([[19143, issue]]),
+                createCommentHook: () => {
+                    if (++attempts === 1) throw new Error('reply failed')
+                }
+            });
+
+        await expect(deliver(harness)).rejects.toThrow('reply failed');
+        const first = {...noWrites, assigned: [{...target, assignees: ['newcomer']}]};
+        expect(harness).toMatchObject(first);
+        events.push({event: 'assigned', assignee: claim.user, created_at: '2026-12-27T13:00:20Z'});
+        await deliver(harness);
+        expect(harness).toMatchObject(first);
+
+        events.push({event: 'closed', created_at: '2026-12-27T13:00:50Z'}, reopened,
+            {event: 'unassigned', assignee: claim.user, created_at: '2026-12-27T13:01:30Z'});
+        issue.assignees = [];
+        await deliver(harness);
+        expect(harness).toMatchObject(first);
+        expect(attempts).toBe(1)
+    });
+
+    for (const [reason, comments] of [
+        ['deleted trigger', []],
+        ['author became a team member', [{...claim, author_association: 'MEMBER'}]],
+        ['edit with no revision lookup id', [{...claim, updated_at: reopened.created_at}]],
+        ['edit with no paging evidence', [{...claim, node_id: 'node-8102', updated_at: reopened.created_at}]],
+        ['different numeric author with the same login', [{...claim, user: {...claim.user, id: 7002}}]],
+        ['unverifiable author with another login', [{...claim, user: {login: 'other', type: 'User'}}]],
+        ['claim edited away', [{...claim, body: '/unclaim'}]],
+        ['later withdrawal', [claim, issueComment('newcomer', '2026-12-27T13:00:30Z', '/unclaim', {id: 8103, userId: 7001})]]
+    ]) {
+        test(reason + ' leaves even a lapsed assignee untouched', async () => {
+            const
+                old     = issueComment('holder', '2026-12-26T11:00:00Z', '/claim', {id: 8100, userId: 7000}),
+                harness = current([old, ...comments], [], {
+                    issues        : new Map([[19143, curatedIssue({assignees: [old.user]})]]),
+                    graphqlHandler: ({ids}) => ids ? {nodes: [{
+                        databaseId      : claim.id,
+                        userContentEdits: {nodes: [{diff: claim.body, editedAt: reopened.created_at}]}
+                    }]} : empty
+                });
+
+            await deliver(harness);
+            expect(harness).toMatchObject(noWrites)
+        })
+    }
+
+    test('an old claim cannot edit an earlier refusal when another issue occupies the slot', async () => {
+        const
+            refusal = issueComment('github-actions[bot]', '2026-12-27T12:59:30Z',
+                "Thanks, @newcomer! You're already assigned to #123.\n" + replyMarker('newcomer') + '\n<!-- claim-refused:8100 -->',
+                {id: 8101, type: 'Bot'}),
+            harness = current([refusal, claim], [reopened], {assignedRepoItems: () => [curatedIssue({number: 124})]});
+
+        await deliver(harness);
+        expect(harness).toMatchObject(noWrites)
+    });
+
+    for (const [login, user] of [
+        ['renamed', {...claim.user, login: 'renamed'}],
+        ['Newcomer', {login: 'Newcomer', type: 'User'}]
+    ]) {
+        test('the live login ' + login + ' owns the capacity read, assignment and single welcome', async () => {
+            const
+                seen    = [],
+                harness = current([{...claim, user}], [], {
+                    assignedRepoItems: ({assignee}) => {
+                        seen.push(assignee);
+                        return []
+                    }
+                });
+
+            await deliver(harness);
+            expect(seen).toEqual([login]);
+            await deliver(harness);
+            expect(harness).toMatchObject({
+                ...noWrites,
+                assigned: [{...target, assignees: [login]}],
+                created : [{...target, body: expect.stringContaining('Thanks for claiming this, @' + login + ', and welcome! Assigned to you')}]
+            })
+        })
+    }
+
+    for (const [reason, prior, incomplete, accept] of [
+        ['typo fix retains the original claim time', '/claim', false, false],
+        ['incomplete edit history grants nothing', 'A question', true, false],
+        ['a claim restored at the reopen boundary is current', 'A question', false, true]
+    ]) {
+        test(reason, async () => {
+            const
+                live  = {...claim, body: '/claim\nThanks!', node_id: 'node-8102', updated_at: reopened.created_at},
+                edits = [
+                    {editedAt: live.updated_at, diff: live.body},
+                    {editedAt: '2026-12-27T13:00:30Z', diff: prior},
+                    {editedAt: claim.created_at, diff: claim.body}
+                ],
+                harness = current([live], [reopened, {event: 'reopened', created_at: '2026-12-27T12:00:00Z'}], {
+                    graphqlHandler: ({ids}) => ids ? {nodes: [{
+                        databaseId      : claim.id,
+                        userContentEdits: {nodes: edits, pageInfo: {hasPreviousPage: incomplete}}
+                    }]} : empty
+                });
+
+            await deliver(harness);
+            expect(harness).toMatchObject(accept ? {
+                ...noWrites,
+                assigned: [{...target, assignees: ['newcomer']}],
+                created : [{...target, body: expect.stringContaining('24 hours from 2026-12-27T13:01:00.000Z')}]
+            } : noWrites)
+        })
+    }
+});
+
 test.describe('claim-responder guidance for unrecognized comments', () => {
     const marker = '<!-- claim-guidance:v1 {"repo":"neomjs/neo","issue":19143,"to":7001} -->';
 
@@ -719,7 +888,7 @@ test.describe('claim-responder guidance for unrecognized comments', () => {
     });
 
     test('a second snapshot catches a new holder, closure or guidance before any hint is posted', async () => {
-        for (const change of ['assignee', 'closed', 'claim', 'own-claim', 'hint', 'pull-request']) {
+        for (const change of ['assignee', 'closed', 'claim', 'own-claim', 'hint', 'pull-request', 'deleted']) {
             const
                 unknown  = issueComment('newcomer', new Date(Date.now() - 2000).toISOString(), 'What input does this need?', {id: 9301, userId: 7001}),
                 issues   = new Map([[19143, curatedIssue()]]),
@@ -730,6 +899,7 @@ test.describe('claim-responder guidance for unrecognized comments', () => {
                     graphqlHandler: (vars, call) => {
                         // The first snapshot has already copied its issue/comments; later reads see these replacements.
                         if (call === 1) {
+                            if (change === 'deleted') comments.set(19143, []);
                             if (change === 'assignee') issues.set(19143, curatedIssue({assignees: [{id: 7002, login: 'new-holder'}]}));
                             if (change === 'closed') issues.set(19143, curatedIssue({state: 'closed'}));
                             if (change === 'claim' || change === 'own-claim') comments.set(19143, [unknown,

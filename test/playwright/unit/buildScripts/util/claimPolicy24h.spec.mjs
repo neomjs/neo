@@ -576,6 +576,41 @@ test.describe('fair 24-hour contributor claim policy (#24978 / ADR 0043 slice E)
             })).toBeNull()
         });
 
+        test('a delayed claim uses the latest reopen, while a historical read keeps its own cutoff', () => {
+            const
+                first   = comment('alice', '2026-12-27T10:00:00Z', '/claim', {id: 6011}),
+                last    = {created_at: '2026-12-27T12:00:00Z', event: 'reopened'},
+                prior   = {created_at: '2026-12-27T09:00:00Z', event: 'reopened'},
+                fresh   = comment('alice', last.created_at, '/claim', {id: 6012}),
+                options = {comments: [first, fresh], issue: curatedIssue(), repoUrl: REPO_URL};
+
+            for (const events of [[prior, last], [last, prior]]) {
+                expect(decideClaim({...options, comment: first, events})).toBeNull();
+                expect(decideClaim({...options, comment: fresh, events})).toMatchObject({assign: true, commentId: fresh.id});
+                expect(evaluateClaimState({...options, at: first.created_at, claimant: 'alice', events})).toMatchObject({commentId: first.id})
+            }
+        });
+
+        test('release invalidates the effective claim, including when a later edit starts a new one', () => {
+            const
+                first   = comment('alice', '2026-12-27T10:00:00Z', '/claim', {id: 6021}),
+                release = comment('alice', '2026-12-27T11:00:00Z', '/unclaim', {id: 6022}),
+                event   = {created_at: release.created_at, event: 'unassigned', assignee: first.user},
+                later   = '2026-12-27T12:00:00Z',
+                edited  = {...first, updated_at: later, userContentEdits: [
+                    {editedAt: first.created_at, diff: 'A question'},
+                    {editedAt: later, diff: '/claim'}
+                ]},
+                decide  = (trigger, comments, events) => decideClaim({
+                    comment: trigger, comments: [trigger, ...comments], events, issue: curatedIssue(), repoUrl: REPO_URL
+                });
+
+            expect(decide(first, [], [event])).toBeNull();
+            expect(decide(first, [release], [])).toBeNull();
+            expect(decide(first, [], [{...event, assignee: {login: 'bob'}}])).toMatchObject({assign: true});
+            expect(decide(edited, [release], [event])).toMatchObject({assign: true, effectiveAt: new Date(later).toISOString()})
+        });
+
         test('latest reopened lifecycle epoch ignores pre-reopen claims and allows fresh claims cleanly', () => {
             const
                 oldClaim = comment('prior-dev', '2026-12-27T08:00:00Z', '/claim', {id: 6001, userId: 61}),

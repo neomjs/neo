@@ -293,16 +293,31 @@ export function isOwnUncuratedIssue(issue, user) {
         return false
     }
 
-    if (!user || user.type === 'Bot' || typeof user.login !== 'string' || !user.login ||
-        typeof issue.user?.login !== 'string' || !issue.user.login) {
-        return false
-    }
+    return user?.type !== 'Bot' && sameAccount(user, issue.user)
+}
 
-    if (isPositiveInt(user.id) && isPositiveInt(issue.user.id)) {
-        return user.id === issue.user.id
-    }
+/**
+ * @summary Match a renamed account by numeric id. Compare logins only when either id is unavailable.
+ * @param {Object} a REST user
+ * @param {Object} b REST user
+ * @returns {Boolean}
+ */
+function sameAccount(a, b) {
+    if (typeof a?.login !== 'string' || !a.login || typeof b?.login !== 'string' || !b.login) return false;
+    return isPositiveInt(a.id) && isPositiveInt(b.id) ? a.id === b.id : lower(a.login) === lower(b.login)
+}
 
-    return user.login.toLowerCase() === issue.user.login.toLowerCase()
+/**
+ * @summary Resolve an issue-comment delivery to the same outside contributor's current comment.
+ * @param {Object} trigger Comment from the event
+ * @param {Object[]} comments Current paginated issue comments
+ * @returns {Object|null} The live comment, or null if the event no longer identifies an eligible author and comment
+ */
+export function currentIssueComment(trigger, comments) {
+    if (!isPositiveInt(trigger?.id)) return null;
+
+    const current = comments.find(item => item.id === trigger.id);
+    return current && isOutsideHuman(current) && sameAccount(trigger.user, current.user) ? current : null
 }
 
 /**
@@ -368,9 +383,17 @@ function sortByCreation(items = []) {
     })
 }
 
-/** @summary True when `loginLower` posted a withdrawal comment after `afterComment`. */
-function hasWithdrawalAfter(comments, loginLower, afterComment) {
-    return comments.some(later => lower(later.user?.login) === loginLower && follows(later, afterComment) && isWithdrawal(later.body))
+/**
+ * @summary Check for a withdrawal after a comment, ignoring withdrawals before it became a claim.
+ * @param {Object[]} comments
+ * @param {String} loginLower
+ * @param {Object} afterComment
+ * @param {Number} [effectiveMs=-Infinity]
+ * @returns {Boolean}
+ */
+function hasWithdrawalAfter(comments, loginLower, afterComment, effectiveMs = -Infinity) {
+    return comments.some(later => lower(later.user?.login) === loginLower && follows(later, afterComment) &&
+        Date.parse(later.created_at) >= effectiveMs && isWithdrawal(later.body))
 }
 
 /** @summary True when `loginLower` received an `unassigned` event strictly after `afterMs`. */
@@ -732,7 +755,6 @@ export function evaluateClaimState({at, claimant, comments = [], events = [], is
           ownComments = sortedComments.filter(c => lower(c.user?.login) === loginLower),
           allAssign   = sortedEvents.filter(ev => ev.event === 'assigned' && lower(ev.assignee?.login) === loginLower),
           epochAssign = allAssign.filter(ev => Date.parse(ev.created_at) >= epochMs),
-          unassigned  = sortedEvents.filter(ev => ev.event === 'unassigned' && lower(ev.assignee?.login) === loginLower && Date.parse(ev.created_at) >= epochMs),
           liveClaims  = [];
 
     for (const c of ownComments) {
@@ -740,8 +762,7 @@ export function evaluateClaimState({at, claimant, comments = [], events = [], is
         const eff = effectiveClaimTimestamp(c);
         if (eff.status === 'unknown') return {policy: '24h', reason: 'incomplete-edit-history', status: 'unknown'};
         if (eff.ms < epochMs || eff.ms > atMs || botComments.some(reply => isRefusalCovering(reply, loginLower, c)) ||
-            ownComments.some(later => Date.parse(later.created_at) >= eff.ms && follows(later, c) && isWithdrawal(later.body)) ||
-            unassigned.some(ev => Date.parse(ev.created_at) > eff.ms)) continue;
+            hasWithdrawalAfter(ownComments, loginLower, c, eff.ms) || hasUnassignedAfter(sortedEvents, loginLower, eff.ms)) continue;
         liveClaims.push({comment: c, effectiveAt: eff.at, effectiveId: eff.editId ?? c.id, effectiveMs: eff.ms})
     }
     liveClaims.sort(compareEffective);
@@ -1316,9 +1337,9 @@ export function decideIssueClaim({issue, comment, comments = [], repoUrl, welcom
 }
 
 /**
- * Decides both assignment eligibility and reply text for `comment`, or null when it gets no reply.
+ * @summary Decide eligibility and reply text for a live comment. A later reopen or release invalidates the trigger.
  *
- * Assigns on curated issues under standing and three-day holder rules. An outside reporter's claim on their own
+ * Assigns on curated issues under standing and current holder rules. An outside reporter's claim on their own
  * uncurated issue can receive a triage acknowledgment. A fresh claim after a curated refusal can reopen the decision.
  * @param {Object} options
  * @param {Object} options.comment The new comment (REST shape)
@@ -1352,11 +1373,11 @@ export function decideClaim({comment, issue, comments = [], events = [], openPul
 
     if ((issue.assignees || []).some(assignee => lower(assignee.login) === self) || !isClaim(comment.body)) return null;
 
-    const eff = effectiveClaimTimestamp(comment);
-    if (eff.status === 'unknown') return null;
+    const eff = effectiveClaimTimestamp(comment), epochMs = latestReopenEpochMs(events);
+    if (eff.status !== 'exact' || eff.ms < epochMs ||
+        hasWithdrawalAfter(comments, self, comment, eff.ms) || hasUnassignedAfter(events, self, eff.ms)) return null;
 
-    const epochMs = latestReopenEpochMs(events, eff.ms),
-          reply   = comments.findLast(other => isClaimReply(other, self) && Date.parse(other.created_at) >= epochMs);
+    const reply       = comments.findLast(other => isClaimReply(other, self) && Date.parse(other.created_at) >= epochMs);
     let   activeReply = reply;
     if (reply) {
         const
