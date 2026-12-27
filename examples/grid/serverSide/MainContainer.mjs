@@ -1,14 +1,14 @@
-import Button        from '../../../src/button/Base.mjs';
-import ComboBox      from '../../../src/form/field/ComboBox.mjs';
-import Component     from '../../../src/component/Base.mjs';
-import Container     from '../../../src/container/Base.mjs';
-import GridContainer from '../../../src/grid/Container.mjs';
-import Label         from '../../../src/component/Label.mjs';
-import MainStore     from './MainStore.mjs';
-import PagingToolbar from '../../../src/toolbar/Paging.mjs';
-import StateProvider from '../../../src/state/Provider.mjs';
-import Viewport      from '../../../src/container/Viewport.mjs';
-import {countries}   from './SimulatedConnection.mjs';
+import Button                     from '../../../src/button/Base.mjs';
+import ComboBox                   from '../../../src/form/field/ComboBox.mjs';
+import Component                  from '../../../src/component/Base.mjs';
+import Container                  from '../../../src/container/Base.mjs';
+import GridContainer              from '../../../src/grid/Container.mjs';
+import Label                      from '../../../src/component/Label.mjs';
+import MainStore, {ordersPerPage} from './MainStore.mjs';
+import PagingToolbar              from '../../../src/toolbar/Paging.mjs';
+import StateProvider              from '../../../src/state/Provider.mjs';
+import Viewport                   from '../../../src/container/Viewport.mjs';
+import {countries}                from './SimulatedConnection.mjs';
 
 const money = new Intl.NumberFormat('en-GB', {style: 'currency', currency: 'EUR', maximumFractionDigits: 0});
 
@@ -93,7 +93,7 @@ class MainContainer extends Viewport {
             cls      : ['server-side-paging'],
             flex     : 'none',
             bind     : {store: 'stores.orders'},
-            pageSize : 50,
+            pageSize : ordersPerPage,
             totalText: count => `Total: ${MainContainer.count(count)} rows`,
             items    : {
                 'nav-button-first': {text: 'First', tooltip: 'First page', cls: ['server-side-page-button'],
@@ -108,7 +108,7 @@ class MainContainer extends Viewport {
                 label       : {cls: ['server-side-page-size-label']},
                 spacer      : {cls: ['server-side-page-spacer']},
                 'total-text': {cls: ['server-side-page-total']},
-                rowsPerPage : {value: 50}
+                rowsPerPage : {value: ordersPerPage}
             }
         }]
     }
