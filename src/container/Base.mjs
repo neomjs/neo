@@ -43,6 +43,12 @@ class Container extends Component {
          */
         dragResortable_: false,
         /**
+         * Form groups can be set on any container level and are joined into descendant field paths.
+         * @member {String|null} formGroup_=null
+         * @reactive
+         */
+        formGroup_: null,
+        /**
          * Default configuration for child items within this container.
          * This config uses a descriptor to enable deep merging with instance based itemDefaults.
          * @member {Object} itemDefaults_={[isDescriptor]: true, merge: 'deep', value: null}
@@ -185,6 +191,18 @@ class Container extends Component {
     }
 
     /**
+     * @summary Synchronizes descendant input names when this container's form group changes.
+     * @param {String|null} value The new form group
+     * @param {String|null} oldValue The previous form group
+     * @protected
+     */
+    afterSetFormGroup(value, oldValue) {
+        if (oldValue !== undefined) {
+            this.syncDescendantInputNames()
+        }
+    }
+
+    /**
      * @param {Neo.layout.Base|null} value
      * @param {Neo.layout.Base|null} oldValue
      * @protected
@@ -307,6 +325,20 @@ class Container extends Component {
             }, me.sortZoneConfig))
         } else if (me.sortZone) {
             me.sortZone.adjustItemCls(Boolean(value))
+        }
+    }
+
+    /**
+     * @summary Synchronizes descendant input names when this container moves beneath a different parent.
+     * @param {String|null} value The new parent component id
+     * @param {String|null} oldValue The previous parent component id
+     * @protected
+     */
+    afterSetParentId(value, oldValue) {
+        super.afterSetParentId(value, oldValue);
+
+        if (oldValue !== undefined) {
+            this.syncDescendantInputNames()
         }
     }
 
@@ -1143,6 +1175,17 @@ class Container extends Component {
         me.updateDepth = 2;
 
         me.update()
+    }
+
+    /**
+     * @summary Synchronizes the rendered names of descendant fields after this container's form path changes.
+     * @param {Neo.container.Base} container The container whose descendants should be synchronized
+     * @protected
+     */
+    syncDescendantInputNames() {
+        this.down({renderPath: true}, false)?.forEach(field => {
+            field.syncInputName?.()
+        })
     }
 
     /**
