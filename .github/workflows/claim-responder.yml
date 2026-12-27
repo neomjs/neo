@@ -122,7 +122,7 @@ jobs:
         with:
           script: |
             const {
-              CLAIM_RELEASE_SINCE, CURATED_LABELS, TEAM_ASSOCIATIONS, closeTargets, curatedLabel,
+              CLAIM_RELEASE_SINCE, CURATED_LABELS, TEAM_ASSOCIATIONS, closeTargets, curatedLabel, currentIssueComment,
               decideClaim, decideIssueClaim, isClaim, isExplicitSlashClaim, isOutsideHuman, isOwnUncuratedIssue,
               isTeamPermission, isWithdrawal
             } = await import(`${process.env.GITHUB_WORKSPACE}/buildScripts/util/claimResponse.mjs`);
@@ -315,7 +315,7 @@ jobs:
                 for (const node of res?.nodes || []) {
                   if (node && Number.isSafeInteger(node.databaseId) && Array.isArray(node.userContentEdits?.nodes)) {
                     byId.set(node.databaseId, {
-                      editsIncomplete : node.userContentEdits?.pageInfo?.hasPreviousPage === true,
+                      editsIncomplete : node.userContentEdits.pageInfo?.hasPreviousPage !== false,
                       userContentEdits: node.userContentEdits.nodes
                     })
                   }
@@ -1053,48 +1053,46 @@ jobs:
               return
             }
 
-            const {comment, issue: eventIssue} = context.payload;
-            const claimComment                 = isClaim(comment?.body);
-            const withdrawalComment            = !claimComment && isWithdrawal(comment?.body);
+            const {comment: trigger, issue: eventIssue} = context.payload;
+            const claimComment      = isClaim(trigger?.body);
+            const withdrawalComment = !claimComment && isWithdrawal(trigger?.body);
 
-            if (!isOutsideHuman(comment)) {
+            if (!isOutsideHuman(trigger)) {
               core.info('No reply: not an outside contributor.');
               return
             }
 
-            const {data: issue}      = await github.rest.issues.get({owner, repo, issue_number: eventIssue.number});
-            const label              = curatedLabel(issue);
-            const ownUncurated       = !label && isOwnUncuratedIssue(issue, comment?.user);
-            const externalUncurated  = !label && !ownUncurated && (issue.assignees || []).length === 0 && isExplicitSlashClaim(comment?.body);
+            const {data: issue} = await github.rest.issues.get({owner, repo, issue_number: eventIssue.number});
+            const label = curatedLabel(issue);
 
-            if (issue.state !== 'open' || (!label && !ownUncurated && !externalUncurated)) {
+            if (issue.state !== 'open' || (!label && !claimComment)) {
               core.info('No reply: issue is closed or not claimable by commenter.');
               return
             }
 
             if (!claimComment && !withdrawalComment) {
-              if (!label) {
-                core.info('No hint: issue is not curated.');
-                return
-              }
               const repoUrl = `https://github.com/${owner}/${repo}`;
-              const hint = state => decideClaimHint({...state, comment, repoUrl, now: new Date().toISOString()});
+              const hint = state => decideClaimHint({
+                ...state, comment: currentIssueComment(trigger, state.comments), repoUrl, now: new Date().toISOString()
+              });
               if (!hint(await loadTargetState(issue.number, {includeClosedPrs: false}))) return;
 
               // Reconcile delivered hints and holders again just before writing, including newer claim comments.
               const body = hint(await loadTargetState(issue.number, {includeClosedPrs: false}));
               if (body) {
                 await github.rest.issues.createComment({owner, repo, issue_number: issue.number, body});
-                core.info(`Posted claiming guidance for ${comment.user.login}.`)
+                core.info(`Posted claiming guidance on #${issue.number}.`)
               }
               return
             }
 
+            // A queued delivery identifies the instruction. Only a matching live comment can authorize it.
+            const rawComments = await github.paginate(github.rest.issues.listComments, {owner, repo, issue_number: issue.number, per_page: 100});
+            const comments = label ? await enrichEditedComments(rawComments) : rawComments;
+            const comment = currentIssueComment(trigger, comments);
+            if (!comment || isClaim(comment.body) !== claimComment || (withdrawalComment && !isWithdrawal(comment.body))) return;
+
             if (withdrawalComment) {
-              if (!label) {
-                core.info('No unassign: issue is not curated.');
-                return
-              }
               const
                 author          = String(comment.user?.login || '').toLowerCase(),
                 matchedAssignee = (issue.assignees || []).find(assignee => String(assignee?.login || '').toLowerCase() === author);
@@ -1116,12 +1114,10 @@ jobs:
                 }
               }
 
-              const [rawComments, events, linkedNodes] = await Promise.all([
-                github.paginate(github.rest.issues.listComments, {owner, repo, issue_number: issue.number, per_page: 100}),
+              const [events, linkedNodes] = await Promise.all([
                 github.paginate(github.rest.issues.listEvents,   {owner, repo, issue_number: issue.number, per_page: 100}),
                 loadCompleteLinkedPrRefs(issue.number, {includeClosedPrs: false, pageSize: 50})
               ]);
-              const comments = await enrichEditedComments(rawComments);
 
               const openPullRequests = linkedNodes
                 .filter(pullRequest => pullRequest.state === 'OPEN')
@@ -1180,7 +1176,11 @@ jobs:
               return
             }
 
-            if ((ownUncurated || externalUncurated) && typeof github.rest.repos?.getCollaboratorPermissionLevel === 'function') {
+            const ownUncurated = !label && isOwnUncuratedIssue(issue, comment.user);
+            if (!label && !ownUncurated && ((issue.assignees || []).length ||
+                !isExplicitSlashClaim(trigger.body) || !isExplicitSlashClaim(comment.body))) return;
+
+            if (!label && typeof github.rest.repos?.getCollaboratorPermissionLevel === 'function') {
               const {data: permissionData} = await github.rest.repos.getCollaboratorPermissionLevel({
                 owner,
                 repo,
@@ -1192,11 +1192,8 @@ jobs:
               }
             }
 
-            if (externalUncurated) {
-              const [comments, candidates] = await Promise.all([
-                github.paginate(github.rest.issues.listComments, {owner, repo, issue_number: issue.number, per_page: 100}),
-                findCandidates(CURATED_LABELS[0])
-              ]);
+            if (!label && !ownUncurated) {
+              const candidates = await findCandidates(CURATED_LABELS[0]);
               const decision = decideClaim({
                 candidates,
                 comment,
@@ -1233,13 +1230,10 @@ jobs:
               }
             }
 
-            const [rawComments, events, linkedNodes] = await Promise.all([
-              github.paginate(github.rest.issues.listComments, {owner, repo, issue_number: issue.number, per_page: 100}),
+            const [events, linkedNodes] = await Promise.all([
               github.paginate(github.rest.issues.listEvents,   {owner, repo, issue_number: issue.number, per_page: 100}),
               loadCompleteLinkedPrRefs(issue.number, {includeClosedPrs: false, pageSize: 50})
             ]);
-            const comments = await enrichEditedComments(rawComments);
-            const enrichedComment = comments.find(item => item.id === comment.id) || comment;
 
             // `repository` is each pull request's base: one inside a contributor's fork only mentions the issue
             const openPullRequests = linkedNodes
@@ -1266,7 +1260,7 @@ jobs:
             const decision = decideClaim({
               candidates,
               claimLimit,
-              comment   : enrichedComment,
+              comment,
               comments,
               events,
               heldByClaimant,
