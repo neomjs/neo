@@ -112,12 +112,13 @@ export const COLD_READY_MEANINGFUL_CANDIDATE_CHECKS = Object.freeze([
 
 /**
  * Canonical thresholds governing the coupled contributor runway, repository stock backpressure, runner pressure hold,
- * and post-deployment invalid-start escalation falsifier.
+ * and post-deployment invalid-start escalation falsifier. The band is about five free tickets at a time: enough to
+ * choose from, and few enough that each one is verified when somebody takes it.
  * @member {Object} COLD_READY_RUNWAY_POLICY
  */
 export const COLD_READY_RUNWAY_POLICY = Object.freeze({
-    evidenceShelf      : COLD_READY_EVIDENCE_SHELF, invalidStartEscalationRatio: 0.2, lowWaterThreshold: 25,
-    maxOpenPullRequests: 25, maxRunnerMedianMinutes: 30, targetMax: 50, targetMin: 25
+    evidenceShelf      : COLD_READY_EVIDENCE_SHELF, invalidStartEscalationRatio: 0.2, lowWaterThreshold: 5,
+    maxOpenPullRequests: 25, maxRunnerMedianMinutes: 30, targetMax: 8, targetMin: 5
 });
 
 /**
