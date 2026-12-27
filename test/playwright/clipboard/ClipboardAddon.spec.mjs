@@ -201,4 +201,57 @@ test.describe('Neo.main.addon.Clipboard (3-engine real clipboard)', () => {
             csvFulfillResult ? 'csv-plain-payload' : 'native-editor-text'
         )
     });
+
+    test('empty DOM selection on a focused non-editable element bridges copy, cut, and paste across all three engines', async ({page}) => {
+        await page.evaluate(id => Neo.worker.App.setConfigs({
+            copyDelayMs      : 30,
+            copyText         : 'empty-selection-copy',
+            cutMode          : 'fulfill',
+            cutText          : 'empty-selection-cut',
+            id,
+            lastFulfillResult: null
+        }), surfaceId);
+
+        const focusRowWithoutSelection = async () => {
+            await page.evaluate(() => {
+                const row = document.querySelector('.clipboard-row');
+
+                window.getSelection().removeAllRanges();
+                row.style.userSelect = 'none';
+                row.focus()
+            });
+            expect(await page.evaluate(() => window.getSelection().toString())).toBe('')
+        };
+
+        // 1. Copy with empty DOM selection (Firefox dispatches event.target === document.body)
+        await focusRowWithoutSelection();
+        await page.keyboard.press(`${MOD}+c`);
+
+        await expect.poll(() =>
+            page.evaluate(id => Neo.worker.App.getConfigs({id, keys: 'lastFulfillResult'}), surfaceId)
+        ).toBe(true);
+        await expect.poll(() => readViaPasteIntoProbe(page)).toBe('empty-selection-copy');
+
+        // 2. Cut with empty DOM selection
+        await page.evaluate(id => Neo.worker.App.setConfigs({id, lastFulfillResult: null}), surfaceId);
+        await focusRowWithoutSelection();
+        await page.keyboard.press(`${MOD}+x`);
+
+        await expect.poll(() =>
+            page.evaluate(id => Neo.worker.App.getConfigs({id, keys: 'lastFulfillResult'}), surfaceId)
+        ).toBe(true);
+        await expect.poll(() => readViaPasteIntoProbe(page)).toBe('empty-selection-cut');
+
+        // 3. Paste with empty DOM selection delivers OS clipboard text to the App Worker
+        await focusRowWithoutSelection();
+        await page.keyboard.press(`${MOD}+v`);
+
+        await expect.poll(async () => {
+            const events = await page.evaluate(
+                id => Neo.worker.App.getConfigs({id, keys: 'receivedEvents'}),
+                surfaceId
+            );
+            return events.find(entry => entry.type === 'paste')?.text ?? null
+        }).toBe('empty-selection-cut')
+    });
 });

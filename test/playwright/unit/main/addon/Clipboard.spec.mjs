@@ -847,4 +847,94 @@ test.describe('Neo.main.addon.Clipboard', () => {
             component.destroy()
         }
     });
+
+    test('document-targeted events fall back to activeElement inside a registered root while yielding to external text selections and editable targets', async () => {
+        const
+            originalDocument     = globalThis.document,
+            originalGetSelection = globalThis.getSelection,
+            doc                  = createMockNode('doc', {nodeType: 9, tagName: '#document'}),
+            html                 = createMockNode('html', {parentNode: doc, tagName: 'HTML'}),
+            body                 = createMockNode('body', {parentNode: html, tagName: 'BODY'}),
+            root                 = createMockNode('grid-root', {parentNode: body}),
+            view                 = createMockNode('grid-view', {cls: ['clipboard-row'], parentNode: root}),
+            editor               = createMockNode('grid-editor', {parentNode: root, tagName: 'INPUT', type: 'text'}),
+            outside              = createMockNode('outside-panel', {parentNode: body}),
+            outsideText          = createMockNode('outside-text', {nodeType: 3, parentNode: outside, tagName: '#text'});
+
+        doc.body            = body;
+        doc.documentElement = html;
+        doc.activeElement   = view;
+
+        let currentSelection = {anchorNode: null, isCollapsed: true, toString: () => ''};
+
+        globalThis.document     = doc;
+        globalThis.getSelection = () => currentSelection;
+        nodeMap.set('grid-root', root);
+
+        try {
+            expect(doc.listenerCount('copy')).toBe(0);
+            await addon.register({componentId: 'grid-root'});
+            expect(doc.listenerCount('copy')).toBe(1);
+            expect(doc.listenerCount('cut')).toBe(1);
+            expect(doc.listenerCount('paste')).toBe(1);
+
+            // Firefox-shaped body-targeted copy, cut, and paste resolve through document.activeElement
+            expect(addon.claimsEvent({target: body, type: 'copy'})).toBe(true);
+            expect(addon.claimsEvent({target: body, type: 'cut'})).toBe(true);
+            expect(addon.claimsEvent({target: body, type: 'paste'})).toBe(true);
+
+            const copyEvent = body.dispatch('copy');
+            expect(copyEvent.defaultPrevented).toBe(true);
+            expect(sentMessages).toHaveLength(1);
+            expect(sentMessages[0].message.eventName).toBe('copy');
+            expect(sentMessages[0].message.data.path.map(n => n.id)).toEqual(['grid-view', 'grid-root', 'body', 'html', 'doc']);
+
+            const cutEvent = body.dispatch('cut');
+            expect(cutEvent.defaultPrevented).toBe(true);
+            expect(sentMessages).toHaveLength(2);
+            expect(sentMessages[1].message.eventName).toBe('cut');
+
+            const pasteEvent = body.dispatch('paste', {
+                clipboardData: {getData: type => type === 'text/plain' ? 'firefox-tsv' : ''}
+            });
+            expect(pasteEvent.defaultPrevented).toBe(true);
+            expect(sentMessages).toHaveLength(3);
+            expect(sentMessages[2].message.eventName).toBe('paste');
+            expect(sentMessages[2].message.data.text).toBe('firefox-tsv');
+            expect(sentMessages[2].message.data.path[0].id).toBe('grid-view');
+
+            // Direct descendant dispatch still fires once (document + node capture deduplicated via #handledEvents)
+            const directCopy = view.dispatch('copy');
+            expect(directCopy.defaultPrevented).toBe(true);
+            expect(sentMessages).toHaveLength(4);
+
+            // A non-collapsed text selection outside registered roots yields so native copy stays intact
+            currentSelection = {anchorNode: outsideText, isCollapsed: false, toString: () => 'External text'};
+            expect(addon.claimsEvent({target: body, type: 'copy'})).toBe(false);
+            expect(body.dispatch('copy').defaultPrevented).toBe(false);
+            expect(sentMessages).toHaveLength(4);
+
+            // An editable activeElement inside the registered root still bypasses under ignoreEditableTargets: true
+            currentSelection  = {anchorNode: null, isCollapsed: true, toString: () => ''};
+            doc.activeElement = editor;
+            expect(addon.claimsEvent({target: body, type: 'copy'})).toBe(false);
+            expect(body.dispatch('copy').defaultPrevented).toBe(false);
+            expect(sentMessages).toHaveLength(4);
+
+            // Focus outside registered roots never triggers the fallback
+            doc.activeElement = outside;
+            expect(addon.claimsEvent({target: body, type: 'copy'})).toBe(false);
+            expect(body.dispatch('copy').defaultPrevented).toBe(false);
+            expect(sentMessages).toHaveLength(4);
+
+            // Unregistering the last target detaches document capture listeners cleanly
+            addon.unregister({componentId: 'grid-root'});
+            expect(doc.listenerCount('copy')).toBe(0);
+            expect(doc.listenerCount('cut')).toBe(0);
+            expect(doc.listenerCount('paste')).toBe(0)
+        } finally {
+            originalDocument     === undefined ? delete globalThis.document     : globalThis.document     = originalDocument;
+            originalGetSelection === undefined ? delete globalThis.getSelection : globalThis.getSelection = originalGetSelection
+        }
+    });
 });
