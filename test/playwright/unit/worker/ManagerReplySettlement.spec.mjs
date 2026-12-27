@@ -112,6 +112,26 @@ test('only supporting shared ports receive the held document name, including a l
     ])
 });
 
+test('a closing window announces departure before a canceled load can reject in its worker', async () => {
+    const report = await runManagerProbe(`
+        const {default: dom} = await import('./src/main/DomEvents.mjs');
+        const sent = [], manager = WorkerManager;
+        manager.sharedWorkersEnabled = Neo.config.useSharedWorkers = true;
+        manager.appNames = ['Popup'];
+        manager.workers.app.worker = {port: {postMessage: message => sent.push(message.action)}};
+        const reject = () => manager.sendMessage('app', {action: 'reply', reject: true, replyId: 'load'});
+
+        window.closed = false;
+        reject();
+        window.closed = true;
+        reject();
+        dom.onPageHide({persisted: false});
+        console.log(JSON.stringify(sent))
+    `);
+
+    expect(report).toEqual(['reply', 'disconnect', 'reply'])
+});
+
 test('only Canvas uses a dedicated worker and fresh window groups on Safari over network HTTP', async () => {
     const arms = await runManagerProbe(`
         const sharedGroup = 'group-from-opener';

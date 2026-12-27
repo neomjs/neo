@@ -733,7 +733,7 @@ class DomEvents extends Base {
      * @summary Disconnects each app this window knows of on committed departure. A window that knows
      * none yet — it unloads before its first `registerAppName` arrives, while the workers already hold its port —
      * disconnects as a whole.
-     * @param {PageTransitionEvent} event The non-persisted pagehide
+     * @param {PageTransitionEvent} [event] The non-persisted pagehide, unless an aborted reply already saw a closed window
      */
     onBeforeUnload(event) {
         let {Manager}            = Neo.worker,

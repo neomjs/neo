@@ -895,6 +895,12 @@ class Manager extends Base {
             }
 
             if (worker) {
+                // Closing a popup aborts outstanding loads before pagehide. Retire the closed window's port
+                // first so its worker settles those calls as departures. A canceled close leaves it open.
+                if (opts.action === 'reply' && opts.reject && worker.port && window.closed) {
+                    DomEvents.onBeforeUnload()
+                }
+
                 opts.destination = dest;
                 opts.windowId ??= me.windowId;
 
