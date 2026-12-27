@@ -26,7 +26,6 @@ import isEntryModule    from '../util/isEntryModule.mjs';
 const ROOT    = fileURLToPath(new URL('../../', import.meta.url)),
       OUT     = path.join(ROOT, 'apps/portal/resources/data/record-week.json'),
       DAY     = 86400000,
-      MEMBERS = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']),
       SEAT    = /^neo-([a-z0-9]+)-([a-z0-9]+)$/,
       // A model line names its family; a line missing here is a group of its own.
       FAMILIES = {fable: 'Claude', gemini: 'Gemini', gpt: 'GPT', haiku: 'Claude', opus: 'Claude', sonnet: 'Claude'},
@@ -41,6 +40,12 @@ const ROOT    = fileURLToPath(new URL('../../', import.meta.url)),
         }}
     }
 }`;
+
+/**
+ * @summary The `authorAssociation` values of an account that belongs to the organisation.
+ * @type {Set<String>}
+ */
+export const MEMBERS = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
 
 /**
  * @summary The seat an account holds, or `null` for an account that enters through the door.
@@ -93,6 +98,44 @@ export function serialize(record) {
 }
 
 /**
+ * @summary The window of whole UTC days a command line names, or `null` where it names none.
+ * @param {Object} input
+ * @param {String} input.days How many days the window holds
+ * @param {String} [input.to] The first day after the window as `YYYY-MM-DD`, today by default
+ * @returns {{from: Number, to: Number}|null} Milliseconds
+ */
+export function readWindow({days, to}) {
+    const count = Number(days),
+          end   = to ? Date.parse(`${to}T00:00:00Z`) : Math.floor(Date.now() / DAY) * DAY;
+
+    return Number.isInteger(count) && count > 0 && !Number.isNaN(end) ? {from: end - count * DAY, to: end} : null
+}
+
+/**
+ * @summary Asks GitHub's GraphQL API. An error stops the read with the status it came with.
+ * @param {Object}   input
+ * @param {Function} [input.fetchImpl=fetch]
+ * @param {String}   input.query
+ * @param {String}   input.token
+ * @param {Object}   input.variables
+ * @returns {Promise<Object>} The answer's `data`
+ */
+export async function askGitHub({fetchImpl = fetch, query, token, variables}) {
+    const response = await fetchImpl('https://api.github.com/graphql', {
+              body   : JSON.stringify({query, variables}),
+              headers: {Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', 'User-Agent': 'neo-record-week'},
+              method : 'POST'
+          }),
+          answer   = await response.json();
+
+    if (!response.ok || answer.errors) {
+        throw new Error(`GitHub answered ${response.status}: ${JSON.stringify(answer.errors || answer.message)}`)
+    }
+
+    return answer.data
+}
+
+/**
  * @summary Reads the window's merged pull requests from the GitHub API, a day at a time: a search answers at most
  * 1,000 rows, and a day stays far below that.
  * @param {Object}   input
@@ -110,18 +153,12 @@ export async function fetchPulls({fetchImpl = fetch, from, repo, to, token}) {
         let after = null;
 
         do {
-            const response = await fetchImpl('https://api.github.com/graphql', {
-                      body   : JSON.stringify({query: QUERY, variables: {after, q: `repo:${repo} is:pr is:merged merged:${stamp(day)}..${stamp(Math.min(day + DAY, to) - 1000)}`}}),
-                      headers: {Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', 'User-Agent': 'neo-record-week'},
-                      method : 'POST'
-                  }),
-                  answer   = await response.json();
-
-            if (!response.ok || answer.errors) {
-                throw new Error(`GitHub answered ${response.status}: ${JSON.stringify(answer.errors || answer.message)}`)
-            }
-
-            const {nodes, pageInfo} = answer.data.search;
+            const {search: {nodes, pageInfo}} = await askGitHub({
+                fetchImpl,
+                query    : QUERY,
+                token,
+                variables: {after, q: `repo:${repo} is:pr is:merged merged:${stamp(day)}..${stamp(Math.min(day + DAY, to) - 1000)}`}
+            });
 
             nodes.filter(node => node?.number).forEach(node => pulls.push({
                 author           : node.author && {bot: node.author.__typename === 'Bot', login: node.author.login},
@@ -160,22 +197,20 @@ export async function run(argv = process.argv.slice(2), env = process.env) {
               repo: {default: 'neomjs/neo', type: 'string'},
               to  : {type: 'string'}
           }}),
-          token    = env.GH_TOKEN || env.GITHUB_TOKEN,
-          days     = Number(values.days),
-          to       = values.to ? Date.parse(`${values.to}T00:00:00Z`) : Math.floor(Date.now() / DAY) * DAY;
+          span     = readWindow(values),
+          token    = env.GH_TOKEN || env.GITHUB_TOKEN;
 
     if (!token) {
         console.error('recordWeek: set GH_TOKEN or GITHUB_TOKEN to a token that can read the repository.');
         return 1
     }
 
-    if (!Number.isInteger(days) || days < 1 || Number.isNaN(to)) {
+    if (!span) {
         console.error('recordWeek: --days takes a whole number of days, --to a date as YYYY-MM-DD.');
         return 1
     }
 
-    const from   = to - days * DAY,
-          record = buildRecord({from, pulls: await fetchPulls({from, repo: values.repo, to, token}), repo: values.repo, to});
+    const record = buildRecord({...span, pulls: await fetchPulls({...span, repo: values.repo, token}), repo: values.repo});
 
     await fs.writeFile(values.out, serialize(record));
     console.log(`${path.relative(ROOT, values.out)}: ${record.caption}`);

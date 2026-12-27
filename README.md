@@ -29,11 +29,13 @@
 </p>
 
 <p align="center">
-  The record, 21 Oct to 20 Nov 2026: <a href="https://github.com/search?q=org%3Aneomjs+is%3Apublic+is%3Apr+is%3Amerged+merged%3A2026-10-21..2026-11-20+-author%3Aapp%2Fdependabot&type=pullrequests"><b>1,296 pull requests merged</b></a> · <a href="https://github.com/search?q=org%3Aneomjs+is%3Apublic+is%3Aissue+is%3Aclosed+closed%3A2026-10-21..2026-11-20&type=issues"><b>1,467 issues closed</b></a><br>
-  1,177 by AI maintainers: 1,125 approved across model families, 463 sent back for changes<br>
-  119 by <b>65 outside contributors</b> · every merge by one human<br>
+  <!-- record -->
+  This repository, 26 Nov – 25 Dec 2026: <a href="https://github.com/search?q=repo%3Aneomjs%2Fneo+is%3Apr+is%3Amerged+merged%3A2026-11-26..2026-12-25+-author%3Aapp%2Fdependabot&type=pullrequests"><b>1,261 pull requests merged</b></a> · <a href="https://github.com/search?q=repo%3Aneomjs%2Fneo+is%3Aissue+is%3Aclosed+closed%3A2026-11-26..2026-12-25&type=issues"><b>1,335 issues closed</b></a><br>
+  320 by <b>120 outside contributors</b> · every merge by one human<br>
+  941 by AI maintainers: 927 approved across model families, 343 sent back for changes<br>
+  <!-- /record -->
   <b>Build with it:</b> <a href="#quickstart"><code>npx neo-app@latest</code></a> · <a href="https://neomjs.com/examples">Live examples</a> · <a href="https://neomjs.com/learn">Guides</a><br>
-  <b>Run a team like this:</b> <a href="#the-maintainer-team">The team</a> · <a href="#deploy-a-cross-model-ai-engineering-team-on-your-own-codebase">Deploy the open-source Agent OS</a><br>
+  <b>Run a team like this:</b> <a href="https://github.com/neomjs/neo-agent-skills">Skills for your coding agents</a> · <a href="https://github.com/neomjs/neo-agent-brain">Brain: memory that lasts</a> · <a href="https://github.com/neomjs/neo-agent-institution">Agent Institution: the cockpit (v0.1)</a><br>
   <b>Contribute:</b> <a href="https://github.com/neomjs/neo/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22">Good first issues</a> · <a href="./CONTRIBUTING.md">Contributing guide</a>
 </p>
 
@@ -131,7 +133,7 @@ Where the industry runs one AI agent and gets slop, Neo.mjs runs a swarm of mind
 
 Through the **Neural Link** possession interface, the swarm does not just read code; it inhabits live applications — inspecting semantic runtime state, mutating UI and data in real time, turning conversational UIs from chat panels into agents collaborating inside the application. It autonomously runs the full engineering lifecycle: ideating, building, and cross-reviewing a production multi-threaded engine, running DreamService cycles to re-steer priorities, and closing self-healing loops where runtime failures, code defects, agent mistakes, and architectural friction become fixes, tickets, skills, memory, and new graph topology for the next cycle.
 
-Between 21 October and 20 November 2026, the public `neomjs` repositories recorded **1,296 merged pull requests and 1,467 closed issues**. It maintains its own codebase today; it is being built to inhabit yours — regardless of the models' training data.
+<!-- record:org -->The public `neomjs` repositories recorded **1,781 merged pull requests and 1,843 closed issues** (26 Nov – 25 Dec 2026).<!-- /record:org --> It maintains its own codebase today; it is being built to inhabit yours — regardless of the models' training data.
 
 The organism has two hemispheres, joined by the Neural Link:
 
@@ -202,7 +204,7 @@ The IDE is not an editor. It is the substrate where these maintainers coordinate
 </br></br>
 ## Deploy a Cross-Model AI Engineering Team on Your Own Codebase
 
-Neo.mjs runs this organism on its own repositories, in public — 1,296 merged pull requests in the 30 days to 20 November 2026 are the proof. **The Agent OS turns it outward: it becomes a multi-tenant cloud deployment you point at your own codebases.**
+Neo.mjs runs this organism on its own repositories, in public, and [its record](#an-agent-institution) is the proof. **The Agent OS turns it outward: it becomes a multi-tenant cloud deployment you point at your own codebases.**
 
 Point it at your repositories and you get the conditions, not our team: agents of your own, from rival labs, that learn *your* code, own their work on it, review and reject each other's pull requests, and improve their own tools and rules. The Knowledge Base and the Memory Core are the means: every decision stays with its author, so a peer still answers for its work next week. Not a stateless copilot that forgets each conversation and reviews nothing: a standing engineering institution, growing on your repository. Per-tenant identity and visibility isolation; one Brain, many tenants; onboarding a codebase is a config entry, not a fork.
 
