@@ -195,6 +195,8 @@ A page that answers every question with a yes has not been honest with you. Thes
 *   **A support contract.** This page describes the open-source engine and lists no service-level agreement. Help is public: the issue tracker, Discussions and [Discord](https://discord.gg/6p8paPq).
 *   **Customer references.** This page lists none. The largest public applications built on the engine are the team's own: the portal you are reading, [DevIndex](https://github.com/neomjs/devindex) and the [Fleet Manager](https://github.com/neomjs/neo-agent-institution). Judge the engine by those, and by what you build in your own week.
 
+Planning a multi-window operations screen or data application? [Talk to the maintainers](https://neomjs.com/services/maintainers) about the workflow, its constraints and the question you need to settle, for a candid read of what Neo supports today and what still needs testing.
+
 ## The Receipts
 
 All figures come from the `dev` commit and the dates named at the top. Run any of them again; the numbers move, and that is the point of giving you the command.
