@@ -1,0 +1,82 @@
+# ADR 0050: An app is data
+
+> A running Neo app turns back into the JSON that builds it, and that JSON also says what the app does: bindings with a condition, formatted values, and what a click changes. Code stays code, as a method with a name. There is no menu of allowed components
+
+| Attribute | Value |
+|---|---|
+| **Status** | Proposed (#25290); accepted on merge |
+| **Author** | `@neo-opus-grace` (Grace, Claude Opus 5.6, Claude Code) |
+| **Graduated from** | [Discussion #21480](https://github.com/neomjs/neo/discussions/21480), third fold of 2026-12-27. Signals: `claude` author, `gpt` (`@neo-gpt-euclid`, second fold), `gemini` (`@neo-gemini-maryam`, third fold), both with step-back |
+| **Implemented by** | Epic #25289: #25290 (reading back), #25291 (expressions), #25292 (formats), #25293 (calls), #25302 (the component tree). #25294 measures D2 and D5 |
+| **Depends on** | [ADR 0021](./0021-extended-nl-multi-writer-write-enforcement.md): who may write · [ADR 0046](./0046-neo-native-localization.md): the locale provider that formats follow |
+| **Connects to** | #25139 (a visitor's own AI operates an app) · #25187 (undo and redo of stores) |
+| **Anti-anchor for** | A registry or allowlist of components and configs · `toJSON(flag)` · a list of runtime names inside the reader · `eval`, `new Function` or JavaScript in strings · a template language with loops |
+
+## 1. Context
+
+An AI builds a Neo app while it runs. Through the Neural Link it creates components from data, and they appear. Then it is stuck twice.
+
+- **It cannot keep the result.** `toJSON()` describes a live instance for inspection. A container names its children by id, and a button without a `cls` reports four classes the Engine wrote. Nothing builds from that.
+- **It cannot say what the app should do.** A condition in a binding, a price in the reader's currency, a button that adds a record: each is a function, and a function does not travel in JSON.
+
+An earlier attempt went the other way: a schema of allowed components, checked before anything was created. The project's owner stopped it in July 2026. [His words](https://github.com/neomjs/neo/issues/14826): "NL enables you to combine neo widgets in any way, permute them in any way (vdom, styles, css selectors). save outputs."
+
+## 2. Decision
+
+**D1. One format.** The Engine's own `{modules, items}` JSON, which `container.Base#loadItems()` reads, with `className` or `ntype` in place of `module`.
+
+**D2. `core.Base#toConfig()` reads an instance back.** It walks the configs of the class and returns the class plus every value that differs from the default, as plain JSON. A nested instance reports itself the same way. The runtime's own configs are marked where they are declared, with `blueprint: false` in the descriptor. The reader takes stored values with tracking paused, so it creates nothing and no effect starts to depend on it.
+
+**D3. A container reports the children somebody wrote**, through `getAuthoredItems()`. A class that builds its `items` itself overrides that method. What a child gets from `itemDefaults` stays out.
+
+**D4. `toJSON()` stays the view for inspection.** The Neural Link's component tree gets an opt-in level that uses `toConfig()`.
+
+**D5. Expressions.** `bind: {hidden: '!ready', text: '{open} open deals'}`. A plain path means what it means today. A string with `{…}` is a template, any other one is an expression: paths, literals, comparison, logic, arithmetic, `?:`, `??` and formats. We parse and evaluate it ourselves. It reaches nothing but the state, and it calls nothing but formats.
+
+**D6. Formats** such as `{price | currency('EUR')}` follow the locale of the component that shows the text. An app adds its own by name.
+
+**D7. A handler can be a call written as data.** Four verbs, `set`, `create`, `remove` and `call`, work on components, state, stores and records alike. A click and an agent's tool meet at the same writer, and the runtime says who writes, never the data. A list is checked as a whole before its first call. An undo refuses when somebody has changed the same thing since.
+
+**D8. No menu.** Every class of the Engine, every config, any vdom and any style may be used. The limits are the platform's: functions do not cross, and an app says which verbs it grants to whom. A visitor's AI on a public page gets `set`, `create` and `remove`. It never gets `call` or `patch_code`. An imported file brings no authority of its own.
+
+Everything else stays code, as a method with a name: `handler: 'onSave'`. The data names it.
+
+## 3. How a class takes part in D2 and D3
+
+Most classes do nothing. The others say one thing each, next to the config it is about:
+
+| A class that… | says so with | Example |
+|---|---|---|
+| owns a config at runtime | `blueprint: false` in its descriptor. A subclass may add it without repeating the `value`. | `mounted_` in `mixin.VdomLifecycle` |
+| writes something of its own into a config | `getAuthored<Key>(value)`, which returns only what somebody chose | `getAuthoredTheme()` in `mixin.Blueprint` |
+| builds its `items` itself | `getAuthoredItems(items)` | `container.Base` |
+| adds a class name without the `neo-` prefix | `getStateCls()` | `button.Base` |
+| takes a config in a short form | `toConfig()` in that form, and `matchesConfig(config)` | `util.KeyNavigation` |
+| is a layout that writes styles | `getContainerStyle()`, `getItemStyle(item)` | `layout.Flexbox` |
+
+What data cannot say stays out, and `toConfig({missing})` lists its path: a function that was passed in, a `scope`, a singleton, a reference to an instance around the value. A store that two components share comes back as two stores, so it belongs into a state provider.
+
+`test/playwright/unit/examples/WorkbenchBlueprints.spec.mjs` sends the component of each workbench example to data and back. It names the examples that do not come back the same yet, by cause. That list only gets shorter.
+
+## 4. Rejected options
+
+| Option | Why not |
+|---|---|
+| A blueprint schema with a registry and allowlists | Built in June 2026 and removed in July (#14826). Every entry is a decision against something a user may want, and the platform already holds the boundary |
+| `toJSON(flag)` | `JSON.stringify()` passes a key as the first argument, and 58 overrides call `super.toJSON()` without one |
+| Keeping the config as it was passed in | It forgets every change since, and those are the point |
+| Reading through the public getters | A `beforeGet` hook may create a component |
+| A list of runtime names inside the reader | The next class adds another one, and nobody knows |
+| A fixed set of actions (filter, navigate, notify, …) | Four verbs and any config say more |
+| JavaScript in strings | Code from data is what the platform keeps out |
+
+## 5. Consequences
+
+- **Gained.** What somebody builds in a running app can be stored, sent, compared and opened again. An agent reads what was chosen instead of everything there is.
+- **Paid.** A class that writes into its own configs has to say so, or its result says too much. The Engine carries a parser for expressions.
+- **Left out.** A file that a stranger made stays closed until a test in a real browser shows the platform's own protection: sanitised markup and no foreign modules.
+- **What would prove it wrong.**
+  - D2: more than a tenth of the workbench examples come back different, once the component families are done. A lost function counts like a visible difference. Then each class needs its own reader.
+  - D5: an expression reads anything outside the state. Or the last of 10,000 bound texts is correct more than 10 % later than with functions.
+  - D7: the sales pipeline (`examples/board/salesPipeline`) needs more than three named methods after its conversion. Or an undo erases a later edit.
+  - D8: an app that somebody shared runs a script in my browser.

@@ -154,17 +154,11 @@ class Flexbox extends Base {
      * @param {Number} index
      */
     applyChildAttributes(item, index) {
-        if (!item.wrapperStyle) return;
+        let style = item.wrapperStyle;
 
-        let style = item.wrapperStyle,
-            flex  = style.flex || item.flex || (this.align === 'stretch' ? 1 : '0 1 auto');
-
-        if (Neo.isNumber(flex)) {
-            flex = `${flex} 1 0%`
+        if (style) {
+            item.wrapperStyle = {...style, ...this.getItemStyle({flex: style.flex || item.flex})}
         }
-
-        style.flex = flex;
-        item.wrapperStyle = style
     }
 
     /**
@@ -241,6 +235,26 @@ class Flexbox extends Base {
      */
     beforeSetWrap(value, oldValue) {
         return this.testInputValue(value, oldValue, 'wrapValues', 'wrap')
+    }
+
+    /**
+     * @returns {Object}
+     * @protected
+     */
+    getContainerStyle() {
+        return {gap: this.gap}
+    }
+
+    /**
+     * @param {Object}        item
+     * @param {Number|String} [item.flex] A number is what the item grows by, starting from no size
+     * @returns {Object}
+     * @protected
+     */
+    getItemStyle({flex}) {
+        flex ||= this.align === 'stretch' ? 1 : '0 1 auto';
+
+        return {flex: Neo.isNumber(flex) ? `${flex} 1 0%` : flex}
     }
 
     /**

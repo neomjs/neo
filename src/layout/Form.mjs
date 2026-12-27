@@ -77,6 +77,14 @@ class Form extends Base {
     }
 
     /**
+     * @returns {Object}
+     * @protected
+     */
+    getContainerStyle() {
+        return {gap: this.gap}
+    }
+
+    /**
      * @summary Strips form-layout wrapper classes from a child item when switching away from this layout.
      * @param {Neo.component.Base} item
      * @param {Number} index

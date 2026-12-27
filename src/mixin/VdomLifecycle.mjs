@@ -56,57 +56,58 @@ class VdomLifecycle extends Base {
         denseUpdate: false,
         /**
          * Internal flag which will get set to true while an update request (worker messages) is in progress
-         * @member {Boolean} isVdomUpdating_=false
+         * @member {Boolean} isVdomUpdating_={[isDescriptor]: true, blueprint: false, value: false}
          * @protected
          * @reactive
          */
-        isVdomUpdating_: false,
+        isVdomUpdating_: {[isDescriptor]: true, blueprint: false, value: false},
         /**
          * True in case the component is initializing the vnode
-         * @member {Boolean} isVnodeInitializing_=false
+         * @member {Boolean} isVnodeInitializing_={[isDescriptor]: true, blueprint: false, value: false}
          * @protected
          * @reactive
          */
-        isVnodeInitializing_: false,
+        isVnodeInitializing_: {[isDescriptor]: true, blueprint: false, value: false},
         /**
          * True in case the component is mounted to the DOM
-         * @member {Boolean} mounted_=false
+         * @member {Boolean} mounted_={[isDescriptor]: true, blueprint: false, value: false}
          * @protected
          * @reactive
          */
-        mounted_: false,
+        mounted_: {[isDescriptor]: true, blueprint: false, value: false},
         /**
          * Internal flag set to true while a component has a pending or deferred VDOM update
-         * @member {Boolean} needsVdomUpdate_=false
+         * @member {Boolean} needsVdomUpdate_={[isDescriptor]: true, blueprint: false, value: false}
          * @protected
          * @reactive
          */
-        needsVdomUpdate_: false,
+        needsVdomUpdate_: {[isDescriptor]: true, blueprint: false, value: false},
         /**
          * Set this to true for bulk updates. Ensure to set it back to false afterwards.
          * Internally the value will get saved as a number to ensure that child methods won't stop the silent mode too early.
-         * @member {Boolean} silentVdomUpdate_=false
+         * @member {Boolean} silentVdomUpdate_={[isDescriptor]: true, blueprint: false, value: false}
          * @reactive
          */
-        silentVdomUpdate_: false,
+        silentVdomUpdate_: {[isDescriptor]: true, blueprint: false, value: false},
         /**
          * Defines the depth of the vdom tree for the next update cycle.
          * - The value 1 will only send the current vdom structure as it is
          * - The value of 2 will include the vdom of direct children
          * - The value of 3 will include the vdom of grandchildren
          * - The value of -1 will include the full tree of any depth
-         * @member {Number} updateDepth_=1
+         * @member {Number} updateDepth_={[isDescriptor]: true, blueprint: false, value: 1}
          * @reactive
          */
-        updateDepth_: 1,
+        updateDepth_: {[isDescriptor]: true, blueprint: false, value: 1},
         /**
          * The component vnode tree. Available after the component got vnodeInitialized.
-         * @member {Object} vnode_=={[isDescriptor]: true, value: null, isEqual: (a, b) => a === b,}
+         * @member {Object|null} vnode_={[isDescriptor]: true, blueprint: false, clone: 'none', cloneOnGet: 'none', isEqual: (a, b) => a === b, value: null}
          * @protected
          * @reactive
          */
         vnode_: {
             [isDescriptor]: true,
+            blueprint     : false,
             clone         : 'none',
             cloneOnGet    : 'none',
             isEqual       : (a, b) => a === b, // vnode trees can be huge, and will get compared by the vdom worker.
@@ -114,11 +115,11 @@ class VdomLifecycle extends Base {
         },
         /**
          * True after the component initVnode() method was called. Also fires the vnodeInitialized event.
-         * @member {Boolean} vnodeInitialized_=false
+         * @member {Boolean} vnodeInitialized_={[isDescriptor]: true, blueprint: false, value: false}
          * @protected
          * @reactive
          */
-        vnodeInitialized_: false
+        vnodeInitialized_: {[isDescriptor]: true, blueprint: false, value: false}
     }
 
     /**

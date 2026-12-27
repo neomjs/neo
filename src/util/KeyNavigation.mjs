@@ -1,5 +1,6 @@
-import Base     from '../core/Base.mjs';
-import NeoArray from '../util/Array.mjs';
+import Base      from '../core/Base.mjs';
+import Blueprint from '../core/Blueprint.mjs';
+import NeoArray  from '../util/Array.mjs';
 
 /**
  * @summary Calls a handler when a given key is pressed in a component, as its `keys` config sets it up.
@@ -74,6 +75,15 @@ class KeyNavigation extends Base {
     destroy() {
         this.unregister();
         super.destroy()
+    }
+
+    /**
+     * @param {Object|null} config The `keys` config of a component
+     * @returns {Boolean}
+     * @protected
+     */
+    matchesConfig(config) {
+        return Blueprint.matches(this.toConfig(), config)
     }
 
     /**
@@ -207,6 +217,27 @@ class KeyNavigation extends Base {
      */
     removeKeys(items) {
         Array.isArray(items) && items.forEach(item => this.removeKey(item))
+    }
+
+    /**
+     * @summary Says the keys the way the `keys` config of a component takes them, such as `{Enter: 'onEnter'}`.
+     *
+     * A key with the id of another instance came from there, such as a selection model, and comes back with it. For a
+     * key with another object as its scope, data has no word.
+     * @param {Object} [options] See {@link Neo.core.Base#toConfig}
+     * @returns {Object|undefined}
+     */
+    toConfig(options) {
+        let {_component, _keys, component} = this,
+            keys                           = _keys;
+
+        if (Neo.isArray(keys)) {
+            keys = Object.fromEntries(keys
+                .filter(({scope}) => scope === _component || !Neo.isString(scope))
+                .map(({fn, key, scope}) => [key, scope === _component || scope === component ? fn : Neo.emptyFn]))
+        }
+
+        return Blueprint.toData(keys, options)
     }
 
     /**

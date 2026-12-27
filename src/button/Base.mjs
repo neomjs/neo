@@ -866,6 +866,14 @@ class Button extends Component {
     }
 
     /**
+     * @returns {String[]}
+     * @protected
+     */
+    getStateCls() {
+        return [...super.getStateCls(), 'no-text', 'pressed', ...this.getStaticConfig('iconPositions').map(name => `icon-${name}`)]
+    }
+
+    /**
      * @summary Loads the default floating surface only when a button actually offers a menu.
      * @returns {Promise<Object>} The module whose default export is the popup class.
      * @protected
