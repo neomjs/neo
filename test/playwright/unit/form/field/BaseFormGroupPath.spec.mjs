@@ -271,6 +271,14 @@ test.describe('Neo.form.field.Base formGroup, getPath(), and input name sync (#2
         expect(rawNameField.getInputEl().name).toBe('nickname');
         expect(Object.hasOwn(noNameField.getInputEl(), 'name')).toBe(false);
 
+        rawNameField.renderName = false;
+
+        expect(Object.hasOwn(rawNameField.getInputEl(), 'name')).toBe(false);
+
+        rawNameField.renderName = true;
+
+        expect(rawNameField.getInputEl().name).toBe('nickname');
+
         ancestor.formGroup = 'account';
 
         expect(rawNameField.getPath()).toBe('account.nickname');

@@ -1,6 +1,4 @@
-import BaseField        from '../form/field/Base.mjs';
 import Component        from '../component/Base.mjs';
-import ComponentManager from '../manager/Component.mjs';
 import LayoutBase       from '../layout/Base.mjs';
 import LayoutCard       from '../layout/Card.mjs';
 import LayoutFit        from '../layout/Fit.mjs';
@@ -336,12 +334,10 @@ class Container extends Component {
      * @protected
      */
     afterSetParentId(value, oldValue) {
-        let me = this;
-
         super.afterSetParentId(value, oldValue);
 
         if (oldValue !== undefined) {
-            me.syncDescendantInputNames()
+            this.syncDescendantInputNames()
         }
     }
 
@@ -1171,11 +1167,9 @@ class Container extends Component {
      * @param {Neo.container.Base} container The container whose descendants should be synchronized
      * @protected
      */
-    syncDescendantInputNames(container=this) {
-        ComponentManager.getChildComponents(container).forEach(field => {
-            if (field instanceof BaseField) {
-                field.syncInputName()
-            }
+    syncDescendantInputNames() {
+        this.down({renderPath: true}, false)?.forEach(field => {
+            field.syncInputName?.()
         })
     }
 
