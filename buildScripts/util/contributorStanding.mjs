@@ -86,7 +86,7 @@ export const PORTFOLIO_INVITATION = '**Show your work, if you like:** `npx neo-a
  * (`claim-responder.yml`, `merge-comment.yml`) and Brain Fleet open-work reads.
  * @member {Number} COLD_READY_CONTRACT_VERSION
  */
-export const COLD_READY_CONTRACT_VERSION = 1;
+export const COLD_READY_CONTRACT_VERSION = 2;
 
 /**
  * Single public non-claimable evidence capture shelf for verified Engine defects observed while intake is red.
@@ -116,8 +116,8 @@ export const COLD_READY_MEANINGFUL_CANDIDATE_CHECKS = Object.freeze([
  * @member {Object} COLD_READY_RUNWAY_POLICY
  */
 export const COLD_READY_RUNWAY_POLICY = Object.freeze({
-    evidenceShelf: COLD_READY_EVIDENCE_SHELF, invalidStartEscalationRatio: 0.2, lowWaterThreshold: 3,
-    maxOpenIssues: 50, maxOpenPullRequests: 25, maxRunnerMedianMinutes: 30, targetMax: 5, targetMin: 3
+    evidenceShelf      : COLD_READY_EVIDENCE_SHELF, invalidStartEscalationRatio: 0.2, lowWaterThreshold: 25,
+    maxOpenPullRequests: 25, maxRunnerMedianMinutes: 30, targetMax: 50, targetMin: 25
 });
 
 /**
@@ -180,12 +180,9 @@ export const COLD_READY_RUNWAY_POLICY = Object.freeze({
 
 /**
  * @typedef {Object} ColdReadyStockGuard
- * @property {Number}                       headroomIssues            Remaining open-issue headroom below `maxOpenIssues` (`0` when `'red'` or `'unknown'`).
- * @property {Number}                       maxOpenIssues             Configured open-issue ceiling.
  * @property {Number}                       maxOpenPullRequests       Configured open-PR ceiling.
- * @property {Number|null}                  openIssues                Observed open issues count, or `null` when unknown.
+ * @property {Number|null}                  openIssues                Observed open issues count, or `null` when unknown; no threshold reads it.
  * @property {Number|null}                  openPullRequests          Observed open pull requests count, or `null` when unknown.
- * @property {Number|null}                  projectedOpenIssues       Projected open issues after planned additions, or `null` when unknown.
  * @property {Number|null}                  projectedOpenPullRequests Projected open PRs after planned additions, or `null` when unknown.
  * @property {String[]}                     redReasons                Ceiling or telemetry reason codes.
  * @property {'non-red'|'red'|'unknown'}    state                     Repository stock backpressure state.
@@ -218,7 +215,7 @@ export const COLD_READY_RUNWAY_POLICY = Object.freeze({
  * @property {Boolean}                                                                   needsRefill                      True when non-red low-water calls for shelf-first refill.
  * @property {Boolean}                                                                   promoteOnlyThroughExplicitTriage Always `true`.
  * @property {String[]}                                                                  reasons                          Machine-readable explanation codes for `signal`.
- * @property {{max: Number, min: Number}}                                                recommendedRefillRange           Capped refill range respecting stock headroom.
+ * @property {{max: Number, min: Number}}                                                recommendedRefillRange           Free tickets still needed to reach `targetMin` and `targetMax`; `0` unless refilling.
  * @property {'healthy'|'low-water'|'drain-red'|'hold-runner-pressure'|'hold-unknown'}   signal                           Top-level runway posture signal.
  * @property {Number}                                                                    targetMax                        Upper end of the healthy runway band.
  * @property {Number}                                                                    targetMin                        Lower end of the healthy runway band.
@@ -240,7 +237,7 @@ export const COLD_READY_RUNWAY_POLICY = Object.freeze({
  * @property {ColdReadyRunnerGuard}          runner              CI runner pressure guard evaluation.
  * @property {ColdReadyRunwayAdvice}         runway              Actionable runway posture signal and shelf-first refill advice.
  * @property {'complete'|'unknown'}          state               Top-level read state (`'complete'` iff `complete === true`).
- * @property {ColdReadyStockGuard}           stock               Repository open-issue and open-PR backpressure evaluation.
+ * @property {ColdReadyStockGuard}           stock               Repository open-PR backpressure evaluation and observed open-issue count.
  * @property {ColdReadyIssueVerdict[]}       unknownIssues       Candidates with missing, truncated, or malformed evidence (excluded from `readyIssues`), sorted by ascending issue number.
  * @property {String[]}                      unknownReasons      Deduplicated top-level and per-issue unknown/incompleteness reason codes.
  * @property {Number}                        verifiedReadyCount  Count of individually verified ready issues (`readyIssues.length`), available even when `complete === false`.
@@ -676,25 +673,21 @@ export function evaluateColdReadyIssue(issue, {
     }
 }
 
-/** @summary Evaluates repository stock ceilings (`>50` projected open issues or `>25` open PRs), failing closed on unknown/stale data. */
-function evaluateRunwayStockGuard(stock, {maxOpenIssues, maxOpenPullRequests}) {
-    const unknown = {headroomIssues: 0, maxOpenIssues, maxOpenPullRequests, openIssues: null, openPullRequests: null, projectedOpenIssues: null, projectedOpenPullRequests: null, redReasons: ['stock-telemetry-unavailable'], state: 'unknown'};
+/** @summary Evaluates the open-PR ceiling (`>25` open PRs), failing closed on unknown/stale data; open issues are only observed. */
+function evaluateRunwayStockGuard(stock, {maxOpenPullRequests}) {
+    const unknown = {maxOpenPullRequests, openIssues: null, openPullRequests: null, projectedOpenPullRequests: null, redReasons: ['stock-telemetry-unavailable'], state: 'unknown'};
     if (!stock || typeof stock !== 'object' || Array.isArray(stock) || stock.error != null || stock.stale === true || stock.incomplete === true) return unknown;
 
     const openIssues = stock.openIssues, openPullRequests = stock.openPullRequests,
-          planIssues = stock.plannedNewIssues === undefined ? 1 : stock.plannedNewIssues,
           planPrs    = stock.plannedNewPullRequests === undefined ? 0 : stock.plannedNewPullRequests,
           okInt      = n => Number.isInteger(n) && n >= 0;
-    if (!okInt(openIssues) || !okInt(openPullRequests) || !okInt(planIssues) || !okInt(planPrs)) return unknown;
+    if (!okInt(openIssues) || !okInt(openPullRequests) || !okInt(planPrs)) return unknown;
 
-    const projectedOpenIssues = openIssues + planIssues, projectedOpenPullRequests = openPullRequests + planPrs, redReasons = [];
-    if (openIssues > maxOpenIssues) redReasons.push('issues-ceiling-exceeded');
-    else if (projectedOpenIssues > maxOpenIssues) redReasons.push('projected-issues-ceiling-exceeded');
+    const projectedOpenPullRequests = openPullRequests + planPrs, redReasons = [];
     if (openPullRequests > maxOpenPullRequests) redReasons.push('prs-ceiling-exceeded');
     else if (projectedOpenPullRequests > maxOpenPullRequests) redReasons.push('projected-prs-ceiling-exceeded');
 
-    const isRed = redReasons.length > 0;
-    return {headroomIssues: isRed ? 0 : Math.max(0, maxOpenIssues - openIssues), maxOpenIssues, maxOpenPullRequests, openIssues, openPullRequests, projectedOpenIssues, projectedOpenPullRequests, redReasons, state: isRed ? 'red' : 'non-red'}
+    return {maxOpenPullRequests, openIssues, openPullRequests, projectedOpenPullRequests, redReasons, state: redReasons.length > 0 ? 'red' : 'non-red'}
 }
 
 /** @summary Evaluates recent full-Engine CI median time-to-green pressure (`>30 min`), failing closed on explicit unknown/stale telemetry. */
@@ -734,7 +727,7 @@ function evaluateRunwayRunnerGuard(runner, {maxRunnerMedianMinutes: maxMedianMin
  * @param {Object} [options.stock] Separate open-issue and open-PR counts (`{openIssues, openPullRequests}`)
  * @param {Boolean} [options.truncated=false] Explicit top-level pagination truncation flag
  * @param {String[]} [options.unknownReasons] Additional upstream unknown reasons to preserve
- * @returns {ColdReadyRunwayResult} Stable contract version 1 cold-ready runway projection
+ * @returns {ColdReadyRunwayResult} Stable contract version 2 cold-ready runway projection
  */
 export function evaluateColdReadyRunway({
     at, complete, incomplete = false, issues, pages, policy = COLD_READY_RUNWAY_POLICY, policySince = CLAIM_24H_SINCE,
@@ -799,7 +792,7 @@ export function evaluateColdReadyRunway({
             lowWater              : true,
             needsRefill           : true,
             reasons               : ['below-low-water-non-red'],
-            recommendedRefillRange: {max: Math.min(stockGuard.headroomIssues, Math.max(0, cfg.targetMax - readyCount)), min: Math.min(stockGuard.headroomIssues, Math.max(0, cfg.targetMin - readyCount))},
+            recommendedRefillRange: {max: Math.max(0, cfg.targetMax - readyCount), min: Math.max(0, cfg.targetMin - readyCount)},
             signal                : 'low-water'
         }
     } else {
