@@ -574,15 +574,16 @@ class Base {
     }
 
     /**
-     * @summary Keeps an id that somebody chose. One from the generator is a new one next time.
+     * @summary Keeps an id that somebody chose.
+     *
+     * One from the generator is a new one next time, and so is an id that a class builds on it, such as
+     * `neo-textfield-1-trigger-clear` or `neo-state-provider-1__people`.
      * @param {String|null} value
      * @returns {String|null|undefined}
      * @protected
      */
     getAuthoredId(value) {
-        let prefix = `${IdGenerator.base}${this.getIdKey()}-`;
-
-        return value?.startsWith(prefix) && /^\d+$/.test(value.slice(prefix.length)) ? undefined : value
+        return value?.startsWith(IdGenerator.base) && /-\d+(-|_|$)/.test(value) ? undefined : value
     }
 
     /**

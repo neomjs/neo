@@ -1,4 +1,5 @@
 import Base              from './Base.mjs';
+import {isDescriptor}    from '../core/ConfigSymbols.mjs';
 import {resolveCallback} from '../util/Function.mjs';
 
 /**
@@ -25,25 +26,25 @@ class Component extends Base {
          */
         ntype: 'component-controller',
         /**
-         * @member {Neo.component.Base|null} component=null
+         * @member {Neo.component.Base|null} component={[isDescriptor]: true, blueprint: false, value: null}
          * @protected
          */
-        component: null,
+        component: {[isDescriptor]: true, blueprint: false, value: null},
         /**
          * Explicit parent controller override. When `null`, {@link #getParent} resolves the closest ancestor controller dynamically.
-         * @member {Neo.controller.Component|null} parent_=null
+         * @member {Neo.controller.Component|null} parent_={[isDescriptor]: true, blueprint: 'reference', value: null}
          * @reactive
          */
-        parent_: null,
+        parent_: {[isDescriptor]: true, blueprint: 'reference', value: null},
         /**
-         * @member {Object} references=null
+         * @member {Object} references={[isDescriptor]: true, blueprint: false, value: null}
          * @protected
          */
-        references: null,
+        references: {[isDescriptor]: true, blueprint: false, value: null},
         /**
-         * @member {String|null} windowId=null
+         * @member {String|null} windowId={[isDescriptor]: true, blueprint: false, value: null}
          */
-        windowId: null
+        windowId: {[isDescriptor]: true, blueprint: false, value: null}
     }
 
     /**

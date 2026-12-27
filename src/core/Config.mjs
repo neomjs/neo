@@ -88,7 +88,8 @@ class Config {
     /**
      * Initializes the `Config` instance using a descriptor object.
      * Extracts `clone`, `cloneOnGet`, `isEqual` and `merge` from the descriptor, storing `merge` as `mergeStrategy`.
-     * A descriptor may also hold `blueprint: false`: the runtime owns this config, so {@link Neo.core.Base#toConfig} leaves it out.
+     * A descriptor may also hold `blueprint`, for {@link Neo.core.Base#toConfig}: `false` when the runtime owns this config,
+     * `'reference'` when it names an instance that exists already, which data cannot say.
      * The internal `#value` is NOT set by this method.
      * @param {Object}           descriptor                      - The descriptor object for the config.
      * @param {String}          [descriptor.clone='deep']        - The clone strategy for set. Supported values: 'deep', 'shallow', 'none'.

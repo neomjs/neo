@@ -48,6 +48,7 @@ Most classes do nothing. The others say one thing each, next to the config it is
 | A class that… | says so with | Example |
 |---|---|---|
 | owns a config at runtime | `blueprint: false` in its descriptor. A subclass may add it without repeating the `value`. | `mounted_` in `mixin.VdomLifecycle` |
+| names an instance that exists already | `blueprint: 'reference'` in its descriptor, so `missing` lists it | `parent_` in `state.Provider` |
 | writes something of its own into a config | `getAuthored<Key>(value)`, which returns only what somebody chose | `getAuthoredTheme()` in `mixin.Blueprint` |
 | builds its `items` itself | `getAuthoredItems(items)` | `container.Base` |
 | adds a class name without the `neo-` prefix | `getStateCls()` | `button.Base` |

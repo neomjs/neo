@@ -91,10 +91,10 @@ class Provider extends Base {
         locale_: null,
         /**
          * Optional parent locale provider for explicit multi-window companion sharing or scoped overrides.
-         * @member {Neo.localization.Provider|null} parent_=null
+         * @member {Neo.localization.Provider|null} parent_={[isDescriptor]: true, blueprint: 'reference', value: null}
          * @reactive
          */
-        parent_: null,
+        parent_: {[isDescriptor]: true, blueprint: 'reference', value: null},
         /**
          * Window identifier mirrored from the owning component.
          * @member {String|Number|null} windowId={[isDescriptor]: true, blueprint: false, value: null}

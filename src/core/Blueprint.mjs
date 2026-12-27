@@ -79,20 +79,23 @@ class Blueprint {
      * @returns {Object}
      */
     static read(instance, {missing=[], owners=[], path=''}={}) {
-        let data = {};
+        let {configDescriptors} = instance.constructor,
+            data                = {};
 
         EffectManager.pauseTracking();
 
         try {
             Blueprint.getChanges(instance).forEach(([key, value]) => {
-                value = Blueprint.toData(value, {
-                    missing,
-                    owners: [...owners, instance],
-                    path  : path ? `${path}.${key}` : key
-                });
+                let itemPath = path ? `${path}.${key}` : key;
 
-                if (value !== undefined) {
-                    data[key] = value
+                if (configDescriptors[key]?.blueprint === 'reference') {
+                    missing.push(itemPath)
+                } else {
+                    value = Blueprint.toData(value, {missing, owners: [...owners, instance], path: itemPath});
+
+                    if (value !== undefined) {
+                        data[key] = value
+                    }
                 }
             })
         } finally {

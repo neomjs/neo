@@ -298,6 +298,73 @@ test.describe('Neo.core.Base#toConfig()', () => {
         expect(label.toConfig()).not.toHaveProperty('text')
     });
 
+    test('a state provider reports the data it holds now, and nothing of its window', () => {
+        const
+            data  = {
+                className    : 'Neo.component.Label',
+                bind         : {text: 'price'},
+                stateProvider: {className: 'Neo.state.Provider', data: {price: 1, user: {name: 'Ann', role: 'admin'}}}
+            },
+            label = build(data, {windowId: 17}),
+            copy  = build(label.toConfig(), {windowId: 18});
+
+        expect(label.toConfig()).toEqual(data);
+        expect(copy.toConfig()).toEqual(data);
+
+        copy.setState({price: 7, user: {name: 'Bob'}});
+
+        expect(copy.text).toBe(7);
+        expect(copy.toConfig().stateProvider.data).toEqual({price: 7, user: {name: 'Bob', role: 'admin'}});
+        expect(label.toConfig()).toEqual(data)
+    });
+
+    test('a computed value comes back with its formula, unless the provider declares the key', () => {
+        const
+            formulas = {double: ({price}) => price * 2, total: ({price}) => price + 1},
+            provider = Neo.create(StateProvider, {data: {price: 2, total: 0}, formulas}),
+            missing  = [];
+
+        expect(provider.getData('double')).toBe(4);
+        expect(provider.toConfig({missing})).toEqual({className: 'Neo.state.Provider', data: {price: 2, total: 3}});
+        expect(missing).toEqual(['formulas.double', 'formulas.total']);
+
+        provider.destroy()
+    });
+
+    test('a parent which exists already is missing, and no part of it gets copied', () => {
+        const
+            parent = Neo.create(StateProvider, {data: {price: 2}}),
+            label  = build({className: 'Neo.component.Label', bind: {text: 'price'}}, {
+                stateProvider: {module: StateProvider, data: {own: 1}, parent}
+            }),
+            missing = [];
+
+        expect(label.text).toBe(2);
+        expect(label.toConfig({missing}).stateProvider).toEqual({className: 'Neo.state.Provider', data: {own: 1}});
+        expect(missing).toEqual(['stateProvider.parent']);
+
+        parent.destroy()
+    });
+
+    test('a controller reports its class, also after it has looked up a component', () => {
+        const
+            controller = Neo.setupClass(class extends Controller {
+                static config = {className: 'Test.Unit.Core.Blueprint.LookupController'}
+            }),
+            container  = build({className: 'Neo.container.Base', items: [{reference: 'add', text: 'Add'}]}, {controller, windowId: 17}),
+            missing    = [];
+
+        expect(container.controller.getReference('add')).toBe(container.items[0]);
+        expect(container.toConfig({missing}).controller).toEqual({className: 'Test.Unit.Core.Blueprint.LookupController'});
+        expect(missing).toEqual([])
+    });
+
+    test('an id stays when somebody chose it, and not when the Engine built it', () => {
+        const ids = ['order-hint', 'neo-button-12', 'neo-textfield-1-trigger-clear', 'neo-state-provider-1__people'];
+
+        expect(ids.map(id => build({className: 'Neo.component.Base', id}).toConfig().id)).toEqual(['order-hint', undefined, undefined, undefined])
+    });
+
     test('a handler keeps its name, also after a click has resolved it', () => {
         const
             calls      = [],

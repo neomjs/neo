@@ -38,10 +38,10 @@ class Provider extends Base {
          */
         ntype: 'state-provider',
         /**
-         * @member {Neo.component.Base|null} component=null
+         * @member {Neo.component.Base|null} component={[isDescriptor]: true, blueprint: false, value: null}
          * @protected
          */
-        component: null,
+        component: {[isDescriptor]: true, blueprint: false, value: null},
         /**
          * The core data object managed by this StateProvider.
          * This object holds the reactive state that can be accessed and modified
@@ -98,10 +98,10 @@ class Provider extends Base {
          */
         formulas_: null,
         /**
-         * @member {Neo.state.Provider|null} parent_=null
+         * @member {Neo.state.Provider|null} parent_={[isDescriptor]: true, blueprint: 'reference', value: null}
          * @reactive
          */
-        parent_: null,
+        parent_: {[isDescriptor]: true, blueprint: 'reference', value: null},
         /**
          * A collection of Neo.data.Store instances managed by this StateProvider.
          * Stores can be defined as config objects, store classes, or existing instances;
@@ -147,9 +147,9 @@ class Provider extends Base {
             value: null
         },
         /**
-         * @member {String|null} windowId=null
+         * @member {String|null} windowId={[isDescriptor]: true, blueprint: false, value: null}
          */
-        windowId: null
+        windowId: {[isDescriptor]: true, blueprint: false, value: null}
     }
 
     /**
@@ -739,6 +739,35 @@ class Provider extends Base {
         }
 
         return ownerDetails?.owner ?? me
+    }
+
+    /**
+     * @summary The data that this provider holds now, for {@link #toConfig}.
+     *
+     * `_data` keeps what was assigned last, and {@link #setData} writes past it. The data of the providers above is theirs.
+     * What a formula computes comes back with the formula, unless this provider declares the key itself.
+     * @param {Object|null} value     The part of the assigned data at `path`
+     * @param {String}      [path=''] Where to read, such as `'user.address'`
+     * @returns {Object}
+     * @protected
+     */
+    getAuthoredData(value, path='') {
+        let me     = this,
+            prefix = path && `${path}.`,
+            paths  = Object.keys(me.#dataConfigs).filter(item => item.startsWith(prefix)),
+            data   = {};
+
+        new Set(paths.map(item => item.slice(prefix.length).split('.')[0])).forEach(key => {
+            let itemPath = prefix + key,
+                config   = me.getDataConfig(itemPath),
+                item     = config?.get();
+
+            if (!me.formulas?.[itemPath] || value?.[key] !== undefined) {
+                data[key] = config && Neo.typeOf(item) !== 'Object' ? item : me.getAuthoredData(value?.[key], itemPath)
+            }
+        });
+
+        return data
     }
 
     /**
