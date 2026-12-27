@@ -2034,8 +2034,15 @@ test.describe('docs SEO generator #20919: News hub routes and SharedWorker WebSo
         expect(llmsTxt).toContain('`npx neo-app@latest`');
         expect(llmsTxt).toContain('`npx neo-app@latest --template portfolio`');
         expect(llmsTxt).toContain('`npm run build-all`');
-        expect(llmsTxt).toContain('`npm i -D neo-agent-skills`');
-        expect(llmsTxt).toContain('`npm run ai:mcp-server-neural-link`');
+
+        const quickstart = llmsTxt.slice(quickstartIdx, updatesIdx);
+
+        expect(quickstart).toContain('`npx -y neo-neural-link`');
+        expect(quickstart).toContain('`.mcp.json`');
+        expect(quickstart).toContain('`.codex/config.toml`');
+        expect(quickstart).not.toContain('ai:mcp-server-neural-link');
+        expect(quickstart).toContain('read the welcome text');
+        expect(quickstart).toContain('- [Connect an agent to your app](https://neomjs.com/raw/learn/agentos/AgentOperatorEntry.md)');
         expect(llmsTxt).toContain('- [Setup](https://neomjs.com/raw/learn/gettingstarted/Setup.md)');
         expect(llmsTxt).toContain('- [Creating Your First App](https://neomjs.com/raw/learn/gettingstarted/CreatingYourFirstApp.md)');
         expect(llmsTxt).toContain('- [Build and Publish a Portfolio](https://neomjs.com/raw/learn/tutorials/Portfolio.md)');
@@ -2075,6 +2082,7 @@ test.describe('docs SEO generator #20919: News hub routes and SharedWorker WebSo
         expect(syncedLlms).toContain('- [Setup](https://example.test/raw/learn/gettingstarted/Setup.md)');
         expect(syncedLlms).toContain('- [Agent-Agnostic MCP Configuration](https://example.test/raw/learn/agentos/tooling/AgentAgnosticMcpConfig.md)');
         expect(syncedLlms).not.toContain('Portfolio.md');
+        expect(syncedLlms).not.toContain('AgentOperatorEntry.md');
         expect(syncedLlms).not.toContain('apps/finance/index.html');
     });
 });

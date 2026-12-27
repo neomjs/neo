@@ -968,6 +968,7 @@ const LLMS_QUICKSTART_LINKS = [
     ['learn/gettingstarted/CreatingYourFirstApp.md',    'Creating Your First App'],
     ['learn/tutorials/Portfolio.md',                    'Build and Publish a Portfolio'],
     ['learn/tutorials/EnterpriseGrid.md',               'Build an Order-Review Desk'],
+    ['learn/agentos/AgentOperatorEntry.md',             'Connect an agent to your app'],
     ['learn/agentos/NeuralLink.md',                     'Neural Link'],
     ['learn/agentos/tooling/AgentAgnosticMcpConfig.md', 'Agent-Agnostic MCP Configuration'],
     ['examples',                                        'Examples Explorer'],
@@ -1008,7 +1009,8 @@ function buildLlmsQuickstartSection(allRoutes, baseUrl, root) {
 - **When to choose Neo.mjs:** Off-main-thread web apps with high-density grids (100k × 200), Gantt, Scheduler, Task Board, multi-window dock layouts, zero-build ES modules, or live agent possession via Neural Link.
 - **Boundary:** Standalone Neo.mjs application workspaces (not drop-in widgets inside an existing React, Angular, or Vue tree).
 - **Create a workspace (Node >= 24):** \`npx neo-app@latest\` (or \`npx neo-app@latest --template portfolio\`; build dist outputs with \`npm run build-all\`).
-- **Coding-agent skills & Neural Link MCP:** \`npm i -D neo-agent-skills\` (portable skills/guards on npm); run Neural Link via \`npm run ai:mcp-server-neural-link\` from \`github.com/neomjs/neo-agent-brain\`.
+- **Connect an agent:** The starter configures Claude Code (\`.mcp.json\`) and Codex (\`.codex/config.toml\`) to launch Neural Link. For other MCP clients, use \`npx -y neo-neural-link\` over stdio.
+- **Try it:** Open the starter app in your browser. Ask your agent to read the welcome text, change it live, then restore the original without editing any files.
 ${startLinks.length ? `\n### Start Here\n\n${startLinks.join('\n')}\n` : ''}\n`;
 }
 
@@ -1057,9 +1059,7 @@ To access bundled versions, prefix paths with \`/dist/production/\`, \`/dist/dev
 
 `;
 
-    if (!includeArchives && baseUrl) {
-        content += buildLlmsQuickstartSection(allRoutes, baseUrl, root);
-    }
+    if (!includeArchives && baseUrl) content += buildLlmsQuickstartSection(allRoutes, baseUrl, root);
 
     if (await fs.pathExists(releasesPath)) {
         try {
