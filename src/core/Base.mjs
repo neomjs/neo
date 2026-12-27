@@ -585,7 +585,7 @@ class Base {
      * @protected
      */
     getAuthoredId(value) {
-        return value?.startsWith(IdGenerator.base) && /-\d+(-|_|$)/.test(value) ? undefined : value
+        return IdGenerator.isGenerated(value) ? undefined : value
     }
 
     /**

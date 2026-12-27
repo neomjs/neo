@@ -1,5 +1,14 @@
 import Base          from '../core/Base.mjs';
 import CoreBlueprint from '../core/Blueprint.mjs';
+import IdGenerator   from '../core/IdGenerator.mjs';
+
+/**
+ * The attributes that HTML and WAI-ARIA define as a list of ids
+ * @type {String[]}
+ */
+const idLists = [
+    'aria-controls', 'aria-describedby', 'aria-details', 'aria-errormessage', 'aria-flowto', 'aria-labelledby', 'aria-owns', 'for', 'headers'
+];
 
 /**
  * @summary Tells what somebody wrote into a component's configs from what the Engine keeps in the same place.
@@ -73,16 +82,14 @@ class Blueprint extends Base {
     }
 
     /**
-     * @summary The markup somebody gave to a component that has none of its own.
-     * It comes without generated ids, without attributes that name one, such as `aria-labelledby`, and without what other
-     * configs write into the root.
+     * @summary The markup somebody gave to a component that has none of its own, without generated ids and without what
+     * other configs write into the root.
      * @param {Object} value
      * @returns {Object|undefined}
      * @protected
      */
     getAuthoredVdom(value) {
-        let me        = this,
-            namesNode = (key, item) => key !== 'html' && key !== 'text' && Neo.isString(item) && me.getAuthoredId(item) === undefined,
+        let me = this,
             data, style;
 
         // A plain component has no structure, so whatever stands in its vdom was put there. Other classes draw their own.
@@ -94,11 +101,8 @@ class Blueprint extends Base {
         style = Object.entries(data.style || {}).filter(([name, item]) =>
             [me._style, me._wrapperStyle, me.getEngineStyles()].every(styles => styles?.[name] !== item));
 
-        data = Object.fromEntries(Object.entries({...data, style: Object.fromEntries(style)}).filter(([key, item]) =>
-            key !== 'cls' && key !== 'removeDom' && !CoreBlueprint.isBlank(item) && !namesNode(key, item) &&
-            !(me.isConfig(key) && me[`_${key}`] === item)));
-
-        return CoreBlueprint.isBlank(data) ? undefined : data
+        return Object.fromEntries(Object.entries({...data, style: Object.fromEntries(style)}).filter(([key, item]) =>
+            !['cls', 'id', 'removeDom'].includes(key) && !CoreBlueprint.isBlank(item) && !(me.isConfig(key) && me[`_${key}`] === item)))
     }
 
     /**
@@ -184,7 +188,8 @@ class Blueprint extends Base {
     }
 
     /**
-     * @summary Removes the ids that a node got from its component or from the vdom engine. They are new ones next time.
+     * @summary Removes the ids that the Engine gave to a node and its children, and every attribute that names one, such as
+     * `aria-labelledby`. They are other ones next time. Out of a list of ids, only those go.
      * @param {Object} node Gets changed
      * @returns {Object}
      * @protected
@@ -192,9 +197,22 @@ class Blueprint extends Base {
     removeGeneratedIds(node) {
         let me = this;
 
-        if (node.id === me.id || node.id?.startsWith(`${me.id}__`) || node.id?.startsWith('neo-vnode-')) {
+        if (node.id === me.id) {
             delete node.id
         }
+
+        Object.entries(node).forEach(([key, value]) => {
+            if (Neo.isString(value) && key !== 'html' && key !== 'text') {
+                let ids    = idLists.includes(key) ? value.split(/\s+/) : [value],
+                    chosen = ids.filter(id => !IdGenerator.isGenerated(id));
+
+                if (chosen.length === 0) {
+                    delete node[key]
+                } else if (chosen.length < ids.length) {
+                    node[key] = chosen.join(' ')
+                }
+            }
+        });
 
         node.cn?.forEach(child => {
             Neo.isObject(child) && me.removeGeneratedIds(child)

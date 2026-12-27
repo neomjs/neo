@@ -1046,13 +1046,13 @@ class Store extends Collection {
     }
 
     /**
-     * @summary The pipeline somebody chose, not the one that `url` brings along.
+     * @summary The pipeline somebody chose. The one that `url` brings along is `null`, so a default of the class stays away.
      * @param {Neo.data.Pipeline|null} value
-     * @returns {Neo.data.Pipeline|null|undefined}
+     * @returns {Neo.data.Pipeline|null}
      * @protected
      */
     getAuthoredPipeline(value) {
-        return this.url && value?.matchesConfig({connection: {ntype: 'connection-xhr', url: this.url}}) ? undefined : value
+        return this.url && value?.matchesConfig({connection: {ntype: 'connection-xhr', url: this.url}}) ? null : value
     }
 
     /**

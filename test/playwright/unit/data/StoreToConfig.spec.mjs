@@ -36,6 +36,19 @@ class People extends Store {
 
 People = Neo.setupClass(People);
 
+/**
+ * @summary A store of an app whose defaults a view can take back.
+ */
+class Feed extends Store {
+    static config = {
+        className         : 'Test.Unit.Data.StoreToConfig.Feed',
+        pipeline          : {cache: true, connection: {module: Xhr, url: 'feed.json'}},
+        valueBandingFields: ['name']
+    }
+}
+
+Feed = Neo.setupClass(Feed);
+
 const {className} = People.config;
 
 let instances;
@@ -129,6 +142,26 @@ test.describe('What a store and a list say about themselves', () => {
 
         expect(read(remote)).toEqual({data: {...expected, url: 'people.json'}, missing: []});
         expect(read(own)).toEqual({data: {...expected, pipeline: {className: 'Neo.data.Pipeline', ...pipeline}}, missing: []})
+    });
+
+    [null, {connection: {className: 'Neo.data.connection.Xhr', url: 'people.json'}}].forEach(pipeline => {
+        test(`a reopened store still loads from its url and not from the pipeline of its class, pipeline: ${JSON.stringify(pipeline)}`, async () => {
+            const
+                {className} = Feed.config,
+                data        = {className, pipeline: null, url: 'people.json', valueBandingFields: null},
+                load        = async store => {
+                    await expect.poll(() => store.pipeline?.connection.url).toBe('people.json');
+                    expect(store.pipeline.cache).toBe(false);
+
+                    return read(store)
+                },
+                saved       = await load(build({...data, pipeline}));
+
+            instances.pop().destroy();
+
+            expect(saved).toEqual({data, missing: []});
+            expect(await load(build(saved.data))).toEqual(saved)
+        })
     });
 
     [

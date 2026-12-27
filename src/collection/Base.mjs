@@ -1095,7 +1095,7 @@ class Collection extends Base {
      * @protected
      */
     getAuthoredValueBandingFields(value) {
-        return this.originalConfig?.valueBandingFields ? value : undefined
+        return Object.hasOwn(this.originalConfig || {}, 'valueBandingFields') ? value : undefined
     }
 
     /**
