@@ -885,7 +885,7 @@ test.describe('Neo.main.addon.Clipboard', () => {
         }
     });
 
-    test('unregistered non-editable targets fall back to activeElement for empty selections and paste while yielding to external text copy and editable targets', async () => {
+    test('unregistered targets fall back to activeElement for empty selections and paste while yielding to external text copy and focused editable targets', async () => {
         const
             body        = mockDoc.body,
             root        = createMockNode('grid-root',       {parentNode: body}),
@@ -893,7 +893,8 @@ test.describe('Neo.main.addon.Clipboard', () => {
             editor      = createMockNode('grid-editor',     {parentNode: root, tagName: 'INPUT', type: 'text'}),
             outside     = createMockNode('outside-heading', {parentNode: body, tagName: 'H1'}),
             outsideText = createMockNode('outside-text',    {nodeType: 3, parentNode: outside, tagName: '#text'}),
-            outsideEdit = createMockNode('outside-input',   {parentNode: body, tagName: 'INPUT', type: 'text'});
+            outsideEdit = createMockNode('outside-input',   {parentNode: body, tagName: 'INPUT', type: 'text'}),
+            outsideRich = createMockNode('outside-rich',    {attributes: {contenteditable: 'true'}, parentNode: body});
 
         mockDoc.activeElement = view;
         nodeMap.set('grid-root', root);
@@ -958,10 +959,39 @@ test.describe('Neo.main.addon.Clipboard', () => {
         expect(sentMessages[5].message.data.text).toBe('paste-over-selection');
         expect(sentMessages[5].message.data.path[0].id).toBe('grid-view');
 
-        // 5. Editable target outside registered root never falls back to focused registered root, even on paste
+        // 5. Leftover Firefox caret in an unfocused external editable (rich text or input) still resolves to the focused registered root;
+        //    once the external editable actually holds focus, the addon stays out.
+        currentSelection = {anchorNode: outsideRich, isCollapsed: true, toString: () => ''};
+        expect(addon.claimsEvent({target: outsideEdit, type: 'paste'})).toBe(true);
+        expect(addon.claimsEvent({target: outsideRich, type: 'copy'})).toBe(true);
+        expect(addon.claimsEvent({target: outsideRich, type: 'cut'})).toBe(true);
+        expect(addon.claimsEvent({target: outsideRich, type: 'paste'})).toBe(true);
+
+        const richCopy = outsideRich.dispatch('copy');
+        expect(richCopy.defaultPrevented).toBe(true);
+        expect(sentMessages).toHaveLength(7);
+        expect(sentMessages[6].message.data.path[0].id).toBe('grid-view');
+
+        const editPaste = outsideEdit.dispatch('paste', {
+            clipboardData: {getData: type => type === 'text/plain' ? 'paste-from-leftover-caret' : ''}
+        });
+        expect(editPaste.defaultPrevented).toBe(true);
+        expect(sentMessages).toHaveLength(8);
+        expect(sentMessages[7].message.data.text).toBe('paste-from-leftover-caret');
+        expect(sentMessages[7].message.data.path[0].id).toBe('grid-view');
+
+        mockDoc.activeElement = outsideEdit;
+        expect(addon.claimsEvent({target: outsideEdit, type: 'copy'})).toBe(false);
         expect(addon.claimsEvent({target: outsideEdit, type: 'paste'})).toBe(false);
+        expect(outsideEdit.dispatch('copy').defaultPrevented).toBe(false);
         expect(outsideEdit.dispatch('paste').defaultPrevented).toBe(false);
-        expect(sentMessages).toHaveLength(6);
+
+        mockDoc.activeElement = outsideRich;
+        expect(addon.claimsEvent({target: outsideRich, type: 'copy'})).toBe(false);
+        expect(addon.claimsEvent({target: outsideRich, type: 'paste'})).toBe(false);
+        expect(outsideRich.dispatch('copy').defaultPrevented).toBe(false);
+        expect(outsideRich.dispatch('paste').defaultPrevented).toBe(false);
+        expect(sentMessages).toHaveLength(8);
 
         // 6. Editable activeElement inside registered root still bypasses under ignoreEditableTargets: true
         currentSelection      = {anchorNode: null, isCollapsed: true, toString: () => ''};
@@ -970,14 +1000,14 @@ test.describe('Neo.main.addon.Clipboard', () => {
         expect(addon.claimsEvent({target: body, type: 'paste'})).toBe(false);
         expect(body.dispatch('copy').defaultPrevented).toBe(false);
         expect(body.dispatch('paste').defaultPrevented).toBe(false);
-        expect(sentMessages).toHaveLength(6);
+        expect(sentMessages).toHaveLength(8);
 
         // 7. Focus outside registered roots never triggers the fallback
         mockDoc.activeElement = outside;
         expect(addon.claimsEvent({target: body, type: 'copy'})).toBe(false);
         expect(addon.claimsEvent({target: body, type: 'paste'})).toBe(false);
         expect(body.dispatch('copy').defaultPrevented).toBe(false);
-        expect(sentMessages).toHaveLength(6);
+        expect(sentMessages).toHaveLength(8);
 
         // 8. Unregistering the last target detaches document capture listeners cleanly
         addon.unregister({componentId: 'grid-root'});

@@ -37,6 +37,12 @@ test.describe('Neo.main.addon.Clipboard (3-engine real clipboard)', () => {
             heading.textContent = 'External heading text';
             document.body.appendChild(heading);
 
+            const rich = document.createElement('div');
+            rich.id              = 'outside-rich';
+            rich.contentEditable = 'true';
+            rich.textContent     = 'External rich text';
+            document.body.appendChild(rich);
+
             const probe = document.createElement('textarea');
             probe.id    = 'clipboard-probe';
             document.body.appendChild(probe)
@@ -337,6 +343,57 @@ test.describe('Neo.main.addon.Clipboard (3-engine real clipboard)', () => {
             );
             const pastes = events.filter(entry => entry.type === 'paste');
             return pastes.length === 3 ? pastes[2].text : null
-        }).toBe('External heading text')
+        }).toBe('External heading text');
+
+        // 6. Real Firefox leftover caret inside an external [contenteditable] after clicking a user-select: none row:
+        //    copy, cut, and paste all arrive at the focused row and the rich text keeps its content;
+        //    when the rich text itself holds focus, native copy/paste stay untouched.
+        await page.evaluate(id => Neo.worker.App.setConfigs({
+            copyText         : 'rich-caret-copy',
+            cutText          : 'rich-caret-cut',
+            id,
+            lastFulfillResult: null
+        }), surfaceId);
+
+        const rich = page.locator('#outside-rich');
+        await rich.click();
+        await page.keyboard.type('!');
+        const richTextBefore = await rich.textContent();
+        expect(richTextBefore).toContain('!');
+
+        await row.click();
+        await page.keyboard.press(`${MOD}+c`);
+        await expect.poll(() =>
+            page.evaluate(id => Neo.worker.App.getConfigs({id, keys: 'lastFulfillResult'}), surfaceId)
+        ).toBe(true);
+        await expect.poll(() => readViaPasteIntoProbe(page)).toBe('rich-caret-copy');
+
+        await page.evaluate(id => Neo.worker.App.setConfigs({id, lastFulfillResult: null}), surfaceId);
+        await rich.click();
+        await row.click();
+        await page.keyboard.press(`${MOD}+x`);
+        await expect.poll(() =>
+            page.evaluate(id => Neo.worker.App.getConfigs({id, keys: 'lastFulfillResult'}), surfaceId)
+        ).toBe(true);
+        await expect.poll(() => readViaPasteIntoProbe(page)).toBe('rich-caret-cut');
+
+        await rich.click();
+        await row.click();
+        await page.keyboard.press(`${MOD}+v`);
+
+        await expect.poll(async () => {
+            const events = await page.evaluate(
+                id => Neo.worker.App.getConfigs({id, keys: 'receivedEvents'}),
+                surfaceId
+            );
+            const pastes = events.filter(entry => entry.type === 'paste');
+            return pastes.length === 4 ? pastes[3].text : null
+        }).toBe('rich-caret-cut');
+        await expect(rich).toHaveText(richTextBefore);
+
+        // Focused external [contenteditable]: addon stays out and native paste appends inside rich text
+        await rich.click();
+        await page.keyboard.press(`${MOD}+v`);
+        await expect(rich).toContainText('rich-caret-cut')
     });
 });

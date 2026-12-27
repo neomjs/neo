@@ -700,8 +700,8 @@ class Clipboard extends Base {
 
     /**
      * @summary Resolves the effective DOM element and matching registrations for a clipboard event,
-     * falling back to `document.activeElement` whenever `event.target` is an unregistered non-editable
-     * element and either `event.type === 'paste'` or no non-empty DOM text selection exists.
+     * falling back to `document.activeElement` whenever `event.target` is an unregistered element
+     * and either `event.type === 'paste'` or no non-empty DOM text selection exists.
      * @param {ClipboardEvent|Event|Object} event
      * @returns {{registrations: Object[], target: Element|Node|Object|null}}
      * @protected
@@ -713,10 +713,6 @@ class Clipboard extends Base {
 
         if (registrations.length > 0) {
             return {registrations, target}
-        }
-
-        if (target && me.isEditableTarget(target)) {
-            return {registrations: [], target}
         }
 
         let selection = globalThis.getSelection?.(),
