@@ -47,13 +47,15 @@ test('a workbench component travels through JSON to a fresh App Worker', async (
                   viewport: {width: 1440, height: 900}}),
               prefix = '/examples/' + key + '/',
               errors = [],
-              result = {errors};
+              result = {errors},
+              failed = Promise.withResolvers();
 
         page.setDefaultTimeout(4000);
         page.on('pageerror', error => errors.push(error.message));
         page.on('console', message => {
             if (message.type() === 'error') errors.push(message.text());
-            if (message.text() === 'workbench factory entered') result.entered = true
+            if (message.text() === 'workbench factory entered') result.entered = true;
+            if (message.text().startsWith('workbench startup failed: ')) failed.resolve(message.text())
         });
 
         try {
@@ -80,14 +82,28 @@ test('a workbench component travels through JSON to a fresh App Worker', async (
                             return ${saved ? 'JSON.parse(' + JSON.stringify(saved) + ')' :
                                 'this.constructor.overwrittenMethods.createExampleComponent.call(this)'}
                         };
-                        export const {onStart} = await import('./app.mjs?original');
+                        const original = await import('./app.mjs?original');
+                        export function onStart() {
+                            try {
+                                return original.onStart()
+                            } catch (error) {
+                                console.debug('workbench startup failed: ' + error.message);
+                                throw error
+                            }
+                        }
                     `})
                 }
                 return route.continue()
             });
 
             await page.goto(prefix + 'index.html');
-            await page.locator('.neo-example-container').first().waitFor({state: 'visible'});
+            // A thrown factory cannot mount a stage. Other worker errors still allow a picture and click.
+            const failure = await Promise.race([
+                page.locator('.neo-example-container').first().waitFor({state: 'visible'}),
+                failed.promise
+            ]);
+
+            if (failure) throw Error(failure);
 
             const app = page.workers().find(worker => worker.url().includes('/worker/App'));
 
