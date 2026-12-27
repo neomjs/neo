@@ -403,7 +403,7 @@ test.describe('Neo.dashboard.dock.window.Participation (ADR 0029 §2.3 — works
                           destroy = proxy.destroy.bind(proxy);
 
                     // a committed projection has already reparented the pane; never cascade into it
-                    proxy.destroy = (...args) => { proxy.items = []; destroy(...args) };
+                    proxy.destroy = (...args) => { proxy._items = []; destroy(...args) };
                     return proxy
                 },
                 resolvePane       : itemId => itemId === 'alpha' ? pane : null,

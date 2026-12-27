@@ -2222,7 +2222,7 @@ class View extends Base {
         let bodiesChanged = prevStart !== me.bodyStart || prevBody !== me.body || prevEnd !== me.bodyEnd;
 
         if (bodiesChanged || me.items.length !== me.bodies.length) {
-            me.items = me.bodies;
+            me._items = me.bodies;
             me.createItems()
         }
 

@@ -11,6 +11,20 @@ import VDomUpdate     from '../manager/VDomUpdate.mjs';
 import VNodeUtil      from '../util/VNode.mjs';
 import {isDescriptor} from '../core/ConfigSymbols.mjs';
 
+const itemPatchExcludedKeys = new Set([
+    'appName',
+    'bind',
+    'className',
+    'id',
+    'module',
+    'ntype',
+    'ownsTheme',
+    'parentId',
+    'parentIndex',
+    'weight',
+    'windowId'
+]);
+
 /**
  * @summary Base container primitive managing child component lifecycles, layouts, theme inheritance, and region elevation.
  *
@@ -60,7 +74,15 @@ class Container extends Component {
             value         : null
         },
         /**
-         * An array or an object of config objects|instances|modules for each child component
+         * An array or keyed object of config objects, component instances, or class modules for each child component.
+         *
+         * Reassigning `items` (directly or via `set({items})`) on a constructed container reconciles children in place:
+         * - Same-class config objects at the same slot reuse the existing child instance silently via `set(patch, true)`,
+         *   resetting config keys omitted since the previous config back to `itemDefaults` / class defaults so recycled
+         *   containers (such as `Neo.grid.column.Component` action cells) incur zero component churn.
+         * - Existing `Neo.core.Base` instances in the new list are kept (and reordered if moved) without destruction.
+         * - Different-class configs, new slots, and lazy configs are instantiated via {@link #createItem}.
+         * - Replaced or removed child instances are destroyed and their retired VNode references unlinked.
          * @member {Object[]} items_=[]
          * @example <caption>As a keyed object map</caption>
          * import Button      from '../button/Base.mjs';
@@ -151,6 +173,19 @@ class Container extends Component {
     }
 
     /**
+     * Tracks config keys previously applied to each child instance via config objects so same-class
+     * takeover resets keys omitted from a subsequent config back to their defaults.
+     * @member {WeakMap<Neo.core.Base, Set<String>>} #appliedItemKeys=new WeakMap()
+     */
+    #appliedItemKeys = new WeakMap()
+    /**
+     * True while internal mutators (`insert`, `removeAll`) write `items` after updating children and VDOM,
+     * preventing {@link #afterSetItems} from reconciling the array a second time.
+     * @member {Boolean} #isInternalItemsWrite=false
+     */
+    #isInternalItemsWrite = false
+
+    /**
      * Inserts an item or array of items at the last index
      * @param {Object|Array} item
      * @param {Boolean} [silent=false]
@@ -200,6 +235,122 @@ class Container extends Component {
         if (oldValue !== undefined) {
             this.syncDescendantInputNames()
         }
+    }
+
+    /**
+     * @summary Reconciles child instances, VDOM references, and lifecycle cleanup when `items` is reassigned after construction.
+     *
+     * Same-class plain config objects at the same slot update the existing child instance in place via a silent
+     * `set(patch, true)` call (resetting keys omitted since the previous config back to `itemDefaults` or class
+     * defaults), preventing component churn in recycled containers such as `Neo.grid.column.Component` cells.
+     * Pre-built instances kept in the new list survive reordering intact; replaced or removed children are destroyed
+     * and unlinked from `vnode` before one container update flushes the reconciled tree (or stays silent inside an
+     * outer silent `set()` batch).
+     * @param {Array} value
+     * @param {Array} oldValue
+     * @protected
+     */
+    afterSetItems(value, oldValue) {
+        let me = this;
+
+        if (!me.isConstructed || me.#isInternalItemsWrite || me.isDestroying || me.isDestroyed) {
+            return
+        }
+
+        let prevItems         = Array.isArray(oldValue) ? oldValue : [],
+            nextRaw           = Array.isArray(value)    ? value    : [],
+            itemsRoot         = me.getVdomItemsRoot(),
+            {layout}          = me,
+            explicitInstances = new Set(),
+            kept              = new Set(),
+            nextItems         = [],
+            nextCn            = [],
+            retired           = null,
+            hadRetired        = false;
+
+        for (let entry of nextRaw) {
+            if (Neo.typeOf(entry) === 'NeoInstance') {
+                explicitInstances.add(entry)
+            }
+        }
+
+        for (let index = 0, len = nextRaw.length; index < len; index++) {
+            let entry     = nextRaw[index],
+                entryType = Neo.typeOf(entry),
+                oldItem   = prevItems[index],
+                child;
+
+            if (entryType === 'NeoInstance') {
+                kept.add(entry);
+
+                if (entry.parent === me) {
+                    entry.parentIndex = index;
+                    child             = entry
+                } else {
+                    child = me.createItem(entry, index);
+
+                    if (layout instanceof LayoutBase) {
+                        layout.applyChildAttributes(child, index, true)
+                    }
+                }
+
+                nextItems.push(child);
+                nextCn.push(child.createVdomReference())
+            } else if (
+                entryType === 'Object' &&
+                oldItem instanceof Neo.core.Base &&
+                !oldItem.isDestroyed &&
+                !oldItem.isDestroying &&
+                !explicitInstances.has(oldItem) &&
+                !kept.has(oldItem) &&
+                (!entry.id || entry.id === oldItem.id) &&
+                me.resolveItemClassName(entry) === oldItem.className
+            ) {
+                kept.add(oldItem);
+                me.updateItemInPlace({child: oldItem, config: entry, index});
+                nextItems.push(oldItem);
+                nextCn.push(oldItem.createVdomReference())
+            } else {
+                child = me.createItem(entryType === 'Object' ? {...entry} : entry, index);
+                nextItems.push(child);
+
+                if (child instanceof Neo.core.Base) {
+                    if (layout instanceof LayoutBase) {
+                        layout.applyChildAttributes(child, index, true)
+                    }
+
+                    nextCn.push(child.createVdomReference())
+                } else {
+                    nextCn.push(child.vdom)
+                }
+            }
+        }
+
+        for (let oldItem of prevItems) {
+            if (oldItem instanceof Neo.core.Base && !kept.has(oldItem) && !oldItem.isDestroyed && !oldItem.isDestroying) {
+                if (oldItem.vnode) {
+                    (retired ??= {})[oldItem.id] = oldItem.vnode
+                }
+
+                oldItem.destroy(false, true);
+                hadRetired = true
+            }
+        }
+
+        if (retired && me.vnode) {
+            VNodeUtil.unlinkRetiredReferences(me.vnode, retired)
+        }
+
+        me._items    = nextItems;
+        itemsRoot.cn = nextCn;
+
+        me.updateDepth = -1;
+
+        if (hadRetired || nextItems.length > 0 || prevItems.length > 0) {
+            me.denseUpdate = true
+        }
+
+        me.update()
     }
 
     /**
@@ -416,20 +567,29 @@ class Container extends Component {
 
     /**
      * Convert items object to an array for onward storage as _items
-     * @param {Object|Object[]} value
+     * @param {Object|Object[]|null} value
      * @param {Object|Object[]} oldValue
      * @returns {Object[]}
      * @protected
      */
-     beforeSetItems(value, oldValue) {
+    beforeSetItems(value, oldValue) {
+        if (value == null) {
+            return []
+        }
+
         if (Neo.typeOf(value) === 'Object') {
             let result = [],
                 hasWeight, item;
 
             for (const ref in value) {
-                item = value[ref]
+                item = value[ref];
 
-                item.reference = ref;
+                if (Neo.typeOf(item) === 'Object') {
+                    item = {...item, reference: ref}
+                } else {
+                    item.reference = ref
+                }
+
                 result.push(item);
                 hasWeight ||= ('weight' in item)
             }
@@ -541,6 +701,14 @@ class Container extends Component {
             }
 
             case 'Object': {
+                let trackedKeys = new Set();
+
+                for (let key in item) {
+                    if (!itemPatchExcludedKeys.has(key)) {
+                        trackedKeys.add(key)
+                    }
+                }
+
                 // An ntype resolves its class default during construction. Only the module path below supplies a parent fallback.
                 config.ownsTheme = true;
                 Neo.assignDefaults(item, defaults);
@@ -575,7 +743,8 @@ class Container extends Component {
                 Object.assign(item, config);
 
                 if (!lazyLoadItem) {
-                    item = Neo[item.className ? 'create' : 'ntype'](item)
+                    item = Neo[item.className ? 'create' : 'ntype'](item);
+                    me.#appliedItemKeys.set(item, trackedKeys)
                 } else {
                     item.vdom = Object.assign(item.vdom || {}, {removeDom: true})
                 }
@@ -924,7 +1093,13 @@ class Container extends Component {
 
             items.splice(index, 0, item);
 
-            me.items = items;
+            me.#isInternalItemsWrite = true;
+
+            try {
+                me.items = items
+            } finally {
+                me.#isInternalItemsWrite = false
+            }
 
             me.getVdomItemsRoot().cn.splice(index, 0, vdom);
 
@@ -1121,7 +1296,13 @@ class Container extends Component {
             }
         });
 
-        me.items = [];
+        me.#isInternalItemsWrite = true;
+
+        try {
+            me.items = []
+        } finally {
+            me.#isInternalItemsWrite = false
+        }
 
         me.getVdomItemsRoot().cn = [];
 
@@ -1210,6 +1391,77 @@ class Container extends Component {
     }
 
     /**
+     * @summary Resolves the target Neo className that a plain item config object would instantiate under this container's `itemDefaults`.
+     * Returns `null` for lazy module loaders or unknown `ntype`s so callers fall back to fresh creation.
+     * @param {Object} item Plain child config object
+     * @returns {String|null}
+     * @protected
+     */
+    resolveItemClassName(item) {
+        let defaults = this.itemDefaults,
+            module   = item.module;
+
+        if (module) {
+            return module.isClass ? module.prototype.className : null
+        }
+
+        if (item.className) {
+            return item.className
+        }
+
+        if (item.ntype) {
+            return Neo.ntypeMap[item.ntype] || null
+        }
+
+        if (defaults?.module) {
+            return defaults.module.isClass ? defaults.module.prototype.className : null
+        }
+
+        if (defaults?.className) {
+            return defaults.className
+        }
+
+        if (defaults?.ntype) {
+            return Neo.ntypeMap[defaults.ntype] || null
+        }
+
+        return Component.prototype.className
+    }
+
+    /**
+     * @summary Resolves the reset value for a config key omitted from a same-class item config takeover.
+     * Precedence mirrors {@link #createItem}: container `itemDefaults` first, then the child class's merged
+     * static config default (deep-cloned when mutable), and `null` otherwise (with `theme` falling back to
+     * this container's theme).
+     * @param {Neo.core.Base} child Existing child instance being updated in place
+     * @param {String}        key   Config key to reset
+     * @returns {*}
+     * @protected
+     */
+    resolveItemDefault(child, key) {
+        let me       = this,
+            defaults = me.itemDefaults;
+
+        if (key === 'theme') {
+            let declared = defaults?.theme || child.constructor.config.theme;
+            child.ownsTheme = Boolean(declared);
+            return declared || me.theme
+        }
+
+        if (defaults && Object.hasOwn(defaults, key) && defaults[key] !== undefined) {
+            return Neo.clone(defaults[key], true, true)
+        }
+
+        let classConfig = child.constructor.config;
+
+        if (classConfig && Object.hasOwn(classConfig, key) && classConfig[key] !== undefined) {
+            return Neo.clone(classConfig[key], true, true)
+        }
+
+        return null
+    }
+
+    /**
      * Switches the position of 2 direct child items
      * You can either pass an index (Number) or id (String)
      * @param {Number|String} item1id
@@ -1273,6 +1525,60 @@ class Container extends Component {
             layout: me.layout?.toJSON(),
             raised: me.raised
         }
+    }
+
+    /**
+     * @summary Updates an existing same-class child instance silently in place from a new plain config object,
+     * resetting keys omitted since its previous config back to `itemDefaults` or class defaults.
+     * @param {Object}        data
+     * @param {Neo.core.Base} data.child  Existing child instance at this slot
+     * @param {Object}        data.config New plain config object for this slot
+     * @param {Number}        data.index  Slot index inside `items`
+     * @protected
+     */
+    updateItemInPlace({child, config, index}) {
+        let me       = this,
+            prevKeys = me.#appliedItemKeys.get(child),
+            nextKeys = new Set(),
+            patch    = {parentIndex: index};
+
+        for (let key in config) {
+            if (itemPatchExcludedKeys.has(key)) {
+                continue
+            }
+
+            let val = config[key];
+
+            if (val === undefined) {
+                patch[key] = me.resolveItemDefault(child, key)
+            } else {
+                nextKeys.add(key);
+                patch[key] = val
+            }
+        }
+
+        if (prevKeys) {
+            for (let key of prevKeys) {
+                if (!nextKeys.has(key) && !Object.hasOwn(patch, key)) {
+                    patch[key] = me.resolveItemDefault(child, key)
+                }
+            }
+        }
+
+        if (Object.hasOwn(patch, 'theme') && nextKeys.has('theme')) {
+            child.ownsTheme = Boolean(patch.theme)
+        }
+
+        if (patch.handlerScope === 'this') {
+            patch.handlerScope = me;
+
+            if (Neo.typeOf(patch.handler) === 'String' && Neo.typeOf(me[patch.handler]) === 'Function') {
+                patch.handler = me[patch.handler]
+            }
+        }
+
+        me.#appliedItemKeys.set(child, nextKeys);
+        child.set(patch, true)
     }
 }
 

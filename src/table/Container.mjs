@@ -259,7 +259,7 @@ class Container extends BaseContainer {
                 }
 
                 headerToolbar.vnode && VNodeUtil.unlinkRetiredReferences(headerToolbar.vnode, retired);
-                headerToolbar.items = nextColumns;
+                headerToolbar._items = nextColumns;
                 headerToolbar.createItems()
             }
 
