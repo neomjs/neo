@@ -23,13 +23,33 @@ class Grid extends GridContainer {
                 dataField: 'id',
                 text     : 'Buy',
                 width    : 150
+            },
+            {
+                component: ({gridContainer, record}) => ({
+                    module  : Button,
+                    disabled: record.locked,
+                    handler : ({timeStamp}) => gridContainer.orders.push({sell: record.symbol, timeStamp}),
+                    text    : `Sell ${record.symbol}`
+                }),
+                dataField: 'locked',
+                text     : 'Sell',
+                width    : 200
             }
         ],
+        /**
+         * @member {String} direction_='DESC'
+         */
+        direction_: 'DESC',
         /**
          * Time in ms from one sort to the next, `null` for a market that is closed
          * @member {Number|null} interval_=null
          */
-        interval_: null
+        interval_: null,
+        /**
+         * The symbol that nobody can sell from now on
+         * @member {String|null} locked_=null
+         */
+        locked_: null
     }
 
     /**
@@ -43,11 +63,26 @@ class Grid extends GridContainer {
     sorts = 0
 
     /**
+     * @param {String} value
+     * @param {String} oldValue
+     */
+    afterSetDirection(value, oldValue) {
+        oldValue && this.store.sort({direction: value, property: 'price'})
+    }
+
+    /**
      * @param {Number|null} value
      * @param {Number|null} oldValue
      */
     afterSetInterval(value, oldValue) {
         value && !oldValue && this.trade()
+    }
+
+    /**
+     * @param {String|null} value
+     */
+    afterSetLocked(value) {
+        value && (this.store.find('symbol', value)[0].locked = true)
     }
 
     /**
@@ -74,9 +109,14 @@ export const onStart = () => Neo.app({
         items : [{
             module: Grid, id: 'live-grid',
             store : {
-                module : Store,
-                data   : Array.from({length: 12}, (_, id) => ({id, price: id, symbol: `S${id}`})),
-                model  : {fields: [{name: 'id', type: 'Integer'}, {name: 'price', type: 'Float'}, {name: 'symbol', type: 'String'}]},
+                module: Store,
+                data  : Array.from({length: 12}, (_, id) => ({id, locked: id % 2 === 0, price: id, symbol: `S${id}`})),
+                model : {fields: [
+                    {name: 'id',     type: 'Integer'},
+                    {name: 'locked', type: 'Boolean'},
+                    {name: 'price',  type: 'Float'},
+                    {name: 'symbol', type: 'String'}
+                ]},
                 sorters: [{direction: 'DESC', property: 'price'}]
             }
         }]

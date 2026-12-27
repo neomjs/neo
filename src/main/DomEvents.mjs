@@ -155,10 +155,11 @@ class DomEvents extends Base {
      */
     #lastRoute = null
     /**
-     * The record ids of the nodes under the pointer when it went down
-     * @member {WeakMap} #pressedRecords=new WeakMap()
+     * What was under the pointer when it last went down on a pooled row: the nodes, their boxes, and the `data-`
+     * attributes of those that name a record
+     * @member {Object|null} #press=null
      */
-    #pressedRecords = new WeakMap()
+    #press = null
 
     /**
      * @summary Registers main-thread DOM and native font events.
@@ -366,34 +367,37 @@ class DomEvents extends Base {
      * @returns {Object}
      */
     getEventData(event) {
-        let me   = this,
-            path = event.composedPath();
+        let me       = this,
+            {target} = event,
+            path     = event.composedPath(),
+            // `detail` counts the clicks of a pointer. A key and `element.click()` pressed nothing.
+            press    = event.isTrusted && event.detail > 0 ? me.#press : null,
+            pressed  = press && event.type === 'click' ? me.getPressedPath(event, path) : null,
+            describe, result;
 
-        if (path.length < 1) {
+        if (pressed) {
+            path     = pressed;
+            [target] = pressed
+        } else if (path.length < 1) {
             // our draggable implementation will generate paths, so we do need to check for them
-            path = event.path || [];
+            path = event.path || []
         }
 
-        let result = {
-            path     : path.map(e => me.getTargetData(e, event.type, false)),
-            target   : me.getTargetData(event.target, event.type, true),
+        describe = (node, isTarget) => {
+            let data = me.getTargetData(node, event.type, isTarget);
+
+            return press?.records.has(node) ? {...data, data: press.records.get(node)} : data
+        };
+
+        result = {
+            path     : path.map(node => describe(node, false)),
+            target   : describe(target, true),
             timeStamp: event.timeStamp,
-            type     : event.type,
+            type     : event.type
         };
 
         if (event.relatedTarget) {
             result.relatedTarget = me.getTargetData(event.relatedTarget, event.type, false)
-        }
-
-        // `detail` counts the clicks of a pointer. A key and `element.click()` pressed no record.
-        if (event.isTrusted && event.detail > 0) {
-            [event.target, ...path].forEach((node, index) => {
-                let recordId = me.#pressedRecords.get(node);
-
-                if (recordId) {
-                    [result.target, ...result.path][index].data.recordId = recordId
-                }
-            })
         }
 
         return result
@@ -466,6 +470,25 @@ class DomEvents extends Base {
         }
 
         return path
+    }
+
+    /**
+     * @summary The path of a click that lost its button, because the row under the pointer has another record by now.
+     *
+     * The browser gives a click to what press and release have in common. That is only the cell, if its button is disabled
+     * or hidden for the new record. A pointer that has left the pressed button clicks what is around it, as always.
+     * @param {MouseEvent}    event
+     * @param {EventTarget[]} path
+     * @returns {EventTarget[]|null} `null` if the path of the browser is right
+     */
+    getPressedPath({clientX, clientY}, path) {
+        let {boxes, path: pressed, records} = this.#press,
+            hasChanged                      = path.some(node => records.has(node) && records.get(node).recordId !== node.dataset.recordId),
+            depth                           = hasChanged ? pressed.findIndex(node => path.includes(node)) : 0,
+            index                           = boxes.slice(0, depth).findIndex(box =>
+                clientX >= box.left && clientX <= box.right && clientY >= box.top && clientY <= box.bottom);
+
+        return index > -1 ? pressed.slice(index) : null
     }
 
     /**
@@ -1128,9 +1151,10 @@ class DomEvents extends Base {
      * @param {PointerEvent} event
      */
     onPointerDown(event) {
-        this.#pressedRecords = new WeakMap(event.composedPath()
-            .filter(({dataset}) => dataset?.recordId)
-            .map(node => [node, node.dataset.recordId]))
+        let path    = event.composedPath(),
+            records = new Map(path.filter(({dataset}) => dataset?.recordId).map(node => [node, {...node.dataset}]));
+
+        this.#press = records.size > 0 ? {boxes: path.map(node => node.getBoundingClientRect?.()), path, records} : null
     }
 
     /**

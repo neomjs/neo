@@ -1,6 +1,16 @@
 import {test, expect} from '@playwright/test';
 
-const read = (page, keys) => page.evaluate(keys => Neo.worker.App.getConfigs({id: 'live-grid', keys}), keys);
+const
+    change = (page, configs) => page.evaluate(configs => Neo.worker.App.setConfigs({id: 'live-grid', ...configs}), configs),
+    read   = (page, keys)    => page.evaluate(keys    => Neo.worker.App.getConfigs({id: 'live-grid', keys}), keys);
+
+/**
+ * @param {Page} page
+ */
+async function open(page) {
+    await page.goto('/test/playwright/component/apps/live-grid/index.html');
+    await expect(page.locator('.neo-grid-row .neo-button:visible')).toHaveCount(24)
+}
 
 /**
  * @summary Presses buttons in a grid that keeps sorting, and compares the row under the pointer with what the handlers got.
@@ -12,8 +22,7 @@ const read = (page, keys) => page.evaluate(keys => Neo.worker.App.getConfigs({id
     test(`${clicks} clicks of ${hold} ms in a live grid buy what was pressed`, async ({page}) => {
         test.setTimeout(60000);
 
-        await page.goto('/test/playwright/component/apps/live-grid/index.html');
-        await expect(page.locator('.neo-grid-row .neo-button:visible')).toHaveCount(12);
+        await open(page);
 
         const {height, width, x, y} = await page.locator('.neo-grid-row .neo-button').first().boundingBox(),
               rowHeight             = await page.locator('.neo-grid-row').first().evaluate(row => row.offsetHeight);
@@ -32,14 +41,55 @@ const read = (page, keys) => page.evaluate(keys => Neo.worker.App.getConfigs({id
             return Neo.worker.App.setConfigs({id: 'live-grid', interval: 100})
         });
 
-        for (let i = 0; i < clicks; i++) {
-            await page.mouse.click(x + width / 2, y + height / 2 + rowHeight * (i % 12), {delay: hold})
+        let count = 0;
+
+        // A fast machine is through before the grid has sorted often enough
+        for (; count < clicks || await read(page, 'sorts') < 10; count++) {
+            await page.mouse.click(x + width / 2, y + height / 2 + rowHeight * (count % 12), {delay: hold})
         }
 
         const presses = await page.evaluate(() => window.presses);
 
-        expect(presses).toHaveLength(clicks);
-        await expect.poll(() => read(page, 'orders')).toEqual(presses);
-        expect(await read(page, 'sorts')).toBeGreaterThan(5)
+        expect(presses).toHaveLength(count);
+        await expect.poll(() => read(page, 'orders')).toEqual(presses)
+    })
+});
+
+/**
+ * @summary Presses "Sell S11" in the first row, which then takes S0, a symbol that nobody can sell.
+ *
+ * The browser gives a click to what press and release have in common. With the button disabled, that is only the cell.
+ */
+Object.entries({
+    'gets the click'                                : {expected: ['sell S11', 'buy S0']},
+    'gets no click after the pointer has left it'   : {expected: ['buy S0'], leave: true},
+    'gets no click if it is disabled itself by then': {expected: ['buy S0'], locked: 'S11'}
+}).forEach(([result, {expected, leave, locked}]) => {
+    test(`a pressed button whose row takes a record with a disabled one ${result}`, async ({page}) => {
+        await open(page);
+
+        const row    = page.locator('.neo-grid-row').first(),
+              button = row.locator('[data-field="locked"] .neo-button'),
+              box    = await button.boundingBox(),
+              cell   = await row.locator('[data-field="locked"]').boundingBox(),
+              y      = box.y + box.height / 2;
+
+        await expect(button).toHaveText('Sell S11');
+        await page.mouse.move(box.x + box.width / 2, y);
+        await page.mouse.down();
+
+        locked && await change(page, {locked});
+        await change(page, {direction: 'ASC'});
+        await expect(button).toHaveText('Sell S0');
+        await expect(button).toBeDisabled();
+
+        leave && await page.mouse.move(cell.x + cell.width - 5, y);
+        await page.mouse.up();
+
+        // This click arrives after the one in question
+        await row.locator('.neo-button').first().click();
+
+        await expect.poll(async () => (await read(page, 'orders')).map(({sell, symbol}) => sell ? `sell ${sell}` : `buy ${symbol}`))
+            .toEqual(expected)
     })
 });

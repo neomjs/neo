@@ -918,8 +918,8 @@ class Row extends Component {
     /**
      * @summary Pairs the ids in a cell component with those of the same cell in another row.
      *
-     * Both cells come from one column, so their children match one by one. A child that finds another class there gets no
-     * partner: an event reaches the right component or none.
+     * Both cells come from one column, so their children match one by one. A child that finds another class there, or
+     * something disabled or hidden, gets no partner: an event reaches the right component or none.
      * @param {Neo.component.Abstract} [from]
      * @param {Neo.component.Abstract} [to]
      * @returns {Array<Array<String>>} The id of a component in `from`, and the one of its partner if there is one
@@ -930,9 +930,10 @@ class Row extends Component {
             return []
         }
 
-        let children = to ? ComponentManager.getDirectChildren(to.id) : [];
+        let partner  = to?.disabled || to?.hidden ? null : to,
+            children = partner ? ComponentManager.getDirectChildren(partner.id) : [];
 
-        return [[from.id, to?.id], ...ComponentManager.getDirectChildren(from.id).flatMap((child, index) =>
+        return [[from.id, partner?.id], ...ComponentManager.getDirectChildren(from.id).flatMap((child, index) =>
             this.pairIds(child, children[index]?.constructor === child.constructor ? children[index] : null))]
     }
 

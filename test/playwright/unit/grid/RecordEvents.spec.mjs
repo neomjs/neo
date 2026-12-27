@@ -258,6 +258,36 @@ test.describe('An event in a grid row belongs to the record that the page showed
         expect(events).toEqual([['cellClick', 5, 'price'], ['rowClick', 5]])
     });
 
+    ['disabled', 'hidden'].forEach(state => {
+        test(`a button that is ${state} for its record by now runs nothing, alone or in a container`, async () => {
+            await createGrid([nameColumn, {
+                component: ({record}) => ({module: Button, [state]: record.name === 'Closed', handler() {calls.push(record.id)}}),
+                dataField: 'price',
+                text     : 'Buy',
+                width    : 100
+            }, {
+                component: ({record}) => ({module: Container, [state]: record.name === 'Closed', items: [{module: Button, handler() {calls.push(this.up().record.id)}}]}),
+                dataField: 'id',
+                text     : 'Actions',
+                width    : 100
+            }]);
+
+            const row = rowOf(5), clicks = [eventOn(row, 'price'), eventOn(row, 'id', row.components.id.items[0])];
+
+            store.sorters = [{direction: 'DESC', property: 'price'}];
+            await settle();
+            clicks.forEach(click => fire('click', click));
+            expect(calls).toEqual([5, 5]);
+
+            store.get(5).name = 'Closed';
+            await settle();
+            clicks.forEach(click => fire('click', click));
+
+            expect(calls).toEqual([5, 5]);
+            expect(events.at(-1)).toEqual(['rowClick', 5])
+        })
+    });
+
     test('a key press and a locked column follow the record too', async () => {
         await createGrid([{...nameColumn, locked: 'start'}, {
             component: ({record}) => ({module: KeyCell, onPress: () => calls.push(record.id)}),
