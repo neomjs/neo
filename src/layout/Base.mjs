@@ -1,5 +1,6 @@
-import Base     from '../core/Base.mjs';
-import NeoArray from '../util/Array.mjs';
+import Base           from '../core/Base.mjs';
+import NeoArray       from '../util/Array.mjs';
+import {isDescriptor} from '../core/ConfigSymbols.mjs';
 
 /**
  * @summary The base class for all other layouts, usable directly to create a container without a layout.
@@ -20,16 +21,16 @@ class Layout extends Base {
         ntype: 'layout-base',
         /**
          * The name of the App this layout belongs to
-         * @member {String|null} appName_=null
+         * @member {String|null} appName_={[isDescriptor]: true, blueprint: false, value: null}
          * @reactive
          */
-        appName_: null,
+        appName_: {[isDescriptor]: true, blueprint: false, value: null},
         /**
          * The id of the Container instance this layout is bound to
-         * @member {?String} containerId=null
+         * @member {String|null} containerId={[isDescriptor]: true, blueprint: false, value: null}
          * @protected
          */
-        containerId: null,
+        containerId: {[isDescriptor]: true, blueprint: false, value: null},
         /**
          * A layout specific CSS selector which gets added to Container the layout is bound to.
          * @member {String|null} containerCls_=null
@@ -44,10 +45,10 @@ class Layout extends Base {
          */
         isLayout: true,
         /**
-         * @member {Number|null} windowId_=null
+         * @member {Number|null} windowId_={[isDescriptor]: true, blueprint: false, value: null}
          * @reactive
          */
-        windowId_: null
+        windowId_: {[isDescriptor]: true, blueprint: false, value: null}
     }
 
     /**
@@ -95,6 +96,26 @@ class Layout extends Base {
         if (containerCls) {
             container[silent ? 'setSilent' : 'set']({wrapperCls: NeoArray.add(container.wrapperCls, containerCls)})
         }
+    }
+
+    /**
+     * @summary The styles this layout writes into its container. {@link Neo.core.Base#toConfig} leaves them out.
+     * @returns {Object}
+     * @protected
+     */
+    getContainerStyle() {
+        return {}
+    }
+
+    /**
+     * @summary The styles this layout gives to an item that brings none of its own. {@link Neo.core.Base#toConfig} leaves
+     * them out.
+     * @param {Neo.component.Base} item
+     * @returns {Object}
+     * @protected
+     */
+    getItemStyle(item) {
+        return {}
     }
 
     /**

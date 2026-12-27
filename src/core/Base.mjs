@@ -1,4 +1,5 @@
 import {buffer, debounce, intercept, resolveCallback, throttle} from '../util/Function.mjs';
+import Blueprint                                                from './Blueprint.mjs';
 import Compare                                                  from '../core/Compare.mjs';
 import Util                                                     from '../core/Util.mjs';
 import Config                                                   from './Config.mjs';
@@ -142,26 +143,26 @@ class Base {
         interceptRemotes: null,
         /**
          * Neo.create() will change this flag to true after the onConstructed() chain is done.
-         * @member {Boolean} isConstructed=false
+         * @member {Boolean} isConstructed={[isDescriptor]: true, blueprint: false, value: false}
          * @protected
          */
-        isConstructed: false,
+        isConstructed: {[isDescriptor]: true, blueprint: false, value: false},
         /**
          * This config will be set to `true` as the very first action within the `destroy()` method.
          * Effects can observe this config to clean themselves up.
-         * @member {Boolean} isDestroying_=false
+         * @member {Boolean} isDestroying_={[isDescriptor]: true, blueprint: false, value: false}
          * @protected
          * @reactive
          */
-        isDestroying_: false,
+        isDestroying_: {[isDescriptor]: true, blueprint: false, value: false},
         /**
          * The config will get set to `true` once the Promise of `async initAsync()` is resolved.
          * You can use `afterSetIsReady()` to get notified once the ready state is reached.
          * For observable classes, this will also fire a `ready` event.
-         * @member {Boolean} isReady_=false
+         * @member {Boolean} isReady_={[isDescriptor]: true, blueprint: false, value: false}
          * @reactive
          */
-        isReady_: false,
+        isReady_: {[isDescriptor]: true, blueprint: false, value: false},
         /**
          * Add mixins as an array of classNames, imported modules or a mixed version
          * @member {String[]|Neo.core.Base[]|null} mixins=null
@@ -179,12 +180,13 @@ class Base {
          *
          * ONLY supported for singletons.
          *
-         * @member {Object|null} remote_={[isDescriptor]: true, merge: 'deepArrays', value: null}
+         * @member {Object|null} remote_={[isDescriptor]: true, blueprint: false, merge: 'deepArrays', value: null}
          * @protected
          * @reactive
          */
         remote_: {
             [isDescriptor]: true,
+            blueprint     : false,
             merge         : 'deepArrays',
             value         : null
         }
@@ -209,6 +211,12 @@ class Base {
      * @private
      */
     #configSubscriptionCleanups = new Set()
+    /**
+     * The names of the fields somebody passed in which the class does not declare, such as the `flex` of a container item.
+     * @member {Set<String>|null} #passedFields=null
+     * @private
+     */
+    #passedFields = null
     /**
      * A promise that resolves when the instance is fully initialized (after initAsync() completes).
      * @member {Promise<void>|null} #readyPromise
@@ -477,8 +485,12 @@ class Base {
      */
     bindCallback(fn, originName, scope=this, originScope=this) {
         if (fn && Neo.isString(fn)) {
-            let handler = resolveCallback(fn, scope);
-            originScope[originName] = handler.fn.bind(handler.scope)
+            let handler  = resolveCallback(fn, scope),
+                callback = handler.fn.bind(handler.scope);
+
+            // The config holds the function from now on. toConfig() still says the name.
+            callback.callbackName   = fn;
+            originScope[originName] = callback
         }
     }
 
@@ -559,6 +571,64 @@ class Base {
         }
 
         me.isDestroyed = true
+    }
+
+    /**
+     * @summary Keeps an id that somebody chose.
+     *
+     * One from the generator is a new one next time, and so is an id that a class builds on it, such as
+     * `neo-textfield-1-trigger-clear` or `neo-state-provider-1__people`.
+     * @param {String|null} value
+     * @returns {String|null|undefined}
+     * @protected
+     */
+    getAuthoredId(value) {
+        return value?.startsWith(IdGenerator.base) && /-\d+(-|_|$)/.test(value) ? undefined : value
+    }
+
+    /**
+     * @summary The values this instance has when nobody sets any. {@link #toConfig} leaves out what equals them.
+     * @param {Object} [config] What the owner's default says about this instance
+     * @returns {Object} `className` is `null` unless the owner knows the class, so an instance says what it is
+     * @protected
+     */
+    getBlueprintBaseline(config) {
+        return {...this.constructor.config, className: null, ...config}
+    }
+
+    /**
+     * @summary The keys that {@link #toConfig} looks at: the configs of the class, and the fields somebody passed in.
+     *
+     * A config with `blueprint: false` in its descriptor belongs to the runtime and stays out. So do `module` and
+     * `ntype`, since `className` names the class.
+     * @returns {String[]}
+     * @protected
+     */
+    getBlueprintKeys() {
+        let {config, configDescriptors} = this.constructor;
+
+        return [...Object.keys(config), ...this.#passedFields || []].filter(key =>
+            key !== 'module' && key !== 'ntype' && configDescriptors[key]?.blueprint !== false)
+    }
+
+    /**
+     * @summary What a key says in {@link #toConfig}: the stored value, as its hook returns it.
+     *
+     * A class that writes something of its own into a config defines `getAuthored<Key>(value)` and returns only what
+     * somebody chose, such as {@link Neo.container.Base#getAuthoredItems}. `undefined` leaves the key out. Something that
+     * was taken away is `null` or empty, so it stays away where a default would bring it back.
+     *
+     * The public getter is not involved, since a `beforeGet` hook may create an instance.
+     * @param {String} key
+     * @returns {*}
+     * @protected
+     */
+    getBlueprintValue(key) {
+        let me    = this,
+            hook  = `getAuthored${Neo.capitalize(key)}`,
+            value = me.isConfig(key) ? me[`_${key}`] : me[key] ?? null;
+
+        return me[hook] ? me[hook](value) : value
     }
 
     /**
@@ -742,6 +812,17 @@ class Base {
         // AND it is present as a defined config in the merged static config hierarchy.
         // Neo.setupClass() removes the underscore from the static config keys.
         return me.#configs[key] || (Neo.hasPropertySetter(me, key) && (key in me.constructor.config))
+    }
+
+    /**
+     * @summary Tells whether a config builds this instance as it is now. {@link #toConfig} asks it for an instance that
+     * came from a default. Override it where a class may be written in a short form.
+     * @param {Neo.core.Base|Object|String|null} config
+     * @returns {Boolean}
+     * @protected
+     */
+    matchesConfig(config) {
+        return Blueprint.matchesConfig(this, config)
     }
 
     /**
@@ -1220,9 +1301,15 @@ Give the config its default with a plain '${key}' entry in static config, or ren
         let me = this;
 
         Object.entries(config).forEach(([key, value]) => {
-            if (!me.isConfig(key) && !Neo.hasPropertySetter(me, key)) {
-                me[key] = value;
-                delete config[key]
+            if (!me.isConfig(key)) {
+                if (!Object.hasOwn(me.constructor.config, key) && !key.startsWith('_')) {
+                    (me.#passedFields ??= new Set()).add(key)
+                }
+
+                if (!Neo.hasPropertySetter(me, key)) {
+                    me[key] = value;
+                    delete config[key]
+                }
             }
         });
 
@@ -1372,6 +1459,27 @@ Give the config its default with a plain '${key}' entry in static config, or ren
         }
 
         return res
+    }
+
+    /**
+     * @summary Reads this instance back as the data that builds it: its class, and every config that somebody chose.
+     *
+     * The result is plain JSON, so it can be stored, sent and handed to `Neo.create()` again. It shows the instance as
+     * it is now, changes at runtime included. {@link #toJSON} is the other view: it describes a live instance for
+     * inspection, and nothing can be built from it.
+     *
+     * Data has no word for a function that was passed in, unless a config names a method. Such a value stays out, and
+     * `options.missing` gets its path.
+     * @example
+     * const missing = [], data = JSON.stringify(view.toConfig({missing}));
+     * // later, or in another app which has loaded the same classes
+     * container.add(JSON.parse(data));
+     * @param {Object}   [options={}]
+     * @param {String[]} [options.missing] Collects the paths of the values which data cannot say
+     * @returns {Object}
+     */
+    toConfig(options) {
+        return Blueprint.read(this, options)
     }
 
     /**

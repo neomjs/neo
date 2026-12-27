@@ -1027,6 +1027,13 @@ If you intended to create custom logic, use the 'beforeGet${Neo.capitalize(key)}
                 //    The 'value' property of the descriptor is then used as the actual config value.
                 if (Neo.isObject(value) && value[isDescriptor] === true) {
                     currentConfigDescriptors[baseKey] = Neo.clone(value, true); // Deep clone to prevent mutation
+
+                    // Without a value, a descriptor adds rules to an inherited config, which keeps its default
+                    if (!isReactive && !Object.hasOwn(value, 'value') && Object.hasOwn(config, key)) {
+                        delete cfg[key];
+                        return
+                    }
+
                     value = value.value; // Use the descriptor's value as the config value
 
                     if (!isReactive) {

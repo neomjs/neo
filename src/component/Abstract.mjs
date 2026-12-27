@@ -1,4 +1,5 @@
 import Base             from '../core/Base.mjs';
+import Blueprint        from '../mixin/Blueprint.mjs';
 import Catalog          from '../localization/Catalog.mjs';
 import ClassSystemUtil  from '../util/ClassSystem.mjs';
 import ComponentManager from '../manager/Component.mjs';
@@ -22,6 +23,7 @@ const
  * `vdom`, or {@link Neo.functional.component.Base} for one written as `createVdom()`.
  * @class Neo.component.Abstract
  * @extends Neo.core.Base
+ * @mixes Neo.mixin.Blueprint
  * @mixes Neo.component.mixin.DomEvents
  * @mixes Neo.core.Observable
  * @mixes Neo.component.mixin.VdomLifecycle
@@ -47,10 +49,10 @@ class Abstract extends Base {
         additionalThemeFiles: null,
         /**
          * The name of the App this component belongs to
-         * @member {String|null} appName_=null
+         * @member {String|null} appName_={[isDescriptor]: true, blueprint: false, value: null}
          * @reactive
          */
-        appName_: null,
+        appName_: {[isDescriptor]: true, blueprint: false, value: null},
         /**
          * Bind configs to state.Provider data properties.
          * @member {Object|null} bind_={[isDescriptor]:true,merge:'deep',value:null}
@@ -70,11 +72,11 @@ class Abstract extends Base {
         /**
          * Convenience shortcut to access the data config of the closest state.Provider.
          * Read only.
-         * @member {Object} data_=null
+         * @member {Object} data_={[isDescriptor]: true, blueprint: false, value: null}
          * @protected
          * @reactive
          */
-        data_: null,
+        data_: {[isDescriptor]: true, blueprint: false, value: null},
         /**
          * Text direction attribute (`'ltr'`, `'rtl'`, or `'auto'`) applied to this component's VDOM root.
          * `null` leaves the attribute unset so direction inherits from the host document or ancestor.
@@ -124,9 +126,9 @@ class Abstract extends Base {
          */
         localized_: false,
         /**
-         * @member {Neo.core.Base[]} mixins=[DomEvents, Observable, VdomLifecycle]
+         * @member {Neo.core.Base[]} mixins=[Blueprint, DomEvents, Observable, VdomLifecycle]
          */
-        mixins: [DomEvents, Observable, VdomLifecycle],
+        mixins: [Blueprint, DomEvents, Observable, VdomLifecycle],
         /**
          * Override specific stateProvider data properties.
          * This will merge the content.
@@ -135,26 +137,38 @@ class Abstract extends Base {
         modelData: null,
         /**
          * True after the component initVnode() method was called. Also fires the rendered event.
-         * @member {Boolean} mounted_=false
+         * @member {Boolean} mounted_={[isDescriptor]: true, blueprint: false, value: false}
          * @protected
          * @reactive
          */
-        mounted_: false,
+        mounted_: {[isDescriptor]: true, blueprint: false, value: false},
+        /**
+         * Whether a container item declares its theme. Other component owners manage their own propagation.
+         * @member {Boolean|null} ownsTheme={[isDescriptor]: true, blueprint: false, value: null}
+         * @protected
+         */
+        ownsTheme: {[isDescriptor]: true, blueprint: false, value: null},
         /**
          * If the parentId does not match a neo component id, you can manually set this value for finding
          * view controllers or state providers.
          * Use case: manually dropping components into a vdom structure
-         * @member {Neo.component.Base|null} parentComponent_=null
+         * @member {Neo.component.Base|null} parentComponent_={[isDescriptor]: true, blueprint: false, value: null}
          * @protected
          * @reactive
          */
-        parentComponent_: null,
+        parentComponent_: {[isDescriptor]: true, blueprint: false, value: null},
         /**
          * The parent component id or document.body
-         * @member {String} parentId_='document.body'
+         * @member {String} parentId_={[isDescriptor]: true, blueprint: false, value: 'document.body'}
          * @reactive
          */
-        parentId_: 'document.body',
+        parentId_: {[isDescriptor]: true, blueprint: false, value: 'document.body'},
+        /**
+         * The index a container item had when its container created it
+         * @member {Number|null} parentIndex={[isDescriptor]: true, blueprint: false, value: null}
+         * @protected
+         */
+        parentIndex: {[isDescriptor]: true, blueprint: false, value: null},
         /**
          * @member {Boolean} saveScrollPosition=true
          */
@@ -178,10 +192,10 @@ class Abstract extends Base {
         },
         /**
          * The custom windowIs (timestamp) this component belongs to
-         * @member {Number|null} windowId_=null
+         * @member {Number|null} windowId_={[isDescriptor]: true, blueprint: false, value: null}
          * @reactive
          */
-        windowId_: null
+        windowId_: {[isDescriptor]: true, blueprint: false, value: null}
     }
 
     /**
@@ -635,6 +649,24 @@ class Abstract extends Base {
         // The parent's stored vnode must stop naming a component the registry no longer knows, while the
         // DOM node stays until the parent's next update removes it: kept as the vnode it last rendered
         updateParentVdom && parent?.vnode && VNodeUtil.unlinkRetiredReferences(parent.vnode, {[id]: vnode})
+    }
+
+    /**
+     * @param {String|null} value
+     * @returns {String|null|undefined} `undefined` for a direction that the locale provider has written
+     * @protected
+     */
+    getAuthoredDir(value) {
+        return value === this.#attributeLocaleProvider?.getAppliedAttributes(this)?.dir ? undefined : value
+    }
+
+    /**
+     * @param {String|null} value
+     * @returns {String|null|undefined} `undefined` for a language that the locale provider has written
+     * @protected
+     */
+    getAuthoredLang(value) {
+        return value === this.#attributeLocaleProvider?.getAppliedAttributes(this)?.lang ? undefined : value
     }
 
     /**
