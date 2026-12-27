@@ -472,6 +472,29 @@ test.describe('Neo.draggable.DragZone', () => {
         }
     });
 
+    test('edge-scroll band configs default to 250 and forward through getMainThreadConfigs() (#25122)', () => {
+        const
+            owner = Neo.create(Component, {appName: 'DraggableDragZoneTest', id: 'dragzone-edge-gap-owner'}),
+            zone  = Neo.create(DragZone, {
+                appName    : 'DraggableDragZoneTest',
+                dragElement: {id: owner.id},
+                owner,
+                windowId   : 'test-window-1'
+            });
+
+        try {
+            expect(zone.scrollEdgeGapLeft).toBe(250);
+            expect(zone.scrollEdgeGapTop).toBe(250);
+            expect(zone.getMainThreadConfigs()).toMatchObject({scrollEdgeGapLeft: 250, scrollEdgeGapTop: 250});
+
+            zone.set({scrollEdgeGapLeft: 48, scrollEdgeGapTop: 0});
+            expect(zone.getMainThreadConfigs()).toMatchObject({scrollEdgeGapLeft: 48, scrollEdgeGapTop: 0})
+        } finally {
+            !zone.isDestroyed && zone.destroy();
+            !owner.isDestroyed && owner.destroy()
+        }
+    });
+
     test('createDragProxy honors both the released 14.1.0 positional signal and data.signal (#23776)', async () => {
         const
             dragElement = {id: 'abort-tab', cls: ['neo-tab-header-button'], cn: [{id: 'abort-text', tag: 'span', text: 'Signal'}]},
