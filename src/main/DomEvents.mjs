@@ -18,6 +18,7 @@ const globalDomEvents = [
     {name: 'mouseenter',  handler: 'onMouseEnter', options: {capture: true}},
     {name: 'mouseleave',  handler: 'onMouseLeave', options: {capture: true}},
     {name: 'mouseup',     handler: 'onMouseUp'},
+    {name: 'pointerdown', handler: 'onPointerDown', options: {capture: true, passive: true}},
     {name: 'scroll',      handler: 'onScroll',     options: {capture: true}},
     {name: 'wheel',       handler: 'onWheel',      options: {passive: true}}
 ];
@@ -153,6 +154,11 @@ class DomEvents extends Base {
      * @member {String|null} #lastRoute=null
      */
     #lastRoute = null
+    /**
+     * The record ids of the nodes under the pointer when it went down
+     * @member {WeakMap} #pressedRecords=new WeakMap()
+     */
+    #pressedRecords = new WeakMap()
 
     /**
      * @summary Registers main-thread DOM and native font events.
@@ -353,11 +359,15 @@ class DomEvents extends Base {
     }
 
     /**
+     * @summary Describes an event for the App worker: its target, and the nodes from there to the document.
+     *
+     * A pooled row can change its record between press and release. A click then names the record that was pressed.
      * @param {Event} event
      * @returns {Object}
      */
     getEventData(event) {
-        let path = event.composedPath();
+        let me   = this,
+            path = event.composedPath();
 
         if (path.length < 1) {
             // our draggable implementation will generate paths, so we do need to check for them
@@ -365,14 +375,25 @@ class DomEvents extends Base {
         }
 
         let result = {
-            path     : path.map(e => this.getTargetData(e, event.type, false)),
-            target   : this.getTargetData(event.target, event.type, true),
+            path     : path.map(e => me.getTargetData(e, event.type, false)),
+            target   : me.getTargetData(event.target, event.type, true),
             timeStamp: event.timeStamp,
             type     : event.type,
         };
 
         if (event.relatedTarget) {
-            result.relatedTarget = this.getTargetData(event.relatedTarget, event.type, false)
+            result.relatedTarget = me.getTargetData(event.relatedTarget, event.type, false)
+        }
+
+        // `detail` counts the clicks of a pointer. A key and `element.click()` pressed no record.
+        if (event.isTrusted && event.detail > 0) {
+            [event.target, ...path].forEach((node, index) => {
+                let recordId = me.#pressedRecords.get(node);
+
+                if (recordId) {
+                    [result.target, ...result.path][index].data.recordId = recordId
+                }
+            })
         }
 
         return result
@@ -1100,6 +1121,16 @@ class DomEvents extends Base {
      */
     onPageHide(event) {
         event.persisted || this.onBeforeUnload(event)
+    }
+
+    /**
+     * @summary Notes which records are under the pointer, before a pooled row can show others.
+     * @param {PointerEvent} event
+     */
+    onPointerDown(event) {
+        this.#pressedRecords = new WeakMap(event.composedPath()
+            .filter(({dataset}) => dataset?.recordId)
+            .map(node => [node, node.dataset.recordId]))
     }
 
     /**

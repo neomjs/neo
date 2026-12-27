@@ -647,7 +647,10 @@ class GridBody extends Component {
             record    = me.getRecord(id)
         }
 
-        me.gridContainer.fire(eventName, {body: me, data, dataField, record})
+        // The record can be gone before its event arrives
+        if (record || !recordId) {
+            me.gridContainer.fire(eventName, {body: me, data, dataField, record})
+        }
     }
 
     /**
@@ -667,11 +670,13 @@ class GridBody extends Component {
             }
         }
 
-        if (!record) {
+        if (!recordId) {
             record = me.getRecord(id)
         }
 
-        me.gridContainer.fire(eventName, {body: me, data, record})
+        if (record || !recordId) {
+            me.gridContainer.fire(eventName, {body: me, data, record})
+        }
     }
 
     /**
