@@ -29,6 +29,13 @@ class Application extends Base {
          */
         ntype: 'application',
         /**
+         * Verbs allowed per writer kind, e.g. `{person: ['set'], agent: [], remote: []}`.
+         * {@link Neo.manager.Action} reads the owning app's grants on each run. With no grants configured,
+         * a person may set, create and remove. Agents and remotes have no verbs. A call needs an explicit grant.
+         * @member {Object|null} actionGrants=null
+         */
+        actionGrants: null,
+        /**
          * @member {String|null} appThemeFolder=null
          */
         appThemeFolder: null,

@@ -134,6 +134,29 @@
         ]
     },
     {
+        "id": "grid-deal-actions",
+        "featured": false,
+        "alsoIn": ["state"],
+        "image": "devmode/grid-deal-actions-14.jpg",
+        "hasLightCover": true,
+        "name": "One Action, Two Deal Desks",
+        "sourceUrl": "examples/grid/dealActions",
+        "urls": {
+            "devmode": "examples/grid/dealActions/index.html",
+            "dist_dev": "dist/development/examples/grid/dealActions/index.html",
+            "dist_esm": "dist/esm/examples/grid/dealActions/index.html",
+            "dist_prod": "dist/production/examples/grid/dealActions/index.html"
+        },
+        "hiddenIn": [],
+        "family": "grid-table",
+        "environments": ["Desktop", "Mobile"],
+        "order": 136,
+        "component": "Grid",
+        "feature": "Two apps run the same JSON button action with different permissions.",
+        "lookFor": "Mark Harbor Museum won in both desks. Only Sales changes. Undo there and compare the row and form.",
+        "keywords": ["actions", "handler", "permissions", "undo", "StoreHistory"]
+    },
+    {
         "id": "table-filtering",
         "featured": false,
         "image": "devmode/table-filtering-14.jpg",

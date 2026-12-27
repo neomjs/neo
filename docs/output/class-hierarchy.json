@@ -546,6 +546,7 @@
  "Neo.main.gesture.Transform": "Neo.core.Base",
  "Neo.main.gesture.Translation": "Neo.core.Base",
  "Neo.main.mixin.TouchDomEvents": "Neo.core.Base",
+ "Neo.manager.Action": "Neo.core.Base",
  "Neo.manager.Base": "Neo.collection.Base",
  "Neo.manager.ClassHierarchy": "Neo.manager.Base",
  "Neo.manager.Component": "Neo.manager.Base",
