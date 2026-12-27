@@ -1,0 +1,18 @@
+/* The static shell follows the window color scheme before the Neo theme arrives.
+   Retire it when the real viewport lands, including an empty vessel or a boot failure view. */
+#workstation-boot-status {
+    align-content: center;
+    background: Canvas;
+    color: CanvasText;
+    display: grid;
+    font: 1rem system-ui, sans-serif;
+    inset: 0;
+    padding: 1rem;
+    pointer-events: none;
+    position: fixed;
+    text-align: center;
+}
+
+body:has(.workstation-viewport) #workstation-boot-status {
+    display: none;
+}
