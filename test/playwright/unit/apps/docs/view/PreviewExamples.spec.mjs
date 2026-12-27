@@ -124,7 +124,21 @@ test('a running example stands right before the members, and leaves the first pa
     expect(findNode(more.cn, 'mixins-line')).toBeDefined()
 });
 
-test('without a running example the whole description stays open', () => {
+test('the import keeps its clipboard index when the stage finishes loading', () => {
+    const stage  = {configs: [{name: 'text'}]},
+          reader = createReader({article: {...live, items: [stage]}, codeBlocks: []}),
+          record = {...button, importName: 'Button', isEngineSource: true, repoPath: 'src/button/Base.mjs'},
+          index  = findNode(reader.renderClass(record), 'md-code-copy').data.codeIndex;
+
+    stage.controls    = {getCode: () => ({code: 'example'})};
+    reader.codeBlocks = [];
+    reader.renderClass(record);
+
+    expect(reader.codeBlocks[index]).toBe("import Button from '../../../node_modules/neo.mjs/src/button/Base.mjs';");
+    expect(reader.codeBlocks).toContain('example')
+});
+
+test('without a running example a short description stays open', () => {
     const page = renderPage(linksOnly, {...button, description: 'A button.\n\nIt opens menus.', mixins: ['Neo.core.Observable']});
 
     expect(findNode(page, 'class-stage')).toBeUndefined();

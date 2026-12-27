@@ -698,7 +698,8 @@ test('generator-to-reader replay preserves installation-specific mixin overrides
             set               : values => Object.assign(view, values),
             renderReference() {}
         });
-        view.article = {items: []};
+        view.article    = {items: []};
+        view.codeBlocks = [];
         Object.defineProperty(view, 'docsRoot', {value: new URL('http://127.0.0.1:8080/docs/')});
         Object.defineProperty(view, 'headingId', {value: 'test-reader__main-heading'});
         Object.defineProperty(view, 'id', {value: 'test-reader'});

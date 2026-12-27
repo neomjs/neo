@@ -208,9 +208,13 @@ async function resolveSourceFiles(globs, cwd, excludePattern) {
  * @param {String[]}      [params.appNames=[]]
  * @param {Boolean}       params.isEngine
  * @param {Set<String>}   [params.skipFiles=null]
+ * @param {Map}           [params.importCounts] Default import frequencies for the reader.
+ * @param {Boolean}       [params.importsOnly] Count bindings without adding classes.
  * @returns {Promise<{rawClasses: Object[], resolvedList: String[]}>}
  */
-export async function extractWorkspaceClasses({cwd, files, excludePattern, appNames = [], isEngine, skipFiles = null}) {
+export async function extractWorkspaceClasses({
+    cwd, files, excludePattern, appNames = [], isEngine, skipFiles = null, importCounts, importsOnly
+}) {
     const resolvedList = await resolveSourceFiles(files, cwd, excludePattern),
           rawClasses   = [];
 
@@ -227,7 +231,9 @@ export async function extractWorkspaceClasses({cwd, files, excludePattern, appNa
 
         const isEngineSource = isEngine || relFile.startsWith('node_modules/neo.mjs/'),
               repoPath       = isEngineSource ? relFile.replace(/^node_modules\/neo\.mjs\//, '') : null,
-              extracted      = extractFileClasses({absPath, appNames, isEngineSource, repoPath, source, srcPath: relFile});
+              extracted      = extractFileClasses({
+                  absPath, appNames, importCounts, importsOnly, isEngineSource, repoPath, source, srcPath: relFile
+              });
 
         for (const cls of extracted) {
             rawClasses.push(cls)
@@ -235,6 +241,21 @@ export async function extractWorkspaceClasses({cwd, files, excludePattern, appNa
     }
 
     return {rawClasses, resolvedList}
+}
+
+/**
+ * @summary Uses the most common default binding, breaking ties by name. Qualifies unused generic names.
+ * @param {Object} cls
+ * @param {Map} importCounts
+ * @returns {String}
+ */
+function preferredImportName({name, namespace, repoPath, source}, importCounts) {
+    const counts = importCounts.get(repoPath || source),
+          parent = namespace?.split('.').at(-1);
+
+    if (counts) return [...counts].sort(([a, x], [b, y]) => y - x || a.localeCompare(b))[0][0];
+
+    return parent && (name === 'Base' || name === 'Container') ? parent[0].toUpperCase() + parent.slice(1) + name : name
 }
 
 /**
@@ -313,8 +334,19 @@ export async function buildReferencePreview({
           targetDir    = path.resolve(outputDir || path.join(cwd, 'docs/output')),
           globs        = files || [`${neoPrefix}src/**/*.mjs`, `${neoPrefix}ai/**/*.mjs`, `${neoPrefix}docs/app/**/*.mjs`];
 
-    const {rawClasses, resolvedList} = await extractWorkspaceClasses({
-        appNames, cwd, excludePattern, files: globs, isEngine
+    const importCounts               = new Map(),
+          {rawClasses, resolvedList} = await extractWorkspaceClasses({
+              appNames, cwd, excludePattern, files: globs, importCounts, isEngine
+          });
+
+    // Count callers outside the catalog too, including examples and _export modules.
+    await extractWorkspaceClasses({
+        appNames, cwd: resolvedRoot, importCounts, importsOnly: true, isEngine: true,
+        files    : fsSync.globSync('{src,apps,docs,examples}/**/*.mjs', {
+            cwd    : resolvedRoot,
+            exclude: ['**/dist/**', 'docs/output/**', '**/node_modules/**']
+        }),
+        skipFiles: new Set(resolvedList.filter(file => file.startsWith(neoPrefix)).map(file => file.slice(neoPrefix.length)))
     });
 
     // The lightweight tag checker also imports this module, before a workspace adds its build tools.
@@ -414,7 +446,8 @@ export async function buildReferencePreview({
                       revision      : clsRevision.status === 'verified' ? clsRevision.commit : null,
                       examples,
                       ...clsMeta,
-                      members       : compactOwnMembers
+                      importName: preferredImportName(cls, importCounts),
+                      members   : compactOwnMembers
                   };
 
             const classIdx = classEntries.length;

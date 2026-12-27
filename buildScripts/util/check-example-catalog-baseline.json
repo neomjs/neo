@@ -192,6 +192,10 @@
         "why": "listed before the check"
     },
     {
+        "path": "examples/toolbar/base",
+        "why": "Dock control workbench for the Neo.toolbar.Base reference page. The Portal catalogue features toolbar/application."
+    },
+    {
         "path": "examples/toolbar/paging",
         "why": "listed before the check"
     },
