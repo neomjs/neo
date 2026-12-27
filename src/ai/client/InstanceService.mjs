@@ -41,6 +41,12 @@ class InstanceService extends Service {
     }
 
     /**
+     * @member {WeakMap} #propertyTargets Per-instance identities for local replay, including when a public id is reused.
+     * @private
+     */
+    #propertyTargets = new WeakMap()
+
+    /**
      * Aborts the requester's open named transaction — the `abort_transaction` Neural Link tool. Discards the batch
      * {@link #beginTransaction} opened (`open → aborted`, dropped, never undoable) WITHOUT committing it. The forward
      * mutations **remain applied** to the UI (they were enforcement-granted when made); only the undo-record is
@@ -348,7 +354,7 @@ class InstanceService extends Service {
     }
 
     /**
-     * Builds the reverse-op for a `set_instance_properties` write — `set⁻¹ = set(oldValues)`, capturing the pre-set
+     * @summary Builds the reverse-op for a `set_instance_properties` write — `set⁻¹ = set(oldValues)`, capturing the pre-set
      * values. Returns `null` for a legacy / unattributed write (no writer identity ⇒ no per-writer undo stack) or an
      * unresolvable target, so {@link #recordUndo} no-ops. The reverse is a re-dispatchable validated tool descriptor —
      * data-not-code, per the Neural Link capability boundary.
@@ -371,14 +377,24 @@ class InstanceService extends Service {
             return null
         }
 
-        let oldValues = {};
+        let me = this, oldValues;
 
-        Object.keys(properties).forEach(key => {
-            oldValues[key] = this.safeSerialize(Neo.ns(key, false, instance))
-        });
+        try {
+            let {values} = me.getPropertyEndpoint(instance, properties);
+
+            // Only names reported as unknown are outside the inverse. A declared undefined
+            // property cannot round-trip through JSON, so it must invalidate the capture.
+            for (const key of Object.keys(values)) {
+                if (!(key in instance)) delete values[key]
+            }
+            oldValues = JSON.parse(JSON.stringify(values));
+            if (!Neo.isEqual(values, oldValues)) oldValues = null
+        } catch {
+            oldValues = null
+        }
 
         return {
-            sequenceId  : `${id}:${++this.undoSequence}`,
+            sequenceId  : `${id}:${++me.undoSequence}`,
             originWriter: {agentId: context.agentId, sessionId: context.sessionId},
             targetSubtreePath,
             forward     : {tool: 'set_instance_properties', args: {id, properties}},
@@ -668,6 +684,102 @@ class InstanceService extends Service {
     }
 
     /**
+     * @summary Captures only the properties touched by a set, after the target normalized the request.
+     * @param {Neo.core.Base} instance   Target of the write
+     * @param {Object}        properties Requested properties
+     * @returns {Object} Local target identity and adopted values
+     * @protected
+     */
+    getPropertyEndpoint(instance, properties) {
+        let targets = this.#propertyTargets,
+            values  = {};
+
+        if (!targets.has(instance)) targets.set(instance, Neo.getId('property-target'));
+
+        for (const key of Object.keys(properties)) {
+            values[key] = this.getReplayValue(instance, key)
+        }
+
+        return {target: targets.get(instance), values}
+    }
+
+    /**
+     * @summary Checks a replay before its first dispatch. Repeated edits must join at each intermediate value,
+     * while only the first encounter of a property in replay order reads the live target.
+     * @param {Object[]} ops Operations in replay order
+     * @param {String}   action Undo or redo
+     * @returns {String|null} The conflicting target and property, without disclosing either value
+     * @protected
+     */
+    getReplayConflict(ops, action) {
+        let projected = new Map(),
+            targets   = this.#propertyTargets,
+            undo      = action === 'undo';
+
+        for (const {endpoint, forward, reverse} of ops) {
+            if (!endpoint) continue;
+
+            let {id, properties} = forward.args,
+                instance         = Neo.get(id),
+                after            = endpoint.values,
+                before           = reverse.args.properties,
+                values           = projected.get(id) ?? new Map();
+
+            projected.set(id, values);
+
+            for (const key of Object.keys(properties)) {
+                // Unknown names were reported to the writer. Undo leaves their values alone.
+                let original = Object.hasOwn(before, key) ? before[key] : after[key],
+                    expected = undo ? after[key] : original;
+
+                if (!instance || instance.isDestroyed || targets.get(instance) !== endpoint.target ||
+                    !Object.hasOwn(after, key) ||
+                    !Neo.isEqual(values.has(key) ? values.get(key) : this.getReplayValue(instance, key), expected)) {
+                    return `stale-property: ${id}.${key}`
+                }
+
+                values.set(key, undo ? original : after[key])
+            }
+        }
+
+        return null
+    }
+
+    /**
+     * @summary Reads the live endpoint at capture and replay. Collections adopt child instances whose generated
+     * ids and listeners change on every recreation. Compare the options the collection can reconstruct.
+     * @param {Neo.core.Base} instance Target of the write
+     * @param {String}        key      Property being checked
+     * @returns {*} The property value or its ordered collection descriptors
+     * @protected
+     */
+    getReplayValue(instance, key) {
+        let value = instance[key];
+
+        if (!Array.isArray(value) || key !== 'filters' && key !== 'sorters') return value;
+
+        let cls    = key === 'filters' ? Neo.collection?.Filter : Neo.collection?.Sorter,
+            result = [];
+
+        for (const item of value) {
+            if (!cls || item?.constructor !== cls) return value;
+
+            let config = {};
+
+            for (const name of Object.keys(cls.config)) {
+                if (!Object.hasOwn(Neo.core.Base.config, name) &&
+                    !['directionMultiplier', 'isUpdating', 'listenerApplied', 'listeners'].includes(name)) {
+                    config[name] = item[name]
+                }
+            }
+
+            result.push(config)
+        }
+
+        return result
+    }
+
+    /**
      * @summary Names what a write left different from what was sent, so an agent learns it from the answer and not from a second call.
      *
      * A `beforeSet…` hook may keep the old value or change the new one, and `set()` puts a name that is no config onto the
@@ -786,10 +898,11 @@ class InstanceService extends Service {
     }
 
     /**
-     * @summary Re-dispatches non-dock records under the current caller and consumes only acknowledged results.
+     * @summary Refuses stale property endpoints before dispatch and replays under the current caller.
+     * A refusal names the changed property and leaves both cursor branches available.
      * @param {String} action undo or redo.
-     * @param {Object|null} context
-     * @returns {Promise<Object>}
+     * @param {Object|null} context Current caller identity
+     * @returns {Promise<Object>} The cursor outcome or a refusal with its reason
      */
     async moveLegacyCursor(action, context) {
         let me      = this,
@@ -797,18 +910,31 @@ class InstanceService extends Service {
             service = me.client?.transactionService;
         if (!me.transactionOwner(context)) return {[flag]: false, reason: 'no-writer-identity'};
         if (!service) return {[flag]: false, reason: 'no-transaction-service'};
-        let id   = {agentId: context.agentId, sessionId: context.sessionId};
-        let rows = service.stackOf({id})[action === 'undo' ? 'committed' : 'redo'], tx = rows.at(-1);
+        let id = {agentId: context.agentId, sessionId: context.sessionId},
+            tx = service.peekReplay({action, id});
         if (!tx) return {[flag]: false, reason: `nothing-to-${action}`};
-        let ops = tx.ops.slice(), direction = action === 'undo' ? 'reverse' : 'forward';
-        if (action === 'undo') ops.reverse();
+        let {ops} = tx, direction = action === 'undo' ? 'reverse' : 'forward';
         try {
+            let reason = me.getReplayConflict(ops, action);
+
+            if (reason) return {[flag]: false, reason};
+
             for (const op of ops) {
+                // A previous dispatch awaited its acknowledgement. Recheck before writing the next target.
+                if (op !== ops[0] && (reason = me.getReplayConflict([op], action))) {
+                    return {[flag]: false, reason}
+                }
+
                 let result = await me.client.handleRequest(op[direction].tool, op[direction].args, {...context, undoReplay: true});
+                if (!service.isReplayCurrent({action, id, tx})) return {[flag]: false, reason: 'stale-transaction'};
                 if (result && ['applied', 'success', 'switched', 'replayed'].some(key => result[key] === false)) {
                     throw new Error(result.reason ?? result.errors?.join('; ') ?? 'operation refused')
                 }
             }
+
+            // A setter or observer may have changed a replayed value during publication.
+            reason = me.getReplayConflict(ops.reverse(), action === 'undo' ? 'redo' : 'undo');
+            if (reason) return {[flag]: false, reason}
         } catch (error) {
             return {[flag]: false, reason: `${action}-denied: ${error.message}`}
         }
@@ -1106,7 +1232,7 @@ class InstanceService extends Service {
     }
 
     /**
-     * Sets properties on a specific instance by its ID.
+     * @summary Sets properties and retains the adopted values separately from the request used for Redo.
      * @param {Object} params
      * @param {String} params.id
      * @param {Object} params.properties
@@ -1138,6 +1264,14 @@ class InstanceService extends Service {
             // A copy, for set() deletes every key it is given that is no config
             instance.set({...properties});
 
+            if (undoOp) {
+                try {
+                    undoOp.endpoint = me.getPropertyEndpoint(instance, properties)
+                } catch {
+                    // A getter that fails after adoption must not turn a successful write into a failed one.
+                    undoOp.endpoint = null
+                }
+            }
             me.recordUndo(context, undoOp);
             me.finishWritable(acquisition);
 
