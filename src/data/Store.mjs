@@ -247,6 +247,16 @@ class Store extends Collection {
          */
         isStreaming: {[isDescriptor]: true, blueprint: false, value: false},
         /**
+         * The records of {@link #data_}
+         * @member {Object[]|null} items=null
+         */
+        items: {[isDescriptor]: true, blueprint: false, value: null},
+        /**
+         * `data` keeps its rows as they came, so the generated ids stay out of it, and so does their counter.
+         * @member {Number} keyPropertyIndex=-1
+         */
+        keyPropertyIndex: {[isDescriptor]: true, blueprint: false, value: -1},
+        /**
          * @member {Neo.data.Model} model_=null
          * @reactive
          */
@@ -1172,10 +1182,7 @@ class Store extends Collection {
      * @returns {String} e.g. 'neo-record-1'
      */
     getInternalId(item) {
-        if (!item[internalId]) {
-            item[internalId] = Neo.getId('record')
-        }
-
+        this.assignInternalId(item);
         return item[internalId]
     }
 

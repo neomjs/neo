@@ -1,3 +1,4 @@
+import {isDescriptor}  from '../core/ConfigSymbols.mjs';
 import ClassSystemUtil from '../util/ClassSystem.mjs';
 import PathNormalizer  from './normalizer/Path.mjs';
 import RecordFactory   from './RecordFactory.mjs';
@@ -54,6 +55,11 @@ class TreeStore extends Store {
          * @protected
          */
         ntype: 'tree-store',
+        /**
+         * A tree writes generated ids into the rows it got, so whoever keeps the rows needs the counter as well.
+         * @member {Number} keyPropertyIndex=-1
+         */
+        keyPropertyIndex: {[isDescriptor]: true, blueprint: true, value: -1},
         /**
          * @member {Neo.core.Base[]} mixins=[TreeMutations]
          */

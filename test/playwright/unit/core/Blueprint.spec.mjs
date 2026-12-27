@@ -505,6 +505,30 @@ test.describe('Neo.core.Base#toConfig()', () => {
         expect([copy.chosen.limit, copy.helper.limit, copy.helper.owner]).toEqual([5, 9, copy])
     });
 
+    test('a child that a container makes for a config of its own is measured by that config, not as one of its items', () => {
+        class Shell extends Container {
+            static config = {className: 'Test.Unit.Core.Blueprint.Shell', view_: null}
+
+            beforeSetView(value) {return ClassSystemUtil.beforeSetInstance(value, Button, {text: 'Main'})}
+            getAuthoredItems()   {}
+
+            onConstructed() {
+                super.onConstructed();
+                this.add(this.view)
+            }
+        }
+
+        Shell = Neo.setupClass(Shell);
+
+        const {className} = Shell.config, shell = build({className});
+
+        expect(shell.items).toEqual([shell.view]);
+        expect(shell.toConfig()).toEqual({className});
+
+        shell.view.text = 'Orders';
+        expect(shell.toConfig()).toEqual({className, view: {className: 'Neo.button.Base', text: 'Orders'}})
+    });
+
     test('a handler keeps its name, also after a click has resolved it', () => {
         const
             calls      = [],

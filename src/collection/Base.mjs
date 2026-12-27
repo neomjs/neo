@@ -89,7 +89,6 @@ class Collection extends Base {
          */
         items_: {
             [isDescriptor]: true,
-            blueprint     : false,
             clone         : 'shallow',
             value         : null
         },
@@ -103,7 +102,7 @@ class Collection extends Base {
          * for each new item
          * @member {Number} keyPropertyIndex=-1
          */
-        keyPropertyIndex: {[isDescriptor]: true, blueprint: false, value: -1},
+        keyPropertyIndex: -1,
         /**
          * A map containing the key & reference of each collection item for faster access
          * @member {Map} map_=null

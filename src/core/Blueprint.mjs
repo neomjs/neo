@@ -59,7 +59,7 @@ class Blueprint {
     /**
      * @summary Compares an instance with the class, the class name or the config object it may have been created from.
      *
-     * The class comes first, named by the config, by the slot that holds the instance or by the owner that created it.
+     * The class comes first, named by the config, by the owner that created the instance or by the slot that holds it.
      * Instances refer to each other in circles and a config does not, so the comparison ends where the config ends.
      * @param {Neo.core.Base}                    instance
      * @param {Neo.core.Base|Object|String|null} config
@@ -68,7 +68,7 @@ class Blueprint {
     static matchesConfig(instance, config) {
         let given     = Neo.isObject(config) && config,
             className = Blueprint.resolveClass(config)?.prototype.className ?? (given &&
-                (instance.getBlueprintBaseline(given).className ?? instance[ownerConfig]?.DefaultClass?.prototype.className));
+                (instance[ownerConfig]?.DefaultClass?.prototype.className ?? instance.getBlueprintBaseline(given).className));
 
         return className === instance.className && Blueprint.getChanges(instance, {...given, className}).length === 0
     }
