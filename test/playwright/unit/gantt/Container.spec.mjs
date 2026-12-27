@@ -6,6 +6,7 @@ import '../../../../src/manager/Instance.mjs';
 import DependencyStore from '../../../../src/gantt/DependencyStore.mjs';
 import GanttContainer  from '../../../../src/gantt/Container.mjs';
 import Container       from '../../../../src/container/Base.mjs';
+import TaskModel       from '../../../../src/gantt/TaskModel.mjs';
 import TaskStore       from '../../../../src/gantt/TaskStore.mjs';
 import TimeAxis        from '../../../../src/timeline/TimeAxis.mjs';
 
@@ -15,6 +16,18 @@ setup({
     neoConfig: {unitTestMode: true, allowVdomUpdatesInTests: false, useDomApiRenderer: false},
     appConfig: {name: appName, isMounted: () => true, vnodeInitialising: false}
 });
+
+class DelayedTaskModel extends TaskModel {
+    static config = {
+        className: 'Test.Unit.Gantt.DelayedTaskModel',
+        fields   : [
+            {name: 'delayMinutes', type: 'Integer', defaultValue: 0},
+            {name: 'plannedEnd',   type: 'Date',    virtual: true, calculate: data => new Date(data.endDate.getTime() + data.delayMinutes * 60_000)}
+        ]
+    }
+}
+
+DelayedTaskModel = Neo.setupClass(DelayedTaskModel);
 
 test.describe('Neo.gantt.Container', () => {
     let gantt;
@@ -634,16 +647,71 @@ test.describe('Neo.gantt.Container', () => {
         taskStore.destroy()
     });
 
-    test('a sort, a filter and its removal re-project the links once each, a single edit only if it places a bar', () => {
+    test('an edit reaches the links it changes, also when it touches no date: their start, their clickable path and their name', () => {
+        // One pixel per minute, and B stands in the row between the two ends of the link
         const
-            task      = (id, hour) => ({
-                id, parentId: null, isLeaf: true, title: id, resourceId: `crew-${hour % 2}`,
+            at    = minute => new Date(Date.UTC(2026, 10, 9, 0, minute)),
+            task  = (id, start, end) => ({id, parentId: null, isLeaf: true, title: id, percentDone: 0, startDate: at(start), endDate: at(end)}),
+            tasks = Neo.create(TaskStore, {data: [task('A', 10, 20), task('B', 26, 36), task('C', 60, 80)], model: DelayedTaskModel}),
+            links = Neo.create(DependencyStore, {data: [{id: 'ac', fromId: 'A', toId: 'C', type: 'FS'}]}),
+            link  = () => gantt.dependencyLayer.arrows[0],
+            draw  = config => {
+                gantt?.destroy();
+                gantt = Neo.create(GanttContainer, {
+                    appName,
+                    dependencyStore: links,
+                    store          : tasks,
+                    timeAxis       : {start: at(0), end: at(600), tickUnit: 'hour', tickStep: 1, pxPerMinute: 1, snapMinutes: 1},
+                    viewportWidth  : 2000,
+                    ...config
+                });
+                gantt.syncDependencyLayer()
+            };
+
+        // The calculated end date reads the edited field
+        draw({endDateField: 'plannedEnd'});
+        expect(link().d).toMatch(/^M 20 /);
+        tasks.get('A').delayMinutes = 15;
+        expect(link().d).toMatch(/^M 35 /);
+        tasks.get('A').delayMinutes = 0;
+
+        // While B may start a link of its own, the passing link leaves that spot to it
+        draw({dependencyCreation: from => from.percentDone < 100});
+        expect(link().hit.d.match(/M/g)).toHaveLength(2);
+        tasks.get('B').percentDone = 100;
+        expect(link().hit.d.match(/M/g)).toHaveLength(1);
+        tasks.get('B').percentDone = 0;
+        expect(link().hit.d.match(/M/g)).toHaveLength(2);
+
+        // What a screen reader says
+        draw();
+        tasks.get('A').title = 'Dig & drain';
+        expect(gantt.dependencyLayer.vdom.html).toContain('aria-label="Link from Dig &amp; drain to C"');
+
+        // An ordinary date, and the point of a milestone's diamond
+        tasks.get('A').endDate = at(30);
+        expect(link().d).toMatch(/^M 30 /);
+        tasks.get('A').milestone = true;
+        expect(Number(link().d.split(' ')[1])).toBeGreaterThan(30);
+
+        links.destroy();
+        tasks.destroy()
+    });
+
+    test('a sort, a filter that opens phases, its removal and a fold re-project the links once each', async () => {
+        const
+            task      = (id, hour, parentId=null, isLeaf=true) => ({
+                id, parentId, isLeaf, collapsed: true, title: id, resourceId: `crew-${hour % 2}`,
                 startDate: `2026-11-09T0${hour}:00:00Z`, endDate: `2026-11-09T0${hour + 1}:00:00Z`
             }),
-            taskStore = Neo.create(TaskStore, {data: ['A', 'B', 'C', 'D', 'E'].map(task)}),
+            taskStore = Neo.create(TaskStore, {data: [
+                task('Dig', 1, null, false),   task('A', 0, 'Dig'),   task('B', 1, 'Dig'),
+                task('Build', 3, null, false), task('C', 2, 'Build'), task('D', 3, 'Build'),
+                task('E', 4)
+            ]}),
             links     = Neo.create(DependencyStore, {data: [
-                {id: 'ab', fromId: 'A', toId: 'B', type: 'FS'},
                 {id: 'ac', fromId: 'A', toId: 'C', type: 'FS'},
+                {id: 'bd', fromId: 'B', toId: 'D', type: 'FS'},
                 {id: 'ce', fromId: 'C', toId: 'E', type: 'FS'}
             ]});
 
@@ -664,24 +732,22 @@ test.describe('Neo.gantt.Container', () => {
                 const y = d.match(/-?[\d.]+/g).map(Number);
                 return `${data.dependencyId} ${Math.floor(y[1] / layer.rowHeight)}-${Math.floor(y.at(-1) / layer.rowHeight)}`
             }),
-            count   = act => { projects = 0; act(); return projects };
+            // How often an action draws the links, and where they stand then
+            after   = async act => { projects = 0; await act(); return [projects, ...rows()] };
         let projects = 0;
 
         layer.project = (...args) => { projects++; return project(...args) };
 
-        expect(rows()).toEqual(['ab 0-1', 'ac 0-2', 'ce 2-4']);
-        expect(count(() => taskStore.sort({property: 'title', direction: 'DESC'}))).toBe(1);
-        expect(rows()).toEqual(['ab 4-3', 'ac 4-2', 'ce 2-0']);
-        expect(count(() => { taskStore.filters = [{property: 'resourceId', value: 'crew-0'}] })).toBe(1);
-        expect(rows()).toEqual(['ac 2-1', 'ce 1-0']);
-        expect(count(() => { taskStore.filters = [] })).toBe(1);
-        expect(rows()).toEqual(['ab 4-3', 'ac 4-2', 'ce 2-0']);
-
-        const record = taskStore.get('B');
-
-        expect(count(() => { record.title = 'Renamed' })).toBe(0);
-        expect(count(() => { record.milestone = true })).toBe(1);
-        expect(count(() => { record.startDate = new Date('2026-11-09T07:00:00Z') })).toBe(1);
+        expect(rows()).toEqual([]);
+        // Dig, A, Build, C, E
+        expect(await after(() => { taskStore.filters = [{property: 'resourceId', value: 'crew-0'}] })).toEqual([1, 'ac 1-3', 'ce 3-4']);
+        // Dig, A, B, Build, C, D, E
+        expect(await after(() => { taskStore.filters = [] })).toEqual([1, 'ac 1-4', 'bd 2-5', 'ce 4-6']);
+        // E, Dig, B, A, Build, D, C
+        expect(await after(() => taskStore.sort({property: 'title', direction: 'DESC'}))).toEqual([1, 'ac 3-6', 'bd 2-5', 'ce 6-0']);
+        // E, Dig, Build, D, C
+        expect(await after(() => taskStore.collapse('Dig'))).toEqual([1, 'ce 4-0']);
+        expect(await after(() => taskStore.expand('Dig'))).toEqual([1, 'ac 3-6', 'bd 2-5', 'ce 6-0']);
 
         links.destroy();
         taskStore.destroy()

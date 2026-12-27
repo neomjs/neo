@@ -21,7 +21,9 @@ import TaskStore          from './TaskStore.mjs';
 import * as ganttColumn   from './column/_export.mjs';
 
 const GanttColumn = Column, GanttBody = Body,
-    MS_PER_MINUTE = 60_000, MS_PER_HOUR = 3_600_000, MS_PER_DAY = 86_400_000;
+    MS_PER_MINUTE = 60_000, MS_PER_HOUR = 3_600_000, MS_PER_DAY = 86_400_000,
+    // What a tree store recalculates for its tasks when it sorts, hides or reveals rows
+    TREE_VIEW_FIELDS = new Set(['childCount', 'collapsed', 'siblingCount', 'siblingIndex']);
 
 /**
  * @summary Task tree and dependency timeline with a single task-edit writer.
@@ -629,10 +631,11 @@ class Container extends SchedulerContainer {
 
     /**
      * @summary Binds record changes and keeps the overlay aligned.
-     * @description An edited record re-projects the overlay if a changed field places its bar; a sort or a filter
-     * does it once, on its own event. A store batch (`updateRows()`) re-projects once too, on its `rowsChange`. Its
-     * records' `recordChange` events and the filter or sort it reapplies arrive first, while `store.isUpdatingRows` is
-     * true, and leave the overlay to that final event.
+     * @description An edited record re-projects the overlay: any field can feed a calculated date, a link's name or the
+     * `dependencyCreation` predicate. What a sort, a filter or an expansion writes to the tasks (`TREE_VIEW_FIELDS`) does
+     * not, since the store's own event follows and re-projects once for all of them. A store batch (`updateRows()`)
+     * re-projects once too, on its `rowsChange`. Its records' `recordChange` events and the filter or sort it reapplies
+     * arrive first, while `store.isUpdatingRows` is true, and leave the overlay to that final event.
      * @param {Neo.gantt.TaskStore|null} value
      * @param {Neo.gantt.TaskStore|null} oldValue
      * @protected
@@ -664,8 +667,7 @@ class Container extends SchedulerContainer {
                     let names = [me.startDateField, me.endDateField, 'milestone', 'parentId', 'isLeaf', 'id', value.keyProperty];
                     return fields.some(field => names.includes(field.name ?? field))
                 },
-                // Any other field leaves the links alone: a sort renumbers up to every task, one recordChange each
-                recordChange = data => { placesBar(data) && settle(true) },
+                recordChange = data => { data.fields.every(({name}) => TREE_VIEW_FIELDS.has(name)) || settle(placesBar(data)) },
                 rowsChange   = data => settle(placesBar(data)),
                 // A sort moves rows, never dates: it lands a running move, and the links follow without a schedule pass
                 mutate       = data => {
