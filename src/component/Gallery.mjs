@@ -170,7 +170,8 @@ class Gallery extends Component {
          */
         selectOnMount: true,
         /**
-         * The store instance or class containing the data for the gallery items
+         * The store instance or class containing the data for the gallery items.
+         * Stores built by this gallery are destroyed on replacement or teardown. Supplied instances stay alive.
          * @member {Neo.data.Store|null} store_=null
          * @reactive
          */

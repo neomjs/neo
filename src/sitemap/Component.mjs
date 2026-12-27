@@ -45,6 +45,8 @@ class Component extends Base {
          */
         itemHideMode_: 'removeDom',
         /**
+         * The store instance or class containing the sitemap records.
+         * Stores built by this component are destroyed on replacement or teardown. Supplied instances stay alive.
          * @member {Neo.sitemap.Store|null} store_=null
          * @reactive
          */

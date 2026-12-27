@@ -246,7 +246,8 @@ class Helix extends Component {
          */
         selectionModel_: null,
         /**
-         * The store instance or class containing the data for the gallery items
+         * The store instance or class containing the data for the helix items.
+         * Stores built by this helix are destroyed on replacement or teardown. Supplied instances stay alive.
          * @member {Neo.data.Store|null} store_=null
          * @reactive
          */

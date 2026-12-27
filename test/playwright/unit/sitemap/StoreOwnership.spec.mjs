@@ -38,12 +38,33 @@ const
         module: Store,
         data  : rows()
     }),
-    makeStore   = () => Neo.create(storeConfig()),
-    makeView    = config => Neo.create(Component, {appName, ...config}),
-    isAlive     = store => Neo.get(store.id) === store,
+    isAlive       = store => Neo.get(store.id) === store,
     listenerCount = (store, event) => store.toJSON().listeners[event]?.length || 0;
 
+let created = [];
+
+const makeStore = () => {
+    const store = Neo.create(storeConfig());
+    created.push(store);
+    return store
+};
+
+const makeView = config => {
+    const view = Neo.create(Component, {appName, ...config});
+    created.push(view);
+    return view
+};
+
 test.describe('Neo.sitemap.Component store ownership', () => {
+    test.beforeEach(() => {
+        created = []
+    });
+
+    test.afterEach(() => {
+        created.forEach(instance => instance.isDestroyed || instance.destroy());
+        created = []
+    });
+
     test('a view leaves a store instance it was given alive, for every other view on it', () => {
         const
             store = makeStore(),
@@ -86,6 +107,23 @@ test.describe('Neo.sitemap.Component store ownership', () => {
         store.destroy()
     });
 
+    test('reassigning a built store to itself keeps it alive until the view goes', () => {
+        const
+            view  = makeView({store: storeConfig()}),
+            store = view.store;
+
+        view.store = store;
+
+        expect(view.store).toBe(store);
+        expect(isAlive(store)).toBe(true);
+        expect(listenerCount(store, 'load')).toBe(1);
+        expect(listenerCount(store, 'filter')).toBe(1);
+        expect(listenerCount(store, 'recordChange')).toBe(1);
+
+        view.destroy();
+        expect(isAlive(store), 'the built store still goes with the view').toBe(false)
+    });
+
     test('a view destroys the store it built from a config', () => {
         const
             view  = makeView({store: storeConfig()}),
@@ -97,6 +135,25 @@ test.describe('Neo.sitemap.Component store ownership', () => {
         view.destroy();
 
         expect(isAlive(store), 'the built store goes with the view').toBe(false)
+    });
+
+    test('a store class or null builds an owned default store destroyed on replacement and teardown', () => {
+        const view = makeView({store: Store});
+
+        expect(view.store).toBeInstanceOf(Store);
+        expect(isAlive(view.store)).toBe(true);
+
+        const classBuilt = view.store;
+        view.store = null;
+        expect(isAlive(classBuilt), 'a class-built store goes when replaced').toBe(false);
+
+        const defaultBuilt = view.store;
+        expect(defaultBuilt).toBeInstanceOf(Store);
+        expect(defaultBuilt).not.toBe(classBuilt);
+        expect(isAlive(defaultBuilt)).toBe(true);
+
+        view.destroy();
+        expect(isAlive(defaultBuilt), 'a null-built store goes with the view').toBe(false)
     });
 
     test('replacing a built store destroys it; replacing a given store leaves it alive', () => {
@@ -128,6 +185,36 @@ test.describe('Neo.sitemap.Component store ownership', () => {
         givenD.destroy()
     });
 
+    test('replacing a store moves the view listeners to the new store', () => {
+        const
+            oldStore = makeStore(),
+            newStore = makeStore(),
+            view     = makeView({store: oldStore});
+        let calls = 0;
+
+        view.createItems = () => calls++;
+
+        view.store = newStore;
+        calls      = 0; // afterSetStore renders the replacement store once
+
+        expect(listenerCount(oldStore, 'load')).toBe(0);
+        expect(listenerCount(oldStore, 'filter')).toBe(0);
+        expect(listenerCount(oldStore, 'recordChange')).toBe(0);
+        expect(listenerCount(newStore, 'load')).toBe(1);
+        expect(listenerCount(newStore, 'filter')).toBe(1);
+        expect(listenerCount(newStore, 'recordChange')).toBe(1);
+
+        oldStore.add({id: 4, name: 'Blog', action: '/blog', column: 1});
+        expect(calls, 'the old store no longer drives the view').toBe(0);
+
+        newStore.add({id: 4, name: 'Blog', action: '/blog', column: 1});
+        expect(calls, 'the new store does').toBe(1);
+
+        view.destroy();
+        oldStore.destroy();
+        newStore.destroy()
+    });
+
     test('destroying a view removes its listeners before any subsequent event', () => {
         const
             store = makeStore(),
@@ -144,6 +231,38 @@ test.describe('Neo.sitemap.Component store ownership', () => {
         expect(listenerCount(store, 'recordChange')).toBe(0);
         expect(isAlive(store)).toBe(true);
 
+        store.destroy()
+    });
+
+    test('a surviving view still responds to load, filter and record changes after another view detaches', () => {
+        const
+            store = makeStore(),
+            a     = makeView({store}),
+            b     = makeView({store}),
+            calls = {a: 0, b: 0};
+
+        a.createItems = () => calls.a++;
+        b.createItems = () => calls.b++;
+
+        store.add({id: 4, name: 'Blog', action: '/blog', column: 1});
+        expect(calls, 'both views respond to load').toEqual({a: 1, b: 1});
+
+        a.store = null;
+        expect(listenerCount(store, 'load'), 'detaching removes every listener immediately').toBe(1);
+        expect(listenerCount(store, 'filter')).toBe(1);
+        expect(listenerCount(store, 'recordChange')).toBe(1);
+
+        store.filters = [{property: 'name', value: 'Home'}];
+        expect(calls, 'filter reaches only the surviving view').toEqual({a: 1, b: 2});
+
+        store.getAt(0).name = 'Start';
+        expect(calls, 'recordChange reaches only the surviving view').toEqual({a: 1, b: 3});
+
+        a.destroy();
+        store.filters = [];
+        expect(calls).toEqual({a: 1, b: 4});
+
+        b.destroy();
         store.destroy()
     });
 
