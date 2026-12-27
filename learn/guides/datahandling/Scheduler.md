@@ -110,7 +110,7 @@ Clicking a bar writes its event-store key to `shiftId`, including numeric `0`. Y
 same field. Set it to another booking's key to move the indication, or to `null` to clear it. Filtering
 a booking out of view keeps the choice. Removing it or replacing the event store clears it.
 
-Selection is off by default. In [Time Zones](../../../examples/scheduler/timeZones/), Enter or Space
+Selection is off by default. In [Time Zones](https://github.com/neomjs/neo/blob/dev/examples/scheduler/timeZones/Viewport.mjs), Enter or Space
 chooses the focused shift. When an editor or keyboard command menu is available it keeps those keys.
 
 ## 4. The Time Axis: Range, Ticks, Snapping, and Non-Working Days
