@@ -3,7 +3,7 @@ import Blueprint                                                from './Blueprin
 import Compare                                                  from '../core/Compare.mjs';
 import Util                                                     from '../core/Util.mjs';
 import Config                                                   from './Config.mjs';
-import {isDescriptor, mergeFrom}                                from './ConfigSymbols.mjs';
+import {isDescriptor, mergeFrom, ownerConfig}                   from './ConfigSymbols.mjs';
 import IdGenerator                                              from './IdGenerator.mjs';
 import EffectManager                                            from './EffectManager.mjs';
 
@@ -565,6 +565,8 @@ class Base {
             }
         });
 
+        delete me[ownerConfig];
+
         // We do want to prevent delayed event calls after an observable instance got destroyed.
         if (Neo.isFunction(me.fire)) {
             me.fire = Neo.emptyFn
@@ -588,12 +590,15 @@ class Base {
 
     /**
      * @summary The values this instance has when nobody sets any. {@link #toConfig} leaves out what equals them.
+     *
+     * What an owner added when it created this instance is one of them, such as the `store` of a pipeline, see
+     * {@link Neo.util.ClassSystem#beforeSetInstance}.
      * @param {Object} [config] What the owner's default says about this instance
      * @returns {Object} `className` is `null` unless the owner knows the class, so an instance says what it is
      * @protected
      */
     getBlueprintBaseline(config) {
-        return {...this.constructor.config, className: null, ...config}
+        return {...this.constructor.config, className: null, ...this[ownerConfig]?.defaultValues, ...config}
     }
 
     /**

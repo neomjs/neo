@@ -54,6 +54,7 @@ Most classes do nothing. The others say one thing each, next to the config it is
 | adds a class name without the `neo-` prefix | `getStateCls()` | `button.Base` |
 | takes a config in a short form | `toConfig()` in that form, and `matchesConfig(config)` | `util.KeyNavigation` |
 | is a layout that writes styles | `getContainerStyle()`, `getItemStyle(item)` | `layout.Flexbox` |
+| creates an instance for one of its configs | nothing, if it uses `ClassSystem.beforeSetInstance()`: what the owner adds counts as a default, and an instance that nobody asked for stays out until it changes | `beforeSetSelectionModel()` in `list.Base` |
 
 What data cannot say stays out, and `toConfig({missing})` lists its path: a function that was passed in, a `scope`, a singleton, a reference to an instance around the value. A store that two components share comes back as two stores, so it belongs into a state provider.
 

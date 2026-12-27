@@ -1,9 +1,10 @@
-import {isDescriptor} from '../core/ConfigSymbols.mjs';
-import Base           from '../core/Base.mjs';
-import Filter         from './Filter.mjs';
-import Logger         from '../util/Logger.mjs';
-import Observable     from '../core/Observable.mjs';
-import Sorter         from './Sorter.mjs';
+import {isDescriptor}  from '../core/ConfigSymbols.mjs';
+import Base            from '../core/Base.mjs';
+import ClassSystemUtil from '../util/ClassSystem.mjs';
+import Filter          from './Filter.mjs';
+import Logger          from '../util/Logger.mjs';
+import Observable      from '../core/Observable.mjs';
+import Sorter          from './Sorter.mjs';
 
 const
     countMutations     = Symbol.for('countMutations'),
@@ -50,7 +51,7 @@ class Collection extends Base {
          * @member {Neo.collection.Base|null} allItems=null
          * @protected
          */
-        allItems: null,
+        allItems: {[isDescriptor]: true, blueprint: false, value: null},
         /**
          * True to sort the collection items when adding / inserting new ones
          * @member {Boolean} autoSort=true
@@ -61,7 +62,7 @@ class Collection extends Base {
          * @member {Number} count_=0
          * @reactive
          */
-        count_: 0,
+        count_: {[isDescriptor]: true, blueprint: false, value: 0},
         /**
          * Use 'primitive' for default filters, use 'advanced' for filters using a filterBy method
          * which need to iterate over other collection items
@@ -81,13 +82,14 @@ class Collection extends Base {
          * @protected
          * @reactive
          */
-        internalIdMap_: null,
+        internalIdMap_: {[isDescriptor]: true, blueprint: false, value: null},
         /**
          * @member {Object[]|null} items_=null
          * @reactive
          */
         items_: {
             [isDescriptor]: true,
+            blueprint     : false,
             clone         : 'shallow',
             value         : null
         },
@@ -101,26 +103,26 @@ class Collection extends Base {
          * for each new item
          * @member {Number} keyPropertyIndex=-1
          */
-        keyPropertyIndex: -1,
+        keyPropertyIndex: {[isDescriptor]: true, blueprint: false, value: -1},
         /**
          * A map containing the key & reference of each collection item for faster access
          * @member {Map} map_=null
          * @protected
          * @reactive
          */
-        map_: null,
+        map_: {[isDescriptor]: true, blueprint: false, value: null},
         /**
          * An internal Array of the sort directions for faster access
          * @member {Array} sortDirections=null
          * @protected
          */
-        sortDirections: null,
+        sortDirections: {[isDescriptor]: true, blueprint: false, value: null},
         /**
          * An internal Array of the sort properties for faster access
          * @member {Array} sortProperties=null
          * @protected
          */
-        sortProperties: null,
+        sortProperties: {[isDescriptor]: true, blueprint: false, value: null},
         /**
          * An Array containing Neo.util.Sorter config objects or instances
          * @member {Array} sorters_=[]
@@ -221,7 +223,7 @@ class Collection extends Base {
             for (; i < len; i++) {
                 item = value[i];
 
-                me.itemFactory?.(item);
+                me.assignInternalId?.(item);
 
                 if (item) {
                     me.map.set(me.getKey(item), item);
@@ -331,7 +333,8 @@ class Collection extends Base {
             value = value ? [value] : []
         }
 
-        let tuples = new Map(), previous = oldValue?.slice() || [], created = [],
+        let tuples   = new Map(), previous = oldValue?.slice() || [], created = [],
+            getClass = ({className, module}) => module || (className ? Neo.ns(className) : Filter),
             // `module` selects the class at creation; matching compares the constructor instead.
             runtimeConfigs = new Set(['id', 'isConstructed', 'isDestroying', 'isReady', 'listenerApplied', 'listeners', 'module']),
             matchesConfig  = (filter, name, expected) => {
@@ -360,13 +363,13 @@ class Collection extends Base {
                     }
                     instances.add(key)
                 }
-                if (key.module && !(key.module === Filter || Filter.isPrototypeOf(key.module))) {
+                if (!(getClass(key) === Filter || Filter.isPrototypeOf(getClass(key)))) {
                     throw new TypeError('Filter module must be Neo.collection.Filter or a subclass')
                 }
                 // The key resolves the property its Filter will expose: an explicit null stays null (a columnless
                 // contribution), and an absent or undefined property takes the class default.
                 let role     = key.ownerRole ?? null,
-                    property = key.property !== undefined ? key.property : (key.module || Filter).config.property;
+                    property = key.property !== undefined ? key.property : getClass(key).config.property;
                 if (role !== null) {
                     if (typeof role !== 'string' || !role.length) throw new TypeError('Filter ownerRole must be a nonempty string or null');
                     let fields = tuples.get(role) || new Set();
@@ -382,16 +385,16 @@ class Collection extends Base {
                     let index = previous.indexOf(key);
                     return index === -1 ? key : previous.splice(index, 1)[0]
                 }
-                // A config may name a Filter subclass as `module`; its merged config defines what matches.
-                let {module, ...config} = key,
-                    cls                 = module || Filter;
+                // A config may name a Filter subclass as `module` or `className`; its merged config defines what matches.
+                let {className, module, ...config} = key,
+                    cls                            = getClass(key);
                 if (config.property === undefined) delete config.property;
                 let index = previous.findIndex(filter => filter.constructor === cls &&
                     Object.entries(cls.config).every(([name, fallback]) => runtimeConfigs.has(name) ||
                         matchesConfig(filter, name, name in config ? config[name] : fallback)) &&
                     Object.keys(config).every(name => matchesConfig(filter, name, config[name])));
                 if (index !== -1) return previous.splice(index, 1)[0];
-                let filter = Neo.create(cls, config);
+                let filter = ClassSystemUtil.beforeSetInstance({module: cls, ...config}, Filter);
                 created.push(filter);
                 return filter
             })
@@ -434,17 +437,10 @@ class Collection extends Base {
         value = Array.isArray(value) ? value.slice() : (value ? [value] : []);
 
         let
-            previous = oldValue?.slice() || [],
-            defaults = {
-                direction            : Sorter.config.direction,
-                property             : Sorter.config.property,
-                reapplyOnRecordChange: Sorter.config.reapplyOnRecordChange,
-                sortBy               : Sorter.config.sortBy,
-                useTransformValue    : Sorter.config.useTransformValue
-            },
-            sortOptions   = Object.keys(defaults),
+            previous      = oldValue?.slice() || [],
+            sortOptions   = ['direction', 'property', 'reapplyOnRecordChange', 'sortBy', 'useTransformValue'],
             matchesConfig = (sorter, config) => sortOptions.every(name => (
-                sorter[name] === (config[name] !== undefined ? config[name] : defaults[name])
+                sorter[name] === (config[name] !== undefined ? config[name] : Sorter.config[name])
             ));
 
         value = value.map(key => {
@@ -462,7 +458,7 @@ class Collection extends Base {
                 return previous.splice(index, 1)[0]
             }
 
-            return Neo.create(Sorter, key)
+            return ClassSystemUtil.beforeSetInstance(key, Sorter)
         });
 
         previous.forEach(sorter => sorter.destroy());
@@ -1094,6 +1090,16 @@ class Collection extends Base {
     }
 
     /**
+     * @summary Says the fields if somebody passed some in. A grid writes the ones that its columns ask for.
+     * @param {String[]|null} value
+     * @returns {String[]|null|undefined}
+     * @protected
+     */
+    getAuthoredValueBandingFields(value) {
+        return this.originalConfig?.valueBandingFields ? value : undefined
+    }
+
+    /**
      * Returns the object associated to the internalId, or null if there is none.
      * @param {String} internalId
      * @returns {Object|null}
@@ -1676,7 +1682,7 @@ class Collection extends Base {
             for (i=0; i < len; i++) {
                 item = toAddArray[i];
 
-                me.itemFactory?.(item);
+                me.assignInternalId?.(item);
 
                 key  = me.getKey(item);
 

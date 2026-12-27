@@ -1,6 +1,7 @@
-import Base       from '../core/Base.mjs';
-import Observable from '../core/Observable.mjs';
-import Sorter     from './Sorter.mjs';
+import Base           from '../core/Base.mjs';
+import Observable     from '../core/Observable.mjs';
+import Sorter         from './Sorter.mjs';
+import {isDescriptor} from '../core/ConfigSymbols.mjs';
 
 /**
  * @summary Predicate rule for filtering `Neo.collection.Base` and `Neo.data.Store` items by property/operator/value or `filterBy`.
@@ -73,7 +74,7 @@ class Filter extends Base {
          * @member {Boolean} listenerApplied=false
          * @protected
          */
-        listenerApplied: false,
+        listenerApplied: {[isDescriptor]: true, blueprint: false, value: false},
         /**
          * The operator to filter by (use the combination of property, operator & value)
          * Valid values: '==', '===', '!=', '!==', '<', '<=', '>', '>=', 'doesNotStartWith', 'endsWith', 'excluded', 'included', 'isDefined', 'isUndefined', 'like', 'startsWith', 'typedIncluded'

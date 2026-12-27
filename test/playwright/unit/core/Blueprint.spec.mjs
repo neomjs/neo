@@ -12,6 +12,7 @@ import {test, expect}  from '@playwright/test';
 import Neo             from '../../../../src/Neo.mjs';
 import * as core       from '../../../../src/core/_export.mjs';
 import Button          from '../../../../src/button/Base.mjs';
+import ClassSystemUtil from '../../../../src/util/ClassSystem.mjs';
 import Component       from '../../../../src/component/Base.mjs';
 import Container       from '../../../../src/container/Base.mjs';
 import Controller      from '../../../../src/controller/Component.mjs';
@@ -447,6 +448,61 @@ test.describe('Neo.core.Base#toConfig()', () => {
         const ids = ['order-hint', 'neo-button-12', 'neo-textfield-1-trigger-clear', 'neo-state-provider-1__people'];
 
         expect(ids.map(id => build({className: 'Neo.component.Base', id}).toConfig().id)).toEqual(['order-hint', undefined, undefined, undefined])
+    });
+
+    test('an attribute that names a generated id stays out, since the next view has other ones', () => {
+        const
+            {items: [field, hint]} = build({className: 'Neo.container.Base', items: [{text: 'Total'}, {text: 'With tax'}]});
+
+        Object.assign(hint.vdom, {'aria-controls': 'order-hint', 'aria-details': `${field.id}__input`, 'aria-labelledby': field.id, title: 'neo'});
+        expect(hint.toConfig()).toEqual({text: 'With tax', vdom: {'aria-controls': 'order-hint', title: 'neo'}})
+    });
+
+    test('a component that scrolls says so once', () => {
+        [true, 'x', 'y'].forEach(scrollable => {
+            expect(build({className: 'Neo.component.Base', scrollable}).toConfig()).toEqual({className: 'Neo.component.Base', scrollable})
+        });
+
+        const data = {className: 'Neo.component.Base', scrollable: 'y', style: {overflowX: 'hidden'}};
+
+        expect(build(data).toConfig()).toEqual(data)
+    });
+
+    test('what an owner adds to an instance stays out, and so does an instance that nobody asked for', () => {
+        class Helper extends core.Base {
+            static config = {className: 'Test.Unit.Core.Blueprint.Helper', limit_: 5, owner: null}
+        }
+
+        Helper = Neo.setupClass(Helper);
+
+        class Owner extends core.Base {
+            static config = {className: 'Test.Unit.Core.Blueprint.Owner', chosen_: null, helper_: null}
+
+            beforeSetChosen(value) {return value && ClassSystemUtil.beforeSetInstance(value, Helper, {owner: this})}
+            beforeSetHelper(value) {return ClassSystemUtil.beforeSetInstance(value, Helper, {limit: 7, owner: this})}
+        }
+
+        Owner = Neo.setupClass(Owner);
+
+        const
+            missing     = [],
+            {className} = Owner.config,
+            helper      = Helper.config.className,
+            owner       = Neo.create(Owner);
+
+        expect(owner.toConfig({missing})).toEqual({className});
+
+        owner.helper.limit = 9;
+        expect(owner.toConfig({missing})).toEqual({className, helper: {className: helper, limit: 9}});
+
+        // `null` means none here, so a helper that somebody asked for has to be said, even if it says nothing else
+        owner.chosen = {};
+        expect(owner.toConfig({missing})).toEqual({chosen: {className: helper}, className, helper: {className: helper, limit: 9}});
+        expect(missing).toEqual([]);
+
+        const copy = Neo.create(owner.toConfig());
+
+        expect([copy.chosen.limit, copy.helper.limit, copy.helper.owner]).toEqual([5, 9, copy])
     });
 
     test('a handler keeps its name, also after a click has resolved it', () => {

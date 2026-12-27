@@ -45,13 +45,20 @@ class Blueprint extends Base {
     }
 
     /**
+     * @summary The style without what `scrollable`, and `hidden` with `hideMode: 'visibility'`, write there.
      * @param {Object|null} value
      * @returns {Object}
      * @protected
      */
     getAuthoredStyle(value) {
-        // `hideMode: 'visibility'` hides a component with a style
-        return this.withoutEngineStyles({engine: this._hidden ? {visibility: 'hidden'} : {}, key: 'style', value})
+        let {_hidden, _scrollable} = this,
+            overflow               = `overflow${Neo.isString(_scrollable) ? Neo.capitalize(_scrollable) : ''}`;
+
+        return this.withoutEngineStyles({
+            engine: {..._hidden && {visibility: 'hidden'}, ..._scrollable && {[overflow]: 'auto'}},
+            key   : 'style',
+            value
+        })
     }
 
     /**
@@ -67,13 +74,15 @@ class Blueprint extends Base {
 
     /**
      * @summary The markup somebody gave to a component that has none of its own.
-     * It comes without generated ids, and without what other configs write into the root.
+     * It comes without generated ids, without attributes that name one, such as `aria-labelledby`, and without what other
+     * configs write into the root.
      * @param {Object} value
      * @returns {Object|undefined}
      * @protected
      */
     getAuthoredVdom(value) {
-        let me = this,
+        let me        = this,
+            namesNode = (key, item) => key !== 'html' && key !== 'text' && Neo.isString(item) && me.getAuthoredId(item) === undefined,
             data, style;
 
         // A plain component has no structure, so whatever stands in its vdom was put there. Other classes draw their own.
@@ -86,7 +95,8 @@ class Blueprint extends Base {
             [me._style, me._wrapperStyle, me.getEngineStyles()].every(styles => styles?.[name] !== item));
 
         data = Object.fromEntries(Object.entries({...data, style: Object.fromEntries(style)}).filter(([key, item]) =>
-            key !== 'cls' && key !== 'removeDom' && !CoreBlueprint.isBlank(item) && !(me.isConfig(key) && me[`_${key}`] === item)));
+            key !== 'cls' && key !== 'removeDom' && !CoreBlueprint.isBlank(item) && !namesNode(key, item) &&
+            !(me.isConfig(key) && me[`_${key}`] === item)));
 
         return CoreBlueprint.isBlank(data) ? undefined : data
     }

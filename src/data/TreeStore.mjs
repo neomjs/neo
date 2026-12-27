@@ -1445,7 +1445,7 @@ class TreeStore extends Store {
                 items        = me._items,
                 {map}        = me,
                 registerItem = item => {
-                    me.itemFactory?.(item);
+                    me.assignInternalId(item);
                     let itemKey = me.getKey(item);
 
                     if (itemKey == null) {

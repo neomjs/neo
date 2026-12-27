@@ -21,7 +21,8 @@ import TreeBuilder                    from '../../../../src/util/vdom/TreeBuilde
  * Every workbench example is a component as somebody would write it. Here each one goes to data and back.
  *
  * `open` names the examples whose component does not come back the same yet, by what is in the way. The list only gets
- * shorter: whoever makes an example work takes it out, and from then on it has to keep working.
+ * shorter: whoever makes an example work takes it out, and from then on it has to keep working. Each cause has a ticket,
+ * and a free line around it, so that two pull requests don't meet here.
  *
  * `functions` names the examples that look the same and have lost what they do: their handlers are functions, and data
  * cannot say a function. An example leaves this list when its handler becomes a name or a call written as data.
@@ -30,31 +31,61 @@ const
     examples  = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../examples'),
     workbench = /^import (ConfigurationViewport|StatesViewport) /m,
     functions = [
-        'button/base', 'button/effect', 'button/segmented', 'button/split', 'form/field/fileupload',
-        'functional/button/base', 'layout/cube'
+        'button/base',
+        'button/effect',
+        'button/segmented',
+        'button/split',
+
+        'component/carousel',
+
+        'form/field/fileupload',
+
+        'functional/button/base',
+
+        'layout/cube',
+
+        'tree',
+
+        'treeAccordion'
     ],
     open      = {
-        'containers with children of their own': [
-            'container/accordion', 'popover', 'tab/container'
+        'a buffered list': ['list/buffered'],
+
+        'a field that picks from a list': [
+            'component/process/realWorldExample', 'form/field/chip', 'form/field/color', 'form/field/combobox',
+            'form/field/country'
         ],
-        'dates and times': [
-            'component/dateSelector', 'component/timer', 'date/selectorContainer', 'form/field/date', 'form/field/time'
-        ],
-        'field triggers': [
+
+        'a fieldset and its legend': ['form/fieldset', 'layout/form'],
+
+        'a popover': ['popover'],
+
+        'a splitter': ['component/splitter'],
+
+        'a table': ['table/container'],
+
+        'a text field and its buttons': [
             'container/fragment', 'fieldWithPrefix', 'form/field/currency', 'form/field/email', 'form/field/iban',
             'form/field/number', 'form/field/password', 'form/field/phone', 'form/field/picker', 'form/field/search',
             'form/field/text', 'form/field/textarea', 'form/field/trigger/copyToClipboard', 'form/field/url',
-            'form/field/zipcode', 'form/fieldset', 'layout/card', 'layout/form'
+            'form/field/zipcode', 'layout/card'
         ],
-        'grids and tables': [
-            'grid/cellEditing', 'grid/container', 'grid/valueBanding', 'table/cellEditing', 'table/container'
-        ],
-        'stores and selection models': [
-            'component/carousel', 'component/circle', 'component/process/realWorldExample', 'component/splitter',
-            'form/field/chip', 'form/field/color', 'form/field/combobox', 'form/field/country', 'form/field/select',
-            'list/base', 'list/buffered', 'list/chip', 'list/circle', 'list/color', 'list/valuePicker', 'menu/list',
-            'menu/panel', 'menu/tree', 'sitemap', 'tree', 'treeAccordion'
-        ]
+
+        'a timer': ['component/timer'],
+
+        'a value picker': ['list/valuePicker'],
+
+        'dates and times': ['component/dateSelector', 'date/selectorContainer', 'form/field/date', 'form/field/time'],
+
+        'grids': ['grid/container', 'grid/valueBanding'],
+
+        'menus': ['menu/panel', 'menu/tree'],
+
+        'nothing, but they need their workbench to exist': ['grid/cellEditing', 'table/cellEditing'],
+
+        'panels and accordions': ['container/accordion'],
+
+        'tabs': ['tab/container']
     },
     // The main thread addons a viewport calls, installed per test: another spec file of the worker may delete them
     stubs = {
@@ -66,11 +97,15 @@ const
         }
     };
 
-let originals;
+let originals, originalXhr;
 
 test.beforeEach(() => {
     Neo.main ??= {};
-    originals = Object.fromEntries(Object.keys(stubs).map(key => [key, Neo.main[key]]));
+    originals   = Object.fromEntries(Object.keys(stubs).map(key => [key, Neo.main[key]]));
+    originalXhr = Neo.Xhr;
+
+    // A component with a url asks for its data at once. No answer comes here.
+    Neo.Xhr = {promiseJson: () => new Promise(() => {})};
 
     Object.entries(stubs).forEach(([key, methods]) => {
         Neo.main[key] = {...Neo.main[key], ...methods}
@@ -78,6 +113,8 @@ test.beforeEach(() => {
 });
 
 test.afterEach(() => {
+    Neo.Xhr = originalXhr;
+
     Object.entries(originals).forEach(([key, original]) => {
         if (original) {
             Neo.main[key] = original
