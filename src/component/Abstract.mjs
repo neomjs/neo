@@ -373,13 +373,20 @@ class Abstract extends Base {
     }
 
     /**
-     * Triggered after the localeProvider config got changed
+     * @summary Mirrors the window onto a newly owned provider before registering its readers.
+     * Reading a pending windowId in beforeSet would run the window hooks with the raw provider config.
      * @param {Neo.localization.Provider|null} value
      * @param {Neo.localization.Provider|null} oldValue
      * @protected
      */
     afterSetLocaleProvider(value, oldValue) {
-        this.syncLocaleRegistration(true)
+        let me = this;
+
+        if (value && me.#ownsLocaleProvider) {
+            value.windowId ??= me.windowId
+        }
+
+        me.syncLocaleRegistration(true)
     }
 
     /**
@@ -514,9 +521,7 @@ class Abstract extends Base {
     }
 
     /**
-     * Triggered before the localeProvider config gets changed.
-     * Creates a `Neo.localization.Provider` when passed a class or config object; preserves shared
-     * provider instances without taking teardown ownership.
+     * @summary Creates a locale provider for a class or config. A borrowed instance keeps its window and lifetime.
      * @param {Neo.localization.Provider|Object|null} value
      * @param {Neo.localization.Provider|null}        oldValue
      * @returns {Neo.localization.Provider|null}
@@ -538,10 +543,7 @@ class Abstract extends Base {
 
             me.#ownsLocaleProvider = true;
 
-            return ClassSystemUtil.beforeSetInstance(value, LocaleProvider, {
-                component: me,
-                windowId : me.windowId
-            })
+            return ClassSystemUtil.beforeSetInstance(value, LocaleProvider, {component: me})
         }
 
         return null
