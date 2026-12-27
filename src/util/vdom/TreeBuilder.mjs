@@ -241,7 +241,7 @@ class TreeBuilder extends Base {
                 }
             }
 
-            node.cn && node.cn.forEach(scan)
+            node.cn?.forEach?.(scan)
         };
 
         component?.vdom && scan(component.vdom);
@@ -271,7 +271,7 @@ class TreeBuilder extends Base {
                 let child = node.componentId && ComponentManager.get(node.componentId);
 
                 if (!child) {
-                    node.cn && node.cn.forEach(scan)
+                    node.cn?.forEach?.(scan)
                 } else if (!child.vdom.removeDom && !boundaryIds?.has(child.id) && (
                     depth === -1 || !child.vnode || (mergedChildIds ? mergedChildIds.has(child.id) : depth > 1)
                 )) {
@@ -281,9 +281,7 @@ class TreeBuilder extends Base {
                 }
             };
 
-        if (!vdom.removeDom && vdom.cn) {
-            vdom.cn.forEach(scan)
-        }
+        vdom.removeDom || vdom.cn?.forEach?.(scan);
 
         return shown
     }
