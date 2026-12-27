@@ -74,35 +74,33 @@ class Panel extends Container {
             return header;
         }
 
-        let config = {
-            flex: '0 1 auto'
-        };
+        let {text, ...rest} = header,
+            config          = {
+                flex: '0 1 auto'
+            };
 
-        if (!header.module && !header.ntype) {
+        if (!rest.module && !rest.ntype) {
             config.cls   = ['neo-panel-header-toolbar', 'neo-toolbar'];
             config.ntype = 'toolbar';
         }
 
-        if (header.text) {
+        if (text) {
             config.items = [{
                 ntype: 'label',
                 cls  : ['neo-panel-header-text', 'neo-label'],
-                text : header.text
+                text
             }];
-
-            delete header.text;
         }
 
         // assuming all labels inside a Panel Header are meant to be titles -> look the same way
-        if (Array.isArray(header.items)) {
-            header.items.forEach(item => {
-                if (item.ntype === 'label') {
-                    item.cls = ['neo-panel-header-text', 'neo-label'];
-                }
-            });
+        if (Array.isArray(rest.items)) {
+            rest.items = rest.items.map(item => item?.ntype === 'label'
+                ? {...item, cls: ['neo-panel-header-text', 'neo-label']}
+                : item
+            )
         }
 
-        return {...config, ...header}
+        return {...config, ...rest}
     }
 
     /**

@@ -229,8 +229,9 @@ Neo.mjs provides several specialized column types:
 - `Neo.grid.column.Index`: Displays the row number.
 - `Neo.grid.column.Component`: Renders a Neo.mjs component inside each cell. When the cell component is a
   `Neo.container.Base` returning record-derived `items` (for example, an action-button bar), `Container#items_`
-  reconciles same-class child configs in place during row recycling — updating labels, handlers, and resetting omitted
-  keys to defaults without destroying or recreating child components on scroll or sort.
+  reconciles same-class, same-identity (`id`, `name`, `reference`), non-bound child configs in place during row
+  recycling — updating labels, handlers, and resetting omitted keys to defaults without destroying or recreating child
+  components on scroll or sort.
 - `Neo.grid.column.Currency`: For formatting currency values.
 - `Neo.grid.column.AnimatedChange`: Animates cell value changes.
 - `Neo.grid.column.AnimatedCurrency`: Animates currency cell value changes.

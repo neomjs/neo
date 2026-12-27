@@ -77,12 +77,18 @@ class Container extends Component {
          * An array or keyed object of config objects, component instances, or class modules for each child component.
          *
          * Reassigning `items` (directly or via `set({items})`) on a constructed container reconciles children in place:
-         * - Same-class config objects at the same slot reuse the existing child instance silently via `set(patch, true)`,
-         *   resetting config keys omitted since the previous config back to `itemDefaults` / class defaults so recycled
-         *   containers (such as `Neo.grid.column.Component` action cells) incur zero component churn.
+         * - Subclasses that override {@link #createItems} (such as `Neo.toolbar.Base` or `Neo.container.Panel`) destroy
+         *   previous unkept children and delegate to their own {@link #createItems} so spacers, actions, headers, and
+         *   body containers are preserved.
+         * - Same-class config objects at the same slot reuse the existing child instance silently via `set(patch, true)`
+         *   only when identity (`id`, `name`, `reference`) matches and neither old child nor new config declares `bind`,
+         *   resetting config keys omitted since the previous config back to `itemDefaults` / class defaults (and
+         *   re-applying layout child attributes when `flex` changes or is omitted) so recycled containers such as
+         *   `Neo.grid.column.Component` action cells incur zero component churn without leaking field state or bindings.
          * - Existing `Neo.core.Base` instances in the new list are kept (and reordered if moved) without destruction.
-         * - Different-class configs, new slots, and lazy configs are instantiated via {@link #createItem}.
-         * - Replaced or removed child instances are destroyed and their retired VNode references unlinked.
+         * - Different-class, renamed, bound, new-slot, and lazy configs are instantiated via {@link #createItem}.
+         * - Replaced or removed child instances are destroyed and their retired VNode references unlinked, parked
+         *   active cards start loading, and `itemsCreated` fires once reconciled.
          * @member {Object[]} items_=[]
          * @example <caption>As a keyed object map</caption>
          * import Button      from '../button/Base.mjs';
@@ -240,12 +246,14 @@ class Container extends Component {
     /**
      * @summary Reconciles child instances, VDOM references, and lifecycle cleanup when `items` is reassigned after construction.
      *
-     * Same-class plain config objects at the same slot update the existing child instance in place via a silent
+     * Subclasses that override {@link #createItems} destroy unkept previous children and delegate to their own
+     * {@link #createItems}. Otherwise, same-class plain config objects at the same slot whose identity (`id`, `name`,
+     * `reference`) matches and that carry no `bind` update the existing child instance in place via a silent
      * `set(patch, true)` call (resetting keys omitted since the previous config back to `itemDefaults` or class
-     * defaults), preventing component churn in recycled containers such as `Neo.grid.column.Component` cells.
-     * Pre-built instances kept in the new list survive reordering intact; replaced or removed children are destroyed
-     * and unlinked from `vnode` before one container update flushes the reconciled tree (or stays silent inside an
-     * outer silent `set()` batch).
+     * defaults and re-applying layout attributes when `flex` changes), preventing component churn in recycled
+     * containers such as `Neo.grid.column.Component` cells. Pre-built instances kept in the new list survive
+     * reordering intact; replaced or removed children are destroyed and unlinked from `vnode` before one container
+     * update flushes the reconciled tree, parked active cards start loading, and `itemsCreated` fires.
      * @param {Array} value
      * @param {Array} oldValue
      * @protected
@@ -259,12 +267,7 @@ class Container extends Component {
 
         let prevItems         = Array.isArray(oldValue) ? oldValue : [],
             nextRaw           = Array.isArray(value)    ? value    : [],
-            itemsRoot         = me.getVdomItemsRoot(),
-            {layout}          = me,
             explicitInstances = new Set(),
-            kept              = new Set(),
-            nextItems         = [],
-            nextCn            = [],
             retired           = null,
             hadRetired        = false;
 
@@ -273,6 +276,44 @@ class Container extends Component {
                 explicitInstances.add(entry)
             }
         }
+
+        if (me.createItems !== Container.prototype.createItems) {
+            for (let oldItem of prevItems) {
+                if (oldItem instanceof Neo.core.Base && !explicitInstances.has(oldItem) && !oldItem.isDestroyed && !oldItem.isDestroying) {
+                    if (oldItem.vnode) {
+                        (retired ??= {})[oldItem.id] = oldItem.vnode
+                    }
+
+                    oldItem.destroy(false, true);
+                    hadRetired = true
+                }
+            }
+
+            if (retired && me.vnode) {
+                VNodeUtil.unlinkRetiredReferences(me.vnode, retired)
+            }
+
+            if (hadRetired || nextRaw.length > 0 || prevItems.length > 0) {
+                me.denseUpdate = true
+            }
+
+            me.#isInternalItemsWrite = true;
+
+            try {
+                me.parseItemConfigs(me._items);
+                me.createItems()
+            } finally {
+                me.#isInternalItemsWrite = false
+            }
+
+            me.loadActiveCardIfParked();
+            return
+        }
+
+        let itemsRoot = me.getVdomItemsRoot(),
+            kept      = new Set(),
+            nextItems = [],
+            nextCn    = [];
 
         for (let index = 0, len = nextRaw.length; index < len; index++) {
             let entry     = nextRaw[index],
@@ -287,24 +328,15 @@ class Container extends Component {
                     entry.parentIndex = index;
                     child             = entry
                 } else {
-                    child = me.createItem(entry, index);
-
-                    if (layout instanceof LayoutBase) {
-                        layout.applyChildAttributes(child, index, true)
-                    }
+                    child = me.createItem(entry, index)
                 }
 
+                me.applyLayoutChildAttributes({child, index});
                 nextItems.push(child);
                 nextCn.push(child.createVdomReference())
             } else if (
                 entryType === 'Object' &&
-                oldItem instanceof Neo.core.Base &&
-                !oldItem.isDestroyed &&
-                !oldItem.isDestroying &&
-                !explicitInstances.has(oldItem) &&
-                !kept.has(oldItem) &&
-                (!entry.id || entry.id === oldItem.id) &&
-                me.resolveItemClassName(entry) === oldItem.className
+                me.canReuseChild({child: oldItem, config: entry, explicitInstances, kept})
             ) {
                 kept.add(oldItem);
                 me.updateItemInPlace({child: oldItem, config: entry, index});
@@ -315,10 +347,7 @@ class Container extends Component {
                 nextItems.push(child);
 
                 if (child instanceof Neo.core.Base) {
-                    if (layout instanceof LayoutBase) {
-                        layout.applyChildAttributes(child, index, true)
-                    }
-
+                    me.applyLayoutChildAttributes({child, index});
                     nextCn.push(child.createVdomReference())
                 } else {
                     nextCn.push(child.vdom)
@@ -350,7 +379,9 @@ class Container extends Component {
             me.denseUpdate = true
         }
 
-        me.update()
+        me.update();
+        me.fire('itemsCreated', {id: me.id, items: me._items});
+        me.loadActiveCardIfParked()
     }
 
     /**
@@ -552,6 +583,33 @@ class Container extends Component {
     }
 
     /**
+     * @summary Applies the container layout's child attributes to `child` silently (optionally clearing stale
+     * layout attributes first, e.g. when `flex` changed or was omitted during in-place takeover) so the parent's
+     * single container update flushes all changes together.
+     * @param {Object}        data
+     * @param {Neo.core.Base} data.child               Child instance receiving layout attributes
+     * @param {Number}        data.index               Slot index inside `items`
+     * @param {Boolean}       [data.resetFirst=false]  True to call `layout.removeChildAttributes` before re-applying
+     * @protected
+     */
+    applyLayoutChildAttributes({child, index, resetFirst=false}) {
+        let {layout} = this;
+
+        if (layout instanceof LayoutBase) {
+            let prevSilent = child.silentVdomUpdate;
+
+            child.silentVdomUpdate = true;
+
+            try {
+                resetFirst && layout.removeChildAttributes(child, index);
+                layout.applyChildAttributes(child, index)
+            } finally {
+                child.silentVdomUpdate = prevSilent
+            }
+        }
+    }
+
+    /**
      * Comparator ordering keyed container items by their numeric `weight` property.
      * @param {Object} a            First item config
      * @param {Number} [a.weight=0] First item weight
@@ -612,6 +670,58 @@ class Container extends Component {
      */
     beforeSetLayout(value, oldValue) {
         return this.createLayout(value)
+    }
+
+    /**
+     * @summary Reports whether an existing child instance at the same slot may be updated in place for `config`.
+     *
+     * Requires matching class and identity (`id`, `name`, `reference`) and no `bind` declaration on either the
+     * existing child or the incoming config so form fields never carry user-entered values or `originalConfig`
+     * across distinct fields and `StateProvider` bindings are cleanly recreated.
+     * @param {Object}        data
+     * @param {*}             data.child             Existing occupant at the slot
+     * @param {Object}        data.config            Incoming plain child config object
+     * @param {Set<Object>}   data.explicitInstances Pre-built instances explicitly present in the incoming `items`
+     * @param {Set<Object>}   data.kept              Instances already claimed by earlier slots
+     * @returns {Boolean}
+     * @protected
+     */
+    canReuseChild({child, config, explicitInstances, kept}) {
+        let me = this;
+
+        if (
+            !(child instanceof Neo.core.Base) ||
+            child.isDestroyed ||
+            child.isDestroying ||
+            explicitInstances.has(child) ||
+            kept.has(child)
+        ) {
+            return false
+        }
+
+        if (config.id && config.id !== child.id) {
+            return false
+        }
+
+        if (me.resolveItemClassName(config) !== child.className) {
+            return false
+        }
+
+        let defaults = me.itemDefaults;
+
+        if ((child.name ?? null) !== (config.name ?? defaults?.name ?? null)) {
+            return false
+        }
+
+        if ((child.reference ?? null) !== (config.reference ?? defaults?.reference ?? null)) {
+            return false
+        }
+
+        if (child.bind || config.bind || defaults?.bind) {
+            return false
+        }
+
+        return true
     }
 
     /**
@@ -1137,6 +1247,29 @@ class Container extends Component {
     }
 
     /**
+     * @summary Starts loading a parked lazy-module config sitting at a card layout's `activeIndex` after runtime
+     * `items` replacement, mirroring the active-slot load path in {@link #insert}.
+     * @protected
+     */
+    loadActiveCardIfParked() {
+        let me          = this,
+            {layout}    = me,
+            activeIndex = layout?.activeIndex,
+            activeItem  = Neo.isNumber(activeIndex) ? me._items?.[activeIndex] : null;
+
+        if (layout?.loadModule && activeItem && !(activeItem instanceof Neo.core.Base) && Neo.typeOf(activeItem.module) === 'Function') {
+            layout.loadModule(activeItem, activeIndex).then(() => {
+                if (!me.isDestroyed) {
+                    me.updateDepth = -1;
+                    me.update()
+                }
+            }).catch(error => {
+                console.error(`${me.id}: the lazy module at index ${activeIndex} failed to load`, error)
+            })
+        }
+    }
+
+    /**
      * Load items from a remote endpoint.
      * See: https://github.com/neomjs/neo/tree/dev/examples/serverside
      * The response should return a JSON file in the following format:
@@ -1577,8 +1710,11 @@ class Container extends Component {
             }
         }
 
+        let resetLayout = Object.hasOwn(patch, 'flex');
+
         me.#appliedItemKeys.set(child, nextKeys);
-        child.set(patch, true)
+        child.set(patch, true);
+        me.applyLayoutChildAttributes({child, index, resetFirst: resetLayout})
     }
 }
 

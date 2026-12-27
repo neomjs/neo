@@ -24,10 +24,15 @@ import Neo                from '../../../../src/Neo.mjs';
 import * as core          from '../../../../src/core/_export.mjs';
 import Button             from '../../../../src/button/Base.mjs';
 import Container          from '../../../../src/container/Base.mjs';
+import FormContainer      from '../../../../src/form/Container.mjs';
 import GridContainer      from '../../../../src/grid/Container.mjs';
 import Label              from '../../../../src/component/Label.mjs';
 import InstanceManager    from '../../../../src/manager/Instance.mjs';
+import Panel              from '../../../../src/container/Panel.mjs';
+import StateProvider      from '../../../../src/state/Provider.mjs';
 import Store              from '../../../../src/data/Store.mjs';
+import TextField          from '../../../../src/form/field/Text.mjs';
+import Toolbar            from '../../../../src/toolbar/Base.mjs';
 import VdomHelper         from '../../../../src/vdom/Helper.mjs';
 import DomApiVnodeCreator from '../../../../src/vdom/util/DomApiVnodeCreator.mjs';
 
@@ -430,6 +435,215 @@ test.describe('Neo.container.Base reactive items (#25320)', () => {
         } finally {
             grid.destroy();
             store.destroy()
+        }
+    });
+
+    test('RA-1: changing a child name or reference creates a fresh instance without leaking typed field values or originalConfig', async () => {
+        const form = Neo.create(FormContainer, {
+            appName,
+            items: [
+                {module: TextField, name: 'firstname', labelText: 'First name', value: 'Lovelace', clearToOriginalValue: true},
+                {module: Button,    reference: 'primary-action', text: 'Save'}
+            ]
+        });
+
+        await form.initVnode();
+        form.mounted = true;
+
+        try {
+            const [oldField, oldBtn] = form.items;
+            oldField.value = 'Ada';
+
+            form.items = [
+                {module: TextField, name: 'street', labelText: 'Street', clearToOriginalValue: true},
+                {module: Button,    reference: 'secondary-action', text: 'Cancel'}
+            ];
+
+            const [streetField, cancelBtn] = form.items;
+            expect(oldField.isDestroyed).toBe(true);
+            expect(oldBtn.isDestroyed).toBe(true);
+            expect(streetField).not.toBe(oldField);
+            expect(cancelBtn).not.toBe(oldBtn);
+            expect(streetField.name).toBe('street');
+            expect(streetField.value).toBeNull();
+            expect(await form.getValues()).toEqual({street: null});
+
+            // Clearing the new field never restores the previous field's originalConfig value ('Lovelace')
+            streetField.value = 'Main St';
+            streetField.clear();
+            expect(streetField.value).toBeNull();
+            expect(await form.getValues()).toEqual({street: null})
+        } finally {
+            form.destroy()
+        }
+    });
+
+    test('RA-2: replacing bound children swaps or ends StateProvider bindings cleanly', async () => {
+        const container = Neo.create(Container, {
+            appName,
+            stateProvider: {
+                module: StateProvider,
+                data  : {a: 'Alpha', b: 'Beta'}
+            },
+            items: [{module: Label, bind: {text: data => data.a}}]
+        });
+
+        await container.initVnode();
+        container.mounted = true;
+
+        try {
+            const firstLabel = container.items[0];
+            expect(firstLabel.text).toBe('Alpha');
+
+            // Rebind slot 0 from `a` to `b`
+            container.items = [{module: Label, bind: {text: data => data.b}}];
+
+            const reboundLabel = container.items[0];
+            expect(firstLabel.isDestroyed).toBe(true);
+            expect(reboundLabel).not.toBe(firstLabel);
+            expect(reboundLabel.text).toBe('Beta');
+
+            container.stateProvider.setData({a: 'Alpha-2', b: 'Beta-2'});
+            expect(reboundLabel.text).toBe('Beta-2');
+
+            // Replace bound child with a plain static text config: subsequent `b` changes must not overwrite it
+            container.items = [{module: Label, text: 'Static'}];
+
+            const staticLabel = container.items[0];
+            expect(reboundLabel.isDestroyed).toBe(true);
+            expect(staticLabel.text).toBe('Static');
+
+            container.stateProvider.setData({a: 'Alpha-3', b: 'Beta-3'});
+            expect(staticLabel.text).toBe('Static')
+        } finally {
+            container.destroy()
+        }
+    });
+
+    test('RA-3: subclasses overriding createItems() preserve spacers, actions, headers, and body containers', async () => {
+        const toolbar = Neo.create(Toolbar, {
+            appName,
+            actions: [{action: 'save', text: 'Save'}],
+            items  : [{text: 'OldLeft'}, '->', {text: 'OldRight'}]
+        });
+
+        const panel = Neo.create(Panel, {
+            appName,
+            headers: [{dock: 'top', text: 'Panel Title'}],
+            items  : [{module: Label, text: 'Old Body'}]
+        });
+
+        await toolbar.initVnode();
+        await panel.initVnode();
+        toolbar.mounted = true;
+        panel.mounted   = true;
+
+        try {
+            let toolbarCreated = 0,
+                panelCreated   = 0;
+
+            toolbar.on('itemsCreated', () => toolbarCreated++);
+            panel.on('itemsCreated',   () => panelCreated++);
+
+            toolbar.items = [{text: 'NewLeft'}, '->', {text: 'NewRight'}];
+
+            expect(toolbarCreated).toBe(1);
+            // Spacer gets flex: 1 ('1 1 0%'), not '0 1 auto', and actions ('Save') survive
+            const spacer = toolbar.items[1];
+            expect(spacer.flex).toBe(1);
+            expect(spacer.wrapperStyle.flex).toBe('1 1 0%');
+            expect(toolbar.items.some(item => item.action === 'save' && item.text === 'Save')).toBe(true);
+            expect(toolbar.items[0].text).toBe('NewLeft');
+            expect(toolbar.items[2].text).toBe('NewRight');
+
+            panel.items = [{module: Label, text: 'New Body'}];
+
+            expect(panelCreated).toBe(1);
+            expect(panel.items).toHaveLength(2);
+            expect(panel.items[0].items[0].text).toBe('Panel Title');
+            expect(panel.items[1].reference).toBe('bodyContainer');
+            expect(panel.items[1].items).toHaveLength(1);
+            expect(panel.items[1].items[0].text).toBe('New Body')
+        } finally {
+            toolbar.destroy();
+            panel.destroy()
+        }
+    });
+
+    test('RA-4: Card layout omits inactive plain cards from DOM and loads a lazy card at activeIndex', async () => {
+        const container = Neo.create(Container, {
+            appName,
+            layout: {ntype: 'card', activeIndex: 0},
+            items : [{module: Label, text: 'Initial'}]
+        });
+
+        await container.initVnode();
+        container.mounted = true;
+
+        try {
+            // 1. Three plain cards: only activeIndex (0) stays in DOM; 1 and 2 have removeDom: true
+            container.items = [
+                {module: Label, text: 'Card 0'},
+                {module: Label, text: 'Card 1'},
+                {module: Label, text: 'Card 2'}
+            ];
+
+            expect(container.items).toHaveLength(3);
+            expect(container.items[0].vdom.removeDom).toBeUndefined();
+            expect(container.items[1].vdom.removeDom).toBe(true);
+            expect(container.items[2].vdom.removeDom).toBe(true);
+
+            // 2. Lazy card at activeIndex loads automatically instead of staying parked forever
+            container.items = [
+                {module: () => import('../../../../src/component/Label.mjs'), text: 'Lazy Card 0'},
+                {module: Label, text: 'Inactive Card 1'}
+            ];
+
+            await expect.poll(() => container.items[0] instanceof Label).toBe(true);
+            expect(container.items[0].text).toBe('Lazy Card 0');
+            expect(container.items[0].vdom.removeDom).toBeUndefined();
+            expect(container.items[1].vdom.removeDom).toBe(true)
+        } finally {
+            container.destroy()
+        }
+    });
+
+    test('RA-5: replacing items fires itemsCreated for dragResortable DragZone and restores layout flex when omitted', async () => {
+        const container = Neo.create(Container, {
+            appName,
+            dragResortable: true,
+            layout        : {ntype: 'vbox', align: 'stretch'},
+            items         : [
+                {module: Label, flex: 'none', text: 'First'},
+                {module: Label, text: 'Second'}
+            ]
+        });
+
+        await container.initVnode();
+        container.mounted = true;
+        await expect.poll(() => Boolean(container.sortZone)).toBe(true);
+
+        try {
+            let createdEvents = 0;
+            container.on('itemsCreated', () => createdEvents++);
+
+            const [first] = container.items;
+            expect(first.wrapperStyle.flex).toBe('none');
+
+            // Omit flex on slot 0 (reused), apply flex: 'none' on slot 1 (reused), and add a third child
+            container.items = [
+                {module: Label, text: 'First Updated'},
+                {module: Label, flex: 'none', text: 'Second Updated'},
+                {module: Label, text: 'Third Added'}
+            ];
+
+            expect(createdEvents).toBe(1);
+            expect(container.items[0]).toBe(first);
+            expect(first.wrapperStyle.flex).toBe('1 1 0%');
+            expect(container.items[1].wrapperStyle.flex).toBe('none');
+            expect(container.items[2].wrapperCls).toContain('neo-draggable')
+        } finally {
+            container.destroy()
         }
     })
 });
