@@ -1086,7 +1086,7 @@ If you intended to create custom logic, use the 'beforeGet${Neo.capitalize(key)}
             }
 
             if (mixins.length > 0) {
-                applyMixins(ctor, mixins, cfg);
+                applyMixins(ctor, mixins, cfg, configDescriptors);
 
                 if (Neo.ns('Neo.core.Observable', false, ctor.prototype.mixins)) {
                     ctor.observable = true
@@ -1197,9 +1197,10 @@ const ignoreMixin = [
  * @param {Neo.core.Base} cls
  * @param {Array}         mixins
  * @param {Object}        classConfig
+ * @param {Object}        configDescriptors The descriptors of the class, which take those of its mixins
  * @private
  */
-function applyMixins(cls, mixins, classConfig) {
+function applyMixins(cls, mixins, classConfig, configDescriptors) {
     if (!Array.isArray(mixins)) {
         mixins = [mixins];
     }
@@ -1226,7 +1227,7 @@ function applyMixins(cls, mixins, classConfig) {
 
         mixinProto.className.split('.').reduce(mixReduce(mixinCls), mixinClasses);
 
-        Object.entries(Object.getOwnPropertyDescriptors(mixinProto)).forEach(mixinProperty(cls.prototype, mixinProto, classConfig))
+        Object.entries(Object.getOwnPropertyDescriptors(mixinProto)).forEach(mixinProperty(cls.prototype, mixinProto, classConfig, configDescriptors))
     }
 
     cls.prototype.mixins = mixinClasses
@@ -1285,13 +1286,16 @@ function exists(className) {
 }
 
 /**
+ * @summary Copies one property of a mixin. A config takes its value and its descriptor along, so that the class clones,
+ * compares and merges it the way the mixin declares.
  * @param {Neo.core.Base} proto
  * @param {Neo.core.Base} mixinProto
  * @param {Object}        classConfig
+ * @param {Object}        configDescriptors
  * @returns {Function}
  * @private
  */
-function mixinProperty(proto, mixinProto, classConfig) {
+function mixinProperty(proto, mixinProto, classConfig, configDescriptors) {
     return function([key, descriptor]) {
         if (ignoreMixin.includes(key)) return;
 
@@ -1302,10 +1306,14 @@ function mixinProperty(proto, mixinProto, classConfig) {
         if (descriptor.get && descriptor.set) {
             Neo.createConfig(proto, key);
 
-            const mixinClassConfig = mixinProto.constructor.config;
+            const {config: mixinConfig, configDescriptors: mixinDescriptors} = mixinProto.constructor;
 
-            if (Object.hasOwn(mixinClassConfig, key)) {
-                classConfig[key] = mixinClassConfig[key]
+            if (Object.hasOwn(mixinConfig, key)) {
+                classConfig[key] = mixinConfig[key]
+            }
+
+            if (Object.hasOwn(mixinDescriptors, key)) {
+                configDescriptors[key] = Neo.clone(mixinDescriptors[key], true)
             }
 
             return
