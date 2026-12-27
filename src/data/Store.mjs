@@ -1968,6 +1968,67 @@ class Store extends Collection {
     }
 
     /**
+     * @summary Applies a raw edit in place, saving the roots replaced by nested writes and the fields Soft
+     * Hydration may restore or remove. A deleted cache cannot be restored on a non-extensible row.
+     * Setter side effects cannot be reversed, so destinations must be own data properties or absent.
+     * @param {Object} row
+     * @param {Object} row.item Raw row
+     * @param {Object} row.values Model fields to write
+     * @param {Object[]} snapshots Rollback data for this batch
+     * @protected
+     */
+    prepareRawRow({item, values}, snapshots) {
+        let {model} = this,
+            cache   = item[ownValuesSymbol],
+            keys    = new Set(cache ? [...Object.keys(cache), ownValuesSymbol] : []);
+
+        if (cache && !Object.isExtensible(item)) {
+            throw new TypeError('Cannot invalidate cached fields on a non-extensible row')
+        }
+
+        for (const name in values) {
+            keys.add(model.hasNestedFields ? name.split('.')[0] : name)
+        }
+
+        for (const key of keys) {
+            let descriptor = Object.getOwnPropertyDescriptor(item, key);
+
+            if (descriptor?.set || !descriptor && key in item) {
+                throw new TypeError(`Expected a raw data property: ${String(key)}`)
+            }
+
+            snapshots.push({item, key, descriptor})
+        }
+
+        RecordFactory.restoreOwnValues(item);
+
+        for (const name in values) {
+            if (model.hasNestedFields && name.includes('.')) {
+                let path   = name.split('.'),
+                    leaf   = path.pop(),
+                    target = item;
+
+                // a copy per object on the path: the row may share it with the caller's data
+                path.forEach(key => target = target[key] = {...target[key]});
+                target[leaf] = values[name]
+            } else {
+                item[name] = values[name]
+            }
+        }
+    }
+
+    /**
+     * @summary Restores the original raw references and property presence, including a partially written row.
+     * @param {Object[]} snapshots The entries saved by {@link #prepareRawRow}
+     * @protected
+     */
+    restoreRawRows(snapshots) {
+        for (const {item, key, descriptor} of snapshots.reverse()) {
+            descriptor ? Object.defineProperty(item, key, descriptor) : delete item[key]
+        }
+    }
+
+    /**
      * @summary Checks current opt-in and exact population identity, excluding stale retained records.
      * Given the changed fields, only a filter that reads one reapplies: its `fields`, else its `property`, while a
      * `filterBy` without `fields` may read any. A batch passes no record: its rows are ones the store holds.
@@ -2230,8 +2291,8 @@ class Store extends Collection {
     }
 
     /**
-     * @summary Writes changes as one {@link #updateRows} batch whose adoption seal calls `seal` first, before any raw
-     * row is written: how {@link #history} replays a row.
+     * @summary Replays a history step through {@link #updateRows}. The cursor moves after all writes succeed
+     * and before any record or batch listener runs.
      * @param {Object[]} changes As {@link #updateRows} takes them
      * @param {Function} seal    The history's seal
      * @returns {{errors: Error[], missing: Array}}
@@ -2251,13 +2312,13 @@ class Store extends Collection {
 
     /**
      * @summary Writes the rows of an {@link #updateRows} batch. The records adopt their values through one
-     * {@link Neo.data.RecordFactory#applyPreparedFields} call, whose seal writes the raw rows in place: a record that
-     * refuses its values leaves every row as it was.
+     * {@link Neo.data.RecordFactory#applyPreparedFields} call. Its seal restores raw rows if a write or history admission
+     * fails. Once history commits, listener errors leave the batch in place.
      * A subclass keeps its derived state in step by reading each row before `super.writeRows()` and after it. A row it
      * rewrites besides them, such as a group that sums them, it appends to `rows` as `{item, key, values}` once
      * `super.writeRows()` returned: the batch's `rowsChange` then reports it after them, and the batch's filters and
      * sorters check its fields too.
-     * With a `history`, the seal's first call records the rows `super.writeRows()` gets as one step, or is the seal of
+     * After raw adoption, history records the rows `super.writeRows()` gets as one step or seals
      * the replayed row: a row appended afterwards is derived again by a replay.
      * @param {Object[]} rows One per row: `{item, key, values}`, the item being the raw row or the record
      * @returns {Error[]} The errors subscribers threw while the records published
@@ -2286,28 +2347,15 @@ class Store extends Collection {
 
         try {
             return RecordFactory.applyPreparedFields(model, records.map(({item, values}) => ({fields: values, record: item})), () => {
-                // The history call comes first: if it throws, no raw row was written. It is the replay's seal, or the
-                // batch's one row, so the cursor is final before the first record notification.
-                owner ? owner() : before && history.recordBatch(rows, before);
+                let snapshots = [];
 
-                raw.forEach(({item, values}) => {
-                    // the row's own data again: values derived from the old data derive anew
-                    RecordFactory.restoreOwnValues(item);
-
-                    for (const name in values) {
-                        if (model.hasNestedFields && name.includes('.')) {
-                            let path   = name.split('.'),
-                                leaf   = path.pop(),
-                                target = item;
-
-                            // a copy per object on the path: the row may share it with the caller's data
-                            path.forEach(key => target = target[key] = {...target[key]});
-                            target[leaf] = values[name]
-                        } else {
-                            item[name] = values[name]
-                        }
-                    }
-                })
+                try {
+                    raw.forEach(row => me.prepareRawRow(row, snapshots));
+                    owner ? owner() : before && history.recordBatch(rows, before)
+                } catch (error) {
+                    me.restoreRawRows(snapshots);
+                    throw error
+                }
             })
         } finally {
             me.#batchRecords = previous
