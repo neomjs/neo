@@ -99,18 +99,15 @@ test.describe('What a store and a list say about themselves', () => {
     });
 
     ['Neo.collection.Base', 'Neo.data.Store', 'Neo.data.TreeStore'].forEach(className => {
-        test(`no row gets lost in a new ${className} if the rows bring no id`, () => {
+        test(`a new row in a reopened ${className} gets an id that no other row has`, () => {
             const
-                names = instance => instance.items.map(({name}) => name),
-                first = build({className, [className === 'Neo.collection.Base' ? 'items' : 'data']: [{name: 'Ann'}, {name: 'Bea'}], ...className !== 'Neo.collection.Base' && {model}});
+                rows   = {[className === 'Neo.collection.Base' ? 'items' : 'data']: [{name: 'Ann'}]},
+                first  = build({className, ...rows, ...className !== 'Neo.collection.Base' && {model}}),
+                second = build(first.toConfig());
 
-            // A record is there from now on, as in a list that was drawn
-            first.getAt(0);
-
-            const second = build(first.toConfig());
-
-            second.add({name: 'Col'});
-            expect(names(second)).toEqual(['Ann', 'Bea', 'Col'])
+            second.add({name: 'Bea'});
+            expect(second.items.map(({name}) => name)).toEqual(['Ann', 'Bea']);
+            expect(new Set(second.items.map(item => second.getKey(item))).size).toBe(2)
         })
     });
 
