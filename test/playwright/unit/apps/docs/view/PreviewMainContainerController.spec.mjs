@@ -44,7 +44,7 @@ async function startAtUnknownAddress({check, index, windowId}) {
 
         await check(reader, setRoutes)
     } finally {
-        reader?.destroy();
+        reader?.isDestroyed || reader?.destroy();
         globalThis.fetch = fetch;
         Neo.Main         = Main
     }
@@ -182,3 +182,22 @@ test('an unknown address gets its message even if the list does not load', () =>
         await expect.poll(() => getPage(reader).message).toBe('This reference was not found in the API reference.')
     }
 }));
+
+test('a reader which closes while the list loads does not show the message any more', () => {
+    let {promise, resolve} = Promise.withResolvers();
+
+    return startAtUnknownAddress({
+        index   : promise,
+        windowId: 'docs-unknown-address-then-closed',
+
+        async check(reader) {
+            // The base controller does not await its handler, so only the promise of the handler shows a failure
+            let handled = reader.controller.onNoRouteFound();
+
+            reader.destroy();
+            resolve(Response.json({classes, schemaVersion: 2}));
+
+            await expect(handled).resolves.toBeUndefined()
+        }
+    })
+});

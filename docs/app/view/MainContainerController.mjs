@@ -48,7 +48,7 @@ class MainContainerController extends Controller {
             // Without the list, the reader still has to learn that the address is unknown
         }
 
-        if (request === component.pendingRoute) {
+        if (!component.isDestroyed && request === component.pendingRoute) {
             component.showMissing()
         }
     }
