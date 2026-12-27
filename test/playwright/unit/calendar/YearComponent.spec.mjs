@@ -396,6 +396,46 @@ test.describe('Neo.calendar.view.YearComponent selected day and year change', ()
         expect(selected.map(cell => cell.id)).toEqual([component.getCellId(2026, 11, 15)])
     });
 
+    test('moves the selected day when currentDate changes within the year', () => {
+        component = create();
+        render();
+
+        const selectedIds = () => getDayCells()
+            .filter(cell => cell.cls.includes('neo-selected'))
+            .map(cell => cell.id);
+
+        expect(selectedIds()).toEqual([component.getCellId(2026, 11, 15)]);
+
+        component.currentDate = new Date(2026, 10, 20);
+
+        expect(selectedIds()).toEqual([component.getCellId(2026, 11, 20)]);
+        expect(component.tabStopId).toBe(component.getCellId(2026, 11, 20))
+    });
+
+    test('moves the selected day across months', () => {
+        component = create();
+        render();
+
+        component.currentDate = new Date(2026, 11, 10);
+
+        let november15 = component.getVdomChild(component.getCellId(2026, 11, 15)),
+            selected   = getDayCells().filter(cell => cell.cls.includes('neo-selected'));
+
+        expect(november15.cls.includes('neo-selected')).toBe(false);
+        expect(selected.map(cell => cell.id)).toEqual([component.getCellId(2026, 12, 10)])
+    });
+
+    test('keeps one selected day when currentDate is set to the same day', () => {
+        component = create();
+        render();
+
+        component.currentDate = new Date(2026, 10, 15);
+
+        let selected = getDayCells().filter(cell => cell.cls.includes('neo-selected'));
+
+        expect(selected.map(cell => cell.id)).toEqual([component.getCellId(2026, 11, 15)])
+    });
+
     test('with useAnimations off, changing the year re-renders the header and the 12 month grids in place', () => {
         component = create({useAnimations: false});
         render();
