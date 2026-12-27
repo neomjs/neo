@@ -1,0 +1,137 @@
+{
+    "id": "engine-14-3-1",
+    "releaseVersion": "14.3.1",
+    "label": "Neo.mjs 14.3.1",
+    "cover": {
+        "title": "Neo.mjs 14.3.1",
+        "image": "images/cover.jpg",
+        "alt": "A torus woven from 36 circles, cut by a brass seam. The left half stands on white paper, the right half on a dark screen, and every circle runs on across the seam.",
+        "style": "swiss"
+    },
+    "exampleIds": [
+        "grid-server-side",
+        "hopf-fibration",
+        "portal"
+    ],
+    "chapters": [
+        {
+            "id": "share-a-state",
+            "title": "Send the state, not a picture",
+            "subtitle": "Links to a running component",
+            "pageId": "share-copied"
+        },
+        {
+            "id": "in-practice",
+            "title": "From a setting to its lesson",
+            "subtitle": "Guide and demo beside a definition",
+            "pageId": "store-page-size"
+        },
+        {
+            "id": "hopf-fibration",
+            "title": "Weave circles through each other",
+            "subtitle": "The Hopf Fibration",
+            "pageId": "hopf-link"
+        },
+        {
+            "id": "find-examples",
+            "title": "Find the newest demos first",
+            "subtitle": "What's new, Canvas & WebGL",
+            "pageId": "examples-new"
+        }
+    ],
+    "pages": [
+        {
+            "id": "share-copied",
+            "title": "Change a grid, copy the link",
+            "caption": "Open Neo.grid.Container and set rowHeight to 44. The rows grow, the code marks your line, and a new button appears: Copy link. Whoever opens that link gets the running grid with your 44.",
+            "image": "images/share-copied.jpg",
+            "alt": "The page of Neo.grid.Container in the API reference, in Neo Light. A grid with the shifts of a hospital has tall rows, the code beside it marks the line rowHeight: 44, and a button above the grid says Copied.",
+            "linkText": "Open Neo.grid.Container",
+            "theme": "neo-theme-neo-light",
+            "targetPath": "docs/index.html#/reference/Neo.grid.Container",
+            "href": "https://neomjs.com/docs/index.html?theme=neo-theme-neo-light#/reference/Neo.grid.Container"
+        },
+        {
+            "id": "share-restored",
+            "title": "Open what somebody sent you",
+            "caption": "This button came through a link: 240 pixels wide, with its badge at the bottom. The toolbar says Shared, the fields hold both values, and the code marks the two lines. Reset brings back the original.",
+            "image": "images/share-restored.jpg",
+            "alt": "The page of Neo.button.Base in the API reference, in Neo Dark. The toolbar says Shared. A wide blue button carries its badge at the lower left, and the code marks badgePosition: bottom-start and width: 240.",
+            "linkText": "Open the shared button",
+            "theme": "neo-theme-neo-dark",
+            "targetPath": "docs/index.html#/reference/Neo.button.Base/experiment/%5B1%2C%22Neo.button.Base%22%2C%22examples%2Fbutton%2Fbase%2Findex.html%22%2C%5B%5B%22badgePosition%22%2C%22bottom-start%22%5D%2C%5B%22width%22%2C240%5D%5D%5D",
+            "href": "https://neomjs.com/docs/index.html?theme=neo-theme-neo-dark#/reference/Neo.button.Base/experiment/%5B1%2C%22Neo.button.Base%22%2C%22examples%2Fbutton%2Fbase%2Findex.html%22%2C%5B%5B%22badgePosition%22%2C%22bottom-start%22%5D%2C%5B%22width%22%2C240%5D%5D%5D"
+        },
+        {
+            "id": "store-page-size",
+            "title": "Read what a setting is good for",
+            "caption": "pageSize of Neo.data.Store has a new line, In practice. One link opens the passage of the guide that explains it, the other a demo that uses it. Grid columns and the dock workspace have both.",
+            "image": "images/store-page-size.jpg",
+            "alt": "The page of the config pageSize in the API reference, in Neo Light. Below its description stands a line called In practice, with a link to a passage of a guide and one to the demo Grid Server-side Paging.",
+            "linkText": "Open pageSize",
+            "theme": "neo-theme-neo-light",
+            "targetPath": "docs/index.html#/reference/Neo.data.Store/config/pageSize",
+            "href": "https://neomjs.com/docs/index.html?theme=neo-theme-neo-light#/reference/Neo.data.Store/config/pageSize"
+        },
+        {
+            "id": "server-grid",
+            "title": "Find the last of 100,000 orders",
+            "caption": "Choose 20 rows per page and press Last. The grid shows order 100,000 while its Store holds just the 20 records of this page. The line above says what the simulated server was asked for.",
+            "image": "images/server-grid.jpg",
+            "alt": "A grid in Neo Dark on its last page, scrolled to the end. The last row is order 100000. The line above says page 5000, size 20 and 20 of 100,000 rows, and the paging toolbar below says Page 5000 / 5000.",
+            "linkText": "Open the server-side grid",
+            "theme": "neo-theme-neo-dark",
+            "targetPath": "examples/grid/serverSide/index.html",
+            "href": "https://neomjs.com/examples/grid/serverSide/index.html?theme=neo-theme-neo-dark",
+            "exampleId": "grid-server-side"
+        },
+        {
+            "id": "hopf-link",
+            "title": "Link two rings, for good",
+            "caption": "Choose Hopf Link and drag the two points over the sphere. Each stands for a ring on the right. The rings grow and tilt, but never come apart: the number of links below them stays at one.",
+            "image": "images/hopf-link.jpg",
+            "alt": "Hopf Fibration in Neo Dark. On the left a sphere with a blue and a red point, on the right a blue and a red ring that run through each other. A label below them reads: Gauss integral, plus 1.",
+            "linkText": "Open Hopf Fibration",
+            "theme": "neo-theme-neo-dark",
+            "targetPath": "examples/component/hopfFibration/index.html",
+            "href": "https://neomjs.com/examples/component/hopfFibration/index.html?theme=neo-theme-neo-dark",
+            "exampleId": "hopf-fibration"
+        },
+        {
+            "id": "hopf-shell",
+            "title": "Turn a torus inside out",
+            "caption": "Choose Villarceau and 36 circles lie on one torus, the one on the cover. Move ψ 4D to 60° and it opens like a shell, because the way to its other side leads through infinity. 4D Flow goes all the way.",
+            "image": "images/hopf-shell.jpg",
+            "alt": "Hopf Fibration in Neo Light with the preset Villarceau and the 4D angle at 60 degrees. The 36 colored circles fan out from one point like a shell, and some of them leave the frame on the right.",
+            "linkText": "Open Hopf Fibration by day",
+            "theme": "neo-theme-neo-light",
+            "targetPath": "examples/component/hopfFibration/index.html",
+            "href": "https://neomjs.com/examples/component/hopfFibration/index.html?theme=neo-theme-neo-light",
+            "exampleId": "hopf-fibration"
+        },
+        {
+            "id": "examples-new",
+            "title": "See what the release brought",
+            "caption": "The examples have a page for the newest release now. It shows what came with 14.3 and with this patch, from Overprint to Gravity Desk, and the next release fills it again. Phone-ready leaves out what needs a desktop.",
+            "image": "images/examples-new.jpg",
+            "alt": "The page What's new among the examples on neomjs.com, in Neo Dark. Cards show the Gallery Book, the record sleeve of Overprint, two galaxies in Gravity Desk and a mended bowl.",
+            "linkText": "Open What's new",
+            "theme": "neo-theme-neo-dark",
+            "targetPath": "apps/portal/index.html#/examples/new",
+            "href": "https://neomjs.com/apps/portal/index.html?theme=neo-theme-neo-dark#/examples/new",
+            "exampleId": "portal"
+        },
+        {
+            "id": "examples-canvas",
+            "title": "Find the canvas demos together",
+            "caption": "Prisms, colliding suns, a mended bowl and fractals have a group of their own now. A worker draws them, so the page stays free. In Neon Optics, Freeze Main Thread stops the page for three seconds, and the light keeps moving.",
+            "image": "images/examples-canvas.jpg",
+            "alt": "The group Canvas & WebGL among the examples on neomjs.com, in Neo Light. A beam of light breaks into its colors in Neon Optics. Around it stand Gravity Desk, the bowl of The Mended Year and waves in a tank.",
+            "linkText": "Open Canvas & WebGL",
+            "theme": "neo-theme-neo-light",
+            "targetPath": "apps/portal/index.html#/examples/canvas",
+            "href": "https://neomjs.com/apps/portal/index.html?theme=neo-theme-neo-light#/examples/canvas",
+            "exampleId": "portal"
+        }
+    ]
+}
