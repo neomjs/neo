@@ -79,8 +79,6 @@ const
 
         'grids': ['grid/container', 'grid/valueBanding'],
 
-        'menus': ['menu/panel', 'menu/tree'],
-
         'nothing, but they need their workbench to exist': ['grid/cellEditing', 'table/cellEditing'],
 
         'panels and accordions': ['container/accordion'],
