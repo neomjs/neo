@@ -1,5 +1,6 @@
 import AbstractComponent from '../component/Abstract.mjs';
 import Component         from '../component/Base.mjs';
+import ComponentManager  from '../manager/Component.mjs';
 import NeoArray          from '../util/Array.mjs';
 
 /**
@@ -767,6 +768,38 @@ class Row extends Component {
     }
 
     /**
+     * @summary Leads an event to the row that shows its record now.
+     *
+     * This row is a slot, so it may have another record by the time an event from the page arrives. The path then gets the
+     * ids of the row and the cell component that took the record over. The id is `null` if no row has the record, or if the
+     * component is disabled or hidden by now: no component in here gets an event that was not meant for it, and the grid
+     * still learns about the click. An open editor moves with its record, so it keeps its id.
+     * @param {Object} data     The event with the path it took in the page
+     * @param {String} recordId The record that this row showed there
+     * @returns {Object} `data` itself while nothing has changed
+     */
+    followRecord(data, recordId) {
+        let me       = this,
+            {parent} = me,
+            row      = parent.items.find(({record}) => record && String(parent.getRecordId(record)) === recordId),
+            field    = data.path.find(({data}) => data?.field && data.recordId)?.data.field,
+            ids      = [[me.id, row?.id], ...me.pairIds(me.components?.[field], row?.components?.[field])],
+            follow;
+
+        if (ids.every(([from, to]) => from === to)) {
+            return data
+        }
+
+        follow = node => {
+            let [from, to] = ids.find(([id]) => node?.id === id || node?.id?.startsWith(`${id}__`)) || [];
+
+            return from ? {...node, id: to ? to + node.id.slice(from.length) : null} : node
+        };
+
+        return {...data, path: data.path.map(follow), target: follow(data.target)}
+    }
+
+    /**
      * Relays one lifecycle config to every cell component this row owns. A row is a component,
      * not a container, so the cascade `container.Base` performs for its items is done here by hand
      * for the configs a pooled cell depends on: `mounted`, `theme` and `windowId`.
@@ -879,6 +912,28 @@ class Row extends Component {
         } else if (!view) {
             super.onLocaleChange(payload)
         }
+    }
+
+    /**
+     * @summary Pairs the ids in a cell component with those of the same cell in another row.
+     *
+     * Both cells come from one column, so their children match one by one. A child that finds another class there, or
+     * something disabled or hidden, gets no partner: an event reaches the right component or none.
+     * @param {Neo.component.Abstract} [from]
+     * @param {Neo.component.Abstract} [to]
+     * @returns {Array<Array<String>>} The id of a component in `from`, and the one of its partner if there is one
+     * @protected
+     */
+    pairIds(from, to) {
+        if (!from) {
+            return []
+        }
+
+        let partner  = to?.disabled || to?.hidden ? null : to,
+            children = partner ? ComponentManager.getDirectChildren(partner.id) : [];
+
+        return [[from.id, partner?.id], ...ComponentManager.getDirectChildren(from.id).flatMap((child, index) =>
+            this.pairIds(child, children[index]?.constructor === child.constructor ? children[index] : null))]
     }
 
     /**

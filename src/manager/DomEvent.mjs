@@ -250,10 +250,11 @@ class DomEvent extends Base {
             return
         }
 
+        data = ComponentManager.followRecord(eventName, data);
+
         let i         = 0,
             listeners = null,
-            pathIds   = data.path ? data.path.map(e => e.id) : [],
-            path      = ComponentManager.getParentPath(pathIds),
+            path      = ComponentManager.getParentPath(data.path?.map(e => e.id)),
             len       = path.length,
             component, id;
 

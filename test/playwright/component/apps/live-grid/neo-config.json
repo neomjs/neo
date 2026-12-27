@@ -1,0 +1,7 @@
+{
+    "appPath"         : "test/playwright/component/apps/live-grid/app.mjs",
+    "basePath"        : "../../../../../",
+    "environment"     : "development",
+    "mainPath"        : "./Main.mjs",
+    "mainThreadAddons": ["DragDrop", "Navigator", "ResizeObserver", "Stylesheet"]
+}

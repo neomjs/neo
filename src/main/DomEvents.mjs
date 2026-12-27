@@ -18,6 +18,7 @@ const globalDomEvents = [
     {name: 'mouseenter',  handler: 'onMouseEnter', options: {capture: true}},
     {name: 'mouseleave',  handler: 'onMouseLeave', options: {capture: true}},
     {name: 'mouseup',     handler: 'onMouseUp'},
+    {name: 'pointerdown', handler: 'onPointerDown', options: {capture: true, passive: true}},
     {name: 'scroll',      handler: 'onScroll',     options: {capture: true}},
     {name: 'wheel',       handler: 'onWheel',      options: {passive: true}}
 ];
@@ -153,6 +154,12 @@ class DomEvents extends Base {
      * @member {String|null} #lastRoute=null
      */
     #lastRoute = null
+    /**
+     * What was under the pointer when it last went down on a pooled row: the nodes, their boxes, and the `data-`
+     * attributes of those that name a record
+     * @member {Object|null} #press=null
+     */
+    #press = null
 
     /**
      * @summary Registers main-thread DOM and native font events.
@@ -353,26 +360,44 @@ class DomEvents extends Base {
     }
 
     /**
+     * @summary Describes an event for the App worker: its target, and the nodes from there to the document.
+     *
+     * A pooled row can change its record between press and release. A click then names the record that was pressed.
      * @param {Event} event
      * @returns {Object}
      */
     getEventData(event) {
-        let path = event.composedPath();
+        let me       = this,
+            {target} = event,
+            path     = event.composedPath(),
+            // `detail` counts the clicks of a pointer. A key and `element.click()` pressed nothing.
+            press    = event.isTrusted && event.detail > 0 ? me.#press : null,
+            pressed  = press && event.type === 'click' ? me.getPressedPath(event, path) : null,
+            describe, result;
 
-        if (path.length < 1) {
+        if (pressed) {
+            path     = pressed;
+            [target] = pressed
+        } else if (path.length < 1) {
             // our draggable implementation will generate paths, so we do need to check for them
-            path = event.path || [];
+            path = event.path || []
         }
 
-        let result = {
-            path     : path.map(e => this.getTargetData(e, event.type, false)),
-            target   : this.getTargetData(event.target, event.type, true),
+        describe = (node, isTarget) => {
+            let data = me.getTargetData(node, event.type, isTarget);
+
+            return press?.records.has(node) ? {...data, data: press.records.get(node)} : data
+        };
+
+        result = {
+            path     : path.map(node => describe(node, false)),
+            target   : describe(target, true),
             timeStamp: event.timeStamp,
-            type     : event.type,
+            type     : event.type
         };
 
         if (event.relatedTarget) {
-            result.relatedTarget = this.getTargetData(event.relatedTarget, event.type, false)
+            result.relatedTarget = me.getTargetData(event.relatedTarget, event.type, false)
         }
 
         return result
@@ -445,6 +470,25 @@ class DomEvents extends Base {
         }
 
         return path
+    }
+
+    /**
+     * @summary The path of a click that lost its button, because the row under the pointer has another record by now.
+     *
+     * The browser gives a click to what press and release have in common. That is only the cell, if its button is disabled
+     * or hidden for the new record. A pointer that has left the pressed button clicks what is around it, as always.
+     * @param {MouseEvent}    event
+     * @param {EventTarget[]} path
+     * @returns {EventTarget[]|null} `null` if the path of the browser is right
+     */
+    getPressedPath({clientX, clientY}, path) {
+        let {boxes, path: pressed, records} = this.#press,
+            hasChanged                      = path.some(node => records.has(node) && records.get(node).recordId !== node.dataset.recordId),
+            depth                           = hasChanged ? pressed.findIndex(node => path.includes(node)) : 0,
+            index                           = boxes.slice(0, depth).findIndex(box =>
+                clientX >= box.left && clientX <= box.right && clientY >= box.top && clientY <= box.bottom);
+
+        return index > -1 ? pressed.slice(index) : null
     }
 
     /**
@@ -1100,6 +1144,17 @@ class DomEvents extends Base {
      */
     onPageHide(event) {
         event.persisted || this.onBeforeUnload(event)
+    }
+
+    /**
+     * @summary Notes which records are under the pointer, before a pooled row can show others.
+     * @param {PointerEvent} event
+     */
+    onPointerDown(event) {
+        let path    = event.composedPath(),
+            records = new Map(path.filter(({dataset}) => dataset?.recordId).map(node => [node, {...node.dataset}]));
+
+        this.#press = records.size > 0 ? {boxes: path.map(node => node.getBoundingClientRect?.()), path, records} : null
     }
 
     /**

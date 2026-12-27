@@ -11,7 +11,7 @@
   "src/main/DomEvents.mjs": {
     "max-positional-params": ["DomEvents.getDistance","DomEvents.getSelectionPath","DomEvents.getTargetData","DomEvents.testPathInclusion"],
     "method-order": ["DomEvents.addDomListener","DomEvents.flushMouseMove","DomEvents.getHashEntrySearch","DomEvents.getLocalWheelTarget","DomEvents.getRouteKey","DomEvents.onFontChange","DomEvents.onHashChange"],
-    "prefer-me-alias": ["DomEvents.getEventData","DomEvents.onMouseDown","DomEvents.onMouseUp","DomEvents.onWheel"],
+    "prefer-me-alias": ["DomEvents.onMouseDown","DomEvents.onMouseUp","DomEvents.onWheel"],
     "static-config-order": ["DomEvents.remote"]
   },
   "src/main/DomUtils.mjs": {

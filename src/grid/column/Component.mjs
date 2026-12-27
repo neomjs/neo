@@ -27,6 +27,8 @@ class Component extends Column {
          */
         cellDepth: 1,
         /**
+         * The config of the component in each cell, or a function that returns it for a record. A handler in there runs for
+         * the record that was under the pointer when it went down, also if the grid has sorted since.
          * @member {Function|Object|null} component=null
          */
         component: null,

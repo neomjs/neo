@@ -254,6 +254,30 @@ about the cell, record, and store.
 }
 ```
 
+### Components in Cells
+
+With `component`, each cell of a column holds a component. A function returns its config for a record:
+
+```javascript readonly
+{
+    dataField: 'id',
+    text     : 'Order',
+    component: ({record}) => ({
+        module : Button,
+        handler: () => console.log(`Buy ${record.symbol}`),
+        text   : `Buy ${record.symbol}`
+    })
+}
+```
+
+A grid recycles its rows, so the component gets this config again for each record that its row shows. A click runs the
+handler for the record that was under the pointer when it went down, even if the grid has sorted since. No handler runs if
+the store has lost that record by then, if it has no row any more, or if its button is disabled or hidden there.
+
+A new record with the key of a removed one is another record, so it doesn't get the click. With `useInternalId: false` on
+the grid, the key alone says which record it is. Then a click also survives a reload of the store. If your app uses the key
+of a removed record again for something else, keep the default.
+
 ### Nested Record Fields
 
 The grid supports displaying data from nested objects within your records. Simply use a dot-separated path for the
