@@ -3,18 +3,19 @@ import {test, expect} from '@playwright/test';
 import Neo            from '../../../../src/Neo.mjs';
 import '../../../../src/core/_export.mjs';
 import '../../../../src/manager/Instance.mjs';
-import Scheduler      from '../../../../src/scheduler/Container.mjs';
-import SchedulerZone  from '../../../../src/scheduler/EventDragZone.mjs';
-import TimelineColumn from '../../../../src/timeline/Column.mjs';
-import Events         from '../../../../src/timeline/store/Events.mjs';
-import CascadeMotion from '../../../../src/gantt/CascadeMotion.mjs';
-import DependencyLayer from '../../../../src/gantt/DependencyLayer.mjs';
-import DependencyStore from '../../../../src/gantt/DependencyStore.mjs';
+import Scheduler          from '../../../../src/scheduler/Container.mjs';
+import SchedulerZone      from '../../../../src/scheduler/EventDragZone.mjs';
+import TimelineColumn     from '../../../../src/timeline/Column.mjs';
+import Events             from '../../../../src/timeline/store/Events.mjs';
+import CascadeMotion      from '../../../../src/gantt/CascadeMotion.mjs';
+import DependencyLayer    from '../../../../src/gantt/DependencyLayer.mjs';
+import DependencyStore    from '../../../../src/gantt/DependencyStore.mjs';
 import GanttEventDragZone from '../../../../src/gantt/EventDragZone.mjs';
-import GanttColumn    from '../../../../src/gantt/Column.mjs';
-import Gantt          from '../../../../src/gantt/Container.mjs';
-import TaskModel      from '../../../../src/gantt/TaskModel.mjs';
-import TaskStore      from '../../../../src/gantt/TaskStore.mjs';
+import GanttColumn        from '../../../../src/gantt/Column.mjs';
+import Gantt              from '../../../../src/gantt/Container.mjs';
+import TaskModel          from '../../../../src/gantt/TaskModel.mjs';
+import TaskStore          from '../../../../src/gantt/TaskStore.mjs';
+import TimeAxis           from '../../../../src/timeline/TimeAxis.mjs';
 
 const appName = 'GanttInheritanceTest';
 setup({neoConfig: {unitTestMode: true, allowVdomUpdatesInTests: false, useDomApiRenderer: false},
@@ -91,6 +92,55 @@ class CustomDependencyLayer extends DependencyLayer {
     static milestoneHalfSize() { seamCalls.milestoneHalfSize++; return 13 }
 }
 Neo.setupClass(CustomDependencyLayer);
+
+// Subclass exercising the protected route-compilation and 2D viewport-selection seams without touching private state
+class CachedViewportDependencyLayer extends DependencyLayer {
+    static config = {className: 'Test.GanttInheritance.CachedViewportDependencyLayer'}
+
+    compiledIndex = []
+
+    canReuseCompiledRoutes() {
+        return this.hasCompiledRoutes
+    }
+
+    compileRoutes() {
+        seamCalls.compileRoutes++;
+        return super.compileRoutes()
+    }
+
+    onRoutesCompiled(routes) {
+        seamCalls.onRoutesCompiled++;
+        this.compiledIndex = routes.map(route => ({
+            maxY: Math.max(route.y1, route.y2),
+            minY: Math.min(route.y1, route.y2),
+            route
+        }))
+    }
+
+    selectRoutes(routes, viewport) {
+        seamCalls.selectRoutes++;
+
+        let {maxPx, minPx, scrollTop, viewportHeight} = viewport,
+            bottom                                    = scrollTop + viewportHeight,
+            selected                                  = [];
+
+        for (let entry of this.compiledIndex) {
+            let {maxY, minY, route} = entry;
+
+            if (route.spanMax >= minPx && route.spanMin <= maxPx &&
+                (viewportHeight <= 0 || (maxY >= scrollTop && minY <= bottom))) {
+                selected.push(route)
+            }
+        }
+
+        return selected
+    }
+
+    usesVerticalViewport() {
+        return true
+    }
+}
+Neo.setupClass(CachedViewportDependencyLayer);
 
 test('Gantt Column milestone sizing survives missing grid dependency seams', () => {
     seamCalls = {milestoneHalfSize: 0};
@@ -311,4 +361,208 @@ test('base event arguments retain numeric lookup and invalid locked descriptors 
         chart.getTimelineLockedColumns = () => ({not: 'an array'});
         expect(chart.buildSchedulerColumns()).toHaveLength(1)
     } finally { chart.destroy(); events.destroy() }
+});
+
+test('DependencyLayer protected seams allow cached 2D viewport selection with zero warm-scroll store reads', () => {
+    seamCalls = {compileRoutes: 0, onRoutesCompiled: 0, selectRoutes: 0};
+
+    const
+        stamp = min => new Date(Date.UTC(2026, 10, 9, 0, min)),
+        tasks = Neo.create(TaskStore, {data: [
+            {id: 'a',    isLeaf: true, parentId: null, title: 'A',    startDate: stamp(80),  endDate: stamp(100)},
+            {id: 'mid1', isLeaf: true, parentId: null, title: 'Mid1', startDate: stamp(20),  endDate: stamp(40)},
+            {id: 'mid2', isLeaf: true, parentId: null, title: 'Mid2', startDate: stamp(20),  endDate: stamp(40)},
+            {id: 'mid3', isLeaf: true, parentId: null, title: 'Mid3', startDate: stamp(20),  endDate: stamp(40)},
+            {id: 'b',    isLeaf: true, parentId: null, title: 'B',    startDate: stamp(300), endDate: stamp(320)},
+            {id: 'low1', isLeaf: true, parentId: null, title: 'Low1', startDate: stamp(80),  endDate: stamp(100)},
+            {id: 'low2', isLeaf: true, parentId: null, title: 'Low2', startDate: stamp(300), endDate: stamp(320)}
+        ]}),
+        deps  = Neo.create(DependencyStore, {data: [
+            {id: 'cross', fromId: 'a',    toId: 'b',    type: 'FS'},
+            {id: 'below', fromId: 'low1', toId: 'low2', type: 'FS'}
+        ]}),
+        axis  = Neo.create(TimeAxis, {start: stamp(0), end: stamp(1000), pxPerMinute: 1}),
+        layer = Neo.create(CachedViewportDependencyLayer, {
+            appName, bufferPx: 0, dependencyStore: deps, rowHeight: 48,
+            taskStore: tasks, timeAxis: axis, viewportHeight: 144, viewportWidth: 400
+        });
+
+    let taskReads = 0,
+        depReads  = 0;
+
+    const origTaskGetAt = tasks.getAt.bind(tasks),
+          origDepGetAt  = deps.getAt.bind(deps);
+
+    try {
+        expect(seamCalls).toEqual({compileRoutes: 1, onRoutesCompiled: 1, selectRoutes: 1});
+        expect(layer.hasCompiledRoutes).toBe(true);
+        // Row 0 -> Row 4 crosses [0, 144]; Row 5 -> Row 6 sits below y=240
+        expect(layer.arrows.map(p => p.data.dependencyId)).toEqual(['cross']);
+
+        tasks.getAt = (...args) => (taskReads++, origTaskGetAt(...args));
+        deps.getAt  = (...args) => (depReads++,  origDepGetAt(...args));
+
+        // 1. Warm vertical scroll via scrollTop: both endpoints of 'cross' (rows 0 and 4) are off-screen, yet it crosses [48, 192]
+        layer.scrollTop = 48;
+        expect(layer.arrows.map(p => p.data.dependencyId)).toEqual(['cross']);
+        expect(seamCalls.compileRoutes).toBe(1);
+        expect(taskReads).toBe(0);
+        expect(depReads).toBe(0);
+
+        // 2. Warm vertical scroll via syncScrollPage(body) into rows 5-6 (including physical pageOffset)
+        layer.syncScrollPage({
+            pageOffset   : 48,
+            gridContainer: {view: {availableHeight: 144, paged: true, rowScroll: {physicalExtent: 240}, scrollTop: 240}}
+        });
+        expect(layer.scrollTop).toBe(240);
+        expect(layer.viewportHeight).toBe(144);
+        expect(layer.arrows.map(p => p.data.dependencyId)).toEqual(['below']);
+        expect(seamCalls.compileRoutes).toBe(1);
+        expect(taskReads).toBe(0);
+        expect(depReads).toBe(0);
+
+        // 3. Warm batched horizontal + vertical viewport update (single projection, zero store reads)
+        const selectBeforeBatch = seamCalls.selectRoutes;
+        layer.set({scrollLeft: 600, scrollTop: 48, viewportHeight: 96, viewportWidth: 100});
+        expect(layer.arrows).toEqual([]);
+        expect(seamCalls.selectRoutes).toBe(selectBeforeBatch + 1);
+        expect(seamCalls.compileRoutes).toBe(1);
+        expect(taskReads).toBe(0);
+        expect(depReads).toBe(0);
+
+        // 4. Warm pan back onto 'cross' and selection repaint without recompiling
+        layer.set({scrollLeft: 0, viewportWidth: 400});
+        expect(layer.arrows.map(p => p.data.dependencyId)).toEqual(['cross']);
+        layer.selectedDependencyIds = ['cross'];
+        expect(layer.arrows[0].data.selected).toBe('true');
+        expect(layer.vdom.html).toContain('data-selected="true"');
+        expect(seamCalls.compileRoutes).toBe(1);
+        expect(taskReads).toBe(0);
+        expect(depReads).toBe(0);
+
+        // 5. Mixed data + viewport batch upgrades to a single full compilation
+        layer.set({rowHeight: 60, scrollLeft: 10});
+        expect(seamCalls.compileRoutes).toBe(2);
+        expect(seamCalls.onRoutesCompiled).toBe(2);
+        expect(taskReads).toBeGreaterThan(0);
+
+        // 6. Highlight update triggers full compilation (preserving Container#syncDependencyLayer contract)
+        layer.highlightedDependencyIds = ['cross'];
+        expect(seamCalls.compileRoutes).toBe(3);
+
+        // 7. Explicit invalidation forces recompilation on the next viewport move
+        layer.invalidateCompiledRoutes();
+        expect(layer.hasCompiledRoutes).toBe(false);
+        layer.scrollTop = 60;
+        expect(seamCalls.compileRoutes).toBe(4);
+        expect(layer.hasCompiledRoutes).toBe(true);
+
+        // 8. Missing required input clears cache and notifies onRoutesCompiled([])
+        layer.taskStore = null;
+        expect(layer.hasCompiledRoutes).toBe(false);
+        expect(layer.compiledIndex).toEqual([]);
+        expect(layer.arrows).toEqual([])
+    } finally {
+        layer.destroy();
+        axis.destroy();
+        deps.destroy();
+        tasks.destroy()
+    }
+});
+
+test('GanttContainer mounts a caching DependencyLayer subclass, recompiles on store edits, and serves scrolls without store reads', () => {
+    seamCalls = {compileRoutes: 0, onRoutesCompiled: 0, selectRoutes: 0};
+    Neo.ns('Neo.main.addon.DragDrop', true);
+    Neo.main.addon.DragDrop = {setConfigs: async () => ({})};
+
+    const
+        stamp = min => new Date(Date.UTC(2026, 10, 9, 0, min)),
+        tasks = Neo.create(TaskStore, {data: [
+            {id: 'a',     isLeaf: true, parentId: null, title: 'A',     startDate: stamp(80),  endDate: stamp(100)},
+            {id: 'block', isLeaf: true, parentId: null, title: 'Block', startDate: stamp(20),  endDate: stamp(40)},
+            {id: 'b',     isLeaf: true, parentId: null, title: 'B',     startDate: stamp(300), endDate: stamp(320)}
+        ]}),
+        deps  = Neo.create(DependencyStore, {data: [{id: 'cross', fromId: 'a', toId: 'b', type: 'FS'}]}),
+        chart = Neo.create(Gantt, {
+            appName, barDraggable: false, bufferPx: 0, dependencyStore: deps, rowHeight: 48,
+            dependencyLayerConfig: {module: CachedViewportDependencyLayer, viewportHeight: 144},
+            store                : tasks,
+            timeAxis             : {start: stamp(0), end: stamp(1000), pxPerMinute: 1, timeZone: 'UTC'},
+            viewportWidth        : 400
+        }),
+        layer = chart.ensureDependencyLayer();
+
+    let taskReads = 0,
+        depReads  = 0;
+
+    const origTaskGetAt = tasks.getAt.bind(tasks),
+          origDepGetAt  = deps.getAt.bind(deps);
+
+    try {
+        expect(layer).toBeInstanceOf(CachedViewportDependencyLayer);
+        const beforeCompiles = seamCalls.compileRoutes,
+              beforeD        = layer.arrows[0].d;
+
+        tasks.getAt = (...args) => (taskReads++, origTaskGetAt(...args));
+        deps.getAt  = (...args) => (depReads++,  origDepGetAt(...args));
+
+        // Horizontal scroll through the chart's header toolbar serves from compiled cache with zero store reads
+        chart.headerToolbar.scrollLeft = 500;
+        expect(layer.arrows).toEqual([]);
+        expect(seamCalls.compileRoutes).toBe(beforeCompiles);
+        expect(taskReads).toBe(0);
+        expect(depReads).toBe(0);
+
+        chart.headerToolbar.scrollLeft = 0;
+        expect(layer.arrows.map(p => p.data.dependencyId)).toEqual(['cross']);
+        expect(seamCalls.compileRoutes).toBe(beforeCompiles);
+        expect(taskReads).toBe(0);
+        expect(depReads).toBe(0);
+
+        // Moving an unlinked obstacle bar triggers Container#syncDependencyLayer() -> full recompile & shifted trunk
+        tasks.get('block').set({startDate: stamp(180), endDate: stamp(220)});
+        expect(seamCalls.compileRoutes).toBeGreaterThan(beforeCompiles);
+        expect(layer.arrows[0].d).not.toBe(beforeD)
+    } finally {
+        chart.destroy();
+        deps.isDestroyed || deps.destroy();
+        tasks.isDestroyed || tasks.destroy()
+    }
+});
+
+test('base DependencyLayer keeps standalone recompilation on scroll and ignores vertical viewport changes by default', () => {
+    const
+        stamp = min => new Date(Date.UTC(2026, 10, 9, 0, min)),
+        tasks = Neo.create(TaskStore, {data: [
+            {id: 'a', isLeaf: true, parentId: null, title: 'A', startDate: stamp(80),  endDate: stamp(100)},
+            {id: 'b', isLeaf: true, parentId: null, title: 'B', startDate: stamp(300), endDate: stamp(320)}
+        ]}),
+        deps  = Neo.create(DependencyStore, {data: [{id: 'ab', fromId: 'a', toId: 'b', type: 'FS'}]}),
+        axis  = Neo.create(TimeAxis, {start: stamp(0), end: stamp(1000), pxPerMinute: 1}),
+        layer = Neo.create(DependencyLayer, {
+            appName, bufferPx: 0, dependencyStore: deps, rowHeight: 48,
+            taskStore: tasks, timeAxis: axis, viewportWidth: 400
+        });
+
+    let   projections = 0;
+    const origProject = layer.project.bind(layer);
+    layer.project     = (...args) => (projections++, origProject(...args));
+
+    try {
+        // Base layer does not re-project on vertical viewport changes
+        layer.set({scrollTop: 200, viewportHeight: 100});
+        expect(projections).toBe(0);
+
+        // Standalone store mutation followed by a horizontal scroll outside the buffer still recompiles on base
+        tasks.get('b').set({startDate: stamp(600), endDate: stamp(620)});
+        layer.scrollLeft = 450;
+        expect(projections).toBe(1);
+        expect(layer.arrows).toHaveLength(1);
+        expect(DependencyLayer.pathPoints(layer.arrows[0].d).at(-1)[0]).toBe(600)
+    } finally {
+        layer.destroy();
+        axis.destroy();
+        deps.destroy();
+        tasks.destroy()
+    }
 });
