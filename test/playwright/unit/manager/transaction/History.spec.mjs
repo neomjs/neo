@@ -585,6 +585,10 @@ test.describe('Neo.manager.transaction.History — frozen rows and the cursor', 
 
         cyclicRow.self = cyclicRow;
 
+        const sparseArray = [];
+
+        sparseArray[1] = 1;
+
         const invalidPayloads = [
             null, undefined, 'state', 42, ['not-an-object'], new Date(), new Live(),
             {...validBase(), version: 2},
@@ -611,6 +615,12 @@ test.describe('Neo.manager.transaction.History — frozen rows and the cursor', 
             {...validBase(), sequence: 1},
             {...validBase(), rows: [null]},
             {...validBase(), rows: [['arr']]},
+            {...validBase(), rows: [{id: 'x', sequence: 1, missing: undefined}]},
+            {...validBase(), rows: [{id: 'x', sequence: 1, items: [undefined]}]},
+            {...validBase(), rows: [{id: 'x', sequence: 1, items: sparseArray}]},
+            {...validBase(), rows: [{id: 'x', sequence: 1, num: NaN}]},
+            {...validBase(), rows: [{id: 'x', sequence: 1, num: Infinity}]},
+            {...validBase(), rows: [{id: 'x', sequence: 1, num: -Infinity}]},
             {...validBase(), rows: [{id: 'x', sequence: 1, fn: () => {}}]},
             {...validBase(), rows: [{id: 'x', sequence: 1, sym: Symbol('s')}]},
             {...validBase(), rows: [{id: 'x', sequence: 1, at: new Date()}]},
@@ -620,9 +630,18 @@ test.describe('Neo.manager.transaction.History — frozen rows and the cursor', 
             {...validBase(), rows: [cyclicRow]},
             {...validBase(), rows: [{id: 'x', sequence: 1, proxy: new Proxy({v: 1}, {})}]},
             {...validBase(), rows: [{sequence: 1}]},
-            {...validBase(), rows: [{id: '', sequence: 1}]},
-            {...validBase(), rows: [{id: 123, sequence: 1}]},
+            {...validBase(), rows: [{id: null, sequence: 1}]},
+            {...validBase(), rows: [{id: undefined, sequence: 1}]},
+            {...validBase(), rows: [{id: true, sequence: 1}]},
+            {...validBase(), rows: [{id: false, sequence: 1}]},
+            {...validBase(), rows: [{id: {}, sequence: 1}]},
+            {...validBase(), rows: [{id: ['arr'], sequence: 1}]},
+            {...validBase(), rows: [{id: NaN, sequence: 1}]},
+            {...validBase(), rows: [{id: Infinity, sequence: 1}]},
+            {...validBase(), rows: [{id: -Infinity, sequence: 1}]},
             {...validBase(), rows: [{id: 'dup', sequence: 1}, {id: 'dup', sequence: 2}]},
+            {...validBase(), rows: [{id: 7, sequence: 1}, {id: 7, sequence: 2}]},
+            {...validBase(), rows: [{id: 0, sequence: 1}, {id: -0, sequence: 2}]},
             {...validBase(), rows: [{id: 'x', sequence: 0}]},
             {...validBase(), rows: [{id: 'x', sequence: 1}, {id: 'y', sequence: 1}]},
             {...validBase(), rows: [{id: 'x', sequence: 3}, {id: 'y', sequence: 2}], sequence: 3}
@@ -633,6 +652,25 @@ test.describe('Neo.manager.transaction.History — frozen rows and the cursor', 
             expect(JSON.stringify(history)).toBe(beforeBytes)
         }
 
+        for (const badJsonOrId of [
+            {...validBase(), rows: [{id: 'x', sequence: 1, missing: undefined}]},
+            {...validBase(), rows: [{id: 'x', sequence: 1, items: [undefined]}]},
+            {...validBase(), rows: [{id: 'x', sequence: 1, num: NaN}]},
+            {...validBase(), rows: [{id: 'x', sequence: 1, num: Infinity}]},
+            {...validBase(), rows: [{id: 'x', sequence: 1, num: -Infinity}]},
+            {...validBase(), rows: [{id: null, sequence: 1}]},
+            {...validBase(), rows: [{id: undefined, sequence: 1}]},
+            {...validBase(), rows: [{id: true, sequence: 1}]},
+            {...validBase(), rows: [{id: {}, sequence: 1}]},
+            {...validBase(), rows: [{id: [], sequence: 1}]},
+            {...validBase(), rows: [{id: NaN, sequence: 1}]},
+            {...validBase(), rows: [{id: Infinity, sequence: 1}]},
+            {...validBase(), rows: [{id: -Infinity, sequence: 1}]}
+        ]) {
+            expect(() => history.hydrateState(badJsonOrId)).toThrow(TypeError);
+            expect(JSON.stringify(history)).toBe(beforeBytes)
+        }
+
         expect(history.current).toBe(first);
         expect(history.redo()).toBe(second);
 
@@ -640,6 +678,118 @@ test.describe('Neo.manager.transaction.History — frozen rows and the cursor', 
 
         retired.destroy();
         expect(() => retired.hydrateState(validBase())).toThrow(/retired history/)
+    });
+
+    test('exportState and hydrateState preserve empty-string and finite numeric IDs and keep 7 distinct from "7"', () => {
+        const source = Neo.create(History, {depth: 5}),
+              target = Neo.create(History, {depth: 5});
+
+        try {
+            source.append({id: 0, kind: 'zero'});
+            source.append({id: 7, kind: 'num-seven'});
+            source.append({id: '7', kind: 'str-seven'});
+            source.append({id: '', kind: 'empty-str'});
+            source.undo();
+
+            const exported = source.exportState(),
+                  jsonText = JSON.stringify(exported),
+                  parsed   = JSON.parse(jsonText);
+
+            expect(exported.rows.map(row => row.id)).toEqual([0, 7, '7', '']);
+            expect(typeof exported.rows[0].id).toBe('number');
+            expect(typeof exported.rows[1].id).toBe('number');
+            expect(typeof exported.rows[2].id).toBe('string');
+            expect(typeof exported.rows[3].id).toBe('string');
+
+            target.hydrateState(parsed);
+
+            expect(target.count).toBe(4);
+            expect(target.cursor).toBe(2);
+            expect(target.has(0)).toBe(true);
+            expect(target.has(7)).toBe(true);
+            expect(target.has('7')).toBe(true);
+            expect(target.has('')).toBe(true);
+            expect(target.get(0).kind).toBe('zero');
+            expect(target.get(7).kind).toBe('num-seven');
+            expect(target.get('7').kind).toBe('str-seven');
+            expect(target.get('').kind).toBe('empty-str');
+            expect(typeof target.get(7).id).toBe('number');
+            expect(typeof target.get('7').id).toBe('string');
+            expect(target.current.id).toBe('7');
+            expect(target.redo().id).toBe('')
+        } finally {
+            source.destroy();
+            target.destroy()
+        }
+    });
+
+    test('exportState refuses non-JSON values and unsupported IDs with TypeError without affecting append() or isPlainData()', () => {
+        const sparse = [],
+              cyclic = {kind: 'bad'};
+
+        sparse[1]   = 'x';
+        cyclic.self = cyclic;
+
+        class Live {}
+
+        // Existing isPlainData() and append() contracts stay unchanged.
+        expect(History.isPlainData({a: undefined, b: NaN, c: Infinity, d: -Infinity})).toBe(true);
+        expect(History.isJsonData(null)).toBe(true);
+        expect(History.isJsonData(true)).toBe(true);
+        expect(History.isJsonData('ok')).toBe(true);
+        expect(History.isJsonData(0)).toBe(true);
+        expect(History.isJsonData(-42.5)).toBe(true);
+        expect(History.isJsonData(Object.assign(Object.create(null), {a: [1, true, null, 'x']}))).toBe(true);
+
+        for (const nonJson of [
+            undefined, NaN, Infinity, -Infinity,
+            [undefined], sparse,
+            {a: undefined}, {a: NaN}, {a: Infinity}, {a: -Infinity},
+            {fn: () => {}}, {sym: Symbol('s')}, {big: 1n}, {at: new Date()}, {live: new Live()},
+            cyclic
+        ]) {
+            expect(History.isJsonData(nonJson)).toBe(false)
+        }
+
+        for (const validId of ['', 'abc', '7', 0, 7, -3.5]) {
+            expect(History.isPersistableId(validId)).toBe(true)
+        }
+
+        for (const invalidId of [null, undefined, true, false, {}, [], NaN, Infinity, -Infinity, 1n, Symbol('s'), () => {}]) {
+            expect(History.isPersistableId(invalidId)).toBe(false)
+        }
+
+        const nonJsonPayloads = [
+            {id: 'u-prop', kind: 'a', val: undefined},
+            {id: 'u-arr', kind: 'a', items: [undefined]},
+            {id: 'nan', kind: 'a', val: NaN},
+            {id: 'inf', kind: 'a', val: Infinity},
+            {id: 'ninf', kind: 'a', val: -Infinity}
+        ];
+
+        for (const descriptor of nonJsonPayloads) {
+            const h   = Neo.create(History, {depth: 2}),
+                  row = h.append(descriptor);
+
+            try {
+                expect(row.id).toBe(descriptor.id);
+                expect(() => h.exportState()).toThrow(TypeError)
+            } finally {
+                h.destroy()
+            }
+        }
+
+        for (const badId of [true, false, {k: 1}, ['x'], NaN, Infinity, -Infinity]) {
+            const h   = Neo.create(History, {depth: 2}),
+                  row = h.append({id: badId, kind: 'bad-id'});
+
+            try {
+                expect(row).toBeDefined();
+                expect(() => h.exportState()).toThrow(TypeError)
+            } finally {
+                h.destroy()
+            }
+        }
     });
 
     test('validateHydrateState serves as a protected override seam for subclasses', () => {

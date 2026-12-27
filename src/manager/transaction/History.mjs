@@ -87,6 +87,77 @@ class History extends Base {
     }
 
     /**
+     * Whether a value is strictly lossless JSON data: `null`, `boolean`, `string`, finite `number`,
+     * dense arrays with no holes or `undefined` elements, and prototype-less or `Object` objects whose
+     * own enumerable values all pass without cycles. Refuses `undefined`, `NaN`, `±Infinity`, functions,
+     * symbols, bigints and class instances.
+     * @param {*}   value            Candidate value to inspect
+     * @param {Set} [path=new Set()] Objects currently on the traversal stack, to refuse cycles
+     * @returns {Boolean}
+     * @protected
+     * @static
+     */
+    static isJsonData(value, path=new Set()) {
+        if (value === null) {
+            return true
+        }
+
+        let type = typeof value;
+
+        if (type === 'boolean' || type === 'string') {
+            return true
+        }
+
+        if (type === 'number') {
+            return Number.isFinite(value)
+        }
+
+        if (type !== 'object' || path.has(value)) {
+            return false
+        }
+
+        let proto = Object.getPrototypeOf(value);
+
+        if (!Array.isArray(value) && proto !== Object.prototype && proto !== null) {
+            return false
+        }
+
+        path.add(value);
+
+        let valid = true;
+
+        if (Array.isArray(value)) {
+            let i   = 0,
+                len = value.length;
+
+            for (; i < len; i++) {
+                if (!Object.hasOwn(value, i) || !History.isJsonData(value[i], path)) {
+                    valid = false;
+                    break
+                }
+            }
+        } else {
+            valid = Object.values(value).every(item => History.isJsonData(item, path))
+        }
+
+        path.delete(value);
+
+        return valid
+    }
+
+    /**
+     * Whether a row `id` can be persisted losslessly and keyed without stringification: a string
+     * (including `''`) or a finite number (including `0`).
+     * @param {*} id Candidate row identifier
+     * @returns {Boolean}
+     * @protected
+     * @static
+     */
+    static isPersistableId(id) {
+        return typeof id === 'string' || (typeof id === 'number' && Number.isFinite(id))
+    }
+
+    /**
      * Whether a value is plain data: JSON-shaped primitives, arrays and prototype-less or `Object` objects,
      * nested to any depth, without a cycle. Functions, symbols, bigints, class instances, `Date`, `Map` and
      * friends are not — a history row is data that serializes, never code or live state.
@@ -326,15 +397,30 @@ class History extends Base {
     }
 
     /**
-     * @summary Exports the retained rows, cursor, bound and sequence as clone-safe plain JSON data
-     * without runtime instance metadata.
+     * @summary Exports the retained rows, cursor, bound and sequence as clone-safe, lossless plain JSON
+     * data without runtime instance metadata.
      * @returns {{version: Number, cursor: Number, depth: Number, sequence: Number, rows: Object[]}}
      */
     exportState() {
-        let me = this;
+        let me = this,
+            i, len, row, rows;
 
         if (!me.#rows || me.isDestroying) {
             throw new TypeError(`${me.className}: cannot export state from a retired history`)
+        }
+
+        rows = me.rows;
+
+        for (i = 0, len = rows.length; i < len; i++) {
+            row = rows[i];
+
+            if (!History.isPersistableId(row?.id)) {
+                throw new TypeError(`${me.className}: row at index ${i} must have a string or finite number id`)
+            }
+
+            if (!History.isJsonData(row)) {
+                throw new TypeError(`${me.className}: row ${String(row.id)} must be strict JSON data without undefined, NaN or Infinity`)
+            }
         }
 
         return {
@@ -342,7 +428,7 @@ class History extends Base {
             cursor  : me.cursor,
             depth   : me.depth,
             sequence: me.sequence,
-            rows    : me.copy(me.rows)
+            rows    : me.copy(rows)
         }
     }
 
@@ -555,26 +641,30 @@ class History extends Base {
         for (i = 0, len = state.rows.length; i < len; i++) {
             row = state.rows[i];
 
-            if (!row || typeof row !== 'object' || Array.isArray(row) || !History.isPlainData(row)) {
-                throw new TypeError(`${me.className}: row at index ${i} must be a plain-data object without cycles`)
+            if (!row || typeof row !== 'object' || Array.isArray(row)) {
+                throw new TypeError(`${me.className}: row at index ${i} must be a plain object`)
             }
 
-            if (typeof row.id !== 'string' || !row.id) {
-                throw new TypeError(`${me.className}: row at index ${i} must have a non-empty string id`)
+            if (!History.isPersistableId(row.id)) {
+                throw new TypeError(`${me.className}: row at index ${i} must have a string or finite number id`)
+            }
+
+            if (!History.isJsonData(row)) {
+                throw new TypeError(`${me.className}: row ${String(row.id)} must be a strict JSON object without undefined, NaN, Infinity or cycles`)
             }
 
             if (seenIds.has(row.id)) {
-                throw new Error(`${me.className}: duplicate row id ${row.id}`)
+                throw new Error(`${me.className}: duplicate row id ${String(row.id)}`)
             }
 
             seenIds.add(row.id);
 
             if (!Number.isInteger(row.sequence) || row.sequence < 1) {
-                throw new RangeError(`${me.className}: row ${row.id} sequence must be a positive integer, got ${row.sequence}`)
+                throw new RangeError(`${me.className}: row ${String(row.id)} sequence must be a positive integer, got ${row.sequence}`)
             }
 
             if (row.sequence <= prevSequence) {
-                throw new RangeError(`${me.className}: row ${row.id} sequence (${row.sequence}) must exceed previous sequence (${prevSequence})`)
+                throw new RangeError(`${me.className}: row ${String(row.id)} sequence (${row.sequence}) must exceed previous sequence (${prevSequence})`)
             }
 
             prevSequence = row.sequence
