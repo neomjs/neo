@@ -7,7 +7,15 @@ import {marked}                     from '../../../dist/marked.mjs';
 const headingTextRenderer = new HeadingTextRenderer();
 
 /**
- * @summary Displays interactive content (Markdown) within the Portal application.
+ * @summary Reusable Markdown article component with content-record loading, section tracking and optional route rewriting.
+ *
+ * Extends {@link Neo.component.Markdown} with content-record fetching (`getContentPath`),
+ * heading/section observation, optional routed section selection (`routeSections`), and
+ * relative `.md` link rewriting onto `contentRoute`. No application route is baked in.
+ * Use {@link Neo.component.Markdown} directly when you only need Markdown rendering without
+ * content-navigation or routing behavior.
+ *
+ * Used by Portal's Learn, Blog, Release, and timeline News views as an application example.
  * @class Neo.app.content.Component
  * @extends Neo.component.Markdown
  */

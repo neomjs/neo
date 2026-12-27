@@ -1,7 +1,16 @@
 import BaseTreeList from '../../tree/List.mjs';
 
 /**
- * @summary Navigation tree list for Learn, Blog, and Release content hierarchies with lazy child loading.
+ * @summary Reusable content navigation tree that loads tree.json, binds the current page and can lazy-load children.
+ *
+ * Extends {@link Neo.tree.List} to load `tree.json` from `contentPath`, keep the active
+ * `currentPageRecord` selected, navigate leaf records via `record.route` or `routePrefix`,
+ * and optionally fetch deferred folder children when `lazyChildLoad` is enabled.
+ * Use {@link Neo.tree.List} directly when you need a generic tree list without content-index
+ * loading or routing behavior.
+ *
+ * Used by Portal's Learn, Blog, Release, and News views (tickets, pulls, and discussions enable
+ * lazy child loading) via {@link Neo.app.content.Container}.
  * @class Neo.app.content.TreeList
  * @extends Neo.tree.List
  */

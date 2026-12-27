@@ -639,7 +639,27 @@ export function renderLanding(reader) {
     let {src, workspace} = reader.catalog?.counts || {},
         ownClasses       = workspace?.classes,
         added            = ownClasses ? ` Your workspace adds ${ownClasses.toLocaleString('en-US')} ${ownClasses === 1 ? 'class' : 'classes'}.` : '',
-        overview         = referenceLandingTopics.filter(([id]) => reader.catalogClasses.has(id));
+        overview         = referenceLandingTopics.filter(([id]) => reader.catalogClasses.has(id)),
+        scopeLink        = id => reader.catalogClasses.has(id)
+            ? {tag: 'a', href: reader.classHref(id), cn: [{tag: 'code', text: id}]}
+            : {tag: 'code', text: id},
+        scopeNote        = {
+            tag: 'p',
+            cls: ['landing-scope-note'],
+            cn : [
+                {tag: 'span', text: 'Engine classes include foundational primitives (like '},
+                scopeLink('Neo.component.Markdown'),
+                {tag: 'span', text: ' and '},
+                scopeLink('Neo.tree.List'),
+                {tag: 'span', text: ') and reusable application building blocks under '},
+                {tag: 'code', text: 'Neo.app.content'},
+                {tag: 'span', text: ' (like '},
+                scopeLink('Neo.app.content.Component'),
+                {tag: 'span', text: ' and '},
+                scopeLink('Neo.app.content.TreeList'),
+                {tag: 'span', text: '). Bundled example apps live outside these counts.'}
+            ]
+        };
 
     return [
         {
@@ -654,7 +674,8 @@ export function renderLanding(reader) {
                         cls: ['stat-card'],
                         cn : [{tag: 'strong', text: src[key].toLocaleString('en-US')}, {tag: 'span', text}]
                     }))
-                }] : [])
+                }] : []),
+                scopeNote
             ]
         },
         ...(overview.length ? [
