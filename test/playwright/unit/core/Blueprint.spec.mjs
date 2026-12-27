@@ -236,6 +236,79 @@ test.describe('Neo.core.Base#toConfig()', () => {
         expect(build(container.toConfig()).items.map(({wrapperStyle}) => wrapperStyle.flex)).toEqual(['none', '2 1 0%', undefined])
     });
 
+    test('a colour that a child took away from its default stays away', () => {
+        const
+            colors    = container => container.items.map(item => item.getVdomRoot().style?.color ?? null),
+            red       = {className: 'Neo.container.Base', itemDefaults: {className: 'Neo.component.Label', style: {color: 'red'}}},
+            container = build({...red, items: [{text: 'Never', style: {}}, {text: 'Inherits'}, {text: 'Own', style: {color: 'green'}}, {text: 'Later'}]}, {windowId: 17}),
+            other     = build({className: 'Neo.container.Base', items: [{className: 'Neo.component.Label', text: 'Moved'}]}, {windowId: 17});
+
+        container.items[3].style = {color: null};
+        container.add(other.items[0]);
+
+        const before = colors(container), data = container.toConfig();
+
+        expect(before).toEqual([null, 'red', 'green', null, null]);
+        container.destroy();
+
+        const copy = build(data, {windowId: 18});
+
+        expect(colors(copy)).toEqual(before);
+        expect(copy.toConfig()).toEqual(data);
+        expect(data.items[1]).toEqual({text: 'Inherits'})
+    });
+
+    test('a default style of the class is gone when the page has lost it', () => {
+        let Notice = Neo.setupClass(class extends Component {
+            static config = {className: 'Test.Unit.Core.Blueprint.Notice', style: {color: 'red', margin: '1px'}}
+        });
+
+        const {className} = Notice.config, change = style => {
+            const notice = build({className});
+
+            notice.style = style;
+
+            return [notice, build(notice.toConfig())]
+        };
+
+        // `null` removes a style. A new object without the key does not, as the JSDoc of `style_` says
+        [[{color: null}, {color: null}], [{padding: '2px'}, {padding: '2px'}], [{}, undefined], [null, undefined]].forEach(([style, expected]) => {
+            const [notice, copy] = change(style);
+
+            expect(notice.toConfig().style, JSON.stringify(style)).toEqual(expected);
+            expect(copy.vdom.style, JSON.stringify(style)).toEqual(notice.vdom.style)
+        });
+
+        expect(build({className, style: null}).toConfig()).toEqual({className, style: {color: null, margin: null}})
+    });
+
+    test('the same goes for every other default of a slot, and for the items of a class', () => {
+        const defaults = {
+            cls: ['card'], flex: 2, maxWidth: 300, style: {color: 'red'}, text: 'given', width: 100, wrapperCls: ['frame'], wrapperStyle: {opacity: 0.5}
+        };
+
+        let Row = Neo.setupClass(class extends Container {
+            static config = {className: 'Test.Unit.Core.Blueprint.Row', items: [{module: Component, ...defaults}]}
+        });
+
+        Object.keys(defaults).forEach(key => {
+            const
+                slot  = {className: 'Neo.container.Base', itemDefaults: {[key]: defaults[key]}},
+                draw  = ({items: [item]}) => ({cls: item.vdom.cls || [], style: item.vdom.style, text: item.vdom.text}),
+                moved = build(slot),
+                named = build({className: Row.config.className});
+
+            moved.add(build({className: 'Neo.container.Base', items: [{}]}).items[0]);
+            named.items[0][key] = null;
+
+            [moved, named].forEach(container => {
+                const data = container.toConfig(), before = draw(container);
+
+                expect(draw(build(data)), `${key}: ${JSON.stringify(data)}`).toEqual(before)
+            })
+        })
+    });
+
     test('children which are added, moved and removed show', () => {
         const
             container = build({className: 'Neo.container.Base', items: [{text: 'A'}, {text: 'B'}, {text: 'C'}]}),

@@ -23,7 +23,7 @@ class Blueprint extends Base {
 
     /**
      * @param {String[]|null} value
-     * @returns {String[]|undefined}
+     * @returns {String[]|null}
      * @protected
      */
     getAuthoredCls(value) {
@@ -34,19 +34,19 @@ class Blueprint extends Base {
      * @summary The DOM listeners somebody passed in, and those which name their handler.
      * A listener with a function that nobody passed in was registered by the component's own class.
      * @param {Object[]|null} value
-     * @returns {Object[]|undefined}
+     * @returns {Object[]|null}
      * @protected
      */
     getAuthoredDomListeners(value) {
         let getFunctions = listener => Object.values(listener || {}).map(item => item?.fn || item).filter(Neo.isFunction),
             written      = [this.originalConfig?.domListeners].flat().flatMap(getFunctions);
 
-        return value?.filter(listener => getFunctions(listener).every(fn => written.includes(fn)))
+        return value?.filter(listener => getFunctions(listener).every(fn => written.includes(fn))) ?? null
     }
 
     /**
      * @param {Object|null} value
-     * @returns {Object|undefined}
+     * @returns {Object}
      * @protected
      */
     getAuthoredStyle(value) {
@@ -56,11 +56,13 @@ class Blueprint extends Base {
 
     /**
      * @param {String|null} value
-     * @returns {String|null|undefined} `undefined` for a theme that came from the container
+     * @returns {String|null} `null` for a theme that comes from the container, unless its items get another one
      * @protected
      */
     getAuthoredTheme(value) {
-        return this.ownsTheme === false ? undefined : value
+        let me = this;
+
+        return me.ownsTheme === false && !me.parent?.getSlotDefaults?.(me)?.theme ? null : value
     }
 
     /**
@@ -81,7 +83,7 @@ class Blueprint extends Base {
 
         data  = me.removeGeneratedIds(Neo.clone(value, true, true));
         style = Object.entries(data.style || {}).filter(([name, item]) =>
-            me._style?.[name] !== item && me._wrapperStyle?.[name] !== item);
+            [me._style, me._wrapperStyle, me.getEngineStyles()].every(styles => styles?.[name] !== item));
 
         data = Object.fromEntries(Object.entries({...data, style: Object.fromEntries(style)}).filter(([key, item]) =>
             key !== 'cls' && key !== 'removeDom' && !CoreBlueprint.isBlank(item) && !(me.isConfig(key) && me[`_${key}`] === item)));
@@ -91,7 +93,7 @@ class Blueprint extends Base {
 
     /**
      * @param {String[]|null} value
-     * @returns {String[]|undefined}
+     * @returns {String[]|null}
      * @protected
      */
     getAuthoredWrapperCls(value) {
@@ -102,26 +104,25 @@ class Blueprint extends Base {
      * @summary The wrapper style without what the class, `style` and both layouts write there: the one of the parent
      * and the component's own.
      * @param {Object|null} value
-     * @returns {Object|undefined}
+     * @returns {Object}
      * @protected
      */
     getAuthoredWrapperStyle(value) {
-        let me = this;
+        let me = this,
+            // With a single node, `style` is written over the wrapper style, also where it clears something
+            covered = me.vdom === me.getVdomRoot() ? Object.keys(me._style || {}).map(name => [name, value?.[name] ?? null]) : [];
 
         return me.withoutEngineStyles({
-            engine: {
-                ...me.constructor.config._vdom?.style,
-                ...me.parent?.layout?.getItemStyle(me),
-                ...me._layout?.getContainerStyle(),
-                ...me._style
-            },
-            key: 'wrapperStyle',
+            engine: {...me.getEngineStyles(), ...Object.fromEntries(covered)},
+            key   : 'wrapperStyle',
             value
         })
     }
 
     /**
      * @summary The defaults of the class, with those of the slot in the parent container on top.
+     *
+     * The hooks of both styles say only what differs from the class, so for them a class gives nothing.
      * @param {Object} [config]
      * @returns {Object}
      * @protected
@@ -129,8 +130,12 @@ class Blueprint extends Base {
     getBlueprintBaseline(config) {
         let slot = this.parent?.getSlotDefaults?.(this);
 
-        return super.getBlueprintBaseline(slot ?
-            {...slot, className: CoreBlueprint.resolveClass(slot)?.prototype.className, ...config} : config)
+        return super.getBlueprintBaseline({
+            style       : null,
+            wrapperStyle: null,
+            ...slot && {...slot, className: CoreBlueprint.resolveClass(slot)?.prototype.className},
+            ...config
+        })
     }
 
     /**
@@ -142,6 +147,21 @@ class Blueprint extends Base {
         let bound = this._bind || {};
 
         return [...new Set([...super.getBlueprintKeys(), 'vdom'])].filter(key => !Object.hasOwn(bound, key))
+    }
+
+    /**
+     * @summary The styles that the class, the layout of the parent and the component's own layout write into the root.
+     * @returns {Object}
+     * @protected
+     */
+    getEngineStyles() {
+        let me = this;
+
+        return {
+            ...me.constructor.config._vdom?.style,
+            ...me.parent?.layout?.getItemStyle(me),
+            ...me._layout?.getContainerStyle()
+        }
     }
 
     /**
@@ -177,7 +197,7 @@ class Blueprint extends Base {
      * @summary The class names somebody wrote into a config. One that was passed in stays in any case.
      * @param {String}        key
      * @param {String[]|null} value
-     * @returns {String[]|undefined}
+     * @returns {String[]|null}
      * @protected
      */
     withoutEngineCls(key, value) {
@@ -185,29 +205,30 @@ class Blueprint extends Base {
             own     = [...me.baseCls || [], ...me.getStateCls()],
             written = [me.originalConfig?.[key], me.constructor.config[key]].flat();
 
-        return value?.filter(name => written.includes(name) || !name.startsWith('neo-') && !own.includes(name))
+        return value?.filter(name => written.includes(name) || !name.startsWith('neo-') && !own.includes(name)) ?? null
     }
 
     /**
-     * @summary The styles somebody wrote into a config. One that was passed in stays in any case, and a default style
-     * that is gone counts as `null`.
+     * @summary The styles somebody wrote into a config. One that was passed in stays in any case.
+     *
+     * A default style that is gone counts as `null`. The node decides whether it is gone: a new `style` without the key
+     * leaves it there, see `style_` in {@link Neo.component.Base}.
      * @param {Object}      data
      * @param {Object}      data.engine The styles which the Engine writes into the same config
      * @param {String}      data.key
      * @param {Object|null} data.value
-     * @returns {Object|undefined}
+     * @returns {Object}
      * @protected
      */
     withoutEngineStyles({engine, key, value}) {
         let me       = this,
             defaults = me.constructor.config[key] || {},
-            written  = me.originalConfig?.[key]   || {},
-            styles   = Object.keys({...defaults, ...value})
-                .map(name => [name, value?.[name] ?? null])
-                .filter(([name, item]) =>
-                    item !== (defaults[name] ?? null) && (Object.hasOwn(written, name) || item !== engine[name]));
+            drawn    = (key === 'style' ? me.getVdomRoot() : me.vdom).style || {},
+            gone     = Object.keys(defaults).filter(name => (drawn[name] ?? null) === null).map(name => [name, null]),
+            written  = me.originalConfig?.[key]   || {};
 
-        return styles.length > 0 ? Object.fromEntries(styles) : undefined
+        return Object.fromEntries([...gone, ...Object.entries(value || {})].filter(([name, item]) =>
+            (item ?? null) !== (defaults[name] ?? null) && (Object.hasOwn(written, name) || item !== engine[name])))
     }
 }
 

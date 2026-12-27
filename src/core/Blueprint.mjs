@@ -11,14 +11,17 @@ import EffectManager from './EffectManager.mjs';
 class Blueprint {
     /**
      * @summary The configs of an instance that say something else than its defaults.
+     *
+     * A default can also name a plain field, such as the `flex` of the items in a container. An instance without it says so.
      * @param {Neo.core.Base} instance
      * @param {Object}        [config] What the owner's default says about this instance
      * @returns {Array<[String, *]>} Pairs of a key and its value
      */
     static getChanges(instance, config) {
-        let baseline = instance.getBlueprintBaseline(config);
+        let baseline = instance.getBlueprintBaseline(config),
+            fields   = Object.keys(baseline).filter(key => key !== 'module' && !(key in instance.constructor.config));
 
-        return instance.getBlueprintKeys()
+        return [...new Set([...instance.getBlueprintKeys(), ...fields])]
             .map(key => [key, instance.getBlueprintValue(key)])
             .filter(([key, value]) => value !== undefined && !Blueprint.matches(value, baseline[key]))
     }

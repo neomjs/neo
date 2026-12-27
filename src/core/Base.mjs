@@ -615,7 +615,8 @@ class Base {
      * @summary What a key says in {@link #toConfig}: the stored value, as its hook returns it.
      *
      * A class that writes something of its own into a config defines `getAuthored<Key>(value)` and returns only what
-     * somebody chose, such as {@link Neo.container.Base#getAuthoredItems}. `undefined` leaves the key out.
+     * somebody chose, such as {@link Neo.container.Base#getAuthoredItems}. `undefined` leaves the key out. Something that
+     * was taken away is `null` or empty, so it stays away where a default would bring it back.
      *
      * The public getter is not involved, since a `beforeGet` hook may create an instance.
      * @param {String} key
@@ -625,7 +626,7 @@ class Base {
     getBlueprintValue(key) {
         let me    = this,
             hook  = `getAuthored${Neo.capitalize(key)}`,
-            value = me.isConfig(key) ? me[`_${key}`] : me[key];
+            value = me.isConfig(key) ? me[`_${key}`] : me[key] ?? null;
 
         return me[hook] ? me[hook](value) : value
     }
