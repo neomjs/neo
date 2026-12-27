@@ -135,7 +135,7 @@ test.describe('Neo.manager.Task', () => {
 
     test('an error inside an interval tick reaches onError and stops the interval', async () => {
         const errors = [];
-        let calls    = 0;
+        let   calls  = 0;
 
         ids.push('task-error');
 
@@ -161,15 +161,15 @@ test.describe('Neo.manager.Task', () => {
 
     test('an error on runOnStart reaches onError and schedules no interval', async () => {
         const errors = [];
-        let calls    = 0;
+        let   calls  = 0;
 
         ids.push('task-start-error');
 
         const task = TaskManager.start({
-            id        : 'task-start-error',
-            interval  : 5,
-            onError   : error => errors.push(error),
-            run       : () => {
+            id      : 'task-start-error',
+            interval: 5,
+            onError : error => errors.push(error),
+            run     : () => {
                 calls++;
                 throw new Error('start boom')
             },
