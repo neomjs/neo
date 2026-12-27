@@ -653,6 +653,7 @@
  "Neo.util.CountryFlags": "Neo.core.Base",
  "Neo.util.Css": "Neo.core.Base",
  "Neo.util.Date": "Neo.core.Base",
+ "Neo.util.Format": "Neo.core.Base",
  "Neo.util.HashHistory": "Neo.core.Base",
  "Neo.util.HighlightJs": "Neo.core.Base",
  "Neo.util.HighlightJsLineNumbers": "Neo.core.Base",
