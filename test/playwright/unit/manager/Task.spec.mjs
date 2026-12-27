@@ -133,6 +133,85 @@ test.describe('Neo.manager.Task', () => {
         expect(TaskManager.getCount()).toBe(0)
     });
 
+    test('an error inside an interval tick reaches onError and stops the interval', async () => {
+        const errors = [];
+        let calls    = 0;
+
+        ids.push('task-error');
+
+        const task = TaskManager.start({
+            id      : 'task-error',
+            interval: 5,
+            onError : error => errors.push(error),
+            run     : () => {
+                calls++;
+                throw new Error('tick boom')
+            }
+        });
+
+        await expect.poll(() => errors.length).toBe(1);
+
+        expect(errors[0].message).toBe('tick boom');
+        expect(task.isRunning).toBe(false);
+        expect(task.runner).toBe(null);
+
+        await wait(30);
+        expect(calls).toBe(1)
+    });
+
+    test('an error on runOnStart reaches onError and schedules no interval', async () => {
+        const errors = [];
+        let calls    = 0;
+
+        ids.push('task-start-error');
+
+        const task = TaskManager.start({
+            id        : 'task-start-error',
+            interval  : 5,
+            onError   : error => errors.push(error),
+            run       : () => {
+                calls++;
+                throw new Error('start boom')
+            },
+            runOnStart: true
+        });
+
+        expect(errors.map(error => error.message)).toEqual(['start boom']);
+        expect(calls).toBe(1);
+        expect(task.isRunning).toBe(false);
+        expect(task.runner).toBe(null);
+
+        await wait(30);
+        expect(calls).toBe(1)
+    });
+
+    test('runOnStart with repeat: 1 runs once and schedules no interval', async () => {
+        let calls = 0;
+
+        ids.push('task-once');
+
+        const task = TaskManager.start({
+            id        : 'task-once',
+            interval  : 5,
+            repeat    : 1,
+            run       : () => calls++,
+            runOnStart: true
+        });
+
+        expect(calls).toBe(1);
+        expect(task.isRunning).toBe(false);
+        expect(task.runner).toBe(null);
+
+        await wait(30);
+        expect(calls).toBe(1)
+    });
+
+    test('unknown task ids do not throw a TypeError', () => {
+        expect(TaskManager.start('task-unknown')).toBe(null);
+        expect(TaskManager.run('task-unknown')).toBe(null);
+        expect(TaskManager.stop('task-unknown')).toBeUndefined()
+    });
+
     test('a task\'s scope is `this` inside run', async () => {
         const scope = {name: 'owner'},
               seen  = [];
