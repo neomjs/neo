@@ -29,6 +29,19 @@ class StateWindowReader extends Component {
 
 Neo.setupClass(StateWindowReader);
 
+class WindowReaderProvider extends StateProvider {
+    static config = {
+        className: 'Test.Unit.State.ProviderWindow.WindowReaderProvider'
+    }
+
+    onConstructed() {
+        super.onConstructed();
+        this.setData({startWindow: this.windowId})
+    }
+}
+
+Neo.setupClass(WindowReaderProvider);
+
 class WindowFirstOrderReader extends StateWindowReader {
     static config = {
         className: 'Test.Unit.State.ProviderWindow.WindowFirstOrderReader'
@@ -128,6 +141,56 @@ test.describe('A state provider in a window (#25312)', () => {
             expect(comp.getStateProvider()).toBeNull()
         } finally {
             !comp.isDestroyed && comp.destroy()
+        }
+    });
+
+    test('a StateProvider subclass reads the owning windowId during onConstructed on initial creation and runtime assignment', () => {
+        for (const windowFirst of [false, true]) {
+            const comp = Neo.create(
+                      Component,
+                      windowFirst
+                          ? {appName, windowId: 5, stateProvider: WindowReaderProvider}
+                          : {appName, stateProvider: WindowReaderProvider, windowId: 5}
+                  ),
+                  provider = comp.stateProvider;
+
+            try {
+                expect(provider).toBeInstanceOf(WindowReaderProvider);
+                expect(comp.getState('startWindow')).toBe(5);
+                expect(provider.windowId).toBe(5)
+            } finally {
+                comp.destroy()
+            }
+
+            expect(provider.isDestroyed).toBe(true)
+        }
+
+        const ordered = Neo.create(WindowFirstOrderReader, {
+            appName,
+            windowId     : 5,
+            stateProvider: {module: WindowReaderProvider, data: {x: 42}}
+        });
+
+        try {
+            expect(ordered.seenProvider).toBeInstanceOf(WindowReaderProvider);
+            expect(ordered.seenValue).toBe(42);
+            expect(ordered.seenWindowId).toBe(5);
+            expect(ordered.getState('startWindow')).toBe(5);
+            expect(ordered.stateProvider.windowId).toBe(5)
+        } finally {
+            ordered.destroy()
+        }
+
+        const late = Neo.create(Component, {appName, windowId: 5});
+
+        try {
+            late.stateProvider = WindowReaderProvider;
+
+            expect(late.stateProvider).toBeInstanceOf(WindowReaderProvider);
+            expect(late.getState('startWindow')).toBe(5);
+            expect(late.stateProvider.windowId).toBe(5)
+        } finally {
+            late.destroy()
         }
     });
 

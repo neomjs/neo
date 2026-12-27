@@ -13,6 +13,7 @@ import {isDescriptor}   from '../core/ConfigSymbols.mjs';
 
 const
     closestProvider     = Symbol.for('closestProvider'),
+    configSymbol        = Symbol.for('configSymbol'),
     twoWayBindingSymbol = Symbol.for('twoWayBinding');
 
 /**
@@ -484,7 +485,7 @@ class Abstract extends Base {
 
         if (value) {
             me[closestProvider] = value;
-            value.windowId ??= me.windowId;
+            value.windowId ??= Object.hasOwn(me[configSymbol], 'windowId') ? me[configSymbol].windowId : me.windowId;
             value.createBindings(me)
         } else if (oldValue !== undefined) {
             delete me[closestProvider]
@@ -576,7 +577,7 @@ class Abstract extends Base {
     }
 
     /**
-     * @summary Creates a `Neo.state.Provider` instance without reading a pending `windowId`.
+     * @summary Creates a `Neo.state.Provider` instance, passing the owning `windowId` default without triggering a pending `windowId` getter.
      * @param {Neo.state.Provider|Object|null} value    Incoming provider instance, class, config object, or `null`
      * @param {Neo.state.Provider|null}        oldValue Previous provider instance
      * @returns {Neo.state.Provider|null}
@@ -587,7 +588,12 @@ class Abstract extends Base {
 
         if (value) {
             let me            = this,
+                windowId      = Object.hasOwn(me[configSymbol], 'windowId') ? me[configSymbol].windowId : me.windowId,
                 defaultValues = {component: me};
+
+            if (windowId != null) {
+                defaultValues.windowId = windowId
+            }
 
             if (me.modelData) {
                 defaultValues.data = me.modelData
