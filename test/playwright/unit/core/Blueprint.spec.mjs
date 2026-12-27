@@ -12,6 +12,7 @@ import {test, expect}  from '@playwright/test';
 import Neo             from '../../../../src/Neo.mjs';
 import * as core       from '../../../../src/core/_export.mjs';
 import Button          from '../../../../src/button/Base.mjs';
+import ClassSystemUtil from '../../../../src/util/ClassSystem.mjs';
 import Component       from '../../../../src/component/Base.mjs';
 import Container       from '../../../../src/container/Base.mjs';
 import Controller      from '../../../../src/controller/Component.mjs';
@@ -21,6 +22,8 @@ import InstanceManager from '../../../../src/manager/Instance.mjs';
 import Label           from '../../../../src/component/Label.mjs';
 import StateProvider   from '../../../../src/state/Provider.mjs';
 import Toolbar         from '../../../../src/toolbar/Base.mjs';
+import TreeBuilder     from '../../../../src/util/vdom/TreeBuilder.mjs';
+import VDomUtil        from '../../../../src/util/VDom.mjs';
 import Viewport        from '../../../../src/container/Viewport.mjs';
 import {isDescriptor}  from '../../../../src/core/ConfigSymbols.mjs';
 
@@ -309,6 +312,13 @@ test.describe('Neo.core.Base#toConfig()', () => {
         })
     });
 
+    test('markup that an item took away from the default of its slot stays away', () => {
+        const container = build({className: 'Neo.container.Base', itemDefaults: {vdom: {title: 'given'}}, items: [{}, {}]});
+
+        delete container.items[1].vdom.title;
+        expect(build(container.toConfig()).items.map(({vdom}) => vdom.title)).toEqual(['given', undefined])
+    });
+
     test('children which are added, moved and removed show', () => {
         const
             container = build({className: 'Neo.container.Base', items: [{text: 'A'}, {text: 'B'}, {text: 'C'}]}),
@@ -444,9 +454,137 @@ test.describe('Neo.core.Base#toConfig()', () => {
     });
 
     test('an id stays when somebody chose it, and not when the Engine built it', () => {
-        const ids = ['order-hint', 'neo-button-12', 'neo-textfield-1-trigger-clear', 'neo-state-provider-1__people'];
+        const
+            {id}  = build({className: 'Neo.button.Base'}),
+            getId = id => build({className: 'Neo.component.Base', id}).toConfig().id;
 
-        expect(ids.map(id => build({className: 'Neo.component.Base', id}).toConfig().id)).toEqual(['order-hint', undefined, undefined, undefined])
+        expect(['order-hint', 'neo-order-12'].map(getId)).toEqual(['order-hint', 'neo-order-12']);
+        expect([`${id}-trigger-clear`, `${id}__people`].map(getId)).toEqual([undefined, undefined])
+    });
+
+    test('markup keeps every word somebody wrote, and loses the ids that the Engine made', () => {
+        const
+            {id}    = build({className: 'Neo.button.Base'}),
+            release = 'neo-release-2026-12',
+            data    = {
+                className: 'Neo.component.Base',
+                id       : 'orders',
+                vdom     : {
+                    'aria-description': `Belongs to ${id}`,
+                    'aria-label'      : release,
+                    'aria-labelledby' : 'orders__title neo-order-12',
+                    'data-value'      : release,
+                    title             : release,
+
+                    cn: [
+                        {tag: 'h2', id: 'orders__title', text: 'Orders'},
+                        {tag: 'p', cn: [{tag: 'span', 'aria-describedby': 'order-hint', id: 'neo-order-12', text: 'December'}]},
+                        {vtype: 'text', text: 'Open'}
+                    ]
+                }
+            },
+            view   = build(data),
+            {vdom} = view;
+
+        // An app refers to the button, and a node without an id gets one when it is drawn
+        Object.assign(vdom,             {'aria-controls': `${id}__menu`, 'aria-labelledby': `${id} ${vdom['aria-labelledby']}`, 'data-target': id});
+        Object.assign(vdom.cn[1].cn[0], {'aria-controls': id, 'aria-describedby': `order-hint ${id}`});
+        TreeBuilder.getVdomTree(vdom);
+        expect([vdom.cn[1].id, vdom.cn[2].id]).toEqual([expect.stringMatching(/^neo-vnode-/), expect.stringMatching(/^neo-vtext-/)]);
+
+        const saved = view.toConfig();
+
+        expect(saved).toEqual(data);
+        view.destroy();
+
+        const copy = build(saved);
+
+        expect(copy.vdom['aria-labelledby'].split(' ').map(id => VDomUtil.getById(copy.vdom, id)?.text)).toEqual(['Orders', 'December'])
+    });
+
+    test('a class with a node around its root says the id of neither', () => {
+        const
+            Framed = Neo.setupClass(class extends Component {
+                static config = {className: 'Test.Unit.Core.Blueprint.Framed'}
+
+                getVdomRoot() {return this.vdom.cn[0]}
+            }),
+            framed = build({className: Framed.config.className, id: 'orders', vdom: {cn: [{tag: 'p'}], title: 'Frame'}});
+
+        expect([framed.vdom.id, framed.vdom.cn[0].id]).toEqual(['orders__wrapper', 'orders']);
+        expect(framed.toConfig().id).toBe('orders');
+        expect(JSON.stringify(framed.toConfig().vdom)).not.toContain('orders')
+    });
+
+    test('a component that scrolls says so once', () => {
+        [true, 'x', 'y'].forEach(scrollable => {
+            expect(build({className: 'Neo.component.Base', scrollable}).toConfig()).toEqual({className: 'Neo.component.Base', scrollable})
+        });
+
+        const data = {className: 'Neo.component.Base', scrollable: 'y', style: {overflowX: 'hidden'}};
+
+        expect(build(data).toConfig()).toEqual(data)
+    });
+
+    test('what an owner adds to an instance stays out, and so does an instance that nobody asked for', () => {
+        class Helper extends core.Base {
+            static config = {className: 'Test.Unit.Core.Blueprint.Helper', limit_: 5, owner: null}
+        }
+
+        Helper = Neo.setupClass(Helper);
+
+        class Owner extends core.Base {
+            static config = {className: 'Test.Unit.Core.Blueprint.Owner', chosen_: null, helper_: null}
+
+            beforeSetChosen(value) {return value && ClassSystemUtil.beforeSetInstance(value, Helper, {owner: this})}
+            beforeSetHelper(value) {return ClassSystemUtil.beforeSetInstance(value, Helper, {limit: 7, owner: this})}
+        }
+
+        Owner = Neo.setupClass(Owner);
+
+        const
+            missing     = [],
+            {className} = Owner.config,
+            helper      = Helper.config.className,
+            owner       = Neo.create(Owner);
+
+        expect(owner.toConfig({missing})).toEqual({className});
+
+        owner.helper.limit = 9;
+        expect(owner.toConfig({missing})).toEqual({className, helper: {className: helper, limit: 9}});
+
+        // `null` means none here, so a helper that somebody asked for has to be said, even if it says nothing else
+        owner.chosen = {};
+        expect(owner.toConfig({missing})).toEqual({chosen: {className: helper}, className, helper: {className: helper, limit: 9}});
+        expect(missing).toEqual([]);
+
+        const copy = Neo.create(owner.toConfig());
+
+        expect([copy.chosen.limit, copy.helper.limit, copy.helper.owner]).toEqual([5, 9, copy])
+    });
+
+    test('a child that a container makes for a config of its own is measured by that config, not as one of its items', () => {
+        class Shell extends Container {
+            static config = {className: 'Test.Unit.Core.Blueprint.Shell', view_: null}
+
+            beforeSetView(value) {return ClassSystemUtil.beforeSetInstance(value, Button, {text: 'Main'})}
+            getAuthoredItems()   {}
+
+            onConstructed() {
+                super.onConstructed();
+                this.add(this.view)
+            }
+        }
+
+        Shell = Neo.setupClass(Shell);
+
+        const {className} = Shell.config, shell = build({className});
+
+        expect(shell.items).toEqual([shell.view]);
+        expect(shell.toConfig()).toEqual({className});
+
+        shell.view.text = 'Orders';
+        expect(shell.toConfig()).toEqual({className, view: {className: 'Neo.button.Base', text: 'Orders'}})
     });
 
     test('a handler keeps its name, also after a click has resolved it', () => {

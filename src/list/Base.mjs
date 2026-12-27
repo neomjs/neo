@@ -6,6 +6,7 @@ import NeoArray        from '../util/Array.mjs';
 import Store           from '../data/Store.mjs';
 import StringUtil      from '../util/String.mjs';
 import VDomUpdate      from '../manager/VDomUpdate.mjs';
+import {isDescriptor}  from '../core/ConfigSymbols.mjs';
 
 /**
  * @summary Shows the records of a store as a list, with selection, keyboard navigation and drag and drop.
@@ -77,7 +78,7 @@ class List extends Component {
         /**
          * @member {Neo.draggable.list.DragZone|null} dragZone=null
          */
-        dragZone: null,
+        dragZone: {[isDescriptor]: true, blueprint: false, value: null},
         /**
          * Configs for the drag zone; `{module: Neo.draggable.list.SortZone}` reorders the records
          * @member {Object} dragZoneConfig=null

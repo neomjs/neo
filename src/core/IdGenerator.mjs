@@ -27,6 +27,20 @@ const IdGenerator = {
         counter[name] = ++count;
 
         return me.base + (name === 'neo' ? '' : name + '-') + count
+    },
+
+    /**
+     * @summary Tells whether an id was made here, or builds on one that was, such as `neo-textfield-1__input`.
+     *
+     * The counters know. `neo-order-12` looks alike, but somebody chose it, as long as there are no twelve orders.
+     * @param {String|null} id
+     * @returns {Boolean}
+     */
+    isGenerated(id) {
+        let {base, idCounter} = this;
+
+        return Boolean(id?.startsWith(base)) && [...id.matchAll(/-(\d+)(?=[-_]|$)/g)].some(({1: count, index}) =>
+            idCounter[id.slice(base.length, index) || 'neo'] >= Number(count))
     }
 }
 

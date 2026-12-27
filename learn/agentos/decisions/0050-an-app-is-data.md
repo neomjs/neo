@@ -49,11 +49,12 @@ Most classes do nothing. The others say one thing each, next to the config it is
 |---|---|---|
 | owns a config at runtime | `blueprint: false` in its descriptor. A subclass may add it without repeating the `value`. | `mounted_` in `mixin.VdomLifecycle` |
 | names an instance that exists already | `blueprint: 'reference'` in its descriptor, so `missing` lists it | `parent_` in `state.Provider` |
-| writes something of its own into a config | `getAuthored<Key>(value)`, which returns only what somebody chose | `getAuthoredTheme()` in `mixin.Blueprint` |
+| writes something of its own into a config | `getAuthored<Key>(value)`, which returns only what somebody chose. `undefined` lets a default come back, `null` keeps it away | `getAuthoredTheme()` in `mixin.Blueprint` |
 | builds its `items` itself | `getAuthoredItems(items)` | `container.Base` |
 | adds a class name without the `neo-` prefix | `getStateCls()` | `button.Base` |
 | takes a config in a short form | `toConfig()` in that form, and `matchesConfig(config)` | `util.KeyNavigation` |
 | is a layout that writes styles | `getContainerStyle()`, `getItemStyle(item)` | `layout.Flexbox` |
+| creates an instance for one of its configs | nothing, if it uses `ClassSystem.beforeSetInstance()`: what the owner adds counts as a default, and an instance that nobody asked for stays out until it changes | `beforeSetSelectionModel()` in `list.Base` |
 
 What data cannot say stays out, and `toConfig({missing})` lists its path: a function that was passed in, a `scope`, a singleton, a reference to an instance around the value. A store that two components share comes back as two stores, so it belongs into a state provider.
 
