@@ -325,6 +325,17 @@ test.describe('Neo.core.Base#toConfig()', () => {
         expect(build(container.toConfig()).toConfig()).toEqual(container.toConfig())
     });
 
+    test('an item whose module loads later says what was written, and its module is missing', () => {
+        const
+            item      = {html: 'Later', module: () => import('../../../../src/toolbar/Base.mjs'), reference: 'later'},
+            container = build({className: 'Neo.container.Base', layout: {ntype: 'card', activeIndex: 0}}, {items: [{text: 'Now'}, item], windowId: 17}),
+            missing   = [];
+
+        expect(container.items[1]).toHaveProperty('parentId', container.id);
+        expect(container.toConfig({missing}).items).toEqual([{text: 'Now'}, {html: 'Later', reference: 'later'}]);
+        expect(missing).toEqual(['items[1].module'])
+    });
+
     test('a theme belongs to the component that chose it', () => {
         const
             data = {

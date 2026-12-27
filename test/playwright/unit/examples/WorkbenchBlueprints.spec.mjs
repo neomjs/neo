@@ -136,16 +136,19 @@ names.filter(name => !Object.values(open).flat().includes(name)).sort().forEach(
             missing                      = [],
             original                     = mount(view.createExampleComponent()),
             data                         = original.items[0].toConfig({missing}),
-            picture                      = getPicture(original),
-            copy                         = mount(JSON.parse(JSON.stringify(data)));
+            picture                      = getPicture(original);
+
+        // An id in the data must not lead to a part of the original
+        original.destroy();
+
+        const copy = mount(JSON.parse(JSON.stringify(data)));
 
         try {
             expect(getPicture(copy)).toEqual(picture);
             expect(copy.items[0].toConfig()).toEqual(data);
             expect(missing.length > 0, missing.join(', ')).toBe(losesFunctions)
         } finally {
-            copy.destroy();
-            original.destroy()
+            copy.destroy()
         }
     })
 });

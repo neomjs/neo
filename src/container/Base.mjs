@@ -693,12 +693,23 @@ class Container extends Component {
 
     /**
      * @summary The children somebody wrote. A class that builds its `items` itself overrides this method.
+     *
+     * An item whose module has not been loaded is still a config, with what {@link #createItem} has written into it.
      * @param {Array|null} items
      * @returns {Array|null|undefined}
      * @protected
      */
     getAuthoredItems(items) {
-        return items
+        return items?.map(item => {
+            if (Neo.typeOf(item) !== 'Object') {
+                return item
+            }
+
+            let {_needsVdomUpdate, appName, ownsTheme, parentId, parentIndex, theme, vdom, windowId, ...config} = item,
+                {removeDom, ...ownVdom}                                                                         = vdom || {};
+
+            return {...config, ...ownsTheme && {theme}, ...Object.keys(ownVdom).length > 0 && {vdom: ownVdom}}
+        })
     }
 
     /**
