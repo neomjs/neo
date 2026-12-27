@@ -490,7 +490,17 @@ const DefaultConfig = {
      * @name config.version
      * @type String
      */
-    version: '14.3.0'
+    version: '14.3.0',
+    /**
+     * Opt this document into scoped browser tools on `document.modelContext` with `'read'`.
+     * Other values and unsupported browsers load no addon.
+     * The browser entry does not require the independent Neural Link socket (`useAiClient`).
+     * @default false
+     * @memberOf! module:Neo
+     * @name config.webMcp
+     * @type {Boolean|String}
+     */
+    webMcp: false
 };
 
 Object.assign(DefaultConfig, {
