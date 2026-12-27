@@ -473,8 +473,8 @@ class TableBody extends Component {
             }
         }
 
-        // the dock margins are the same for each row
-        rowIndex === 0 && Object.assign(tableContainer, {dockLeftMargin, dockRightMargin});
+        // the dock margins are the same for each row. A single set() lets the container sync its scrollbar rule once.
+        rowIndex === 0 && tableContainer.set({dockLeftMargin, dockRightMargin});
 
         return tableRow
     }
@@ -494,6 +494,9 @@ class TableBody extends Component {
         for (; i < countRecords; i++) {
             rows.push(me.createRow({record: store.getAt(i), rowIndex: i}))
         }
+
+        // Without a row 0, createRow() never reports the dock margins, so derive them from the columns
+        countRecords === 0 && me.parent.set(me.getDockMargins());
 
         if (me.createdCellComponents?.size > 0) {
             for (const [cellId, instance] of me.createdCellComponents) {
@@ -614,6 +617,26 @@ class TableBody extends Component {
      */
     getDataField(cellId) {
         return cellId.split('__')[2]
+    }
+
+    /**
+     * @summary Sums the widths of the left and right docked columns, matching the offsets {@link #createRow} computes.
+     * @returns {{dockLeftMargin: Number, dockRightMargin: Number}}
+     * @protected
+     */
+    getDockMargins() {
+        let dockLeftMargin  = 0,
+            dockRightMargin = 0;
+
+        (this.parent.items?.[0]?.items || []).forEach(column => {
+            if (column.dock === 'left') {
+                dockLeftMargin += (column.width + 1) // todo: borders fix
+            } else if (column.dock === 'right') {
+                dockRightMargin += (column.width + 1) // todo: borders fix
+            }
+        });
+
+        return {dockLeftMargin, dockRightMargin}
     }
 
     /**
