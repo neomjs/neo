@@ -32,6 +32,11 @@ test.describe('Neo.main.addon.Clipboard (3-engine real clipboard)', () => {
                 globalThis.__unhandledClipboardRejections++
             });
 
+            const heading = document.createElement('h1');
+            heading.id          = 'outside-heading';
+            heading.textContent = 'External heading text';
+            document.body.appendChild(heading);
+
             const probe = document.createElement('textarea');
             probe.id    = 'clipboard-probe';
             document.body.appendChild(probe)
@@ -252,6 +257,86 @@ test.describe('Neo.main.addon.Clipboard (3-engine real clipboard)', () => {
                 surfaceId
             );
             return events.find(entry => entry.type === 'paste')?.text ?? null
-        }).toBe('empty-selection-cut')
+        }).toBe('empty-selection-cut');
+
+        // 4. Real click on selectable heading outside registered root (leaving a collapsed caret on <h1> in Firefox),
+        //    then real click on user-select: none row (no removeAllRanges): copy, cut, and paste all still arrive
+        await page.evaluate(id => Neo.worker.App.setConfigs({
+            copyText         : 'caret-outside-copy',
+            cutText          : 'caret-outside-cut',
+            id,
+            lastFulfillResult: null
+        }), surfaceId);
+
+        const row = page.locator('.clipboard-row');
+        await page.locator('#outside-heading').click();
+        await row.click();
+        await page.keyboard.press(`${MOD}+c`);
+
+        await expect.poll(() =>
+            page.evaluate(id => Neo.worker.App.getConfigs({id, keys: 'lastFulfillResult'}), surfaceId)
+        ).toBe(true);
+        await expect.poll(() => readViaPasteIntoProbe(page)).toBe('caret-outside-copy');
+
+        await page.evaluate(id => Neo.worker.App.setConfigs({id, lastFulfillResult: null}), surfaceId);
+        await page.locator('#outside-heading').click();
+        await row.click();
+        await page.keyboard.press(`${MOD}+x`);
+
+        await expect.poll(() =>
+            page.evaluate(id => Neo.worker.App.getConfigs({id, keys: 'lastFulfillResult'}), surfaceId)
+        ).toBe(true);
+        await expect.poll(() => readViaPasteIntoProbe(page)).toBe('caret-outside-cut');
+
+        await page.locator('#outside-heading').click();
+        await row.click();
+        await page.keyboard.press(`${MOD}+v`);
+
+        await expect.poll(async () => {
+            const events = await page.evaluate(
+                id => Neo.worker.App.getConfigs({id, keys: 'receivedEvents'}),
+                surfaceId
+            );
+            return events.filter(entry => entry.type === 'paste').at(-1)?.text ?? null
+        }).toBe('caret-outside-cut');
+
+        // 5. External text selected in #outside-heading while row holds focus: native copy yields, paste still reaches row
+        await page.evaluate(() => {
+            const
+                heading   = document.getElementById('outside-heading'),
+                rowEl     = document.querySelector('.clipboard-row'),
+                selection = window.getSelection(),
+                range     = document.createRange();
+
+            range.selectNodeContents(heading);
+            selection.removeAllRanges();
+            selection.addRange(range);
+            rowEl.focus()
+        });
+        await page.keyboard.press(`${MOD}+c`);
+        await expect.poll(() => readViaPasteIntoProbe(page)).toBe('External heading text');
+
+        await page.evaluate(() => {
+            const
+                heading   = document.getElementById('outside-heading'),
+                rowEl     = document.querySelector('.clipboard-row'),
+                selection = window.getSelection(),
+                range     = document.createRange();
+
+            range.selectNodeContents(heading);
+            selection.removeAllRanges();
+            selection.addRange(range);
+            rowEl.focus()
+        });
+        await page.keyboard.press(`${MOD}+v`);
+
+        await expect.poll(async () => {
+            const events = await page.evaluate(
+                id => Neo.worker.App.getConfigs({id, keys: 'receivedEvents'}),
+                surfaceId
+            );
+            const pastes = events.filter(entry => entry.type === 'paste');
+            return pastes.length === 3 ? pastes[2].text : null
+        }).toBe('External heading text')
     });
 });

@@ -126,8 +126,9 @@ class Clipboard extends Base {
 
     /**
      * @summary Attaches one capture-phase `copy`, `cut`, and `paste` listener trio on `globalThis.document`
-     * while at least one target is registered, catching document-targeted events (such as Firefox dispatching
-     * to `document.body` when a focused non-editable descendant has no DOM text selection).
+     * while at least one target is registered, handling both direct descendant targets and browser fallback
+     * targets (such as Firefox dispatching to `document.body` or a leftover caret node outside a focused
+     * `user-select: none` container).
      * @protected
      */
     attachDocumentListeners() {
@@ -275,7 +276,7 @@ class Clipboard extends Base {
             this.cancelWrite({reason: 'destroyed', requestId})
         }
 
-        this.#targets.forEach(group => this.detachTarget(group));
+        this.#targets.forEach(group => this.#nodes.delete(group.node));
         this.#targets.clear();
         this.detachDocumentListeners();
 
@@ -297,21 +298,6 @@ class Clipboard extends Base {
 
         me.#documentListeners = null;
         me.#documentNode      = null
-    }
-
-    /**
-     * @summary Removes the native capture-phase `copy`, `cut`, and `paste` listeners from a target group's DOM node.
-     * @param {Object} group
-     * @protected
-     */
-    detachTarget(group) {
-        let {listeners, node} = group;
-
-        this.#nodes.delete(node);
-
-        Object.entries(listeners).forEach(([type, fn]) => {
-            node.removeEventListener(type, fn, {capture: true})
-        })
     }
 
     /**
@@ -673,24 +659,13 @@ class Clipboard extends Base {
         let group = me.#targets.get(id);
 
         if (group && group.node !== node) {
-            me.detachTarget(group);
+            me.#nodes.delete(group.node);
             group = null
         }
 
         if (!group) {
-            let listeners = {
-                copy : event => me.onCopyOrCut(event),
-                cut  : event => me.onCopyOrCut(event),
-                paste: event => me.onPaste(event)
-            };
-
-            Object.entries(listeners).forEach(([type, fn]) => {
-                node.addEventListener(type, fn, {capture: true})
-            });
-
             group = {
                 id,
-                listeners,
                 node,
                 registrations: new Map()
             };
@@ -725,9 +700,8 @@ class Clipboard extends Base {
 
     /**
      * @summary Resolves the effective DOM element and matching registrations for a clipboard event,
-     * falling back to `document.activeElement` when a browser dispatches `copy`, `cut`, or `paste`
-     * with `document`, `documentElement`, or `body` as `event.target` while focus is inside a registered
-     * subtree with no non-registered DOM text selection.
+     * falling back to `document.activeElement` whenever `event.target` is an unregistered non-editable
+     * element and either `event.type === 'paste'` or no non-empty DOM text selection exists.
      * @param {ClipboardEvent|Event|Object} event
      * @returns {{registrations: Object[], target: Element|Node|Object|null}}
      * @protected
@@ -741,29 +715,22 @@ class Clipboard extends Base {
             return {registrations, target}
         }
 
-        let doc = globalThis.document;
-
-        if (!doc || (target !== doc && target !== doc.documentElement && target !== doc.body)) {
-            return {registrations, target}
+        if (target && me.isEditableTarget(target)) {
+            return {registrations: [], target}
         }
 
-        let selection = globalThis.getSelection?.();
+        let selection = globalThis.getSelection?.(),
+            hasText   = Boolean(selection && !selection.isCollapsed && String(selection).trim() !== '');
 
-        if (selection && !selection.isCollapsed && String(selection).trim().length > 0) {
-            let anchor = selection.anchorNode;
+        if (event?.type === 'paste' || !hasText) {
+            let active = globalThis.document?.activeElement ?? null;
 
-            if (anchor && me.getMatchingRegistrations(anchor).length === 0) {
-                return {registrations: [], target}
-            }
-        }
+            if (active && active !== target) {
+                registrations = me.getMatchingRegistrations(active);
 
-        let active = doc.activeElement;
-
-        if (active && active !== target) {
-            registrations = me.getMatchingRegistrations(active);
-
-            if (registrations.length > 0) {
-                return {registrations, target: active}
+                if (registrations.length > 0) {
+                    return {registrations, target: active}
+                }
             }
         }
 
@@ -805,7 +772,7 @@ class Clipboard extends Base {
                 changed = true;
 
                 if (group.registrations.size === 0) {
-                    me.detachTarget(group);
+                    me.#nodes.delete(group.node);
                     me.#targets.delete(id)
                 }
             }
@@ -833,7 +800,7 @@ class Clipboard extends Base {
                 changed = true;
 
                 if (group.registrations.size === 0) {
-                    me.detachTarget(group);
+                    me.#nodes.delete(group.node);
                     me.#targets.delete(targetId)
                 }
             }
