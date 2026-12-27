@@ -734,6 +734,37 @@ class Button extends BaseButton {
     }
 
     /**
+     * @summary Reflects a sort direction that the Store applied onto this header without a user gesture.
+     *
+     * Like {@link #removeSortingCss}, this writes `_isSorted` directly, so the container can project the
+     * live Store sorter onto mounted headers without `afterSetIsSorted()` firing the sort back at the
+     * Store. Only a header whose direction actually changes writes anything: an idle header stays idle.
+     * @param {String|null} direction 'ASC', 'DESC' or null to clear the marker
+     * @protected
+     */
+    syncSorting(direction) {
+        let me = this;
+
+        if (me._isSorted === direction) {
+            return
+        }
+
+        if (direction !== 'ASC' && direction !== 'DESC') {
+            me.removeSortingCss();
+            return
+        }
+
+        me._isSorted         = direction;
+        me.vdom['aria-sort'] = direction === 'ASC' ? 'ascending' : 'descending';
+
+        if (direction === 'ASC') {
+            me.removeAddCls(['neo-sort-desc', 'neo-sort-hidden'], 'neo-sort-asc')
+        } else {
+            me.removeAddCls(['neo-sort-asc', 'neo-sort-hidden'], 'neo-sort-desc')
+        }
+    }
+
+    /**
      * @returns {Object}
      */
     toJSON() {
