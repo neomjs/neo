@@ -9,13 +9,34 @@ test.describe('Standalone GalleryBook example', () => {
             await page.emulateMedia({reducedMotion: 'reduce'});
             await page.goto(route + '?edition=engine-14-3');
 
-            const book     = page.locator('.neo-gallery-book'),
-                  editions = page.getByRole('navigation', {name: 'Editions'});
+            const book            = page.locator('.neo-gallery-book'),
+                  editionSelector = page.getByRole('button', {name: 'Edition: Neo.mjs 14.3'});
 
-            await expect(editions.getByRole('link', {name: 'Neo.mjs 14.3'})).toHaveAttribute('aria-current', 'page');
+            await expect(editionSelector).toBeVisible({timeout: 15000});
+            await expect(editionSelector).toHaveAttribute('aria-haspopup', 'menu');
             await expect(book.getByRole('heading', {name: 'Neo.mjs 14.3'})).toBeVisible();
             await expect.poll(() => book.locator('.neo-book-cover-image').evaluate(img => img.complete && img.naturalWidth > 0)).toBe(true);
             expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+
+            if (width === 1440) {
+                await editionSelector.click();
+                const menu  = page.getByRole('menu'),
+                      items = menu.getByRole('menuitemcheckbox');
+
+                await expect(items).toHaveCount(5);
+                await expect(items).toHaveText([
+                    'Neo.mjs 14.3.1',
+                    'Neo.mjs 14.3✓',
+                    'Neo.mjs 14.2',
+                    'Working Light',
+                    'Preview 01'
+                ]);
+                await expect(menu.getByRole('menuitemcheckbox', {name: 'Neo.mjs 14.3', exact: true})).toHaveAttribute('aria-checked', 'true');
+                await expect(menu.getByRole('menuitemcheckbox', {name: 'Preview 01'})).toHaveAttribute('aria-checked', 'false');
+                await page.keyboard.press('Escape');
+                await expect(menu).toBeHidden();
+                await expect(editionSelector).toBeFocused()
+            }
 
             await book.getByRole('button', {name: 'Open book'}).click();
             const contentsList = book.locator('.neo-book-contents-page .neo-book-chapter-list');
@@ -56,16 +77,23 @@ test.describe('Standalone GalleryBook example', () => {
         await page.emulateMedia({reducedMotion: 'reduce'});
         await page.goto(route + '?theme=neo-theme-neo-dark');
 
-        const editions = page.getByRole('navigation', {name: 'Editions'}),
-              next     = editions.getByRole('link', {name: 'Working Light'}),
+        const selector = page.locator('.neo-gallery-book-edition-selector'),
               book     = page.locator('.neo-gallery-book');
 
-        await expect(editions.getByRole('link', {name: 'Preview 01'})).toHaveAttribute('aria-current', 'page');
-        await expect(next).toHaveAttribute('href', '?edition=working-light&theme=neo-theme-neo-dark');
-        await next.focus();
+        await expect(selector).toHaveAccessibleName('Edition: Preview 01');
+        await selector.focus();
         await page.keyboard.press('Enter');
+
+        const menu = page.getByRole('menu');
+        await expect(menu.getByRole('menuitemcheckbox', {name: 'Preview 01'})).toHaveAttribute('aria-checked', 'true');
+        await menu.getByRole('menuitemcheckbox', {name: 'Working Light'}).click();
+
+        await expect(menu).toBeHidden();
+        await expect(selector).toBeFocused();
+        await expect(selector).toHaveAccessibleName('Edition: Working Light');
+        await expect(page).toHaveURL(/[?&]edition=working-light(?:&|$)/);
+        await expect(page).toHaveURL(/[?&]theme=neo-theme-neo-dark(?:&|$)/);
         await expect(book.getByRole('heading', {name: 'Working Light'})).toBeVisible();
-        await expect(next).toHaveAttribute('aria-current', 'page');
         await book.getByRole('button', {name: 'Open book'}).click();
 
         const chapter = book.locator('.neo-book-contents-page').getByRole('link', {name: /Revise the tower/});
@@ -77,10 +105,18 @@ test.describe('Standalone GalleryBook example', () => {
         await page.reload();
         await expect(book.getByRole('heading', {name: 'Record the Bell Chamber'})).toBeVisible();
         await expect(page).toHaveURL(/page=campanile-light/);
-        await editions.getByRole('link', {name: 'Preview 01'}).click();
+
+        await selector.click();
+        await page.getByRole('menu').getByRole('menuitemcheckbox', {name: 'Preview 01'}).click();
         await expect(book.getByRole('heading', {name: 'Theme studies'})).toBeVisible();
+        await expect(selector).toHaveAccessibleName('Edition: Preview 01');
+
         await page.goBack();
-        await expect(book.getByRole('heading', {name: 'Record the Bell Chamber'})).toBeVisible()
+        await expect(book.getByRole('heading', {name: 'Record the Bell Chamber'})).toBeVisible();
+        await expect(selector).toHaveAccessibleName('Edition: Working Light');
+        await selector.click();
+        await expect(page.getByRole('menu').getByRole('menuitemcheckbox', {name: 'Working Light'})).toHaveAttribute('aria-checked', 'true');
+        await expect(page.getByRole('menu').getByRole('menuitemcheckbox', {name: 'Preview 01'})).toHaveAttribute('aria-checked', 'false')
     });
 
     test('the original seven Working Light chapters fit in Contents without scrolling', async ({page}) => {
@@ -838,7 +874,7 @@ test.describe('Standalone GalleryBook example', () => {
             if (!control) {
                 expect(await page.evaluate(() => [...document.querySelectorAll(
                     '.neo-gallery-book-example-header, .neo-gallery-book-example-header > .neo-container, .neo-gallery-book-example-main'
-                )].map(node => getComputedStyle(node).backgroundColor))).toEqual(Array(5).fill('rgba(0, 0, 0, 0)'))
+                )].map(node => getComputedStyle(node).backgroundColor))).toEqual(Array(4).fill('rgba(0, 0, 0, 0)'))
             }
         }
 
@@ -869,5 +905,64 @@ test.describe('Standalone GalleryBook example', () => {
                 await expectCanvasBackdrop(page, theme)
             }
         })
+    });
+
+    test('edition selector supports keyboard navigation, all 5 editions newest-first, and responsive header layout', async ({page}) => {
+        await page.emulateMedia({reducedMotion: 'reduce'});
+        await page.route('**/engine-14-3-1/edition.json', async request => {
+            await request.fulfill({
+                json: {
+                    cover: {alt: 'Neo.mjs 14.3.1 cover', title: 'Neo.mjs 14.3.1'},
+                    id   : 'engine-14-3-1',
+                    label: 'Neo.mjs 14.3.1',
+                    pages: [{id: 'intro', title: 'Release 14.3.1'}]
+                }
+            })
+        });
+
+        for (const [width, height] of [[1440, 900], [390, 844]]) {
+            await page.setViewportSize({width, height});
+            await page.goto(`${route}?theme=neo-theme-neo-light`);
+
+            const selector = page.getByRole('button', {name: 'Edition: Preview 01'}),
+                  nav      = page.getByRole('navigation', {name: 'Book navigation'});
+
+            await expect(selector).toBeVisible({timeout: 15000});
+            await expect(selector).toHaveAttribute('aria-haspopup', 'menu');
+            await expect(selector).toHaveAttribute('aria-expanded', 'false');
+            expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+
+            for (const label of ['Previous', 'Next', 'Contents']) {
+                await expect(nav.getByRole('button', {name: label})).toBeVisible()
+            }
+
+            // Open with Space, navigate with ArrowDown, select Neo.mjs 14.3.1 with Enter
+            await selector.focus();
+            await page.keyboard.press('Space');
+
+            const menu = page.getByRole('menu');
+            await expect(menu).toBeVisible();
+            await expect(selector).toHaveAttribute('aria-expanded', 'true');
+            await expect(menu.getByRole('menuitemcheckbox')).toHaveText([
+                'Neo.mjs 14.3.1',
+                'Neo.mjs 14.3',
+                'Neo.mjs 14.2',
+                'Working Light',
+                'Preview 01✓'
+            ]);
+
+            await page.keyboard.press('ArrowDown');
+            await page.keyboard.press('ArrowUp');
+            await page.keyboard.press('Enter');
+
+            await expect(menu).toBeHidden();
+            const updatedSelector = page.getByRole('button', {name: 'Edition: Neo.mjs 14.3.1'});
+            await expect(updatedSelector).toBeFocused();
+            await expect(updatedSelector).toHaveAttribute('aria-expanded', 'false');
+            await expect(page).toHaveURL(/[?&]edition=engine-14-3-1(?:&|$)/);
+            await expect(page).toHaveURL(/[?&]theme=neo-theme-neo-light(?:&|$)/);
+            await expect(page.locator('.neo-gallery-book').getByRole('heading', {name: 'Neo.mjs 14.3.1'})).toBeVisible();
+            expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+        }
     })
 });

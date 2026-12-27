@@ -451,5 +451,92 @@ test.describe('GalleryBook standalone host controller and catalog registration',
             dist_esm : 'dist/esm/examples/component/galleryBook/index.html?edition=engine-14-3',
             dist_prod: 'dist/production/examples/component/galleryBook/index.html?edition=engine-14-3'
         })
+    });
+
+    test('manages edition selector menu order, single-checked sync, and editRoute transitions', async () => {
+        const originalEditRoute = Neo.Main.editRoute,
+              routeWrites       = [],
+              stateUpdates      = [],
+              menuItems         = ViewportController.editions.map(({slug, text}) => ({
+                  checked: slug === 'preview-01',
+                  id     : slug,
+                  text
+              }));
+
+        let unmounted = false;
+
+        const menuList = Neo.create(core.Base, {
+            mounted: true
+        });
+
+        Object.assign(menuList, {
+            getRootMenu() {
+                return this
+            },
+            menuFocus: true,
+            store    : {items: menuItems},
+            unmount() {
+                unmounted = true;
+                this.mounted = false
+            }
+        });
+
+        const selectorButton = {
+            changeVdomRootKey() {},
+            menuList,
+            menuListReady: Promise.resolve()
+        };
+
+        Neo.Main.editRoute = payload => {
+            routeWrites.push({...payload})
+        };
+
+        controller = Neo.create(ViewportController, {
+            component: {
+                down            : ({reference}) => reference === 'edition-selector' ? selectorButton : null,
+                getStateProvider: () => ({
+                    setData(data) {
+                        stateUpdates.push({...data})
+                    }
+                }),
+                isConstructed   : true,
+                on() {},
+                un() {}
+            },
+            routeInitialized: true
+        });
+        controller.activeEditionSlug = 'preview-01';
+        controller.loadEdition       = async () => {};
+
+        try {
+            expect(ViewportController.editions.map(item => item.slug)).toEqual([
+                'engine-14-3-1',
+                'engine-14-3',
+                'engine-14-2',
+                'working-light',
+                'preview-01'
+            ]);
+
+            controller.onEditionSelect(menuItems[1]);
+
+            expect(unmounted).toBe(true);
+            expect(menuList.menuFocus).toBe(false);
+            expect(menuItems.filter(item => item.checked).map(item => item.id)).toEqual(['engine-14-3']);
+            expect(routeWrites).toEqual([{
+                edition : 'engine-14-3',
+                page    : null,
+                windowId: controller.windowId
+            }]);
+
+            await controller.onRouteChange({query: {edition: 'working-light', theme: 'neo-theme-neo-dark'}});
+            expect(menuItems.filter(item => item.checked).map(item => item.id)).toEqual(['working-light']);
+            expect(stateUpdates.at(-1)).toMatchObject({
+                editionLabel: 'Working Light',
+                editionSlug : 'working-light',
+                routeTheme  : 'neo-theme-neo-dark'
+            })
+        } finally {
+            Neo.Main.editRoute = originalEditRoute
+        }
     })
 });
