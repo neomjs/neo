@@ -107,6 +107,44 @@ Inside the Container are 2 Labels which bind their `text` config to a data prop 
 We can easily bind 1:1 to specific data props using the following syntax:</br>
 `bind: {text: data => data.hello}`
 
+### Declarative String Expressions and Templates
+
+Bindings and `formulas` also accept plain strings, which travel cleanly in JSON without requiring JavaScript functions:
+
+*   **Plain paths** (`'hello'`, `'user.firstName'`, `'currentUser.firstName'`): resolve directly against the provider hierarchy (keeping `Neo.data.Record` fields reactive) and work with `twoWay: true`.
+*   **Templates** (`'{open} open deals'`, `'Hello {currentUser.firstName}'`): interpolate one or more `{expr}` slots. Double braces (`{{` / `}}`) emit literal `{` / `}`. A template containing only a single `{expr}` with no surrounding text (such as `'{count}'`) preserves the evaluated value's type.
+*   **Expressions** (`'!ready'`, `'open > 0 && !loading'`, `'done / total * 100'`, `"state === 'won' ? 'green' : 'grey'"`, `'user.name ?? "Guest"'`, `'stores.deals.count === 0'`): parsed once and cached by `Neo.state.Expression` without `eval` or `new Function`. Supports literals (`true`, `false`, `null`, numbers, strings, arrays), paths, computed indexing, `!`, unary `-`/`+`, `* / %`, `+ -`, `< <= > >=`, `=== !==`, `&& || ??`, `?:`, parentheses, and named format pipes (`{price | currency('EUR')}`, resolved lazily through `Neo.util.Format`).
+*   **Bare store bindings** (`'stores.deals'`): continue binding the `Neo.data.Store` instance directly, while dotted paths such as `'stores.deals.count === 0'` evaluate reactively as expressions.
+*   **Safety & diagnostics:** `constructor`, `prototype`, `__proto__`, `this`, `globalThis`, `Neo`, arbitrary function calls, and assignments are refused everywhere (including bracket access and templates). `twoWay: true` is permitted on plain paths only. A syntax, security, or unknown-format error reports the component, config, and character position without disrupting sibling bindings.
+
+```javascript readonly
+stateProvider: {
+    module  : StateProvider,
+    data    : {
+        done   : 3,
+        loading: false,
+        open   : 5,
+        ready  : true,
+        state  : 'won',
+        total  : 10
+    },
+    formulas: {
+        progress: 'done / total * 100'
+    }
+},
+items: [{
+    bind: {
+        hidden: '!ready',
+        text  : '{open} open deals ({progress}%)'
+    }
+}, {
+    bind: {
+        disabled: 'open === 0 || loading',
+        ui      : "state === 'won' ? 'green' : 'grey'"
+    }
+}]
+```
+
 ### Bindings with multiple data props
 ```javascript live-preview
 import Button        from '../button/Base.mjs';
