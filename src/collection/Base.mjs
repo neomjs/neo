@@ -262,18 +262,6 @@ class Collection extends Base {
     }
 
     /**
-     * Triggered after the valueBandingFields config got changed
-     * @param {String[]|null} value
-     * @param {String[]|null} oldValue
-     * @protected
-     */
-    afterSetValueBandingFields(value, oldValue) {
-        if (value) {
-            this.calcValueBands()
-        }
-    }
-
-    /**
      * @summary Moves the borrowed mutation subscription when the source changes, including clearing it.
      * @param {Number|String} value
      * @param {Number|String} oldValue
@@ -301,6 +289,18 @@ class Collection extends Base {
             };
 
             source.on(listenersConfig);
+        }
+    }
+
+    /**
+     * Triggered after the valueBandingFields config got changed
+     * @param {String[]|null} value
+     * @param {String[]|null} oldValue
+     * @protected
+     */
+    afterSetValueBandingFields(value, oldValue) {
+        if (value) {
+            this.calcValueBands()
         }
     }
 
@@ -801,6 +801,50 @@ class Collection extends Base {
     }
 
     /**
+     * @summary Shares predicate cohorts between observational queries and the filtering writer.
+     * Only the writer supplies onInclude, preserving its progressive primitive-map publication.
+     * @param {Neo.collection.Filter|null} excludeFilter
+     * @param {Function|null} onInclude=null
+     * @returns {Array}
+     * @protected
+     */
+    evaluateFilters(excludeFilter, onInclude=null) {
+        let me         = this,
+            items      = me.allItems?._items || me._items,
+            evaluators = me.filters.filter(filter => filter !== excludeFilter).map(filter => filter.createEvaluator()),
+            filtered;
+
+        if (me.filterMode === 'primitive') {
+            filtered = [];
+            for (let i = 0; i < items.length; i++) {
+                let included = true;
+                for (let j = 0; j < evaluators.length; j++) {
+                    if (evaluators[j](items[i], items, items)) {
+                        included = false;
+                        break
+                    }
+                }
+                if (included) {
+                    filtered.push(items[i]);
+                    onInclude?.(items[i])
+                }
+            }
+        } else {
+            filtered = items.slice();
+            for (const evaluate of evaluators) {
+                let next = [];
+                for (let i = 0; i < filtered.length; i++) {
+                    if (!evaluate(filtered[i], filtered, items)) next.push(filtered[i])
+                }
+                filtered = next
+            }
+            onInclude && filtered.forEach(onInclude)
+        }
+
+        return filtered
+    }
+
+    /**
      * Needed for remote filtering
      * @returns {Object[]}
      */
@@ -986,10 +1030,12 @@ class Collection extends Base {
      * @param {Number} end=this.count The end index (up to, last value excluded)
      * @returns {Array} Returns an empty Array in case no items are found
      */
-    findBy(fn, scope=this, start=0, end=this.count) {
+    findBy(fn, scope=this, start=0, end) {
         let me    = this,
             items = [],
             i     = start;
+
+        if (end === undefined) end = me.count;
 
         // `_items`, not `items`: the getter returns a copy of the whole array on every read
         for (; i < end; i++) {
@@ -1020,12 +1066,22 @@ class Collection extends Base {
     }
 
     /**
+     * Executes a provided function once for each array element.
+     * @param {Function} fn The function to execute for each element.
+     * @param {Object} [scope] Value to use as `this` when executing `fn`.
+     */
+    forEach(fn, scope) {
+        this._items.forEach(fn, scope);
+    }
+
+    /**
      * Returns the object associated to the key, or null if there is none.
      * @param {Number|String} key
      * @returns {Object|null}
      */
     get(key) {
-        return this.map.get(key) || (this.trackInternalId && this.internalIdMap?.get(key)) || null
+        let me = this;
+        return me.map.get(key) || (me.trackInternalId && me.internalIdMap?.get(key)) || null
     }
 
     /**
@@ -1120,49 +1176,6 @@ class Collection extends Base {
     }
 
     /**
-     * @summary Shares predicate cohorts between observational queries and the filtering writer.
-     * Only the writer supplies onInclude, preserving its progressive primitive-map publication.
-     * @param {Neo.collection.Filter|null} excludeFilter
-     * @param {Function|null} onInclude=null
-     * @returns {Array}
-     * @protected
-     */
-    evaluateFilters(excludeFilter, onInclude=null) {
-        let items      = this.allItems?._items || this._items,
-            evaluators = this.filters.filter(filter => filter !== excludeFilter).map(filter => filter.createEvaluator());
-        let filtered;
-
-        if (this.filterMode === 'primitive') {
-            filtered = [];
-            for (let i = 0; i < items.length; i++) {
-                let included = true;
-                for (let j = 0; j < evaluators.length; j++) {
-                    if (evaluators[j](items[i], items, items)) {
-                        included = false;
-                        break
-                    }
-                }
-                if (included) {
-                    filtered.push(items[i]);
-                    onInclude?.(items[i])
-                }
-            }
-        } else {
-            filtered = items.slice();
-            for (const evaluate of evaluators) {
-                let next = [];
-                for (let i = 0; i < filtered.length; i++) {
-                    if (!evaluate(filtered[i], filtered, items)) next.push(filtered[i])
-                }
-                filtered = next
-            }
-            onInclude && filtered.forEach(onInclude)
-        }
-
-        return filtered
-    }
-
-    /**
      * Hook to get the internal key of an item.
      * To be overridden by subclasses (e.g. Store).
      * @param {Object} item
@@ -1188,6 +1201,23 @@ class Collection extends Base {
     getKeyAt(index) {
         let item = this._items[index];
         return item && this.getKey(item)
+    }
+
+    /**
+     * Tries to determine the type of the keyProperty by looking at the first item in the collection.
+     * Note that this differs from `data.Store` where this info can be pulled from a `data.Model`.
+     * @returns {String|null} 'int', 'string', etc.
+     */
+    getKeyType() {
+        let me    = this,
+            first = me._items[0];
+
+        if (first) {
+            let key = first[me.keyProperty];
+            return typeof key === 'number' ? 'int' : typeof key
+        }
+
+        return null
     }
 
     /**
@@ -1244,23 +1274,6 @@ class Collection extends Base {
      */
     indexOfItem(item) {
         return this._items.indexOf(item)
-    }
-
-    /**
-     * Tries to determine the type of the keyProperty by looking at the first item in the collection.
-     * Note that this differs from `data.Store` where this info can be pulled from a `data.Model`.
-     * @returns {String|null} 'int', 'string', etc.
-     */
-    getKeyType() {
-        let me    = this,
-            first = me._items[0];
-
-        if (first) {
-            let key = first[me.keyProperty];
-            return typeof key === 'number' ? 'int' : typeof key
-        }
-
-        return null
     }
 
     /**
@@ -1344,6 +1357,23 @@ class Collection extends Base {
     }
 
     /**
+     * @summary The unfiltered projection's write: the rows its collection's `splice` just applied,
+     * applied here without an event. The projection holds what the collection holds before any
+     * listener runs, and fires nothing of its own — it is part of the mutation, not an observer of it.
+     *
+     * Removals arrive as the caller's input, keys included, because `splice` resolves keys and items alike and
+     * only the input names a row the filter hid. The `mutate` payload normalises to objects for its listeners;
+     * this write has none.
+     * @param {Object}                      opts
+     * @param {Object[]}                    [opts.addedItems]
+     * @param {Array<Object|Number|String>} [opts.removedItems]
+     * @protected
+     */
+    mirrorMutation({addedItems, removedItems}) {
+        this.splice(null, removedItems, addedItems, true)
+    }
+
+    /**
      * Moves an item from fromIndex to toIndex
      * @param {Number} fromIndex
      * @param {Number} toIndex
@@ -1393,23 +1423,6 @@ class Collection extends Base {
         me.preventBubbleUp = true;
 
         me.splice(null, opts.removedItems, opts.addedItems)
-    }
-
-    /**
-     * @summary The unfiltered projection's write: the rows its collection's `splice` just applied,
-     * applied here without an event. The projection holds what the collection holds before any
-     * listener runs, and fires nothing of its own — it is part of the mutation, not an observer of it.
-     *
-     * Removals arrive as the caller's input, keys included, because `splice` resolves keys and items alike and
-     * only the input names a row the filter hid. The `mutate` payload normalises to objects for its listeners;
-     * this write has none.
-     * @param {Object}                      opts
-     * @param {Object[]}                    [opts.addedItems]
-     * @param {Array<Object|Number|String>} [opts.removedItems]
-     * @protected
-     */
-    mirrorMutation({addedItems, removedItems}) {
-        this.splice(null, removedItems, addedItems, true)
     }
 
     /**
@@ -1488,15 +1501,6 @@ class Collection extends Base {
      */
     some(...args) {
         return this._items.some(...args)
-    }
-
-    /**
-     * Executes a provided function once for each array element.
-     * @param {Function} fn The function to execute for each element.
-     * @param {Object} [scope] Value to use as `this` when executing `fn`.
-     */
-    forEach(fn, scope) {
-        this._items.forEach(fn, scope);
     }
 
     /**
