@@ -1010,7 +1010,7 @@ function buildLlmsQuickstartSection(allRoutes, baseUrl, root) {
 - **Boundary:** Standalone Neo.mjs application workspaces (not drop-in widgets inside an existing React, Angular, or Vue tree).
 - **Create a workspace (Node >= 24):** \`npx neo-app@latest\` (or \`npx neo-app@latest --template portfolio\`; build dist outputs with \`npm run build-all\`).
 - **Connect an agent:** The starter configures Claude Code (\`.mcp.json\`) and Codex (\`.codex/config.toml\`) to launch Neural Link. For other MCP clients, use \`npx -y neo-neural-link\` over stdio.
-- **Optional coding-agent skills:** \`npm i -D neo-agent-skills\`.
+- **Try it:** Open the starter app in your browser. Ask your agent to read the welcome text, change it live, then restore the original without editing any files.
 ${startLinks.length ? `\n### Start Here\n\n${startLinks.join('\n')}\n` : ''}\n`;
 }
 

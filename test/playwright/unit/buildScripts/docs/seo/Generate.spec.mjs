@@ -2034,13 +2034,14 @@ test.describe('docs SEO generator #20919: News hub routes and SharedWorker WebSo
         expect(llmsTxt).toContain('`npx neo-app@latest`');
         expect(llmsTxt).toContain('`npx neo-app@latest --template portfolio`');
         expect(llmsTxt).toContain('`npm run build-all`');
-        expect(llmsTxt).toContain('`npm i -D neo-agent-skills`');
+
         const quickstart = llmsTxt.slice(quickstartIdx, updatesIdx);
 
         expect(quickstart).toContain('`npx -y neo-neural-link`');
         expect(quickstart).toContain('`.mcp.json`');
         expect(quickstart).toContain('`.codex/config.toml`');
         expect(quickstart).not.toContain('ai:mcp-server-neural-link');
+        expect(quickstart).toContain('read the welcome text');
         expect(quickstart).toContain('- [Connect an agent to your app](https://neomjs.com/raw/learn/agentos/AgentOperatorEntry.md)');
         expect(llmsTxt).toContain('- [Setup](https://neomjs.com/raw/learn/gettingstarted/Setup.md)');
         expect(llmsTxt).toContain('- [Creating Your First App](https://neomjs.com/raw/learn/gettingstarted/CreatingYourFirstApp.md)');
