@@ -11,18 +11,17 @@ import HashHistory         from '../../../src/util/HashHistory.mjs';
  */
 class ViewportController extends ComponentController {
     /**
-     * Default preview edition slug loaded when `?edition=` is omitted.
-     * @member {String} defaultEdition='preview-01'
+     * Default release edition slug loaded when `?edition=` is omitted.
+     * @member {String} defaultEdition='engine-14-3'
      * @static
      */
-    static defaultEdition = 'preview-01'
+    static defaultEdition = 'engine-14-3'
     /**
      * Editions offered in the header selector menu, ordered newest first.
      * @member {Object[]} editions
      * @static
      */
     static editions = [
-        {slug: 'engine-14-3-1', text: 'Neo.mjs 14.3.1'},
         {slug: 'engine-14-3',   text: 'Neo.mjs 14.3'},
         {slug: 'engine-14-2',   text: 'Neo.mjs 14.2'},
         {slug: 'working-light', text: 'Working Light'},
@@ -617,7 +616,7 @@ class ViewportController extends ComponentController {
     }
 
     /**
-     * Navigates back to the default `preview-01` edition after an invalid or failed edition request.
+     * Navigates back to the default `engine-14-3` edition after an invalid or failed edition request.
      */
     onOpenDefaultEdition() {
         let me = this;

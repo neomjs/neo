@@ -178,7 +178,7 @@ class Viewport extends BaseViewport {
                                     module : Button,
                                     bind   : {hidden: data => data.isDefaultEdition},
                                     handler: 'onOpenDefaultEdition',
-                                    text   : 'Open Preview 01'
+                                    text   : 'Open Neo.mjs 14.3'
                                 }]
                             }]
                         }
@@ -199,7 +199,7 @@ class Viewport extends BaseViewport {
             module: StateProvider,
             data  : {
                 coverStyle      : 'cloth',
-                editionLabel    : 'Preview 01',
+                editionLabel    : 'Neo.mjs 14.3',
                 editionSlug     : null,
                 editionSummary  : 'Loading illustrated edition…',
                 editionTitle    : 'Gallery Book',

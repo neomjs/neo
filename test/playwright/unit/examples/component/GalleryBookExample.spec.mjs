@@ -45,12 +45,12 @@ test.describe('GalleryBook standalone host controller and catalog registration',
         controller = null
     });
 
-    test('validates edition slugs strictly and defaults empty queries to preview-01', () => {
+    test('validates edition slugs strictly and defaults empty queries to engine-14-3', () => {
         controller = createController();
 
-        expect(controller.normalizeEditionSlug(null)).toBe('preview-01');
-        expect(controller.normalizeEditionSlug('')).toBe('preview-01');
-        expect(controller.normalizeEditionSlug('  ')).toBe('preview-01');
+        expect(controller.normalizeEditionSlug(null)).toBe('engine-14-3');
+        expect(controller.normalizeEditionSlug('')).toBe('engine-14-3');
+        expect(controller.normalizeEditionSlug('  ')).toBe('engine-14-3');
         expect(controller.normalizeEditionSlug('preview-01')).toBe('preview-01');
         expect(controller.normalizeEditionSlug(['preview-01', 'release-14-2'])).toBe('release-14-2');
 
@@ -397,7 +397,7 @@ test.describe('GalleryBook standalone host controller and catalog registration',
             expect(stateUpdates.at(-1)).toMatchObject({
                 editionSummary  : 'Preview 01 · 1 themed plate',
                 failed          : false,
-                isDefaultEdition: true,
+                isDefaultEdition: false,
                 ready           : true,
                 status          : ''
             });
@@ -510,14 +510,13 @@ test.describe('GalleryBook standalone host controller and catalog registration',
 
         try {
             expect(ViewportController.editions.map(item => item.slug)).toEqual([
-                'engine-14-3-1',
                 'engine-14-3',
                 'engine-14-2',
                 'working-light',
                 'preview-01'
             ]);
 
-            controller.onEditionSelect(menuItems[1]);
+            controller.onEditionSelect(menuItems[0]);
 
             expect(unmounted).toBe(true);
             expect(menuList.menuFocus).toBe(false);
@@ -527,6 +526,17 @@ test.describe('GalleryBook standalone host controller and catalog registration',
                 page    : null,
                 windowId: controller.windowId
             }]);
+
+            // Verify a 5th test-only edition works in the selector store without existing in production.
+            menuItems.unshift({checked: false, id: 'test-edition-5', text: 'Test Edition 5'});
+            controller.onEditionSelect(menuItems[0]);
+            expect(menuItems).toHaveLength(5);
+            expect(menuItems.filter(item => item.checked).map(item => item.id)).toEqual(['test-edition-5']);
+            expect(routeWrites.at(-1)).toEqual({
+                edition : 'test-edition-5',
+                page    : null,
+                windowId: controller.windowId
+            });
 
             await controller.onRouteChange({query: {edition: 'working-light', theme: 'neo-theme-neo-dark'}});
             expect(menuItems.filter(item => item.checked).map(item => item.id)).toEqual(['working-light']);
