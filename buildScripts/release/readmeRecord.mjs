@@ -47,33 +47,41 @@ export function searchesFor({from, to}) {
 }
 
 /**
+ * @summary The model families whose seats left a verdict on a pull request. The author's own reviews don't count.
+ * @param {Object} pull  A row of `fetchPulls`
+ * @param {String} state `APPROVED` or `CHANGES_REQUESTED`
+ * @returns {String[]}
+ */
+function verdictsOf({author, reviews}, state) {
+    return reviews
+        .filter(review => review.login !== author.login && review.state === state)
+        .map(({association, login}) => seatOf(login, association)?.group)
+        .filter(Boolean)
+}
+
+/**
  * @summary Counts who wrote the merged pull requests and how their reviews went. Bots count nowhere.
  *
- * Only a peer's verdict counts: `approved` needs an approval from a seat of another model family, `sentBack` a
- * change request. A dismissed review is neither, because GitHub no longer says what it was.
+ * `approved` needs an approval from a seat of another model family, `sentBack` a change request from any peer. A
+ * dismissed review is neither, because GitHub no longer says what it was.
  * @param {Object[]} pulls The rows of `fetchPulls`
  * @returns {{approved: Number, contributors: Number, maintainers: Number, oneHuman: Boolean, outside: Number, sentBack: Number}}
  * `oneHuman` says that a single account merged everything, and that it holds no seat
  */
 export function countRecord(pulls) {
-    const rows = pulls.filter(({author}) => author && !author.bot).map(({author, authorAssociation, mergedBy, reviews}) => ({
-              isMember: MEMBERS.has(authorAssociation),
-              login   : author.login,
-              mergedBy,
-              seat    : seatOf(author.login, authorAssociation),
-              verdicts: reviews.filter(({login}) => login !== author.login).map(({association, login, state}) => ({seat: seatOf(login, association), state}))
-          })),
-          outside  = rows.filter(row => !row.isMember),
-          seated   = rows.filter(row => row.seat),
-          [merger, ...others] = new Set(rows.map(row => row.mergedBy));
+    const rows     = pulls.filter(({author}) => author && !author.bot),
+          familyOf = ({author, authorAssociation}) => seatOf(author.login, authorAssociation)?.group,
+          mergers  = [...new Set(rows.map(row => row.mergedBy))],
+          outside  = rows.filter(row => !MEMBERS.has(row.authorAssociation)),
+          seated   = rows.filter(familyOf);
 
     return {
-        approved    : seated.filter(row => row.verdicts.some(({seat, state}) => state === 'APPROVED' && seat && seat.group !== row.seat.group)).length,
-        contributors: new Set(outside.map(row => row.login)).size,
+        approved    : seated.filter(row => verdictsOf(row, 'APPROVED').some(family => family !== familyOf(row))).length,
+        contributors: new Set(outside.map(row => row.author.login)).size,
         maintainers : seated.length,
-        oneHuman    : Boolean(merger) && others.length === 0 && !seatOf(merger, 'MEMBER'),
+        oneHuman    : mergers.length === 1 && Boolean(mergers[0]) && !seatOf(mergers[0], 'MEMBER'),
         outside     : outside.length,
-        sentBack    : seated.filter(row => row.verdicts.some(({seat, state}) => state === 'CHANGES_REQUESTED' && seat)).length
+        sentBack    : seated.filter(row => verdictsOf(row, 'CHANGES_REQUESTED').length > 0).length
     }
 }
 
@@ -95,8 +103,8 @@ export function renderBlocks({from, record, to, totals}) {
     return {
         record      : `
   This repository, ${label}: <a href="${href('merged', 'pullrequests')}"><b>${count(totals.merged)} pull requests merged</b></a> · <a href="${href('closed', 'issues')}"><b>${count(totals.closed)} issues closed</b></a><br>
-  ${count(record.outside)} by <b>${count(record.contributors)} outside contributors</b>${record.oneHuman ? ' · every merge by one human' : ''}<br>
-  ${count(record.maintainers)} by AI maintainers: ${count(record.approved)} approved across model families, ${count(record.sentBack)} sent back for changes<br>
+  ${count(record.maintainers)} pull requests by AI maintainers: ${count(record.approved)} approved by a peer from another lab, ${count(record.sentBack)} sent back for changes first<br>
+  ${count(record.outside)} pull requests from <b>${count(record.contributors)} outside contributors</b>${record.oneHuman ? ' · every merge by one human' : ''}<br>
   `,
         'record:org': `The public \`neomjs\` repositories recorded **${count(totals.orgMerged)} merged pull requests and ${count(totals.orgClosed)} closed issues** (${label}).`
     }

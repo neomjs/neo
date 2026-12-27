@@ -31,11 +31,11 @@
 <p align="center">
   <!-- record -->
   This repository, 26 Nov – 25 Dec 2026: <a href="https://github.com/search?q=repo%3Aneomjs%2Fneo+is%3Apr+is%3Amerged+merged%3A2026-11-26..2026-12-25+-author%3Aapp%2Fdependabot&type=pullrequests"><b>1,261 pull requests merged</b></a> · <a href="https://github.com/search?q=repo%3Aneomjs%2Fneo+is%3Aissue+is%3Aclosed+closed%3A2026-11-26..2026-12-25&type=issues"><b>1,335 issues closed</b></a><br>
-  320 by <b>120 outside contributors</b> · every merge by one human<br>
-  941 by AI maintainers: 927 approved across model families, 343 sent back for changes<br>
+  941 pull requests by AI maintainers: 927 approved by a peer from another lab, 343 sent back for changes first<br>
+  320 pull requests from <b>120 outside contributors</b> · every merge by one human<br>
   <!-- /record -->
   <b>Build with it:</b> <a href="#quickstart"><code>npx neo-app@latest</code></a> · <a href="https://neomjs.com/examples">Live examples</a> · <a href="https://neomjs.com/learn">Guides</a><br>
-  <b>Run a team like this:</b> <a href="https://github.com/neomjs/neo-agent-skills">Skills for your coding agents</a> · <a href="https://github.com/neomjs/neo-agent-brain">Brain: memory that lasts</a> · <a href="https://github.com/neomjs/neo-agent-institution">Agent Institution: the cockpit (v0.1)</a><br>
+  <b>Run a team like this:</b> <a href="https://github.com/neomjs/neo-agent-skills">Skills for coding agents</a> · <a href="https://github.com/neomjs/neo-agent-brain">Brain: long-term memory</a> · <a href="https://github.com/neomjs/neo-agent-institution">Agent Institution: mission control (v0.1)</a><br>
   <b>Contribute:</b> <a href="https://github.com/neomjs/neo/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22">Good first issues</a> · <a href="./CONTRIBUTING.md">Contributing guide</a>
 </p>
 
