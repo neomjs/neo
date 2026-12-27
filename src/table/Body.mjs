@@ -473,8 +473,8 @@ class TableBody extends Component {
             }
         }
 
-        // the dock margins are the same for each row
-        rowIndex === 0 && Object.assign(tableContainer, {dockLeftMargin, dockRightMargin});
+        // the dock margins are the same for each row. A single set() lets the container sync its scrollbar rule once.
+        rowIndex === 0 && tableContainer.set({dockLeftMargin, dockRightMargin});
 
         return tableRow
     }
