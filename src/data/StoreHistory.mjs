@@ -38,7 +38,7 @@ class StoreHistory extends History {
     /**
      * @summary Applies a row in one direction as one `updateRows` batch, or refuses `stale` without a write.
      * The values the row's source endpoint names, `after` for an undo and `before` for a redo, must still be the ones
-     * the rows hold. The history's `seal` runs first inside the batch's adoption seal, before any raw row is written.
+     * the rows hold. The history seals after all writes succeed and before publication. Only listener errors follow it.
      * @param {Object}   data
      * @param {String}   data.direction `undo` or `redo`
      * @param {Object}   data.row       The recorded row
@@ -110,8 +110,8 @@ class StoreHistory extends History {
     }
 
     /**
-     * @summary Records a batch as one step, called inside its adoption seal: the records already hold their new
-     * values, the raw rows not yet.
+     * @summary Records a batch as one step, called inside its adoption seal: all rows hold their new values,
+     * and a thrown admission still rolls them back.
      * @param {Object[]} rows   `{item, key, values}` per row, as `writeRows()` gets them
      * @param {Object[]} before The values each row held for its fields before the batch, in `rows` order
      */
