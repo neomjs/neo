@@ -629,9 +629,10 @@ class Container extends SchedulerContainer {
 
     /**
      * @summary Binds record changes and keeps the overlay aligned.
-     * @description A store batch (`updateRows()`) re-projects the overlay once, on its `rowsChange`. Its records'
-     * `recordChange` events and the filter or sort it reapplies arrive first, while `store.isUpdatingRows` is true,
-     * and leave the overlay to that final event.
+     * @description An edited record re-projects the overlay if a changed field places its bar; a sort or a filter
+     * does it once, on its own event. A store batch (`updateRows()`) re-projects once too, on its `rowsChange`. Its
+     * records' `recordChange` events and the filter or sort it reapplies arrive first, while `store.isUpdatingRows` is
+     * true, and leave the overlay to that final event.
      * @param {Neo.gantt.TaskStore|null} value
      * @param {Neo.gantt.TaskStore|null} oldValue
      * @protected
@@ -658,13 +659,14 @@ class Container extends SchedulerContainer {
                 // A load, filter, sort or mutation lands a running cascade move, unless that move made it
                 land         = () => me._movingTask || me.#cascadeMotion?.end(),
                 changed      = data => { land(); settle(true, data) },
-                recordChange = data => {
-                    let fields = data?.fields;
-                    settle(!Array.isArray(fields) || !fields.length || fields.some(field => {
-                        let name = typeof field === 'string' ? field : field?.name;
-                        return !name || [me.startDateField, me.endDateField, 'milestone', 'parentId', 'isLeaf', 'id', value.keyProperty].includes(name)
-                    }))
+                // Whether a changed field places a bar: a recordChange lists `{name}` objects, a rowsChange plain names
+                placesBar    = ({fields}) => {
+                    let names = [me.startDateField, me.endDateField, 'milestone', 'parentId', 'isLeaf', 'id', value.keyProperty];
+                    return fields.some(field => names.includes(field.name ?? field))
                 },
+                // Any other field leaves the links alone: a sort renumbers up to every task, one recordChange each
+                recordChange = data => { placesBar(data) && settle(true) },
+                rowsChange   = data => settle(placesBar(data)),
                 // A sort moves rows, never dates: it lands a running move, and the links follow without a schedule pass
                 mutate       = data => {
                     let removedIds = data?.removedTaskIds || data?.removedItems
@@ -673,7 +675,7 @@ class Container extends SchedulerContainer {
                     if (removedIds?.length) this.assignmentStore?.removeTaskAssignments(removedIds);
                     changed(data)
                 },
-                listeners    = {load: land, mutate, recordChange, rowsChange: recordChange, filter: changed, sort: data => { land(); settle(false, data) }};
+                listeners    = {load: land, mutate, recordChange, rowsChange, filter: changed, sort: data => { land(); settle(false, data) }};
             value.on(listeners);
             me.#storeCleanups.push(() => value.un(listeners))
         }

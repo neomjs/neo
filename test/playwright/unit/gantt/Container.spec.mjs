@@ -634,6 +634,59 @@ test.describe('Neo.gantt.Container', () => {
         taskStore.destroy()
     });
 
+    test('a sort, a filter and its removal re-project the links once each, a single edit only if it places a bar', () => {
+        const
+            task      = (id, hour) => ({
+                id, parentId: null, isLeaf: true, title: id, resourceId: `crew-${hour % 2}`,
+                startDate: `2026-11-09T0${hour}:00:00Z`, endDate: `2026-11-09T0${hour + 1}:00:00Z`
+            }),
+            taskStore = Neo.create(TaskStore, {data: ['A', 'B', 'C', 'D', 'E'].map(task)}),
+            links     = Neo.create(DependencyStore, {data: [
+                {id: 'ab', fromId: 'A', toId: 'B', type: 'FS'},
+                {id: 'ac', fromId: 'A', toId: 'C', type: 'FS'},
+                {id: 'ce', fromId: 'C', toId: 'E', type: 'FS'}
+            ]});
+
+        gantt = Neo.create(GanttContainer, {
+            appName,
+            dependencyStore: links,
+            store          : taskStore,
+            timeAxis       : {start: '2026-11-09T00:00:00Z', end: '2026-11-10T00:00:00Z', tickUnit: 'hour', tickStep: 1, pxPerMinute: 1, snapMinutes: 15},
+            viewportWidth  : 2000
+        });
+        gantt.syncDependencyLayer();
+
+        const
+            layer   = gantt.dependencyLayer,
+            project = layer.project.bind(layer),
+            // Each link with the rows it starts and ends in
+            rows    = () => layer.arrows.map(({d, data}) => {
+                const y = d.match(/-?[\d.]+/g).map(Number);
+                return `${data.dependencyId} ${Math.floor(y[1] / layer.rowHeight)}-${Math.floor(y.at(-1) / layer.rowHeight)}`
+            }),
+            count   = act => { projects = 0; act(); return projects };
+        let projects = 0;
+
+        layer.project = (...args) => { projects++; return project(...args) };
+
+        expect(rows()).toEqual(['ab 0-1', 'ac 0-2', 'ce 2-4']);
+        expect(count(() => taskStore.sort({property: 'title', direction: 'DESC'}))).toBe(1);
+        expect(rows()).toEqual(['ab 4-3', 'ac 4-2', 'ce 2-0']);
+        expect(count(() => { taskStore.filters = [{property: 'resourceId', value: 'crew-0'}] })).toBe(1);
+        expect(rows()).toEqual(['ac 2-1', 'ce 1-0']);
+        expect(count(() => { taskStore.filters = [] })).toBe(1);
+        expect(rows()).toEqual(['ab 4-3', 'ac 4-2', 'ce 2-0']);
+
+        const record = taskStore.get('B');
+
+        expect(count(() => { record.title = 'Renamed' })).toBe(0);
+        expect(count(() => { record.milestone = true })).toBe(1);
+        expect(count(() => { record.startDate = new Date('2026-11-09T07:00:00Z') })).toBe(1);
+
+        links.destroy();
+        taskStore.destroy()
+    });
+
     test('a batch that reapplies an opted-in filter re-projects once; an explicit filter and a single edit still project', () => {
         const
             taskStore = Neo.create(TaskStore, {

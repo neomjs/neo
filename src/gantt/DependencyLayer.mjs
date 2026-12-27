@@ -708,41 +708,26 @@ class DependencyLayer extends Component {
      * @param {Number}   data.half        Half-diagonal in pixels of a milestone diamond
      * @param {String[]} data.idByIndex   Projected task ids indexed by visible row
      * @param {Map}      data.plainFields Shared per-model plain-field cache for {@link #projectedTerminalFields}
+     * @param {Object[]} data.rowBoxes    The bars measured so far in this projection, by visible row. Many links pass the same row
      * @param {Number}   data.toRow       Target visible row index
      * @returns {{hard: Object[], soft: Object[]}} Leaf/milestone (`hard`) and summary (`soft`) bar intervals
      * @protected
      */
-    collectObstacles({axis, fromRow, half, idByIndex, plainFields, toRow}) {
-        let me         = this,
-            hard       = [],
-            soft       = [],
-            start      = Math.min(fromRow, toRow) + 1,
-            end        = Math.max(fromRow, toRow) - 1,
-            startField = me.startDateField,
-            endField   = me.endDateField,
-            minWidth   = Math.max(1, Number(me.minBarWidthPx) || 4);
+    collectObstacles({axis, fromRow, half, idByIndex, plainFields, rowBoxes, toRow}) {
+        let hard = [],
+            soft = [],
+            end  = Math.max(fromRow, toRow),
+            box;
 
-        for (let rowIdx = start; rowIdx <= end; rowIdx++) {
-            let task = me.constructor.projectedTerminalFields({endField, index: rowIdx, plainFields, startField, store: me.taskStore});
-            if (!task) continue;
+        for (let index = Math.min(fromRow, toRow) + 1; index < end; index++) {
+            box = rowBoxes[index];
 
-            let rowId   = idByIndex[rowIdx],
-                rowSpan = me.drawnSpans?.get(rowId),
-                rStart  = rowSpan?.[0] ?? task[startField],
-                rEnd    = rowSpan?.[1] ?? task[endField];
+            if (box === undefined) {
+                box = rowBoxes[index] = this.getRowBox({axis, half, idByIndex, index, plainFields})
+            }
 
-            if (rStart == null || rEnd == null) continue;
-
-            let isMile = Boolean(task.milestone),
-                left   = axis.dateToOffset(rStart) - (isMile ? half + 4 : 0),
-                right  = isMile
-                    ? axis.dateToOffset(rEnd) + half + 84
-                    : Math.max(left + minWidth, axis.dateToOffset(rEnd));
-
-            if (task.isLeaf === false && !isMile) {
-                soft.push({left, right})
-            } else {
-                hard.push({left, right})
+            if (box) {
+                (box.isSoft ? soft : hard).push(box)
             }
         }
 
@@ -783,6 +768,43 @@ class DependencyLayer extends Component {
             key  = unit === 'day' || unit === 'days' ? 'lagDay' : unit === 'hour' || unit === 'hours' ? 'lagHour' : 'lagMinute';
 
         return String(this.labels?.[key] ?? '{lag}').replace('{lag}', `${value > 0 ? '+' : '-'}${Math.abs(value)}`)
+    }
+
+    /**
+     * @summary Measures the stretch of the axis that a link avoids when it passes a row: the row's bar as drawn, or a
+     * milestone's diamond with its label. Reads a raw row's fields without hydrating it.
+     * @param {Object}   data
+     * @param {Object}   data.axis        Active {@link Neo.timeline.TimeAxis}
+     * @param {Number}   data.half        Half-diagonal in pixels of a milestone diamond
+     * @param {String[]} data.idByIndex   Projected task ids indexed by visible row
+     * @param {Number}   data.index       Visible row index
+     * @param {Map}      data.plainFields Shared per-model plain-field cache for {@link #projectedTerminalFields}
+     * @returns {{isSoft: Boolean, left: Number, right: Number}|null} `isSoft` for a summary bracket; null for a row without a bar
+     * @protected
+     */
+    getRowBox({axis, half, idByIndex, index, plainFields}) {
+        let me         = this,
+            startField = me.startDateField,
+            endField   = me.endDateField,
+            task       = me.constructor.projectedTerminalFields({endField, index, plainFields, startField, store: me.taskStore}),
+            span       = me.drawnSpans?.get(idByIndex[index]),
+            start      = span?.[0] ?? task?.[startField],
+            end        = span?.[1] ?? task?.[endField];
+
+        if (!task || start == null || end == null) {
+            return null
+        }
+
+        let isMilestone = Boolean(task.milestone),
+            minWidth    = Math.max(1, Number(me.minBarWidthPx) || 4),
+            left        = axis.dateToOffset(start) - (isMilestone ? half + 4 : 0),
+            right       = axis.dateToOffset(end);
+
+        return {
+            isSoft: task.isLeaf === false && !isMilestone,
+            left,
+            right : isMilestone ? right + half + 84 : Math.max(left + minWidth, right)
+        }
     }
 
     /**
@@ -1103,18 +1125,9 @@ class DependencyLayer extends Component {
 
         // A long link beside a compact one leaves its source bar's edge, so it does not appear to branch off the
         // compact link's target. Decided before horizontal culling, so scrolling does not change a route
-        let compact             = new Set(candidates.filter(r => r.entry).map(r => `${Math.sign(r.toIndex - r.fromIndex)}|${r.fromId}`)),
-            obstaclePlainFields = new Map(),
-            obstacleCache       = new Map(),
-            getObstacles        = (a, b) => {
-                let lo  = Math.min(a, b),
-                    hi  = Math.max(a, b),
-                    key = `${lo}|${hi}`;
-                if (!obstacleCache.has(key)) {
-                    obstacleCache.set(key, me.collectObstacles({axis, fromRow: lo, half, idByIndex, plainFields: obstaclePlainFields, toRow: hi}))
-                }
-                return obstacleCache.get(key)
-            };
+        let compact     = new Set(candidates.filter(r => r.entry).map(r => `${Math.sign(r.toIndex - r.fromIndex)}|${r.fromId}`)),
+            plainFields = new Map(),
+            rowBoxes    = [];
 
         for (let route of candidates) {
             let {fromId, fromIndex, fromLeft, toIndex, x1, x2} = route,
@@ -1133,8 +1146,8 @@ class DependencyLayer extends Component {
                 continue
             }
 
-            let {hard, soft}   = getObstacles(route.fromIndex, route.toIndex),
-                {type, x1, x2} = route;
+            let {fromIndex, toIndex, type, x1, x2} = route,
+                {hard, soft}                       = me.collectObstacles({axis, fromRow: fromIndex, half, idByIndex, plainFields, rowBoxes, toRow: toIndex});
 
             if (type === 'FS') {
                 let wide       = !route.fromMilestone && !route.depart && x2 >= x1 + ARROW_STUB_PX * 2,
