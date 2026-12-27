@@ -12,6 +12,10 @@
         "why": "listed before the check"
     },
     {
+        "path": "examples/component/emptyState",
+        "why": "Workbench for the Neo.component.EmptyState reference page, which shows the component alone."
+    },
+    {
         "path": "examples/component/multiWindowCoronaGallery/childapp",
         "why": "listed before the check"
     },
