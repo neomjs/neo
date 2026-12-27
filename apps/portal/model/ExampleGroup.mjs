@@ -11,7 +11,8 @@ import Model from '../../../src/data/Model.mjs';
  * (`countText`, `countLabel`: `count + crossCount`), never in the overview's headline. `tileCount` holds the
  * tiles its page shows, its own and lent ones (`kind: 'component'`): the page heads its cards and its tiles only when it
  * shows both. `hiddenTileCount` holds the tiles the device filter keeps off the page, which the page names instead
- * (`hiddenTilesLabel`).
+ * (`hiddenTilesLabel`). `releaseLine` and `hasUnreleased` are set for "What's new" alone: its page names the release
+ * line it shows in place of `sentence` (`sentenceLabel`).
  * @class Portal.model.ExampleGroup
  * @extends Neo.data.Model
  */
@@ -41,11 +42,18 @@ class ExampleGroup extends Model {
             name: 'family',
             type: 'String'
         }, {
+            name        : 'hasUnreleased',
+            type        : 'Boolean',
+            defaultValue: false
+        }, {
             name        : 'hiddenTileCount',
             type        : 'Integer',
             defaultValue: 0
         }, {
             name: 'iconCls',
+            type: 'String'
+        }, {
+            name: 'releaseLine',
             type: 'String'
         }, {
             name: 'route',
@@ -107,6 +115,17 @@ class ExampleGroup extends Model {
         return environmentFilter === 'phone'
             ? `${hiddenTileCount}${more} ${one ? 'runs' : 'run'} only on desktop`
             : `${hiddenTileCount}${more} ${one ? 'is' : 'are'} phone-ready`
+    }
+
+    /**
+     * @summary The sentence beside a group's count. A group that shows a release line names it, so the words stay true
+     * after every patch release; `and since` covers the examples no release holds yet. Any other group, and a catalog
+     * without a release line, keeps the sentence of its definition.
+     * @param {Object} record A group record or its raw row
+     * @returns {String} e.g. 'Added in Neo.mjs 14.3' or 'Added in Neo.mjs 14.3 and since'
+     */
+    static sentenceLabel({hasUnreleased, releaseLine, sentence}) {
+        return releaseLine ? `Added in Neo.mjs ${releaseLine}${hasUnreleased ? ' and since' : ''}` : sentence
     }
 }
 

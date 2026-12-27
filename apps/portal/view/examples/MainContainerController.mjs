@@ -1,7 +1,8 @@
-import Component   from '../../../../src/controller/Component.mjs';
-import Example     from '../../model/Example.mjs';
-import HashHistory from '../../../../src/util/HashHistory.mjs';
-import StringUtil  from '../../../../src/util/String.mjs';
+import Component                      from '../../../../src/controller/Component.mjs';
+import Example                        from '../../model/Example.mjs';
+import {releaseLines, whatsNewFamily} from '../../../../src/util/ExampleLink.mjs';
+import HashHistory                    from '../../../../src/util/HashHistory.mjs';
+import StringUtil                     from '../../../../src/util/String.mjs';
 
 /**
  * @summary Routes the overview and the group pages, publishes the groups of the selected build, and shares one build
@@ -517,7 +518,9 @@ class MainContainerController extends Component {
      * `count` holds a group's home records, so every example counts once and the counts add up to the overview's
      * headline. The records other groups lend it through `alsoIn` show on its page and count as `crossCount`; the list
      * and the page show the sum of both. A group with neither gets no entry and no page. `hiddenTileCount` holds the tiles
-     * the device filter leaves out, which the page names. Runs on each catalog load, build and filter selection.
+     * the device filter leaves out, which the page names. "What's new" also gets the newest `releaseLine` of the whole
+     * catalog, the one its members derive from, and `hasUnreleased` while a published member has no `since`. Runs on
+     * each catalog load, build and filter selection.
      */
     publishGroups() {
         let me                                                  = this,
@@ -545,7 +548,11 @@ class MainContainerController extends Component {
                     count          : home.length,
                     crossCount     : cross.length,
                     hiddenTileCount: tiles.length - tileCount,
-                    tileCount
+                    tileCount,
+                    ...(family === whatsNewFamily && {
+                        hasUnreleased: [...homePublished, ...crossPublished].some(record => !record.since),
+                        releaseLine  : releaseLines(view.getCatalogStore().items).at(-1)
+                    })
                 })
             }
         });
