@@ -280,6 +280,16 @@ class Overflow extends Plugin {
      */
     appliedHiddenIds = null
     /**
+     * The main-axis owner extent, in px, that the last APPLIED split was computed for — `null` before the
+     * first applied split. A projection pass is async: by the time it settles, an idle plugin plus a painted
+     * strip can still describe the partition of a PREVIOUS extent (the delivery of the resize itself being
+     * the late part), which is exactly the order a maximize witness used to accept as settled. Recording the
+     * extent beside the applied split lets a reader wait for the split of the CURRENT extent instead of
+     * trusting idle.
+     * @member {Number|null} projectedOwnerSize=null
+     */
+    projectedOwnerSize = null
+    /**
      * The floating menu list whose mounted edge drains a deferred partition update.
      * @member {Neo.menu.List|null} observedMenuList=null
      */
@@ -616,7 +626,8 @@ class Overflow extends Plugin {
             appliedCapButtons  : null,
             appliedCaps        : null,
             appliedHiddenIds   : null,
-            buttonLabelCleanups: null
+            buttonLabelCleanups: null,
+            projectedOwnerSize : null
         });
         me.resolveProjectionIdle();
         me.sortDragZone?.un('dragEnd', me.onSortDragEnd, me);
@@ -1496,6 +1507,12 @@ class Overflow extends Plugin {
                         ? Math.max(0, extent - controlWidth)
                         : activeButton && me.naturalWidths?.[activeButton.id] > extent ? extent : null
                 });
+
+                // Provenance for the split just applied: the owner extent this pass measured it for.
+                // Recorded ONLY at this application point — an aborted pass hands the strip back as the
+                // last split left it and must not claim it — so a reader can tell the partition of the
+                // CURRENT extent from a still-painted previous one without forcing a projection.
+                me.projectedOwnerSize = Number.isFinite(ownerSize) ? ownerSize : null;
 
                 // The split re-hid and re-capped what the measure restored: nothing is left to hand back.
                 measurable = false;
