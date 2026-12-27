@@ -53,6 +53,60 @@ A component with a state provider of its own can move below other providers. Its
 
 A component without a state provider of its own stays with the one it found first.
 
+### One price, two locales
+
+Two views share an invoice. One reader expects **€1,234.50**, the other **1.234,50 €**.
+Keep `price` numeric in the shared provider. If a formula puts the formatted text
+there instead, both readers get the same punctuation and a sort compares strings.
+
+```mermaid
+flowchart TD
+    amount["price = 1234.5"] --> first["€1,234.50"]
+    amount --> second["1.234,50 €"]
+    english["View A · en-US"] --> first
+    german["View B · de-DE"] --> second
+```
+
+Import `Format` from `neo.mjs/src/util/Format.mjs` using the same relative path
+as your other Engine imports. In each view, bind the text once the label with
+`reference: 'total'` is available.
+
+```javascript readonly
+let total = this.getReference('total');
+
+this.getStateProvider().createBinding(total.id, 'text', data => Format.format({
+    args     : ['EUR'],
+    component: total,
+    name     : 'currency',
+    value    : data.price
+}))
+```
+
+Changing the price updates both views. Switching the first label’s
+[locale provider](../userinteraction/Localization.md) updates only the readers
+of that locale. The binding tracks the locale because the formatter reads it
+inside the effect. For a fixed-language document, pass an explicit `locale`.
+
+An application can register a name before creating its bindings. This example
+displays a distance recorded in metres as kilometres.
+
+```javascript readonly
+Format.register({
+    app      : this.app,
+    name     : 'distance',
+    formatter: ({locale, value}) => Format.format({
+        args : ['kilometer'],
+        locale,
+        name : 'unit',
+        value: value / 1000
+    })
+})
+```
+
+Pass the receiving component when you use `distance`. Its application owns the
+name, so two applications sharing a worker can choose different units. Register
+once per application. A second registration or a built-in name is rejected.
+
 ## Inline State Providers
 
 > **Standalone workspace note:** `Neo.state.Provider` is loaded on demand. Whenever you declare an inline `stateProvider` object in your own workspace, import `StateProvider` and pass `module: StateProvider` inside `stateProvider`. The live previews below use `'../state/Provider.mjs'`; in an `npx neo-app` workspace view (for example `apps/my-app/view/MainView.mjs`), import from `'../../../node_modules/neo.mjs/src/state/Provider.mjs'` (adjusted to your file's depth).
@@ -106,6 +160,44 @@ Inside the Container are 2 Labels which bind their `text` config to a data prop 
 
 We can easily bind 1:1 to specific data props using the following syntax:</br>
 `bind: {text: data => data.hello}`
+
+### Declarative String Expressions and Templates
+
+Bindings and `formulas` also accept plain strings, which travel cleanly in JSON without requiring JavaScript functions:
+
+*   **Plain paths** (`'hello'`, `'user.firstName'`, `'currentUser.firstName'`): resolve directly against the provider hierarchy (keeping `Neo.data.Record` fields reactive) and work with `twoWay: true`.
+*   **Templates** (`'{open} open deals'`, `'Hello {currentUser.firstName}'`): interpolate one or more `{expr}` slots. Double braces (`{{` / `}}`) emit literal `{` / `}`. A template containing only a single `{expr}` with no surrounding text (such as `'{count}'`) preserves the evaluated value's type.
+*   **Expressions** (`'!ready'`, `'open > 0 && !loading'`, `'done / total * 100'`, `"state === 'won' ? 'green' : 'grey'"`, `'user.name ?? "Guest"'`, `'stores.deals.count === 0'`): parsed once and cached by `Neo.state.Expression` without `eval` or `new Function`. Supports literals (`true`, `false`, `null`, numbers, strings, arrays), paths, computed indexing, `!`, unary `-`/`+`, `* / %`, `+ -`, `< <= > >=`, `=== !==`, `&& || ??`, `?:`, parentheses, and named format pipes (`{price | currency('EUR')}`, resolved lazily through `Neo.util.Format`).
+*   **Bare store bindings** (`'stores.deals'`): continue binding the `Neo.data.Store` instance directly, while dotted paths such as `'stores.deals.count === 0'` evaluate reactively as expressions.
+*   **Safety & diagnostics:** `constructor`, `prototype`, `__proto__`, `this`, `globalThis`, `Neo`, arbitrary function calls, and assignments are refused everywhere (including bracket access and templates). `twoWay: true` is permitted on plain paths only. A syntax, security, or unknown-format error reports the component, config, and character position without disrupting sibling bindings.
+
+```javascript readonly
+stateProvider: {
+    module  : StateProvider,
+    data    : {
+        done   : 3,
+        loading: false,
+        open   : 5,
+        ready  : true,
+        state  : 'won',
+        total  : 10
+    },
+    formulas: {
+        progress: 'done / total * 100'
+    }
+},
+items: [{
+    bind: {
+        hidden: '!ready',
+        text  : '{open} open deals ({progress}%)'
+    }
+}, {
+    bind: {
+        disabled: 'open === 0 || loading',
+        ui      : "state === 'won' ? 'green' : 'grey'"
+    }
+}]
+```
 
 ### Bindings with multiple data props
 ```javascript live-preview

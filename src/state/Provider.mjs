@@ -3,6 +3,7 @@ import ClassSystemUtil       from '../util/ClassSystem.mjs';
 import Config                from '../core/Config.mjs';
 import Effect                from '../core/Effect.mjs';
 import EffectManager         from '../core/EffectManager.mjs';
+import Expression            from './Expression.mjs';
 import HierarchicalDataProxy from './HierarchicalDataProxy.mjs';
 import Observable            from '../core/Observable.mjs';
 import RecordFactory         from '../data/RecordFactory.mjs';
@@ -10,7 +11,9 @@ import Store                 from '../data/Store.mjs';
 import StoreManager          from '../manager/Store.mjs';
 import {isDescriptor}        from '../core/ConfigSymbols.mjs';
 
-const twoWayBindingSymbol = Symbol.for('twoWayBinding');
+const
+    bareStorePathRE     = /^stores\.[A-Za-z_$][\w$]*$/,
+    twoWayBindingSymbol = Symbol.for('twoWayBinding');
 
 /**
  * @summary An optional component state provider for adding bindings to configs.
@@ -217,6 +220,12 @@ class Provider extends Base {
      */
     #recordDataBindings = new Map()
     /**
+     * Deduplicates binding error diagnostics across repeated `createBindings()` passes (e.g. `afterSetStateProvider` + `initConfig`).
+     * @member {Set.<String>} #reportedErrors=new Set()
+     * @private
+     */
+    #reportedErrors = new Set()
+    /**
      * The paths that `setData()` has written into a stand-in, `null` for every other provider.
      * @member {Set<String>|null} #written=null
      * @private
@@ -273,16 +282,54 @@ class Provider extends Base {
         me.#formulaEffects.clear();
 
         if (value) {
-            Object.entries(value).forEach(([formulaKey, formulaFn]) => {
+            Object.entries(value).forEach(([formulaKey, formulaDef]) => {
+                let compiled = null;
+
+                if (Neo.isString(formulaDef)) {
+                    compiled = Expression.parse(formulaDef);
+
+                    if (compiled.error) {
+                        me.reportBindingError({
+                            componentId: me.component?.id || me.id,
+                            configKey  : `formulas.${formulaKey}`,
+                            message    : compiled.error.message,
+                            position   : compiled.error.position,
+                            source     : formulaDef
+                        });
+                        return
+                    }
+                } else if (!Neo.isFunction(formulaDef)) {
+                    return
+                }
+
                 // Create a new lazy Effect. During construction, onConstructed() runs it after initial data is set.
                 let effect = new Effect({
                     fn: () => {
                         // Other providers above mean another owner for the result, whatever the formula reads
                         me.getRootProvider();
 
-                        let
-                            hierarchicalData = me.getHierarchyData(),
-                            result           = formulaFn(hierarchicalData);
+                        let hierarchicalData = me.getHierarchyData(),
+                            result;
+
+                        if (compiled) {
+                            try {
+                                result = Expression.evaluateCompiled(compiled, {
+                                    component: me.component,
+                                    data     : hierarchicalData
+                                })
+                            } catch (error) {
+                                me.reportBindingError({
+                                    componentId: me.component?.id || me.id,
+                                    configKey  : `formulas.${formulaKey}`,
+                                    message    : error.message,
+                                    position   : error.position ?? 0,
+                                    source     : formulaDef
+                                });
+                                return
+                            }
+                        } else {
+                            result = formulaDef(hierarchicalData)
+                        }
 
                         EffectManager.pauseTracking();
 
@@ -520,23 +567,65 @@ class Provider extends Base {
     }
 
     /**
-     * Creates a new binding for a component's config to a data property.
+     * Creates a new binding for a component's config to a data property, expression, or template.
      * This now uses the Effect-based reactivity system.
      *
      * As long as the value is `undefined`, the component keeps its own. A binding which has written a value
      * writes `null` once it becomes `undefined`, so nothing stays on the screen that has left the state.
      * @param {String} componentId
      * @param {String} configKey The component config to bind (e.g., 'text').
-     * @param {String|Function} formatter The function that computes the value.
+     * @param {String|Function} formatter The path, expression, template, or formatter function.
+     * @returns {Neo.core.Effect|null}
      */
     createBinding(componentId, configKey, formatter) {
         let me       = this,
-            hasValue = false;
+            hasValue = false,
+            isFn     = Neo.isFunction(formatter),
+            isPath   = !isFn && Neo.isString(formatter) && Expression.isPlainPath(formatter),
+            compiled = null;
+
+        if (!isFn && !isPath && Neo.isString(formatter)) {
+            compiled = Expression.parse(formatter);
+
+            if (compiled.error) {
+                me.destroyBindingEffect(componentId, configKey);
+                Neo.get(componentId)?.[twoWayBindingSymbol]?.delete(configKey);
+                me.reportBindingError({
+                    componentId,
+                    configKey,
+                    message : compiled.error.message,
+                    position: compiled.error.position,
+                    source  : formatter
+                });
+                return null
+            }
+        }
 
         return me.createBindingEffect({componentId, configKey, fn: component => {
-            let
-                hierarchicalData = me.getHierarchyData(),
-                newValue         = Neo.isFunction(formatter) ? formatter.call(me, hierarchicalData) : hierarchicalData[formatter];
+            let hierarchicalData = me.getHierarchyData(),
+                newValue;
+
+            if (isFn) {
+                newValue = formatter.call(me, hierarchicalData)
+            } else if (compiled) {
+                try {
+                    newValue = Expression.evaluateCompiled(compiled, {
+                        component,
+                        data: hierarchicalData
+                    })
+                } catch (error) {
+                    me.reportBindingError({
+                        componentId,
+                        configKey,
+                        message : error.message,
+                        position: error.position ?? 0,
+                        source  : formatter
+                    });
+                    return
+                }
+            } else {
+                newValue = hierarchicalData[formatter]
+            }
 
             // The formatter's reads are this effect's dependencies; the writes below are not.
             // A config's afterSet hooks read other configs of the component on the way to the
@@ -565,16 +654,11 @@ class Provider extends Base {
      * @protected
      */
     createBindingEffect({componentId, configKey, fn}) {
-        let me        = this,
-            mapKey    = `${componentId}-${configKey}`,
-            oldEffect = me.#bindingEffects.get(mapKey),
+        let me     = this,
+            mapKey = `${componentId}-${configKey}`,
             cleanup, effect;
 
-        if (oldEffect) {
-            me.#bindingCleanups.get(mapKey)?.();
-            me.#bindingCleanups.delete(mapKey);
-            oldEffect.destroy()
-        }
+        me.destroyBindingEffect(componentId, configKey);
 
         effect = new Effect(() => {
             let component = Neo.get(componentId);
@@ -606,18 +690,33 @@ class Provider extends Base {
      * @param {Neo.component.Base} component The component instance whose bindings are to be created.
      */
     createBindings(component) {
-        let me               = this,
-            hasTwoWayBinding = false;
+        let me             = this,
+            twoWayBindings = new Map();
 
         Object.entries(component.bind || {}).forEach(([configKey, value]) => {
-            let key = value;
+            let key    = value,
+                twoWay = false;
 
             // If the binding value is an object, it might contain `twoWay` or a specific `key`.
             if (Neo.isObject(value)) {
-                if (value.twoWay) {
-                    hasTwoWayBinding = true
+                twoWay = Boolean(value.twoWay);
+                key    = value.key
+            }
+
+            if (twoWay) {
+                if (!Neo.isString(key) || !Expression.isPlainPath(key) || me.isStoreValue(key)) {
+                    me.destroyBindingEffect(component.id, configKey);
+                    me.reportBindingError({
+                        componentId: component.id,
+                        configKey,
+                        message    : `twoWay binding requires a plain data path, received ${JSON.stringify(key)}`,
+                        position   : 0,
+                        source     : Neo.isString(key) ? key : String(key ?? '')
+                    });
+                    return
                 }
-                key = value.key
+
+                twoWayBindings.set(configKey, key)
             }
 
             // Determine if it's a store binding or a data binding.
@@ -625,13 +724,15 @@ class Provider extends Base {
                 me.createStoreBinding({component, configKey, storeName: key.substring(7)}) // remove the "stores." prefix
             } else {
                 // For data bindings, create an Effect to keep the component config in sync with the data.
-                me.createBinding(component.id, configKey, key, value.twoWay)
+                me.createBinding(component.id, configKey, key, twoWay)
             }
         });
 
-        // Mark the component if it has any two-way bindings, for internal tracking.
-        if (hasTwoWayBinding) {
-            component[twoWayBindingSymbol] = true
+        // Mark the component with its admitted two-way bindings map, or clear it when none remain.
+        if (twoWayBindings.size > 0) {
+            component[twoWayBindingSymbol] = twoWayBindings
+        } else {
+            delete component[twoWayBindingSymbol]
         }
     }
 
@@ -713,6 +814,7 @@ class Provider extends Base {
 
         me.#bindingEffects.forEach(effect => effect.destroy());
         me.#bindingEffects.clear();
+        me.#reportedErrors.clear();
 
         me.#ownedStores.forEach(store => store.destroy());
         me.#ownedStores.clear();
@@ -720,6 +822,66 @@ class Provider extends Base {
         me.#standIn?.destroy();
 
         super.destroy()
+    }
+
+    /**
+     * @summary Destroys the active binding effect and its destruction observer for a component config, if any.
+     * @param {String} componentId
+     * @param {String} configKey
+     * @protected
+     */
+    destroyBindingEffect(componentId, configKey) {
+        let me        = this,
+            mapKey    = `${componentId}-${configKey}`,
+            oldEffect = me.#bindingEffects.get(mapKey);
+
+        if (oldEffect) {
+            me.#bindingCleanups.get(mapKey)?.();
+            me.#bindingCleanups.delete(mapKey);
+            oldEffect.destroy();
+            me.#bindingEffects.delete(mapKey)
+        }
+    }
+
+    /**
+     * Emits a deduplicated binding error diagnostic to the console.
+     * Override in subclasses to route binding diagnostics to a custom sink.
+     * @param {Object} data             Diagnostic payload
+     * @param {String} data.componentId Bound component or provider id
+     * @param {String} data.configKey   Bound config or formula key
+     * @param {String} data.message     Error message describing the failure
+     * @param {Number} data.position    Zero-based character offset in `source`
+     * @param {String} data.source      Original binding string
+     * @protected
+     */
+    emitBindingError(data) {
+        let {componentId, configKey, message, position=0, source=''} = data;
+
+        console.error(
+            `[Neo.state.Provider] Binding error on ${componentId}.${configKey} at position ${position}: ${message}`,
+            source
+        )
+    }
+
+    /**
+     * Synchronously evaluates a declarative binding expression, path, or template against this provider's
+     * hierarchical state without mutating state.
+     * @param {String}                  source              Expression, path, or template string
+     * @param {Object}                  [options={}]        Evaluation options
+     * @param {Neo.component.Base|null} [options.component] Receiving component for reactive locale lookup
+     * @param {String|null}             [options.locale]    Optional explicit BCP 47 locale tag
+     * @param {String}                  [options.mode='auto'] Parse mode (`'auto'`, `'expression'`, `'template'`)
+     * @returns {*}
+     */
+    evaluateExpression(source, options={}) {
+        let me = this;
+
+        return Expression.evaluate(source, {
+            component: options.component ?? me.component,
+            data     : me.getHierarchyData(),
+            locale   : options.locale ?? null,
+            mode     : options.mode || 'auto'
+        })
     }
 
     /**
@@ -1068,12 +1230,12 @@ class Provider extends Base {
     }
 
     /**
-     * Internal convenience method to check if a binding value is supposed to match a store
-     * @param {String} value
+     * Internal convenience method to check if a binding value targets a bare store reference (`stores.<name>`).
+     * @param {String} value Candidate binding key
      * @returns {Boolean}
      */
     isStoreValue(value) {
-        return Neo.isString(value) && value.startsWith('stores.')
+        return Neo.isString(value) && bareStorePathRE.test(value)
     }
 
     /**
@@ -1171,6 +1333,34 @@ class Provider extends Base {
                 me.clearDescendantDataConfigs(fullPath)
             }
         })
+    }
+
+    /**
+     * Reports an invalid binding expression, formula expression, or unsupported `twoWay` expression
+     * with component, config, and character position without disrupting sibling bindings.
+     * Deduplicates repeated diagnostics across `createBindings()` passes.
+     * @param {Object} data             Diagnostic payload
+     * @param {String} data.componentId Bound component or provider id
+     * @param {String} data.configKey   Bound config or formula key
+     * @param {String} data.message     Error message describing the failure
+     * @param {Number} data.position    Zero-based character offset in `source`
+     * @param {String} data.source      Original binding string
+     * @returns {Boolean} True when the diagnostic was emitted, false when deduplicated
+     * @protected
+     */
+    reportBindingError(data) {
+        let me = this,
+            {componentId, configKey, message, position=0, source=''} = data,
+            dedupeKey                                                = `${componentId}|${configKey}|${position}|${message}|${source}`;
+
+        if (me.#reportedErrors.has(dedupeKey)) {
+            return false
+        }
+
+        me.#reportedErrors.add(dedupeKey);
+        me.emitBindingError(data);
+
+        return true
     }
 
     /**
