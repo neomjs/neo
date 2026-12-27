@@ -38,6 +38,13 @@ test.describe('Neo.util.vdom.TreeBuilder', () => {
     let testIdCounter = 0;
     const getUniqueId = (prefix) => `${prefix}-${Date.now()}-${testIdCounter++}`;
 
+    test('an empty child list at the root shows only the root at depth one', () => {
+        const component = {vdom: {cn: ''}};
+
+        expect(TreeBuilder.getComponentDepth(component)).toBe(1);
+        expect(TreeBuilder.getShownComponents({component, depth: -1})).toEqual([component])
+    });
+
     /**
      * Verifies the standard optimization: If a child component is already mounted (has vnode),
      * and we are at the update depth limit (1), we should send a placeholder reference

@@ -24,10 +24,13 @@ import Component          from '../../../../src/component/Base.mjs';
 import Container          from '../../../../src/container/Base.mjs';
 import DomApiVnodeCreator from '../../../../src/vdom/util/DomApiVnodeCreator.mjs';
 import GridContainer      from '../../../../src/grid/Container.mjs';
+import CurrencyColumn     from '../../../../src/grid/column/Currency.mjs';
+import Row                from '../../../../src/grid/Row.mjs';
 import InstanceManager    from '../../../../src/manager/Instance.mjs';
 import List               from '../../../../src/list/Base.mjs';
 import ListModel          from '../../../../src/selection/ListModel.mjs';
 import Responsive         from '../../../../src/plugin/Responsive.mjs';
+import TreeBuilder        from '../../../../src/util/vdom/TreeBuilder.mjs';
 import VDomUpdate         from '../../../../src/manager/VDomUpdate.mjs';
 import VdomHelper         from '../../../../src/vdom/Helper.mjs';
 
@@ -131,6 +134,32 @@ test.describe('Neo.mixin.VdomLifecycle: an update waits for its own theme sheets
 
         list.destroy();
         grid.destroy()
+    });
+
+    test('a blank currency cell leaves the next component in the theme and depth scans', () => {
+        const column = Neo.create(CurrencyColumn, {dataField: 'budget'}),
+              cache  = {gridBody: {getRecordId: record => record.id}, gridContainer: {}, store: {}},
+              cell   = value => Row.prototype.applyRendererOutput({
+                  cache, column, cellId: 'budget', columnIndex: 0, record: {id: 1, get: () => value}, rowIndex: 0
+              }),
+              child  = box('moved'),
+              owner  = Neo.create(Component, {appName, vdom: {cn: [cell(null), {componentId: child.id}]}});
+
+        try {
+            expect(cell(0).html).toBe(column.formatter.format(0));
+            slow.add(box('far').id);
+            Neo.currentWorker.countLoadingThemeFiles = slow.size;
+            expect(owner.awaitsThemeFiles(-1)).toBe(false);
+            expect(TreeBuilder.getComponentDepth(owner)).toBe(2);
+            slow.add(child.id);
+            Neo.currentWorker.countLoadingThemeFiles = slow.size;
+            expect(owner.awaitsThemeFiles(-1)).toBe(true);
+            arrive(child);
+            expect(owner.awaitsThemeFiles(-1)).toBe(false)
+        } finally {
+            owner.destroy();
+            column.destroy()
+        }
     });
 
     test('a new component appears once its sheets are there, and nothing else waits for them', async () => {
