@@ -332,6 +332,24 @@ class MainContainer extends Container {
     }
 
     /**
+     * @summary Loads the list of all classes (`index.json`) and stores it for the navigation and the class pages.
+     * Another address can arrive meanwhile, so callers compare `pendingRoute` afterwards.
+     * @returns {Promise<void>}
+     */
+    async ensureCatalog() {
+        let me      = this,
+            catalog = await me.loadJson(new URL('index.json', me.referenceOutputBase).href);
+
+        if (me.isDestroyed || me.catalog === catalog) return;
+
+        me.set({
+            catalog,
+            catalogClasses : new Map((catalog.classes || []).map(entry => [entry.id, entry])),
+            practiceEntries: null
+        })
+    }
+
+    /**
      * @summary Lazily fetches the compact member search index (`search.json`) on first search interaction.
      * @returns {Promise<void>}
      */
@@ -985,18 +1003,9 @@ class MainContainer extends Container {
         }
 
         try {
-            let catalog = await me.loadJson(new URL('index.json', base).href);
+            await me.ensureCatalog();
 
             if (request !== me.pendingRoute) return;
-
-            if (me.catalog !== catalog) {
-                let classes = catalog.classes || [];
-                me.practiceEntries = null;
-                me.set({
-                    catalog,
-                    catalogClasses: new Map(classes.map(entry => [entry.id, entry]))
-                })
-            }
 
             if (!classId) {
                 me.set({currentClass: null, currentMember: null});
