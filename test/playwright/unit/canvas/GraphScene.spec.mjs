@@ -933,6 +933,185 @@ test.describe('Neo.canvas.GraphScene — the near look', () => {
     });
 });
 
+test.describe('Neo.canvas.GraphScene — focus', () => {
+    // 0 - 1 - 2 - 3 and 0 - 4; 5 stands alone; 6 - 7 apart from the rest
+    const
+        edges     = Uint32Array.from([0, 1,  1, 2,  2, 3,  0, 4,  6, 7]),
+        adjacency = GraphScene.adjacency({count: 8, edges});
+
+    let renderer;
+
+    test.beforeEach(() => {
+        renderer = Neo.create(GraphScene);
+        // no frame is scheduled and nothing uploads: the focus state is what these arms read
+        renderer.isPaused = true
+    });
+
+    test.afterEach(() => {
+        renderer.destroy()
+    });
+
+    test('the adjacency lists each node\'s neighbours from both ends of its edges', () => {
+        const neighbours = node => [...adjacency.targets.subarray(adjacency.offsets[node], adjacency.offsets[node + 1])].sort();
+
+        expect([0, 1, 2, 3, 4, 5, 6, 7].map(neighbours)).toEqual([[1, 4], [0, 2], [1, 3], [2], [0], [], [7], [6]])
+    });
+
+    test('depth 1 and 2 hold the nodes within that many edges, nearer rings first; a node without neighbours holds itself', () => {
+        const around = (nodes, depth) => [...GraphScene.neighbourhood({adjacency, depth, nodes})];
+
+        expect(around([0], 1)).toEqual([0, 1, 4]);
+        expect(around([0], 2)).toEqual([0, 1, 4, 2]);
+        expect(around([0], 0), 'depth 0: the nodes themselves').toEqual([0]);
+        expect(around([5], 2), 'no neighbours').toEqual([5]);
+        expect(around([0, 6], 1), 'two seeds, each ring in their order').toEqual([0, 6, 1, 4, 7]);
+        expect(around([99, -1, 1.5], 1), 'indices the graph lacks are left out').toEqual([])
+    });
+
+    test('a path is the shortest way from one node to the other; two nodes without a connection answer an empty path, no error', () => {
+        const path = (from, to) => [...GraphScene.shortestPath({adjacency, from, to})];
+
+        expect(path(3, 4)).toEqual([3, 2, 1, 0, 4]);
+        expect(path(4, 3), 'and back').toEqual([4, 0, 1, 2, 3]);
+        expect(path(2, 2)).toEqual([2]);
+        expect(path(0, 6), 'apart').toEqual([]);
+        expect(path(0, 5), 'alone').toEqual([]);
+        expect(path(0, 99), 'a node the graph lacks').toEqual([])
+    });
+
+    test('the beads sample a per-node array along each leg, so a bead between a bright and a dimmed node dims halfway', () => {
+        const
+            paths = [Uint32Array.from([0, 1, 2]), Uint32Array.from([3])],
+            pairs = Float32Array.from([0, 0,  0, 1,  0, 1,  0, 0]);
+
+        expect([...GraphScene.sampleLegs({beadsPerLeg: 2, paths, values: pairs, width: 2})], 'two legs, two beads each; a lone node has no leg')
+            .toEqual([0, 0.25,  0, 0.75,  0, 1,  0, 1]);
+        expect([...GraphScene.sampleLegs({beadsPerLeg: 1, paths: [Uint32Array.from([0, 1])], values: Float32Array.from([0, 0, 0,  2, 4, 6]), width: 3})])
+            .toEqual([1, 2, 3])
+    });
+
+    test('a depth-2 answer in 100k nodes and a million edges stays under 50 ms, the adjacency included', () => {
+        const count = 100000, pairs = new Uint32Array(2000000);
+        let   seed  = 11;
+
+        for (let i = 0; i < pairs.length; i++) {
+            seed     = seed * 16807 % 2147483647;
+            pairs[i] = seed % count
+        }
+
+        renderer.setScene({edges: pairs, positions: new Float32Array(count * 3)});
+
+        const time = focus => {
+            const start = performance.now(), answer = renderer.setFocus(focus);
+
+            return {answer, ms: performance.now() - start}
+        };
+
+        // the first search builds the adjacency, the next ones reuse it
+        const first = time({depth: 2, nodes: [0]}), next = time({depth: 2, nodes: [1]});
+
+        test.info().annotations.push({type: 'depth-2 focus, 100k nodes, 1M edges', description: `first ${first.ms.toFixed(1)} ms, next ${next.ms.toFixed(1)} ms`});
+
+        expect(first.answer.length, 'about 1 + 20 + 400 nodes').toBeGreaterThan(300);
+        expect(first.ms).toBeLessThan(50)
+    });
+
+    test('setFocus answers the nodes in focus and eases the rest to dimmed; null or the routing key alone ends it', () => {
+        renderer.setScene({edges, positions: new Float32Array(8 * 3), windowId: 'window-1'});
+
+        const ends = () => Array.from({length: 8}, (item, node) => renderer.focusDims[node * 2 + 1]);
+        const from = () => Array.from({length: 8}, (item, node) => renderer.focusDims[node * 2]);
+
+        expect(renderer.focusDims, 'a scene never focused carries no pairs').toBeNull();
+
+        expect([...renderer.setFocus({nodes: [0], windowId: 'window-1'})]).toEqual([0, 1, 4]);
+        expect(ends(), 'the rest is to dim').toEqual([0, 0, 1, 1, 0, 1, 1, 1]);
+        expect(from(), 'the first focus eases from nothing dimmed').toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
+        expect(renderer.getStats().focus).toEqual({easing: true, nodes: 3});
+
+        renderer.stepFocus();
+        expect(renderer.focusShare, 'the clock starts at the first step').toBe(0);
+
+        renderer.focusPlan.start -= renderer.focusStyle.duration / 2;
+        renderer.stepFocus();
+        expect(renderer.focusShare, 'halfway eased in and out').toBeCloseTo(0.5, 2);
+
+        renderer.focusPlan.start -= renderer.focusStyle.duration;
+        renderer.stepFocus();
+        expect(renderer.focusShare).toBe(1);
+        expect(renderer.focusPlan, 'the last step ends it, so no frame is owed to it').toBeNull();
+
+        expect([...renderer.setFocus(null)]).toEqual([]);
+        expect(renderer.focused).toBeNull();
+        expect(ends(), 'nothing is to dim').toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
+        expect(from(), 'from where the nodes stand').toEqual([0, 0, 1, 1, 0, 1, 1, 1]);
+
+        renderer.setFocus({nodes: [6]});
+        expect([...renderer.setFocus({windowId: 'window-1'})], 'the routing key alone ends it').toEqual([]);
+        expect(renderer.getStats().focus).toBeNull()
+    });
+
+    test('a path focus brings the path forward; one without a connection answers nothing and dims nothing', () => {
+        renderer.setScene({edges, positions: new Float32Array(8 * 3)});
+
+        expect([...renderer.setFocus({path: [3, 4]})]).toEqual([3, 2, 1, 0, 4]);
+        expect([...renderer.setFocus({path: [0, 6]})]).toEqual([]);
+        expect(Array.from({length: 8}, (item, node) => renderer.focusDims[node * 2 + 1])).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
+
+        expect(() => renderer.setFocus({path: [3]})).toThrow(/a focus path names two nodes, got 1/);
+        expect(() => renderer.setFocus({depth: -1, nodes: [0]})).toThrow(/a focus depth is a whole number from 0 up, got -1/)
+    });
+
+    test('a new scene keeps the focus and searches it again at once; clearGraph drops it', () => {
+        renderer.setScene({edges, positions: new Float32Array(8 * 3)});
+        renderer.setFocus({nodes: [0]});
+
+        renderer.setScene({edges: [0, 5], positions: new Float32Array(8 * 3)});
+
+        expect([...renderer.focused]).toEqual([0, 5]);
+        expect(renderer.focusPlan, 'a new scene lands without easing').toBeNull();
+        expect(Array.from({length: 8}, (item, node) => renderer.focusDims[node * 2])).toEqual([0, 1, 1, 1, 1, 0, 1, 1]);
+
+        renderer.clearGraph();
+        expect(renderer.focus).toBeNull();
+        expect(renderer.focusDims).toBeNull()
+    });
+
+    test('with a focus, a neighbour\'s name and label place before a dimmed node\'s that would cover them', () => {
+        renderer.context = createContext(1200, 800);
+        renderer.updateSize({width: 1200, height: 800, devicePixelRatio: 1});
+        // this runtime has no 2D context to measure with: seven pixels a character
+        renderer.measureNames = texts => texts.map(text => 7 * text.length);
+
+        // 1 neighbours 0; 2 stands in front of 1, nearer the target, so its name covers 1's
+        const
+            positions = [0, 0, 0,  0.5, 0, 0,  0.49, 0, 0,  -2, 0, 0],
+            look      = () => {renderer.camera = {...renderer.camera, dist: renderer.fittedDistance * 0.5, target: [0, 0, 0], touched: true}},
+            placed    = key => renderer.frameLabels()[key].map(label => label.node);
+
+        renderer.setScene({edges: [0, 1], names: {texts: ['centre', 'neighbour', 'bystander', 'far']}, positions});
+        look();
+
+        expect(placed('names'), 'without a focus the nearer bystander\'s name wins').toEqual([0, 2]);
+
+        renderer.setFocus({nodes: [0]});
+        expect(placed('names'), 'in focus the neighbour\'s name wins').toEqual([0, 1]);
+
+        renderer.setFocus(null);
+        renderer.setScene({edges: [0, 1], labels: {nodes: [2, 1], texts: ['bystander', 'neighbour']}, positions});
+        // the atlas uploadLabels measures, without a GL context
+        renderer.surfaces = {labels: {boxes: [[70, 20], [70, 20]], origins: [[0, 0], [70, 0]], ratio: 1}};
+        look();
+
+        expect(placed('own'), 'without a focus the scene\'s first label wins').toEqual([2]);
+
+        renderer.setFocus({nodes: [0]});
+        expect(placed('own'), 'in focus the neighbour\'s label wins').toEqual([1]);
+
+        renderer.surfaces = null
+    })
+});
+
 test.describe('Neo.app.SharedCanvas — the size message', () => {
     test('carries the host\'s devicePixelRatio beside the size and the window', async () => {
         const

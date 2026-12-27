@@ -6,8 +6,10 @@ const hasRaf = typeof requestAnimationFrame === 'function';
  * The one program. A vertex carries its position, colour and size. The size is the point's diameter in
  * drawing-buffer pixels at the camera's target, scaled by the surface, raised to the near look's floor, and
  * shrinking with depth relative to the camera distance, so a far node reads far at any scene scale. Every
- * fragment fades a little with that relative depth. The output is premultiplied, which an `alpha: true` canvas
- * composites onto its ground.
+ * fragment fades a little with that relative depth. A node's focus pair says whether it was dimmed and whether it
+ * is to be: the focus share eases between the two, and a dimmed node keeps `uDim` of its opacity, so focus changes
+ * brightness, never hue. A vertex array without the pair reads `0, 0`: never dimmed. The output is premultiplied,
+ * which an `alpha: true` canvas composites onto its ground.
  * @type {Object}
  */
 const SHADERS = {
@@ -15,22 +17,28 @@ const SHADERS = {
 layout(location = 0) in vec3  aPos;
 layout(location = 1) in vec3  aCol;
 layout(location = 2) in float aSize;
+layout(location = 3) in vec2  aFocus;
 uniform mat4  uMvp;
+uniform float uDim;
 uniform float uDist;
 uniform float uFloor;
+uniform float uFocus;
 uniform float uScale;
 out vec3  vCol;
 out float vDepth;
+out float vKeep;
 void main() {
     gl_Position  = uMvp * vec4(aPos, 1.0);
     vDepth       = gl_Position.w / uDist;
     gl_PointSize = max(aSize * uScale, uFloor) / max(vDepth, 0.1);
     vCol         = aCol;
+    vKeep        = mix(1.0, uDim, mix(aFocus.x, aFocus.y, uFocus));
 }`,
     fragment: `#version 300 es
 precision mediump float;
 in vec3  vCol;
 in float vDepth;
+in float vKeep;
 uniform float uAlpha;
 uniform float uRound;
 out vec4 outColor;
@@ -42,7 +50,7 @@ void main() {
         if (d2 > 0.25) discard;
         edge = smoothstep(0.25, 0.16, d2);
     }
-    float alpha = uAlpha * edge * clamp(1.6 - vDepth * 0.7, 0.4, 1.0);
+    float alpha = uAlpha * vKeep * edge * clamp(1.6 - vDepth * 0.7, 0.4, 1.0);
     outColor = vec4(vCol * alpha, alpha);
 }`
 };
@@ -103,6 +111,11 @@ void main() {
  * it, into the cell drawn longest ago once all are taken. Both arrive across a band of the wheel's travel, so the
  * level comes in as a morph, not a pop.
  *
+ * `setFocus` brings nodes forward: the named nodes and their neighbours within a depth, or the shortest path between
+ * two nodes, found by a breadth-first search over the scene's edges in this worker. The rest keeps `focusStyle.dim`
+ * of its opacity, eased over `focusStyle.duration`, and the names in focus place before the others. The colours stay
+ * the scene's own. A new scene keeps the focus and searches it again.
+ *
  * Extend it with `singleton: true` and a `className` of your own. The camera math is static, so a test
  * reaches it without a GL context and a subclass can replace it; `normalizeScene` is the seam for a
  * subclass that accepts a scene of its own shape.
@@ -137,6 +150,20 @@ class GraphScene extends Base {
          * @member {Object} flight={distance: 0.5, duration: 300}
          */
         flight: {distance: 0.5, duration: 300},
+        /**
+         * The nodes in front: `{depth = 1, nodes}` brings the nodes and everything within `depth` edges of them
+         * forward, `{path: [from, to]}` the shortest path between two nodes. `null` draws every node alike. Set it
+         * through {@link #setFocus}, which answers the nodes in focus.
+         * @member {Object|null} focus_=null
+         * @reactive
+         */
+        focus_: null,
+        /**
+         * The look of a focus: the share of its opacity a node out of focus keeps, `dim`, and the milliseconds a
+         * change of focus eases over, `duration`.
+         * @member {Object} focusStyle={dim: 0.15, duration: 200}
+         */
+        focusStyle: {dim: 0.15, duration: 200},
         /**
          * The vertical field of view in radians.
          * @member {Number} fov=0.9
@@ -185,7 +212,7 @@ class GraphScene extends Base {
          */
         pickRadius: 14,
         /**
-         * Remote method access: the base's lifecycle set plus the scene entry, `pick`, `flyTo` and the stats.
+         * Remote method access: the base's lifecycle set plus the scene entry, `pick`, `flyTo`, `setFocus` and the stats.
          * @member {Object} remote
          * @protected
          */
@@ -198,6 +225,7 @@ class GraphScene extends Base {
                 'pause',
                 'pick',
                 'resume',
+                'setFocus',
                 'setScene',
                 'setTheme',
                 'updateMouseState',
@@ -371,6 +399,155 @@ class GraphScene extends Base {
         }
 
         return {bundles, centroids, clusterOf, colors: tones, count, edges: ordered, ids: [...dense.keys()], ranges, sizes: spans, weights}
+    }
+
+    /**
+     * @summary Every node's neighbours in compressed rows, derived once per scene for the focus searches. An edge
+     * counts from both ends, so a search follows it either way.
+     * @param {Object} options
+     * @param {Number} options.count The nodes
+     * @param {Uint32Array} options.edges Node index pairs
+     * @returns {{offsets: Uint32Array, targets: Uint32Array}} node `i`'s neighbours lie in `targets` from `offsets[i]`
+     * up to `offsets[i + 1]`
+     */
+    static adjacency({count, edges}) {
+        let offsets = new Uint32Array(count + 1), targets = new Uint32Array(edges.length);
+
+        for (let i = 0; i < edges.length; i++) {
+            offsets[edges[i] + 1]++
+        }
+
+        for (let node = 0; node < count; node++) {
+            offsets[node + 1] += offsets[node]
+        }
+
+        let cursors = offsets.slice(0, count);
+
+        for (let i = 0; i < edges.length; i += 2) {
+            let u = edges[i], v = edges[i + 1];
+
+            targets[cursors[u]++] = v;
+            targets[cursors[v]++] = u
+        }
+
+        return {offsets, targets}
+    }
+
+    /**
+     * @summary The nodes within `depth` edges of the given ones, found breadth first: the given nodes, then their
+     * neighbours, then theirs. An index the graph lacks is left out.
+     * @param {Object} options
+     * @param {Object} options.adjacency The graph ({@link Neo.canvas.GraphScene.adjacency})
+     * @param {Number} [options.depth=1] The most edges between a given node and one in the answer
+     * @param {Number[]|Uint32Array} options.nodes
+     * @returns {Uint32Array} Node indices, nearer rings first
+     */
+    static neighbourhood({adjacency: {offsets, targets}, depth = 1, nodes}) {
+        let count = offsets.length - 1, seen = new Uint8Array(count), queue = new Uint32Array(count), end = 0;
+
+        for (const node of nodes) {
+            if (Number.isInteger(node) && node >= 0 && node < count && !seen[node]) {
+                seen[node]   = 1;
+                queue[end++] = node
+            }
+        }
+
+        for (let ring = 0, start = 0; ring < depth && start < end; ring++) {
+            for (let stop = end; start < stop; start++) {
+                let node = queue[start];
+
+                for (let i = offsets[node]; i < offsets[node + 1]; i++) {
+                    let next = targets[i];
+
+                    if (!seen[next]) {
+                        seen[next]   = 1;
+                        queue[end++] = next
+                    }
+                }
+            }
+        }
+
+        return queue.slice(0, end)
+    }
+
+    /**
+     * @summary Samples a per-node array along every path leg, as the beads sit: `beadsPerLeg` beads a leg, each
+     * between the leg's two nodes at the middle of its share of the leg.
+     * @param {Object} options
+     * @param {Number} options.beadsPerLeg
+     * @param {Uint32Array[]} options.paths Node index sequences
+     * @param {Float32Array} options.values `width` values per node
+     * @param {Number} options.width
+     * @returns {Float32Array} `width` values per bead, leg by leg
+     */
+    static sampleLegs({beadsPerLeg, paths, values, width}) {
+        let
+            legs    = paths.reduce((sum, path) => sum + Math.max(0, path.length - 1), 0),
+            samples = new Float32Array(legs * beadsPerLeg * width),
+            at      = 0;
+
+        paths.forEach(path => {
+            for (let leg = 0; leg < path.length - 1; leg++) {
+                let a = path[leg] * width, b = path[leg + 1] * width;
+
+                for (let k = 0; k < beadsPerLeg; k++) {
+                    let t = (k + 0.5) / beadsPerLeg;
+
+                    for (let i = 0; i < width; i++) {
+                        samples[at++] = values[a + i] + (values[b + i] - values[a + i]) * t
+                    }
+                }
+            }
+        });
+
+        return samples
+    }
+
+    /**
+     * @summary The shortest path between two nodes by the number of edges, found breadth first. Two nodes without
+     * a connection, or an index the graph lacks, answer an empty path.
+     * @param {Object} options
+     * @param {Object} options.adjacency The graph ({@link Neo.canvas.GraphScene.adjacency})
+     * @param {Number} options.from
+     * @param {Number} options.to
+     * @returns {Uint32Array} Node indices from `from` to `to`
+     */
+    static shortestPath({adjacency: {offsets, targets}, from, to}) {
+        let count = offsets.length - 1, fits = node => Number.isInteger(node) && node >= 0 && node < count;
+
+        if (!fits(from) || !fits(to)) {
+            return new Uint32Array(0)
+        }
+
+        let parent = new Int32Array(count).fill(-1), queue = new Uint32Array(count), start = 0, end = 1;
+
+        parent[from] = from;
+        queue[0]     = from;
+
+        while (start < end && parent[to] < 0) {
+            let node = queue[start++];
+
+            for (let i = offsets[node]; i < offsets[node + 1]; i++) {
+                let next = targets[i];
+
+                if (parent[next] < 0) {
+                    parent[next] = node;
+                    queue[end++] = next
+                }
+            }
+        }
+
+        if (parent[to] < 0) {
+            return new Uint32Array(0)
+        }
+
+        let path = [to];
+
+        while (path[path.length - 1] !== from) {
+            path.push(parent[path[path.length - 1]])
+        }
+
+        return Uint32Array.from(path.reverse())
     }
 
     /**
@@ -834,6 +1011,28 @@ class GraphScene extends Base {
      */
     flightPlan = null
     /**
+     * Each node's focus pair, `from, to`: `1` where it was or is to be dimmed, `0` where not. The shaders ease
+     * between the two by `focusShare`. `null` until a focus first applies.
+     * @member {Float32Array|null} focusDims=null
+     */
+    focusDims = null
+    /**
+     * The nodes in focus as {@link Neo.canvas.GraphScene.neighbourhood} or {@link Neo.canvas.GraphScene.shortestPath}
+     * found them, or `null` without a focus.
+     * @member {Uint32Array|null} focused=null
+     */
+    focused = null
+    /**
+     * The focus change under way, or `null`: its duration in milliseconds and when its first frame drew.
+     * @member {Object|null} focusPlan=null
+     */
+    focusPlan = null
+    /**
+     * How far the last focus change has eased, `0..1`.
+     * @member {Number} focusShare=1
+     */
+    focusShare = 1
+    /**
      * Frames drawn since the canvas arrived: the witness that idle draws none.
      * @member {Number} frames=0
      */
@@ -912,6 +1111,20 @@ class GraphScene extends Base {
     }
 
     /**
+     * Triggered after the focus config got changed: searches the new focus and eases to it.
+     * @param {Object|null} value
+     * @param {Object|null} oldValue
+     * @protected
+     */
+    afterSetFocus(value, oldValue) {
+        let me = this;
+
+        me.applyFocus(true);
+        me.uploadFocus();
+        me.requestFrame()
+    }
+
+    /**
      * Triggered after the lodLevel config got changed: the next frame draws the new level.
      * @param {String|null} value
      * @param {String|null} oldValue
@@ -919,6 +1132,82 @@ class GraphScene extends Base {
      */
     afterSetLodLevel(value, oldValue) {
         this.requestFrame()
+    }
+
+    /**
+     * @summary Searches the focus in the current scene and sets each node's focus pair: `from` where the node stands
+     * now, `to` dimmed unless in focus. A focus that finds no node dims nothing. Eased, the change runs over
+     * `focusStyle.duration`; else it lands at once.
+     * @param {Boolean} ease
+     * @protected
+     */
+    applyFocus(ease) {
+        let me = this, {focus, focusDims, focusShare, scene} = me, focused = null;
+
+        if (scene && focus) {
+            scene.adjacency ??= me.constructor.adjacency(scene);
+
+            focused = focus.path ?
+                me.constructor.shortestPath({adjacency: scene.adjacency, from: focus.path[0], to: focus.path[1]}) :
+                me.constructor.neighbourhood({adjacency: scene.adjacency, depth: focus.depth, nodes: focus.nodes})
+        }
+
+        me.focused = focused;
+
+        // a scene never focused needs no pairs: its vertex array reads `0, 0`
+        if (!scene || !focusDims && !focused?.length) {
+            me.set({focusDims: null, focusPlan: null, focusShare: 1});
+            return
+        }
+
+        let
+            count = scene.count,
+            dims  = new Float32Array(count * 2),
+            eases = ease && me.focusStyle.duration > 0,
+            kept  = focusDims?.length === count * 2;
+
+        if (focused?.length) {
+            dims.fill(1);
+            focused.forEach(node => {dims[node * 2 + 1] = 0})
+        }
+
+        for (let at = 0; at < dims.length; at += 2) {
+            // where the node stands now: between its old pair as far as that eased, undimmed without one, or at the
+            // new end when nothing eases
+            dims[at] = !eases ? dims[at + 1] : kept ? focusDims[at] + (focusDims[at + 1] - focusDims[at]) * focusShare : 0
+        }
+
+        me.set({focusDims: dims, focusPlan: eases ? {duration: me.focusStyle.duration, start: null} : null, focusShare: eases ? 0 : 1})
+    }
+
+    /**
+     * Triggered before the focus config gets changed: settles a focus into `{depth, nodes}` or `{path}`.
+     * @param {Object|null} value
+     * @param {Object|null} oldValue
+     * @returns {Object|null}
+     * @throws {Error} when a path does not name two nodes or a depth is not a whole number from 0 up
+     * @protected
+     */
+    beforeSetFocus(value, oldValue) {
+        if (!value) {
+            return null
+        }
+
+        let {depth = 1, nodes, path} = value;
+
+        if (path) {
+            if (path.length !== 2) {
+                throw new Error(`${this.className}: a focus path names two nodes, got ${path.length}`)
+            }
+
+            return {path: Array.from(path)}
+        }
+
+        if (!Number.isInteger(depth) || depth < 0) {
+            throw new Error(`${this.className}: a focus depth is a whole number from 0 up, got ${depth}`)
+        }
+
+        return {depth, nodes: Array.from(nodes ?? [])}
     }
 
     /**
@@ -943,8 +1232,8 @@ class GraphScene extends Base {
         me.drawnWaiters.splice(0).forEach(resolve => resolve(false));
 
         me.set({
-            contextLost : false, drawnLabels: [], flightPlan: null, frames: 0,
-            labelProgram: null, program: null, restores: 0, scene: null
+            contextLost: false, drawnLabels: [], flightPlan: null, focus: null, focusDims: null, focusPlan: null,
+            focusShare : 1, focused: null, frames: 0, labelProgram: null, program: null, restores: 0, scene: null
         })
     }
 
@@ -985,8 +1274,9 @@ class GraphScene extends Base {
      * buffer, the scene's counts, the level of detail of a clustered scene (`null` otherwise), the scene's
      * labels with the ones the last frame drew, names included (`null` without labels or names), the near look's
      * floor in drawing-buffer pixels and how far it has arrived, the names' atlas (`null` while there is none), what
-     * is uploaded to the GPU (`null` while nothing is), the frames and the context state. `owed` is a requested frame
-     * that has not drawn: until it does, the frames and the labels drawn are the last frame's, not the current state's.
+     * is uploaded to the GPU (`null` while nothing is), the frames, the focus (`null` without one) and the context
+     * state. `owed` is a requested frame that has not drawn: until it does, the frames and the labels drawn are the
+     * last frame's, not the current state's.
      * @returns {Object}
      */
     getStats() {
@@ -998,6 +1288,7 @@ class GraphScene extends Base {
             contextLost: me.contextLost,
             counts     : scene ? {nodes: scene.count, edges: scene.edges.length / 2, paths: scene.paths.length} : null,
             flying     : me.flightPlan !== null,
+            focus      : me.focused ? {easing: me.focusPlan !== null, nodes: me.focused.length} : null,
             frames     : me.frames,
             gpu        : me.gpu,
             labels     : scene?.labels || scene?.names ? {count: scene.labels?.nodes.length ?? 0, drawn: me.drawnLabels.map(label => ({...label}))} : null,
@@ -1339,7 +1630,8 @@ class GraphScene extends Base {
      * @summary One frame: a flight under way moves the camera first, then the frame clears to the transparent
      * ground and draws the edges the level of detail admits, path lines, their beads and the nodes, or the
      * cluster centroids at the far level, and the labels above them. A level only chooses draw ranges; no buffer
-     * changes. Only a flight schedules a frame from here; otherwise the next one is owed by the next change.
+     * changes. Only a flight or a focus change schedules a frame from here; otherwise the next one is owed by the
+     * next change.
      */
     render() {
         let me = this, {camera, gl, program, scene, sceneStyle, surfaces} = me;
@@ -1351,6 +1643,7 @@ class GraphScene extends Base {
         }
 
         me.flightPlan && me.stepFlight();
+        me.focusPlan  && me.stepFocus();
 
         gl.clearColor(0, 0, 0, 0);
         gl.clear(gl.COLOR_BUFFER_BIT);
@@ -1361,6 +1654,8 @@ class GraphScene extends Base {
             gl.useProgram(program.id);
             gl.uniformMatrix4fv(program.uMvp, false, me.matrix());
             gl.uniform1f(program.uDist, camera.dist);
+            gl.uniform1f(program.uDim, me.focusStyle.dim);
+            gl.uniform1f(program.uFocus, me.focusShare);
             gl.uniform1f(program.uFloor, 0);
             gl.uniform1f(program.uScale, me.pointScale());
             gl.uniform1f(program.uRound, 0);
@@ -1412,7 +1707,7 @@ class GraphScene extends Base {
 
         me.drawLabels();
         me.frames++;
-        me.flightPlan ? me.requestFrame() : me.drawnWaiters.splice(0).forEach(resolve => resolve(true))
+        me.flightPlan || me.focusPlan ? me.requestFrame() : me.drawnWaiters.splice(0).forEach(resolve => resolve(true))
     }
 
     /**
@@ -1427,9 +1722,31 @@ class GraphScene extends Base {
     }
 
     /**
+     * @summary Remote entry: brings nodes forward ({@link #focus}) and answers the nodes in focus, so an app can list
+     * them. `{nodes, depth = 1}` focuses the nodes and everything within `depth` edges of them, `{path: [from, to]}`
+     * the shortest path between two nodes; the rest dims to `focusStyle.dim` over `focusStyle.duration`. `null`, or a
+     * call carrying only its routing key, ends the focus. Two nodes without a connection, or indices the scene lacks,
+     * answer nothing and dim nothing.
+     * @param {Object|null} focus
+     * @param {Number} [focus.depth=1]
+     * @param {Number[]} [focus.nodes]
+     * @param {Number[]} [focus.path] `[from, to]`
+     * @param {String} [focus.windowId] Routing only
+     * @returns {Uint32Array} The nodes in focus, nearer rings or the path's order first; empty without a focus
+     * @throws {Error} when {@link #beforeSetFocus} refuses the focus
+     */
+    setFocus(focus) {
+        let me = this, {windowId, ...content} = focus ?? {};
+
+        me.focus = Object.keys(content).length ? content : null;
+
+        return me.focused?.slice() ?? new Uint32Array(0)
+    }
+
+    /**
      * @summary Remote entry: the App Worker hands over a scene (see `normalizeScene`), or `null` to clear
      * the surface. It uploads, frames an untouched camera and owes a frame. A call carrying only its routing
-     * key clears too.
+     * key clears too. A focus stays and is searched again in the new scene, at once.
      * @param {Object|null} scene
      * @param {String} [scene.windowId] Routing only
      * @throws {Error} when `normalizeScene` refuses the scene: the call rejects and the drawn scene stays
@@ -1440,6 +1757,7 @@ class GraphScene extends Base {
         me.scene  = Object.keys(content).length ? me.normalizeScene(content) : null;
         me.sphere = me.constructor.boundingSphere(me.scene?.positions ?? new Float32Array(0));
 
+        me.applyFocus(false);
         me.upload();
         me.fit();
         me.requestFrame()
@@ -1507,14 +1825,14 @@ class GraphScene extends Base {
     /**
      * @summary Remote entry: answers once the canvas shows the current state, which a host needs to say its pixels
      * are drawn ({@link Neo.component.Canvas#drawn}). A change only owes a frame, and `setScene` answers before that
-     * frame draws, so the answer waits until no frame is owed and no flight moves the camera: `true` then, at once
-     * when that already holds after a drawn frame, and `false` when `clearGraph` drops the graph first.
+     * frame draws, so the answer waits until no frame is owed and no flight or focus change eases: `true` then, at
+     * once when that already holds after a drawn frame, and `false` when `clearGraph` drops the graph first.
      * @returns {Promise<Boolean>}
      */
     whenDrawn() {
         let me = this;
 
-        return me.frames > 0 && !me.animationId && !me.flightPlan ? Promise.resolve(true) : new Promise(resolve => me.drawnWaiters.push(resolve))
+        return me.frames > 0 && !me.animationId && !me.flightPlan && !me.focusPlan ? Promise.resolve(true) : new Promise(resolve => me.drawnWaiters.push(resolve))
     }
 
     /**
@@ -1547,11 +1865,11 @@ class GraphScene extends Base {
     /**
      * @summary Compiles and links a program and looks up its uniforms: the scene's by default.
      * @param {Object} [shaders=SHADERS] `{fragment, vertex}` sources
-     * @param {String[]} [uniforms=['uAlpha', 'uDist', 'uFloor', 'uMvp', 'uRound', 'uScale']]
+     * @param {String[]} [uniforms=['uAlpha', 'uDim', 'uDist', 'uFloor', 'uFocus', 'uMvp', 'uRound', 'uScale']]
      * @returns {Object} `{id}` and a location per uniform name
      * @protected
      */
-    compile(shaders = SHADERS, uniforms = ['uAlpha', 'uDist', 'uFloor', 'uMvp', 'uRound', 'uScale']) {
+    compile(shaders = SHADERS, uniforms = ['uAlpha', 'uDim', 'uDist', 'uFloor', 'uFocus', 'uMvp', 'uRound', 'uScale']) {
         let
             me     = this,
             {gl}   = me,
@@ -1773,8 +2091,10 @@ class GraphScene extends Base {
      * their order, then, while the near look shows and the frame draws nodes, the names of the nodes nearest the
      * camera's target, nearest first, each above its point as drawn. The scene's own clear the floor's radius as the
      * floor enlarges their points, and sit as before without one. A node the scene labels itself, or whose name is
-     * empty, is not named again. Each label comes as `{box, centre, node, point, text}` in drawing-buffer pixels, the
-     * scene's own with its `label` index, a name with its point's drawn `radius`.
+     * empty, is not named again. With a focus, the labels and names of nodes in focus place before the dimmed ones',
+     * and the names are drawn from the nodes in focus nearest the target first. Each label comes as
+     * `{box, centre, node, point, text}` in drawing-buffer pixels, the scene's own with its `label` index, a name with
+     * its point's drawn `radius`.
      * @returns {{names: Object[], own: Object[], share: Number}} `share` is how far the near look has arrived, the
      * names' opacity
      * @protected
@@ -1794,6 +2114,9 @@ class GraphScene extends Base {
             // a point's depth relative to the camera distance is its clip w over that distance
             depthOf          = ([x, y, z]) => (M[3] * x + M[7] * y + M[11] * z + M[15]) / camera.dist,
             floor            = level === 'far' ? 0 : me.nearFloor(),
+            dims             = me.focused?.length ? me.focusDims : null,
+            // the end of a node's focus pair: `1` while a focus dims it
+            dimmed           = node => dims?.[node * 2 + 1] === 1,
             own              = [],
             names            = [];
 
@@ -1815,23 +2138,34 @@ class GraphScene extends Base {
                 labelled           = new Set(scene.labels?.nodes),
                 cell               = me.nameCell(),
                 scale              = me.pointScale(),
-                nodes              = me.constructor.nearestNodes({accept: node => texts[node] !== '' && !labelled.has(node), limit: me.nearStyle.candidates, positions, target: camera.target}),
-                widths             = me.measureNames(nodes.map(node => texts[node])),
-                anchors            = nodes.map(node => at(positions.subarray(node * 3, node * 3 + 3))),
-                boxes              = widths.map(textWidth => [Math.min(cell.width, Math.ceil(textWidth) + 2 * cell.pad), cell.height]),
-                radii              = nodes.map(node => me.constructor.pointSize({depth: depthOf(positions.subarray(node * 3, node * 3 + 3)), floor, scale, size: sizes[node]}) / 2),
-                centres            = me.constructor.labelCentres({anchors, boxes, lift: lift * ratio, radii});
+                {candidates}       = me.nearStyle,
+                named              = node => texts[node] !== '' && !labelled.has(node),
+                nodes              = me.constructor.nearestNodes({accept: node => named(node) && !dimmed(node), limit: candidates, positions, target: camera.target});
+
+            if (dims) {
+                nodes.push(...me.constructor.nearestNodes({accept: node => named(node) && dimmed(node), limit: candidates - nodes.length, positions, target: camera.target}))
+            }
+
+            let
+                widths  = me.measureNames(nodes.map(node => texts[node])),
+                anchors = nodes.map(node => at(positions.subarray(node * 3, node * 3 + 3))),
+                boxes   = widths.map(textWidth => [Math.min(cell.width, Math.ceil(textWidth) + 2 * cell.pad), cell.height]),
+                radii   = nodes.map(node => me.constructor.pointSize({depth: depthOf(positions.subarray(node * 3, node * 3 + 3)), floor, scale, size: sizes[node]}) / 2),
+                centres = me.constructor.labelCentres({anchors, boxes, lift: lift * ratio, radii});
 
             nodes.forEach((node, index) => names.push({box: boxes[index], centre: centres[index], node, point: anchors[index], radius: radii[index], text: texts[node]}))
         }
 
-        let
-            candidates = [...own, ...names],
-            placed     = me.constructor.placeLabels({anchors: candidates.map(label => label.centre), boxes: candidates.map(label => label.box), gap: gap * ratio, height, max, width});
+        let candidates = [...own, ...names];
+
+        // in focus, its labels and names place first, each group in its own order
+        dims && (candidates = [...candidates.filter(label => !dimmed(label.node)), ...candidates.filter(label => dimmed(label.node))]);
+
+        let placed = me.constructor.placeLabels({anchors: candidates.map(label => label.centre), boxes: candidates.map(label => label.box), gap: gap * ratio, height, max, width}).map(index => candidates[index]);
 
         return {
-            names: placed.filter(index => index >= own.length).map(index => candidates[index]),
-            own  : placed.filter(index => index <  own.length).map(index => candidates[index]),
+            names: placed.filter(label => label.label === undefined),
+            own  : placed.filter(label => label.label !== undefined),
             share
         }
     }
@@ -1919,6 +2253,22 @@ class GraphScene extends Base {
     }
 
     /**
+     * @summary Moves the focus change on: `focusShare` eases in and out over its duration, whose clock starts at its
+     * first step, and its last step lands on `1` and ends it.
+     * @protected
+     */
+    stepFocus() {
+        let me = this, plan = me.focusPlan, now = performance.now();
+
+        plan.start ??= now;
+
+        let share = Math.min(1, (now - plan.start) / plan.duration);
+
+        me.focusShare = share * share * (3 - 2 * share);
+        share < 1 || (me.focusPlan = null)
+    }
+
+    /**
      * @summary Uploads the current scene: the node arrays, the edge and path indices, and the beads sampled
      * along every path leg. Nothing to draw leaves `surfaces` null.
      * @protected
@@ -1935,27 +2285,9 @@ class GraphScene extends Base {
         let
             {beadsPerLeg, beadSize}    = sceneStyle,
             {colors, paths, positions} = scene,
-            legs                       = paths.reduce((sum, path) => sum + Math.max(0, path.length - 1), 0),
-            beadCount                  = legs * beadsPerLeg,
-            beadPositions              = new Float32Array(beadCount * 3),
-            beadColors                 = new Float32Array(beadCount * 3),
-            beadSizes                  = new Float32Array(beadCount).fill(beadSize);
-        let bead = 0;
-
-        paths.forEach(path => {
-            for (let leg = 0; leg < path.length - 1; leg++) {
-                let a = path[leg] * 3, b = path[leg + 1] * 3;
-
-                for (let k = 0; k < beadsPerLeg; k++, bead++) {
-                    let t = (k + 0.5) / beadsPerLeg;
-
-                    for (let axis = 0; axis < 3; axis++) {
-                        beadPositions[bead * 3 + axis] = positions[a + axis] + (positions[b + axis] - positions[a + axis]) * t;
-                        beadColors[bead * 3 + axis]    = colors[a + axis]    + (colors[b + axis]    - colors[a + axis])    * t
-                    }
-                }
-            }
-        });
+            beadPositions              = me.constructor.sampleLegs({beadsPerLeg, paths, values: positions, width: 3}),
+            beadColors                 = me.constructor.sampleLegs({beadsPerLeg, paths, values: colors, width: 3}),
+            beadSizes                  = new Float32Array(beadPositions.length / 3).fill(beadSize);
 
         me.surfaces = {
             beads   : me.vertexArray(beadPositions, beadColors, beadSizes),
@@ -1969,7 +2301,44 @@ class GraphScene extends Base {
         };
 
         gl.bindVertexArray(null);
+        me.uploadFocus();
         me.uploadLabels()
+    }
+
+    /**
+     * @summary Uploads the focus pairs as the fourth attribute of the nodes' vertex array (`focusDims`) and of the
+     * beads' (sampled along the path legs, as their colours are), or turns the attribute off without them, so every
+     * vertex reads `0, 0` and none dims. Nothing uploaded leaves this a no-op.
+     * @protected
+     */
+    uploadFocus() {
+        let me = this, {focusDims, gl, scene, surfaces} = me;
+
+        if (!gl || me.contextLost || !surfaces?.nodes) {
+            return
+        }
+
+        let beads = focusDims && me.constructor.sampleLegs({beadsPerLeg: me.sceneStyle.beadsPerLeg, paths: scene.paths, values: focusDims, width: 2});
+
+        [[surfaces.nodes, focusDims], [surfaces.beads, beads]].forEach(([surface, pairs]) => {
+            gl.bindVertexArray(surface.vao);
+
+            if (pairs) {
+                if (!surface.focus) {
+                    surface.focus = gl.createBuffer();
+                    surface.buffers.push(surface.focus)
+                }
+
+                gl.bindBuffer(gl.ARRAY_BUFFER, surface.focus);
+                gl.bufferData(gl.ARRAY_BUFFER, pairs, gl.DYNAMIC_DRAW);
+                gl.enableVertexAttribArray(3);
+                gl.vertexAttribPointer(3, 2, gl.FLOAT, false, 0, 0)
+            } else {
+                gl.disableVertexAttribArray(3)
+            }
+        });
+
+        gl.bindVertexArray(null)
     }
 
     /**
