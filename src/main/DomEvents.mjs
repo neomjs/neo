@@ -134,6 +134,11 @@ class DomEvents extends Base {
      * @member {Number|null} mouseMoveReqId=null
      */
     mouseMoveReqId = null
+    /**
+     * @member {Promise|null} pageResume=null Resolves when this cached document becomes active again.
+     * @protected
+     */
+    pageResume = null
 
     /**
      * @member {Boolean} #departed=false Whether this window already told the SharedWorkers it leaves
@@ -172,8 +177,7 @@ class DomEvents extends Base {
         window  .addEventListener('focus',             me.onWindowFocus      .bind(me));
 
         if (Neo.config.useSharedWorkers) {
-            window.addEventListener('beforeunload', me.onBeforeUnload.bind(me));
-            window.addEventListener('pagehide',     me.onPageHide    .bind(me))
+            window.addEventListener('pagehide', me.onPageHide.bind(me))
         }
 
         // The History API fires no hashchange: Back and Forward report a 'pathname' route as popstate. A #/… URL
@@ -726,10 +730,10 @@ class DomEvents extends Base {
     }
 
     /**
-     * Only in use if Neo.config.useSharedWorkers = true. Disconnects each app this window knows of; a window that knows
+     * @summary Disconnects each app this window knows of on committed departure. A window that knows
      * none yet — it unloads before its first `registerAppName` arrives, while the workers already hold its port —
      * disconnects as a whole.
-     * @param {Object} event
+     * @param {PageTransitionEvent} event The non-persisted pagehide
      */
     onBeforeUnload(event) {
         let {Manager}            = Neo.worker,
@@ -1094,12 +1098,21 @@ class DomEvents extends Base {
     }
 
     /**
-     * Only in use if Neo.config.useSharedWorkers = true. A close can skip `beforeunload` (an automation's target
-     * close fires only `pagehide` and `unload`), so the window departs here too, unless it enters the bfcache.
-     * @param {PageTransitionEvent} event
+     * @summary Keep the connection through a cached visit. A tentative navigation can still be canceled, so only
+     * a non-persisted pagehide announces departure. Late worker registrations wait for the document to resume.
+     * @param {PageTransitionEvent} event Native page lifecycle notification
      */
     onPageHide(event) {
-        event.persisted || this.onBeforeUnload(event)
+        let me = this;
+
+        if (event.persisted) {
+            me.pageResume ??= new Promise(resolve => window.addEventListener('pageshow', () => {
+                me.pageResume = null;
+                resolve()
+            }, {once: true}))
+        } else {
+            me.onBeforeUnload(event)
+        }
     }
 
     /**

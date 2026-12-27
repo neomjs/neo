@@ -370,6 +370,32 @@ test.describe('Workstation topology Groups — two roots under one SharedWorker 
         }
     });
 
+    test('a canceled beforeunload leaves the same Workspace connected to the same Group', async ({page, context, neuralLink}) => {
+        await bootRoot(page);
+        await bootPaneHost(await context.newPage());
+
+        const app       = await neuralLink.connectToApp('Workstation'),
+              windowId  = await readWindowId(page),
+              workspace = await workspaceFor(app, windowId),
+              manager   = managerOf(app, workspace),
+              binding   = await manager.binding(windowId),
+              workerId  = await readWorkerId(page);
+
+        expect(binding).toMatchObject({generation: 1, workspaceKey: 'main'});
+
+        // Drive the event order directly. Native confirmation dialogs can be suppressed by headless Chrome.
+        const canceled = await page.evaluate(() => {
+            window.addEventListener('beforeunload', event => event.preventDefault(), {once: true});
+            return !window.dispatchEvent(new Event('beforeunload', {cancelable: true}))
+        });
+
+        expect(canceled).toBe(true);
+        expect(await readWindowId(page)).toBe(windowId);
+        expect(await manager.binding(windowId)).toEqual(binding);
+        expect(await workspaceFor(app, windowId)).toBe(workspace);
+        expect(await readWorkerId(page)).toBe(workerId)
+    });
+
     test('warm F5 preserves the Workspace and its live panes while the Group rebinds', async ({page, context, neuralLink}) => {
         const keeper = await context.newPage();
 

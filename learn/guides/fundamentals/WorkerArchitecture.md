@@ -151,6 +151,14 @@ Because the App Worker can be a **SharedWorker**, it acts as a centralized hub f
 **Lifecycle Management:**
 The App worker monitors the lifecycle of connected windows via `connect` and `disconnect` events. Applications can listen to these events to dynamically adapt the UI, such as opening a "widget" window and moving a component into it.
 
+Canceling navigation leaves the window connected. A page that the browser keeps in its back/forward cache also keeps its
+connection, so Back can resume an edited app. A normal close or reload announces departure on non-persisted `pagehide`.
+
+A browser can discard a cached page without another `pagehide`. Where both sides can use Web Locks, the document holds a
+unique lock. Its SharedWorkers wait for release and retire only that connection. Startup never waits for the lock.
+If observation is unavailable or denied, ordinary closes still work, but a silently discarded page can stay registered
+until the SharedWorker ends. A fresh load after Back is a new document.
+
 ```javascript
 // Example: Moving a component to a new window when it connects
 Neo.currentWorker.on('connect', (data) => {

@@ -21,8 +21,9 @@ test('the App Worker advertises development reload only to opted-in windows', as
         const {default: App} = await import('./src/worker/App.mjs'),
               registrations  = [],
               worker         = {
-                  className: 'Neo.worker.App',
-                  ports: [],
+                  className          : 'Neo.worker.App',
+                  departedWindowIds  : new Set(),
+                  ports              : [],
                   themeMapRequest    : Promise.resolve(),
                   vdomHelperPromise  : Promise.resolve(),
                   resolveAiClientBoot: () => null,

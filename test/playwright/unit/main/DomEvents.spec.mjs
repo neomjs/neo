@@ -563,8 +563,17 @@ test.describe('Neo.main.DomEvents', () => {
         expect(departure([new Event('beforeunload'), pagehide(false)])).toEqual([disconnect])
     });
 
-    test('a page entering the back/forward cache stays connected', () => {
-        expect(departure([pagehide(true)])).toEqual([])
+    test('a tentative exit keeps the window connected', () => {
+        expect(departure([new Event('beforeunload')])).toEqual([])
+    });
+
+    test('a cached page stays connected until a committed departure', () => {
+        const leave = new Event('beforeunload');
+
+        expect(departure([pagehide(true)])).toEqual([]);
+        expect(departure([leave, pagehide(true), new Event('pageshow')])).toEqual([]);
+        expect(departure([leave, pagehide(true), new Event('pageshow'), leave, pagehide(false), pagehide(false)]))
+            .toEqual([disconnect])
     });
 
     test('domEventListener forwards plain copy, cut, and paste unless Neo.main.addon.Clipboard claims the event', () => {
@@ -637,7 +646,7 @@ test.describe('Neo.main.DomEvents', () => {
                   routerIgnorePaths: Neo.config.routerIgnorePaths,
                   routerMode       : Neo.config.routerMode
               },
-              globals  = {history: globalThis.history, location: globalThis.location},
+              globals  = {document: globalThis.document, history: globalThis.history, location: globalThis.location},
               send     = manager.sendMessage,
               location = {origin, pathname: '/', search: ''},
               calls    = [],
@@ -651,6 +660,7 @@ test.describe('Neo.main.DomEvents', () => {
 
         go(url);
         Object.assign(Neo.config, {routerBasePath: base, routerIgnorePaths: ignore, routerMode: mode});
+        globalThis.document = Object.assign(new EventTarget(), {querySelector: documentRef.querySelector});
         globalThis.location = location;
         globalThis.history  = {
             state       : null,

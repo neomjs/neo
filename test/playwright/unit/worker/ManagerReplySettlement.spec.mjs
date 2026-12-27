@@ -62,6 +62,56 @@ async function runManagerProbe(body) {
     return JSON.parse(stdout.trim().split('\n').at(-1))
 }
 
+test('only supporting shared ports receive the held document name, including a late worker after return', async () => {
+    const result = await runManagerProbe(`
+        const {default: dom} = await import('./src/main/DomEvents.mjs');
+        const held = Promise.withResolvers(), resume = Promise.withResolvers(), sent = [], locks = [];
+        const manager = WorkerManager, tick = () => new Promise(resolve => setImmediate(resolve));
+        Object.defineProperty(navigator, 'locks', {value: {
+            request(key, receive) {
+                locks.push(key);
+                return held.promise.then(() => receive({name: key}))
+            }
+        }});
+        const announce = (origin, watchDocument=true) => manager.onWorkerConstructed({origin, watchDocument});
+        const install = key => manager.workers[key].worker = {port: {postMessage: msg => sent.push(msg)}};
+        manager.applicationLoaded = true;
+        manager.sharedWorkersEnabled = true;
+        install('app');
+        install('data');
+        manager.workers.canvas.worker = new Worker();
+        Neo.config.useSharedWorkers = false;
+        announce('app');
+        Neo.config.useSharedWorkers = true;
+        announce('app', false);
+        announce('canvas');
+        const ignored = locks.length;
+        announce('app');
+        announce('data');
+        install('data'); // supersede this connection before acquisition
+        dom.pageResume = resume.promise;
+        held.resolve();
+        await tick();
+        announce('task', false);
+        install('task');
+        announce('task');
+        await tick();
+        const cached = sent.length;
+        dom.pageResume = null;
+        resume.resolve();
+        await tick();
+        console.log(JSON.stringify({ignored, cached, locks, sent}))
+    `);
+
+    expect(result.ignored).toBe(0);
+    expect(result.cached).toBe(0);
+    expect(result.locks).toHaveLength(1);
+    expect(result.sent.map(({action, destination, name}) => [action, destination, name])).toEqual([
+        ['watchDocument', 'app', result.locks[0]],
+        ['watchDocument', 'task', result.locks[0]]
+    ])
+});
+
 test('only Canvas uses a dedicated worker and fresh window groups on Safari over network HTTP', async () => {
     const arms = await runManagerProbe(`
         const sharedGroup = 'group-from-opener';
