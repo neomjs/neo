@@ -59,9 +59,13 @@ once if any of them changed the vdom ([set][abstract-set]).
 6. **Otherwise:** start a flight ([start][vl-uv-start]). A component that already waits for theme sheets asks first
    whether its next payload still needs them.
 
-A queued update restarts when its blocker settles ([queue][vdu-post-update], [restart][vdu-trigger-post]). A flight
-registers with every ancestor, and leaving the registry clears it from every ancestor that holds it, so a component
-that moved while in flight releases its former ancestors too ([register][vdu-register], [unregister][vdu-unregister]).
+A queued update restarts when its blocker settles ([queue][vdu-post-update], [restart][vdu-trigger-post]). If both are
+being destroyed, it ends there: a parent destroys its children one by one, and must not draw what is half gone. Its own
+`destroy()` rejects its promises.
+
+A flight registers with every ancestor, and leaving the registry clears it from every ancestor that holds it, so a
+component that moved while in flight releases its former ancestors too
+([register][vdu-register], [unregister][vdu-unregister]).
 A flight older than five seconds is reported as wedged ([watchdog][vdu-watchdog]). Its ancestors, and every update
 that reaches its scope, keep waiting for the reply. A queued update outside that scope leaves the ancestor it joined
 and flies on its own, keeping its dirty state and promises, and no waiting ancestor takes it back until the reply lands
