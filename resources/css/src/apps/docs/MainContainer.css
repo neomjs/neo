@@ -894,7 +894,7 @@
 
     .docs-class {
         /* On a low window the stage gives up its height before the rows below it do */
-        --stage-height: clamp(180px, 100vh - 560px, 340px);
+        --stage-height: clamp(180px, 100vh - 600px, 340px);
         /* What the component fires stands below its code, inside this height. Whole lines of 20px, and 11px around them */
         --events-height: calc(round(down, var(--stage-height) * .3 - 11px, 20px) + 11px);
 
@@ -926,7 +926,21 @@
 
         .class-more > summary { color: var(--accent); cursor: pointer; font-size: 13.5px; font-weight: 560; }
 
-        .stage-dock { margin-top: 14px; }
+        .class-import { margin-top: 6px; }
+
+        .class-import .md-code-block { display: flex; align-items: center; }
+
+        .class-import .md-code-head { order: 1; background: none; border: 0; padding: 3px; }
+
+        .class-import .md-code-lang { display: none; }
+
+        .class-import pre { flex: 1; padding: 4px 8px; }
+
+        .class-import pre code { font-size: 13px; }
+
+        .class-import small { color: var(--muted); font-size: 12px; }
+
+        .stage-dock { margin-top: 8px; }
 
         /* The first example, running. Its height stands before it has loaded, so nothing below it moves */
         .class-stage {
@@ -981,8 +995,8 @@
                 position: sticky;
                 top: 0;
                 z-index: 1;
-                margin: 4px -13px -14px;
-                padding: 10px 13px 14px;
+                margin: 0 -13px -14px;
+                padding: 8px 13px 14px;
                 background: linear-gradient(to top, transparent, var(--paper) 14px);
             }
 
@@ -1552,6 +1566,11 @@
     }
 
     @container (min-width: 596px) {
+        /* With no code column the event log shares the height budget with the example. */
+        .docs-class .class-stage:has(.stage-events):not(:has(.stage-code)) .stage-body {
+            height: calc(var(--stage-height) - var(--events-height));
+        }
+
         .docs-class .class-stage:has(.stage-code) { grid-template-columns: minmax(0, 1fr) 42%; }
 
         .docs-class .stage-bar { grid-column: 1 / -1; }
@@ -1575,6 +1594,16 @@
         /* Together low enough for the first row of configs to stand on the first screen */
         .docs-class { --stage-height: 154px; --events-height: 27px; }
 
+        .reference-content > .docs-class { padding-top: 10px; }
+
+        .docs-class .extends-line { line-height: 1.4; }
+
+        .docs-class .summary { margin-block: 4px; }
+
+        .docs-class .summary .md-paragraph { font-size: 14px; line-height: 1.4; }
+
+        .docs-class .class-import pre code { font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+
         .docs-class .events-list { height: calc(100% - 6px); margin-block: 3px; }
 
         /* No room for a second window */
@@ -1592,7 +1621,11 @@
         /* With the code open below the component there is no room left for the rows */
         .docs-class .stage-dock:has(.stage-code[open]) { position: static; }
 
-        .docs-class .filter-line { margin-top: 14px; }
+        .docs-class .filter-line { margin-top: 6px; }
+
+        .docs-class .visibility-options { margin-top: 5px; }
+
+        .docs-class .section-heading { margin-top: 7px; }
 
         /* The links scroll sideways here, as the kinds of members do */
         .docs-class .stage-bar .class-examples {
@@ -1613,7 +1646,7 @@
 
         .docs-class .member-filter-input { font-size: 16px; }
 
-        .docs-class .member-card { grid-template-columns: minmax(0, 1fr); }
+        .docs-class .member-card { grid-template-columns: minmax(0, 1fr); padding-block: 8px; }
 
         /* Name and type share a line where both fit */
         .docs-class .member-card > :first-child {

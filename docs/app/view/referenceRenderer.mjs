@@ -262,16 +262,38 @@ function renderThrows(reader, throwsList) {
 }
 
 /**
- * @summary Renders the head of a class page. Below a running example the first config still has to fit on the first
- * screen, so there only the first paragraph of the description stays open.
+ * @summary Shows a copyable import relative to a view in the reader's workspace.
+ * @param {Object} reader
+ * @param {Object} record
+ * @returns {Object[]}
+ */
+function renderImport(reader, record) {
+    let path = record.repoPath || record.source;
+
+    if (!path) return [];
+
+    let prefix = record.isEngineSource && reader.docsRoot.pathname.includes('/node_modules/neo.mjs/') ? 'node_modules/neo.mjs/' : '',
+        code   = `import ${record.importName || record.name} from '../../../${prefix}${path}';`;
+
+    return [{
+        cls: ['class-import'],
+        cn : [
+            renderCodeBlock(reader, {code}),
+            {tag: 'small', text: 'From apps/<name>/view/ — adjust ../ for other depths.'}
+        ]
+    }]
+}
+
+/**
+ * @summary Keeps the first paragraph and import above the example and member list.
  * @param {Object} reader Active reader.
  * @param {Object} record Class record.
  * @returns {Object[]}
  */
 function renderClassIntro(reader, record) {
-    let live    = reader.article.items.length > 0,
-        prose   = record.description ? renderMarkdown(reader, record.description) : [],
-        summary = live ? prose.slice(0, 1) : prose,
+    let prose   = record.description ? renderMarkdown(reader, record.description) : [],
+        fold    = reader.article.items.length > 0 || prose.length > 2,
+        summary = fold ? prose.slice(0, 1) : prose,
         more    = [
             ...prose.slice(summary.length),
             ...renderMixins(reader, record),
@@ -309,7 +331,8 @@ function renderClassIntro(reader, record) {
         ...renderDeprecationNotice(reader, record.deprecated),
         ...renderPractice(reader, record),
         ...(summary.length ? [{cls: ['summary', 'md-prose'], cn: summary}] : []),
-        ...(live && more.length ? [{
+        ...renderImport(reader, record),
+        ...(fold && more.length ? [{
             tag: 'details',
             id : `${reader.id}__more-${record.id}`,
             cls: ['class-more'],
@@ -325,7 +348,9 @@ function renderClassIntro(reader, record) {
  * @returns {Object[]}
  */
 export function renderClass(reader, record) {
-    let allMembers = reader.allClassMembers(record),
+    // Register the intro's copy buttons before the stage can add its own code on a later render.
+    let intro      = renderClassIntro(reader, record),
+        allMembers = reader.allClassMembers(record),
         kinds      = reader.activeMemberKinds,
         filter     = reader.memberFilter.trim(),
         query      = filter.toLowerCase(),
@@ -456,7 +481,7 @@ export function renderClass(reader, record) {
     ];
 
     return [
-        {cls: ['class-intro'], cn: renderClassIntro(reader, record)},
+        {cls: ['class-intro'], cn: intro},
         {tag: 'aside', cls: ['class-rail'], cn: rail},
         {
             cls: ['class-items'],
