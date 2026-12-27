@@ -557,10 +557,10 @@ test.describe('cold-ready contributor runway (#24979 / ADR 0043 slice B)', () =>
             }
         });
 
-        test('300 open issues with 10 open PRs are non-red, and 24 free tickets call for 1 to 26 more', () => {
+        test('300 open issues with 10 open PRs are non-red, and four free tickets call for 1 to 4 more', () => {
             const runway = evaluateColdReadyRunway({
                 at        : POST_CUT_AT,
-                issues    : Array.from({length: 24}, (_, i) => coldIssue({number: 25100 + i})),
+                issues    : Array.from({length: 4}, (_, i) => coldIssue({number: 25100 + i})),
                 repository: REPO_FULL,
                 stock     : {openIssues: 300, openPullRequests: 10}
             });
@@ -573,13 +573,28 @@ test.describe('cold-ready contributor runway (#24979 / ADR 0043 slice B)', () =>
             expect(runway.runway.action).toBe('refill-from-evidence-shelf');
             expect(runway.runway.evidenceShelfFirst).toBe(true);
             expect(runway.runway.evidenceShelf).toEqual(COLD_READY_EVIDENCE_SHELF);
-            expect(runway.runway.recommendedRefillRange).toEqual({max: 26, min: 1});
+            expect(runway.runway.recommendedRefillRange).toEqual({max: 4, min: 1});
             expect(runway.runway.isQuota).toBe(false);
             expect(runway.runway.promoteOnlyThroughExplicitTriage).toBe(true);
             expect(runway.runway.meaningfulCandidateChecks).toEqual(COLD_READY_MEANINGFUL_CANDIDATE_CHECKS)
         });
 
-        test('non-red low-water (<25) prioritizes evidence shelf #24968 toward the 25–50 band (not quota) and respects runner >30m hold', () => {
+        test('five free tickets are enough, and so are forty', () => {
+            for (const length of [5, 40]) {
+                const {runway} = evaluateColdReadyRunway({
+                    at        : POST_CUT_AT,
+                    issues    : Array.from({length}, (_, i) => coldIssue({number: 25100 + i})),
+                    repository: REPO_FULL,
+                    runner    : {medianMinutes: 12, sampleSize: 12},
+                    stock     : {openIssues: 188, openPullRequests: 10}
+                });
+
+                expect([runway.signal, runway.action, runway.needsRefill], `${length} free`).toEqual(['healthy', 'none', false]);
+                expect(runway.recommendedRefillRange).toEqual({max: 0, min: 0})
+            }
+        });
+
+        test('non-red low-water (<5) prioritizes evidence shelf #24968 toward the 5–8 band (not quota) and respects runner >30m hold', () => {
             const lowWater = evaluateColdReadyRunway({
                 at        : POST_CUT_AT,
                 issues    : [coldIssue({number: 25501}), coldIssue({number: 25502})],
@@ -593,7 +608,7 @@ test.describe('cold-ready contributor runway (#24979 / ADR 0043 slice B)', () =>
             expect(lowWater.runway.lowWater).toBe(true);
             expect(lowWater.runway.action).toBe('refill-from-evidence-shelf');
             expect(lowWater.runway.evidenceShelfFirst).toBe(true);
-            expect(lowWater.runway.recommendedRefillRange).toEqual({max: 48, min: 23});
+            expect(lowWater.runway.recommendedRefillRange).toEqual({max: 6, min: 3});
 
             // Runner median > 30 min holds discretionary refill even when stock is non-red
             const runnerRed = evaluateColdReadyRunway({
@@ -1217,11 +1232,11 @@ test.describe('cold-ready contributor runway (#24979 / ADR 0043 slice B)', () =>
             expect(Object.isFrozen(COLD_READY_RUNWAY_POLICY)).toBe(true);
             expect(COLD_READY_RUNWAY_POLICY).toMatchObject({
                 invalidStartEscalationRatio: 0.2,
-                lowWaterThreshold          : 25,
+                lowWaterThreshold          : 5,
                 maxOpenPullRequests        : 25,
                 maxRunnerMedianMinutes     : 30,
-                targetMax                  : 50,
-                targetMin                  : 25
+                targetMax                  : 8,
+                targetMin                  : 5
             });
             expect(Object.isFrozen(COLD_READY_EXCLUDED_CONTEXT_LABELS)).toBe(true);
             expect(Object.isFrozen(COLD_READY_MEANINGFUL_CANDIDATE_CHECKS)).toBe(true);
