@@ -158,13 +158,11 @@ test.describe('cold-ready contributor runway (#24979 / ADR 0043 slice B)', () =>
             expect(runway.readyIssues.find(i => i.number === 25001).hasBothCuratedLabels).toBe(false);
             expect(runway.readyIssues.find(i => i.number === 25002).hasBothCuratedLabels).toBe(false);
             expect(runway.readyIssues.find(i => i.number === 25003).hasBothCuratedLabels).toBe(true);
-            expect(runway.runway.signal).toBe('healthy');
-            expect(runway.runway.lowWater).toBe(false);
-            expect(runway.runway.needsRefill).toBe(false)
+            expect(runway.runway.signal).toBe('low-water')
         });
 
-        test('evaluates 3–5 genuine candidates as healthy non-red runway without triggering refill', () => {
-            for (const count of [3, 4, 5]) {
+        test('evaluates 25 or more genuine candidates as healthy non-red runway without triggering refill', () => {
+            for (const count of [25, 50]) {
                 const issues = Array.from({length: count}, (_, i) =>
                     coldIssue({labels: i % 2 === 0 ? [{name: 'good first issue'}] : [{name: 'good first issue'}, {name: 'help wanted'}], number: 25100 + i})
                 );
@@ -173,7 +171,7 @@ test.describe('cold-ready contributor runway (#24979 / ADR 0043 slice B)', () =>
                     issues,
                     repository: REPO_FULL,
                     runner    : {medianMinutes: 18},
-                    stock     : {openIssues: 42, openPullRequests: 14}
+                    stock     : {openIssues: 42, openPullRequests: 25}
                 });
 
                 expect(runway.complete).toBe(true);
@@ -524,15 +522,11 @@ test.describe('cold-ready contributor runway (#24979 / ADR 0043 slice B)', () =>
         });
     });
 
-    test.describe('AC-3: red queue guard (>50 issues / >25 PRs), projected edges, runner hold, unknown hold, non-red low-water shelf-first', () => {
-        test('holds discretionary refill when red (>50 issues, >25 PRs, or projected edges) even at 0 cold-ready', () => {
+    test.describe('AC-3: red queue guard (>25 PRs), projected edge, runner hold, unknown hold, non-red low-water shelf-first', () => {
+        test('holds discretionary refill when red (>25 PRs or the projected edge) even at 0 cold-ready', () => {
             const cases = [
-                {expectedReason: 'issues-ceiling-exceeded',           openIssues: 51, openPullRequests: 10},
-                {expectedReason: 'issues-ceiling-exceeded',           openIssues: 95, openPullRequests: 39},
-                {expectedReason: 'prs-ceiling-exceeded',              openIssues: 40, openPullRequests: 26},
-                {expectedReason: 'projected-issues-ceiling-exceeded', openIssues: 50, openPullRequests: 20},
-                {expectedReason: 'projected-issues-ceiling-exceeded', openIssues: 50, openPullRequests: 25},
-                {expectedReason: 'projected-prs-ceiling-exceeded',    openIssues: 40, openPullRequests: 25, plannedNewPullRequests: 1}
+                {expectedReason: 'prs-ceiling-exceeded',           openIssues: 40, openPullRequests: 26},
+                {expectedReason: 'projected-prs-ceiling-exceeded', openIssues: 40, openPullRequests: 25, plannedNewPullRequests: 1}
             ];
 
             for (const c of cases) {
@@ -563,30 +557,29 @@ test.describe('cold-ready contributor runway (#24979 / ADR 0043 slice B)', () =>
             }
         });
 
-        test('49 open issues / 25 open PRs is non-red and caps refill headroom at 1 so projected stock never exceeds 50', () => {
+        test('300 open issues with 10 open PRs are non-red, and 24 free tickets call for 1 to 26 more', () => {
             const runway = evaluateColdReadyRunway({
                 at        : POST_CUT_AT,
-                issues    : [],
+                issues    : Array.from({length: 24}, (_, i) => coldIssue({number: 25100 + i})),
                 repository: REPO_FULL,
-                stock     : {openIssues: 49, openPullRequests: 25}
+                stock     : {openIssues: 300, openPullRequests: 10}
             });
 
             expect(runway.stock.state).toBe('non-red');
-            expect(runway.stock.projectedOpenIssues).toBe(50);
-            expect(runway.stock.headroomIssues).toBe(1);
+            expect(runway.stock.openIssues).toBe(300);
             expect(runway.runway.signal).toBe('low-water');
             expect(runway.runway.capacityAllowsRefill).toBe(true);
             expect(runway.runway.lowWater).toBe(true);
             expect(runway.runway.action).toBe('refill-from-evidence-shelf');
             expect(runway.runway.evidenceShelfFirst).toBe(true);
             expect(runway.runway.evidenceShelf).toEqual(COLD_READY_EVIDENCE_SHELF);
-            expect(runway.runway.recommendedRefillRange).toEqual({max: 1, min: 1});
+            expect(runway.runway.recommendedRefillRange).toEqual({max: 26, min: 1});
             expect(runway.runway.isQuota).toBe(false);
             expect(runway.runway.promoteOnlyThroughExplicitTriage).toBe(true);
             expect(runway.runway.meaningfulCandidateChecks).toEqual(COLD_READY_MEANINGFUL_CANDIDATE_CHECKS)
         });
 
-        test('non-red low-water (<3) prioritizes evidence shelf #24968 toward 3–5 goal (not quota) and respects runner >30m hold', () => {
+        test('non-red low-water (<25) prioritizes evidence shelf #24968 toward the 25–50 band (not quota) and respects runner >30m hold', () => {
             const lowWater = evaluateColdReadyRunway({
                 at        : POST_CUT_AT,
                 issues    : [coldIssue({number: 25501}), coldIssue({number: 25502})],
@@ -600,7 +593,7 @@ test.describe('cold-ready contributor runway (#24979 / ADR 0043 slice B)', () =>
             expect(lowWater.runway.lowWater).toBe(true);
             expect(lowWater.runway.action).toBe('refill-from-evidence-shelf');
             expect(lowWater.runway.evidenceShelfFirst).toBe(true);
-            expect(lowWater.runway.recommendedRefillRange).toEqual({max: 3, min: 1});
+            expect(lowWater.runway.recommendedRefillRange).toEqual({max: 48, min: 23});
 
             // Runner median > 30 min holds discretionary refill even when stock is non-red
             const runnerRed = evaluateColdReadyRunway({
@@ -1214,7 +1207,7 @@ test.describe('cold-ready contributor runway (#24979 / ADR 0043 slice B)', () =>
 
     test.describe('AC-4: stable Brain consumer contract and post-deployment observation/falsifier evaluator', () => {
         test('exports frozen policy constants and contract version for downstream Brain consumption', () => {
-            expect(COLD_READY_CONTRACT_VERSION).toBe(1);
+            expect(COLD_READY_CONTRACT_VERSION).toBe(2);
             expect(Object.isFrozen(COLD_READY_EVIDENCE_SHELF)).toBe(true);
             expect(COLD_READY_EVIDENCE_SHELF).toEqual({
                 number    : 24968,
@@ -1224,12 +1217,11 @@ test.describe('cold-ready contributor runway (#24979 / ADR 0043 slice B)', () =>
             expect(Object.isFrozen(COLD_READY_RUNWAY_POLICY)).toBe(true);
             expect(COLD_READY_RUNWAY_POLICY).toMatchObject({
                 invalidStartEscalationRatio: 0.2,
-                lowWaterThreshold          : 3,
-                maxOpenIssues              : 50,
+                lowWaterThreshold          : 25,
                 maxOpenPullRequests        : 25,
                 maxRunnerMedianMinutes     : 30,
-                targetMax                  : 5,
-                targetMin                  : 3
+                targetMax                  : 50,
+                targetMin                  : 25
             });
             expect(Object.isFrozen(COLD_READY_EXCLUDED_CONTEXT_LABELS)).toBe(true);
             expect(Object.isFrozen(COLD_READY_MEANINGFUL_CANDIDATE_CHECKS)).toBe(true);
