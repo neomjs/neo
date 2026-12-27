@@ -87,6 +87,82 @@ class History extends Base {
     }
 
     /**
+     * @summary Returns whether a value is strictly lossless JSON data without coercion or cycles.
+     * Accepts `null`, `boolean`, `string`, finite `number`, dense arrays with no holes, `undefined`
+     * elements or extra enumerable properties, and prototype-less or `Object` objects whose own
+     * enumerable values all pass without cycles. Refuses `undefined`, `NaN`, `±Infinity`, functions,
+     * symbols, bigints and class instances.
+     * @param {*}   value            Candidate value to inspect
+     * @param {Set} [path=new Set()] Objects currently on the traversal stack, to refuse cycles
+     * @returns {Boolean}
+     * @protected
+     * @static
+     */
+    static isJsonData(value, path=new Set()) {
+        if (value === null) {
+            return true
+        }
+
+        let type = typeof value;
+
+        if (type === 'boolean' || type === 'string') {
+            return true
+        }
+
+        if (type === 'number') {
+            return Number.isFinite(value)
+        }
+
+        if (type !== 'object' || path.has(value)) {
+            return false
+        }
+
+        let proto = Object.getPrototypeOf(value);
+
+        if (!Array.isArray(value) && proto !== Object.prototype && proto !== null) {
+            return false
+        }
+
+        path.add(value);
+
+        let valid = true;
+
+        if (Array.isArray(value)) {
+            let i   = 0,
+                len = value.length;
+
+            if (Object.keys(value).length !== len) {
+                valid = false
+            } else {
+                for (; i < len; i++) {
+                    if (!Object.prototype.propertyIsEnumerable.call(value, i) || !History.isJsonData(value[i], path)) {
+                        valid = false;
+                        break
+                    }
+                }
+            }
+        } else {
+            valid = Object.values(value).every(item => History.isJsonData(item, path))
+        }
+
+        path.delete(value);
+
+        return valid
+    }
+
+    /**
+     * @summary Returns whether a row `id` can be persisted losslessly and keyed without stringification.
+     * Accepts any string (including `''`) or finite number (including `0`).
+     * @param {*} id Candidate row identifier
+     * @returns {Boolean}
+     * @protected
+     * @static
+     */
+    static isPersistableId(id) {
+        return typeof id === 'string' || (typeof id === 'number' && Number.isFinite(id))
+    }
+
+    /**
      * Whether a value is plain data: JSON-shaped primitives, arrays and prototype-less or `Object` objects,
      * nested to any depth, without a cycle. Functions, symbols, bigints, class instances, `Date`, `Map` and
      * friends are not — a history row is data that serializes, never code or live state.
@@ -326,6 +402,42 @@ class History extends Base {
     }
 
     /**
+     * @summary Exports the retained rows, cursor, bound and sequence as clone-safe, lossless plain JSON
+     * data without runtime instance metadata.
+     * @returns {{version: Number, cursor: Number, depth: Number, sequence: Number, rows: Object[]}}
+     */
+    exportState() {
+        let me = this,
+            i, len, row, rows;
+
+        if (!me.#rows || me.isDestroying) {
+            throw new TypeError(`${me.className}: cannot export state from a retired history`)
+        }
+
+        rows = me.rows;
+
+        for (i = 0, len = rows.length; i < len; i++) {
+            row = rows[i];
+
+            if (!History.isPersistableId(row?.id)) {
+                throw new TypeError(`${me.className}: row at index ${i} must have a string or finite number id`)
+            }
+
+            if (!History.isJsonData(row)) {
+                throw new TypeError(`${me.className}: row ${String(row.id)} must be strict JSON data without undefined, NaN, Infinity or extra array keys`)
+            }
+        }
+
+        return {
+            version : 1,
+            cursor  : me.cursor,
+            depth   : me.depth,
+            sequence: me.sequence,
+            rows    : me.copy(rows)
+        }
+    }
+
+    /**
      * The retained row with this id, or `null`.
      * @param {String} id
      * @returns {Object|null}
@@ -349,6 +461,40 @@ class History extends Base {
      */
     has(id) {
         return this.#rows?.has(id) ?? false
+    }
+
+    /**
+     * @summary Validates and atomically restores a previously exported plain-JSON history snapshot
+     * without emitting Collection mutation events; leaves prior state untouched on any validation error.
+     * @param {Object} state Plain-JSON snapshot produced by {@link #exportState}
+     */
+    hydrateState(state) {
+        let me   = this,
+            rows = me.#rows;
+
+        if (!rows || me.isDestroying) {
+            throw new TypeError(`${me.className}: cannot hydrate a retired history`)
+        }
+
+        me.validateHydrateState(state);
+
+        let clonedRows = me.copy(state.rows).map(row => History.deepFreeze(row));
+
+        rows.startUpdate(true);
+
+        try {
+            rows.splice(0, rows.getRange().length);
+            rows.add(clonedRows)
+        } finally {
+            rows.endUpdate(true)
+        }
+
+        me.#checkpoints = new WeakMap();
+        me.set({
+            cursor  : state.cursor,
+            depth   : state.depth,
+            sequence: state.sequence
+        })
     }
 
     /**
@@ -450,6 +596,89 @@ class History extends Base {
         me.cursor--;
 
         return row
+    }
+
+    /**
+     * @summary Validates an exported state payload before {@link #hydrateState} mutates any history state.
+     * @param {Object} state Candidate plain-JSON snapshot to validate
+     * @protected
+     */
+    validateHydrateState(state) {
+        let me = this,
+            i, len, prevSequence, proto, row, seenIds;
+
+        if (!state || typeof state !== 'object' || Array.isArray(state)) {
+            throw new TypeError(`${me.className}: state must be a plain object`)
+        }
+
+        proto = Object.getPrototypeOf(state);
+
+        if (proto !== Object.prototype && proto !== null) {
+            throw new TypeError(`${me.className}: state must be a plain object`)
+        }
+
+        if (state.version !== 1) {
+            throw new RangeError(`${me.className}: unsupported state version ${state.version}`)
+        }
+
+        if (!History.isValidDepth(state.depth)) {
+            throw new RangeError(`${me.className}: depth must be a positive integer, got ${state.depth}`)
+        }
+
+        if (!Array.isArray(state.rows)) {
+            throw new TypeError(`${me.className}: state.rows must be an array`)
+        }
+
+        if (state.rows.length > state.depth) {
+            throw new RangeError(`${me.className}: rows length (${state.rows.length}) exceeds depth (${state.depth})`)
+        }
+
+        if (!Number.isInteger(state.cursor) || state.cursor < -1 || state.cursor >= state.rows.length) {
+            throw new RangeError(`${me.className}: cursor must be an integer in [-1, ${state.rows.length - 1}], got ${state.cursor}`)
+        }
+
+        if (!Number.isSafeInteger(state.sequence) || state.sequence < 0 || state.sequence >= Number.MAX_SAFE_INTEGER) {
+            throw new RangeError(`${me.className}: sequence must be a non-negative safe integer below ${Number.MAX_SAFE_INTEGER}, got ${state.sequence}`)
+        }
+
+        prevSequence = 0;
+        seenIds      = new Set();
+
+        for (i = 0, len = state.rows.length; i < len; i++) {
+            row = state.rows[i];
+
+            if (!row || typeof row !== 'object' || Array.isArray(row)) {
+                throw new TypeError(`${me.className}: row at index ${i} must be a plain object`)
+            }
+
+            if (!History.isPersistableId(row.id)) {
+                throw new TypeError(`${me.className}: row at index ${i} must have a string or finite number id`)
+            }
+
+            if (!History.isJsonData(row)) {
+                throw new TypeError(`${me.className}: row ${String(row.id)} must be a strict JSON object without undefined, NaN, Infinity, extra array keys or cycles`)
+            }
+
+            if (seenIds.has(row.id)) {
+                throw new Error(`${me.className}: duplicate row id ${String(row.id)}`)
+            }
+
+            seenIds.add(row.id);
+
+            if (!Number.isSafeInteger(row.sequence) || row.sequence < 1 || row.sequence >= Number.MAX_SAFE_INTEGER) {
+                throw new RangeError(`${me.className}: row ${String(row.id)} sequence must be a positive safe integer below ${Number.MAX_SAFE_INTEGER}, got ${row.sequence}`)
+            }
+
+            if (row.sequence <= prevSequence) {
+                throw new RangeError(`${me.className}: row ${String(row.id)} sequence (${row.sequence}) must exceed previous sequence (${prevSequence})`)
+            }
+
+            prevSequence = row.sequence
+        }
+
+        if (state.sequence < prevSequence) {
+            throw new RangeError(`${me.className}: sequence (${state.sequence}) must be >= max row sequence (${prevSequence})`)
+        }
     }
 }
 
