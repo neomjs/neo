@@ -588,6 +588,8 @@ class Provider extends Base {
             compiled = Expression.parse(formatter);
 
             if (compiled.error) {
+                me.destroyBindingEffect(componentId, configKey);
+                Neo.get(componentId)?.[twoWayBindingSymbol]?.delete(configKey);
                 me.reportBindingError({
                     componentId,
                     configKey,
@@ -652,16 +654,11 @@ class Provider extends Base {
      * @protected
      */
     createBindingEffect({componentId, configKey, fn}) {
-        let me        = this,
-            mapKey    = `${componentId}-${configKey}`,
-            oldEffect = me.#bindingEffects.get(mapKey),
+        let me     = this,
+            mapKey = `${componentId}-${configKey}`,
             cleanup, effect;
 
-        if (oldEffect) {
-            me.#bindingCleanups.get(mapKey)?.();
-            me.#bindingCleanups.delete(mapKey);
-            oldEffect.destroy()
-        }
+        me.destroyBindingEffect(componentId, configKey);
 
         effect = new Effect(() => {
             let component = Neo.get(componentId);
@@ -693,8 +690,8 @@ class Provider extends Base {
      * @param {Neo.component.Base} component The component instance whose bindings are to be created.
      */
     createBindings(component) {
-        let me               = this,
-            hasTwoWayBinding = false;
+        let me             = this,
+            twoWayBindings = new Map();
 
         Object.entries(component.bind || {}).forEach(([configKey, value]) => {
             let key    = value,
@@ -707,7 +704,8 @@ class Provider extends Base {
             }
 
             if (twoWay) {
-                if (!Neo.isString(key) || !Expression.isPlainPath(key)) {
+                if (!Neo.isString(key) || !Expression.isPlainPath(key) || me.isStoreValue(key)) {
+                    me.destroyBindingEffect(component.id, configKey);
                     me.reportBindingError({
                         componentId: component.id,
                         configKey,
@@ -718,7 +716,7 @@ class Provider extends Base {
                     return
                 }
 
-                hasTwoWayBinding = true
+                twoWayBindings.set(configKey, key)
             }
 
             // Determine if it's a store binding or a data binding.
@@ -730,9 +728,11 @@ class Provider extends Base {
             }
         });
 
-        // Mark the component if it has any two-way bindings, for internal tracking.
-        if (hasTwoWayBinding) {
-            component[twoWayBindingSymbol] = true
+        // Mark the component with its admitted two-way bindings map, or clear it when none remain.
+        if (twoWayBindings.size > 0) {
+            component[twoWayBindingSymbol] = twoWayBindings
+        } else {
+            delete component[twoWayBindingSymbol]
         }
     }
 
@@ -822,6 +822,25 @@ class Provider extends Base {
         me.#standIn?.destroy();
 
         super.destroy()
+    }
+
+    /**
+     * @summary Destroys the active binding effect and its destruction observer for a component config, if any.
+     * @param {String} componentId
+     * @param {String} configKey
+     * @protected
+     */
+    destroyBindingEffect(componentId, configKey) {
+        let me        = this,
+            mapKey    = `${componentId}-${configKey}`,
+            oldEffect = me.#bindingEffects.get(mapKey);
+
+        if (oldEffect) {
+            me.#bindingCleanups.get(mapKey)?.();
+            me.#bindingCleanups.delete(mapKey);
+            oldEffect.destroy();
+            me.#bindingEffects.delete(mapKey)
+        }
     }
 
     /**

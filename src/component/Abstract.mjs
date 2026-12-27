@@ -288,10 +288,11 @@ class Abstract extends Base {
             if (me._skipTwoWayPush === key) {
                 return;
             }
-            let binding = me.bind?.[key];
 
-            if (binding?.twoWay) {
-                this.getStateProvider()?.setData(binding.key, value)
+            let dataKey = me[twoWayBindingSymbol].get(key);
+
+            if (dataKey) {
+                this.getStateProvider()?.setData(dataKey, value)
             }
         }
     }

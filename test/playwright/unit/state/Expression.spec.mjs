@@ -432,23 +432,131 @@ test.describe('Neo.state.Expression & Provider declarative bindings (#25291)', (
         try {
             const provider = component.getStateProvider();
 
-            // Invalid twoWay binding was refused and never bound
+            // Invalid twoWay binding was refused at init and never created the literal expression key
             expect(reported.length).toBe(1);
             expect(reported[0].componentId).toBe(component.id);
             expect(reported[0].configKey).toBe('hidden');
             expect(reported[0].message).toMatch(/twoWay/i);
             expect(component.hidden).toBe(false);
+            expect(provider.getData('!ready')).toBeUndefined();
+            expect(provider.getDataConfig('!ready')).toBeNull();
 
-            // Valid twoWay plain-path binding works in both directions
+            // Subsequent component edits to the refused twoWay config must not write back either
+            component.hidden = true;
+            expect(provider.getData('!ready')).toBeUndefined();
+            expect(provider.getDataConfig('!ready')).toBeNull();
+            expect(provider.getData('ready')).toBe(false);
+
+            // Valid twoWay plain-path sibling still works in both directions
             expect(component.name).toBe('hello');
             expect(component.text).toBe('hello!');
 
             component.name = 'world';
             expect(provider.getData('label')).toBe('world');
-            expect(component.text).toBe('world!')
+            expect(component.text).toBe('world!');
+
+            provider.setData('label', 'again');
+            expect(component.name).toBe('again');
+            expect(component.text).toBe('again!')
         } finally {
             component.destroy()
         }
+    });
+
+    test('rebinding a config to a refused expression or invalid twoWay retires the prior binding effect cleanly', () => {
+        const reported = [];
+
+        class RebindSpyProvider extends StateProvider {
+            static config = {
+                className: 'Test.Unit.State.Expression.RebindSpyProvider'
+            }
+
+            emitBindingError(data) {
+                reported.push(data)
+            }
+        }
+        RebindSpyProvider = Neo.setupClass(RebindSpyProvider);
+
+        const component = Neo.create(ExpressionMockComponent, {
+            stateProvider: {
+                module: RebindSpyProvider,
+                data  : {
+                    label: 'hello',
+                    other: 'replacement',
+                    ready: false
+                }
+            },
+            bind: {
+                name: {key: 'label', twoWay: true},
+                text: 'label'
+            }
+        });
+
+        const provider = component.getStateProvider();
+
+        try {
+            expect(component.text).toBe('hello');
+            expect(component.name).toBe('hello');
+
+            // Replace text with a syntax-broken template: prior effect on `label` must retire
+            component.bind = {
+                name: {key: 'label', twoWay: true},
+                text: '{broken + }'
+            };
+            provider.createBindings(component);
+
+            expect(reported.length).toBe(1);
+            expect(reported[0].configKey).toBe('text');
+            expect(reported[0].position).toBe(11);
+
+            component.text = 'manual';
+            provider.setData('label', 'after');
+            expect(component.text).toBe('manual');
+            expect(component.name).toBe('after');
+
+            // Subsequent valid rebind on `text` succeeds
+            component.bind = {
+                name: {key: 'label', twoWay: true},
+                text: 'other'
+            };
+            provider.createBindings(component);
+            expect(component.text).toBe('replacement');
+
+            provider.setData('other', 'updated');
+            expect(component.text).toBe('updated');
+
+            // Replace both `text` and previously-twoWay `name` with refused twoWay expressions
+            component.bind = {
+                name: {key: '!ready', twoWay: true},
+                text: {key: '!ready', twoWay: true}
+            };
+            provider.createBindings(component);
+
+            expect(reported.length).toBe(3);
+
+            component.text = 'manual-twoWay';
+            component.name = 'manual-name';
+            provider.setData('other', 'ignored-other');
+            provider.setData('label', 'ignored-label');
+
+            expect(component.text).toBe('manual-twoWay');
+            expect(component.name).toBe('manual-name');
+            expect(provider.getData('!ready')).toBeUndefined();
+            expect(provider.getDataConfig('!ready')).toBeNull();
+            expect(provider.getData('label')).toBe('ignored-label');
+
+            // Rebinding again to a valid path works and destroys cleanly on component teardown
+            component.bind = {text: 'other'};
+            provider.createBindings(component);
+            expect(component.text).toBe('ignored-other')
+        } finally {
+            component.destroy()
+        }
+
+        // Teardown stays clean with no stale effects firing after destroy
+        provider.setData('other', 'post-destroy');
+        provider.setData('label', 'post-destroy');
+        expect(component.isDestroyed).toBe(true)
     });
 
     test('operators, array literals, null-safe intermediate steps, escaped braces, single-interpolation type preservation, and Provider#evaluateExpression', () => {
