@@ -11,13 +11,40 @@ export const ordersPerPage = 50;
  */
 class MainStore extends Store {
     static config = {
+        /**
+         * @member {String} className='Neo.examples.grid.serverSide.MainStore'
+         * @protected
+         */
         className   : 'Neo.examples.grid.serverSide.MainStore',
+        /**
+         * @member {Neo.data.Model} model=Model
+         */
         model       : Model,
+        /**
+         * Rows requested per page; the toolbar's rows-per-page dropdown starts from the same value.
+         * @member {Number} pageSize=ordersPerPage
+         */
         pageSize    : ordersPerPage,
+        /**
+         * Routes reads through the in-memory simulated server, which returns one page and the filtered total.
+         * @member {Object} pipeline={connection:{module:SimulatedConnection}}
+         */
+        pipeline    : {connection: {module: SimulatedConnection}},
+        /**
+         * Sends the country filter to the simulated server instead of filtering the held page.
+         * @member {Boolean} remoteFilter=true
+         */
         remoteFilter: true,
+        /**
+         * Sends the column sort to the simulated server instead of sorting the held page.
+         * @member {Boolean} remoteSort=true
+         */
         remoteSort  : true,
-        sorters     : [{property: 'id', direction: 'ASC'}],
-        pipeline    : {connection: {module: SimulatedConnection}}
+        /**
+         * Initial sort sent with the first request; the server orders the full dataset before slicing.
+         * @member {Object[]} sorters=[{property:'id',direction:'ASC'}]
+         */
+        sorters     : [{property: 'id', direction: 'ASC'}]
     }
 }
 
