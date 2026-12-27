@@ -837,5 +837,210 @@ test.describe('Neo.manager.transaction.History — frozen rows and the cursor', 
         } finally {
             custom.destroy()
         }
+    });
+
+    test('hydrateState completes silent row replacement and retires prior checkpoints before depth observers run', () => {
+        history.append({id: 'stale', kind: 'old'});
+
+        const oldCheckpoint = history.captureState(),
+              observations  = [];
+
+        history.observeConfig(history, 'depth', (newDepth, oldDepth) => {
+            let restoreError = null;
+
+            try {
+                history.restoreState(oldCheckpoint)
+            } catch (error) {
+                restoreError = error
+            }
+
+            observations.push({
+                canRedo  : history.canRedo,
+                count    : history.count,
+                currentId: history.current?.id,
+                cursor   : history.cursor,
+                newDepth,
+                oldDepth,
+                redoId   : history.peek('redo')?.id,
+                restoreError,
+                rowIds   : history.rows.map(row => row.id),
+                sequence : history.sequence
+            })
+        });
+
+        history.hydrateState({
+            version : 1,
+            cursor  : 2,
+            depth   : 5,
+            sequence: 10,
+            rows    : [
+                {id: 0, sequence: 7, kind: 'zero'},
+                {id: 7, sequence: 8, kind: 'num'},
+                {id: '7', sequence: 9, kind: 'str'},
+                {id: '', sequence: 10, kind: 'empty'}
+            ]
+        });
+
+        expect(observations).toHaveLength(1);
+        expect(observations[0]).toMatchObject({
+            canRedo  : true,
+            count    : 4,
+            currentId: '7',
+            cursor   : 2,
+            newDepth : 5,
+            oldDepth : 3,
+            redoId   : '',
+            rowIds   : [0, 7, '7', ''],
+            sequence : 10
+        });
+        expect(observations[0].restoreError).toBeInstanceOf(TypeError);
+        expect(observations[0].restoreError.message).toMatch(/belong to this live history/);
+
+        expect(history.exportState()).toEqual({
+            version : 1,
+            cursor  : 2,
+            depth   : 5,
+            sequence: 10,
+            rows    : [
+                {id: 0, sequence: 7, kind: 'zero'},
+                {id: 7, sequence: 8, kind: 'num'},
+                {id: '7', sequence: 9, kind: 'str'},
+                {id: '', sequence: 10, kind: 'empty'}
+            ]
+        });
+
+        // A rejected import must leave an issued checkpoint usable.
+        const liveCheckpoint = history.captureState(),
+              beforeBytes    = JSON.stringify(history);
+
+        expect(() => history.hydrateState({
+            version : 1,
+            cursor  : 0,
+            depth   : 6,
+            sequence: Number.MAX_SAFE_INTEGER,
+            rows    : [{id: 'bad', sequence: Number.MAX_SAFE_INTEGER}]
+        })).toThrow(RangeError);
+
+        expect(JSON.stringify(history)).toBe(beforeBytes);
+
+        history.append({id: 'after-reject', kind: 'next'});
+        history.restoreState(liveCheckpoint);
+        expect(JSON.stringify(history)).toBe(beforeBytes)
+    });
+
+    test('exportState and hydrateState reject arrays with extra enumerable properties while keeping dense arrays and shared acyclic references valid', () => {
+        const withUnit      = Object.assign([1], {unit: 'ms'}),
+              withUndef     = Object.assign([1], {unit: undefined}),
+              emptyWithProp = Object.assign([], {unit: 'ms'}),
+              nonEnumIndex  = Object.defineProperty(Object.assign([1], {unit: 'ms'}), 0, {value: 1, enumerable: false}),
+              sharedArray   = [1, 'two', {nested: true}],
+              sharedWrapper = {left: sharedArray, right: sharedArray};
+
+        expect(History.isJsonData(withUnit)).toBe(false);
+        expect(History.isJsonData(withUndef)).toBe(false);
+        expect(History.isJsonData(emptyWithProp)).toBe(false);
+        expect(History.isJsonData(nonEnumIndex)).toBe(false);
+        expect(History.isJsonData([1, 2, {ok: true}])).toBe(true);
+        expect(History.isJsonData(sharedWrapper)).toBe(true);
+
+        // append() / isPlainData() stay unchanged, while exportState() refuses lossy array expandos.
+        for (const badArray of [withUnit, withUndef, emptyWithProp]) {
+            const h = Neo.create(History, {depth: 2});
+
+            try {
+                const row = h.append({id: 'arr', data: badArray});
+
+                expect(row.id).toBe('arr');
+                expect(() => h.exportState()).toThrow(TypeError)
+            } finally {
+                h.destroy()
+            }
+        }
+
+        // hydrateState() refuses array expandos and leaves prior state untouched.
+        history.append({id: 'keep', kind: 'ok'});
+        const beforeBytes = JSON.stringify(history);
+
+        for (const badArray of [withUnit, withUndef, emptyWithProp, nonEnumIndex]) {
+            expect(() => history.hydrateState({
+                version : 1,
+                cursor  : 0,
+                depth   : 3,
+                sequence: 1,
+                rows    : [{id: 'bad', sequence: 1, data: badArray}]
+            })).toThrow(TypeError);
+            expect(JSON.stringify(history)).toBe(beforeBytes)
+        }
+
+        // Shared acyclic arrays round-trip cleanly.
+        const source = Neo.create(History, {depth: 3});
+
+        try {
+            source.append({id: 'shared', payload: sharedWrapper});
+            const exported = source.exportState();
+
+            history.hydrateState(JSON.parse(JSON.stringify(exported)));
+            expect(history.get('shared').payload).toEqual(sharedWrapper)
+        } finally {
+            source.destroy()
+        }
+    });
+
+    test('hydrateState rejects exhausted or unsafe sequence counters while keeping the existing id domain separate', () => {
+        history.append({id: 'keep', kind: 'ok'});
+        const beforeBytes = JSON.stringify(history);
+
+        for (const badSnapshot of [
+            {
+                version : 1,
+                cursor  : 0,
+                depth   : 3,
+                sequence: 9007199254740992,
+                rows    : [{id: 'unsafe', sequence: 9007199254740992}]
+            },
+            {
+                version : 1,
+                cursor  : 0,
+                depth   : 3,
+                sequence: Number.MAX_SAFE_INTEGER,
+                rows    : [{id: 'exhausted', sequence: Number.MAX_SAFE_INTEGER}]
+            },
+            {
+                version : 1,
+                cursor  : 0,
+                depth   : 3,
+                sequence: Number.MAX_SAFE_INTEGER,
+                rows    : [{id: 'exhausted-head', sequence: 1}]
+            },
+            {
+                version : 1,
+                cursor  : -1,
+                depth   : 3,
+                sequence: Number.MAX_SAFE_INTEGER,
+                rows    : []
+            }
+        ]) {
+            expect(() => history.hydrateState(badSnapshot)).toThrow(RangeError);
+            expect(JSON.stringify(history)).toBe(beforeBytes)
+        }
+
+        // One below MAX_SAFE_INTEGER is still incrementable by append() without duplicating sequence.
+        const nearLimit = Number.MAX_SAFE_INTEGER - 1;
+
+        history.hydrateState({
+            version : 1,
+            cursor  : 0,
+            depth   : 3,
+            sequence: nearLimit,
+            rows    : [{id: 9007199254740992, sequence: nearLimit}]
+        });
+
+        expect(History.isPersistableId(9007199254740992)).toBe(true);
+        expect(history.has(9007199254740992)).toBe(true);
+
+        const next = history.append({id: 'next', kind: 'after-near-limit'});
+
+        expect(next.sequence).toBe(Number.MAX_SAFE_INTEGER);
+        expect(next.sequence).toBeGreaterThan(nearLimit)
     })
 });

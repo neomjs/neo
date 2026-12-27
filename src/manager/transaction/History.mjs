@@ -87,9 +87,10 @@ class History extends Base {
     }
 
     /**
-     * Whether a value is strictly lossless JSON data: `null`, `boolean`, `string`, finite `number`,
-     * dense arrays with no holes or `undefined` elements, and prototype-less or `Object` objects whose
-     * own enumerable values all pass without cycles. Refuses `undefined`, `NaN`, `±Infinity`, functions,
+     * @summary Returns whether a value is strictly lossless JSON data without coercion or cycles.
+     * Accepts `null`, `boolean`, `string`, finite `number`, dense arrays with no holes, `undefined`
+     * elements or extra enumerable properties, and prototype-less or `Object` objects whose own
+     * enumerable values all pass without cycles. Refuses `undefined`, `NaN`, `±Infinity`, functions,
      * symbols, bigints and class instances.
      * @param {*}   value            Candidate value to inspect
      * @param {Set} [path=new Set()] Objects currently on the traversal stack, to refuse cycles
@@ -130,10 +131,14 @@ class History extends Base {
             let i   = 0,
                 len = value.length;
 
-            for (; i < len; i++) {
-                if (!Object.hasOwn(value, i) || !History.isJsonData(value[i], path)) {
-                    valid = false;
-                    break
+            if (Object.keys(value).length !== len) {
+                valid = false
+            } else {
+                for (; i < len; i++) {
+                    if (!Object.prototype.propertyIsEnumerable.call(value, i) || !History.isJsonData(value[i], path)) {
+                        valid = false;
+                        break
+                    }
                 }
             }
         } else {
@@ -146,8 +151,8 @@ class History extends Base {
     }
 
     /**
-     * Whether a row `id` can be persisted losslessly and keyed without stringification: a string
-     * (including `''`) or a finite number (including `0`).
+     * @summary Returns whether a row `id` can be persisted losslessly and keyed without stringification.
+     * Accepts any string (including `''`) or finite number (including `0`).
      * @param {*} id Candidate row identifier
      * @returns {Boolean}
      * @protected
@@ -419,7 +424,7 @@ class History extends Base {
             }
 
             if (!History.isJsonData(row)) {
-                throw new TypeError(`${me.className}: row ${String(row.id)} must be strict JSON data without undefined, NaN or Infinity`)
+                throw new TypeError(`${me.className}: row ${String(row.id)} must be strict JSON data without undefined, NaN, Infinity or extra array keys`)
             }
         }
 
@@ -479,16 +484,17 @@ class History extends Base {
 
         try {
             rows.splice(0, rows.getRange().length);
-            rows.add(clonedRows);
-            me.set({
-                cursor  : state.cursor,
-                depth   : state.depth,
-                sequence: state.sequence
-            });
-            me.#checkpoints = new WeakMap()
+            rows.add(clonedRows)
         } finally {
             rows.endUpdate(true)
         }
+
+        me.#checkpoints = new WeakMap();
+        me.set({
+            cursor  : state.cursor,
+            depth   : state.depth,
+            sequence: state.sequence
+        })
     }
 
     /**
@@ -631,8 +637,8 @@ class History extends Base {
             throw new RangeError(`${me.className}: cursor must be an integer in [-1, ${state.rows.length - 1}], got ${state.cursor}`)
         }
 
-        if (!Number.isInteger(state.sequence) || state.sequence < 0) {
-            throw new RangeError(`${me.className}: sequence must be a non-negative integer, got ${state.sequence}`)
+        if (!Number.isSafeInteger(state.sequence) || state.sequence < 0 || state.sequence >= Number.MAX_SAFE_INTEGER) {
+            throw new RangeError(`${me.className}: sequence must be a non-negative safe integer below ${Number.MAX_SAFE_INTEGER}, got ${state.sequence}`)
         }
 
         prevSequence = 0;
@@ -650,7 +656,7 @@ class History extends Base {
             }
 
             if (!History.isJsonData(row)) {
-                throw new TypeError(`${me.className}: row ${String(row.id)} must be a strict JSON object without undefined, NaN, Infinity or cycles`)
+                throw new TypeError(`${me.className}: row ${String(row.id)} must be a strict JSON object without undefined, NaN, Infinity, extra array keys or cycles`)
             }
 
             if (seenIds.has(row.id)) {
@@ -659,8 +665,8 @@ class History extends Base {
 
             seenIds.add(row.id);
 
-            if (!Number.isInteger(row.sequence) || row.sequence < 1) {
-                throw new RangeError(`${me.className}: row ${String(row.id)} sequence must be a positive integer, got ${row.sequence}`)
+            if (!Number.isSafeInteger(row.sequence) || row.sequence < 1 || row.sequence >= Number.MAX_SAFE_INTEGER) {
+                throw new RangeError(`${me.className}: row ${String(row.id)} sequence must be a positive safe integer below ${Number.MAX_SAFE_INTEGER}, got ${row.sequence}`)
             }
 
             if (row.sequence <= prevSequence) {
