@@ -420,5 +420,272 @@ test.describe('Neo.manager.transaction.History — frozen rows and the cursor', 
         expect(history.has('x')).toBe(false);
 
         history = Neo.create(History, {depth: 3})
+    });
+
+    test('exportState returns strictly plain JSON data without Base metadata and stays detached from retained rows', () => {
+        expect(history.exportState()).toEqual({
+            version : 1,
+            cursor  : -1,
+            depth   : 3,
+            sequence: 0,
+            rows    : []
+        });
+
+        const first  = history.append({id: 'row-1', kind: 'move', payload: {items: ['a', 'b'], nested: {x: 1}}}),
+              second = history.append({id: 'row-2', kind: 'edit', payload: {value: 42}});
+
+        history.undo();
+
+        const exported  = history.exportState(),
+              roundTrip = JSON.parse(JSON.stringify(exported)),
+              cloned    = structuredClone(exported);
+
+        expect(Object.keys(exported).sort()).toEqual(['cursor', 'depth', 'rows', 'sequence', 'version']);
+        expect(exported).toEqual({
+            version : 1,
+            cursor  : 0,
+            depth   : 3,
+            sequence: 2,
+            rows    : [
+                JSON.parse(JSON.stringify(first)),
+                JSON.parse(JSON.stringify(second))
+            ]
+        });
+        expect(exported.className).toBeUndefined();
+        expect(exported.count).toBeUndefined();
+        expect(roundTrip).toEqual(exported);
+        expect(cloned).toEqual(exported);
+
+        exported.rows[0].payload.items.push('mutated');
+        exported.rows.push({id: 'forged', sequence: 99});
+
+        expect(history.count).toBe(2);
+        expect(history.getAt(0)).toBe(first);
+        expect(first.payload.items).toEqual(['a', 'b']);
+
+        const retired = Neo.create(History, {depth: 2});
+
+        retired.destroy();
+        expect(() => retired.exportState()).toThrow(/retired history/)
+    });
+
+    test('hydrateState round-trips across JSON serialization, deep-freezes rows, preserves cursor and supports subsequent edits', () => {
+        const originalAdd = Collection.prototype.add;
+        let collection;
+
+        const source = Neo.create(History, {depth: 3});
+
+        try {
+            ['r1', 'r2', 'r3', 'r4'].forEach(id => source.append({
+                id,
+                kind   : 'patch',
+                payload: {tags: [id], meta: {step: id}}
+            }));
+            source.undo();
+
+            const jsonSnapshot = JSON.parse(JSON.stringify(source.exportState()));
+
+            let target;
+
+            try {
+                Collection.prototype.add = function(item) {
+                    collection = this;
+                    return originalAdd.call(this, item)
+                };
+                target = Neo.create(History, {depth: 5});
+                target.append({id: 'stale', kind: 'old'})
+            } finally {
+                Collection.prototype.add = originalAdd
+            }
+
+            const notifications = [],
+                  scope         = {id: 'history-hydrate-observer'};
+
+            collection.on('mutate', event => notifications.push(event), scope);
+
+            target.hydrateState(jsonSnapshot);
+
+            // Mutating the caller's snapshot after hydration must not affect retained rows.
+            jsonSnapshot.rows[0].payload.tags.push('external');
+
+            expect(notifications).toEqual([]);
+            expect(target.depth).toBe(3);
+            expect(target.count).toBe(3);
+            expect(target.cursor).toBe(1);
+            expect(target.sequence).toBe(4);
+            expect(target.canUndo).toBe(true);
+            expect(target.canRedo).toBe(true);
+            expect(target.rows.map(row => row.id)).toEqual(['r2', 'r3', 'r4']);
+            expect(target.current.id).toBe('r3');
+            expect(target.has('stale')).toBe(false);
+            expect(target.get('r2').payload.tags).toEqual(['r2']);
+
+            for (const row of target.rows) {
+                expect(Object.isFrozen(row)).toBe(true);
+                expect(Object.isFrozen(row.payload)).toBe(true);
+                expect(Object.isFrozen(row.payload.tags)).toBe(true);
+                expect(Object.isFrozen(row.payload.meta)).toBe(true)
+            }
+
+            expect(() => { target.getAt(0).payload.meta.step = 'mutated' }).toThrow(TypeError);
+
+            expect(target.undo().id).toBe('r3');
+            expect(target.redo().id).toBe('r3');
+
+            const appended = target.append({id: 'r5', kind: 'next'});
+
+            expect(appended.sequence).toBe(5);
+            expect(target.rows.map(row => row.id)).toEqual(['r2', 'r3', 'r5']);
+            expect(target.canRedo).toBe(false);
+            expect(notifications.some(event => event.addedItems?.some(row => row.id === 'r5'))).toBe(true);
+
+            // Hydrating an empty stack (cursor: -1) clears existing rows cleanly.
+            target.hydrateState({
+                version : 1,
+                cursor  : -1,
+                depth   : 3,
+                sequence: 0,
+                rows    : []
+            });
+
+            expect(target.rows).toEqual([]);
+            expect(target.count).toBe(0);
+            expect(target.cursor).toBe(-1);
+            expect(target.sequence).toBe(0);
+            expect(target.canUndo).toBe(false);
+            expect(target.canRedo).toBe(false);
+            expect(target.append({id: 'fresh'}).sequence).toBe(1);
+
+            target.destroy()
+        } finally {
+            source.destroy()
+        }
+    });
+
+    test('hydrateState validates all invariants before mutating anything and leaves prior history untouched on failure', () => {
+        class Live {}
+
+        const first  = history.append({id: 'a', kind: 'one'}),
+              second = history.append({id: 'b', kind: 'two'});
+
+        history.undo();
+
+        const beforeBytes = JSON.stringify(history),
+              cyclicRow   = {id: 'c', sequence: 3, kind: 'bad'},
+              validBase   = () => ({
+                  version : 1,
+                  cursor  : 0,
+                  depth   : 3,
+                  sequence: 2,
+                  rows    : [
+                      {id: 'x', sequence: 1, kind: 'x'},
+                      {id: 'y', sequence: 2, kind: 'y'}
+                  ]
+              });
+
+        cyclicRow.self = cyclicRow;
+
+        const invalidPayloads = [
+            null, undefined, 'state', 42, ['not-an-object'], new Date(), new Live(),
+            {...validBase(), version: 2},
+            {...validBase(), version: '1'},
+            {...validBase(), version: undefined},
+            {...validBase(), depth: 0},
+            {...validBase(), depth: -1},
+            {...validBase(), depth: 1.5},
+            {...validBase(), depth: Infinity},
+            {...validBase(), depth: NaN},
+            {...validBase(), depth: '3'},
+            {...validBase(), rows: null},
+            {...validBase(), rows: {}},
+            {...validBase(), depth: 1},
+            {...validBase(), cursor: -2},
+            {...validBase(), cursor: 2},
+            {...validBase(), cursor: 1.5},
+            {...validBase(), cursor: NaN},
+            {...validBase(), cursor: '0'},
+            {version: 1, cursor: 0, depth: 3, sequence: 0, rows: []},
+            {...validBase(), sequence: -1},
+            {...validBase(), sequence: 1.5},
+            {...validBase(), sequence: NaN},
+            {...validBase(), sequence: 1},
+            {...validBase(), rows: [null]},
+            {...validBase(), rows: [['arr']]},
+            {...validBase(), rows: [{id: 'x', sequence: 1, fn: () => {}}]},
+            {...validBase(), rows: [{id: 'x', sequence: 1, sym: Symbol('s')}]},
+            {...validBase(), rows: [{id: 'x', sequence: 1, at: new Date()}]},
+            {...validBase(), rows: [{id: 'x', sequence: 1, inst: new Live()}]},
+            {...validBase(), rows: [{id: 'x', sequence: 1, big: 1n}]},
+            {...validBase(), rows: [{id: 'x', sequence: 1, map: new Map()}]},
+            {...validBase(), rows: [cyclicRow]},
+            {...validBase(), rows: [{id: 'x', sequence: 1, proxy: new Proxy({v: 1}, {})}]},
+            {...validBase(), rows: [{sequence: 1}]},
+            {...validBase(), rows: [{id: '', sequence: 1}]},
+            {...validBase(), rows: [{id: 123, sequence: 1}]},
+            {...validBase(), rows: [{id: 'dup', sequence: 1}, {id: 'dup', sequence: 2}]},
+            {...validBase(), rows: [{id: 'x', sequence: 0}]},
+            {...validBase(), rows: [{id: 'x', sequence: 1}, {id: 'y', sequence: 1}]},
+            {...validBase(), rows: [{id: 'x', sequence: 3}, {id: 'y', sequence: 2}], sequence: 3}
+        ];
+
+        for (const bad of invalidPayloads) {
+            expect(() => history.hydrateState(bad)).toThrow(Error);
+            expect(JSON.stringify(history)).toBe(beforeBytes)
+        }
+
+        expect(history.current).toBe(first);
+        expect(history.redo()).toBe(second);
+
+        const retired = Neo.create(History, {depth: 2});
+
+        retired.destroy();
+        expect(() => retired.hydrateState(validBase())).toThrow(/retired history/)
+    });
+
+    test('validateHydrateState serves as a protected override seam for subclasses', () => {
+        class CustomValidatedHistory extends History {
+            static config = {
+                className: 'Test.Unit.Manager.Transaction.CustomValidatedHistory'
+            }
+
+            validateHydrateState(state) {
+                super.validateHydrateState(state);
+
+                if (state.rows.some(row => row.kind === 'forbidden')) {
+                    throw new Error('custom validation rejected forbidden row')
+                }
+            }
+        }
+
+        const CustomHistory = Neo.setupClass(CustomValidatedHistory),
+              custom        = Neo.create(CustomHistory, {depth: 3});
+
+        try {
+            custom.append({id: 'keep', kind: 'ok'});
+            const bytes = JSON.stringify(custom);
+
+            expect(() => custom.hydrateState({
+                version : 1,
+                cursor  : 0,
+                depth   : 3,
+                sequence: 1,
+                rows    : [{id: 'bad', sequence: 1, kind: 'forbidden'}]
+            })).toThrow(/custom validation rejected forbidden row/);
+
+            expect(JSON.stringify(custom)).toBe(bytes);
+
+            custom.hydrateState({
+                version : 1,
+                cursor  : 0,
+                depth   : 3,
+                sequence: 2,
+                rows    : [{id: 'good', sequence: 2, kind: 'allowed'}]
+            });
+
+            expect(custom.rows.map(row => row.id)).toEqual(['good']);
+            expect(custom.sequence).toBe(2)
+        } finally {
+            custom.destroy()
+        }
     })
 });

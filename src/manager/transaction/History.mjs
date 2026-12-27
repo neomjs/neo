@@ -326,6 +326,27 @@ class History extends Base {
     }
 
     /**
+     * @summary Exports the retained rows, cursor, bound and sequence as clone-safe plain JSON data
+     * without runtime instance metadata.
+     * @returns {{version: Number, cursor: Number, depth: Number, sequence: Number, rows: Object[]}}
+     */
+    exportState() {
+        let me = this;
+
+        if (!me.#rows || me.isDestroying) {
+            throw new TypeError(`${me.className}: cannot export state from a retired history`)
+        }
+
+        return {
+            version : 1,
+            cursor  : me.cursor,
+            depth   : me.depth,
+            sequence: me.sequence,
+            rows    : me.copy(me.rows)
+        }
+    }
+
+    /**
      * The retained row with this id, or `null`.
      * @param {String} id
      * @returns {Object|null}
@@ -349,6 +370,39 @@ class History extends Base {
      */
     has(id) {
         return this.#rows?.has(id) ?? false
+    }
+
+    /**
+     * @summary Validates and atomically restores a previously exported plain-JSON history snapshot
+     * without emitting Collection mutation events; leaves prior state untouched on any validation error.
+     * @param {Object} state Plain-JSON snapshot produced by {@link #exportState}
+     */
+    hydrateState(state) {
+        let me   = this,
+            rows = me.#rows;
+
+        if (!rows || me.isDestroying) {
+            throw new TypeError(`${me.className}: cannot hydrate a retired history`)
+        }
+
+        me.validateHydrateState(state);
+
+        let clonedRows = me.copy(state.rows).map(row => History.deepFreeze(row));
+
+        rows.startUpdate(true);
+
+        try {
+            rows.splice(0, rows.getRange().length);
+            rows.add(clonedRows);
+            me.set({
+                cursor  : state.cursor,
+                depth   : state.depth,
+                sequence: state.sequence
+            });
+            me.#checkpoints = new WeakMap()
+        } finally {
+            rows.endUpdate(true)
+        }
     }
 
     /**
@@ -450,6 +504,85 @@ class History extends Base {
         me.cursor--;
 
         return row
+    }
+
+    /**
+     * @summary Validates an exported state payload before {@link #hydrateState} mutates any history state.
+     * @param {Object} state Candidate plain-JSON snapshot to validate
+     * @protected
+     */
+    validateHydrateState(state) {
+        let me = this,
+            i, len, prevSequence, proto, row, seenIds;
+
+        if (!state || typeof state !== 'object' || Array.isArray(state)) {
+            throw new TypeError(`${me.className}: state must be a plain object`)
+        }
+
+        proto = Object.getPrototypeOf(state);
+
+        if (proto !== Object.prototype && proto !== null) {
+            throw new TypeError(`${me.className}: state must be a plain object`)
+        }
+
+        if (state.version !== 1) {
+            throw new RangeError(`${me.className}: unsupported state version ${state.version}`)
+        }
+
+        if (!History.isValidDepth(state.depth)) {
+            throw new RangeError(`${me.className}: depth must be a positive integer, got ${state.depth}`)
+        }
+
+        if (!Array.isArray(state.rows)) {
+            throw new TypeError(`${me.className}: state.rows must be an array`)
+        }
+
+        if (state.rows.length > state.depth) {
+            throw new RangeError(`${me.className}: rows length (${state.rows.length}) exceeds depth (${state.depth})`)
+        }
+
+        if (!Number.isInteger(state.cursor) || state.cursor < -1 || state.cursor >= state.rows.length) {
+            throw new RangeError(`${me.className}: cursor must be an integer in [-1, ${state.rows.length - 1}], got ${state.cursor}`)
+        }
+
+        if (!Number.isInteger(state.sequence) || state.sequence < 0) {
+            throw new RangeError(`${me.className}: sequence must be a non-negative integer, got ${state.sequence}`)
+        }
+
+        prevSequence = 0;
+        seenIds      = new Set();
+
+        for (i = 0, len = state.rows.length; i < len; i++) {
+            row = state.rows[i];
+
+            if (!row || typeof row !== 'object' || Array.isArray(row) || !History.isPlainData(row)) {
+                throw new TypeError(`${me.className}: row at index ${i} must be a plain-data object without cycles`)
+            }
+
+            if (typeof row.id !== 'string' || !row.id) {
+                throw new TypeError(`${me.className}: row at index ${i} must have a non-empty string id`)
+            }
+
+            if (seenIds.has(row.id)) {
+                throw new Error(`${me.className}: duplicate row id ${row.id}`)
+            }
+
+            seenIds.add(row.id);
+
+            if (!Number.isInteger(row.sequence) || row.sequence < 1) {
+                throw new RangeError(`${me.className}: row ${row.id} sequence must be a positive integer, got ${row.sequence}`)
+            }
+
+            if (row.sequence <= prevSequence) {
+                throw new RangeError(`${me.className}: row ${row.id} sequence (${row.sequence}) must exceed previous sequence (${prevSequence})`)
+            }
+
+            prevSequence = row.sequence
+        }
+
+        if (state.sequence < prevSequence) {
+            throw new RangeError(`${me.className}: sequence (${state.sequence}) must be >= max row sequence (${prevSequence})`)
+        }
     }
 }
 
