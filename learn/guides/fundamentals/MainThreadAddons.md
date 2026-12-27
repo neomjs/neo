@@ -41,6 +41,37 @@ still loading. The addon runs on the opener's main thread during `pagehide`. A p
 back-forward cache keeps its popups, as do other openers using the same SharedWorker.
 Omit this addon when a popup must outlive the opener or the application has mixed lifetime rules.
 
+### Let a browser inspect a running app
+
+The Sales Pipeline board can tell a browser which deals it holds, even if a deal's card isn't on
+screen. Enable the four read tools in the document's `neo-config.json` with this setting.
+
+```json
+{
+    "webMcp": "read"
+}
+```
+
+Only use this setting when you intend to share the app's data with a visitor's browser tools.
+**A Store read includes record fields the view may omit.** Use public demo data for a public demo.
+The setting defaults to `false`. A browser without `document.modelContext.registerTool` loads no
+visitor add-on. You can leave `useAiClient` off. It controls the separate Neural Link socket.
+
+Start with `list_stores`. Pass a returned `storeId` (the entry's `id`) to `inspect_store` with
+`limit: 1` to read the first record. Filter the board and ask again. The count and the record come
+from the live Store in the App worker. The browser has no write tool.
+
+Use `query_component` with a selector such as `{"ntype": "button"}` to find visible components.
+Pass a component's `id` as `rootId` to `get_component_tree` to follow its children. Each answer
+fits within 1,500 characters. If `truncated` is true, add the number of returned entries to
+`offset` for the next page. A single record too large to fit produces an error. Start over if the
+view changes between calls, since each page reads the current state.
+
+In a Dock workspace, opt in each participating document. If you pop the Matrix out of the
+Workstation, the opener can still find the same Store. Its `windowId` and `rootId` now identify
+the pop-out. A second Workstation sharing that worker has its own scope. Leaving a page retires
+its tools, and returning from the browser cache registers a new set.
+
 ## How it Works: The Round Trip of a Remote Call
 
 When your code in the App Worker calls an addon method, a sophisticated, promise-based communication

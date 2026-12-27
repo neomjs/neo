@@ -527,14 +527,15 @@ class Main extends core.Base {
     }
 
     /**
-     *
+     * @summary Register Main add-ons and announce an opted-in browser only once the remotes are ready.
+     * @returns {Promise<void>}
      */
     async onDomContentLoaded() {
         let me                                                = this,
             {config}                                          = Neo,
             imports                                           = [],
             {environment, mainThreadAddons, useServiceWorker} = config,
-            modules;
+            modules, webMcpIndex;
 
         me.addon = {};
 
@@ -562,8 +563,15 @@ class Main extends core.Base {
         }
 
         mainThreadAddons.forEach(addon => {
-            imports.push(me.importAddonModule(addon))
+            if (addon !== 'WebMcp') {
+                imports.push(me.importAddonModule(addon))
+            }
         });
+
+        if (config.webMcp === 'read' && typeof document.modelContext?.registerTool === 'function') {
+            webMcpIndex = imports.length;
+            imports.push(me.importAddonModule('WebMcp'))
+        }
 
         modules = await Promise.all(imports);
 
@@ -572,6 +580,8 @@ class Main extends core.Base {
         await Promise.all(instances.map(instance => instance.remotesReady()));
 
         await me.remotesReady();
+
+        if (webMcpIndex !== undefined) instances[webMcpIndex].open();
 
         WorkerManager.onWorkerConstructed({
             origin: 'main'

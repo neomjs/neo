@@ -120,6 +120,11 @@ class App extends Base {
      */
     vdomHelperPromise = null
     /**
+     * @member {WeakMap} webMcpOpenings Pending browser openings by document config, canceled on a cold page exit.
+     * @protected
+     */
+    webMcpOpenings = new WeakMap()
+    /**
      * @member {String} workerId='app'
      * @protected
      */
@@ -1364,6 +1369,49 @@ class App extends Base {
      */
     onFontChange(msg) {
         this.fire('fontChange', msg.data)
+    }
+
+    /**
+     * @summary Route an opted-in document through its own App worker connection.
+     * The receiving port owns the window. An out-of-date visit cannot carry a response into its replacement.
+     * @param {Object} msg Browser activation, retirement or tool call
+     * @param {Object} [sourcePort] Connection selected by the worker
+     * @protected
+     */
+    async onWebMcp(msg, sourcePort) {
+        let me       = this,
+            windowId = me.isSharedWorker ? sourcePort?.windowId : Neo.config.windowId,
+            config   = Neo.windowConfigs?.[windowId],
+            current  = () => windowId && (!me.isSharedWorker || sourcePort && me.isCurrentPort(sourcePort, {windowId})),
+            result   = {error: 'Unavailable'};
+
+        if (!current()) return;
+
+        try {
+            if (msg.windowId === windowId && (msg.phase === 'close' || config?.webMcp === 'read')) {
+                let client = Neo.ai?.Client, openings = me.webMcpOpenings;
+
+                if (msg.phase === 'open') {
+                    openings.set(config, msg);
+                    await Promise.all([import('../ai/Client.mjs'), import('../ai/client/BrowserTools.mjs')]);
+                    client = Neo.ai.Client;
+                    if (openings.get(config) !== msg) return;
+                    openings.delete(config)
+                } else if (msg.phase === 'close' && !msg.visitId) {
+                    openings.delete(config)
+                }
+
+                if (current() && config === Neo.windowConfigs?.[windowId]) {
+                    result = await client?.handleWebMcp(msg, sourcePort) ?? result
+                }
+            }
+        } catch {
+            // The caller receives a bounded error without implementation details.
+        }
+
+        if (msg.phase === 'execute' && current()) {
+            me.resolve({id: msg.id, origin: 'main', port: sourcePort?.id, windowId}, result)
+        }
     }
 
     /**
