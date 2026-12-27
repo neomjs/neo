@@ -10,6 +10,10 @@ export const rowCount = 100000;
  */
 class SimulatedConnection extends Connection {
     static config = {
+        /**
+         * @member {String} className='Neo.examples.grid.serverSide.SimulatedConnection'
+         * @protected
+         */
         className: 'Neo.examples.grid.serverSide.SimulatedConnection',
         /** @member {Number} delay=350 A visible simulated network delay, in milliseconds. */
         delay: 350

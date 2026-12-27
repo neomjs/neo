@@ -19,10 +19,19 @@ const money = new Intl.NumberFormat('en-GB', {style: 'currency', currency: 'EUR'
  */
 class MainContainer extends Viewport {
     static config = {
+        /**
+         * @member {String} className='Neo.examples.grid.serverSide.MainContainer'
+         * @protected
+         */
         className    : 'Neo.examples.grid.serverSide.MainContainer',
+        /**
+         * @member {String[]} cls=['neo-examples-grid-server-side']
+         */
         cls          : ['neo-examples-grid-server-side'],
-        layout       : {ntype: 'vbox', align: 'stretch'},
-        stateProvider: {module: StateProvider, stores: {orders: {module: MainStore}}},
+        /**
+         * Heading, country filter, request line, grid and paging toolbar, in that order.
+         * @member {Object[]} items
+         */
         items        : [{
             module: Container,
             cls   : ['server-side-heading'],
@@ -110,7 +119,16 @@ class MainContainer extends Viewport {
                 'total-text': {cls: ['server-side-page-total']},
                 rowsPerPage : {value: ordersPerPage}
             }
-        }]
+        }],
+        /**
+         * @member {Object} layout={ntype:'vbox',align:'stretch'}
+         */
+        layout       : {ntype: 'vbox', align: 'stretch'},
+        /**
+         * One provider owns the single `orders` Store that both the grid and the paging toolbar bind to.
+         * @member {Object} stateProvider={module:StateProvider,stores:{orders:{module:MainStore}}}
+         */
+        stateProvider: {module: StateProvider, stores: {orders: {module: MainStore}}}
     }
 
     /**
@@ -121,7 +139,36 @@ class MainContainer extends Viewport {
         return value.toLocaleString('en-GB')
     }
 
-    /** @summary Subscribes before the initial read so even the first loading state is observable. */
+    /**
+     * @summary Formats the connection's request snapshot, rather than guessing from the controls.
+     * @param {Object} request
+     * @returns {String}
+     */
+    describeRequest({number, page, pageSize, filters, sorters}) {
+        let sort     = sorters.map(({property, direction}) => `${property} ${direction.toLowerCase()}`).join(', ') || 'none',
+              filter = filters.map(({property, value}) => `${property} = ${value}`).join(', ') || 'none';
+        return `Request ${number} · page ${page} · size ${pageSize} · sort: ${sort} · filter: ${filter}`
+    }
+
+    /**
+     * @summary Releases view subscriptions before the root provider destroys its owned Store.
+     * @param {...*} args
+     */
+    destroy(...args) {
+        let me      = this,
+              store = me.getReference('grid')?.store;
+        store?.pipeline?.connection?.un({request: me.onRequest, scope: me});
+        store?.un({load: me.onStoreLoad, scope: me});
+        super.destroy(...args)
+    }
+
+    /**
+     * @summary Subscribes before the initial read so even the first loading state is observable.
+     *
+     * The grid and the paging toolbar share the provider's single `orders` Store. The request
+     * listener runs before the response is awaited, so the request line shows the outbound page,
+     * size, sort and filter while the simulated server is still working.
+     */
     onConstructed() {
         super.onConstructed();
         let me      = this,
@@ -139,17 +186,6 @@ class MainContainer extends Viewport {
     }
 
     /**
-     * @summary Releases view subscriptions before the root provider destroys its owned Store.
-     * @param {...*} args
-     */
-    destroy(...args) {
-        let store = this.getReference('grid')?.store;
-        store?.pipeline?.connection?.un({request: this.onRequest, scope: this});
-        store?.un({load: this.onStoreLoad, scope: this});
-        super.destroy(...args)
-    }
-
-    /**
      * @summary Changes the remote filter once; Store resets the page as part of that mutation.
      * @param {Object} data
      */
@@ -164,29 +200,35 @@ class MainContainer extends Viewport {
      * @param {Object} request
      */
     onRequest(request) {
-        this.setBusy(true);
-        this.getReference('request').text = `${this.describeRequest(request)} · Loading…`
-    }
-
-    /** @summary Replaces the loading receipt only once the response page has reached the Store. */
-    onStoreLoad() {
-        let store     = this.getReference('grid').store,
-              request = store.pipeline.connection.lastRequest;
-
-        if (request?.duration == null || store.count !== request.returned) return;
-        this.setBusy(false);
-        this.getReference('request').text = `${this.describeRequest(request)} · ${request.returned} of ${MainContainer.count(request.totalCount)} rows · ${request.duration} ms`
+        let me = this;
+        me.setBusy(true);
+        me.getReference('request').text = `${me.describeRequest(request)} · Loading…`
     }
 
     /**
-     * @summary Formats the connection's request snapshot, rather than guessing from the controls.
-     * @param {Object} request
-     * @returns {String}
+     * @summary Replaces the loading receipt only once the response page has reached the Store.
+     *
+     * A load event also fires for local mutations, so the receipt waits until the Store holds the
+     * page the connection returned. The total comes from the response, not from the 20 rows the
+     * Store holds, which is why the toolbar can show 100,000 while the grid shows one page.
      */
-    describeRequest({number, page, pageSize, filters, sorters}) {
-        let sort     = sorters.map(({property, direction}) => `${property} ${direction.toLowerCase()}`).join(', ') || 'none',
-              filter = filters.map(({property, value}) => `${property} = ${value}`).join(', ') || 'none';
-        return `Request ${number} · page ${page} · size ${pageSize} · sort: ${sort} · filter: ${filter}`
+    onStoreLoad() {
+        let me        = this,
+              store   = me.getReference('grid').store,
+              request = store.pipeline.connection.lastRequest;
+
+        if (request?.duration == null || store.count !== request.returned) return;
+        me.setBusy(false);
+        me.getReference('request').text = `${me.describeRequest(request)} · ${request.returned} of ${MainContainer.count(request.totalCount)} rows · ${request.duration} ms`
+    }
+
+    /**
+     * @summary Switches the example between its two supported themes.
+     */
+    onThemeButtonClick() {
+        let me = this;
+        me.theme = me.getTheme() === 'neo-theme-neo-dark' ? 'neo-theme-neo-light' : 'neo-theme-neo-dark';
+        me.syncThemeButton()
     }
 
     /**
@@ -194,19 +236,16 @@ class MainContainer extends Viewport {
      * @param {Boolean} busy
      */
     setBusy(busy) {
-        let grid = this.getReference('grid');
-        this[busy ? 'addCls' : 'removeCls']('server-side-busy');
+        let me   = this,
+            grid = me.getReference('grid');
+        me[busy ? 'addCls' : 'removeCls']('server-side-busy');
         grid.isLoading = busy ? `Fetching page ${grid.store.currentPage} from the simulated server…` : false;
-        this.getReference('paging').disabled = busy
+        me.getReference('paging').disabled = busy
     }
 
-    /** @summary Switches the example between its two supported themes. */
-    onThemeButtonClick() {
-        this.theme = this.getTheme() === 'neo-theme-neo-dark' ? 'neo-theme-neo-light' : 'neo-theme-neo-dark';
-        this.syncThemeButton()
-    }
-
-    /** @summary Reflects the effective boot theme and the next available theme action. */
+    /**
+     * @summary Reflects the effective boot theme and the next available theme action.
+     */
     syncThemeButton() {
         let dark = this.getTheme() === 'neo-theme-neo-dark';
         this.getReference('themeButton').set({
