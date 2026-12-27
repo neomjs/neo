@@ -321,6 +321,55 @@ test.describe('Neo.table.Container & Neo.table.Body lifecycle, colspan/dock & up
         expect(inserted[2]).toEqual({rules: [`${selectorB} {margin-left: 402px;}`], windowId: 'win-first-load'})
     });
 
+    test('#25095: an empty store drops the rule once the docked columns are gone, and a docked refill restores it', () => {
+        let inserted = [],
+            deleted  = [];
+
+        Neo.main.addon.Stylesheet.insertCssRules = opts => inserted.push(opts);
+        Neo.main.addon.Stylesheet.deleteCssRules = opts => deleted.push(opts);
+
+        let store = createStore([]),
+            table = createTable({
+                windowId: 'win-empty-dock',
+                columns : [
+                    {dataField: 'a', dock: 'left', text: 'A', width: 200},
+                    {dataField: 'b', text: 'B',    width: 120}
+                ],
+                store
+            }),
+            selector = `#${table.getWrapperId()}::-webkit-scrollbar-track:horizontal`,
+            rule     = {rules: [`${selector} {margin-left: 201px;}`], windowId: 'win-empty-dock'};
+
+        store.data = [{id: '1', a: 'L', b: 'Mid'}];
+
+        expect(inserted).toEqual([rule]);
+
+        // Clear the data, then replace the columns with undocked ones: no row 0 reports the new margins
+        store.data    = [];
+        table.columns = [{dataField: 'b', text: 'B', width: 120}];
+
+        expect(table.dockLeftMargin).toBe(0);
+        expect(deleted).toEqual([{rules: [selector], windowId: 'win-empty-dock'}]);
+
+        // Toggling custom scrollbars must not restore the stale rule
+        table.useCustomScrollbars = false;
+        table.useCustomScrollbars = true;
+
+        expect(inserted.length).toBe(1);
+        expect(deleted.length).toBe(1);
+
+        // A docked refill installs one correct rule again
+        table.columns = [
+            {dataField: 'a', dock: 'left', text: 'A', width: 200},
+            {dataField: 'b', text: 'B',    width: 120}
+        ];
+        store.data = [{id: '2', a: 'L2', b: 'Mid2'}];
+
+        expect(inserted.length).toBe(2);
+        expect(inserted[1]).toEqual(rule);
+        expect(deleted.length).toBe(1)
+    });
+
     test('AC-2a: afterSetColumns supports columns: [] -> [...] and populates headerToolbar and body rows', () => {
         let origLogError = Neo.logError;
 
