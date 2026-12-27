@@ -66,10 +66,10 @@ class Provider extends Base {
         },
         /**
          * Owning component when instantiated through `component.localeProvider`.
-         * @member {Neo.component.Base|null} component=null
+         * @member {Neo.component.Base|null} component={[isDescriptor]: true, blueprint: false, value: null}
          * @protected
          */
-        component: null,
+        component: {[isDescriptor]: true, blueprint: false, value: null},
         /**
          * Optional callback receiving structured localization diagnostics in both development and production.
          * @member {Function|null} diagnosticHandler=null
@@ -97,9 +97,9 @@ class Provider extends Base {
         parent_: null,
         /**
          * Window identifier mirrored from the owning component.
-         * @member {String|Number|null} windowId=null
+         * @member {String|Number|null} windowId={[isDescriptor]: true, blueprint: false, value: null}
          */
-        windowId: null
+        windowId: {[isDescriptor]: true, blueprint: false, value: null}
     }
 
     /**
@@ -452,6 +452,16 @@ class Provider extends Base {
             rawValue         : resolution.value,
             warnedSet        : me.#warnedDiagnostics
         })
+    }
+
+    /**
+     * @summary The `lang` and `dir` this provider has written into a component. Values somebody chose are not in it.
+     * @param {Neo.component.Abstract} component
+     * @returns {{dir: (String|null), lang: (String|null)}|null}
+     * @protected
+     */
+    getAppliedAttributes(component) {
+        return this.#appliedAttributes.get(component) || null
     }
 
     /**

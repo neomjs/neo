@@ -269,6 +269,25 @@ test.describe('Neo.core.Base#toConfig()', () => {
         expect(container.toConfig()).toEqual({...data, theme: 'neo-theme-neo-light'})
     });
 
+    test('a language stays with who set it: the locale provider or the component', () => {
+        const
+            labels = [{}, {dir: 'ltr', lang: 'de-DE'}].map(own => build({className: 'Neo.component.Label', text: 'Price', ...own})),
+            follow = {className: 'Neo.localization.Provider', dir: 'auto', locale: 'de-DE'};
+
+        labels.forEach(label => {label.localeProvider = {dir: 'auto', locale: 'de-DE'}});
+        expect(labels.map(({dir, lang}) => [dir, lang])).toEqual([['ltr', 'de-DE'], ['ltr', 'de-DE']]);
+
+        const saved = labels.map(label => label.toConfig()), copies = saved.map(data => build(data));
+
+        expect(saved).toEqual([
+            {className: 'Neo.component.Label', localeProvider: follow, text: 'Price'},
+            {className: 'Neo.component.Label', dir: 'ltr', lang: 'de-DE', localeProvider: follow, text: 'Price'}
+        ]);
+
+        copies.forEach(label => {label.localeProvider.locale = 'ar-EG'});
+        expect(copies.map(({dir, lang}) => [dir, lang])).toEqual([['rtl', 'ar-EG'], ['ltr', 'de-DE']])
+    });
+
     test('a binding stays a binding, without the value it has written', () => {
         const
             data  = {className: 'Neo.component.Label', bind: {text: 'title'}},

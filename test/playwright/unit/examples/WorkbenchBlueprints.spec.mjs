@@ -22,10 +22,17 @@ import TreeBuilder                    from '../../../../src/util/vdom/TreeBuilde
  *
  * `open` names the examples whose component does not come back the same yet, by what is in the way. The list only gets
  * shorter: whoever makes an example work takes it out, and from then on it has to keep working.
+ *
+ * `functions` names the examples that look the same and have lost what they do: their handlers are functions, and data
+ * cannot say a function. An example leaves this list when its handler becomes a name or a call written as data.
  */
 const
     examples  = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../examples'),
     workbench = /^import (ConfigurationViewport|StatesViewport) /m,
+    functions = [
+        'button/base', 'button/effect', 'button/segmented', 'button/split', 'form/field/fileupload',
+        'functional/button/base', 'layout/cube'
+    ],
     open      = {
         'containers with children of their own': [
             'container/accordion', 'popover', 'tab/container'
@@ -115,23 +122,27 @@ const names = fs.globSync('**/MainContainer.mjs', {cwd: examples})
     .filter(file => workbench.test(fs.readFileSync(path.join(examples, file), 'utf8')))
     .map(file => path.posix.dirname(file.replaceAll('\\', '/')));
 
-test('the list names examples that exist', () => {
+test('both lists name examples that exist', () => {
     expect(names.length).toBeGreaterThan(75);
-    expect(names).toEqual(expect.arrayContaining(Object.values(open).flat()))
+    expect(names).toEqual(expect.arrayContaining([...functions, ...Object.values(open).flat()]))
 });
 
 names.filter(name => !Object.values(open).flat().includes(name)).sort().forEach(name => {
-    test(`${name} looks the same and gives the same data after a way through data`, async () => {
+    const losesFunctions = functions.includes(name);
+
+    test(`${name} comes back from its data${losesFunctions ? ', and says which functions stayed behind' : ''}`, async () => {
         const
             {default: {prototype: view}} = await import(pathToFileURL(path.join(examples, name, 'MainContainer.mjs')).href),
+            missing                      = [],
             original                     = mount(view.createExampleComponent()),
-            data                         = original.items[0].toConfig(),
+            data                         = original.items[0].toConfig({missing}),
             picture                      = getPicture(original),
             copy                         = mount(JSON.parse(JSON.stringify(data)));
 
         try {
             expect(getPicture(copy)).toEqual(picture);
-            expect(copy.items[0].toConfig()).toEqual(data)
+            expect(copy.items[0].toConfig()).toEqual(data);
+            expect(missing.length > 0, missing.join(', ')).toBe(losesFunctions)
         } finally {
             copy.destroy();
             original.destroy()

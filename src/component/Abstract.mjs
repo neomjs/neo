@@ -649,6 +649,24 @@ class Abstract extends Base {
     }
 
     /**
+     * @param {String|null} value
+     * @returns {String|null|undefined} `undefined` for a direction that the locale provider has written
+     * @protected
+     */
+    getAuthoredDir(value) {
+        return value === this.#attributeLocaleProvider?.getAppliedAttributes(this)?.dir ? undefined : value
+    }
+
+    /**
+     * @param {String|null} value
+     * @returns {String|null|undefined} `undefined` for a language that the locale provider has written
+     * @protected
+     */
+    getAuthoredLang(value) {
+        return value === this.#attributeLocaleProvider?.getAppliedAttributes(this)?.lang ? undefined : value
+    }
+
+    /**
      * Find an instance stored inside a config via optionally passing a ntype.
      * Returns this[configName] or the closest parent component with a match.
      * Used by getController(), getStateProvider() & getLocaleProvider()
