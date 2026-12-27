@@ -94,6 +94,25 @@ The scheduler matches events to rows using `resourceIdField`. For example, if yo
 store.getRangeRecords(axisStart, axisEnd, rowRecord[resourceIdField]);
 ```
 
+### Follow one booking in a details panel
+
+A resource can have two shifts on the same day. To show the one the planner chose, give the parent
+state provider a `shiftId` field (initially `null`) and add this binding to the Scheduler:
+
+```javascript
+{
+    selectableEvents: true,
+    bind: {selectedEventId: {key: 'shiftId', twoWay: true}}
+}
+```
+
+Clicking a bar writes its event-store key to `shiftId`, including numeric `0`. Your panel can read the
+same field. Set it to another booking's key to move the indication, or to `null` to clear it. Filtering
+a booking out of view keeps the choice. Removing it or replacing the event store clears it.
+
+Selection is off by default. In [Time Zones](https://github.com/neomjs/neo/blob/dev/examples/scheduler/timeZones/Viewport.mjs), Enter or Space
+chooses the focused shift. When an editor or keyboard command menu is available it keeps those keys.
+
 ## 4. The Time Axis: Range, Ticks, Snapping, and Non-Working Days
 
 The `timeAxis` configuration instantiates `Neo.timeline.TimeAxis` (`src/timeline/TimeAxis.mjs`), which handles coordinate projection, viewport tick generation, and calendar constraints without reading the DOM:

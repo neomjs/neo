@@ -95,9 +95,9 @@
     "static-config-order": ["FieldServiceViewport.items"]
   },
   "examples/scheduler/timeZones/Viewport.mjs": {
-    "method-order": ["RotaViewport.chooseShift","RotaViewport.isNarrow","RotaViewport.onShiftClick"],
-    "missing-config-jsdoc": ["RotaViewport.className","RotaViewport.cls","RotaViewport.domListeners","RotaViewport.items","RotaViewport.layout"],
-    "prefer-me-alias": ["RotaViewport.chooseShift","RotaViewport.onConstructed","RotaViewport.onZone","RotaViewport.openPlan","RotaViewport.renderReadout"],
+    "method-order": ["RotaViewport.isNarrow"],
+    "missing-config-jsdoc": ["RotaViewport.className","RotaViewport.cls","RotaViewport.items","RotaViewport.layout"],
+    "prefer-me-alias": ["RotaViewport.onConstructed","RotaViewport.onZone","RotaViewport.renderReadout"],
     "static-config-order": ["RotaViewport.items"]
   },
   "examples/scheduler/zoom/Viewport.mjs": {
