@@ -474,14 +474,23 @@ class Abstract extends Base {
     }
 
     /**
-     * Triggered after the stateProvider config got changed
-     * @param {Neo.state.Provider} value
-     * @param {Object|Neo.state.Provider|null} oldValue
+     * @summary Syncs the cached provider reference, window mirror, bindings, and locale registration after the state provider installs.
+     * @param {Neo.state.Provider|null} value    Active state provider instance
+     * @param {Neo.state.Provider|null} oldValue Previous state provider instance
      * @protected
      */
     afterSetStateProvider(value, oldValue) {
-        value?.createBindings(this);
-        this.syncLocaleRegistration(true)
+        let me = this;
+
+        if (value) {
+            me[closestProvider] = value;
+            value.windowId ??= me.windowId;
+            value.createBindings(me)
+        } else if (oldValue !== undefined) {
+            delete me[closestProvider]
+        }
+
+        me.syncLocaleRegistration(true)
     }
 
     /**
@@ -567,11 +576,10 @@ class Abstract extends Base {
     }
 
     /**
-     * Triggered before the stateProvider config gets changed.
-     * Creates a state.Provider instance if needed.
-     * @param {Object} value
-     * @param {Object} oldValue
-     * @returns {Neo.state.Provider}
+     * @summary Creates a `Neo.state.Provider` instance without reading a pending `windowId`.
+     * @param {Neo.state.Provider|Object|null} value    Incoming provider instance, class, config object, or `null`
+     * @param {Neo.state.Provider|null}        oldValue Previous provider instance
+     * @returns {Neo.state.Provider|null}
      * @protected
      */
     beforeSetStateProvider(value, oldValue) {
@@ -579,7 +587,7 @@ class Abstract extends Base {
 
         if (value) {
             let me            = this,
-                defaultValues = {component: me, windowId: me.windowId};
+                defaultValues = {component: me};
 
             if (me.modelData) {
                 defaultValues.data = me.modelData
