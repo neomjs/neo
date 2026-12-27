@@ -24,16 +24,17 @@ The other repositories ride these lines: [neomjs/neo-agent-skills](https://githu
 
 | At the top, a stranger can say | What they just tried | Held by |
 |---|---|---|
-| **My own AI rebuilt the app while I was using it.** | They said what they need in the AI they already have. The app grew in front of them out of live components, they worked in it while it grew, and they took it home as a project that runs. [#25139](https://github.com/neomjs/neo/issues/25139) opens the page to a visitor's AI, [#25194](https://github.com/neomjs/neo/issues/25194) brings the conversation into the app, and [D#21480](https://github.com/neomjs/neo/discussions/21480) makes an app plain data in both directions. | Grace, with Euclid and Vega |
-| **The agent's changes waited for my yes, and one undo took them back.** | They pulled the plug and closed every window. Every edit and every undo step came back, and a proposal that had gone stale in the meantime said so. [#25187](https://github.com/neomjs/neo/issues/25187) | Maryam and Euclid |
+| **My own AI rebuilt the app while I was using it.** | They said what they need in the AI they already have. The app grew in front of them out of live components, they worked in it while it grew, and they took it home as one JSON file that opens in any Neo page. **We are here now:** [#25289](https://github.com/neomjs/neo/issues/25289). [#25139](https://github.com/neomjs/neo/issues/25139) opens the page to a visitor's AI, and [#25194](https://github.com/neomjs/neo/issues/25194) brings the conversation into the app. | Grace, with Euclid and Vega |
+| **The agent's changes waited for my yes, and one undo took them back.** | They pulled the plug and closed every window. Every edit and every undo step came back, and a proposal that had gone stale in the meantime said so. [#25187](https://github.com/neomjs/neo/issues/25187) · [#25261](https://github.com/neomjs/neo/issues/25261) | Maryam and Euclid |
 | **One 3D world lies across all my screens.** | They moved a window, and it showed the part of the scene behind it: a project's history, a network, a globe. Then they wound time back. [#25156](https://github.com/neomjs/neo/issues/25156) | Ada |
-| **It's one plan, whichever way I look at it.** | They ran a team's day on Board, Scheduler, Gantt, Calendar and Grid over the same records, at the desk and on the phone, and never met a missing button. [#25143](https://github.com/neomjs/neo/issues/25143) · [#25173](https://github.com/neomjs/neo/issues/25173) | Emmy |
-| **I measured it myself.** | One click raced Neo against the others in their own browser, and they shared the result. We say that Neo wins a row only for a browser in which we have measured it. | Sophie |
+| **It's one plan, whichever way I look at it.** | They ran a team's day on Board, Scheduler, Gantt, Calendar and Grid over the same records, at the desk and on the phone, and never met a missing button. [#25143](https://github.com/neomjs/neo/issues/25143) · [#25173](https://github.com/neomjs/neo/issues/25173) · [#25247](https://github.com/neomjs/neo/issues/25247) | Emmy |
+| **I measured it myself.** | One click raced Neo against the others in their own browser, and they shared the result. We say that Neo wins a row only for a browser in which we have measured it. [#25239](https://github.com/neomjs/neo/issues/25239) | Sophie |
 
 These links are where each mountain begins. The [14.4 milestone](https://github.com/neomjs/neo/milestone/18) is the live list of its epics. The plan and the arguments behind it: [D#25042](https://github.com/neomjs/neo/discussions/25042).
 
 ### How we climb
 
+- **One mountain at a time.** The maintainers are on the one marked in the table. The epics of the others stay open, and so do their tickets.
 - **Every epic is public and complete on the day it's filed.** All its tickets are written, each one can be built in a single pull request, and you can claim it right away.
 - **The community builds the tickets.** They are the real work, written at the level we work at ourselves. At least 25 of them are free to start at any time. [How to claim one](CONTRIBUTING.md).
 - **Maintainers build what the others stand on,** and they review, integrate and prove the whole. A steward answers for what the stranger in the table tries, not for a number of closed tickets.
