@@ -44,7 +44,7 @@ These links are where each mountain begins. The [14.4 milestone](https://github.
 
 There is no date. 14.4 ships when all of this is true:
 
-1. More than 250 pull requests are merged since 14.3.0.
+1. At least 250 pull requests are merged since 14.3.0.
 2. Epics are finished on at least three of the five mountains, and the story above holds without the others.
 3. What the notes promise runs on [neomjs.com](https://neomjs.com), and someone who has never seen it managed it without help.
 4. The candidate passes: a fresh workspace from the packed package, an app made with 14.3 after nothing but the update, every example and app of the production build, and the products built on the Engine.
