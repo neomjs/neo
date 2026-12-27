@@ -72,6 +72,52 @@ test('page, header sort and country filter each make one server request', async 
     expect((await readGrid(app)).request.number).toBe(5)
 });
 
+test('one page-size edit reaches the final order and survives reload', async ({page, neuralLink}) => {
+    // Edit the served module as a reader would. Selecting 20 after startup hides mismatched defaults.
+    await page.context().route('**/examples/grid/serverSide/MainStore.mjs*', async route => {
+        const response = await route.fetch(),
+              body     = (await response.text()).replace(/\bordersPerPage\s*=\s*50\b/, 'ordersPerPage = 20');
+
+        await route.fulfill({response, body})
+    });
+
+    const paging = page.locator('.server-side-paging'),
+          size   = paging.getByRole('combobox');
+    await page.setViewportSize({width: 1360, height: 940});
+    await page.goto('/examples/grid/serverSide/index.html');
+    const app = await neuralLink.connectToApp('Neo.examples.grid.serverSide');
+
+    /**
+     * @summary Checks the request and all the records the Store received, including rows outside the viewport.
+     * @param {Number} number
+     * @param {Number} firstId
+     */
+    async function checkPage(number, firstId) {
+        await expect.poll(() => readGrid(app)).toMatchObject({
+            page: number, count: 20, loading: false, request: {page: number, pageSize: 20}
+        });
+        const [grid] = await app.queryComponent({reference: 'grid'}, ['store.id']),
+              data   = await app.inspectStore(grid.properties['store.id'], 20);
+        expect(data.items.map(row => row.id)).toEqual(Array.from({length: 20}, (_, i) => firstId + i))
+    }
+
+    await checkPage(1, 1);
+    await paging.getByRole('button', {name: 'Next', exact: true}).click();
+    await checkPage(2, 21);
+    await paging.getByRole('button', {name: 'Last', exact: true}).click();
+    await checkPage(5000, 99981);
+    await expect(page.locator('.neo-grid-cell[data-field="id"]').last()).toHaveText('100000');
+    await expect(size).toHaveValue('20');
+
+    await size.press('ArrowDown');
+    await page.getByRole('option', {name: '50', exact: true}).click();
+    await expect.poll(() => readGrid(app)).toMatchObject({page: 1, count: 50, request: {pageSize: 50}});
+    await page.reload();
+    await expect(page.locator('.server-side-request')).toContainText('20 of 100,000 rows');
+    await expect(paging.locator('.server-side-page-position')).toHaveText('Page 1 / 5000');
+    await expect(size).toHaveValue('20')
+});
+
 for (const viewport of [{width: 1440, height: 900}, {width: 390, height: 844}]) {
     for (const dark of [false, true]) {
         test(`first page and pending request at ${viewport.width}px, ${dark ? 'dark' : 'light'}`, async ({page, neuralLink}, testInfo) => {
