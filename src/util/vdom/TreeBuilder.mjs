@@ -212,7 +212,7 @@ class TreeBuilder extends Base {
 
 
     /**
-     * The length of the longest chain of nested components rooted at the given component, counting the
+     * @summary The length of the longest chain of nested components rooted at the given component, counting the
      * component itself as 1. A component with no child components is 1; one whose vdom references a
      * child which itself references another is 3.
      *
@@ -241,7 +241,7 @@ class TreeBuilder extends Base {
                 }
             }
 
-            node.cn?.forEach(scan)
+            node.cn && node.cn.forEach(scan)
         };
 
         component?.vdom && scan(component.vdom);
@@ -271,7 +271,7 @@ class TreeBuilder extends Base {
                 let child = node.componentId && ComponentManager.get(node.componentId);
 
                 if (!child) {
-                    node.cn?.forEach(scan)
+                    node.cn && node.cn.forEach(scan)
                 } else if (!child.vdom.removeDom && !boundaryIds?.has(child.id) && (
                     depth === -1 || !child.vnode || (mergedChildIds ? mergedChildIds.has(child.id) : depth > 1)
                 )) {
@@ -281,7 +281,9 @@ class TreeBuilder extends Base {
                 }
             };
 
-        vdom.removeDom || vdom.cn?.forEach(scan);
+        if (!vdom.removeDom && vdom.cn) {
+            vdom.cn.forEach(scan)
+        }
 
         return shown
     }
