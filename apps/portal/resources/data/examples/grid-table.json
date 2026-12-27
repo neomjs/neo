@@ -151,7 +151,6 @@
         "family": "grid-table",
         "environments": ["Desktop", "Mobile"],
         "order": 136,
-        "since": "14.4.0",
         "component": "Grid",
         "feature": "Two apps run the same JSON button action with different permissions.",
         "lookFor": "Mark Harbor Museum won in both desks. Only Sales changes. Undo there and compare the row and form.",

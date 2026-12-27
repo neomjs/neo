@@ -159,8 +159,11 @@ test.describe('Portal examples builds, card layout and live launch', () => {
                 expect(list.id).toBe(await overview.getAttribute('id'));
                 expect(list.properties.store.model.className).toBe('Portal.model.Example');
                 await expect(overview.locator('.neo-title').nth(0)).toHaveText('Data Grid: 100k Rows & 200 Columns');
-                await expect(overview.locator('.neo-title').nth(1)).toHaveText('Shoreline Survey');
-                await expect(overview.locator('.neo-title').nth(2)).toHaveText('First Actual Case');
+                // The featured grid leads, then the unreleased demo, then the preceding release tier.
+                await expect(overview.locator('.neo-title').nth(1)).toHaveText('One Action, Two Deal Desks');
+                await expect(overview.locator('.neo-title').nth(1)).toHaveAttribute('href', new RegExp('/grid/dealActions/index\\.html\\?theme=' + theme + '$'));
+                await expect(overview.locator('.neo-title').nth(2)).toHaveText('Shoreline Survey');
+                await expect(overview.locator('.neo-title').nth(3)).toHaveText('First Actual Case');
 
                 const covered = overview.locator('.portal-example-image-card .portal-example-footer');
                 await expect(covered).toHaveCount(cards);
