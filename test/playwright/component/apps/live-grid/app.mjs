@@ -26,10 +26,11 @@ class Grid extends GridContainer {
             },
             {
                 component: ({gridContainer, record}) => ({
-                    module  : Button,
-                    disabled: record.locked,
-                    handler : ({timeStamp}) => gridContainer.orders.push({sell: record.symbol, timeStamp}),
-                    text    : `Sell ${record.symbol}`
+                    module : Button,
+                    handler: ({timeStamp}) => gridContainer.orders.push({sell: record.symbol, timeStamp}),
+                    text   : `Sell ${record.symbol}`,
+
+                    [gridContainer.lockedAs]: record.locked
                 }),
                 dataField: 'locked',
                 text     : 'Sell',
@@ -49,7 +50,12 @@ class Grid extends GridContainer {
          * The symbol that nobody can sell from now on
          * @member {String|null} locked_=null
          */
-        locked_: null
+        locked_: null,
+        /**
+         * What a locked symbol does to its Sell button: `'disabled'` or `'hidden'`
+         * @member {String} lockedAs='disabled'
+         */
+        lockedAs: 'disabled'
     }
 
     /**

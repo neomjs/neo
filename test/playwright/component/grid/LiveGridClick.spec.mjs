@@ -13,6 +13,14 @@ async function open(page) {
 }
 
 /**
+ * @param {Page} page
+ * @returns {Promise<String[]>}
+ */
+async function readOrders(page) {
+    return (await read(page, 'orders')).map(({sell, symbol}) => sell ? `sell ${sell}` : `buy ${symbol}`)
+}
+
+/**
  * @summary Presses buttons in a grid that keeps sorting, and compares the row under the pointer with what the handlers got.
  *
  * Every record has a row on the screen, so no click may get lost either. The symbol comes from the cell next to the button:
@@ -88,8 +96,31 @@ Object.entries({
 
         // This click arrives after the one in question
         await row.locator('.neo-button').first().click();
-
-        await expect.poll(async () => (await read(page, 'orders')).map(({sell, symbol}) => sell ? `sell ${sell}` : `buy ${symbol}`))
-            .toEqual(expected)
+        await expect.poll(() => readOrders(page)).toEqual(expected)
     })
 });
+
+/**
+ * @summary Locks S11 right before the click on its button leaves the page, with and without another row for it.
+ */
+['disabled', 'hidden'].forEach(lockedAs => ['ASC', 'DESC'].forEach(direction => {
+    test(`a click that is on its way sells nothing once its button is ${lockedAs}, sorted ${direction}`, async ({page}) => {
+        await open(page);
+        await change(page, {lockedAs});
+
+        const row = page.locator('.neo-grid-row').first(), button = row.locator('[data-field="locked"] .neo-button');
+
+        await button.click();
+
+        await page.evaluate(direction => window.addEventListener('click', () => {
+            Neo.worker.App.setConfigs({id: 'live-grid', direction, locked: 'S11'})
+        }, {capture: true, once: true}), direction);
+
+        await button.click();
+        await expect(row.locator('[data-field="symbol"]')).toHaveText(direction === 'ASC' ? 'S0' : 'S11');
+
+        // This click arrives after the one in question
+        await row.locator('.neo-button').first().click();
+        await expect.poll(() => readOrders(page)).toEqual(['sell S11', direction === 'ASC' ? 'buy S0' : 'buy S11'])
+    })
+}));

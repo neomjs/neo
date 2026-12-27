@@ -771,25 +771,24 @@ class Row extends Component {
      * @summary Leads an event to the row that shows its record now.
      *
      * This row is a slot, so it may have another record by the time an event from the page arrives. The path then gets the
-     * ids of the row and the cell component that took the record over. If no row has it, the ids are `null`: no component in
-     * here gets an event that was not meant for it, and the grid still learns about the click. An open editor moves with
-     * its record, so it keeps its id.
+     * ids of the row and the cell component that took the record over. The id is `null` if no row has the record, or if the
+     * component is disabled or hidden by now: no component in here gets an event that was not meant for it, and the grid
+     * still learns about the click. An open editor moves with its record, so it keeps its id.
      * @param {Object} data     The event with the path it took in the page
      * @param {String} recordId The record that this row showed there
-     * @returns {Object} `data` itself while this row still shows the record
+     * @returns {Object} `data` itself while nothing has changed
      */
     followRecord(data, recordId) {
         let me       = this,
             {parent} = me,
             row      = parent.items.find(({record}) => record && String(parent.getRecordId(record)) === recordId),
-            field, follow, ids;
+            field    = data.path.find(({data}) => data?.field && data.recordId)?.data.field,
+            ids      = [[me.id, row?.id], ...me.pairIds(me.components?.[field], row?.components?.[field])],
+            follow;
 
-        if (row === me) {
+        if (ids.every(([from, to]) => from === to)) {
             return data
         }
-
-        field = data.path.find(({data}) => data?.field && data.recordId)?.data.field;
-        ids   = [[me.id, row?.id], ...me.pairIds(me.components?.[field], row?.components?.[field])];
 
         follow = node => {
             let [from, to] = ids.find(([id]) => node?.id === id || node?.id?.startsWith(`${id}__`)) || [];
