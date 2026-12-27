@@ -1,3 +1,4 @@
+import Action         from '../manager/Action.mjs';
 import Component      from '../component/Base.mjs';
 import NeoArray       from '../util/Array.mjs';
 import StringUtil     from '../util/String.mjs';
@@ -111,7 +112,9 @@ class Button extends Component {
          * (`Neo.isEqual`) would incorrectly treat structurally identical functions as unchanged,
          * preventing updates. The custom `isEqual` forces an update for new function instances,
          * while performing a standard equality check for string-based handlers.
-         * @member {Function|String|null} handler_
+         * A saved action or ordered list runs through {@link Neo.manager.Action} with this button as its host.
+         * The action is resolved on each activation, including when a pooled button shows a different record.
+         * @member {Function|String|Object|Object[]|null} handler_
          * @reactive
          */
         handler_: {
@@ -825,12 +828,18 @@ class Button extends Component {
     }
 
     /**
-     * Runs the configured handler, scoped to `handlerScope` or the button.
-     * @param {Object} data The event data the handler receives
+     * @summary Runs a UI action as a person or invokes the existing callback with the event.
+     * @param {Object} data The event passed to a function or named handler
+     * @returns {Object|Promise<Object>|undefined} The action result, or undefined for a callback.
      * @protected
      */
     callHandler(data) {
-        let me = this;
+        let me     = this,
+            action = me.handler;
+
+        if (action && typeof action === 'object') {
+            return Action.run({action, host: me, writer: 'person'})
+        }
 
         me.bindCallback(me.handler, 'handler', me.handlerScope || me);
         me.handler?.(data)

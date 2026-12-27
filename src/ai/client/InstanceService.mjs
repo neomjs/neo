@@ -1,3 +1,4 @@
+import Action              from '../../manager/Action.mjs';
 import Service             from './Service.mjs';
 import {deriveSubtreePath} from '../deriveSubtreePath.mjs';
 
@@ -438,6 +439,7 @@ class InstanceService extends Service {
             // instance is gone afterwards); create_component's capture is post-call (the new child's id is the `add`
             // return). A server-stamped marker + the canonical shape gate each; a generic call_method + an undo replay
             // capture nothing. See {@link #buildRemoveReverse} / {@link #buildCreateReverse}.
+            Action.assertCanInstall({config: args, host: instance, writer: 'agent'});
             let removeOp = me.buildRemoveReverse({context, id, method, args, undoKind, instance});
 
             mutationStarted = true;
@@ -522,6 +524,8 @@ class InstanceService extends Service {
             // instantiate and fails closed ("provide `className` or `ntype`").
             reverseConfig = me.safeSerialize(createConfig),
             parent        = parentId ? Neo.getComponent(parentId) : null;
+
+        Action.assertCanInstall({config: createConfig, host: parent, writer: 'agent'});
 
         let acquisition = null,
             instance,
@@ -1247,6 +1251,7 @@ class InstanceService extends Service {
             throw new Error(`Instance not found: ${id}`)
         }
 
+        Action.assertCanInstall({config: properties, host: instance, writer: 'agent'});
         let acquisition = me.assertWritable(context, id);
 
         let mutationStarted = false;

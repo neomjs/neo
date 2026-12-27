@@ -73,6 +73,14 @@ class History extends Base {
     }
 
     /**
+     * @summary True during Undo or Redo, when append cannot record a new edit.
+     * @member {Boolean} applying
+     */
+    get applying() {
+        return this.#applying
+    }
+
+    /**
      * @summary Creates the owned history, bounded by `depth`. An invalid bound throws before this owner registers,
      * as the owned history's own construction does.
      * @param {Object} config
