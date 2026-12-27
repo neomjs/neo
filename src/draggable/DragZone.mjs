@@ -181,6 +181,18 @@ class DragZone extends Base {
          */
         scrollContainerId: null,
         /**
+         * How far inside the scroll container's left and right edges, in px, a drag scrolls it. `0` disables
+         * horizontal edge auto-scroll.
+         * @member {Number} scrollEdgeGapLeft=250
+         */
+        scrollEdgeGapLeft: 250,
+        /**
+         * How far inside the scroll container's top and bottom edges, in px, a drag scrolls it. `0` disables
+         * vertical edge auto-scroll.
+         * @member {Number} scrollEdgeGapTop=250
+         */
+        scrollEdgeGapTop: 250,
+        /**
          * @member {Number} scrollFactorLeft=1
          */
         scrollFactorLeft: 1,
@@ -717,6 +729,8 @@ class DragZone extends Base {
             moveVertical       : me.moveVertical,
             resizeConfig       : me.resizeConfig,
             scrollContainerId  : me.scrollContainerId,
+            scrollEdgeGapLeft  : me.scrollEdgeGapLeft,
+            scrollEdgeGapTop   : me.scrollEdgeGapTop,
             scrollFactorLeft   : me.scrollFactorLeft,
             scrollFactorTop    : me.scrollFactorTop
         }
