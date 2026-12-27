@@ -330,6 +330,21 @@ class Worker extends Base {
     afterConnect() {}
 
     /**
+     * @summary Access to Web Locks can be denied even when the browser exposes the API.
+     * @returns {LockManager|null} Available document lifetime observer
+     * @protected
+     */
+    getDocumentLocks() {
+        try {
+            let locks = globalThis.navigator?.locks;
+
+            return typeof locks?.request === 'function' ? locks : null
+        } catch {
+            return null
+        }
+    }
+
+    /**
      * @param {String} name
      * @returns {Boolean}
      */
@@ -484,7 +499,7 @@ class Worker extends Base {
         // core.Base: initRemote() subscribes to this event for the SharedWorkers context
         me.fire('connected');
 
-        me.sendMessage(id, {action: 'workerConstructed', port: id})
+        me.sendMessage(id, {action: 'workerConstructed', port: id, watchDocument: Boolean(me.getDocumentLocks())})
 
         me.remotesToRegister.forEach(remote => {
             me.sendMessage('main', {action: 'registerRemote', port: id, ...remote})
@@ -510,10 +525,13 @@ class Worker extends Base {
         }
 
         me.ports.splice(index, 1);
+        portEntry.documentWatch?.abort();
         portEntry.port.onmessage = null;
         portEntry.port.close?.();
 
-        if (portEntry.windowId) {
+        let windowGone = portEntry.windowId && !me.ports.some(entry => entry.windowId === portEntry.windowId);
+
+        if (windowGone) {
             let {departedWindowIds} = me;
 
             departedWindowIds.delete(portEntry.windowId);
@@ -523,8 +541,6 @@ class Worker extends Base {
 
         // A channel request has no port of its own, yet its reply still routes through the window it renders for,
         // so that window's last port settles it too
-        let windowGone = portEntry.windowId && !me.ports.some(entry => entry.windowId === portEntry.windowId);
-
         Object.entries(me.promises).forEach(([id, promise]) => {
             if (promise.portEntry === portEntry || (windowGone && !promise.portEntry && promise.windowId === portEntry.windowId)) {
                 delete me.promises[id];
@@ -583,7 +599,10 @@ class Worker extends Base {
             me.removePort(sourcePort)
         }
 
-        this.fire('disconnect', {appName, windowId})
+        // A second connection for this window keeps its binding. Multiple apps on one port still notify separately.
+        if (!sourcePort || !windowId || !me.ports.some(entry => entry !== sourcePort && entry.windowId === windowId)) {
+            me.fire('disconnect', {appName, windowId})
+        }
     }
 
     /**
@@ -668,7 +687,8 @@ class Worker extends Base {
         let port = sourcePort || this.ports.find(item => !item.windowId);
 
         if (port) {
-            port.windowId = data.windowId
+            port.windowId = data.windowId;
+            this.departedWindowIds.delete(data.windowId)
         }
 
         if (!Neo.config.windowId) {
@@ -722,6 +742,29 @@ class Worker extends Base {
     }
 
     /**
+     * @summary Observe the end of one document, including eviction after a persisted pagehide.
+     * Each worker queues behind the same document. Normal departure cancels its pending request.
+     * @param {Object} data       The held lock's name and the window that acquired it
+     * @param {Object} sourcePort Connection that delivered the announcement
+     * @protected
+     */
+    onWatchDocument({name, windowId}, sourcePort) {
+        let me    = this,
+            locks = me.getDocumentLocks();
+
+        if (!locks || !me.isSharedWorker || !sourcePort || sourcePort.documentWatch || !windowId ||
+            !me.isCurrentPort(sourcePort, {windowId})) {
+            return
+        }
+
+        let watch = sourcePort.documentWatch = new AbortController();
+
+        // A denied or canceled request is not a departure.
+        locks.request(name, {mode: 'shared', signal: watch.signal}, Neo.emptyFn)
+            .then(() => me.releaseDocument(sourcePort, windowId), Neo.emptyFn)
+    }
+
+    /**
      * @param {String} dest app, data, main or vdom (excluding the current worker)
      * @param {Object} opts configs for Neo.worker.Message
      * @param {Array} [transfer] An optional array of Transferable objects to transfer ownership of.
@@ -756,6 +799,26 @@ class Worker extends Base {
                 }
             }
         })
+    }
+
+    /**
+     * @summary Deliver the same departures as Main, but only to the generation that acquired the lock.
+     * @param {Object} sourcePort Original connection
+     * @param {String} windowId   Window at registration
+     * @protected
+     */
+    releaseDocument(sourcePort, windowId) {
+        let me = this;
+
+        if (me.isCurrentPort(sourcePort, {windowId})) {
+            let names = [...sourcePort.appNames];
+
+            if (names.length) {
+                names.forEach(appName => me.onDisconnect({appName, windowId}, sourcePort))
+            } else {
+                me.onDisconnect({windowId}, sourcePort)
+            }
+        }
     }
 
     /**
